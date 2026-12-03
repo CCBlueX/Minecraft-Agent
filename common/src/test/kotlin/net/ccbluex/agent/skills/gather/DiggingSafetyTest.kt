@@ -82,6 +82,16 @@ class DiggingSafetyTest {
     }
 
     @Test
+    fun `a shelter keeps two blocks from a ravine's edge, its walls closed and a low step no edge`() {
+        val top = BlockPos(0, 1, 0)
+        val air = Blocks.AIR.defaultBlockState()
+        assertFalse(canDigIn(ground().fill(2, -10, -20, 4, 0, 20, air), top))
+        assertTrue(canDigIn(ground().fill(3, -10, -20, 5, 0, 20, air), top))
+        assertFalse(canDigIn(ground().fill(1, -1, -20, 5, 0, 20, air), top))
+        assertTrue(canDigIn(ground().fill(2, -1, -20, 5, 0, 20, air), top))
+    }
+
+    @Test
     fun `ores in a wall are found nearest first, buried ones not seen`() {
         val world = ground()
             .fill(5, 1, 0, 5, 3, 0, Blocks.AIR.defaultBlockState())

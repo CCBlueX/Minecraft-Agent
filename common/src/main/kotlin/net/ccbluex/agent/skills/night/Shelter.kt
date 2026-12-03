@@ -21,9 +21,8 @@ package net.ccbluex.agent.skills.night
 
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.block.BlockKind
-import net.ccbluex.agent.world.entity.Zombie
-import net.ccbluex.agent.world.entity.AbstractSkeleton
-import net.ccbluex.agent.world.entity.Creeper
+import net.ccbluex.agent.world.entity.Enderman
+import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.navigation.BreakableBlocks
@@ -81,8 +80,9 @@ public suspend fun Agent.shelter(): Boolean {
 
 /**
  * Waits out the night where it is as a person does, never standing dead still: it looks about, steps around and
- * digs its shelter out wider a cell at a time. Then it waits on until the zombies, skeletons and creepers within 24
- * blocks have burnt or gone, for at most two minutes, as they burn longer in the shade and a creeper not at all.
+ * digs its shelter out wider a cell at a time. Then it waits on until the hostile mobs within 24 blocks have burnt or
+ * gone, for at most two minutes, as zombies burn longer in the shade and spiders and creepers not at all; an
+ * enderman counts only while angry.
  *
  * @agent claude-opus-5-5
  */
@@ -95,7 +95,7 @@ public suspend fun Agent.waitForMorning() {
     while (player.isAlive && level.isDarkOutside && ticks - night < 12000) passTime(room)
     val dawn = ticks
     while (player.isAlive && ticks - dawn < 2400 && level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(24.0)) {
-            it.isAlive && (it is Zombie || it is AbstractSkeleton || it is Creeper)
+            it.isAlive && it is Enemy && (it !is Enderman || it.isCreepy)
         }.isNotEmpty()
     ) {
         passTime(room)
@@ -220,8 +220,9 @@ private fun Agent.mayDigIn(top: BlockPos): Boolean {
 }
 
 /**
- * Whether the three cells under [top] can be dug as a shelter: solid, no fluid next to them, nothing that falls, and
- * firm ground below.
+ * Whether the three cells under [top] can be dug as a shelter: solid, closed all round by blocks, no fluid next to
+ * them, nothing that falls, and firm ground below; and no drop deeper than the hole within two blocks, as at a
+ * ravine's or a cliff's edge, where the walls give way to the open or a knock sends it over.
  *
  * @agent claude-opus-5-5
  */
@@ -232,6 +233,9 @@ public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
     return hole.all { cell ->
         val state = level.getBlockState(cell)
         !state.isAir && state.fluidState.isEmpty && state.getDestroySpeed(level, cell) in 0f..2f &&
-            !state.`is`(BlockKind.FALLING) && Direction.Plane.HORIZONTAL.all { level.getFluidState(cell.relative(it)).isEmpty }
-    } && level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) && level.getFluidState(floor).isEmpty
+            !state.`is`(BlockKind.FALLING) && Direction.Plane.HORIZONTAL.all {
+                level.getFluidState(cell.relative(it)).isEmpty && !level.getBlockState(cell.relative(it)).isAir
+            }
+    } && level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) && level.getFluidState(floor).isEmpty &&
+        (-2..2).all { dx -> (-2..2).all { dz -> hole.any { !level.getBlockState(it.offset(dx, 0, dz)).isAir } } }
 }
