@@ -214,8 +214,9 @@ internal object Plans {
     fun raidScore(raid: Place, p: Personality): Double = 30 + 30 * p.greed - 0.4 * travel(raid.way)
 
     fun hunt(s: Situation, p: Personality, foe: Foe): Plan? {
-        // A better geared player is only gone for while someone else keeps it busy
-        if (foe.gear > s.gear && !foe.fightingOther) return null
+        // A better geared player is only gone for while someone else keeps it busy, and early on nobody else is:
+        // the rushers meet each other first
+        if ((foe.gear > s.gear || s.seconds < EARLY_RAID) && !foe.fightingOther) return null
         var pearl = false
         if (!foe.reachable && !s.canGo(foe.way)) {
             val spare = if (p.aggression > 0.6) 0 else 1
@@ -226,8 +227,6 @@ internal object Plans {
         var score = 15 + 40 * p.aggression + edge + 10 * (1 - foe.health / 20) + 30 * (s.health / 20 - 0.6) -
             (if (s.health < 8) 20 else 0) - 0.6 * travel(foe.way) + s.pressure + if (s.enemies.size <= 2) 12 else 0
         if (foe.fightingOther) score += 30 * p.opportunism
-        // Early on a rusher goes for a neighbour before they are geared up, the others loot first.
-        if (s.seconds < EARLY_RAID && foe.onIsland) score += if (p.aggression > 0.65) 15 else -10
         score += 15 * foe.teammatesNear
         if (pearl) score -= 10
         val reason = buildString {
