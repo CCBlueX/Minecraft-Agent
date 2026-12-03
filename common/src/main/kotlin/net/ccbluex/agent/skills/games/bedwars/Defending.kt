@@ -288,25 +288,25 @@ private suspend fun Activities.intercept(enemy: Player): Boolean {
 }
 
 /**
- * The last point with ground under it on the straight way from the agent toward [toward]: the edge of the island
- * an enemy coming that way lands on.
+ * Two blocks inside the last point with ground under it on the straight way from the base toward [toward]: by the
+ * edge of the island an enemy coming that way lands on, with ground behind the agent to take a hit.
  *
  * @agent claude-opus-5-5
  */
 private fun Activities.landing(toward: Vec3): Vec3 {
-    val from = self.position()
+    val from = threats.base(team)
     val way = toward.subtract(from).multiply(1.0, 0.0, 1.0)
     val length = way.length()
     if (length < LANDING_STEP) return from
     val step = way.scale(LANDING_STEP / length)
-    var last = from
-    var point = from
+    var ground = 0.0
     var walked = 0.0
     while (walked < length) {
-        point = point.add(step)
         walked += LANDING_STEP
+        val point = from.add(step.scale(walked / LANDING_STEP))
         if (WayCost.isVoidBelow(terrain(), point.x, point.y + 0.5, point.z)) break
-        last = point
+        ground = walked
     }
-    return Vec3.atBottomCenterOf(BlockPos.containing(last))
+    val inside = (ground - 2.0).coerceAtLeast(0.0)
+    return Vec3.atBottomCenterOf(BlockPos.containing(from.add(step.scale(inside / LANDING_STEP))))
 }

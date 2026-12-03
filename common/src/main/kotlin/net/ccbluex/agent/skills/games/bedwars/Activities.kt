@@ -30,6 +30,7 @@ import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.games.RoundState
+import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.skills.shop.Catalogue
 import net.ccbluex.agent.skills.shop.Currency
 import net.ccbluex.agent.skills.shop.Wishes
@@ -390,6 +391,24 @@ internal class Activities(
             agent.listener.engaged(enemy)
         }
         engaged = true
+        // Up to the enemy while the step keeps ground on both sides; a fight with its own footwork walks over this
+        if (isOpenGroundToward(enemy.position())) agent.walkTo(enemy.position(), 0.0)
+    }
+
+    /**
+     * Whether the step toward [point] has ground ahead and to both sides of it: never out onto a bridge or along an
+     * edge in a fight, where a hit knocks the agent into the void.
+     */
+    private fun isOpenGroundToward(point: Vec3): Boolean {
+        val here = self.position()
+        val way = point.subtract(here).multiply(1.0, 0.0, 1.0)
+        if (way.lengthSqr() < 1.0E-3) return true
+        val ahead = here.add(way.normalize())
+        val side = Vec3(-way.z, 0.0, way.x).normalize()
+        val terrain = terrain()
+        return listOf(ahead, ahead.add(side), ahead.subtract(side)).none {
+            WayCost.isVoidBelow(terrain, it.x, it.y + 0.5, it.z)
+        }
     }
 
     /**
