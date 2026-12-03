@@ -179,6 +179,19 @@ class WalkRoutingTest {
         assertFalse(isComplete(search(world, feet(0, 1, 0), BlockPos(10, 1, 0))))
     }
 
+    /**
+     * A player dug in for the night: three blocks down, the hole closed over its head.
+     *
+     * @agent claude-opus-5-5
+     */
+    @Test
+    fun `a covered shelter hole is dug out of`() {
+        val world = TestWorld().fill(-20, -10, -20, 20, 0, 20).fill(0, -2, 0, 0, -1, 0, AIR)
+
+        assertTrue(isComplete(search(world, feet(0, -2, 0), BlockPos(10, 1, 0), abilities(canBreak = true))))
+        assertTrue(isComplete(search(world, feet(0, -2, 0), BlockPos(10, 1, 0), abilities(canBreak = true, canPlace = true))))
+    }
+
     @Test
     fun `a wall block the server put back is tunnelled around`() {
         val world = TestWorld.flat().fill(5, 1, -40, 5, 10, 40)
