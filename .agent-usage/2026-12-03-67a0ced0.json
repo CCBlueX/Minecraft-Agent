@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "change": "test(voidrescue): sprint hit off a skywars island",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 4, "cachedInput": 844625, "cacheWrite": 4004, "output": 1636 },
+      "usd": 0.23
+    }
+  ]
+}
