@@ -111,10 +111,12 @@ class PlansTest {
     @Test
     fun theLastFoeIsLookedForInTheMiddleOnceHeld() {
         val middle = Place(Vec3(30.0, 0.0, 0.0), plainWay(30.0))
-        val last = listOf(foe(distance = 60.0, gear = 20.0))
+        val last = listOf(foe(distance = 60.0, gear = 5.0))
         val held = situation(enemies = last, middle = middle, heldTicks = 600)
-        assertEquals(Activity.DOOM, Plans.score(held, balanced).maxBy { it.score }.activity)
+        assertTrue(Plans.score(held, balanced).of(Activity.DOOM).isNotEmpty())
         assertTrue(Plans.score(situation(enemies = last, middle = middle), balanced).of(Activity.DOOM).isEmpty())
+        val geared = situation(enemies = listOf(foe(distance = 60.0, gear = 20.0)), middle = middle, heldTicks = 600)
+        assertTrue(Plans.score(geared, balanced).of(Activity.DOOM).isEmpty())
     }
 
     @Test

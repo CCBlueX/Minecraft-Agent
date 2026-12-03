@@ -163,9 +163,10 @@ internal object Plans {
             val centre = Vec3(middle.point.x, s.position.y, middle.point.z)
             options += Plan(Activity.DOOM, DOOM_SCORE, point = centre, reason = "border closes in")
         }
-        // Held long enough with at most one foe in sight: the middle, where the last ones meet
-        if (s.enemies.size <= 1 && s.heldTicks >= s.holdTicks && middle != null && s.canGo(middle.way) &&
-            middle.point.horizontalDistanceTo(s.position) > DOOM_DISTANCE
+        // Held long enough with at most one foe in sight, geared at least as well as it: the middle, where the last
+        // ones meet; a better geared foe is waited for on the island
+        if (s.enemies.size <= 1 && s.heldTicks >= s.holdTicks && s.enemies.all { it.gear <= s.gear } &&
+            middle != null && s.canGo(middle.way) && middle.point.horizontalDistanceTo(s.position) > DOOM_DISTANCE
         ) {
             options += Plan(Activity.DOOM, LAST_FOE_SCORE, point = middle.point, reason = "last foe")
         }
@@ -205,10 +206,11 @@ internal object Plans {
         if (!s.canGo(middle.way)) return null
         val danger = s.danger(middle.point)
         if (s.middleChests.isNotEmpty()) {
-            // The rushers meet in the middle first; its chests are still there once they have fought it out
+            // The rushers meet in the middle first; its chests are still there once they have fought it out, and
+            // their diamond gear comes before any fight
             if (s.seconds < EARLY_MIDDLE) return null
             val needs = ((20 - s.gear) * 1.5).coerceIn(-15.0, 15.0)
-            val score = 25 + 50 * p.greed + needs - danger * (10 + 15 * p.caution)
+            val score = 45 + 50 * p.greed + needs - danger * (10 + 15 * p.caution)
             return Plan(Activity.MIDDLE, score, point = middle.point, chests = s.middleChests, reason = "chests")
         }
         val refill = s.secondsToRefill ?: return null
