@@ -100,7 +100,8 @@ public suspend fun Agent.waitForMorning() {
 @ExperimentalAgentApi
 public suspend fun Agent.digIn(): Boolean {
     val player = body.player
-    if (!player.onGround()) return false
+    // Fresh off a walk or a teleport it may still be in the air
+    if (tickConditional(20) { takeMovement(); player.onGround() }) return false
     val inventory = player.inventory
     val top = player.blockPosition()
     val hole = (1..3).map { top.below(it) }

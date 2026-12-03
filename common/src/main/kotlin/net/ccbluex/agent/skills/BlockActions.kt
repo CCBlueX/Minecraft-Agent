@@ -187,10 +187,11 @@ internal suspend fun Agent.useItemOn(slot: Int, pos: BlockPos, face: Direction?,
     if (!reach(pos, face)) return false
     try {
         val hotbar = if (slot >= 0) body.hold(slot) else -1
+        var used = 0
         repeat(3) {
             val hit = aimAt(pos, face, hotbar) ?: return@repeat
             if (hotbar >= 0) body.selectHotbarSlot(hotbar)
-            navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
+            if (navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) used++
             body.swing(InteractionHand.MAIN_HAND)
             val timedOut = tickConditional(20) {
                 takeMovement()
@@ -199,6 +200,7 @@ internal suspend fun Agent.useItemOn(slot: Int, pos: BlockPos, face: Direction?,
             }
             if (!timedOut) return true
         }
+        listener.step("nothing came of using ${pos.toShortString()}, $used of 3 clicks went through")
     } finally {
         if (slot >= 0) body.releaseHotbarSlot()
     }
