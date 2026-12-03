@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "change": "fix(skills): bedwars shops and rushes",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 382, "cachedInput": 39569979, "cacheWrite": 211126, "output": 77723 },
+      "usd": 11.16
+    }
+  ]
+}

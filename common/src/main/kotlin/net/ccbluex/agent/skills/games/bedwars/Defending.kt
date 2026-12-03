@@ -101,7 +101,7 @@ private suspend fun Activities.place(spot: Spot, still: () -> Boolean) {
         }
         waitTicks(1)
     }
-    support(level, target) ?: return
+    support(level, target) ?: return skip(target)
     // A support whose face towards the cell shows, never one behind another block
     val face = support(level, target) { agent.seenPoint(target.relative(it), it.opposite) != null }
         ?: return skip(target)

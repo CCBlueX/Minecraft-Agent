@@ -265,6 +265,7 @@ internal class Activities(
             choose(scores, taste, traits, activity, finished.takeIf { tick < finishedUntil }, committed, random)
         if (best != activity || job?.isActive != true) {
             if (best != activity) {
+                agent.logger.debug("Scores {}", scores)
                 agent.decide(best.name, score, "think")
                 agent.listener.phase(best.name)
                 announce(best)

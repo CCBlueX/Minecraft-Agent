@@ -115,12 +115,13 @@ private suspend fun Activities.breakBed(target: BedWarsTeam, bed: BlockPos): Boo
 }
 
 /**
- * The nearest enemy bed that still stands: the one it already goes for, one no teammate goes for, then the rest.
+ * The nearest enemy bed that still stands: the one it already goes for, one no teammate goes for, then the rest. A
+ * team whose players a client sees nowhere near is in the round all the same while its bed stands.
  *
  * @agent claude-opus-5-5
  */
 internal fun Activities.rushTarget(): BedWarsTeam? = senses.teams
-    .filter { it.name != team.name && it.isBedAlive && it.bed != null && it.members.isNotEmpty() }
+    .filter { it.name != team.name && it.isBedAlive && it.bed != null }
     .minByOrNull { other ->
         other.spawn.distanceTo(team.spawn) +
             20 * plan.goingFor(other.name, game) +
