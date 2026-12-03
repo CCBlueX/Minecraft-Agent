@@ -183,6 +183,8 @@ internal class Activities(
         if (senses.isSpectator || senses.isRespawning || ownTeam == null || !self.isAlive) {
             val respawning = senses.isRespawning && ownTeam != null
             if (!respawning && ::plan.isInitialized) plan.leave(game)
+            // Killed on the way to a bed: that team's defender waits there, so another bed comes first for a while
+            if (activity == Activity.RUSH) rushing?.let { avoided[it] = tick + RUSH_DEATH_TICKS }
             if (respawning) backFromRespawn = true
             idle(if (respawning) "Respawning" else "Out of the game")
             return
@@ -497,6 +499,11 @@ internal class Activities(
          */
         const val MAROONED_TICKS = 200
         private const val FIND_BED_SECONDS = 6
+
+        /**
+         * How long a team whose base the agent died rushing is left alone.
+         */
+        const val RUSH_DEATH_TICKS = 1800L
 
         /**
          * How far around the team spawn the agent counts itself on its island.
