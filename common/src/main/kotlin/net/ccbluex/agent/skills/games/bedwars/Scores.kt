@@ -166,10 +166,12 @@ internal fun Activities.facts(intruder: Player?): Facts {
 internal fun scores(f: Facts, t: Traits): Map<Activity, Double> {
     val scores = EnumMap<Activity, Double>(Activity::class.java)
 
-    // The bed's cover: early, the more so the more careful the agent; teammates share it once a layer has enough
-    // blocks for them, and an outer layer waits until the agent has or can buy its blocks
+    // The bed's cover: early, the more so the more careful the agent, and the first layer before anything else in the
+    // first minute; teammates share it once a layer has enough blocks for them, and an outer layer waits until the
+    // agent has or can buy its blocks
     f.coverLayer?.let { layer ->
         var score = (if (layer == 1) 0.5 else 0.2) + 0.55 * t.caution + if (f.seconds < 90) 0.3 else 0.0
+        if (layer == 1 && f.seconds < 60) score += 0.5
         if (layer > 1 && !f.hasCoverBlocks && !f.affordsCoverBlocks) score -= 0.3
         if (f.coverers >= maxOf(1, f.openSpots / COVER_SHARE)) score -= 0.45
         if (f.intruderDistance != null && f.intruderDistance > GUARD_RANGE) score += 0.3

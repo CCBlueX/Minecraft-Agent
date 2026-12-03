@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.pathfinder.terrain.Terrain
@@ -111,6 +112,11 @@ internal class Activities(
      * Whether the agent is back from a respawn and has not stood on the ground since.
      */
     private var backFromRespawn = true
+
+    /**
+     * Ticks in a row the agent has been stranded off its island with no blocks.
+     */
+    private var strandedTicks = 0
     private var engaged = false
     private var fighting = false
 
@@ -184,6 +190,11 @@ internal class Activities(
         plan = match.plan(team.name)
         team.bed?.let { bed -> plan.locate(level, bed, senses::canPlace) }
         if (isLanding()) return
+        // The first choice of the round waits for the own bed, which is known a moment after the teleport
+        if (activity == null && team.bed == null && senses.matchSeconds < FIND_BED_SECONDS) {
+            goal = "Looking for the bed"
+            return
+        }
 
         if (purchasing != null) {
             if (shopping()) return
@@ -201,7 +212,50 @@ internal class Activities(
             fight(enemy)
             return
         }
+        if (isMarooned()) {
+            letGo()
+            return
+        }
         scope.tick()
+    }
+
+    /**
+     * Off its island on ground with no blocks to build a way back and no way found for [MAROONED_TICKS], as on the
+     * last block of a caught fall, while the bed stands to respawn it; or already letting go.
+     */
+    private fun isMarooned(): Boolean {
+        if (!team.isBedAlive) {
+            agent.isLettingGo = false
+            strandedTicks = 0
+            return false
+        }
+        if (agent.isLettingGo) return true
+        val away = !isOnIsland() || self.y < team.spawn.y - 2
+        val stranded = away && self.onGround() && agent.navigator.isStranded && !hasBlocks()
+        strandedTicks = if (stranded) strandedTicks + 1 else 0
+        return strandedTicks >= MAROONED_TICKS
+    }
+
+    /**
+     * Walks off into the void away from the island, as a player does who has no other way home.
+     */
+    private fun letGo() {
+        if (!agent.isLettingGo) {
+            agent.isLettingGo = true
+            agent.decide("Jump off", 1.0, "marooned at ${self.blockPosition()}")
+            cancel()
+        }
+        goal = "Jumping off to respawn"
+        agent.body.safeWalk = false
+        val away = self.position().subtract(team.spawn).multiply(1.0, 0.0, 1.0)
+        val way = if (away.lengthSqr() < 1.0E-3) Vec3(1.0, 0.0, 0.0) else away
+        agent.press(getDirectionalInputTowards(way, agent.body.inputYRot), exact = true)
+    }
+
+    private fun hasBlocks(): Boolean {
+        val blocks = agent.navigator.options.placeableBlocks
+        val inventory = self.inventory
+        return (0 until inventory.containerSize).any { blocks.isPlaceable(inventory.getItem(it)) }
     }
 
     /**
@@ -236,6 +290,8 @@ internal class Activities(
 
     private fun idle(text: String) {
         goal = text
+        if (::agent.isInitialized) agent.isLettingGo = false
+        strandedTicks = 0
         cancel()
         activity = null
         purchasing = null
@@ -416,6 +472,12 @@ internal class Activities(
          */
         const val COMMIT_TICKS = 200
         const val MIN_RESPAWN_TICKS = 20
+
+        /**
+         * How long the agent stays stranded off its island without blocks before it jumps off.
+         */
+        const val MAROONED_TICKS = 200
+        private const val FIND_BED_SECONDS = 6
 
         /**
          * How far around the team spawn the agent counts itself on its island.

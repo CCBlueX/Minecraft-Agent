@@ -61,9 +61,11 @@ class ScoresTest {
     fun `covering the first layer early is worth most to a careful agent`() {
         val careful = middling.copy(caution = 0.9)
         val early = scores(Facts(seconds = 30, coverLayer = 1, openSpots = 8), careful).getValue(Activity.COVER)
-        assertEquals(0.5 + 0.55 * 0.9 + 0.3, early, 1e-9)
+        assertEquals(0.5 + 0.55 * 0.9 + 0.3 + 0.5, early, 1e-9)
         val late = scores(Facts(seconds = 120, coverLayer = 1, openSpots = 8), careful).getValue(Activity.COVER)
-        assertEquals(early - 0.3, late, 1e-9)
+        assertEquals(early - 0.3 - 0.5, late, 1e-9)
+        val rush = scores(Facts(seconds = 30, hasRushTarget = true), middling.copy(aggression = 1.0))
+        assertTrue(early > rush.getValue(Activity.RUSH))
     }
 
     @Test
