@@ -163,6 +163,12 @@ internal object Plans {
             val centre = Vec3(middle.point.x, s.position.y, middle.point.z)
             options += Plan(Activity.DOOM, DOOM_SCORE, point = centre, reason = "border closes in")
         }
+        // Held long enough with at most one foe in sight: the middle, where the last ones meet
+        if (s.enemies.size <= 1 && s.heldTicks >= s.holdTicks && middle != null && s.canGo(middle.way) &&
+            middle.point.horizontalDistanceTo(s.position) > DOOM_DISTANCE
+        ) {
+            options += Plan(Activity.DOOM, LAST_FOE_SCORE, point = middle.point, reason = "last foe")
+        }
         if (s.nearestEnemy < RETREAT_RANGE && s.health <= 6 + 8 * p.caution) {
             options += Plan(Activity.RETREAT, RETREAT_SCORE, reason = "hp=${s.health.toInt()}")
         }
@@ -259,6 +265,7 @@ internal object Plans {
 
     const val DOOM_SCORE = 150.0
     const val DOOM_DISTANCE = 10.0
+    const val LAST_FOE_SCORE = 20.0
     const val RETREAT_SCORE = 120.0
     const val RETREAT_RANGE = 20.0
     const val LOOT_SCORE = 100.0
