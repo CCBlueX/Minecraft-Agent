@@ -157,14 +157,15 @@ class DefenceTest {
     }
 
     @Test
-    fun `floating cells wait for support`() {
+    fun `floating cells wait for support, and the bed is none`() {
         val world = TestWorld().withBed()
         val plan = TeamPlan("Red", Shape.WOOL_CAP)
         plan.locate(world, head) { true }
-        // Without a floor only the cells beside or on the bed have something to go against
-        val next = assertNotNull(plan.nextDefence(world, "a", Vec3.ZERO) { false })
-        assertNotNull(support(world, next.pos))
+        // Without a floor only the bed is there to go against, and a click on it uses the bed
+        assertNull(plan.nextDefence(world, "a", Vec3.ZERO) { false })
+        assertNull(support(world, head.above()))
         assertNull(support(world, BlockPos(5, 5, 5)))
+        assertNotNull(support(world(), BlockPos(-1, 1, 0)))
     }
 
     @Test
