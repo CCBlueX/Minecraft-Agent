@@ -99,7 +99,8 @@ private fun Round.foe(enemy: Player, teammates: List<Player>): Foe {
 }
 
 /**
- * Islands of other cages nobody stands on whose chests no real player touched, not the own one.
+ * Islands of other cages nobody stands on, not the own one, with chests to loot: early on those no real player
+ * touched, after the rush also what their owners left.
  *
  * @agent claude-opus-5-5
  */
@@ -110,7 +111,7 @@ private fun Round.raids(enemies: List<Player>): List<Place> {
             !isAvoided(BlockPos.containing(cage)) &&
             enemies.none { it.position().horizontalDistanceTo(cage) <= OCCUPIED }
     }.mapNotNull { cage ->
-        val chests = lootable(chestsNear(cage, OWN_CHEST_RANGE), false)
+        val chests = lootable(chestsNear(cage, OWN_CHEST_RANGE), leftovers = senses.matchSeconds >= Plans.EARLY_RAID)
         if (chests.isEmpty()) null else Place(cage, WayCost.of(terrain, position, cage), chests)
     }
 }

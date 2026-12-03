@@ -101,10 +101,11 @@ class PlansTest {
     }
 
     @Test
-    fun earlyFoesOnlyWhileBusy() {
+    fun noHuntsBeforeTheRushersMet() {
         val early = situation(seconds = Plans.EARLY_RAID - 1)
         assertNull(Plans.hunt(early, rusher, foe(gear = 2.0)))
-        assertTrue(Plans.hunt(early, rusher, foe(gear = 2.0, busy = true)) != null)
+        assertNull(Plans.hunt(early, rusher, foe(gear = 2.0, busy = true)))
+        assertTrue(Plans.hunt(situation(seconds = Plans.EARLY_RAID), rusher, foe(gear = 2.0, busy = true)) != null)
     }
 
     @Test
