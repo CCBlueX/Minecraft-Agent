@@ -175,6 +175,13 @@ public class Navigator @JvmOverloads constructor(
         get() = walk != null
 
     /**
+     * Whether the player stands still enough for a click in its inventory: no movement key held the tick before and
+     * no sprint, as a player stops to open it.
+     */
+    internal val canClickInventory: Boolean
+        get() = context.canClickInventory
+
+    /**
      * Where the walk heads: the aim of a block action, else the way to the next point, else the movement keys.
      */
     public fun movementRotation(): ViewRotation = heading.rotation(lastInput)
@@ -295,6 +302,7 @@ public class Navigator @JvmOverloads constructor(
     private fun releaseKeys() {
         keystrokes.reset()
         lastInput = Input.EMPTY
+        context.isMoving = false
     }
 
     /**

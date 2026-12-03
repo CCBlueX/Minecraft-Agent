@@ -186,7 +186,7 @@ internal suspend fun Agent.useItemOn(slot: Int, pos: BlockPos, face: Direction?,
     if (done.asBoolean) return true
     if (!reach(pos, face)) return false
     try {
-        val hotbar = if (slot >= 0) body.hold(slot) else -1
+        val hotbar = if (slot >= 0) hold(slot) else -1
         var used = 0
         repeat(3) {
             val hit = aimAt(pos, face, hotbar) ?: return@repeat
@@ -226,7 +226,7 @@ public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean {
     val face = support.opposite
     if (body.player.boundingBox.intersects(AABB(pos))) return false
     try {
-        val hotbar = body.hold(slot)
+        val hotbar = hold(slot)
         val hit = aimAt(against, face, hotbar) ?: return false
         body.selectHotbarSlot(hotbar)
         navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
@@ -262,7 +262,7 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
     if (state.isAir) return true
     val slot = slotFor(state)
     try {
-        val hotbar = if (slot >= 0) body.hold(slot) else -1.also { body.releaseHotbarSlot() }
+        val hotbar = if (slot >= 0) hold(slot) else -1.also { body.releaseHotbarSlot() }
         waitTicks(1)
         val held = if (slot >= 0) body.player.inventory.getItem(slot) else ItemStack.EMPTY
         val ticksToBreak = BreakTimes.capture(listOf(held)).applyAsDouble(state)

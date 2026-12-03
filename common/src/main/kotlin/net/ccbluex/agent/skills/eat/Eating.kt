@@ -27,6 +27,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.EnumMap
 import java.util.concurrent.ThreadLocalRandom
@@ -34,8 +35,8 @@ import java.util.concurrent.ThreadLocalRandom
 /**
  * The built-in [Eat]. Each tick without a meal under way it picks the [Meal] of highest priority that is due, ready
  * and at hand, selects it and uses it: held until eaten, clicked, or thrown at the feet. It leaves the hand to the
- * fight while that heals, and waits while a container is open. With a target in reach it heals only as
- * [healsInFight] says.
+ * fight while that heals, and waits while a container is open, or for a meal from outside the hotbar until the player
+ * stands still. With a target in reach it heals only as [healsInFight] says.
  *
  * @agent claude-opus-5-5
  */
@@ -77,6 +78,10 @@ internal class Eating : Eat {
             val slot = if (next == Meal.FOOD) inventory.bestFoodSlot() else inventory.slotOf(next::matches)
             if (slot < 0) continue
             due = true
+            if (!Inventory.isHotbarSlot(slot) && !agent.navigator.canClickInventory) {
+                agent.takeMovement()
+                return
+            }
             start(agent, next, slot)
             return
         }
