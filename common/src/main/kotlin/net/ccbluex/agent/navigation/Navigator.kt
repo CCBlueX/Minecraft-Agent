@@ -401,7 +401,9 @@ public class Navigator @JvmOverloads constructor(
      */
     public fun positionCorrected() {
         val refused = tickStart ?: player.position()
-        context.logger.debug("Set back from {}", refused)
+        context.logger.debug(
+            "Set back from {} moving {} {}", refused, player.deltaMovement, if (player.onGround()) "on the ground" else "in the air",
+        )
         follower.positionCorrected()
         setbacks.refused(refused, ticks).forEach(planning::stuckAt)
     }
@@ -412,6 +414,7 @@ public class Navigator @JvmOverloads constructor(
     private fun startTick() {
         ticks++
         context.shouldStand = false
+        context.gaze.tick()
         tickStart = player.position()
         if (!viewTurned) {
             lookAhead.tick()

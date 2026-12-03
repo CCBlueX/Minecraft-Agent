@@ -88,14 +88,15 @@ internal class Heading(
             return
         }
         lastLookYRot = yRot
+        val gaze = context.gaze
         val xRot = when {
             target == null -> player.xRot
             follower.dive -> diveXRot(target)
             // Between block actions the view stays on the next block rather than coming up to the horizon.
             else -> follower.nextBlock?.let(::xRotAt)
-                ?: lookAhead.xRot(follower.pointAhead(player.position(), lookAhead.distance.toDouble()) ?: target)
+                ?: (lookAhead.xRot(follower.pointAhead(player.position(), lookAhead.distance.toDouble()) ?: target) + gaze.xRot)
         }
-        body.look(ViewRotation(yRot, xRot), LookPurpose.MOVEMENT)
+        body.look(ViewRotation(yRot + gaze.yRot, xRot), LookPurpose.MOVEMENT)
     }
 
     private fun xRotAt(pos: BlockPos) = ViewRotation.fromVector(Vec3.atCenterOf(pos).subtract(player.eyePosition)).xRot
