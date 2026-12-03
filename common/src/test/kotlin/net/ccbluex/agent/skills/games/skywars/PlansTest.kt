@@ -84,6 +84,23 @@ class PlansTest {
     }
 
     @Test
+    fun middleWaitsUntilTheRushersMet() {
+        val middle = Place(Vec3(30.0, 0.0, 0.0), plainWay(30.0))
+        val chests = listOf(BlockPos(30, 0, 0))
+        val early = situation(seconds = 30, middle = middle, middleChests = chests)
+        assertTrue(Plans.score(early, balanced).of(Activity.MIDDLE).isEmpty())
+        val later = situation(seconds = Plans.EARLY_MIDDLE, middle = middle, middleChests = chests)
+        assertTrue(Plans.score(later, balanced).of(Activity.MIDDLE).isNotEmpty())
+    }
+
+    @Test
+    fun betterGearedFoesOnlyWhileBusy() {
+        assertNull(Plans.hunt(situation(gear = 8.0), rusher, foe(gear = 12.0)))
+        assertTrue(Plans.hunt(situation(gear = 8.0), rusher, foe(gear = 12.0, busy = true)) != null)
+        assertTrue(Plans.hunt(situation(gear = 12.0), rusher, foe(gear = 12.0)) != null)
+    }
+
+    @Test
     fun retreatsWhenHurtWithAnEnemyNear() {
         val near = listOf(foe(distance = 8.0))
         assertTrue(Plans.score(situation(health = 8.0, enemies = near), balanced).of(Activity.RETREAT).isNotEmpty())

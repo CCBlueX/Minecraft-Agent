@@ -199,9 +199,10 @@ internal object Plans {
         if (!s.canGo(middle.way)) return null
         val danger = s.danger(middle.point)
         if (s.middleChests.isNotEmpty()) {
-            val early = if (s.seconds < EARLY_MIDDLE) 10.0 else 0.0
+            // The rushers meet in the middle first; its chests are still there once they have fought it out
+            if (s.seconds < EARLY_MIDDLE) return null
             val needs = ((20 - s.gear) * 1.5).coerceIn(-15.0, 15.0)
-            val score = 25 + 50 * p.greed + early + needs - danger * (10 + 15 * p.caution)
+            val score = 25 + 50 * p.greed + needs - danger * (10 + 15 * p.caution)
             return Plan(Activity.MIDDLE, score, point = middle.point, chests = s.middleChests, reason = "chests")
         }
         val refill = s.secondsToRefill ?: return null
@@ -213,6 +214,8 @@ internal object Plans {
     fun raidScore(raid: Place, p: Personality): Double = 30 + 30 * p.greed - 0.4 * travel(raid.way)
 
     fun hunt(s: Situation, p: Personality, foe: Foe): Plan? {
+        // A better geared player is only gone for while someone else keeps it busy
+        if (foe.gear > s.gear && !foe.fightingOther) return null
         var pearl = false
         if (!foe.reachable && !s.canGo(foe.way)) {
             val spare = if (p.aggression > 0.6) 0 else 1
