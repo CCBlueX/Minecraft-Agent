@@ -22,9 +22,9 @@ package net.ccbluex.agent.skills.gather
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.navigation.Ending
-import net.ccbluex.agent.navigation.walkTo
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.BlockGetter
@@ -48,7 +48,11 @@ public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
         for (cell in cells) {
             if (!dig(cell, forDrops = false)) return step
         }
-        if (navigator.walkTo(Vec3.atBottomCenterOf(next), 0.4) != Ending.ARRIVED) return step
+        val ending = goTo(Vec3.atBottomCenterOf(next), 0.4)
+        if (ending != Ending.ARRIVED) {
+            listener.step("stopped the staircase before ${next.toShortString()}: $ending at ${body.player.position()}")
+            return step
+        }
     }
     return steps
 }
@@ -70,7 +74,11 @@ public suspend fun Agent.digTunnel(direction: Direction, length: Int, onStep: Pr
         for (cell in cells) {
             if (!dig(cell, forDrops = false)) return step
         }
-        if (navigator.walkTo(Vec3.atBottomCenterOf(next), 0.4) != Ending.ARRIVED) return step
+        val ending = goTo(Vec3.atBottomCenterOf(next), 0.4)
+        if (ending != Ending.ARRIVED) {
+            listener.step("stopped the tunnel before ${next.toShortString()}: $ending at ${body.player.position()}")
+            return step
+        }
         if (!onStep.test(next)) return step + 1
     }
     return length

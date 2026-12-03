@@ -70,6 +70,11 @@ public class Agent @JvmOverloads constructor(
     public var ticks: Long = 0
         private set
 
+    /**
+     * The way exploring last headed off, in radians, which the next walk keeps to; NaN for none.
+     */
+    internal var exploreAngle: Double = Double.NaN
+
     private var walkGoal: Vec3? = null
     private var walkRadius = 0.0
     private var movementTaken = false

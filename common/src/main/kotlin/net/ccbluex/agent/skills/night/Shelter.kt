@@ -23,12 +23,17 @@ import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.entity.Zombie
 import net.ccbluex.agent.world.entity.AbstractSkeleton
-import net.ccbluex.agent.world.entity.Monster
+import net.ccbluex.agent.world.entity.Creeper
+import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.navigation.BreakableBlocks
 import net.ccbluex.agent.navigation.Ending
+import net.ccbluex.agent.navigation.LookPurpose
+import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.navigation.walkTo
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.gather.isSafeToDig
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
@@ -36,8 +41,12 @@ import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.math.Vec3
+import java.util.Random
+import java.util.concurrent.ThreadLocalRandom
+import kotlin.math.roundToInt
 
 /**
  * Gets into shelter for the night: under a roof already, or dug in where it stands or at the nearest spot within 12
@@ -71,8 +80,9 @@ public suspend fun Agent.shelter(): Boolean {
 }
 
 /**
- * Waits where it is for the morning, and then until the zombies and skeletons within 24 blocks have burnt, for at
- * most two minutes, as they burn longer in the shade.
+ * Waits out the night where it is as a person does, never standing dead still: it looks about, steps around and
+ * digs its shelter out wider a cell at a time. Then it waits on until the zombies, skeletons and creepers within 24
+ * blocks have burnt or gone, for at most two minutes, as they burn longer in the shade and a creeper not at all.
  *
  * @agent claude-opus-5-5
  */
@@ -80,12 +90,77 @@ public suspend fun Agent.shelter(): Boolean {
 public suspend fun Agent.waitForMorning() {
     val player = body.player
     val level = body.level
-    tickUntil { ticks -> takeMovement(); !level.isDarkOutside || !player.isAlive || ticks >= 12000 }
+    val room = arrayListOf(player.blockPosition())
+    val night = ticks
+    while (player.isAlive && level.isDarkOutside && ticks - night < 12000) passTime(room)
+    val dawn = ticks
+    while (player.isAlive && ticks - dawn < 2400 && level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(24.0)) {
+            it.isAlive && (it is Zombie || it is AbstractSkeleton || it is Creeper)
+        }.isNotEmpty()
+    ) {
+        passTime(room)
+    }
+}
+
+/**
+ * A few seconds of waiting in the shelter [room], the feet cells it has dug out: a look about, a step to another
+ * cell, or a new cell dug out.
+ *
+ * @agent claude-opus-5-5
+ */
+private suspend fun Agent.passTime(room: MutableList<BlockPos>) {
+    val random = ThreadLocalRandom.current()
+    if (room.size < 4 && random.nextInt(4) == 0) {
+        val cell = roomCells(body.level, room, navigator.options.breakableBlocks).randomOrNull()
+        if (cell != null && dig(cell.above(), forDrops = false) && dig(cell, forDrops = false)) {
+            room += cell
+            listener.step("dug its shelter out to ${cell.toShortString()}")
+            return
+        }
+    }
+    if (room.size > 1 && random.nextInt(3) == 0) {
+        val cell = room.filter { it != body.player.blockPosition() }.random()
+        if (goTo(Vec3.atBottomCenterOf(cell), 0.3) != null) return
+    }
+    lookAbout(random)
+}
+
+/**
+ * The cells next to the shelter [room] to dig out, each with the one above it: blocks [breakable] lets it dig quickly,
+ * no fluid near and closed all round by blocks, so no monster gets in.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun roomCells(level: BlockGetter, room: List<BlockPos>, breakable: BreakableBlocks): List<BlockPos> {
+    val open = room.flatMap { listOf(it, it.above()) }.toSet()
+    return room.flatMap { cell -> Direction.Plane.HORIZONTAL.map(cell::relative) }.distinct().filter { cell ->
+        val cells = listOf(cell.above(), cell)
+        cell !in room && isSafeToDig(level, cells, cell.below()) && cells.all {
+            val state = level.getBlockState(it)
+            !state.isAir && breakable.isBreakable(state) && state.getDestroySpeed(level, it) in 0f..2f
+        } && cells.flatMap { c -> Direction.entries.map(c::relative) }.all { it in open || it in cells || !level.getBlockState(it).isAir }
+    }
+}
+
+/**
+ * Turns to look somewhere else about it at a calm pace, in whole mouse steps, and looks there for a moment.
+ *
+ * @agent claude-opus-5-5
+ */
+private suspend fun Agent.lookAbout(random: Random) {
+    val player = body.player
+    val turn = 30f + random.nextFloat() * 120f
+    val to = ViewRotation(player.yRot + if (random.nextBoolean()) turn else -turn, -20f + random.nextFloat() * 65f)
+    val turning = Turning.eased(most = 12f)
+    val step = body.viewStep
+    fun steps(degrees: Float) = if (step > 0f) (degrees / step).roundToInt() * step else degrees
+    val limit = 40 + random.nextInt(80)
     tickUntil { ticks ->
         takeMovement()
-        !player.isAlive || ticks >= 2400 || level.getEntitiesOfClass(Monster::class.java, player.boundingBox.inflate(24.0)) {
-            it.isAlive && (it is Zombie || it is AbstractSkeleton)
-        }.isEmpty()
+        val from = ViewRotation(player.yRot, player.xRot)
+        val next = turning.turn(from, to, LookPurpose.VIEW)
+        body.look(ViewRotation(from.yRot + steps(next.yRot - from.yRot), from.xRot + steps(next.xRot - from.xRot)), LookPurpose.VIEW)
+        !player.isAlive || ticks >= limit
     }
 }
 

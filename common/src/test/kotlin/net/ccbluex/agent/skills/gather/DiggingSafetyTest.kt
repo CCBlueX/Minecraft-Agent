@@ -20,9 +20,11 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.navigation.BreakableBlocks
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.night.canDigIn
+import net.ccbluex.agent.skills.night.roomCells
 import net.ccbluex.agent.world.block.Blocks
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,6 +48,15 @@ class DiggingSafetyTest {
      * Solid stone from y = -10 to 0, feet stand at y = 1.
      */
     private fun ground() = TestWorld().fill(-20, -10, -20, 20, 0, 20)
+
+    @Test
+    fun `a shelter is dug out wider only into closed ground, never towards a cave or water`() {
+        val room = listOf(BlockPos(0, -2, 0))
+        val world = ground().fill(0, -2, 0, 0, -1, 0, Blocks.AIR.defaultBlockState())
+        assertEquals(4, roomCells(world, room, BreakableBlocks.ANY).size)
+        world.set(2, -2, 0, Blocks.AIR.defaultBlockState()).set(0, -2, 2, Blocks.WATER.defaultBlockState())
+        assertEquals(setOf(BlockPos(-1, -2, 0), BlockPos(0, -2, -1)), roomCells(world, room, BreakableBlocks.ANY).toSet())
+    }
 
     @Test
     fun `a staircase step into plain stone is safe`() {
