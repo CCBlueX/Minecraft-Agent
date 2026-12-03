@@ -193,8 +193,9 @@ internal class Activities(
         plan = match.plan(team.name)
         team.bed?.let { bed -> plan.locate(level, bed, senses::canPlace) }
         if (isLanding()) return
-        // The first choice of the round waits for the own bed, which is known a moment after the teleport
-        if (activity == null && team.bed == null && senses.matchSeconds < FIND_BED_SECONDS) {
+        // The first choice of the round waits for the own spawn and bed, known a moment after the teleport
+        val settling = team.bed == null || senses.matchSeconds < 3
+        if (activity == null && senses.matchSeconds < FIND_BED_SECONDS && settling) {
             goal = "Looking for the bed"
             return
         }
