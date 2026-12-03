@@ -132,6 +132,12 @@ internal class Activities(
     val skipped = HashMap<BlockPos, Long>()
     val failures = HashMap<BlockPos, Int>()
     var digging: BlockPos? = null
+    var diggingSince = 0L
+
+    /**
+     * Blocks the server would not let go of after a long dig: map blocks of the kinds covers are made of.
+     */
+    val unbreakable = HashSet<BlockPos>()
 
     // Shopping and the team chest
     var wishes: Wishes? = null

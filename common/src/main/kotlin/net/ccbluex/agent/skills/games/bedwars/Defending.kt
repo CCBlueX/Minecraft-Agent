@@ -20,8 +20,10 @@
 package net.ccbluex.agent.skills.games.bedwars
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.navigation.isSeen
 import net.ccbluex.agent.skills.aimAt
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.skills.hold
@@ -74,40 +76,32 @@ private suspend fun Activities.coverOnce(text: String, still: () -> Boolean): Bo
 internal fun Activities.isSkipping(pos: BlockPos): Boolean = (skipped[pos] ?: 0L) > tick
 
 /**
- * A spot that fails again (out of reach, someone in the way) is left alone for longer each time.
+ * A spot that fails again (out of reach, someone in the way) is left alone for longer each time; [reason] goes to
+ * the debug log.
  *
  * @agent claude-opus-5-5
  */
-internal fun Activities.skip(pos: BlockPos) {
+internal fun Activities.skip(pos: BlockPos, reason: String) {
     val times = (failures[pos] ?: 0) + 1
     failures[pos] = times
     skipped[pos] = tick + if (times < 2) SKIP_TICKS.toLong() else RETRY_TICKS.toLong() * times
     plan.failed(pos)
+    agent.logger.debug("Defence block {} skipped: {}", pos, reason)
 }
 
 /**
- * Places the defence block of [spot] against its support: walks to a cell in reach outside the defence, looks at
- * the face it goes against, and places once the last placement is far enough back.
+ * Places the defence block of [spot] against its support: walks to a cell in reach outside the defence until the
+ * face it goes against shows, looks at it, and places once the last placement is far enough back.
  *
  * @agent claude-opus-5-5
  */
 private suspend fun Activities.place(spot: Spot, still: () -> Boolean) {
     val target = spot.pos
-    while (!isInPlacingReach(target)) {
-        if (!still() || !isOpen(level, target)) return
-        if (travel.walk(agent, standFor(target), 0.3) == Travel.Status.BLOCKED) {
-            skip(target)
-            return
-        }
-        waitTicks(1)
-    }
-    support(level, target) ?: return skip(target)
-    // A support whose face towards the cell shows, never one behind another block
-    val face = support(level, target) { agent.seenPoint(target.relative(it), it.opposite) != null }
-        ?: return skip(target)
+    support(level, target) ?: return skip(target, "no support")
+    val face = approach(target, still) ?: return
     val against = target.relative(face)
     val side = face.opposite
-    val point = agent.seenPoint(against, side) ?: return skip(target)
+    val point = agent.seenPoint(against, side) ?: return skip(target, "out of sight")
     look(point)
     while (tick < placeAt) {
         waitTicks(1)
@@ -120,7 +114,31 @@ private suspend fun Activities.place(spot: Spot, still: () -> Boolean) {
     val hotbar = agent.body.hold(slot)
     val hit = agent.aimAt(against, side, hotbar)
     agent.body.selectHotbarSlot(hotbar)
-    if (hit == null || !agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) skip(target)
+    if (hit == null) {
+        skip(target, "aim missed $against $side")
+    } else if (!agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) {
+        skip(target, "click refused $against $side")
+    }
+}
+
+/**
+ * Walks towards a cell in reach of [target] until the face of a support towards it shows, never one behind another
+ * block; that support's side, or null once [still] fails or the way or the view stays blocked.
+ *
+ * @agent claude-opus-5-5
+ */
+private suspend fun Activities.approach(target: BlockPos, still: () -> Boolean): Direction? {
+    while (true) {
+        if (!still() || !isOpen(level, target)) return null
+        if (isInPlacingReach(target)) {
+            support(level, target) { agent.seenPoint(target.relative(it), it.opposite) != null }?.let { return it }
+        }
+        when (travel.walk(agent, standFor(target), 0.3)) {
+            Travel.Status.BLOCKED -> return null.also { skip(target, "no way") }
+            Travel.Status.ARRIVED -> return null.also { skip(target, "no support in sight from ${self.position()}") }
+            Travel.Status.MOVING -> waitTicks(1)
+        }
+    }
 }
 
 /**
@@ -134,13 +152,14 @@ private fun Activities.isInPlacingReach(target: BlockPos): Boolean {
 }
 
 /**
- * The nearest cell to stand in within reach of [target], outside the defence layers up to the target's, so the
- * agent never walls itself in; the team spawn without one.
+ * The nearest cell to stand in within reach of [target] that shows the face of a support towards it, outside the
+ * defence layers up to the target's, so the agent never walls itself in; the team spawn without one.
  *
  * @agent claude-opus-5-5
  */
 private fun Activities.standFor(target: BlockPos): Vec3 {
     val here = self.position()
+    val eyeHeight = self.eyeHeight.toDouble()
     var best: BlockPos? = null
     var bestDistance = Double.MAX_VALUE
     for (dx in -3..3) {
@@ -151,8 +170,13 @@ private fun Activities.standFor(target: BlockPos): Vec3 {
                 val feet = target.offset(dx, dy, dz)
                 val blocked = plan.isInTheWay(feet, target) || plan.isInTheWay(feet.above(), target)
                 if (blocked || !isStandable(feet)) continue
+                val eye = Vec3.atBottomCenterOf(feet).add(0.0, eyeHeight, 0.0)
+                val shows = support(level, target) { side ->
+                    val face = Vec3.atCenterOf(target).add(side.unitVec3.scale(0.5))
+                    level.isSeen(eye, face, target.relative(side), side.opposite, self)
+                } != null
                 val distance = Vec3.atBottomCenterOf(feet).distanceToSqr(here)
-                if (distance < bestDistance) {
+                if (shows && distance < bestDistance) {
                     best = feet
                     bestDistance = distance
                 }

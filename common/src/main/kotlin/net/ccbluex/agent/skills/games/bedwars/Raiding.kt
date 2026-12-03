@@ -39,6 +39,11 @@ private const val RETRY_TICKS = 1200
 private const val RAY_STEP = 0.2
 
 /**
+ * Longer than any cover block takes to dig with the wrong tool, obsidian aside.
+ */
+private const val GIVE_UP_TICKS = 400
+
+/**
  * Wool an agent keeps for bridging to a generator or after a player.
  */
 internal const val TRAVEL_WOOL = 12
@@ -190,8 +195,9 @@ private fun Activities.chase(prey: Player): Boolean {
 }
 
 /**
- * The bed, or the first block placed in the round between the agent's eyes and it. Map blocks are never the target,
- * and neither is the agent's own bed.
+ * The bed, or the first block between the agent's eyes and it that covers it: one placed in the round, or one of
+ * the kinds shops sell for covers, as a cover placed before its chunk came in is not known as placed. Map blocks are
+ * never the target, nor a block that would not break, nor the agent's own bed.
  *
  * @agent claude-opus-5-5
  */
@@ -206,15 +212,18 @@ internal fun Activities.digTarget(bed: BlockPos): BlockPos {
     while (step < length) {
         val pos = BlockPos.containing(eye.add(direction.scale(step)))
         step += RAY_STEP
-        if (pos in own) continue
+        if (pos in own || pos in unbreakable) continue
         if (isBed(level, pos)) return pos
-        if (isSolid(level, pos) && senses.isPlayerPlaced(pos)) return pos
+        if (isSolid(level, pos) && (senses.isPlayerPlaced(pos) || isCoverBlock(level.getBlockState(pos).block))) {
+            return pos
+        }
     }
     return bed
 }
 
 /**
- * Digs [pos] with the right tool from where it stands, walking up to it first when out of reach.
+ * Digs [pos] with the right tool from where it stands, walking up to it first when out of reach. A block still
+ * standing after [GIVE_UP_TICKS] of digging is one the server keeps, and left alone from then on.
  *
  * @agent claude-opus-5-5
  */
@@ -235,7 +244,12 @@ internal fun Activities.dig(pos: BlockPos) {
         if (tool >= 0) body.hold(tool) else body.releaseHotbarSlot()
         if (face == null) return
         digging = pos
+        diggingSince = tick
         agent.navigator.startDestroy(pos, face)
+    } else if (tick - diggingSince > GIVE_UP_TICKS && !isBed(level, pos)) {
+        agent.logger.debug("Gave up digging {}", pos)
+        unbreakable += pos
+        stopDigging()
     } else if (face != null) {
         agent.navigator.continueDestroy(pos, face)
     }

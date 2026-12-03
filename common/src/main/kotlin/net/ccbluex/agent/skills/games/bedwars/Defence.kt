@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.BedPart
+import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockStateProperties
 import java.util.Random
@@ -112,6 +113,16 @@ internal fun bedHalves(level: BlockGetter, pos: BlockPos): List<BlockPos> {
  * @agent claude-opus-5-5
  */
 internal fun isBed(level: BlockGetter, pos: BlockPos): Boolean = level.getBlockState(pos).block.`is`(BlockKind.BED)
+
+/**
+ * Whether [block] is of a kind Bed Wars shops sell to cover beds with: wool, wood, end stone, obsidian, terracotta,
+ * glass or ladders.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun isCoverBlock(block: Block): Boolean = COVER_KINDS.any { block.id.endsWith(it) }
+
+private val COVER_KINDS = listOf("wool", "planks", "end_stone", "obsidian", "terracotta", "glass", "ladder")
 
 /**
  * Whether a block collides; what Bukkit calls solid for the blocks a defence or a bridge is built of.
