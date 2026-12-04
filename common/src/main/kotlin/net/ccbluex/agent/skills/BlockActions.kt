@@ -59,12 +59,6 @@ private const val CLOSEST = 1.8
 private const val AIM_TICKS = 20
 
 /**
- * Time a dig takes over the game's break time before its last tick, as anticheats time a break between the start and
- * the finish they receive.
- */
-private const val BREAK_SLACK_NANOS = 150_000_000L
-
-/**
  * Walks until a point of the block at [pos] is in [reach] and in sight, on [face] when given: a look at it hits the
  * block first, through no other. Closer each try, as round a corner or over a ledge the block shows only from near;
  * false when it never came into sight or the way was blocked.
@@ -255,8 +249,7 @@ public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean {
 public suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean = true): Boolean = dig(pos, forDrops, ::diggingSlot)
 
 /**
- * [dig] with the carried slot [slotFor] picks for the block, -1 for none in particular. Its last tick waits until the
- * game's break time and [BREAK_SLACK_NANOS] have passed on the clock, as ticks run bunched once the client lags behind.
+ * [dig] with the carried slot [slotFor] picks for the block, -1 for none in particular.
  *
  * @agent claude-opus-5-5
  */
@@ -277,9 +270,6 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
         // Some ticks over what the server counts, for the latency and a slower start
         val limit = ticksToBreak.toInt() + 20
         var started = false
-        var startedAt = 0L
-        var destroyTicks = 0
-        val breakNanos = (ticksToBreak * 50_000_000.0).toLong() + BREAK_SLACK_NANOS
         val centre = Vec3.atCenterOf(pos)
         var aimed = aimAt(pos, null, hotbar) != null
         if (!aimed && body.player.eyePosition.distanceTo(centre) > CLOSEST) {
@@ -296,13 +286,9 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
             // Only while the rotation the server has hits the block itself, never through another
             val hit = sentHit(pos, null) ?: return@tickUntil false
             if (started) {
-                if (destroyTicks + 2 < ticksToBreak || System.nanoTime() - startedAt >= breakNanos) {
-                    destroyTicks++
-                    navigator.continueDestroy(pos, hit.direction)
-                }
+                navigator.continueDestroy(pos, hit.direction)
             } else {
                 started = navigator.startDestroy(pos, hit.direction)
-                startedAt = System.nanoTime()
             }
             false
         }
