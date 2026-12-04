@@ -25,6 +25,7 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
+import org.slf4j.LoggerFactory
 
 /**
  * Bow, rod, throwables and pearls: everything the fighter shoots or throws at its target.
@@ -287,13 +288,18 @@ internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
         val rotation = rotation ?: return false
         fight.lookAt(rotation, 3.0)
         if (!fight.aimed(rotation, 3.0)) return fight.tick - since <= AIM_TICKS
-        if (fight.hands.mainHand.isOf(Items.ENDER_PEARL)) fight.hands.use()
+        if (fight.hands.mainHand.isOf(Items.ENDER_PEARL)) {
+            fight.hands.use()
+            logger.info("Escape pearl at {} hp, target {} away", fight.player.health, fight.distance())
+        }
         return false
     }
 
     override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
 
     companion object {
+        private val logger = LoggerFactory.getLogger("Agent/EscapePearl")
+
         const val LOW = 0.35
         const val CLOSE = 6.0
         const val MIN_AWAY = 10.0
