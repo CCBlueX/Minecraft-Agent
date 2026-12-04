@@ -40,7 +40,7 @@ import net.ccbluex.agent.math.Vec3
  * A survival player's reflexes, ticked by the game mode before its plan: swim to air before drowning, climb out of
  * powder snow, back away from a creeper about to blow, and fight the nearest hostile mob that comes close, or is at a
  * teammate nearby ([net.ccbluex.agent.skills.games.RoundSenses.isTeammate]), while armed and not outmatched, else
- * back away. While it is busy with one, the plan waits.
+ * back away, as also from one it fought for half a minute in vain. While it is busy with one, the plan waits.
  *
  * @agent claude-opus-5-5
  */
@@ -54,6 +54,12 @@ public class Dangers {
         private set
 
     private var calmTicks = 0
+
+    /**
+     * When the fight with [threat] began; one that goes on past [FIGHT_TICKS], as with a mob it cannot get at, it
+     * backs away from instead.
+     */
+    private var engagedAt = 0L
 
     /**
      * Where the head was last out of water: in a flooded cave the way back there is the one way known to air.
@@ -98,7 +104,8 @@ public class Dangers {
             // Without a sword or an axe a zombie takes twenty punches, and two mobs at once wear down an unarmoured
             // player: it backs off and lets its health come back, as a fight on would end it
             val outmatched = !isArmed(player) || player.health <= RETREAT_HEALTH ||
-                near.size > 1 && player.health < OUTNUMBERED_HEALTH
+                near.size > 1 && player.health < OUTNUMBERED_HEALTH ||
+                threat === target && agent.ticks - engagedAt > FIGHT_TICKS
             if (outmatched && near.isEmpty()) {
                 // Not its fight to pick unarmed or hurt; the teammate is on its own
                 return threat != null && calm(agent)
@@ -149,7 +156,10 @@ public class Dangers {
     }
 
     private fun engage(agent: Agent, mob: Mob, fight: Boolean) {
-        if (threat !== mob) calmTicks = 0
+        if (threat !== mob) {
+            calmTicks = 0
+            engagedAt = agent.ticks
+        }
         threat = mob
         if (fight) agent.skills.fight?.engage(mob) else agent.skills.fight?.disengage()
     }
@@ -228,6 +238,7 @@ public class Dangers {
         const val CALM_TICKS = 40
         const val RETREAT_HEALTH = 8f
         const val OUTNUMBERED_HEALTH = 16f
+        const val FIGHT_TICKS = 600
         const val SNOW_RANGE = 5
         const val AIR_RANGE = 8
     }
