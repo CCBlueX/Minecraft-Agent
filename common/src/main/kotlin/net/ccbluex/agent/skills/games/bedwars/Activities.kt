@@ -328,7 +328,10 @@ internal class Activities(
         joined = false
     }
 
-    fun damaged(attacker: Entity?) = threats.damaged(attacker, tick)
+    fun damaged(attacker: Entity?) {
+        if (attacker is Player) ignored -= attacker.scoreboardName
+        threats.damaged(attacker, tick)
+    }
 
     private fun think() {
         thinkAt = tick + THINK_TICKS + random.nextInt(THINK_SPREAD) - (traits.skill * 15).toInt()
@@ -401,7 +404,7 @@ internal class Activities(
             agent.listener.engaged(enemy)
         }
         engaged = true
-        if (isStandoff(enemy)) {
+        if (activity == Activity.RUSH && isStandoff(enemy)) {
             stand()
             return
         }
@@ -410,8 +413,9 @@ internal class Activities(
     }
 
     /**
-     * Whether the fight with [enemy] went nowhere for [STANDOFF_TICKS], no hit landed and no step closer, as with one
-     * across a gap or up a tower: then it is left alone for [IGNORE_TICKS] and the activity goes on.
+     * Whether the fight with [enemy] on a rush went nowhere for [STANDOFF_TICKS], no hit landed and no step closer, as
+     * with one across a gap or up a tower: then it is left alone for [IGNORE_TICKS], or until it lands a hit, and the
+     * rush goes on.
      */
     private fun isStandoff(enemy: Player): Boolean {
         val distance = self.distanceTo(enemy).toDouble()
