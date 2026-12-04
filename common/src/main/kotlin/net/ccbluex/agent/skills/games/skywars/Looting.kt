@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.games.skywars
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.block.BlockEntityType
 import kotlin.math.abs
@@ -30,6 +31,11 @@ internal const val OWN_CHEST_RANGE = 7.0
 private const val REAL_PLAYER_NEAR_CHEST = 12.0
 private const val FIRST_PICK_MIN = 60
 private const val FIRST_PICK_MAX = 100
+
+/**
+ * The most ticks after a chest it stands still for the gear ability to put on armor from it.
+ */
+private const val ARMOR_WAIT = 40
 
 /**
  * Chests a bridge or flight leads to first, before the loot ability walks up to them.
@@ -122,18 +128,26 @@ private const val SAME_LEVEL = 3
 
 /**
  * Loots the nearest of [chests] one after the other while any is the agent's to loot: a far chest is travelled to
- * first, a close one left to the loot ability, which walks up, opens it and takes what is wanted. Returns once none
- * is left.
+ * first, a close one left to the loot ability, which walks up, opens it and takes what is wanted. Armor from a chest
+ * goes on before the next one: a rusher comes while the agent still loots. Returns once none is left.
  *
  * @agent claude-opus-5-5
  */
 internal suspend fun Round.loot(chests: () -> List<BlockPos>, where: String, leftovers: Boolean) {
     val loot = agent.skills.loot ?: return
+    var armorWait = 0
     while (true) {
         val current = chest
         if (current != null && loot.isLooting) {
             loot.open(current)
             goal = "Looting"
+            armorWait = 0
+            waitTicks(1)
+            continue
+        }
+        if (agent.skills.gear != null && armorWait++ < ARMOR_WAIT && GearScore.hasArmorToWear(player)) {
+            agent.takeMovement()
+            goal = "Putting on armor"
             waitTicks(1)
             continue
         }

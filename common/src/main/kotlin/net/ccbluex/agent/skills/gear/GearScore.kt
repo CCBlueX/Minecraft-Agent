@@ -90,6 +90,15 @@ internal class GearScore(val armor: Double, val weapon: Double, val health: Doub
 
         fun wornArmor(entity: LivingEntity): Double = ARMOR_SLOTS.sumOf { armorScore(entity.getItemBySlot(it)) }
 
+        /**
+         * Whether [player] carries a piece of armor that beats the one worn in its slot.
+         */
+        fun hasArmorToWear(player: Player): Boolean = CARRIED_SLOTS.any { slot ->
+            val stack = player.inventory.getItem(slot)
+            val armorSlot = armorSlot(stack)
+            armorSlot != null && armorScore(stack) > armorScore(player.getItemBySlot(armorSlot))
+        }
+
         fun bestWeapon(inventory: Inventory): Double = CARRIED_SLOTS.maxOf { weaponScore(inventory.getItem(it)) }
 
         /**
