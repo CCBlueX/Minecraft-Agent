@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(navigation): pillar jumps wait for a clear head",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 40, "cachedInput": 6167283, "cacheWrite": 36489, "output": 14311 },
+      "usd": 1.81
+    }
+  ]
+}

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
@@ -315,7 +316,7 @@ internal class Follower(
         when {
             pillars -> {
                 keys.directionalInput = centerInput(position, step.feet, frameYRot)
-                keys.jump = player.onGround()
+                keys.jump = player.onGround() && isHeadClear()
             }
 
             // Bridging: lean over the edge, so the side of the block below is in sight.
@@ -343,6 +344,17 @@ internal class Follower(
         } else {
             movement = Movement(target, safeWalk = true)
         }
+    }
+
+    /**
+     * Whether a jump from here rises its full height, no block over the player's head within it, as one over the next
+     * cell that a player off the middle of its own would hit.
+     *
+     * @agent claude-opus-5-5
+     */
+    private fun isHeadClear(): Boolean {
+        val box = player.boundingBox
+        return level.noBlockCollision(player, AABB(box.minX, box.maxY, box.minZ, box.maxX, box.maxY + 1.25, box.maxZ))
     }
 
     private fun act(pos: BlockPos, step: Step) =
