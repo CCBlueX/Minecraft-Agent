@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.games.skywars
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.buildingBlocks
@@ -100,19 +101,40 @@ private fun Round.foe(enemy: Player, teammates: List<Player>): Foe {
 
 /**
  * Islands of other cages nobody stands on, not the own one, with chests to loot: early on those no real player
- * touched, after the rush also what their owners left.
+ * touched, after the rush also what their owners left. Without known cages, as on a client, the islands are the
+ * groups of chests outside the middle.
  *
  * @agent claude-opus-5-5
  */
 private fun Round.raids(enemies: List<Player>): List<Place> {
     val position = player.position()
-    return senses.cages.filter { cage ->
+    return senses.cages.ifEmpty { chestIslands() }.filter { cage ->
         cage.horizontalDistanceTo(island) >= SkyWars.ISLAND_RADIUS + 2 &&
             !isAvoided(BlockPos.containing(cage)) &&
             enemies.none { it.position().horizontalDistanceTo(cage) <= OCCUPIED }
     }.mapNotNull { cage ->
         val chests = lootable(chestsNear(cage, OWN_CHEST_RANGE), leftovers = senses.matchSeconds >= Plans.EARLY_RAID)
         if (chests.isEmpty()) null else Place(cage, WayCost.of(terrain, position, cage), chests)
+    }
+}
+
+/**
+ * The centres of the groups of chests outside the middle, each chest within [SkyWars.ISLAND_RADIUS] of its group's
+ * first one.
+ *
+ * @agent claude-opus-5-5
+ */
+private fun Round.chestIslands(): List<Vec3> {
+    val middle = middleChests().toSet()
+    val groups = ArrayList<MutableList<Vec3>>()
+    for (pos in senses.chests) {
+        if (pos in middle) continue
+        val at = Vec3.atBottomCenterOf(pos)
+        groups.firstOrNull { it[0].horizontalDistanceTo(at) <= SkyWars.ISLAND_RADIUS }?.add(at)
+            ?: groups.add(mutableListOf(at))
+    }
+    return groups.map { group ->
+        Vec3(group.sumOf { it.x } / group.size, group.sumOf { it.y } / group.size, group.sumOf { it.z } / group.size)
     }
 }
 
