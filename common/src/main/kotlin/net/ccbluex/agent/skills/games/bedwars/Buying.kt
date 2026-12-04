@@ -206,13 +206,21 @@ internal suspend fun Activities.upgrade() {
 
 /**
  * Walks to the shopkeeper or the upgrades keeper, turns to them and starts the purchase. After a failed purchase it
- * keeps to its generator for [ShopVisits.AWAY_TICKS] rather than going back to the shop every tick.
+ * keeps to its generator for [ShopVisits.AWAY_TICKS] rather than going back to the shop every tick. Far from home,
+ * where the keeper is out of sight, it heads home first.
  *
  * @agent claude-opus-5-5
  */
 internal suspend fun Activities.shop(wish: Wish, offer: Offer) {
     val shop = agent.skills.shop ?: return
-    val at = (if (offer.upgrade != null) team.upgrader else team.shopkeeper) ?: return
+    val at = if (offer.upgrade != null) team.upgrader else team.shopkeeper
+    if (at == null) {
+        if (isOnIsland()) return
+        goal = "Heading home for ${wish.name}"
+        plan.bridge(game, null)
+        travel.bridgeTo(agent, team.spawn, 2.0, tick)
+        return
+    }
     if (!shopVisits.mayVisit(tick)) {
         gather(offer.currency)
         return
