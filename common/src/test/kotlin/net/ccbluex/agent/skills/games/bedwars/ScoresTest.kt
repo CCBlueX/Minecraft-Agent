@@ -115,9 +115,9 @@ class ScoresTest {
     @Test
     fun `ores wait for their time and are left to one agent`() {
         val opening = scores(Facts(seconds = 10, diamondTrip = true), middling).getValue(Activity.DIAMONDS)
-        assertEquals(0.2 + 0.3 - 0.35, opening, 1e-9)
+        assertEquals(0.2 + 0.3 - 0.35 - 0.5, opening, 1e-9)
         val taken = scores(Facts(seconds = 100, diamondTrip = true, diamondMates = 1), middling).getValue(Activity.DIAMONDS)
-        assertEquals(0.2 + 0.3 - 0.35, taken, 1e-9)
+        assertEquals(0.2 + 0.3 - 0.35 - 0.5, taken, 1e-9)
         assertFalse(Activity.EMERALDS in scores(Facts(seconds = 100, emeraldTrip = true), middling))
         val emeralds = scores(Facts(seconds = 400, emeraldTrip = true, hasIronSword = true), middling)
         assertEquals(0.1 + 0.25 + 0.15, emeralds.getValue(Activity.EMERALDS), 1e-9)
@@ -127,7 +127,7 @@ class ScoresTest {
     fun `rushing grows over the round and drops when nobody is home`() {
         val aggressive = middling.copy(aggression = 0.9)
         val opening = scores(Facts(seconds = 30, hasRushTarget = true), aggressive).getValue(Activity.RUSH)
-        assertEquals(0.25 + 0.63 + 0.225 - 0.05, opening, 1e-9)
+        assertEquals(0.25 + 0.63 + 0.225 - 0.05 - 0.5, opening, 1e-9)
         val late = scores(Facts(seconds = 700, hasRushTarget = true), aggressive).getValue(Activity.RUSH)
         assertEquals(0.25 + 0.63 + 0.2 + 0.3, late, 1e-9)
         val alone = scores(Facts(seconds = 200, hasRushTarget = true, nobodyHome = true), aggressive).getValue(Activity.RUSH)
@@ -139,9 +139,9 @@ class ScoresTest {
     @Test
     fun `hunting is the way to go once no bed is left to rush`() {
         val noBeds = scores(Facts(hasPrey = true), middling).getValue(Activity.HUNT)
-        assertEquals(0.35 + 0.25 + 0.45, noBeds, 1e-9)
+        assertEquals(0.35 + 0.25 + 0.45 - 0.5, noBeds, 1e-9)
         val beds = scores(Facts(hasPrey = true, hasRushTarget = true, hunters = 1), middling).getValue(Activity.HUNT)
-        assertEquals(0.35 + 0.25 - 0.2, beds, 1e-9)
+        assertEquals(0.35 + 0.25 - 0.2 - 0.5, beds, 1e-9)
     }
 
     @Test

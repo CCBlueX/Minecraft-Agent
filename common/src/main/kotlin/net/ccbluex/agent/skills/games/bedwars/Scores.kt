@@ -173,6 +173,8 @@ internal fun scores(f: Facts, t: Traits): Map<Activity, Double> {
         var score = (if (layer == 1) 0.5 else 0.2) + 0.55 * t.caution + if (f.seconds < 90) 0.3 else 0.0
         if (layer == 1 && f.seconds < 60) score += 0.5
         if (layer > 1 && !f.hasCoverBlocks && !f.affordsCoverBlocks) score -= 0.3
+        // Hard blocks over the wool before the first rushers come
+        if (layer > 1 && f.seconds < EARLY_HOME_SECONDS && (f.hasCoverBlocks || f.affordsCoverBlocks)) score += 0.3
         if (f.coverers >= maxOf(1, f.openSpots / COVER_SHARE)) score -= 0.45
         if (f.intruderDistance != null && f.intruderDistance > GUARD_RANGE) score += 0.3
         scores[Activity.COVER] = score - 0.6 * f.away
@@ -240,6 +242,10 @@ internal fun scores(f: Facts, t: Traits): Map<Activity, Double> {
             (if (f.brawlMateIsReal) 0.25 else 0.0) - distance / 50
     }
 
+    // The first rushers reach a base in one to two minutes: until then the agent keeps by its bed
+    if (f.bedAlive && f.seconds < EARLY_HOME_SECONDS) {
+        for (away in AWAY_ACTIVITIES) scores.computeIfPresent(away) { _, score -> score - 0.5 }
+    }
     if (f.strategy == Strategy.HOLD_BASE) scores.keys.removeAll(AWAY_ACTIVITIES)
     return scores
 }
@@ -286,6 +292,11 @@ internal const val COVER_SHARE = 6
 internal const val GUARD_RANGE = 12.0
 
 private const val ENOUGH_EMERALDS = 6
+
+/**
+ * How long into the round the agent stays home with its bed.
+ */
+private const val EARLY_HOME_SECONDS = 150
 
 /**
  * What a [Strategy.HOLD_BASE] agent never leaves home for.

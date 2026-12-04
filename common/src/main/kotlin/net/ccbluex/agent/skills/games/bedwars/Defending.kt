@@ -273,6 +273,17 @@ private suspend fun Activities.intercept(enemy: Player): Boolean {
             spotAt = tick
         }
         if (landing.horizontalDistanceTo(team.spawn) > Activities.ISLAND + 6) return false
+        // Its bridge cut at our edge while it is still out on it: back across or into the void
+        val cut = bridgeEnd(enemy.position())
+        if (cut != null && enemy.position().distanceTo(Vec3.atCenterOf(cut)) > 2.5 &&
+            eyes().distanceTo(Vec3.atCenterOf(cut)) <= 4.5
+        ) {
+            plan.bridge(game, null)
+            goal = "Cutting $name's bridge"
+            dig(cut)
+            waitTicks(1)
+            continue
+        }
         stopDigging()
         plan.bridge(game, null)
         goal = "Waiting for $name"
@@ -288,8 +299,9 @@ private suspend fun Activities.intercept(enemy: Player): Boolean {
 }
 
 /**
- * Two blocks inside the last point with ground under it on the straight way from the base toward [toward]: by the
- * edge of the island an enemy coming that way lands on, with ground behind the agent to take a hit.
+ * Three blocks inside the last point with island ground under it on the straight way from the base toward [toward]:
+ * by the edge of the island an enemy coming that way lands on, with ground behind the agent to take a hit. A bridge
+ * the enemy built is not island.
  *
  * @agent claude-opus-5-5
  */
@@ -305,8 +317,34 @@ private fun Activities.landing(toward: Vec3): Vec3 {
         walked += LANDING_STEP
         val point = from.add(step.scale(walked / LANDING_STEP))
         if (WayCost.isVoidBelow(terrain(), point.x, point.y + 0.5, point.z)) break
+        // Past the bed's own defence, which players placed too
+        if (walked > 4 && senses.isPlayerPlaced(BlockPos.containing(point).below())) break
         ground = walked
     }
-    val inside = (ground - 2.0).coerceAtLeast(0.0)
+    val inside = (ground - 3.0).coerceAtLeast(0.0)
     return Vec3.atBottomCenterOf(BlockPos.containing(from.add(step.scale(inside / LANDING_STEP))))
+}
+
+/**
+ * The first bridge block a player placed beyond the island's ground on the straight way from the base toward
+ * [toward], where a bridge coming that way joins the island; null for none.
+ *
+ * @agent claude-opus-5-5
+ */
+private fun Activities.bridgeEnd(toward: Vec3): BlockPos? {
+    val from = threats.base(team)
+    val way = toward.subtract(from).multiply(1.0, 0.0, 1.0)
+    val length = way.length()
+    if (length < LANDING_STEP) return null
+    val step = way.scale(LANDING_STEP / length)
+    var walked = 0.0
+    while (walked < length) {
+        walked += LANDING_STEP
+        val below = BlockPos.containing(from.add(step.scale(walked / LANDING_STEP))).below()
+        if (walked > 4 && senses.isPlayerPlaced(below) && isSolid(level, below)) return below
+        if (!isSolid(level, below) && WayCost.isVoidBelow(terrain(), below.x + 0.5, below.y + 1.0, below.z + 0.5)) {
+            return null
+        }
+    }
+    return null
 }
