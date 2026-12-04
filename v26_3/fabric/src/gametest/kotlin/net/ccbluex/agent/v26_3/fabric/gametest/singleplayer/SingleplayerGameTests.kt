@@ -42,6 +42,7 @@ import net.ccbluex.agent.v26_3.fabric.gametest.playerMotion
 import net.ccbluex.agent.v26_3.fabric.gametest.playerSimulation
 import net.ccbluex.agent.v26_3.fabric.gametest.rideNavigation
 import net.ccbluex.agent.v26_3.fabric.gametest.sheltering
+import net.ccbluex.agent.v26_3.fabric.gametest.climbingOut
 import net.ccbluex.agent.v26_3.fabric.gametest.sleeping
 import net.ccbluex.agent.v26_3.fabric.gametest.tilling
 import net.ccbluex.agent.v26_3.fabric.gametest.tunnelGlide
@@ -215,6 +216,11 @@ public class SleepGameTest : SingleplayerGameTest(sleeping)
  * @agent claude-opus-5-5
  */
 public class ShelterGameTest : SingleplayerGameTest(sheltering)
+
+/**
+ * @agent claude-opus-5-5
+ */
+public class ClimbOutGameTest : SingleplayerGameTest(climbingOut)
 
 /**
  * @agent claude-opus-5-5
