@@ -242,7 +242,8 @@ internal class Activities(
     private fun isMarooned(): Boolean {
         if (agent.isLettingGo) return true
         val away = !isOnIsland() || self.y < team.spawn.y - 2
-        val stranded = away && self.onGround() && agent.navigator.isStranded && !hasBlocks()
+        val noWay = agent.navigator.isStranded || tick - travel.blockedAt < 400
+        val stranded = away && self.onGround() && noWay && !hasBlocks()
         strandedTicks = if (stranded) strandedTicks + 1 else 0
         return strandedTicks >= if (team.isBedAlive) MAROONED_TICKS else LAST_STAND_TICKS
     }
