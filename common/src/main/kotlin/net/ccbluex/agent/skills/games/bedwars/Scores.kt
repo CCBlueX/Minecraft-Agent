@@ -172,7 +172,12 @@ internal fun scores(f: Facts, t: Traits): Map<Activity, Double> {
     f.coverLayer?.let { layer ->
         var score = (if (layer == 1) 0.5 else 0.2) + 0.55 * t.caution + if (f.seconds < 90) 0.3 else 0.0
         if (layer == 1 && f.seconds < 60) score += 0.5
-        if (layer > 1 && !f.hasCoverBlocks && !f.affordsCoverBlocks) score -= 0.3
+        // A hard layer over the wool before the first rushers come, saved up for before any armor
+        if (layer > 1 && f.seconds < HARD_COVER_SECONDS) {
+            score += 0.6
+        } else if (layer > 1 && !f.hasCoverBlocks && !f.affordsCoverBlocks) {
+            score -= 0.3
+        }
         if (f.coverers >= maxOf(1, f.openSpots / COVER_SHARE)) score -= 0.45
         if (f.intruderDistance != null && f.intruderDistance > GUARD_RANGE) score += 0.3
         scores[Activity.COVER] = score - 0.6 * f.away
@@ -286,6 +291,11 @@ internal const val COVER_SHARE = 6
 internal const val GUARD_RANGE = 12.0
 
 private const val ENOUGH_EMERALDS = 6
+
+/**
+ * Until when an outer layer of the bed's cover comes before the agent's own gear.
+ */
+private const val HARD_COVER_SECONDS = 120
 
 /**
  * What a [Strategy.HOLD_BASE] agent never leaves home for.

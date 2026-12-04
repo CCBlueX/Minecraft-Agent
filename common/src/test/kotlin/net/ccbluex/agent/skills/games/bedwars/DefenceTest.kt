@@ -106,13 +106,12 @@ class DefenceTest {
 
     @Test
     fun `shapes are rolled by their weights`() {
-        assertEquals(Shape.WOOL_CAP, Shape.roll(fixed(0)))
-        assertEquals(Shape.WOOL_CAP, Shape.roll(fixed(4)))
-        assertEquals(Shape.DOUBLE_WOOL, Shape.roll(fixed(5)))
-        assertEquals(Shape.WOOD_SHELL, Shape.roll(fixed(9)))
-        assertEquals(Shape.END_STONE_SHELL, Shape.roll(fixed(15)))
-        assertEquals(Shape.HARD_CORE, Shape.roll(fixed(20)))
-        assertEquals(Shape.FORT, Shape.roll(fixed(24)))
+        assertEquals(Shape.WOOD_SHELL, Shape.roll(fixed(0)))
+        assertEquals(Shape.WOOD_SHELL, Shape.roll(fixed(5)))
+        assertEquals(Shape.END_STONE_SHELL, Shape.roll(fixed(6)))
+        assertEquals(Shape.HARD_CORE, Shape.roll(fixed(11)))
+        assertEquals(Shape.FORT, Shape.roll(fixed(13)))
+        assertEquals(Shape.FORT, Shape.roll(fixed(15)))
     }
 
     @Test
