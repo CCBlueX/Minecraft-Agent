@@ -94,6 +94,13 @@ class PlansTest {
     }
 
     @Test
+    fun noHuntUnder14HpUnlessTheFoeIsLower() {
+        assertNull(Plans.hunt(situation(health = 12.0), rusher, foe(health = 20.0)))
+        assertTrue(Plans.hunt(situation(health = 12.0), rusher, foe(health = 6.0)) != null)
+        assertTrue(Plans.hunt(situation(health = 14.0), rusher, foe(health = 20.0)) != null)
+    }
+
+    @Test
     fun betterGearedFoesOnlyWhileBusy() {
         assertNull(Plans.hunt(situation(gear = 8.0), rusher, foe(gear = 12.0)))
         assertTrue(Plans.hunt(situation(gear = 8.0), rusher, foe(gear = 12.0, busy = true)) != null)

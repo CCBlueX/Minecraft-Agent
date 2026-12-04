@@ -225,6 +225,7 @@ internal object Plans {
         // Early on the rushers meet each other first, busy or not; later a better geared player is only gone for
         // while someone else keeps it busy
         if (s.seconds < EARLY_RAID || foe.gear > s.gear && !foe.fightingOther) return null
+        if (s.health < LOW_HUNT && foe.health >= s.health) return null
         var pearl = false
         if (!foe.reachable && !s.canGo(foe.way)) {
             val spare = if (p.aggression > 0.6) 0 else 1
@@ -233,7 +234,7 @@ internal object Plans {
         }
         val edge = (2 * (s.gear - foe.gear) * (0.5 + p.caution)).coerceIn(-25.0, 20.0)
         var score = 15 + 40 * p.aggression + edge + 10 * (1 - foe.health / 20) + 30 * (s.health / 20 - 0.6) -
-            (if (s.health < 8) 20 else 0) - 0.6 * travel(foe.way) + s.pressure + if (s.enemies.size <= 2) 12 else 0
+            0.6 * travel(foe.way) + s.pressure + if (s.enemies.size <= 2) 12 else 0
         if (foe.fightingOther) score += 30 * p.opportunism
         score += 15 * foe.teammatesNear
         if (pearl) score -= 10
@@ -276,6 +277,7 @@ internal object Plans {
     const val REFILL_WAIT = 15
     const val PEARL_RANGE = 36.0
     const val EARLY_RAID = 60
+    const val LOW_HUNT = 14.0
     const val GATHER_BELOW = 16
     const val LATE_GATHER = 200
     const val PICKUP_SCORE = 75.0
