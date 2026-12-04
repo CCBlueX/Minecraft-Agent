@@ -222,8 +222,9 @@ internal suspend fun Agent.lookAbout(random: Random) {
 }
 
 /**
- * Digs three blocks straight down where it stands and closes the hole over its head with a block, one it carried or
- * dug out, so no monster gets at it; false when the ground there is not safe to dig into (fluids, a cave below,
+ * Digs three blocks straight down where it stands, first clearing grass or snow at its feet, which hides the ground
+ * from the look, and closes the hole over its head with a block, one it carried or dug out, so no monster gets at it;
+ * false when the ground there is not safe to dig into (fluids, a cave below,
  * blocks that fall), the navigator's options keep it from breaking them, or it has no block left. A walk out later
  * digs or builds its way up.
  *
@@ -241,6 +242,11 @@ public suspend fun Agent.digIn(): Boolean {
     fun isIn(cell: BlockPos) = player.onGround() && player.blockPosition().y <= cell.y
     // Standing partly over a neighbour, the player would stay up on it once the hole opens; from the middle it drops
     navigator.walkTo(Vec3.atBottomCenterOf(top), 0.2)
+    val plant = body.level.getBlockState(top)
+    if (!plant.isAir && plant.canBeReplaced() && !dig(top, forDrops = false)) {
+        listener.step("could not clear ${top.toShortString()} to dig in")
+        return false
+    }
     for (cell in hole) {
         if (!dig(cell, forDrops = false)) {
             listener.step("could not dig ${cell.toShortString()} to dig in")

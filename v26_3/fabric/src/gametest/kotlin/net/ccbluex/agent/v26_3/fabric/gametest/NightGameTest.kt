@@ -82,8 +82,9 @@ internal val sleeping: GameTestScope.() -> Unit = {
 }
 
 /**
- * A survival agent at night, standing off the middle of its block on plain ground, digs in three blocks deep, closes
- * the hole over its head, and comes out of its wait once it is day; on ground it cannot dig, it pillars up out of reach.
+ * A survival agent at night, standing off the middle of its block in grass on plain ground, digs in three blocks
+ * deep, closes the hole over its head, and comes out of its wait once it is day; on ground it cannot dig, it pillars
+ * up out of reach.
  *
  * @agent claude-opus-5-5
  */
@@ -91,6 +92,7 @@ internal val sheltering: GameTestScope.() -> Unit = {
     run("clear $playerName")
     fill(BlockPos(-4, -60, -4), BlockPos(4, -56, 4), "minecraft:air")
     run("time set 18000")
+    fill(BlockPos(0, -60, 0), BlockPos(0, -60, 0), "minecraft:short_grass")
     run("tp $playerName 0.85 -60 0.5")
     awaitServer("entity @a[name=$playerName,x=0.85,y=-60,z=0.5,distance=..0.2]")
     lateinit var agent: TestAgent
