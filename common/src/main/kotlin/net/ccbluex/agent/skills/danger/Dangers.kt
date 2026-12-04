@@ -38,9 +38,10 @@ import net.ccbluex.agent.math.Vec3
 
 /**
  * A survival player's reflexes, ticked by the game mode before its plan: swim to air before drowning, climb out of
- * powder snow, back away from a creeper about to blow, and fight the nearest hostile mob that comes close, or is at a
- * teammate nearby ([net.ccbluex.agent.skills.games.RoundSenses.isTeammate]), while armed and not outmatched, else
- * back away, as also from one it fought for half a minute in vain. While it is busy with one, the plan waits.
+ * powder snow, back away from a creeper about to blow and from pillagers, which come in patrols and shoot from afar,
+ * and fight the nearest hostile mob that comes close, or is at a teammate nearby
+ * ([net.ccbluex.agent.skills.games.RoundSenses.isTeammate]), while armed and not outmatched, else back away, as also
+ * from one it fought for half a minute in vain. While it is busy with one, the plan waits.
  *
  * @agent claude-opus-5-5
  */
@@ -95,6 +96,15 @@ public class Dangers {
         if (creeper != null && !sheltered) {
             agent.walkTo(player.position().add(away(player, creeper.position())), 1.0)
             engage(agent, creeper, fight = false)
+            return true
+        }
+        val raiders = if (sheltered) emptyList() else player.level().getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(PATROL_RANGE)) {
+            it.isAlive && it.typeId in RAIDERS
+        }
+        if (raiders.isNotEmpty()) {
+            val centre = raiders.fold(Vec3.ZERO) { sum, mob -> sum.add(mob.position()) }.scale(1.0 / raiders.size)
+            agent.walkTo(player.position().add(away(player, centre)), 1.0)
+            engage(agent, raiders.minBy { it.distanceTo(player) }, fight = false)
             return true
         }
         val reach = if (sheltered) SHELTERED_RANGE else ENGAGE_RANGE
@@ -234,6 +244,8 @@ public class Dangers {
         const val SHELTERED_RANGE = 2.5
         const val CREEPER_RANGE = 5.0
         const val FLEE_DISTANCE = 8.0
+        const val PATROL_RANGE = 24.0
+        val RAIDERS = setOf("minecraft:pillager", "minecraft:vindicator", "minecraft:evoker", "minecraft:ravager")
         const val SPIDER_RANGE = 3.0
         const val CALM_TICKS = 40
         const val RETREAT_HEALTH = 8f
