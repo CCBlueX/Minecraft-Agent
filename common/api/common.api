@@ -2183,6 +2183,7 @@ public abstract interface class net/ccbluex/agent/skills/eat/Eat {
 	public static fun builtIn ()Lnet/ccbluex/agent/skills/eat/Eat;
 	public abstract fun getWantsToEat ()Z
 	public static fun isFood (Lnet/ccbluex/agent/world/item/ItemStack;)Z
+	public static fun mayHeal (Lnet/ccbluex/agent/skills/Agent;)Z
 	public abstract fun tick (Lnet/ccbluex/agent/skills/Agent;)V
 }
 
@@ -2190,6 +2191,7 @@ public final class net/ccbluex/agent/skills/eat/Eat$Companion {
 	public static final field HUNGRY I
 	public final fun builtIn ()Lnet/ccbluex/agent/skills/eat/Eat;
 	public final fun isFood (Lnet/ccbluex/agent/world/item/ItemStack;)Z
+	public final fun mayHeal (Lnet/ccbluex/agent/skills/Agent;)Z
 }
 
 public final class net/ccbluex/agent/skills/farm/Crops {

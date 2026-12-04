@@ -34,8 +34,7 @@ import java.util.concurrent.ThreadLocalRandom
 /**
  * The built-in [Eat]. Each tick without a meal under way it picks the [Meal] of highest priority that is due, ready
  * and at hand, selects it and uses it: held until eaten, clicked, or thrown at the feet. It leaves the hand to the
- * fight while that heals, and waits while a container is open. With a target in reach it heals only as
- * [healsInFight] says.
+ * fight while that heals, and waits while a container is open. In a fight it heals only as [fightAllowsHeal] says.
  *
  * @agent claude-opus-5-5
  */
@@ -86,12 +85,7 @@ internal class Eating : Eat {
         val player = agent.body.player
         val heal = agent.personality.fighting.heal
         val share = (player.health + player.absorptionAmount) / player.maxHealth
-        val target = agent.skills.fight?.target
-        if (meal != Meal.FOOD && target != null) {
-            val targetShare = (target.health + target.absorptionAmount) / target.maxHealth
-            val distance = target.distanceTo(player).toDouble()
-            if (!healsInFight(share.toDouble(), targetShare.toDouble(), distance)) return false
-        }
+        if (meal != Meal.FOOD && !fightAllowsHeal(agent)) return false
         return when (meal) {
             Meal.SPLASH_HEAL -> share < Meal.SPLASH_SHARE * heal
             Meal.SOUP -> player.health <= Meal.SOUP_HP * heal
@@ -100,7 +94,7 @@ internal class Eating : Eat {
             Meal.FOOD -> {
                 val hunger = player.foodData.foodLevel
                 if (hunger >= FED) feeding = false
-                target == null && (hunger <= Eat.HUNGRY || feeding && hunger < FED)
+                agent.skills.fight?.target == null && (hunger <= Eat.HUNGRY || feeding && hunger < FED)
             }
         }
     }
@@ -194,12 +188,13 @@ internal class Eating : Eat {
 private const val SAFE_DISTANCE = 6.0
 
 /**
- * Whether a heal starts with [health] (with absorption, a share of the maximum) while fighting a target with
- * [targetHealth] [targetDistance] blocks away: once the target is out of reach, or in a trade the agent loses with
- * less health than the target. Else it fights on; eating takes the hand off the fight for over 1.5 seconds, and the
- * fight's own heal skills back off or wall in before they eat.
+ * Whether the agent's fight lets a heal start now: without a target, or once the target is out of reach. Eating takes
+ * the hand off the fight for over 1.5 seconds, which a target in reach turns into free hits even in a trade the agent
+ * loses, so the fight's own heal skills back off, wall in or pearl away before they eat.
  *
  * @agent claude-opus-5-5
  */
-internal fun healsInFight(health: Double, targetHealth: Double, targetDistance: Double): Boolean =
-    targetDistance > SAFE_DISTANCE || health < targetHealth
+internal fun fightAllowsHeal(agent: Agent): Boolean {
+    val target = agent.skills.fight?.target ?: return true
+    return target.distanceTo(agent.body.player) > SAFE_DISTANCE
+}
