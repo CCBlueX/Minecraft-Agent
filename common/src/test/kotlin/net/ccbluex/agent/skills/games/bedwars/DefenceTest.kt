@@ -157,14 +157,15 @@ class DefenceTest {
     }
 
     @Test
-    fun `floating cells wait for support`() {
+    fun `floating cells wait for support, and the bed is none`() {
         val world = TestWorld().withBed()
         val plan = TeamPlan("Red", Shape.WOOL_CAP)
         plan.locate(world, head) { true }
-        // Without a floor only the cells beside or on the bed have something to go against
-        val next = assertNotNull(plan.nextDefence(world, "a", Vec3.ZERO) { false })
-        assertNotNull(support(world, next.pos))
+        // Without a floor only the bed is there to go against, and a click on it uses the bed
+        assertNull(plan.nextDefence(world, "a", Vec3.ZERO) { false })
+        assertNull(support(world, head.above()))
         assertNull(support(world, BlockPos(5, 5, 5)))
+        assertNotNull(support(world(), BlockPos(-1, 1, 0)))
     }
 
     @Test
@@ -197,5 +198,17 @@ class DefenceTest {
 
     private fun fixed(value: Int) = object : Random() {
         override fun nextInt(bound: Int): Int = value
+    }
+
+    @Test
+    fun `cover blocks are the kinds shops sell, never stone of the map`() {
+        val covers = listOf(
+            Blocks.WOOL.pick(DyeColor.PINK), Blocks.OAK_PLANKS, Blocks.END_STONE, Blocks.OBSIDIAN, Blocks.TERRACOTTA,
+        )
+        val map = listOf(Blocks.STONE_BRICKS, Blocks.QUARTZ_BLOCK, Blocks.STONE)
+        val world = TestWorld.flat()
+        (covers + map).forEachIndexed { x, block -> world.set(x, 1, 3, block.defaultBlockState()) }
+        val isCover = (covers + map).indices.map { isCoverBlock(world.getBlockState(BlockPos(it, 1, 3)).block) }
+        assertEquals(covers.map { true } + map.map { false }, isCover)
     }
 }

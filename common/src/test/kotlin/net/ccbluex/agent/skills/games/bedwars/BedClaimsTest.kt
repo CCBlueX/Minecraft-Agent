@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -100,5 +101,15 @@ internal class BedClaimsTest {
         val spawn = Vec3(-73.5, 69.0, -39.5)
         assertNull(islandSpawn(spawn, spawn, 1))
         assertEquals(spawn, islandSpawn(spawn, spawn.add(1.0, 0.0, 0.0), 2))
+    }
+
+    @Test
+    fun teamsNobodySawGetTheOtherBedsNearestFirstNeverHalfOfAClaimedOne() {
+        val claimed = mapOf("Green" to BlockPos(-42, 70, -96), "Pink" to BlockPos(90, 70, 47))
+        val guesses = guessBeds(beds, listOf("Blue", "Red"), claimed, island)
+        val blue = assertNotNull(guesses["Blue"])
+        assertTrue(blue in setOf(BlockPos(-91, 70, -47), BlockPos(-90, 70, -47)), "guessed $blue")
+        val red = assertNotNull(guesses["Red"])
+        assertTrue(red !in ownBed && red.distManhattan(blue) > 1 && red.distManhattan(BlockPos(90, 70, 47)) > 1, "$red")
     }
 }

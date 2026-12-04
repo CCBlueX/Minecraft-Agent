@@ -53,14 +53,22 @@ internal class Travel {
     private var strandedBefore: Int? = null
 
     /**
+     * The tick a bridge last came out BLOCKED.
+     */
+    var blockedAt = Long.MIN_VALUE / 2
+        private set
+
+    /**
      * Goes to [to], building a bridge where the navigator may; BLOCKED once it gets no closer.
      */
     fun bridgeTo(agent: Agent, to: Vec3, within: Double, tick: Long): Status {
         val status = walk(agent, to, within)
         if (isStalled(agent.body.player.position(), to, tick) && status != Status.ARRIVED) {
             forget()
+            blockedAt = tick
             return Status.BLOCKED
         }
+        if (status == Status.BLOCKED) blockedAt = tick
         return status
     }
 

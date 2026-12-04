@@ -140,8 +140,6 @@ internal class Footwork(private val fight: BuiltInFight) {
             else -> 0f
         }
         if (distance < STRAFE_RANGE) strafe(here)
-        // Past the target if need be: the next hit it takes must land it on ground
-        if (isCornered) groundCentre(here, ::groundBelow)?.let { stepTowards(here, it) }
         if (player.onGround() && fight.forward > 0 &&
             (blockedAhead(here) || distance > 7 && fight.random.nextDouble() < FAR_JUMP_CHANCE)
         ) {
@@ -159,6 +157,8 @@ internal class Footwork(private val fight: BuiltInFight) {
                 fight.sprint = true
             }
         }
+        // Past the target if need be, hit or not: the next hit it takes must land it on ground
+        if (isCornered) groundCentre(here, ::groundBelow)?.let { stepTowards(here, it) }
         blockHit()
     }
 

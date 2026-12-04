@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): bedwars walks around map blocks",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 32, "cachedInput": 4624970, "cacheWrite": 14446, "output": 5036 },
+      "usd": 1.14
+    }
+  ]
+}

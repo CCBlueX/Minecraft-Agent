@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "change": "fix(skills): bedwars cover never clicks the bed",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 72, "cachedInput": 11990318, "cacheWrite": 40136, "output": 19430 },
+      "usd": 3.11
+    }
+  ]
+}

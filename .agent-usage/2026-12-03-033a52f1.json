@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "change": "fix(skills): bedwars covers and digs past them",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 268, "cachedInput": 24968810, "cacheWrite": 250454, "output": 62185 },
+      "usd": 8.24
+    }
+  ]
+}

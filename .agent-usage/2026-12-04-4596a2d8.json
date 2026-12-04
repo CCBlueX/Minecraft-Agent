@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): bedwars heads home to the shop",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 12, "cachedInput": 1392194, "cacheWrite": 7497, "output": 3159 },
+      "usd": 0.40
+    }
+  ]
+}

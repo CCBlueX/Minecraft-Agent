@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): bedwars knows a blocked way home",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 14, "cachedInput": 2154137, "cacheWrite": 7898, "output": 4260 },
+      "usd": 0.58
+    }
+  ]
+}

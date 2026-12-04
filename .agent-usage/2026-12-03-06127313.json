@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "change": "fix(skills): bedwars fights off bridges and edges",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 20, "cachedInput": 3911792, "cacheWrite": 15238, "output": 9212 },
+      "usd": 1.09
+    }
+  ]
+}

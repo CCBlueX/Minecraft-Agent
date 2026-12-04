@@ -24,7 +24,8 @@ import net.ccbluex.agent.skills.AgentBody
 
 /**
  * The built-in [Shop]: a tick after [buy] it runs the [Counter] until that is done, then counts the purchase
- * as bought once the price left the inventory. A failed one keeps [buy] refusing for [RETRY_TICKS].
+ * as bought once the price left the inventory and closes the shop menu, which would hold the agent's hands and feet.
+ * A failed one keeps [buy] refusing for [RETRY_TICKS].
  *
  * @agent claude-opus-5-5
  */
@@ -84,6 +85,7 @@ internal class Shopping(
     private fun finish(agent: Agent, offer: Offer, bought: Boolean) {
         this.offer = null
         lastPurchase = bought
+        if (body.containerMenu != null) body.closeContainer()
         if (bought) {
             agent.decide("Bought ${offer.upgrade ?: offer.stack.item}", offer.price.toDouble(), offer.currency.name)
         } else {
