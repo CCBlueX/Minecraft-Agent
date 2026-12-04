@@ -3310,6 +3310,7 @@ public abstract interface class net/ccbluex/agent/skills/voidrescue/VoidRescue {
 	public static fun builtIn ()Lnet/ccbluex/agent/skills/voidrescue/VoidRescue;
 	public fun guard (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/world/Input;)Lnet/ccbluex/agent/world/Input;
 	public abstract fun isRescuing ()Z
+	public fun letGo (Lnet/ccbluex/agent/skills/Agent;)V
 	public abstract fun tick (Lnet/ccbluex/agent/skills/Agent;)V
 }
 
