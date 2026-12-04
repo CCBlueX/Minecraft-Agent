@@ -3530,6 +3530,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public abstract fun dimension ()Ljava/lang/String;
 	public abstract fun findBlocks (IIIILkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public abstract fun getBlockCollisions (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Ljava/lang/Iterable;
+	public abstract fun getDayTime ()J
 	public abstract fun getEntities (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public abstract fun getEntitiesOfClass (Ljava/lang/Class;Lnet/ccbluex/agent/math/AABB;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public static synthetic fun getEntitiesOfClass$default (Lnet/ccbluex/agent/world/Level;Ljava/lang/Class;Lnet/ccbluex/agent/math/AABB;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/util/List;
