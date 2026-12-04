@@ -3220,7 +3220,9 @@ public abstract interface class net/ccbluex/agent/skills/maps/MapTexts {
 
 public final class net/ccbluex/agent/skills/night/ShelterKt {
 	public static final fun canDigIn (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Z
+	public static final fun climbOut (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun climbOut (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun climbOut$default (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun digIn (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun shelter (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun waitForMorning (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

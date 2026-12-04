@@ -280,21 +280,29 @@ public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
 
 /**
  * Digs and walks up to the surface over its feet: a walk first, and where that gets no higher, as with nothing to dig
- * stone with fast or build up with, a staircase dug by hand. Whether it stands on the surface.
+ * stone with fast or build up with, a staircase dug a few steps at a time. Without a pickaxe it digs by hand only
+ * within [handDepth] blocks of the surface, as stone by hand takes seconds a block; deeper it stops. Whether it
+ * stands on the surface.
  *
  * @agent claude-opus-5-5
  */
 @ExperimentalAgentApi
-public suspend fun Agent.climbOut(): Boolean {
+@JvmOverloads
+public suspend fun Agent.climbOut(handDepth: Int = Int.MAX_VALUE): Boolean {
     val player = body.player
     var stalls = 0
     while (player.isAlive && stalls < 3) {
         val feet = player.blockPosition()
         val surface = body.level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, feet.x, feet.z)
         if (surface <= feet.y + 1) return true
-        val ending = if (pickaxeTier() > 0) goTo(Vec3(feet.x + 0.5, surface.toDouble(), feet.z + 0.5), 1.5) else null
+        val hasPickaxe = pickaxeTier() > 0
+        if (!hasPickaxe && surface - feet.y > handDepth) {
+            listener.step("has no pickaxe to climb out from ${feet.toShortString()}, ${surface - feet.y} blocks under the surface")
+            return false
+        }
+        val ending = if (hasPickaxe) goTo(Vec3(feet.x + 0.5, surface.toDouble(), feet.z + 0.5), 1.5) else null
         if (player.blockPosition().y <= feet.y) {
-            Direction.Plane.HORIZONTAL.firstOrNull { digStairsUp(it, surface - feet.y) > 0 }
+            Direction.Plane.HORIZONTAL.firstOrNull { digStairsUp(it, minOf(surface - feet.y, 4)) > 0 }
         }
         listener.step("climbing out from ${feet.toShortString()} to y $surface: ${ending ?: "dug"} at ${player.blockPosition().toShortString()}")
         if (player.blockPosition().y > feet.y) stalls = 0 else stalls++
