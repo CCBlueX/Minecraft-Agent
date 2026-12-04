@@ -49,7 +49,8 @@ private const val STAND_WITHIN = 1.0
 
 /**
  * On its island the agent holds where it stands, behind a wall towards the nearest enemy; elsewhere it heads back
- * first. With [counts], the ticks count against the hold budget and the plan is weighed again after a while.
+ * first. With [counts], the ticks count against the hold budget and the plan is weighed again after a while; without,
+ * as when it backs off to heal, the wall turns with the enemy and goes up with any blocks it has, out of their sight.
  *
  * @agent claude-opus-5-5
  */
@@ -78,7 +79,7 @@ internal suspend fun Round.holdSpot(what: String, counts: Boolean): Any? {
             ?: here.add(player.lookAngle)
         val (dx, dz) = direction(base, facing)
         val baseBlock = BlockPos.containing(base)
-        if (baseBlock != wallBase) {
+        if (baseBlock != wallBase || !counts) {
             wallBase = baseBlock
             wall = wallCells(base, dx, dz)
         }
@@ -90,7 +91,7 @@ internal suspend fun Round.holdSpot(what: String, counts: Boolean): Any? {
             continue
         }
         val cell = wall.firstOrNull { canPlaceAt(it) }
-        if (cell != null && player.inventory.buildingBlocks() >= WALL_BLOCKS) {
+        if (cell != null && player.inventory.buildingBlocks() >= if (counts) WALL_BLOCKS else 1) {
             goal = "Building a wall"
             place(cell.below())
         } else {
