@@ -89,29 +89,31 @@ internal fun Agent.isTree(pos: BlockPos): Boolean {
 
 /**
  * Looks further where none of [resource] is in sight: walks on to new ground for trees, mines down a staircase for
- * stone and for ores above their height, and tunnels along at the ore's height until one shows in a wall. Whether it
- * got anywhere.
+ * stone and for ores above their height, and tunnels along at the ore's height until one shows in a wall. It digs on
+ * the way it faces, as along the staircase or tunnel it dug before, and turns to another side where that is blocked.
+ * Whether it got anywhere.
  *
  * @agent claude-opus-5-5
  */
 internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos>): Boolean {
     val player = body.player
-    val direction = Direction.Plane.HORIZONTAL.toList().random()
+    val facing = Direction.fromYRot(player.yRot.toDouble())
+    val directions = listOf(facing) + Direction.Plane.HORIZONTAL.filter { it != facing }.shuffled()
     val name = resource.name.lowercase()
     val depth = resource.depth
     return when {
         resource == Resource.LOGS -> explore()
-        resource == Resource.STONE -> {
+        resource == Resource.STONE -> directions.any { direction ->
             listener.step("mining down for stone towards $direction")
             digStairsDown(direction, 6) > 0
         }
         // A few blocks over the ore's height is as good as at it
-        depth != null && player.blockY > depth + 4 -> {
+        depth != null && player.blockY > depth + 4 -> directions.any { direction ->
             val steps = minOf(player.blockY - depth, 24)
             listener.step("mining down for $name towards $direction, $steps steps from y=${player.blockY}")
             digStairsDown(direction, steps) > 0
         }
-        else -> {
+        else -> directions.any { direction ->
             listener.step("tunnelling for $name towards $direction at y=${player.blockY}")
             digTunnel(direction, 32) { findBlock(resource, emptySet(), allows) == null } > 0
         }
