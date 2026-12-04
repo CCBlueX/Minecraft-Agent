@@ -106,7 +106,7 @@ private suspend fun Activities.breakBed(target: BedWarsTeam, bed: BlockPos): Boo
     while (eyes().distanceTo(centre) > BED_REACH) {
         if (count(Wishes.WOOL) == 0 || !stillTarget()) return true
         goal = "Rushing ${target.name}"
-        val status = travel.bridgeTo(agent, centre, BED_REACH - 1.5, tick)
+        val status = travel.bridgeTo(agent, approach(target, centre), BED_REACH - 1.5, tick)
         plan.bridge(game, agent.navigator.placesAhead)
         if (status == Travel.Status.BLOCKED) {
             avoided[target.name] = tick + RETRY_TICKS
@@ -118,17 +118,41 @@ private suspend fun Activities.breakBed(target: BedWarsTeam, bed: BlockPos): Boo
     plan.bridge(game, null)
     goal = "Breaking ${target.name}'s bed"
     var blind = 0
-    var side = 0
     while (target.isBedAlive && stillTarget() && eyes().distanceTo(centre) <= BED_REACH) {
         blind = if (dig(digTarget(bed))) 0 else blind + 1
         if (blind >= BLIND_TICKS) {
             blind = 0
-            walkAround(centre, side++)
+            val side = blindSides.merge(target.name, 1, Int::plus) ?: 1
+            // No side showed a face: the bed is walled in by map blocks, or not where it was thought
+            if (side > 8) {
+                blindSides -= target.name
+                avoided[target.name] = tick + RETRY_TICKS
+                agent.decide("Leave ${target.name}'s bed", 1.0, "no face of it in sight from any side")
+                stopDigging()
+                return false
+            }
+            walkAround(centre, side)
         }
         waitTicks(1)
     }
     stopDigging()
     return true
+}
+
+/**
+ * Where to bridge to for the bed at [centre]: the bed itself, or once close, its side away from a defender of
+ * [target] standing by it, so the last blocks of the bridge are not laid into the defender's hits.
+ *
+ * @agent claude-opus-5-5
+ */
+private fun Activities.approach(target: BedWarsTeam, centre: Vec3): Vec3 {
+    if (self.position().distanceTo(centre) > 24) return centre
+    val defender = agent.body.players()
+        .filter { it.isAlive && !it.isSpectator && senses.teamOf(it)?.name == target.name }
+        .minByOrNull { it.position().distanceToSqr(centre) }
+        ?.takeIf { it.position().distanceTo(centre) < 6 } ?: return centre
+    val away = centre.subtract(defender.position()).multiply(1.0, 0.0, 1.0)
+    return if (away.lengthSqr() < 1.0E-3) centre else centre.add(away.normalize().scale(3.0))
 }
 
 /**

@@ -116,6 +116,11 @@ internal class Activities(
     private var backFromRespawn = true
 
     /**
+     * Whether the next activity first buys the wool of a respawn.
+     */
+    private var restocking = true
+
+    /**
      * Ticks in a row the agent has been stranded off its island with no blocks.
      */
     private var strandedTicks = 0
@@ -131,6 +136,11 @@ internal class Activities(
     var rushWool = 0
     var rushWoolFor: String? = null
     val avoided = HashMap<String, Long>()
+
+    /**
+     * How often the agent walked around a team's bed for lack of a face of it in sight.
+     */
+    val blindSides = HashMap<String, Int>()
     var huntAgainAt = 0L
 
     // Fights that go nowhere
@@ -196,7 +206,10 @@ internal class Activities(
             if (!respawning && ::plan.isInitialized) plan.leave(game)
             // Killed on the way to a bed: that team's defender waits there, so another bed comes first for a while
             if (activity == Activity.RUSH) rushing?.let { avoided[it] = tick + RUSH_DEATH_TICKS }
-            if (respawning) backFromRespawn = true
+            if (respawning) {
+                backFromRespawn = true
+                restocking = true
+            }
             idle(if (respawning) "Respawning" else "Out of the game")
             return
         }
@@ -364,9 +377,13 @@ internal class Activities(
     }
 
     /**
-     * Carries the activity out until there is nothing left to do in it.
+     * Carries the activity out until there is nothing left to do in it, after the wool of a respawn.
      */
     private suspend fun carryOut(activity: Activity) {
+        if (restocking) {
+            restocking = false
+            restock()
+        }
         when (activity) {
             Activity.COVER -> cover()
             Activity.DEFEND -> defend()
@@ -549,7 +566,7 @@ internal class Activities(
          * How long the agent stays stranded off its island without blocks before it jumps off.
          */
         const val MAROONED_TICKS = 200
-        const val LAST_STAND_TICKS = 1200
+        const val LAST_STAND_TICKS = 500
         private const val FIND_BED_SECONDS = 6
 
         /**
