@@ -34,13 +34,14 @@ import java.util.function.Predicate
 /**
  * Digs a staircase [steps] steps down towards [direction], one block forward and one down each, as a player mines
  * down without falling into what lies below; stops before a fluid, a drop, blocks that would fall in, or blocks the
- * navigator's options keep it from breaking. How many steps it went down.
+ * navigator's options keep it from breaking, and once it carries no pickaxe. How many steps it went down.
  *
  * @agent claude-opus-5-5
  */
 @ExperimentalAgentApi
 public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
     for (step in 0 until steps) {
+        if (pickaxeTier() == 0) return step
         val feet = body.player.blockPosition()
         val next = feet.relative(direction).below()
         val cells = listOf(next.above(2), next.above(), next)
@@ -59,7 +60,8 @@ public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
 
 /**
  * Digs a tunnel two blocks high [length] blocks towards [direction] at the feet's level, stopping before fluids,
- * drops and blocks the navigator's options keep it from breaking; how many blocks it got along. [onStep] hears each
+ * drops and blocks the navigator's options keep it from breaking, and once it carries no pickaxe; how many blocks it
+ * got along. [onStep] hears each
  * new cell and says whether to go on, so the caller can look at the walls.
  *
  * @agent claude-opus-5-5
@@ -67,6 +69,7 @@ public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
 @ExperimentalAgentApi
 public suspend fun Agent.digTunnel(direction: Direction, length: Int, onStep: Predicate<BlockPos>): Int {
     for (step in 0 until length) {
+        if (pickaxeTier() == 0) return step
         val feet = body.player.blockPosition()
         val next = feet.relative(direction)
         val cells = listOf(next.above(), next)
