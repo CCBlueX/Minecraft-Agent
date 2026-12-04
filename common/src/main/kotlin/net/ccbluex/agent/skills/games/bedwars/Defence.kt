@@ -39,13 +39,14 @@ internal enum class Fill { WOOL, WOOD, END_STONE }
 /**
  * How a team covers its bed in a round: each layer a shell around the one inside it, the first around both bed
  * halves, made of the shape's fills from the inside out. A layer starts once the one inside it is done, so the cover
- * grows as the team gets the blocks for it.
+ * grows as the team gets the blocks for it. Wool alone stops no rusher, so the shapes without a hard layer are never
+ * rolled.
  *
  * @agent claude-opus-5-5
  */
 internal enum class Shape(private val weight: Int, vararg layers: Fill) {
-    WOOL_CAP(5, Fill.WOOL),
-    DOUBLE_WOOL(4, Fill.WOOL, Fill.WOOL),
+    WOOL_CAP(0, Fill.WOOL),
+    DOUBLE_WOOL(0, Fill.WOOL, Fill.WOOL),
     WOOD_SHELL(6, Fill.WOOL, Fill.WOOD),
     END_STONE_SHELL(5, Fill.WOOL, Fill.END_STONE),
     HARD_CORE(2, Fill.END_STONE, Fill.WOOL),
@@ -60,7 +61,7 @@ internal enum class Shape(private val weight: Int, vararg layers: Fill) {
                 pick -= shape.weight
                 if (pick < 0) return shape
             }
-            return WOOL_CAP
+            return WOOD_SHELL
         }
     }
 }
