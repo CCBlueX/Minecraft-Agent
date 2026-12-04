@@ -172,7 +172,7 @@ internal fun skillsFor(rules: Rules): List<Technique> {
     val anchor = Anchor(ANCHOR_COOLDOWN).takeIf { Skill.ANCHOR in allowed }
     val blasts = listOfNotNull(Crystal().takeIf { crystal != null }, Anchor(ANCHOR_COOLDOWN).takeIf { anchor != null })
     val all = listOfNotNull(
-        Totem(), WaterClutch(), WebEscape(), ShieldBreak(), Gapple(), Pillar(), Drain(), BlockPearl(), LavaTap(),
+        Totem(), WaterClutch(), WebEscape(), ShieldBreak(), EscapePearl(), Gapple(), Pillar(), Drain(), BlockPearl(), LavaTap(),
         anchor, crystal, CartBomb(), Unless(MaceSmash(MACE_MIN, MACE_MAX), blasts), Rocket(), Guard(rules.alwaysGuard),
         Cobweb(), PotHeal(), PotBuff(), Soup(), SpearCharge(), Rod(), Throw(), Bow(), Pearl(),
     )

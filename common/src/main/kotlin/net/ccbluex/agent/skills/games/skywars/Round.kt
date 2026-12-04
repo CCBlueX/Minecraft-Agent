@@ -367,8 +367,8 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         const val MIN_MIDDLE_CHESTS = 6
         const val MIDDLE_DROP = 200
         const val ISLAND_DROP = 1.0
-        const val LOOT_DELAY_MIN = 20
-        const val LOOT_DELAY_MAX = 120
+        const val LOOT_DELAY_MIN = 5
+        const val LOOT_DELAY_MAX = 25
         const val HOLD_MIN = 300
         const val HOLD_MAX = 1200
         const val LEFTOVER_MIN = 40

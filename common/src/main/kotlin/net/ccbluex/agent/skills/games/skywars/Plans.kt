@@ -163,12 +163,19 @@ internal object Plans {
             val centre = Vec3(middle.point.x, s.position.y, middle.point.z)
             options += Plan(Activity.DOOM, DOOM_SCORE, point = centre, reason = "border closes in")
         }
+        // Held long enough with at most one foe in sight, geared at least as well as it: the middle, where the last
+        // ones meet; a better geared foe is waited for on the island
+        if (s.enemies.size <= 1 && s.heldTicks >= s.holdTicks && s.enemies.all { it.gear <= s.gear } &&
+            middle != null && s.canGo(middle.way) && middle.point.horizontalDistanceTo(s.position) > DOOM_DISTANCE
+        ) {
+            options += Plan(Activity.DOOM, LAST_FOE_SCORE, point = middle.point, reason = "last foe")
+        }
         if (s.nearestEnemy < RETREAT_RANGE && s.health <= 6 + 8 * p.caution) {
             options += Plan(Activity.RETREAT, RETREAT_SCORE, reason = "hp=${s.health.toInt()}")
         }
         loot(s, p)?.let { options += it }
         middle(s, p)?.let { options += it }
-        s.raids.maxByOrNull { raidScore(it, p) }?.let {
+        s.raids.filter { s.canGo(it.way) }.maxByOrNull { raidScore(it, p) }?.let {
             options += Plan(Activity.RAID, raidScore(it, p), point = it.point, chests = it.chests, reason = "empty")
         }
         s.enemies.mapNotNullTo(options) { hunt(s, p, it) }
@@ -199,9 +206,11 @@ internal object Plans {
         if (!s.canGo(middle.way)) return null
         val danger = s.danger(middle.point)
         if (s.middleChests.isNotEmpty()) {
-            val early = if (s.seconds < EARLY_MIDDLE) 10.0 else 0.0
+            // The rushers meet in the middle first; its chests are still there once they have fought it out, and
+            // their diamond gear comes before any fight
+            if (s.seconds < EARLY_MIDDLE) return null
             val needs = ((20 - s.gear) * 1.5).coerceIn(-15.0, 15.0)
-            val score = 25 + 50 * p.greed + early + needs - danger * (10 + 15 * p.caution)
+            val score = 45 + 50 * p.greed + needs - danger * (10 + 15 * p.caution)
             return Plan(Activity.MIDDLE, score, point = middle.point, chests = s.middleChests, reason = "chests")
         }
         val refill = s.secondsToRefill ?: return null
@@ -213,6 +222,10 @@ internal object Plans {
     fun raidScore(raid: Place, p: Personality): Double = 30 + 30 * p.greed - 0.4 * travel(raid.way)
 
     fun hunt(s: Situation, p: Personality, foe: Foe): Plan? {
+        // Early on the rushers meet each other first, busy or not; later a better geared player is only gone for
+        // while someone else keeps it busy
+        if (s.seconds < EARLY_RAID || foe.gear > s.gear && !foe.fightingOther) return null
+        if (s.health < LOW_HUNT && foe.health >= s.health) return null
         var pearl = false
         if (!foe.reachable && !s.canGo(foe.way)) {
             val spare = if (p.aggression > 0.6) 0 else 1
@@ -221,10 +234,8 @@ internal object Plans {
         }
         val edge = (2 * (s.gear - foe.gear) * (0.5 + p.caution)).coerceIn(-25.0, 20.0)
         var score = 15 + 40 * p.aggression + edge + 10 * (1 - foe.health / 20) + 30 * (s.health / 20 - 0.6) -
-            (if (s.health < 8) 20 else 0) - 0.6 * travel(foe.way) + s.pressure + if (s.enemies.size <= 2) 12 else 0
+            0.6 * travel(foe.way) + s.pressure + if (s.enemies.size <= 2) 12 else 0
         if (foe.fightingOther) score += 30 * p.opportunism
-        // Early on a rusher goes for a neighbour before they are geared up, the others loot first.
-        if (s.seconds < EARLY_RAID && foe.onIsland) score += if (p.aggression > 0.65) 15 else -10
         score += 15 * foe.teammatesNear
         if (pearl) score -= 10
         val reason = buildString {
@@ -257,6 +268,7 @@ internal object Plans {
 
     const val DOOM_SCORE = 150.0
     const val DOOM_DISTANCE = 10.0
+    const val LAST_FOE_SCORE = 20.0
     const val RETREAT_SCORE = 120.0
     const val RETREAT_RANGE = 20.0
     const val LOOT_SCORE = 100.0
@@ -265,6 +277,7 @@ internal object Plans {
     const val REFILL_WAIT = 15
     const val PEARL_RANGE = 36.0
     const val EARLY_RAID = 60
+    const val LOW_HUNT = 14.0
     const val GATHER_BELOW = 16
     const val LATE_GATHER = 200
     const val PICKUP_SCORE = 75.0

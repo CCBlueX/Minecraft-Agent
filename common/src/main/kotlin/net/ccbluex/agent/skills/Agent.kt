@@ -112,8 +112,11 @@ public class Agent @JvmOverloads constructor(
         ticks++
         game?.tick(this)
         skills.voidRescue?.tick(this)
-        // A fall into the void owns the hotbar and the keys: eating or swapping weapons then drops the blocks
-        if (skills.voidRescue?.isRescuing != true) {
+        // A fall into the void owns the hotbar and the keys: eating or swapping weapons then drops the blocks, and a
+        // fight left engaged keeps turning the body to its target
+        if (skills.voidRescue?.isRescuing == true) {
+            skills.fight?.disengage()
+        } else {
             skills.eat?.tick(this)
             skills.gear?.tick(this)
             skills.shop?.tick(this)

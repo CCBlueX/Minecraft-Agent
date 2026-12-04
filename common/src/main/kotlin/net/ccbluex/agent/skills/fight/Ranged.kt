@@ -19,11 +19,13 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
+import org.slf4j.LoggerFactory
 
 /**
  * Bow, rod, throwables and pearls: everything the fighter shoots or throws at its target.
@@ -253,5 +255,60 @@ internal class Pearl : Technique(Skill.PEARL, 20, 200) {
         const val MIN_RANGE = 14.0
         const val MAX_RANGE = 45.0
         const val AIM_TICKS = 10
+    }
+}
+
+/**
+ * Low with a golden apple to eat and the target close: a pearl onto ground away from it, so the apple goes down out of
+ * reach; the fight picks the target up again after.
+ *
+ * @agent claude-opus-5-5
+ */
+internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
+
+    private var rotation: ViewRotation? = null
+    private var since = 0L
+
+    override fun can(fight: BuiltInFight): Boolean {
+        val target = fight.target ?: return false
+        val pearl = fight.hands.has { it.isOf(Items.ENDER_PEARL) }
+        if (!wants(fight.health(), fight.distance(), pearl, fight.hands.has { it.isGoldenApple })) return false
+        if (!fight.player.onGround() || fight.player.cooldowns.isOnCooldown(Items.ENDER_PEARL)) return false
+        rotation = Throws.pearlAway(fight.body.level, fight.player, target.position(), MIN_AWAY, fight.body.players())
+        return rotation != null
+    }
+
+    override fun begin(fight: BuiltInFight) {
+        fight.hands.hold { it.isOf(Items.ENDER_PEARL) }
+        since = fight.tick
+    }
+
+    override fun tick(fight: BuiltInFight): Boolean {
+        fight.attackHeld = true
+        val rotation = rotation ?: return false
+        fight.lookAt(rotation, 3.0)
+        if (!fight.aimed(rotation, 3.0)) return fight.tick - since <= AIM_TICKS
+        if (fight.hands.mainHand.isOf(Items.ENDER_PEARL)) {
+            fight.hands.use()
+            logger.info("Escape pearl at {} hp, target {} away", fight.player.health, fight.distance())
+        }
+        return false
+    }
+
+    override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
+
+    companion object {
+        private val logger = LoggerFactory.getLogger("Agent/EscapePearl")
+
+        const val LOW = 0.35
+        const val CLOSE = 6.0
+        const val MIN_AWAY = 10.0
+        const val AIM_TICKS = 10
+
+        /**
+         * Whether a fighter at [health] (share of max) with [distance] to its target escapes by pearl.
+         */
+        fun wants(health: Double, distance: Double, hasPearl: Boolean, hasApple: Boolean): Boolean =
+            hasPearl && hasApple && health < LOW && distance <= CLOSE
     }
 }

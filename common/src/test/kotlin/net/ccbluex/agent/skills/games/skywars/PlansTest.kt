@@ -84,6 +84,49 @@ class PlansTest {
     }
 
     @Test
+    fun middleWaitsUntilTheRushersMet() {
+        val middle = Place(Vec3(30.0, 0.0, 0.0), plainWay(30.0))
+        val chests = listOf(BlockPos(30, 0, 0))
+        val early = situation(seconds = 30, middle = middle, middleChests = chests)
+        assertTrue(Plans.score(early, balanced).of(Activity.MIDDLE).isEmpty())
+        val later = situation(seconds = Plans.EARLY_MIDDLE, middle = middle, middleChests = chests)
+        assertTrue(Plans.score(later, balanced).of(Activity.MIDDLE).isNotEmpty())
+    }
+
+    @Test
+    fun noHuntUnder14HpUnlessTheFoeIsLower() {
+        assertNull(Plans.hunt(situation(health = 12.0), rusher, foe(health = 20.0)))
+        assertTrue(Plans.hunt(situation(health = 12.0), rusher, foe(health = 6.0)) != null)
+        assertTrue(Plans.hunt(situation(health = 14.0), rusher, foe(health = 20.0)) != null)
+    }
+
+    @Test
+    fun betterGearedFoesOnlyWhileBusy() {
+        assertNull(Plans.hunt(situation(gear = 8.0), rusher, foe(gear = 12.0)))
+        assertTrue(Plans.hunt(situation(gear = 8.0), rusher, foe(gear = 12.0, busy = true)) != null)
+        assertTrue(Plans.hunt(situation(gear = 12.0), rusher, foe(gear = 12.0)) != null)
+    }
+
+    @Test
+    fun noHuntsBeforeTheRushersMet() {
+        val early = situation(seconds = Plans.EARLY_RAID - 1)
+        assertNull(Plans.hunt(early, rusher, foe(gear = 2.0)))
+        assertNull(Plans.hunt(early, rusher, foe(gear = 2.0, busy = true)))
+        assertTrue(Plans.hunt(situation(seconds = Plans.EARLY_RAID), rusher, foe(gear = 2.0, busy = true)) != null)
+    }
+
+    @Test
+    fun theLastFoeIsLookedForInTheMiddleOnceHeld() {
+        val middle = Place(Vec3(30.0, 0.0, 0.0), plainWay(30.0))
+        val last = listOf(foe(distance = 60.0, gear = 5.0))
+        val held = situation(enemies = last, middle = middle, heldTicks = 600)
+        assertTrue(Plans.score(held, balanced).of(Activity.DOOM).isNotEmpty())
+        assertTrue(Plans.score(situation(enemies = last, middle = middle), balanced).of(Activity.DOOM).isEmpty())
+        val geared = situation(enemies = listOf(foe(distance = 60.0, gear = 20.0)), middle = middle, heldTicks = 600)
+        assertTrue(Plans.score(geared, balanced).of(Activity.DOOM).isEmpty())
+    }
+
+    @Test
     fun retreatsWhenHurtWithAnEnemyNear() {
         val near = listOf(foe(distance = 8.0))
         assertTrue(Plans.score(situation(health = 8.0, enemies = near), balanced).of(Activity.RETREAT).isNotEmpty())
