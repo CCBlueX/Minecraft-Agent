@@ -52,7 +52,7 @@ internal class Eating : Eat {
     private var xRot = 0f
 
     /**
-     * Eating food up to [FED] once hunger got to [Eat.HUNGRY].
+     * Eating food up to [FED] once hunger got to [Eat.HUNGRY], or while hurt, as health comes back only from there.
      */
     private var feeding = false
     private var due = false
@@ -105,7 +105,8 @@ internal class Eating : Eat {
             Meal.FOOD -> {
                 val hunger = player.foodData.foodLevel
                 if (hunger >= FED) feeding = false
-                target == null && (hunger <= Eat.HUNGRY || feeding && hunger < FED)
+                val heals = player.health < player.maxHealth && hunger < FED
+                target == null && (hunger <= Eat.HUNGRY || feeding && hunger < FED || heals)
             }
         }
     }
