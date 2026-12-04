@@ -67,7 +67,8 @@ internal class NavigationContext(
 /**
  * [host] with [press] held back until [takePressed], and the one way to the host's clicks on blocks: a click goes out
  * only when the rotation the server has hits that face of that block first ([pick]), unless
- * [Options.canClickThroughBlocks]; else it is refused with false.
+ * [Options.canClickThroughBlocks]; else it is refused with false. A dig starts no sooner after the last block broke
+ * than the game's own delay between two breaks, which anticheats time.
  *
  * @agent claude-opus-5-5
  */
@@ -91,14 +92,23 @@ internal class TickBody(val host: Body, private val options: () -> Options) : Bo
         return host.useItemOn(hand, pick(hit.blockPos, hit.direction) ?: return false)
     }
 
+    /**
+     * When a dig broke its block last, as [System.nanoTime].
+     */
+    private var brokeAt = 0L
+
     override fun startDestroy(pos: BlockPos, face: Direction): Boolean =
-        canClick(pos, face) && host.startDestroy(pos, face)
+        System.nanoTime() - brokeAt >= BREAK_DELAY_NANOS && canClick(pos, face) && host.startDestroy(pos, face).also { noteBreak(pos) }
 
     override fun continueDestroy(pos: BlockPos, face: Direction): Boolean {
-        if (canClick(pos, face)) return host.continueDestroy(pos, face)
+        if (canClick(pos, face)) return host.continueDestroy(pos, face).also { noteBreak(pos) }
         // The game's own dig ends too once the crosshair leaves the block
         host.stopDestroy()
         return false
+    }
+
+    private fun noteBreak(pos: BlockPos) {
+        if (level.getBlockState(pos).isAir) brokeAt = System.nanoTime()
     }
 
     fun canClick(pos: BlockPos, face: Direction): Boolean =
@@ -106,3 +116,8 @@ internal class TickBody(val host: Body, private val options: () -> Options) : Bo
 
     fun takePressed(): Input? = pressed.also { pressed = null }
 }
+
+/**
+ * The game waits 5 ticks after a break before the next dig starts; a tick over that, for ticks that run bunched.
+ */
+private const val BREAK_DELAY_NANOS = 300_000_000L
