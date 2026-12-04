@@ -347,14 +347,14 @@ internal class Follower(
     }
 
     /**
-     * Whether a jump from here rises its full height, no block over the player's head within it, as one over the next
-     * cell that a player off the middle of its own would hit.
+     * Whether a jump from here rises a block before anything over the player's head stops it, as a block over the
+     * next cell that a player off the middle of its own would hit.
      *
      * @agent claude-opus-5-5
      */
     private fun isHeadClear(): Boolean {
         val box = player.boundingBox
-        return level.noBlockCollision(player, AABB(box.minX, box.maxY, box.minZ, box.maxX, box.maxY + 1.25, box.maxZ))
+        return level.noBlockCollision(player, AABB(box.minX, box.maxY, box.minZ, box.maxX, box.maxY + 1.0, box.maxZ))
     }
 
     private fun act(pos: BlockPos, step: Step) =
@@ -434,8 +434,8 @@ internal class Follower(
 
         keys.directionalInput = centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
-        keys.jump = wantsJump(step, player) ||
-            aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
+        val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
+        keys.jump = (wantsJump(step, player) || hopping) && (!player.onGround() || isHeadClear())
         return Movement(aim, sprint = !step.shift, isPlainWalk = step.isLevelWalk, safeWalk = step.edge)
     }
 
