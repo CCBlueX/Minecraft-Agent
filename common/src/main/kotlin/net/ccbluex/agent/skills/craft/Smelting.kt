@@ -23,6 +23,7 @@ import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerInput
@@ -43,6 +44,7 @@ public suspend fun Agent.smelt(input: Set<Item>, count: Int, fuels: List<Item>):
     if (!openStation(Blocks.FURNACE, Items.FURNACE) { it is FurnaceMenu }) return 0
     val menu = body.containerMenu as? FurnaceMenu ?: return 0
     try {
+        standStill()
         var taken = takeResult(menu)
         if (menu.slots[INPUT].item.isEmpty) moveInto(menu, input, INPUT, count)
         val smelting = menu.slots[INPUT].item.count

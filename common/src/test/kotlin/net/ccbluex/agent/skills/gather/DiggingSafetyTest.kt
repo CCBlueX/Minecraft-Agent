@@ -20,9 +20,11 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.navigation.BreakableBlocks
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.night.canDigIn
+import net.ccbluex.agent.skills.night.roomCells
 import net.ccbluex.agent.world.block.Blocks
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,6 +50,15 @@ class DiggingSafetyTest {
     private fun ground() = TestWorld().fill(-20, -10, -20, 20, 0, 20)
 
     @Test
+    fun `a shelter is dug out wider only into closed ground, never towards a cave or water`() {
+        val room = listOf(BlockPos(0, -2, 0))
+        val world = ground().fill(0, -2, 0, 0, -1, 0, Blocks.AIR.defaultBlockState())
+        assertEquals(4, roomCells(world, room, BreakableBlocks.ANY).size)
+        world.set(2, -2, 0, Blocks.AIR.defaultBlockState()).set(0, -2, 2, Blocks.WATER.defaultBlockState())
+        assertEquals(setOf(BlockPos(-1, -2, 0), BlockPos(0, -2, -1)), roomCells(world, room, BreakableBlocks.ANY).toSet())
+    }
+
+    @Test
     fun `a staircase step into plain stone is safe`() {
         val world = ground()
         assertTrue(isSafeToDig(world, listOf(BlockPos(1, 1, 0), BlockPos(1, 0, 0), BlockPos(1, -1, 0)), BlockPos(1, -2, 0)))
@@ -68,6 +79,16 @@ class DiggingSafetyTest {
         assertFalse(canDigIn(ground().set(1, -1, 0, Blocks.WATER.defaultBlockState()), top))
         assertFalse(canDigIn(ground().set(0, -3, 0, Blocks.AIR.defaultBlockState()), top))
         assertFalse(canDigIn(ground().set(0, 0, 0, McBlocks.SAND.defaultBlockState()), top))
+    }
+
+    @Test
+    fun `a shelter keeps two blocks from a ravine's edge, its walls closed and a low step no edge`() {
+        val top = BlockPos(0, 1, 0)
+        val air = Blocks.AIR.defaultBlockState()
+        assertFalse(canDigIn(ground().fill(2, -10, -20, 4, 0, 20, air), top))
+        assertTrue(canDigIn(ground().fill(3, -10, -20, 5, 0, 20, air), top))
+        assertFalse(canDigIn(ground().fill(1, -1, -20, 5, 0, 20, air), top))
+        assertTrue(canDigIn(ground().fill(2, -1, -20, 5, 0, 20, air), top))
     }
 
     @Test

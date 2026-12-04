@@ -89,8 +89,8 @@ internal class LookAhead(private val context: NavigationContext) {
         val player = context.body.player
         if (wasAimed) {
             val yRot = targetYRot(point)
-            val yRotDelta = if (yRot.isNaN()) 0f else Mth.wrapDegrees(yRot - player.yRot)
-            turn(yRotDelta, xRot(point) - player.xRot)
+            val yRotDelta = if (yRot.isNaN()) 0f else Mth.wrapDegrees(yRot + context.gaze.yRot - player.yRot)
+            turn(yRotDelta, xRot(point) + context.gaze.xRot - player.xRot)
         } else if (yRotSpeed != 0f || xRotSpeed != 0f) {
             // Navigation stopped: the turn slows down instead of ending at once.
             turn(0f, 0f)

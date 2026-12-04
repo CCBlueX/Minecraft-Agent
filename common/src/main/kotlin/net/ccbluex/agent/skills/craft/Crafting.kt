@@ -27,6 +27,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.placeBlock
+import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
@@ -59,6 +60,7 @@ public suspend fun Agent.craft(recipe: GridRecipe, times: Int = 1): Int {
     val menu = (body.containerMenu ?: body.inventoryMenu) as? CraftingMenu ?: return 0
     var crafted = 0
     try {
+        standStill()
         clearGrid(menu)
         waitTicks(3)
         while (crafted < times && body.player.isAlive) {

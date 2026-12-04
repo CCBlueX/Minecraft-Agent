@@ -32,11 +32,10 @@ import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.navigation.picks
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Items
 import net.ccbluex.agent.world.block.Blocks
-import kotlin.math.abs
 
 /**
  * Hunts the nearest grown animal of [prey] within 32 blocks that no player keeps and that stands clear of powder
@@ -68,7 +67,8 @@ public suspend fun Agent.huntFor(prey: Prey): Boolean {
 
 /**
  * Kills [animal] for what it drops and picks that up: walks up with the best weapon carried and hits it on a full
- * charge once it looks at it, as a player hunts. False when it got away or [limitTicks] passed.
+ * charge once the look the server has meets its hitbox, as a player hunts. False when it got away or [limitTicks]
+ * passed.
  *
  * @agent claude-opus-5-5
  */
@@ -79,20 +79,14 @@ public suspend fun Agent.hunt(animal: LivingEntity, limitTicks: Int = 600): Bool
     skills.fight?.disengage()
     val weapon = body.player.inventory.bestSlot(GearScore::weaponScore)
     try {
-        val hotbar = if (weapon >= 0) body.hold(weapon) else -1
+        val hotbar = if (weapon >= 0) hold(weapon) else -1
         tickUntil { ticks ->
             if (!animal.isAlive || ticks >= limitTicks || !body.player.isAlive) return@tickUntil true
             if (hotbar >= 0) body.selectHotbarSlot(hotbar)
             walkTo(animal.position(), 1.5)
-            val eyes = body.player.eyePosition
-            val aim = ViewRotation.fromVector(animal.boundingBox.center.subtract(eyes))
+            val aim = ViewRotation.fromVector(animal.boundingBox.center.subtract(body.player.eyePosition))
             body.look(aim, LookPurpose.AIM)
-            val sent = body.sentRotation
-            val aimed = abs(Mth.wrapDegrees(sent.yRot - aim.yRot)) < 20f && abs(sent.xRot - aim.xRot) < 20f
-            val reach = body.maxAttackReach
-            if (aimed && body.attackStrength >= 0.95f && animal.boundingBox.distanceToSqr(eyes) <= reach * reach &&
-                navigator.canHit(animal)
-            ) {
+            if (body.attackStrength >= 0.95f && body.picks(animal, body.maxAttackReach) && navigator.canHit(animal)) {
                 body.attack(animal)
             }
             false

@@ -695,6 +695,7 @@ public final class net/ccbluex/agent/navigation/Navigator {
 	public final fun getOvershoots ()I
 	public final fun getPlacement ()Lnet/ccbluex/agent/navigation/walk/PlacedBlock;
 	public final fun getPlacesAhead ()Ljava/util/List;
+	public final fun getSafeBridges ()Z
 	public final fun getSlowdown ()Ljava/lang/String;
 	public final fun getStrandedTicks ()I
 	public final fun halt ()V
@@ -713,6 +714,7 @@ public final class net/ccbluex/agent/navigation/Navigator {
 	public final fun positionCorrected ()V
 	public final fun press (Lnet/ccbluex/agent/world/Input;Z)V
 	public final fun setOptions (Lnet/ccbluex/agent/navigation/Options;)V
+	public final fun setSafeBridges (Z)V
 	public final fun startDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
 	public final fun stop ()V
 	public final fun tick ()Z
@@ -1491,7 +1493,6 @@ public final class net/ccbluex/agent/pathfinder/walk/BreakTimes$Companion {
 }
 
 public final class net/ccbluex/agent/pathfinder/walk/Costs {
-	public static final field AVOID D
 	public static final field BREAK_OVERHEAD D
 	public static final field CLIMB_DOWN D
 	public static final field CLIMB_UP D
@@ -1662,6 +1663,7 @@ public final class net/ccbluex/agent/pathfinder/walk/WalkAbilities {
 	public final fun getPlaceableBlocks ()I
 	public final fun getReserved ()Lit/unimi/dsi/fastutil/longs/LongSet;
 	public final fun getRiskyJumps ()Z
+	public final fun getSafeBridges ()Z
 	public final fun getSafeFall ()I
 	public final fun getUnbreakable ()Lit/unimi/dsi/fastutil/longs/LongSet;
 	public final fun getWaterFall ()I

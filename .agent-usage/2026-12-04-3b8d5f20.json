@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(navigation): no step-up jump into a block over the head",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 38, "cachedInput": 6498927, "cacheWrite": 26061, "output": 14747 },
+      "usd": 1.80
+    }
+  ]
+}

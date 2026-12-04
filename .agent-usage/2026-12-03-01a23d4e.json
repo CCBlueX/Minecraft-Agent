@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "change": "fix(skills): dig in once landed",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 64, "cachedInput": 9788696, "cacheWrite": 35657, "output": 14780 },
+      "usd": 2.54
+    }
+  ]
+}

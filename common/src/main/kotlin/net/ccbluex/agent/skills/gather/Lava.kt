@@ -55,7 +55,7 @@ public suspend fun Agent.fillLava(): Boolean {
     // The lava's surface, which the bucket scoops from
     val point = Vec3(lava.x + 0.5, lava.y + 0.9, lava.z + 0.5)
     try {
-        val hotbar = body.hold(bucket)
+        val hotbar = hold(bucket)
         tickUntil { ticks ->
             takeMovement()
             body.selectHotbarSlot(hotbar)

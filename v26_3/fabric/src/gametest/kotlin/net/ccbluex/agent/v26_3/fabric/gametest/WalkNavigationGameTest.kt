@@ -40,7 +40,7 @@ private const val GOAL_RADIUS = 0.8
 
 /**
  * A survival player walks through a course with the walking navigation, unhurt: around a wall, into a closed room,
- * across a gap, up a cliff, over soul sand and ice and through a door and a fence gate.
+ * across a gap, up a cliff, up a pillar under a ledge, over soul sand and ice and through a door and a fence gate.
  *
  * From LiquidBounce: [WalkNavigationGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/WalkNavigationGameTest.kt#L45-L69)
  *
@@ -67,6 +67,7 @@ internal val walkNavigation: GameTestScope.() -> Unit = {
         checkTunnel(builder, y)
         checkBridge(builder, y)
         checkPillar(builder, y)
+        checkPillarUnderLedge(builder, y)
         checkSurfaces(walker, y)
         checkDoors(walker, y)
     } finally {
@@ -192,6 +193,25 @@ private fun GameTestScope.checkPillar(builder: TestWalker, y: Int) {
     val before = context.cobblestone()
     walk(builder, Vec3(48.5, y + 3.0, 2.5), 800, "up the cliff")
     check(context.cobblestone() < before) { "Climbed the cliff without pillaring" }
+}
+
+/**
+ * Pillars two blocks up from off the middle of its cell, partly under a ledge two blocks over the next cell: no jump
+ * hits the ledge, which a server's anticheat expected the player to rise past.
+ *
+ * @agent claude-opus-5-5
+ */
+private fun GameTestScope.checkPillarUnderLedge(builder: TestWalker, y: Int) {
+    fill(BlockPos(54, y + 2, 10), BlockPos(54, y + 2, 10), "minecraft:stone")
+    run("tp $playerName 53.8 $y 10.5")
+    awaitServer("entity @a[name=$playerName,x=53.8,y=$y,z=10.5,distance=..0.2]")
+    var bumps = 0
+    unhurt("Pillaring under a ledge") {
+        builder.walk(context, Vec3(53.5, y + 2.0, 10.5), 600, "Pillaring under a ledge", "Did not pillar under a ledge", acting = { builder.isActing }) { player ->
+            if (player.verticalCollision && !player.verticalCollisionBelow) bumps++
+        }
+    }
+    check(bumps == 0) { "Hit the ledge $bumps times while pillaring" }
 }
 
 /**
