@@ -48,11 +48,12 @@ class NightRoomTest {
     private fun tunnel() = TestWorld().fill(-20, -10, -20, 20, 4, 20).fill(-5, 1, 0, 5, 2, 0, air)
 
     @Test
-    fun `a bed room is dug into a tunnel's closed side, never towards water or a cave`() {
+    fun `a bed room is dug into a tunnel's side, past a crack it walls up, never towards water or a cave`() {
         val feet = BlockPos(0, 1, 0)
         assertEquals(Direction.NORTH, bedRoom(tunnel(), feet, BreakableBlocks.ANY))
-        assertEquals(Direction.SOUTH, bedRoom(tunnel().set(0, 1, -3, Blocks.WATER.defaultBlockState()), feet, BreakableBlocks.ANY))
-        assertNull(bedRoom(tunnel().set(0, 1, -3, Blocks.WATER.defaultBlockState()).set(-1, 2, 2, air), feet, BreakableBlocks.ANY))
+        val water = Blocks.WATER.defaultBlockState()
+        assertEquals(Direction.SOUTH, bedRoom(tunnel().set(0, 1, -3, water).set(-1, 2, 2, air), feet, BreakableBlocks.ANY))
+        assertNull(bedRoom(tunnel().set(0, 1, -3, water).fill(-3, 1, 1, -1, 3, 3, air), feet, BreakableBlocks.ANY))
     }
 
     @Test

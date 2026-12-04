@@ -169,8 +169,8 @@ private suspend fun Agent.placeBedInRoom(slot: Int): BlockPos? {
 
 /**
  * The side of [feet] to dig a room for a bed into: two cells in a row, each with the one above, of blocks [breakable]
- * lets it dig and that dig quickly, safe to dig, on firm ground and closed all round but towards the feet; null when
- * no side has one.
+ * lets it dig and that dig quickly, safe to dig, on firm ground and open to at most three cells besides the feet,
+ * which it walls up; null when no side has one.
  *
  * @agent claude-opus-5-5
  */
@@ -182,5 +182,6 @@ internal fun bedRoom(level: BlockGetter, feet: BlockPos, breakable: BreakableBlo
         floor.all { isSafeToDig(level, listOf(it.above(), it), it.below()) } && cells.all {
             val state = level.getBlockState(it)
             !state.isAir && breakable.isBreakable(state) && state.getDestroySpeed(level, it) in 0f..3f
-        } && cells.flatMap { cell -> Direction.entries.map(cell::relative) }.all { it in open || !level.getBlockState(it).isAir }
+        } && cells.flatMap { cell -> Direction.entries.map(cell::relative) }.distinct()
+            .count { it !in open && level.getBlockState(it).isAir } <= 3
     }
