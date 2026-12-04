@@ -231,7 +231,9 @@ public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean {
         body.selectHotbarSlot(hotbar)
         navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
         body.swing(InteractionHand.MAIN_HAND)
-        return !tickConditional(20) { takeMovement(); !level.getBlockState(pos).canBeReplaced() }
+        if (tickConditional(20) { takeMovement(); !level.getBlockState(pos).canBeReplaced() }) return false
+        waitTicks(4 + body.latencyMillis / 25)
+        return !level.getBlockState(pos).canBeReplaced()
     } finally {
         body.releaseHotbarSlot()
     }

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): a placed block counts once the server answered",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 22, "cachedInput": 3456570, "cacheWrite": 14011, "output": 5700 },
+      "usd": 0.92
+    }
+  ]
+}
