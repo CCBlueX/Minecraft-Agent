@@ -47,6 +47,11 @@ internal class NavigationContext(
     var isMoving = false
 
     /**
+     * As [Navigator.safeBridges].
+     */
+    var safeBridges = false
+
+    /**
      * Set by a part waiting for [canClickInventory]: the navigator presses no key this tick.
      */
     var shouldStand = false

@@ -104,6 +104,16 @@ public class Navigator @JvmOverloads constructor(
     @InternalAgentApi
     public var guard: ((Input) -> Input)? = null
 
+    /**
+     * Whether the walk places a floor only where a slip off it lands with more than half a full health bar left, as a
+     * survival player bridges no ravine.
+     */
+    public var safeBridges: Boolean
+        get() = context.safeBridges
+        set(value) {
+            context.safeBridges = value
+        }
+
     public val isActing: Boolean
         get() = actions.isActive
 

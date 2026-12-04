@@ -474,12 +474,10 @@ class WalkRoutingTest {
             .fill(5, 1 - depth, -40, 5, 0, 40, AIR)
             .fill(5, -40, 12, 5, 0, 12)
         fun bridges(world: TestWorld, health: Float) = completePath(
-            search(world, feet(0, 1, 0), BlockPos(10, 1, 0), walkAbilities(canPlace = true, health = health).let {
-                WalkAbilities(
-                    it.canBreak, it.canPlace, it.placeableBlocks, it.canParkour, it.riskyJumps, it.canSprint, it.safeFall,
-                    it.waterFall, it.breakTicks, it.avoid, health = health, safeBridges = true,
-                )
-            }),
+            search(
+                world, feet(0, 1, 0), BlockPos(10, 1, 0),
+                walkAbilities(canPlace = true, health = health).also { it.safeBridges = true },
+            ),
         ).steps.any { it.places.isNotEmpty() }
 
         assertTrue(bridges(gap(3), 20f))

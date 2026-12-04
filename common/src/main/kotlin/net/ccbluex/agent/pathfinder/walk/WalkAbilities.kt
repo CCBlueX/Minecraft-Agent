@@ -78,19 +78,20 @@ public class WalkAbilities(
      * Cells the walker never places a block in, such as those a build is still to fill.
      */
     public val reserved: LongSet = LongSets.EMPTY_SET,
+) {
 
     /**
      * Whether a floor is placed only where a slip off it lands with more than half a full health bar left, as a
      * survival player bridges no ravine.
      */
-    public val safeBridges: Boolean = false,
-) {
+    public var safeBridges: Boolean = false
+        internal set
 
     /**
      * These abilities with the player moving as [motion] says, such as at the speed it was measured to walk.
      */
     public fun withMotion(motion: MotionTraits): WalkAbilities = WalkAbilities(
         canBreak, canPlace, placeableBlocks, canParkour, riskyJumps, canSprint, safeFall, waterFall, breakTicks, avoid,
-        air, motion, jumpClimbs, bridgeTicks, unbreakable, health, reserved, safeBridges,
-    )
+        air, motion, jumpClimbs, bridgeTicks, unbreakable, health, reserved,
+    ).also { it.safeBridges = safeBridges }
 }
