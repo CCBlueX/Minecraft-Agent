@@ -236,19 +236,15 @@ internal class Activities(
 
     /**
      * Off its island on ground with no blocks to build a way back and no way found for [MAROONED_TICKS], as on the
-     * last block of a caught fall, while the bed stands to respawn it; or already letting go.
+     * last block of a caught fall, while the bed stands to respawn it, or for [LAST_STAND_TICKS] once it is gone and
+     * the fall ends the round; or already letting go.
      */
     private fun isMarooned(): Boolean {
-        if (!team.isBedAlive) {
-            agent.isLettingGo = false
-            strandedTicks = 0
-            return false
-        }
         if (agent.isLettingGo) return true
         val away = !isOnIsland() || self.y < team.spawn.y - 2
         val stranded = away && self.onGround() && agent.navigator.isStranded && !hasBlocks()
         strandedTicks = if (stranded) strandedTicks + 1 else 0
-        return strandedTicks >= MAROONED_TICKS
+        return strandedTicks >= if (team.isBedAlive) MAROONED_TICKS else LAST_STAND_TICKS
     }
 
     /**
@@ -552,6 +548,7 @@ internal class Activities(
          * How long the agent stays stranded off its island without blocks before it jumps off.
          */
         const val MAROONED_TICKS = 200
+        const val LAST_STAND_TICKS = 1200
         private const val FIND_BED_SECONDS = 6
 
         /**
