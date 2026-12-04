@@ -175,7 +175,7 @@ internal object Plans {
         }
         loot(s, p)?.let { options += it }
         middle(s, p)?.let { options += it }
-        s.raids.maxByOrNull { raidScore(it, p) }?.let {
+        s.raids.filter { s.canGo(it.way) }.maxByOrNull { raidScore(it, p) }?.let {
             options += Plan(Activity.RAID, raidScore(it, p), point = it.point, chests = it.chests, reason = "empty")
         }
         s.enemies.mapNotNullTo(options) { hunt(s, p, it) }
