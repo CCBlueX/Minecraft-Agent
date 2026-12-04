@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): bedwars leaves stalled fights and digs",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 86, "cachedInput": 4174856, "cacheWrite": 100658, "output": 20450 },
+      "usd": 2.05
+    }
+  ]
+}

@@ -39,6 +39,12 @@ private const val RETRY_TICKS = 1200
 private const val RAY_STEP = 0.2
 
 /**
+ * How long no face of the bed or its cover is in sight before the agent tries another side of it.
+ */
+private const val BLIND_TICKS = 40
+private const val SIDE_TICKS = 100
+
+/**
  * Longer than any cover block takes to dig with the wrong tool, obsidian aside.
  */
 private const val GIVE_UP_TICKS = 400
@@ -111,12 +117,38 @@ private suspend fun Activities.breakBed(target: BedWarsTeam, bed: BlockPos): Boo
     }
     plan.bridge(game, null)
     goal = "Breaking ${target.name}'s bed"
+    var blind = 0
+    var side = 0
     while (target.isBedAlive && stillTarget() && eyes().distanceTo(centre) <= BED_REACH) {
-        dig(digTarget(bed))
+        blind = if (dig(digTarget(bed))) 0 else blind + 1
+        if (blind >= BLIND_TICKS) {
+            blind = 0
+            walkAround(centre, side++)
+        }
         waitTicks(1)
     }
     stopDigging()
     return true
+}
+
+/**
+ * To the [side]th side of the bed at [centre], when no face of it or its cover can be seen from where it stands.
+ *
+ * @agent claude-opus-5-5
+ */
+private suspend fun Activities.walkAround(centre: Vec3, side: Int) {
+    stopDigging()
+    val spot = centre.add(
+        when (side % 4) {
+            0 -> Vec3(2.5, -0.5, 0.0)
+            1 -> Vec3(0.0, -0.5, 2.5)
+            2 -> Vec3(-2.5, -0.5, 0.0)
+            else -> Vec3(0.0, -0.5, -2.5)
+        },
+    )
+    agent.logger.debug("No face of the bed in sight, walking around to {}", spot)
+    var ticks = 0
+    while (ticks++ < SIDE_TICKS && travel.bridgeTo(agent, spot, 0.8, tick) == Travel.Status.MOVING) waitTicks(1)
 }
 
 /**
@@ -184,6 +216,7 @@ internal suspend fun Activities.help() {
  * @agent claude-opus-5-5
  */
 private fun Activities.chase(prey: Player): Boolean {
+    if (isIgnored(prey)) return false
     if (self.distanceTo(prey) > Threats.FIGHT_RANGE || !threats.isEngageable(self, prey, terrain())) {
         if (travel.bridgeTo(agent, prey.position(), Threats.MELEE - 1, tick) == Travel.Status.BLOCKED) return false
         plan.bridge(game, agent.navigator.placesAhead)
@@ -223,16 +256,17 @@ internal fun Activities.digTarget(bed: BlockPos): BlockPos {
 
 /**
  * Digs [pos] with the right tool from where it stands, walking up to it first when out of reach. A block still
- * standing after [GIVE_UP_TICKS] of digging is one the server keeps, and left alone from then on.
+ * standing after [GIVE_UP_TICKS] of digging is one the server keeps, and left alone from then on. False while no face
+ * of [pos] can be seen from where it stands.
  *
  * @agent claude-opus-5-5
  */
-internal fun Activities.dig(pos: BlockPos) {
+internal fun Activities.dig(pos: BlockPos): Boolean {
     val centre = Vec3.atCenterOf(pos)
     if (eyes().distanceTo(centre) > DIG_REACH) {
         stopDigging()
         travel.walk(agent, Vec3.atBottomCenterOf(pos), 2.0)
-        return
+        return true
     }
     look(centre)
     // The face the rotation the server has hits first; none while another block is in the way
@@ -242,7 +276,7 @@ internal fun Activities.dig(pos: BlockPos) {
         stopDigging()
         val tool = tool(pos)
         if (tool >= 0) body.hold(tool) else body.releaseHotbarSlot()
-        if (face == null) return
+        if (face == null) return false
         digging = pos
         diggingSince = tick
         agent.navigator.startDestroy(pos, face)
@@ -253,6 +287,7 @@ internal fun Activities.dig(pos: BlockPos) {
     } else if (face != null) {
         agent.navigator.continueDestroy(pos, face)
     }
+    return face != null
 }
 
 /**

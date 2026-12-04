@@ -132,6 +132,13 @@ internal class Activities(
     val avoided = HashMap<String, Long>()
     var huntAgainAt = 0L
 
+    // Fights that go nowhere
+    private var standoff: Player? = null
+    private var standoffSince = 0L
+    private var standoffAt = 0L
+    private var standoffDistance = 0.0
+    private val ignored = HashMap<String, Long>()
+
     val oreAgainAt = EnumMap<Currency, Long>(Currency::class.java)
 
     // Placing and digging
@@ -211,7 +218,7 @@ internal class Activities(
         this.intruder = intruder
         if (activity == null || job?.isActive != true || tick >= thinkAt) think()
         val guardsBed = team.isBedAlive && (activity == Activity.DEFEND || isOnIsland())
-        val enemy = threats.threat(self, team, guardsBed, terrain(), tick)
+        val enemy = threats.threat(self, team, guardsBed, terrain(), tick)?.takeUnless(::isIgnored)
         if (enemy != null && agent.skills.fight != null) {
             fight(enemy)
             return
@@ -394,9 +401,40 @@ internal class Activities(
             agent.listener.engaged(enemy)
         }
         engaged = true
+        if (isStandoff(enemy)) {
+            stand()
+            return
+        }
         // Up to the enemy while the step keeps ground on both sides; a fight with its own footwork walks over this
         if (isOpenGroundToward(enemy.position())) agent.walkTo(enemy.position(), 0.0)
     }
+
+    /**
+     * Whether the fight with [enemy] went nowhere for [STANDOFF_TICKS], no hit landed and no step closer, as with one
+     * across a gap or up a tower: then it is left alone for [IGNORE_TICKS] and the activity goes on.
+     */
+    private fun isStandoff(enemy: Player): Boolean {
+        val distance = self.distanceTo(enemy).toDouble()
+        val seen = standoffAt
+        standoffAt = tick
+        if (enemy !== standoff || tick - seen > 40 || enemy.hurtTime > 0 || distance < standoffDistance - 1) {
+            standoff = enemy
+            standoffSince = tick
+            standoffDistance = distance
+            return false
+        }
+        if (tick - standoffSince < STANDOFF_TICKS || distance <= Threats.MELEE) return false
+        standoff = null
+        ignored[enemy.scoreboardName] = tick + IGNORE_TICKS
+        agent.decide("Leave ${enemy.scoreboardName}", 1.0, "no hit and no closer in 5 s")
+        return true
+    }
+
+    /**
+     * Whether [enemy] is out of melee and left alone after a standoff.
+     */
+    fun isIgnored(enemy: Player): Boolean =
+        (ignored[enemy.scoreboardName] ?: 0L) > tick && self.distanceTo(enemy) > Threats.MELEE
 
     /**
      * Whether the step toward [point] has ground ahead and to both sides of it: never out onto a bridge or along an
@@ -512,5 +550,11 @@ internal class Activities(
         const val ISLAND = 10
         const val CHAT_TICKS = 240
         const val REPEAT_TICKS = 900
+        const val STANDOFF_TICKS = 100
+
+        /**
+         * How long an enemy the agent got nowhere with is left alone.
+         */
+        const val IGNORE_TICKS = 600L
     }
 }
