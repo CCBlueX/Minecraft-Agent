@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): bedwars island holds its generator",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 16, "cachedInput": 2103644, "cacheWrite": 32956, "output": 3984 },
+      "usd": 0.76
+    }
+  ]
+}

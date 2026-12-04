@@ -495,7 +495,14 @@ internal class Activities(
 
     // Where it is
 
-    fun isOnIsland(): Boolean = self.position().horizontalDistanceTo(team.spawn) < ISLAND + 2
+    /**
+     * Within [ISLAND] of the team spawn, or at the team's generator, which some maps place further out.
+     */
+    fun isOnIsland(): Boolean {
+        val here = self.position()
+        return here.horizontalDistanceTo(team.spawn) < ISLAND + 2 ||
+            ownGenerator(Currency.IRON)?.let { here.horizontalDistanceTo(it.position) < 4 } == true
+    }
 
     fun away(): Double =
         if (isOnIsland()) 0.0 else minOf(1.0, self.position().horizontalDistanceTo(team.spawn) / 60)
