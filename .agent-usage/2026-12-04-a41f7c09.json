@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(navigation): never walk into a stuck spot, bridge no deadly drop",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 92, "cachedInput": 20742011, "cacheWrite": 87568, "output": 37172 },
+      "usd": 5.59
+    }
+  ]
+}

@@ -127,8 +127,10 @@ public class RouteSearch(
             if (placedTotal > abilities.placeableBlocks) {
                 return@MoveSink
             }
-            val penalty = if (abilities.avoid.contains(to.asLong())) Costs.AVOID else 0.0
-            edges += WeightedEdge(to, cost + penalty)
+            if (abilities.avoid.contains(to.asLong())) {
+                return@MoveSink
+            }
+            edges += WeightedEdge(to, cost)
             placedAfter.add(placedTotal)
         }
         moves.forEach(node, sink) { x, y, z ->

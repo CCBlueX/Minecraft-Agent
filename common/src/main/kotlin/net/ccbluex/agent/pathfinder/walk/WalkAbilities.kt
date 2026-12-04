@@ -48,7 +48,7 @@ public class WalkAbilities(
     public val breakTicks: ToDoubleFunction<BlockState>,
 
     /**
-     * Feet blocks the walker got stuck at; moves into them cost extra.
+     * Feet blocks the walker got stuck at; no move goes into them.
      */
     public val avoid: LongSet,
     public val air: Int = Water.MAX_AIR,
@@ -78,6 +78,12 @@ public class WalkAbilities(
      * Cells the walker never places a block in, such as those a build is still to fill.
      */
     public val reserved: LongSet = LongSets.EMPTY_SET,
+
+    /**
+     * Whether a floor is placed only where a slip off it lands with more than half a full health bar left, as a
+     * survival player bridges no ravine.
+     */
+    public val safeBridges: Boolean = false,
 ) {
 
     /**
@@ -85,6 +91,6 @@ public class WalkAbilities(
      */
     public fun withMotion(motion: MotionTraits): WalkAbilities = WalkAbilities(
         canBreak, canPlace, placeableBlocks, canParkour, riskyJumps, canSprint, safeFall, waterFall, breakTicks, avoid,
-        air, motion, jumpClimbs, bridgeTicks, unbreakable, health, reserved,
+        air, motion, jumpClimbs, bridgeTicks, unbreakable, health, reserved, safeBridges,
     )
 }

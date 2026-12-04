@@ -444,6 +444,48 @@ class WalkRoutingTest {
         assertTrue(path.steps.none { avoid.contains(it.to.asLong()) })
     }
 
+    /**
+     * A walk stuck at the near gap of a wall, as in a flooded hole it could not get through.
+     *
+     * @agent claude-opus-5-5
+     */
+    @Test
+    fun `a stuck spot is never walked into, even when the way round is long`() {
+        val world = TestWorld.flat().fill(5, 1, -40, 5, 2, 40)
+            .fill(5, 1, 0, 5, 2, 0, AIR)
+            .fill(5, 1, 15, 5, 2, 15, AIR)
+        val avoid = LongOpenHashSet()
+        avoid.add(BlockPos.asLong(5, 1, 0))
+
+        val direct = completePath(search(world, feet(0, 1, 0), BlockPos(10, 1, 0)))
+        assertTrue(direct.steps.any { it.to == BlockPos(5, 1, 0) })
+        val path = completePath(search(world, feet(0, 1, 0), BlockPos(10, 1, 0), abilities(avoid = avoid)))
+        assertTrue(path.steps.any { it.to == BlockPos(5, 1, 15) })
+    }
+
+    /**
+     * A ravine 30 deep, and a ditch 3 deep: with safe bridges the ravine is walked round, the ditch bridged.
+     *
+     * @agent claude-opus-5-5
+     */
+    @Test
+    fun `safe bridges span a ditch, never a ravine`() {
+        fun gap(depth: Int) = TestWorld().fill(-40, -40, -40, 40, 0, 40)
+            .fill(5, 1 - depth, -40, 5, 0, 40, AIR)
+            .fill(5, -40, 12, 5, 0, 12)
+        fun bridges(world: TestWorld, health: Float) = completePath(
+            search(world, feet(0, 1, 0), BlockPos(10, 1, 0), walkAbilities(canPlace = true, health = health).let {
+                WalkAbilities(
+                    it.canBreak, it.canPlace, it.placeableBlocks, it.canParkour, it.riskyJumps, it.canSprint, it.safeFall,
+                    it.waterFall, it.breakTicks, it.avoid, health = health, safeBridges = true,
+                )
+            }),
+        ).steps.any { it.places.isNotEmpty() }
+
+        assertTrue(bridges(gap(3), 20f))
+        assertFalse(bridges(gap(30), 20f))
+    }
+
     @Test
     fun `blocks below gravel are never broken`() {
         val world = TestWorld.flat()

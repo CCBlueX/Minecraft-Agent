@@ -137,6 +137,11 @@ public data class Options(
      * those a build is still to fill.
      */
     public val reserved: LongSet = LongSets.EMPTY_SET,
+
+    /**
+     * Whether the walk places a floor only where a slip off it lands with more than half a full health bar left.
+     */
+    public val safeBridges: Boolean = false,
 ) {
 
     /**

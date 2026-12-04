@@ -454,7 +454,9 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
      */
     private inline fun floorOrPlace(x: Int, y: Int, z: Int, hasSupport: () -> Boolean): Double {
         val floor = nodes.floorTop(x, y, z)
-        if (!floor.isNaN() || !nodes.isPlaceable(x, y - 1, z) || !hasSupport()) {
+        if (!floor.isNaN() || !nodes.isPlaceable(x, y - 1, z) || !hasSupport() ||
+            abilities.safeBridges && nodes.landing(x, y - 1, z, y.toDouble()) == null
+        ) {
             return floor
         }
 
