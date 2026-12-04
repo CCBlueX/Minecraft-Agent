@@ -121,6 +121,12 @@ internal class Activities(
     private var restocking = true
 
     /**
+     * Where the agent last stood still, and since when.
+     */
+    private var stillAt: Vec3? = null
+    private var stillSince = 0L
+
+    /**
      * Ticks in a row the agent has been stranded off its island with no blocks.
      */
     private var strandedTicks = 0
@@ -248,15 +254,21 @@ internal class Activities(
     }
 
     /**
-     * Off its island on ground with no blocks to build a way back and no way found for [MAROONED_TICKS], as on the
-     * last block of a caught fall, while the bed stands to respawn it, or for [LAST_STAND_TICKS] once it is gone and
-     * the fall ends the round; or already letting go.
+     * Off its island on ground with no way found home and no blocks to build one, or still within 2 blocks for
+     * [STUCK_TICKS] with blocks all the same, for [MAROONED_TICKS] while the bed stands to respawn it, as on the last
+     * block of a caught fall; for [LAST_STAND_TICKS] once it is gone and the fall ends the round; or already letting
+     * go.
      */
     private fun isMarooned(): Boolean {
         if (agent.isLettingGo) return true
+        val here = self.position()
+        if (stillAt.let { it == null || here.distanceTo(it) > 2 }) {
+            stillAt = here
+            stillSince = tick
+        }
         val away = !isOnIsland() || self.y < team.spawn.y - 2
         val noWay = agent.navigator.isStranded || tick - travel.blockedAt < 400
-        val stranded = away && self.onGround() && noWay && !hasBlocks()
+        val stranded = away && self.onGround() && noWay && (!hasBlocks() || tick - stillSince > STUCK_TICKS)
         strandedTicks = if (stranded) strandedTicks + 1 else 0
         return strandedTicks >= if (team.isBedAlive) MAROONED_TICKS else LAST_STAND_TICKS
     }
@@ -567,6 +579,7 @@ internal class Activities(
          */
         const val MAROONED_TICKS = 200
         const val LAST_STAND_TICKS = 500
+        const val STUCK_TICKS = 300
         private const val FIND_BED_SECONDS = 6
 
         /**
