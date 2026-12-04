@@ -176,10 +176,12 @@ internal class Threats(private val senses: Senses) {
     }
 
     /**
-     * The nearest enemy of a team without its bed, or of any team once no bed is left; null for none.
+     * The nearest enemy of a team without its bed, or of any team once no bed it knows of is left; null for none.
      */
     fun prey(self: Player, team: BedWarsTeam): Player? {
-        val beds = senses.teams.any { it.name != team.name && it.isBedAlive && it.members.isNotEmpty() }
+        val beds = senses.teams.any {
+            it.name != team.name && it.isBedAlive && it.bed != null && it.members.isNotEmpty()
+        }
         return enemies(self, team)
             .filter { !beds || senses.teamOf(it)?.isBedAlive == false }
             .minByOrNull { self.distanceToSqr(it) }

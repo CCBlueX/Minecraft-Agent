@@ -58,6 +58,21 @@ class ScoresTest {
     }
 
     @Test
+    fun `without its bed it rushes or hunts rather than gathering`() {
+        val bedless = scores(Facts(seconds = 400, bedAlive = false, hasRushTarget = true, hasPrey = true), middling)
+        assertTrue(bedless.getValue(Activity.RUSH) > bedless.getValue(Activity.GATHER) + 0.5)
+        assertTrue(bedless.getValue(Activity.HUNT) > bedless.getValue(Activity.GATHER) + 0.5)
+    }
+
+    @Test
+    fun `a weak bed is rushed once its own cover is up and it has the wool for it`() {
+        val weak = Facts(seconds = 90, hasRushTarget = true, rushTargetIsWeak = true)
+        val ready = scores(weak.copy(wool = 32), middling).getValue(Activity.RUSH)
+        assertTrue(ready > scores(weak.copy(wool = 16), middling).getValue(Activity.RUSH))
+        assertTrue(ready > scores(weak.copy(wool = 32, coverLayer = 2), middling).getValue(Activity.RUSH))
+    }
+
+    @Test
     fun `covering the first layer early is worth most to a careful agent`() {
         val careful = middling.copy(caution = 0.9)
         val early = scores(Facts(seconds = 30, coverLayer = 1, openSpots = 8), careful).getValue(Activity.COVER)
