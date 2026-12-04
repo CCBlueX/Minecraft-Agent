@@ -104,6 +104,16 @@ public class Navigator @JvmOverloads constructor(
     @InternalAgentApi
     public var guard: ((Input) -> Input)? = null
 
+    /**
+     * Whether the walk places a floor only where a slip off it lands with more than half a full health bar left, as a
+     * survival player bridges no ravine.
+     */
+    public var safeBridges: Boolean
+        get() = context.safeBridges
+        set(value) {
+            context.safeBridges = value
+        }
+
     public val isActing: Boolean
         get() = actions.isActive
 
@@ -173,6 +183,13 @@ public class Navigator @JvmOverloads constructor(
      */
     public val isInProgress: Boolean
         get() = walk != null
+
+    /**
+     * Whether the player stands still enough for a click in its inventory: no movement key held the tick before and
+     * no sprint, as a player stops to open it.
+     */
+    internal val canClickInventory: Boolean
+        get() = context.canClickInventory
 
     /**
      * Where the walk heads: the aim of a block action, else the way to the next point, else the movement keys.
@@ -295,6 +312,7 @@ public class Navigator @JvmOverloads constructor(
     private fun releaseKeys() {
         keystrokes.reset()
         lastInput = Input.EMPTY
+        context.isMoving = false
     }
 
     /**
@@ -381,6 +399,14 @@ public class Navigator @JvmOverloads constructor(
     }
 
     /**
+     * The server said it will not let the block being broken go, as games do where only blocks players placed break:
+     * the block the walk last dug is never broken again, and the walk is searched again around it.
+     */
+    public fun breakRefused() {
+        actions.breakRefused()?.let(planning::stuckAt)
+    }
+
+    /**
      * The player went to another level or reconnected.
      */
     public fun levelChanged() {
@@ -401,7 +427,9 @@ public class Navigator @JvmOverloads constructor(
      */
     public fun positionCorrected() {
         val refused = tickStart ?: player.position()
-        context.logger.debug("Set back from {}", refused)
+        context.logger.debug(
+            "Set back from {} moving {} {}", refused, player.deltaMovement, if (player.onGround()) "on the ground" else "in the air",
+        )
         follower.positionCorrected()
         setbacks.refused(refused, ticks).forEach(planning::stuckAt)
     }
@@ -412,6 +440,7 @@ public class Navigator @JvmOverloads constructor(
     private fun startTick() {
         ticks++
         context.shouldStand = false
+        context.gaze.tick()
         tickStart = player.position()
         if (!viewTurned) {
             lookAhead.tick()

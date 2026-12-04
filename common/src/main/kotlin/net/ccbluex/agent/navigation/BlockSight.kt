@@ -79,6 +79,17 @@ internal fun Body.sees(entity: Entity): Boolean {
 }
 
 /**
+ * Whether the look the server has meets [entity]'s hitbox within [reach] of the eyes, as an anticheat checks a hit.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun Body.picks(entity: Entity, reach: Double): Boolean {
+    val eye = player.eyePosition
+    val box = entity.boundingBox
+    return box.contains(eye) || box.clip(eye, eye.add(sentRotation.viewVector.scale(reach))) != null
+}
+
+/**
  * Whether a look from [eye] at [point] hits the block at [pos] first, on [face] when given, as the game's pick does:
  * through no other block's outline.
  *

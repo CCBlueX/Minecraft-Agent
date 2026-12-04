@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(navigation): dig ores on servers whose tags hold none",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 54, "cachedInput": 7625284, "cacheWrite": 48958, "output": 25238 },
+      "usd": 2.42
+    }
+  ]
+}

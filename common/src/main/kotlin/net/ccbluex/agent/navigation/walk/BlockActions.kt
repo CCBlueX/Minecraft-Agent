@@ -65,13 +65,21 @@ internal class BlockActions(private val context: NavigationContext) {
     private var digging: BlockPos? = null
 
     /**
+     * The block a dig last started on, kept after the dig ends for the server's refusal to come.
+     */
+    private var lastDigging: BlockPos? = null
+
+    /**
      * Blocks the client broke, by the tick, until the server keeps them broken or puts them back.
      */
     private val dug = HashMap<BlockPos, Int>()
 
     /**
-     * Blocks the server put back after they were broken, such as a map a game protects; routes never break them.
+     * Blocks the server put back after they were broken, by how often; one put back twice, such as a map a game
+     * protects, routes never break again ([unbreakable]).
      */
+    private val restored = HashMap<BlockPos, Int>()
+
     val unbreakable = LongOpenHashSet()
 
     private val unconfirmed = HashMap<BlockPos, PlacedBlock>()
@@ -103,6 +111,11 @@ internal class BlockActions(private val context: NavigationContext) {
         get() = action != null
 
     fun isUnconfirmed(pos: BlockPos) = pos in unconfirmed
+
+    /**
+     * Whether the block at [pos] was dug and the server has not kept it broken yet; the walk does not step in.
+     */
+    fun isDugUnconfirmed(pos: BlockPos) = pos in dug || digging == pos
 
     /**
      * Whether the block at [pos] was used to open it and the server has not sent its new state yet.
@@ -225,6 +238,7 @@ internal class BlockActions(private val context: NavigationContext) {
             body.continueDestroy(pos, hit.direction)
         } else {
             digging = pos
+            lastDigging = pos
             body.startDestroy(pos, hit.direction)
         }
     }
@@ -287,12 +301,35 @@ internal class BlockActions(private val context: NavigationContext) {
     fun answer(pos: BlockPos, state: BlockState): Boolean {
         unconfirmed.remove(pos)?.let { judge(it, kept = !state.canBeReplaced()) }
         unconfirmedOpens.remove(pos)
-        if (dug.remove(pos) == null || state.canBeReplaced()) {
+        if (digging == pos) digging = null
+        if (dug.remove(pos) == null) {
+            return false
+        }
+        if (state.getCollisionShape(level, pos).isEmpty) {
+            return false
+        }
+        val times = restored.merge(pos, 1, Int::plus)!!
+        context.logger.warn("The server put back the block broken at {} ({} times)", pos, times)
+        if (times < 2) {
             return false
         }
         unbreakable.add(pos.asLong())
-        context.logger.warn("The server put back the block broken at {}", pos)
         return true
+    }
+
+    /**
+     * The server refused to let the block last dug break, as where only blocks players placed may; the block it was,
+     * null without one.
+     *
+     * @agent claude-opus-5-5
+     */
+    fun breakRefused(): BlockPos? {
+        val pos = lastDigging ?: return null
+        lastDigging = null
+        dug.remove(pos)
+        unbreakable.add(pos.asLong())
+        context.logger.warn("The server refused to break the block at {}", pos)
+        return pos
     }
 
     /**
@@ -307,7 +344,7 @@ internal class BlockActions(private val context: NavigationContext) {
 
         val timeout = verdictTicks()
         unconfirmedOpens.values.removeIf { ticks - it > timeout }
-        dug.values.removeIf { ticks - it > timeout }
+        dug.entries.removeIf { (pos, tick) -> (ticks - tick > timeout).also { if (it && digging == pos) digging = null } }
         val iterator = unconfirmed.values.iterator()
         while (iterator.hasNext()) {
             val placed = iterator.next()
@@ -339,9 +376,11 @@ internal class BlockActions(private val context: NavigationContext) {
         action = null
         rotation = null
         digging = null
+        lastDigging = null
         unconfirmed.clear()
         unconfirmedOpens.clear()
         dug.clear()
+        restored.clear()
         unbreakable.clear()
         placement = null
         rejectedInRow = 0

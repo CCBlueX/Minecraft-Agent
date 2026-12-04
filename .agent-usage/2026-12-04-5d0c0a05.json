@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(navigation): step into a dug block once the server keeps it broken",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 144, "cachedInput": 18364540, "cacheWrite": 100704, "output": 39323 },
+      "usd": 5.27
+    }
+  ]
+}

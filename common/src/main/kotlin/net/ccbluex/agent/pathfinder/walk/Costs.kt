@@ -58,7 +58,6 @@ public object Costs {
      */
     public const val GODBRIDGE: Double = 20.0 / 3.5 - SPRINT
     public const val BREAK_OVERHEAD: Double = 2.0
-    public const val AVOID: Double = 50.0
     public const val JUMP_PENALTY: Double = 20.0
     public const val OPEN: Double = 10.0
 
