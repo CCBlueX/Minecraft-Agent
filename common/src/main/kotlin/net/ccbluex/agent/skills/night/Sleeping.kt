@@ -30,6 +30,7 @@ import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.gather.isSafeToDig
 import net.ccbluex.agent.skills.gather.mine
 import net.ccbluex.agent.skills.goTo
+import net.ccbluex.agent.skills.lookAbout
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.skills.reach
 import net.ccbluex.agent.skills.useBlock

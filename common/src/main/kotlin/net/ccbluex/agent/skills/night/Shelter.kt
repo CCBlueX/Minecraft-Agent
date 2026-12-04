@@ -27,8 +27,6 @@ import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.navigation.BreakableBlocks
 import net.ccbluex.agent.navigation.Ending
-import net.ccbluex.agent.navigation.LookPurpose
-import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.navigation.walkTo
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
@@ -38,17 +36,14 @@ import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.buildingBlocks
 import net.ccbluex.agent.skills.isBuildingBlock
+import net.ccbluex.agent.skills.lookAbout
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.tick.tickConditional
-import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.math.Vec3
-import java.util.Random
 import java.util.concurrent.ThreadLocalRandom
-import kotlin.math.roundToInt
 
 /**
  * Gets into shelter for the night: under a roof already, walled in there, or dug in where it stands or at the nearest
@@ -198,28 +193,6 @@ internal fun roomCells(level: BlockGetter, room: List<BlockPos>, breakable: Brea
             val state = level.getBlockState(it)
             !state.isAir && breakable.isBreakable(state) && state.getDestroySpeed(level, it) in 0f..2f
         } && cells.flatMap { c -> Direction.entries.map(c::relative) }.all { it in open || it in cells || !level.getBlockState(it).isAir }
-    }
-}
-
-/**
- * Turns to look somewhere else about it at a calm pace, in whole mouse steps, and looks there for a moment.
- *
- * @agent claude-opus-5-5
- */
-internal suspend fun Agent.lookAbout(random: Random) {
-    val player = body.player
-    val turn = 30f + random.nextFloat() * 120f
-    val to = ViewRotation(player.yRot + if (random.nextBoolean()) turn else -turn, -20f + random.nextFloat() * 65f)
-    val turning = Turning.eased(most = 12f)
-    val step = body.viewStep
-    fun steps(degrees: Float) = if (step > 0f) (degrees / step).roundToInt() * step else degrees
-    val limit = 40 + random.nextInt(80)
-    tickUntil { ticks ->
-        takeMovement()
-        val from = ViewRotation(player.yRot, player.xRot)
-        val next = turning.turn(from, to, LookPurpose.VIEW)
-        body.look(ViewRotation(from.yRot + steps(next.yRot - from.yRot), from.xRot + steps(next.xRot - from.xRot)), LookPurpose.VIEW)
-        !player.isAlive || ticks >= limit
     }
 }
 
