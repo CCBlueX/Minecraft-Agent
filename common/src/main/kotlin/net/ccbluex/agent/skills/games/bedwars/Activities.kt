@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.navigation.BreakableBlocks
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.skills.Agent
@@ -172,6 +173,9 @@ internal class Activities(
         if (!::traits.isInitialized) {
             traits = Traits.of(agent.personality, agent.skillLevel, strategy)
             for (each in Activity.entries) taste[each] = random.nextGaussian() * 0.08
+            // Bed Wars lets players break only what players placed: the walk digs through no map block
+            agent.navigator.options =
+                agent.navigator.options.copy(breakableBlocks = BreakableBlocks { isCoverBlock(it.block) })
         }
         play()
         if (!fighting) stand()
