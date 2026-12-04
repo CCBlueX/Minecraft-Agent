@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(navigation): dig no faster than the clock",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 6, "cachedInput": 914310, "cacheWrite": 5292, "output": 2291 },
+      "usd": 0.27
+    }
+  ]
+}

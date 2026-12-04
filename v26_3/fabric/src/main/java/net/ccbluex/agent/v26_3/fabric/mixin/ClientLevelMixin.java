@@ -24,6 +24,7 @@ import net.ccbluex.agent.simulation.SimulatedPlayer;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -40,6 +41,15 @@ abstract class ClientLevelMixin {
      */
     @Inject(method = "setServerVerifiedBlockState", at = @At("HEAD"))
     private void agent$blockConfirmed(BlockPos pos, BlockState state, int flags, CallbackInfo info) {
+        ClientHooks.blockConfirmed((ClientLevel) (Object) this, pos, state);
+    }
+
+    /**
+     * A block the client changed ahead of the server, such as one it broke, gets the server's state here once the
+     * server acknowledged the change.
+     */
+    @Inject(method = "syncBlockState", at = @At("HEAD"))
+    private void agent$predictionConfirmed(BlockPos pos, BlockState state, Vec3 playerPos, CallbackInfo info) {
         ClientHooks.blockConfirmed((ClientLevel) (Object) this, pos, state);
     }
 

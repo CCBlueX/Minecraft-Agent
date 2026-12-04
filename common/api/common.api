@@ -2983,6 +2983,7 @@ public final class net/ccbluex/agent/skills/gather/Resource$Companion {
 
 public final class net/ccbluex/agent/skills/gather/TunnelsKt {
 	public static final fun digStairsDown (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/Direction;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun digStairsUp (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/Direction;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun digTunnel (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/Direction;ILjava/util/function/Predicate;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun isSafeToDig (Lnet/ccbluex/agent/world/BlockGetter;Ljava/util/List;Lnet/ccbluex/agent/math/BlockPos;)Z
 }
@@ -3213,6 +3214,7 @@ public abstract interface class net/ccbluex/agent/skills/maps/MapTexts {
 
 public final class net/ccbluex/agent/skills/night/ShelterKt {
 	public static final fun canDigIn (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Z
+	public static final fun climbOut (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun digIn (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun shelter (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun waitForMorning (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -3534,6 +3536,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public abstract fun dimension ()Ljava/lang/String;
 	public abstract fun findBlocks (IIIILkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public abstract fun getBlockCollisions (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Ljava/lang/Iterable;
+	public abstract fun getDayTime ()J
 	public abstract fun getEntities (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public abstract fun getEntitiesOfClass (Ljava/lang/Class;Lnet/ccbluex/agent/math/AABB;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public static synthetic fun getEntitiesOfClass$default (Lnet/ccbluex/agent/world/Level;Ljava/lang/Class;Lnet/ccbluex/agent/math/AABB;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/util/List;

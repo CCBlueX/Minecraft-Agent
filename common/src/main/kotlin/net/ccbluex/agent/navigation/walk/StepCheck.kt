@@ -97,7 +97,7 @@ internal class StepCheck(private val context: NavigationContext, private val act
         return index
     }
 
-    fun isCleared(pos: BlockPos) = level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
+    fun isCleared(pos: BlockPos) = level.getBlockState(pos).getCollisionShape(level, pos).isEmpty && !actions.isDugUnconfirmed(pos)
 
     fun isPlaced(pos: BlockPos) = !level.getBlockState(pos).canBeReplaced()
 

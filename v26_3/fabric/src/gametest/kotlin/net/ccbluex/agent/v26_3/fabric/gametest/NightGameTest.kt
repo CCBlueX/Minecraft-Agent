@@ -22,6 +22,7 @@
 package net.ccbluex.agent.v26_3.fabric.gametest
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.night.climbOut
 import net.ccbluex.agent.skills.night.shelter
 import net.ccbluex.agent.skills.night.sleepThroughNight
 import net.ccbluex.agent.skills.night.waitForMorning
@@ -125,5 +126,27 @@ internal val sheltering: GameTestScope.() -> Unit = {
         fill(BlockPos(-4, -63, -4), BlockPos(4, -62, 4), "minecraft:dirt")
         fill(BlockPos(-14, -61, -14), BlockPos(14, -61, 14), "minecraft:grass_block")
         fill(BlockPos(-4, -60, -4), BlockPos(4, -55, 4), "minecraft:air")
+    }
+}
+
+/**
+ * A survival agent with nothing in its hands, respawned in a pocket under four blocks of stone, digs a staircase out
+ * by hand within two minutes.
+ *
+ * @agent claude-opus-5-5
+ */
+internal val climbingOut: GameTestScope.() -> Unit = {
+    run("clear $playerName")
+    fill(BlockPos(-8, -60, -8), BlockPos(8, -57, 8), "minecraft:stone")
+    fill(BlockPos(0, -60, 0), BlockPos(0, -59, 0), "minecraft:air")
+    run("tp $playerName 0.5 -60 0.5")
+    awaitServer("entity @a[name=$playerName,x=0.5,y=-60,z=0.5,distance=..0.2]")
+    lateinit var agent: TestAgent
+    context.onClient { agent = TestAgent(SURVIVAL_OPTIONS) }
+    try {
+        check(agent.run(context, 2400, "Did not reach the surface in two minutes") { climbOut() }) { "Gave up digging out" }
+    } finally {
+        run("tp $playerName 0.5 -60 10.5")
+        fill(BlockPos(-8, -60, -8), BlockPos(8, -52, 8), "minecraft:air")
     }
 }

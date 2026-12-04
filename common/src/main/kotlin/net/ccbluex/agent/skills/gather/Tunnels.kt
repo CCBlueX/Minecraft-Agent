@@ -59,6 +59,32 @@ public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
 }
 
 /**
+ * Digs a staircase [steps] steps up towards [direction], one block forward and one up each, by hand when it carries
+ * no pickaxe; stops before a fluid, blocks that would fall in, or blocks the navigator's options keep it from
+ * breaking. How many steps it went up.
+ *
+ * @agent claude-opus-5-5
+ */
+@ExperimentalAgentApi
+public suspend fun Agent.digStairsUp(direction: Direction, steps: Int): Int {
+    for (step in 0 until steps) {
+        val feet = body.player.blockPosition()
+        val next = feet.relative(direction).above()
+        val cells = listOf(feet.above(2), next.above(), next)
+        if (!isSafeToDig(body.level, cells, next.below()) || !mayBreak(cells)) return step
+        for (cell in cells) {
+            if (!body.level.getBlockState(cell).isAir && !dig(cell, forDrops = false)) return step
+        }
+        val ending = goTo(Vec3.atBottomCenterOf(next), 0.4)
+        if (ending != Ending.ARRIVED) {
+            listener.step("stopped the staircase before ${next.toShortString()}: $ending at ${body.player.position()}")
+            return step
+        }
+    }
+    return steps
+}
+
+/**
  * Digs a tunnel two blocks high [length] blocks towards [direction] at the feet's level, stopping before fluids,
  * drops and blocks the navigator's options keep it from breaking, and once it carries no pickaxe; how many blocks it
  * got along. [onStep] hears each

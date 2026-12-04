@@ -32,7 +32,9 @@ import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.navigation.walkTo
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.gather.digStairsUp
 import net.ccbluex.agent.skills.gather.isSafeToDig
+import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.buildingBlocks
 import net.ccbluex.agent.skills.isBuildingBlock
@@ -301,4 +303,28 @@ public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
             }
     } && level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) && level.getFluidState(floor).isEmpty &&
         (-2..2).all { dx -> (-2..2).all { dz -> hole.any { !level.getBlockState(it.offset(dx, 0, dz)).isAir } } }
+}
+
+/**
+ * Digs and walks up to the surface over its feet: a walk first, and where that gets no higher, as with nothing to dig
+ * stone with fast or build up with, a staircase dug by hand. Whether it stands on the surface.
+ *
+ * @agent claude-opus-5-5
+ */
+@ExperimentalAgentApi
+public suspend fun Agent.climbOut(): Boolean {
+    val player = body.player
+    var stalls = 0
+    while (player.isAlive && stalls < 3) {
+        val feet = player.blockPosition()
+        val surface = body.level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, feet.x, feet.z)
+        if (surface <= feet.y + 1) return true
+        val ending = if (pickaxeTier() > 0) goTo(Vec3(feet.x + 0.5, surface.toDouble(), feet.z + 0.5), 1.5) else null
+        if (player.blockPosition().y <= feet.y) {
+            Direction.Plane.HORIZONTAL.firstOrNull { digStairsUp(it, surface - feet.y) > 0 }
+        }
+        listener.step("climbing out from ${feet.toShortString()} to y $surface: ${ending ?: "dug"} at ${player.blockPosition().toShortString()}")
+        if (player.blockPosition().y > feet.y) stalls = 0 else stalls++
+    }
+    return false
 }

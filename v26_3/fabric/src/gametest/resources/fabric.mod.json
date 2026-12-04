@@ -63,6 +63,7 @@
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.HuntGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.SleepGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.ShelterGameTest",
+      "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.ClimbOutGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.LavaGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.DangersGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.FarmGameTest",

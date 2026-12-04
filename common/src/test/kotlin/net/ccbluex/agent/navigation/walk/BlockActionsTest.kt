@@ -31,7 +31,10 @@ import net.minecraft.world.level.block.DoorBlock
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import net.ccbluex.agent.v26_3.toAgent
 
 /**
  * A walk opens a door in its way, looking straight ahead at it from the block before: at eye height the look meets the
@@ -77,5 +80,26 @@ internal class BlockActionsTest {
         actions.aim()
 
         assertNull(body.looked)
+    }
+
+    @Test
+    fun `a dug block counts once the server keeps it broken, and one put back twice is left alone`() {
+        val pos = BlockPos(2, 2, 0)
+        val world = TestWorld.flat()
+        val body = TestBody(TestLevel(world).player(Vec3(1.2, 1.0, 0.5), -90f))
+        val actions = BlockActions(body.context())
+        val stone = Blocks.STONE.defaultBlockState()
+        repeat(2) { time ->
+            world.set(pos.x, pos.y, pos.z, stone)
+            actions.mine(pos)
+            actions.tick()
+            world.set(pos.x, pos.y, pos.z, Blocks.AIR.defaultBlockState())
+            actions.tick()
+            assertTrue(actions.isDugUnconfirmed(pos))
+            assertEquals(time == 1, actions.answer(pos, stone.toAgent()))
+            assertFalse(actions.isDugUnconfirmed(pos))
+            actions.idle()
+        }
+        assertTrue(pos.asLong() in actions.unbreakable)
     }
 }
