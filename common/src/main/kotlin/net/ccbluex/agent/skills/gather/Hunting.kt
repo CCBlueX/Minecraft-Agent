@@ -39,8 +39,9 @@ import net.ccbluex.agent.world.block.Blocks
 
 /**
  * Hunts the nearest grown animal of [prey] within 32 blocks that no player keeps and that stands clear of powder
- * snow, where a chase sinks in and freezes; for wool, sheep of the colour it carries most come first, so the wool
- * makes a bed. With none in reach it explores. Whether it got the animal, or somewhere new to look.
+ * snow, where a chase sinks in and freezes, and of lava, where the chase and the drops burn; for wool, sheep of the
+ * colour it carries most come first, so the wool makes a bed. With none in reach it explores. Whether it got the
+ * animal, or somewhere new to look.
  *
  * @agent claude-opus-5-5
  */
@@ -50,8 +51,8 @@ public suspend fun Agent.huntFor(prey: Prey): Boolean {
     val level = body.level
     val animals = level.getEntitiesOfClass(Animal::class.java, player.boundingBox.inflate(32.0)) { animal ->
         animal.isAlive && !animal.isBaby && prey.matches(animal) && !isLivestock(animal) &&
-            BlockPos.betweenClosed(animal.blockPosition().offset(-1, -1, -1), animal.blockPosition().offset(1, 0, 1))
-                .none { level.getBlockState(it).`is`(Blocks.POWDER_SNOW) }
+            BlockPos.betweenClosed(animal.blockPosition().offset(-2, -1, -2), animal.blockPosition().offset(2, 0, 2))
+                .none { level.getBlockState(it).let { state -> state.`is`(Blocks.POWDER_SNOW) || state.`is`(Blocks.LAVA) } }
     }
     val inventory = player.inventory
     val colour = DyeColor.entries.maxBy { inventory.countItem(Items.WOOL[it.ordinal]) }
