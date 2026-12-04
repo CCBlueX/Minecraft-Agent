@@ -59,6 +59,7 @@ internal fun Round.situation(): Situation {
         blocks = player.inventory.buildingBlocks(),
         hasWeapon = GearScore.bestWeapon(player.inventory) > 0.0,
         pearls = player.inventory.count(ItemMatch.of(Items.ENDER_PEARL)),
+        apples = player.inventory.count(ItemMatch.of(Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)),
         seconds = senses.matchSeconds,
         secondsToRefill = senses.secondsToRefill,
         doom = senses.isDoom && middle != null && !isAvoided(BlockPos.containing(middle)),

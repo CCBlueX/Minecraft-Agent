@@ -53,12 +53,12 @@ class PlansTest {
 
     private fun situation(
         health: Double = 20.0, gear: Double = 10.0, blocks: Int = 32, seconds: Int = 120, pearls: Int = 0,
-        enemies: List<Foe> = emptyList(), ownChests: List<BlockPos> = emptyList(), looted: Boolean = false,
-        middle: Place? = null, middleChests: List<BlockPos> = emptyList(), refill: Int? = null, doom: Boolean = false,
-        raids: List<Place> = emptyList(), heldTicks: Int = 0,
+        apples: Int = 0, enemies: List<Foe> = emptyList(), ownChests: List<BlockPos> = emptyList(),
+        looted: Boolean = false, middle: Place? = null, middleChests: List<BlockPos> = emptyList(), refill: Int? = null,
+        doom: Boolean = false, raids: List<Place> = emptyList(), heldTicks: Int = 0,
     ) = Situation(
         position = Vec3.ZERO, island = Vec3.ZERO, health = health, gear = gear, blocks = blocks, hasWeapon = true,
-        pearls = pearls, seconds = seconds, secondsToRefill = refill, doom = doom, middle = middle,
+        pearls = pearls, apples = apples, seconds = seconds, secondsToRefill = refill, doom = doom, middle = middle,
         ownChests = ownChests, middleChests = middleChests, raids = raids, enemies = enemies,
         strayTeammates = emptyList(), digCandidate = null, pickup = null, looted = looted, heldTicks = heldTicks,
         holdTicks = 600,
@@ -72,6 +72,15 @@ class PlansTest {
     fun ownChestsComeFirst() {
         val options = Plans.score(situation(ownChests = listOf(BlockPos(1, 1, 1))), balanced)
         assertEquals(Activity.LOOT, options.maxBy { it.score }.activity)
+    }
+
+    @Test
+    fun lowWithoutAnAppleStaysHome() {
+        val raid = Place(Vec3(20.0, 0.0, 0.0), plainWay(20.0), listOf(BlockPos(20, 0, 0)))
+        val low = situation(health = 7.0, raids = listOf(raid))
+        assertTrue(Plans.score(low, balanced).of(Activity.RAID).isEmpty())
+        val armed = situation(health = 7.0, apples = 1, raids = listOf(raid))
+        assertTrue(Plans.score(armed, balanced).of(Activity.RAID).isNotEmpty())
     }
 
     @Test

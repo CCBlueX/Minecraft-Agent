@@ -74,6 +74,7 @@ internal class Situation(
     val blocks: Int,
     val hasWeapon: Boolean,
     val pearls: Int,
+    val apples: Int,
     val seconds: Int,
     val secondsToRefill: Int?,
     val doom: Boolean,
@@ -175,8 +176,11 @@ internal object Plans {
         }
         loot(s, p)?.let { options += it }
         middle(s, p)?.let { options += it }
-        s.raids.filter { s.canGo(it.way) }.maxByOrNull { raidScore(it, p) }?.let {
-            options += Plan(Activity.RAID, raidScore(it, p), point = it.point, chests = it.chests, reason = "empty")
+        // Low without a golden apple it heals on its island first: a raid meets the next player at that health
+        if (s.health >= LOW_RAID || s.apples > 0) {
+            s.raids.filter { s.canGo(it.way) }.maxByOrNull { raidScore(it, p) }?.let {
+                options += Plan(Activity.RAID, raidScore(it, p), point = it.point, chests = it.chests, reason = "empty")
+            }
         }
         s.enemies.mapNotNullTo(options) { hunt(s, p, it) }
         gather(s, p)?.let { options += it }
@@ -278,6 +282,7 @@ internal object Plans {
     const val PEARL_RANGE = 36.0
     const val EARLY_RAID = 60
     const val LOW_HUNT = 14.0
+    const val LOW_RAID = 10.0
     const val GATHER_BELOW = 16
     const val LATE_GATHER = 200
     const val PICKUP_SCORE = 75.0
