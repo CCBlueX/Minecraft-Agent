@@ -102,11 +102,26 @@ internal class TickBody(val host: Body, private val options: () -> Options) : Bo
      */
     private var brokeAt = 0L
 
+    /**
+     * When the dig going on started, as [System.nanoTime], and the ticks it went on since: a dig that ticks ahead of
+     * the clock, as bunched ticks do, finishes before the server's own time for it and the server puts the block back.
+     */
+    private var digFrom = 0L
+    private var digTicks = 0
+
     override fun startDestroy(pos: BlockPos, face: Direction): Boolean =
-        System.nanoTime() - brokeAt >= BREAK_DELAY_NANOS && canClick(pos, face) && host.startDestroy(pos, face).also { noteBreak(pos) }
+        System.nanoTime() - brokeAt >= BREAK_DELAY_NANOS && canClick(pos, face) && host.startDestroy(pos, face).also {
+            digFrom = System.nanoTime()
+            digTicks = 0
+            noteBreak(pos)
+        }
 
     override fun continueDestroy(pos: BlockPos, face: Direction): Boolean {
-        if (canClick(pos, face)) return host.continueDestroy(pos, face).also { noteBreak(pos) }
+        if (canClick(pos, face)) {
+            if (digTicks * TICK_NANOS > System.nanoTime() - digFrom) return true
+            digTicks++
+            return host.continueDestroy(pos, face).also { noteBreak(pos) }
+        }
         // The game's own dig ends too once the crosshair leaves the block
         host.stopDestroy()
         return false
@@ -126,3 +141,5 @@ internal class TickBody(val host: Body, private val options: () -> Options) : Bo
  * The game waits 5 ticks after a break before the next dig starts; a tick over that, for ticks that run bunched.
  */
 private const val BREAK_DELAY_NANOS = 300_000_000L
+
+private const val TICK_NANOS = 50_000_000L
