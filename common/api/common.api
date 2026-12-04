@@ -682,6 +682,7 @@ public final class net/ccbluex/agent/navigation/Navigator {
 	public synthetic fun <init> (Lnet/ccbluex/agent/navigation/Body;Lnet/ccbluex/agent/navigation/Options;Lnet/ccbluex/agent/navigation/Listener;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun blockChanged (Lnet/ccbluex/agent/math/BlockPos;)V
 	public final fun blockConfirmed (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/world/block/BlockState;)V
+	public final fun breakRefused ()V
 	public final fun canClick (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
 	public final fun canHit (Lnet/ccbluex/agent/world/entity/Entity;)Z
 	public final fun continueDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z

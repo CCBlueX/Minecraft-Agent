@@ -65,6 +65,11 @@ internal class BlockActions(private val context: NavigationContext) {
     private var digging: BlockPos? = null
 
     /**
+     * The block a dig last started on, kept after the dig ends for the server's refusal to come.
+     */
+    private var lastDigging: BlockPos? = null
+
+    /**
      * Blocks the client broke, by the tick, until the server keeps them broken or puts them back.
      */
     private val dug = HashMap<BlockPos, Int>()
@@ -225,6 +230,7 @@ internal class BlockActions(private val context: NavigationContext) {
             body.continueDestroy(pos, hit.direction)
         } else {
             digging = pos
+            lastDigging = pos
             body.startDestroy(pos, hit.direction)
         }
     }
@@ -296,6 +302,21 @@ internal class BlockActions(private val context: NavigationContext) {
     }
 
     /**
+     * The server refused to let the block last dug break, as where only blocks players placed may; the block it was,
+     * null without one.
+     *
+     * @agent claude-opus-5-5
+     */
+    fun breakRefused(): BlockPos? {
+        val pos = lastDigging ?: return null
+        lastDigging = null
+        dug.remove(pos)
+        unbreakable.add(pos.asLong())
+        context.logger.warn("The server refused to break the block at {}", pos)
+        return pos
+    }
+
+    /**
      * Without an answer, a placed block counts as kept if it is still there, and a used door as the client shows it.
      *
      * @agent claude-opus-5-5
@@ -339,6 +360,7 @@ internal class BlockActions(private val context: NavigationContext) {
         action = null
         rotation = null
         digging = null
+        lastDigging = null
         unconfirmed.clear()
         unconfirmedOpens.clear()
         dug.clear()

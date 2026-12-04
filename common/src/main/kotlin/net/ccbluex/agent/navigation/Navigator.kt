@@ -381,6 +381,14 @@ public class Navigator @JvmOverloads constructor(
     }
 
     /**
+     * The server said it will not let the block being broken go, as games do where only blocks players placed break:
+     * the block the walk last dug is never broken again, and the walk is searched again around it.
+     */
+    public fun breakRefused() {
+        actions.breakRefused()?.let(planning::stuckAt)
+    }
+
+    /**
      * The player went to another level or reconnected.
      */
     public fun levelChanged() {
