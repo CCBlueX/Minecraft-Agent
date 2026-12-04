@@ -35,33 +35,55 @@ import net.minecraft.tags.ItemTags
 import net.minecraft.world.phys.Vec3
 
 /**
- * A survival agent with a bed at night places it, sleeps through to the morning and takes the bed along again.
+ * A survival agent with a bed at night places it, sleeps through to the morning and takes the bed along again: on
+ * open ground, and on a staircase down one block wide, where it digs a room for the bed beside its feet and walls the
+ * staircase off.
  *
  * @agent claude-opus-5-5
  */
 internal val sleeping: GameTestScope.() -> Unit = {
     run("clear $playerName")
-    fill(BlockPos(-4, -60, -4), BlockPos(4, -56, 4), "minecraft:air")
+    fill(BlockPos(-6, -60, -4), BlockPos(6, -55, 4), "minecraft:air")
     give("minecraft:white_bed")
     run("time set 18000")
     moveTo(Vec3(0.5, -60.0, 0.5))
     lateinit var agent: TestAgent
     context.onClient { agent = TestAgent(SURVIVAL_OPTIONS) }
-    try {
-        val bed = agent.run(context, 600, "Did not sleep through the night") { sleepThroughNight(null, takeBack = true) }
+    fun sleepAndTakeBack(): BlockPos {
+        val bed = agent.run(context, 1200, "Did not sleep through the night") { sleepThroughNight(null, takeBack = true) }
         checkNotNull(bed) { "Did not lie down" }
         awaitServer("block ${bed.x} ${bed.y} ${bed.z} minecraft:air")
         val beds = context.fromClient { mc -> checkNotNull(mc.player).inventory.let { inventory -> (0 until 36).count { inventory.getItem(it).`is`(ItemTags.BEDS) } } }
         check(beds == 1) { "Carries $beds beds after the night, not the one it took back" }
+        return BlockPos(bed.x, bed.y, bed.z)
+    }
+    try {
+        sleepAndTakeBack()
+
+        run("time set 18000")
+        fill(BlockPos(-6, -63, -4), BlockPos(6, -55, 4), "minecraft:stone")
+        fill(BlockPos(-1, -59, 0), BlockPos(-1, -58, 0), "minecraft:air")
+        fill(BlockPos(0, -60, 0), BlockPos(0, -58, 0), "minecraft:air")
+        fill(BlockPos(1, -61, 0), BlockPos(1, -59, 0), "minecraft:air")
+        give("minecraft:stone_pickaxe")
+        give("minecraft:cobblestone", 16)
+        moveTo(Vec3(0.5, -60.0, 0.5))
+        val bed = sleepAndTakeBack()
+        check(bed.z != 0) { "Placed the bed at $bed in the staircase, not in a room beside it" }
+        awaitServer("block 1 -60 0 minecraft:cobblestone")
+        awaitServer("block -1 -59 0 minecraft:cobblestone")
     } finally {
         run("time set day")
-        fill(BlockPos(-4, -60, -4), BlockPos(4, -56, 4), "minecraft:air")
+        run("tp $playerName 0.5 -60 3.5")
+        fill(BlockPos(-6, -63, -4), BlockPos(6, -62, 4), "minecraft:dirt")
+        fill(BlockPos(-6, -61, -4), BlockPos(6, -61, 4), "minecraft:grass_block")
+        fill(BlockPos(-6, -60, -4), BlockPos(6, -55, 4), "minecraft:air")
     }
 }
 
 /**
  * A survival agent at night, standing off the middle of its block on plain ground, digs in three blocks deep, closes
- * the hole over its head, and comes out of its wait once it is day.
+ * the hole over its head, and comes out of its wait once it is day; on ground it cannot dig, it pillars up out of reach.
  *
  * @agent claude-opus-5-5
  */
@@ -84,11 +106,22 @@ internal val sheltering: GameTestScope.() -> Unit = {
         check(roofed) { "The hole is open above the head" }
         run("time set day")
         agent.run(context, 200, "Kept waiting once it was day") { waitForMorning() }
-    } finally {
-        run("time set day")
+
         moveTo(Vec3(3.5, -60.0, 3.5))
         fill(BlockPos(-4, -63, -4), BlockPos(4, -62, 4), "minecraft:dirt")
-        fill(BlockPos(-4, -61, -4), BlockPos(4, -61, 4), "minecraft:grass_block")
+        fill(BlockPos(-14, -61, -14), BlockPos(14, -61, 14), "minecraft:obsidian")
         fill(BlockPos(-4, -60, -4), BlockPos(4, -56, 4), "minecraft:air")
+        give("minecraft:cobblestone", 16)
+        run("time set 18000")
+        moveTo(Vec3(0.5, -60.0, 0.5))
+        check(agent.run(context, 600, "Did not pillar in") { shelter() }) { "Did not pillar in on ground it cannot dig" }
+        val stands = context.fromClient { mc -> checkNotNull(mc.player).blockY }
+        check(stands == -58) { "Stands at y $stands, not two blocks up" }
+    } finally {
+        run("time set day")
+        run("tp $playerName 3.5 -60 3.5")
+        fill(BlockPos(-4, -63, -4), BlockPos(4, -62, 4), "minecraft:dirt")
+        fill(BlockPos(-14, -61, -14), BlockPos(14, -61, 14), "minecraft:grass_block")
+        fill(BlockPos(-4, -60, -4), BlockPos(4, -55, 4), "minecraft:air")
     }
 }

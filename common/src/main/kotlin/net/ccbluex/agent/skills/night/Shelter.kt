@@ -34,6 +34,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.gather.isSafeToDig
 import net.ccbluex.agent.skills.goTo
+import net.ccbluex.agent.skills.buildingBlocks
 import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.tick.tickConditional
@@ -48,8 +49,8 @@ import java.util.concurrent.ThreadLocalRandom
 import kotlin.math.roundToInt
 
 /**
- * Gets into shelter for the night: under a roof already, or dug in where it stands or at the nearest spot within 12
- * blocks whose ground allows it; false when nowhere near does.
+ * Gets into shelter for the night: under a roof already, walled in there, or dug in where it stands or at the nearest
+ * spot within 12 blocks whose ground allows it, else pillared up out of reach; false when none of it worked.
  *
  * @agent claude-opus-5-5
  */
@@ -57,9 +58,12 @@ import kotlin.math.roundToInt
 public suspend fun Agent.shelter(): Boolean {
     val player = body.player
     val level = body.level
-    val head = player.blockPosition().above(2)
-    if (level.getBlockState(head).isFaceSturdy(level, head, Direction.DOWN)) return true
     val feet = player.blockPosition()
+    val head = feet.above(2)
+    if (level.getBlockState(head).isFaceSturdy(level, head, Direction.DOWN)) {
+        wallIn(listOf(feet))
+        return true
+    }
     if (!mayDigIn(feet)) {
         val spot = (-12..12).flatMap { dx -> (-12..12).map { dz -> feet.offset(dx, 0, dz) } }
             .map { BlockPos(it.x, level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, it.x, it.z), it.z) }
@@ -67,15 +71,68 @@ public suspend fun Agent.shelter(): Boolean {
             .minByOrNull { it.distSqr(feet) }
         if (spot == null || goTo(Vec3.atBottomCenterOf(spot), 0.5) != Ending.ARRIVED) {
             listener.step("found nowhere to dig in near ${feet.toShortString()}")
-            return false
+            return pillarIn()
         }
     }
     if (!digIn()) {
         listener.step("could not dig in at ${player.blockPosition().toShortString()}")
-        return false
+        return pillarIn()
     }
     listener.step("dug in at ${player.blockPosition().toShortString()}")
     return true
+}
+
+/**
+ * Pillars two blocks up where it stands on carried blocks, out of reach of what walks, and walls itself in up there
+ * as far as blocks beside it give something to place against; false when it carries too few blocks or the pillar
+ * failed.
+ *
+ * @agent claude-opus-5-5
+ */
+internal suspend fun Agent.pillarIn(): Boolean {
+    val player = body.player
+    val top = player.blockPosition().above(2)
+    if (player.inventory.buildingBlocks() < 2) {
+        listener.step("has too few blocks to pillar up at ${player.blockPosition().toShortString()}")
+        return false
+    }
+    if (goTo(Vec3.atBottomCenterOf(top), 0.3) != Ending.ARRIVED || player.blockPosition() != top) {
+        listener.step("could not pillar up to ${top.toShortString()}, standing at ${player.position()}")
+        return false
+    }
+    wallIn(listOf(top))
+    listener.step("pillared in at ${top.toShortString()}")
+    return true
+}
+
+/**
+ * Closes the open cells next to [room], feet cells each with the one above, with carried blocks, lowest first so each
+ * wall stands on the one below; whether all are closed. A cell with nothing beside it to place against stays open.
+ *
+ * @agent claude-opus-5-5
+ */
+internal suspend fun Agent.wallIn(room: List<BlockPos>): Boolean {
+    val inventory = body.player.inventory
+    navigator.walkTo(Vec3.atBottomCenterOf(body.player.blockPosition()), 0.2)
+    val gaps = wallCells(body.level, room)
+    val open = gaps.filter { gap ->
+        val block = (0 until 36).firstOrNull { isBuildingBlock(inventory.getItem(it)) }
+        block == null || !placeBlock(block, gap)
+    }
+    if (open.isNotEmpty()) listener.step("left ${open.size} of ${gaps.size} cells open walling in at ${open.first().toShortString()}")
+    return open.isEmpty()
+}
+
+/**
+ * The open cells next to [room], feet cells each with the one above, lowest first.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun wallCells(level: BlockGetter, room: List<BlockPos>): List<BlockPos> {
+    val open = room.flatMap { listOf(it, it.above()) }.toSet()
+    return open.flatMap { cell -> Direction.entries.map(cell::relative) }.distinct()
+        .filter { it !in open && level.getBlockState(it).canBeReplaced() }
+        .sortedBy { it.y }
 }
 
 /**
@@ -147,7 +204,7 @@ internal fun roomCells(level: BlockGetter, room: List<BlockPos>, breakable: Brea
  *
  * @agent claude-opus-5-5
  */
-private suspend fun Agent.lookAbout(random: Random) {
+internal suspend fun Agent.lookAbout(random: Random) {
     val player = body.player
     val turn = 30f + random.nextFloat() * 120f
     val to = ViewRotation(player.yRot + if (random.nextBoolean()) turn else -turn, -20f + random.nextFloat() * 65f)
