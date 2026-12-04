@@ -37,7 +37,8 @@ import java.util.EnumSet
  * @property blastWeight 0 to 1: how much the mode leans on blasts and one-go skills (crystals, anchors, maces), which
  *   [net.ccbluex.agent.skills.SkillLevel.use] mixes into how skills are used
  * @property ringCentre a ring to stay in (sumo): strafes lean towards it
- * @property guardsEdges holds the fighter at edges over the void instead of stepping off towards a target
+ * @property guardsEdges holds the fighter at edges over the void instead of stepping off or bridging towards a
+ *   target
  * @property retaliates fights back against whoever hit it while no target is given
  * @property hunts goes for the nearest opponent in sight while no target is given
  * @property range how far a retaliation or hunt reaches, in blocks

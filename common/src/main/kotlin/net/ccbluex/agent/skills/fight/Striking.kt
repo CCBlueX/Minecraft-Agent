@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.navigation.picks
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
@@ -134,10 +135,11 @@ internal class Striking(private val fight: BuiltInFight) {
 
     /**
      * Hits [entity] with what the main hand holds, as a click does; nothing when a block stands in between
-     * ([net.ccbluex.agent.navigation.Navigator.canHit]).
+     * ([net.ccbluex.agent.navigation.Navigator.canHit]) or the look the server has misses its hitbox, which
+     * anticheats flag.
      */
     fun strike(entity: Entity) {
-        if (!fight.navigator.canHit(entity)) return
+        if (!fight.navigator.canHit(entity) || !body.picks(entity, fight.maxReach() + 3.0)) return
         val tick = fight.tick
         val living = entity as? LivingEntity
         if (living != null && living === fight.target) pending = Pending(living, tick, life(living), living.hurtTime)

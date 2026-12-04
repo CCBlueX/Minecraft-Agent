@@ -138,6 +138,19 @@ class ClutchCatchTest {
     }
 
     /**
+     * A SkyWars fight on a 1.8 server: a sprint hit at an island's edge sends the body off at 0.58 a tick sideways
+     * and 0.36 up while it looks back at the attacker, as recorded on the island it was knocked from.
+     */
+    @Test
+    fun aSprintHitOffASkyWarsIslandIsCaught() {
+        val attacker = ViewRotation(90f, 0f)
+        for (x in listOf(3.3, 3.6, 3.9)) {
+            val world = TestWorld().apply { fill(-3, 64, -3, 3, 64, 3) }
+            assertTrue(catches(world, Vec3(x, 65.0, 0.5), Vec3(0.58, 0.36, 0.0), attacker), "knocked from x $x")
+        }
+    }
+
+    /**
      * A bot knocked off a BedWars island: the rescue took over, but the eased look clicked first 5 ticks later,
      * when the body was past the cell; each later block went in a level lower and further behind (13 ticks after the
      * rescue at y 62, 15 at y 61), and it fell into the void. The island edge as recorded, x -20..-10.

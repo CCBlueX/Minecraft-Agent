@@ -34,8 +34,8 @@ import kotlin.math.sin
 /**
  * How the fighter moves around its target: the forward ladder (w-tap, minimum reach, feint, kept distance, approach),
  * strafing, jumps, the hit reactions, sword block-hits, the way inland when a hit would knock it into the void, and the
- * checks that keep it from stepping off edges or into lava. Far away or across a gap it leaves the walk to the
- * navigator ([chasing]).
+ * checks that keep it from stepping off edges or into lava. Far away it leaves the walk to the navigator ([chasing]),
+ * across a gap only when it does not guard edges.
  *
  * From LiquidBounce: [Outnumbered.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/Outnumbered.kt#L60-L60)
  *
@@ -54,7 +54,7 @@ internal class Footwork(private val fight: BuiltInFight) {
     private var resetJump = false
 
     /**
-     * Whether the target is far or across a gap this tick, so the navigator walks there.
+     * Whether the target is far, or across a gap and edges are not guarded, so the navigator walks there.
      */
     var chasing = false
         private set
@@ -108,7 +108,13 @@ internal class Footwork(private val fight: BuiltInFight) {
         val here = player.position()
         val distance = Aiming.horizontal(here, target.position())
         val keep = keep(target)
-        if (distance > maxOf(CHASE_RANGE, keep + 2) || distance > GAP_CHECK_RANGE && gapTowards(target.position())) {
+        val gap = distance > GAP_CHECK_RANGE && gapTowards(target.position())
+        // A bridge built in a fight is where the fighter gets knocked off: it waits at the edge, ranged skills aside
+        if (gap && fight.rules.guardsEdges) {
+            fight.forward = 0f
+            return
+        }
+        if (distance > maxOf(CHASE_RANGE, keep + 2) || gap) {
             chasing = true
             return
         }
@@ -134,8 +140,6 @@ internal class Footwork(private val fight: BuiltInFight) {
             else -> 0f
         }
         if (distance < STRAFE_RANGE) strafe(here)
-        // Past the target if need be: the next hit it takes must land it on ground
-        if (isCornered) groundCentre(here, ::groundBelow)?.let { stepTowards(here, it) }
         if (player.onGround() && fight.forward > 0 &&
             (blockedAhead(here) || distance > 7 && fight.random.nextDouble() < FAR_JUMP_CHANCE)
         ) {
@@ -153,6 +157,8 @@ internal class Footwork(private val fight: BuiltInFight) {
                 fight.sprint = true
             }
         }
+        // Past the target if need be, hit or not: the next hit it takes must land it on ground
+        if (isCornered) groundCentre(here, ::groundBelow)?.let { stepTowards(here, it) }
         blockHit()
     }
 

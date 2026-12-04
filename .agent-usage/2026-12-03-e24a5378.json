@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "change": "fix(fight): no bridges towards a target",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 34, "cachedInput": 6122188, "cacheWrite": 19271, "output": 7957 },
+      "usd": 1.54
+    }
+  ]
+}

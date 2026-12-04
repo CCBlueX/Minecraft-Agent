@@ -147,6 +147,41 @@ internal object Throws {
     }
 
     /**
+     * The rotation within [SPREAD] degrees of the way away from [from] whose pearl brings [player] onto ground at
+     * least [min] blocks across from it, the landing farthest from it: an escape from a foe at [from].
+     */
+    fun pearlAway(world: BlockGetter, player: Player, from: Vec3, min: Double, entities: List<Entity>): ViewRotation? {
+        val eye = player.eyePosition.add(player.deltaMovement)
+        return pearlAway(world, eye, motion(player), player.y, from, min, boxes(player, entities))
+    }
+
+    fun pearlAway(
+        world: BlockGetter,
+        eye: Vec3,
+        motion: Vec3,
+        lowest: Double,
+        from: Vec3,
+        min: Double,
+        obstacles: List<AABB> = emptyList(),
+    ): ViewRotation? {
+        val yRot = ViewRotation.fromVector(Vec3(eye.x - from.x, 0.0, eye.z - from.z)).yRot
+        var best: ViewRotation? = null
+        var bestDistance = min
+        for (turn in -SPREAD..SPREAD step SPREAD_STEP) {
+            for (xRot in MIN_X_ROT..MAX_X_ROT step GROUND_X_ROT_STEP) {
+                val rotation = ViewRotation(yRot + turn, xRot.toFloat())
+                val landing = pearlLanding(world, eye, motion, rotation, lowest, obstacles) ?: continue
+                val distance = Math.hypot(landing.at.x - from.x, landing.at.z - from.z)
+                if (distance >= bestDistance) {
+                    best = rotation
+                    bestDistance = distance
+                }
+            }
+        }
+        return best
+    }
+
+    /**
      * Whether a pearl thrown along [rotation] now brings [player] onto any ground.
      */
     fun pearlLands(world: BlockGetter, player: Player, rotation: ViewRotation, entities: List<Entity>): Boolean =

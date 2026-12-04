@@ -37,6 +37,11 @@ public interface VoidRescue {
     public fun tick(agent: Agent)
 
     /**
+     * Called instead of [tick] while the agent means to fall into the void, as to respawn: nothing catches the fall.
+     */
+    public fun letGo(agent: Agent) {}
+
+    /**
      * The keys to press instead of [input], which the navigator or an ability such as the fight pressed this tick:
      * as little held back as keeps the agent from falling into the void. [Agent] calls it after the navigator.
      */

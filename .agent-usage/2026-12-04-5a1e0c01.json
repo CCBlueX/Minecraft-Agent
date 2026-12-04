@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(fight): no heals in the target reach",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 194, "cachedInput": 14924544, "cacheWrite": 195697, "output": 45299 },
+      "usd": 5.46
+    }
+  ]
+}
