@@ -111,6 +111,8 @@ internal class LevelView private constructor(val handle: World) : Level {
 
     override val isBrightOutside: Boolean get() = !isDarkOutside
 
+    override val dayTime: Long get() = handle.dayTime
+
     override fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape> {
         val shapes = ArrayList<VoxelShape>()
         for (x in Mth.floor(box.minX)..Mth.floor(box.maxX)) {

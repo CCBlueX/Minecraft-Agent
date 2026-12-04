@@ -130,6 +130,8 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks {
 
     override val isBrightOutside: Boolean get() = handle.isBrightOutside
 
+    override val dayTime: Long get() = handle.defaultClockTime
+
     override fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape> =
         handle.getBlockCollisions(entity?.toMinecraft(), box.toMinecraft()).map { it.toAgent() }
 

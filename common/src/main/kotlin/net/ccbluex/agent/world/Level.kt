@@ -237,6 +237,11 @@ public interface Level : BlockGetter {
     public val isBrightOutside: Boolean
 
     /**
+     * The time of day in ticks, counted on over the days: 0 at sunrise, 12000 at sunset.
+     */
+    public val dayTime: Long
+
+    /**
      * The collision shapes of the blocks [box] touches, moved to where they are, as [entity] meets them.
      */
     public fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape>
