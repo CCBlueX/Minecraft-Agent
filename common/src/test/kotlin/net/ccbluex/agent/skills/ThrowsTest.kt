@@ -106,4 +106,21 @@ class ThrowsTest {
         val higher = Throws.pearlLanding(world, eye, Vec3.ZERO, ViewRotation(aim.yRot, -60f), to.y)
         assertTrue(higher == null || higher.ticks > ticks, "a lob takes ${higher?.ticks} ticks, the throw $ticks")
     }
+
+    @Test
+    fun `an escape pearl lands far from the foe on the island behind`() {
+        val world = islands()
+        val eye = Vec3(18.5, 1 + EYE, 0.5)
+        val foe = Vec3(20.5, 1.0, 0.5)
+        val aim = assertNotNull(Throws.pearlAway(world, eye, Vec3.ZERO, 1.0, foe, 10.0))
+        val landing = assertNotNull(Throws.pearlLanding(world, eye, Vec3.ZERO, aim, 1.0)).at
+        assertTrue(hypot(landing.x - foe.x, landing.z - foe.z) >= 10.0, "lands at $landing")
+        assertTrue(landing.x < 8.0, "lands on the big island, not at $landing")
+    }
+
+    @Test
+    fun `no escape pearl with only the void behind`() {
+        val eye = Vec3(18.5, 1 + EYE, 0.5)
+        assertNull(Throws.pearlAway(islands(), eye, Vec3.ZERO, 1.0, Vec3(16.5, 1.0, 0.5), 10.0))
+    }
 }
