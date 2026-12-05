@@ -72,6 +72,19 @@ class ScoresTest {
         assertTrue(ready > scores(weak.copy(wool = 32, coverLayer = 2), middling).getValue(Activity.RUSH))
     }
 
+    /**
+     * An agent rushed a bed that counted as weak three times in a row and was killed by its defender each time.
+     */
+    @Test
+    fun `a bed it was just killed on the way to is not weak`() {
+        val weak = Facts(seconds = 400, hasRushTarget = true, rushTargetIsWeak = true, wool = 32)
+        val killedThere = scores(weak.copy(rushTargetAvoided = true), middling).getValue(Activity.RUSH)
+        val killedAtStrong = scores(weak.copy(rushTargetIsWeak = false, rushTargetAvoided = true), middling)
+        assertEquals(killedAtStrong.getValue(Activity.RUSH), killedThere, 1e-9)
+        val fresh = scores(Facts(seconds = 400, hasRushTarget = true, wool = 32), middling)
+        assertTrue(killedThere < fresh.getValue(Activity.RUSH))
+    }
+
     @Test
     fun `covering the first layer early is worth most to a careful agent`() {
         val careful = middling.copy(caution = 0.9)

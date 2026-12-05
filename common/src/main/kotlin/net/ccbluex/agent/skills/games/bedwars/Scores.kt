@@ -244,7 +244,7 @@ internal fun scores(f: Facts, t: Traits): Map<Activity, Double> {
         if (f.rushTargetAvoided) score -= 0.5
         if (f.current == Activity.RUSH && f.setOut) score += 0.15
         // Out for a weak bed once its own cover is up
-        if (f.rushTargetIsWeak && (f.coverLayer == null || f.seconds > HARD_COVER_SECONDS)) {
+        if (f.rushTargetIsWeak && !f.rushTargetAvoided && (f.coverLayer == null || f.seconds > HARD_COVER_SECONDS)) {
             score += if (f.wool >= RUSH_WOOL) 0.5 else 0.3
         }
         if (!f.bedAlive) score += 0.35
