@@ -51,7 +51,8 @@ import kotlin.math.abs
  * Sleeps through the night in [bed] when that is a bed within 64 blocks, else in a carried one it places where it
  * stands; in the evening it waits by the bed and lies down as soon as it is dark, before others' beds skip the night.
  * With [takeBack] it takes the bed along again in the morning. A bed it placed but could not lie down in goes back
- * into the inventory. The bed it slept in, or null when it had none or the game did not let it lie down, as with
+ * into the inventory. It walls itself in with the bed only beside it: a bed it could not get to left it walled in in
+ * a cave six blocks off. The bed it slept in, or null when it had none or the game did not let it lie down, as with
  * monsters near.
  *
  * @agent claude-opus-5-5
@@ -68,7 +69,7 @@ public suspend fun Agent.sleepThroughNight(bed: BlockPos?, takeBack: Boolean): B
         val random = ThreadLocalRandom.current()
         while (player.isAlive && !body.level.isDarkOutside && isEvening()) lookAbout(random)
     }
-    if (!sleepIn(slept) && !sleepWalledIn(slept)) {
+    if (!sleepIn(slept) && !(slept.closerToCenterThan(player.position(), 3.0) && sleepWalledIn(slept))) {
         listener.step("could not sleep at ${slept.toShortString()}")
         placed?.let { mine(it, forDrops = false) }
         return null
