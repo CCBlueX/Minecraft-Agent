@@ -78,4 +78,24 @@ class BridgeEndTest {
         val pillar = TestWorld().fill(0, 60, 0, 0, 66, 0).fill(1, 66, 0, 24, 66, 0)
         assertEquals(island, pillar.terrain().bridgeEnd(island, Vec3(14.5, 67.0, 0.5)))
     }
+
+    @Test
+    fun aRusherPlacingBlocksStillComes() {
+        val approaches = Approaches()
+        val rusher = 7
+        val seen = listOf(20.0, 18.8, 18.8, 18.7, 17.5, 17.5, 17.5, 17.5, 17.5).map { distance ->
+            approaches.sample(mapOf(rusher to distance))
+            approaches.isApproaching(rusher)
+        }
+        assertEquals(listOf(false, true, true, true, true, true, true, true, false), seen)
+    }
+
+    @Test
+    fun aRusherTurningBackGoes() {
+        val approaches = Approaches()
+        approaches.sample(mapOf(7 to 20.0))
+        approaches.sample(mapOf(7 to 18.0))
+        approaches.sample(mapOf(7 to 19.0))
+        assertFalse(approaches.isApproaching(7))
+    }
 }
