@@ -145,6 +145,11 @@ internal class Activities(
     val avoided = HashMap<String, Long>()
 
     /**
+     * The player the agent hunts.
+     */
+    var hunting: String? = null
+
+    /**
      * How often the agent walked around a team's bed for lack of a face of it in sight.
      */
     val blindSides = HashMap<String, Int>()
@@ -223,6 +228,7 @@ internal class Activities(
             if (!respawning && ::plan.isInitialized) plan.leave(game)
             // Killed on the way to a bed: that team's defender waits there, so another bed comes first for a while
             if (activity == Activity.RUSH) rushing?.let { avoided[it] = tick + RUSH_DEATH_TICKS }
+            if (activity == Activity.HUNT) hunting?.let { ignored[it] = tick + RUSH_DEATH_TICKS }
             if (respawning) {
                 backFromRespawn = true
                 restocking = true
