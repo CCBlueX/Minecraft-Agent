@@ -103,6 +103,11 @@ public class LevelSenses internal constructor(
     private var claimed: Map<String, BlockPos> = emptyMap()
     private val placed = HashSet<BlockPos>()
     private val spawns = HashMap<String, Vec3>()
+
+    /**
+     * Teams whose bed was seen: once its block is gone from a loaded chunk, it is broken whatever the text says yet.
+     */
+    private val seenBeds = HashSet<String>()
     private val islandGenerators = HashMap<String, Generator>()
     private val neutralGenerators = ArrayList<Generator>()
 
@@ -180,6 +185,7 @@ public class LevelSenses internal constructor(
             claimed = claimed,
             from = ownSpawn,
         )
+        seenBeds += claimed.keys
         known = rows.map { seeTeam(it, members.getValue(it.name), claimed[it.name] ?: guessed[it.name]) }
         seeGenerators()
     }
@@ -192,7 +198,7 @@ public class LevelSenses internal constructor(
             name = row.name,
             spawn = spawn ?: Vec3.ZERO,
             bed = bed,
-            isBedAlive = bed != null && row.isBedAlive,
+            isBedAlive = row.isBedAlive && (bed != null || row.name !in seenBeds),
             memberNames = row.memberNames,
             members = members,
             shopkeeper = spawn?.let { npcNear(it, facts::isShopkeeper) },

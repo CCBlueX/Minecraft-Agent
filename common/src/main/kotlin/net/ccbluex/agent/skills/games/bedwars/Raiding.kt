@@ -21,16 +21,21 @@ package net.ccbluex.agent.skills.games.bedwars
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.sentHit
+import net.ccbluex.agent.skills.shop.Currency
 import net.ccbluex.agent.skills.shop.Wishes
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val BED_REACH = 4.0
 private const val DIG_REACH = 4.5
@@ -43,6 +48,11 @@ private const val RAY_STEP = 0.2
  */
 private const val BLIND_TICKS = 40
 private const val SIDE_TICKS = 100
+
+/**
+ * How long the agent digs at a bed, all visits together, before it leaves that bed alone.
+ */
+private const val BREAK_TICKS = 900
 
 /**
  * Longer than any cover block takes to dig with the wrong tool, obsidian aside.
@@ -69,11 +79,11 @@ private val SWORD = ItemMatch.tag(ItemTags.SWORDS)
 internal suspend fun Activities.rush() {
     while (true) {
         val target = rushTarget() ?: return
-        val bed = target.bed ?: return
+        val bed = target.bed
         rushing = target.name
         val wool = count(Wishes.WOOL)
         if (setOut && wool == 0) setOut = false
-        if (!setOut && !isOnIsland() && wool >= TRAVEL_WOOL) setOut = true
+        if (!setOut && !isOnIsland() && wool >= rushWool(target)) setOut = true
         if (!setOut) {
             if (!isOnIsland()) {
                 goal = "Heading home for wool"
@@ -89,7 +99,11 @@ internal suspend fun Activities.rush() {
             setOut = true
             say(Callout.GoingFor(target.name))
         }
-        if (!breakBed(target, bed)) return
+        if (bed == null) {
+            if (!scout(target)) return
+        } else if (!breakBed(target, bed)) {
+            return
+        }
         waitTicks(1)
     }
 }
@@ -119,6 +133,14 @@ private suspend fun Activities.breakBed(target: BedWarsTeam, bed: BlockPos): Boo
     goal = "Breaking ${target.name}'s bed"
     var blind = 0
     while (target.isBedAlive && stillTarget() && eyes().distanceTo(centre) <= BED_REACH) {
+        // A bed that stands after this long by it is a map's, or walled in by blocks the server keeps
+        if ((breakingTicks.merge(target.name, 1, Int::plus) ?: 0) > BREAK_TICKS) {
+            breakingTicks -= target.name
+            avoided[target.name] = tick + 5 * RETRY_TICKS
+            agent.decide("Leave ${target.name}'s bed", 1.0, "still standing after a long dig")
+            stopDigging()
+            return false
+        }
         blind = if (dig(digTarget(bed))) 0 else blind + 1
         if (blind >= BLIND_TICKS) {
             blind = 0
@@ -176,19 +198,81 @@ private suspend fun Activities.walkAround(centre: Vec3, side: Int) {
 }
 
 /**
- * The nearest enemy bed that still stands: the one it already goes for, one no teammate goes for, then the rest. A
- * team whose players a client sees nowhere near is in the round all the same while its bed stands.
+ * The nearest enemy bed that still stands: the one it already goes for, one no teammate goes for, then the rest, and
+ * after all those a team whose bed stands where it has not been seen yet. A team whose players a client sees nowhere
+ * near is in the round all the same while its bed stands.
  *
  * @agent claude-opus-5-5
  */
 internal fun Activities.rushTarget(): BedWarsTeam? = senses.teams
-    .filter { it.name != team.name && it.isBedAlive && it.bed != null }
+    .filter { it.name != team.name && it.isBedAlive }
     .minByOrNull { other ->
-        other.spawn.distanceTo(team.spawn) +
+        (if (other.bed == null) 1000.0 else other.spawn.distanceTo(team.spawn)) +
             20 * plan.goingFor(other.name, game) +
             (if (other.name == rushing) -15 else 0) +
             (if ((avoided[other.name] ?: 0L) > tick) 2000 else 0)
     }
+
+/**
+ * Over to the nearest island not looked at yet, for the bed of [target] that was never in sight; false when every
+ * island was looked at or the way there is blocked, which leaves that team for later.
+ *
+ * @agent claude-opus-5-5
+ */
+private suspend fun Activities.scout(target: BedWarsTeam): Boolean {
+    val island = islandsToScout().minByOrNull { it.distanceToSqr(self.position()) }
+    if (island == null) {
+        scouted.clear()
+        avoided[target.name] = tick + RETRY_TICKS
+        return false
+    }
+    while (target.bed == null && rushTarget()?.name == target.name) {
+        if (count(Wishes.WOOL) == 0) return true
+        goal = "Looking for ${target.name}'s bed"
+        if (self.position().horizontalDistanceTo(island) < Activities.ISLAND) {
+            scouted += island
+            return true
+        }
+        val status = travel.bridgeTo(agent, island, Activities.ISLAND / 2.0, tick)
+        plan.bridge(game, agent.navigator.placesAhead)
+        if (status == Travel.Status.BLOCKED) {
+            scouted += island
+            travel.forget()
+            return true
+        }
+        waitTicks(1)
+    }
+    plan.bridge(game, null)
+    return true
+}
+
+/**
+ * Where the islands of an eight-team map lie that no known team spawns on and it has not looked at: the own spawn
+ * turned about the middle of the map in eighths. The middle is that of the emerald generators, else of the known
+ * spawns, else the origin, where the maps are built around.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun Activities.islandsToScout(): List<Vec3> {
+    val own = team.spawn
+    val emeralds = senses.generators.filter { it.team == null && it.resource == Currency.EMERALD }.map { it.position }
+    val spawns = senses.teams.map { it.spawn }.filter { it != Vec3.ZERO }
+    val middle = (emeralds.ifEmpty { spawns.takeIf { it.size > 2 }.orEmpty() })
+        .takeIf { it.isNotEmpty() }
+        ?.let { points -> points.reduce { a, b -> a.add(b) }.scale(1.0 / points.size) }
+        ?: Vec3(0.0, own.y, 0.0)
+    return (1..7).map { step ->
+        val angle = step * PI / 4
+        val dx = own.x - middle.x
+        val dz = own.z - middle.z
+        Vec3(middle.x + dx * cos(angle) - dz * sin(angle), own.y, middle.z + dx * sin(angle) + dz * cos(angle))
+    }.filter { island ->
+        spawns.none { it.horizontalDistanceTo(island) < SCOUTED_RANGE } &&
+            scouted.none { it.horizontalDistanceTo(island) < SCOUTED_RANGE }
+    }
+}
+
+private const val SCOUTED_RANGE = 24.0
 
 /**
  * @agent claude-opus-5-5

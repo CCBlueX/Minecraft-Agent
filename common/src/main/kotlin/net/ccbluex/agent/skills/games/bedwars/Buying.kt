@@ -129,23 +129,28 @@ internal fun Activities.upgradeToBuy(): Offer? =
     wishes()?.upgradeToBuy(self.inventory, ownGenerator(Currency.IRON) != null)
 
 /**
- * The blocks of a defence layer: its own, or any hard block when the shop sells none of it.
+ * The blocks of a defence layer: wool, or for a hard layer whichever hard block the shop sells cheapest per block, so
+ * the first one goes up early; any hard block the agent carries counts.
  *
  * @agent claude-opus-5-5
  */
-internal fun Activities.blocks(fill: Fill): ItemMatch {
-    val catalogue = agent.skills.shop?.catalogue
-    return when (fill) {
-        Fill.WOOL -> Wishes.WOOL
-        Fill.WOOD -> if (catalogue == null || catalogue.cheapest(WOOD) != null) WOOD else HARD_BLOCK
-        Fill.END_STONE -> if (catalogue == null || catalogue.cheapest(END_STONE) != null) END_STONE else HARD_BLOCK
-    }
-}
+internal fun Activities.blocks(fill: Fill): ItemMatch = if (fill == Fill.WOOL) Wishes.WOOL else HARD_BLOCK
 
 /**
+ * The cheapest offer per block for [fill], an ingot weighed by how slowly a generator drops it.
+ *
  * @agent claude-opus-5-5
  */
-internal fun Activities.defenceOffer(fill: Fill): Offer? = agent.skills.shop?.catalogue?.cheapest(blocks(fill))
+internal fun Activities.defenceOffer(fill: Fill): Offer? = agent.skills.shop?.catalogue?.items
+    ?.filter { blocks(fill).matches(it.stack) }
+    ?.minByOrNull { it.price * ironWorth(it.currency) / it.stack.count }
+
+private fun ironWorth(currency: Currency): Double = when (currency) {
+    Currency.IRON -> 1.0
+    Currency.GOLD -> 4.0
+    Currency.DIAMOND -> 32.0
+    Currency.EMERALD -> 64.0
+}
 
 /**
  * Buys [wish], or takes a tick of gathering for it; false when it cannot be bought at all.

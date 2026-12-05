@@ -147,6 +147,16 @@ internal class Activities(
      * How often the agent walked around a team's bed for lack of a face of it in sight.
      */
     val blindSides = HashMap<String, Int>()
+
+    /**
+     * Islands it went to for a bed never seen.
+     */
+    val scouted = ArrayList<Vec3>()
+
+    /**
+     * Ticks the agent stood digging at each team's bed.
+     */
+    val breakingTicks = HashMap<String, Int>()
     var huntAgainAt = 0L
 
     // Fights that go nowhere
