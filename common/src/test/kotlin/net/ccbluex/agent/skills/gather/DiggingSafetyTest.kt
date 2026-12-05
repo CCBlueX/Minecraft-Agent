@@ -73,6 +73,14 @@ class DiggingSafetyTest {
     }
 
     @Test
+    fun `a step over a cave opens, its floor closed after, but never next to lava`() {
+        val cells = listOf(BlockPos(1, 1, 0), BlockPos(1, 0, 0), BlockPos(1, -1, 0))
+        val cave = ground().fill(1, -4, 0, 1, -2, 0, Blocks.AIR.defaultBlockState())
+        assertTrue(isSafeToOpen(cave, cells))
+        assertFalse(isSafeToOpen(cave.set(1, -1, 1, Blocks.LAVA.defaultBlockState()), cells))
+    }
+
+    @Test
     fun `a shelter is dug into firm ground, never into water or a cave`() {
         val top = BlockPos(0, 1, 0)
         assertTrue(canDigIn(ground(), top))

@@ -64,6 +64,14 @@ class NightRoomTest {
     }
 
     @Test
+    fun `a bed goes beside the feet where both halves stand dry on firm ground`() {
+        val feet = BlockPos(0, 1, 0)
+        assertEquals(listOf(BlockPos(1, 1, 0), BlockPos(-1, 1, 0), BlockPos(2, 1, 0), BlockPos(-2, 1, 0)).toSet(), bedSpots(tunnel(), feet).toSet())
+        val water = Blocks.WATER.defaultBlockState()
+        assertEquals(setOf(BlockPos(-1, 1, 0), BlockPos(-2, 1, 0)), bedSpots(tunnel().set(3, 1, 0, water).set(1, 0, 0, air), feet).toSet())
+    }
+
+    @Test
     fun `a pillar top is walled from the bottom up, the roof last`() {
         val world = TestWorld().fill(-20, -10, -20, 20, 0, 20).fill(0, 1, 0, 0, 2, 0)
         val gaps = wallCells(world, listOf(BlockPos(0, 3, 0)))

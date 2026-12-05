@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): close a cave's floor under a staircase or tunnel",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 38, "cachedInput": 4574209, "cacheWrite": 27490, "output": 10869 },
+      "usd": 1.35
+    }
+  ]
+}

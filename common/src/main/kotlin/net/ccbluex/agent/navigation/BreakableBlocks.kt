@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation
 
+import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.BlockState
@@ -61,5 +62,9 @@ private val NATURAL_TAGS by lazy {
 }
 
 private val NATURAL_BLOCKS by lazy {
-    setOf(Blocks.GRAVEL, Blocks.CLAY, Blocks.SANDSTONE, Blocks.RED_SANDSTONE, Blocks.CALCITE, Blocks.DRIPSTONE_BLOCK)
+    setOf(Blocks.GRAVEL, Blocks.CLAY, Blocks.SANDSTONE, Blocks.RED_SANDSTONE, Blocks.CALCITE, Blocks.DRIPSTONE_BLOCK) +
+        // A server of an older version leaves the ores tag empty
+        listOf("coal", "iron", "copper", "gold", "redstone", "lapis", "diamond", "emerald")
+            .flatMap { listOf(Block.of("${it}_ore"), Block.of("deepslate_${it}_ore")) } +
+        listOf(Block.of("nether_gold_ore"), Block.of("nether_quartz_ore"))
 }

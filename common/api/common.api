@@ -2056,6 +2056,11 @@ public final class net/ccbluex/agent/skills/Skills$Companion {
 	public static synthetic fun builtIn$default (Lnet/ccbluex/agent/skills/Skills$Companion;Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;Lnet/ccbluex/agent/skills/loot/Chests;Lnet/ccbluex/agent/skills/shop/Catalogue;Lnet/ccbluex/agent/skills/shop/Counter;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/Skills;
 }
 
+public final class net/ccbluex/agent/skills/WaitingKt {
+	public static final fun keepBusy (Lnet/ccbluex/agent/skills/Agent;ILjava/util/function/Predicate;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun keepBusy$default (Lnet/ccbluex/agent/skills/Agent;ILjava/util/function/Predicate;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class net/ccbluex/agent/skills/build/BuildResult {
 	public fun <init> (Ljava/util/Map;Ljava/util/Set;Z)V
 	public final fun getMissing ()Ljava/util/Map;
@@ -2105,7 +2110,9 @@ public final class net/ccbluex/agent/skills/craft/ObtainingKt {
 
 public final class net/ccbluex/agent/skills/craft/SmeltingKt {
 	public static final fun burnTicks (Lnet/ccbluex/agent/world/item/Item;)I
+	public static final fun smelt (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Ljava/util/function/Predicate;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun smelt (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun smelt$default (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Ljava/util/function/Predicate;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class net/ccbluex/agent/skills/craft/Step {
@@ -3214,7 +3221,9 @@ public abstract interface class net/ccbluex/agent/skills/maps/MapTexts {
 
 public final class net/ccbluex/agent/skills/night/ShelterKt {
 	public static final fun canDigIn (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Z
+	public static final fun climbOut (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun climbOut (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun climbOut$default (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun digIn (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun shelter (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun waitForMorning (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
