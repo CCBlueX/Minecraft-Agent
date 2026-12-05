@@ -45,6 +45,7 @@ internal class Threats(private val round: Round) {
     private var fightSince = 0L
     private var ownHealth = 0f
     private var theirHealth = 0f
+    private val melee = Melee()
 
     fun pick(): Player? {
         val now = round.ticks
@@ -53,6 +54,10 @@ internal class Threats(private val round: Round) {
         if (enemy == null && fight?.isBusy == true) enemy = fight.target as? Player
 
         val player = round.player
+        enemy?.let { target ->
+            val distance = target.position().horizontalDistanceTo(player.position())
+            melee.fought(target.id, now, distance, abs(target.y - player.y)) { isReachable(target) }
+        }
         if (enemy != null && enemy.position().horizontalDistanceTo(player.position()) > MELEE) {
             if (shootingSince < 0) shootingSince = now
             if (now - shootingSince > SHOOTING_TICKS && fight?.isBusy != true) {
@@ -106,7 +111,7 @@ internal class Threats(private val round: Round) {
             .filter { !isStalled(it) && round.outnumbered.allows(it) }
             .map { it to it.position().horizontalDistanceTo(player.position()) }
             .filter { (enemy, distance) ->
-                val close = distance <= MELEE && abs(enemy.y - player.y) < CLOSE_HEIGHT && isReachable(enemy)
+                val close = melee.isIn(enemy.id, now, distance, abs(enemy.y - player.y)) { isReachable(enemy) }
                 val helping = distance < HELP_RANGE && teammates.any { it.distanceTo(enemy) < HELP_NEAR } &&
                     isReachable(enemy)
                 val bridging = !round.onIsland(enemy.position())
