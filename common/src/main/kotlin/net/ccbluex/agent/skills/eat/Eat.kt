@@ -53,5 +53,12 @@ public interface Eat {
          */
         @JvmStatic
         public fun isFood(stack: ItemStack): Boolean = isPlainFood(stack)
+
+        /**
+         * Whether a golden apple or potion that another eater uses may start now, as the built-in ability judges it:
+         * nothing of the last golden apple still runs, and the fight lets the agent heal.
+         */
+        @JvmStatic
+        public fun mayHeal(agent: Agent): Boolean = !Meal.stillBuffed(agent.body.player) && fightAllowsHeal(agent)
     }
 }

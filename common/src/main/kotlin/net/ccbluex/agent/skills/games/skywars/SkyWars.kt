@@ -30,8 +30,9 @@ import net.ccbluex.agent.world.entity.Entity
  * couple of seconds scores what the round offers: the middle's chests, an island left empty, a player it can reach
  * and beat, two players fighting, digging its island for blocks, holding a spot behind a wall, backing off to heal,
  * its teammates, refilled chests, the middle once the border closes in. Whoever comes close or hits it, and players
- * out on a bridge within a shot, are fought at once. Its [net.ccbluex.agent.skills.Personality] weighs and stirs the
- * scores. Gaps are bridged, or flown over with [Options.flight].
+ * out on a bridge within a shot, are fought at once; one bridging over to its island is awaited on solid ground where
+ * the bridge ends. Armor from its chests goes on before the next chest. Its [net.ccbluex.agent.skills.Personality]
+ * weighs and stirs the scores. Gaps are bridged, or flown over with [Options.flight].
  *
  * One instance plays for one agent; a new round needs a new instance.
  *

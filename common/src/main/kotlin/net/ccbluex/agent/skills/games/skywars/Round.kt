@@ -24,7 +24,9 @@ import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.fight.Outnumbered
@@ -39,8 +41,9 @@ import net.ccbluex.agent.world.entity.Player
 import java.util.Random
 
 /**
- * One round of [SkyWars] for one agent: waiting in the cage, then every tick fighting whoever is a threat, else
- * working on the plan the last decision picked, which runs as suspend code on [scope].
+ * One round of [SkyWars] for one agent: waiting in the cage, then every tick fighting whoever is a threat or waiting at
+ * its bridge end for an enemy coming over a bridge, else working on the plan the last decision picked, which runs as
+ * suspend code on [scope].
  *
  * From LiquidBounce: [GameBotSkyWars.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotSkyWars.kt#L146-L153)
  *
@@ -57,6 +60,7 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
     val progress = Progress()
     private val cage = Cage()
     private val threats = Threats(this)
+    val approaches = Approaches()
 
     /**
      * Ticks after the cages open before it moves, and the ticks it holds a spot at most over the round.
@@ -156,6 +160,7 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         targets.tick(agent)
         outnumbered.tick(agent)
         targets.around().forEach(weapons::remember)
+        if (ticks % Approaches.TICKS == 0L) approaches.sample(enemies(), island)
 
         // A flight over the void ends before anything else: a fight up there drops the agent.
         if (crossing?.isFlying == true) {
@@ -171,6 +176,12 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
             return
         }
         val enemy = if (agent.skills.fight != null) threats.pick() else null
+        val rusher = if (agent.skills.fight != null) rusher() else null
+        // A rusher in sight of a bow or snowballs is shot at out on its bridge
+        if (rusher != null && (enemy == null || enemy === rusher.first && !Threats.canShoot(player))) {
+            guard(rusher.first, rusher.second)
+            return
+        }
         if (enemy != null) {
             fight(enemy)
             return
@@ -243,6 +254,8 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         dropPlan()
         decideAt = ticks
         val fight = agent.skills.fight ?: return
+        // No hits land from inside a chest
+        if (agent.body.containerMenu != null) agent.body.closeContainer()
         fight.engage(enemy)
         if (engaged !== enemy) {
             engaged = enemy
@@ -250,6 +263,31 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         }
         phase = "Fighting"
         goal = "Fighting " + enemy.scoreboardName
+    }
+
+    /**
+     * Waits on solid ground at [end] for [rusher], who comes over a bridge, facing it.
+     *
+     * @agent claude-opus-5-5
+     */
+    private fun guard(rusher: Player, end: Vec3) {
+        dropPlan()
+        release()
+        decideAt = ticks
+        if (agent.body.containerMenu != null) agent.body.closeContainer()
+        if (player.position().horizontalDistanceTo(end) > END_WITHIN) {
+            agent.walkTo(end, END_WITHIN)
+        } else {
+            agent.takeMovement()
+            val eye = player.eyePosition
+            agent.body.look(ViewRotation.fromVector(rusher.eyePosition.subtract(eye)), LookPurpose.AIM)
+        }
+        phase = "Guarding its bridge"
+        goal = "Waiting for ${rusher.scoreboardName} at the bridge end"
+        if (announced != phase) {
+            announced = phase
+            agent.listener.phase(phase)
+        }
     }
 
     private fun retreat(point: Vec3) {
@@ -373,5 +411,6 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         const val HOLD_MAX = 1200
         const val LEFTOVER_MIN = 40
         const val LEFTOVER_MAX = 80
+        const val END_WITHIN = 0.8
     }
 }
