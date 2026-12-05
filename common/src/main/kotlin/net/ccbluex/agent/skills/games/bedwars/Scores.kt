@@ -19,7 +19,9 @@
 
 package net.ccbluex.agent.skills.games.bedwars
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.shop.Currency
+import net.ccbluex.agent.skills.shop.Wishes
 import net.ccbluex.agent.world.entity.Player
 import java.util.EnumMap
 import java.util.Random
@@ -91,6 +93,11 @@ internal data class Facts(
 
     val hasRushTarget: Boolean = false,
     val rushTargetAvoided: Boolean = false,
+    /**
+     * The bed rushed for is seen with no hard block against it or nobody of its team by it.
+     */
+    val rushTargetIsWeak: Boolean = false,
+    val wool: Int = 0,
 
     val hasPrey: Boolean = false,
     val hunters: Int = 0,
@@ -150,6 +157,10 @@ internal fun Activities.facts(intruder: Player?): Facts {
         upgradeIsWanted = buy?.let { it.upgrade == wanted?.upgrade },
         hasRushTarget = target != null,
         rushTargetAvoided = target != null && (avoided[target.name] ?: 0L) > tick,
+        rushTargetIsWeak = target?.bed?.let { bed ->
+            !threats.isCovered(self, bed) || target.members.none { it.position().distanceTo(Vec3.atCenterOf(bed)) < 8 }
+        } == true,
+        wool = count(Wishes.WOOL),
         hasPrey = tick >= huntAgainAt && threats.prey(self, team) != null,
         hunters = plan.count(Activity.HUNT, game),
         brawlDistance = brawl?.let { self.distanceTo(it.enemy).toDouble() },
@@ -166,11 +177,18 @@ internal fun Activities.facts(intruder: Player?): Facts {
 internal fun scores(f: Facts, t: Traits): Map<Activity, Double> {
     val scores = EnumMap<Activity, Double>(Activity::class.java)
 
-    // The bed's cover: early, the more so the more careful the agent; teammates share it once a layer has enough
-    // blocks for them, and an outer layer waits until the agent has or can buy its blocks
+    // The bed's cover: early, the more so the more careful the agent, and the first layer before anything else in the
+    // first minute; teammates share it once a layer has enough blocks for them, and an outer layer waits until the
+    // agent has or can buy its blocks
     f.coverLayer?.let { layer ->
         var score = (if (layer == 1) 0.5 else 0.2) + 0.55 * t.caution + if (f.seconds < 90) 0.3 else 0.0
-        if (layer > 1 && !f.hasCoverBlocks && !f.affordsCoverBlocks) score -= 0.3
+        if (layer == 1 && f.seconds < 60) score += 0.5
+        // A hard layer over the wool before the first rushers come, saved up for before any armor
+        if (layer > 1 && f.seconds < HARD_COVER_SECONDS) {
+            score += 0.6
+        } else if (layer > 1 && !f.hasCoverBlocks && !f.affordsCoverBlocks) {
+            score -= 0.3
+        }
         if (f.coverers >= maxOf(1, f.openSpots / COVER_SHARE)) score -= 0.45
         if (f.intruderDistance != null && f.intruderDistance > GUARD_RANGE) score += 0.3
         scores[Activity.COVER] = score - 0.6 * f.away
@@ -193,7 +211,8 @@ internal fun scores(f: Facts, t: Traits): Map<Activity, Double> {
         scores[Activity.GEAR] = score - 0.5 * f.away
     }
 
-    scores[Activity.GATHER] = 0.15 + 0.2 * t.greed - 0.4 * f.away
+    // Without a bed there is nothing to keep at home for
+    scores[Activity.GATHER] = 0.15 + 0.2 * t.greed - 0.4 * f.away - if (f.bedAlive) 0.0 else 0.3
 
     if (f.diamondTrip) {
         var score = 0.2 + 0.6 * t.greed + if (f.seconds < 25) -0.35 else 0.0
@@ -224,11 +243,16 @@ internal fun scores(f: Facts, t: Traits): Map<Activity, Double> {
         if (!f.hasSword && f.seconds > 90) score -= 0.15
         if (f.rushTargetAvoided) score -= 0.5
         if (f.current == Activity.RUSH && f.setOut) score += 0.15
+        // Out for a weak bed once its own cover is up
+        if (f.rushTargetIsWeak && !f.rushTargetAvoided && (f.coverLayer == null || f.seconds > HARD_COVER_SECONDS)) {
+            score += if (f.wool >= RUSH_WOOL) 0.5 else 0.3
+        }
+        if (!f.bedAlive) score += 0.35
         scores[Activity.RUSH] = score
     }
 
     if (f.hasPrey) {
-        var score = 0.35 + 0.5 * t.aggression + if (!f.hasRushTarget) 0.45 else 0.0
+        var score = 0.35 + 0.5 * t.aggression + (if (!f.hasRushTarget) 0.45 else 0.0) + if (!f.bedAlive) 0.3 else 0.0
         if (f.hasRushTarget && f.hunters > 0) score -= 0.2
         scores[Activity.HUNT] = score
     }
@@ -284,6 +308,16 @@ internal const val COVER_SHARE = 6
 internal const val GUARD_RANGE = 12.0
 
 private const val ENOUGH_EMERALDS = 6
+
+/**
+ * Wool that takes it across to a weak bed and back.
+ */
+private const val RUSH_WOOL = 32
+
+/**
+ * Until when an outer layer of the bed's cover comes before the agent's own gear.
+ */
+private const val HARD_COVER_SECONDS = 120
 
 /**
  * What a [Strategy.HOLD_BASE] agent never leaves home for.

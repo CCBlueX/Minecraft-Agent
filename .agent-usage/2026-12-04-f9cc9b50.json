@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): bedwars holds its base early",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 48, "cachedInput": 9190937, "cacheWrite": 30324, "output": 10809 },
+      "usd": 2.30
+    }
+  ]
+}

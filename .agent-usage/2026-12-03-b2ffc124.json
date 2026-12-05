@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-03",
+  "change": "fix(skills): bedwars rushes past a lost fight",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 6, "cachedInput": 1349181, "cacheWrite": 3233, "output": 2009 },
+      "usd": 0.34
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-05",
+  "change": "fix(bedwars): no hunt after the prey that killed it",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 32, "cachedInput": 8015883, "cacheWrite": 20628, "output": 8113 },
+      "usd": 1.93
+    }
+  ]
+}

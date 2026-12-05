@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.BedPart
+import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockStateProperties
 import java.util.Random
@@ -38,13 +39,14 @@ internal enum class Fill { WOOL, WOOD, END_STONE }
 /**
  * How a team covers its bed in a round: each layer a shell around the one inside it, the first around both bed
  * halves, made of the shape's fills from the inside out. A layer starts once the one inside it is done, so the cover
- * grows as the team gets the blocks for it.
+ * grows as the team gets the blocks for it. Wool alone stops no rusher, so the shapes without a hard layer are never
+ * rolled.
  *
  * @agent claude-opus-5-5
  */
 internal enum class Shape(private val weight: Int, vararg layers: Fill) {
-    WOOL_CAP(5, Fill.WOOL),
-    DOUBLE_WOOL(4, Fill.WOOL, Fill.WOOL),
+    WOOL_CAP(0, Fill.WOOL),
+    DOUBLE_WOOL(0, Fill.WOOL, Fill.WOOL),
     WOOD_SHELL(6, Fill.WOOL, Fill.WOOD),
     END_STONE_SHELL(5, Fill.WOOL, Fill.END_STONE),
     HARD_CORE(2, Fill.END_STONE, Fill.WOOL),
@@ -59,7 +61,7 @@ internal enum class Shape(private val weight: Int, vararg layers: Fill) {
                 pick -= shape.weight
                 if (pick < 0) return shape
             }
-            return WOOL_CAP
+            return WOOD_SHELL
         }
     }
 }
@@ -114,6 +116,16 @@ internal fun bedHalves(level: BlockGetter, pos: BlockPos): List<BlockPos> {
 internal fun isBed(level: BlockGetter, pos: BlockPos): Boolean = level.getBlockState(pos).block.`is`(BlockKind.BED)
 
 /**
+ * Whether [block] is of a kind Bed Wars shops sell to cover beds with: wool, wood, end stone, obsidian, terracotta,
+ * glass or ladders.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun isCoverBlock(block: Block): Boolean = COVER_KINDS.any { block.id.endsWith(it) }
+
+private val COVER_KINDS = listOf("wool", "planks", "end_stone", "obsidian", "terracotta", "glass", "ladder")
+
+/**
  * Whether a block collides; what Bukkit calls solid for the blocks a defence or a bridge is built of.
  *
  * @agent claude-opus-5-5
@@ -135,9 +147,9 @@ private val SUPPORT_ORDER = listOf(
 
 /**
  * The side of a solid neighbour to place a block at [pos] against that [accepts], below first; null when there is
- * none, as when the block would float.
+ * none, as when the block would float. Never a bed: a click on one uses the bed instead of placing.
  *
  * @agent claude-opus-5-5
  */
 internal fun support(level: BlockGetter, pos: BlockPos, accepts: (Direction) -> Boolean = { true }): Direction? =
-    SUPPORT_ORDER.firstOrNull { isSolid(level, pos.relative(it)) && accepts(it) }
+    SUPPORT_ORDER.firstOrNull { isSolid(level, pos.relative(it)) && !isBed(level, pos.relative(it)) && accepts(it) }

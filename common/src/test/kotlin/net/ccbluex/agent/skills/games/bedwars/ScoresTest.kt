@@ -58,12 +58,42 @@ class ScoresTest {
     }
 
     @Test
+    fun `without its bed it rushes or hunts rather than gathering`() {
+        val bedless = scores(Facts(seconds = 400, bedAlive = false, hasRushTarget = true, hasPrey = true), middling)
+        assertTrue(bedless.getValue(Activity.RUSH) > bedless.getValue(Activity.GATHER) + 0.5)
+        assertTrue(bedless.getValue(Activity.HUNT) > bedless.getValue(Activity.GATHER) + 0.5)
+    }
+
+    @Test
+    fun `a weak bed is rushed once its own cover is up and it has the wool for it`() {
+        val weak = Facts(seconds = 90, hasRushTarget = true, rushTargetIsWeak = true)
+        val ready = scores(weak.copy(wool = 32), middling).getValue(Activity.RUSH)
+        assertTrue(ready > scores(weak.copy(wool = 16), middling).getValue(Activity.RUSH))
+        assertTrue(ready > scores(weak.copy(wool = 32, coverLayer = 2), middling).getValue(Activity.RUSH))
+    }
+
+    /**
+     * An agent rushed a bed that counted as weak three times in a row and was killed by its defender each time.
+     */
+    @Test
+    fun `a bed it was just killed on the way to is not weak`() {
+        val weak = Facts(seconds = 400, hasRushTarget = true, rushTargetIsWeak = true, wool = 32)
+        val killedThere = scores(weak.copy(rushTargetAvoided = true), middling).getValue(Activity.RUSH)
+        val killedAtStrong = scores(weak.copy(rushTargetIsWeak = false, rushTargetAvoided = true), middling)
+        assertEquals(killedAtStrong.getValue(Activity.RUSH), killedThere, 1e-9)
+        val fresh = scores(Facts(seconds = 400, hasRushTarget = true, wool = 32), middling)
+        assertTrue(killedThere < fresh.getValue(Activity.RUSH))
+    }
+
+    @Test
     fun `covering the first layer early is worth most to a careful agent`() {
         val careful = middling.copy(caution = 0.9)
         val early = scores(Facts(seconds = 30, coverLayer = 1, openSpots = 8), careful).getValue(Activity.COVER)
-        assertEquals(0.5 + 0.55 * 0.9 + 0.3, early, 1e-9)
+        assertEquals(0.5 + 0.55 * 0.9 + 0.3 + 0.5, early, 1e-9)
         val late = scores(Facts(seconds = 120, coverLayer = 1, openSpots = 8), careful).getValue(Activity.COVER)
-        assertEquals(early - 0.3, late, 1e-9)
+        assertEquals(early - 0.3 - 0.5, late, 1e-9)
+        val rush = scores(Facts(seconds = 30, hasRushTarget = true), middling.copy(aggression = 1.0))
+        assertTrue(early > rush.getValue(Activity.RUSH))
     }
 
     @Test

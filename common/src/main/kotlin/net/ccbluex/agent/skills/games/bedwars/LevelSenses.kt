@@ -103,6 +103,11 @@ public class LevelSenses internal constructor(
     private var claimed: Map<String, BlockPos> = emptyMap()
     private val placed = HashSet<BlockPos>()
     private val spawns = HashMap<String, Vec3>()
+
+    /**
+     * Teams whose bed was seen: once its block is gone from a loaded chunk, it is broken whatever the text says yet.
+     */
+    private val seenBeds = HashSet<String>()
     private val islandGenerators = HashMap<String, Generator>()
     private val neutralGenerators = ArrayList<Generator>()
 
@@ -162,28 +167,38 @@ public class LevelSenses internal constructor(
             row.name to level.players().filter { it.scoreboardName in row.memberNames && it.isAlive && !it.isSpectator }
         }
         val teamColors = rows.associate { it.name to bedColors(it.color) }
+        val byColour = colours.values.distinct().size > 1
         claimed = claimBeds(
             beds = beds.map { it.second },
             teams = rows.sortedByDescending { it.name == ownTeamName }.map { it.name },
-            byColour = colours.values.distinct().size > 1,
+            byColour = byColour,
             coloured = { team, bed -> colours[bed] in teamColors.getValue(team) },
             seen = { team -> if (team == ownTeamName) ownSpawn else middleOf(members.getValue(team)) },
             claimed = claimed,
         )
-        known = rows.map { seeTeam(it, members.getValue(it.name)) }
+        // While the own bed stands and is not known yet, any bed might be it
+        val own = rows.firstOrNull { it.name == ownTeamName }
+        val isOwnBedKnown = own != null && (own.name in claimed || !own.isBedAlive)
+        val guessed = if (byColour || !isOwnBedKnown) emptyMap() else guessBeds(
+            beds = beds.map { it.second },
+            teams = rows.filter { it.isBedAlive && it.name != ownTeamName && it.name !in claimed }.map { it.name },
+            claimed = claimed,
+            from = ownSpawn,
+        )
+        seenBeds += claimed.keys
+        known = rows.map { seeTeam(it, members.getValue(it.name), claimed[it.name] ?: guessed[it.name]) }
         seeGenerators()
     }
 
-    private fun seeTeam(row: TeamFacts, members: List<Player>): SeenTeam {
+    private fun seeTeam(row: TeamFacts, members: List<Player>, bed: BlockPos?): SeenTeam {
         val isOwn = row.name == ownTeamName
-        val bed = claimed[row.name]
         val spawn = (if (isOwn) ownSpawn else null) ?: bed?.let { Vec3.atBottomCenterOf(it) } ?: spawns[row.name]
         spawn?.let { spawns[row.name] = it }
         return SeenTeam(
             name = row.name,
             spawn = spawn ?: Vec3.ZERO,
             bed = bed,
-            isBedAlive = bed != null && row.isBedAlive,
+            isBedAlive = row.isBedAlive && (bed != null || row.name !in seenBeds),
             memberNames = row.memberNames,
             members = members,
             shopkeeper = spawn?.let { npcNear(it, facts::isShopkeeper) },
@@ -326,6 +341,30 @@ internal fun claimBeds(
         bed?.let { claims[team] = it }
     }
     return claims
+}
+
+/**
+ * A bed for each of [teams] that no player was seen by yet, where beds do not show their team's colour: the free
+ * beds left after the [claimed] ones, nearest to [from] first. A broken bed is gone from the level, so each of them
+ * belongs to a team still in the round, only perhaps not the one it is given; the guess is made again every scan.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun guessBeds(
+    beds: List<BlockPos>,
+    teams: List<String>,
+    claimed: Map<String, BlockPos>,
+    from: Vec3?,
+): Map<String, BlockPos> {
+    val taken = ArrayList(claimed.values)
+    val free = beds.sortedBy { if (from == null) 0.0 else it.distToCenterSqr(from) }
+    val guesses = HashMap<String, BlockPos>()
+    for (team in teams) {
+        val bed = free.firstOrNull { bed -> taken.none { it.distManhattan(bed) <= 1 } } ?: break
+        guesses[team] = bed
+        taken += bed
+    }
+    return guesses
 }
 
 /**

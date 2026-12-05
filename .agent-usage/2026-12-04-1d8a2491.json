@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): bedwars restocks wool and flanks defenders",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 10, "cachedInput": 1844744, "cacheWrite": 3798, "output": 1489 },
+      "usd": 0.43
+    }
+  ]
+}

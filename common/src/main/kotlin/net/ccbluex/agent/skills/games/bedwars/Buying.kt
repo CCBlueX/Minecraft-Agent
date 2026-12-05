@@ -129,23 +129,28 @@ internal fun Activities.upgradeToBuy(): Offer? =
     wishes()?.upgradeToBuy(self.inventory, ownGenerator(Currency.IRON) != null)
 
 /**
- * The blocks of a defence layer: its own, or any hard block when the shop sells none of it.
+ * The blocks of a defence layer: wool, or for a hard layer whichever hard block the shop sells cheapest per block, so
+ * the first one goes up early; any hard block the agent carries counts.
  *
  * @agent claude-opus-5-5
  */
-internal fun Activities.blocks(fill: Fill): ItemMatch {
-    val catalogue = agent.skills.shop?.catalogue
-    return when (fill) {
-        Fill.WOOL -> Wishes.WOOL
-        Fill.WOOD -> if (catalogue == null || catalogue.cheapest(WOOD) != null) WOOD else HARD_BLOCK
-        Fill.END_STONE -> if (catalogue == null || catalogue.cheapest(END_STONE) != null) END_STONE else HARD_BLOCK
-    }
-}
+internal fun Activities.blocks(fill: Fill): ItemMatch = if (fill == Fill.WOOL) Wishes.WOOL else HARD_BLOCK
 
 /**
+ * The cheapest offer per block for [fill], an ingot weighed by how slowly a generator drops it.
+ *
  * @agent claude-opus-5-5
  */
-internal fun Activities.defenceOffer(fill: Fill): Offer? = agent.skills.shop?.catalogue?.cheapest(blocks(fill))
+internal fun Activities.defenceOffer(fill: Fill): Offer? = agent.skills.shop?.catalogue?.items
+    ?.filter { blocks(fill).matches(it.stack) }
+    ?.minByOrNull { it.price * ironWorth(it.currency) / it.stack.count }
+
+private fun ironWorth(currency: Currency): Double = when (currency) {
+    Currency.IRON -> 1.0
+    Currency.GOLD -> 4.0
+    Currency.DIAMOND -> 32.0
+    Currency.EMERALD -> 64.0
+}
 
 /**
  * Buys [wish], or takes a tick of gathering for it; false when it cannot be bought at all.
@@ -206,13 +211,22 @@ internal suspend fun Activities.upgrade() {
 
 /**
  * Walks to the shopkeeper or the upgrades keeper, turns to them and starts the purchase. After a failed purchase it
- * keeps to its generator for [ShopVisits.AWAY_TICKS] rather than going back to the shop every tick.
+ * keeps to its generator for [ShopVisits.AWAY_TICKS] rather than going back to the shop every tick. Far from home,
+ * where the keeper is out of sight, it heads home first.
  *
  * @agent claude-opus-5-5
  */
 internal suspend fun Activities.shop(wish: Wish, offer: Offer) {
     val shop = agent.skills.shop ?: return
-    val at = (if (offer.upgrade != null) team.upgrader else team.shopkeeper) ?: return
+    val at = if (offer.upgrade != null) team.upgrader else team.shopkeeper
+    if (at == null) {
+        if (isOnIsland()) return
+        goal = "Heading home for ${wish.name}"
+        plan.bridge(game, null)
+        wayHome.heading(tick, self.position().distanceTo(team.spawn))
+        travel.bridgeTo(agent, team.spawn, 2.0, tick)
+        return
+    }
     if (!shopVisits.mayVisit(tick)) {
         gather(offer.currency)
         return
@@ -223,6 +237,7 @@ internal suspend fun Activities.shop(wish: Wish, offer: Offer) {
         val status = if (isOnIsland()) {
             travel.walk(agent, at, SHOP_REACH - 1.5)
         } else {
+            wayHome.heading(tick, self.position().distanceTo(team.spawn))
             travel.bridgeTo(agent, at, SHOP_REACH - 1.5, tick)
         }
         if (status == Travel.Status.BLOCKED) return
@@ -372,7 +387,8 @@ internal suspend fun Activities.kitUp(target: BedWarsTeam): Boolean {
 private const val RUSH_GEAR_SECONDS = 90
 
 /**
- * Wool for the bridge to [target] and some to spare, in stacks of 16; the bridge counted on the straight way.
+ * Wool for the bridge to [target] and some to spare, in stacks of 16, never under two stacks so Clutch keeps blocks
+ * for a knock-off; the bridge counted on the straight way.
  *
  * @agent claude-opus-5-5
  */
@@ -381,7 +397,23 @@ internal fun Activities.rushWool(target: BedWarsTeam): Int {
         rushWoolFor = target.name
         val bed = target.bed?.let(Vec3::atCenterOf) ?: target.spawn
         val blocks = WayCost.of(terrain(), self.position(), bed).bridgeBlocks + 8 + (traits.aggression * 16).toInt()
-        rushWool = ((blocks + WOOL_STACK - 1) / WOOL_STACK * WOOL_STACK).coerceIn(WOOL_STACK, 4 * WOOL_STACK)
+        rushWool = ((blocks + WOOL_STACK - 1) / WOOL_STACK * WOOL_STACK).coerceIn(RESTOCK_WOOL, 4 * WOOL_STACK)
     }
     return rushWool
+}
+
+/**
+ * Wool bought first thing after a respawn, before any activity takes the agent off the island.
+ */
+internal const val RESTOCK_WOOL = 2 * WOOL_STACK
+
+/**
+ * Gets [RESTOCK_WOOL] wool after a respawn, gathering for it at the own generator for up to 20 s.
+ *
+ * @agent claude-opus-5-5
+ */
+internal suspend fun Activities.restock() {
+    val wool = Wishes.wool(RESTOCK_WOOL, 0.0)
+    val until = tick + 400
+    while (tick < until && isOnIsland() && !has(wool) && obtain(wool)) waitTicks(1)
 }
