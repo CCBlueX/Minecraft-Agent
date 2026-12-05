@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-05",
+  "change": "fix(skills): no walls far from the bed",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 14, "cachedInput": 4368094, "cacheWrite": 8734, "output": 4925 },
+      "usd": 1.04
+    }
+  ]
+}
