@@ -186,11 +186,12 @@ internal suspend fun Agent.useItemOn(slot: Int, pos: BlockPos, face: Direction?,
     if (done.asBoolean) return true
     if (!reach(pos, face)) return false
     try {
-        val hotbar = if (slot >= 0) body.hold(slot) else -1
+        val hotbar = if (slot >= 0) hold(slot) else -1
+        var used = 0
         repeat(3) {
             val hit = aimAt(pos, face, hotbar) ?: return@repeat
             if (hotbar >= 0) body.selectHotbarSlot(hotbar)
-            navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
+            if (navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) used++
             body.swing(InteractionHand.MAIN_HAND)
             val timedOut = tickConditional(20) {
                 takeMovement()
@@ -199,6 +200,7 @@ internal suspend fun Agent.useItemOn(slot: Int, pos: BlockPos, face: Direction?,
             }
             if (!timedOut) return true
         }
+        listener.step("nothing came of using ${pos.toShortString()}, $used of 3 clicks went through")
     } finally {
         if (slot >= 0) body.releaseHotbarSlot()
     }
@@ -224,12 +226,14 @@ public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean {
     val face = support.opposite
     if (body.player.boundingBox.intersects(AABB(pos))) return false
     try {
-        val hotbar = body.hold(slot)
+        val hotbar = hold(slot)
         val hit = aimAt(against, face, hotbar) ?: return false
         body.selectHotbarSlot(hotbar)
         navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
         body.swing(InteractionHand.MAIN_HAND)
-        return !tickConditional(20) { takeMovement(); !level.getBlockState(pos).canBeReplaced() }
+        if (tickConditional(20) { takeMovement(); !level.getBlockState(pos).canBeReplaced() }) return false
+        waitTicks(4 + body.latencyMillis / 25)
+        return !level.getBlockState(pos).canBeReplaced()
     } finally {
         body.releaseHotbarSlot()
     }
@@ -254,17 +258,17 @@ public suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean = true): Boolean =
 internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (BlockState) -> Int): Boolean {
     val level = body.level
     if (level.getBlockState(pos).isAir) return true
-    if (forDrops && !canHarvest(level.getBlockState(pos))) return false
-    if (!reach(pos)) return false
+    if (forDrops && !canHarvest(level.getBlockState(pos))) return false.also { logger.debug("Could not dig {}: nothing carried makes it drop", pos) }
+    if (!reach(pos)) return false.also { logger.debug("Could not dig {}: out of reach or sight", pos) }
     val state = level.getBlockState(pos)
     if (state.isAir) return true
     val slot = slotFor(state)
     try {
-        val hotbar = if (slot >= 0) body.hold(slot) else -1.also { body.releaseHotbarSlot() }
+        val hotbar = if (slot >= 0) hold(slot) else -1.also { body.releaseHotbarSlot() }
         waitTicks(1)
         val held = if (slot >= 0) body.player.inventory.getItem(slot) else ItemStack.EMPTY
         val ticksToBreak = BreakTimes.capture(listOf(held)).applyAsDouble(state)
-        if (!ticksToBreak.isFinite()) return false
+        if (!ticksToBreak.isFinite()) return false.also { logger.debug("Could not dig {}: {} cannot be dug", pos, state) }
         // Some ticks over what the server counts, for the latency and a slower start
         val limit = ticksToBreak.toInt() + 20
         var started = false
@@ -274,7 +278,7 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
             walkNear(centre, CLOSEST) { body.player.eyePosition.distanceTo(it) }
             aimed = aimAt(pos, null, hotbar) != null
         }
-        if (!aimed) return false
+        if (!aimed) return false.also { logger.debug("Could not dig {}: the look never got onto it", pos) }
         tickUntil { ticks ->
             if (level.getBlockState(pos).isAir || ticks > limit) return@tickUntil true
             takeMovement()
@@ -290,7 +294,12 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
             }
             false
         }
-        return level.getBlockState(pos).isAir
+        val dug = level.getBlockState(pos).isAir
+        if (!dug) {
+            val why = if (seenPoint(pos, null) == null) "went out of sight" else "not broken in $limit ticks, started=$started"
+            logger.debug("Could not dig {}: {}", pos, why)
+        }
+        return dug
     } finally {
         body.stopDestroy()
         body.releaseHotbarSlot()

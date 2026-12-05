@@ -32,16 +32,16 @@ import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.navigation.picks
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Items
 import net.ccbluex.agent.world.block.Blocks
-import kotlin.math.abs
 
 /**
  * Hunts the nearest grown animal of [prey] within 32 blocks that no player keeps and that stands clear of powder
- * snow, where a chase sinks in and freezes; for wool, sheep of the colour it carries most come first, so the wool
- * makes a bed. With none in reach it explores. Whether it got the animal, or somewhere new to look.
+ * snow, where a chase sinks in and freezes, and of lava, where the chase and the drops burn; for wool, sheep of the
+ * colour it carries most come first, so the wool makes a bed. With none in reach it explores. Whether it got the
+ * animal, or somewhere new to look.
  *
  * @agent claude-opus-5-5
  */
@@ -51,8 +51,8 @@ public suspend fun Agent.huntFor(prey: Prey): Boolean {
     val level = body.level
     val animals = level.getEntitiesOfClass(Animal::class.java, player.boundingBox.inflate(32.0)) { animal ->
         animal.isAlive && !animal.isBaby && prey.matches(animal) && !isLivestock(animal) &&
-            BlockPos.betweenClosed(animal.blockPosition().offset(-1, -1, -1), animal.blockPosition().offset(1, 0, 1))
-                .none { level.getBlockState(it).`is`(Blocks.POWDER_SNOW) }
+            BlockPos.betweenClosed(animal.blockPosition().offset(-2, -1, -2), animal.blockPosition().offset(2, 0, 2))
+                .none { level.getBlockState(it).let { state -> state.`is`(Blocks.POWDER_SNOW) || state.`is`(Blocks.LAVA) } }
     }
     val inventory = player.inventory
     val colour = DyeColor.entries.maxBy { inventory.countItem(Items.WOOL[it.ordinal]) }
@@ -68,7 +68,8 @@ public suspend fun Agent.huntFor(prey: Prey): Boolean {
 
 /**
  * Kills [animal] for what it drops and picks that up: walks up with the best weapon carried and hits it on a full
- * charge once it looks at it, as a player hunts. False when it got away or [limitTicks] passed.
+ * charge once the look the server has meets its hitbox, as a player hunts. False when it got away or [limitTicks]
+ * passed.
  *
  * @agent claude-opus-5-5
  */
@@ -79,20 +80,14 @@ public suspend fun Agent.hunt(animal: LivingEntity, limitTicks: Int = 600): Bool
     skills.fight?.disengage()
     val weapon = body.player.inventory.bestSlot(GearScore::weaponScore)
     try {
-        val hotbar = if (weapon >= 0) body.hold(weapon) else -1
+        val hotbar = if (weapon >= 0) hold(weapon) else -1
         tickUntil { ticks ->
             if (!animal.isAlive || ticks >= limitTicks || !body.player.isAlive) return@tickUntil true
             if (hotbar >= 0) body.selectHotbarSlot(hotbar)
             walkTo(animal.position(), 1.5)
-            val eyes = body.player.eyePosition
-            val aim = ViewRotation.fromVector(animal.boundingBox.center.subtract(eyes))
+            val aim = ViewRotation.fromVector(animal.boundingBox.center.subtract(body.player.eyePosition))
             body.look(aim, LookPurpose.AIM)
-            val sent = body.sentRotation
-            val aimed = abs(Mth.wrapDegrees(sent.yRot - aim.yRot)) < 20f && abs(sent.xRot - aim.xRot) < 20f
-            val reach = body.maxAttackReach
-            if (aimed && body.attackStrength >= 0.95f && animal.boundingBox.distanceToSqr(eyes) <= reach * reach &&
-                navigator.canHit(animal)
-            ) {
+            if (body.attackStrength >= 0.95f && body.picks(animal, body.maxAttackReach) && navigator.canHit(animal)) {
                 body.attack(animal)
             }
             false

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): shelter clear of ravine edges, wait out every monster",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 386, "cachedInput": 45340287, "cacheWrite": 348194, "output": 100921 },
+      "usd": 13.87
+    }
+  ]
+}

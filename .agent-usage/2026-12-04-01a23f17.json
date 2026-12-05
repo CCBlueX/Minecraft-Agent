@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): sleep in a room dug beside a tunnel, pillar up where digging in fails",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 162, "cachedInput": 14454186, "cacheWrite": 231957, "output": 78055 },
+      "usd": 6.31
+    }
+  ]
+}

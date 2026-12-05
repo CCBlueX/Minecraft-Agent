@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.INVENTORY_SLOTS
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.block.BlockTags
@@ -28,7 +29,8 @@ import java.util.function.Predicate
 
 /**
  * Mines [count] blocks of [resource] in sight that [allows] lets it, nearest first, and picks up what they drop; with
- * none in sight it looks further, see [search]. Whether it mined any, or got somewhere new to look.
+ * none in sight it looks further, see [search]. Stops once it no longer carries a pickaxe that mines it, as one that
+ * broke on the way. Whether it mined any, or got somewhere new to look.
  *
  * @agent claude-opus-5-5
  */
@@ -39,6 +41,7 @@ public suspend fun Agent.gather(resource: Resource, count: Int, allows: Predicat
     var mined = 0
     // A dozen it could not get at, and the ones in sight are not worth the walk
     while (mined < count && skipped.size < 12) {
+        if (pickaxeTier() < resource.tier) return mined > 0
         val target = findBlock(resource, skipped, allows) ?: return mined > 0 || search(resource, allows)
         if (!mine(target)) {
             skipped += target
@@ -49,6 +52,14 @@ public suspend fun Agent.gather(resource: Resource, count: Int, allows: Predicat
     listener.step("gathered ${resource.name.lowercase()} x$mined")
     return mined > 0
 }
+
+/**
+ * The best pickaxe carried: 0 none, 1 wood or gold, 2 stone, 3 iron, 4 diamond or netherite.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun Agent.pickaxeTier(): Int =
+    (0 until INVENTORY_SLOTS).maxOf { Resource.pickaxeTier(body.player.inventory.getItem(it).item) }
 
 /**
  * The nearest block of [resource] a player could see that [allows] lets it mine: ores and stone in a wall, logs of a
@@ -78,29 +89,31 @@ internal fun Agent.isTree(pos: BlockPos): Boolean {
 
 /**
  * Looks further where none of [resource] is in sight: walks on to new ground for trees, mines down a staircase for
- * stone and for ores above their height, and tunnels along at the ore's height until one shows in a wall. Whether it
- * got anywhere.
+ * stone and for ores above their height, and tunnels along at the ore's height until one shows in a wall. It digs on
+ * the way it faces, as along the staircase or tunnel it dug before, and turns to another side where that is blocked.
+ * Whether it got anywhere.
  *
  * @agent claude-opus-5-5
  */
 internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos>): Boolean {
     val player = body.player
-    val direction = Direction.Plane.HORIZONTAL.toList().random()
+    val facing = Direction.fromYRot(player.yRot.toDouble())
+    val directions = listOf(facing) + Direction.Plane.HORIZONTAL.filter { it != facing }.shuffled()
     val name = resource.name.lowercase()
     val depth = resource.depth
     return when {
         resource == Resource.LOGS -> explore()
-        resource == Resource.STONE -> {
+        resource == Resource.STONE -> directions.any { direction ->
             listener.step("mining down for stone towards $direction")
             digStairsDown(direction, 6) > 0
         }
         // A few blocks over the ore's height is as good as at it
-        depth != null && player.blockY > depth + 4 -> {
+        depth != null && player.blockY > depth + 4 -> directions.any { direction ->
             val steps = minOf(player.blockY - depth, 24)
             listener.step("mining down for $name towards $direction, $steps steps from y=${player.blockY}")
             digStairsDown(direction, steps) > 0
         }
-        else -> {
+        else -> directions.any { direction ->
             listener.step("tunnelling for $name towards $direction at y=${player.blockY}")
             digTunnel(direction, 32) { findBlock(resource, emptySet(), allows) == null } > 0
         }

@@ -28,7 +28,8 @@ import net.ccbluex.agent.world.entity.Inventory
 
 /**
  * The built-in [Gear]: every [CHECK_TICKS] it puts on the best piece the inventory has where it beats the worn one,
- * one swap per tick, and moves the best weapon into the hotbar. It waits while the hands or a container are busy.
+ * one swap per tick, and moves the best weapon into the hotbar. It waits while the hands or a container are busy, and
+ * stops for a swap as a player stops to open the inventory, unless the keys are taken for something else.
  *
  * @agent claude-opus-5-5
  */
@@ -44,36 +45,36 @@ internal class Wardrobe : Gear {
         nextCheck = agent.ticks + CHECK_TICKS
 
         val inventory = body.player.inventory
-        dressing = wearBetterPiece(agent, inventory) || keepWeaponAtHand(agent, inventory)
+        val swap = betterPiece(agent, inventory) ?: weaponToHotbar(inventory)
+        dressing = swap != null
+        if (swap == null) return
+        if (!agent.navigator.canClickInventory) {
+            agent.takeMovement()
+            return
+        }
+        agent.logger.debug("Gear swaps slot {} with hotbar slot {}", swap.first, swap.second)
+        body.swapWithHotbar(swap.first, swap.second)
     }
 
     /**
-     * One swap towards a better piece; whether one was made.
+     * The next swap towards a better piece, as the inventory slot and the hotbar slot it swaps with; null for none.
      */
-    private fun wearBetterPiece(agent: Agent, inventory: Inventory): Boolean {
+    private fun betterPiece(agent: Agent, inventory: Inventory): Pair<Int, Int>? {
         val player = agent.body.player
         for (slot in 0 until INVENTORY_SLOTS) {
             val stack = inventory.getItem(slot)
             val armorSlot = GearScore.armorSlot(stack) ?: continue
             if (GearScore.armorScore(stack) <= GearScore.armorScore(player.getItemBySlot(armorSlot))) continue
-            val wornIndex = GearScore.wornIndex(armorSlot)
-            if (slot < HOTBAR_SLOTS) {
-                agent.body.swapWithHotbar(wornIndex, slot)
-            } else {
-                // Into the hotbar first; the next tick swaps it onto the body from there
-                agent.body.swapWithHotbar(slot, spareHotbarSlot(inventory))
-            }
-            agent.logger.debug("Wearing {}", stack.item)
-            return true
+            // From outside the hotbar it goes into the hotbar first, and onto the body from there the next tick
+            return if (slot < HOTBAR_SLOTS) GearScore.wornIndex(armorSlot) to slot else slot to spareHotbarSlot(inventory)
         }
-        return false
+        return null
     }
 
-    private fun keepWeaponAtHand(agent: Agent, inventory: Inventory): Boolean {
+    private fun weaponToHotbar(inventory: Inventory): Pair<Int, Int>? {
         val best = inventory.bestSlot(GearScore::weaponScore)
-        if (best < HOTBAR_SLOTS || best >= INVENTORY_SLOTS) return false
-        agent.body.swapWithHotbar(best, spareHotbarSlot(inventory))
-        return true
+        if (best < HOTBAR_SLOTS || best >= INVENTORY_SLOTS) return null
+        return best to spareHotbarSlot(inventory)
     }
 
     /**

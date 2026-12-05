@@ -23,26 +23,34 @@ import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.keepBusy
+import net.ccbluex.agent.skills.standStill
+import net.ccbluex.agent.skills.useBlock
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import net.ccbluex.agent.world.block.Blocks
+import net.ccbluex.agent.math.BlockPos
+import java.util.function.Predicate
 import kotlin.math.ceil
 
 /**
  * Smelts up to [count] of [input] in a furnace within 16 blocks, or one it places from the inventory, burning the
- * first of [fuels] it carries, and waits by it until done; how many results it took out, with any already waiting
- * there.
+ * first of [fuels] it carries; how many results it took out, with any already waiting there. A furnace done within
+ * half a minute it waits by, else it keeps busy near it meanwhile ([keepBusy], mining what [allows] lets it) and
+ * comes back for the results.
  *
  * @agent claude-opus-5-5
  */
 @ExperimentalAgentApi
-public suspend fun Agent.smelt(input: Set<Item>, count: Int, fuels: List<Item>): Int {
-    if (!openStation(Blocks.FURNACE, Items.FURNACE) { it is FurnaceMenu }) return 0
-    val menu = body.containerMenu as? FurnaceMenu ?: return 0
+@JvmOverloads
+public suspend fun Agent.smelt(input: Set<Item>, count: Int, fuels: List<Item>, allows: Predicate<BlockPos> = Predicate { true }): Int {
+    val furnace = openStation(Blocks.FURNACE, Items.FURNACE) { it is FurnaceMenu } ?: return 0
+    var menu = body.containerMenu as? FurnaceMenu ?: return 0
     try {
+        standStill()
         var taken = takeResult(menu)
         if (menu.slots[INPUT].item.isEmpty) moveInto(menu, input, INPUT, count)
         val smelting = menu.slots[INPUT].item.count
@@ -53,14 +61,24 @@ public suspend fun Agent.smelt(input: Set<Item>, count: Int, fuels: List<Item>):
             val needed = ceil((smelting * SMELT_TICKS - burning).toDouble() / burnTicks(fuel)).toInt()
             if (needed > 0) moveInto(menu, setOf(fuel), FUEL, needed)
         }
+        if (smelting * SMELT_TICKS > 600) {
+            body.closeContainer()
+            keepBusy(smelting * SMELT_TICKS, allows)
+            if (!useBlock(furnace) { body.containerMenu is FurnaceMenu }) return taken
+            menu = body.containerMenu as? FurnaceMenu ?: return taken
+            standStill()
+            waitTicks(2)
+        }
+        val open = menu
+        val left = open.slots[INPUT].item.count
         // Some time over what the furnace takes, for a fuel that ran out between two items
         tickUntil { ticks ->
             takeMovement()
-            menu.slots[INPUT].item.isEmpty || ticks >= smelting * SMELT_TICKS + 100 || !body.player.isAlive ||
-                body.containerMenu !== menu
+            open.slots[INPUT].item.isEmpty || ticks >= left * SMELT_TICKS + 100 || !body.player.isAlive ||
+                body.containerMenu !== open
         }
         waitTicks(2)
-        taken += takeResult(menu)
+        taken += takeResult(open)
         return taken
     } finally {
         body.closeContainer()

@@ -27,6 +27,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.placeBlock
+import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
@@ -52,13 +53,14 @@ import net.ccbluex.agent.math.AABB
 public suspend fun Agent.craft(recipe: GridRecipe, times: Int = 1): Int {
     val player = body.player
     if (recipe.needsTable) {
-        if (!openStation(Blocks.CRAFTING_TABLE, Items.CRAFTING_TABLE) { it is CraftingMenu }) return 0
+        openStation(Blocks.CRAFTING_TABLE, Items.CRAFTING_TABLE) { it is CraftingMenu } ?: return 0
     } else if (body.containerMenu != null) {
         body.closeContainer()
     }
     val menu = (body.containerMenu ?: body.inventoryMenu) as? CraftingMenu ?: return 0
     var crafted = 0
     try {
+        standStill()
         clearGrid(menu)
         waitTicks(3)
         while (crafted < times && body.player.isAlive) {
@@ -159,17 +161,16 @@ internal fun AgentBody.click(menu: ContainerMenu, slot: Int, button: Int, type: 
 
 /**
  * Opens [block] within 16 blocks, placing one of [item] next to the player when there is none, until the menu
- * passes [isOpen].
+ * passes [isOpen]; where it stands, or null when none opened.
  *
  * @agent claude-opus-5-5
  */
-internal suspend fun Agent.openStation(block: Block, item: Item, isOpen: (ContainerMenu) -> Boolean): Boolean {
-    body.containerMenu?.let { if (isOpen(it)) return true else body.closeContainer() }
+internal suspend fun Agent.openStation(block: Block, item: Item, isOpen: (ContainerMenu) -> Boolean): BlockPos? {
     val feet = body.player.blockPosition()
-    val station = body.level.nearestBlocks(feet, 16, 8, 1) { _, state -> state.`is`(block) }.firstOrNull()
-        ?: placeNearby(item)
-        ?: return false
-    return useBlock(station) { body.containerMenu?.let(isOpen) == true }
+    val near = body.level.nearestBlocks(feet, 16, 8, 1) { _, state -> state.`is`(block) }.firstOrNull()
+    body.containerMenu?.let { if (isOpen(it) && near != null) return near else body.closeContainer() }
+    val station = near ?: placeNearby(item) ?: return null
+    return station.takeIf { useBlock(it) { body.containerMenu?.let(isOpen) == true } }
 }
 
 /**

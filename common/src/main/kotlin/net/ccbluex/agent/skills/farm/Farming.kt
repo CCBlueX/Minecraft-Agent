@@ -36,6 +36,7 @@ import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.reach
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.slotOf
+import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
 import net.ccbluex.agent.skills.useItemOn
 import net.ccbluex.agent.tick.TickScope
@@ -322,7 +323,7 @@ private suspend fun Agent.water(pos: BlockPos): Boolean {
     val level = body.level
     fun isWater() = level.getFluidState(pos).isSource
     try {
-        val hotbar = body.hold(slot)
+        val hotbar = hold(slot)
         aimAt(block, face, hotbar) ?: return false
         body.selectHotbarSlot(hotbar)
         body.useItem(InteractionHand.MAIN_HAND)
@@ -348,6 +349,7 @@ private fun Agent.isInventoryFull(): Boolean = (0 until INVENTORY_SLOTS).none { 
 private suspend fun Agent.deposit(chest: BlockPos): Boolean {
     if (!useBlock(chest) { body.containerMenu != null }) return false
     val menu = body.containerMenu ?: return false
+    standStill()
     val kept = HashSet<Item>()
     // A stack a tick, so every click sees the server's answer to the last, as the chest's contents arrive after it opens
     for (slot in menu.slots) {

@@ -70,12 +70,23 @@ public class Agent @JvmOverloads constructor(
     public var ticks: Long = 0
         private set
 
+    /**
+     * The way exploring last headed off, in radians, which the next walk keeps to; NaN for none.
+     */
+    internal var exploreAngle: Double = Double.NaN
+
     private var walkGoal: Vec3? = null
     private var walkRadius = 0.0
     private var movementTaken = false
     private var pressed: Input? = null
     private var pressedExact = false
-    private val guard: (Input) -> Input = { skills.voidRescue?.guard(this, it) ?: it }
+    private val guard: (Input) -> Input = { if (isLettingGo) it else skills.voidRescue?.guard(this, it) ?: it }
+
+    /**
+     * Whether the agent means to drop into the void, as to respawn from where it cannot get away: the void rescue
+     * neither holds it at an edge nor catches the fall meanwhile.
+     */
+    internal var isLettingGo: Boolean = false
 
     /**
      * Walks towards [goal] this tick, within [radius]. The last call in a tick wins; abilities tick after the game
@@ -106,9 +117,12 @@ public class Agent @JvmOverloads constructor(
     public fun tick() {
         ticks++
         game?.tick(this)
-        skills.voidRescue?.tick(this)
-        // A fall into the void owns the hotbar and the keys: eating or swapping weapons then drops the blocks
-        if (skills.voidRescue?.isRescuing != true) {
+        if (isLettingGo) skills.voidRescue?.letGo(this) else skills.voidRescue?.tick(this)
+        // A fall into the void owns the hotbar and the keys: eating or swapping weapons then drops the blocks, and a
+        // fight left engaged keeps turning the body to its target
+        if (skills.voidRescue?.isRescuing == true) {
+            skills.fight?.disengage()
+        } else {
             skills.eat?.tick(this)
             skills.gear?.tick(this)
             skills.shop?.tick(this)

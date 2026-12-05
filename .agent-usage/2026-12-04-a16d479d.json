@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skills): lie down as the night falls",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 128, "cachedInput": 8943310, "cacheWrite": 189615, "output": 54644 },
+      "usd": 4.40
+    }
+  ]
+}

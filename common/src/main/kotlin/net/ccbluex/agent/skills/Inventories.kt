@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills
 
 import net.ccbluex.agent.navigation.PlaceableBlocks
+import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
 
@@ -89,4 +90,26 @@ internal fun AgentBody.hold(slot: Int): Int {
     }
     selectHotbarSlot(hotbar)
     return hotbar
+}
+
+/**
+ * [AgentBody.hold] for skills that wait: an item from outside the hotbar is swapped in once the player [standStill]s,
+ * as a player stops to open the inventory for it.
+ *
+ * @agent claude-opus-5-5
+ */
+internal suspend fun Agent.hold(slot: Int): Int {
+    if (slot !in 0 until HOTBAR_SLOTS) standStill()
+    return body.hold(slot)
+}
+
+/**
+ * Lets go of the movement keys until a click in the inventory goes out as a player's does: no key held the tick
+ * before and no sprint. Gives up after a second, as a push or a fall may keep the player moving.
+ *
+ * @agent claude-opus-5-5
+ */
+internal suspend fun Agent.standStill() {
+    takeMovement()
+    tickConditional(20) { takeMovement(); navigator.canClickInventory }
 }
