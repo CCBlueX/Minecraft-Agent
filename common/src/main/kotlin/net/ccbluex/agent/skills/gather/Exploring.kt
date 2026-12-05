@@ -47,7 +47,9 @@ public suspend fun Agent.explore(): Boolean {
         val x = (player.x + cos(angle) * 40).toInt()
         val z = (player.z + sin(angle) * 40).toInt()
         if (!level.isLoaded(BlockPos(x, 0, z))) return@repeat
-        val ground = BlockPos(x, level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z)
+        val height = level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, x, z)
+        if (height <= level.minY) return@repeat
+        val ground = BlockPos(x, height - 1, z)
         if (!level.getFluidState(ground).isEmpty) return@repeat
         exploreAngle = angle
         listener.step("exploring towards ${ground.above().toShortString()}")
