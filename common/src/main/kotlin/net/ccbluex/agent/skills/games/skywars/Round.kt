@@ -343,7 +343,8 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         }
     }
 
-    private fun isBridging(): Boolean = agent.navigator.isBuilding || player.onGround() && player.isCrouching
+    private fun isBridging(): Boolean =
+        agent.navigator.isBuilding || player.onGround() && player.isCrouching || !onIsland(player.position())
 
     /**
      * Drops the plan, leaving [avoid] alone for a while when it could not be got to.
