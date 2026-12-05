@@ -88,6 +88,7 @@ internal suspend fun Activities.rush() {
             if (!isOnIsland()) {
                 goal = "Heading home for wool"
                 plan.bridge(game, null)
+                wayHome.heading(tick, self.position().distanceTo(team.spawn))
                 travel.bridgeTo(agent, team.spawn, 2.0, tick)
                 waitTicks(1)
                 continue

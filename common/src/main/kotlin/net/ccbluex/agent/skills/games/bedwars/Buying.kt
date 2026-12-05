@@ -223,6 +223,7 @@ internal suspend fun Activities.shop(wish: Wish, offer: Offer) {
         if (isOnIsland()) return
         goal = "Heading home for ${wish.name}"
         plan.bridge(game, null)
+        wayHome.heading(tick, self.position().distanceTo(team.spawn))
         travel.bridgeTo(agent, team.spawn, 2.0, tick)
         return
     }
@@ -236,6 +237,7 @@ internal suspend fun Activities.shop(wish: Wish, offer: Offer) {
         val status = if (isOnIsland()) {
             travel.walk(agent, at, SHOP_REACH - 1.5)
         } else {
+            wayHome.heading(tick, self.position().distanceTo(team.spawn))
             travel.bridgeTo(agent, at, SHOP_REACH - 1.5, tick)
         }
         if (status == Travel.Status.BLOCKED) return
