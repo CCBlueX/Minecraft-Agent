@@ -190,14 +190,21 @@ internal suspend fun Round.throwPearl(to: Vec3): Boolean {
 }
 
 /**
+ * Walks onto an item; one that lies there [PICKUP_TICKS] after it arrived, as with a full inventory, is left alone.
+ *
  * @agent claude-opus-5-5
  */
 private suspend fun Round.pickup(plan: Plan): Any? {
     val id = plan.targetId ?: return null
+    var arrivedAt = -1L
     while (true) {
         val item = agent.body.level.getEntity(id) as? ItemEntity
         if (item == null || !item.isAlive) return null
-        if (step(item.position(), PICKUP_WITHIN, id, "loot") == Step.BLOCKED) return id
+        when (step(item.position(), PICKUP_WITHIN, id, "loot")) {
+            Step.BLOCKED -> return id
+            Step.ARRIVED -> if (arrivedAt < 0) arrivedAt = ticks else if (ticks - arrivedAt > PICKUP_TICKS) return id
+            Step.MOVING -> arrivedAt = -1
+        }
         goal = "Picking up loot"
         waitTicks(1)
     }
@@ -231,4 +238,5 @@ private const val HUNT_WITHIN = 1.0
 private const val STICKY_DISTANCE = 10.0
 private const val GOAL_SLACK = 4.0
 private const val PICKUP_WITHIN = 0.5
+private const val PICKUP_TICKS = 40
 private const val REGROUP_WITHIN = 3.0
