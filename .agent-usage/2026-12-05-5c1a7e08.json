@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-05",
+  "change": "refactor(skywars): drop the melee hold",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 26, "cachedInput": 6856640, "cacheWrite": 18791, "output": 8894 },
+      "usd": 1.70
+    }
+  ]
+}
