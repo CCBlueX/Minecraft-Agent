@@ -87,7 +87,7 @@ internal fun Terrain.bridgeEnd(island: Vec3, towards: Vec3): Vec3? {
 internal fun Round.rusher(): Pair<Player, Vec3>? {
     val own = player.position()
     val rusher = enemies()
-        .filter { waitsAtBridgeEnd(own, island, it.position(), onIsland(it.position()), approaches.isApproaching(it)) }
+        .filter { waitsAtBridgeEnd(own, island, it.position(), onIsland(it.position()), approaches.isApproaching(it.id)) }
         .minByOrNull { it.distanceToSqr(player) } ?: return null
     return terrain.bridgeEnd(island, rusher.position())?.let { rusher to it }
 }
@@ -96,32 +96,37 @@ private fun Terrain.groundNear(x: Double, y: Double, z: Double): Vec3? =
     groundUnder(Mth.floor(x), Mth.floor(y) + 2, Mth.floor(z), 5)
 
 /**
- * Which enemies came closer to a point since the last [sample], a second before.
+ * Which enemies come closer to a point, sampled once a second: one that came closer within the last [HOLD_SAMPLES]
+ * samples and has not drawn back since. A rusher stops on its bridge to place blocks, and counted only in the
+ * seconds it came closer, the agent left the bridge end for its plan between two of them.
  *
  * @agent claude-opus-5-5
  */
 internal class Approaches {
 
     private val distances = HashMap<Int, Double>()
-    private val approaching = HashSet<Int>()
+    private val closerAt = HashMap<Int, Int>()
+    private var samples = 0
 
-    fun sample(enemies: List<Player>, to: Vec3) {
-        val seen = HashSet<Int>()
-        for (enemy in enemies) {
-            val distance = enemy.position().horizontalDistanceTo(to)
-            val last = distances[enemy.id]
-            if (last != null && distance < last - CLOSER) approaching += enemy.id else approaching -= enemy.id
-            distances[enemy.id] = distance
-            seen += enemy.id
+    /**
+     * The horizontal [distances] of the enemies in sight to the point, by entity id.
+     */
+    fun sample(distances: Map<Int, Double>) {
+        samples++
+        for ((id, distance) in distances) {
+            val last = this.distances[id] ?: continue
+            if (distance < last - CLOSER) closerAt[id] = samples else if (distance > last + CLOSER) closerAt -= id
         }
-        distances.keys.retainAll(seen)
-        approaching.retainAll(seen)
+        this.distances.clear()
+        this.distances.putAll(distances)
+        closerAt.keys.retainAll(distances.keys)
     }
 
-    fun isApproaching(enemy: Player): Boolean = enemy.id in approaching
+    fun isApproaching(id: Int): Boolean = closerAt[id]?.let { samples - it < HOLD_SAMPLES } == true
 
     companion object {
         const val TICKS = 20
         const val CLOSER = 0.3
+        const val HOLD_SAMPLES = 4
     }
 }

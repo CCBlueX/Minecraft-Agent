@@ -160,7 +160,9 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         targets.tick(agent)
         outnumbered.tick(agent)
         targets.around().forEach(weapons::remember)
-        if (ticks % Approaches.TICKS == 0L) approaches.sample(enemies(), island)
+        if (ticks % Approaches.TICKS == 0L) {
+            approaches.sample(enemies().associate { it.id to it.position().horizontalDistanceTo(island) })
+        }
 
         // A flight over the void ends before anything else: a fight up there drops the agent.
         if (crossing?.isFlying == true) {
