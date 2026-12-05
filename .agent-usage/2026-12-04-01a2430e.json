@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "feat(skywars): armor first, rushers met at the bridge end",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 114, "cachedInput": 17041580, "cacheWrite": 69896, "output": 36802 },
+      "usd": 4.70
+    }
+  ]
+}

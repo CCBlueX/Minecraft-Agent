@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-04",
+  "change": "fix(skywars): middle gear before the last fight",
+  "tool": "omp",
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "provider": "anthropic",
+      "tokens": { "input": 16, "cachedInput": 3001288, "cacheWrite": 7791, "output": 4851 },
+      "usd": 0.76
+    }
+  ]
+}
