@@ -135,3 +135,39 @@ internal class Travel {
             from.horizontalDistanceTo(point) <= reach && abs(from.y - point.y) < 2.5
     }
 }
+
+/**
+ * Whether the agent on its way home gets there: each [LOST_TICKS] it has to come a block closer to its spawn. Out of
+ * blocks across a gap, the way to the shopkeeper and the way home took turns every few steps, and it walked back and
+ * forth between the middle and the end of its bridge for minutes, never stranded and never stalled, while its bed
+ * was broken.
+ *
+ * @agent claude-opus-5-5
+ */
+internal class WayHome {
+
+    private var nearest = Double.MAX_VALUE
+    private var nearerAt = 0L
+    private var headingAt = Long.MIN_VALUE / 2
+
+    /**
+     * The agent heads home at [tick], [distance] from its spawn; after a break of [GAP_TICKS] the trip starts anew.
+     */
+    fun heading(tick: Long, distance: Double) {
+        if (tick - headingAt > GAP_TICKS || distance < nearest - 1) {
+            nearest = distance
+            nearerAt = tick
+        }
+        headingAt = tick
+    }
+
+    /**
+     * Whether at [tick] it heads home and came no closer for [LOST_TICKS].
+     */
+    fun isLost(tick: Long): Boolean = tick - headingAt <= GAP_TICKS && tick - nearerAt > LOST_TICKS
+
+    companion object {
+        const val LOST_TICKS = 600L
+        const val GAP_TICKS = 100L
+    }
+}

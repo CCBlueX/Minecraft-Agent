@@ -135,6 +135,7 @@ internal class Activities(
 
     val threats = Threats(senses)
     val travel = Travel()
+    val wayHome = WayHome()
 
     // Rushing
     var rushing: String? = null
@@ -277,7 +278,7 @@ internal class Activities(
             stillSince = tick
         }
         val away = !isOnIsland() || self.y < team.spawn.y - 2
-        val noWay = agent.navigator.isStranded || tick - travel.blockedAt < 400
+        val noWay = agent.navigator.isStranded || tick - travel.blockedAt < 400 || wayHome.isLost(tick)
         val stranded = away && self.onGround() && noWay && (!hasBlocks() || tick - stillSince > STUCK_TICKS)
         strandedTicks = if (stranded) strandedTicks + 1 else 0
         return strandedTicks >= if (team.isBedAlive) MAROONED_TICKS else LAST_STAND_TICKS
