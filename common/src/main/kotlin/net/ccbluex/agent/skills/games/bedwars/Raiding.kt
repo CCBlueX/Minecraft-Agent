@@ -296,6 +296,7 @@ internal suspend fun Activities.hunt() {
             if (!obtain(Wishes.wool(16, 0.0))) return
         } else {
             goal = "Hunting ${prey.scoreboardName}"
+            hunting = prey.scoreboardName
             if (!chase(prey)) {
                 huntAgainAt = tick + RETRY_TICKS
                 return
