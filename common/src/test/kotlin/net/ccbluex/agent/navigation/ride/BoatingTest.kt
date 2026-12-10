@@ -38,6 +38,7 @@ import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.pathfinder.walkAbilities
+import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.InteractionHand
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.item.ItemEntity
@@ -65,10 +66,13 @@ internal class BoatingTest {
         }
     }
 
-    private fun setupCrossing(world: TestWorld = lakeWorld()): Triple<TestLevel, Body, Boating> {
+    private fun setupCrossing(
+        world: TestWorld = lakeWorld(),
+        boatSlot: Int = 0,
+    ): Triple<TestLevel, NavigationContext, Boating> {
         val level = TestLevel(world)
         val player = level.player(Vec3(1.5, 1.0, 0.5), -90f)
-        player.inventory.setItem(0, ItemStack(Items.OAK_BOAT, 1))
+        player.inventory.setItem(boatSlot, ItemStack(Items.OAK_BOAT, 1))
         val base = TestBody(player)
         val body = object : Body by base {
             override fun look(rotation: ViewRotation, purpose: LookPurpose) {
@@ -86,10 +90,10 @@ internal class BoatingTest {
             listener = Listener.NONE,
             logger = LoggerFactory.getLogger("Test"),
         )
-        return Triple(level, body, Boating(context))
+        return Triple(level, context, Boating(context))
     }
 
-    private fun swimFollower(body: Body): Follower {
+    private fun swimFollower(body: Body, prefixMoves: List<Move> = emptyList()): Follower {
         val context = NavigationContext(
             body = body,
             route = RouteReport(Listener.NONE),
@@ -98,12 +102,28 @@ internal class BoatingTest {
             logger = LoggerFactory.getLogger("Test"),
         )
         val follower = Follower(context, BlockActions(context))
-        val steps = (2..7).map { x ->
-            Step(
-                from = BlockPos(x - 1, 0, 0),
+        val steps = ArrayList<Step>()
+        var x = 1
+        for (move in prefixMoves) {
+            val prevX = x
+            x++
+            steps += Step(
+                from = BlockPos(prevX, 0, 0),
                 to = BlockPos(x, 0, 0),
+                move = move,
+                feet = Vec3(x + 0.5, 1.0, 0.5),
+                breaks = emptyList(),
+                places = emptyList(),
+                opens = emptyList(),
+                cost = 1.0,
+            )
+        }
+        for (swimX in (x + 1)..(x + 6)) {
+            steps += Step(
+                from = BlockPos(swimX - 1, 0, 0),
+                to = BlockPos(swimX, 0, 0),
                 move = Move.SWIM,
-                feet = Vec3(x + 0.5, 0.0, 0.5),
+                feet = Vec3(swimX + 0.5, 0.0, 0.5),
                 breaks = emptyList(),
                 places = emptyList(),
                 opens = emptyList(),
@@ -126,8 +146,8 @@ internal class BoatingTest {
 
     @Test
     fun `waitForBoat timeout returns false`() {
-        val (_, body, boating) = setupCrossing()
-        val follower = swimFollower(body)
+        val (_, context, boating) = setupCrossing()
+        val follower = swimFollower(context.body)
         assertTrue(boating.tick(follower))
         assertTrue(boating.tick(follower))
         repeat(10) { assertTrue(boating.tick(follower)) }
@@ -136,8 +156,8 @@ internal class BoatingTest {
 
     @Test
     fun `collect timeout returns false when boat drop lingers out of reach`() {
-        val (level, body, boating) = setupCrossing()
-        val follower = swimFollower(body)
+        val (level, context, boating) = setupCrossing()
+        val follower = swimFollower(context.body)
         assertTrue(boating.tick(follower))
         assertTrue(boating.tick(follower))
 
@@ -158,12 +178,115 @@ internal class BoatingTest {
 
     @Test
     fun `levelChanged clears active crossing phase and refused water`() {
-        val (_, body, boating) = setupCrossing()
-        val follower = swimFollower(body)
+        val (_, context, boating) = setupCrossing()
+        val follower = swimFollower(context.body)
         repeat(12) { assertTrue(boating.tick(follower)) }
         assertFalse(boating.tick(follower))
 
         boating.levelChanged()
         assertEquals(true, boating.tick(follower))
+    }
+
+    @Test
+    fun `board walks toward a boat placed beyond entity interaction reach`() {
+        val (level, context, boating) = setupCrossing()
+        val follower = swimFollower(context.body)
+        assertTrue(boating.tick(follower))
+        assertTrue(boating.tick(follower))
+
+        val farBoat = Boat(EntityTypes.OAK_BOAT, level) { Items.OAK_BOAT }.apply { setPos(5.5, 0.9, 0.5) }
+        level.add(farBoat)
+        assertTrue(boating.tick(follower))
+        assertTrue(boating.tick(follower))
+        assertEquals(farBoat.position().toAgent(), boating.walkTarget)
+    }
+
+    @Test
+    fun `starts crossing and holds shore when fall step precedes swim while moving with non-hotbar boat`() {
+        val (_, context, boating) = setupCrossing(boatSlot = 9)
+        context.isMoving = true
+        val follower = swimFollower(context.body, prefixMoves = listOf(Move.TRAVERSE, Move.FALL))
+        assertTrue(boating.tick(follower))
+        assertTrue(context.shouldStand)
+        assertTrue(boating.isHoldingShore)
+    }
+
+    @Test
+    fun `board walks closer when box corner is in reach but center ray exceeds reach`() {
+        val (level, context, boating) = setupCrossing()
+        val follower = swimFollower(context.body)
+        assertTrue(boating.tick(follower))
+        assertTrue(boating.tick(follower))
+
+        val angledBoat = Boat(EntityTypes.OAK_BOAT, level) { Items.OAK_BOAT }.apply { setPos(4.1, 0.0, 0.5) }
+        level.add(angledBoat)
+        assertTrue(boating.tick(follower))
+        assertTrue(boating.tick(follower))
+        assertEquals(angledBoat.position().toAgent(), boating.walkTarget)
+    }
+
+    @Test
+    fun `spot resolves open-air surface above submerged sprint-swim path`() {
+        val world = lakeWorld()
+        for (x in 2..12) {
+            for (z in -2..2) {
+                world.set(x, -1, z, Blocks.WATER.defaultBlockState())
+            }
+        }
+        val (_, context, boating) = setupCrossing(world)
+        val steps = listOf(
+            Step(
+                from = BlockPos(1, 0, 0),
+                to = BlockPos(2, 0, 0),
+                move = Move.FALL,
+                feet = Vec3(2.5, 0.0, 0.5),
+                breaks = emptyList(),
+                places = emptyList(),
+                opens = emptyList(),
+                cost = 1.0,
+            ),
+            Step(
+                from = BlockPos(2, 0, 0),
+                to = BlockPos(2, -1, 0),
+                move = Move.SWIM,
+                feet = Vec3(2.5, -1.0, 0.5),
+                breaks = emptyList(),
+                places = emptyList(),
+                opens = emptyList(),
+                cost = 1.0,
+            ),
+        ) + (3..7).map { x ->
+            Step(
+                from = BlockPos(x - 1, -1, 0),
+                to = BlockPos(x, -1, 0),
+                move = Move.SWIM,
+                feet = Vec3(x + 0.5, -1.0, 0.5),
+                breaks = emptyList(),
+                places = emptyList(),
+                opens = emptyList(),
+                cost = 1.0,
+            )
+        }
+        val followerContext = NavigationContext(
+            body = context.body,
+            route = RouteReport(Listener.NONE),
+            options = { Options(canBoat = true) },
+            listener = Listener.NONE,
+            logger = LoggerFactory.getLogger("Test"),
+        )
+        val follower = Follower(followerContext, BlockActions(followerContext)).apply {
+            follow(Route(Vec3(1.5, 1.0, 0.5), steps, canReach = true, walkAbilities()), 0)
+        }
+        assertTrue(boating.tick(follower))
+        assertTrue(boating.tick(follower))
+        assertTrue(boating.isHoldingShore)
+    }
+
+    @Test
+    fun `spot ignores roofed water without open air above`() {
+        val world = lakeWorld().fill(2, 1, -2, 12, 1, 2)
+        val (_, context, boating) = setupCrossing(world)
+        val follower = swimFollower(context.body)
+        assertFalse(boating.tick(follower))
     }
 }

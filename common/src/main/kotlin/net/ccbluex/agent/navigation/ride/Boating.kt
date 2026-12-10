@@ -36,6 +36,7 @@ import net.ccbluex.agent.world.entity.AbstractBoat
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.world.HitResult
+import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.math.Vec3
 
 /**
@@ -64,6 +65,14 @@ internal class Boating(private val context: NavigationContext) {
         private set
 
     /**
+     * Whether the player is holding on shore while swapping, placing or waiting for a boat.
+     *
+     * @agent gemini-4-neon
+     */
+    var isHoldingShore: Boolean = false
+        private set
+
+    /**
      * One tick of a crossing of the swim [follower] has ahead; true when it takes the tick, so the walk only goes to
      * [walkTarget]. A boat outside the hotbar is swapped in once the player stands still.
      *
@@ -73,6 +82,7 @@ internal class Boating(private val context: NavigationContext) {
     fun tick(follower: Follower): Boolean {
         val player = context.body.player
         walkTarget = null
+        isHoldingShore = false
         ticks++
         return when (val phase = phase) {
             Phase.Idle -> startCrossing(follower)
@@ -91,6 +101,9 @@ internal class Boating(private val context: NavigationContext) {
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun startCrossing(follower: Follower): Boolean {
         val water = spot(follower) ?: return false
         val slot = boatSlot()
@@ -99,12 +112,16 @@ internal class Boating(private val context: NavigationContext) {
         }
         if (!Inventory.isHotbarSlot(slot) && !context.canClickInventory) {
             context.shouldStand = true
+            isHoldingShore = true
             return true
         }
         enter(Phase.Placing(water, hold(slot)))
         return true
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun waitForBoat(phase: Phase.Placed): Boolean {
         val searchBox = AABB(phase.water).inflate(1.5)
         val boat = context.body.level.getEntitiesOfClass(AbstractBoat::class.java, searchBox)
@@ -117,12 +134,17 @@ internal class Boating(private val context: NavigationContext) {
             refuse(phase.water)
             return false
         }
+        isHoldingShore = true
         return true
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun halt() {
         if (phase !is Phase.Riding) enter(Phase.Idle)
         walkTarget = null
+        isHoldingShore = false
     }
 
     /**
@@ -132,6 +154,7 @@ internal class Boating(private val context: NavigationContext) {
         enter(Phase.Idle)
         refused = null
         walkTarget = null
+        isHoldingShore = false
     }
 
     private fun enter(next: Phase) {
@@ -148,6 +171,9 @@ internal class Boating(private val context: NavigationContext) {
     /**
      * The water block for the boat: on the first steps of a swim long enough to ride, off the shore with room for the
      * boat around it, within reach of the player standing on the shore.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun spot(follower: Follower): BlockPos? {
         val player = context.body.player
@@ -156,12 +182,35 @@ internal class Boating(private val context: NavigationContext) {
         if (swimAhead.size < MIN_SWIM) return null
         val level = context.body.level
         val eye = player.eyePosition
-        return swimAhead.asSequence().take(SPOT_STEPS).map { it.to }.firstOrNull { pos ->
-            pos != refused && level.getFluidState(pos).type == Fluid.WATER && level.getBlockState(pos.above()).isAir &&
-                Vec3.atCenterOf(pos).distanceTo(eye) <= player.blockInteractionRange() - 0.5 &&
-                BlockPos.betweenClosed(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))
-                    .all { level.getBlockState(it).getCollisionShape(level, it).isEmpty }
+        return swimAhead.asSequence()
+            .take(SPOT_STEPS * 2)
+            .mapNotNull { waterSurface(level, it.to) }
+            .distinct()
+            .take(SPOT_STEPS)
+            .firstOrNull { pos ->
+                pos != refused &&
+                    Vec3.atCenterOf(pos).distanceTo(eye) <= player.blockInteractionRange() - 0.5 &&
+                    BlockPos.betweenClosed(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))
+                        .all { level.getBlockState(it).getCollisionShape(level, it).isEmpty }
+            }
+    }
+
+    /**
+     * The open-air water surface block at or above [pos], or null if [pos] is not water or has a ceiling overhead.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun waterSurface(level: Level, pos: BlockPos): BlockPos? {
+        if (level.getFluidState(pos).type != Fluid.WATER) {
+            return null
         }
+        var top = pos
+        var climbed = 0
+        while (climbed < MAX_SURFACE_SEARCH && level.getFluidState(top.above()).type == Fluid.WATER) {
+            top = top.above()
+            climbed++
+        }
+        return top.takeIf { level.getBlockState(it.above()).isAir }
     }
 
     /**
@@ -188,6 +237,9 @@ internal class Boating(private val context: NavigationContext) {
 
     /**
      * Looks at the water's surface and uses the boat once the look meets that water first, as the boat item picks.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun place(phase: Phase.Placing): Boolean {
         val body = context.body
@@ -196,6 +248,7 @@ internal class Boating(private val context: NavigationContext) {
             refuse(phase.water)
             return false
         }
+        isHoldingShore = true
         body.selectHotbarSlot(phase.hotbar)
         val level = body.level
         val surface = Vec3(
@@ -235,9 +288,12 @@ internal class Boating(private val context: NavigationContext) {
             enter(Phase.Breaking(boat))
             return true
         }
-        body.look(ViewRotation.fromVector(boat.boundingBox.center.subtract(player.eyePosition)), LookPurpose.AIM)
         val reach = player.entityInteractionRange()
-        if (ticks % CLICK_TICKS == 0 && body.picks(boat, reach) && body.sees(boat)) {
+        val pickBox = boat.boundingBox.inflate(boat.pickRadius.toDouble())
+        body.look(ViewRotation.fromVector(boat.boundingBox.center.subtract(player.eyePosition)), LookPurpose.AIM)
+        if (!canAimWithin(player.eyePosition, pickBox, reach)) {
+            walkTarget = boat.position()
+        } else if (ticks % CLICK_TICKS == 0 && body.picks(boat, reach) && body.sees(boat)) {
             body.interact(boat, InteractionHand.MAIN_HAND)
         }
         return true
@@ -263,13 +319,25 @@ internal class Boating(private val context: NavigationContext) {
             enter(Phase.Idle)
             return false
         }
+        val pickBox = boat.boundingBox.inflate(boat.pickRadius.toDouble())
         body.look(ViewRotation.fromVector(boat.boundingBox.center.subtract(player.eyePosition)), LookPurpose.AIM)
-        if (distance > reach) {
+        if (!canAimWithin(player.eyePosition, pickBox, reach)) {
             walkTarget = boat.position()
         } else if (player.getAttackStrengthScale(0.5f) >= FULL_STRENGTH && body.picks(boat, reach) && body.sees(boat)) {
             body.attack(boat)
         }
         return true
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun canAimWithin(eye: Vec3, box: AABB, reach: Double): Boolean {
+        if (box.contains(eye)) {
+            return true
+        }
+        val ray = box.center.subtract(eye).normalize().scale(reach)
+        return box.clip(eye, eye.add(ray)) != null
     }
 
     private fun eyeDistanceTo(eye: Vec3, box: AABB): Double = eye.distanceTo(
@@ -335,6 +403,7 @@ internal class Boating(private val context: NavigationContext) {
          * The first steps of the swim the boat may go on.
          */
         const val SPOT_STEPS = 3
+        const val MAX_SURFACE_SEARCH = 4
         const val TURN_TICKS = 20
         const val ANSWER_TICKS = 10
         const val CLICK_TICKS = 5

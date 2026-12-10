@@ -79,6 +79,12 @@ internal class Course(
         get() = !straight && follower.path == null && (planning.failed || planning.isSettled)
 
     /**
+     * @agent gemini-4-neon
+     */
+    val isHoldingShore: Boolean
+        get() = boating.isHoldingShore
+
+    /**
      * One tick towards [goal], within [radius]; true for a plain walk.
      *
      * @agent gemini-4-neon

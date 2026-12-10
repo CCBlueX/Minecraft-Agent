@@ -60,27 +60,34 @@ internal val walkSneak: GameTestScope.() -> Unit = {
         walker = TestWalker(GOAL_RADIUS)
     }
 
+    val y = origin.y
+    val from = BlockPos(0, y, -20)
+    val to = BlockPos(60, y + 30, 20)
     try {
-        val y = origin.y
-        buildCourse(y)
-        run("gamerule minecraft:natural_health_regeneration false")
-        walker.start(context)
+        forceLoadArea(from, to)
+        try {
+            buildCourse(y)
+            run("gamerule minecraft:natural_health_regeneration false")
+            walker.start(context)
 
-        moveTo(Vec3(6.5, y.toDouble(), 0.5))
-        sneak(walker, Vec3(17.5, y.toDouble(), 0.5), 600, "through the low tunnel")
+            moveTo(Vec3(6.5, y.toDouble(), 0.5))
+            sneak(walker, Vec3(17.5, y.toDouble(), 0.5), 600, "through the low tunnel")
 
-        moveTo(Vec3(31.5, y + 21.0, 0.5))
-        crossBridge(walker, Vec3(42.5, y + 21.0, 10.5), 1200, "along the bridge")
+            moveTo(Vec3(31.5, y + 21.0, 0.5))
+            crossBridge(walker, Vec3(42.5, y + 21.0, 10.5), 1200, "along the bridge")
 
-        moveTo(Vec3(31.5, y + 21.0, -9.5))
-        crossBridge(walker, Vec3(45.5, y + 21.0, -9.5), 1200, "along the straight bridge")
+            moveTo(Vec3(31.5, y + 21.0, -9.5))
+            crossBridge(walker, Vec3(45.5, y + 21.0, -9.5), 1200, "along the straight bridge")
+        } finally {
+            walker.stop(context)
+            run("gamerule minecraft:natural_health_regeneration true")
+        }
+
+        moveTo(Vec3(50.5, y + 21.0, 0.5), yRot = -90f)
+        sprintAtLedge(Vec3(58.5, y + 21.0, 0.5))
     } finally {
-        walker.stop(context)
-        run("gamerule minecraft:natural_health_regeneration true")
+        run("forceload remove ${from.x} ${from.z} ${to.x} ${to.z}")
     }
-
-    moveTo(Vec3(50.5, origin.y + 21.0, 0.5), yRot = -90f)
-    sprintAtLedge(Vec3(58.5, origin.y + 21.0, 0.5))
 }
 
 /**

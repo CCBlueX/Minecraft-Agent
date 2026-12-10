@@ -49,6 +49,7 @@ internal val walkClimb: GameTestScope.() -> Unit = {
 
     try {
         val y = origin.y + COURSE_HEIGHT
+        forceLoadArea(BlockPos(-3, y - 1, -4), BlockPos(20, y + TOWER_HEIGHT + 3, 4))
         buildCourse(y)
         run("gamerule minecraft:natural_health_regeneration false")
         walker.start(context)
@@ -87,6 +88,7 @@ internal val walkClimb: GameTestScope.() -> Unit = {
     } finally {
         walker.stop(context)
         run("gamerule minecraft:natural_health_regeneration true")
+        run("forceload remove -3 -4 20 4")
     }
 }
 

@@ -99,33 +99,39 @@ internal val eatingOnTheWay: GameTestScope.() -> Unit = {
     run("item replace entity $playerName hotbar.1 with minecraft:bread 4")
     run("item replace entity $playerName inventory.0 with minecraft:cooked_beef 2")
     moveTo(Vec3(0.5, y.toDouble(), 0.5), yRot = -90f)
-    run("effect give $playerName minecraft:hunger 3 255")
-    awaitClient("the player to get hungry") { checkNotNull(it.player).foodData.foodLevel <= 6 }
-    run("effect clear $playerName minecraft:hunger")
-    val hunger = context.fromClient { checkNotNull(it.player).foodData.foodLevel }
-    lateinit var walker: TestWalker
-    context.onClient { walker = TestWalker(1.0, options = Options(canPlace = true, canEat = true)) }
-    walker.start(context)
+    run("difficulty easy")
     try {
-        var ateWhileBuilding = 0
-        walker.walking(context, Vec3(42.5, y.toDouble(), 0.5)) {
-            await(context, 2400, "Did not walk the corridor") {
-                context.fromClient { mc ->
-                    val player = checkNotNull(mc.player)
-                    if (walker.isBuilding && player.isUsingItem) ateWhileBuilding++
-                    player.position().arrivedAt(Vec3(42.5, y.toDouble(), 0.5), 1.0)
+        run("effect give $playerName minecraft:hunger 10 255")
+        awaitClient("the player to get hungry") { checkNotNull(it.player).foodData.foodLevel <= 6 }
+        run("effect clear $playerName minecraft:hunger")
+        val hunger = context.fromClient { checkNotNull(it.player).foodData.foodLevel }
+        lateinit var walker: TestWalker
+        context.onClient { walker = TestWalker(1.0, options = Options(canPlace = true, canEat = true)) }
+        walker.start(context)
+        try {
+            var ateWhileBuilding = 0
+            walker.walking(context, Vec3(42.5, y.toDouble(), 0.5)) {
+                await(context, 2400, "Did not walk the corridor") {
+                    context.fromClient { mc ->
+                        val player = checkNotNull(mc.player)
+                        if (walker.isBuilding && player.isUsingItem) ateWhileBuilding++
+                        player.position().arrivedAt(Vec3(42.5, y.toDouble(), 0.5), 1.0)
+                    }
                 }
             }
+            val (fed, beef) = context.fromClient { mc ->
+                val player = checkNotNull(mc.player)
+                player.foodData.foodLevel to player.inventory.countItem(Items.COOKED_BEEF)
+            }
+            check(ateWhileBuilding == 0) { "Ate for $ateWhileBuilding ticks while placing the bridge" }
+            check(beef < 2) { "Ate no steak, the best food it carried" }
+            check(fed > hunger) { "Hunger went from $hunger to $fed on the way" }
+        } finally {
+            walker.stop(context)
         }
-        val (fed, beef) = context.fromClient { mc ->
-            val player = checkNotNull(mc.player)
-            player.foodData.foodLevel to player.inventory.countItem(Items.COOKED_BEEF)
-        }
-        check(ateWhileBuilding == 0) { "Ate for $ateWhileBuilding ticks while placing the bridge" }
-        check(beef < 2) { "Ate no steak, the best food it carried" }
-        check(fed > hunger) { "Hunger went from $hunger to $fed on the way" }
     } finally {
-        walker.stop(context)
+        run("effect clear $playerName minecraft:hunger")
+        run("difficulty peaceful")
         fill(BlockPos(-2, y - 4, -3), BlockPos(44, y + 3, 3), "minecraft:air")
     }
 }

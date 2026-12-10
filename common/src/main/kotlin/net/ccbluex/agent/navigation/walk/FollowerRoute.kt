@@ -80,10 +80,14 @@ internal class FollowerRoute(
             return runEnd(steps, start) - start
         }
 
+    /**
+     * @agent gemini-4-neon
+     */
     val swimAhead: List<Step>
         get() {
             val steps = path?.steps ?: return emptyList()
-            val start = if (steps.getOrNull(index)?.move == Move.SWIM) index else index + 1
+            val limit = min(index + 3, steps.size)
+            val start = (index until limit).firstOrNull { steps[it].move == Move.SWIM } ?: return emptyList()
             return steps.drop(start).takeWhile { it.move == Move.SWIM }
         }
 

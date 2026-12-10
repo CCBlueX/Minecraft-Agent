@@ -226,7 +226,7 @@ internal class NavigatorEngine(
     private fun finishTick(input: Input, exact: Boolean) {
         val options = context.options()
         val timed = keystrokes.press(input, exact, options.minPressTicks, options.minReleaseTicks)
-        body.safeWalk = follower.path != null && follower.safeWalk
+        body.safeWalk = course.isHoldingShore || follower.path != null && follower.safeWalk
         val guarded = guard?.invoke(timed) ?: timed
         lastInput = guarded
         context.isMoving = guarded.isMoving

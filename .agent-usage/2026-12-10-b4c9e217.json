@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-10",
+  "change": "fix(ride): boat placement on deep lakes and local gametests",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 2745072,
+        "cachedInput": 32213390,
+        "cacheWrite": 0,
+        "output": 169024
+      },
+      "usd": 13.96
+    }
+  ]
+}
