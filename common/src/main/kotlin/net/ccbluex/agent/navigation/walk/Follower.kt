@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.navigation.walk
 
-import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
@@ -34,7 +33,6 @@ import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.world.Input
-import kotlin.math.min
 
 /**
  * Walks a [Route] step by step through movement keys, mining, placing and opening with [actions] on the way, and
@@ -45,6 +43,7 @@ import kotlin.math.min
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 internal class Follower(
     private val context: NavigationContext,
@@ -55,24 +54,15 @@ internal class Follower(
     private val level get() = context.body.level
     private val water = Swimming(context)
 
-    /**
-     * How fast the player really walks, measured every tick it follows a path.
-     */
     val stride = Stride()
     private val hops = Hops(context, stride)
     private val check = StepCheck(context, actions)
     private val overshoot = Overshoot(context)
     private val crossing = Crossing(context, actions, check, stride)
+    private val route = FollowerRoute(context, check)
 
-    var path: Route? = null
-        private set
-    private var index = 0
-
-    private val step: Step?
-        get() = path?.steps?.getOrNull(index)
-
-    val isFinished: Boolean
-        get() = path != null && step == null
+    val path: Route? get() = route.path
+    val isFinished: Boolean get() = route.isFinished
 
     /**
      * The block the step given up last leads into.
@@ -87,124 +77,64 @@ internal class Follower(
     val dive get() = movement.dive
     val isPlainWalk get() = movement.isPlainWalk
     val safeWalk get() = movement.safeWalk
+    val building: Boolean get() = route.building
+    val nextBlock: BlockPos? get() = route.nextBlock
+    val view: ViewRotation? get() = crossing.view
+    val bridgeAhead: Int get() = route.bridgeAhead
+    val swimAhead: List<Step> get() = route.swimAhead
 
-    /**
-     * Whether this step or the next mines or places blocks, which aims at them in between the walking.
-     */
-    val building: Boolean
-        get() = step?.builds == true || path?.steps?.getOrNull(index + 1)?.builds == true
-
-    /**
-     * The block this step or the next mines or places first, which the view turns to in between.
-     *
-     * @agent claude-opus-5-5
-     */
-    val nextBlock: BlockPos?
-        get() {
-            val steps = path?.steps ?: return null
-            for (step in steps.subList(min(index, steps.size), min(index + 2, steps.size))) {
-                val pending = step.breaks.firstOrNull { !check.isCleared(it) }
-                    ?: step.places.firstOrNull { !check.isPlaced(it) }
-                if (pending != null) {
-                    return pending
-                }
-            }
-            return null
-        }
-
-    /**
-     * The view held while crossing a bridge with a bridging method, null otherwise.
-     */
-    val view: ViewRotation?
-        get() = crossing.view
-
-    /**
-     * The bridge steps in a row from this step or the next, 0 without.
-     */
-    val bridgeAhead: Int
-        get() {
-            val steps = path?.steps ?: return 0
-            val start = if (steps.getOrNull(index)?.isBridge == true) index else index + 1
-            return runEnd(steps, start) - start
-        }
-
-    /**
-     * The swim steps in a row from this step or the next, empty without.
-     */
-    val swimAhead: List<Step>
-        get() {
-            val steps = path?.steps ?: return emptyList()
-            val start = if (steps.getOrNull(index)?.move == Move.SWIM) index else index + 1
-            return steps.drop(start).takeWhile { it.move == Move.SWIM }
-        }
-
-    /**
-     * The line the bridge being crossed is run along, null while not crossing one.
-     */
     private var bridgeLine: BridgeLine? = null
+    val bridgeYRot: Float? get() = bridgeLine?.heading
+    val bridgeTarget: Vec3? get() = bridgeLine?.to
+    val remainingBreaks: List<BlockPos> get() = route.remainingBreaks
+    val remainingPlaces: List<BlockPos> get() = route.remainingPlaces
+    val overshoots: Int get() = overshoot.count
 
     /**
-     * The yaw of the bridge being crossed, null while not crossing one.
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    val bridgeYRot: Float?
-        get() = bridgeLine?.heading
-
-    /**
-     * The far end of the bridge being crossed, which the view keeps to instead of the steps ahead.
-     */
-    val bridgeTarget: Vec3?
-        get() = bridgeLine?.to
-
-    var remainingBreaks = emptyList<BlockPos>()
-        private set
-    var remainingPlaces = emptyList<BlockPos>()
-        private set
-
-    private var progress = StepProgress()
-
-    /**
-     * Times the aim lay behind the way the player moved fast, which shows overshooting the path.
-     */
-    val overshoots: Int
-        get() = overshoot.count
-
     fun follow(path: Route, startIndex: Int) {
-        this.path = path
-        index = startIndex
-        stepChanged()
+        stuckAt = null
+        route.follow(path, startIndex)
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun clear() {
-        path = null
-        index = 0
         movement = Movement.NONE
+        stuckAt = null
         hops.clear()
         bridgeLine = null
         crossing.clear()
-        stepChanged()
+        route.clear()
     }
 
-    /**
-     * The server moved the player back: the hop it aimed is over and the time lost does not count as stalling.
-     */
     fun positionCorrected() {
         hops.clear()
-        progress = StepProgress()
+        route.resetProgress()
     }
+
+    fun isOffPath(): Boolean = route.isOffPath()
 
     /**
-     * Only checked while the player stands, swims or climbs, as jumps and drops leave the path on purpose.
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    fun isOffPath(): Boolean {
-        val path = path ?: return false
-        return step != null && player.isStable && path.isOffPath(index, player.position())
-    }
-
     fun tick(keys: MovementKeys, frameYRot: Float): FollowState {
         stride.tick(player)
         movement = Movement.NONE
-        advance()
-        val step = step ?: run {
+        return tickStep(keys, frameYRot)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun tickStep(keys: MovementKeys, frameYRot: Float): FollowState {
+        route.advance()
+        val step = route.step ?: run {
             actions.idle()
             standStill(keys)
             return FollowState.FINISHED
@@ -214,35 +144,49 @@ internal class Follower(
             return crossBridge(keys, frameYRot)
         }
         bridgeLine = null
+        return followStep(keys, frameYRot, step)
+    }
 
-        // A server that keeps refusing the blocks will not hold a bridge here.
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun followStep(keys: MovementKeys, frameYRot: Float, step: Step): FollowState {
         if (step.places.isNotEmpty() && actions.rejectedInRow >= MAX_REJECTIONS) {
             actions.forgetRejections()
             actions.idle()
             standStill(keys)
             return giveUp(step)
         }
-
-        // Fallen off the bridge, as when the server took back a block stood on: once down, given up at once, so the
-        // way is searched again from there rather than the bridge being crossed from below.
         if ((step.isBridge || step.isRisingBridge) && player.y < step.from.y - 1.0) {
-            crossing.clear()
-            actions.idle()
-            standStill(keys)
-            if (!player.onGround() || stuckAt == step.to) {
-                return FollowState.WALKING
-            }
-            context.logger.info("Fell off the bridge before {}", step.to)
-            return giveUp(step)
+            return handleBridgeFall(keys, step)
         }
-
-        val steps = checkNotNull(path).steps
-        if (crossing.takes(steps, index)) {
-            movement = crossing.tick(keys, frameYRot, steps, index)
-            val acting = crossing.acting ?: return walked(step)
-            return act(acting, step)
+        val steps = checkNotNull(route.path).steps
+        if (crossing.takes(steps, route.index)) {
+            movement = crossing.tick(keys, frameYRot, steps, route.index)
+            val acting = crossing.acting
+            return if (acting == null) walked(step) else act(acting, step)
         }
+        return actOrWalk(keys, frameYRot, step)
+    }
 
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun handleBridgeFall(keys: MovementKeys, step: Step): FollowState {
+        crossing.clear()
+        actions.idle()
+        standStill(keys)
+        if (!player.isStable || stuckAt == step.to) {
+            return FollowState.WALKING
+        }
+        context.logger.info("Fell off the bridge before {}", step.to)
+        return giveUp(step)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun actOrWalk(keys: MovementKeys, frameYRot: Float, step: Step): FollowState {
         val pendingBreak = step.breaks.firstOrNull { !check.isCleared(it) }
         val pendingPlace = step.places.firstOrNull { !check.isPlaced(it) }
         val unconfirmedPlace = step.places.firstOrNull(actions::isUnconfirmed)
@@ -253,42 +197,39 @@ internal class Follower(
                 actions.mine(pendingBreak)
                 act(pendingBreak, step)
             }
-
             pendingPlace != null -> {
                 place(keys, frameYRot, step, pendingPlace)
                 act(pendingPlace, step)
             }
-
-            // The server may still take the block back, and the player with it into the void. A block on the ground
-            // taken back is a step down at worst, so the walk goes on.
             unconfirmedPlace != null && check.isCleared(unconfirmedPlace.below()) -> {
-                actions.idle()
-                standStill(keys)
-                if (unconfirmedPlace.y < step.from.y) {
-                    keys.directionalInput = step.holdBack(player.position(), player.deltaMovement, frameYRot)
-                }
-                holdAtEdge(keys, step, unconfirmedPlace)
+                holdUnconfirmed(keys, frameYRot, step, unconfirmedPlace)
                 act(unconfirmedPlace, step)
             }
-
             pendingOpen != null -> {
                 standStill(keys)
-                // Climbing on keeps the player at a hatch above.
                 keys.jump = player.isInWater || player.onClimbable()
                 actions.open(pendingOpen)
                 act(pendingOpen, step)
             }
-
             else -> walk(keys, frameYRot, step)
         }
     }
 
+    private fun holdUnconfirmed(keys: MovementKeys, frameYRot: Float, step: Step, pos: BlockPos) {
+        actions.idle()
+        standStill(keys)
+        if (pos.y < step.from.y) {
+            keys.directionalInput = step.holdBack(player.position(), player.deltaMovement, frameYRot)
+        }
+        holdAtEdge(keys, step, pos)
+    }
+
     private fun walk(keys: MovementKeys, frameYRot: Float, step: Step): FollowState {
         actions.idle()
-        progress.acting = null
+        route.progress.acting = null
         movement = move(keys, frameYRot, step)
 
-        // A jump moves away from its target while walking back to the run-up, so it is only timed.
+        val progress = route.progress
         val stuck = if (step.jump != null) {
             ++progress.jumpTicks >= JUMP_TICKS || progress.leap.hopeless
         } else {
@@ -298,17 +239,16 @@ internal class Follower(
         return if (stuck) giveUp(step) else FollowState.WALKING
     }
 
-    /**
-     * A tick a bridge crossing only walked.
-     *
-     * @agent claude-opus-5-5
-     */
     private fun walked(step: Step): FollowState {
-        progress.acting = null
-        val stalls = progress.watch.stalls(player.position().distanceTo(step.feet))
+        route.progress.acting = null
+        val stalls = route.progress.watch.stalls(player.position().distanceTo(step.feet))
         return if (stalls) giveUp(step) else FollowState.WALKING
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun place(keys: MovementKeys, frameYRot: Float, step: Step, pos: BlockPos) {
         val position = player.position()
         val pillars = step.move == Move.PILLAR
@@ -316,27 +256,17 @@ internal class Follower(
         when {
             pillars -> {
                 keys.directionalInput = centerInput(position, step.feet, frameYRot)
-                keys.jump = player.onGround() && isHeadClear()
+                keys.jump = player.onGround() && player.isHeadClear(1.0)
             }
-
-            // Bridging: lean over the edge, so the side of the block below is in sight.
             pos.y < step.from.y -> {
                 keys.directionalInput = getDirectionalInputTowards(step.feet.subtract(position), frameYRot)
                 holdAtEdge(keys, step, pos, step.feet)
             }
         }
-        // A floor below is clicked once the player would not glide onto it before the server keeps it; a pillar's
-        // block waits for the jump to lift the player out of it, as [BlockActions] does not click into the player.
         val ready = pos.y >= step.from.y || step.canClickFloor(context.body, keys, frameYRot, sneaks = true)
         actions.place(pos, ready)
     }
 
-    /**
-     * Keeps the player on the ground while it leans over the edge for the floor at [pos], or waits there for the
-     * server to keep it: sneaking, which anticheats expect a player to stop at an edge with, rather than safe walk.
-     *
-     * @agent claude-opus-5-5
-     */
     private fun holdAtEdge(keys: MovementKeys, step: Step, pos: BlockPos, target: Vec3? = null) {
         if (pos.y < step.from.y) {
             keys.sneak = true
@@ -346,96 +276,89 @@ internal class Follower(
         }
     }
 
-    /**
-     * Whether a jump from here rises a block before anything over the player's head stops it, as a block over the
-     * next cell that a player off the middle of its own would hit.
-     *
-     * @agent claude-opus-5-5
-     */
-    private fun isHeadClear(): Boolean {
-        val box = player.boundingBox
-        return level.noBlockCollision(player, AABB(box.minX, box.maxY, box.minZ, box.maxX, box.maxY + 1.0, box.maxZ))
-    }
-
     private fun act(pos: BlockPos, step: Step) =
-        if (progress.actsTooLong(pos)) giveUp(step) else FollowState.ACTING
+        if (route.progress.actsTooLong(pos)) giveUp(step) else FollowState.ACTING
 
     /**
-     * Runs along one straight line, at any angle, from where the crossing began to the far end of the bridge,
-     * sprinting, while another feature places the floor underfoot. Following the staircase of bridge steps instead
-     * would turn the way at every step.
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun crossBridge(keys: MovementKeys, frameYRot: Float): FollowState {
         actions.idle()
-        progress.acting = null
-        val steps = path?.steps ?: return FollowState.FINISHED
-        val end = runEnd(steps, index) - 1
+        route.progress.acting = null
+        val steps = route.path?.steps ?: return FollowState.FINISHED
+        val end = runEnd(steps, route.index) - 1
         val target = steps[end].feet
         val position = player.position()
         val left = position.horizontalDistanceTo(target)
 
-        // The floor follows the straight run rather than every block of a staircase, so passed steps count as done.
-        val start = index
-        while (index <= end && left <= steps[index].feet.horizontalDistanceTo(target) + REACH_HORIZONTAL) {
-            index++
+        val start = route.index
+        while (route.index <= end && left <= steps[route.index].feet.horizontalDistanceTo(target) + REACH_HORIZONTAL) {
+            route.index++
         }
-        if (index != start) {
-            reached(steps, start)
-            stepChanged()
-            if (index > end) {
+        if (route.index != start) {
+            route.reached(steps, start)
+            route.stepChanged()
+            if (route.index > end) {
                 bridgeLine = null
-                return tick(keys, frameYRot)
+                return tickStep(keys, frameYRot)
             }
         }
 
-        // A new search that ends the run about where it did keeps the line, so the heading does not jump.
         val line = bridgeLine?.takeIf { it.to.horizontalDistanceTo(target) <= LINE_KEEP }
             ?: BridgeLine(position, target).also { bridgeLine = it }
         keys.directionalInput = getDirectionalInputTowards(line.aimFrom(position).subtract(position), frameYRot)
         keys.jump = false
         keys.sneak = false
         movement = Movement(line.to, sprint = true, safeWalk = true)
-        return if (progress.watch.stalls(left)) giveUp(steps[index]) else FollowState.WALKING
+        return if (route.progress.watch.stalls(left)) giveUp(steps[route.index]) else FollowState.WALKING
     }
 
     private fun giveUp(step: Step): FollowState {
         stuckAt = step.to
-        progress = StepProgress()
+        route.resetProgress()
         return FollowState.STUCK
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun move(keys: MovementKeys, frameYRot: Float, step: Step): Movement {
-        // Air is filled up before a dive, and during one once it runs low.
         if (water.breathes() || step.isUnderWater && water.isShortOfAir()) {
             standStill(keys)
-            progress.watch.excuse()
+            route.progress.watch.excuse()
             return Movement.NONE
         }
-        if (step.isUnderWater) {
-            return water.swim(keys, frameYRot, step)
-        }
-        if (step.move == Move.CLIMB_UP) {
-            return context.climbUp(keys, frameYRot, step)
-        }
-
+        val abilities = route.path?.abilities
         val jump = step.jump
-        val abilities = path?.abilities
-        if (jump != null && abilities != null) {
-            return context.leap(keys, frameYRot, step, jump, abilities, progress.leap, stride)
+        return when {
+            step.isUnderWater -> water.swim(keys, frameYRot, step)
+            step.move == Move.CLIMB_UP -> context.climbUp(keys, frameYRot, step)
+            jump != null && abilities != null -> {
+                context.leap(keys, frameYRot, step, jump, abilities, route.progress.leap, stride)
+            }
+            else -> walkStep(keys, frameYRot, step)
         }
+    }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    private fun walkStep(keys: MovementKeys, frameYRot: Float, step: Step): Movement {
         val position = player.position()
         if (player.onGround()) {
             hops.clear()
         }
-        val shortcut = path?.takeIf { step.isPlain && player.onGround() }
-            ?.shortcut(index, position, Terrain.live(level))
+        val shortcut = route.path?.takeIf { step.isPlain && player.onGround() }
+            ?.shortcut(route.index, position, Terrain.live(level))
         val aim = overshoot.forwardAim(position, shortcut ?: hops.aim ?: step.feet, step, ::pointAhead)
 
         keys.directionalInput = centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
         val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
-        keys.jump = (wantsJump(step, player) || hopping) && (!player.onGround() || isHeadClear())
+        keys.jump = shouldJump(step, player, hopping)
         return Movement(aim, sprint = !step.shift, isPlainWalk = step.isLevelWalk, safeWalk = step.edge)
     }
 
@@ -445,79 +368,22 @@ internal class Follower(
         keys.sneak = false
     }
 
-    private fun advance() {
-        val path = path ?: return
-        val start = index
-        while (index < path.steps.size && check.isReached(path.steps[index], path.steps.getOrNull(index + 1))) {
-            index++
-        }
-        skipAhead(path)
-
-        if (index != start) {
-            reached(path.steps, start)
-            stepChanged()
-        }
-    }
-
-    private fun reached(steps: List<Step>, start: Int) {
-        for (i in start until min(index, steps.size)) {
-            context.listener.stepReached(i, steps[i].to)
-        }
-    }
-
-    /**
-     * A shortcut walks by the blocks of plain steps: standing in the block of a later one, those before are done.
-     */
-    private fun skipAhead(path: Route) {
-        index = check.skipAhead(path, index)
-    }
-
-    /**
-     * [Route.lookAhead] from the step walked.
-     */
     fun lookAhead(target: Vec3, position: Vec3, distance: Double): Vec3? =
-        path?.lookAhead(index, target, position, distance)
+        route.lookAhead(target, position, distance)
 
-    /**
-     * [Route.pointAhead] from the step walked; null without a path.
-     */
-    fun pointAhead(position: Vec3, distance: Double): Vec3? = path?.pointAhead(index, position, distance)
+    fun pointAhead(position: Vec3, distance: Double): Vec3? = route.pointAhead(position, distance)
 
-    /**
-     * The sharpest turn of the path within [distance] blocks ahead, in degrees; 0 without a path.
-     */
-    fun turnAhead(distance: Double): Float = path?.turnAhead(index, player.position(), distance) ?: 0f
+    fun turnAhead(distance: Double): Float = route.turnAhead(distance)
 
-    private fun stepChanged() {
-        progress = StepProgress()
-        val remaining = path?.steps.orEmpty().drop(index)
-        remainingBreaks = remaining.flatMap(Step::breaks)
-        remainingPlaces = remaining.flatMap(Step::places)
-    }
-
-    override val isMoving: Boolean
-        get() = step != null
+    override val isMoving: Boolean get() = route.step != null
 
     override fun head(partialTicks: Float): Vec3 = player.getPosition(partialTicks)
 
-    override val ahead: List<Vec3>
-        get() {
-            val points = path?.points ?: return emptyList()
-            return points.subList(min(index + 1, points.size), points.size)
-        }
+    override val ahead: List<Vec3> get() = route.ahead
 
     private companion object {
         const val MAX_REJECTIONS = 3
-
-        /**
-         * Walking back to the run-up included.
-         */
         const val JUMP_TICKS = 120
-
-        /**
-         * How far the end of a newly searched bridge may lie from the old one for the line to stay.
-         */
         const val LINE_KEEP = 1.5
     }
-
 }

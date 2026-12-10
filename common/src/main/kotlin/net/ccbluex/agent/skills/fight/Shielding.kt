@@ -21,14 +21,17 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.entity.AbstractArrow
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Items
+import kotlin.math.PI
 import kotlin.math.acos
 
 /**
  * Shield, axe and totem: raising the own shield, breaking the target's, and a new totem after a pop.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal object Shielding {
 
@@ -57,27 +60,50 @@ internal object Shielding {
 
     /**
      * Whether [entity] looks at the fighter within [degrees].
+     *
+     * @agent gemini-4-neon
      */
     fun facesMe(fight: BuiltInFight, entity: LivingEntity, degrees: Double): Boolean {
         val towards = fight.player.eyePosition.subtract(entity.eyePosition)
         if (towards.lengthSqr() < 1.0E-4) return true
         val cos = entity.getViewVector(1f).dot(towards.normalize()).coerceIn(-1.0, 1.0)
-        return Math.toDegrees(acos(cos)) <= degrees
+        return acos(cos) * (180.0 / PI) <= degrees
+    }
+
+    /**
+     * Whether a flying arrow is heading towards the fighter within [ARROW_RANGE].
+     *
+     * @agent gemini-4-neon
+     */
+    fun incomingArrow(fight: BuiltInFight): Boolean {
+        val player = fight.player
+        val box = player.boundingBox.inflate(ARROW_RANGE)
+        return fight.body.level.getEntitiesOfClass(AbstractArrow::class.java, box).any { arrow ->
+            if (arrow.owner === player || arrow.onGround() || arrow.deltaMovement.lengthSqr() < 1.0E-4) return@any false
+            val toMe = player.eyePosition.subtract(arrow.position())
+            toMe.lengthSqr() < 1.0E-4 || arrow.deltaMovement.normalize().dot(toMe.normalize()) > 0.7
+        }
     }
 
     fun holdsAxe(fight: BuiltInFight): Boolean = fight.hands.mainHand.isAxe || fight.hands.has { it.isAxe }
 
     fun holdAxe(fight: BuiltInFight): Boolean = fight.hands.hold { it.isAxe }
+
+    private const val ARROW_RANGE = 16.0
 }
 
 /**
  * Puts a totem in the empty off hand, as after a pop, a moment later as a player's hotkey would.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Totem : Technique(Skill.TOTEM, 100, 0) {
 
     private var equipAt = 0L
+
+    override val isDefensive: Boolean
+        get() = true
 
     override fun can(fight: BuiltInFight): Boolean =
         fight.hands.offHand.isEmpty && fight.hands.has { it.isOf(Items.TOTEM_OF_UNDYING) }
@@ -98,22 +124,32 @@ internal class Totem : Technique(Skill.TOTEM, 100, 0) {
  * to hit. Always ([Rules.alwaysGuard]): up whenever the shield works and the target's shield is not stunned.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, if (always) 0 else 10) {
+
+    override val isDefensive: Boolean
+        get() = true
 
     override val interruptible: Boolean
         get() = true
 
+    /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean =
-        Shielding.hasShield(fight) && Shielding.shieldReady(fight) && fight.distance() < RANGE && wanted(fight)
+        Shielding.hasShield(fight) && Shielding.shieldReady(fight) && inThreatRange(fight) && wanted(fight)
+
+    private fun inThreatRange(fight: BuiltInFight): Boolean =
+        fight.distance() <= MELEE_RANGE || Shielding.incomingArrow(fight)
 
     private fun wanted(fight: BuiltInFight): Boolean {
         if (always) return fight.tick >= fight.stunUntil
         val target = fight.target ?: return false
-        val hitReady = fight.body.attackStrength >= fight.skillLevel.strength && fight.inReach(target)
-        // A good player drops the shield against an axe rather than eat the stun
+        val hitPending = fight.tick <= fight.striking.hitBackUntil ||
+            fight.inReach(target) && (fight.cpsMode || fight.body.attackStrength >= fight.skillLevel.strength)
+        if (hitPending) return false
+        if (Shielding.incomingArrow(fight)) return true
         val axed = fight.skillLevel == SkillLevel.HARD && target.mainHandItem.isAxe
-        return !hitReady && !axed && Shielding.facesMe(fight, target, FACING)
+        return fight.distance() <= MELEE_RANGE && !axed && Shielding.facesMe(fight, target, FACING)
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -121,8 +157,9 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
         fight.attackHeld = true
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
-        if (!Shielding.shieldReady(fight) || fight.distance() >= RANGE || !wanted(fight)) return false
+        if (!Shielding.shieldReady(fight) || !inThreatRange(fight) || !wanted(fight)) return false
         if (!fight.body.isUsingItem) Shielding.raise(fight)
         fight.attackHeld = true
         return true
@@ -134,7 +171,7 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
     }
 
     private companion object {
-        const val RANGE = 6.0
+        const val MELEE_RANGE = 4.2
         const val FACING = 50.0
     }
 }

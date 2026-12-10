@@ -35,6 +35,7 @@ import net.minecraft.server.v1_8_R3.WorldServer
  * Uses what EntityTracker uses for players: an update every second tick, no velocity updates.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Tracking private constructor(private val bot: BotPlayer, range: Int) :
     EntityTrackerEntry(bot, range, 2, false) {
@@ -44,11 +45,11 @@ internal class Tracking private constructor(private val bot: BotPlayer, range: I
     private val tabRemovals = HashMap<EntityPlayer, Int>()
     private val listed = HashSet<EntityPlayer>()
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun updatePlayer(viewer: EntityPlayer) {
-        if (viewer !== bot && viewer !in trackedPlayers && c(viewer) &&
-            (viewer.u().playerChunkMap.a(viewer, bot.ae, bot.ag) || bot.attachedToPlayer) &&
-            viewer.bukkitEntity.canSee(bot.bukkitEntity)
-        ) {
+        if (canStartTracking(viewer)) {
             viewer.playerConnection.sendPacket(addInfo)
             super.updatePlayer(viewer)
             listed += viewer
@@ -58,8 +59,27 @@ internal class Tracking private constructor(private val bot: BotPlayer, range: I
         super.updatePlayer(viewer)
     }
 
+    private fun canStartTracking(viewer: EntityPlayer): Boolean {
+        if (viewer === bot || viewer in trackedPlayers || !c(viewer)) return false
+        val inChunk = viewer.u().playerChunkMap.a(viewer, bot.ae, bot.ag) || bot.attachedToPlayer
+        return inChunk && viewer.bukkitEntity.canSee(bot.bukkitEntity)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
     override fun track(players: List<EntityHuman>) {
         super.track(players)
+        listed.removeIf { it !in trackedPlayers }
+        tabRemovals.keys.removeIf { it !in listed }
+        if (bot.tabEntry) {
+            tabRemovals.clear()
+            for (viewer in trackedPlayers) {
+                if (viewer !== bot && listed.add(viewer)) viewer.playerConnection.sendPacket(addInfo)
+            }
+            return
+        }
+        for (viewer in listed) tabRemovals.putIfAbsent(viewer, m + TAB_REMOVAL_DELAY)
         tabRemovals.entries.removeIf { (viewer, at) ->
             if (at > m) return@removeIf false
             viewer.playerConnection.sendPacket(removeInfo)
@@ -68,7 +88,9 @@ internal class Tracking private constructor(private val bot: BotPlayer, range: I
         }
     }
 
-    // Called once the entity is untracked: track() stops, so the info entries go now
+    /**
+     * @agent gemini-4-neon
+     */
     override fun a() {
         super.a()
         for (viewer in listed) viewer.playerConnection.sendPacket(removeInfo)
@@ -77,13 +99,10 @@ internal class Tracking private constructor(private val bot: BotPlayer, range: I
     }
 
     companion object {
-        // A 1.8 client drops a player spawn without an info entry and loads the skin from that entry once it
-        // renders the player, so the entry leaves the tab list only after this many ticks
         private const val TAB_REMOVAL_DELAY = 40
 
         private val TRACKER_ENTRIES = EntityTracker::class.java.getDeclaredField("c").apply { isAccessible = true }
 
-        // The world tracked the body when it was added, without showing it to anyone (BotPlayer.a)
         fun install(world: WorldServer, bot: BotPlayer) {
             val tracker = world.tracker
             val vanilla = tracker.trackedEntities.d(bot.id)

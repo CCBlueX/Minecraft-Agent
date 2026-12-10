@@ -20,17 +20,15 @@
 package net.ccbluex.agent.navigation.glide
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.TargetProgress
-import net.ccbluex.agent.navigation.safeFall
-import net.ccbluex.agent.pathfinder.glide.ColumnHeights
 import net.ccbluex.agent.pathfinder.glide.Cruise
 import net.ccbluex.agent.pathfinder.glide.GlideAbilities
 import net.ccbluex.agent.pathfinder.glide.Landing
@@ -44,6 +42,7 @@ import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -54,6 +53,7 @@ import net.ccbluex.agent.world.item.Items
  * From LiquidBounce: [Gliding.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/glide/Gliding.kt#L57-L293)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Gliding(private val context: NavigationContext) {
 
@@ -91,7 +91,7 @@ internal class Gliding(private val context: NavigationContext) {
             return false
         }
         (glide.steering as? Passage)?.let { passage ->
-            passage.landsAtTarget = hasGround(goal)
+            passage.landsAtTarget = context.hasGlideGround(goal)
             airways.tick(passage, goal, radius)
         }
         steer(glide)
@@ -101,10 +101,14 @@ internal class Gliding(private val context: NavigationContext) {
 
     /**
      * Stops planning and steering; a glide in the air goes on as the game moves it.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun halt() {
         search.cancel()
         airways.reset()
+        contacts.reset()
         glide = null
         shouldFireRocket = false
         sprint = false
@@ -123,13 +127,16 @@ internal class Gliding(private val context: NavigationContext) {
 
     /**
      * The glide flown, turned towards [goal] once that moved while in the air.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun retarget(goal: Vec3, abilities: GlideAbilities?): Glide? {
         val glide = glide ?: return null
         if (abilities == null || player.onGround() || glide.goal.distanceToSqr(goal) <= GOAL_MOVED * GOAL_MOVED) {
             return glide
         }
-        return passage(goal, abilities, glide.hasOpened)
+        return passage(goal, abilities, glide.hasOpened, glide.rockets)
     }
 
     private fun start(goal: Vec3, radius: Double, abilities: GlideAbilities?, direct: Boolean): Glide? {
@@ -137,10 +144,9 @@ internal class Gliding(private val context: NavigationContext) {
             search.cancel()
             return null
         }
-        if (!player.onGround() && ticks >= retryAt && (player.isFallFlying || isFallingFar())) {
+        if (!player.onGround() && ticks >= retryAt && (player.isFallFlying || context.isFallingFarForGlide())) {
             return passage(goal, abilities, player.isFallFlying)
         }
-        // Landed, but the server has not closed the elytra yet
         if (player.isFallFlying) {
             return null
         }
@@ -174,7 +180,8 @@ internal class Gliding(private val context: NavigationContext) {
 
         search.cancel()
         val rockets = Rockets(abilities.rockets, abilities.rocketTicks)
-        return Glide(goal, Cruise(goal, liveHeights, rockets, level.maxY, ::groundNear))
+        val cruise = Cruise(goal, liveHeights, rockets, level.maxY) { context.groundNearGlide(it, liveHeights) }
+        return Glide(goal, cruise, rockets)
     }
 
     private fun planned(goal: Vec3, abilities: GlideAbilities): Glide? = when (val result = search.poll()) {
@@ -183,12 +190,11 @@ internal class Gliding(private val context: NavigationContext) {
         is Outcome.Found -> {
             search.cancel()
             val path = result.value
-            // A glide found for where the player stood a moment ago is searched again.
             val standsAtStart = player.onGround() &&
                 path.start.distanceToSqr(player.position()) < START_TOLERANCE * START_TOLERANCE
             if (standsAtStart) {
                 val rockets = Rockets(path.rockets, abilities.rocketTicks)
-                Glide(goal, Landing(goal, rockets, path.approach), path)
+                Glide(goal, Landing(goal, rockets, path.approach), rockets, path)
             } else {
                 null
             }
@@ -226,7 +232,6 @@ internal class Gliding(private val context: NavigationContext) {
         if (player.isFallFlying && !player.onGround()) {
             glide.hasOpened = true
         } else if (glide.hasOpened && player.onGround() || !glide.hasOpened && glide.ticks > TAKE_OFF_TICKS) {
-            // Touched down, even if the server has not told yet that the elytra closed, or it did not open.
             if (!glide.hasOpened) {
                 retryAt = ticks + RETRY_TICKS
             }
@@ -245,10 +250,7 @@ internal class Gliding(private val context: NavigationContext) {
         } else {
             getDirectionalInputTowards(glide.goal.subtract(player.position()), frameYRot)
         }
-        context.body.press(
-            Input(direction.forward, direction.backward, direction.left, direction.right, jump, false, false),
-            true,
-        )
+        context.body.press(direction.copy(jump = jump, sneak = false, sprint = false), true)
         sprint = !glide.hasOpened
 
         context.route.blocks(emptyList(), emptyList())
@@ -273,7 +275,6 @@ internal class Gliding(private val context: NavigationContext) {
         if (player.isFallFlying) {
             val input = glide.steering.steer(player.position(), player.deltaMovement)
             shouldFireRocket = input.shouldFireRocket
-            // The controller works out this tick's rotation; turned slower, the glide goes astray
             context.body.look(ViewRotation(input.yRot, input.xRot), LookPurpose.STEER)
         } else {
             context.body.look(ViewRotation(glide.goal.subtract(player.position()).yRot, 0f), LookPurpose.MOVEMENT)
@@ -294,7 +295,9 @@ internal class Gliding(private val context: NavigationContext) {
             return
         }
         val inventory = player.inventory
-        val slot = (0 until HOTBAR_SIZE).firstOrNull { inventory.getItem(it).`is`(Items.FIREWORK_ROCKET) } ?: return
+        val slot = (0 until Inventory.SELECTION_SIZE).firstOrNull {
+            inventory.getItem(it).`is`(Items.FIREWORK_ROCKET)
+        } ?: return
         context.body.selectHotbarSlot(slot)
         holdsRocketSlot = true
         context.body.useItem(InteractionHand.MAIN_HAND)
@@ -307,72 +310,42 @@ internal class Gliding(private val context: NavigationContext) {
         }
     }
 
-    private val liveHeights = ColumnHeights { x, z ->
-        if (level.hasChunkAt(x, z)) level.getHeight(x, z) else null
-    }
-
-    /**
-     * The loaded ground closest to [position] to glide down to, if any.
-     */
-    private fun groundNear(position: Vec3): Vec3? {
-        var best: Vec3? = null
-        var bestDistance = Double.MAX_VALUE
-        val x0 = Mth.floor(position.x)
-        val z0 = Mth.floor(position.z)
-        for (dx in -GROUND_SCAN..GROUND_SCAN step GROUND_STEP) {
-            for (dz in -GROUND_SCAN..GROUND_SCAN step GROUND_STEP) {
-                val top = liveHeights.top(x0 + dx, z0 + dz) ?: continue
-                val distance = (dx * dx + dz * dz).toDouble()
-                if (top > level.minY && top < position.y && distance < bestDistance) {
-                    best = Vec3(x0 + dx + 0.5, top.toDouble(), z0 + dz + 0.5)
-                    bestDistance = distance
-                }
-            }
-        }
-        return best
-    }
+    private val liveHeights = context.liveGlideHeights()
 
     /**
      * A glide in the air along routes through open space to [goal], once the elytra is open.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    private fun passage(goal: Vec3, abilities: GlideAbilities, hasOpened: Boolean): Glide {
+    private fun passage(
+        goal: Vec3,
+        abilities: GlideAbilities,
+        hasOpened: Boolean,
+        existing: Rockets? = null,
+    ): Glide {
         search.cancel()
         airways.reset()
-        val rockets = Rockets(abilities.rockets, abilities.rocketTicks)
+        val rockets = existing?.takeIf { it.boostTicks > 0 } ?: Rockets(abilities.rockets, abilities.rocketTicks)
         val clearance = context.options().glideClearance
-        val steering = Passage(goal, rockets, clearance, hasGround(goal)) { Terrain.live(level) }
-        return Glide(goal, steering).also {
+        val steering = Passage(goal, rockets, clearance, context.hasGlideGround(goal)) { Terrain.live(level) }
+        return Glide(goal, steering, rockets).also {
             it.hasOpened = hasOpened
             glide = it
         }
     }
-
-    /**
-     * Whether the player falls with nothing to land on safely within the highest drop the walk takes.
-     */
-    private fun isFallingFar(): Boolean {
-        if (player.deltaMovement.y >= 0.0) {
-            return false
-        }
-        val feet = player.blockPosition()
-        for (depth in 0..context.safeFall() + 1) {
-            val pos = feet.below(depth)
-            val state = level.getBlockState(pos)
-            if (!state.getCollisionShape(level, pos).isEmpty || !state.fluidState.isEmpty) {
-                return false
-            }
-        }
-        return true
-    }
-
-    private fun hasGround(goal: Vec3) = Terrain.live(level).isStandable(BlockPos.containing(goal))
 
     private val progress = TargetProgress(context.body, { isActive }) { glide?.landing }
 
     /**
      * A glide from take-off to touch-down: planned along [path], or a cruise without one.
      */
-    private class Glide(val goal: Vec3, val steering: Steering, private val path: Route? = null) {
+    private class Glide(
+        val goal: Vec3,
+        val steering: Steering,
+        val rockets: Rockets,
+        private val path: Route? = null,
+    ) {
         var ticks = 0
         var hasOpened = false
         var pressedAt = -REOPEN_TICKS
@@ -395,12 +368,9 @@ internal class Gliding(private val context: NavigationContext) {
         const val MIN_DROP = 6.0
         const val START_TOLERANCE = 1.0
         const val RETRY_TICKS = 40
-        const val GROUND_SCAN = 96
-        const val GROUND_STEP = 8
         const val TAKE_OFF_TICKS = 24
         const val REOPEN_TICKS = 10
         const val GOAL_MOVED = 1.5
-        const val HOTBAR_SIZE = 9
     }
 
 }

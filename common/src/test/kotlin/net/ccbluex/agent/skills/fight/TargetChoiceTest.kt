@@ -27,6 +27,7 @@ import kotlin.test.assertNull
  * Who the built-in fight goes for, and that the rules' defaults keep the old base rates.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class TargetChoiceTest {
 
@@ -41,7 +42,9 @@ class TargetChoiceTest {
         hunts: Boolean = true,
         outside: Set<String> = emptySet(),
     ): String? = chooseTarget(
-        engaged, attacker, sinceHit, current, nearest, hunts, { it !in outside }, { distances.getValue(it) },
+        TargetCandidates(engaged, attacker, sinceHit, current, nearest, hunts),
+        { it !in outside },
+        { distances.getValue(it) },
     )
 
     @Test

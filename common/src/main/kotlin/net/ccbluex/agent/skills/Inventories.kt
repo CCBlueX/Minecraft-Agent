@@ -23,13 +23,7 @@ import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
-
-/**
- * Main inventory slots: hotbar 0 to 8, then 9 to 35.
- */
-internal const val INVENTORY_SLOTS = 36
-internal const val OFFHAND_SLOT = 40
-internal const val HOTBAR_SLOTS = 9
+import net.ccbluex.agent.world.item.Items
 
 /**
  * The hotbar slot items from the rest of the inventory are swapped into to be held.
@@ -39,7 +33,26 @@ internal const val SCRATCH_SLOT = 8
 /**
  * Slots that hold items the agent carries: the main inventory and the offhand.
  */
-internal val CARRIED_SLOTS: IntArray = IntArray(INVENTORY_SLOTS) { it } + OFFHAND_SLOT
+internal val CARRIED_SLOTS: IntArray = IntArray(Inventory.INVENTORY_SIZE) { it } + Inventory.SLOT_OFFHAND
+
+/**
+ * Whether this stack is a regular or enchanted golden apple.
+ *
+ * @agent gemini-4-neon
+ */
+internal val ItemStack.isGoldenApple: Boolean
+    get() = `is`(Items.GOLDEN_APPLE) || `is`(Items.ENCHANTED_GOLDEN_APPLE)
+
+/**
+ * Whether at least part of [stack] fits into the main inventory.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Inventory.fits(stack: ItemStack): Boolean =
+    !stack.isEmpty && (0 until Inventory.INVENTORY_SIZE).any { slot ->
+        val held = getItem(slot)
+        held.isEmpty || ItemStack.isSameItemSameComponents(held, stack) && held.count < held.maxStackSize
+    }
 
 /**
  * @agent claude-opus-5-5
@@ -80,9 +93,10 @@ internal fun Inventory.buildingBlocks(): Int = count(::isBuildingBlock)
  * into [SCRATCH_SLOT]. The body keeps it selected until [AgentBody.releaseHotbarSlot]; the hotbar slot it is in.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun AgentBody.hold(slot: Int): Int {
-    val hotbar = if (slot in 0 until HOTBAR_SLOTS) {
+    val hotbar = if (slot in 0 until Inventory.SELECTION_SIZE) {
         slot
     } else {
         swapWithHotbar(slot, SCRATCH_SLOT)
@@ -97,9 +111,10 @@ internal fun AgentBody.hold(slot: Int): Int {
  * as a player stops to open the inventory for it.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Agent.hold(slot: Int): Int {
-    if (slot !in 0 until HOTBAR_SLOTS) standStill()
+    if (slot !in 0 until Inventory.SELECTION_SIZE) standStill()
     return body.hold(slot)
 }
 

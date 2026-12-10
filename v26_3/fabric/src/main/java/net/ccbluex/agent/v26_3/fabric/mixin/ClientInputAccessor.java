@@ -21,9 +21,14 @@ package net.ccbluex.agent.v26_3.fabric.mixin;
 
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.world.phys.Vec2;
+import org.jspecify.annotations.NullMarked;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
+/**
+ * @agent gemini-4-neon
+ */
+@NullMarked
 @Mixin(ClientInput.class)
 public interface ClientInputAccessor {
 

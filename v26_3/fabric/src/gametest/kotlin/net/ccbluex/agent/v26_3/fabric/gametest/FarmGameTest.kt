@@ -53,7 +53,6 @@ internal val farming: GameTestScope.() -> Unit = {
     fill(BlockPos(0, -60, 2), BlockPos(1, -60, 2), "minecraft:carrots[age=7]")
     fill(BlockPos(-5, -60, 2), BlockPos(-5, -58, 2), "minecraft:sugar_cane")
     setBlock(BlockPos(-2, -61, -2), "minecraft:farmland")
-    // The melon first: a stem placed with nothing beside it falls back to an unattached one
     setBlock(BlockPos(-1, -60, -2), "minecraft:melon")
     setBlock(BlockPos(-2, -60, -2), "minecraft:attached_melon_stem[facing=east]")
     setBlock(BlockPos(1, -61, -2), "minecraft:soul_sand")
@@ -67,7 +66,7 @@ internal val farming: GameTestScope.() -> Unit = {
     lateinit var agent: TestAgent
     context.onClient { agent = TestAgent(SURVIVAL_OPTIONS) }
     try {
-        val area = AgentAABB(-6.0, -61.0, -5.0, 5.99, -57.0, 4.99)
+        val area = AgentAABB(minX = -6.0, minY = -61.0, minZ = -5.0, maxX = 5.99, maxY = -57.0, maxZ = 4.99)
         val harvested = agent.run(context, 2400, "Did not finish the farm") { farm(Farm(area)) }
         check(harvested >= 10) { "Harvested $harvested crops, not all 10" }
         for (x in -3..1) awaitServer("block $x -60 2 #minecraft:crops")
@@ -102,7 +101,8 @@ internal val tilling: GameTestScope.() -> Unit = {
     lateinit var agent: TestAgent
     context.onClient { agent = TestAgent(SURVIVAL_OPTIONS) }
     try {
-        val farm = Farm(AgentAABB(-2.0, -61.0, -2.0, 2.99, -60.0, 2.99), canTill = true, canHydrate = true, pickUp = null)
+        val area = AgentAABB(minX = -2.0, minY = -61.0, minZ = -2.0, maxX = 2.99, maxY = -60.0, maxZ = 2.99)
+        val farm = Farm(area, canTill = true, canHydrate = true, pickUp = null)
         agent.run(context, 2400, "Did not finish tilling") { farm(farm) }
         awaitServer("block 0 -61 0 minecraft:water")
         val (untilled, wheat) = context.fromClient { mc ->
@@ -140,7 +140,8 @@ internal val depositing: GameTestScope.() -> Unit = {
     lateinit var agent: TestAgent
     context.onClient { agent = TestAgent(SURVIVAL_OPTIONS) }
     try {
-        val farm = Farm(AgentAABB(-3.0, -61.0, -3.0, 3.99, -59.0, 3.99), canPlant = false, chest = AgentBlockPos(3, -60, -2))
+        val area = AgentAABB(minX = -3.0, minY = -61.0, minZ = -3.0, maxX = 3.99, maxY = -59.0, maxZ = 3.99)
+        val farm = Farm(area, canPlant = false, chest = AgentBlockPos(3, -60, -2))
         agent.run(context, 1200, "Did not finish the farm") { farm(farm) }
         awaitServer("items block 3 -60 -2 container.* minecraft:potato")
         check(carried(Items.POTATO) == 64) { "Kept ${carried(Items.POTATO)} potatoes, not one stack" }

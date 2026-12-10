@@ -24,6 +24,7 @@ import org.bukkit.Chunk
 import org.bukkit.Location
 import org.bukkit.World
 import org.bukkit.entity.Entity
+import org.bukkit.event.HandlerList
 import org.bukkit.plugin.Plugin
 import org.bukkit.scheduler.BukkitTask
 import java.util.Locale
@@ -46,6 +47,7 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
     private val respawnAt = HashMap<Bot, Long>()
     private val goneSince = HashMap<Bot, Long>()
     private val listeners = CopyOnWriteArrayList<BotListener>()
+    private var eventListener: BotEvents? = null
     private var task: BukkitTask? = null
     private var tick = 0L
 
@@ -69,7 +71,12 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
      * 16 characters long.
      */
     @JvmOverloads
-    public fun spawn(location: Location, name: String, skin: BotSkin? = null, settings: BotSettings = BotSettings()): Bot {
+    public fun spawn(
+        location: Location,
+        name: String,
+        skin: BotSkin? = null,
+        settings: BotSettings = BotSettings(),
+    ): Bot {
         val key = key(name)
         require(key !in bots) { "A bot named $name exists" }
         val bot = Bot(name, location, settings, skin, this)
@@ -113,16 +120,30 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
         listeners.remove(listener)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     internal fun start() {
         platform.start(plugin, this)
-        plugin.server.pluginManager.registerEvents(BotEvents(this), plugin)
+        val listener = BotEvents(this)
+        eventListener = listener
+        plugin.server.pluginManager.registerEvents(listener, plugin)
         task = plugin.server.scheduler.runTaskTimer(plugin, Runnable { tick() }, 1L, 1L)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     internal fun stop() {
         task?.cancel()
         task = null
+        eventListener?.let(HandlerList::unregisterAll)
+        eventListener = null
         for (bot in all) despawn(bot)
+        bots.clear()
+        bodies.clear()
+        respawnAt.clear()
+        goneSince.clear()
     }
 
     private fun spawnBody(bot: Bot) {
@@ -140,7 +161,6 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
         }
         bodies[entity.uniqueId] = bot
         bot.attach(body)
-        // Before the end of the tick, which would unload a chunk no player holds
         hold(bot, entity.location)
         bot.isDead = false
         notify(bot, "spawned") { it.spawned(bot) }
@@ -180,7 +200,10 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
         for (bot in all) {
             if (bot.settings.hostOwned) continue
             val at = bot.player?.location ?: continue
-            if (at.world == chunk.world && at.blockX shr CHUNK_SHIFT == chunk.x && at.blockZ shr CHUNK_SHIFT == chunk.z) {
+            val isSameChunk = at.world == chunk.world &&
+                at.blockX shr CHUNK_SHIFT == chunk.x &&
+                at.blockZ shr CHUNK_SHIFT == chunk.z
+            if (isSameChunk) {
                 despawn(bot)
             }
         }
@@ -212,42 +235,62 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun tick() {
         tick++
         for (bot in all) {
-            val body = bot.body
-            if (body != null) {
-                if (body.entity.isValid) {
-                    if (bot.settings.minigame) hold(bot, body.entity.location)
-                    try {
-                        bot.tick()
-                    } catch (e: RuntimeException) {
-                        plugin.logger.log(Level.SEVERE, "Bot ${bot.name} failed to tick", e)
-                    }
-                    continue
-                }
-                val since = goneSince.getOrPut(bot) { tick }
-                if (tick - since < DEATH_TICKS) continue
-                despawn(bot)
-                respawnAt[bot] = since + bot.settings.respawnDelay
-            }
-            if (bot.isDead || bot.settings.isPlayerLike || bots[key(bot.name)] !== bot) continue
-            val at = respawnAt[bot]
-            if (at != null && at > tick) continue
-            if (!isLoaded(bot.home)) continue
-            respawnAt.remove(bot)
+            tickBot(bot)
+        }
+    }
+
+    private fun tickBot(bot: Bot) {
+        val body = bot.body
+        if (body != null && tickLiveBody(bot, body)) {
+            return
+        }
+        tryRespawn(bot)
+    }
+
+    private fun tickLiveBody(bot: Bot, body: BotBody): Boolean {
+        if (body.entity.isValid) {
+            if (bot.settings.minigame) hold(bot, body.entity.location)
             try {
-                spawnBody(bot)
+                bot.tick()
             } catch (e: RuntimeException) {
-                plugin.logger.log(Level.SEVERE, "Bot ${bot.name} failed to spawn", e)
-                respawnAt[bot] = tick + SPAWN_RETRY_TICKS
+                plugin.logger.log(Level.SEVERE, "Bot ${bot.name} failed to tick", e)
             }
+            return true
+        }
+        val since = goneSince.getOrPut(bot) { tick }
+        if (tick - since < DEATH_TICKS) {
+            return true
+        }
+        despawn(bot)
+        respawnAt[bot] = since + bot.settings.respawnDelay
+        return false
+    }
+
+    private fun tryRespawn(bot: Bot) {
+        if (bot.isDead || bot.settings.isPlayerLike || bots[key(bot.name)] !== bot) {
+            return
+        }
+        val at = respawnAt[bot]
+        if (at != null && at > tick || !isLoaded(bot.home)) {
+            return
+        }
+        respawnAt.remove(bot)
+        try {
+            spawnBody(bot)
+        } catch (e: RuntimeException) {
+            plugin.logger.log(Level.SEVERE, "Bot ${bot.name} failed to spawn", e)
+            respawnAt[bot] = tick + SPAWN_RETRY_TICKS
         }
     }
 
     private inline fun notify(bot: Bot, what: String, call: (BotListener) -> Unit) {
         for (listener in listeners) {
-            // Java listeners throw checked exceptions too, which must not stop a spawn or removal half way
             try {
                 call(listener)
             } catch (e: Exception) {
@@ -258,9 +301,7 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
 
     private companion object {
         const val CHUNK_SHIFT = 4
-        // How long a dead body lies before it goes, as a player's death animation
         const val DEATH_TICKS = 20L
-        // A body that failed to spawn is tried again this much later, not every tick
         const val SPAWN_RETRY_TICKS = 200L
 
         fun key(name: String): String = name.lowercase(Locale.ROOT)

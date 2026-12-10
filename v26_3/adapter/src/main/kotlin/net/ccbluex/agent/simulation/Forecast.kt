@@ -19,8 +19,9 @@
 
 package net.ccbluex.agent.simulation
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.v26_3.toAgent
-import net.minecraft.world.phys.Vec3
+import net.minecraft.SharedConstants
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -72,10 +73,14 @@ public class Forecast(private val player: SimulatedPlayer) {
      */
     public fun simulate(): Sequence<PlayerSnapshot> = generateSequence(0) { it + 1 }.map(::getSnapshotAt)
 
+    /**
+     * @agent gemini-4-neon
+     */
     public fun getSnapshotsBetween(tickRange: IntRange): List<PlayerSnapshot> {
         if (tickRange.isEmpty()) {
             return emptyList()
         }
+        require(tickRange.first >= 0) { "tickRange must start at 0 or later, not $tickRange" }
 
         simulateUntil(tickRange.last)
         return lock.read { snapshots.subList(tickRange.first, tickRange.last + 1).toList() }
@@ -83,9 +88,13 @@ public class Forecast(private val player: SimulatedPlayer) {
 
     /**
      * [getSnapshotsBetween], each tick simulated only when the sequence gets to it.
+     *
+     * @agent gemini-4-neon
      */
     public fun simulateBetween(tickRange: IntRange): Sequence<PlayerSnapshot> {
-        require(tickRange.isEmpty() || tickRange.last <= MAX_TICKS) { "$tickRange reaches past $MAX_TICKS ticks" }
+        require(tickRange.isEmpty() || tickRange.first >= 0 && tickRange.last <= MAX_TICKS) {
+            "$tickRange reaches past 0..$MAX_TICKS ticks"
+        }
         return tickRange.asSequence().map(::getSnapshotAt)
     }
 
@@ -95,7 +104,7 @@ public class Forecast(private val player: SimulatedPlayer) {
     public fun asSimulation(): PlayerSimulation = object : PlayerSimulation {
         private var ticks = 0
 
-        override val predictedPos: net.ccbluex.agent.math.Vec3
+        override val predictedPos: Vec3
             get() = getSnapshotAt(ticks).pos.toAgent()
 
         override fun tick() {
@@ -107,6 +116,6 @@ public class Forecast(private val player: SimulatedPlayer) {
         /**
          * A minute: further ahead, a forecast is never right.
          */
-        const val MAX_TICKS = 60 * 20
+        const val MAX_TICKS = SharedConstants.TICKS_PER_MINUTE
     }
 }

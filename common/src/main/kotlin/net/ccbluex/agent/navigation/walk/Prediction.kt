@@ -19,11 +19,14 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.navigation.forwardImpulse
+import net.ccbluex.agent.navigation.strafeImpulse
 import net.ccbluex.agent.navigation.withKeys
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Move
@@ -32,7 +35,6 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.world.BlockGetter
-import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
@@ -52,6 +54,38 @@ private const val PREDICT_TICKS = 20
  */
 internal fun wantsJump(step: Step, mover: Player): Boolean =
     !leadsOntoStairs(step, mover.level()) && wantsJump(step, mover.position(), mover.isStable, mover.isInWater)
+
+/**
+ * Whether [mover] should jump on [step], checking [clearance] overhead only on dry ground unless [hopping].
+ *
+ * @agent gemini-4-neon
+ */
+internal fun shouldJump(step: Step, mover: Player, hopping: Boolean): Boolean {
+    if (mover.isInWater) {
+        return wantsJump(step, mover)
+    }
+    if (wantsJump(step, mover)) {
+        return !mover.onGround() || mover.isHeadClear(maxOf(0.0, step.feet.y - mover.y))
+    }
+    return hopping && (!mover.onGround() || mover.isHeadClear(1.0))
+}
+
+/**
+ * Whether a jump from here rises [clearance] blocks before anything over the head stops it.
+ *
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ */
+internal fun Player.isHeadClear(clearance: Double): Boolean {
+    if (clearance <= 0.0) {
+        return true
+    }
+    val box = boundingBox
+    return level().noBlockCollision(
+        this,
+        AABB(box.minX, box.maxY, box.minZ, box.maxX, box.maxY + clearance, box.maxZ),
+    )
+}
 
 /**
  * Whether [step] leads onto stairs set the right way up, at its feet or under them: the step up walks onto them,
@@ -102,21 +136,42 @@ internal fun wantsJump(step: Step, position: Vec3, stable: Boolean, inWater: Boo
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal fun NavigationContext.getsAhead(keys: MovementKeys, frameYRot: Float, step: Step, movement: Movement): Boolean {
+internal fun NavigationContext.getsAhead(
+    keys: MovementKeys,
+    frameYRot: Float,
+    step: Step,
+    movement: Movement,
+): Boolean {
     val aim = movement.target?.takeUnless { movement.dive } ?: return true
     val closer = body.player.position().distanceTo(aim) - PROGRESS
     return if (body.traits.exactSimulation) {
-        simulatesAhead(keys, frameYRot, step, movement, aim, closer)
+        simulatesAhead(
+            keys = keys,
+            frameYRot = frameYRot,
+            step = step,
+            movement = movement,
+            aim = aim,
+            closer = closer,
+        )
     } else {
-        movesAhead(keys, frameYRot, step, movement, aim, closer)
+        movesAhead(
+            keys = keys,
+            frameYRot = frameYRot,
+            step = step,
+            movement = movement,
+            aim = aim,
+            closer = closer,
+        )
     }
 }
 
 /**
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L251-L273)
+ *
+ * @agent gemini-4-neon
  */
-@Suppress("LongParameterList")
 private fun NavigationContext.simulatesAhead(
     keys: MovementKeys,
     frameYRot: Float,
@@ -137,7 +192,8 @@ private fun NavigationContext.simulatesAhead(
         if (position.distanceTo(aim) < closer) {
             return true
         }
-        val next = centerInput(position, aim, frameYRot).withKeys(wantsJump(step, simulated.player), keys.sneak, sprint)
+        val jump = shouldJump(step, simulated.player, hopping = false)
+        val next = centerInput(position, aim, frameYRot).withKeys(jump, keys.sneak, sprint)
         simulated.input = SimulatedInput(next, forceStayOnGroundSurface = movement.safeWalk)
     }
     return false
@@ -145,8 +201,9 @@ private fun NavigationContext.simulatesAhead(
 
 /**
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L251-L273)
+ *
+ * @agent gemini-4-neon
  */
-@Suppress("LongParameterList")
 private fun NavigationContext.movesAhead(
     keys: MovementKeys,
     frameYRot: Float,
@@ -159,6 +216,7 @@ private fun NavigationContext.movesAhead(
     val state = PlayerMotion(Terrain.live(body.level), MotionTraits.capture(body.player))
     state.reset(body.player)
     var input = keys.toInput(sprint)
+    val inWater = body.player.isInWater
 
     repeat(PREDICT_TICKS) {
         state.tick(frameYRot, input.forwardImpulse, input.strafeImpulse, input.jump, sprint, keys.sneak)
@@ -166,14 +224,8 @@ private fun NavigationContext.movesAhead(
         if (position.distanceTo(aim) < closer) {
             return true
         }
-        val jump = wantsJump(step, position, stable = state.onGround, inWater = false)
+        val jump = wantsJump(step, position, stable = state.onGround, inWater = inWater)
         input = centerInput(position, aim, frameYRot).withKeys(jump, keys.sneak, sprint)
     }
     return false
 }
-
-private val Input.forwardImpulse: Int
-    get() = (if (forward) 1 else 0) - (if (backward) 1 else 0)
-
-private val Input.strafeImpulse: Int
-    get() = (if (left) 1 else 0) - (if (right) 1 else 0)

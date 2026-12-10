@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation.flight
 
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ifNaN
 import net.ccbluex.agent.pathfinder.flight.Acceleration
@@ -70,7 +71,6 @@ internal class Handling {
     val verticalDrag: Double
         get() = measuredVerticalDrag.ifNaN { if (control == Acceleration.MOMENTUM) FlyAbilities.VERTICAL_DRAG else 0.0 }
 
-    // Until one is measured it is taken from the other, as a fly mode moves the same sprinting or not.
     private val sprintThrust: Double
         get() = measuredSprintThrust.ifNaN { measuredThrust }.ifNaN { baseSpeed * (1.0 - drag) }
 
@@ -80,7 +80,6 @@ internal class Handling {
     private val verticalThrust: Double
         get() = measuredVerticalThrust.ifNaN { baseVerticalSpeed * (1.0 - verticalDrag) }
 
-    // Creative flight goes twice as fast sprinting; a fly mode is taken to ignore sprinting.
     private val plainShare: Double
         get() = if (control == Acceleration.MOMENTUM) SPRINT_SHARE else 1.0
 
@@ -132,17 +131,19 @@ internal class Handling {
     /**
      * Measures the move [player] made since the last call with [pressed] held, sprinting or not as the player did;
      * null [pressed] when the keys were not the flight's own, such as during a take-off.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    fun record(player: Player, pressed: Input?) {
+    fun record(player: Player, pressed: Input?, frameYRot: Float) {
         val position = player.position()
         val last = lastPosition
         val move = if (last != null && player.tickCount == lastTick + 1) position.subtract(last) else null
         val before = lastMove
         if (pressed != null && move != null && before != null && move.lengthSqr() < MAX_MOVE * MAX_MOVE) {
             if (!player.horizontalCollision) {
-                measureLevel(move, before, pressed, player.yRot, player.isSprinting)
+                measureLevel(move, before, pressed, frameYRot, player.isSprinting)
             }
-            // Only keys held a tick before as well: a fly mode that answers a tick late still moves on the old ones
             val isHeld = lastPressed?.let { it.jump == pressed.jump && it.shift == pressed.shift } == true
             if (!player.verticalCollision && isHeld) {
                 measureVertical(move.y, before.y, pressed)
@@ -163,6 +164,10 @@ internal class Handling {
         return player.position().add(move.x * coast, move.y * verticalDrag / (1.0 - verticalDrag), move.z * coast)
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun measureLevel(move: Vec3, before: Vec3, pressed: Input, yRot: Float, sprint: Boolean) {
         val strafe = (if (pressed.left) 1.0 else 0.0) - (if (pressed.right) 1.0 else 0.0)
         val forward = (if (pressed.forward) 1.0 else 0.0) - (if (pressed.backward) 1.0 else 0.0)
@@ -171,8 +176,7 @@ internal class Handling {
             return
         }
 
-        // Across the keys' direction the motion only fades, so a turn measures the drag with the keys held
-        val yaw = Math.toRadians(yRot.toDouble())
+        val yaw = (yRot * Mth.DEG_TO_RAD).toDouble()
         val length = sqrt(strafe * strafe + forward * forward)
         val directionX = (strafe * cos(yaw) - forward * sin(yaw)) / length
         val directionZ = (forward * cos(yaw) + strafe * sin(yaw)) / length
@@ -197,7 +201,6 @@ internal class Handling {
             return
         }
         if (measuredDrag.isNaN()) {
-            // The thrust so far was taken against the assumed drag
             measuredThrust = Double.NaN
             measuredSprintThrust = Double.NaN
         }
@@ -209,7 +212,6 @@ internal class Handling {
         if (pressed.jump != pressed.shift) {
             measuredVerticalThrust = blend(measuredVerticalThrust, abs(move - before * verticalDrag))
         } else if (abs(before) > MIN_MOVE) {
-            // Falling faster or turning around without keys is gravity or the fly mode's own push, not drag
             val kept = move / before
             if (kept in 0.0..1.0) {
                 if (measuredVerticalDrag.isNaN()) measuredVerticalThrust = Double.NaN

@@ -151,7 +151,6 @@ class WalkRoutingTest {
 
     @Test
     fun `two block gaps are jumped only with parkour`() {
-        // A trench two blocks deep: a missed jump lands safely but cannot climb out.
         val world = TestWorld.flat().fill(3, 0, -40, 4, 0, 40, AIR).fill(3, -2, -40, 4, -2, 40)
 
         val path = completePath(search(world, feet(0, 1, 0), BlockPos(8, 1, 0), abilities(canParkour = true)))
@@ -189,7 +188,8 @@ class WalkRoutingTest {
         val world = TestWorld().fill(-20, -10, -20, 20, 0, 20).fill(0, -2, 0, 0, -1, 0, AIR)
 
         assertTrue(isComplete(search(world, feet(0, -2, 0), BlockPos(10, 1, 0), abilities(canBreak = true))))
-        assertTrue(isComplete(search(world, feet(0, -2, 0), BlockPos(10, 1, 0), abilities(canBreak = true, canPlace = true))))
+        val both = abilities(canBreak = true, canPlace = true)
+        assertTrue(isComplete(search(world, feet(0, -2, 0), BlockPos(10, 1, 0), both)))
     }
 
     @Test
@@ -257,7 +257,8 @@ class WalkRoutingTest {
             reserved = reserved,
         )
 
-        val places = completePath(search(world, feet(0, 1, 0), BlockPos(8, 1, 0), abilities)).steps.flatMap { it.places }
+        val route = completePath(search(world, feet(0, 1, 0), BlockPos(8, 1, 0), abilities))
+        val places = route.steps.flatMap { it.places }
         assertTrue(places.isNotEmpty() && places.none { reserved.contains(it.asLong()) }, "$places")
     }
 
@@ -301,7 +302,6 @@ class WalkRoutingTest {
 
     @Test
     fun `leaning over the corner of a bridge, the path starts on the block holding the player`() {
-        // A bridge eight blocks up ending at x 5; the feet hang past its corner, held by the last block.
         val world = TestWorld.flat().fill(0, 8, -1, 4, 8, 1).set(5, 8, 0, STONE)
         val start = Vec3(6.29, 9.0, 1.29)
 
@@ -346,7 +346,6 @@ class WalkRoutingTest {
 
     @Test
     fun `rises over a gap are one-stacked, the floor beside first and a block on top`() {
-        // A pad eight blocks up, and past a gap of five one three blocks higher.
         val world = TestWorld.flat().fill(0, 8, -1, 2, 8, 1).fill(8, 11, -1, 10, 11, 1)
         val abilities = WalkAbilities(
             canBreak = false,
@@ -362,10 +361,10 @@ class WalkRoutingTest {
         )
         val path = completePath(search(world, feet(1, 9, 0), BlockPos(9, 12, 0), abilities))
 
-        // Two rises over the gap, the third up onto the pad already there.
         val rises = path.steps.filter { it.move == Move.ASCEND }
         val stacked = rises.count { it.places == listOf(it.to.below(2), it.to.below()) }
-        assertEquals(listOf(2, 1), listOf(stacked, rises.count { it.places.isEmpty() }), "${path.steps.map { it.move }}")
+        val moves = path.steps.map { it.move }
+        assertEquals(listOf(2, 1), listOf(stacked, rises.count { it.places.isEmpty() }), "$moves")
     }
 
     @Test
@@ -396,7 +395,6 @@ class WalkRoutingTest {
 
         val intoLadder = path.steps.filter { world.getBlockState(it.to).`is`(Blocks.LADDER.toAgent()) }
         assertTrue(intoLadder.isNotEmpty())
-        // The walk stops pressing keys this close to the feet.
         val stopsWithin = 0.1
         for (step in intoLadder) {
             for (off in listOf(-stopsWithin, stopsWithin)) {
@@ -518,7 +516,6 @@ class WalkRoutingTest {
 
     @Test
     fun `narrow bridges over deep drops are walked with safe walk`() {
-        // Two platforms ten blocks over the ground, joined by a bridge one block wide.
         val world = TestWorld.flat()
             .fill(-3, 10, -3, 0, 10, 3)
             .fill(1, 10, 0, 8, 10, 0)

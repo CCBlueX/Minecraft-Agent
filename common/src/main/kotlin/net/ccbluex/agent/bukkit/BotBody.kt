@@ -122,17 +122,25 @@ public abstract class BotBody internal constructor() : AgentBody {
 
     /**
      * Turns the body at once.
+     *
+     * @agent gemini-4-neon
      */
     public fun setRot(yRot: Float, xRot: Float) {
         lookTarget = null
+        requested = null
+        requestedRank = -1
         rotate(yRot, xRot)
     }
 
     /**
      * Sets the position; an anchored body is held at it from then on. Clients see it walk there.
+     *
+     * @agent gemini-4-neon
      */
     public fun moveTo(x: Double, y: Double, z: Double, yRot: Float, xRot: Float) {
         lookTarget = null
+        requested = null
+        requestedRank = -1
         teleport(x, y, z, yRot, xRot)
     }
 
@@ -213,6 +221,8 @@ public abstract class BotBody internal constructor() : AgentBody {
 
     /**
      * Turns towards the rotation looked for last tick, as a client's rotation reaches the server a tick later.
+     *
+     * @agent gemini-4-neon
      */
     internal fun turn() {
         requested?.let {
@@ -223,10 +233,17 @@ public abstract class BotBody internal constructor() : AgentBody {
         requestedRank = -1
         val target = lookTarget ?: return
         val from = sentRotation
-        val turned = if (lookPurpose == LookPurpose.STEER && turnsAtOnce) target else turning.turn(from, target, lookPurpose)
+        val turned = if (lookPurpose == LookPurpose.STEER && turnsAtOnce) {
+            target
+        } else {
+            turning.turn(from, target, lookPurpose)
+        }
         val yRot = from.yRot + Mth.wrapDegrees(turned.yRot - from.yRot)
         val xRot = turned.xRot.coerceIn(-MAX_X_ROT, MAX_X_ROT)
-        if (abs(Mth.wrapDegrees(target.yRot - yRot)) < REACHED && abs(target.xRot - xRot) < REACHED) lookTarget = null
+        val targetXRot = target.xRot.coerceIn(-MAX_X_ROT, MAX_X_ROT)
+        if (abs(Mth.wrapDegrees(target.yRot - yRot)) < REACHED && abs(targetXRot - xRot) < REACHED) {
+            lookTarget = null
+        }
         rotate(yRot, xRot)
     }
 

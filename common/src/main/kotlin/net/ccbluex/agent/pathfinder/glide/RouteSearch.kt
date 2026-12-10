@@ -29,6 +29,7 @@ import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.ElytraMotion
+import net.ccbluex.agent.world.entity.Entity.Companion.SWIMMING_BB_HEIGHT
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_JUMP_POWER
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
@@ -113,7 +114,12 @@ public class RouteSearch(
             }
 
             val height = if (takingOff) Terrain.PLAYER_HEIGHT else GLIDE_HEIGHT
-            if (!terrain.isClear(terrain.box(next.x, next.y, next.z, height))) {
+            val swept = terrain.box(position.x, position.y, position.z, height)
+                .expandTowards(next.subtract(position))
+            if (terrain.containsAnyLiquid(swept)) {
+                return Outcome.Failed(Failure.NO_PATH)
+            }
+            if (!terrain.isClear(swept)) {
                 return land(next)
             }
             if (next.y < terrain.minY) {
@@ -197,12 +203,11 @@ public class RouteSearch(
         private const val MAX_TICKS = 2400
         private const val HIGH_APPROACH = 16.0
 
-        // Elytra wall damage starts at a horizontal speed lost of 0.3 blocks a tick.
         private const val SAFE_BUMP = 0.3
         private const val BUMP_DROP = 2.0
         private const val TAKE_OFF_TICKS = 2
         private const val POINT_TICKS = 4
-        private const val GLIDE_HEIGHT = 0.6
+        private const val GLIDE_HEIGHT = SWIMMING_BB_HEIGHT.toDouble()
         private const val HALF_WIDTH = Terrain.PLAYER_WIDTH / 2.0
         private const val TAKE_OFF_SPEED = 0.3
         private const val GROUND_TOLERANCE = 0.01

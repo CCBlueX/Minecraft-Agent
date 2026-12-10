@@ -31,20 +31,23 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.DoubleBlockHalf
+import net.ccbluex.agent.world.entity.Inventory
 
 /**
  * Mines, places and opens the blocks a walking path changes, one at a time: aims in [aim], acts in [tick] once the
- * server has the aim. A placed block counts as unconfirmed until the server sends it back ([answer]) or
- * [verdictTicks] pass, as a server that refuses it only says so with an update to air.
+ * server has the aim. A placed block counts as unconfirmed until the server sends it back ([answer]) or verdicts
+ * expire, as a server that refuses it only says so with an update to air.
  *
  * From LiquidBounce: [BlockActions.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/BlockActions.kt#L76-L298)
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 internal class BlockActions(private val context: NavigationContext) {
 
     private val targets = BlockTargets(context)
+    private val verdicts = BlockVerdicts(context)
     private val body get() = context.body
     private val level get() = context.body.level
 
@@ -59,74 +62,33 @@ internal class BlockActions(private val context: NavigationContext) {
     private var useCooldown = 0
     private var ticks = 0
 
-    /**
-     * The block being dug, so the dig goes on rather than starting again.
-     */
-    private var digging: BlockPos? = null
-
-    /**
-     * The block a dig last started on, kept after the dig ends for the server's refusal to come.
-     */
-    private var lastDigging: BlockPos? = null
-
-    /**
-     * Blocks the client broke, by the tick, until the server keeps them broken or puts them back.
-     */
-    private val dug = HashMap<BlockPos, Int>()
-
-    /**
-     * Blocks the server put back after they were broken, by how often; one put back twice, such as a map a game
-     * protects, routes never break again ([unbreakable]).
-     */
-    private val restored = HashMap<BlockPos, Int>()
-
-    val unbreakable = LongOpenHashSet()
-
-    private val unconfirmed = HashMap<BlockPos, PlacedBlock>()
-
-    /**
-     * Doors, trapdoors and fence gates used, by the tick, until the server sends their new state.
-     */
-    private val unconfirmedOpens = HashMap<BlockPos, Int>()
-
-    /**
-     * The block placed last.
-     */
-    var placement: PlacedBlock? = null
-        private set
-
-    /**
-     * Placements the server refused since it last kept one.
-     */
-    var rejectedInRow = 0
-        private set
-
-    /**
-     * Placements the server refused, ever; a crossing tells a new refusal by it.
-     */
-    var rejections = 0
-        private set
+    val unbreakable: LongOpenHashSet get() = verdicts.unbreakable
+    val placement: PlacedBlock? get() = verdicts.placement
+    val rejectedInRow: Int get() = verdicts.rejectedInRow
+    val rejections: Int get() = verdicts.rejections
 
     val isActive: Boolean
         get() = action != null
 
-    fun isUnconfirmed(pos: BlockPos) = pos in unconfirmed
+    fun isUnconfirmed(pos: BlockPos) = verdicts.isUnconfirmed(pos)
 
     /**
      * Whether the block at [pos] was dug and the server has not kept it broken yet; the walk does not step in.
      */
-    fun isDugUnconfirmed(pos: BlockPos) = pos in dug || digging == pos
+    fun isDugUnconfirmed(pos: BlockPos) = verdicts.isDugUnconfirmed(pos)
 
     /**
      * Whether the block at [pos] was used to open it and the server has not sent its new state yet.
      */
-    fun isOpenUnconfirmed(pos: BlockPos) = pos in unconfirmedOpens
+    fun isOpenUnconfirmed(pos: BlockPos) = verdicts.isOpenUnconfirmed(pos)
 
-    fun forgetRejections() {
-        rejectedInRow = 0
-    }
+    fun forgetRejections() = verdicts.forgetRejections()
 
     fun mine(pos: BlockPos) {
+        if (pos.asLong() in verdicts.unbreakable) {
+            idle()
+            return
+        }
         if ((action as? Action.Mine)?.pos != pos) {
             idle()
             action = Action.Mine(pos)
@@ -147,7 +109,6 @@ internal class BlockActions(private val context: NavigationContext) {
             return
         }
 
-        // From one block to the next, the aim and the slot stay.
         if (placing == null) {
             idle()
         }
@@ -168,9 +129,8 @@ internal class BlockActions(private val context: NavigationContext) {
         val stopped = action ?: return
         action = null
         rotation = null
-        if (stopped is Action.Mine && digging != null) {
-            digging = null
-            body.stopDestroy()
+        if (stopped is Action.Mine) {
+            verdicts.stopDigging()
         }
         body.releaseHotbarSlot()
     }
@@ -206,7 +166,7 @@ internal class BlockActions(private val context: NavigationContext) {
         if (useCooldown > 0) {
             useCooldown--
         }
-        expireVerdicts()
+        verdicts.expire(ticks)
 
         when (val action = action) {
             is Action.Mine -> breakTick(action.pos)
@@ -219,32 +179,41 @@ internal class BlockActions(private val context: NavigationContext) {
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun breakTick(pos: BlockPos) {
         val state = level.getBlockState(pos)
         if (state.getCollisionShape(level, pos).isEmpty) {
-            if (digging == pos) dug.putIfAbsent(pos, ticks)
+            if (verdicts.digging == pos) verdicts.recordDug(pos, ticks)
             return
         }
 
         targets.diggingSlot(state)?.let(body::selectHotbarSlot)
 
-        // The action goes out before this tick's rotation, so it has to match the rotation the server has.
         val reach = body.player.blockInteractionRange() + 1.0
-        val hit = targets.raycast(body.sentRotation, reach)
+        val hit = body.player.pick(body.sentRotation, reach)
         if (hit.type != HitResult.Type.BLOCK || hit.blockPos != pos) {
             return
         }
-        if (digging == pos) {
-            body.continueDestroy(pos, hit.direction)
+        if (verdicts.digging == pos) {
+            if (!body.continueDestroy(pos, hit.direction)) {
+                verdicts.digging = null
+            }
+        } else if (body.startDestroy(pos, hit.direction)) {
+            verdicts.digging = pos
+            verdicts.lastDigging = pos
         } else {
-            digging = pos
-            lastDigging = pos
-            body.startDestroy(pos, hit.direction)
+            return
+        }
+        if (level.getBlockState(pos).getCollisionShape(level, pos).isEmpty) {
+            verdicts.recordDug(pos, ticks)
         }
     }
 
     /**
      * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun openTick(pos: BlockPos) {
         val state = level.getBlockState(pos)
@@ -252,13 +221,11 @@ internal class BlockActions(private val context: NavigationContext) {
             return
         }
 
-        val hit = targets.raycast(body.sentRotation, body.player.blockInteractionRange())
+        val hit = body.player.pick(body.sentRotation, body.player.blockInteractionRange())
         if (hit.type == HitResult.Type.BLOCK && hit.blockPos.isPartOf(pos, state)) {
             if (body.useItemOn(InteractionHand.MAIN_HAND, hit)) {
-                // The client shows it open at once; the walk goes through once the server says so too.
-                unconfirmedOpens[pos] = ticks
+                verdicts.recordOpened(pos, ticks)
             }
-            // The server gets time to answer before another use, which would close the block again.
             useCooldown = USE_COOLDOWN_TICKS
         }
     }
@@ -275,10 +242,15 @@ internal class BlockActions(private val context: NavigationContext) {
         else -> false
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun placeTick(plan: BlockTargets.Plan) {
-        // The game refuses a block in the player's own box, yet sends the click; the server's answer to it would
-        // arrive after a later click placed the block and judge that one refused.
-        if (body.player.boundingBox.intersects(AABB(plan.pos))) {
+        if (!level.getBlockState(plan.pos).canBeReplaced() || body.player.boundingBox.intersects(AABB(plan.pos))) {
+            return
+        }
+        val stackSlot = if (plan.slot < 0) Inventory.SLOT_OFFHAND else plan.slot
+        if (!context.options().placeableBlocks.isPlaceable(body.player.inventory.getItem(stackSlot))) {
             return
         }
         val hit = body.pick(plan.against, plan.face) ?: return
@@ -286,10 +258,7 @@ internal class BlockActions(private val context: NavigationContext) {
             body.selectHotbarSlot(plan.slot)
         }
         if (body.useItemOn(plan.hand, hit)) {
-            val placed = PlacedBlock(hit.blockPos.relative(hit.direction), ticks)
-            unconfirmed[placed.pos] = placed
-            placement = placed
-            context.listener.blockPlaced(placed)
+            verdicts.recordPlaced(hit.blockPos.relative(hit.direction), ticks)
         }
     }
 
@@ -297,93 +266,25 @@ internal class BlockActions(private val context: NavigationContext) {
      * The server's word on the block at [pos]; whether it put back a block broken there.
      *
      * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    fun answer(pos: BlockPos, state: BlockState): Boolean {
-        unconfirmed.remove(pos)?.let { judge(it, kept = !state.canBeReplaced()) }
-        unconfirmedOpens.remove(pos)
-        if (digging == pos) digging = null
-        if (dug.remove(pos) == null) {
-            return false
-        }
-        if (state.getCollisionShape(level, pos).isEmpty) {
-            return false
-        }
-        val times = restored.merge(pos, 1, Int::plus)!!
-        context.logger.warn("The server put back the block broken at {} ({} times)", pos, times)
-        if (times < 2) {
-            return false
-        }
-        unbreakable.add(pos.asLong())
-        return true
-    }
+    fun answer(pos: BlockPos, state: BlockState): Boolean = verdicts.answer(pos, state)
 
     /**
      * The server refused to let the block last dug break, as where only blocks players placed may; the block it was,
      * null without one.
      *
      * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    fun breakRefused(): BlockPos? {
-        val pos = lastDigging ?: return null
-        lastDigging = null
-        dug.remove(pos)
-        unbreakable.add(pos.asLong())
-        context.logger.warn("The server refused to break the block at {}", pos)
-        return pos
+    fun breakRefused(): BlockPos? = verdicts.breakRefused()?.also {
+        if ((action as? Action.Mine)?.pos == it) idle()
     }
-
-    /**
-     * Without an answer, a placed block counts as kept if it is still there, and a used door as the client shows it.
-     *
-     * @agent claude-opus-5-5
-     */
-    private fun expireVerdicts() {
-        if (unconfirmed.isEmpty() && unconfirmedOpens.isEmpty() && dug.isEmpty()) {
-            return
-        }
-
-        val timeout = verdictTicks()
-        unconfirmedOpens.values.removeIf { ticks - it > timeout }
-        dug.entries.removeIf { (pos, tick) -> (ticks - tick > timeout).also { if (it && digging == pos) digging = null } }
-        val iterator = unconfirmed.values.iterator()
-        while (iterator.hasNext()) {
-            val placed = iterator.next()
-            if (ticks - placed.tick > timeout) {
-                iterator.remove()
-                judge(placed, kept = !level.getBlockState(placed.pos).canBeReplaced())
-            }
-        }
-    }
-
-    private fun judge(placed: PlacedBlock, kept: Boolean) {
-        placed.verdict = if (kept) PlacedBlock.Verdict.KEPT else PlacedBlock.Verdict.REJECTED
-        rejectedInRow = if (kept) 0 else rejectedInRow + 1
-        if (kept) {
-            context.listener.blockKept(placed)
-        } else {
-            rejections++
-            context.logger.warn("The server took back the block placed at {}", placed.pos)
-            context.listener.blockRejected(placed)
-        }
-    }
-
-    /**
-     * Twice the round trip and some ticks for the server to get to it.
-     */
-    private fun verdictTicks() = VERDICT_TICKS + body.latencyMillis / MILLIS_PER_TICK * 2
 
     fun levelChanged() {
         action = null
         rotation = null
-        digging = null
-        lastDigging = null
-        unconfirmed.clear()
-        unconfirmedOpens.clear()
-        dug.clear()
-        restored.clear()
-        unbreakable.clear()
-        placement = null
-        rejectedInRow = 0
+        verdicts.clear()
     }
 
     private sealed class Action(val pos: BlockPos) {
@@ -397,26 +298,5 @@ internal class BlockActions(private val context: NavigationContext) {
 
     private companion object {
         const val USE_COOLDOWN_TICKS = 10
-        const val VERDICT_TICKS = 10
-        const val MILLIS_PER_TICK = 50
-    }
-
-}
-
-/**
- * A block placed at [pos] in [tick], and whether the server kept it.
- *
- * From LiquidBounce: [BlockActions.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/BlockActions.kt#L307-L311)
- *
- * @agent claude-fable-5-2
- */
-public class PlacedBlock(public val pos: BlockPos, public val tick: Int) {
-    public var verdict: Verdict = Verdict.PENDING
-        internal set
-
-    public enum class Verdict(public val tag: String) {
-        PENDING("pending"),
-        KEPT("kept"),
-        REJECTED("rejected"),
     }
 }

@@ -21,6 +21,7 @@ package net.ccbluex.agent.navigation.flight
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.distanceToSegment
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.navigation.FollowState
@@ -31,6 +32,7 @@ import net.ccbluex.agent.pathfinder.flight.Acceleration
 import net.ccbluex.agent.pathfinder.flight.FlyAbilities
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.world.Input
+import net.ccbluex.agent.world.entity.Player
 
 /**
  * Flies a [Route] with movement input: the keys towards a point ahead on the route, jump to rise and sneak to
@@ -40,11 +42,13 @@ import net.ccbluex.agent.world.Input
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/flight/Follower.kt#L41-L227)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Follower(private val context: NavigationContext, private val handling: Handling) : Progress {
 
     private var route: Leg? = null
     private var takeOffTicks = 0
+    private var landTicks = 0
     private var isLanding = false
     private var hasLanded = false
 
@@ -83,6 +87,7 @@ internal class Follower(private val context: NavigationContext, private val hand
     fun clear() {
         route = null
         takeOffTicks = 0
+        landTicks = 0
         target = null
         isLanding = false
         hasLanded = false
@@ -98,21 +103,22 @@ internal class Follower(private val context: NavigationContext, private val hand
             offPath
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun tick(frameYRot: Float, abilities: FlyAbilities): FollowState {
         val player = context.body.player
-        handling.record(player, pressed)
+        handling.record(player, pressed, frameYRot)
         pressed = null
         target = null
         sprint = false
 
         val route = route?.also(::advance)
-        // Coasting to the end, the player may sink onto the ground before the route counts as finished
         if (route != null && !hasLanded && (isLanding || lands(route.path.end))) {
-            isLanding = land(abilities)
-            if (isLanding) {
+            if (tryLand(player, abilities)) {
                 return FollowState.WALKING
             }
-            hasLanded = true
         }
 
         if (route == null || route.isFinished || hasLanded) {
@@ -121,9 +127,8 @@ internal class Follower(private val context: NavigationContext, private val hand
         }
 
         if (!abilities.isFlying) {
-            // A double jump starts creative flight.
             val jump = takeOffTicks++ % 2 == 0
-            context.body.press(Input(false, false, false, false, jump, false, false), true)
+            context.body.press(Input.EMPTY.copy(jump = jump), true)
             return FollowState.WALKING
         }
 
@@ -132,6 +137,31 @@ internal class Follower(private val context: NavigationContext, private val hand
         target = aim
         fly(frameYRot, aim, abilities, isFinal = aim == route.path.end)
         return progress(route)
+    }
+
+    private fun tryLand(player: Player, abilities: FlyAbilities): Boolean {
+        if (!abilities.isFlying && player.onGround()) {
+            takeOffTicks = 0
+            landTicks = 0
+            isLanding = false
+            hasLanded = true
+            return false
+        }
+        val groundMissing = context.body.level.noBlockCollision(
+            player,
+            player.boundingBox.expandTowards(0.0, -LAND_HEIGHT, 0.0),
+        )
+        if (isLanding && (landTicks >= LAND_TIMEOUT || (!abilities.isFlying && groundMissing))) {
+            takeOffTicks = 0
+            landTicks = 0
+            isLanding = false
+            return false
+        }
+        isLanding = true
+        landTicks++
+        val jump = abilities.isFlying && takeOffTicks++ % 2 == 0
+        context.body.press(Input.EMPTY.copy(jump = jump), true)
+        return true
     }
 
     /**
@@ -148,21 +178,6 @@ internal class Follower(private val context: NavigationContext, private val hand
         return end.subtract(handling.rest(player)).horizontalDistanceSqr() <= tolerance * tolerance &&
             height in 0.0..LAND_HEIGHT &&
             !context.body.level.noBlockCollision(player, player.boundingBox.expandTowards(0.0, -LAND_HEIGHT, 0.0))
-    }
-
-    /**
-     * Ends creative flight with a double jump and falls to the ground; false once on it. Touching the ground while
-     * flying ends the flight in the tick the player lands, which Grim checks as walking.
-     */
-    private fun land(abilities: FlyAbilities): Boolean {
-        if (!abilities.isFlying && context.body.player.onGround()) {
-            takeOffTicks = 0
-            return false
-        }
-
-        val jump = abilities.isFlying && takeOffTicks++ % 2 == 0
-        context.body.press(Input(false, false, false, false, jump, false, false), true)
-        return true
     }
 
     private fun progress(route: Leg): FollowState {
@@ -185,19 +200,16 @@ internal class Follower(private val context: NavigationContext, private val hand
 
         val horizontalTolerance = handling.step / 2.0
         val riseTolerance = handling.verticalSpeed / 2.0
-        // Sinking stops short of the ground on the way, as touching it ends creative flight.
-        val sinkTolerance = if (abilities.control == Acceleration.MOMENTUM && !isFinal) SINK_TOLERANCE else riseTolerance
+        val sinkTolerance =
+            if (abilities.control == Acceleration.MOMENTUM && !isFinal) SINK_TOLERANCE else riseTolerance
 
         val moves = error.horizontalDistanceSqr() > horizontalTolerance * horizontalTolerance
         val direction = if (moves) getDirectionalInputTowards(error, frameYRot) else Input.EMPTY
-        // A flight sagging a little below a route that grazes a wall's top stalls against it: only rising gets past
         val isStalled = moves && player.horizontalCollision && (handling.lastMove?.horizontalDistance() ?: 0.0) < 0.01
         val jump = error.y > riseTolerance || isStalled
-        // On ground the aim lies a block or more below, sneaking only holds the player at the edge it has to leave
         val leaves = player.onGround() && error.y < -1.0
         val sneak = error.y < -sinkTolerance && !jump && !leaves
-        val input =
-            Input(direction.forward, direction.backward, direction.left, direction.right, jump, sneak, false)
+        val input = direction.copy(jump = jump, sneak = sneak, sprint = false)
         context.body.press(input, true)
         pressed = input
         sprint = moves && error.horizontalDistance() > SPRINT_DISTANCE
@@ -303,6 +315,7 @@ internal class Follower(private val context: NavigationContext, private val hand
         const val LOOKAHEAD_MARGIN = 3.0
         const val SINK_TOLERANCE = 0.8
         const val LAND_HEIGHT = 1.0
+        const val LAND_TIMEOUT = 40
         const val SPRINT_DISTANCE = 3.0
         const val FINAL_REACH = 0.5
         const val REACH_MARGIN = 0.1

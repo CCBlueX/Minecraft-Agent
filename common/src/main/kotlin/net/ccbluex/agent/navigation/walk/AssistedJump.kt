@@ -40,6 +40,7 @@ import kotlin.math.abs
  * From LiquidBounce: [AssistedJump.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/AssistedJump.kt#L42-L294)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class AssistedJump {
 
@@ -113,7 +114,6 @@ public class AssistedJump {
          */
         public fun follow(state: PlayerMotion, yRot: Float?, jumps: Jumps): Float {
             path += state.position
-            // Off a bounce the player leaves the ground anyway and steers as in the air.
             val bounces = state.deltaY > 0.0 && !target.jump.jumps
             if (state.onGround && !bounces) {
                 if (!jumps.takeOff(state, yRot, target.pos, target.feet, target.jump, path)) {
@@ -197,7 +197,7 @@ public class AssistedJump {
         }
         this.target = target
         if (target == null) {
-            return untargeted(state, yRot, keys)
+            return untargetedJumpKeys(state, yRot, keys, ticksSinceLanding)
         }
 
         val step = target.step
@@ -205,7 +205,6 @@ public class AssistedJump {
             return leap.decide(state, yRot, step, target.jump, jumps).also { airborne = it.jump }
         }
         if (state.deltaY > 0.0 && !target.jump.jumps) {
-            // Off a bounce the player leaves the ground anyway, so this tick steers as in the air.
             airborne = true
             return target.steer(state, yRot, jumps)
         }
@@ -288,7 +287,15 @@ public class AssistedJump {
         val feet = state.blockPosition
         val standing = targets.terrain.standHeight(feet.x, feet.y, feet.z)
         val height = if (standing.isNaN()) position.y else standing
-        val found = Landings.find(targets, jumps, state, yRot, heading, maxAngle, feet, height)
+        val found = Landings.find(
+            targets = targets,
+            jumps = jumps,
+            state = state,
+            yRot = yRot,
+            heading = heading,
+            maxAngle = maxAngle,
+            stand = Landings.Stand(feet, height),
+        )
         fun best(): Landing? {
             val best = found.best ?: return null
             if (!best.bounces || best.takesOff) {
@@ -298,12 +305,20 @@ public class AssistedJump {
             val chained = Landing(best.pos, best.feet, jump, bounces = true, takesOff = true)
             val landing = state.copy()
             val turn = Arc(chained).follow(landing, yRot, jumps)
+            val next = Landings.find(
+                targets = targets,
+                jumps = jumps,
+                state = landing,
+                yRot = turn,
+                heading = heading,
+                maxAngle = maxAngle,
+                stand = Landings.Stand(best.pos, best.feet),
+            )
             val leadsOn = chained.isLanded(landing.position, landing.onGround) && landing.deltaY > 0.0 &&
-                Landings.find(targets, jumps, landing, turn, heading, maxAngle, best.pos, best.feet).best != null
+                next.best != null
             return if (leadsOn) chained else best
         }
         return when {
-            // Bouncing off slime leaves no run-up.
             state.deltaY > 0.0 -> best() ?: settle(state, yRot, jumps, feet.takeUnless { standing.isNaN() }, height)
             standing.isNaN() -> best()
             else -> found.runUp { runUpTo(it, jumps, feet, height) } ?: best()
@@ -349,53 +364,12 @@ public class AssistedJump {
         return Landing(pos, top, jump, settles = true)
     }
 
-    /**
-     * The keys without a target, or null to leave [keys] to the jump at the edge. After a landing, holds back when
-     * they would run off a block too small to stop on later. Where they only step down onto ground a little lower,
-     * like off a bed onto the floor beside it, goes on without a jump, as the one at the edge would take off there,
-     * short of the edge after.
-     */
-    private fun untargeted(state: PlayerMotion, yRot: Float, keys: LeapInput): LeapInput? {
-        val probe = state.copy()
-        var leaves = -1
-        var lands = false
-        for (tick in 0 until STEP_DOWN_TICKS) {
-            probe.tick(yRot, keys.forward, keys.strafe, jump = false, sprint = state.isSprinting)
-            if (!probe.onGround && leaves < 0) {
-                leaves = tick
-            } else if (probe.onGround && leaves >= 0) {
-                lands = true
-                break
-            }
-        }
-
-        val brakes = ticksSinceLanding < BRAKE_TICKS && leaves in 0 until BRAKE_LOOKAHEAD &&
-            state.horizontalSpeed > BRAKE_SPEED
-        // Off a bed or slime, the probe bounces and comes down where it was, which is no step.
-        val drop = state.y - probe.y
-        return when {
-            brakes -> LeapInput(-1, 0, jump = keys.jump, sprint = false)
-            leaves == 0 && lands && state.deltaY <= 0.0 && drop > 0.0 && drop <= MAX_STEP_DOWN ->
-                LeapInput(keys.forward, keys.strafe, jump = false, sprint = keys.sprint)
-            else -> null
-        }
-    }
-
     private companion object {
         const val FEET_PROBE = 1.0E-3
         const val HALF_BLOCK = 0.5
         const val MIN_AIM_DISTANCE = 0.75
         const val MAX_AIR_TICKS = 60
-
         const val BRAKE_TICKS = 10
-        const val BRAKE_LOOKAHEAD = 3
-        const val BRAKE_SPEED = 0.1
-
-        /**
-         * How far and for how many ticks a step down falls, which is walked rather than jumped off.
-         */
-        const val MAX_STEP_DOWN = 0.6
-        const val STEP_DOWN_TICKS = 5
     }
 
 }

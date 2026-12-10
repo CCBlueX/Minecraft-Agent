@@ -20,9 +20,31 @@
 package net.ccbluex.agent.skills.loot
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.navigation.TestBody
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.Skills
+import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.Slot
+import net.ccbluex.agent.world.block.BlockEntityType
+import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.entity.Player
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
+import java.lang.reflect.Proxy
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import net.minecraft.world.entity.player.Player as McPlayer
 
 /**
  * A chest is looted only while the game mode asks for it. A Blitz agent evaded and retreated while the navigator's
@@ -30,8 +52,12 @@ import kotlin.test.assertTrue
  * last, after the game mode's walk away, and its walk wins.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class LootingTest {
+
+    @BeforeTest
+    fun bootstrap() = TestInventories.bootstrap()
 
     private val chest = BlockPos(-2438, 43, 757)
 
@@ -53,5 +79,99 @@ class LootingTest {
         assertFalse(looting.stillWanted())
         assertFalse(looting.isLooting)
         assertTrue(looting.open(chest), "it can be asked for again")
+    }
+
+    @Test
+    fun `full inventory closes the open chest container and marks it opened`() {
+        val world = TestWorld.flat().set(1, 1, 0, Blocks.CHEST.defaultBlockState())
+        val level = TestLevel(world)
+        val mcPlayer = level.player(TestWorld.feet(0, 1, 0), -90f)
+        for (slot in 0 until mcPlayer.inventory.containerSize) {
+            mcPlayer.inventory.setItem(slot, ItemStack(Items.COBBLESTONE, 64))
+        }
+        val pearl = TestInventories.stack(Items.ENDER_PEARL, 1)
+        val menu = object : ContainerMenu {
+            override val slots: List<Slot> = listOf(
+                object : Slot {
+                    override val index: Int = 0
+                    override val item = pearl
+                    override val isPlayerInventory: Boolean = false
+                    override val containerSlot: Int = 0
+                },
+            )
+            override val carried get() = net.ccbluex.agent.world.item.ItemStack.EMPTY
+        }
+        var activeMenu: ContainerMenu? = null
+        var closed = 0
+        val chests = Chests()
+        val looting = Looting(chests, Wanted.DEFAULT)
+        val body = lootingBody(mcPlayer, level, onGetMenu = { activeMenu }, onUseChest = { activeMenu = menu }) {
+            activeMenu = null
+            closed++
+        }
+        val agent = Agent(body, Navigator(body), Skills(loot = looting))
+        val targetChest = BlockPos(1, 1, 0)
+
+        repeat(260) {
+            looting.open(targetChest)
+            agent.tick()
+            if (!looting.isLooting) return@repeat
+        }
+
+        assertFalse(looting.isLooting)
+        assertTrue(closed > 0)
+        assertTrue(chests.isOpened(targetChest))
+    }
+
+    private fun lootingBody(
+        mcPlayer: McPlayer,
+        level: TestLevel,
+        onGetMenu: () -> ContainerMenu?,
+        onUseChest: () -> Unit,
+        onClose: () -> Unit,
+    ): AgentBody {
+        val base = TestBody(mcPlayer)
+        val wrappedLevel = object : Level by level.toAgent() {
+            override fun getBlockEntity(pos: BlockPos): BlockEntityType? =
+                if (getBlockState(pos).`is`(BlockKind.CHEST)) {
+                    BlockEntityType.CHEST
+                } else {
+                    level.toAgent().getBlockEntity(pos)
+                }
+        }
+        return Proxy.newProxyInstance(
+            AgentBody::class.java.classLoader,
+            arrayOf(AgentBody::class.java),
+        ) { _, method, args ->
+            when {
+                method.name == "getLevel" -> wrappedLevel
+                method.name == "getPlayer" -> mcPlayer.toAgent()
+                method.name == "getPlayers" -> listOf<Player>(mcPlayer.toAgent())
+                method.name == "getContainerMenu" -> onGetMenu()
+                method.name == "closeContainer" -> {
+                    onClose()
+                    Unit
+                }
+                method.name == "useItemOn" -> {
+                    onUseChest()
+                    true
+                }
+                method.name == "look" -> {
+                    val rotation = args?.firstOrNull() as ViewRotation
+                    mcPlayer.yRot = rotation.yRot
+                    mcPlayer.xRot = rotation.xRot
+                    method.invoke(base, *args)
+                }
+                method.declaringClass.isAssignableFrom(TestBody::class.java) ->
+                    method.invoke(base, *(args ?: emptyArray()))
+                else -> when (method.returnType) {
+                    java.lang.Boolean.TYPE -> false
+                    Integer.TYPE -> 0
+                    java.lang.Float.TYPE -> 0f
+                    java.lang.Double.TYPE -> 0.0
+                    else -> null
+                }
+            }
+        } as AgentBody
     }
 }

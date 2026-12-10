@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.world.entity.Player
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -33,8 +34,10 @@ private const val RUSH_HEIGHT = 6.0
 /**
  * An enemy this close is fought where it stands, bridge or not: it hits from there.
  */
-private const val MEET_REACH = 3.5
+private const val MEET_REACH = 4.8
+private const val DISTANT_RUSHER = 9.0
 private const val END_SEARCH = 12
+private const val INLAND_STEPS = 3
 
 /**
  * Whether the agent at [own] waits at its island's bridge end for an enemy at [enemy] coming over a bridge, rather
@@ -43,20 +46,27 @@ private const val END_SEARCH = 12
  * within [MEET_REACH].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal fun waitsAtBridgeEnd(own: Vec3, island: Vec3, enemy: Vec3, enemyOnIsland: Boolean, approaching: Boolean): Boolean =
-    !enemyOnIsland && approaching &&
-        own.horizontalDistanceTo(island) <= SkyWars.ISLAND_RADIUS + 2 &&
-        enemy.horizontalDistanceTo(island) <= RUSH_RANGE &&
-        abs(enemy.y - own.y) <= RUSH_HEIGHT &&
-        own.distanceTo(enemy) > MEET_REACH
+internal fun waitsAtBridgeEnd(
+    own: Vec3,
+    island: Vec3,
+    enemy: Vec3,
+    enemyOnIsland: Boolean,
+    approaching: Boolean,
+): Boolean = !enemyOnIsland && approaching &&
+    own.horizontalDistanceTo(island) <= SkyWars.ISLAND_RADIUS + 2 &&
+    enemy.horizontalDistanceTo(island) <= RUSH_RANGE &&
+    abs(enemy.y - own.y) <= RUSH_HEIGHT &&
+    own.distanceTo(enemy) > MEET_REACH
 
 /**
- * The solid ground where the island at [island] ends towards [towards]: walking out from the island's middle, the
- * spot a step before the last one whose ground reaches a block to either side, so a bridge one block wide does not
- * count. The middle when no spot that way is that wide, null without ground under the middle.
+ * The solid ground where the island at [island] ends towards [towards]: walking out from the island's middle,
+ * [INLAND_STEPS] steps before the last spot whose ground reaches a block to either side, so a bridge one block wide
+ * does not count. The middle when no spot that way is that wide, null without ground under the middle.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Terrain.bridgeEnd(island: Vec3, towards: Vec3): Vec3? {
     val dx = towards.x - island.x
@@ -64,36 +74,48 @@ internal fun Terrain.bridgeEnd(island: Vec3, towards: Vec3): Vec3? {
     val length = hypot(dx, dz)
     val ux = if (length < 1) 0.0 else dx / length
     val uz = if (length < 1) 0.0 else dz / length
-    var last: Vec3? = null
-    var before: Vec3? = null
+    val spots = ArrayList<Vec3>()
     for (step in 0..minOf(length.toInt(), END_SEARCH)) {
         val x = island.x + ux * step
         val z = island.z + uz * step
         val ground = groundNear(x, island.y, z) ?: break
-        if (step > 0 && (groundNear(x - uz, island.y, z + ux) == null || groundNear(x + uz, island.y, z - ux) == null)) {
-            break
-        }
-        before = last
-        last = ground
+        val sideMissing = groundNear(x - uz, island.y, z + ux) == null ||
+            groundNear(x + uz, island.y, z - ux) == null
+        if (step > 0 && sideMissing) break
+        spots += ground
     }
-    return before ?: last
+    if (spots.isEmpty()) return null
+    return spots[(spots.lastIndex - INLAND_STEPS).coerceAtLeast(0)]
 }
 
 /**
- * The nearest enemy the agent waits for at its bridge end, with that end; null for none.
+ * The nearest enemy the agent waits for at its bridge end, with that end; null for none. Unarmed or unarmored agents
+ * looting their island keep looting instead of abandoning chests for a rusher more than [DISTANT_RUSHER] blocks out.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Round.rusher(): Pair<Player, Vec3>? {
     val own = player.position()
+    val looting = plan?.activity == Activity.LOOT || agent.skills.loot?.isLooting == true && onIsland(own)
+    val unequipped = GearScore.bestWeapon(player.inventory) <= 0.0 || GearScore.wornArmor(player) <= 0.0
     val rusher = enemies()
-        .filter { waitsAtBridgeEnd(own, island, it.position(), onIsland(it.position()), approaches.isApproaching(it.id)) }
+        .filter { enemy ->
+            val farWhileLooting = looting && unequipped && own.distanceTo(enemy.position()) > DISTANT_RUSHER
+            !farWhileLooting && waitsAtBridgeEnd(
+                own = own,
+                island = island,
+                enemy = enemy.position(),
+                enemyOnIsland = onIsland(enemy.position()),
+                approaching = approaches.isApproaching(enemy.id),
+            )
+        }
         .minByOrNull { it.distanceToSqr(player) } ?: return null
     return terrain.bridgeEnd(island, rusher.position())?.let { rusher to it }
 }
 
 private fun Terrain.groundNear(x: Double, y: Double, z: Double): Vec3? =
-    groundUnder(Mth.floor(x), Mth.floor(y) + 2, Mth.floor(z), 5)
+    groundUnder(Mth.floor(x), Mth.floor(y) + 4, Mth.floor(z), 9)
 
 /**
  * Which enemies come closer to a point, sampled once a second: one that came closer within the last [HOLD_SAMPLES]

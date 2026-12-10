@@ -41,7 +41,7 @@ internal class AgentCommand(
 ) : TabExecutor {
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<String>): Boolean {
-        val action = args.firstOrNull()?.lowercase()
+        val action = args.firstOrNull()?.lowercase(Locale.ROOT)
         if (action == "list") {
             list(sender)
             return true
@@ -73,7 +73,6 @@ internal class AgentCommand(
     }
 
     private fun spawn(sender: CommandSender, name: String, skinName: String?) {
-        // The console spawns at the spawn of the first world
         val location = (sender as? Entity)?.location ?: Bukkit.getWorlds().first().spawnLocation
         val bot = bots.spawn(location, name, skinName?.let(skins::cached))
         sender.sendMessage("Spawned ${bot.name}")
@@ -125,14 +124,22 @@ internal class AgentCommand(
             val player = bot.player
             val at = player?.location
             val where = when {
-                at != null -> String.format(Locale.ROOT, "%s %.1f %.1f %.1f, %.1f hp", at.world.name, at.x, at.y, at.z, player.health)
+                at != null -> String.format(
+                    Locale.ROOT,
+                    "%s %.1f %.1f %.1f, %.1f hp",
+                    at.world.name,
+                    at.x,
+                    at.y,
+                    at.z,
+                    player.health,
+                )
                 bot.isDead -> "dead"
                 else -> "waiting to spawn"
             }
             val agent = bot.agent
             val doing = when {
                 agent?.game != null -> ", plays ${agent.game?.name} (${agent.game?.phase})"
-                agent?.skills?.fight?.target != null -> agent.skills.fight?.let { fight ->
+                agent?.skills?.fight?.target != null -> agent.skills.fight.let { fight ->
                     ", fights ${fight.target?.scoreboardName}: ${fight.stats.hits} hits, " +
                         String.format(Locale.ROOT, "%.1f damage", fight.stats.damageDealt)
                 }
@@ -163,7 +170,7 @@ internal class AgentCommand(
         }
         val amount = count?.toIntOrNull()?.coerceIn(1, material.maxStackSize) ?: 1
         player.inventory.addItem(ItemStack(material, amount))
-        sender.sendMessage("Gave ${bot.name} $amount ${material.name.lowercase()}")
+        sender.sendMessage("Gave ${bot.name} $amount ${material.name.lowercase(Locale.ROOT)}")
     }
 
     private fun bot(sender: CommandSender, name: String): Bot? {
@@ -180,19 +187,19 @@ internal class AgentCommand(
     ): List<String> {
         val options = when (args.size) {
             1 -> ACTIONS + "list"
-            2 -> if (args[0].lowercase() in ACTIONS - "spawn") bots.all.map { it.name } else emptyList()
-            3 -> when (args[0].lowercase()) {
+            2 -> if (args[0].lowercase(Locale.ROOT) in ACTIONS - "spawn") bots.all.map { it.name } else emptyList()
+            3 -> when (args[0].lowercase(Locale.ROOT)) {
                 "follow" -> Bukkit.getOnlinePlayers().map { it.name }
                 "fight" -> bots.all.map { it.name } + Bukkit.getOnlinePlayers().map { it.name }
                 "give" -> listOf("diamond_sword", "iron_sword", "shield", "bow", "golden_apple")
                 "goto" -> listOf("~")
                 else -> emptyList()
             }
-            4, 5 -> if (args[0].lowercase() == "goto") listOf("~") else emptyList()
+            4, 5 -> if (args[0].lowercase(Locale.ROOT) == "goto") listOf("~") else emptyList()
             else -> emptyList()
         }
-        val typed = args.last().lowercase()
-        return options.filter { it.lowercase().startsWith(typed) }
+        val typed = args.last().lowercase(Locale.ROOT)
+        return options.filter { it.lowercase(Locale.ROOT).startsWith(typed) }
     }
 
     private companion object {

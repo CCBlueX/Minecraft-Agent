@@ -21,17 +21,26 @@ package net.ccbluex.agent.v26_3.fabric.gametest.mixin;
 
 import net.ccbluex.agent.v26_3.fabric.gametest.GameTicks;
 import net.minecraft.client.player.LocalPlayer;
+import org.jspecify.annotations.NullMarked;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/**
+ * @agent gemini-4-neon
+ */
+@NullMarked
 @Mixin(LocalPlayer.class)
 abstract class LocalPlayerTickMixin {
 
     @Inject(
         method = "aiStep",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;tick()V", shift = At.Shift.AFTER)
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/player/ClientInput;tick()V",
+            shift = At.Shift.AFTER
+        )
     )
     private void agentTest$afterInput(CallbackInfo info) {
         GameTicks.afterInput((LocalPlayer) (Object) this);
@@ -39,7 +48,11 @@ abstract class LocalPlayerTickMixin {
 
     @Inject(
         method = "tick",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/AbstractClientPlayer;tick()V", shift = At.Shift.AFTER)
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/player/AbstractClientPlayer;tick()V",
+            shift = At.Shift.AFTER
+        )
     )
     private void agentTest$afterTick(CallbackInfo info) {
         GameTicks.afterPlayerTick((LocalPlayer) (Object) this);

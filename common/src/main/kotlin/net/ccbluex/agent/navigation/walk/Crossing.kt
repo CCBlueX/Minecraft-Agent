@@ -19,21 +19,18 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.navigation.Bridging
 import net.ccbluex.agent.navigation.MIN_SPRINT_FOOD
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
-import net.ccbluex.agent.navigation.simulateTick
-import net.ccbluex.agent.navigation.withKeys
 import net.ccbluex.agent.pathfinder.walk.Step
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.Input
-import net.ccbluex.agent.math.Vec3
-import kotlin.math.abs
+import net.ccbluex.agent.world.entity.Attributes
 import kotlin.math.floor
 
 /**
@@ -42,18 +39,20 @@ import kotlin.math.floor
  * Ninja, and Ninja for placing each floor standing at the edge, which the [Follower] does itself.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Crossing(
     private val context: NavigationContext,
     private val actions: BlockActions,
     private val check: StepCheck,
-    private val stride: Stride,
+    stride: Stride,
 ) {
 
     private val body get() = context.body
     private val player get() = body.player
     private val targets = BlockTargets(context)
     private val telly = Telly(context, actions, check)
+    private val edge = CrossingEdge(context, actions, targets, stride)
 
     private var bridge: Bridge? = null
 
@@ -64,28 +63,6 @@ internal class Crossing(
         private set
 
     private var rejections = 0
-
-    /**
-     * Floors placed on this bridge, which the cadences of the methods count.
-     */
-    private var placed = 0
-    private var lastPlacement: PlacedBlock? = null
-    private var hopTicks = -1
-
-    /**
-     * Ticks left in which forward pressed again after the edge stop let go of the keys is a double tap, which the game
-     * starts sprinting with.
-     *
-     * @agent claude-opus-5-5
-     */
-    private var doubleTapTicks = 0
-    private var isHopping = false
-    private var nudge: ViewRotation? = null
-    private var nudgedFloor: BlockPos? = null
-
-    /**
-     * Whether the server refused a block on this bridge, after which every block is waited for.
-     */
     private var refused = false
 
     /**
@@ -113,11 +90,9 @@ internal class Crossing(
             val sneakingSpeed = player.getAttributeValue(Attributes.SNEAKING_SPEED)
             val canSprint = player.foodData.foodLevel > MIN_SPRINT_FOOD
             method = context.options().bridging.pick(found, context.options().riskyBridges, sneakingSpeed, canSprint)
-            placed = 0
-            lastPlacement = actions.placement
+            edge.resetForBridge()
             rejections = actions.rejections
             refused = false
-            hopTicks = -1
             context.logger.debug("Crossing a bridge of {} blocks with {}", found.length, method)
         }
         bridge = found
@@ -135,12 +110,19 @@ internal class Crossing(
         return method != null
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun clear() {
-        doubleTapTicks = 0
         bridge = null
         method = null
+        rejections = 0
+        refused = false
         view = null
         acting = null
+        edge.clear()
+        telly.clear()
     }
 
     /**
@@ -149,8 +131,8 @@ internal class Crossing(
     fun tick(keys: MovementKeys, frameYRot: Float, steps: List<Step>, index: Int): Movement {
         val bridge = checkNotNull(bridge)
         val method = checkNotNull(method)
-        countPlacement(method)
-        if (doubleTapTicks > 0) doubleTapTicks--
+        edge.countPlacement(method)
+        edge.tickDoubleTap()
         acting = null
         if (method == Bridging.TELLY) {
             return telly.tick(keys, frameYRot, steps, bridge, method.xRot).also {
@@ -183,7 +165,6 @@ internal class Crossing(
             if (waits(method)) {
                 return hold(keys, frameYRot, step, unconfirmed)
             }
-            // The server has yet to answer for this floor; the next one goes on meanwhile.
             steps.getOrNull(index + 1)?.takeIf { index + 1 < bridge.end && it.isBridge }?.let { next ->
                 target = next
                 floor = next.places.firstOrNull { !check.isPlaced(it) }
@@ -194,51 +175,32 @@ internal class Crossing(
         keys.directionalInput = getDirectionalInputTowards(tapped(target, method, bridge, position), frameYRot)
         keys.jump = false
         val pending = floor
-        keys.sneak = method.sneaksThroughout || sneaksAtEdge(keys, target, pending, method)
+        keys.sneak = method.sneaksThroughout || edge.sneaksAtEdge(keys, target, pending, method)
         if (pending != null) {
             val ready = !waits(method) || target.canClickFloor(body, keys, frameYRot, method.sneaksThroughout)
-            actions.place(pending, ready, held = aim(pending, view))
+            actions.place(pending, ready, held = edge.aim(pending, view))
             acting = pending
         }
-        hop(keys)
+        edge.hop(keys, method)
         return Movement(target.feet)
     }
 
-    /**
-     * Up one block: the floor beside first, standing at the edge, then a jump from there with the block under the
-     * landing placed at the top of it, and a sneak before landing.
-     */
     private fun rise(keys: MovementKeys, frameYRot: Float, step: Step, method: Bridging, bridge: Bridge): Movement {
         val (low, high) = step.places
         val position = player.position()
         keys.directionalInput = getDirectionalInputTowards(step.feet.subtract(position), frameYRot)
         keys.jump = false
-        view = backView(method, bridge, if (check.isPlaced(low)) STACK_X_ROT else method.xRot)
-        val view = checkNotNull(view)
+        val view = backView(method, bridge, if (check.isPlaced(low)) STACK_X_ROT else method.xRot).also { view = it }
         when {
             !check.isPlaced(low) -> {
-                keys.sneak = sneaksAtEdge(keys, step, low, Bridging.NINJA)
+                keys.sneak = edge.sneaksAtEdge(keys, step, low, Bridging.NINJA)
                 val ready = !waits(method) || step.canClickFloor(body, keys, frameYRot, sneaks = false)
-                actions.place(low, ready, held = aim(low, view))
+                actions.place(low, ready, held = edge.aim(low, view))
                 acting = low
             }
 
             waits(method) && actions.isUnconfirmed(low) -> return hold(keys, frameYRot, step, low)
-            !check.isPlaced(high) -> {
-                actions.place(high, ready = true, held = view)
-                acting = high
-                if (!player.onGround()) {
-                    keys.sneak = player.deltaMovement.y < 0.0
-                } else if (step.pastEdge(position) < -EDGE_REACH) {
-                    keys.sneak = true
-                } else if (player.deltaMovement.horizontalDistance() > STILL) {
-                    keys.directionalInput = Input.EMPTY
-                    keys.sneak = true
-                } else {
-                    keys.jump = true
-                }
-            }
-
+            !check.isPlaced(high) -> placeRiseHigh(keys, step, position, high, view)
             waits(method) && actions.isUnconfirmed(high) -> return hold(keys, frameYRot, step, high)
             else -> {
                 keys.jump = wantsJump(step, player)
@@ -248,196 +210,56 @@ internal class Crossing(
         return Movement(step.feet)
     }
 
-    /**
-     * Holds at the edge until the server keeps the block at [pos]: braking back while still moving out over a floor
-     * below, which is not stood on before, then sneaking; a method sneaking all the way brakes sneaking.
-     */
+    private fun placeRiseHigh(keys: MovementKeys, step: Step, position: Vec3, high: BlockPos, view: ViewRotation) {
+        actions.place(high, ready = true, held = view)
+        acting = high
+        when {
+            !player.onGround() -> keys.sneak = player.deltaMovement.y < 0.0
+            step.pastEdge(position) < -EDGE_REACH -> keys.sneak = true
+            player.deltaMovement.horizontalDistance() > STILL -> {
+                keys.directionalInput = Input.EMPTY
+                keys.sneak = true
+            }
+            else -> keys.jump = true
+        }
+    }
+
     private fun hold(keys: MovementKeys, frameYRot: Float, step: Step, pos: BlockPos): Movement {
         val below = pos.y < step.from.y
         keys.directionalInput =
             if (below) step.holdBack(player.position(), player.deltaMovement, frameYRot) else Input.EMPTY
         keys.jump = false
-        // A sneak would brake at a third of the strength.
         keys.sneak = keys.directionalInput == Input.EMPTY || method?.sneaksThroughout == true
         acting = pos
         return Movement(step.feet)
     }
 
-    /**
-     * The [view] held for [floor], or, standing at the edge with the view there and missing the face, the nearest
-     * look that sees it, as a player nudges the mouse; the nudge stays until the player moves on, or is made again
-     * once the turn got there and still misses, as after a slow slide along the edge.
-     */
-    private fun aim(floor: BlockPos, view: ViewRotation): ViewRotation {
-        val standing = player.onGround() && stride.moved.lengthSqr() < STILL * STILL
-        if (!standing || nudgedFloor != floor) {
-            nudge = null
-        }
-        val held = nudge
-        if (held != null) {
-            if (!isSteady(held, STEADY) || targets.clicksFrom(player.eyePosition, body.sentRotation, floor)) {
-                return held
-            }
-        } else if (!standing || !isSteady(view, STEADY) || targets.clicksFrom(player.eyePosition, view, floor)) {
-            return view
-        }
-        nudgedFloor = floor
-        nudge = targets.placeableSlot()?.let { targets.planPlacement(floor, it, nearest = true) }?.rotation
-        return nudge ?: view
-    }
-
-    /**
-     * Whether the player sneaks at the edge of [step]: a tick on without sneaking passes it, and the method does not
-     * click past the edge, or cannot from where that tick ends, still on the ground, with the rotation aimed this tick.
-     * Within [doubleTapTicks], that tick is a sprinting one.
-     *
-     * @agent claude-opus-5-5
-     */
-    private fun sneaksAtEdge(keys: MovementKeys, step: Step, floor: BlockPos?, method: Bridging): Boolean {
-        if (!player.onGround()) {
-            return false
-        }
-        val next = body.simulateTick(keys.toInput(sprint = doubleTapTicks > 0))
-        if (!next.hasBackedOffEdge) {
-            // Grim flags a sneak holding the player at the edge right after a walking tick (over 0.1 a tick) ended
-            // there, within 0.05 of leaving the floor; without keys for that tick, the sneak stops it short instead.
-            val stops = floor == null || !method.clicksPastEdge || method.resets(placed)
-            val walking = player.deltaMovement.horizontalDistance() > 0.1
-            if (stops && walking && next.player.onGround() && step.pastEdge(next.player.position()) > 0.25) {
-                keys.directionalInput = Input.EMPTY
-                doubleTapTicks = DOUBLE_TAP_TICKS
-            }
-            return false
-        }
-        val aimed = actions.rotation
-        if (floor == null || aimed == null || !method.clicksPastEdge || method.resets(placed)) {
-            return true
-        }
-        return !(isSteady(aimed, STEADY) && next.player.onGround() && targets.clicksFrom(next.player.eyePosition, aimed, floor))
-    }
-
-    /**
-     * After a placement that reset the timing, a hop in place from a stop, braked to with a sneak: a hop with the
-     * keys held would carry the player past the one block placed. Only if the game moves the player to land again.
-     */
-    private fun hop(keys: MovementKeys) {
-        if (isHopping) {
-            // Keys up until it lands, as the hop was only checked to land without them.
-            isHopping = !player.onGround()
-            if (isHopping) {
-                keys.directionalInput = Input.EMPTY
-                keys.sneak = false
-                return
-            }
-        }
-        if (hopTicks < 0 || !player.onGround()) {
-            return
-        }
-        if (player.deltaMovement.horizontalDistance() > STILL && ++hopTicks <= HOP_WAIT) {
-            keys.directionalInput = Input.EMPTY
-            keys.sneak = true
-            return
-        }
-        val input = Input.EMPTY.withKeys(jump = true, sneak = false, sprint = false)
-        val simulated = body.simulateTick(input)
-        var lands = false
-        for (tick in 0 until HOP_TICKS) {
-            if (simulated.player.onGround()) {
-                lands = simulated.player.y >= player.y - LANDING_MARGIN
-                break
-            }
-            simulated.tick()
-        }
-        if (lands) {
-            keys.directionalInput = Input.EMPTY
-            keys.jump = true
-            keys.sneak = false
-            isHopping = true
-            hopTicks = -1
-            context.logger.info("{} hops to reset its timing after block {}", method, placed)
-        } else if (++hopTicks > HOP_WAIT) {
-            hopTicks = -1
-        }
-    }
-
-    private fun countPlacement(method: Bridging) {
-        val placement = actions.placement
-        if (placement == null || placement === lastPlacement) {
-            return
-        }
-        lastPlacement = placement
-        if (method.hopsOnReset && method.resets(placed)) {
-            hopTicks = 0
-        }
-        placed++
-    }
-
-    /**
-     * The way to [target] with the side key of [method] tapped in.
-     */
     private fun tapped(target: Step, method: Bridging, bridge: Bridge, position: Vec3): Vec3 {
         val toward = target.feet.subtract(position)
         val dx = target.to.x - target.from.x
         val dz = target.to.z - target.from.z
         val along = position.x * dx + position.z * dz
-        val side = method.tap(placed, along - floor(along), bridge.turnAfter)
+        val side = method.tap(edge.placedCount, along - floor(along), bridge.turnAfter)
         if (side == 0 || toward.horizontalDistanceSqr() < MIN_TAP_DISTANCE) {
             return toward
         }
-        // To the right of the way (dx, dz) lies (-dz, dx).
         val ahead = toward.normalize()
         return Vec3(ahead.x - dz * side, 0.0, ahead.z + dx * side)
     }
 
-    /**
-     * Straight back along [bridge], turned by the method's offset on a straight one.
-     */
     private fun backView(method: Bridging, bridge: Bridge, xRot: Float): ViewRotation {
         val offset = if (bridge.isStraight) method.yRotOffset else 0f
         return ViewRotation(Mth.wrapDegrees(bridge.yRot + HALF_TURN + offset), xRot)
     }
 
-    private fun isSteady(view: ViewRotation, tolerance: Float): Boolean {
-        val sent = body.sentRotation
-        return abs(Mth.wrapDegrees(sent.yRot - view.yRot)) < tolerance && abs(sent.xRot - view.xRot) < tolerance
-    }
-
-    /**
-     * Whether each block is waited for until the server keeps it: unless risky bridges are allowed or [method] clicks
-     * past the edge anyway, and always on a bridge where the server refused one.
-     */
-    private fun waits(method: Bridging) = refused || !context.options().riskyBridges && !method.clicksPastEdge
+    private fun waits(method: Bridging) =
+        refused || !context.options().riskyBridges && !method.clicksPastEdge && !edge.resets(method)
 
     private companion object {
         const val HALF_TURN = 180f
-
-        /**
-         * LocalPlayer.sprintTriggerTime set on pressing forward.
-         */
-        const val DOUBLE_TAP_TICKS = 7
-
-        /**
-         * Degrees off the view held within which the rotation sent counts as there.
-         */
-        const val STEADY = 1f
-
-        /**
-         * Pitch for a block under the landing of a one-stack jump, steep enough to see the top it goes on.
-         */
         const val STACK_X_ROT = 84f
-
-        /**
-         * Horizontal blocks a tick under which the player counts as standing for a jump.
-         */
         const val STILL = 0.1
         const val EDGE_REACH = 0.2
         const val MIN_TAP_DISTANCE = 0.01
-        const val HOP_TICKS = 20
-
-        /**
-         * Ticks a hop is waited for after a reset before it is left out.
-         */
-        const val HOP_WAIT = 10
-        const val LANDING_MARGIN = 0.01
     }
 }

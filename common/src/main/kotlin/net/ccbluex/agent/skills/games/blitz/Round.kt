@@ -19,18 +19,21 @@
 
 package net.ccbluex.agent.skills.games.blitz
 
+import java.util.Locale
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.ChunkPos
+import net.ccbluex.agent.math.SectionPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.fight.Outnumbered
 import net.ccbluex.agent.skills.fight.Targets
 import net.ccbluex.agent.skills.games.Progress
 import net.ccbluex.agent.skills.games.RoundState
+import net.ccbluex.agent.skills.games.syncChests
 import net.ccbluex.agent.skills.gear.WeaponMemory
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.world.entity.Player
@@ -43,6 +46,7 @@ import net.ccbluex.agent.world.entity.Player
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L973-L1049)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Round(val agent: Agent, val senses: Senses) {
 
@@ -72,7 +76,6 @@ internal class Round(val agent: Agent, val senses: Senses) {
     private var refills = 0
 
     var center: Vec3? = null
-    var centerDone = false
     var centerSoughtAt = Long.MIN_VALUE / 2
     var hungerCheckAt = 0L
     private var lastPosition: Vec3? = null
@@ -145,6 +148,9 @@ internal class Round(val agent: Agent, val senses: Senses) {
     /**
      * What every playing tick takes in: kit and deathmatch timers, teleports, chests, players and places seen. The
      * deathmatch countdown running out and its start cut the running act short.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun noteRound() {
         val kitDelay = senses.kitDelaySeconds
@@ -154,13 +160,17 @@ internal class Round(val agent: Agent, val senses: Senses) {
         }
         checkTeleport()
         val toDeathmatch = senses.secondsToDeathmatch
-        if (phase != Phase.PREPARE && toDeathmatch != null && toDeathmatch <= 0) startPrepare("deathmatch countdown over")
+        if (phase != Phase.PREPARE && phase != Phase.DEATHMATCH && toDeathmatch != null && toDeathmatch <= 0) {
+            startPrepare("deathmatch countdown over")
+        }
         if (senses.isDeathmatchStarted && phase != Phase.PREPARE) startDeathmatch("deathmatch started")
         if (ticks % SYNC_TICKS == 0L) syncChests()
         targets.tick(agent)
         outnumbered.tick(agent)
         val block = player.blockPosition()
-        visitedChunks.add(ChunkPos.pack(block.x shr CHUNK_SHIFT, block.z shr CHUNK_SHIFT))
+        visitedChunks.add(
+            ChunkPos.pack(SectionPos.blockToSectionCoord(block.x), SectionPos.blockToSectionCoord(block.z)),
+        )
         for (other in targets.around()) {
             weapons.remember(other)
             lastSeen[other.scoreboardName] = Sighting(other.scoreboardName, other.position(), ticks)
@@ -168,16 +178,7 @@ internal class Round(val agent: Agent, val senses: Senses) {
     }
 
     private fun syncChests() {
-        val chests = agent.skills.loot?.chests ?: return
-        val known = chests.all
-        for (pos in senses.chests) {
-            if (pos !in known) chests.add(pos)
-        }
-        if (senses.refills > refills) {
-            refills = senses.refills
-            chests.refilled()
-        }
-        chests.secondsToRefill = senses.secondsToRefill
+        refills = agent.syncChests(senses.chests, senses.refills, refills, senses.secondsToRefill)
     }
 
     /**
@@ -300,7 +301,7 @@ internal class Round(val agent: Agent, val senses: Senses) {
 
     fun enter(next: Phase, reason: String) {
         if (phase != next) {
-            agent.decide("phase " + next.name.lowercase(), 0.0, reason)
+            agent.decide("phase " + next.name.lowercase(Locale.ROOT), 0.0, reason)
             agent.listener.phase(next.label)
         }
         phase = next
@@ -312,7 +313,6 @@ internal class Round(val agent: Agent, val senses: Senses) {
     companion object {
         const val TICKS_PER_SECOND = 20
         const val SYNC_TICKS = 20
-        const val CHUNK_SHIFT = 4
         const val CENTER_LABEL = "center"
         const val CENTER_ARRIVAL = 3.0
         const val CHEST_TICKS = 15 * TICKS_PER_SECOND

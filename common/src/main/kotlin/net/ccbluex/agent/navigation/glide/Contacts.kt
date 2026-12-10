@@ -29,10 +29,18 @@ import net.ccbluex.agent.math.AABB
  * Tells the listener the blocks the fall-flying body touched in its last move, each once while it keeps touching it.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Contacts(private val context: NavigationContext) {
 
     private var touching = emptySet<Touch>()
+
+    /**
+     * @agent gemini-4-neon
+     */
+    fun reset() {
+        touching = emptySet()
+    }
 
     fun tick() {
         val player = context.body.player
@@ -41,7 +49,7 @@ internal class Contacts(private val context: NavigationContext) {
             return
         }
 
-        val now = HashSet<Touch>()
+        val now = LinkedHashSet<Touch>()
         for (direction in Direction.entries) {
             val hit = when (direction) {
                 Direction.DOWN -> player.verticalCollisionBelow
@@ -63,11 +71,13 @@ internal class Contacts(private val context: NavigationContext) {
 
     /**
      * The block right beyond the [direction] face of [box] that it rests against, if any.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun touchedBlock(box: AABB, direction: Direction): BlockPos? {
         val level = context.body.level
-        val face = box.expandTowards(direction.stepX * PROBE, direction.stepY * PROBE, direction.stepZ * PROBE)
-            .intersect(box.move(direction.stepX * PROBE * 2, direction.stepY * PROBE * 2, direction.stepZ * PROBE * 2))
+        val face = faceSlab(box, direction)
         for (x in Mth.floor(face.minX)..Mth.floor(face.maxX)) {
             for (y in Mth.floor(face.minY)..Mth.floor(face.maxY)) {
                 for (z in Mth.floor(face.minZ)..Mth.floor(face.maxZ)) {
@@ -80,6 +90,15 @@ internal class Contacts(private val context: NavigationContext) {
             }
         }
         return null
+    }
+
+    private fun faceSlab(box: AABB, direction: Direction): AABB = when (direction) {
+        Direction.DOWN -> AABB(box.minX, box.minY - PROBE, box.minZ, box.maxX, box.minY, box.maxZ)
+        Direction.UP -> AABB(box.minX, box.maxY, box.minZ, box.maxX, box.maxY + PROBE, box.maxZ)
+        Direction.NORTH -> AABB(box.minX, box.minY, box.minZ - PROBE, box.maxX, box.maxY, box.minZ)
+        Direction.SOUTH -> AABB(box.minX, box.minY, box.maxZ, box.maxX, box.maxY, box.maxZ + PROBE)
+        Direction.WEST -> AABB(box.minX - PROBE, box.minY, box.minZ, box.minX, box.maxY, box.maxZ)
+        Direction.EAST -> AABB(box.maxX, box.minY, box.minZ, box.maxX + PROBE, box.maxY, box.maxZ)
     }
 
     private data class Touch(val pos: BlockPos, val direction: Direction)

@@ -22,6 +22,7 @@ package net.ccbluex.agent.v26_3.fabric.mixin;
 import net.ccbluex.agent.v26_3.fabric.ClientHooks;
 import net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl;
 import net.minecraft.network.protocol.Packet;
+import org.jspecify.annotations.NullMarked;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -29,7 +30,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * The rotation the server knows is the one of the last movement packet that carried one.
+ *
+ * @agent gemini-4-neon
  */
+@NullMarked
 @Mixin(ClientCommonPacketListenerImpl.class)
 abstract class ClientCommonPacketListenerImplMixin {
 

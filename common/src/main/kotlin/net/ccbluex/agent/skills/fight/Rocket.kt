@@ -25,6 +25,7 @@ import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs
@@ -35,6 +36,7 @@ import kotlin.math.abs
  * out, which hurts by the flight speed. Starts on the ground 4 to 40 blocks away with an elytra worn and fireworks.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
 
@@ -89,7 +91,6 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
         boostUntil = 0
         passes = 0
         stowed = null
-        // Spear passes whenever there is no mace to dive with
         passing = fight.hands.has { it.isSpear } && (!fight.hands.has { it.isOf(Items.MACE) } ||
             fight.random.nextDouble() < minOf(1.0, fight.skillLevel.technique))
         phase(fight, Phase.TAKEOFF)
@@ -100,6 +101,7 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
         fight.sprint = true
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.moveControlled = true
         fight.attackHeld = true
@@ -108,94 +110,113 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
         val player = fight.player
         val elapsed = fight.tick - phaseAt
         val flying = player.isFallFlying && !player.onGround()
+        val towards = Aiming.rotation(player.eyePosition, target.position()).yRot
+        return when (phase) {
+            Phase.TAKEOFF -> tickTakeoff(fight, flying, elapsed, towards)
+            Phase.BOOST, Phase.CRUISE -> tickFlight(fight, target, flying, elapsed, towards)
+            Phase.PASS -> tickPass(fight, target, flying, elapsed)
+            Phase.DIVE -> tickDive(fight, target)
+        }
+    }
+
+    private fun tickTakeoff(fight: BuiltInFight, flying: Boolean, elapsed: Long, towards: Float): Boolean {
+        fight.forward = 1f
+        fight.sprint = true
+        fight.lookAt(ViewRotation(towards, CLIMB_X_ROT), 3.0)
+        if (flying) {
+            if (!fire(fight)) return false
+            phase(fight, Phase.BOOST)
+            return true
+        }
+        if (elapsed > TAKEOFF_TICKS) return false
+        fight.jump = if (fight.player.onGround()) true else elapsed % 2 == 0L
+        return true
+    }
+
+    private fun tickFlight(
+        fight: BuiltInFight,
+        target: LivingEntity,
+        flying: Boolean,
+        elapsed: Long,
+        towards: Float,
+    ): Boolean {
+        if (!flying) return elapsed <= 5
+        val player = fight.player
+        val height = player.y - target.y
+        val spear = passing && passes < MAX_PASSES && fight.hands.has { it.isSpear }
+        if (phase == Phase.CRUISE) {
+            val switched = tryCruiseSwitch(fight, target, height, spear)
+            if (switched != null) return switched
+        }
         val eye = player.eyePosition
         val chest = target.position().add(0.0, 1.0, 0.0)
-        val towards = Aiming.rotation(eye, target.position()).yRot
-        when (phase) {
-            Phase.TAKEOFF -> {
-                fight.forward = 1f
-                fight.sprint = true
-                fight.lookAt(ViewRotation(towards, CLIMB_X_ROT), 3.0)
-                when {
-                    flying -> {
-                        if (!fire(fight)) return false
-                        phase(fight, Phase.BOOST)
-                    }
-                    elapsed > TAKEOFF_TICKS -> return false
-                    player.onGround() -> fight.jump = true
-                    // A fresh jump press in the air opens the elytra
-                    else -> fight.jump = elapsed % 2 == 0L
-                }
-            }
-            Phase.BOOST, Phase.CRUISE -> {
-                if (!flying) return elapsed <= 5
-                val height = player.y - target.y
-                val distance = fight.horizontalDistance()
-                val spear = passing && passes < MAX_PASSES && fight.hands.has { it.isSpear }
-                val mace = canDive(fight)
-                if (phase == Phase.CRUISE) {
-                    if (!spear && !mace) return false
-                    // The charge needs half a second held out before it hurts: raised well before contact
-                    if (spear && abs(height) < PASS_HEIGHT && distance in PASS_MIN..PASS_MAX) {
-                        if (!boosting(fight) && hasFirework(fight)) fire(fight)
-                        fight.hands.hold { it.isSpear }
-                        fight.body.startUsingItem(InteractionHand.MAIN_HAND)
-                        phase(fight, Phase.PASS)
-                        return true
-                    }
-                    if (mace && divesOnto(player.position(), player.deltaMovement, target.position())) {
-                        dive(fight)
-                        return true
-                    }
-                }
-                var xRot = if (phase == Phase.BOOST || height < CLIMB_HEIGHT) CLIMB_X_ROT else LEVEL_X_ROT
-                // A pass comes in at the target's height
-                if (phase == Phase.CRUISE && spear) {
-                    xRot = Aiming.rotation(eye, chest).xRot.coerceIn(-PASS_X_ROT, PASS_X_ROT)
-                }
-                fight.lookAt(ViewRotation(towards, xRot), 3.0)
-                if (!boosting(fight)) {
-                    if (phase == Phase.BOOST) {
-                        phase(fight, Phase.CRUISE)
-                    } else if (height < REFUEL_HEIGHT && hasFirework(fight)) {
-                        fire(fight)
-                    }
-                }
-            }
-            Phase.PASS -> {
-                if (!flying) return elapsed <= 5
-                if (!fight.hands.hold { it.isSpear }) return false
-                if (!fight.body.isUsingItem) fight.body.startUsingItem(InteractionHand.MAIN_HAND)
-                fight.lookAt(Aiming.rotation(eye, chest), 4.0)
-                // A main hand rocket would lower the charge: only the off hand refuels mid-pass
-                if (!boosting(fight) && fight.hands.offHand.isOf(Items.FIREWORK_ROCKET)) fire(fight)
-                // Through or past the target: away for the next pass, or up for a dive
-                val ahead = target.position().subtract(player.position()).multiply(1.0, 0.0, 1.0)
-                val past = ahead.dot(player.deltaMovement.multiply(1.0, 0.0, 1.0)) <= 0 && ahead.length() < PAST_RANGE
-                if (past || elapsed > PASS_TICKS) {
-                    fight.body.releaseUsingItem()
-                    fight.hands.holdPrimary()
-                    passes++
-                    phase(fight, Phase.CRUISE)
-                }
-            }
-            Phase.DIVE -> {
-                if (!fight.hands.hold { it.isOf(Items.MACE) } || player.onGround()) return false
-                fight.forward = 1f
-                // At two blocks a tick the target is in reach for a tick or two, and a look lands a tick after it is
-                // asked for: aimed from where the eyes will be then
-                val next = eye.add(player.deltaMovement)
-                fight.lookAt(Aiming.rotation(next, Aiming.nearestPoint(target, next)), 4.0)
-                if (player.fallDistance > SMASH_FALL && fight.inReach(target) && fight.aimedAt(target)) {
-                    fight.strike(target)
-                    return false
-                }
-            }
+        val xRot = if (phase == Phase.CRUISE && spear) {
+            Aiming.rotation(eye, chest).xRot.coerceIn(-PASS_X_ROT, PASS_X_ROT)
+        } else if (phase == Phase.BOOST || height < CLIMB_HEIGHT) {
+            CLIMB_X_ROT
+        } else {
+            LEVEL_X_ROT
+        }
+        fight.lookAt(ViewRotation(towards, xRot), 3.0)
+        if (!boosting(fight)) {
+            if (phase == Phase.BOOST) phase(fight, Phase.CRUISE) else if (height < REFUEL_HEIGHT) fireIfHeld(fight)
         }
         return true
     }
 
-    // A mace only smashes out of a glide: the elytra comes off into the hotbar, as a player swaps it in the inventory
+    private fun tryCruiseSwitch(fight: BuiltInFight, target: LivingEntity, height: Double, spear: Boolean): Boolean? {
+        val mace = canDive(fight)
+        if (!spear && !mace) return false
+        val distance = fight.horizontalDistance()
+        if (spear && abs(height) < PASS_HEIGHT && distance in PASS_MIN..PASS_MAX) {
+            if (!boosting(fight)) fireIfHeld(fight)
+            fight.hands.hold { it.isSpear }
+            fight.body.startUsingItem(InteractionHand.MAIN_HAND)
+            phase(fight, Phase.PASS)
+            return true
+        }
+        if (mace && divesOnto(fight.player.position(), fight.player.deltaMovement, target.position())) {
+            dive(fight)
+            return true
+        }
+        return null
+    }
+
+    private fun fireIfHeld(fight: BuiltInFight) {
+        if (hasFirework(fight)) fire(fight)
+    }
+
+    private fun tickPass(fight: BuiltInFight, target: LivingEntity, flying: Boolean, elapsed: Long): Boolean {
+        if (!flying) return elapsed <= 5
+        if (!fight.hands.hold { it.isSpear }) return false
+        if (!fight.body.isUsingItem) fight.body.startUsingItem(InteractionHand.MAIN_HAND)
+        val player = fight.player
+        fight.lookAt(Aiming.rotation(player.eyePosition, target.position().add(0.0, 1.0, 0.0)), 4.0)
+        if (!boosting(fight) && fight.hands.offHand.isOf(Items.FIREWORK_ROCKET)) fire(fight)
+        val ahead = target.position().subtract(player.position()).multiply(1.0, 0.0, 1.0)
+        val past = ahead.dot(player.deltaMovement.multiply(1.0, 0.0, 1.0)) <= 0 && ahead.length() < PAST_RANGE
+        if (past || elapsed > PASS_TICKS) {
+            fight.body.releaseUsingItem()
+            fight.hands.holdPrimary()
+            passes++
+            phase(fight, Phase.CRUISE)
+        }
+        return true
+    }
+
+    private fun tickDive(fight: BuiltInFight, target: LivingEntity): Boolean {
+        val player = fight.player
+        if (!fight.hands.hold { it.isOf(Items.MACE) } || player.onGround()) return false
+        fight.forward = 1f
+        val next = player.eyePosition.add(player.deltaMovement)
+        fight.lookAt(Aiming.rotation(next, Aiming.nearestPoint(target, next)), 4.0)
+        if (player.fallDistance > SMASH_FALL && fight.inReach(target) && fight.aimedAt(target)) {
+            fight.strike(target)
+            return false
+        }
+        return true
+    }
+
     private fun dive(fight: BuiltInFight) {
         val (slot, spare) = diveSlot(fight.hands::stack) ?: return
         spare?.let { fight.body.swapWithHotbar(it, slot) }
@@ -252,7 +273,8 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
 internal fun diveSlot(stack: (Int) -> ItemStack): Pair<Int, Int?>? {
     val hotbar = 0 until Hands.SCRATCH_SLOT
     hotbar.firstOrNull { stack(it).isEmpty }?.let { return it to null }
-    val spare = (Inventory.SELECTION_SIZE until Inventory.INVENTORY_SIZE).firstOrNull { stack(it).isEmpty } ?: return null
+    val spare = (Inventory.SELECTION_SIZE until Inventory.INVENTORY_SIZE)
+        .firstOrNull { stack(it).isEmpty } ?: return null
     val slot = hotbar.firstOrNull { !stack(it).isOf(Items.MACE) } ?: return null
     return slot to spare
 }
@@ -275,7 +297,5 @@ internal fun divesOnto(position: Vec3, velocity: Vec3, target: Vec3): Boolean {
 private const val DIVE_HEIGHT = 6.0
 private const val DIVE_AIM = 3.0
 
-/**
- * How many ticks of its speed a body in the air still covers: 0.91 + 0.91² + …
- */
-private const val DRIFT_TICKS = 0.91 / 0.09
+private val DRIFT_TICKS: Double =
+    LivingEntity.BASE_HORIZONTAL_AIR_DRAG / (1.0 - LivingEntity.BASE_HORIZONTAL_AIR_DRAG)

@@ -50,6 +50,7 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity
 import net.minecraft.world.level.block.entity.SignBlockEntity
 import net.minecraft.world.level.block.entity.SignTextSlot
 import net.minecraft.world.level.border.BorderStatus
+import net.minecraft.world.level.chunk.LevelChunkSection
 import net.minecraft.world.level.levelgen.Heightmap as McHeightmap
 import net.minecraft.world.phys.shapes.CollisionContext
 import java.util.concurrent.ConcurrentMap
@@ -101,8 +102,22 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks {
     override fun getEntities(except: Entity?, area: AABB, predicate: (Entity) -> Boolean): List<Entity> =
         handle.getEntities(except?.toMinecraft(), area.toMinecraft()).map { it.toAgent() }.filter(predicate)
 
-    override fun <T : Entity> getEntitiesOfClass(type: Class<T>, area: AABB, predicate: (T) -> Boolean): List<T> =
-        handle.getEntities(null, area.toMinecraft()).map { it.toAgent() }.filterIsInstance(type).filter(predicate)
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun <T : Entity> getEntitiesOfClass(type: Class<T>, area: AABB, predicate: (T) -> Boolean): List<T> {
+        val raw = handle.getEntities(null, area.toMinecraft())
+        if (raw.isEmpty()) return emptyList()
+        val result = ArrayList<T>()
+        for (entity in raw) {
+            val agent = entity.toAgent()
+            if (type.isInstance(agent)) {
+                val typed = type.cast(agent)
+                if (predicate(typed)) result += typed
+            }
+        }
+        return result
+    }
 
     override val worldBorder: WorldBorder = object : WorldBorder {
         override val minX: Double get() = handle.worldBorder.minX
@@ -143,35 +158,80 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks {
         return chunk.blockEntities.filter { (_, entity) -> entity.type() == type }.map { (pos, _) -> pos.toAgent() }
     }
 
-    override fun findBlocks(chunkX: Int, chunkZ: Int, minY: Int, maxY: Int, test: (BlockState) -> Boolean): List<BlockPos> {
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun findBlocks(
+        chunkX: Int,
+        chunkZ: Int,
+        minY: Int,
+        maxY: Int,
+        test: (BlockState) -> Boolean,
+    ): List<BlockPos> {
         val chunk = handle.chunkSource.getChunkNow(chunkX, chunkZ) ?: return emptyList()
         val found = ArrayList<BlockPos>()
         for ((index, section) in chunk.sections.withIndex()) {
             val baseY = SectionPos.sectionToBlockCoord(chunk.getSectionYFromSectionIndex(index))
-            if (baseY + 15 < minY || baseY > maxY || !section.maybeHas { test(it.toAgent()) }) continue
-            for (y in 0..15) for (z in 0..15) for (x in 0..15) {
-                if (baseY + y in minY..maxY && test(section.getBlockState(x, y, z).toAgent())) {
-                    found += BlockPos(SectionPos.sectionToBlockCoord(chunkX) + x, baseY + y, SectionPos.sectionToBlockCoord(chunkZ) + z)
+            val outOfRange = baseY + SectionPos.SECTION_MAX_INDEX < minY || baseY > maxY
+            if (outOfRange || !section.maybeHas { test(it.toAgent()) }) {
+                continue
+            }
+            collectMatchingBlocks(
+                section = section,
+                chunkX = chunkX,
+                chunkZ = chunkZ,
+                baseY = baseY,
+                minY = minY,
+                maxY = maxY,
+                test = test,
+                out = found,
+            )
+        }
+        return found
+    }
+
+    @Suppress("LongParameterList")
+    private fun collectMatchingBlocks(
+        section: LevelChunkSection,
+        chunkX: Int,
+        chunkZ: Int,
+        baseY: Int,
+        minY: Int,
+        maxY: Int,
+        test: (BlockState) -> Boolean,
+        out: MutableList<BlockPos>,
+    ) {
+        val startX = SectionPos.sectionToBlockCoord(chunkX)
+        val startZ = SectionPos.sectionToBlockCoord(chunkZ)
+        for (y in 0..SectionPos.SECTION_MAX_INDEX) {
+            val worldY = baseY + y
+            if (worldY !in minY..maxY) continue
+            for (z in 0..SectionPos.SECTION_MAX_INDEX) {
+                for (x in 0..SectionPos.SECTION_MAX_INDEX) {
+                    if (test(section.getBlockState(x, y, z).toAgent())) {
+                        out += BlockPos(startX + x, worldY, startZ + z)
+                    }
                 }
             }
         }
-        return found
     }
 
     override fun signs(chunkX: Int, chunkZ: Int): Map<BlockPos, List<String>> {
         val chunk = handle.chunkSource.getChunkNow(chunkX, chunkZ) ?: return emptyMap()
         return chunk.blockEntities.values.filterIsInstance<SignBlockEntity>().associate { sign ->
-            sign.blockPos.toAgent() to SignTextSlot.entries.flatMap { sign.getText(it).getMessages(false) }.map { it.string }
+            val lines = SignTextSlot.entries.flatMap { sign.getText(it).getMessages(false) }.map { it.string }
+            sign.blockPos.toAgent() to lines
         }
     }
 
     override fun placedState(stack: ItemStack, hit: BlockHitResult, rotation: ViewRotation): BlockState? {
         val game = stack.toMinecraft()
         val item = game.item as? BlockItem ?: return null
-        val context = item.updatePlacementContext(LookingContext(handle, game, hit.toMinecraft(), rotation)) ?: return null
-        // Items such as signs and torches pick between blocks themselves; for a plain block that would also count
-        // the player in the way, who may stand there while it predicts a click from elsewhere
-        if (item.javaClass != BlockItem::class.java) return (getPlacementState.invoke(item, context) as McBlockState?)?.toAgent()
+        val context = item.updatePlacementContext(LookingContext(handle, game, hit.toMinecraft(), rotation))
+            ?: return null
+        if (item.javaClass != BlockItem::class.java) {
+            return (getPlacementState.invoke(item, context) as McBlockState?)?.toAgent()
+        }
         return item.block.getStateForPlacement(context)?.takeIf { it.canSurvive(handle, context.clickedPos) }?.toAgent()
     }
 
@@ -188,7 +248,12 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks {
  *
  * @agent claude-opus-5-5
  */
-private class LookingContext(level: McLevel, stack: McItemStack, hit: McBlockHitResult, private val rotation: ViewRotation) :
+private class LookingContext(
+    level: McLevel,
+    stack: McItemStack,
+    hit: McBlockHitResult,
+    private val rotation: ViewRotation,
+) :
     BlockPlaceContext(level, null, InteractionHand.MAIN_HAND, stack, hit) {
 
     override fun getHorizontalDirection(): McDirection = McDirection.fromYRot(rotation.yRot.toDouble())
@@ -205,7 +270,6 @@ private class LookingContext(level: McLevel, stack: McItemStack, hit: McBlockHit
     override fun getNearestLookingDirections(): Array<McDirection> {
         val nearest = nearest()
         if (replacingClickedOnBlock()) return nearest
-        // As in vanilla, the block clicked on comes first
         val opposite = clickedFace.opposite
         return arrayOf(opposite) + nearest.filter { it != opposite }
     }
@@ -223,8 +287,8 @@ private fun BlockEntity.type(): BlockEntityType = when (this) {
     else -> BlockEntityType.OTHER
 }
 
-// Protected in the game: the state an item places for a context, as its own subclass decides
-private val getPlacementState = BlockItem::class.java.getDeclaredMethod("getPlacementState", BlockPlaceContext::class.java)
+private val getPlacementState = BlockItem::class.java
+    .getDeclaredMethod("getPlacementState", BlockPlaceContext::class.java)
     .apply { isAccessible = true }
 
 private val levels: ConcurrentMap<McLevel, Level> = MapMaker().weakKeys().makeMap()

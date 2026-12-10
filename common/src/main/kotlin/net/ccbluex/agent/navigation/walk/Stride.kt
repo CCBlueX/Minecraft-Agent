@@ -68,15 +68,15 @@ internal class Stride {
      * Measures the move [player] made since the last call; once a tick, before its movement.
      *
      * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun tick(player: Player) {
         val position = player.position()
         val last = lastPosition
         val speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED)
-        moved = if (last != null && player.tickCount == lastTick + 1) position.subtract(last) else Vec3.ZERO
-        if (last != null && player.tickCount == lastTick + 1 && wasOnGround && !wasCrouching && speed == lastSpeed &&
-            walksPlainly(player)
-        ) {
+        val isConsecutive = last != null && player.tickCount == lastTick + 1
+        moved = if (isConsecutive) position.subtract(last) else Vec3.ZERO
+        if (isConsecutive && canMeasure(player, speed)) {
             val pushed = Mth.length(position.x - last.x - carried.x, position.z - last.z - carried.z)
             val vanilla = speed * INPUT_SCALE
             if (vanilla > 0.0 && pushed > vanilla * MIN_SHARE) {
@@ -90,6 +90,9 @@ internal class Stride {
         lastSpeed = speed
         lastTick = player.tickCount
     }
+
+    private fun canMeasure(player: Player, speed: Double): Boolean =
+        wasOnGround && !wasCrouching && speed == lastSpeed && walksPlainly(player)
 
     /**
      * [searched], the abilities a route was searched with, with [player] walking as fast as measured; [searched]

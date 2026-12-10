@@ -36,6 +36,8 @@ import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.item.component.ItemAttributeModifiers
 import java.util.concurrent.ConcurrentHashMap
+import net.minecraft.world.effect.MobEffect as McMobEffect
+import net.minecraft.world.entity.ai.attributes.Attribute as McAttribute
 import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
@@ -53,7 +55,10 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     override val isDamageableItem: Boolean get() = handle.isDamageableItem
     override val isEmpty: Boolean get() = handle.isEmpty
 
-    override fun copy(): ItemStack = StackView(handle.copy())
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun copy(): ItemStack = handle.copy().toAgent()
 
     override fun getDestroySpeed(state: BlockState): Float = handle.getDestroySpeed(state.toMinecraft())
 
@@ -122,18 +127,20 @@ public fun McItemStack.toAgent(): ItemStack = if (isEmpty) ItemStack.EMPTY else 
 internal val Holder<*>.id: String
     get() = unwrapKey().orElseThrow().identifier().toString()
 
-private val attributes = ConcurrentHashMap<Attribute, Holder<net.minecraft.world.entity.ai.attributes.Attribute>>()
+private val attributes = ConcurrentHashMap<Attribute, Holder<McAttribute>>()
 
 /**
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal fun Attribute.toMinecraft(): Holder<net.minecraft.world.entity.ai.attributes.Attribute> =
+internal fun Attribute.toMinecraft(): Holder<McAttribute> =
     attributes.computeIfAbsent(this) { BuiltInRegistries.ATTRIBUTE.get(Identifier.parse(it.id)).orElseThrow() }
 
-private val effects = ConcurrentHashMap<MobEffect, Holder<net.minecraft.world.effect.MobEffect>>()
+private val effects = ConcurrentHashMap<MobEffect, Holder<McMobEffect>>()
 
 /**
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal fun MobEffect.toMinecraft(): Holder<net.minecraft.world.effect.MobEffect> =
+internal fun MobEffect.toMinecraft(): Holder<McMobEffect> =
     effects.computeIfAbsent(this) { BuiltInRegistries.MOB_EFFECT.get(Identifier.parse(it.id)).orElseThrow() }

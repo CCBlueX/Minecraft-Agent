@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import com.google.common.collect.MapMaker
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
@@ -26,12 +27,8 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Abilities
-import net.ccbluex.agent.world.entity.AbstractArrow
-import net.ccbluex.agent.world.entity.AbstractBoat
-import net.ccbluex.agent.world.entity.ArmorStand
 import net.ccbluex.agent.world.entity.Attribute
 import net.ccbluex.agent.world.entity.Attributes
-import net.ccbluex.agent.world.entity.EndCrystal
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.FishingHook
@@ -39,39 +36,27 @@ import net.ccbluex.agent.world.entity.FoodData
 import net.ccbluex.agent.world.entity.GameType
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.ItemCooldowns
-import net.ccbluex.agent.world.entity.ItemEntity
 import net.ccbluex.agent.world.entity.LivingEntity
-import net.ccbluex.agent.world.entity.Minecart
-import net.ccbluex.agent.world.entity.MinecartTNT
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffectInstance
-import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Pose
-import net.ccbluex.agent.world.entity.Projectile
-import net.ccbluex.agent.world.entity.ThrownEnderpearl
+import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
-import net.minecraft.server.v1_8_R3.EntityArmorStand
-import net.minecraft.server.v1_8_R3.EntityArrow
-import net.minecraft.server.v1_8_R3.EntityBoat
-import net.minecraft.server.v1_8_R3.EntityEnderCrystal
-import net.minecraft.server.v1_8_R3.EntityEnderPearl
-import net.minecraft.server.v1_8_R3.EntityFishingHook
+import net.minecraft.server.v1_8_R3.EntityHorse
 import net.minecraft.server.v1_8_R3.EntityHuman
-import net.minecraft.server.v1_8_R3.EntityItem
 import net.minecraft.server.v1_8_R3.EntityLiving
-import net.minecraft.server.v1_8_R3.EntityMinecartAbstract
-import net.minecraft.server.v1_8_R3.EntityMinecartTNT
 import net.minecraft.server.v1_8_R3.EntityPlayer
-import net.minecraft.server.v1_8_R3.EntityProjectile
 import net.minecraft.server.v1_8_R3.EntityTypes
 import net.minecraft.server.v1_8_R3.GenericAttributes
 import net.minecraft.server.v1_8_R3.Material
 import net.minecraft.server.v1_8_R3.MobEffectList
 import net.minecraft.server.v1_8_R3.WorldSettings
-import java.util.Collections
+import java.lang.reflect.Field
+import java.util.Locale
 import java.util.UUID
-import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentMap
+import kotlin.math.sqrt
 import net.minecraft.server.v1_8_R3.Entity as McEntity
 import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
 
@@ -79,6 +64,7 @@ import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
  * A 1.8 entity as the library sees it, read live from the game's entity; one view per entity.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal open class EntityView(open val handle: McEntity) : Entity {
     override val id: Int get() = handle.id
@@ -121,59 +107,52 @@ internal open class EntityView(open val handle: McEntity) : Entity {
     override val controlledVehicle: Entity? get() = vehicle
     override val rootVehicle: Entity get() = generateSequence<Entity>(this) { it.vehicle }.last()
     override fun getPassengerRidingPosition(passenger: Entity): Vec3 = position().add(0.0, handle.an(), 0.0)
-    override fun distanceTo(other: Entity): Float = Math.sqrt(distanceToSqr(other)).toFloat()
+    override fun distanceTo(other: Entity): Float = sqrt(distanceToSqr(other)).toFloat()
     override fun distanceToSqr(other: Entity): Double = distanceToSqr(other.position())
     override fun distanceToSqr(point: Vec3): Double = point.distanceToSqr(position())
     override val name: String get() = handle.name
     override val scoreboardName: String get() = handle.name
 
-    // 1.8 names its entity types in camel case, modern ids in snake case; players have none
+    /**
+     * @agent gemini-4-neon
+     */
     override val typeId: String
-        get() = "minecraft:" + (EntityTypes.b(handle)?.replace(CAMEL_CASE, "_")?.lowercase() ?: "player")
+        get() = "minecraft:" + (EntityTypes.b(handle)?.let(::modernTypeName) ?: "player")
     override val customName: String? get() = handle.customName?.takeIf { it.isNotEmpty() }
     override val isCustomNameVisible: Boolean get() = handle.customNameVisible
     override fun toString(): String = "EntityView($handle)"
 
     companion object {
         private val CAMEL_CASE = Regex("(?<=[a-z])(?=[A-Z])")
+        private val RENAMED_TYPES = mapOf(
+            "XPOrb" to "experience_orb", "ThrownEgg" to "egg", "ThrownEnderpearl" to "ender_pearl",
+            "EyeOfEnderSignal" to "eye_of_ender", "ThrownPotion" to "splash_potion",
+            "ThrownExpBottle" to "experience_bottle", "PrimedTnt" to "tnt", "FallingSand" to "falling_block",
+            "FireworksRocketEntity" to "firework_rocket", "Boat" to "oak_boat", "MinecartRideable" to "minecart",
+            "MinecartChest" to "chest_minecart", "MinecartFurnace" to "furnace_minecart",
+            "MinecartTNT" to "tnt_minecart", "MinecartHopper" to "hopper_minecart",
+            "MinecartSpawner" to "spawner_minecart", "MinecartCommandBlock" to "command_block_minecart",
+            "PigZombie" to "zombified_piglin", "LavaSlime" to "magma_cube", "WitherBoss" to "wither",
+            "MushroomCow" to "mooshroom", "SnowMan" to "snow_golem", "Ozelot" to "ocelot",
+            "VillagerGolem" to "iron_golem", "EntityHorse" to "horse", "EnderCrystal" to "end_crystal",
+        )
 
-        private val views = Collections.synchronizedMap(WeakHashMap<McEntity, EntityView>())
+        private val views: ConcurrentMap<McEntity, EntityView> = MapMaker().weakKeys().makeMap()
 
-        fun view(entity: McEntity): EntityView = views.getOrPut(entity) { create(entity) }
+        /**
+         * @agent claude-opus-5-5
+         * @agent gemini-4-neon
+         */
+        fun view(entity: McEntity): EntityView = views.computeIfAbsent(entity, ::createEntityView)
 
-        private fun create(entity: McEntity): EntityView = when (entity) {
-            is EntityArmorStand -> object : LivingEntityView(entity), ArmorStand {
-                override val isMarker: Boolean get() = entity.s()
-            }
-            is EntityHuman -> PlayerView(entity)
-            is EntityLiving -> LivingEntityView(entity)
-            is EntityItem -> object : EntityView(entity), ItemEntity {
-                override val item: ItemStack get() = StackView.of(entity.itemStack)
-            }
-            is EntityEnderPearl -> object : EntityView(entity), ThrownEnderpearl {
-                override val owner: Entity? get() = entity.shooter?.let(::view)
-            }
-            is EntityFishingHook -> object : EntityView(entity), FishingHook {
-                override val owner: Entity? get() = entity.owner?.let(::view)
-                override val hookedIn: Entity? get() = entity.hooked?.let(::view)
-            }
-            is EntityArrow -> object : EntityView(entity), AbstractArrow {
-                override val owner: Entity? get() = entity.shooter?.let(::view)
-            }
-            is EntityProjectile -> object : EntityView(entity), Projectile {
-                override val owner: Entity? get() = entity.shooter?.let(::view)
-            }
-            is EntityEnderCrystal -> object : EntityView(entity), EndCrystal {}
-            is EntityMinecartTNT -> object : EntityView(entity), MinecartTNT {}
-            is EntityMinecartAbstract -> object : EntityView(entity), Minecart {}
-            is EntityBoat -> object : EntityView(entity), AbstractBoat {}
-            else -> EntityView(entity)
-        }
+        private fun modernTypeName(name: String): String =
+            RENAMED_TYPES[name] ?: name.replace(CAMEL_CASE, "_").lowercase(Locale.ROOT)
     }
 }
 
 /**
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal open class LivingEntityView(override val handle: EntityLiving) : EntityView(handle), LivingEntity {
     override val health: Float get() = handle.health
@@ -182,7 +161,8 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
     override val hurtTime: Int get() = handle.hurtTicks
     override val isBlocking: Boolean get() = (handle as? EntityHuman)?.isBlocking == true
     override val isUsingItem: Boolean get() = (handle as? EntityHuman)?.bS() == true
-    override val useItem: ItemStack get() = (handle as? EntityHuman)?.let { StackView.of(USED.get(it) as McItemStack?) } ?: ItemStack.EMPTY
+    override val useItem: ItemStack
+        get() = (handle as? EntityHuman)?.let { StackView.of(USED.get(it) as McItemStack?) } ?: ItemStack.EMPTY
     override val mainHandItem: ItemStack get() = StackView.of(handle.bA())
     override val offhandItem: ItemStack get() = ItemStack.EMPTY
     override fun getItemInHand(hand: InteractionHand): ItemStack =
@@ -199,15 +179,19 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
     override fun getEffect(effect: MobEffect): MobEffectInstance? = activeEffects.firstOrNull { it.effect == effect }
     override val activeEffects: Collection<MobEffectInstance>
         get() = handle.effects.values.map { StackView.effect(it.effectId, it.duration, it.amplifier) }
+    /**
+     * @agent gemini-4-neon
+     */
     override fun getAttributeValue(attribute: Attribute): Double = when (attribute) {
         Attributes.MOVEMENT_SPEED -> handle.getAttributeInstance(GenericAttributes.MOVEMENT_SPEED).value
         Attributes.ATTACK_DAMAGE -> handle.getAttributeInstance(GenericAttributes.ATTACK_DAMAGE)?.value ?: 1.0
-        Attributes.JUMP_STRENGTH -> JUMP_STRENGTH
+        ARMOR_ATTRIBUTE -> handle.br().toDouble()
+        Attributes.JUMP_STRENGTH ->
+            (handle as? EntityHorse)?.jumpStrength ?: LivingEntity.BASE_JUMP_POWER.toDouble()
         Attributes.STEP_HEIGHT -> handle.S.toDouble()
-        Attributes.SAFE_FALL_DISTANCE -> SAFE_FALL_DISTANCE
+        Attributes.SAFE_FALL_DISTANCE -> Entity.BASE_SAFE_FALL_DISTANCE.toDouble()
         Attributes.SNEAKING_SPEED -> SNEAKING_SPEED
         Attributes.ENTITY_INTERACTION_RANGE -> ATTACK_REACH
-        // No attack cooldown: a full strength hit every time
         Attributes.ATTACK_SPEED -> UNLIMITED_ATTACK_SPEED
         else -> 0.0
     }
@@ -220,13 +204,12 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
     override fun hasLineOfSight(other: Entity): Boolean =
         (other as? EntityView)?.let { handle.hasLineOfSight(it.handle) } ?: false
     override val isSwinging: Boolean get() = handle.ar
-    override fun getSwingAnimation(partialTick: Float): Float = if (handle.ar) (handle.`as` + partialTick) / SWING_TICKS else 0f
+    override fun getSwingAnimation(partialTick: Float): Float =
+        if (handle.ar) (handle.`as` + partialTick) / SWING_TICKS else 0f
 
     private companion object {
-        // EntityHuman's item in use, which it keeps private
-        val USED: java.lang.reflect.Field = EntityHuman::class.java.getDeclaredField("g").apply { isAccessible = true }
-        const val JUMP_STRENGTH = 0.41999998688697815
-        const val SAFE_FALL_DISTANCE = 3.0
+        val USED: Field = EntityHuman::class.java.getDeclaredField("g").apply { isAccessible = true }
+        val ARMOR_ATTRIBUTE = Attribute.of("armor")
         const val SNEAKING_SPEED = 0.3
         const val ATTACK_REACH = 3.0
         const val UNLIMITED_ATTACK_SPEED = 1024.0
@@ -236,6 +219,7 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
 
 /**
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(handle), Player {
     override val inventory: Inventory = object : Inventory {
@@ -258,9 +242,8 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     override val foodData: FoodData = object : FoodData {
         override val foodLevel: Int get() = handle.foodData.foodLevel
     }
-    // 1.8 has no item cooldowns
     override val cooldowns: ItemCooldowns = object : ItemCooldowns {
-        override fun isOnCooldown(item: net.ccbluex.agent.world.item.Item): Boolean = false
+        override fun isOnCooldown(item: Item): Boolean = false
     }
     override fun gameMode(): GameType? = (handle as? EntityPlayer)?.playerInteractManager?.gameMode?.let {
         when (it) {
@@ -291,8 +274,8 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     override val isInPowderSnow: Boolean get() = false
     override val wasInPowderSnow: Boolean get() = false
 
-    // 1.8 takes friction from under the centre, where PlayerMotion's 1.8 step looks too
-    override val mainSupportingBlockPos: BlockPos? get() = if (handle.onGround) blockPosBelowThatAffectsMyMovement else null
+    override val mainSupportingBlockPos: BlockPos?
+        get() = if (handle.onGround) blockPosBelowThatAffectsMyMovement else null
     override val blockPosBelowThatAffectsMyMovement: BlockPos
         get() = BlockPos(Mth.floor(handle.locX), Mth.floor(handle.boundingBox.b) - 1, Mth.floor(handle.locZ))
     override val knownMovement: Vec3 get() = deltaMovement
@@ -301,16 +284,23 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     override val zo: Double get() = handle.lastZ
     override val xRotO: Float get() = handle.lastPitch
     override val yRotO: Float get() = handle.lastYaw
-    override val pose: Pose get() = Pose.STANDING
+    /**
+     * @agent gemini-4-neon
+     */
+    override val pose: Pose
+        get() = when {
+            handle.isSleeping -> Pose.SLEEPING
+            handle.isSneaking -> Pose.CROUCHING
+            else -> Pose.STANDING
+        }
     override val fishing: FishingHook? get() = handle.hookedFish?.let { view(it) as? FishingHook }
     override val noJumpDelay: Int get() = JUMP_DELAY.getInt(handle)
     override val latency: Int? get() = (handle as? EntityPlayer)?.ping
 
-    // No attack cooldown under 1.8 rules
     override fun getAttackStrengthScale(adjustTicks: Float): Float = 1f
 
     private companion object {
-        val JUMP_DELAY: java.lang.reflect.Field = EntityLiving::class.java.getDeclaredField("bn").apply { isAccessible = true }
+        val JUMP_DELAY: Field = EntityLiving::class.java.getDeclaredField("bn").apply { isAccessible = true }
         const val ARMOR_SLOTS = 4
         const val ATTACK_REACH = 3.0
         const val SURVIVAL_REACH = 4.5
@@ -318,8 +308,12 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     }
 }
 
-/** @agent claude-opus-5-5 */
+/**
+ * @agent claude-opus-5-5
+ */
 internal fun McEntity.toAgent(): EntityView = EntityView.view(this)
 
-/** @agent claude-opus-5-5 */
+/**
+ * @agent claude-opus-5-5
+ */
 internal fun EntityHuman.toAgent(): PlayerView = EntityView.view(this) as PlayerView

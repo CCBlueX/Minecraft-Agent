@@ -27,7 +27,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.INVENTORY_SLOTS
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.count
 import net.ccbluex.agent.skills.dig
@@ -37,6 +36,7 @@ import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.ItemEntity
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
@@ -47,6 +47,7 @@ import net.ccbluex.agent.world.item.ItemStack
  * carried, and all of them once the build is done.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Scaffold(
     private val agent: Agent,
@@ -61,7 +62,8 @@ internal class Scaffold(
      * Whether the block at [pos] is one put up as a spare: one [placed] knows, or of a kind put up as one before,
      * as walks outside [walkTo] may put one up too.
      */
-    fun isOwn(pos: BlockPos): Boolean = pos in placed || agent.body.level.getBlockState(pos).block.asItem() in spareItems
+    fun isOwn(pos: BlockPos): Boolean =
+        pos in placed || agent.body.level.getBlockState(pos).block.asItem() in spareItems
 
     /**
      * Blocks of the build that had a spot to place them from only on a spare block, while none was carried.
@@ -101,7 +103,7 @@ internal class Scaffold(
      */
     fun carriesSpare(): Boolean {
         val inventory = agent.body.player.inventory
-        return (0 until INVENTORY_SLOTS).any { isPlaceable(inventory.getItem(it)) }
+        return (0 until Inventory.INVENTORY_SIZE).any { isPlaceable(inventory.getItem(it)) }
     }
 
     /**
@@ -125,7 +127,8 @@ internal class Scaffold(
      */
     suspend fun put(pos: BlockPos): Boolean {
         val player = agent.body.player
-        val slot = (0 until INVENTORY_SLOTS).firstOrNull { isPlaceable(player.inventory.getItem(it)) } ?: return false
+        val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { isPlaceable(player.inventory.getItem(it)) }
+            ?: return false
         if (!stepOff(pos)) return false
         if (!agent.placeBlock(slot, pos)) return false
         placed += pos
@@ -170,14 +173,20 @@ internal class Scaffold(
      */
     fun propCell(pos: BlockPos): BlockPos? {
         val level = agent.body.level
-        val facing = blueprint[pos]?.let {
-            it.getOptionalValue(BlockStateProperties.FACING) ?: it.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING)
+        val facing = blueprint[pos]?.let { state ->
+            state.getOptionalValue(BlockStateProperties.FACING)
+                ?: state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING)
         }
-        val sides = (listOfNotNull(facing) + Direction.DOWN + Direction.Plane.HORIZONTAL + Direction.UP).distinct().map(pos::relative)
-        fun canHold(cell: BlockPos) = level.getBlockState(cell).canBeReplaced() &&
-            Direction.entries.any { !level.getBlockState(cell.relative(it)).getCollisionShape(level, cell.relative(it)).isEmpty }
-        fun isLater(cell: BlockPos) = cell.y >= pos.y && blueprint[cell]?.let { !follows(it) && it.fluidState.isEmpty } == true
-        return sides.firstOrNull { it.asLong() !in reserved && canHold(it) } ?: sides.firstOrNull { isLater(it) && canHold(it) }
+        val sides = (listOfNotNull(facing) + Direction.DOWN + Direction.Plane.HORIZONTAL + Direction.UP)
+            .distinct()
+            .map(pos::relative)
+        fun canHold(cell: BlockPos) = level.getBlockState(cell).canBeReplaced() && Direction.entries.any { side ->
+            !level.getBlockState(cell.relative(side)).getCollisionShape(level, cell.relative(side)).isEmpty
+        }
+        fun isLater(cell: BlockPos) = cell.y >= pos.y &&
+            blueprint[cell]?.let { !follows(it) && it.fluidState.isEmpty } == true
+        return sides.firstOrNull { it.asLong() !in reserved && canHold(it) }
+            ?: sides.firstOrNull { isLater(it) && canHold(it) }
     }
 
     /**
@@ -246,7 +255,11 @@ internal class Scaffold(
         val y = keys.minOf { it.y }
         return BlockPos.betweenClosed(BlockPos(minX, y, minZ), BlockPos(maxX, y, maxZ)).map { it.immutable() }
             .filter { it.x == minX || it.x == maxX || it.z == minZ || it.z == maxZ }
-            .filter { level.getBlockState(it).canBeReplaced() && level.getBlockState(it.above()).canBeReplaced() && !level.getBlockState(it.below()).canBeReplaced() }
+            .filter {
+                level.getBlockState(it).canBeReplaced() &&
+                    level.getBlockState(it.above()).canBeReplaced() &&
+                    !level.getBlockState(it.below()).canBeReplaced()
+            }
             .minByOrNull { it.distToCenterSqr(agent.body.player.position()) }
     }
 
@@ -254,10 +267,12 @@ internal class Scaffold(
      * Digs out what was put up outside the build but the [props] whose block is still missing, nearest first and
      * each pillar top down, and picks the blocks up again; with [around], only what stands in the cell of one of
      * these blocks or where the player would stand to place it.
+     *
+     * @agent gemini-4-neon
      */
     suspend fun clear(around: Collection<BlockPos>? = null) {
         val failed = HashSet<BlockPos>()
-        while (true) {
+        while (agent.body.player.isAlive) {
             val pos = nearest(null) { pos ->
                 pos !in failed && (around == null || around.any { isInStand(pos, it) })
             } ?: return
@@ -293,7 +308,9 @@ internal class Scaffold(
      */
     private fun mayComeDown(pos: BlockPos): Boolean {
         val level = agent.body.level
-        return pos !in blueprint && props[pos]?.let { held -> blueprint[held]?.let { !isBuilt(level, held, it) } } != true &&
+        val held = props[pos]
+        val holdsUnbuilt = held != null && blueprint[held]?.let { !isBuilt(level, held, it) } == true
+        return pos !in blueprint && !holdsUnbuilt &&
             Direction.entries.none { it != Direction.DOWN && isLiquid(level.getBlockState(pos.relative(it))) }
     }
 
@@ -307,7 +324,6 @@ internal class Scaffold(
         if (!state.canBeReplaced()) {
             val item = ItemMatch.of(state.block.asItem())
             val carried = inventory.count(item)
-            // One the build covered shows only from a side, where the walk to dig it may not go
             if (!agent.dig(pos, forDrops = false)) {
                 val spot = Direction.Plane.HORIZONTAL.asSequence().map(pos::relative)
                     .filter { level.getBlockState(it).getCollisionShape(level, it).isEmpty }
@@ -317,9 +333,10 @@ internal class Scaffold(
                 if (!agent.dig(pos, forDrops = false)) return false
             }
             val center = Vec3.atCenterOf(pos)
-            // The drop shows a tick or more after the block went, unless the player stood on it and took it at once
             tickConditional(20) {
-                inventory.count(item) > carried || level.getEntitiesOfClass(ItemEntity::class.java, AABB.ofSize(center, 3.0, 3.0, 3.0)).isNotEmpty()
+                val dropBox = AABB.ofSize(center, 3.0, 3.0, 3.0)
+                inventory.count(item) > carried ||
+                    level.getEntitiesOfClass(ItemEntity::class.java, dropBox).isNotEmpty()
             }
             if (inventory.count(item) <= carried) agent.pickUpItems(center, 1.5, 100)
         }

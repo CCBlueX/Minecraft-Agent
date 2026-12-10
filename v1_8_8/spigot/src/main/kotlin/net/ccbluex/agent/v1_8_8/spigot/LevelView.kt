@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import com.google.common.collect.MapMaker
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
@@ -30,7 +31,6 @@ import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.WorldBorder
 import net.ccbluex.agent.world.block.BlockEntityType
 import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.world.block.Shapes
 import net.ccbluex.agent.world.block.VoxelShape
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
@@ -44,13 +44,13 @@ import net.minecraft.server.v1_8_R3.TileEntityChest
 import net.minecraft.server.v1_8_R3.TileEntitySign
 import net.minecraft.server.v1_8_R3.World
 import net.minecraft.server.v1_8_R3.WorldServer
-import java.util.Collections
-import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentMap
 
 /**
  * A 1.8 world as the agents see it, read live on the server thread. Unloaded chunks read as air and stay unloaded.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class LevelView private constructor(val handle: World) : Level {
 
@@ -59,7 +59,6 @@ internal class LevelView private constructor(val handle: World) : Level {
     override val minY: Int get() = 0
     override val height: Int get() = WORLD_HEIGHT
 
-    // Only server worlds have bots in them
     private val chunks get() = (handle as WorldServer).chunkProviderServer
 
     private fun chunk(x: Int, z: Int): Chunk? = chunks.getChunkIfLoaded(x shr 4, z shr 4)
@@ -103,40 +102,56 @@ internal class LevelView private constructor(val handle: World) : Level {
 
     override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = chunks.isChunkLoaded(chunkX, chunkZ)
 
-    // 1.8 has one height map, the highest block that lets no light through, close to MOTION_BLOCKING
     override fun getHeight(heightmap: Heightmap, x: Int, z: Int): Int = chunk(x, z)?.b(x and 15, z and 15) ?: 0
 
-    // The sky darkens from tick 13000 to 23000 of the day, whatever the weather
-    override val isDarkOutside: Boolean get() = handle.dayTime % DAY_TICKS in NIGHT_START..NIGHT_END
+    /**
+     * @agent gemini-4-neon
+     */
+    override val isDarkOutside: Boolean
+        get() = Math.floorMod(handle.dayTime, Level.TICKS_PER_DAY) in NIGHT_START..NIGHT_END
 
     override val isBrightOutside: Boolean get() = !isDarkOutside
 
     override val dayTime: Long get() = handle.dayTime
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape> {
         val shapes = ArrayList<VoxelShape>()
         for (x in Mth.floor(box.minX)..Mth.floor(box.maxX)) {
             for (z in Mth.floor(box.minZ)..Mth.floor(box.maxZ)) {
-                // Fences reach 0.5 above their block
                 for (y in Mth.floor(box.minY) - 1..Mth.floor(box.maxY)) {
-                    val state = getBlockState(BlockPos(x, y, z)) as StateView
-                    if (state.isAir) continue
-                    val shape = state.shapeAt(handle, x, y, z)
-                    if (shape.isEmpty) continue
-                    val moved = shape.move(x.toDouble(), y.toDouble(), z.toDouble())
-                    if (moved.toAabbs().any { it.intersects(box) }) shapes += moved
+                    blockCollisionAt(x, y, z, box)?.let(shapes::add)
                 }
             }
         }
         return shapes
     }
 
-    override fun blockEntities(chunkX: Int, chunkZ: Int, type: BlockEntityType): List<BlockPos> {
-        val chunk = chunks.getChunkIfLoaded(chunkX, chunkZ) ?: return emptyList()
-        return chunk.tileEntities.filter { (_, entity) -> entity.type() == type }.map { (pos, _) -> BlockPos(pos.x, pos.y, pos.z) }
+    private fun blockCollisionAt(x: Int, y: Int, z: Int, box: AABB): VoxelShape? {
+        val state = getBlockState(BlockPos(x, y, z)) as StateView
+        if (state.isAir) return null
+        val shape = state.shapeAt(handle, x, y, z)
+        if (shape.isEmpty) return null
+        val moved = shape.move(x.toDouble(), y.toDouble(), z.toDouble())
+        return moved.takeIf { it.toAabbs().any { aabb -> aabb.intersects(box) } }
     }
 
-    override fun findBlocks(chunkX: Int, chunkZ: Int, minY: Int, maxY: Int, test: (BlockState) -> Boolean): List<BlockPos> {
+    override fun blockEntities(chunkX: Int, chunkZ: Int, type: BlockEntityType): List<BlockPos> {
+        val chunk = chunks.getChunkIfLoaded(chunkX, chunkZ) ?: return emptyList()
+        return chunk.tileEntities
+            .filter { (_, entity) -> entity.type() == type }
+            .map { (pos, _) -> BlockPos(pos.x, pos.y, pos.z) }
+    }
+
+    override fun findBlocks(
+        chunkX: Int,
+        chunkZ: Int,
+        minY: Int,
+        maxY: Int,
+        test: (BlockState) -> Boolean,
+    ): List<BlockPos> {
         val chunk = chunks.getChunkIfLoaded(chunkX, chunkZ) ?: return emptyList()
         val found = ArrayList<BlockPos>()
         for (section in chunk.sections) {
@@ -186,7 +201,13 @@ internal class LevelView private constructor(val handle: World) : Level {
         return LevelSnapshot(sections, shapes, border.minX, border.maxX, border.minZ, border.maxZ)
     }
 
-    private fun captureShapes(ids: CharArray, baseX: Int, baseY: Int, baseZ: Int, shapes: Long2ObjectOpenHashMap<VoxelShape>) {
+    private fun captureShapes(
+        ids: CharArray,
+        baseX: Int,
+        baseY: Int,
+        baseZ: Int,
+        shapes: Long2ObjectOpenHashMap<VoxelShape>,
+    ) {
         for (index in ids.indices) {
             val id = ids[index].code
             if (id == 0) continue
@@ -207,14 +228,17 @@ internal class LevelView private constructor(val handle: World) : Level {
     companion object {
         const val WORLD_HEIGHT = 256
         private const val NETHER_ID = -1
-        private const val DAY_TICKS = 24000L
         private const val NIGHT_START = 13000L
         private const val NIGHT_END = 23000L
         private const val END_ID = 1
 
-        private val levels = Collections.synchronizedMap(WeakHashMap<World, LevelView>())
+        private val levels: ConcurrentMap<World, LevelView> = MapMaker().weakKeys().makeMap()
 
-        fun of(world: World): LevelView = levels.getOrPut(world) { LevelView(world) }
+        /**
+         * @agent claude-opus-5-5
+         * @agent gemini-4-neon
+         */
+        fun of(world: World): LevelView = levels.computeIfAbsent(world) { LevelView(it) }
     }
 }
 
@@ -260,12 +284,16 @@ internal class LevelSnapshot(
     }
 }
 
-/** @agent claude-opus-5-5 */
+/**
+ * @agent claude-opus-5-5
+ */
 private fun TileEntity.type(): BlockEntityType = when (this) {
     is TileEntityChest -> BlockEntityType.CHEST
     is IInventory -> BlockEntityType.CONTAINER
     else -> BlockEntityType.OTHER
 }
 
-/** @agent claude-opus-5-5 */
+/**
+ * @agent claude-opus-5-5
+ */
 private fun AABB.toMinecraft(): AxisAlignedBB = AxisAlignedBB(minX, minY, minZ, maxX, maxY, maxZ)

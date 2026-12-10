@@ -32,6 +32,7 @@ import net.ccbluex.agent.world.entity.Player
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal class Changes {
 
@@ -66,7 +67,8 @@ internal class Changes {
     /**
      * The chat lines of the last [ticks] ticks, oldest first.
      */
-    fun recentChat(ticks: Int): List<String> = events.filter { it.kind == Kind.CHAT && this.ticks - it.tick < ticks }.map { it.detail }
+    fun recentChat(ticks: Int): List<String> =
+        events.filter { it.kind == Kind.CHAT && this.ticks - it.tick < ticks }.map { it.detail }
 
     /**
      * How far [pos] is from every place the player was lately.
@@ -88,19 +90,9 @@ internal class Changes {
     fun tick(player: Player) {
         ticks++
         val position = player.position()
-        // A respawn makes a new player, put back where the map wants it: no teleport of the map's doing
         if (player !== lastPlayer || !player.isAlive) lastPosition = null
         lastPlayer = player
-        lastPosition?.let { last ->
-            val moved = position.distanceTo(last)
-            // A fall or a glide is fast too, but never this fast in one tick; the place left is where it was set off
-            if (moved > TELEPORT_DISTANCE && !player.isFallFlying) {
-                // Put back where it already was, as by a map that keeps players from the wrong way: no way on
-                val back = visited.any { (tick, at) -> ticks - tick > RETURN_AGE && at.distanceTo(position) < RETURN_RANGE }
-                if (back) returnedAt = ticks
-                add(if (back) Kind.RETURNED else Kind.TELEPORT, last, "to ${position.x.toInt()},${position.y.toInt()},${position.z.toInt()}")
-            }
-        }
+        trackTeleport(player, position)
         lastPosition = position
         if (ticks % VISIT_TICKS == 0) {
             visited.addLast(ticks to position)
@@ -108,28 +100,46 @@ internal class Changes {
         }
         if (player.isFallFlying && !wasFallFlying) add(Kind.GLIDE, position, "took off")
         wasFallFlying = player.isFallFlying
-        val armour = EquipmentSlot.entries.filter { it.isArmor }.map { player.getItemBySlot(it).item.id }
-        if (armour != lastArmour && ticks > 1) {
-            add(Kind.ARMOUR, position, armour.joinToString())
+        trackArmourAndEffects(player, position)
+        trackEntities(player, position)
+        events.removeIf { ticks - it.tick > KEEP_TICKS }
+    }
+
+    private fun trackTeleport(player: Player, position: Vec3) {
+        val last = lastPosition ?: return
+        val moved = position.distanceTo(last)
+        if (moved <= TELEPORT_DISTANCE || player.isFallFlying) return
+        val back = visited.any { (tick, at) ->
+            ticks - tick > RETURN_AGE && at.distanceTo(position) < RETURN_RANGE
         }
+        if (back) returnedAt = ticks
+        add(
+            if (back) Kind.RETURNED else Kind.TELEPORT,
+            last,
+            "to ${position.x.toInt()},${position.y.toInt()},${position.z.toInt()}",
+        )
+    }
+
+    private fun trackArmourAndEffects(player: Player, position: Vec3) {
+        val armour = EquipmentSlot.entries.filter { it.isArmor }.map { player.getItemBySlot(it).item.id }
+        if (armour != lastArmour && ticks > 1) add(Kind.ARMOUR, position, armour.joinToString())
         lastArmour = armour
-        // Maps hand out the same effects over and over; only one never had before tells something happened
         for (effect in player.activeEffects) {
             val name = effect.effect.id
             if (seenEffects.add(name) && ticks > 1) add(Kind.EFFECT, position, name)
         }
-        if (ticks % ENTITY_SCAN_TICKS == 0) {
-            // Maps put back their NPCs, seats and figures all the time; a zone or marker coming up is news
-            val near = player.level().entitiesNear(position, NEAR).filter { it !is LivingEntity }
-            val ids = near.mapTo(HashSet()) { it.id }
-            if (lastEntities.isNotEmpty()) {
-                near.filter { it.id !in lastEntities }.forEach {
-                    add(Kind.APPEARED, it.position(), it.typeId, it.id)
-                }
+    }
+
+    private fun trackEntities(player: Player, position: Vec3) {
+        if (ticks % ENTITY_SCAN_TICKS != 0) return
+        val near = player.level().entitiesNear(position, NEAR).filter { it !is LivingEntity }
+        val ids = near.mapTo(HashSet()) { it.id }
+        if (lastEntities.isNotEmpty()) {
+            near.filter { it.id !in lastEntities }.forEach {
+                add(Kind.APPEARED, it.position(), it.typeId, it.id)
             }
-            lastEntities = ids
         }
-        events.removeIf { ticks - it.tick > KEEP_TICKS }
+        lastEntities = ids
     }
 
     fun chat(line: String) {

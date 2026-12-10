@@ -34,6 +34,7 @@ import net.ccbluex.agent.world.entity.Player
  * From LiquidBounce: [VoidSafety.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/VoidSafety.kt#L197-L213)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal enum class EdgeHold {
     NONE,
@@ -64,6 +65,8 @@ internal enum class EdgeHold {
          * a copy of the player where the body allows it, else the lighter land model, where safe walk is a sneak.
          * [untilLanding] looks no further than the first ground the player comes down on: what the keys do after
          * landing is for the hold on the ground to judge.
+         *
+         * @agent gemini-4-neon
          */
         fun fallsIntoVoid(
             body: AgentBody,
@@ -72,8 +75,7 @@ internal enum class EdgeHold {
             untilLanding: Boolean = false,
         ): Boolean {
             val player = body.player
-            // Sprint is decided after the keys; assuming it overestimates the way, which is the safe side
-            val sprint = player.isSprinting || !input.shift && input.forward
+            val sprint = input != Input.EMPTY && (player.isSprinting || !input.shift && input.forward)
             val keys = Input(input.forward, input.backward, input.left, input.right, input.jump, input.shift, sprint)
             if (body.traits.exactSimulation) {
                 return simulateExactly(body, keys, safeWalk, untilLanding)

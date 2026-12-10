@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v26_3.fabric.gametest
 
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.v26_3.fabric.ClientNavigation
 import net.ccbluex.agent.navigation.DestinationSource
 import net.ccbluex.agent.v26_3.toAgent
@@ -41,7 +42,7 @@ private const val BRIDGE_TOLERANCE = 0.5
  * Ticks of sprinting at the ledge, which reaches it within ten.
  */
 private const val LEDGE_TICKS = 40
-private val SPRINT_FORWARD = Input(true, false, false, false, false, false, true)
+private val SPRINT_FORWARD = Input.EMPTY.copy(forward = true, sprint = true)
 
 /**
  * A survival player sneaks through a low tunnel, and runs along narrow bridges high over the ground with safe walk,
@@ -51,6 +52,7 @@ private val SPRINT_FORWARD = Input(true, false, false, false, false, false, true
  * From LiquidBounce: [WalkSneakGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/WalkSneakGameTest.kt#L35-L53)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val walkSneak: GameTestScope.() -> Unit = {
     lateinit var walker: TestWalker
@@ -74,6 +76,7 @@ internal val walkSneak: GameTestScope.() -> Unit = {
         crossBridge(walker, Vec3(45.5, y + 21.0, -9.5), 1200, "along the straight bridge")
     } finally {
         walker.stop(context)
+        run("gamerule minecraft:natural_health_regeneration true")
     }
 
     moveTo(Vec3(50.5, origin.y + 21.0, 0.5), yRot = -90f)
@@ -122,7 +125,13 @@ private fun GameTestScope.buildCourse(y: Int) {
 private fun GameTestScope.sneak(walker: TestWalker, goal: Vec3, ticks: Int, what: String) {
     var sneaked = false
     unhurt("Walking $what") {
-        walker.walk(context, goal, ticks, "Walking $what", "Did not walk $what") {
+        walker.walk(
+            context = context,
+            goal = goal,
+            ticks = ticks,
+            title = "Walking $what",
+            failure = "Did not walk $what",
+        ) {
             sneaked = sneaked || it.isShiftKeyDown
         }
     }
@@ -140,7 +149,13 @@ private fun GameTestScope.crossBridge(walker: TestWalker, goal: Vec3, ticks: Int
     var safeWalked = false
     var lowest = Double.MAX_VALUE
     unhurt("Walking $what") {
-        walker.walk(context, goal, ticks, "Walking $what", "Did not walk $what") {
+        walker.walk(
+            context = context,
+            goal = goal,
+            ticks = ticks,
+            title = "Walking $what",
+            failure = "Did not walk $what",
+        ) {
             safeWalked = safeWalked || walker.isSafeWalking
             lowest = minOf(lowest, it.y)
         }

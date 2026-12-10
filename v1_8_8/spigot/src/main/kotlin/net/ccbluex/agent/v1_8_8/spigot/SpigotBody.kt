@@ -19,44 +19,48 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import net.ccbluex.agent.bukkit.BotBody
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.forwardImpulse
+import net.ccbluex.agent.math.strafeImpulse
 import net.ccbluex.agent.navigation.BodyTraits
 import net.ccbluex.agent.navigation.Teleporter
-import net.ccbluex.agent.bukkit.BotBody
+import net.ccbluex.agent.simulation.PlayerSimulation
+import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.v1_8_8.spigot.body.BotPlayer
 import net.ccbluex.agent.v1_8_8.spigot.body.Digging
 import net.ccbluex.agent.v1_8_8.spigot.body.launch
-import net.ccbluex.agent.simulation.PlayerSimulation
-import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
-import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Input
-import net.ccbluex.agent.world.Slot
+import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Player
 import net.minecraft.server.v1_8_R3.BlockPosition
-import net.minecraft.server.v1_8_R3.EnumDirection
 import net.minecraft.server.v1_8_R3.PlayerInventory
+import org.bukkit.Material
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity
 import org.bukkit.craftbukkit.v1_8_R3.inventory.CraftItemStack
 import org.bukkit.entity.Projectile
-import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
+import net.ccbluex.agent.world.entity.Entity as AgentEntity
+import org.bukkit.entity.Entity as BukkitEntity
+import org.bukkit.entity.Player as BukkitPlayer
+import org.bukkit.inventory.ItemStack as BukkitItemStack
 
 /**
  * The body of a server bot on Spigot 1.8.8: it moves and fights as a 1.8 player, with no off hand or shield, a sword
  * that blocks while used, and hits at full strength every click.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class SpigotBody internal constructor(internal val handle: BotPlayer) : BotBody() {
 
-    override val entity: org.bukkit.entity.Player
+    override val entity: BukkitPlayer
         get() = handle.bukkitEntity
 
     override val player: Player
@@ -68,18 +72,21 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
     override fun players(): List<Player> {
         val world = handle.world
         val bodies = BotPlayer.spawned.filter { it !== handle && it.world === world && it.isAlive }
-        return (world.players + bodies).map { it.toAgent() }
+        return (if (bodies.isEmpty()) world.players else world.players + bodies).map { it.toAgent() }
     }
 
     private val digging = Digging(handle)
     private var releasedSlot = -1
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun press(input: Input, exact: Boolean) {
-        handle.forward = axis(input.forward, input.backward)
-        handle.strafe = axis(input.left, input.right)
+        handle.forward = input.forwardImpulse.toFloat()
+        handle.strafe = input.strafeImpulse.toFloat()
         handle.jump = input.jump
         handle.isSneaking = input.shift
-        handle.holdsSprint = input.sprint
+        handle.sprintKey = input.sprint
     }
 
     override val sentRotation: ViewRotation
@@ -96,24 +103,17 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
 
     override fun selectHotbarSlot(slot: Int) {
         if (releasedSlot < 0) releasedSlot = handle.inventory.itemInHandIndex
-        holdSlot(slot)
+        handle.holdSlot(slot)
     }
 
     override fun releaseHotbarSlot() {
         if (releasedSlot < 0) return
-        holdSlot(releasedSlot)
+        handle.holdSlot(releasedSlot)
         releasedSlot = -1
     }
 
-    // As the server takes a client's held slot change: an item in use is let go
-    private fun holdSlot(slot: Int) {
-        require(slot in 0 until PlayerInventory.getHotbarSize()) { "Not a hotbar slot: $slot" }
-        if (handle.inventory.itemInHandIndex == slot) return
-        if (handle.bS()) handle.bV()
-        handle.inventory.itemInHandIndex = slot
-    }
-
-    override fun startDestroy(pos: BlockPos, face: Direction): Boolean = digging.start(pos.toMinecraft(), face.toMinecraft())
+    override fun startDestroy(pos: BlockPos, face: Direction): Boolean =
+        digging.start(pos.toMinecraft(), face.toMinecraft())
 
     override fun continueDestroy(pos: BlockPos, face: Direction): Boolean =
         digging.proceed(pos.toMinecraft(), face.toMinecraft())
@@ -124,13 +124,17 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
 
     /**
      * A 1.8 client's block click: the block's use, then the item's, with the events Spigot fires for them.
+     *
+     * @agent gemini-4-neon
      */
     override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
         if (hand != InteractionHand.MAIN_HAND) return false
         val pos = hit.blockPos
+        val mcPos = pos.toMinecraft()
+        if (!handle.canInteractWith(mcPos)) return false
         val location = hit.location
         val used = handle.playerInteractManager.interact(
-            handle, handle.world, handle.inventory.itemInHand, pos.toMinecraft(), hit.direction.toMinecraft(),
+            handle, handle.world, handle.inventory.itemInHand, mcPos, hit.direction.toMinecraft(),
             (location.x - pos.x).toFloat(), (location.y - pos.y).toFloat(), (location.z - pos.z).toFloat(),
         )
         touched(pos)
@@ -233,9 +237,10 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
      * Hits [target] as a 1.8 player: the main hand item's damage and enchantments, sprint knockback and critical hits
      * while falling. True when the target was hurt.
      */
-    override fun attack(target: org.bukkit.entity.Entity): Boolean = handle.attackAsPlayer((target as CraftEntity).handle)
+    override fun attack(target: BukkitEntity): Boolean =
+        handle.attackAsPlayer((target as CraftEntity).handle)
 
-    override fun attack(target: net.ccbluex.agent.world.entity.Entity) {
+    override fun attack(target: AgentEntity) {
         handle.attackAsPlayer((target as EntityView).handle)
     }
 
@@ -278,7 +283,7 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
 
     override fun swapWithHotbar(inventorySlot: Int, hotbarSlot: Int) {
         require(hotbarSlot in 0 until PlayerInventory.getHotbarSize()) { "Not a hotbar slot: $hotbarSlot" }
-        ownClick(inventorySlot, hotbarSlot, ContainerInput.SWAP)
+        handle.clickOwnSlot(inventorySlot, hotbarSlot, ContainerInput.SWAP)
     }
 
     /**
@@ -287,47 +292,39 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
     override fun swapWithOffhand(inventorySlot: Int) {}
 
     override fun drop(inventorySlot: Int, wholeStack: Boolean) {
-        ownClick(inventorySlot, if (wholeStack) 1 else 0, ContainerInput.THROW)
+        handle.clickOwnSlot(inventorySlot, if (wholeStack) 1 else 0, ContainerInput.THROW)
     }
 
-    private fun ownClick(inventorySlot: Int, button: Int, type: ContainerInput) {
-        val container = handle.defaultContainer
-        container.clickItem(menuSlot(inventorySlot), button, type.ordinal, handle)
-        container.b()
-    }
-
+    /**
+     * @agent gemini-4-neon
+     */
     override val containerMenu: ContainerMenu?
-        get() {
-            val container = handle.activeContainer.takeIf { it !== handle.defaultContainer } ?: return null
-            return object : ContainerMenu {
-                override val slots: List<Slot> = container.c.map { slot ->
-                    object : Slot {
-                        override val index: Int get() = slot.rawSlotIndex
-                        override val item get() = StackView.of(slot.item)
-                        override val isPlayerInventory: Boolean get() = slot.inventory is PlayerInventory
-                        override val containerSlot: Int get() = slot.index
-                    }
-                }
+        get() = handle.activeContainer.takeIf { it !== handle.defaultContainer }?.toAgent(handle.inventory)
 
-                override val carried get() = StackView.of(handle.inventory.carried)
-            }
-        }
-
+    /**
+     * @agent gemini-4-neon
+     */
     override fun takeFromContainer(containerSlot: Int) {
-        clickContainer(containerSlot, 0, ContainerInput.QUICK_MOVE)
+        if (containerMenu != null) clickContainer(containerSlot, 0, ContainerInput.QUICK_MOVE)
     }
 
-    // 1.8's click modes are ContainerInput's constants in order
+    /**
+     * @agent gemini-4-neon
+     */
     override fun clickContainer(containerSlot: Int, button: Int, type: ContainerInput) {
-        val container = handle.activeContainer
-        if (containerSlot !in container.c.indices) return
+        val container = handle.activeContainer.takeIf { it !== handle.defaultContainer } ?: return
+        if (containerSlot != ContainerMenu.SLOT_CLICKED_OUTSIDE && containerSlot !in container.c.indices) return
         container.clickItem(containerSlot, button, type.ordinal, handle)
         container.b()
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun clickInventory(menuSlot: Int, button: Int, type: ContainerInput) {
+        if (containerMenu != null) return
         val container = handle.defaultContainer
-        if (menuSlot !in container.c.indices) return
+        if (menuSlot != ContainerMenu.SLOT_CLICKED_OUTSIDE && menuSlot !in container.c.indices) return
         container.clickItem(menuSlot, button, type.ordinal, handle)
         container.b()
     }
@@ -348,14 +345,14 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
     override val maxAttackReach: Double
         get() = ATTACK_REACH
 
-    override fun launch(item: org.bukkit.inventory.ItemStack): Projectile? =
+    override fun launch(item: BukkitItemStack): Projectile? =
         handle.launch(CraftItemStack.asNMSCopy(item))?.bukkitEntity as? Projectile
 
     /**
      * Places [item]'s block against [face] of [against] as a 1.8 player would, the item put in the main hand first:
      * BlockPlaceEvent fires with the body, so protection plugins see it. False when nothing was placed.
      */
-    override fun placeBlock(against: Block, face: BlockFace, item: org.bukkit.inventory.ItemStack): Boolean =
+    override fun placeBlock(against: Block, face: BlockFace, item: BukkitItemStack): Boolean =
         useItemOn(against, face, item)
 
     override fun destroyProgress(block: Block): Float {
@@ -374,26 +371,16 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
         return true
     }
 
-    override fun useItemOn(block: Block, face: BlockFace, item: org.bukkit.inventory.ItemStack): Boolean {
-        if (item.type == org.bukkit.Material.AIR) return false
-        holdInMainHand(item)
-        val pos = BlockPos(block.x, block.y, block.z)
-        val direction = Direction.valueOf(face.name)
-        // A click on the middle of the face, as a client sends one
-        val point = Vec3.atCenterOf(pos).add(direction.stepX * 0.5, direction.stepY * 0.5, direction.stepZ * 0.5)
-        return useItemOn(InteractionHand.MAIN_HAND, BlockHitResult(point, direction, pos, false))
+    override fun useItemOn(block: Block, face: BlockFace, item: BukkitItemStack): Boolean {
+        if (item.type == Material.AIR) return false
+        handle.holdInMainHand(item)
+        return useItemOn(InteractionHand.MAIN_HAND, block.toAgentHit(face))
     }
 
-    override fun useItem(item: org.bukkit.inventory.ItemStack): Boolean {
-        if (item.type == org.bukkit.Material.AIR) return false
-        holdInMainHand(item)
+    override fun useItem(item: BukkitItemStack): Boolean {
+        if (item.type == Material.AIR) return false
+        handle.holdInMainHand(item)
         return useItem(InteractionHand.MAIN_HAND)
-    }
-
-    private fun holdInMainHand(item: org.bukkit.inventory.ItemStack): McItemStack {
-        val stack = CraftItemStack.asNMSCopy(item)
-        handle.inventory.setItem(handle.inventory.itemInHandIndex, stack)
-        return stack
     }
 
     override fun remove() {
@@ -405,27 +392,5 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
         val TRAITS = BodyTraits(jumpClimbsLadders = false, exactSimulation = false, navigatesInMovementTick = false)
         const val ATTACK_REACH = 3.0
         const val MAX_STAGE = 9
-        const val HOTBAR_START = 36
-        const val FEET = 36
-        const val HEAD = 39
-        const val FEET_SLOT = 8
-
-        // ContainerPlayer lists the armor head first and the hotbar after the rest of the inventory
-        fun menuSlot(inventorySlot: Int): Int = when (inventorySlot) {
-            in 0 until PlayerInventory.getHotbarSize() -> HOTBAR_START + inventorySlot
-            in PlayerInventory.getHotbarSize() until FEET -> inventorySlot
-            in FEET..HEAD -> FEET_SLOT - (inventorySlot - FEET)
-            else -> throw IllegalArgumentException("Not an inventory slot: $inventorySlot")
-        }
-
-        fun axis(positive: Boolean, negative: Boolean): Float = when {
-            positive == negative -> 0f
-            positive -> 1f
-            else -> -1f
-        }
-
-        fun BlockPos.toMinecraft(): BlockPosition = BlockPosition(x, y, z)
-
-        fun Direction.toMinecraft(): EnumDirection = EnumDirection.valueOf(name)
     }
 }

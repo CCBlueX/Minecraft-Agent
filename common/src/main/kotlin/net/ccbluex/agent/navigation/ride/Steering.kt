@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.Body
@@ -31,6 +32,7 @@ import net.ccbluex.agent.pathfinder.ride.Vehicle
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.entity.Entity
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Drives a ridden vehicle by movement input: a boat with left, right and forward, a mount by where its rider looks.
@@ -38,6 +40,7 @@ import kotlin.math.abs
  * From LiquidBounce: [Steering.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/ride/Steering.kt#L37-L113)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Steering(private val body: Body) {
 
@@ -61,7 +64,6 @@ internal class Steering(private val body: Body) {
         val turnRate = if (lastYRot.isNaN()) 0f else Mth.wrapDegrees(yRot - lastYRot)
         lastYRot = yRot
 
-        // The boat keeps turning after the key is released, the more the less its floor slows it.
         val friction = if (isOnIce(boat)) ICE_FRICTION else WATER_FRICTION
         val coast = turnRate * friction / (1f - friction)
         val off = Mth.wrapDegrees(target.subtract(boat.position()).yRot - yRot)
@@ -69,14 +71,11 @@ internal class Steering(private val body: Body) {
 
         val slowEnough = !brake || boat.deltaMovement.horizontalDistance() < BRAKE_SPEED
         body.press(
-            Input(
-                abs(off) < BOAT_FORWARD_ANGLE && slowEnough,
-                !slowEnough,
-                error < -BOAT_DEAD_ANGLE,
-                error > BOAT_DEAD_ANGLE,
-                false,
-                false,
-                false,
+            Input.EMPTY.copy(
+                forward = abs(off) < BOAT_FORWARD_ANGLE && slowEnough,
+                backward = !slowEnough,
+                left = error < -BOAT_DEAD_ANGLE,
+                right = error > BOAT_DEAD_ANGLE,
             ),
             true,
         )
@@ -93,7 +92,7 @@ internal class Steering(private val body: Body) {
         val atJump = jumpTo != null && mount.position().horizontalDistanceTo(jumpTo) < reach
         chargeTicks = if (atJump) chargeTicks + 1 else 0
         val jump = chargeTicks in 1..Vehicle.JUMP_CHARGE_TICKS
-        body.press(Input(aligned, false, false, false, jump, false, false), true)
+        body.press(Input.EMPTY.copy(forward = aligned, jump = jump), true)
         if (chargeTicks > Vehicle.JUMP_CHARGE_TICKS + JUMP_RETRY_TICKS) {
             chargeTicks = 0
         }
@@ -101,16 +100,21 @@ internal class Steering(private val body: Body) {
 
     fun stop(sneak: Boolean = false) {
         reset()
-        body.press(Input(false, false, false, false, false, sneak, false), true)
+        body.press(Input.EMPTY.copy(sneak = sneak), true)
     }
 
     /**
-     * Turns the rider's view at most [MAX_TURN] towards [yRot] and returns the yaw it now faces. A ridden mount goes
-     * the way its rider looks, so this is the view itself, not a rotation only the server sees.
+     * Turns the rider's view at most [MAX_TURN] towards [yRot] in whole [Body.viewStep]s and returns the yaw it faces.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun face(yRot: Float): Float {
         val player = body.player
-        val facing = player.yRot + Mth.wrapDegrees(yRot - player.yRot).coerceIn(-MAX_TURN, MAX_TURN)
+        val delta = Mth.wrapDegrees(yRot - player.yRot).coerceIn(-MAX_TURN, MAX_TURN)
+        val step = body.viewStep
+        val quantized = if (step > 0f) (delta / step).roundToInt() * step else delta
+        val facing = player.yRot + quantized
         body.look(ViewRotation(facing, player.xRot), LookPurpose.VIEW)
         return facing
     }

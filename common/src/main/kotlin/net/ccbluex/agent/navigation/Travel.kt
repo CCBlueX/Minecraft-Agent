@@ -36,6 +36,7 @@ import net.ccbluex.agent.navigation.ride.Riding
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 internal class Travel(
     private val context: NavigationContext,
@@ -78,13 +79,11 @@ internal class Travel(
      */
     fun fly(goal: Vec3, radius: Double, straight: Boolean): Boolean =
         fly(goal, radius, straight, context.body.inputYRot) ||
-            // Each hop of a bounce opens the elytra, which the glide would otherwise take over as a fall
             (bounce.isActive && bounce(goal, context.body.inputYRot)) ||
             glide(goal, radius, straight, context.body.inputYRot) ||
             bounce(goal, context.body.inputYRot)
 
     private fun fly(goal: Vec3, radius: Double, straight: Boolean, frameYRot: Float): Boolean {
-        // Goals a straight walk reaches are walked to unless the player flies already.
         val abilities = context.captureFlight(flight.handling)?.takeUnless { straight && !it.isFlying }
         if (abilities == null) {
             flight.halt()
@@ -117,6 +116,10 @@ internal class Travel(
         return true
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun bounce(goal: Vec3, frameYRot: Float): Boolean {
         val wasBouncing = bounce.isActive
         if (!bounce.navigate(goal, context.captureGlide(), frameYRot)) {
@@ -124,6 +127,7 @@ internal class Travel(
         }
 
         if (!wasBouncing) {
+            glide.halt()
             stopWalking()
         }
         target = null

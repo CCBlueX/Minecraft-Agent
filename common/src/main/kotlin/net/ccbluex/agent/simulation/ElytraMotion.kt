@@ -21,6 +21,10 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.toDegrees
+import net.ccbluex.agent.math.toRadians
+import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.ELYTRA_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.ELYTRA_VERTICAL_AIR_DRAG
@@ -48,7 +52,7 @@ public object ElytraMotion {
 
     public fun updateFallFlyingMovement(deltaMovement: Vec3, yRot: Float, xRot: Float, isBoosted: Boolean): Vec3 {
         val look = Vec3.directionFromRotation(xRot, yRot)
-        val lean = Math.toRadians(xRot.toDouble())
+        val lean = xRot.toRadians().toDouble()
         val lookHorizontal = look.horizontalDistance()
         val moveHorizontal = deltaMovement.horizontalDistance()
         val lift = cos(lean) * cos(lean)
@@ -84,8 +88,18 @@ public object ElytraMotion {
         return Vec3(x, y, z)
     }
 
-    public fun yRotTowards(dx: Double, dz: Double): Float = Mth.wrapDegrees(Math.toDegrees(atan2(-dx, dz))).toFloat()
+    /**
+     * @agent gemini-4-neon
+     */
+    public fun yRotTowards(dx: Double, dz: Double): Float = Mth.wrapDegrees(Vec3(dx, 0.0, dz).yRot)
 
-    public fun xRotTowards(up: Double, ahead: Double): Float = (-Math.toDegrees(atan2(up, ahead))).toFloat()
+    /**
+     * @agent gemini-4-neon
+     */
+    public fun xRotTowards(up: Double, ahead: Double): Float = if (ahead >= 0.0) {
+        ViewRotation.fromVector(Vec3(0.0, up, ahead)).xRot
+    } else {
+        (-atan2(up, ahead).toDegrees()).toFloat()
+    }
 
 }

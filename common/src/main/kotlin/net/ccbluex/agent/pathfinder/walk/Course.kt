@@ -182,7 +182,6 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
             if (catches && isInTarget(x, y, z)) {
                 return margin(x, z)
             }
-            // Rising against the side, the player slides up it; only sinking into it misses.
             val hitsSide = deltaY <= 0.0 && y < targetHeight && isOver(x, z)
             if (hitsSide || y < targetHeight - MAX_BELOW) {
                 return Double.NaN
@@ -245,14 +244,19 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
         return true
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun catchesFall(x: Int, top: Int, z: Int): Boolean {
         for (y in top downTo maxOf(top - abilities.safeFall - 1, terrain.minY)) {
-            val stand = terrain.standHeight(x, y, z)
-            when {
-                terrain.isWater(x, y, z) -> return true
-                !stand.isNaN() -> return fromY - stand <= abilities.safeFall
-                !terrain.isPassable(x, y, z) -> return true
+            val caught = when {
+                terrain.isWater(x, y, z) -> true
+                !terrain.standHeight(x, y, z).isNaN() -> fromY - terrain.standHeight(x, y, z) <= abilities.safeFall
+                !terrain.isKnown(x, y, z) || terrain.isHazard(x, y, z) -> false
+                !terrain.isPassable(x, y, z) -> true
+                else -> continue
             }
+            return caught
         }
         return false
     }

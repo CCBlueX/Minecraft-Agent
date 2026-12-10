@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.entity.MobEffects
 import net.minecraft.world.item.DyeColor

@@ -71,7 +71,6 @@ public class SimulatedArrow(
         }
 
         val next = pos.add(deltaMovement)
-        // shortcut: the stronger drag in water (0.6) is left out, as in LiquidBounce; add it when arrows in water matter
         deltaMovement = Vec3(deltaMovement.x * DRAG, deltaMovement.y * DRAG - GRAVITY, deltaMovement.z * DRAG)
 
         val hit = hitBetween(pos, next)

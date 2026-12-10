@@ -46,8 +46,12 @@ internal fun interface Switches {
          * Reads the loaded chunks.
          */
         val CHUNKS = Switches { level, center, action ->
-            for (cx in SectionPos.blockToSectionCoord(center.x - RANGE)..SectionPos.blockToSectionCoord(center.x + RANGE)) {
-                for (cz in SectionPos.blockToSectionCoord(center.z - RANGE)..SectionPos.blockToSectionCoord(center.z + RANGE)) {
+            val minCx = SectionPos.blockToSectionCoord(center.x - RANGE)
+            val maxCx = SectionPos.blockToSectionCoord(center.x + RANGE)
+            val minCz = SectionPos.blockToSectionCoord(center.z - RANGE)
+            val maxCz = SectionPos.blockToSectionCoord(center.z + RANGE)
+            for (cx in minCx..maxCx) {
+                for (cz in minCz..maxCz) {
                     val found = level.findBlocks(cx, cz, center.y - RANGE, center.y + RANGE) {
                         it.`is`(BlockKind.BUTTON) || it.`is`(BlockKind.LEVER) || it.`is`(BlockKind.PRESSURE_PLATE)
                     }

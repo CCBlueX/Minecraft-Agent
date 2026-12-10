@@ -23,132 +23,14 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Clip
 import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.block.BlockEntityType
 import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.block.FluidState
 import net.ccbluex.agent.world.block.VoxelShape
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
-
-/**
- * Blocks by position: a live level, or a copy a background search reads.
- *
- * @agent claude-opus-5-5
- */
-public interface BlockGetter {
-
-    public fun getBlockState(pos: BlockPos): BlockState
-
-    public fun getFluidState(pos: BlockPos): FluidState = getBlockState(pos).fluidState
-
-    /**
-     * The kind of block entity at [pos]; null where there is none or it is not known.
-     */
-    public fun getBlockEntity(pos: BlockPos): BlockEntityType? = null
-
-    public val minY: Int
-
-    public val height: Int
-
-    public val maxY: Int
-        get() = minY + height - 1
-
-    /**
-     * The first block the ray of [context] hits, as the game traces it; a miss at its end otherwise.
-     */
-    public fun clip(context: ClipContext): BlockHitResult = traverse(context)
-
-    public companion object {
-        /**
-         * The game's block walk along a ray, for adapters without one of their own.
-         */
-        @JvmStatic
-        public fun BlockGetter.traverse(context: ClipContext): BlockHitResult {
-            val from = context.from
-            val to = context.to
-            if (from == to) return miss(context)
-            val toX = Mth.lerp(-EPSILON, to.x, from.x)
-            val toY = Mth.lerp(-EPSILON, to.y, from.y)
-            val toZ = Mth.lerp(-EPSILON, to.z, from.z)
-            val fromX = Mth.lerp(-EPSILON, from.x, to.x)
-            val fromY = Mth.lerp(-EPSILON, from.y, to.y)
-            val fromZ = Mth.lerp(-EPSILON, from.z, to.z)
-            var x = Mth.floor(fromX)
-            var y = Mth.floor(fromY)
-            var z = Mth.floor(fromZ)
-            val pos = BlockPos.MutableBlockPos(x, y, z)
-            hit(context, pos)?.let { return it }
-            val dx = toX - fromX
-            val dy = toY - fromY
-            val dz = toZ - fromZ
-            val signX = Math.signum(dx).toInt()
-            val signY = Math.signum(dy).toInt()
-            val signZ = Math.signum(dz).toInt()
-            val stepX = if (signX == 0) Double.MAX_VALUE else signX / dx
-            val stepY = if (signY == 0) Double.MAX_VALUE else signY / dy
-            val stepZ = if (signZ == 0) Double.MAX_VALUE else signZ / dz
-            var tX = stepX * if (signX > 0) 1.0 - frac(fromX) else frac(fromX)
-            var tY = stepY * if (signY > 0) 1.0 - frac(fromY) else frac(fromY)
-            var tZ = stepZ * if (signZ > 0) 1.0 - frac(fromZ) else frac(fromZ)
-            while (tX <= 1.0 || tY <= 1.0 || tZ <= 1.0) {
-                if (tX < tY) {
-                    if (tX < tZ) {
-                        x += signX
-                        tX += stepX
-                    } else {
-                        z += signZ
-                        tZ += stepZ
-                    }
-                } else if (tY < tZ) {
-                    y += signY
-                    tY += stepY
-                } else {
-                    z += signZ
-                    tZ += stepZ
-                }
-                hit(context, pos.set(x, y, z))?.let { return it }
-            }
-            return miss(context)
-        }
-
-        private fun BlockGetter.hit(context: ClipContext, pos: BlockPos): BlockHitResult? {
-            val state = getBlockState(pos)
-            val shape = if (context.block == ClipContext.Block.COLLIDER) state.getCollisionShape(this, pos) else
-                state.getShape(this, pos)
-            return shape.clip(context.from, context.to, pos)
-        }
-
-        private fun miss(context: ClipContext): BlockHitResult {
-            val delta = context.from.subtract(context.to)
-            return BlockHitResult.miss(
-                context.to, Direction.getApproximateNearest(delta.x, delta.y, delta.z), BlockPos.containing(context.to),
-            )
-        }
-
-        private fun frac(value: Double) = value - Math.floor(value)
-
-        private const val EPSILON = 1.0E-7
-    }
-}
-
-/**
- * Air everywhere, for facts of a block state that do not depend on its neighbours.
- *
- * @agent claude-opus-5-5
- */
-public object EmptyBlockGetter : BlockGetter {
-    override fun getBlockState(pos: BlockPos): BlockState = Blocks.AIR.defaultBlockState()
-
-    override fun getFluidState(pos: BlockPos): FluidState = FluidState.EMPTY
-
-    override val minY: Int get() = 0
-
-    override val height: Int get() = 0
-}
 
 /**
  * Where [from] to [to] first enters this shape placed at [pos]; null when it misses.
@@ -175,10 +57,11 @@ public fun VoxelShape.clip(from: Vec3, to: Vec3, pos: BlockPos): BlockHitResult?
  * A level with its entities.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public interface Level : BlockGetter {
 
-    public fun players(): List<net.ccbluex.agent.world.entity.Player>
+    public fun players(): List<Player>
 
     public fun getEntity(id: Int): Entity?
 
@@ -242,6 +125,14 @@ public interface Level : BlockGetter {
     public val dayTime: Long
 
     /**
+     * Whether the sun is nearing the horizon so a villager begins heading to bed (11000..13500 ticks of the day).
+     *
+     * @agent gemini-4-neon
+     */
+    public val isEvening: Boolean
+        get() = Math.floorMod(dayTime, TICKS_PER_DAY) in 11000L..13500L
+
+    /**
      * The collision shapes of the blocks [box] touches, moved to where they are, as [entity] meets them.
      */
     public fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape>
@@ -287,6 +178,13 @@ public interface Level : BlockGetter {
         public const val OVERWORLD: String = "minecraft:overworld"
         public const val NETHER: String = "minecraft:the_nether"
         public const val END: String = "minecraft:the_end"
+
+        /**
+         * Game ticks in one full Minecraft day-night cycle.
+         *
+         * @agent gemini-4-neon
+         */
+        public const val TICKS_PER_DAY: Long = 24000L
     }
 }
 
@@ -312,139 +210,8 @@ public interface WorldBorder {
 }
 
 /**
- * A ray to trace through blocks: against what stops movement ([Block.COLLIDER]) or what a click hits
- * ([Block.OUTLINE]), through fluids too with [Fluid.ANY], where the game's adapter knows them. [entity] is the one
- * whose collisions count, for blocks that let some through.
- *
- * @agent claude-opus-5-5
- * @agent claude-sonnet-5-5
- */
-public class ClipContext(
-    public val from: Vec3,
-    public val to: Vec3,
-    public val block: Block,
-    public val entity: Entity?,
-    public val fluid: Fluid = Fluid.NONE,
-) {
-    /**
-     * @agent claude-opus-5-5
-     */
-    public enum class Block { COLLIDER, OUTLINE }
-
-    /**
-     * @agent claude-sonnet-5-5
-     */
-    public enum class Fluid { NONE, SOURCE_ONLY, ANY }
-}
-
-/**
- * @agent claude-opus-5-5
- */
-public sealed class HitResult(public val location: Vec3) {
-    public abstract val type: Type
-
-    /**
-     * @agent claude-opus-5-5
-     */
-    public enum class Type { MISS, BLOCK, ENTITY }
-}
-
-/**
- * @agent claude-opus-5-5
- */
-public class BlockHitResult(
-    location: Vec3,
-    public val direction: Direction,
-    public val blockPos: BlockPos,
-    public val isInside: Boolean,
-    private val miss: Boolean = false,
-) : HitResult(location) {
-
-    override val type: Type get() = if (miss) Type.MISS else Type.BLOCK
-
-    public fun withPosition(pos: BlockPos): BlockHitResult = BlockHitResult(location, direction, pos, isInside, miss)
-
-    public companion object {
-        @JvmStatic
-        public fun miss(location: Vec3, direction: Direction, pos: BlockPos): BlockHitResult =
-            BlockHitResult(location, direction, pos, false, true)
-    }
-}
-
-/**
- * @agent claude-opus-5-5
- */
-public class EntityHitResult(public val entity: Entity, location: Vec3) : HitResult(location) {
-    override val type: Type get() = Type.ENTITY
-}
-
-/**
- * An open container's slots, as the server numbers them.
- *
- * @agent claude-opus-5-5
- */
-public interface ContainerMenu {
-    public val slots: List<Slot>
-
-    /**
-     * What the cursor holds.
-     */
-    public val carried: net.ccbluex.agent.world.item.ItemStack
-
-    public companion object {
-        /**
-         * The slot index of a click outside the menu, which drops what the cursor holds.
-         */
-        public const val SLOT_CLICKED_OUTSIDE: Int = -999
-    }
-}
-
-/**
- * A crafting grid: the own inventory's 2 by 2 or a crafting table's 3 by 3, with the slot of the result.
- *
- * @agent claude-sonnet-5-5
- */
-public interface CraftingMenu : ContainerMenu {
-    public val resultSlot: Slot
-    public val inputGridSlots: List<Slot>
-    public val gridWidth: Int
-    public val gridHeight: Int
-}
-
-/**
- * A furnace, blast furnace or smoker, with the input, fuel and result slots at 0, 1 and 2.
- *
- * @agent claude-sonnet-5-5
- */
-public interface FurnaceMenu : ContainerMenu
-
-/**
  * How the game's height maps count blocks; each answers the y above the highest block it counts.
  *
  * @agent claude-sonnet-5-5
  */
 public enum class Heightmap { MOTION_BLOCKING, MOTION_BLOCKING_NO_LEAVES }
-
-/**
- * A slot of a [ContainerMenu]: [index] in the menu, [isPlayerInventory] for the player's own slots below the
- * container's.
- *
- * @agent claude-opus-5-5
- */
-public interface Slot {
-    public val index: Int
-    public val item: net.ccbluex.agent.world.item.ItemStack
-    public val isPlayerInventory: Boolean
-
-    /**
-     * The index in the container the slot belongs to, such as 0 to 35 for the main inventory.
-     */
-    public val containerSlot: Int
-}
-
-/**
- * The click kinds of a container.
- *
- * @agent claude-opus-5-5
- */
-public enum class ContainerInput { PICKUP, QUICK_MOVE, SWAP, CLONE, THROW, QUICK_CRAFT, PICKUP_ALL }

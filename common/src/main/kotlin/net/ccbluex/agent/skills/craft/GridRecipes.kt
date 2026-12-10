@@ -19,10 +19,11 @@
 
 package net.ccbluex.agent.skills.craft
 
-import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
+import java.util.Locale
 
 /**
  * The vanilla recipes a survival player makes on the way from the first log to iron gear, as clients do not get the
@@ -49,13 +50,16 @@ public object GridRecipes {
     /**
      * Every log, wood and stem a plank is made of.
      */
-    public val logs: Set<Item> by lazy { all.filter { it.result in planks }.flatMapTo(HashSet()) { it.cells.first().orEmpty() } }
+    public val logs: Set<Item> by lazy {
+        all.filter { it.result in planks }.flatMapTo(HashSet()) { it.cells.first().orEmpty() }
+    }
 
     private fun build(): List<GridRecipe> {
         val recipes = ArrayList<GridRecipe>()
         for (plank in planks) {
             val wood = plank.id.removePrefix("minecraft:").removeSuffix("_planks")
-            val sources = listOf("_log", "_wood", "_stem", "_hyphae").flatMap { listOf("$wood$it", "stripped_$wood$it") }
+            val sources = listOf("_log", "_wood", "_stem", "_hyphae")
+                .flatMap { listOf("$wood$it", "stripped_$wood$it") }
                 .mapNotNullTo(HashSet(), ::item)
             if (sources.isNotEmpty()) recipes += GridRecipe(plank, 4, 1, listOf(sources))
         }
@@ -77,14 +81,21 @@ public object GridRecipes {
         recipes += tools(planks, Items.WOODEN_PICKAXE, Items.WOODEN_AXE, Items.WOODEN_SHOVEL, Items.WOODEN_SWORD)
         recipes += tools(stone, Items.STONE_PICKAXE, Items.STONE_AXE, Items.STONE_SHOVEL, Items.STONE_SWORD)
         recipes += tools(iron, Items.IRON_PICKAXE, Items.IRON_AXE, Items.IRON_SHOVEL, Items.IRON_SWORD)
-        recipes += tools(setOf(Items.DIAMOND), Items.DIAMOND_PICKAXE, Items.DIAMOND_AXE, Items.DIAMOND_SHOVEL, Items.DIAMOND_SWORD)
+        recipes += tools(
+            setOf(Items.DIAMOND),
+            Items.DIAMOND_PICKAXE,
+            Items.DIAMOND_AXE,
+            Items.DIAMOND_SHOVEL,
+            Items.DIAMOND_SWORD,
+        )
         recipes += shaped(Items.IRON_HELMET, 1, listOf("XXX", "X X"), 'X' to iron)
         recipes += shaped(Items.IRON_CHESTPLATE, 1, listOf("X X", "XXX", "XXX"), 'X' to iron)
         recipes += shaped(Items.IRON_LEGGINGS, 1, listOf("XXX", "X X", "X X"), 'X' to iron)
         recipes += shaped(Items.IRON_BOOTS, 1, listOf("X X", "X X"), 'X' to iron)
         for (color in DyeColor.entries) {
-            val wool = item("${color.name.lowercase()}_wool") ?: continue
-            val bed = item("${color.name.lowercase()}_bed") ?: continue
+            val colorName = color.name.lowercase(Locale.ROOT)
+            val wool = item("${colorName}_wool") ?: continue
+            val bed = item("${colorName}_bed") ?: continue
             recipes += shaped(bed, 1, listOf("###", "XXX"), '#' to setOf(wool), 'X' to planks)
         }
         return recipes

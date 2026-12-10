@@ -19,14 +19,17 @@
 
 package net.ccbluex.agent.skills.gather
 
-import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.goTo
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.world.Heightmap
 import java.util.Random
 import java.util.concurrent.ThreadLocalRandom
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -36,6 +39,7 @@ import kotlin.math.sin
  * spot; whether the walk got going.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public suspend fun Agent.explore(): Boolean {
@@ -43,9 +47,10 @@ public suspend fun Agent.explore(): Boolean {
     val level = body.level
     val random = ThreadLocalRandom.current()
     repeat(8) { attempt ->
+        if (!player.isAlive) return false
         val angle = wayToExplore(exploreAngle, attempt, random)
-        val x = (player.x + cos(angle) * 40).toInt()
-        val z = (player.z + sin(angle) * 40).toInt()
+        val x = Mth.floor(player.x + cos(angle) * 40)
+        val z = Mth.floor(player.z + sin(angle) * 40)
         if (!level.isLoaded(BlockPos(x, 0, z))) return@repeat
         val height = level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, x, z)
         if (height <= level.minY) return@repeat
@@ -53,7 +58,10 @@ public suspend fun Agent.explore(): Boolean {
         if (!level.getFluidState(ground).isEmpty) return@repeat
         exploreAngle = angle
         listener.step("exploring towards ${ground.above().toShortString()}")
-        return goTo(Vec3.atBottomCenterOf(ground.above()), 4.0) != null
+        val ending = goTo(Vec3.atBottomCenterOf(ground.above()), 4.0)
+        if (ending == Ending.ARRIVED) return true
+        if (ending == Ending.UNREACHABLE) exploreAngle = (angle + PI / 2) % (PI * 2)
+        return false
     }
     exploreAngle = Double.NaN
     return false
@@ -64,6 +72,7 @@ public suspend fun Agent.explore(): Boolean {
  * to water or unloaded ground.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun wayToExplore(kept: Double, attempt: Int, random: Random): Double =
-    if (kept.isNaN()) random.nextDouble(Math.PI * 2) else kept + random.nextGaussian() * (0.3 + attempt * 0.5)
+    if (kept.isNaN()) random.nextDouble(PI * 2) else kept + random.nextGaussian() * (0.3 + attempt * 0.5)

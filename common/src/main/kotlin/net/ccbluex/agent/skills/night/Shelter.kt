@@ -19,37 +19,42 @@
 
 package net.ccbluex.agent.skills.night
 
-import net.ccbluex.agent.world.Heightmap
-import net.ccbluex.agent.world.block.BlockKind
-import net.ccbluex.agent.world.entity.Enderman
-import net.ccbluex.agent.world.entity.Enemy
-import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.BreakableBlocks
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.walkTo
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingBlocks
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.gather.digStairsUp
 import net.ccbluex.agent.skills.gather.isSafeToDig
 import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.goTo
-import net.ccbluex.agent.skills.buildingBlocks
 import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.lookAbout
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.tick.tickConditional
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.BlockGetter
-import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.entity.Enderman
+import net.ccbluex.agent.world.entity.Enemy
+import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.Mob
+import net.ccbluex.agent.world.entity.Player
 import java.util.concurrent.ThreadLocalRandom
+import kotlin.math.abs
 
 /**
  * Gets into shelter for the night: under a roof already, walled in there, or dug in where it stands or at the nearest
  * spot within 12 blocks whose ground allows it, else pillared up out of reach; false when none of it worked.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public suspend fun Agent.shelter(): Boolean {
@@ -57,8 +62,7 @@ public suspend fun Agent.shelter(): Boolean {
     val level = body.level
     val feet = player.blockPosition()
     val head = feet.above(2)
-    if (level.getBlockState(head).isFaceSturdy(level, head, Direction.DOWN)) {
-        wallIn(listOf(feet))
+    if (level.getBlockState(head).isFaceSturdy(level, head, Direction.DOWN) && wallIn(listOf(feet))) {
         return true
     }
     if (!mayDigIn(feet)) {
@@ -80,11 +84,11 @@ public suspend fun Agent.shelter(): Boolean {
 }
 
 /**
- * Pillars two blocks up where it stands on carried blocks, out of reach of what walks, and walls itself in up there
- * as far as blocks beside it give something to place against; false when it carries too few blocks or the pillar
- * failed.
+ * Pillars two blocks up where it stands on carried blocks, out of reach of what walks; false when it carries too few
+ * blocks or the pillar failed.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Agent.pillarIn(): Boolean {
     val player = body.player
@@ -97,7 +101,6 @@ internal suspend fun Agent.pillarIn(): Boolean {
         listener.step("could not pillar up to ${top.toShortString()}, standing at ${player.position()}")
         return false
     }
-    wallIn(listOf(top))
     listener.step("pillared in at ${top.toShortString()}")
     return true
 }
@@ -107,16 +110,18 @@ internal suspend fun Agent.pillarIn(): Boolean {
  * wall stands on the one below; whether all are closed. A cell with nothing beside it to place against stays open.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Agent.wallIn(room: List<BlockPos>): Boolean {
-    val inventory = body.player.inventory
     navigator.walkTo(Vec3.atBottomCenterOf(body.player.blockPosition()), 0.2)
     val gaps = wallCells(body.level, room)
     val open = gaps.filter { gap ->
-        val block = (0 until 36).firstOrNull { isBuildingBlock(inventory.getItem(it)) }
-        block == null || !placeBlock(block, gap)
+        val block = sealingBlockSlot()
+        block < 0 || !placeBlock(block, gap)
     }
-    if (open.isNotEmpty()) listener.step("left ${open.size} of ${gaps.size} cells open walling in at ${open.first().toShortString()}")
+    if (open.isNotEmpty()) {
+        listener.step("left ${open.size} of ${gaps.size} cells open walling in at ${open.first().toShortString()}")
+    }
     return open.isEmpty()
 }
 
@@ -139,6 +144,7 @@ internal fun wallCells(level: BlockGetter, room: List<BlockPos>): List<BlockPos>
  * enderman counts only while angry.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public suspend fun Agent.waitForMorning() {
@@ -146,15 +152,20 @@ public suspend fun Agent.waitForMorning() {
     val level = body.level
     val room = arrayListOf(player.blockPosition())
     val night = ticks
-    while (player.isAlive && level.isDarkOutside && ticks - night < 12000) passTime(room)
+    while (player.isAlive && level.isDarkOutside && ticks - night < Level.TICKS_PER_DAY / 2) passTime(room)
     val dawn = ticks
-    while (player.isAlive && ticks - dawn < 2400 && level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(24.0)) {
-            it.isAlive && it is Enemy && (it !is Enderman || it.isCreepy)
-        }.isNotEmpty()
-    ) {
+    while (player.isAlive && ticks - dawn < Level.TICKS_PER_DAY / 10 && hasDawnThreat(player, level)) {
         passTime(room)
     }
 }
+
+private fun hasDawnThreat(player: Player, level: Level): Boolean =
+    level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(24.0)) { mob ->
+        val pos = mob.blockPosition()
+        val nearSurface = pos.y >= level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, pos.x, pos.z) - 2
+        mob.isAlive && mob is Enemy && (mob !is Enderman || mob.isCreepy) &&
+            abs(mob.y - player.y) <= 6.0 && nearSurface
+    }.isNotEmpty()
 
 /**
  * A few seconds of waiting in the shelter [room], the feet cells it has dug out: a look about, a step to another
@@ -184,64 +195,76 @@ private suspend fun Agent.passTime(room: MutableList<BlockPos>) {
  * no fluid near and closed all round by blocks, so no monster gets in.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun roomCells(level: BlockGetter, room: List<BlockPos>, breakable: BreakableBlocks): List<BlockPos> {
     val open = room.flatMap { listOf(it, it.above()) }.toSet()
     return room.flatMap { cell -> Direction.Plane.HORIZONTAL.map(cell::relative) }.distinct().filter { cell ->
         val cells = listOf(cell.above(), cell)
-        cell !in room && isSafeToDig(level, cells, cell.below()) && cells.all {
+        val fast = cells.all {
             val state = level.getBlockState(it)
             !state.isAir && breakable.isBreakable(state) && state.getDestroySpeed(level, it) in 0f..2f
-        } && cells.flatMap { c -> Direction.entries.map(c::relative) }.all { it in open || it in cells || !level.getBlockState(it).isAir }
+        }
+        val enclosed = cells.flatMap { c -> Direction.entries.map(c::relative) }
+            .all { it in open || it in cells || !level.getBlockState(it).canBeReplaced() }
+        cell !in room && isSafeToDig(level, cells, cell.below()) && fast && enclosed
     }
 }
 
 /**
  * Digs three blocks straight down where it stands, first clearing grass or snow at its feet, which hides the ground
  * from the look, and closes the hole over its head with a block, one it carried or dug out, so no monster gets at it;
- * false when the ground there is not safe to dig into (fluids, a cave below,
- * blocks that fall), the navigator's options keep it from breaking them, or it has no block left. A walk out later
- * digs or builds its way up.
+ * false when the ground there is not safe to dig into (fluids, a cave below, blocks that fall), the navigator's
+ * options keep it from breaking them, or it has no block left. A walk out later digs or builds its way up.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public suspend fun Agent.digIn(): Boolean {
     val player = body.player
-    // Fresh off a walk or a teleport it may still be in the air
     if (tickConditional(20) { takeMovement(); player.onGround() }) return false
-    val inventory = player.inventory
     val top = player.blockPosition()
     val hole = (1..3).map { top.below(it) }
     if (!mayDigIn(top)) return false
-    fun isIn(cell: BlockPos) = player.onGround() && player.blockPosition().y <= cell.y
-    // Standing partly over a neighbour, the player would stay up on it once the hole opens; from the middle it drops
     navigator.walkTo(Vec3.atBottomCenterOf(top), 0.2)
     val plant = body.level.getBlockState(top)
     if (!plant.isAir && plant.canBeReplaced() && !dig(top, forDrops = false)) {
         listener.step("could not clear ${top.toShortString()} to dig in")
         return false
     }
+    return digHole(hole) && sealHoleTop(hole.first())
+}
+
+private suspend fun Agent.sealHoleTop(topCell: BlockPos): Boolean {
+    val inventory = body.player.inventory
+    tickConditional(10) {
+        takeMovement()
+        (0 until Inventory.INVENTORY_SIZE).any { isBuildingBlock(inventory.getItem(it)) }
+    }
+    val block = sealingBlockSlot()
+    if (block < 0) {
+        listener.step("has no block to close the hole over its head")
+        return false
+    }
+    if (!placeBlock(block, topCell)) {
+        listener.step("could not close the hole at ${topCell.toShortString()}")
+        return false
+    }
+    return true
+}
+
+private suspend fun Agent.digHole(hole: List<BlockPos>): Boolean {
+    val player = body.player
     for (cell in hole) {
         if (!dig(cell, forDrops = false)) {
             listener.step("could not dig ${cell.toShortString()} to dig in")
             return false
         }
-        if (tickConditional(20) { takeMovement(); isIn(cell) }) {
+        if (tickConditional(20) { takeMovement(); player.onGround() && player.blockPosition().y <= cell.y }) {
             listener.step("did not drop into ${cell.toShortString()}, standing at ${player.position()}")
             return false
         }
-    }
-    // What the hole gave is picked up on the way down
-    tickConditional(10) { takeMovement(); (0 until 36).any { isBuildingBlock(inventory.getItem(it)) } }
-    val block = (0 until 36).firstOrNull { isBuildingBlock(inventory.getItem(it)) }
-    if (block == null) {
-        listener.step("has no block to close the hole over its head")
-        return false
-    }
-    if (!placeBlock(block, hole.first())) {
-        listener.step("could not close the hole at ${hole.first().toShortString()}")
-        return false
     }
     return true
 }
@@ -263,6 +286,7 @@ private fun Agent.mayDigIn(top: BlockPos): Boolean {
  * ravine's or a cliff's edge, where the walls give way to the open or a knock sends it over.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
@@ -271,11 +295,14 @@ public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
     return hole.all { cell ->
         val state = level.getBlockState(cell)
         !state.isAir && state.fluidState.isEmpty && state.getDestroySpeed(level, cell) in 0f..2f &&
-            !state.`is`(BlockKind.FALLING) && Direction.Plane.HORIZONTAL.all {
-                level.getFluidState(cell.relative(it)).isEmpty && !level.getBlockState(cell.relative(it)).isAir
+            !state.`is`(BlockKind.FALLING) && Direction.Plane.HORIZONTAL.all { side ->
+                val sidePos = cell.relative(side)
+                level.getFluidState(sidePos).isEmpty && !level.getBlockState(sidePos).canBeReplaced()
             }
     } && level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) && level.getFluidState(floor).isEmpty &&
-        (-2..2).all { dx -> (-2..2).all { dz -> hole.any { !level.getBlockState(it.offset(dx, 0, dz)).isAir } } }
+        (-2..2).all { dx ->
+            (-2..2).all { dz -> hole.any { !level.getBlockState(it.offset(dx, 0, dz)).canBeReplaced() } }
+        }
 }
 
 /**
@@ -285,26 +312,34 @@ public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
  * stands on the surface.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.climbOut(handDepth: Int = Int.MAX_VALUE): Boolean {
     val player = body.player
     var stalls = 0
+    var heading: Direction? = null
     while (player.isAlive && stalls < 3) {
         val feet = player.blockPosition()
         val surface = body.level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, feet.x, feet.z)
         if (surface <= feet.y + 1) return true
         val hasPickaxe = pickaxeTier() > 0
         if (!hasPickaxe && surface - feet.y > handDepth) {
-            listener.step("has no pickaxe to climb out from ${feet.toShortString()}, ${surface - feet.y} blocks under the surface")
+            listener.step(
+                "has no pickaxe to climb out from ${feet.toShortString()}, " +
+                    "${surface - feet.y} blocks under the surface",
+            )
             return false
         }
-        val ending = if (hasPickaxe) goTo(Vec3(feet.x + 0.5, surface.toDouble(), feet.z + 0.5), 1.5) else null
+        val canBuildOrDig = hasPickaxe || player.inventory.buildingBlocks() > 0
+        val ending = if (canBuildOrDig) goTo(Vec3(feet.x + 0.5, surface.toDouble(), feet.z + 0.5), 1.5) else null
         if (player.blockPosition().y <= feet.y) {
-            Direction.Plane.HORIZONTAL.firstOrNull { digStairsUp(it, minOf(surface - feet.y, 4)) > 0 }
+            val directions = listOfNotNull(heading) + Direction.Plane.HORIZONTAL.filter { it != heading }
+            heading = directions.firstOrNull { digStairsUp(it, minOf(surface - feet.y, 4)) > 0 } ?: heading
         }
-        listener.step("climbing out from ${feet.toShortString()} to y $surface: ${ending ?: "dug"} at ${player.blockPosition().toShortString()}")
+        val now = player.blockPosition().toShortString()
+        listener.step("climbing out from ${feet.toShortString()} to y $surface: ${ending ?: "dug"} at $now")
         if (player.blockPosition().y > feet.y) stalls = 0 else stalls++
     }
     return false

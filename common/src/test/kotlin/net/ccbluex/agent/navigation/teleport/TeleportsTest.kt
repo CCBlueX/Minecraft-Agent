@@ -76,7 +76,7 @@ class TeleportsTest {
 
     private fun route(to: Int, stepLength: Double = 5.0): Route {
         val terrain = TestWorld.flat().terrain()
-        return Route.plan(terrain, listOf(START, feet(to, 1, 0)), stepLength)!!
+        return checkNotNull(Route.plan(terrain, listOf(START, feet(to, 1, 0)), stepLength))
     }
 
     /**

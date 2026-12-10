@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test
  * The island's top is at y = 66 from -4 to 4, a bridge one block wide runs out east along z = 0.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class BridgeEndTest {
 
@@ -69,8 +70,15 @@ class BridgeEndTest {
     }
 
     @Test
-    fun endIsAStepInsideTheIslandEdge() {
-        assertEquals(Vec3(3.5, 67.0, 0.5), world.terrain().bridgeEnd(island, Vec3(14.5, 67.0, 0.5)))
+    fun endIsThreeStepsInsideTheIslandEdge() {
+        assertEquals(Vec3(1.5, 67.0, 0.5), world.terrain().bridgeEnd(island, Vec3(14.5, 67.0, 0.5)))
+    }
+
+    @Test
+    fun `bridgeEnd finds island ground within four blocks vertically of spawn y`() {
+        val stepped = TestWorld().fill(-5, 60, -5, 5, 63, 5).fill(6, 63, 0, 20, 63, 0)
+        val highOrigin = Vec3(0.5, 67.0, 0.5)
+        assertEquals(Vec3(2.5, 64.0, 0.5), stepped.terrain().bridgeEnd(highOrigin, Vec3(14.5, 64.0, 0.5)))
     }
 
     @Test

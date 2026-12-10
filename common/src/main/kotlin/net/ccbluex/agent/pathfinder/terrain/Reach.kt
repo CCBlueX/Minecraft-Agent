@@ -97,12 +97,14 @@ private fun Terrain.feetAt(position: BlockPos, requiresSupport: Boolean): Vec3? 
  * one no collision shape stops. Eyes inside the box see it.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Terrain.sees(eyes: Vec3, box: AABB, reach: Double, block: BlockPos?): Boolean {
     if (box.contains(eyes)) {
         return true
     }
 
+    val reachSqr = reach * reach
     val shapes = if (block != null) ClipContext.Block.OUTLINE else ClipContext.Block.COLLIDER
     for (fx in SAMPLES) {
         for (fy in SAMPLES) {
@@ -112,21 +114,32 @@ internal fun Terrain.sees(eyes: Vec3, box: AABB, reach: Double, block: BlockPos?
                     Mth.lerp(fy, box.minY, box.maxY),
                     Mth.lerp(fz, box.minZ, box.maxZ),
                 )
-                if (eyes.distanceToSqr(point) > reach * reach) {
-                    continue
-                }
-
-                val hit = level.clip(ClipContext(eyes, point, shapes, null))
-                val visible = if (block != null) {
-                    hit.type == HitResult.Type.BLOCK && hit.blockPos == block
-                } else {
-                    hit.type == HitResult.Type.MISS
-                }
-                if (visible) {
+                if (seesSample(eyes = eyes, point = point, reachSqr = reachSqr, shapes = shapes, block = block)) {
                     return true
                 }
             }
         }
     }
     return false
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun Terrain.seesSample(
+    eyes: Vec3,
+    point: Vec3,
+    reachSqr: Double,
+    shapes: ClipContext.Block,
+    block: BlockPos?,
+): Boolean {
+    if (eyes.distanceToSqr(point) > reachSqr) {
+        return false
+    }
+    val hit = level.clip(ClipContext(eyes, point, shapes, null))
+    return if (block != null) {
+        hit.type == HitResult.Type.BLOCK && hit.blockPos == block
+    } else {
+        hit.type == HitResult.Type.MISS
+    }
 }

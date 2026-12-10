@@ -38,6 +38,7 @@ import net.ccbluex.agent.pathfinder.walk.isStraightWalkable
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Course(
     private val context: NavigationContext,
@@ -79,6 +80,8 @@ internal class Course(
 
     /**
      * One tick towards [goal], within [radius]; true for a plain walk.
+     *
+     * @agent gemini-4-neon
      */
     fun move(keys: MovementKeys, goal: Vec3, radius: Double): Boolean {
         planning.tick(goal)
@@ -86,37 +89,18 @@ internal class Course(
         val position = player.position()
 
         if (player.rootVehicle.position().distanceToSqr(goal) <= Mth.square(radius)) {
-            stop(keys)
-            heading.forgetLook()
-            route.done()
-            if (!arrived) {
-                arrived = true
-                context.listener.arrived(goal)
-            }
+            markArrived(keys, goal)
             return false
         }
         arrived = false
 
         val options = context.options()
         if (player.onGround()) {
-            // Goals beyond the path range are walked to in stages; a straight walk there is never checked in full.
             straight = position.distanceToSqr(goal) <= Mth.square(options.maxLength) &&
                 isStraightWalkable(Terrain.live(body.level), position, goal, radius, context.safeFall())
         }
 
-        // A boat for water ahead is placed, boarded and taken back while the walk stands or steps up to it
-        if (boating.tick(follower)) {
-            boating.walkTarget?.let { heading.walkTowards(keys, it, sprint = false) } ?: stop(keys)
-            return false
-        }
-
-        // A ridden vehicle follows the view, which the ride turns itself.
-        if (travel.ride(goal, radius)) {
-            return false
-        }
-
-        if (flies(goal, radius)) {
-            lookAhead.aim(heading.target)
+        if (moveTransport(keys, goal, radius)) {
             return false
         }
 
@@ -126,13 +110,39 @@ internal class Course(
             return true
         }
 
+        return followPlannedPath(keys, goal, radius, position)
+    }
+
+    private fun markArrived(keys: MovementKeys, goal: Vec3) {
+        stop(keys)
+        heading.forgetLook()
+        route.done()
+        if (!arrived) {
+            arrived = true
+            context.listener.arrived(goal)
+        }
+    }
+
+    private fun moveTransport(keys: MovementKeys, goal: Vec3, radius: Double): Boolean = when {
+        boating.tick(follower) -> {
+            boating.walkTarget?.let { heading.walkTowards(keys, it, sprint = false) } ?: stop(keys)
+            true
+        }
+        travel.ride(goal, radius) -> true
+        flies(goal, radius) -> {
+            lookAhead.aim(heading.target)
+            true
+        }
+        else -> false
+    }
+
+    private fun followPlannedPath(keys: MovementKeys, goal: Vec3, radius: Double, position: Vec3): Boolean {
         straightGoal = null
         planning.collect(position)
 
         val path = follower.path
         val plainWalk = if (path != null && !follower.isFinished) {
             followPath(keys).also {
-                // Along a bridge the view keeps to its far end rather than turning with the steps.
                 val ahead = follower.pointAhead(player.position(), lookAhead.distance.toDouble())
                 lookAhead.aim(follower.bridgeTarget ?: ahead)
             }
@@ -161,8 +171,12 @@ internal class Course(
         travel.blockChanged(pos)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun levelChanged() {
         travel.levelChanged()
+        boating.levelChanged()
     }
 
     private fun reportFailure(goal: Vec3) {

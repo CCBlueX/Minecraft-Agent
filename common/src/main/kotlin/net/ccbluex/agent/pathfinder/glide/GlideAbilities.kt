@@ -20,17 +20,17 @@
 package net.ccbluex.agent.pathfinder.glide
 
 import net.ccbluex.agent.world.entity.EquipmentSlot
-import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.min
 
 /**
- * How the player can glide, captured on the render thread for one search.
+ * How the player can glide, captured on the game thread for one search.
  *
  * From LiquidBounce: [Abilities.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/glide/Abilities.kt#L35-L71)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class GlideAbilities(
     public val rockets: Int,

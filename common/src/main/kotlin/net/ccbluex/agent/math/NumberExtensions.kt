@@ -20,9 +20,6 @@
 package net.ccbluex.agent.math
 
 import net.ccbluex.agent.InternalAgentApi
-import net.ccbluex.agent.math.Mth
-
-// Angle conversions go through Mth's float constants, so results match the game's own conversions bit for bit.
 
 /**
  * From LiquidBounce: [MathExtensions.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/math/MathExtensions.kt#L29-L29)

@@ -19,11 +19,13 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.walk.Step
-
+import net.ccbluex.agent.world.BlockGetter
+import kotlin.math.floor
 
 /**
  * Steps under water and coming up for air on the way.
@@ -32,6 +34,7 @@ import net.ccbluex.agent.pathfinder.walk.Step
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Swimming(private val context: NavigationContext) {
 
@@ -66,17 +69,40 @@ internal class Swimming(private val context: NavigationContext) {
         return breathing
     }
 
+    /**
+     * @agent claude-fable-5-2
+     * @agent gemini-4-neon
+     */
     private fun isAirAbove(): Boolean {
-        val head = BlockPos.containing(player.eyePosition)
+        val headY = BlockPos.containing(player.eyePosition).y
+        val box = player.boundingBox
         val level = context.body.level
+        val minX = floor(box.minX).toInt()
+        val maxX = floor(box.maxX - 1.0E-7).toInt()
+        val minZ = floor(box.minZ).toInt()
+        val maxZ = floor(box.maxZ - 1.0E-7).toInt()
         for (dy in 0..AIR_SEARCH) {
-            val pos = head.above(dy)
-            val state = level.getBlockState(pos)
-            if (state.fluidState.isEmpty) {
-                return state.getCollisionShape(level, pos).isEmpty
+            val y = headY + dy
+            val slice = AABB(box.minX, y.toDouble(), box.minZ, box.maxX, y + 1.0, box.maxZ)
+            if (!level.noBlockCollision(player, slice)) {
+                return false
+            }
+            if (isDryLayer(level, minX, maxX, y, minZ, maxZ)) {
+                return true
             }
         }
         return false
+    }
+
+    private fun isDryLayer(level: BlockGetter, minX: Int, maxX: Int, y: Int, minZ: Int, maxZ: Int): Boolean {
+        for (x in minX..maxX) {
+            for (z in minZ..maxZ) {
+                if (!level.getBlockState(BlockPos(x, y, z)).fluidState.isEmpty) {
+                    return false
+                }
+            }
+        }
+        return true
     }
 
     private companion object {

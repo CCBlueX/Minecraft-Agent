@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Enchantments
 
 /**
@@ -49,7 +50,6 @@ internal class SpearCharge : Technique(Skill.SPEAR_CHARGE, 30, 40) {
             return false
         }
         if (fight.horizontalDistance() in FAR_MIN..FAR_MAX) return true
-        // Close: right after a stab, while it recharges
         return fight.distance() in CLOSE_MIN..CLOSE_MAX && fight.body.attackStrength < fight.skillLevel.strength
     }
 
@@ -84,50 +84,51 @@ internal class SpearCharge : Technique(Skill.SPEAR_CHARGE, 30, 40) {
         fight.body.startUsingItem(InteractionHand.MAIN_HAND)
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
-        val body = fight.body
         return when (phase) {
-            Phase.LUNGE -> {
-                run(fight)
-                if (fight.player.onGround()) {
-                    fight.jump = true
-                    if (fight.tick - phaseAt > 4) charge(fight)
-                } else if (fight.aimedAt(target) || fight.tick - phaseAt > 8) {
-                    // Lunge pushes further in the air; the hold starts straight after
-                    body.stab()
-                    charge(fight)
-                }
-                true
-            }
+            Phase.LUNGE -> tickLunge(fight, target)
             Phase.CHARGE -> {
                 run(fight)
-                // Charged far enough: the stab takes over before the target is inside the spear's minimum reach
                 fight.distance() >= fight.minReach() + 0.6 && fight.tick - phaseAt <= CHARGE_TICKS
             }
-            Phase.CLOSE -> {
-                if (!skilled || fight.distance() > CLOSE_RANGE || fight.tick - since > CLOSE_TICKS ||
-                    !fight.hasLineOfSight(target)
-                ) {
-                    return false
-                }
-                fight.hands.hold { it.isSpear }
-                if (body.attackStrength >= fight.skillLevel.strength) {
-                    // The stab is ready: the charge comes down and the fighter's own attack stabs
-                    if (body.isUsingItem) body.releaseUsingItem()
-                } else {
-                    fight.attackHeld = true
-                    if (!body.isUsingItem) body.startUsingItem(InteractionHand.MAIN_HAND)
-                }
-                true
-            }
+            Phase.CLOSE -> tickClose(fight, target)
         }
+    }
+
+    private fun tickLunge(fight: BuiltInFight, target: LivingEntity): Boolean {
+        run(fight)
+        if (fight.player.onGround()) {
+            fight.jump = true
+            if (fight.tick - phaseAt > 4) charge(fight)
+        } else if (fight.aimedAt(target) || fight.tick - phaseAt > 8) {
+            fight.body.stab()
+            charge(fight)
+        }
+        return true
+    }
+
+    private fun tickClose(fight: BuiltInFight, target: LivingEntity): Boolean {
+        if (!skilled || fight.distance() > CLOSE_RANGE || fight.tick - since > CLOSE_TICKS ||
+            !fight.hasLineOfSight(target)
+        ) {
+            return false
+        }
+        val body = fight.body
+        fight.hands.hold { it.isSpear }
+        if (body.attackStrength >= fight.skillLevel.strength) {
+            if (body.isUsingItem) body.releaseUsingItem()
+        } else {
+            fight.attackHeld = true
+            if (!body.isUsingItem) body.startUsingItem(InteractionHand.MAIN_HAND)
+        }
+        return true
     }
 
     override fun end(fight: BuiltInFight) {
         if (fight.body.isUsingItem) fight.body.releaseUsingItem()
         fight.hands.holdPrimary()
-        // Back to the close rhythm soon after a charge or a break in it
         if (phase != Phase.LUNGE) readyAt = minOf(readyAt, fight.tick + RHYTHM_TICKS)
     }
 

@@ -20,12 +20,15 @@ package net.ccbluex.agent.skills.build
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.INVENTORY_SLOTS
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.count
+import net.ccbluex.agent.skills.fits
+import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerInput
+import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 
@@ -33,8 +36,13 @@ import net.ccbluex.agent.world.item.ItemStack
  * The chests a build takes its items from, and the items they turned out not to have.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal class Supplies(private val agent: Agent, private val chests: Collection<BlockPos>, private val scaffold: Scaffold) {
+internal class Supplies(
+    private val agent: Agent,
+    private val chests: Collection<BlockPos>,
+    private val scaffold: Scaffold,
+) {
 
     private val lacking = HashSet<Item>()
 
@@ -63,57 +71,68 @@ internal class Supplies(private val agent: Agent, private val chests: Collection
         if (inventory.count(ItemMatch.of(first)) == 0) lacking += first
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private suspend fun take(chest: BlockPos, wanted: MutableMap<Item, Int>, left: Map<Item, Int>) {
         val body = agent.body
-        val inventory = body.player.inventory
         if (!agent.useBlock(chest) { body.containerMenu != null }) return
+        agent.standStill()
         var spare = !scaffold.hasSpare()
         try {
-            while (true) {
-                val menu = body.containerMenu ?: return
+            while (body.player.isAlive) {
+                val menu = body.containerMenu ?: break
                 val order = wanted.keys.toList()
                 val slot = menu.slots
                     .filter { !it.isPlayerInventory && (it.item.item in wanted || spare && scaffold.isSpare(it.item)) }
                     .minByOrNull { order.indexOf(it.item.item).takeIf { i -> i >= 0 } ?: order.size }
-                    ?: return
-                val item = slot.item.item
-                if (!hasRoom(slot.item)) {
-                    val unneeded = menu.slots.firstOrNull {
-                        it.isPlayerInventory && it.containerSlot < INVENTORY_SLOTS && !it.item.isEmpty &&
-                            it.item.item !in left && !it.item.isDamageableItem && !scaffold.isSpare(it.item)
-                    } ?: return
-                    val back = ItemMatch.of(unneeded.item.item)
-                    val before = inventory.count(back)
-                    body.clickContainer(unneeded.index, 0, ContainerInput.QUICK_MOVE)
-                    waitTicks(2)
-                    // A full chest takes nothing back; trying again would never end
-                    if (inventory.count(back) >= before) return
-                    continue
-                }
-                val carried = inventory.count(ItemMatch.of(item))
-                body.takeFromContainer(slot.index)
-                waitTicks(2)
-                val got = inventory.count(ItemMatch.of(item)) - carried
-                if (got <= 0) return
-                val still = wanted[item]
-                if (still == null) {
-                    spare = false
-                } else if (still <= got) {
-                    wanted -= item
-                } else {
-                    wanted[item] = still - got
-                }
+                    ?: break
+                val takenSpare = takeSlot(menu, slot.index, slot.item, wanted, left) ?: break
+                if (takenSpare) spare = false
             }
         } finally {
             body.closeContainer()
         }
     }
 
-    private fun hasRoom(stack: ItemStack): Boolean {
-        val inventory = agent.body.player.inventory
-        return (0 until INVENTORY_SLOTS).any {
-            val carried = inventory.getItem(it)
-            carried.isEmpty || carried.item == stack.item && carried.count < carried.maxStackSize
+    private suspend fun takeSlot(
+        menu: ContainerMenu,
+        slotIndex: Int,
+        stack: ItemStack,
+        wanted: MutableMap<Item, Int>,
+        left: Map<Item, Int>,
+    ): Boolean? {
+        val body = agent.body
+        val inventory = body.player.inventory
+        if (!inventory.fits(stack)) {
+            return if (makeRoom(menu, left)) false else null
         }
+        val item = stack.item
+        val carried = inventory.count(ItemMatch.of(item))
+        body.takeFromContainer(slotIndex)
+        waitTicks(2)
+        val got = inventory.count(ItemMatch.of(item)) - carried
+        if (got <= 0) return null
+        val still = wanted[item]
+        when {
+            still == null -> return true
+            still <= got -> wanted -= item
+            else -> wanted[item] = still - got
+        }
+        return false
+    }
+
+    private suspend fun makeRoom(menu: ContainerMenu, left: Map<Item, Int>): Boolean {
+        val body = agent.body
+        val inventory = body.player.inventory
+        val unneeded = menu.slots.firstOrNull {
+            it.isPlayerInventory && it.containerSlot < Inventory.INVENTORY_SIZE && !it.item.isEmpty &&
+                it.item.item !in left && !it.item.isDamageableItem && !scaffold.isSpare(it.item)
+        } ?: return false
+        val back = ItemMatch.of(unneeded.item.item)
+        val before = inventory.count(back)
+        body.clickContainer(unneeded.index, 0, ContainerInput.QUICK_MOVE)
+        waitTicks(2)
+        return inventory.count(back) < before
     }
 }

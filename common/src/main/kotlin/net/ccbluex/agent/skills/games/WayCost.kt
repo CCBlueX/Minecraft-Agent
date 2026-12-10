@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.simulation.PlayerMotion
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -69,7 +70,6 @@ internal class WayCost(
 
         private const val MAX_SAMPLES = 160
         private const val VOID_SPACING = 0.5
-        private const val HALF_WIDTH = 0.3
 
         /**
          * How far below the starting floor the way may step down without a bridge, also from a knocked up start.
@@ -88,17 +88,20 @@ internal class WayCost(
         }
 
         /**
-         * Nothing to land on within [VOID_DEPTH] below [top] at [x] [z], for a body [HALF_WIDTH] wide.
+         * Nothing to land on within [VOID_DEPTH] below [top] at [x] [z], for a body [PlayerMotion.HALF_WIDTH] wide.
          */
-        fun isVoidBelow(terrain: Terrain, x: Double, top: Double, z: Double): Boolean =
-            terrain.isClear(AABB(x - HALF_WIDTH, top - VOID_DEPTH, z - HALF_WIDTH, x + HALF_WIDTH, top, z + HALF_WIDTH))
+        fun isVoidBelow(terrain: Terrain, x: Double, top: Double, z: Double): Boolean {
+            val w = PlayerMotion.HALF_WIDTH
+            return terrain.isClear(AABB(x - w, top - VOID_DEPTH, z - w, x + w, top, z + w))
+        }
 
         private fun voidColumns(terrain: Terrain, from: Vec3, to: Vec3, distance: Double): Int {
             val samples = min(floor(distance).toInt(), MAX_SAMPLES)
             var count = 0
             for (sample in 1..samples) {
                 val t = sample / distance
-                if (isVoidBelow(terrain, lerp(from.x, to.x, t), lerp(from.y, to.y, t) + 1.0, lerp(from.z, to.z, t))) {
+                val y = Mth.lerp(t, from.y, to.y) + 1.0
+                if (isVoidBelow(terrain, Mth.lerp(t, from.x, to.x), y, Mth.lerp(t, from.z, to.z))) {
                     count++
                 }
             }
@@ -112,7 +115,8 @@ internal class WayCost(
             var longest = 0.0
             for (sample in 1..samples) {
                 val t = sample.toDouble() / samples
-                if (isVoidBelow(terrain, lerp(from.x, to.x, t), lerp(from.y, to.y, t) + 1.0, lerp(from.z, to.z, t))) {
+                val y = Mth.lerp(t, from.y, to.y) + 1.0
+                if (isVoidBelow(terrain, Mth.lerp(t, from.x, to.x), y, Mth.lerp(t, from.z, to.z))) {
                     run += step
                     longest = max(longest, run)
                 } else {
@@ -130,8 +134,8 @@ internal class WayCost(
             var count = 0
             for (sample in 1..samples) {
                 val t = sample.toDouble() / samples
-                val x = Mth.floor(lerp(from.x, to.x, t))
-                val z = Mth.floor(lerp(from.z, to.z, t))
+                val x = Mth.floor(Mth.lerp(t, from.x, to.x))
+                val z = Mth.floor(Mth.lerp(t, from.z, to.z))
                 if (x == lastX && z == lastZ) {
                     continue
                 }
@@ -150,7 +154,5 @@ internal class WayCost(
             }
             return true
         }
-
-        private fun lerp(from: Double, to: Double, t: Double) = from + (to - from) * t
     }
 }

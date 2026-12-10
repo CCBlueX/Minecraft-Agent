@@ -56,6 +56,7 @@ private const val ANSWER_TICKS = 10
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal val blockSight: GameTestScope.() -> Unit = {
     val y = origin.y
@@ -88,7 +89,6 @@ internal val blockSight: GameTestScope.() -> Unit = {
             player.yRot = rotation.yRot
             player.xRot = rotation.xRot
         }
-        // The movement packet carries the rotation the click is checked against
         ticks(3)
     }
 
@@ -128,7 +128,6 @@ internal val blockSight: GameTestScope.() -> Unit = {
     awaitClient("the chest in sight to open") { checkNotNull(it.player).containerMenu is ChestMenu }
     closeChest()
 
-    // A dig past stairs: through the step it never starts, over the low half it breaks the block as the game would
     val dirt = BlockPos(3, y, 0)
     run("setblock ${dirt.x} $y ${dirt.z} minecraft:dirt")
     run("setblock 2 $y 0 minecraft:stone_stairs[facing=north]")
@@ -161,28 +160,28 @@ internal val blockSight: GameTestScope.() -> Unit = {
     check(dig(Vec3(3.0, y + 0.7, 0.8), 80)) { "The block over the low half of the stairs was not dug" }
     awaitServer("block ${dirt.x} $y ${dirt.z} minecraft:air")
 
-    // A Ninja click from a bridge test, at the edge of the block below and with the yaw unwrapped: a look that passes
-    // 0.0007 above or below the top edge of the south face, depending on how the view vector is worked out
     val edge = BlockPos(6, y, -3)
     run("setblock ${edge.x} $y ${edge.z} minecraft:stone")
     awaitServer("block ${edge.x} $y ${edge.z} minecraft:stone")
-    // No gravity, so the player stays exactly where the bridge click was made
     run("attribute $playerName minecraft:gravity base set 0")
-    val feet = Vec3(edge.x + 0.376737410055266, y + 1.0, edge.z + 1.203064042982586)
-    run("tp $playerName ${feet.x} ${feet.y} ${feet.z}")
-    awaitClient("the player at the edge") { checkNotNull(it.player).position().distanceToSqr(feet) < 1.0E-12 }
-    context.onClient {
-        val player = checkNotNull(it.player)
-        player.yRot = -225f
-        player.xRot = 79.950005f
+    try {
+        val feet = Vec3(edge.x + 0.376737410055266, y + 1.0, edge.z + 1.203064042982586)
+        run("tp $playerName ${feet.x} ${feet.y} ${feet.z}")
+        awaitClient("the player at the edge") { checkNotNull(it.player).position().distanceToSqr(feet) < 1.0E-12 }
+        context.onClient {
+            val player = checkNotNull(it.player)
+            player.yRot = -225f
+            player.xRot = 79.950005f
+        }
+        ticks(3)
+        val (south, top) = context.fromClient {
+            navigation.navigator.canClick(edge.toAgent(), Direction.SOUTH.toAgent()) to
+                navigation.navigator.canClick(edge.toAgent(), Direction.UP.toAgent())
+        }
+        check(!south && top) { "A look grazing the top edge clicks the south face" }
+    } finally {
+        run("attribute $playerName minecraft:gravity base reset")
     }
-    ticks(3)
-    val (south, top) = context.fromClient {
-        navigation.navigator.canClick(edge.toAgent(), Direction.SOUTH.toAgent()) to
-            navigation.navigator.canClick(edge.toAgent(), Direction.UP.toAgent())
-    }
-    check(!south && top) { "A look grazing the top edge clicks the south face" }
-    run("attribute $playerName minecraft:gravity base reset")
 
     val pond = BlockPos(6, y - 1, 3)
     val grass = pond.offset(1, 0, 1)
@@ -201,8 +200,13 @@ internal val blockSight: GameTestScope.() -> Unit = {
         val body = navigation.body
         val reach = player.blockInteractionRange()
         player.eyePosition to checkNotNull(mc.level).toAgent().seenPoint(
-            player.eyePosition.toAgent(), grass.toAgent(), reach, Direction.UP.toAgent(), body.sentRotation,
-            player.toAgent(), body.viewStep,
+            eye = player.eyePosition.toAgent(),
+            pos = grass.toAgent(),
+            reach = reach,
+            face = Direction.UP.toAgent(),
+            from = body.sentRotation,
+            entity = player.toAgent(),
+            step = body.viewStep,
         )
     }
     checkNotNull(point) { "The grass between the farmland shows no point of its top from the pond" }
@@ -219,7 +223,9 @@ internal val blockSight: GameTestScope.() -> Unit = {
             "A look ${yRot}/${xRot} degrees beside the point aimed at missed the top of the grass"
         }
     }
-    check(click(BlockHitResult(point.toMinecraft(), Direction.UP, grass, false))) { "Tilling the grass from the pond was refused" }
+    check(click(BlockHitResult(point.toMinecraft(), Direction.UP, grass, false))) {
+        "Tilling the grass from the pond was refused"
+    }
     awaitServer("block ${grass.x} ${grass.y} ${grass.z} minecraft:farmland")
 }
 

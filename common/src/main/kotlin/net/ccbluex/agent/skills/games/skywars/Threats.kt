@@ -20,11 +20,13 @@
 package net.ccbluex.agent.skills.games.skywars
 
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.skills.CARRIED_SLOTS
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.count
 import net.ccbluex.agent.skills.fight.OutnumberedPlan
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs
 
@@ -35,6 +37,7 @@ import kotlin.math.abs
  * left for a while. While it backs off to heal, only an enemy that caught up with it counts.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Threats(private val round: Round) {
 
@@ -46,11 +49,19 @@ internal class Threats(private val round: Round) {
     private var ownHealth = 0f
     private var theirHealth = 0f
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun pick(): Player? {
         val now = round.ticks
         var enemy = if (round.plan?.activity == Activity.RETREAT) cornering() else select(now)
         val fight = round.agent.skills.fight
-        if (enemy == null && fight?.isBusy == true) enemy = fight.target as? Player
+        if (enemy == null && fight?.isBusy == true) {
+            enemy = (fight.target as? Player)?.takeIf {
+                it.isAlive && !it.isRemoved && !it.isSpectator && round.senses.isOpponent(it)
+            }
+        }
 
         val player = round.player
         if (enemy != null && enemy.position().horizontalDistanceTo(player.position()) > MELEE) {
@@ -71,12 +82,17 @@ internal class Threats(private val round: Round) {
         return enemy
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun cornering(): Player? {
         val player = round.player
+        val reach = round.agent.body.maxAttackReach
         return round.enemies()
             .filter { abs(it.y - player.y) < CLOSE_HEIGHT }
             .map { it to it.position().horizontalDistanceTo(player.position()) }
-            .filter { (enemy, distance) -> corners(distance, fighting = enemy === fightTarget) }
+            .filter { (enemy, distance) -> corners(distance, fighting = enemy === fightTarget, reach = reach) }
             .minByOrNull { it.second }
             ?.first
     }
@@ -87,16 +103,16 @@ internal class Threats(private val round: Round) {
 
     fun isStalled(enemy: Player): Boolean = (stalled[enemy.id] ?: 0L) > round.ticks
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun select(now: Long): Player? {
         val player = round.player
         val canShoot = canShoot(player)
         val focus = (round.outnumbered.plan as? OutnumberedPlan.Focus)?.target
         round.targets.lastAttacker(ATTACKER_TICKS)?.let { attacker ->
-            if (attacker.isAlive && round.senses.isOpponent(attacker) && attacker.distanceToSqr(player) < ATTACKER_RANGE_SQR &&
-                (canShoot || isReachable(attacker)) && round.outnumbered.allows(attacker)
-            ) {
-                return attacker
-            }
+            if (isValidAttacker(attacker, player, canShoot)) return attacker
         }
         if (focus != null && focus.isAlive && focus.distanceTo(player) <= FOCUS_RANGE) return focus
 
@@ -106,7 +122,8 @@ internal class Threats(private val round: Round) {
             .filter { !isStalled(it) && round.outnumbered.allows(it) }
             .map { it to it.position().horizontalDistanceTo(player.position()) }
             .filter { (enemy, distance) ->
-                val close = distance <= MELEE && abs(enemy.y - player.y) < CLOSE_HEIGHT && isReachable(enemy)
+                val meleeRange = if (enemy === fightTarget) MELEE + MELEE_HYSTERESIS else MELEE
+                val close = distance <= meleeRange && abs(enemy.y - player.y) < CLOSE_HEIGHT && isReachable(enemy)
                 val helping = distance < HELP_RANGE && teammates.any { it.distanceTo(enemy) < HELP_NEAR } &&
                     isReachable(enemy)
                 val bridging = !round.onIsland(enemy.position())
@@ -119,13 +136,41 @@ internal class Threats(private val round: Round) {
             ?.first
     }
 
-    private fun isReachable(enemy: Player): Boolean =
-        WayCost.of(round.terrain, round.player.position(), enemy.position()).bridgeBlocks == 0
+    private fun isValidAttacker(attacker: Player, player: Player, canShoot: Boolean): Boolean {
+        if (!attacker.isAlive || !round.senses.isOpponent(attacker) || !round.outnumbered.allows(attacker)) {
+            return false
+        }
+        val inMelee = attacker.position().horizontalDistanceTo(player.position()) <= MELEE &&
+            abs(attacker.y - player.y) < CLOSE_HEIGHT
+        if (inMelee) return true
+        return attacker.distanceToSqr(player) < ATTACKER_RANGE_SQR && (canShoot || isReachable(attacker))
+    }
 
-    private fun isStale(enemy: Player, now: Long): Boolean {
-        val own = round.player.health
-        val theirs = enemy.health
-        if (enemy !== fightTarget || own < ownHealth - HEALTH_CHANGE || theirs < theirHealth - HEALTH_CHANGE) {
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    internal fun isReachable(enemy: Player): Boolean {
+        val player = round.player
+        val reach = round.agent.body.maxAttackReach
+        if (player.position().horizontalDistanceTo(enemy.position()) <= reach + HITBOX_SLACK &&
+            abs(enemy.y - player.y) < CLOSE_HEIGHT
+        ) {
+            return true
+        }
+        return WayCost.of(round.terrain, player.position(), enemy.position()).bridgeBlocks == 0
+    }
+
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    internal fun isStale(enemy: Player, now: Long): Boolean {
+        val own = round.player.health + round.player.absorptionAmount
+        val theirs = enemy.health + enemy.absorptionAmount
+        val activeMelee = isActiveMeleeTrader(enemy)
+        val hurt = own < ownHealth - HEALTH_CHANGE || theirs < theirHealth - HEALTH_CHANGE
+        if (enemy !== fightTarget || hurt || activeMelee) {
             fightTarget = enemy
             fightSince = now
         }
@@ -134,8 +179,20 @@ internal class Threats(private val round: Round) {
         return now - fightSince > STALE_TICKS
     }
 
+    private fun isActiveMeleeTrader(enemy: Player): Boolean {
+        val player = round.player
+        if (enemy.position().horizontalDistanceTo(player.position()) > MELEE) return false
+        if (abs(enemy.y - player.y) >= CLOSE_HEIGHT || !player.hasLineOfSight(enemy)) return false
+        return enemy === round.targets.lastAttacker(STALE_TICKS) ||
+            player.hurtTime > 0 ||
+            enemy.hurtTime > 0 ||
+            player.distanceTo(enemy) <= round.agent.body.maxAttackReach + HITBOX_SLACK
+    }
+
     companion object {
         const val MELEE = 5.0
+        const val MELEE_HYSTERESIS = 0.5
+        const val HITBOX_SLACK = 0.5
 
         /**
          * Vanilla attack reach: an enemy this close hits it whether it runs or not.
@@ -153,14 +210,32 @@ internal class Threats(private val round: Round) {
         const val STALE_TICKS = 200
         const val HEALTH_CHANGE = 0.1f
 
+        private val PROJECTILES = ItemMatch.of(
+            Items.SNOWBALL,
+            Items.EGG,
+            Items.BLUE_EGG,
+            Items.BROWN_EGG,
+            Items.WIND_CHARGE,
+        )
+
         /**
          * Whether an enemy [distance] away corners it while it backs off; one it is [fighting] holds it in melee.
          */
-        fun corners(distance: Double, fighting: Boolean): Boolean = distance <= if (fighting) MELEE else REACH
+        fun corners(distance: Double, fighting: Boolean, reach: Double = REACH): Boolean =
+            distance <= if (fighting) MELEE else reach
 
+        /**
+         * @agent claude-opus-5-5
+         * @agent gemini-4-neon
+         */
         fun canShoot(player: Player): Boolean {
             val inventory = player.inventory
-            if (inventory.count(ItemMatch.of(Items.SNOWBALL, Items.EGG)) > 0) return true
+            if (inventory.count(PROJECTILES) > 0) return true
+            val hasInfinity = CARRIED_SLOTS.any { slot ->
+                val stack = inventory.getItem(slot)
+                stack.`is`(Items.BOW) && stack.getEnchantmentLevel(Enchantments.INFINITY) > 0
+            }
+            if (hasInfinity) return true
             return inventory.count(ItemMatch.of(Items.BOW)) > 0 && inventory.count(ItemMatch.of(Items.ARROW)) > 0
         }
     }

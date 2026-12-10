@@ -143,7 +143,7 @@ public class Bot internal constructor(
     public fun moveTo(location: Location, radius: Double) {
         val goal = location.clone()
         hold(Destination(radius) {
-            goal.takeIf { it.world != null && it.world == body?.entity?.world }?.let(::position)
+            goal.takeIf { it.world != null && it.world == body?.entity?.world }?.let(Location::toVec3)
         })
     }
 
@@ -158,7 +158,7 @@ public class Bot internal constructor(
                     stop()
                     null
                 }
-                entity.world == body?.entity?.world -> position(entity.location)
+                entity.world == body?.entity?.world -> entity.location.toVec3()
                 else -> null
             }
         })
@@ -301,7 +301,6 @@ public class Bot internal constructor(
         acting = active
         when {
             active -> {
-                // Keys last one tick, as a client's do: whatever the agent no longer presses is let go
                 releaseKeys(body)
                 agent.tick()
             }
@@ -315,7 +314,6 @@ public class Bot internal constructor(
     private fun walk(body: BotBody, navigator: Navigator) {
         val walk = walk ?: return
         if (!navigator.isInProgress) navigator.follow(walk)
-        // Navigator.halt keeps the keys of the last walk, so they are let go of before every tick of it
         releaseKeys(body)
         navigator.tick()
     }
@@ -331,7 +329,6 @@ public class Bot internal constructor(
         return agent.game != null || engaged != null || agent.skills.fight?.target != null
     }
 
-    // The agent leaves keys, the held slot and an item in use behind when it stops
     private fun settle(agent: Agent) {
         agent.stop()
         acting = false
@@ -374,7 +371,10 @@ public class Bot internal constructor(
     private companion object {
         const val FOLLOW_RADIUS = 2.0
         val RANDOM = Random()
-
-        fun position(location: Location): Vec3 = Vec3(location.x, location.y, location.z)
     }
 }
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun Location.toVec3(): Vec3 = Vec3(x, y, z)

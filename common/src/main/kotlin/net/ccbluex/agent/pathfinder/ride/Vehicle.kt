@@ -19,13 +19,12 @@
 
 package net.ccbluex.agent.pathfinder.ride
 
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.entity.AbstractBoat
 import net.ccbluex.agent.world.entity.AbstractHorse
 import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.Camel
 import net.ccbluex.agent.world.entity.Entity
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import kotlin.math.max
 
 /**
@@ -72,8 +71,6 @@ public class Vehicle(
         private const val EYE_MARGIN = 0.05
         private const val JUMP_MARGIN = 0.2
         private const val BOAT_SAFE_FALL = 1
-
-        // Top ground speed per point of the movement speed attribute, as LivingEntity.travel moves on plain ground.
         private const val GROUND_SPEED_FACTOR = 2.158
 
         public fun of(rider: Entity, vehicle: Entity): Vehicle? {
@@ -105,18 +102,16 @@ public class Vehicle(
             }
         }
 
+        /**
+         * @agent gemini-4-neon
+         */
         private fun jumpHeightOf(mount: AbstractHorse): Double {
             if (mount is Camel || !mount.canJump()) {
                 return 0.0
             }
 
-            var velocity = mount.getAttributeValue(Attributes.JUMP_STRENGTH) + mount.jumpBoostPower
-            var height = 0.0
-            while (velocity > 0.0) {
-                height += velocity
-                velocity = (velocity - DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
-            }
-            return (height - JUMP_MARGIN).coerceAtLeast(0.0)
+            val deltaY = mount.getAttributeValue(Attributes.JUMP_STRENGTH) + mount.jumpBoostPower
+            return (MotionTraits.rise(deltaY) - JUMP_MARGIN).coerceAtLeast(0.0)
         }
     }
 

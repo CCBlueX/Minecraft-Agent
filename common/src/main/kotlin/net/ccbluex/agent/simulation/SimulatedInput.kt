@@ -21,19 +21,22 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Vec2
 import net.ccbluex.agent.math.copy
+import net.ccbluex.agent.math.forwardImpulse
 import net.ccbluex.agent.math.getDirectionalInputTowards
+import net.ccbluex.agent.math.strafeImpulse
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.entity.Player
 
 /**
  * The keys a [SimulatedPlayer] holds, as the client's keyboard input turns them into movement.
  *
- * [forceStayOnGroundSurface] holds the player back at ledges as sneaking does, without sneaking; [ignoresEdgeBackOff] lets it
- * walk off them even while sneaking.
+ * [forceStayOnGroundSurface] holds the player back at ledges as sneaking does, without sneaking;
+ * [ignoresEdgeBackOff] lets it walk off them even while sneaking.
  *
  * From LiquidBounce: [SimulatedPlayer.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/SimulatedPlayer.kt#L58-L440)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class SimulatedInput @JvmOverloads constructor(
     public val keys: Input,
@@ -45,7 +48,7 @@ public class SimulatedInput @JvmOverloads constructor(
      * KeyboardInput.tick: the left (x) and forward (y) impulse of the keys, at most one long.
      */
     public val moveVector: Vec2 =
-        Vec2(impulse(keys.left, keys.right), impulse(keys.forward, keys.backward)).normalized()
+        Vec2(keys.strafeImpulse.toFloat(), keys.forwardImpulse.toFloat()).normalized()
 
     /**
      * ClientInput.hasForwardImpulse
@@ -92,15 +95,6 @@ public class SimulatedInput @JvmOverloads constructor(
                     sprint = speedSqr >= MAX_WALKING_SPEED * MAX_WALKING_SPEED,
                 ),
             )
-        }
-
-        /**
-         * 1 for only the positive key, -1 for only the negative one, else 0.
-         */
-        private fun impulse(positive: Boolean, negative: Boolean): Float = when {
-            positive == negative -> 0f
-            positive -> 1f
-            else -> -1f
         }
     }
 }

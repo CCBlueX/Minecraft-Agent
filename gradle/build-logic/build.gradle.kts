@@ -15,4 +15,5 @@ dependencies {
     implementation(plugin(libs.plugins.paperweight.userdev))
     implementation(plugin(libs.plugins.run.paper))
     implementation(plugin(libs.plugins.shadow))
+    implementation(plugin(libs.plugins.detekt))
 }

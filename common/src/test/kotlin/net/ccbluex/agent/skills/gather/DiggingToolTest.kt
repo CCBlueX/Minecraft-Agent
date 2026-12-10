@@ -86,7 +86,8 @@ class DiggingToolTest {
         val tags by lazy {
             val vanilla = ServerPacksSource.createVanillaPackSource().fullResources()
             val resources = MultiPackResourceManager(PackType.SERVER_DATA, listOf(vanilla))
-            TagLoader.loadTagsForExistingRegistries(resources, RegistryLayer.createRegistryAccess().getLayer(RegistryLayer.STATIC))
+            val registry = RegistryLayer.createRegistryAccess().getLayer(RegistryLayer.STATIC)
+            TagLoader.loadTagsForExistingRegistries(resources, registry)
                 .forEach { it.apply() }
         }
     }

@@ -58,11 +58,9 @@ public data class ViewRotation(public val yRot: Float, public val xRot: Float) {
         @JvmStatic
         public fun fromVector(vector: Vec3): ViewRotation {
             val horizontal = Mth.length(vector.x, vector.z)
-            val yRot = atan2(vector.z, vector.x).toDegrees().toFloat() - QUARTER_TURN
+            val yRot = atan2(vector.z, vector.x).toDegrees().toFloat() - 90f
             val xRot = -atan2(vector.y, horizontal).toDegrees().toFloat()
             return ViewRotation(Mth.wrapDegrees(yRot), Mth.wrapDegrees(xRot))
         }
-
-        private const val QUARTER_TURN = 90f
     }
 }

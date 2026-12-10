@@ -19,8 +19,7 @@
 
 package net.ccbluex.agent.math
 
-import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.entity.Player
 import kotlin.math.abs
@@ -101,8 +100,8 @@ public fun Input.turned(fromYRot: Float, toYRot: Float): Input {
         return this
     }
 
-    val strafe = axis(left, right)
-    val forward = axis(this.forward, backward)
+    val strafe = strafeImpulse
+    val forward = forwardImpulse
     val radians = (delta * Mth.DEG_TO_RAD).toDouble()
     val cos = Mth.cos(radians)
     val sin = Mth.sin(radians)
@@ -110,6 +109,24 @@ public fun Input.turned(fromYRot: Float, toYRot: Float): Input {
     val turnedForward = (forward * cos + strafe * sin).roundToInt()
     return Input(turnedForward > 0, turnedForward < 0, turnedStrafe > 0, turnedStrafe < 0, jump, shift, sprint)
 }
+
+/**
+ * 1 for forward, -1 for backward, 0 when neither or both are pressed.
+ *
+ * @agent gemini-4-neon
+ */
+@InternalAgentApi
+public val Input.forwardImpulse: Int
+    get() = axis(forward, backward)
+
+/**
+ * 1 for left, -1 for right, 0 when neither or both are pressed.
+ *
+ * @agent gemini-4-neon
+ */
+@InternalAgentApi
+public val Input.strafeImpulse: Int
+    get() = axis(left, right)
 
 /**
  * 1 for only the positive key, -1 for only the negative one, else 0.

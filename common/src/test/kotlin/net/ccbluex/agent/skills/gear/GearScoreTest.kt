@@ -19,20 +19,33 @@
 
 package net.ccbluex.agent.skills.gear
 
+import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.navigation.TestBody
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.TestInventories.stack
+import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.entity.EquipmentSlot
+import net.ccbluex.agent.world.entity.Player
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.lang.reflect.Proxy
+import net.minecraft.world.entity.EquipmentSlot as McEquipmentSlot
 
 /**
  * Gear scores by tier tables, combined and scaled by health.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class GearScoreTest {
 
@@ -90,5 +103,57 @@ class GearScoreTest {
         assertTrue(GearScore.isUpgrade(inventory, stack(Items.DIAMOND_CHESTPLATE)))
         assertFalse(GearScore.isUpgrade(inventory, stack(Items.IRON_HELMET)))
         assertTrue(GearScore.isUpgrade(inventory, stack(Items.LEATHER_BOOTS)))
+    }
+
+    @Test
+    fun `chainmail scores below iron and mace spear and trident have nonzero weapon scores`() {
+        val chainChest = GearScore.armorScore(stack(Items.CHAINMAIL_CHESTPLATE))
+        assertTrue(chainChest < GearScore.armorScore(stack(Items.IRON_CHESTPLATE)))
+        val chainLegs = GearScore.armorScore(stack(Items.CHAINMAIL_LEGGINGS))
+        assertTrue(chainLegs < GearScore.armorScore(stack(Items.IRON_LEGGINGS)))
+        assertTrue(GearScore.armorScore(stack(Items.CHAINMAIL_BOOTS)) < GearScore.armorScore(stack(Items.IRON_BOOTS)))
+        val goldChest = GearScore.armorScore(stack(Items.GOLDEN_CHESTPLATE))
+        assertTrue(goldChest > GearScore.armorScore(stack(Items.LEATHER_CHESTPLATE)))
+        assertTrue(GearScore.armorScore(stack(Items.TURTLE_HELMET)) >= 2.0)
+        assertTrue(GearScore.weaponScore(stack(Items.MACE)) > 0.0)
+        assertTrue(GearScore.weaponScore(stack(Items.TRIDENT)) > 0.0)
+        assertTrue(GearScore.weaponScore(stack(Items.IRON_SPEAR)) > 0.0)
+    }
+
+    @Test
+    fun `wardrobe never strips worn elytra for a chestplate`() {
+        val level = TestLevel(TestWorld.flat())
+        val mcPlayer = level.player(TestWorld.feet(0, 1, 0))
+        mcPlayer.setItemSlot(McEquipmentSlot.CHEST, ItemStack(Items.ELYTRA))
+        mcPlayer.inventory.setItem(0, ItemStack(Items.DIAMOND_CHESTPLATE))
+        var swapped = 0
+        val base = TestBody(mcPlayer)
+        val body = Proxy.newProxyInstance(
+            AgentBody::class.java.classLoader,
+            arrayOf(AgentBody::class.java),
+        ) { _, method, args ->
+            when {
+                method.name == "getLevel" -> level.toAgent()
+                method.name == "getPlayer" -> mcPlayer.toAgent()
+                method.name == "getPlayers" -> listOf<Player>(mcPlayer.toAgent())
+                method.name == "swapWithHotbar" -> {
+                    swapped++
+                    Unit
+                }
+                method.declaringClass.isAssignableFrom(TestBody::class.java) ->
+                    method.invoke(base, *(args ?: emptyArray()))
+                else -> when (method.returnType) {
+                    java.lang.Boolean.TYPE -> false
+                    Integer.TYPE -> 0
+                    java.lang.Float.TYPE -> 0f
+                    java.lang.Double.TYPE -> 0.0
+                    else -> null
+                }
+            }
+        } as AgentBody
+        val wardrobe = Wardrobe()
+        val agent = Agent(body, Navigator(body), Skills(gear = wardrobe))
+        wardrobe.tick(agent)
+        assertEquals(0, swapped)
     }
 }

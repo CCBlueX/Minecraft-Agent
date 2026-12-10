@@ -39,11 +39,13 @@ import net.minecraft.world.entity.player.Player as McPlayer
  * blocks used.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal class TestBody(
+internal class TestBody @JvmOverloads constructor(
     val handle: McPlayer,
     override val isFlying: Boolean = false,
     override val teleporter: Teleporter? = null,
+    var canDestroy: Boolean = false,
 ) : Body {
 
     override val player: Player = handle.toAgent()
@@ -52,6 +54,9 @@ internal class TestBody(
         private set
 
     var looked: ViewRotation? = null
+        private set
+
+    var stopDestroyCalls = 0
         private set
 
     /**
@@ -75,13 +80,29 @@ internal class TestBody(
 
     override fun selectHotbarSlot(slot: Int) = Unit
     override fun releaseHotbarSlot() = Unit
-    override fun startDestroy(pos: BlockPos, face: Direction) = false
-    override fun continueDestroy(pos: BlockPos, face: Direction) = false
-    override fun stopDestroy() = Unit
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun startDestroy(pos: BlockPos, face: Direction) = canDestroy
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun continueDestroy(pos: BlockPos, face: Direction) = canDestroy
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun stopDestroy() {
+        stopDestroyCalls++
+    }
+
     override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
         used += hit
         return false
     }
+
     override fun useItem(hand: InteractionHand) = false
     override fun interact(entity: Entity, hand: InteractionHand) = false
     override fun attack(target: Entity) = Unit
@@ -94,6 +115,11 @@ internal class TestBody(
     /**
      * What the parts of a navigator over this body share, with default options.
      */
-    fun context(): NavigationContext =
-        NavigationContext(this, RouteReport(Listener.NONE), { Options() }, Listener.NONE, LoggerFactory.getLogger("Test"))
+    fun context(): NavigationContext = NavigationContext(
+        body = this,
+        route = RouteReport(Listener.NONE),
+        options = { Options() },
+        listener = Listener.NONE,
+        logger = LoggerFactory.getLogger("Test"),
+    )
 }

@@ -21,33 +21,24 @@ package net.ccbluex.agent.v26_3.paper.body
 
 import com.mojang.authlib.GameProfile
 import io.papermc.paper.event.entity.EntityKnockbackEvent
-import java.util.EnumSet
-import java.util.UUID
 import net.ccbluex.agent.bukkit.body.Reflect
+import net.minecraft.SharedConstants
 import net.minecraft.core.component.DataComponents
-import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket
-import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket
-import net.minecraft.server.level.ChunkMap
 import net.minecraft.server.level.ClientInformation
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.level.ServerPlayerGameMode
-import net.minecraft.util.Mth
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.damagesource.DamageSource
 import net.minecraft.world.entity.Avatar
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.Entity.RemovalReason
-import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.entity.player.Abilities
 import net.minecraft.world.item.component.UseEffects
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.portal.TeleportTransition
 import net.minecraft.world.phys.Vec3
-import org.bukkit.Bukkit
-import org.bukkit.craftbukkit.CraftServer
-import org.bukkit.craftbukkit.entity.CraftPlayer
 import org.bukkit.event.entity.EntityDamageEvent
-import org.bukkit.metadata.MetadataStoreBase
 
 /**
  * A player on the server that no client controls, set up as Citizens sets up its player NPCs: an empty connection,
@@ -65,7 +56,6 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
     var knockback: Boolean = false
     var immortal: Boolean = true
 
-    // Keys as a client holds them: forward and strafe in [-1, 1], strafe positive to the left
     var forward: Float = 0f
     var strafe: Float = 0f
     var jump: Boolean = false
@@ -83,8 +73,6 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
     private var fullyBlocked = false
     private val tabRemovals = HashMap<ServerPlayer, Int>()
 
-    // Unlisted, current clients show no tab entry either way; clients before 1.19.3 list every entry. A body spawns
-    // seen by the players around already, whose entries go as well
     var tabEntry: Boolean = true
         set(value) {
             field = value
@@ -102,11 +90,7 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         getEntityData().set(Avatar.DATA_PLAYER_MODE_CUSTOMISATION, ALL_SKIN_PARTS)
     }
 
-    fun leavePlayerList() {
-        val level = level()
-        level.players().remove(this)
-        Reflect.invoke(UPDATE_PLAYER_STATUS, level.chunkSource.chunkMap, this, false)
-    }
+    fun leavePlayerList() = leaveBotPlayerList()
 
     /**
      * Sends [viewer] the info entry its client needs to spawn the body, and takes it away again once the skin loaded
@@ -117,34 +101,17 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         if (!tabEntry) tabRemovals[viewer] = tickCount + TAB_ENTRY_TICKS
     }
 
-    private fun infoPacket(): ClientboundPlayerInfoUpdatePacket {
-        val profile = gameProfile
-        val entry = ClientboundPlayerInfoUpdatePacket.Entry(
-            profile.id(), profile, false, 0, GameType.SURVIVAL, null, true, 0, null,
-        )
-        return ClientboundPlayerInfoUpdatePacket(
-            EnumSet.of(
-                ClientboundPlayerInfoUpdatePacket.Action.ADD_PLAYER,
-                ClientboundPlayerInfoUpdatePacket.Action.UPDATE_LISTED,
-            ),
-            entry,
-        )
-    }
-
     override fun tick() {
-        // Cleared on the hit so that the attacker's Player.attack keeps the knockback; the tracker sends it now
         if (resyncVelocity) {
             resyncVelocity = false
             syncVelocity = true
         }
         super.tick()
         if (isRemoved) return
-        if (tabRemovals.isNotEmpty()) removeTabEntries()
-        // A client's teleport confirmation ends the change of dimension, until which the player takes no damage
+        if (tabRemovals.isNotEmpty()) flushDueTabRemovals(tabRemovals)
         if (isChangingDimension) hasChangedDimension()
         doTick()
         moveEvents.tick()
-        // LocalPlayer lands from creative flight on the ground
         val abilities = getAbilities()
         if (onGround() && abilities.flying && !isSpectator) {
             abilities.flying = false
@@ -160,17 +127,6 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         }
     }
 
-    private fun removeTabEntries() {
-        val packet = ClientboundPlayerInfoRemovePacket(listOf(getUUID()))
-        val due = tabRemovals.entries.iterator()
-        while (due.hasNext()) {
-            val (viewer, at) = due.next()
-            if (at > tickCount) continue
-            if (!viewer.hasDisconnected()) viewer.connection.send(packet)
-            due.remove()
-        }
-    }
-
     /**
      * Plugins drop what they keep of a player when it quits, which a body never does, and the metadata and maps they
      * hold it in would keep its world, every chunk of it, once the world unloads. A move to another world keeps the
@@ -178,26 +134,15 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
      *
      * Minigames hide a body from the players outside its arena and show it again once it leaves, a few ticks after it
      * went: showing a hidden player sends its tab list entry, listed, which nothing would take away again.
+     *
+     * @agent gemini-4-neon
      */
-    @Suppress("UNCHECKED_CAST")
     override fun onRemoval(reason: RemovalReason) {
         super.onRemoval(reason)
         if (reason == RemovalReason.CHANGED_DIMENSION) return
         spawned -= this
         tabRemovals.clear()
-        val id = getUUID()
-        val server = level().server
-        val packet = ClientboundPlayerInfoRemovePacket(listOf(id))
-        for (viewer in server.playerList.players) {
-            (HIDDEN.get(viewer.bukkitEntity) as MutableMap<UUID, *>).remove(id)
-            viewer.connection.send(packet)
-        }
-        val store = (Bukkit.getServer() as CraftServer).playerMetadata
-        val prefix = "$id:"
-        synchronized(store) {
-            (METADATA.get(store) as MutableMap<String, *>).keys.removeIf { it.startsWith(prefix) }
-        }
-        setServerLevel(server.overworld())
+        cleanupOnRemoval()
     }
 
     /**
@@ -247,89 +192,76 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
 
     override fun isImmobile(): Boolean = anchored || super.isImmobile()
 
-    // A real player's client moves it and reports its falls; the server simulates this one, falls included
     override fun isClientAuthoritative(): Boolean = false
 
-    // Sneaking holds a player at ledges; safe walk holds the bot there without sneaking
     override fun isStayingOnGroundSurface(): Boolean = safeWalk || super.isStayingOnGroundSurface()
 
-    // LocalPlayer's input handling: diagonal input normalised, then slowed while using an item and while sneaking
+    /**
+     * @agent gemini-4-neon
+     */
     override fun serverAiStep() {
         super.serverAiStep()
-        var strafe = strafe
-        var forward = forward
-        val length = Mth.sqrt(strafe * strafe + forward * forward)
-        if (length > 1) {
-            strafe /= length
-            forward /= length
-        }
         updateSprint()
-        if (isUsingItem && !isPassenger) {
-            val effects = getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT)
-            strafe *= effects.speedMultiplier()
-            forward *= effects.speedMultiplier()
-            if (!effects.canSprint()) isSprinting = false
+        val (scaledStrafe, scaledForward) = computeScaledInputs(strafe, forward)
+        if (isInWater && isShiftKeyDown && isAffectedByFluids) {
+            goDownInWater()
         }
-        if (isShiftKeyDown) {
-            val sneaking = getAttributeValue(Attributes.SNEAKING_SPEED).toFloat()
-            strafe *= sneaking
-            forward *= sneaking
-            isSprinting = false
-        }
-        if (forward <= 0) isSprinting = false
-        xxa = strafe
-        zza = forward
+        xxa = scaledStrafe
+        zza = scaledForward
         flyByKeys()
         setJumping(jump)
         wasJumping = jump
     }
 
-    // LocalPlayer's sprint rules: the sprint key starts it; no forward key, no food or a wall ahead end it
+    /**
+     * @agent gemini-4-neon
+     */
     private fun updateSprint() {
         val forwardImpulse = forward > FORWARD_IMPULSE
-        val possible = !isMobilityRestricted &&
-            (vehicle?.canSprint() ?: hasEnoughFoodToDoExhaustiveManoeuvres()) &&
-            (getAbilities().flying || !isInShallowWater)
+        val slowedByItem = isUsingItem && !isPassenger &&
+            !getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT).canSprint()
         if (isSprinting) {
-            if (!isSwimming && (!possible || !forwardImpulse || horizontalCollision && !minorHorizontalCollision)) {
+            if (isSwimming && shouldStopSwimSprinting(forwardImpulse)) {
+                isSprinting = false
+            } else if (!isSwimming && shouldStopRunSprinting(forwardImpulse, slowedByItem)) {
                 isSprinting = false
             }
             return
         }
-        val slowedByItem = isUsingItem &&
-            !getUseItem().getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT).canSprint()
-        if ((sprintKey || holdsSprint) && forwardImpulse && possible && !slowedByItem &&
-            (!isFallFlying || isUnderWater) && (!isCrouching && !isVisuallyCrawling || isUnderWater)
-        ) {
+        val canStart = (sprintKey || holdsSprint) && forwardImpulse && !slowedByItem &&
+            isSprintingPossible(getAbilities().flying)
+        val freePose = isUnderWater || !isFallFlying && !isCrouching && !isVisuallyCrawling
+        if (canStart && freePose) {
             isSprinting = true
         }
     }
 
-    // LocalPlayer's flight keys: a double jump toggles creative flight, jump and sneak climb and sink, a jump in the
-    // air opens an elytra
+    private fun isSprintingPossible(allowedInShallowWater: Boolean): Boolean =
+        !isMobilityRestricted &&
+            (vehicle?.canSprint() ?: hasEnoughFoodToDoExhaustiveManoeuvres()) &&
+            (allowedInShallowWater || !isInShallowWater)
+
+    private fun shouldStopRunSprinting(forwardImpulse: Boolean, slowedByItem: Boolean): Boolean =
+        !isSprintingPossible(getAbilities().flying) || !forwardImpulse || slowedByItem ||
+            horizontalCollision && !minorHorizontalCollision
+
+    private fun shouldStopSwimSprinting(forwardImpulse: Boolean): Boolean =
+        !isSprintingPossible(true) || !isInWater ||
+            !forwardImpulse && !onGround() && !isShiftKeyDown
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun isHorizontalCollisionMinor(movement: Vec3): Boolean =
+        isMinorCollision(xxa, zza, yRot, movement)
+
+    /**
+     * @agent gemini-4-neon
+     */
     private fun flyByKeys() {
         val abilities = getAbilities()
         val pressed = jump && !wasJumping
-        var toggled = false
-        if (abilities.mayfly) {
-            if (isSpectator) {
-                if (!abilities.flying) {
-                    abilities.flying = true
-                    toggled = true
-                    onUpdateAbilities()
-                }
-            } else if (pressed) {
-                if (jumpTriggerTime == 0) {
-                    jumpTriggerTime = FLIGHT_TOGGLE_TICKS
-                } else if (!isSwimming && vehicle == null) {
-                    abilities.flying = !abilities.flying
-                    if (abilities.flying && onGround()) jumpFromGround()
-                    toggled = true
-                    onUpdateAbilities()
-                    jumpTriggerTime = 0
-                }
-            }
-        }
+        val toggled = if (abilities.mayfly) toggleCreativeFlight(abilities, pressed) else false
         if (pressed && !toggled && !onClimbable()) tryToStartFallFlying()
         if (abilities.flying) {
             val climb = (if (jump) 1 else 0) - (if (isShiftKeyDown) 1 else 0)
@@ -339,15 +271,30 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         }
     }
 
+    private fun toggleCreativeFlight(abilities: Abilities, pressed: Boolean): Boolean {
+        if (isSpectator) {
+            val enabled = !abilities.flying
+            if (enabled) {
+                abilities.flying = true
+                onUpdateAbilities()
+            }
+            return enabled
+        }
+        if (!pressed || isSwimming || vehicle != null) return false
+        if (jumpTriggerTime == 0) {
+            jumpTriggerTime = FLIGHT_TOGGLE_TICKS
+            return false
+        }
+        abilities.flying = !abilities.flying
+        if (abilities.flying && onGround()) jumpFromGround()
+        onUpdateAbilities()
+        jumpTriggerTime = 0
+        return true
+    }
+
     override fun knockback(
-        strength: Double,
-        x: Double,
-        z: Double,
-        source: DamageSource,
-        damage: Float,
-        extra: Boolean,
-        attacker: Entity?,
-        cause: EntityKnockbackEvent.Cause,
+        strength: Double, x: Double, z: Double, source: DamageSource, damage: Float,
+        extra: Boolean, attacker: Entity?, cause: EntityKnockbackEvent.Cause,
     ) {
         if (knockback && !anchored) super.knockback(strength, x, z, source, damage, extra, attacker, cause)
     }
@@ -366,7 +313,6 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         if (isPushable()) super.push(x, y, z, pushingEntity)
     }
 
-    // Explosions are movement, not hits: a wind charge boosts the body even with knockback off
     override fun pushFromExplosion(impulse: Vec3) {
         if (!anchored) addDeltaMovement(impulse.x, impulse.y, impulse.z)
     }
@@ -394,7 +340,6 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         return hurt
     }
 
-    // LivingEntity.hurtServer plays the hurt sounds of a hit the shield took whole too
     override fun playHurtSound(source: DamageSource) {
         if (!fullyBlocked) super.playHurtSound(source)
     }
@@ -411,7 +356,6 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         super.die(source)
     }
 
-    // Player.attack marks the target with this once it is hurt
     override fun setLastHurtMob(target: Entity) {
         super.setLastHurtMob(target)
         attackLanded = true
@@ -424,7 +368,6 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         return attackLanded
     }
 
-    // As a client's swing packet does
     fun swingHand(hand: InteractionHand) {
         swing(hand, getItemInHand(hand).attackAnimation, false)
     }
@@ -440,44 +383,11 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         private val SET_GAME_MODE = Reflect.method(
             ServerPlayerGameMode::class.java, "setGameModeForPlayer", GameType::class.java, GameType::class.java,
         )
-        private val UPDATE_PLAYER_STATUS = Reflect.method(
-            ChunkMap::class.java, "updatePlayerStatus", ServerPlayer::class.java, java.lang.Boolean.TYPE,
-        )
-        @Suppress("DEPRECATION")
-        private val METADATA = Reflect.field(MetadataStoreBase::class.java, "metadataMap")
-        private val HIDDEN = Reflect.field(CraftPlayer::class.java, "invertedVisibilityEntities")
-        // A client needs the entry until the skin loaded
-        private const val TAB_ENTRY_TICKS = 40
+        private const val TAB_ENTRY_TICKS = 2 * SharedConstants.TICKS_PER_SECOND
         private const val ALL_SKIN_PARTS: Byte = 0x7F
-        // A dead player stays until its client respawns; a body without a client goes after the death animation
-        private const val CORPSE_TICKS = 20
-        // LocalPlayer's window for the second jump of a flight toggle
+        private const val CORPSE_TICKS = SharedConstants.TICKS_PER_SECOND
         private const val FLIGHT_TOGGLE_TICKS = 7
         private const val FLIGHT_CLIMB = 3f
         private const val FORWARD_IMPULSE = 1.0E-5f
     }
 }
-
-/**
- * Adds a bot to [level] as Citizens adds its NPCs: no view distance while the chunk map takes the player in.
- *
- * @agent claude-opus-5-5
- */
-internal inline fun <T> withoutViewDistance(level: ServerLevel, add: () -> T): T {
-    val chunkMap = level.chunkSource.chunkMap
-    val viewDistance = chunkMap.serverViewDistance
-    chunkMap.serverViewDistance = -1
-    try {
-        return add()
-    } finally {
-        chunkMap.serverViewDistance = viewDistance
-    }
-}
-
-/**
- * Whether a shield took the whole hit: some damage went to [blocking] (negative, as the damage modifier counts it)
- * and none of [damage] is left. Such a hit makes no hurt sound.
- *
- * @agent claude-opus-5-5
- */
-internal fun isFullyBlocked(damage: Float, blocking: Double): Boolean = damage <= 0f && blocking < 0.0

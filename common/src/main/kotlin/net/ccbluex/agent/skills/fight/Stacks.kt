@@ -33,8 +33,6 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 
 
-// What the fight tells items apart by. Item sets instead of tags: tags are bound only once a world loads.
-
 private val SWORDS = setOf(
     Items.WOODEN_SWORD, Items.STONE_SWORD, Items.COPPER_SWORD, Items.GOLDEN_SWORD, Items.IRON_SWORD,
     Items.DIAMOND_SWORD, Items.NETHERITE_SWORD,
@@ -61,7 +59,6 @@ internal val ItemStack.isSword: Boolean get() = item in SWORDS
 internal val ItemStack.isAxe: Boolean get() = item in AXES
 internal val ItemStack.isSpear: Boolean get() = item in SPEARS
 internal val ItemStack.isShovel: Boolean get() = item in SHOVELS
-internal val ItemStack.isGoldenApple: Boolean get() = `is`(Items.GOLDEN_APPLE) || `is`(Items.ENCHANTED_GOLDEN_APPLE)
 
 /**
  * A full block without gravity to bridge, wall and pillar with.

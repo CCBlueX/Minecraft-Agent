@@ -33,6 +33,7 @@ import kotlin.test.assertTrue
 
 /**
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class CropsTest {
 
@@ -67,6 +68,26 @@ class CropsTest {
             .set(5, 1, 0, Blocks.MELON.defaultBlockState())
         assertTrue(world.isRipe(1, 1, 0))
         assertFalse(world.isRipe(5, 1, 0))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `kelp is ripe above its bottom stem for both two-tall tips and taller columns`() {
+        val twoTall = TestWorld()
+            .set(0, 1, 0, Blocks.KELP_PLANT.defaultBlockState())
+            .set(0, 2, 0, Blocks.KELP.defaultBlockState())
+        assertFalse(twoTall.isRipe(0, 1, 0))
+        assertTrue(twoTall.isRipe(0, 2, 0))
+
+        val threeTall = TestWorld()
+            .set(2, 1, 0, Blocks.KELP_PLANT.defaultBlockState())
+            .set(2, 2, 0, Blocks.KELP_PLANT.defaultBlockState())
+            .set(2, 3, 0, Blocks.KELP.defaultBlockState())
+        assertFalse(threeTall.isRipe(2, 1, 0))
+        assertTrue(threeTall.isRipe(2, 2, 0))
+        assertFalse(threeTall.isRipe(2, 3, 0))
     }
 
     private fun TestWorld.isRipe(x: Int, y: Int, z: Int): Boolean {

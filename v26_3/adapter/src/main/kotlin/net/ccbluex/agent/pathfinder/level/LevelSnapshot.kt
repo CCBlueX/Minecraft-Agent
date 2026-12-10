@@ -78,13 +78,21 @@ public class LevelSnapshot internal constructor(
 
         val key = sectionKey(x, y, z)
         val states = sections.get(key) ?: return if (sections.containsKey(key)) AIR else VOID_AIR
-        return states.get(x and 15, y and 15, z and 15)
+        return states.get(
+            SectionPos.sectionRelative(x),
+            SectionPos.sectionRelative(y),
+            SectionPos.sectionRelative(z),
+        )
     }
 
     private companion object {
         val AIR: McBlockState = Blocks.AIR.defaultBlockState()
         val VOID_AIR: McBlockState = Blocks.VOID_AIR.defaultBlockState()
 
-        fun sectionKey(x: Int, y: Int, z: Int) = SectionPos.asLong(x shr 4, y shr 4, z shr 4)
+        fun sectionKey(x: Int, y: Int, z: Int) = SectionPos.asLong(
+            SectionPos.blockToSectionCoord(x),
+            SectionPos.blockToSectionCoord(y),
+            SectionPos.blockToSectionCoord(z),
+        )
     }
 }

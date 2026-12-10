@@ -20,11 +20,12 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.ExperimentalAgentApi
-import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.INVENTORY_SLOTS
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.world.block.BlockTags
+import net.ccbluex.agent.world.entity.Inventory
+import java.util.Locale
 import java.util.function.Predicate
 
 /**
@@ -33,45 +34,55 @@ import java.util.function.Predicate
  * broke on the way. Whether it mined any, or got somewhere new to look.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 @JvmOverloads
-public suspend fun Agent.gather(resource: Resource, count: Int, allows: Predicate<BlockPos> = Predicate { true }): Boolean {
+public suspend fun Agent.gather(
+    resource: Resource,
+    count: Int,
+    allows: Predicate<BlockPos> = Predicate { true },
+): Boolean {
     val skipped = HashSet<BlockPos>()
     var mined = 0
-    // A dozen it could not get at, and the ones in sight are not worth the walk
-    while (mined < count && skipped.size < 12) {
+    while (body.player.isAlive && mined < count && skipped.size < 12) {
         if (pickaxeTier() < resource.tier) return mined > 0
-        val target = findBlock(resource, skipped, allows) ?: return mined > 0 || search(resource, allows)
+        val target = findBlock(resource, skipped, allows) ?: break
         if (!mine(target)) {
             skipped += target
             continue
         }
         mined++
     }
-    listener.step("gathered ${resource.name.lowercase()} x$mined")
-    return mined > 0
+    if (mined > 0) {
+        listener.step("gathered ${resource.name.lowercase(Locale.ROOT)} x$mined")
+        return true
+    }
+    return body.player.isAlive && pickaxeTier() >= resource.tier && search(resource, allows)
 }
 
 /**
  * The best pickaxe carried: 0 none, 1 wood or gold, 2 stone, 3 iron, 4 diamond or netherite.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Agent.pickaxeTier(): Int =
-    (0 until INVENTORY_SLOTS).maxOf { Resource.pickaxeTier(body.player.inventory.getItem(it).item) }
+    (0 until Inventory.INVENTORY_SIZE).maxOf { Resource.pickaxeTier(body.player.inventory.getItem(it).item) }
 
 /**
  * The nearest block of [resource] a player could see that [allows] lets it mine: ores and stone in a wall, logs of a
  * tree. Blocks by water are left alone, as in a flooded cave the way there runs under water with no air above.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Agent.findBlock(resource: Resource, skipped: Set<BlockPos>, allows: Predicate<BlockPos>): BlockPos? {
     val level = body.level
     return level.nearestBlocks(body.player.blockPosition(), 24, 12, 16) { pos, state ->
-        resource.matches(state) && pos !in skipped && level.isExposed(pos) && allows.test(pos) &&
-            BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2)).none { !level.getFluidState(it).isEmpty }
+        val dry = BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2))
+            .none { !level.getFluidState(it).isEmpty }
+        resource.matches(state) && pos !in skipped && level.isExposed(pos) && allows.test(pos) && dry
     }.firstOrNull { resource != Resource.LOGS || isTree(it) }
 }
 
@@ -99,7 +110,7 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
     val player = body.player
     val facing = Direction.fromYRot(player.yRot.toDouble())
     val directions = listOf(facing) + Direction.Plane.HORIZONTAL.filter { it != facing }.shuffled()
-    val name = resource.name.lowercase()
+    val name = resource.name.lowercase(Locale.ROOT)
     val depth = resource.depth
     return when {
         resource == Resource.LOGS -> explore()
@@ -107,7 +118,6 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
             listener.step("mining down for stone towards $direction")
             digStairsDown(direction, 6) > 0
         }
-        // A few blocks over the ore's height is as good as at it
         depth != null && player.blockY > depth + 4 -> directions.any { direction ->
             val steps = minOf(player.blockY - depth, 24)
             listener.step("mining down for $name towards $direction, $steps steps from y=${player.blockY}")

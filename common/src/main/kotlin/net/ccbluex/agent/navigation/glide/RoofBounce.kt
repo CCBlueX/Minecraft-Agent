@@ -22,6 +22,7 @@ package net.ccbluex.agent.navigation.glide
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.yRot
@@ -30,7 +31,6 @@ import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.TargetProgress
 import net.ccbluex.agent.pathfinder.glide.GlideAbilities
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.world.Input
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -42,6 +42,7 @@ import kotlin.math.min
  * From LiquidBounce: [RoofBounce.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/glide/RoofBounce.kt#L53-L176)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class RoofBounce(private val context: NavigationContext) {
 
@@ -69,17 +70,13 @@ internal class RoofBounce(private val context: NavigationContext) {
 
         bounce.ticks++
         val direction = getDirectionalInputTowards(goal.subtract(position), frameYRot)
-        // Opening the elytra takes a fresh jump press in the air; after that the recast reopens it on every bounce.
         val jump = player.isFallFlying || player.onGround() || bounce.ticks % 2 == 0
-        context.body.press(
-            Input(direction.forward, direction.backward, direction.left, direction.right, jump, false, false),
-            true,
-        )
+        context.body.press(direction.copy(jump = jump, sneak = false, sprint = false), true)
 
         context.route.blocks(emptyList(), emptyList())
         context.route.following(listOf(position, bounce.lineEnd), progress)
 
-        context.body.look(ViewRotation(bounce.goal.subtract(position).yRot, X_ROT), LookPurpose.STEER)
+        context.body.look(ViewRotation(goal.subtract(position).yRot, X_ROT), LookPurpose.STEER)
         return true
     }
 
@@ -93,7 +90,7 @@ internal class RoofBounce(private val context: NavigationContext) {
         }
 
         val end = bounceLine(Terrain.live(context.body.level), position, goal, LOOKAHEAD) ?: return null
-        return Bounce(goal, floor = position.y, end)
+        return Bounce(floor = position.y, end)
     }
 
     /**
@@ -111,12 +108,11 @@ internal class RoofBounce(private val context: NavigationContext) {
 
     private val progress = TargetProgress(context.body, { isActive }) { bounce?.lineEnd }
 
-    private class Bounce(val goal: Vec3, val floor: Double, var lineEnd: Vec3) {
+    private class Bounce(val floor: Double, var lineEnd: Vec3) {
         var ticks = 0
     }
 
     companion object {
-        // The pitch that bounces fastest.
         private const val X_ROT = 75f
         private const val MIN_DISTANCE = 32.0
         private const val STOP_DISTANCE = 12.0

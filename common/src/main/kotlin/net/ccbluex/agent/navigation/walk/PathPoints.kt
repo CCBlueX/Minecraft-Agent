@@ -28,7 +28,9 @@ import net.ccbluex.agent.math.horizontalDistanceToSqr
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.navigation.MovementKeys
+import net.ccbluex.agent.navigation.motionState
 import net.ccbluex.agent.navigation.simulateTick
+import net.ccbluex.agent.navigation.tickInput
 import net.ccbluex.agent.navigation.withKeys
 import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
@@ -136,10 +138,23 @@ internal fun Step.canClickFloor(body: Body, keys: MovementKeys, frameYRot: Float
     return staysOverFloor(body, keys.toInput(sprint = false), frameYRot, sneaks)
 }
 
-private fun Step.staysOverFloor(body: Body, input: Input, frameYRot: Float, sneaks: Boolean): Boolean {
+/**
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ */
+private fun Step.staysOverFloor(body: Body, input: Input, frameYRot: Float, sneaks: Boolean): Boolean =
+    if (body.traits.exactSimulation) {
+        staysOverFloorExact(body, input, frameYRot, sneaks)
+    } else {
+        staysOverFloorMotion(body, input, frameYRot, sneaks)
+    }
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun Step.staysOverFloorExact(body: Body, input: Input, frameYRot: Float, sneaks: Boolean): Boolean {
     val simulated = body.simulateTick(input)
     repeat(4) {
-        // A box 0.6 wide stands on the floor while less than 0.3 past its edge.
         if (pastEdge(simulated.player.position()) >= 0.3) {
             return false
         }
@@ -152,6 +167,26 @@ private fun Step.staysOverFloor(body: Body, input: Input, frameYRot: Float, snea
         simulated.tick()
     }
     return pastEdge(simulated.player.position()) < 0.3
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun Step.staysOverFloorMotion(body: Body, input: Input, frameYRot: Float, sneaks: Boolean): Boolean {
+    val state = body.motionState()
+    state.tickInput(body.inputYRot, input)
+    repeat(4) {
+        if (!state.onGround || pastEdge(state.position) >= 0.3) {
+            return false
+        }
+        if (outward(state.deltaMovement) <= 0.0) {
+            return true
+        }
+        val brake = holdBack(state.position, state.deltaMovement, frameYRot)
+            .withKeys(jump = false, sneak = sneaks, sprint = false)
+        state.tickInput(frameYRot, brake)
+    }
+    return state.onGround && pastEdge(state.position) < 0.3
 }
 
 private fun Step.outward(velocity: Vec3) = velocity.x * (to.x - from.x) + velocity.z * (to.z - from.z)
@@ -224,7 +259,6 @@ internal fun Route.isOffPath(index: Int, position: Vec3): Boolean {
         return true
     }
 
-    // A jump may first walk back to its run-up.
     val runUp = step.jump?.runUp
     if (runUp != null && position.distanceToSegment(runUp, from) <= OFF_PATH) {
         return false

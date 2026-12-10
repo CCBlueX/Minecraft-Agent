@@ -85,7 +85,8 @@ public class WaypointSearch(
 
     override fun isGoal(node: BlockPos): Boolean = node in goalSet && node != startNode
 
-    override fun heuristic(node: BlockPos): Double = feetOf(node)?.let { feet -> targets.minOf(feet::distanceTo) } ?: 0.0
+    override fun heuristic(node: BlockPos): Double =
+        feetOf(node)?.let { feet -> targets.minOf(feet::distanceTo) } ?: 0.0
 
     override fun route(nodes: List<BlockPos>): Outcome<Route> = compact(nodes)
 
@@ -179,8 +180,12 @@ public class WaypointSearch(
             val farthest = min(positions.lastIndex, anchor + MAX_LOOKAHEAD)
             for (candidate in anchor + 1..farthest) {
                 scratch.clear()
-                val clear = Route.appendSegment(
-                    terrain, positions[anchor], positions[candidate], stepLength, waypoints.size - 1, scratch
+                val clear = terrain.appendSegment(
+                    from = positions[anchor],
+                    to = positions[candidate],
+                    stepLength = stepLength,
+                    segment = waypoints.size - 1,
+                    out = scratch,
                 )
                 if (!clear) {
                     break
@@ -204,7 +209,7 @@ public class WaypointSearch(
             }
         }
 
-        val route = Route(waypoints, steps)
+        val route = Route(waypoints, steps, terrain.level.mechanics)
         if (route.length > limits.maxLength) {
             return Outcome.Failed(Failure.TOO_FAR)
         }
@@ -218,7 +223,6 @@ public class WaypointSearch(
         const val MAX_LOOKAHEAD = 32
         val DIAGONAL = Mth.SQRT_OF_TWO.toDouble()
 
-        // Drops end on the first floor below, so only rises cost a scan of their full height.
         const val MAX_RISE = 24
         const val MAX_DROP = 48
 

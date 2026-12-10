@@ -112,7 +112,7 @@ public enum class Direction(
         private val Y_Z_X = listOf(Axis.Y, Axis.Z, Axis.X)
 
         /**
-         * The order the game resolves collisions in: y first, then the axis with the longer movement.
+         * The order the game handles collisions in: y first, then the axis with the longer movement.
          */
         @JvmStatic
         public fun axisStepOrder(movement: Vec3): List<Axis> =

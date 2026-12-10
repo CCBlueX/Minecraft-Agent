@@ -22,11 +22,14 @@ package net.ccbluex.agent.skills.eat
 import net.ccbluex.agent.navigation.isPlainFood
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.navigation.FED as NAVIGATION_FED
+import net.ccbluex.agent.navigation.HUNGRY as NAVIGATION_HUNGRY
 
 /**
  * Eats, drinks and heals: food by hunger, golden apples, healing potions and soup.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public interface Eat {
 
@@ -42,7 +45,14 @@ public interface Eat {
         /**
          * Hunger at or below which the built-in ability eats; a player with nothing to eat goes for food then.
          */
-        public const val HUNGRY: Int = net.ccbluex.agent.navigation.HUNGRY
+        public const val HUNGRY: Int = NAVIGATION_HUNGRY
+
+        /**
+         * Hunger at or above which eating plain food stops.
+         *
+         * @agent gemini-4-neon
+         */
+        public const val FED: Int = NAVIGATION_FED
 
         @JvmStatic
         public fun builtIn(): Eat = Eating()

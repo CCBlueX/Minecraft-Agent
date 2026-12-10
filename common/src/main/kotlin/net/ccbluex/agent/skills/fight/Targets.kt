@@ -26,6 +26,7 @@ import net.ccbluex.agent.skills.games.RoundSenses
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -79,8 +80,9 @@ public class Targets(private val senses: RoundSenses) {
         while (landed.firstOrNull()?.let { ticks - it > HISTORY_TICKS } == true) landed.removeFirst()
 
         for (other in agent.body.players()) {
-            if (other !== self && !other.isSpectator && self.distanceToSqr(other) <= WATCH_RANGE * WATCH_RANGE)
+            if (other !== self && !other.isSpectator && self.distanceToSqr(other) <= WATCH_RANGE * WATCH_RANGE) {
                 watch(other)
+            }
         }
         val swinging = self.isSwinging
         if (swinging && !selfSwinging) swingTarget(self)?.pendingAttacks?.addLast(ticks)
@@ -169,10 +171,13 @@ public class Targets(private val senses: RoundSenses) {
      * Whether [player] is a bot or NPC: the host says so, or it has an NPC id, never moved while watched for a while,
      * or carries a name no account can have.
      */
+    /** @agent gemini-4-neon */
     public fun isBot(player: Player): Boolean {
         if (senses.isBot(player) || player.uuid.version() == NPC_UUID_VERSION ||
             !VALID_NAME.matches(player.scoreboardName)
-        ) return true
+        ) {
+            return true
+        }
         val opponent = opponents[player.scoreboardName] ?: return false
         return !opponent.moved && opponent.seenTicks >= STATIC_TICKS
     }
@@ -216,7 +221,6 @@ public class Targets(private val senses: RoundSenses) {
             val source = entity.lastHurtByMob
             val byOther = source != null && source !== self
             if (!byOther && opponent.pendingAttacks.any { ticks - it <= LAST_HIT_TICKS }) landed.addLast(ticks)
-            // Attacks before this hurt either landed now or met the damage immunity
             opponent.pendingAttacks.clear()
         }
         opponent.prevHurtTime = entity.hurtTime
@@ -248,8 +252,9 @@ public class Targets(private val senses: RoundSenses) {
         opponent to sqrt(reachSq) + facing / FACING_DEGREES_PER_BLOCK - swingBonus
     }.minByOrNull { it.second }?.first
 
+    /** @agent gemini-4-neon */
     private fun angle(view: Vec3, towards: Vec3): Double =
-        Math.toDegrees(acos(view.dot(towards.normalize()).coerceIn(-1.0, 1.0)))
+        acos(view.dot(towards.normalize()).coerceIn(-1.0, 1.0)) * (180.0 / PI)
 
     public companion object {
 

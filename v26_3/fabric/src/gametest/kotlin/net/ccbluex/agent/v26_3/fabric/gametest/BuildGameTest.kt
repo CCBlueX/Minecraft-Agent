@@ -54,8 +54,10 @@ internal fun steppedPyramid(centre: BlockPos): Map<BlockPos, BlockState> {
                 z == ring -> Direction.NORTH
                 else -> null
             }
-            blocks[centre.offset(x, layer, z)] = edge?.let { Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, it) }
-                ?: Blocks.COBBLESTONE.defaultBlockState()
+            val state = edge?.let {
+                Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, it)
+            } ?: Blocks.COBBLESTONE.defaultBlockState()
+            blocks[centre.offset(x, layer, z)] = state
         }
     }
     return blocks
@@ -66,6 +68,7 @@ internal fun steppedPyramid(centre: BlockPos): Map<BlockPos, BlockState> {
  * and stands it west of [centre].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun GameTestScope.prepareSite(centre: BlockPos) {
     fill(centre.offset(-8, 0, -8), centre.offset(8, 5, 8), "minecraft:air")
@@ -75,7 +78,6 @@ internal fun GameTestScope.prepareSite(centre: BlockPos) {
     give("minecraft:oak_planks", 25)
     give("minecraft:cobblestone", 10)
     give("minecraft:oak_stairs", 24)
-    // Fewer than the spots the top layer is placed from: each comes down again once the walk goes on elsewhere
     give("minecraft:dirt", 2)
     moveTo(Vec3(centre.x - 5.5, centre.y.toDouble(), centre.z + 0.5), yRot = -90f)
 }

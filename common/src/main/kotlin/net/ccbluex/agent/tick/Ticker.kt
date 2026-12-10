@@ -70,14 +70,15 @@ public suspend fun tickUntil(stopAt: IntPredicate): Int {
 }
 
 /**
- * Waits [ticks] ticks; 0 returns at once.
+ * Waits [ticks] ticks; 0 or negative returns at once.
  *
  * From LiquidBounce: [CoroutineTicker.kt](https://github.com/CCBlueX/LiquidBounce/blob/83d2935ef815a239b25e334f8758f0057adbb019/src/main/kotlin/net/ccbluex/liquidbounce/event/CoroutineTicker.kt#L202-L213)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public suspend fun waitTicks(ticks: Int) {
-    if (ticks == 0) {
+    if (ticks <= 0) {
         return
     }
     tickUntil { it >= ticks }
@@ -89,10 +90,20 @@ public suspend fun waitTicks(ticks: Int) {
  * From LiquidBounce: [CoroutineTicker.kt](https://github.com/CCBlueX/LiquidBounce/blob/83d2935ef815a239b25e334f8758f0057adbb019/src/main/kotlin/net/ccbluex/liquidbounce/event/CoroutineTicker.kt#L188-L200)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public suspend fun tickConditional(ticks: Int, breakLoop: BooleanSupplier): Boolean {
-    if (ticks == 0) {
+    if (ticks <= 0) {
         return !breakLoop.asBoolean
     }
-    return tickUntil { breakLoop.asBoolean || it >= ticks } >= ticks
+    var broken = false
+    tickUntil {
+        if (breakLoop.asBoolean) {
+            broken = true
+            true
+        } else {
+            it >= ticks
+        }
+    }
+    return !broken
 }

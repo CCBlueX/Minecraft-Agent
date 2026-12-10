@@ -35,24 +35,34 @@ import kotlin.math.min
  * Asks nothing of the world, so a plan made after a restart goes on from what the inventory holds.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
-public fun nextStep(items: Set<Item>, count: Int, carried: Map<Item, Int>, tableNear: Boolean, furnaceNear: Boolean): Step? =
-    Obtaining(carried, tableNear, furnaceNear).obtain(items, count, 0)
+public fun nextStep(
+    items: Set<Item>,
+    count: Int,
+    carried: Map<Item, Int>,
+    tableNear: Boolean,
+    furnaceNear: Boolean,
+): Step? = Obtaining(carried, tableNear, furnaceNear).obtain(items, count, 0)
 
 /**
  * One plan over a snapshot of the inventory.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-private class Obtaining(private val carried: Map<Item, Int>, private val tableNear: Boolean, private val furnaceNear: Boolean) {
+internal class Obtaining(
+    private val carried: Map<Item, Int>,
+    private val tableNear: Boolean,
+    private val furnaceNear: Boolean,
+) {
 
     private val pickaxeTier = carried.filterValues { it > 0 }.keys.maxOfOrNull(Resource::pickaxeTier) ?: 0
 
     fun obtain(items: Set<Item>, count: Int, depth: Int): Step? {
         val have = count(items)
         if (have >= count) return null
-        // Deeper than any recipe chain goes, so a recipe loop
         if (depth > 8) return Step.Stuck("no way to get ${names(items)}")
         val missing = count - have
         Resource.entries.firstOrNull { resource -> items.any { it in resource.drops } }?.let { resource ->
@@ -69,22 +79,22 @@ private class Obtaining(private val carried: Map<Item, Int>, private val tableNe
 
     private fun count(items: Set<Item>): Int = items.sumOf(::count)
 
-    private fun pickaxe(tier: Int, depth: Int): Step? = if (pickaxeTier >= tier) {
-        null
-    } else {
-        val pickaxe = listOf(Items.WOODEN_PICKAXE, Items.STONE_PICKAXE, Items.IRON_PICKAXE)[tier - 1]
-        obtain(setOf(pickaxe), 1, depth + 1)
+    internal fun pickaxe(tier: Int, depth: Int): Step? {
+        if (pickaxeTier >= tier || tier <= 0) return null
+        val pickaxes = listOf(Items.WOODEN_PICKAXE, Items.STONE_PICKAXE, Items.IRON_PICKAXE)
+        val pickaxe = pickaxes.getOrNull(tier - 1) ?: return Step.Stuck("unsupported pickaxe tier $tier")
+        return obtain(setOf(pickaxe), 1, depth + 1)
     }
 
     private fun smelt(input: Set<Item>, count: Int, depth: Int): Step {
         obtain(input, count, depth + 1)?.let { return it }
         if (!furnaceNear) obtain(setOf(Items.FURNACE), 1, depth + 1)?.let { return it }
-        // All of it in one go, as the furnace is there now
         val amount = max(count, count(input))
         val fuels = fuelsFor(amount)
-            ?: return obtain(GridRecipes.logs, ceil(amount * SMELT_TICKS.toDouble() / burnTicks(Items.OAK_LOG)).toInt(), depth + 1)
-                ?: Step.Stuck("no fuel")
-        return Step.Smelt(input, amount, fuels)
+        if (fuels != null) return Step.Smelt(input, amount, fuels)
+        val burnableLogs = GridRecipes.logs.filterTo(HashSet()) { burnTicks(it) > 0 }
+        val logsNeeded = ceil(amount * SMELT_TICKS.toDouble() / burnTicks(Items.OAK_LOG)).toInt()
+        return obtain(burnableLogs, logsNeeded, depth + 1) ?: Step.Stuck("no fuel")
     }
 
     /**
@@ -92,17 +102,24 @@ private class Obtaining(private val carried: Map<Item, Int>, private val tableNe
      */
     private fun fuelsFor(count: Int): List<Item>? {
         val fuels = carried.keys
-            .filter { (it == Items.COAL || it == Items.CHARCOAL || it in GridRecipes.logs || it in GridRecipes.planks) && count(it) > 0 }
+            .filter { item ->
+                val isWoodFuel = item in GridRecipes.logs || item in GridRecipes.planks
+                val isFuel = item == Items.COAL || item == Items.CHARCOAL || isWoodFuel
+                isFuel && burnTicks(item) > 0 && count(item) > 0
+            }
             .sortedByDescending(::burnTicks)
         return fuels.takeIf { fuels.sumOf { burnTicks(it) * count(it) } >= count * SMELT_TICKS }
     }
 
     private fun craft(items: Set<Item>, missing: Int, depth: Int): Step {
-        fun progress(recipe: GridRecipe) =
-            recipe.ingredients.entries.sumOf { (set, per) -> min(count(set), per) } / recipe.cells.count { it != null }.toDouble()
-        // One it can craft now, the cheapest; else the one it has most of, such as the planks of the logs it carries
+        fun progress(recipe: GridRecipe): Double {
+            val have = recipe.ingredients.entries.sumOf { (set, per) -> min(count(set), per) }
+            return have / recipe.cells.count { it != null }.toDouble()
+        }
         val recipe = items.flatMap(GridRecipes::of).sortedWith(
-            compareByDescending<GridRecipe> { progress(it) >= 1.0 }.thenByDescending(::progress).thenBy { it.cells.count { cell -> cell != null } },
+            compareByDescending<GridRecipe> { progress(it) >= 1.0 }
+                .thenByDescending(::progress)
+                .thenBy { it.cells.count { cell -> cell != null } },
         ).firstOrNull() ?: return Step.Stuck("no way to get ${names(items)}")
         val times = (missing + recipe.count - 1) / recipe.count
         for ((set, perCraft) in recipe.ingredients) {

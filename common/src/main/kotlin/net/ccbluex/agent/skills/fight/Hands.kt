@@ -30,8 +30,9 @@ import net.ccbluex.agent.world.item.ItemStack
  * the inventory is swapped onto [SCRATCH_SLOT] first. The selection is held every tick until [release].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal class Hands(private val body: AgentBody) {
+internal class Hands(private val body: AgentBody, private val oldCombat: Boolean = false) {
 
     private val inventory: Inventory
         get() = body.player.inventory
@@ -90,15 +91,16 @@ internal class Hands(private val body: AgentBody) {
     }
 
     /**
-     * The weapon held between skills: under 1.9 rules the sword or axe with the most damage per second, else the
-     * best scored of the highest [weaponRank]; null without any.
+     * The weapon held between skills: under 1.9 rules the sword, spear, axe or mace with the most damage per second,
+     * else the best scored of the highest [weaponRank]; null without any.
      *
      * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun primary(): Int? {
         val slots = 0 until Inventory.INVENTORY_SIZE
-        if (!body.isCombat1_8) {
-            slots.filter { inventory.getItem(it).let { stack -> stack.isSword || stack.isAxe } }
+        if (!body.isCombat1_8 && !oldCombat) {
+            slots.filter { inventory.getItem(it).weaponRank >= 2 }
                 .maxByOrNull { inventory.getItem(it).damagePerSecond }
                 ?.let { return it }
         }

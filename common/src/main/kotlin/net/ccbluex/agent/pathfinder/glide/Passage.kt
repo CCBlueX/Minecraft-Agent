@@ -20,13 +20,14 @@
 package net.ccbluex.agent.pathfinder.glide
 
 import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.isDryClear
 import net.ccbluex.agent.simulation.ElytraMotion
-import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.math.AABB
-import net.ccbluex.agent.math.Vec3
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -63,6 +64,9 @@ public class Passage(
      * Whether the target in the air is close enough along the route to fly right through it.
      */
     private var passesTarget = false
+    private var bestCost = Double.POSITIVE_INFINITY
+    private var bestYRot = 0f
+    private var bestXRot = 0f
 
     /**
      * The route followed: its corners as feet positions up to its end, and on past it unless it lands there.
@@ -89,6 +93,9 @@ public class Passage(
         setPoints(route.points, reachesTarget)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun steer(position: Vec3, deltaMovement: Vec3): Controls {
         if (points.isEmpty()) {
             setPoints(listOf(position), reachesTarget = true)
@@ -108,27 +115,48 @@ public class Passage(
         }
 
         val bearing = bearing(position, lookAhead(here, speed))
-        var bestCost = Double.POSITIVE_INFINITY
-        var bestYRot = bearing
-        var bestXRot = 0f
-        for (turn in TURNS) {
-            for (xRot in X_ROTS) {
-                val cost = rollout(level, position, deltaMovement, here, bearing + turn, xRot)
-                if (cost < bestCost) {
-                    bestCost = cost
-                    bestYRot = bearing + turn
-                    bestXRot = xRot
-                }
-            }
-        }
+        bestCost = Double.POSITIVE_INFINITY
+        bestYRot = bearing
+        bestXRot = 0f
+        searchGrid(
+            level = level,
+            position = position,
+            deltaMovement = deltaMovement,
+            here = here,
+            baseYRot = bearing,
+            fine = false,
+        )
+        searchGrid(
+            level = level,
+            position = position,
+            deltaMovement = deltaMovement,
+            here = here,
+            baseYRot = bestYRot,
+            fine = true,
+        )
 
-        // Finer around the best of the coarse ones
-        val coarseYRot = bestYRot
-        val coarseXRot = bestXRot
-        for (turn in FINE_TURNS) {
-            for (pitch in FINE_X_ROTS) {
-                val yRot = coarseYRot + turn
-                val xRot = (coarseXRot + pitch).coerceIn(MIN_X_ROT, MAX_X_ROT)
+        lastXRot = bestXRot
+        return Controls(Mth.wrapDegrees(bestYRot), bestXRot, fire, rockets.tick())
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun searchGrid(
+        level: Terrain,
+        position: Vec3,
+        deltaMovement: Vec3,
+        here: Projection,
+        baseYRot: Float,
+        fine: Boolean,
+    ) {
+        val baseXRot = bestXRot
+        val turns = if (fine) FINE_TURNS else TURNS
+        val xRots = if (fine) FINE_X_ROTS else X_ROTS
+        for (turn in turns) {
+            for (pitch in xRots) {
+                val yRot = baseYRot + turn
+                val xRot = if (fine) (baseXRot + pitch).coerceIn(MIN_X_ROT, MAX_X_ROT) else pitch
                 val cost = rollout(level, position, deltaMovement, here, yRot, xRot)
                 if (cost < bestCost) {
                     bestCost = cost
@@ -137,14 +165,13 @@ public class Passage(
                 }
             }
         }
-
-        lastXRot = bestXRot
-        return Controls(Mth.wrapDegrees(bestYRot), bestXRot, fire, rockets.tick())
     }
 
     /**
      * What holding [yRot] for a few ticks and then turning back onto the route, at [xRot] throughout, costs: blocks
      * touched or come too close to, drifting from the route, too little speed, and the way not made along it.
+     *
+     * @agent gemini-4-neon
      */
     private fun rollout(
         level: Terrain,
@@ -164,25 +191,16 @@ public class Passage(
             val look = if (tick <= TURN_TICKS) yRot else bearing(position, lookAhead(at, motion.length()))
             motion = ElytraMotion.updateFallFlyingMovement(motion, look, xRot, tick <= rockets.boostTicks)
             val next = position.add(motion)
-            if (passesTarget) {
-                closest = minOf(closest, next.distanceToSqr(target))
-            }
+            if (passesTarget) closest = minOf(closest, next.distanceToSqr(target))
 
-            if (!isClear(level, box(position, clearance).expandTowards(motion))) {
-                if (!isClear(level, box(position, 0.0).expandTowards(motion))) {
-                    if (isLanding(level, position, motion, next)) {
-                        return cost - LANDING_REWARD + next.horizontalDistanceTo(target) * LANDING_DISTANCE_COST +
-                            motion.horizontalDistance() * LANDING_SPEED_COST
-                    }
-                    return cost + CONTACT_COST * (HORIZON_TICKS - tick + 1)
-                }
-                cost += SHELL_COST
+            val shellCost = clearanceCost(level, position, motion)
+            if (shellCost < 0.0) {
+                return contactCost(level, position, motion, next, cost, tick)
             }
+            cost += shellCost
 
             position = next
-            if (tick > TURN_TICKS || tick % SAMPLE_TICKS == 0) {
-                at = project(position, at.segment)
-            }
+            at = updatedProjection(tick, position, at)
             if (tick % SAMPLE_TICKS == 0) {
                 cost += deviation(position, at) * DRIFT_COST
             }
@@ -190,10 +208,36 @@ public class Passage(
 
         cost -= (at.arc - here.arc) * PROGRESS_REWARD
         cost += max(0.0, CRUISE_SPEED - motion.length()) * SLOW_COST
-        if (passesTarget) {
-            cost += sqrt(closest) * TARGET_COST
-        }
+        if (passesTarget) cost += sqrt(closest) * TARGET_COST
         return cost
+    }
+
+    private fun clearanceCost(level: Terrain, position: Vec3, motion: Vec3): Double {
+        if (level.isDryClear(box(position, clearance).expandTowards(motion))) {
+            return 0.0
+        }
+        return if (level.isDryClear(box(position, 0.0).expandTowards(motion))) SHELL_COST else -1.0
+    }
+
+    private fun updatedProjection(tick: Int, position: Vec3, current: Projection): Projection =
+        if (tick > TURN_TICKS || tick % SAMPLE_TICKS == 0) project(position, current.segment) else current
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Suppress("LongParameterList")
+    private fun contactCost(
+        level: Terrain,
+        position: Vec3,
+        motion: Vec3,
+        next: Vec3,
+        cost: Double,
+        tick: Int,
+    ): Double = if (isLanding(level, position, motion, next)) {
+        cost - LANDING_REWARD + next.horizontalDistanceTo(target) * LANDING_DISTANCE_COST +
+            motion.horizontalDistance() * LANDING_SPEED_COST
+    } else {
+        cost + CONTACT_COST * (HORIZON_TICKS - tick + 1)
     }
 
     /**
@@ -208,10 +252,9 @@ public class Passage(
 
     /**
      * Whether the body coming down from [position] by [motion] to [next] touches down unhurt at the target.
+     *
+     * @agent gemini-4-neon
      */
-    // Water ends a glide, so touching it is a contact.
-    private fun isClear(level: Terrain, box: AABB) = level.isClear(box) && !level.containsAnyLiquid(box)
-
     private fun isLanding(level: Terrain, position: Vec3, motion: Vec3, next: Vec3): Boolean {
         if (!landsAtTarget || motion.y < Landing.SAFE_SINK || next.horizontalDistanceTo(target) > LANDING_REACH ||
             abs(next.y - target.y) > LANDING_HEIGHT) {
@@ -236,7 +279,6 @@ public class Passage(
         }
         endArc = arcs[corners.lastIndex]
 
-        // Unless the glide lands there, it goes on the way the route led to its end.
         val last = corners.last()
         val direction = last.subtract(corners[corners.lastIndex - 1])
         if ((!landsAtTarget || !reachesTarget) && direction.lengthSqr() > MIN_LENGTH_SQR) {
@@ -313,14 +355,12 @@ public class Passage(
         private val FINE_X_ROTS = floatArrayOf(-4f, 0f, 4f)
         private const val MIN_X_ROT = -60f
         private const val MAX_X_ROT = 80f
-
         private const val LOOK_TICKS = 10.0
         private const val MIN_LOOK = 6.0
         private const val MAX_LOOK = 32.0
         private const val EXTENSION = 64.0
         private const val MERGE_DISTANCE = 0.5
         private const val MIN_LENGTH_SQR = 1.0E-6
-
         private const val CONTACT_COST = 100.0
         private const val SHELL_COST = 8.0
         private const val DRIFT_COST = 1.0
@@ -332,26 +372,14 @@ public class Passage(
         private const val SLOW_COST = 10.0
         private const val CHANGE_COST = 0.05
         private const val TURN_COST = 0.02
-
-        /**
-         * Speed of the best glide ratio; slower, the glide sinks for little way made.
-         */
         private const val CRUISE_SPEED = 1.6
-
-        /**
-         * Below this speed a rocket is fired, if there is one.
-         */
         private const val MIN_SPEED = 0.6
         private const val FIRE_BELOW = 4.0
-
         private const val LANDING_REWARD = 5000.0
         private const val LANDING_DISTANCE_COST = 10.0
         private const val LANDING_SPEED_COST = 10.0
         private const val LANDING_REACH = 3.0
         private const val LANDING_HEIGHT = 1.5
-
-        // Elytra wall damage starts at a horizontal speed lost of 0.3 blocks a tick.
         private const val SAFE_BUMP = 0.3
     }
-
 }

@@ -89,19 +89,21 @@ public abstract class BlockState(public val block: Block) {
      * Whether the collision shape fills the whole face towards [direction], as the block under a player's feet does.
      *
      * @agent claude-sonnet-5-5
+     * @agent gemini-4-neon
      */
-    public fun isFaceSturdy(level: BlockGetter, pos: BlockPos, direction: Direction): Boolean {
+    public open fun isFaceSturdy(level: BlockGetter, pos: BlockPos, direction: Direction): Boolean {
         val axis = direction.axis
         val side = if (direction.isPositive) 1.0 else 0.0
         val (u, v) = Direction.Axis.entries.filter { it != axis }
         val touching = getCollisionShape(level, pos).toAabbs().filter {
             (if (direction.isPositive) it.max(axis) else it.min(axis)) == side
         }
-        // The face is full when every cell the box edges cut it into lies under a box
         fun cuts(a: Direction.Axis) = (touching.flatMap { listOf(it.min(a), it.max(a)) } + listOf(0.0, 1.0))
             .distinct().sorted().zipWithNext { from, to -> (from + to) / 2 }.filter { it in 0.0..1.0 }
         return touching.isNotEmpty() && cuts(u).all { cu ->
-            cuts(v).all { cv -> touching.any { it.min(u) <= cu && cu <= it.max(u) && it.min(v) <= cv && cv <= it.max(v) } }
+            cuts(v).all { cv ->
+                touching.any { it.min(u) <= cu && cu <= it.max(u) && it.min(v) <= cv && cv <= it.max(v) }
+            }
         }
     }
 
@@ -164,8 +166,7 @@ public object BlockStateProperties {
     public val HALF: Property<Half> = Property("half", Half::class.java)
 
     @JvmField
-    public val HORIZONTAL_FACING: Property<net.ccbluex.agent.math.Direction> =
-        Property("facing", net.ccbluex.agent.math.Direction::class.java)
+    public val HORIZONTAL_FACING: Property<Direction> = Property("facing", Direction::class.java)
 
     @JvmField
     public val SLAB_TYPE: Property<SlabType> = Property("type", SlabType::class.java)
@@ -174,8 +175,7 @@ public object BlockStateProperties {
     public val BED_PART: Property<BedPart> = Property("part", BedPart::class.java)
 
     @JvmField
-    public val FACING: Property<net.ccbluex.agent.math.Direction> =
-        Property("facing", net.ccbluex.agent.math.Direction::class.java)
+    public val FACING: Property<Direction> = Property("facing", Direction::class.java)
 
     @JvmField
     public val WATERLOGGED: Property<Boolean> = Property("waterlogged", Boolean::class.javaObjectType)
@@ -250,9 +250,13 @@ public class FluidState(public val type: Fluid, public val isSource: Boolean, pu
     /**
      * How high the fluid stands in its block, from 0 to 1: the whole block under more of the same fluid, else the
      * ninths its amount says.
+     *
+     * @agent gemini-4-neon
      */
-    public fun getHeight(level: BlockGetter, pos: BlockPos): Float =
-        if (level.getFluidState(pos.above()).type == type) 1f else amount / 9f
+    public fun getHeight(level: BlockGetter, pos: BlockPos): Float {
+        if (isEmpty) return 0f
+        return if (level.getFluidState(pos.above()).type == type) 1f else amount / 9f
+    }
 
     override fun equals(other: Any?): Boolean =
         other is FluidState && other.type == type && other.isSource == isSource && other.amount == amount

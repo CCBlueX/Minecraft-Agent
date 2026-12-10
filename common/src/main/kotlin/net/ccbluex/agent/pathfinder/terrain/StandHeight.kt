@@ -20,7 +20,33 @@
 package net.ccbluex.agent.pathfinder.terrain
 
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.world.block.Shapes
 import net.ccbluex.agent.world.block.VoxelShape
+import kotlin.math.abs
+
+/**
+ * Height the feet rest at when standing in [x] [y] [z] while treating [broken] blocks as empty; uses the cached
+ * [Terrain.standHeight] whenever no block in [broken] touches the standing column.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Terrain.standHeight(x: Int, y: Int, z: Int, broken: List<BlockPos>): Double {
+    if (broken.isEmpty() || !touchesColumn(x, y, z, broken)) {
+        return standHeight(x, y, z)
+    }
+    return computeStandHeight(x, y, z, height, broken)
+}
+
+private fun touchesColumn(x: Int, y: Int, z: Int, broken: List<BlockPos>): Boolean {
+    for (i in broken.indices) {
+        val pos = broken[i]
+        if (abs(pos.x - x) <= 1 && abs(pos.z - z) <= 1 && pos.y in (y - 1)..(y + 2)) {
+            return true
+        }
+    }
+    return false
+}
 
 /**
  * Height the feet of a body [bodyHeight] tall rest at when standing in block [x] [y] [z], uncached; NaN when
@@ -29,20 +55,35 @@ import net.ccbluex.agent.world.block.VoxelShape
  * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L343-L356)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal fun Terrain.computeStandHeight(x: Int, y: Int, z: Int, bodyHeight: Double): Double {
+internal fun Terrain.computeStandHeight(
+    x: Int,
+    y: Int,
+    z: Int,
+    bodyHeight: Double,
+    broken: List<BlockPos> = emptyList(),
+): Double {
     if (y > maxY || !isKnown(x, y, z) || !isKnown(x, y - 1, z)) {
         return Double.NaN
     }
-
-    val below = shape(x, y - 1, z)
-    val at = shape(x, y, z)
-    if (at === FULL || below.isEmpty && at.isEmpty || isHazard(x, y - 1, z) || isHazard(x, y, z)) {
+    val below = shapeIfIntact(x, y - 1, z, broken) ?: return Double.NaN
+    val at = shapeIfIntact(x, y, z, broken) ?: return Double.NaN
+    if (at === FULL || below.isEmpty && at.isEmpty) {
         return Double.NaN
     }
-
     val top = if (below === FULL && at.isEmpty) y.toDouble() else partialTop(below, at, y, width / 2.0)
-    return if (top.isNaN() || !isClear(box(x + 0.5, top, z + 0.5, bodyHeight))) Double.NaN else top
+    return if (top.isNaN() || !isClear(box(x + 0.5, top, z + 0.5, bodyHeight), broken)) Double.NaN else top
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun Terrain.shapeIfIntact(x: Int, y: Int, z: Int, broken: List<BlockPos>): VoxelShape? {
+    if (broken.isNotEmpty() && containsPos(broken, x, y, z)) {
+        return Shapes.empty()
+    }
+    return if (isHazard(x, y, z)) null else shape(x, y, z)
 }
 
 /**

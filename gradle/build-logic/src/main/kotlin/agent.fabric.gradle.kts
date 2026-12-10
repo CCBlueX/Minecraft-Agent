@@ -1,9 +1,14 @@
+import dev.detekt.gradle.extensions.DetektExtension
 import java.time.Duration
 
 // The Fabric mod of the client: `agent.client` with Fabric API and Fabric Language Kotlin. Mods using the
 // library bring both, so they stay out of the published POM. `./gradlew runClientGameTest` runs src/gametest.
 plugins {
     id("agent.client")
+}
+
+extensions.configure<DetektExtension> {
+    source.from("src/gametest/kotlin")
 }
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")

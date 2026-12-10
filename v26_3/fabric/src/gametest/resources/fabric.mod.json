@@ -32,6 +32,8 @@
       "net.ccbluex.agent.v26_3.fabric.gametest.EatingGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.BuildGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.LitematicaBuildGameTest",
+      "net.ccbluex.agent.v26_3.fabric.gametest.BoatCrossingGameTest",
+      "net.ccbluex.agent.v26_3.fabric.gametest.EatingOnTheWayGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.WalkNavigationGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.WalkBlockedGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.WalkClimbGameTest",
@@ -69,6 +71,8 @@
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.FarmGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.TillGameTest",
       "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.DepositGameTest",
+      "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.BoatCrossingGameTest",
+      "net.ccbluex.agent.v26_3.fabric.gametest.singleplayer.EatingOnTheWayGameTest",
       "net.ccbluex.gametest.harness.ResultsGameTest"
     ]
   },

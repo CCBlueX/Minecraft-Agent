@@ -44,7 +44,8 @@ class PlanTest {
 
     private fun way(distance: Double, void: Int = 0) = WayCost(distance, 0.0, void, void.toDouble(), void)
 
-    private fun chest(x: Int, distance: Double = x.toDouble(), void: Int = 0) = Cache(BlockPos(x, 64, 0), way(distance, void))
+    private fun chest(x: Int, distance: Double = x.toDouble(), void: Int = 0) =
+        Cache(BlockPos(x, 64, 0), way(distance, void))
 
     private fun rival(id: Int, gear: GearScore, distance: Double = 10.0, busy: Boolean = false) =
         Rival(id, "p$id", gear, way(distance), busy)
@@ -96,7 +97,12 @@ class PlanTest {
     fun chestIsNotLeftForAnotherChest() {
         val plan = Plan()
         val first = plan.pick(mid, chests = listOf(chest(12)), canExplore = false)
-        val again = plan.pick(mid, chests = listOf(chest(12), chest(2)), canExplore = false, now = Plan.DECIDE_TICKS.toLong())
+        val again = plan.pick(
+            mid,
+            chests = listOf(chest(12), chest(2)),
+            canExplore = false,
+            now = Plan.DECIDE_TICKS.toLong(),
+        )
         assertEquals((first as Choice.Loot).chest, (again as Choice.Loot).chest)
     }
 

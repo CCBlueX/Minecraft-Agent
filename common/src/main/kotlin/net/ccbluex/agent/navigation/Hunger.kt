@@ -38,11 +38,20 @@ public const val FED: Int = 18
 
 /**
  * Food that hurts, poisons or teleports.
+ *
+ * @agent gemini-4-neon
  */
-private val BAD_FOOD = setOf(
-    Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO, Items.PUFFERFISH, Items.CHORUS_FRUIT, Items.CHICKEN,
-    Items.SUSPICIOUS_STEW,
-)
+private val BAD_FOOD by lazy {
+    setOf(
+        Items.ROTTEN_FLESH,
+        Items.SPIDER_EYE,
+        Items.POISONOUS_POTATO,
+        Items.PUFFERFISH,
+        Items.CHORUS_FRUIT,
+        Items.CHICKEN,
+        Items.SUSPICIOUS_STEW,
+    )
+}
 
 /**
  * Whether [stack] is food to eat when hungry: no golden apple, which is kept for healing, and nothing that hurts,
@@ -59,19 +68,26 @@ public fun isPlainFood(stack: ItemStack): Boolean =
  * The main inventory or offhand slot with the plain food that fills the most hunger; -1 without any.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @InternalAgentApi
 public fun Inventory.bestFoodSlot(): Int {
     var best = -1
     var nutrition = 0
-    for (slot in (0 until Inventory.INVENTORY_SIZE) + Inventory.SLOT_OFFHAND) {
-        val stack = getItem(slot)
-        if (!isPlainFood(stack)) continue
-        val value = stack.food?.nutrition ?: 0
+    for (slot in 0 until Inventory.INVENTORY_SIZE) {
+        val value = foodNutrition(slot)
         if (value > nutrition) {
             best = slot
             nutrition = value
         }
     }
+    if (foodNutrition(Inventory.SLOT_OFFHAND) > nutrition) {
+        best = Inventory.SLOT_OFFHAND
+    }
     return best
+}
+
+private fun Inventory.foodNutrition(slot: Int): Int {
+    val stack = getItem(slot)
+    return if (isPlainFood(stack)) stack.food?.nutrition ?: 0 else 0
 }

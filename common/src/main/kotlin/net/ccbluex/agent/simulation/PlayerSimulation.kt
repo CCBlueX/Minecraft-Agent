@@ -42,9 +42,7 @@ public interface PlayerSimulation {
      * From LiquidBounce: [PlayerSimulation.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerSimulation.kt#L28-L32)
      */
     public data class Rigid(override val predictedPos: Vec3) : PlayerSimulation {
-        override fun tick() {
-            // Stays where it is
-        }
+        override fun tick(): Unit = Unit
     }
 
     /**

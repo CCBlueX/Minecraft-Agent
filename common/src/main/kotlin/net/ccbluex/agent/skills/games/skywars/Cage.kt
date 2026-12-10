@@ -74,7 +74,9 @@ internal class Cage {
     private fun isEnclosed(player: Player): Boolean {
         if (!player.onGround()) return false
         val feet = player.blockPosition()
-        return Direction.Plane.HORIZONTAL.all { isSolid(player, feet.relative(it)) && isSolid(player, feet.above().relative(it)) }
+        return Direction.Plane.HORIZONTAL.all {
+            isSolid(player, feet.relative(it)) && isSolid(player, feet.above().relative(it))
+        }
     }
 
     private fun isSolid(player: Player, pos: BlockPos): Boolean {

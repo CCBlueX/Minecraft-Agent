@@ -41,6 +41,7 @@ private const val ARRIVAL = 1.5
  * From LiquidBounce: [ElytraTravelGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ElytraTravelGameTest.kt#L52-L62)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val elytraTravel: GameTestScope.() -> Unit = {
     try {
@@ -48,6 +49,11 @@ internal val elytraTravel: GameTestScope.() -> Unit = {
         checkEndCruise()
     } finally {
         context.onClient { AutoWalk.stop() }
+        run("item replace entity $playerName armor.chest with minecraft:air")
+        for (x in listOf(PLATFORM_A, PLATFORM_B, PILLAR)) {
+            inEnd("forceload remove ${x - 4} 296 ${x + 4} 304")
+        }
+        travel(BlockPos(0, origin.y, 0), yaw = 0f, dimension = Level.OVERWORLD)
     }
 }
 
@@ -96,7 +102,13 @@ private fun GameTestScope.inEnd(command: String) = run("execute in minecraft:the
 private fun GameTestScope.elytraGoto(goal: Vec3, what: String, ticks: Int): Boolean {
     var flew = false
     unhurt("Going $what") {
-        flew = goto(context, goal, what, ticks, ARRIVAL) { it.isFallFlying }
+        flew = goto(
+            context = context,
+            goal = goal,
+            what = what,
+            ticks = ticks,
+            arrival = ARRIVAL,
+        ) { it.isFallFlying }
     }
     return flew
 }

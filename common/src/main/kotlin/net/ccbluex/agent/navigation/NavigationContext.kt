@@ -19,11 +19,6 @@
 
 package net.ccbluex.agent.navigation
 
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.world.BlockHitResult
-import net.ccbluex.agent.world.Input
-import net.ccbluex.agent.world.InteractionHand
 import org.slf4j.Logger
 import java.util.Random
 
@@ -32,6 +27,7 @@ import java.util.Random
  * sprinting before the host gets them.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class NavigationContext(
     val body: Body,
@@ -68,78 +64,3 @@ internal class NavigationContext(
     val canClickInventory: Boolean
         get() = !isMoving && !body.player.isSprinting
 }
-
-/**
- * [host] with [press] held back until [takePressed], and the one way to the host's clicks on blocks: a click goes out
- * only when the rotation the server has hits that face of that block first ([pick]), unless
- * [Options.canClickThroughBlocks]; else it is refused with false. A dig starts no sooner after the last block broke
- * than the game's own delay between two breaks, which anticheats time.
- *
- * @agent claude-opus-5-5
- */
-internal class TickBody(val host: Body, private val options: () -> Options) : Body by host {
-
-    private var pressed: Input? = null
-
-    /**
-     * Whether the keys held back are exact, see [Body.press].
-     */
-    var pressedExact: Boolean = false
-        private set
-
-    override fun press(input: Input, exact: Boolean) {
-        pressed = input
-        pressedExact = exact
-    }
-
-    override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
-        if (options().canClickThroughBlocks) return host.useItemOn(hand, hit)
-        return host.useItemOn(hand, pick(hit.blockPos, hit.direction) ?: return false)
-    }
-
-    /**
-     * When a dig broke its block last, as [System.nanoTime].
-     */
-    private var brokeAt = 0L
-
-    /**
-     * When the dig going on started, as [System.nanoTime], and the ticks it went on since: a dig that ticks ahead of
-     * the clock, as bunched ticks do, finishes before the server's own time for it and the server puts the block back.
-     */
-    private var digFrom = 0L
-    private var digTicks = 0
-
-    override fun startDestroy(pos: BlockPos, face: Direction): Boolean =
-        System.nanoTime() - brokeAt >= BREAK_DELAY_NANOS && canClick(pos, face) && host.startDestroy(pos, face).also {
-            digFrom = System.nanoTime()
-            digTicks = 0
-            noteBreak(pos)
-        }
-
-    override fun continueDestroy(pos: BlockPos, face: Direction): Boolean {
-        if (canClick(pos, face)) {
-            if (digTicks * TICK_NANOS > System.nanoTime() - digFrom) return true
-            digTicks++
-            return host.continueDestroy(pos, face).also { noteBreak(pos) }
-        }
-        // The game's own dig ends too once the crosshair leaves the block
-        host.stopDestroy()
-        return false
-    }
-
-    private fun noteBreak(pos: BlockPos) {
-        if (level.getBlockState(pos).isAir) brokeAt = System.nanoTime()
-    }
-
-    fun canClick(pos: BlockPos, face: Direction): Boolean =
-        options().canClickThroughBlocks || pick(pos, face) != null
-
-    fun takePressed(): Input? = pressed.also { pressed = null }
-}
-
-/**
- * The game waits 5 ticks after a break before the next dig starts; a tick over that, for ticks that run bunched.
- */
-private const val BREAK_DELAY_NANOS = 300_000_000L
-
-private const val TICK_NANOS = 50_000_000L

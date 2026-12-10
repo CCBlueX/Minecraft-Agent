@@ -32,6 +32,7 @@ import kotlin.test.assertTrue
  * the teleport from the waiting lobby.
  *
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal class BedClaimsTest {
 
@@ -54,20 +55,20 @@ internal class BedClaimsTest {
 
     @Test
     fun theOwnBedOfATeamThatIsNotRedIsTheOneBySpawnWhenEveryBedShowsRed() {
-        val claims = claimBeds(beds, listOf("Green"), byColour = false, redOnly, { island }, emptyMap())
+        val claims = claimBeds(beds, listOf("Green"), byColor = false, redOnly, { island }, emptyMap())
         assertTrue(claims["Green"] in ownBed, "claimed ${claims["Green"]}")
     }
 
     @Test
     fun aRedTeamOnSuchAServerTakesItsOwnBedToo() {
-        val claims = claimBeds(beds, listOf("Red"), byColour = false, redOnly, { island }, emptyMap())
+        val claims = claimBeds(beds, listOf("Red"), byColor = false, redOnly, { island }, emptyMap())
         assertTrue(claims["Red"] in ownBed, "claimed ${claims["Red"]}")
     }
 
     @Test
     fun anotherTeamGetsTheBedByItsPlayersNeverTheOtherHalfOfTheOwnBed() {
         val seen = mapOf("Green" to island, "Blue" to Vec3(-42.0, 71.0, -93.0), "Pink" to Vec3(88.0, 71.0, 50.0))
-        val claims = claimBeds(beds, listOf("Green", "Blue", "Pink"), byColour = false, redOnly, seen::get, emptyMap())
+        val claims = claimBeds(beds, listOf("Green", "Blue", "Pink"), byColor = false, redOnly, seen::get, emptyMap())
         assertTrue(claims["Green"] in ownBed)
         assertNull(claims["Blue"], "the other half of the own bed is not Blue's")
         assertTrue(claims["Pink"] in setOf(BlockPos(90, 70, 47), BlockPos(91, 70, 47)))
@@ -76,7 +77,7 @@ internal class BedClaimsTest {
     @Test
     fun aClaimedBedStaysItsTeamsWhenTheTeamWalkedOff() {
         val before = mapOf("Pink" to BlockPos(90, 70, 47))
-        val claims = claimBeds(beds, listOf("Pink"), byColour = false, redOnly, { null }, before)
+        val claims = claimBeds(beds, listOf("Pink"), byColor = false, redOnly, { null }, before)
         assertEquals(BlockPos(90, 70, 47), claims["Pink"])
     }
 
@@ -84,7 +85,7 @@ internal class BedClaimsTest {
     fun colouredBedsGoByColourEvenWhenAnotherBedIsCloser() {
         val two = listOf(BlockPos(0, 70, 5), BlockPos(0, 70, 40))
         val claims = claimBeds(
-            two, listOf("Green"), byColour = true, { _, bed -> bed.z == 40 }, { Vec3(0.0, 71.0, 0.0) }, emptyMap(),
+            two, listOf("Green"), byColor = true, { _, bed -> bed.z == 40 }, { Vec3(0.0, 71.0, 0.0) }, emptyMap(),
         )
         assertEquals(BlockPos(0, 70, 40), claims["Green"])
     }

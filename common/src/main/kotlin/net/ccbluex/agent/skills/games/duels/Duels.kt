@@ -27,8 +27,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.fight.Rules
 import net.ccbluex.agent.skills.games.GameMode
 import net.ccbluex.agent.skills.games.RoundState
-import net.ccbluex.agent.skills.gear.GearScore
-import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.games.holdWeapon
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.entity.LivingEntity
@@ -42,6 +41,7 @@ import java.util.UUID
  * difficulty in [modeKey], the host's name for what was played, such as a kit.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public class Duels @JvmOverloads constructor(
@@ -52,6 +52,8 @@ public class Duels @JvmOverloads constructor(
 
     private val scope = TickScope(LoggerFactory.getLogger("Agent/Duels"))
     private var opponentId: UUID? = null
+    private var isEngaged = false
+    private var announcedPhase: String? = null
     private var started = false
 
     override val name: String
@@ -76,38 +78,58 @@ public class Duels @JvmOverloads constructor(
         agent.skills.fight?.disengage()
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private suspend fun play(agent: Agent) {
-        enter(agent, "WAITING")
-        while (senses.state == RoundState.LOBBY) waitTicks(1)
-
-        enter(agent, "COUNTDOWN")
-        while (senses.state == RoundState.COUNTDOWN) {
-            standReady(agent)
+        var previous: RoundState? = null
+        while (true) {
+            val state = senses.state
+            if (previous == RoundState.COUNTDOWN && state != RoundState.COUNTDOWN) {
+                agent.body.releaseHotbarSlot()
+            }
+            previous = state
+            when (state) {
+                RoundState.LOBBY -> {
+                    enter(agent, "WAITING")
+                    goal = null
+                }
+                RoundState.COUNTDOWN -> {
+                    enter(agent, "COUNTDOWN")
+                    standReady(agent)
+                }
+                RoundState.PLAYING -> {
+                    enter(agent, "FIGHTING")
+                    fight(agent)
+                }
+                RoundState.ENDED -> {
+                    enter(agent, "ENDED")
+                    finish(agent)
+                    return
+                }
+            }
             waitTicks(1)
         }
-
-        enter(agent, "FIGHTING")
-        while (senses.state == RoundState.PLAYING) {
-            fight(agent)
-            waitTicks(1)
-        }
-
-        enter(agent, "ENDED")
-        finish(agent)
     }
 
     /**
      * Holds still facing the opponent with the weapon out, as the countdown keeps the bot anchored.
+     *
+     * @agent gemini-4-neon
      */
     private fun standReady(agent: Agent) {
         agent.takeMovement()
         val opponent = senses.opponent ?: return
+        opponentId = opponent.uuid
         goal = "Facing ${opponent.scoreboardName}"
-        holdWeapon(agent)
+        agent.holdWeapon()
         val toward = opponent.eyePosition.subtract(agent.body.player.eyePosition)
         agent.body.look(ViewRotation.fromVector(toward), LookPurpose.AIM)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun fight(agent: Agent) {
         val fight = agent.skills.fight
         val opponent = senses.opponent?.takeIf(LivingEntity::isAlive)
@@ -116,7 +138,10 @@ public class Duels @JvmOverloads constructor(
             fight?.disengage()
             return
         }
-        if (opponentId == null) agent.listener.engaged(opponent)
+        if (!isEngaged) {
+            isEngaged = true
+            agent.listener.engaged(opponent)
+        }
         opponentId = opponent.uuid
         goal = "Fighting ${opponent.scoreboardName}"
         fight?.engage(opponent)
@@ -131,23 +156,14 @@ public class Duels @JvmOverloads constructor(
         adaptive?.record(opponent, modeKey, agent.skillLevel, result)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun enter(agent: Agent, next: String) {
+        if (announcedPhase == next) return
+        announcedPhase = next
         phase = next
         agent.listener.phase(next)
-    }
-
-    private fun holdWeapon(agent: Agent) {
-        val inventory = agent.body.player.inventory
-        var best = -1
-        var bestScore = 0.0
-        for (slot in 0 until inventory.containerSize) {
-            val score = GearScore.weaponScore(inventory.getItem(slot))
-            if (score > bestScore) {
-                best = slot
-                bestScore = score
-            }
-        }
-        if (best >= 0) agent.body.hold(best)
     }
 
     public companion object {

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.games.blitz
 
+import java.util.Locale
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.games.WayCost
@@ -149,7 +150,7 @@ internal class Plan {
 
         val hunts = rivals.map { hunt(it, own) }
         val outgeared = rivals.isNotEmpty() && rivals.all { it.gear.score - own.score > OUTGEARED_MARGIN }
-        val lootReason = if (outgeared) "outgeared" else "weakness=%.2f".format(java.util.Locale.ROOT, own.weakness)
+        val lootReason = if (outgeared) "outgeared" else "weakness=%.2f".format(Locale.ROOT, own.weakness)
         val loots = chests.map { loot(it, own, lootReason) }
         if (!outgeared) {
             return keep(loots + hunts) ?: Option(null, 0.0, "nothing")
@@ -180,7 +181,7 @@ internal class Plan {
         val advantage = own.score - rival.gear.score
         val missing = 1.0 - rival.gear.health
         val value = OPPONENT_VALUE + advantage + LOW_HP_VALUE * missing + if (rival.busy) BUSY_VALUE else 0.0
-        val reason = "advantage=%.1f".format(java.util.Locale.ROOT, advantage) + if (rival.busy) " busy" else ""
+        val reason = "advantage=%.1f".format(Locale.ROOT, advantage) + if (rival.busy) " busy" else ""
         return Option(Choice.Hunt(rival.id, rival.name), value - rival.way.value, reason)
     }
 

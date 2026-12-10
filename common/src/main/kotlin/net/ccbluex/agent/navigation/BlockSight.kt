@@ -54,9 +54,9 @@ public fun Player.pick(rotation: ViewRotation, reach: Double, eye: Vec3 = eyePos
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal fun Body.pick(pos: BlockPos, face: Direction): BlockHitResult? {
-    // The server's reach for using and digging, a block over the client's pick
     val hit = player.pick(sentRotation, player.blockInteractionRange() + 1.0)
     return hit.takeIf { it.type == HitResult.Type.BLOCK && it.blockPos == pos && it.direction == face }
 }
@@ -67,13 +67,19 @@ internal fun Body.pick(pos: BlockPos, face: Direction): BlockHitResult? {
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal fun Body.sees(entity: Entity): Boolean {
     val eye = player.eyePosition
     val box = entity.boundingBox.inflate(entity.pickRadius.toDouble())
-    val far = eye.add(sentRotation.viewVector.scale(eye.distanceTo(box.center) + (box.xsize + box.ysize + box.zsize) / 3.0))
-    val point = box.clip(eye, far)
-        ?: Vec3(eye.x.coerceIn(box.minX, box.maxX), eye.y.coerceIn(box.minY, box.maxY), eye.z.coerceIn(box.minZ, box.maxZ))
+    val extent = Mth.length(box.xsize, box.ysize, box.zsize) / 2.0
+    val far = eye.add(sentRotation.viewVector.scale(eye.distanceTo(box.center) + extent))
+    val clamped = Vec3(
+        eye.x.coerceIn(box.minX, box.maxX),
+        eye.y.coerceIn(box.minY, box.maxY),
+        eye.z.coerceIn(box.minZ, box.maxZ),
+    )
+    val point = box.clip(eye, far) ?: clamped
     val hit = level.clip(ClipContext(eye, point, ClipContext.Block.COLLIDER, player))
     return hit.type == HitResult.Type.MISS
 }
@@ -82,10 +88,11 @@ internal fun Body.sees(entity: Entity): Boolean {
  * Whether the look the server has meets [entity]'s hitbox within [reach] of the eyes, as an anticheat checks a hit.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Body.picks(entity: Entity, reach: Double): Boolean {
     val eye = player.eyePosition
-    val box = entity.boundingBox
+    val box = entity.boundingBox.inflate(entity.pickRadius.toDouble())
     return box.contains(eye) || box.clip(eye, eye.add(sentRotation.viewVector.scale(reach))) != null
 }
 
@@ -110,6 +117,7 @@ public fun BlockGetter.isSeen(eye: Vec3, point: Vec3, pos: BlockPos, face: Direc
  * still hit the block first, as one seen past an edge by a hair is never hit.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @InternalAgentApi
 public fun BlockGetter.seenPoint(
@@ -120,25 +128,75 @@ public fun BlockGetter.seenPoint(
     from: ViewRotation,
     entity: Entity?,
     step: Float,
-): Vec3? {
-    val shape = getBlockState(pos).getShape(this, pos)
-    val boxes = if (shape.isEmpty) listOf(AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)) else shape.toAabbs()
-    val seen = ArrayList<Pair<Vec3, Float>>()
-    for (box in boxes) {
-        for (i in 0 until SEEN_GRID) for (j in 0 until SEEN_GRID) for (k in 0 until SEEN_GRID) {
-            val point = Vec3(
-                pos.x + Mth.lerp((i + 0.5) / SEEN_GRID, box.minX, box.maxX),
-                pos.y + Mth.lerp((j + 0.5) / SEEN_GRID, box.minY, box.maxY),
-                pos.z + Mth.lerp((k + 0.5) / SEEN_GRID, box.minZ, box.maxZ),
-            )
-            if (eye.distanceToSqr(point) > reach * reach || !isSeen(eye, point, pos, face, entity)) continue
-            val rotation = ViewRotation.fromVector(point.subtract(eye))
-            seen += point to abs(Mth.wrapDegrees(rotation.yRot - from.yRot)) + abs(rotation.xRot - from.xRot)
+): Vec3? = SeenSearch(
+    level = this,
+    eye = eye,
+    pos = pos,
+    reach = reach,
+    face = face,
+    from = from,
+    entity = entity,
+).find(step)
+
+/**
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ */
+private class SeenSearch(
+    private val level: BlockGetter,
+    private val eye: Vec3,
+    private val pos: BlockPos,
+    reach: Double,
+    private val face: Direction?,
+    private val from: ViewRotation,
+    private val entity: Entity?,
+) {
+    private val reachSqr = reach * reach
+    private val seen = ArrayList<Pair<Vec3, Float>>()
+
+    fun find(step: Float): Vec3? {
+        val shape = level.getBlockState(pos).getShape(level, pos)
+        val boxes = if (shape.isEmpty) listOf(AABB(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)) else shape.toAabbs()
+        for (box in boxes) {
+            sampleBox(box)
+        }
+        seen.sortBy { it.second }
+        return seen.firstOrNull { (point, _) ->
+            step <= 0f || level.isSeenAround(eye, point, pos, face, entity, step / 2f)
+        }?.first
+    }
+
+    private fun sampleBox(box: AABB) {
+        val xs = axisSamples(pos.x, box.minX, box.maxX, face?.takeIf { it.axis == Direction.Axis.X }?.isPositive)
+        val ys = axisSamples(pos.y, box.minY, box.maxY, face?.takeIf { it.axis == Direction.Axis.Y }?.isPositive)
+        val zs = axisSamples(pos.z, box.minZ, box.maxZ, face?.takeIf { it.axis == Direction.Axis.Z }?.isPositive)
+        for (x in xs) {
+            sampleSlice(x, ys, zs)
         }
     }
-    seen.sortBy { it.second }
-    return seen.firstOrNull { (point, _) -> step <= 0f || isSeenAround(eye, point, pos, face, entity, step / 2f) }
-        ?.first
+
+    private fun sampleSlice(x: Double, ys: DoubleArray, zs: DoubleArray) {
+        for (y in ys) {
+            for (z in zs) {
+                addIfSeen(Vec3(x, y, z))
+            }
+        }
+    }
+
+    private fun addIfSeen(point: Vec3) {
+        if (eye.distanceToSqr(point) > reachSqr || !level.isSeen(eye, point, pos, face, entity)) {
+            return
+        }
+        val rotation = ViewRotation.fromVector(point.subtract(eye))
+        seen += point to abs(Mth.wrapDegrees(rotation.yRot - from.yRot)) + abs(rotation.xRot - from.xRot)
+    }
+
+    private fun axisSamples(origin: Int, min: Double, max: Double, fixed: Boolean?): DoubleArray =
+        when (fixed) {
+            true -> doubleArrayOf(origin + max)
+            false -> doubleArrayOf(origin + min)
+            null -> DoubleArray(SEEN_GRID) { i -> origin + Mth.lerp((i + 0.5) / SEEN_GRID, min, max) }
+        }
 }
 
 /**
@@ -146,6 +204,7 @@ public fun BlockGetter.seenPoint(
  * [pos] first, on [face] when given.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun BlockGetter.isSeenAround(
     eye: Vec3,
@@ -156,10 +215,9 @@ private fun BlockGetter.isSeenAround(
     off: Float,
 ): Boolean {
     val rotation = ViewRotation.fromVector(point.subtract(eye))
-    // Past the point by a block, as a look off to one side may meet the block further back
     val length = eye.distanceTo(point) + 1.0
     return arrayOf(off to 0f, -off to 0f, 0f to off, 0f to -off).all { (yRot, xRot) ->
-        val look = ViewRotation(rotation.yRot + yRot, rotation.xRot + xRot).viewVector
+        val look = ViewRotation(rotation.yRot + yRot, (rotation.xRot + xRot).coerceIn(-90f, 90f)).viewVector
         isSeen(eye, eye.add(look.scale(length)), pos, face, entity)
     }
 }

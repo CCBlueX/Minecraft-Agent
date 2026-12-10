@@ -45,7 +45,10 @@ class ClutchTest {
         val target = ViewRotation(yRot, 70f)
         var current = ViewRotation(0f, 0f)
         var ticks = 0
-        while ((abs(Mth.wrapDegrees(target.yRot - current.yRot)) > 0.5f || abs(target.xRot - current.xRot) > 0.5f) && ticks < 100) {
+        while (
+            (abs(Mth.wrapDegrees(target.yRot - current.yRot)) > 0.5f || abs(target.xRot - current.xRot) > 0.5f) &&
+            ticks < 100
+        ) {
             current = turning.turn(current, target, purpose)
             ticks++
         }

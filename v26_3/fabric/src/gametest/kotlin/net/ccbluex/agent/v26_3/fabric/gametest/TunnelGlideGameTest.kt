@@ -27,6 +27,7 @@ import net.ccbluex.agent.v26_3.fabric.ClientNavigation
 import net.ccbluex.agent.v26_3.live
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.ServerGameTest
 import net.ccbluex.gametest.harness.TestWorld
@@ -36,6 +37,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.phys.Vec3
+import java.util.Locale
 import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.ccbluex.agent.math.Direction as AgentDirection
 
@@ -63,19 +65,19 @@ private class Room(val x1: Int, val x2: Int, val y1: Int, val y2: Int, val z1: I
  * a low stretch and pillars from floor to ceiling.
  */
 private val ROOMS = listOf(
-    Room(-15, 15, 130, 175, 20, 80),
-    Room(-5, 25, 120, 150, 70, 160),
-    Room(5, 35, 110, 140, 150, 240),
-    Room(-10, 20, 100, 130, 230, 320),
-    Room(-25, 5, 92, 112, 310, 400),
-    Room(-20, 10, 84, 110, 390, 480),
-    Room(-10, 20, 76, 100, 470, 560),
-    Room(-10, 20, 70, 95, 550, 600),
+    Room(x1 = -15, x2 = 15, y1 = 130, y2 = 175, z1 = 20, z2 = 80),
+    Room(x1 = -5, x2 = 25, y1 = 120, y2 = 150, z1 = 70, z2 = 160),
+    Room(x1 = 5, x2 = 35, y1 = 110, y2 = 140, z1 = 150, z2 = 240),
+    Room(x1 = -10, x2 = 20, y1 = 100, y2 = 130, z1 = 230, z2 = 320),
+    Room(x1 = -25, x2 = 5, y1 = 92, y2 = 112, z1 = 310, z2 = 400),
+    Room(x1 = -20, x2 = 10, y1 = 84, y2 = 110, z1 = 390, z2 = 480),
+    Room(x1 = -10, x2 = 20, y1 = 76, y2 = 100, z1 = 470, z2 = 560),
+    Room(x1 = -10, x2 = 20, y1 = 70, y2 = 95, z1 = 550, z2 = 600),
 )
 private val PILLARS = listOf(
-    Room(18, 21, 110, 140, 190, 193),
-    Room(-12, -9, 92, 112, 350, 353),
-    Room(4, 7, 76, 100, 510, 513),
+    Room(x1 = 18, x2 = 21, y1 = 110, y2 = 140, z1 = 190, z2 = 193),
+    Room(x1 = -12, x2 = -9, y1 = 92, y2 = 112, z1 = 350, z2 = 353),
+    Room(x1 = 4, x2 = 7, y1 = 76, y2 = 100, z1 = 510, z2 = 513),
 )
 private val START = BlockPos(0, 170, 30)
 private val GOAL = Vec3(5.5, 70.0, 590.5)
@@ -132,13 +134,21 @@ private fun GameTestScope.buildCavern() {
     run("forceload add -40 301 50 620")
     awaitServer("loaded -40 64 620")
     for (room in ROOMS) {
-        fillArea(BlockPos(room.x1 - 2, room.y1 - 2, room.z1 - 2), BlockPos(room.x2 + 2, room.y2 + 2, room.z2 + 2), "minecraft:stone")
+        fillArea(
+            BlockPos(room.x1 - 2, room.y1 - 2, room.z1 - 2),
+            BlockPos(room.x2 + 2, room.y2 + 2, room.z2 + 2),
+            "minecraft:stone",
+        )
     }
     for (room in ROOMS) {
         fillArea(BlockPos(room.x1, room.y1, room.z1), BlockPos(room.x2, room.y2, room.z2), "minecraft:air")
     }
     for (pillar in PILLARS) {
-        fillArea(BlockPos(pillar.x1, pillar.y1, pillar.z1), BlockPos(pillar.x2, pillar.y2, pillar.z2), "minecraft:stone")
+        fillArea(
+            BlockPos(pillar.x1, pillar.y1, pillar.z1),
+            BlockPos(pillar.x2, pillar.y2, pillar.z2),
+            "minecraft:stone",
+        )
     }
     setBlock(START.below(), "minecraft:glass")
     val last = PILLARS.last()
@@ -152,6 +162,7 @@ private fun GameTestScope.buildCavern() {
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 private fun GameTestScope.flyCavern(hasEnded: () -> Boolean) {
     var contacts = 0
@@ -161,15 +172,7 @@ private fun GameTestScope.flyCavern(hasEnded: () -> Boolean) {
     var leastRoomAt = Vec3.ZERO
     var last = context.playerPosition()
     for (tick in 0 until FLIGHT_TICKS) {
-        val state = context.fromClient { mc ->
-            val player = checkNotNull(mc.player)
-            val touching = player.horizontalCollision || player.verticalCollision || player.onGround()
-            val position = player.position()
-            val measured = player.isFallFlying && position.distanceTo(GOAL) > LANDING_ROOM
-            val room = if (measured) room(Terrain.live(player.level()), position) else Double.MAX_VALUE
-            Triple(player.isFallFlying, touching && position.distanceTo(GOAL) > LANDING_REACH, room)
-        }
-        val (gliding, touched, room) = state
+        val (gliding, touched, room) = context.sampleCavern()
         val position = context.playerPosition()
         if (gliding) {
             glidingTicks++
@@ -184,22 +187,50 @@ private fun GameTestScope.flyCavern(hasEnded: () -> Boolean) {
             }
         }
         last = position
-
         if (!hasEnded()) {
             context.waitTick()
             continue
         }
-        logger.info(
-            "TUNNEL glided {} blocks in {} ticks ({} gliding), least room {} at {}, {} contacts",
-            "%.0f".format(length), tick, glidingTicks, "%.2f".format(leastRoom), leastRoomAt, contacts,
-        )
-        check(glidingTicks > 0) { "Got through the cavern without gliding" }
-        check(leastRoom >= CLEARANCE - ROOM_STEP / 2) { "Came within $leastRoom of a block at $leastRoomAt" }
-        check(contacts == 0) { "Touched blocks on $contacts ticks while gliding" }
-        check(position.distanceTo(GOAL) <= ARRIVAL + 0.1) { "Stopped at $position, away from $GOAL" }
+        assertCavernFlight(tick, glidingTicks, length, leastRoom, leastRoomAt, contacts, position)
         return
     }
     error("Did not glide through the cavern within $FLIGHT_TICKS ticks, stopped at ${context.playerPosition()}")
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun ClientGameTestContext.sampleCavern(): Triple<Boolean, Boolean, Double> =
+    fromClient { mc ->
+        val player = checkNotNull(mc.player)
+        val touching = player.horizontalCollision || player.verticalCollision || player.onGround()
+        val position = player.position()
+        val measured = player.isFallFlying && position.distanceTo(GOAL) > LANDING_ROOM
+        val room = if (measured) room(Terrain.live(player.level()), position) else Double.MAX_VALUE
+        Triple(player.isFallFlying, touching && position.distanceTo(GOAL) > LANDING_REACH, room)
+    }
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun assertCavernFlight(
+    tick: Int,
+    glidingTicks: Int,
+    length: Double,
+    leastRoom: Double,
+    leastRoomAt: Vec3,
+    contacts: Int,
+    position: Vec3,
+) {
+    logger.info(
+        "TUNNEL glided {} blocks in {} ticks ({} gliding), least room {} at {}, {} contacts",
+        "%.0f".format(Locale.ROOT, length), tick, glidingTicks, "%.2f".format(Locale.ROOT, leastRoom),
+        leastRoomAt, contacts,
+    )
+    check(glidingTicks > 0) { "Got through the cavern without gliding" }
+    check(leastRoom >= CLEARANCE - ROOM_STEP / 2) { "Came within $leastRoom of a block at $leastRoomAt" }
+    check(contacts == 0) { "Touched blocks on $contacts ticks while gliding" }
+    check(position.distanceTo(GOAL) <= ARRIVAL + 0.1) { "Stopped at $position, away from $GOAL" }
 }
 
 /**

@@ -42,8 +42,13 @@ internal class TickScopeTest {
 
     /**
      * Collects what the scope logs as failed.
+     *
+     * @agent gemini-4-neon
      */
-    private val logger = Proxy.newProxyInstance(Logger::class.java.classLoader, arrayOf(Logger::class.java)) { _, method, args ->
+    private val logger = Proxy.newProxyInstance(
+        Logger::class.java.classLoader,
+        arrayOf(Logger::class.java),
+    ) { _, method, args ->
         if (method.name == "warn" && args?.lastOrNull() is Throwable) failures += args.last() as Throwable
         if (method.returnType == Boolean::class.javaPrimitiveType) false else null
     } as Logger
@@ -96,6 +101,23 @@ internal class TickScopeTest {
         assertEquals(listOf(false), results)
         repeat(3) { scope.tick() }
         assertEquals(listOf(false, true), results)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `tickConditional returns false when condition breaks on the boundary tick`() {
+        var boundaryTimedOut: Boolean? = null
+        var zeroTimedOut: Boolean? = null
+        var zeroBrokenTimedOut: Boolean? = null
+        scope.launch { boundaryTimedOut = tickConditional(5) { scope.ticks >= 5L } }
+        scope.launch { zeroTimedOut = tickConditional(0) { false } }
+        scope.launch { zeroBrokenTimedOut = tickConditional(0) { true } }
+        repeat(5) { scope.tick() }
+        assertEquals(false, boundaryTimedOut)
+        assertEquals(true, zeroTimedOut)
+        assertEquals(false, zeroBrokenTimedOut)
     }
 
     @Test

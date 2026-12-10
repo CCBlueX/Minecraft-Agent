@@ -55,13 +55,15 @@ internal class LeadsTest {
             TestInventories.bootstrap()
         }
 
-        // A test level has no chunks to read: look at every position of a thin slab around the player
         private val SWITCHES = Switches { level, center, action ->
-            for (pos in BlockPos.betweenClosed(center.offset(-Switches.RANGE, -1, -Switches.RANGE), center.offset(Switches.RANGE, 1, Switches.RANGE))) {
+            val min = center.offset(-Switches.RANGE, -1, -Switches.RANGE)
+            val max = center.offset(Switches.RANGE, 1, Switches.RANGE)
+            for (pos in BlockPos.betweenClosed(min, max)) {
                 val state = level.getBlockState(pos)
-                if (state.`is`(BlockKind.BUTTON) || state.`is`(BlockKind.LEVER) || state.`is`(BlockKind.PRESSURE_PLATE)) {
-                    action(pos.immutable(), state.block)
-                }
+                val isSwitch = state.`is`(BlockKind.BUTTON) ||
+                    state.`is`(BlockKind.LEVER) ||
+                    state.`is`(BlockKind.PRESSURE_PLATE)
+                if (isSwitch) action(pos.immutable(), state.block)
             }
         }
     }

@@ -75,7 +75,12 @@ internal class BotConnection private constructor() : Connection(PacketFlow.CLIEN
  * @agent claude-opus-5-5
  */
 private class BotPacketListener(server: MinecraftServer, connection: Connection, player: ServerPlayer) :
-    ServerGamePacketListenerImpl(server, connection, player, CommonListenerCookie.createInitial(player.gameProfile, false)) {
+    ServerGamePacketListenerImpl(
+        server,
+        connection,
+        player,
+        CommonListenerCookie.createInitial(player.gameProfile, false),
+    ) {
 
     override fun tick() {}
 
@@ -85,12 +90,10 @@ private class BotPacketListener(server: MinecraftServer, connection: Connection,
 
     override fun send(packet: Packet<*>, listener: ChannelFutureListener?) {}
 
-    // Otherwise the player stays immobile and invulnerable until the timeout, then fires PlayerClientLoadedWorldEvent
     override fun hasClientLoaded(): Boolean = true
 
     override fun tickClientLoadTimeout() {}
 
-    // A kick goes through the player list, which would save the player
     override fun disconnect(details: DisconnectionDetails) {}
 
     override fun onDisconnect(details: DisconnectionDetails) {}

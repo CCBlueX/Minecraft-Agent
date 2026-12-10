@@ -48,12 +48,12 @@ public object SectionCache {
 
     public fun capture(level: Level, region: BlockRegion): LevelSnapshot {
         val copies = levels.getOrPut(level) { Long2ObjectLinkedOpenHashMap() }
-        val minSectionY = max(region.minY, level.minY) shr 4
-        val maxSectionY = min(region.maxY, level.maxY) shr 4
+        val minSectionY = SectionPos.blockToSectionCoord(max(region.minY, level.minY))
+        val maxSectionY = SectionPos.blockToSectionCoord(min(region.maxY, level.maxY))
         val sections = Long2ObjectOpenHashMap<PalettedContainer<BlockState>?>()
 
-        for (chunkX in (region.minX shr 4)..(region.maxX shr 4)) {
-            for (chunkZ in (region.minZ shr 4)..(region.maxZ shr 4)) {
+        for (chunkX in SectionPos.blockToSectionCoord(region.minX)..SectionPos.blockToSectionCoord(region.maxX)) {
+            for (chunkZ in SectionPos.blockToSectionCoord(region.minZ)..SectionPos.blockToSectionCoord(region.maxZ)) {
                 val chunk = level.chunkSource.getChunk(chunkX, chunkZ, ChunkStatus.FULL, false) ?: continue
                 for (sectionY in minSectionY..maxSectionY) {
                     val key = SectionPos.asLong(chunkX, sectionY, chunkZ)
@@ -95,7 +95,6 @@ public object SectionCache {
         levels.remove(level)
     }
 
-    // Null for a section of only air.
     private fun Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>.copyOf(
         key: Long,
         section: LevelChunkSection,

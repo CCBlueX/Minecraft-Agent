@@ -86,7 +86,9 @@ internal val gatherStone: GameTestScope.() -> Unit = {
     try {
         agent.run(context, 2400, "Did not gather 4 stone") {
             var gathered = 0
-            while (body.player.inventory.countItem(Items.COBBLESTONE.toAgent()) < 4 && gathered++ < 5) gather(Resource.STONE, 4)
+            while (body.player.inventory.countItem(Items.COBBLESTONE.toAgent()) < 4 && gathered++ < 5) {
+                gather(Resource.STONE, 4)
+            }
         }
         val stone = carried(Items.COBBLESTONE)
         check(stone >= 4) { "Carries $stone cobblestone, not 4" }
@@ -115,4 +117,5 @@ internal val exploring: GameTestScope.() -> Unit = {
  *
  * @agent claude-opus-5-5
  */
-internal fun GameTestScope.carried(item: Item): Int = context.fromClient { checkNotNull(it.player).inventory.countItem(item) }
+internal fun GameTestScope.carried(item: Item): Int =
+    context.fromClient { checkNotNull(it.player).inventory.countItem(item) }

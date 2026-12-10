@@ -25,25 +25,37 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.entity.player.Player;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/**
+ * @agent gemini-4-neon
+ */
+@NullMarked
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {
 
     /**
      * Joining, changing dimension and leaving all set the level here.
+     *
+     * @agent gemini-4-neon
      */
     @Inject(method = "updateLevelInEngines(Lnet/minecraft/client/multiplayer/ClientLevel;Z)V", at = @At("HEAD"))
-    private void agent$levelChanged(ClientLevel level, boolean stopSound, CallbackInfo info) {
+    private void agent$levelChanged(@Nullable ClientLevel level, boolean stopSound, CallbackInfo info) {
         ClientHooks.levelChanged(level);
     }
 
     @Inject(
         method = "tick",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;sendChanges()V", shift = At.Shift.AFTER)
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;sendChanges()V",
+            shift = At.Shift.AFTER
+        )
     )
     private void agent$movementSent(CallbackInfo info) {
         ClientHooks.afterMovementSent();
@@ -54,7 +66,10 @@ abstract class MinecraftMixin {
      */
     @WrapWithCondition(
         method = "continueAttack",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;stopDestroyBlock()V")
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;stopDestroyBlock()V"
+        )
     )
     private boolean agent$keepDestroying(MultiPlayerGameMode gameMode) {
         return !ClientHooks.keepsDestroying();
@@ -67,7 +82,8 @@ abstract class MinecraftMixin {
         method = "handleKeybinds",
         at = @At(
             value = "INVOKE",
-            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;releaseUsingItem(Lnet/minecraft/world/entity/player/Player;)V"
+            target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;"
+                + "releaseUsingItem(Lnet/minecraft/world/entity/player/Player;)V"
         )
     )
     private boolean agent$keepUsing(MultiPlayerGameMode gameMode, Player player) {

@@ -54,7 +54,6 @@ internal class StepCheck(private val context: NavigationContext, private val act
 
         val position = player.position()
         val block = BlockPos.containing(position)
-        // In the air above its target, the landing of a jump still needs steering.
         if (step.jump != null) {
             val support = player.mainSupportingBlockPos
             return player.onClimbable() && block == step.to ||
@@ -66,12 +65,10 @@ internal class StepCheck(private val context: NavigationContext, private val act
             return true
         }
 
-        // Fast or in the air, the feet point is rarely hit; a plain or built bridge step passed along its way is done.
         if ((step.isPlain || step.isBridge) && hasPassed(step, position)) {
             return true
         }
 
-        // On straight runs, entering the block is enough; turns wait for the center so corners are not cut.
         return player.isStable && next != null && block == step.to && continuesStraight(step, next)
     }
 
@@ -97,7 +94,8 @@ internal class StepCheck(private val context: NavigationContext, private val act
         return index
     }
 
-    fun isCleared(pos: BlockPos) = level.getBlockState(pos).getCollisionShape(level, pos).isEmpty && !actions.isDugUnconfirmed(pos)
+    fun isCleared(pos: BlockPos) =
+        level.getBlockState(pos).getCollisionShape(level, pos).isEmpty && !actions.isDugUnconfirmed(pos)
 
     fun isPlaced(pos: BlockPos) = !level.getBlockState(pos).canBeReplaced()
 

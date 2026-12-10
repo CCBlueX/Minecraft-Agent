@@ -32,7 +32,9 @@ import kotlin.test.assertTrue
  */
 internal class KnownMapsTest {
 
-    private val samples = (0 until 40).map { KnownMap.Sample(it, 64, 0, if (it % 3 == 0) "minecraft:air" else "minecraft:stone") }
+    private val samples = (0 until 40).map {
+        KnownMap.Sample(it, 64, 0, if (it % 3 == 0) "minecraft:air" else "minecraft:stone")
+    }
     private val level = samples.associate { Triple(it.x, it.y, it.z) to it.block }
 
     @Test
@@ -45,7 +47,9 @@ internal class KnownMapsTest {
     @Test
     fun `unloaded places are left out, changed blocks lower the similarity`() {
         val changed = level.mapValues { (pos, block) -> if (pos.first < 4) "minecraft:barrier" else block }
-        val (alike, compared) = Fingerprint.similarity(samples) { x, y, z -> if (x >= 30) null else changed[Triple(x, y, z)] }
+        val (alike, compared) = Fingerprint.similarity(samples) { x, y, z ->
+            if (x >= 30) null else changed[Triple(x, y, z)]
+        }
         assertTrue(alike in 0.8..0.95, "a few changed blocks: $alike")
         assertEquals(samples.count { it.x < 30 && (it.block != "minecraft:air" || it.x < 4) }, compared)
     }
@@ -55,7 +59,15 @@ internal class KnownMapsTest {
         val maps = KnownMaps(folder)
         val map = maps.create("Terra Swoop Force")
         map.samples += samples
-        map.steps += KnownMap.Step("interact", KnownMap.Point(25.5, 55.0, 3.5), null, "minecraft:villager", "teleport", null, 4.0)
+        map.steps += KnownMap.Step(
+            "interact",
+            KnownMap.Point(25.5, 55.0, 3.5),
+            null,
+            "minecraft:villager",
+            "teleport",
+            null,
+            4.0,
+        )
         maps.save(map)
 
         val loaded = KnownMaps(folder).apply { reload {} }
@@ -76,8 +88,10 @@ internal class KnownMapsTest {
 
     @Test
     fun `a map is named by what the world shows before its resource pack`() {
-        assertEquals("Terra Swoop Force", KnownMaps.nameOf(null, null, null, listOf("Start Game"), "Terra Swoop Force Resource Pack"))
-        assertEquals("Geo Descent Labs", KnownMaps.nameOf(null, null, null, listOf("<Alan> Welcome to Geo Descent Labs!"), "Pack"))
+        val swoop = KnownMaps.nameOf(null, null, null, listOf("Start Game"), "Terra Swoop Force Resource Pack")
+        assertEquals("Terra Swoop Force", swoop)
+        val geo = KnownMaps.nameOf(null, null, null, listOf("<Alan> Welcome to Geo Descent Labs!"), "Pack")
+        assertEquals("Geo Descent Labs", geo)
         assertEquals("Parkour Spiral", KnownMaps.nameOf("Parkour Spiral", "SPIRAL", null, emptyList(), "Pack"))
         assertNull(KnownMaps.nameOf(null, null, null, listOf("welcome to the club"), null))
     }

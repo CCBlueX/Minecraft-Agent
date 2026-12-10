@@ -99,18 +99,24 @@ public class RouteSearch(
         }
     }
 
-    // A boat is there when its rider is, who sits one block above the water block it floats in.
     override fun isGoal(node: BlockPos): Boolean =
         goal.isGoal(node) || vehicle.kind == VehicleKind.BOAT && goal.isGoal(node.x, node.y + 1, node.z)
 
     private fun distance(node: BlockPos): Double {
         val distance = goal.distance(node)
-        return if (vehicle.kind == VehicleKind.BOAT) min(distance, goal.distance(node.x, node.y + 1, node.z)) else distance
+        return if (vehicle.kind == VehicleKind.BOAT) {
+            min(distance, goal.distance(node.x, node.y + 1, node.z))
+        } else {
+            distance
+        }
     }
 
     override fun neighbors(node: BlockPos): Iterable<WeightedEdge<BlockPos>> = moves.neighbors(node)
 
-    override fun heuristic(node: BlockPos): Double = distance(node) / vehicle.speed
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun heuristic(node: BlockPos): Double = distance(node) / maxOf(vehicle.speed, vehicle.iceSpeed)
 
     override fun route(nodes: List<BlockPos>): Outcome<Route> = path(nodes, canReach = true, exhausted = false)
 

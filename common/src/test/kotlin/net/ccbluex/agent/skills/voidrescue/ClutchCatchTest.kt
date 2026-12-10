@@ -78,7 +78,6 @@ class ClutchCatchTest {
 
             val top = Mth.floor(position.y)
             if (position.y + motion.y <= top && under(position, top - 1).any(isSolid)) {
-                // The ground move comes after the drop, so a box that only clips an edge slides off
                 return under(position.add(motion.x, 0.0, motion.z), top - 1).any(isSolid)
             }
             position = position.add(motion)
@@ -174,7 +173,9 @@ class ClutchCatchTest {
                 "...########", "..#########", ".##########",
             ),
         )
-        assertTrue(catches(world, Vec3(-13.628, 65.406, -21.256), Vec3(-0.360, 0.319, -0.221), ViewRotation(-81.1f, 0.2f)))
+        assertTrue(
+            catches(world, Vec3(-13.628, 65.406, -21.256), Vec3(-0.360, 0.319, -0.221), ViewRotation(-81.1f, 0.2f)),
+        )
     }
 
     /**

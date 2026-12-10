@@ -20,12 +20,15 @@
 package net.ccbluex.agent.pathfinder.walk
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ifNaN
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.containsPos
 import net.ccbluex.agent.pathfinder.terrain.hasRoom
 import net.ccbluex.agent.pathfinder.terrain.isOpen
+import net.ccbluex.agent.pathfinder.terrain.standHeight
 import net.ccbluex.agent.pathfinder.walk.Course.Companion.HALF_BLOCK
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
@@ -128,19 +131,21 @@ internal class Nodes(private val terrain: Terrain, private val abilities: WalkAb
     /**
      * Where a fall down column [x] [z] from block [top] with the feet at [height] ends, null unless it is survived
      * with more than half a full health bar left.
+     *
+     * @agent gemini-4-neon
      */
-    fun landing(x: Int, top: Int, z: Int, height: Double): Landing? {
+    fun landing(x: Int, top: Int, z: Int, height: Double, broken: List<BlockPos> = emptyList()): Landing? {
         for (y in top downTo max(top - maxDrop, terrain.minY)) {
-            val stand = terrain.standHeight(x, y, z)
+            val stand = terrain.standHeight(x, y, z, broken)
+            val isBroken = broken.isNotEmpty() && containsPos(broken, x, y, z)
             return when {
-                swims(x, y, z) -> Landing(y, height - y).takeIf { it.drop <= abilities.waterFall }
+                !isBroken && swims(x, y, z) -> Landing(y, height - y).takeIf { it.drop <= abilities.waterFall }
                 !stand.isNaN() -> {
                     val drop = height - stand
-                    // Vanilla deals the floor of the fall past the safe distance; the ceiling covers a longer fall.
                     Landing(y, drop, max(0, Mth.ceil(drop - abilities.safeFall))).takeIf { it.damage <= maxDamage }
                 }
-                climbs(x, y, z) -> Landing(y, height - y)
-                terrain.isPassable(x, y, z) -> continue
+                !isBroken && climbs(x, y, z) -> Landing(y, height - y)
+                isBroken || terrain.isPassable(x, y, z) -> continue
                 else -> null
             }
         }
@@ -150,12 +155,13 @@ internal class Nodes(private val terrain: Terrain, private val abilities: WalkAb
 
     /**
      * Whether a player in [x] [y] [z] with the feet at [height] can walk off a side into a deadly fall.
+     *
+     * @agent gemini-4-neon
      */
     fun isNearDrop(x: Int, y: Int, z: Int, height: Double): Boolean {
-        for (i in DX.indices) {
-            val nx = x + DX[i]
-            val nz = z + DZ[i]
-            // Servers may never send the empty chunks of the void, so an unloaded side counts as one.
+        for (side in Direction.Plane.HORIZONTAL) {
+            val nx = x + side.stepX
+            val nz = z + side.stepZ
             if (!terrain.isKnown(nx, y, nz)) {
                 return true
             }
@@ -178,8 +184,8 @@ internal class Nodes(private val terrain: Terrain, private val abilities: WalkAb
         if (!terrain.state(x, y, z).fluidState.isEmpty || !terrain.state(x, y + 1, z).fluidState.isEmpty) {
             return false
         }
-        for (i in DX.indices) {
-            if (!terrain.state(x + DX[i], y, z + DZ[i]).fluidState.isEmpty) {
+        for (side in Direction.Plane.HORIZONTAL) {
+            if (!terrain.state(x + side.stepX, y, z + side.stepZ).fluidState.isEmpty) {
                 return false
             }
         }
@@ -189,9 +195,6 @@ internal class Nodes(private val terrain: Terrain, private val abilities: WalkAb
     class Landing(val y: Int, val drop: Double, val damage: Int = 0)
 
     companion object {
-        val DX = intArrayOf(1, -1, 0, 0)
-        val DZ = intArrayOf(0, 0, 1, -1)
-
         private const val HALF_HEALTH = 10f
     }
 

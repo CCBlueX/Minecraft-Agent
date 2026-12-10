@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v26_3
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
@@ -57,14 +58,17 @@ import net.minecraft.world.level.block.StairBlock
 import net.minecraft.world.level.block.TrapDoorBlock
 import net.minecraft.world.level.block.WallBlock
 import net.minecraft.world.level.block.state.BlockBehaviour
+import net.minecraft.world.level.block.state.properties.BlockSetType
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
 import net.minecraft.core.BlockPos as McBlockPos
 import net.minecraft.tags.TagKey as McTagKey
 import net.minecraft.world.entity.player.Player as McPlayer
 import net.minecraft.world.item.Item as McItem
+import net.minecraft.world.item.Items as McItems
 import net.minecraft.world.level.Level as McLevel
 import net.minecraft.world.level.block.Block as McBlock
+import net.minecraft.world.level.block.Blocks as McBlocks
 import net.minecraft.world.level.block.state.BlockState as McBlockState
 import net.minecraft.world.phys.BlockHitResult as McBlockHitResult
 
@@ -81,6 +85,8 @@ internal object GameTypes {
     private val blockTags = ConcurrentHashMap<TagKey<Block>, McTagKey<McBlock>>()
     private val itemTags = ConcurrentHashMap<TagKey<Item>, McTagKey<McItem>>()
     private val interactive = ConcurrentHashMap<Class<*>, Boolean>()
+    private val trapDoorType = TrapDoorBlock::class.java.getDeclaredMethod("getType")
+        .apply { isAccessible = true }
 
     init {
         for (block in BuiltInRegistries.BLOCK) {
@@ -93,7 +99,6 @@ internal object GameTypes {
             items[item] = agent
             gameItems[agent] = item
         }
-        // The states made here look their blocks up in the maps above.
         blocks.forEach { (game, block) -> define(game, block) }
         items.forEach { (game, item) ->
             val holder = game.builtInRegistryHolder()
@@ -103,12 +108,12 @@ internal object GameTypes {
         }
     }
 
-    @OptIn(net.ccbluex.agent.InternalAgentApi::class)
+    @OptIn(InternalAgentApi::class)
     private fun define(game: McBlock, block: Block) {
         val holder = game.builtInRegistryHolder()
         block.define(
             defaultState = game.defaultBlockState().toAgent(),
-            item = game.asItem().takeIf { it !== net.minecraft.world.item.Items.AIR }?.let { items[it] },
+            item = game.asItem().takeIf { it !== McItems.AIR }?.let { items[it] },
             kinds = kinds(game),
             tags = { tag ->
                 holder.`is`(
@@ -124,11 +129,15 @@ internal object GameTypes {
         )
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun kinds(block: McBlock): Set<BlockKind> = buildSet {
         when (block) {
             is DoorBlock -> add(BlockKind.DOOR).also { if (block.type().canOpenByHand()) add(BlockKind.OPENS_BY_HAND) }
             is TrapDoorBlock -> add(BlockKind.TRAPDOOR).also {
-                if (block !== net.minecraft.world.level.block.Blocks.IRON_TRAPDOOR) add(BlockKind.OPENS_BY_HAND)
+                val type = trapDoorType.invoke(block) as BlockSetType
+                if (type.canOpenByHand()) add(BlockKind.OPENS_BY_HAND)
             }
             is FenceGateBlock -> addAll(listOf(BlockKind.FENCE_GATE, BlockKind.OPENS_BY_HAND))
             is FenceBlock -> add(BlockKind.FENCE)
@@ -178,9 +187,9 @@ internal object GameTypes {
         false
     }
 
-    fun toMinecraft(block: Block): McBlock = gameBlocks[block] ?: net.minecraft.world.level.block.Blocks.AIR
+    fun toMinecraft(block: Block): McBlock = gameBlocks[block] ?: McBlocks.AIR
 
-    fun toMinecraft(item: Item): McItem = gameItems[item] ?: net.minecraft.world.item.Items.AIR
+    fun toMinecraft(item: Item): McItem = gameItems[item] ?: McItems.AIR
 }
 
 /**

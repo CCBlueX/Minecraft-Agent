@@ -22,8 +22,6 @@ package net.ccbluex.agent.v26_3.fabric
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.math.copy
-import net.ccbluex.agent.math.turned
 import net.ccbluex.agent.navigation.BodyTraits
 import net.ccbluex.agent.navigation.LedgeSneak
 import net.ccbluex.agent.navigation.LookPurpose
@@ -33,7 +31,6 @@ import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.skills.AgentBody
-import net.ccbluex.agent.v26_3.fabric.mixin.ClientInputAccessor
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
@@ -46,15 +43,8 @@ import net.ccbluex.agent.world.entity.Player
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.ClientInput
 import net.minecraft.client.player.LocalPlayer
-import net.minecraft.core.component.DataComponents
-import net.minecraft.network.protocol.game.ServerboundPunchPacket
-import net.minecraft.util.Mth
-import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.InventoryMenu
-import net.minecraft.world.phys.EntityHitResult
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import net.minecraft.world.inventory.ContainerInput as McContainerInput
 
 /**
@@ -79,8 +69,12 @@ import net.minecraft.world.inventory.ContainerInput as McContainerInput
  * system paces the turns, it sets [Turning.instant], so they are not paced twice.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public open class ClientBody @JvmOverloads constructor(turning: Turning = Turning.eased()) : AgentBody {
+
+    private val view = ClientView(turning)
+    private val actions = ClientActions(this, view)
 
     /**
      * How movement, aim and steering rotations are turned to; the default eases in as a hand does, and
@@ -89,10 +83,8 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     public var turning: Turning = turning
         set(value) {
             field = value
-            paced = Turning.humanPaced(value)
+            view.updateTurning(value)
         }
-
-    private var paced = Turning.humanPaced(turning)
 
     private val minecraft: Minecraft
         get() = Minecraft.getInstance()
@@ -105,8 +97,15 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
 
     /**
      * Held at ledges by a sneak in the keys of [press] ([stayOnGroundSurface]).
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     override var safeWalk: Boolean = false
+        set(value) {
+            field = value
+            if (!value) ledge.reset()
+        }
 
     private val ledge = LedgeSneak()
 
@@ -149,45 +148,25 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
      * One mouse count at the current sensitivity, as `MouseHandler.turnPlayer` and `Entity.turn` turn.
      */
     override val viewStep: Float
-        get() {
-            val sensitivity = minecraft.options.sensitivity().get() * SENSITIVITY_SCALE + SENSITIVITY_BASE
-            return (sensitivity * sensitivity * sensitivity * MOUSE_FACTOR * DEGREES_PER_COUNT).toFloat()
-        }
+        get() = view.viewStep(minecraft)
 
-    private var pressed: Input? = null
-    private var pressedExact = false
-    private var pressedYRot = 0f
     private var ownSlot = NO_SLOT
 
-    /**
-     * The rotation the player moves and is sent with, while it differs from the camera.
-     */
-    private var rotation: ViewRotation? = null
-
-    /**
-     * This tick's [rotation], once a movement or aim rotation was asked for.
-     */
-    private var nextRotation: ViewRotation? = null
-    private var nextPurpose: LookPurpose? = null
-
-    /**
-     * The camera, put back once the movement packet of the tick is out.
-     */
-    private var camera: ViewRotation? = null
-
     override val movementYRot: Float
-        get() = (nextRotation ?: rotation)?.yRot ?: player.yRot
+        get() = view.movementYRot(player.yRot)
 
     /**
      * Whether a dig runs that vanilla's own attack handling must not cancel.
      */
-    internal var isDestroying: Boolean = false
-        private set
+    internal val isDestroying: Boolean
+        get() = actions.isDestroying
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     override fun press(input: Input, exact: Boolean) {
-        pressed = stayOnGroundSurface(input)
-        pressedExact = exact
-        pressedYRot = inputYRot
+        view.press(input, exact, inputYRot)
     }
 
     /**
@@ -203,31 +182,7 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     }
 
     override fun look(rotation: ViewRotation, purpose: LookPurpose) {
-        when (purpose) {
-            LookPurpose.VIEW -> {
-                val player = localPlayer
-                player.yRot = rotation.yRot
-                player.xRot = rotation.xRot.coerceIn(MIN_X_ROT, MAX_X_ROT)
-            }
-
-            LookPurpose.STEER -> {
-                val from = this.rotation ?: player.let { ViewRotation(it.yRot, it.xRot) }
-                nextRotation = if (player.isFallFlying) {
-                    ViewRotation(
-                        from.yRot + Mth.wrapDegrees(rotation.yRot - from.yRot),
-                        rotation.xRot.coerceIn(MIN_X_ROT, MAX_X_ROT),
-                    )
-                } else {
-                    pace(from, rotation, purpose)
-                }
-                nextPurpose = purpose
-            }
-
-            LookPurpose.MOVEMENT, LookPurpose.AIM -> if (nextPurpose == null || nextPurpose == LookPurpose.MOVEMENT) {
-                nextRotation = pace(this.rotation ?: player.let { ViewRotation(it.yRot, it.xRot) }, rotation, purpose)
-                nextPurpose = purpose
-            }
-        }
+        view.look(localPlayer, rotation, purpose, minecraft)
     }
 
     override fun selectHotbarSlot(slot: Int) {
@@ -249,100 +204,40 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     /**
      * Like a click on the block in `Minecraft.startAttack`: starts digging, swings and punches.
      */
-    override fun startDestroy(pos: BlockPos, face: Direction): Boolean {
-        val gameMode = minecraft.gameMode ?: return false
-        val started = gameMode.startDestroyBlock(pos.toMinecraft(), face.toMinecraft())
-        isDestroying = gameMode.isDestroying
-        swingAttack()
-        return started
-    }
+    override fun startDestroy(pos: BlockPos, face: Direction): Boolean = actions.startDestroy(pos, face)
 
     /**
      * Like holding the attack key in `Minecraft.continueAttack`.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    override fun continueDestroy(pos: BlockPos, face: Direction): Boolean {
-        val gameMode = minecraft.gameMode ?: return false
-        isDestroying = true
-        val continued = gameMode.continueDestroyBlock(pos.toMinecraft(), face.toMinecraft())
-        if (continued) {
-            swingAttack()
-        }
-        return continued
-    }
+    override fun continueDestroy(pos: BlockPos, face: Direction): Boolean = actions.continueDestroy(pos, face)
 
     override fun stopDestroy() {
-        isDestroying = false
-        minecraft.gameMode?.takeIf { it.isDestroying }?.stopDestroyBlock()
+        actions.stopDestroy()
     }
 
     /**
      * The block branch of `Minecraft.startUseItem`; true if the use went through.
      */
-    override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
-        val gameMode = minecraft.gameMode ?: return false
-        val player = localPlayer
-        val hand = hand.toMinecraft()
-        val stack = player.getItemInHand(hand)
-        val count = stack.count
-        // The server places facing the rotation of the last movement packet; the client predicts the same block
-        val result = facing(player, sentRotation) { gameMode.useItemOn(player, hand, hit.toMinecraft()) }
-        if (result !is InteractionResult.Success) {
-            return false
-        }
-
-        if (result.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-            player.swing(hand, stack.interactAnimation, false)
-            if (!stack.isEmpty && (stack.count != count || player.hasInfiniteMaterials())) {
-                player.itemUsed(hand)
-            }
-        }
-        return true
-    }
+    override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean = actions.useItemOn(hand, hit)
 
     /**
      * The item branch of `Minecraft.startUseItem`; true if the use went through.
      */
-    override fun useItem(hand: InteractionHand): Boolean {
-        val gameMode = minecraft.gameMode ?: return false
-        val player = localPlayer
-        val hand = hand.toMinecraft()
-        val stack = player.getItemInHand(hand)
-        if (stack.isEmpty) {
-            return false
-        }
-
-        // The use packet carries the rotation, which has to be the one the movement packet of the tick sends
-        val result = facing(player, nextRotation ?: rotation) { gameMode.useItem(player, hand) }
-        if (result !is InteractionResult.Success) {
-            return false
-        }
-
-        if (result.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-            player.swing(hand, stack.interactAnimation, false)
-        }
-        player.itemUsed(hand)
-        // Vanilla lets go of a use whose key is up the next tick; an eat or a raised shield has to last
-        keepUsing(this, player.isUsingItem)
-        return true
-    }
+    override fun useItem(hand: InteractionHand): Boolean = actions.useItem(hand)
 
     override fun attack(target: Entity) {
-        val gameMode = minecraft.gameMode ?: return
-        gameMode.attack(localPlayer, target.toMinecraft())
-        swingAttack()
+        actions.attack(target)
     }
 
     override fun stab() {
-        val player = localPlayer
-        val stack = player.mainHandItem
-        val weapon = stack.get(DataComponents.PIERCING_WEAPON) ?: return
-        minecraft.gameMode?.piercingAttack(stack.attackAnimation, weapon)
+        actions.stab()
     }
 
     override fun swing(hand: InteractionHand) {
-        val player = localPlayer
-        val hand = hand.toMinecraft()
-        player.swing(hand, player.getItemInHand(hand).attackAnimation, false)
+        actions.swing(hand)
     }
 
     override fun startUsingItem(hand: InteractionHand): Boolean = useItem(hand)
@@ -410,77 +305,36 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
 
     /**
      * The [InventoryMenu] slot of [inventorySlot]: hotbar 36 to 44, armor 8 (feet) to 5 (head), offhand 45.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun menuSlot(inventorySlot: Int): Int = when (inventorySlot) {
-        in 0..8 -> InventoryMenu.USE_ROW_SLOT_START + inventorySlot
-        in 9..35 -> inventorySlot
-        in 36..39 -> InventoryMenu.ARMOR_SLOT_END - 1 - (inventorySlot - 36)
+        in 0 until Inventory.SELECTION_SIZE -> InventoryMenu.USE_ROW_SLOT_START + inventorySlot
+        in InventoryMenu.INV_SLOT_START until Inventory.INVENTORY_SIZE -> inventorySlot
+        in Inventory.INVENTORY_SIZE until Inventory.INVENTORY_SIZE + InventoryMenu.ARMOR_SLOT_COUNT ->
+            InventoryMenu.ARMOR_SLOT_END - 1 - (inventorySlot - Inventory.INVENTORY_SIZE)
         else -> InventoryMenu.SHIELD_SLOT
     }
 
     /**
      * The entity branch of `Minecraft.startUseItem`, at the point of [entity] the rotation the server has meets.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    override fun interact(entity: Entity, hand: InteractionHand): Boolean {
-        val gameMode = minecraft.gameMode ?: return false
-        val player = localPlayer
-        val target = entity.toMinecraft()
-        val game = hand.toMinecraft()
-        val eye = player.eyePosition
-        val box = target.boundingBox.inflate(target.pickRadius.toDouble())
-        val reach = sentRotation.viewVector.toMinecraft().scale(player.entityInteractionRange())
-        val point = box.clip(eye, eye.add(reach)).orElse(box.center)
-        val result = gameMode.interact(player, target, EntityHitResult(target, point), game)
-        if (result !is InteractionResult.Success) {
-            return false
-        }
-        if (result.swingSource() == InteractionResult.SwingSource.PREDICTED) {
-            player.swing(game, player.getItemInHand(game).attackAnimation, false)
-        }
-        return true
-    }
+    override fun interact(entity: Entity, hand: InteractionHand): Boolean = actions.interact(entity, hand)
 
     /**
      * After the navigator ran in the player's tick, before the player moves: puts the player on the rotation of the
      * tick, or turns it back towards the camera, and puts the keys into [input], turned onto that rotation. The camera
      * keeps that rotation unless it is the user's or owned elsewhere.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     internal fun applyTick(player: LocalPlayer, input: ClientInput) {
-        val view = ViewRotation(player.yRot, player.xRot)
-        val last = this.rotation
-        val rotation = nextRotation
-            ?: last?.let { pace(it, view, LookPurpose.MOVEMENT) }?.takeUnless { it.reaches(view) }
-        val viewFollows = rotation != null && !isMouseTurning() && !isRotationOverridden
-        this.rotation = rotation.takeUnless { viewFollows }
-        nextRotation = null
-        nextPurpose = null
-        if (rotation == null && last != null) {
-            alignCamera(player, last.yRot)
-        }
-        if (rotation != null) {
-            if (!viewFollows) {
-                camera = view
-            }
-            player.yRot = rotation.yRot
-            player.xRot = rotation.xRot
-            if (viewFollows) {
-                // The camera moves on from where it was by less than a whole turn, as a mouse turn does
-                player.yRotO += Math.round((player.yRot - player.yRotO) / FULL_TURN) * FULL_TURN
-            }
-        }
-
-        val pressed = pressed
-        this.pressed = null
-        val keys = when {
-            // Sprint left unset leaves it to the player's own key, unless the keys are exact
-            pressed != null -> pressed.turned(pressedYRot, player.yRot)
-                .copy(sprint = pressed.sprint || !pressedExact && input.keyPresses.sprint())
-
-            rotation != null -> input.keyPresses.toAgent().turned(view.yRot, player.yRot)
-            else -> return
-        }
-        input.keyPresses = keys.toMinecraft()
-        (input as ClientInputAccessor).agentSetMoveVector(SimulatedInput(keys).moveVector.toMinecraft())
+        view.applyTick(player, input, isRotationOverridden, ::stayOnGroundSurface)
     }
 
     override fun simulate(input: SimulatedInput, yRot: Float): PlayerSimulation.Steered =
@@ -488,50 +342,27 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
             .also { it.yRot = yRot }
 
     /**
-     * Back from a rotation of its own, the camera's yaw is moved by whole turns next to the yaw sent last, which looks
-     * the same; the server would take a jump of a whole turn for a turn no player makes.
-     */
-    private fun alignCamera(player: LocalPlayer, sentYRot: Float) {
-        val turns = Math.round((sentYRot - player.yRot) / FULL_TURN) * FULL_TURN
-        player.yRot += turns
-        player.yRotO += turns
-    }
-
-    /**
      * The server set the rotation along with the position; the next turn starts from there.
      */
     internal fun positionCorrected() {
-        rotation = null
-        nextRotation = null
-        nextPurpose = null
+        view.positionCorrected()
     }
 
     /**
      * Once the movement packet of the tick is out: the player looks through the camera again.
      */
     internal fun restoreCamera() {
-        val camera = camera ?: return
-        this.camera = null
-        minecraft.player?.let {
-            it.yRot = camera.yRot
-            it.xRot = camera.xRot
-        }
+        view.restoreCamera(minecraft)
     }
 
     /**
      * Lets go of everything held, for when navigation stops.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     internal fun release() {
-        pressed = null
-        restoreCamera()
-        val last = rotation
-        rotation = null
-        nextRotation = null
-        nextPurpose = null
-        val player = minecraft.player
-        if (last != null && player != null) {
-            alignCamera(player, last.yRot)
-        }
+        view.release(minecraft)
         safeWalk = false
         ledge.reset()
         if (isDestroying) {
@@ -542,64 +373,13 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     }
 
     /**
-     * Runs [action] with [player] turned to [rotation] when there is one, and turns it back.
-     */
-    private inline fun <T> facing(player: LocalPlayer, rotation: ViewRotation?, action: () -> T): T {
-        if (rotation == null) {
-            return action()
-        }
-        val yRot = player.yRot
-        val xRot = player.xRot
-        player.yRot = rotation.yRot
-        player.xRot = rotation.xRot
-        try {
-            return action()
-        } finally {
-            player.yRot = yRot
-            player.xRot = xRot
-        }
-    }
-
-    /**
      * [from] turned towards [to] as [turning] paces it, never faster than a person turns, in whole [viewStep]s.
      */
-    protected fun pace(from: ViewRotation, to: ViewRotation, purpose: LookPurpose): ViewRotation {
-        val turned = paced.turn(from, to, purpose)
-        val step = viewStep
-        val yRot = quantize(Mth.wrapDegrees(turned.yRot - from.yRot), step)
-        val xRot = quantize(turned.xRot - from.xRot, step)
-        return ViewRotation(from.yRot + yRot, (from.xRot + xRot).coerceIn(MIN_X_ROT, MAX_X_ROT))
-    }
-
-    /**
-     * Whether this is [other] within half a [viewStep], which turns cannot get any closer.
-     */
-    private fun ViewRotation.reaches(other: ViewRotation): Boolean {
-        val tolerance = viewStep / 2f + EPSILON
-        return abs(Mth.wrapDegrees(yRot - other.yRot)) <= tolerance && abs(xRot - other.xRot) <= tolerance
-    }
-
-    /**
-     * [value] in whole [step]s; any value when [step] is 0.
-     */
-    private fun quantize(value: Float, step: Float) = if (step > 0f) (value / step).roundToInt() * step else value
-
-    private fun swingAttack() {
-        val player = localPlayer
-        player.swing(net.minecraft.world.InteractionHand.MAIN_HAND, player.mainHandItem.attackAnimation, false)
-        player.connection.send(ServerboundPunchPacket.INSTANCE)
-    }
+    protected fun pace(from: ViewRotation, to: ViewRotation, purpose: LookPurpose): ViewRotation =
+        view.pace(from, to, purpose, minecraft)
 
     private companion object {
         const val NO_SLOT = -1
-        const val MIN_X_ROT = -90f
-        const val MAX_X_ROT = 90f
-        const val SENSITIVITY_SCALE = 0.6
-        const val SENSITIVITY_BASE = 0.2
-        const val MOUSE_FACTOR = 8.0
-        const val DEGREES_PER_COUNT = 0.15
-        const val EPSILON = 1.0E-4f
-        const val FULL_TURN = 360f
     }
 
 }

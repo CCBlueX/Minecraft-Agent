@@ -34,30 +34,41 @@ internal const val TURN_TICKS = 40
 internal const val CLOSER = 2.0
 
 /**
- * The target to fight: [engaged] wherever it is; else the [attacker] when it hit within [TURN_TICKS] ticks; when
- * [hunts], the [current] target unless [nearest] is more than [CLOSER] blocks closer; else the attacker. Only
- * candidates [inArea] count besides the engaged one. Callers pass only valid candidates in range.
+ * Snapshot of the candidate entities evaluated by [chooseTarget].
+ *
+ * @agent gemini-4-neon
+ */
+internal data class TargetCandidates<T : Any>(
+    val engaged: T? = null,
+    val attacker: T? = null,
+    val sinceHit: Long = Long.MAX_VALUE,
+    val current: T? = null,
+    val nearest: T? = null,
+    val hunts: Boolean = true,
+)
+
+/**
+ * The target to fight from [candidates]: [TargetCandidates.engaged] wherever it is; else [TargetCandidates.attacker]
+ * when it hit within [TURN_TICKS] ticks; when [TargetCandidates.hunts], [TargetCandidates.current] unless
+ * [TargetCandidates.nearest] is more than [CLOSER] blocks closer; else the attacker. Only candidates [inArea] count
+ * besides the engaged one. Callers pass only valid candidates in range.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun <T : Any> chooseTarget(
-    engaged: T?,
-    attacker: T?,
-    sinceHit: Long,
-    current: T?,
-    nearest: T?,
-    hunts: Boolean,
+    candidates: TargetCandidates<T>,
     inArea: (T) -> Boolean,
     distance: (T) -> Double,
 ): T? {
-    if (engaged != null) return engaged
-    val hitter = attacker?.takeIf(inArea)
-    if (hitter != null && sinceHit <= TURN_TICKS) return hitter
-    if (!hunts) return hitter
-    val closest = nearest?.takeIf(inArea)
-    val kept = current?.takeIf(inArea)
-    if (kept != null && (closest == null || distance(kept) <= distance(closest) + CLOSER)) return kept
-    return closest ?: hitter
+    if (candidates.engaged != null) return candidates.engaged
+    val hitter = candidates.attacker?.takeIf(inArea)
+    if (hitter != null && candidates.sinceHit <= TURN_TICKS) return hitter
+    if (!candidates.hunts) return hitter
+    val closest = candidates.nearest?.takeIf(inArea)
+    val kept = candidates.current?.takeIf(inArea)
+    val shouldKeep = kept != null && (closest == null || distance(kept) <= distance(closest) + CLOSER)
+    return if (shouldKeep) kept else (closest ?: hitter)
 }
 
 /**

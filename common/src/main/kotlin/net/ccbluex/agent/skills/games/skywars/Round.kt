@@ -22,22 +22,20 @@ package net.ccbluex.agent.skills.games.skywars
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.horizontalDistanceTo
-import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.fight.Outnumbered
-import net.ccbluex.agent.skills.fight.OutnumberedPlan
 import net.ccbluex.agent.skills.fight.Targets
 import net.ccbluex.agent.skills.games.Progress
 import net.ccbluex.agent.skills.games.RoundState
+import net.ccbluex.agent.skills.games.syncChests
 import net.ccbluex.agent.skills.gear.WeaponMemory
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import java.util.Locale
 import java.util.Random
 
 /**
@@ -48,6 +46,7 @@ import java.util.Random
  * From LiquidBounce: [GameBotSkyWars.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotSkyWars.kt#L146-L153)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Round(val agent: Agent, val senses: Senses, options: Options) {
 
@@ -59,7 +58,7 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
     val random = Random()
     val progress = Progress()
     private val cage = Cage()
-    private val threats = Threats(this)
+    internal val threats = Threats(this)
     val approaches = Approaches()
 
     /**
@@ -86,13 +85,13 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         private set
     private var spawn: Vec3 = Vec3.ZERO
     private var islandSettled = false
-    private var startedAt = -1L
+    var startedAt = -1L
+        private set
     private var lootAt = 0L
 
     var plan: Plan? = null
         private set
     private var job: Job? = null
-    private var planAt = 0L
     var decideAt = 0L
 
     /**
@@ -119,9 +118,9 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
     var heldTicks = 0
     var pearlAt = 0L
     var dugCount = 0
-    private var middleGround: Vec3? = null
+    var middleGround: Vec3? = null
     private var refills = 0
-    private var engaged: Entity? = null
+    internal var engaged: Entity? = null
     private var terrainTick = -1L
     private var terrainOfTick: Terrain? = null
 
@@ -141,56 +140,62 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
             }
         }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun tick() {
         ticks++
-        if (senses.isSpectator || senses.state == RoundState.ENDED) {
-            phase = if (senses.isSpectator) "Out" else "Round over"
-            dropPlan()
+        if (!isPlayingRound()) return
+        senseRound()
+        if (crossing?.isFlying == true) {
+            if (job?.isActive == true) scope.tick() else crossing.land(agent, terrain, ticks)
             return
+        }
+        if (agent.skills.voidRescue?.isRescuing == true) {
+            enterPhase("Rescuing")
+            return
+        }
+        if (!tickCombat()) tickPlan()
+    }
+
+    private fun isPlayingRound(): Boolean {
+        if (senses.isSpectator || senses.state == RoundState.ENDED) {
+            enterPhase(if (senses.isSpectator) "Out" else "Round over")
+            dropPlan()
+            return false
         }
         if (senses.ownSpawn == null) cage.tick(player)
         if (senses.state != RoundState.PLAYING && !cage.dropped) {
-            phase = if (senses.state == RoundState.COUNTDOWN || cage.position != null) "Caged" else "Waiting"
+            enterPhase(if (senses.state == RoundState.COUNTDOWN || cage.position != null) "Caged" else "Waiting")
             goal = null
-            return
+            return false
         }
         if (startedAt < 0) start()
+        return true
+    }
+
+    private fun senseRound() {
         settleIsland()
-        if (ticks % SYNC_TICKS == 0L) syncChests()
+        if (ticks % SYNC_TICKS == 0L) {
+            val nextRefills = agent.syncChests(senses.chests, senses.refills, refills, senses.secondsToRefill)
+            if (nextRefills > refills) {
+                refills = nextRefills
+                unreachable.clear()
+            }
+        }
         targets.tick(agent)
         outnumbered.tick(agent)
         targets.around().forEach(weapons::remember)
         if (ticks % Approaches.TICKS == 0L) {
             approaches.sample(enemies().associate { it.id to it.position().horizontalDistanceTo(island) })
         }
+    }
 
-        // A flight over the void ends before anything else: a fight up there drops the agent.
-        if (crossing?.isFlying == true) {
-            if (job?.isActive == true) scope.tick() else crossing.land(agent, terrain, ticks)
-            return
-        }
-        if (agent.skills.voidRescue?.isRescuing == true) {
-            phase = "Rescuing"
-            return
-        }
-        (outnumbered.plan as? OutnumberedPlan.Retreat)?.let {
-            retreat(it.point)
-            return
-        }
-        val enemy = if (agent.skills.fight != null) threats.pick() else null
-        val rusher = if (agent.skills.fight != null) rusher() else null
-        // A rusher in sight of a bow or snowballs is shot at out on its bridge
-        if (rusher != null && (enemy == null || enemy === rusher.first && !Threats.canShoot(player))) {
-            guard(rusher.first, rusher.second)
-            return
-        }
-        if (enemy != null) {
-            fight(enemy)
-            return
-        }
+    private fun tickPlan() {
         release()
         if (ticks < lootAt) {
-            phase = "Waiting to loot"
+            enterPhase("Waiting to loot")
             goal = null
             return
         }
@@ -218,97 +223,36 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         lootAt = ticks + lootDelay
         spawn = senses.ownSpawn ?: cage.position ?: player.position()
         island = spawn
-        phase = "Playing"
-        announced = phase
-        agent.listener.phase(phase)
+        enterPhase("Playing")
     }
 
     /**
      * A cage hangs above its island, so the spawn is not the island's ground. Once the agent stands on the ground
-     * below the spawn, the island is the ground under it.
+     * below the spawn or clears the cage, the island is the ground under it.
      *
      * @agent claude-sonnet-5-5
+     * @agent gemini-4-neon
      */
     private fun settleIsland() {
-        if (islandSettled || !player.onGround() || player.y >= spawn.y - ISLAND_DROP) return
+        if (islandSettled || !player.onGround()) return
+        val settled = player.y < spawn.y - ISLAND_DROP ||
+            cage.dropped ||
+            player.position().horizontalDistanceTo(spawn) > SETTLE_HORIZONTAL ||
+            ticks - startedAt >= SETTLE_TICKS
+        if (!settled) return
         islandSettled = true
         island = terrain.islandGround(spawn) ?: player.position()
     }
 
-    /**
-     * Hands the host's chests, opens and refills to the loot ability.
-     */
-    private fun syncChests() {
-        val chests = agent.skills.loot?.chests ?: return
-        val known = chests.all
-        for (pos in senses.chests) {
-            if (pos !in known) chests.add(pos)
+    internal fun enterPhase(next: String) {
+        phase = next
+        if (announced != next) {
+            announced = next
+            agent.listener.phase(next)
         }
-        if (senses.refills > refills) {
-            refills = senses.refills
-            chests.refilled()
-            unreachable.clear()
-        }
-        chests.secondsToRefill = senses.secondsToRefill
-    }
-
-    private fun fight(enemy: Player) {
-        dropPlan()
-        decideAt = ticks
-        val fight = agent.skills.fight ?: return
-        // No hits land from inside a chest
-        if (agent.body.containerMenu != null) agent.body.closeContainer()
-        fight.engage(enemy)
-        if (engaged !== enemy) {
-            engaged = enemy
-            agent.listener.engaged(enemy)
-        }
-        phase = "Fighting"
-        goal = "Fighting " + enemy.scoreboardName
-    }
-
-    /**
-     * Waits on solid ground at [end] for [rusher], who comes over a bridge, facing it.
-     *
-     * @agent claude-opus-5-5
-     */
-    private fun guard(rusher: Player, end: Vec3) {
-        dropPlan()
-        release()
-        decideAt = ticks
-        if (agent.body.containerMenu != null) agent.body.closeContainer()
-        if (player.position().horizontalDistanceTo(end) > END_WITHIN) {
-            agent.walkTo(end, END_WITHIN)
-        } else {
-            agent.takeMovement()
-            val eye = player.eyePosition
-            agent.body.look(ViewRotation.fromVector(rusher.eyePosition.subtract(eye)), LookPurpose.AIM)
-        }
-        phase = "Guarding its bridge"
-        goal = "Waiting for ${rusher.scoreboardName} at the bridge end"
-        if (announced != phase) {
-            announced = phase
-            agent.listener.phase(phase)
-        }
-    }
-
-    private fun retreat(point: Vec3) {
-        dropPlan()
-        release()
-        decideAt = ticks
-        agent.walkTo(point, RETREAT_RADIUS)
-        phase = "Retreating"
-        goal = "Backing away from a group"
-    }
-
-    private fun release() {
-        if (engaged == null) return
-        engaged = null
-        agent.skills.fight?.disengage()
     }
 
     private fun decide() {
-        // A plan that changes mid bridge lets go of the sneak at the edge, so it waits until the bridge is crossed.
         if (job?.isActive == true && isBridging()) {
             decideAt = ticks + BRIDGE_RECHECK
             return
@@ -318,33 +262,30 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         threats.forgetStalled()
         chestFreeAt = Long.MAX_VALUE
         val options = Plans.score(situation(), agent.personality)
-        // Back to a chest left to a real player as soon as it is its turn.
         decideAt = minOf(decideAt, chestFreeAt)
         val current = plan
         val best = Plans.pick(options, current, agent.personality.whim, random, chestUnderway = chest != null)
         plan = best
         if (best.same(current) && job?.isActive == true) return
 
-        // A fight cancels the job but keeps the plan: going on with it is no new decision.
         val resumed = best.same(current)
         job?.cancel()
-        planAt = ticks
         progress.reset()
         chest = null
-        if (!resumed) agent.decide(best.activity.name.lowercase(), best.score, best.reason)
-        phase = best.activity.label
-        if (announced != phase) {
-            announced = phase
-            agent.listener.phase(phase)
-        }
+        if (!resumed) agent.decide(best.activity.name.lowercase(Locale.ROOT), best.score, best.reason)
+        enterPhase(best.activity.label)
         job = scope.launch {
             val avoid = act(best)
             if (best.same(plan)) finish(avoid)
         }
     }
 
-    private fun isBridging(): Boolean =
-        agent.navigator.isBuilding || player.onGround() && player.isCrouching || !onIsland(player.position())
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    internal fun isBridging(): Boolean =
+        agent.navigator.isBuilding || (player.onGround() && player.isCrouching) || isOnNarrowBridge()
 
     /**
      * Drops the plan, leaving [avoid] alone for a while when it could not be got to.
@@ -357,7 +298,7 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         progress.reset()
     }
 
-    private fun dropPlan() {
+    internal fun dropPlan() {
         job?.cancel()
         job = null
         chest = null
@@ -372,32 +313,6 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         it !== player && it.isAlive && !it.isSpectator && senses.isTeammate(it)
     }
 
-    /**
-     * On a cage's island or the middle, rather than out on a bridge.
-     */
-    fun onIsland(at: Vec3): Boolean = senses.cages.any { it.horizontalDistanceTo(at) <= SkyWars.ISLAND_RADIUS } ||
-        middle()?.let { it.horizontalDistanceTo(at) <= SkyWars.ISLAND_RADIUS + 2 } == true
-
-    /**
-     * The ground of the middle island, under the host's middle point or the middle of all chests.
-     */
-    fun middle(): Vec3? {
-        middleGround?.let { return it }
-        val point = senses.middle ?: chestMiddle() ?: return null
-        return terrain.groundUnder(Mth.floor(point.x), Mth.floor(point.y), Mth.floor(point.z), MIDDLE_DROP)
-            ?.also { middleGround = it }
-    }
-
-    private fun chestMiddle(): Vec3? {
-        val chests = senses.chests
-        if (chests.size < MIN_MIDDLE_CHESTS) return null
-        return Vec3(
-            chests.sumOf { it.x + 0.5 } / chests.size,
-            chests.sumOf { it.y.toDouble() } / chests.size + 1,
-            chests.sumOf { it.z + 0.5 } / chests.size,
-        )
-    }
-
     companion object {
         const val DECIDE_TICKS = 30
         const val DECIDE_SPREAD = 20
@@ -405,9 +320,9 @@ internal class Round(val agent: Agent, val senses: Senses, options: Options) {
         const val AVOID_TICKS = 400
         const val SYNC_TICKS = 20
         const val RETREAT_RADIUS = 1.0
-        const val MIN_MIDDLE_CHESTS = 6
-        const val MIDDLE_DROP = 200
         const val ISLAND_DROP = 1.0
+        const val SETTLE_HORIZONTAL = 1.5
+        const val SETTLE_TICKS = 40
         const val LOOT_DELAY_MIN = 5
         const val LOOT_DELAY_MAX = 25
         const val HOLD_MIN = 300

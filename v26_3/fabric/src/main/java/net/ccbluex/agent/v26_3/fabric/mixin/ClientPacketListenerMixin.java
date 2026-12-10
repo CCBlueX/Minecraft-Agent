@@ -24,13 +24,19 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.protocol.game.ClientboundForgetLevelChunkPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import org.jspecify.annotations.NullMarked;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-// Each handler is first called on the network thread, which hands the packet over and throws, so only the call on
-// the client thread gets to the end.
+/**
+ * Each handler is first called on the network thread, which hands the packet over and throws, so only the call on
+ * the client thread gets to the end.
+ *
+ * @agent gemini-4-neon
+ */
+@NullMarked
 @Mixin(ClientPacketListener.class)
 abstract class ClientPacketListenerMixin {
 

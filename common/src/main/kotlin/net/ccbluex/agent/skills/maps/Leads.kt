@@ -22,12 +22,11 @@ package net.ccbluex.agent.skills.maps
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.entity.ArmorStand
 import net.ccbluex.agent.world.entity.Entity
-import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -37,6 +36,7 @@ import kotlin.math.abs
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal class Leads(private val switches: Switches = Switches.CHUNKS) {
 
@@ -86,27 +86,32 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
      * The best lead around [player] now, or null when nothing is left to try. [tried] is where the last thing was
      * tried: what comes up near it right after is what it turned on.
      */
+    /**
+     * @agent gemini-4-neon
+     */
     fun best(player: Player, changes: Changes, signs: List<KnownMap.Sign>, now: Int, tried: Vec3?): Lead? {
         val position = player.position()
-        // Something opened since the last look: what could not be reached may be now
         changes.removed.lastOrNull()?.takeIf { it.tick > openedAt }?.let { opened ->
             openedAt = opened.tick
             this.tried.values.removeIf { it.unreachable }
         }
-        val hint = changes.recentChat(HINT_TICKS).joinToString(" ").lowercase()
+        val hint = changes.recentChat(HINT_TICKS).joinToString(" ").lowercase(Locale.ROOT)
         val talking = changes.isTalking
         return find(player, changes, tried, now)
-            // What only answered is worth another go later, from another place, as a lift's button pressed outside it
-            .filter { lead -> lead.key !in avoided && this.tried[lead.key]?.let { now - it.tick < if (it.worked) ANSWERED_RETRY_TICKS else RETRY_TICKS } != true }
-            // A scene that talks goes on nearby, as a countdown before a drop: nothing far is tried meanwhile
+            .filter { lead -> lead.key !in avoided && !isCoolingDown(lead, now) }
             .filter { lead -> !talking || lead.isNew || lead.position.distanceTo(position) <= TALK_RANGE }
             .minByOrNull { score(it, position, signs, hint) }
+    }
+
+    private fun isCoolingDown(lead: Lead, now: Int): Boolean {
+        val record = this.tried[lead.key] ?: return false
+        val limit = if (record.worked) ANSWERED_RETRY_TICKS else RETRY_TICKS
+        return now - record.tick < limit
     }
 
     fun tried(lead: Lead, now: Int, worked: Boolean, unreachable: Boolean = false) {
         val last = tried[lead.key]
         tried[lead.key] = Tried(now, (last?.attempts ?: 0) + 1, worked || last?.worked == true, unreachable)
-        // A course's plates follow one another; one stepped on says nothing of the next
         if (lead.kind != Lead.Kind.STEP_INTO) misses.merge(lead.family, 1, Int::plus)
         lastFamily = lead.family
     }
@@ -137,29 +142,25 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         avoided += lead.key
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun find(player: Player, changes: Changes, tried: Vec3?, now: Int): List<Lead> {
         val level = player.level()
         val position = player.position()
         val leads = ArrayList<Lead>()
         val appeared = changes.appeared
-            .filter { changes.ticks - it.tick < NEW_TICKS && tried != null && it.position.distanceTo(tried) < CAUSE_RANGE }
+            .filter {
+                changes.ticks - it.tick < NEW_TICKS &&
+                    tried != null &&
+                    it.position.distanceTo(tried) < CAUSE_RANGE
+            }
             .associateBy { it.entity }
         for (entity in level.entitiesNear(position, RANGE)) {
-            if (entity is Player || !entity.isAlive || entity.position().distanceTo(position) > RANGE) continue
-            if (entity.isInvisible && typeOf(entity) in seats) continue
-            val came = appeared[entity.id]
-            leads += when {
-                isButton(entity, now) -> Lead(Lead.Kind.USE_ENTITY, entity.uuid, entity.position(), entity, null, came != null)
-                // Came up after something was tried, as a teleporter that turns on
-                came != null -> Lead(Lead.Kind.STEP_INTO, entity.uuid, entity.position(), entity, null, true)
-                isFigure(entity) -> standingPlace(level, entity.position())
-                    ?.let { Lead(Lead.Kind.WALK_UP, entity.uuid, it, entity, null, false) } ?: continue
-                else -> continue
-            }
+            entityLead(entity, position, appeared, now, level)?.let(leads::add)
         }
         switches.forEach(level, player.blockPosition()) { pos, block ->
             leads += if (block.`is`(BlockKind.PRESSURE_PLATE)) {
-                // A plate is there to be stood on, as a course's start and checkpoints
                 Lead(Lead.Kind.STEP_INTO, pos, Vec3.atBottomCenterOf(pos), null, pos, false, block.id)
             } else {
                 Lead(Lead.Kind.USE_BLOCK, pos, Vec3.atCenterOf(pos), null, pos, false, block.id)
@@ -167,6 +168,26 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         }
         opening(level, changes, position)?.let { leads += it }
         return leads
+    }
+
+    private fun entityLead(
+        entity: Entity,
+        position: Vec3,
+        appeared: Map<Int, Changes.Event>,
+        now: Int,
+        level: Level,
+    ): Lead? {
+        if (entity is Player || !entity.isAlive || entity.position().distanceTo(position) > RANGE) return null
+        if (entity.isInvisible && typeOf(entity) in seats) return null
+        val came = appeared[entity.id]
+        return when {
+            isButton(entity, now) ->
+                Lead(Lead.Kind.USE_ENTITY, entity.uuid, entity.position(), entity, null, came != null)
+            came != null -> Lead(Lead.Kind.STEP_INTO, entity.uuid, entity.position(), entity, null, true)
+            isFigure(entity) -> standingPlace(level, entity.position())
+                ?.let { Lead(Lead.Kind.WALK_UP, entity.uuid, it, entity, null, false) }
+            else -> null
+        }
     }
 
     /**
@@ -177,18 +198,24 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         fun isFree(pos: BlockPos) = level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
         val feet = BlockPos.containing(position).y
         return changes.removed
-            .filter { changes.ticks - it.tick < NEW_TICKS * 3 && it.position.y <= position.y + 2 && it.position.distanceTo(position) < OPENING_RANGE }
+            .filter {
+                changes.ticks - it.tick < NEW_TICKS * 3 &&
+                    it.position.y <= position.y + 2 &&
+                    it.position.distanceTo(position) < OPENING_RANGE
+            }
             .map { BlockPos.containing(it.position) }
             .mapNotNull { pos ->
                 when {
                     (1..DROP_DEPTH).all { isFree(pos.below(it)) } -> pos
-                    // A door: the lowest free block of the opened column, standing on a floor near the feet
                     else -> generateSequence(pos) { it.below() }.take(DOOR_HEIGHT).firstOrNull { !isFree(it.below()) }
                         ?.takeIf { isFree(it) && isFree(it.above()) && abs(it.y - feet) <= 1 }
                 }
             }
             .minByOrNull { Vec3.atCenterOf(it).distanceTo(position) }
-            ?.let { Lead(Lead.Kind.STEP_INTO, "opening@${it.x},${it.y},${it.z}", Vec3.atBottomCenterOf(it), null, null, true) }
+            ?.let {
+                val key = "opening@${it.x},${it.y},${it.z}"
+                Lead(Lead.Kind.STEP_INTO, key, Vec3.atBottomCenterOf(it), null, null, true)
+            }
     }
 
     /**
@@ -208,13 +235,18 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
     private fun isFigure(entity: Entity) = entity.isCustomNameVisible && entity.customName != null ||
         entity is ArmorStand && !entity.isMarker && !entity.isInvisible
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun score(lead: Lead, position: Vec3, signs: List<KnownMap.Sign>, hint: String): Double {
         var score = lead.position.distanceTo(position)
         tried[lead.key]?.let { score += it.attempts * TRIED_COST + if (it.unreachable) UNREACHABLE_COST else 0.0 }
         score += (misses[lead.family] ?: 0) * MISS_COST + if (lead.family == spent) SPENT_COST else 0.0
         if (lead.isNew) score -= NEW_BONUS
         if (lead.isNamed) score -= NAMED_BONUS else if (lead.kind == Lead.Kind.WALK_UP) score += WALK_UP_COST
-        val words = signs.filter { it.near(lead.position, SIGN_RANGE) }.joinToString(" ") { it.text.lowercase() }
+        val words = signs
+            .filter { it.near(lead.position, SIGN_RANGE) }
+            .joinToString(" ") { it.text.lowercase(Locale.ROOT) }
         if (AVOID.any(words::contains)) score += AVOID_COST
         if (GO.any(words::contains)) score -= GO_BONUS
         val above = lead.position.y - position.y
@@ -321,8 +353,9 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         private const val AVOID_COST = 80.0
         private const val GO_BONUS = 40.0
 
-        // What signs say by the things maps let a player switch, as opposed to what moves the map on
-        private val AVOID = listOf("toggle", "caption", "music", "voice", "test", "setting", "credits", "reset", "speedrun", "advert")
+        private val AVOID = listOf(
+            "toggle", "caption", "music", "voice", "test", "setting", "credits", "reset", "speedrun", "advert",
+        )
         private val GO = listOf("start", "play", "begin", "teleport", "enter", "go ")
         private val UP = listOf("upstairs", "up the", "above", "climb")
         private val DOWN = listOf("downstairs", "down to", "below", "descend")

@@ -20,12 +20,8 @@
 package net.ccbluex.agent.math
 
 import net.ccbluex.agent.InternalAgentApi
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.Vec3i
 import java.util.Random
+import kotlin.math.acos
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
@@ -173,7 +169,7 @@ public fun clickPoint(pos: BlockPos, face: Direction, seed: Long): Vec3 {
         val offset = CLICK_LEAST + random.nextDouble() * (CLICK_MOST - CLICK_LEAST)
         return if (random.nextBoolean()) middle + offset else middle - offset
     }
-    val middle = Vec3.atCenterOf(pos).add(face.stepX * HALF_BLOCK, face.stepY * HALF_BLOCK, face.stepZ * HALF_BLOCK)
+    val middle = Vec3.atCenterOf(pos).add(face.stepX * 0.5, face.stepY * 0.5, face.stepZ * 0.5)
     return Vec3(
         along(Direction.Axis.X, middle.x),
         along(Direction.Axis.Y, middle.y),
@@ -181,4 +177,34 @@ public fun clickPoint(pos: BlockPos, face: Direction, seed: Long): Vec3 {
     )
 }
 
-private const val HALF_BLOCK = 0.5
+/**
+ * The arithmetic mean of these vectors, or null when empty.
+ *
+ * @agent gemini-4-neon
+ */
+@InternalAgentApi
+public fun Iterable<Vec3>.centroidOrNull(): Vec3? {
+    var count = 0
+    var x = 0.0
+    var y = 0.0
+    var z = 0.0
+    for (point in this) {
+        x += point.x
+        y += point.y
+        z += point.z
+        count++
+    }
+    return if (count == 0) null else Vec3(x / count, y / count, z / count)
+}
+
+/**
+ * The angle in radians between this vector and [other], or 0 when either vector has negligible length.
+ *
+ * @agent gemini-4-neon
+ */
+@InternalAgentApi
+public fun Vec3.angleTo(other: Vec3): Double {
+    val lengths = sqrt(lengthSqr() * other.lengthSqr())
+    if (lengths < 1.0E-12) return 0.0
+    return acos((dot(other) / lengths).coerceIn(-1.0, 1.0))
+}

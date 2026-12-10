@@ -31,6 +31,7 @@ import kotlin.test.assertTrue
 
 /**
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class ScoresTest {
 
@@ -101,15 +102,24 @@ class ScoresTest {
         val base = 0.2 + 0.55 * 0.5
         val lacking = scores(Facts(seconds = 200, coverLayer = 2, openSpots = 12), middling)
         assertEquals(base - 0.3, lacking.getValue(Activity.COVER), 1e-9)
-        val shared = scores(Facts(seconds = 200, coverLayer = 2, hasCoverBlocks = true, openSpots = 12, coverers = 2), middling)
+        val shared = scores(
+            Facts(seconds = 200, coverLayer = 2, hasCoverBlocks = true, openSpots = 12, coverers = 2),
+            middling,
+        )
         assertEquals(base - 0.45, shared.getValue(Activity.COVER), 1e-9)
-        val room = scores(Facts(seconds = 200, coverLayer = 2, hasCoverBlocks = true, openSpots = 12, coverers = 1), middling)
+        val room = scores(
+            Facts(seconds = 200, coverLayer = 2, hasCoverBlocks = true, openSpots = 12, coverers = 1),
+            middling,
+        )
         assertEquals(base, room.getValue(Activity.COVER), 1e-9)
     }
 
     @Test
     fun `an intruder far off makes covering more urgent and defending less`() {
-        val far = scores(Facts(seconds = 200, coverLayer = 1, openSpots = 8, intruderDistance = 30.0, intruders = 1), middling)
+        val far = scores(
+            Facts(seconds = 200, coverLayer = 1, openSpots = 8, intruderDistance = 30.0, intruders = 1),
+            middling,
+        )
         assertEquals(0.5 + 0.55 * 0.5 + 0.3, far.getValue(Activity.COVER), 1e-9)
         assertEquals(1.15 + 0.2 * 0.5, far.getValue(Activity.DEFEND), 1e-9)
         val near = scores(Facts(intruderDistance = 5.0, intruders = 1), middling)
@@ -144,7 +154,10 @@ class ScoresTest {
     fun `ores wait for their time and are left to one agent`() {
         val opening = scores(Facts(seconds = 10, diamondTrip = true), middling).getValue(Activity.DIAMONDS)
         assertEquals(0.2 + 0.3 - 0.35, opening, 1e-9)
-        val taken = scores(Facts(seconds = 100, diamondTrip = true, diamondMates = 1), middling).getValue(Activity.DIAMONDS)
+        val taken = scores(
+            Facts(seconds = 100, diamondTrip = true, diamondMates = 1),
+            middling,
+        ).getValue(Activity.DIAMONDS)
         assertEquals(0.2 + 0.3 - 0.35, taken, 1e-9)
         assertFalse(Activity.EMERALDS in scores(Facts(seconds = 100, emeraldTrip = true), middling))
         val emeralds = scores(Facts(seconds = 400, emeraldTrip = true, hasIronSword = true), middling)
@@ -158,7 +171,10 @@ class ScoresTest {
         assertEquals(0.25 + 0.63 + 0.225 - 0.05, opening, 1e-9)
         val late = scores(Facts(seconds = 700, hasRushTarget = true), aggressive).getValue(Activity.RUSH)
         assertEquals(0.25 + 0.63 + 0.2 + 0.3, late, 1e-9)
-        val alone = scores(Facts(seconds = 200, hasRushTarget = true, nobodyHome = true), aggressive).getValue(Activity.RUSH)
+        val alone = scores(
+            Facts(seconds = 200, hasRushTarget = true, nobodyHome = true),
+            aggressive,
+        ).getValue(Activity.RUSH)
         assertEquals(0.25 + 0.63 - 0.35 * 0.5, alone, 1e-9)
         val stuck = scores(Facts(seconds = 200, hasRushTarget = true, rushTargetAvoided = true), aggressive)
         assertEquals(0.25 + 0.63 - 0.5, stuck.getValue(Activity.RUSH), 1e-9)
@@ -197,9 +213,11 @@ class ScoresTest {
         val scores = mapOf(Activity.GATHER to 0.5, Activity.GEAR to 0.6)
         val noTaste = emptyMap<Activity, Double>()
         assertEquals(Activity.GEAR, choose(scores, noTaste, middling, null, null, false, still).first)
-        // Gathering already: 0.5 + 0.15 + 0.3 * 0.5 beats 0.6
         assertEquals(Activity.GATHER, choose(scores, noTaste, middling, Activity.GATHER, null, false, still).first)
-        assertEquals(Activity.GATHER, choose(scores, mapOf(Activity.GATHER to 0.2), middling, null, null, false, still).first)
+        assertEquals(
+            Activity.GATHER,
+            choose(scores, mapOf(Activity.GATHER to 0.2), middling, null, null, false, still).first,
+        )
     }
 
     @Test
@@ -221,7 +239,12 @@ class ScoresTest {
         var committedUntil = 0L
         val switches = ArrayList<Long>()
         for (tick in 0L until 2000L step 50) {
-            val facts = Facts(seconds = 600, hasPrey = true, wishUrgency = if (affords) 0.8 else 0.5, affordsWish = affords)
+            val facts = Facts(
+                seconds = 600,
+                hasPrey = true,
+                wishUrgency = if (affords) 0.8 else 0.5,
+                affordsWish = affords,
+            )
             val committed = commit && tick < committedUntil
             val best = choose(scores(facts, middling), emptyMap(), middling, current, null, committed, still).first
             if (best != current) {
@@ -263,6 +286,28 @@ class ScoresTest {
         assertEquals(0.95, hold.caution, 1e-9)
         val adaptive = Traits.of(personality, SkillLevel.NORMAL, Strategy.ADAPTIVE)
         assertEquals(0.3, adaptive.aggression, 1e-9)
+    }
+
+    @Test
+    fun `bedless under-equipped agent still values gear before forcing rush or hunt`() {
+        val underequipped = Facts(
+            seconds = 300,
+            bedAlive = false,
+            hasSword = false,
+            hasChainArmor = false,
+            wishUrgency = 0.7,
+            wishIsWool = false,
+            affordsWish = true,
+            hasPrey = true,
+        )
+        val geared = underequipped.copy(hasSword = true, hasChainArmor = true)
+        val underequippedScores = scores(underequipped, middling)
+        val gearedScores = scores(geared, middling)
+        assertTrue(
+            underequippedScores.getValue(Activity.GEAR) > underequippedScores.getValue(Activity.HUNT),
+            "$underequippedScores",
+        )
+        assertTrue(gearedScores.getValue(Activity.HUNT) > underequippedScores.getValue(Activity.HUNT))
     }
 
     @Test

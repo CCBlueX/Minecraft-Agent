@@ -70,29 +70,38 @@ class PassageTest {
     /**
      * Stone three blocks thick around the sections from [z1] to [z2], closed at both ends and where a section is
      * smaller than the one next to it.
+     *
+     * @agent gemini-4-neon
      */
     private fun cave(z1: Int, z2: Int, section: (Int) -> Section): TestWorld {
         val world = TestWorld()
         for (z in z1 - 3..z2 + 3) {
-            val inside = section(z.coerceIn(z1, z2))
-            val isEnd = z < z1 || z > z2
-            for (outer in listOf(section((z - 1).coerceIn(z1, z2)), inside, section((z + 1).coerceIn(z1, z2)))) {
-                for (x in outer.left - 3..outer.right + 3) {
-                    for (y in outer.floor - 3..outer.ceiling + 3) {
-                        val isInside = x in inside.left..inside.right && y in inside.floor..inside.ceiling
-                        if (isEnd || !isInside) {
-                            world.set(x, y, z, TestWorld.STONE)
-                        }
-                    }
-                }
-            }
+            fillCaveSlice(world, z, z1, z2, section)
         }
         return world
     }
 
+    private fun fillCaveSlice(world: TestWorld, z: Int, z1: Int, z2: Int, section: (Int) -> Section) {
+        val inside = section(z.coerceIn(z1, z2))
+        val isEnd = z < z1 || z > z2
+        for (offset in -1..1) {
+            fillCaveBand(world, z, isEnd, inside, section((z + offset).coerceIn(z1, z2)))
+        }
+    }
+
+    private fun fillCaveBand(world: TestWorld, z: Int, isEnd: Boolean, inside: Section, outer: Section) {
+        for (x in outer.left - 3..outer.right + 3) {
+            for (y in outer.floor - 3..outer.ceiling + 3) {
+                if (isEnd || x !in inside.left..inside.right || y !in inside.floor..inside.ceiling) {
+                    world.set(x, y, z, TestWorld.STONE)
+                }
+            }
+        }
+    }
+
     /**
-     * The result of a flight: how it ended, its ticks, the length flown and the least room kept to any block, where it touched a
-     * block and where its body first was in water.
+     * The result of a flight: how it ended, its ticks, the length flown and the least room kept to any block, where
+     * it touched a block and where its body first was in water.
      */
     private class Flight(
         val end: Vec3,
@@ -106,6 +115,8 @@ class PassageTest {
     /**
      * Flies from [start] at [motion] to the goal [goals] gives at every tick until within [RADIUS] of the last one, or
      * touching down; searches the route again every 40 ticks, on drifting off it and for a new goal.
+     *
+     * @agent gemini-4-neon
      */
     private fun fly(
         world: TestWorld,
@@ -123,7 +134,6 @@ class PassageTest {
         var searchedAt = Int.MIN_VALUE / 2
         var length = 0.0
         var leastRoom = Double.MAX_VALUE
-        var steerNanos = 0L
         var wet: Vec3? = null
 
         for (tick in 0 until maxTicks) {
@@ -133,54 +143,61 @@ class PassageTest {
                 passage = Passage(goal, Rockets(0, 0), CLEARANCE, landsAtTarget) { terrain }
                 searchedAt = Int.MIN_VALUE / 2
             }
-            if (tick - searchedAt >= 40 || passage.drift > 4.0 || passage.remaining < 32.0 && tick - searchedAt >= 10) {
+            if (shouldReSearch(tick, searchedAt, passage)) {
                 passage.follow(search(terrain, position, goal))
                 searchedAt = tick
             }
-
-            val began = System.nanoTime()
             val controls = passage.steer(position, deltaMovement)
-            steerNanos += System.nanoTime() - began
             deltaMovement = ElytraMotion.updateFallFlyingMovement(deltaMovement, controls.yRot, controls.xRot, false)
+            findTouchPoint(terrain, position, deltaMovement)?.let { touch ->
+                val landed = landsAtTarget && isSafeTouchdown(terrain, touch, deltaMovement, goal)
+                return Flight(touch, tick, length, leastRoom, if (landed) null else touch, wet)
+            }
             val to = position.add(deltaMovement)
-
-            for (step in 1..4) {
-                val point = position.add(deltaMovement.scale(step / 4.0))
-                if (!terrain.isClear(Passage.box(point, 0.0))) {
-                    val landed = landsAtTarget && point.horizontalDistanceTo(goal) <= 4.0 &&
-                        point.y - goal.y in -1.0..1.5 && deltaMovement.y >= Landing.SAFE_SINK &&
-                        terrain.isClear(Passage.box(point.add(0.0, 0.5, 0.0), 0.0))
-                    if (landed) {
-                        return report(Flight(point, tick, length, leastRoom, null, wet), steerNanos)
-                    }
-                    println("touched at $point moving $deltaMovement after $tick ticks")
-                    return Flight(point, tick, length, leastRoom, point, wet)
-                }
-            }
-            if (to.distanceTo(goal) > LANDING_ROOM) {
-                leastRoom = min(leastRoom, room(terrain, to))
-            }
+            leastRoom = nextRoom(terrain, to, goal, leastRoom)
             length += deltaMovement.length()
             position = to
-            val box = Passage.box(to, 0.0)
-            val corners = BlockPos.containing(box.minX, box.minY, box.minZ) to BlockPos.containing(box.maxX, box.maxY, box.maxZ)
-            if (wet == null && BlockPos.betweenClosed(corners.first, corners.second).any { terrain.isWater(it.x, it.y, it.z) }) {
-                wet = to
-            }
-            if (!landsAtTarget && position.distanceTo(goal) <= RADIUS && goals(tick + 1) == goal) {
-                return report(Flight(position, tick, length, leastRoom, null, wet), steerNanos)
+            if (wet == null && isInWater(terrain, to)) wet = to
+            if (hasStoppedFlight(landsAtTarget, position, goal, tick, goals)) {
+                return Flight(position, tick, length, leastRoom, null, wet)
             }
         }
-        return report(Flight(position, maxTicks, length, leastRoom, null, wet), steerNanos)
+        return Flight(position, maxTicks, length, leastRoom, null, wet)
     }
 
-    private fun report(flight: Flight, steerNanos: Long): Flight {
-        println(
-            "flew %.0f blocks in %d ticks, least room %.2f, %d µs a tick".format(
-                flight.length, flight.ticks, flight.leastRoom, steerNanos / (flight.ticks + 1) / 1000,
-            ),
-        )
-        return flight
+    private fun nextRoom(terrain: Terrain, to: Vec3, goal: Vec3, leastRoom: Double): Double =
+        if (to.distanceTo(goal) > LANDING_ROOM) min(leastRoom, room(terrain, to)) else leastRoom
+
+    private fun hasStoppedFlight(
+        landsAtTarget: Boolean,
+        position: Vec3,
+        goal: Vec3,
+        tick: Int,
+        goals: (Int) -> Vec3,
+    ): Boolean = !landsAtTarget && position.distanceTo(goal) <= RADIUS && goals(tick + 1) == goal
+
+    private fun shouldReSearch(tick: Int, searchedAt: Int, passage: Passage): Boolean =
+        tick - searchedAt >= 40 || passage.drift > 4.0 || passage.remaining < 32.0 && tick - searchedAt >= 10
+
+    private fun findTouchPoint(terrain: Terrain, position: Vec3, deltaMovement: Vec3): Vec3? {
+        for (step in 1..4) {
+            val point = position.add(deltaMovement.scale(step / 4.0))
+            if (!terrain.isClear(Passage.box(point, 0.0))) return point
+        }
+        return null
+    }
+
+    private fun isSafeTouchdown(terrain: Terrain, point: Vec3, deltaMovement: Vec3, goal: Vec3): Boolean =
+        point.horizontalDistanceTo(goal) <= 4.0 &&
+            point.y - goal.y in -1.0..1.5 &&
+            deltaMovement.y >= Landing.SAFE_SINK &&
+            terrain.isClear(Passage.box(point.add(0.0, 0.5, 0.0), 0.0))
+
+    private fun isInWater(terrain: Terrain, pos: Vec3): Boolean {
+        val box = Passage.box(pos, 0.0)
+        val minCorner = BlockPos.containing(box.minX, box.minY, box.minZ)
+        val maxCorner = BlockPos.containing(box.maxX, box.maxY, box.maxZ)
+        return BlockPos.betweenClosed(minCorner, maxCorner).any { terrain.isWater(it.x, it.y, it.z) }
     }
 
     private fun search(terrain: Terrain, start: Vec3, goal: Vec3): Route {
@@ -215,7 +232,6 @@ class PassageTest {
 
     @Test
     fun `bending caves with pillars are glided through without touching anything and landed in at the end`() {
-        // Floor from y 100 down to 60 over 320 blocks, bending 20 blocks to either side
         val world = cave(0, 320) { z ->
             val center = (20 * sin(z * 2 * PI / 320)).toInt()
             val floor = 100 - z / 8
@@ -259,14 +275,12 @@ class PassageTest {
 
     @Test
     fun `a fall in a shaft is taken over and turned into the tunnel`() {
-        // A shaft 20 blocks wide and 60 deep opening into a tunnel along +z at its bottom
         val world = cave(0, 200) { z ->
             if (z < 20) Section(-10, 10, 40, 100) else Section(-10, 10, 40 - (z - 20) / 8, 60 - (z - 20) / 8)
         }
         val goal = Vec3(0.5, 30.0, 190.5)
 
         val flight = fly(world, Vec3(0.5, 95.0, 10.5), Vec3(0.0, -0.8, 0.0), 600, landsAtTarget = false) { goal }
-        // Pulling out of the fall at the bottom of the shaft takes some of the clearance
         assertClear(flight, slack = 0.9)
         assertTrue(flight.end.distanceTo(goal) <= RADIUS, "stopped at ${flight.end}, away from $goal")
     }

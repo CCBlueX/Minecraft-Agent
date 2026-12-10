@@ -42,7 +42,8 @@ public class DirectSearch(
 
     override fun advance(): Outcome<Route> {
         val standable = goals.mapNotNull(terrain::feet)
-        val goal = standable.minByOrNull { it.distanceToSqr(start) } ?: return Outcome.Failed(Failure.INVALID_DESTINATION)
+        val goal = standable.minByOrNull { it.distanceToSqr(start) }
+            ?: return Outcome.Failed(Failure.INVALID_DESTINATION)
         val distance = start.distanceTo(goal)
         return when {
             distance < 0.25 -> Outcome.AlreadyThere

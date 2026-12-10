@@ -21,6 +21,8 @@ package net.ccbluex.agent.v26_3.paper
 
 import net.ccbluex.agent.bukkit.BotBody
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.forwardImpulse
+import net.ccbluex.agent.math.strafeImpulse
 import net.ccbluex.agent.navigation.BodyTraits
 import net.ccbluex.agent.navigation.Teleporter
 import net.ccbluex.agent.simulation.PlayerSimulation
@@ -34,20 +36,13 @@ import net.ccbluex.agent.v26_3.paper.body.launch
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.ContainerMenu
-import net.minecraft.core.BlockPos
-import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.inventory.ContainerInput
-import net.minecraft.world.item.ItemStack
-import net.minecraft.world.item.context.UseOnContext
-import net.minecraft.world.phys.BlockHitResult
-import net.minecraft.world.phys.Vec3
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
-import org.bukkit.craftbukkit.block.CraftBlock
 import org.bukkit.craftbukkit.entity.CraftEntity
 import org.bukkit.craftbukkit.inventory.CraftItemStack
 import org.bukkit.entity.Projectile
@@ -55,28 +50,37 @@ import kotlin.math.max
 import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.ccbluex.agent.math.Direction as AgentDirection
 import net.ccbluex.agent.world.BlockHitResult as AgentBlockHitResult
+import net.ccbluex.agent.world.ContainerInput as AgentContainerInput
+import net.ccbluex.agent.world.Input as AgentInput
+import net.ccbluex.agent.world.InteractionHand as AgentInteractionHand
+import net.ccbluex.agent.world.entity.Entity as AgentEntity
+import net.ccbluex.agent.world.entity.Player as AgentPlayer
+import org.bukkit.entity.Entity as BukkitEntity
+import org.bukkit.entity.Player as BukkitPlayer
+import org.bukkit.inventory.ItemStack as BukkitItemStack
 
 /**
  * The body of a server bot on Paper 26.3: besides what every [BotBody] does, it fights as a modern player does, with
  * jabs and shields.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class PaperBody internal constructor(internal val handle: BotPlayer) : BotBody() {
 
     /**
      * The Bukkit side of the body, for equipment, health and plugins.
      */
-    override val entity: org.bukkit.entity.Player
+    override val entity: BukkitPlayer
         get() = handle.bukkitEntity
 
-    override val player: net.ccbluex.agent.world.entity.Player
+    override val player: AgentPlayer
         get() = handle.toAgent()
 
     /**
      * The level's players and the other living bot bodies in it, which the level keeps out of its player list.
      */
-    override fun players(): List<net.ccbluex.agent.world.entity.Player> {
+    override fun players(): List<AgentPlayer> {
         val level = handle.level()
         val bodies = BotPlayer.spawned.filter { it !== handle && it.level() === level && it.isAlive && !it.isRemoved }
         return (if (bodies.isEmpty()) level.players() else level.players() + bodies).map(Player::toAgent)
@@ -88,10 +92,12 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
 
     /**
      * A server bot has no host features to change keys, so [exact] changes nothing.
+     *
+     * @agent gemini-4-neon
      */
-    override fun press(input: net.ccbluex.agent.world.Input, exact: Boolean) {
-        handle.forward = axis(input.forward, input.backward)
-        handle.strafe = axis(input.left, input.right)
+    override fun press(input: AgentInput, exact: Boolean) {
+        handle.forward = input.forwardImpulse.toFloat()
+        handle.strafe = input.strafeImpulse.toFloat()
         handle.jump = input.jump
         handle.isShiftKeyDown = input.shift
         handle.sprintKey = input.sprint
@@ -114,21 +120,13 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
      */
     override fun selectHotbarSlot(slot: Int) {
         if (releasedSlot < 0) releasedSlot = handle.inventory.selectedSlot
-        holdSlot(slot)
+        handle.holdSlot(slot)
     }
 
     override fun releaseHotbarSlot() {
         if (releasedSlot < 0) return
-        holdSlot(releasedSlot)
+        handle.holdSlot(releasedSlot)
         releasedSlot = -1
-    }
-
-    // As the server takes a client's held slot change
-    private fun holdSlot(slot: Int) {
-        val inventory = handle.inventory
-        if (inventory.selectedSlot == slot) return
-        if (handle.usedItemHand == InteractionHand.MAIN_HAND) handle.stopUsingItem()
-        inventory.selectedSlot = slot
     }
 
     override fun startDestroy(pos: AgentBlockPos, face: AgentDirection): Boolean =
@@ -141,50 +139,16 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
         digging.stop()
     }
 
-    override fun useItemOn(hand: net.ccbluex.agent.world.InteractionHand, hit: AgentBlockHitResult): Boolean =
-        useItemOn(hand.toMinecraft(), hit.toMinecraft())
+    override fun useItemOn(hand: AgentInteractionHand, hit: AgentBlockHitResult): Boolean =
+        handle.performUseItemOn(hand.toMinecraft(), hit.toMinecraft(), ::touched)
 
-    // ServerGamePacketListenerImpl.handleUseItemOn: the server's checks, then the block's use and the item's
-    private fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
-        val level = handle.level()
-        val stack = handle.getItemInHand(hand)
-        val pos = hit.blockPos
-        if (!stack.isItemEnabled(level.enabledFeatures()) || !handle.isWithinBlockInteractionRange(pos, 1.0)) {
-            return false
-        }
-        if (pos.y > level.maxY || pos.y < level.minY) return false
-        if (level.server.isUnderSpawnProtection(level, pos, handle) || !level.mayInteract(handle, pos)) return false
-        val animation = stack.interactAnimation
-        val result = handle.gameMode.useItemOn(handle, level, stack, hand, hit)
-        touched(pos.toAgent())
-        touched(pos.relative(hit.direction).toAgent())
-        if (result is InteractionResult.Success && result.shouldSwing()) {
-            handle.swingAndResetAttackStrength(hand, animation, false)
-        }
-        return result.consumesAction()
-    }
-
-    override fun useItem(hand: net.ccbluex.agent.world.InteractionHand): Boolean = useItem(hand.toMinecraft())
-
-    // ServerGamePacketListenerImpl.handleUseItem, with the rotation the body has
-    private fun useItem(hand: InteractionHand): Boolean {
-        val level = handle.level()
-        val stack = handle.getItemInHand(hand)
-        if (stack.isEmpty || !stack.isItemEnabled(level.enabledFeatures())) return false
-        val animation = stack.interactAnimation
-        val result = handle.gameMode.useItem(handle, level, stack, hand)
-        if (result is InteractionResult.Success && result.shouldSwing()) {
-            handle.swingAndResetAttackStrength(hand, animation, false)
-        }
-        return result.consumesAction()
-    }
+    override fun useItem(hand: AgentInteractionHand): Boolean = handle.performUseItem(hand.toMinecraft())
 
     override fun simulate(input: SimulatedInput, yRot: Float): PlayerSimulation.Steered =
         SimulatedPlayer.fromPlayer(handle, input, TRAITS.navigatesInMovementTick, simulationHooks)
             .also { it.yRot = yRot }
 
-    // ServerGamePacketListenerImpl.handleInteract, at the middle of the entity's box
-    override fun interact(entity: net.ccbluex.agent.world.entity.Entity, hand: net.ccbluex.agent.world.InteractionHand): Boolean {
+    override fun interact(entity: AgentEntity, hand: AgentInteractionHand): Boolean {
         val target = entity.toMinecraft()
         val game = hand.toMinecraft()
         val stack = handle.getItemInHand(game)
@@ -199,37 +163,24 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
 
     override val teleporter: Teleporter = PositionTeleporter(handle)
 
-    /**
-     * Holds the body where it is: no movement keys, no gravity, no pushing. Only [moveTo] moves it then.
-     */
     override var anchored: Boolean
         get() = handle.anchored
         set(value) {
             handle.setAnchored(value)
         }
 
-    /**
-     * Whether hits push the body.
-     */
     override var knockback: Boolean
         get() = handle.knockback
         set(value) {
             handle.knockback = value
         }
 
-    /**
-     * Whether the body can die; an immortal body is healed after every hit.
-     */
     override var immortal: Boolean
         get() = handle.immortal
         set(value) {
             handle.immortal = value
         }
 
-    /**
-     * Whether players keep the body's tab list entry, unlisted, as they keep a real player's. Without, it goes two
-     * seconds after a player starts seeing the body, once the skin loaded: clients before 1.19.3 list every entry.
-     */
     override var tabEntry: Boolean
         get() = handle.tabEntry
         set(value) {
@@ -242,9 +193,6 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
             handle.isShiftKeyDown = value
         }
 
-    /**
-     * Sprints whenever the body runs forward, as a held sprint key; sprinting stops when it stops.
-     */
     override var isSprinting: Boolean
         get() = handle.isSprinting
         set(value) {
@@ -255,9 +203,6 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
     override val isOnGround: Boolean
         get() = handle.onGround()
 
-    /**
-     * Fall distance as a player has it, which crits and the mace smash depend on.
-     */
     override val fallDistance: Float
         get() = handle.fallDistance.toFloat()
 
@@ -269,9 +214,6 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
         handle.moveTo(x, y, z, yRot, xRot)
     }
 
-    /**
-     * Adds to the body's velocity, as a jump boost or a wind charge does.
-     */
     override fun push(x: Double, y: Double, z: Double) {
         handle.addDeltaMovement(x, y, z)
     }
@@ -288,70 +230,46 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
         handle.jump = jump
     }
 
-    override fun swing(hand: net.ccbluex.agent.world.InteractionHand) {
+    override fun swing(hand: AgentInteractionHand) {
         handle.swingHand(hand.toMinecraft())
     }
 
-    /**
-     * Hits [target] as a player would with the main hand item: weapon damage and enchantments scaled by the attack
-     * strength, sprint knockback, critical hits, the mace smash, a sword's sweep and an axe disabling a shield. Resets
-     * the attack strength. True when the target was hurt.
-     */
-    override fun attack(target: org.bukkit.entity.Entity): Boolean = handle.attackAsPlayer((target as CraftEntity).handle)
+    override fun attack(target: BukkitEntity): Boolean = handle.attackAsPlayer((target as CraftEntity).handle)
 
-    override fun attack(target: net.ccbluex.agent.world.entity.Entity) {
+    override fun attack(target: AgentEntity) {
         handle.attackAsPlayer(target.toMinecraft())
     }
 
     /**
      * A spear's jab where the body looks, as the client's stab action (ServerGamePacketListenerImpl): hits whatever
      * is along the main hand item's attack range, then its jab effects such as Lunge. False when it can't jab now.
+     *
+     * @agent gemini-4-neon
      */
-    public fun jab(): Boolean {
-        val item = handle.mainHandItem
-        val piercing = item.get(DataComponents.PIERCING_WEAPON) ?: return false
-        if (handle.cannotAttackWithItem(item, JAB_COOLDOWN_TICKS)) return false
-        piercing.attack(handle, net.minecraft.world.entity.EquipmentSlot.MAINHAND)
-        return true
-    }
+    public fun jab(): Boolean = handle.performJab()
 
     override fun stab() {
         jab()
     }
 
-    /**
-     * Attack strength in [0, 1], as the client's cooldown indicator.
-     */
     override val attackStrength: Float
         get() = handle.getAttackStrengthScale(0.5f)
 
-    /**
-     * The server's own combat; a plugin that brings 1.8 combat back is told by the fight rules.
-     */
     override val isCombat1_8: Boolean
         get() = false
 
-    /**
-     * Starts using the item in [hand]: raising a shield, eating, drinking, drawing a bow.
-     */
-    override fun startUsingItem(hand: net.ccbluex.agent.world.InteractionHand): Boolean {
-        val hand = hand.toMinecraft()
-        val item = handle.getItemInHand(hand)
+    override fun startUsingItem(hand: AgentInteractionHand): Boolean {
+        val mcHand = hand.toMinecraft()
+        val item = handle.getItemInHand(mcHand)
         if (item.isEmpty || handle.isUsingItem || handle.cooldowns.isOnCooldown(item)) return false
-        handle.startUsingItem(hand)
+        handle.startUsingItem(mcHand)
         return handle.isUsingItem
     }
 
-    /**
-     * Lets go of the item at once, as switching away does: a bow does not shoot.
-     */
     override fun stopUsingItem() {
         handle.stopUsingItem()
     }
 
-    /**
-     * Lets go of the item as a client releasing the use key: a drawn bow shoots, a trident is thrown.
-     */
     override fun releaseUsingItem() {
         handle.releaseUsingItem()
     }
@@ -377,49 +295,43 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
     override val inventoryMenu: ContainerMenu
         get() = handle.inventoryMenu.toAgent()
 
-    override fun clickInventory(menuSlot: Int, button: Int, type: net.ccbluex.agent.world.ContainerInput) {
+    override fun clickInventory(menuSlot: Int, button: Int, type: AgentContainerInput) {
         if (containerMenu == null) clicks.click(menuSlot, button, type.toMinecraft())
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun takeFromContainer(containerSlot: Int) {
-        clicks.click(containerSlot, 0, ContainerInput.QUICK_MOVE)
+        if (containerMenu != null) clicks.click(containerSlot, 0, ContainerInput.QUICK_MOVE)
     }
 
-    override fun clickContainer(containerSlot: Int, button: Int, type: net.ccbluex.agent.world.ContainerInput) {
-        clicks.click(containerSlot, button, type.toMinecraft())
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun clickContainer(containerSlot: Int, button: Int, type: AgentContainerInput) {
+        if (containerMenu != null) clicks.click(containerSlot, button, type.toMinecraft())
     }
 
     override fun closeContainer() {
         if (handle.containerMenu !== handle.inventoryMenu) handle.closeContainer()
     }
 
-    /**
-     * Whether a raised shield blocks hits from the front now.
-     */
     override val isBlocking: Boolean
         get() = handle.isBlocking
 
-    /**
-     * The shortest distance from the eyes to a target's hitbox at which a main hand hit lands (AttackRange).
-     */
     override val minAttackReach: Double
         get() {
             val range = handle.getAttackRangeWith(handle.mainHandItem)
             return max(0.0, (range.effectiveMinRange(handle) - range.hitboxMargin()).toDouble())
         }
 
-    /**
-     * The longest such distance.
-     */
     override val maxAttackReach: Double
         get() {
             val range = handle.getAttackRangeWith(handle.mainHandItem)
             return (range.effectiveMaxRange(handle) + range.hitboxMargin()).toDouble()
         }
 
-    /**
-     * Ticks a shield stays down after an axe hit; 0 when it can be raised.
-     */
     public val shieldCooldown: Int
         get() {
             val cooldowns = handle.cooldowns
@@ -433,85 +345,44 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
             }
         }
 
-    /**
-     * Throws or fires [item] the way the body looks: wind charge, ender pearl, snowball, arrow; null for others.
-     */
-    override fun launch(item: org.bukkit.inventory.ItemStack): Projectile? =
+    override fun launch(item: BukkitItemStack): Projectile? =
         handle.launch(CraftItemStack.asNMSCopy(item))?.bukkitEntity as? Projectile
 
-    /**
-     * Places [item]'s block against [face] of [against] as a player would, the item put in the main hand first:
-     * BlockPlaceEvent fires with the body, so protection plugins see it. False when nothing was placed.
-     */
-    override fun placeBlock(against: Block, face: BlockFace, item: org.bukkit.inventory.ItemStack): Boolean {
-        if (item.type.isAir) return false
-        val hit = hitOn(against, face)
-        val result = holdInMainHand(item).useOn(UseOnContext(handle, InteractionHand.MAIN_HAND, hit))
-        touched(hit.blockPos.toAgent())
-        touched(hit.blockPos.relative(hit.direction).toAgent())
-        if (!result.consumesAction()) return false
-        handle.swingHand(InteractionHand.MAIN_HAND)
-        return true
-    }
+    override fun placeBlock(against: Block, face: BlockFace, item: BukkitItemStack): Boolean =
+        handle.performPlaceBlock(against, face, item, ::touched)
 
-    /**
-     * How much of [block] one tick of digging with the main hand item takes off, as the client counts it; 1 breaks it.
-     */
     override fun destroyProgress(block: Block): Float {
-        val pos = posOf(block)
+        val pos = block.blockPos()
         return handle.level().getBlockState(pos).getDestroyProgress(handle, handle.level(), pos)
     }
 
-    /**
-     * Shows players the cracks of [block] dug [progress] far, in [0, 1); a negative progress takes them away.
-     */
     override fun showDestroyProgress(block: Block, progress: Float) {
         val stage = if (progress < 0f) -1 else minOf(9, (progress * 10).toInt())
-        handle.level().destroyBlockProgress(handle.id, posOf(block), stage)
+        handle.level().destroyBlockProgress(handle.id, block.blockPos(), stage)
     }
 
-    /**
-     * Breaks [block] as a player who dug it out: BlockBreakEvent with the body, the held tool's drops. False when it
-     * stays.
-     */
     override fun destroyBlock(block: Block): Boolean {
-        if (!handle.gameMode.destroyBlock(posOf(block))) return false
+        if (!handle.gameMode.destroyBlock(block.blockPos())) return false
         handle.swingHand(InteractionHand.MAIN_HAND)
         return true
     }
 
-    /**
-     * Right-clicks [face] of [block] with [item] as a player, the item put in the main hand first: the block's own use,
-     * then the item's, such as charging a respawn anchor or putting an end crystal on obsidian. False when nothing
-     * happened.
-     */
-    override fun useItemOn(block: Block, face: BlockFace, item: org.bukkit.inventory.ItemStack): Boolean {
+    override fun useItemOn(block: Block, face: BlockFace, item: BukkitItemStack): Boolean {
         if (item.type.isAir) return false
-        holdInMainHand(item)
-        return useItemOn(InteractionHand.MAIN_HAND, hitOn(block, face))
+        handle.holdInMainHand(item)
+        return handle.performUseItemOn(InteractionHand.MAIN_HAND, block.hitOn(face), ::touched)
     }
 
-    /**
-     * Right-clicks with [item] where the body looks, the item put in the main hand first: a bucket pours, a rod casts,
-     * a splash potion is thrown. The item stays in the main hand as the use left it. False when nothing happened.
-     */
-    override fun useItem(item: org.bukkit.inventory.ItemStack): Boolean {
+    override fun useItem(item: BukkitItemStack): Boolean {
         if (item.type.isAir) return false
-        holdInMainHand(item)
-        return useItem(InteractionHand.MAIN_HAND)
-    }
-
-    private fun holdInMainHand(item: org.bukkit.inventory.ItemStack): ItemStack {
-        val stack = CraftItemStack.asNMSCopy(item)
-        handle.setItemInHand(InteractionHand.MAIN_HAND, stack)
-        return stack
+        handle.holdInMainHand(item)
+        return handle.performUseItem(InteractionHand.MAIN_HAND)
     }
 
     override val turnsAtOnce: Boolean
         get() = handle.isFallFlying
 
     override fun remove() {
-        // BotPlayer.onRemoval takes the tab entry and the metadata away
         if (!handle.isRemoved) handle.discard()
     }
 
@@ -521,23 +392,5 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
             exactSimulation = false,
             navigatesInMovementTick = false,
         )
-        // ServerGamePacketListenerImpl's attack cooldown check for a stab
-        private const val JAB_COOLDOWN_TICKS = 5
-
-        private fun posOf(block: Block): BlockPos = BlockPos(block.x, block.y, block.z)
-
-        // A click on the middle of the face, as a client sends one
-        private fun hitOn(block: Block, face: BlockFace): BlockHitResult {
-            val direction = requireNotNull(CraftBlock.blockFaceToNotch(face)) { "Not a block face: $face" }
-            val pos = posOf(block)
-            val point = Vec3.atCenterOf(pos).add(direction.stepX * 0.5, direction.stepY * 0.5, direction.stepZ * 0.5)
-            return BlockHitResult(point, direction, pos, false)
-        }
-
-        private fun axis(positive: Boolean, negative: Boolean): Float = when {
-            positive == negative -> 0f
-            positive -> 1f
-            else -> -1f
-        }
     }
 }

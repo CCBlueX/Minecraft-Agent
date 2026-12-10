@@ -62,6 +62,7 @@ internal suspend fun Round.play(fromPedestal: Boolean) {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L433-L465)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private suspend fun Round.lootCenter() {
     val since = ticks
@@ -82,7 +83,6 @@ private suspend fun Round.lootCenter() {
         }
         val done = centerStep(since)
         if (done != null) {
-            centerDone = true
             gearUp(done)
             return
         }
@@ -117,12 +117,14 @@ private fun Round.centerStep(since: Long): String? {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L604-L642)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private suspend fun Round.gearUp(reason: String) {
     enter(Phase.GEAR, reason)
     val since = ticks
     while (true) {
         if (!engage() && !isLooting()) {
+            agent.takeMovement()
             resetTarget()
             val fed = agent.skills.eat?.wantsToEat != true
             if (fed && ticks - since >= GEAR_TICKS || ticks - since >= MAX_GEAR_TICKS) break

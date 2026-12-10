@@ -21,12 +21,20 @@ package net.ccbluex.agent.pathfinder
 
 import net.ccbluex.agent.v26_3.defineGameTypes
 import net.minecraft.SharedConstants
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.data.registries.VanillaRegistries
 import net.minecraft.server.Bootstrap
+import net.minecraft.server.RegistryLayer
+import net.minecraft.server.packs.PackType
+import net.minecraft.server.packs.repository.ServerPacksSource
+import net.minecraft.server.packs.resources.MultiPackResourceManager
+import net.minecraft.tags.TagLoader
 
 /**
- * Bootstraps the vanilla registries once per JVM, for tests that read blocks or items.
+ * Bootstraps the vanilla registries, data components, and vanilla tags once per JVM, for tests that read blocks or items.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public object MinecraftBootstrap {
 
@@ -34,6 +42,14 @@ public object MinecraftBootstrap {
         SharedConstants.tryDetectVersion()
         Bootstrap.bootStrap()
         defineGameTypes()
+        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS
+            .build(VanillaRegistries.createWorldLookup())
+            .forEach { it.apply() }
+        val vanilla = ServerPacksSource.createVanillaPackSource().fullResources()
+        val resources = MultiPackResourceManager(PackType.SERVER_DATA, listOf(vanilla))
+        val staticAccess = RegistryLayer.createRegistryAccess().getLayer(RegistryLayer.STATIC)
+        TagLoader.loadTagsForExistingRegistries(resources, staticAccess)
+            .forEach { it.apply() }
     }
 
     public fun ensureInitialized() {

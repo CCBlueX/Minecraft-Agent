@@ -36,41 +36,59 @@ import java.util.Random
  * the agent's shop ability; without one it plans with what it has.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public class BedWars @JvmOverloads constructor(
     override val senses: Senses,
     public val match: Match = Match(),
     public val strategy: Strategy = Strategy.ADAPTIVE,
-    callouts: Callouts = Callouts.NONE,
-    random: Random = Random(),
+    private val callouts: Callouts = Callouts.NONE,
+    private val random: Random = Random(),
     /**
      * Names of the players the agent serves; without any it keeps every resource for itself. Any case.
      */
     public val leaders: Set<String> = emptySet(),
 ) : GameMode {
 
-    private val activities = Activities(this, senses, match, strategy, callouts, random)
+    private var activities: Activities? = null
 
     override val name: String
         get() = "BedWars"
 
     override val phase: String
-        get() = activities.activity?.name ?: "WAITING"
+        get() = activities?.activity?.name ?: "WAITING"
 
     override val goal: String?
-        get() = activities.goal
+        get() = activities?.goal ?: "Waiting"
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     override fun tick(agent: Agent) {
-        activities.tick(agent)
+        val current = activities?.takeIf { it.agent === agent } ?: run {
+            activities?.stop()
+            Activities(
+                game = this,
+                agent = agent,
+                senses = senses,
+                match = match,
+                strategy = strategy,
+                callouts = callouts,
+                random = random,
+            ).also { activities = it }
+        }
+        current.tick()
     }
 
     override fun damaged(agent: Agent, attacker: Entity?) {
-        activities.damaged(attacker)
+        activities?.damaged(attacker)
     }
 
     override fun stop(agent: Agent) {
-        activities.stop()
+        activities?.stop()
+        activities = null
     }
 
     /**
@@ -88,6 +106,6 @@ public class BedWars @JvmOverloads constructor(
     internal fun isLeader(player: Player): Boolean = leaders.any { it.equals(player.scoreboardName, ignoreCase = true) }
 
     internal fun bedDestroyed(team: String, breaker: Player?) {
-        activities.bedDestroyed(team, breaker)
+        activities?.bedDestroyed(team, breaker)
     }
 }

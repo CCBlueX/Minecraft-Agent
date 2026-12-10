@@ -2189,6 +2189,7 @@ public final class net/ccbluex/agent/skills/danger/Dangers {
 
 public abstract interface class net/ccbluex/agent/skills/eat/Eat {
 	public static final field Companion Lnet/ccbluex/agent/skills/eat/Eat$Companion;
+	public static final field FED I
 	public static final field HUNGRY I
 	public static fun builtIn ()Lnet/ccbluex/agent/skills/eat/Eat;
 	public abstract fun getWantsToEat ()Z
@@ -2198,6 +2199,7 @@ public abstract interface class net/ccbluex/agent/skills/eat/Eat {
 }
 
 public final class net/ccbluex/agent/skills/eat/Eat$Companion {
+	public static final field FED I
 	public static final field HUNGRY I
 	public final fun builtIn ()Lnet/ccbluex/agent/skills/eat/Eat;
 	public final fun isFood (Lnet/ccbluex/agent/world/item/ItemStack;)Z
@@ -2263,6 +2265,9 @@ public final class net/ccbluex/agent/skills/farm/FarmingKt {
 	public static final fun farm (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/farm/Farm;Lnet/ccbluex/agent/tick/TickScope;)Lkotlinx/coroutines/Job;
 	public static final fun farm (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/farm/Farm;Lnet/ccbluex/agent/tick/TickScope;Ljava/util/function/IntConsumer;)Lkotlinx/coroutines/Job;
 	public static synthetic fun farm$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/farm/Farm;Lnet/ccbluex/agent/tick/TickScope;Ljava/util/function/IntConsumer;ILjava/lang/Object;)Lkotlinx/coroutines/Job;
+	public static final fun hasRipeCrop (Lnet/ccbluex/agent/skills/Agent;)Z
+	public static final fun hasRipeCrop (Lnet/ccbluex/agent/skills/Agent;I)Z
+	public static synthetic fun hasRipeCrop$default (Lnet/ccbluex/agent/skills/Agent;IILjava/lang/Object;)Z
 }
 
 public abstract interface class net/ccbluex/agent/skills/fight/Area {
@@ -3221,6 +3226,15 @@ public abstract interface class net/ccbluex/agent/skills/maps/MapTexts {
 	public abstract fun getShownTitle ()Ljava/lang/String;
 }
 
+public final class net/ccbluex/agent/skills/night/NightActionsKt {
+	public static final fun digOut (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun isShutIn (Lnet/ccbluex/agent/skills/Agent;)Z
+	public static final fun isUnderground (Lnet/ccbluex/agent/skills/Agent;)Z
+	public static final fun isUnderground (Lnet/ccbluex/agent/skills/Agent;I)Z
+	public static synthetic fun isUnderground$default (Lnet/ccbluex/agent/skills/Agent;IILjava/lang/Object;)Z
+	public static final fun isWalledIn (Lnet/ccbluex/agent/skills/Agent;)Z
+}
+
 public final class net/ccbluex/agent/skills/night/ShelterKt {
 	public static final fun canDigIn (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Z
 	public static final fun climbOut (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -3543,6 +3557,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public static final field END Ljava/lang/String;
 	public static final field NETHER Ljava/lang/String;
 	public static final field OVERWORLD Ljava/lang/String;
+	public static final field TICKS_PER_DAY J
 	public abstract fun blockEntities (IILnet/ccbluex/agent/world/block/BlockEntityType;)Ljava/util/List;
 	public abstract fun dimension ()Ljava/lang/String;
 	public abstract fun findBlocks (IIIILkotlin/jvm/functions/Function1;)Ljava/util/List;
@@ -3563,6 +3578,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public fun hasChunkAt (Lnet/ccbluex/agent/math/BlockPos;)Z
 	public abstract fun isBrightOutside ()Z
 	public abstract fun isDarkOutside ()Z
+	public fun isEvening ()Z
 	public fun isLoaded (Lnet/ccbluex/agent/math/BlockPos;)Z
 	public fun noBlockCollision (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Z
 	public fun placedState (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/BlockHitResult;Lnet/ccbluex/agent/math/ViewRotation;)Lnet/ccbluex/agent/world/block/BlockState;
@@ -3575,6 +3591,7 @@ public final class net/ccbluex/agent/world/Level$Companion {
 	public static final field END Ljava/lang/String;
 	public static final field NETHER Ljava/lang/String;
 	public static final field OVERWORLD Ljava/lang/String;
+	public static final field TICKS_PER_DAY J
 }
 
 public abstract interface class net/ccbluex/agent/world/LevelBlocks : net/ccbluex/agent/world/BlockGetter {
@@ -3740,7 +3757,7 @@ public abstract class net/ccbluex/agent/world/block/BlockState {
 	public final fun is (Lnet/ccbluex/agent/world/block/BlockKind;)Z
 	public abstract fun isAir ()Z
 	public abstract fun isCollisionShapeFullBlock (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Z
-	public final fun isFaceSturdy (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
+	public fun isFaceSturdy (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
 	public fun isMaxAge ()Z
 	public fun isSolidRender ()Z
 	public fun isValidBonemealTarget (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;)Z

@@ -36,9 +36,6 @@ import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-// What the mixins call. Everything runs on the client thread, for the account the game plays as at that moment: a
-// game that runs several accounts at once ticks each of them with its own player loaded.
-
 /**
  * Ticks a mouse turn keeps navigation's view turns off.
  */
@@ -120,11 +117,11 @@ internal fun isMouseTurning(): Boolean {
  * A new navigation hears the client's world from now on, until its owner lets go of it.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun register(navigation: ClientNavigation) {
     navigations.removeIf { it.get() == null }
     navigations += WeakReference(navigation)
-    // Its account counts as playing until its player had time for a first tick
     accounts.getOrPut(navigation.account) { AccountState().also { it.tickedAt = allPlayerTicks } }
 }
 
@@ -161,6 +158,7 @@ private fun ClientNavigation.adopt(account: String) {
  * keys and ask for rotations, and applies both before the player moves.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun afterInputTick(player: LocalPlayer, input: ClientInput) {
     val account = currentAccount()
@@ -168,15 +166,28 @@ internal fun afterInputTick(player: LocalPlayer, input: ClientInput) {
     state.playerTicks++
     state.tickedAt = ++allPlayerTicks
     state.walking.clear()
+    var hasDead = false
     for (reference in navigations) {
-        val navigation = reference.get() ?: continue
+        val navigation = reference.get()
+        if (navigation == null) {
+            hasDead = true
+            continue
+        }
         navigation.adopt(account)
         if (navigation.account == account && navigation.tick()) {
             state.walking += navigation
             navigation.body.applyTick(player, input)
         }
     }
+    if (hasDead) {
+        navigations.removeIf { it.get() == null }
+    }
 }
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun isNavigating(): Boolean = currentState()?.walking?.isNotEmpty() == true
 
 /**
  * In `Minecraft.tick`, right after the player sent its movement: the player looks through its camera again, which the
@@ -284,6 +295,7 @@ internal fun columnChanged(chunkX: Int, chunkZ: Int) {
  * The client switched to [level], or left the world with null.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun levelChanged(level: ClientLevel?) {
     val account = currentAccount()
@@ -291,7 +303,12 @@ internal fun levelChanged(level: ClientLevel?) {
     state.level?.let(SectionCache::forget)
     state.level = level
     state.lastSentRotation = null
-    forEachNavigation { it.navigator.levelChanged() }
+    state.walking.clear()
+    usingBodies.values.removeIf { it == account }
+    forEachNavigation { navigation ->
+        navigation.navigator.levelChanged()
+        navigation.body.release()
+    }
     if (level == null) {
         accounts.remove(account)
     }

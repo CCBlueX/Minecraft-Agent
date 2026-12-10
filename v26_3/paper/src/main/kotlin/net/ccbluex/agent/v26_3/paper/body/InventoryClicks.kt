@@ -21,6 +21,7 @@ package net.ccbluex.agent.v26_3.paper.body
 
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.inventory.ContainerInput
+import net.minecraft.world.inventory.InventoryMenu
 
 /**
  * The inventory clicks of a body, run as the server runs a client's container clicks: on the menu, then the changes
@@ -64,18 +65,17 @@ internal class InventoryClicks(private val player: BotPlayer) {
     }
 
     private companion object {
-        const val HOTBAR_START = 36
-        const val FEET = 36
-        const val HEAD = 39
-        const val FEET_SLOT = 8
-        const val OFFHAND_SLOT = 45
+        const val ARMOR_END = InventoryMenu.INV_SLOT_END + InventoryMenu.ARMOR_SLOT_COUNT - 1
 
-        // InventoryMenu lists the armor head first and the hotbar after the rest of the inventory
+        /**
+         * @agent gemini-4-neon
+         */
         fun menuSlot(inventorySlot: Int): Int = when (inventorySlot) {
-            in 0 until Inventory.SELECTION_SIZE -> HOTBAR_START + inventorySlot
-            in Inventory.SELECTION_SIZE until FEET -> inventorySlot
-            in FEET..HEAD -> FEET_SLOT - (inventorySlot - FEET)
-            Inventory.SLOT_OFFHAND -> OFFHAND_SLOT
+            in 0 until Inventory.SELECTION_SIZE -> InventoryMenu.USE_ROW_SLOT_START + inventorySlot
+            in Inventory.SELECTION_SIZE until InventoryMenu.INV_SLOT_END -> inventorySlot
+            in InventoryMenu.INV_SLOT_END..ARMOR_END ->
+                (InventoryMenu.ARMOR_SLOT_END - 1) - (inventorySlot - InventoryMenu.INV_SLOT_END)
+            Inventory.SLOT_OFFHAND -> InventoryMenu.SHIELD_SLOT
             else -> throw IllegalArgumentException("Not an inventory slot: $inventorySlot")
         }
     }

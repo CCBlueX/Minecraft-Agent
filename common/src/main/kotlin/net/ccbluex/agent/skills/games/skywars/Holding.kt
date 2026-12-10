@@ -20,21 +20,18 @@
 package net.ccbluex.agent.skills.games.skywars
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.math.clickPoint
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.buildingBlocks
-import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.games.TravelStep
 import net.ccbluex.agent.skills.isBuildingBlock
+import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.tick.waitTicks
-import net.ccbluex.agent.world.BlockHitResult
-import net.ccbluex.agent.world.InteractionHand
 import kotlin.math.hypot
 
 private const val HOLD_STRETCH = 200
@@ -43,7 +40,7 @@ private const val WALL_HALF = 2
 private const val WALL_DISTANCE = 3
 private const val WALL_HEIGHT = 2
 private const val WALL_BLOCKS = 24
-private const val PLACE_REACH = 4.5
+private const val PLACE_REACH = 4.2
 private const val BACK_WITHIN = 1.5
 private const val STAND_WITHIN = 1.0
 
@@ -53,54 +50,78 @@ private const val STAND_WITHIN = 1.0
  * as when it backs off to heal, the wall turns with the enemy and goes up with any blocks it has, out of their sight.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Round.holdSpot(what: String, counts: Boolean): Any? {
     val since = ticks
     var wallBase: BlockPos? = null
     var wall: List<BlockPos> = emptyList()
+    val skippedCells = HashSet<BlockPos>()
     while (true) {
         if (counts) {
             heldTicks++
             if (ticks - since > HOLD_STRETCH) decideAt = minOf(decideAt, ticks)
         }
-        val here = player.position()
-        val nearIsland = here.horizontalDistanceTo(island) <= SkyWars.ISLAND_RADIUS
-        val base = if (nearIsland) {
-            island
-        } else if (onIsland(here) || step(island, BACK_WITHIN, "island", "its island") != Step.MOVING) {
-            here
-        } else {
+        val base = holdBase()
+        if (base == null) {
             goal = "Going back to its island"
             waitTicks(1)
             continue
         }
-        val facing = enemies().minByOrNull { it.distanceToSqr(player) }?.position()
-            ?: middle()
-            ?: here.add(player.lookAngle)
+        val facing = holdFacing(player.position())
         val (dx, dz) = direction(base, facing)
         val baseBlock = BlockPos.containing(base)
         if (baseBlock != wallBase || !counts) {
             wallBase = baseBlock
             wall = wallCells(base, dx, dz)
+            skippedCells.clear()
         }
         val stand = base.add(dx * STAND_OUT, 0.0, dz * STAND_OUT)
-        if (here.horizontalDistanceTo(stand) > STAND_WITHIN) {
-            agent.walkTo(stand, STAND_WITHIN)
-            goal = what
-            waitTicks(1)
-            continue
-        }
-        val cell = wall.firstOrNull { canPlaceAt(it) }
-        if (cell != null && player.inventory.buildingBlocks() >= if (counts) WALL_BLOCKS else 1) {
-            goal = "Building a wall"
-            place(cell.below())
-        } else {
-            goal = what
-            val eye = player.eyePosition
-            agent.body.look(ViewRotation(ViewRotation.fromVector(facing.subtract(eye)).yRot, player.xRot), LookPurpose.AIM)
-            waitTicks(1)
-        }
+        stepStandOrBuild(stand, wall, skippedCells, facing, what, counts)
     }
+}
+
+private fun Round.holdBase(): Vec3? {
+    val here = player.position()
+    if (here.horizontalDistanceTo(island) <= SkyWars.ISLAND_RADIUS) return island
+    if (onIsland(here) || step(island, BACK_WITHIN, "island", "its island") != TravelStep.MOVING) return here
+    return null
+}
+
+private fun Round.holdFacing(here: Vec3): Vec3 =
+    enemies().minByOrNull { it.distanceToSqr(player) }?.position() ?: middle() ?: here.add(player.lookAngle)
+
+private suspend fun Round.stepStandOrBuild(
+    stand: Vec3,
+    wall: List<BlockPos>,
+    skippedCells: MutableSet<BlockPos>,
+    facing: Vec3,
+    what: String,
+    counts: Boolean,
+) {
+    if (player.position().horizontalDistanceTo(stand) > STAND_WITHIN) {
+        agent.walkTo(stand, STAND_WITHIN)
+        goal = what
+        waitTicks(1)
+        return
+    }
+    val cell = wall.firstOrNull { it !in skippedCells && canPlaceAt(it) }
+    val slot = if (cell != null && player.inventory.buildingBlocks() >= if (counts) WALL_BLOCKS else 1) {
+        player.inventory.slotOf(ItemMatch(::isBuildingBlock))
+    } else {
+        -1
+    }
+    if (cell != null && slot >= 0) {
+        goal = "Building a wall"
+        if (!agent.placeBlock(slot, cell)) skippedCells += cell
+        return
+    }
+    goal = what
+    agent.takeMovement()
+    val eye = player.eyePosition
+    val yaw = ViewRotation.fromVector(facing.subtract(eye)).yRot
+    agent.body.look(ViewRotation(yaw, player.xRot), LookPurpose.AIM)
+    waitTicks(1)
 }
 
 /**
@@ -136,31 +157,4 @@ private fun Round.canPlaceAt(cell: BlockPos): Boolean {
     val terrain = terrain
     return terrain.isPassable(cell.x, cell.y, cell.z) && !terrain.isPassable(cell.x, cell.y - 1, cell.z) &&
         player.eyePosition.distanceTo(Vec3.atCenterOf(cell)) <= PLACE_REACH
-}
-
-/**
- * Puts a building block onto the top of [below]: aims at its [clickPoint] until the rotation the server has hits that
- * face, at most a second, then clicks.
- *
- * @agent claude-opus-5-5
- * @agent claude-sonnet-5-5
- */
-internal suspend fun Round.place(below: BlockPos) {
-    val slot = player.inventory.slotOf(ItemMatch(::isBuildingBlock))
-    if (slot < 0) return
-    val body = agent.body
-    val hit = clickPoint(below, Direction.UP, player.uuid.mostSignificantBits xor below.asLong())
-    val rotation = ViewRotation.fromVector(hit.subtract(player.eyePosition))
-    agent.takeMovement()
-    body.hold(slot)
-    body.look(rotation, LookPurpose.AIM)
-    var ticks = 0
-    do {
-        waitTicks(1)
-        agent.takeMovement()
-        body.look(rotation, LookPurpose.AIM)
-    } while (!agent.navigator.canClick(below, Direction.UP) && ticks++ < 20)
-    agent.navigator.useItemOn(InteractionHand.MAIN_HAND, BlockHitResult(hit, Direction.UP, below, false))
-    body.releaseHotbarSlot()
-    waitTicks(1)
 }

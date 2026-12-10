@@ -73,7 +73,13 @@ class WalkJumpTest {
     }
 
     private fun route(world: TestWorld, goal: BlockPos): Route {
-        val search = RouteSearch(world.terrain(), Vec3(0.5, 1.0, 0.5), BlockDestination(listOf(goal)), abilities(), LIMITS)
+        val search = RouteSearch(
+            world.terrain(),
+            Vec3(0.5, 1.0, 0.5),
+            BlockDestination(listOf(goal)),
+            abilities(),
+            LIMITS,
+        )
         return completePath(search.advanceToEnd(), message = null)
     }
 
@@ -205,7 +211,6 @@ class WalkJumpTest {
     fun `jumps over deadly drops need risky jumps`() {
         assertTrue(!canJump(3, 0, 0, riskyJumps = false))
 
-        // The same gap with ground two blocks down: a miss is survived.
         val world = TestWorld().fill(-2, -2, -2, 5, -2, 2).fill(0, 0, 0, 0, 0, 0).fill(3, 0, 0, 3, 0, 0)
         val jumps = Jumps(world.terrain(), abilities(riskyJumps = false))
         assertNotNull(jumps.plan(BlockPos(0, 1, 0), 1.0, BlockPos(3, 1, 0), 1.0))
@@ -216,7 +221,6 @@ class WalkJumpTest {
         val wall = Blocks.COBBLESTONE_WALL.defaultBlockState()
         val world = TestWorld().set(0, 0, 0, wall).fill(2, 0, 0, 2, 0, 0)
 
-        // A plain sprint jump from the wall's top overshoots the block two away.
         val jump = Jumps(world.terrain(), abilities()).plan(BlockPos(0, 1, 0), 1.5, BlockPos(2, 1, 0), 1.0)
         assertNotNull(jump)
     }
@@ -238,7 +242,6 @@ class WalkJumpTest {
 
     @Test
     fun `a diagonal jump started facing away is turned to before the run`() {
-        // The first jump of the diagonal parkour game test, facing along +z as the player is put there.
         val world = TestWorld().fill(0, 0, 0, 0, 0, 0).fill(4, 0, 3, 4, 0, 3)
         val start = Vec3(0.5, 1.0, 0.5)
         assertTrue(leap(world, start, BlockPos(0, 1, 0), BlockPos(4, 1, 3), startYRot = 0f, turnShare = 0.45f))
@@ -246,7 +249,6 @@ class WalkJumpTest {
 
     @Test
     fun `a jump into a hole in a wall is run at to the end`() {
-        // A wall along z = 3 with a hole one block wide and two high, entered at an angle and a block up.
         val world = TestWorld().fill(0, 0, 0, 0, 0, 0).fill(-3, 1, 3, 5, 4, 3)
             .fill(1, 2, 3, 1, 3, 3, AIR).fill(-3, 1, 4, 5, 1, 6)
         assertTrue(leap(world, Vec3(0.5, 1.0, 0.5), BlockPos(0, 1, 0), BlockPos(1, 2, 3)))
