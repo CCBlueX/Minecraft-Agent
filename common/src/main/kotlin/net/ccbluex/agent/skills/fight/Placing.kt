@@ -114,7 +114,6 @@ internal class BlockPearl : Technique(Skill.BLOCK_PEARL, 60, 40) {
 
     override fun tick(fight: BuiltInFight): Boolean {
         val thrown = pearl?.takeIf { it.isAlive } ?: return false
-        // Null while it still turns to the face, for a second at most
         val built = Building.wall(fight, thrown.position(), level) ?: return fight.tick - since < 20
         return built && ++level <= 1
     }
@@ -133,6 +132,7 @@ internal class BlockPearl : Technique(Skill.BLOCK_PEARL, 60, 40) {
  * A cobweb on the feet of a grounded target close by, which keeps it from moving and from dodging crits.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Cobweb : Technique(Skill.COBWEB, 35, 80) {
 
@@ -157,8 +157,9 @@ internal class Cobweb : Technique(Skill.COBWEB, 35, 80) {
         val rotation = Aiming.rotation(fight.player.eyePosition, Building.top(against))
         fight.lookAt(rotation, 3.0)
         if (!fight.navigator.canClick(against, Direction.UP)) return fight.tick - since <= AIM_TICKS
-        if (fight.hands.mainHand.isOf(Items.COBWEB) && fight.clickLands())
+        if (fight.hands.mainHand.isOf(Items.COBWEB) && fight.clickLands()) {
             Building.placeOn(fight, against, Direction.UP)
+        }
         return false
     }
 
@@ -176,12 +177,16 @@ internal class Cobweb : Technique(Skill.COBWEB, 35, 80) {
  * From LiquidBounce: [GameBotBedWars.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBedWars.kt#L150-L180)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class WaterClutch : Technique(Skill.WATER_CLUTCH, 90, 40) {
 
     private var water: BlockPos? = null
     private var since = 0L
     private var pouredAt = 0L
+
+    override val isDefensive: Boolean
+        get() = true
 
     override fun can(fight: BuiltInFight): Boolean {
         val player = fight.player
@@ -226,7 +231,6 @@ internal class WaterClutch : Technique(Skill.WATER_CLUTCH, 90, 40) {
             }
             return !fight.player.onGround() && fight.tick - since < MAX_TICKS
         }
-        // Landed in it: the empty bucket takes the water back
         val point = Building.centre(poured, 0.5)
         fight.lookAt(point, 4.0)
         if (fight.player.onGround() || fight.player.isInWater) {

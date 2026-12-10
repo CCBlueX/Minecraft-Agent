@@ -21,24 +21,27 @@ package net.ccbluex.agent.skills.loot
 
 import net.ccbluex.agent.skills.CARRIED_SLOTS
 import net.ccbluex.agent.skills.buildingBlocks
+import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.isBuildingBlock
+import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.skills.itemId
-
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 
 /**
- * Which items make the agent better off: better armor or weapon, blocks, golden apples, pearls, and food, tools and
- * things to shoot it lacks, each up to its cap.
+ * Which items make the agent better off: better armor or weapon, blocks, golden apples, pearls, food, tools, PvP
+ * utilities and things to shoot it lacks, each up to its cap.
  *
  * @property blocks building blocks wanted at most
  * @property arrows arrows wanted at most
- * @property throwables snowballs and eggs wanted at most
+ * @property throwables snowballs, eggs and wind charges wanted at most
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public data class Wanted @JvmOverloads constructor(
     val blocks: Int = 64,
@@ -48,6 +51,7 @@ public data class Wanted @JvmOverloads constructor(
 
     public fun wants(player: Player, stack: ItemStack): Boolean = wants(player.inventory, stack)
 
+    /** @agent gemini-4-neon */
     internal fun wants(inventory: Inventory, stack: ItemStack): Boolean {
         if (stack.isEmpty) return false
         if (GearScore.armorSlot(stack) != null || GearScore.weaponScore(stack) > 0.0) {
@@ -55,17 +59,30 @@ public data class Wanted @JvmOverloads constructor(
         }
         return when {
             isBuildingBlock(stack) -> inventory.buildingBlocks() < blocks
-            stack.`is`(Items.GOLDEN_APPLE) || stack.`is`(Items.ENCHANTED_GOLDEN_APPLE) -> true
+            stack.isGoldenApple -> true
             stack.`is`(Items.ENDER_PEARL) -> true
-            (stack.food != null) -> count(inventory) { (it.food != null) } == 0
+            Eat.isFood(stack) -> count(inventory, Eat::isFood) == 0
             stack.itemId.endsWith(PICKAXE) -> count(inventory) { it.itemId.endsWith(PICKAXE) } == 0
             stack.itemId.endsWith(SHOVEL) -> count(inventory) { it.itemId.endsWith(SHOVEL) } == 0
             stack.`is`(Items.BOW) || stack.`is`(Items.FISHING_ROD) -> count(inventory, stack.item) == 0
             stack.`is`(Items.ARROW) -> count(inventory, Items.ARROW) < arrows
             isThrowable(stack) -> count(inventory, ::isThrowable) < throwables
-            else -> false
+            else -> wantsUtility(inventory, stack)
         }
     }
+
+    private fun wantsUtility(inventory: Inventory, stack: ItemStack): Boolean = when {
+        stack.`is`(Items.TOTEM_OF_UNDYING) -> count(inventory, Items.TOTEM_OF_UNDYING) < TOTEM_CAP
+        stack.`is`(Items.SHIELD) || stack.`is`(Items.WATER_BUCKET) || stack.`is`(Items.LAVA_BUCKET) ||
+            stack.`is`(Items.ELYTRA) -> count(inventory, stack.item) == 0
+        stack.`is`(Items.COBWEB) -> count(inventory, Items.COBWEB) < COBWEB_CAP
+        stack.`is`(Items.FIREWORK_ROCKET) -> count(inventory, Items.FIREWORK_ROCKET) < ROCKET_CAP
+        stack.`is`(Items.SPLASH_POTION) -> isUsefulPotion(stack) && count(inventory, ::isUsefulPotion) < POTION_CAP
+        else -> false
+    }
+
+    private fun isUsefulPotion(stack: ItemStack): Boolean =
+        stack.`is`(Items.SPLASH_POTION) && stack.potionEffects?.any { it.effect in USEFUL_POTIONS } == true
 
     private fun count(inventory: Inventory, item: Item) = count(inventory) { it.`is`(item) }
 
@@ -79,7 +96,19 @@ public data class Wanted @JvmOverloads constructor(
 
         private const val PICKAXE = "_pickaxe"
         private const val SHOVEL = "_shovel"
+        private const val TOTEM_CAP = 2
+        private const val COBWEB_CAP = 8
+        private const val ROCKET_CAP = 16
+        private const val POTION_CAP = 4
+        private val USEFUL_POTIONS = setOf(
+            MobEffects.INSTANT_HEALTH,
+            MobEffects.REGENERATION,
+            MobEffects.SPEED,
+            MobEffects.STRENGTH,
+        )
 
-        private fun isThrowable(stack: ItemStack) = stack.`is`(Items.SNOWBALL) || stack.`is`(Items.EGG)
+        private fun isThrowable(stack: ItemStack): Boolean =
+            stack.`is`(Items.SNOWBALL) || stack.`is`(Items.EGG) || stack.`is`(Items.BLUE_EGG) ||
+                stack.`is`(Items.BROWN_EGG) || stack.`is`(Items.WIND_CHARGE)
     }
 }

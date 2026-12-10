@@ -24,12 +24,14 @@ import net.ccbluex.agent.navigation.FED
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.bestFoodSlot
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.fight.BuiltInFight
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.EnumMap
+import java.util.Locale
 import java.util.concurrent.ThreadLocalRandom
 
 /**
@@ -39,6 +41,7 @@ import java.util.concurrent.ThreadLocalRandom
  * stands still. In a fight it heals only as [fightAllowsHeal] says.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Eating : Eat {
 
@@ -50,6 +53,9 @@ internal class Eating : Eat {
     private var since = 0L
     private var started = false
     private var xRot = 0f
+    private var startFood = 0
+    private var startHealth = 0f
+    private var startCount = 0
 
     /**
      * Eating food up to [FED] once hunger got to [Eat.HUNGRY], or while hurt, as health comes back only from there.
@@ -106,17 +112,27 @@ internal class Eating : Eat {
         }
     }
 
+    /** @agent gemini-4-neon */
     private fun start(agent: Agent, meal: Meal, slot: Int) {
         this.meal = meal
-        item = agent.body.player.inventory.getItem(slot).copy()
+        val player = agent.body.player
+        item = player.inventory.getItem(slot).copy()
+        startFood = player.foodData.foodLevel
+        startHealth = player.health + player.absorptionAmount
+        startCount = item.count
         hotbar = agent.body.hold(slot)
         since = agent.ticks
         started = false
         xRot = ThreadLocalRandom.current().nextDouble(THROW_X_ROT_MIN, THROW_X_ROT_MAX).toFloat()
         if (meal == Meal.FOOD) feeding = true
-        agent.decide("Eat ${meal.name.lowercase()}", meal.priority.toDouble(), "hp ${agent.body.player.health}")
+        agent.decide(
+            "Eat ${meal.name.lowercase(Locale.ROOT)}",
+            meal.priority.toDouble(),
+            "hp ${player.health}",
+        )
     }
 
+    /** @agent gemini-4-neon */
     private fun continueMeal(agent: Agent) {
         val meal = meal ?: return
         val body = agent.body
@@ -128,31 +144,46 @@ internal class Eating : Eat {
         body.selectHotbarSlot(hotbar)
         if (age < 1) return
 
-        when (meal.use) {
-            Meal.Use.HOLD -> {
-                if (body.isUsingItem) {
-                    started = true
-                } else if (started) {
-                    finish(agent, eaten = true)
-                    return
-                } else if (age > START_TICKS) {
-                    finish(agent, eaten = false)
-                    return
-                } else {
-                    body.startUsingItem(InteractionHand.MAIN_HAND)
-                }
-                if (age > HOLD_TICKS) finish(agent, eaten = false)
-            }
-
+        val use = if (meal == Meal.SOUP && !isInstantSoup(agent)) Meal.Use.HOLD else meal.use
+        when (use) {
+            Meal.Use.HOLD -> continueHoldMeal(agent, age)
             Meal.Use.CLICK -> finish(agent, eaten = body.useItem(InteractionHand.MAIN_HAND))
-
             Meal.Use.THROW_DOWN -> {
-                body.look(ViewRotation(body.player.yRot, xRot), LookPurpose.AIM)
+                body.look(ViewRotation(body.player.yRot, xRot), LookPurpose.STEER)
                 if (body.sentRotation.xRot >= xRot - AIM_TOLERANCE || age >= THROW_TICKS) {
                     finish(agent, eaten = body.useItem(InteractionHand.MAIN_HAND))
                 }
             }
         }
+    }
+
+    private fun continueHoldMeal(agent: Agent, age: Long) {
+        val body = agent.body
+        if (body.isUsingItem) {
+            started = true
+        } else if (started) {
+            finish(agent, eaten = hasConsumed(agent))
+            return
+        } else if (age > START_TICKS) {
+            finish(agent, eaten = false)
+            return
+        } else {
+            body.startUsingItem(InteractionHand.MAIN_HAND)
+        }
+        if (age > HOLD_TICKS) finish(agent, eaten = hasConsumed(agent))
+    }
+
+    private fun isInstantSoup(agent: Agent): Boolean =
+        (agent.skills.fight as? BuiltInFight)?.rules?.instantSoup == true
+
+    private fun hasConsumed(agent: Agent): Boolean {
+        val player = agent.body.player
+        val current = player.inventory.getItem(hotbar)
+        val stackDropped = current.isEmpty && startCount == 1 ||
+            ItemStack.isSameItemSameComponents(current, item) && current.count < startCount
+        return stackDropped ||
+            player.foodData.foodLevel > startFood ||
+            player.health + player.absorptionAmount > startHealth
     }
 
     private fun finish(agent: Agent, eaten: Boolean) {

@@ -25,6 +25,7 @@ import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.pathfinder.route.BackgroundSearch
 import net.ccbluex.agent.pathfinder.route.BlockDestination
+import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.teleport.Route
@@ -98,14 +99,28 @@ public class Trip @JvmOverloads constructor(
      * or [Outcome.Failed], or [Outcome.Searching] when the search was dropped first, by another request, [reset],
      * [comeBack] or the level going away.
      */
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     @JvmOverloads
     public fun request(
         origin: Vec3,
         goals: List<BlockPos>,
         maxLength: Double,
-        destination: Vec3 = Vec3.atBottomCenterOf(goals.first()),
+        destination: Vec3 = goals.firstOrNull()?.let(Vec3::atBottomCenterOf) ?: origin,
         found: Consumer<Outcome<Route>>? = null,
     ) {
+        if (goals.isEmpty()) {
+            search.cancel()
+            searchStart = origin
+            searchEnd = destination
+            val dropped = this.found
+            this.found = null
+            dropped?.accept(Outcome.Searching)
+            found?.accept(Outcome.Failed(Failure.INVALID_DESTINATION))
+            return
+        }
         val limits = Limits(maxLength)
         val goal = BlockDestination(goals)
         val stepLength = options.stepLength
@@ -216,12 +231,13 @@ public class Trip @JvmOverloads constructor(
  * dropped first. Cancelling the caller or a failing requirement stops the search.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public suspend fun Trip.route(
     origin: Vec3,
     goals: List<BlockPos>,
     maxLength: Double,
-    destination: Vec3 = Vec3.atBottomCenterOf(goals.first()),
+    destination: Vec3 = goals.firstOrNull()?.let(Vec3::atBottomCenterOf) ?: origin,
 ): Outcome<Route> {
     var outcome: Outcome<Route>? = null
     val found = Consumer<Outcome<Route>> { outcome = it }

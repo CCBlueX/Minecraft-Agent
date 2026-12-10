@@ -19,12 +19,14 @@
 
 package net.ccbluex.agent.navigation
 
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.world.Input
 
 /**
  * The keys a walk sets over one tick, which the navigator presses at its end.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class MovementKeys {
 
@@ -39,13 +41,10 @@ internal class MovementKeys {
 }
 
 /**
- * Whether any of the four movement keys is held.
- */
-internal val Input.isMoving: Boolean
-    get() = forward || backward || left || right
-
-/**
  * The four movement keys of this with [jump], [sneak] and [sprint].
+ *
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Input.withKeys(jump: Boolean, sneak: Boolean, sprint: Boolean): Input =
-    Input(forward, backward, left, right, jump, sneak, sprint)
+    copy(jump = jump, sneak = sneak, sprint = sprint)

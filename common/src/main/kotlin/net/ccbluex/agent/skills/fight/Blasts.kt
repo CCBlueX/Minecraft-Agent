@@ -73,6 +73,8 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 10) {
 
     /**
      * The block the crystal goes on: under a free cell beside the target, within reach.
+     *
+     * @agent gemini-4-neon
      */
     private fun spot(fight: BuiltInFight): BlockPos? {
         val target = fight.target ?: return null
@@ -81,26 +83,36 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 10) {
         val obsidian = fight.hands.has { it.isOf(Items.OBSIDIAN) }
         var best: BlockPos? = null
         var bestScore = Double.MAX_VALUE
-        // Obsidian already in the ground beside the target, or a free cell beside its feet to put obsidian in
         for (dy in -1..0) for (dx in -1..1) for (dz in -1..1) {
             if (dx == 0 && dz == 0) continue
             val block = feet.offset(dx, dy, dz)
-            val usable = crystalBase(fight, block) || dy == 0 && obsidian && Building.air(fight, block) &&
-                Building.solid(fight, block.below()) && !Building.occupied(fight, block, 1)
-            if (!usable || !Building.air(fight, block.above()) || !Building.air(fight, block.above(2))) continue
-            if (!fight.mayPlace(block.above()) || !crystalBase(fight, block) && !fight.mayPlace(block)) continue
-            // A crystal needs the two cells above free of entities
-            if (Building.occupied(fight, block.above(), 2)) continue
-            val top = Building.top(block)
-            if (top.distanceTo(eye) > PLACE_REACH) continue
-            val score = top.distanceTo(target.position()) - 0.3 * top.distanceTo(fight.player.position()) +
-                fight.placementNoise()
+            val score = crystalSpotScore(fight, target, eye, block, dy == 0 && obsidian) ?: continue
             if (score < bestScore) {
                 best = block
                 bestScore = score
             }
         }
         return best
+    }
+
+    private fun crystalSpotScore(
+        fight: BuiltInFight,
+        target: LivingEntity,
+        eye: Vec3,
+        block: BlockPos,
+        canPlaceObsidian: Boolean,
+    ): Double? {
+        val hasBase = crystalBase(fight, block)
+        val usable = hasBase || canPlaceObsidian && Building.air(fight, block) &&
+            Building.solid(fight, block.below()) && !Building.occupied(fight, block, 1)
+        val clearAbove = Building.air(fight, block.above()) && Building.air(fight, block.above(2))
+        val legal = fight.mayPlace(block.above()) && (hasBase || fight.mayPlace(block))
+        if (!usable || !clearAbove || !legal || Building.occupied(fight, block.above(), 2)) return null
+        val top = Building.top(block)
+        if (top.distanceTo(eye) > PLACE_REACH) return null
+        return top.distanceTo(target.position()) -
+            0.3 * top.distanceTo(fight.player.position()) +
+            fight.placementNoise()
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -119,50 +131,56 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 10) {
         fight.attackHeld = true
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
         if (fight.tick - since > (if (axing) 24 else 12) + arm) return false
-        when (phase) {
-            Phase.OBSIDIAN -> {
-                if (!fight.hands.hold { it.isOf(Items.OBSIDIAN) }) return false
-                // Still turning or a missed click: the skill's own time limit ends the wait
-                if (!place(fight, base.below())) return true
-                next(fight, Phase.PLACE)
-            }
-            Phase.PLACE -> {
-                // A crystal is no block: it goes on by a right click on the obsidian
-                if (!fight.hands.hold { it.isOf(Items.END_CRYSTAL) }) return false
-                if (!place(fight, base)) return true
-                next(fight, Phase.HIT)
-            }
-            Phase.HIT -> {
-                val crystal = existing(fight) ?: return fight.tick - phaseAt < 3
-                val point = crystal.position().add(0.0, 1.0, 0.0)
-                if (fight.tick - phaseAt < arm) {
-                    fight.lookAt(point, 4.0)
-                    return true
-                }
-                // A raised shield takes the whole blast from in front: axe it down first, or wait for it to drop
-                if (wary && Shielding.targetBlocking(fight) && faces(target, crystal.position())) {
-                    if (!Shielding.holdAxe(fight)) return true
-                    axing = true
-                    if (fight.inReach(target) && fight.aimedAt(target)) {
-                        fight.strike(target)
-                        if (!Shielding.targetBlocking(fight)) fight.stunUntil = fight.tick + Shielding.STUN_TICKS
-                    }
-                    return true
-                }
-                val rotation = Aiming.rotation(fight.player.eyePosition, point)
-                fight.lookAt(rotation, 4.0)
-                if (fight.aimed(rotation, 12.0)) {
-                    fight.hands.holdPrimary()
-                    if (fight.inReach(crystal)) fight.strike(crystal)
-                    return false
-                }
-            }
+        return when (phase) {
+            Phase.OBSIDIAN -> tickObsidian(fight)
+            Phase.PLACE -> tickPlace(fight)
+            Phase.HIT -> tickHit(fight, target)
         }
+    }
+
+    private fun tickObsidian(fight: BuiltInFight): Boolean {
+        if (!fight.hands.hold { it.isOf(Items.OBSIDIAN) }) return false
+        if (place(fight, base.below())) next(fight, Phase.PLACE)
         return true
+    }
+
+    private fun tickPlace(fight: BuiltInFight): Boolean {
+        if (!fight.hands.hold { it.isOf(Items.END_CRYSTAL) }) return false
+        if (place(fight, base)) next(fight, Phase.HIT)
+        return true
+    }
+
+    private fun tickHit(fight: BuiltInFight, target: LivingEntity): Boolean {
+        val crystal = existing(fight) ?: return fight.tick - phaseAt < 3
+        val point = crystal.position().add(0.0, 1.0, 0.0)
+        if (fight.tick - phaseAt < arm) {
+            fight.lookAt(point, 4.0)
+            return true
+        }
+        if (wary && Shielding.targetBlocking(fight) && faces(target, crystal.position())) {
+            breakShieldForBlast(fight, target)
+            return true
+        }
+        val rotation = Aiming.rotation(fight.player.eyePosition, point)
+        fight.lookAt(rotation, 4.0)
+        if (!fight.aimed(rotation, 12.0)) return true
+        fight.hands.holdPrimary()
+        if (fight.inReach(crystal)) fight.strike(crystal)
+        return false
+    }
+
+    private fun breakShieldForBlast(fight: BuiltInFight, target: LivingEntity) {
+        if (!Shielding.holdAxe(fight)) return
+        axing = true
+        if (fight.inReach(target) && fight.aimedAt(target)) {
+            fight.strike(target)
+            if (!Shielding.targetBlocking(fight)) fight.stunUntil = fight.tick + Shielding.STUN_TICKS
+        }
     }
 
     private fun next(fight: BuiltInFight, phase: Phase) {
@@ -226,6 +244,8 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
 
     /**
      * A free cell or an anchor beside the target's feet, within reach.
+     *
+     * @agent gemini-4-neon
      */
     private fun spot(fight: BuiltInFight): BlockPos? {
         val target = fight.target ?: return null
@@ -237,20 +257,30 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         for (dx in -1..1) for (dz in -1..1) {
             if (dx == 0 && dz == 0) continue
             val cell = feet.offset(dx, 0, dz)
-            val usable = isAnchor(fight, cell) ||
-                anchors && Building.air(fight, cell) && Building.solid(fight, cell.below()) &&
-                !Building.occupied(fight, cell, 1)
-            if (!usable || !fight.mayPlace(cell)) continue
-            val centre = Vec3.atCenterOf(cell)
-            if (centre.distanceTo(eye) > PLACE_REACH) continue
-            val score = centre.distanceTo(target.position()) - 0.3 * centre.distanceTo(fight.player.position()) +
-                fight.placementNoise()
+            val score = anchorSpotScore(fight, target, eye, cell, anchors) ?: continue
             if (score < bestScore) {
                 best = cell
                 bestScore = score
             }
         }
         return best
+    }
+
+    private fun anchorSpotScore(
+        fight: BuiltInFight,
+        target: LivingEntity,
+        eye: Vec3,
+        cell: BlockPos,
+        hasAnchors: Boolean,
+    ): Double? {
+        val usable = isAnchor(fight, cell) ||
+            hasAnchors && Building.air(fight, cell) && Building.solid(fight, cell.below()) &&
+            !Building.occupied(fight, cell, 1)
+        if (!usable || !fight.mayPlace(cell)) return null
+        val centre = Vec3.atCenterOf(cell)
+        if (centre.distanceTo(eye) > PLACE_REACH) return null
+        return centre.distanceTo(target.position()) - 0.3 * centre.distanceTo(fight.player.position()) +
+            fight.placementNoise()
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -266,29 +296,22 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         fight.attackHeld = true
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
-        if (fight.tick - since > MAX_TICKS) return false
+        if (fight.tick - since > MAX_TICKS || !placing && !isAnchor(fight, anchor)) return false
         if (placing) return place(fight)
-        // Gone: it blew up
-        if (!isAnchor(fight, anchor)) return false
-        coverFace?.let { return cover(fight, it) }
-        // One charge is enough: a charged anchor goes off when used with anything but glowstone
         val item: (ItemStack) -> Boolean =
-            if (charged) { it -> !it.isOf(Items.GLOWSTONE) } else { it -> it.isOf(Items.GLOWSTONE) }
-        if (!fight.hands.hold(item)) return false
-        fight.lookAt(Building.top(anchor), 4.0)
-        if (fight.tick < useAt) return true
-        // A block on the anchor's face towards the fighter takes most of the blast off it
-        if (charged && !covered) {
-            covered = true
-            if (fight.random.nextDouble() < minOf(1.0, fight.skillLevel.technique)) {
-                coverFace = coverSide(fight)
-                coverAt = fight.tick
-                if (coverFace != null) return true
-            }
+            if (charged) { stack -> !stack.isOf(Items.GLOWSTONE) } else { stack -> stack.isOf(Items.GLOWSTONE) }
+        return coverFace?.let { cover(fight, it) } ?: run {
+            if (!fight.hands.hold(item)) return@run false
+            fight.lookAt(Building.top(anchor), 4.0)
+            fight.tick < useAt || detonateOrCharge(fight)
         }
-        // The click waits for the rotation the server has to hit the top; MAX_TICKS bounds the wait
+    }
+
+    private fun detonateOrCharge(fight: BuiltInFight): Boolean {
+        if (startAnchorCover(fight)) return true
         if (!fight.navigator.canClick(anchor, Direction.UP)) return true
         if (tries++ >= TRIES) return false
         if (!fight.clickLands()) {
@@ -297,7 +320,6 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         }
         if (Building.placeOn(fight, anchor, Direction.UP) && !charged) {
             charged = true
-            // A charged anchor waits a moment before it is set off on the easier levels
             useAt = fight.tick + fight.random.nextInt(1, 3) + fight.slow(0, 10)
             return true
         }
@@ -305,12 +327,20 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         return true
     }
 
+    private fun startAnchorCover(fight: BuiltInFight): Boolean {
+        if (!charged || covered) return false
+        covered = true
+        if (fight.random.nextDouble() >= minOf(1.0, fight.skillLevel.technique)) return false
+        coverFace = coverSide(fight)
+        coverAt = fight.tick
+        return coverFace != null
+    }
+
     private fun place(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.RESPAWN_ANCHOR) }) return false
         val below = anchor.below()
         fight.lookAt(Building.top(below), 4.0)
         if (!Building.air(fight, anchor)) return false
-        // The click waits for the rotation the server has to hit the top; MAX_TICKS bounds the wait
         if (!fight.navigator.canClick(below, Direction.UP)) return true
         if (!fight.clickLands() || !Building.placeOn(fight, below, Direction.UP)) return true
         placing = false

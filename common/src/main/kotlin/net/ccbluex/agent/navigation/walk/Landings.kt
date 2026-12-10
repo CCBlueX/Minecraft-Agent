@@ -35,6 +35,7 @@ import kotlin.math.abs
  * From LiquidBounce: [AssistedJump.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/AssistedJump.kt#L300-L341), [AssistedJump.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/AssistedJump.kt#L415-L460)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Landings {
     var best: Landing? = null
@@ -58,24 +59,21 @@ internal class Landings {
 
     class Missed(val pos: BlockPos, val top: Double, val intent: Double)
 
+    class Stand(val feet: BlockPos, val height: Double)
+
     companion object {
         private const val MAX_DROP = 4
         private const val MAX_BOUNCE_DROP = 12
-
-        /**
-         * How far a fall onto slime has to be for the bounce to get higher than a jump.
-         */
         private const val BOOST_DROP = 1.0
         private const val DROP_PENALTY = 0.5
-
-        /**
-         * How much more a block out of reach from here has to be headed for to be run up to instead.
-         */
         private const val INTENT_SLACK = 0.5
         private const val MAX_RUN_UPS = 3
 
         /**
-         * The jumps from [feet], standing at [height], to the blocks within [maxAngle] of [heading].
+         * The jumps from [stand] to the blocks within [maxAngle] of [heading].
+         *
+         * @agent claude-opus-5-5
+         * @agent gemini-4-neon
          */
         fun find(
             targets: JumpTargets,
@@ -84,12 +82,13 @@ internal class Landings {
             yRot: Float,
             heading: Float,
             maxAngle: Float,
-            feet: BlockPos,
-            height: Double,
+            stand: Stand,
         ): Landings {
             val terrain = targets.terrain
             val position = state.position
             val found = Landings()
+            val feet = stand.feet
+            val height = stand.height
             targets.forEach(
                 feet.x, feet.y, feet.z, height, MAX_DROP, MAX_BOUNCE_DROP, state.deltaY, around = true,
             ) { x, y, z, top ->
@@ -98,8 +97,6 @@ internal class Landings {
                     return@forEach true
                 }
 
-                // Below a course is where a missed jump ends, so any block level with it or higher comes first. Slime
-                // and beds bounce back up.
                 val restitution = terrain.restitution(x, top, z)
                 val bounces = restitution > 0.0
                 val drop = maxOf(0.0, height - top)
@@ -109,7 +106,6 @@ internal class Landings {
                 if (jump == null) {
                     found.missed += Missed(pos, top, intent)
                 } else if (intent - jump.margin < found.bestScore) {
-                    // The bounce gets as high as the fall times the restitution squared.
                     val takesOff = bounces && drop * restitution * restitution >= BOOST_DROP
                     found.best = Landing(pos, top, jump, bounces = bounces, takesOff = takesOff)
                     found.bestScore = intent - jump.margin

@@ -21,12 +21,14 @@ package net.ccbluex.agent.pathfinder.terrain
 
 import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.BlockGrid
+import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.LiveLevel
@@ -37,6 +39,7 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.DoubleBlockHalf
 import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.block.Shapes
+import net.ccbluex.agent.world.block.Shapes.EPSILON
 import net.ccbluex.agent.world.block.VoxelShape
 import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_HEIGHT
 import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_WIDTH
@@ -70,6 +73,10 @@ public class Terrain(
      * Collision shapes of the closed blocks that count as open.
      */
     private val closed = Long2ObjectOpenHashMap<VoxelShape>()
+
+    @InternalAgentApi
+    override var generation: Long = 0L
+        private set
 
     public val minY: Int get() = level.minY
 
@@ -151,13 +158,11 @@ public class Terrain(
         return when {
             block.`is`(BlockKind.DOOR) -> block.`is`(BlockKind.OPENS_BY_HAND)
             block.`is`(BlockKind.FENCE_GATE) -> true
-            // Iron is the only vanilla trapdoor a hand cannot open.
             block.`is`(BlockKind.TRAPDOOR) -> block !== Blocks.IRON_TRAPDOOR && !isFloor(x, y, z)
             else -> false
         }
     }
 
-    // A trapdoor to stand on, unless it covers a ladder or vine or has no room above.
     private fun isFloor(x: Int, y: Int, z: Int) = state(x, y - 1, z).block !in CLIMBABLE &&
         isEmpty(x, y + 1, z) && isEmpty(x, y + 2, z)
 
@@ -182,7 +187,7 @@ public class Terrain(
             return state.getValue(BlockStateProperties.HORIZONTAL_FACING).opposite
         }
 
-        for (side in HORIZONTAL) {
+        for (side in Direction.Plane.HORIZONTAL) {
             val sx = x + side.stepX
             val sz = z + side.stepZ
             if (isGrip(sx, y, sz) || isGrip(sx, y + 1, sz)) {
@@ -252,7 +257,7 @@ public class Terrain(
     public fun sweep(from: Vec3, to: Vec3): Boolean {
         val movement = to.subtract(from)
         val box = box(from)
-        val colliders = colliders(box.expandTowards(movement))
+        val colliders = collectColliders(box.expandTowards(movement))
         if (colliders.isEmpty()) {
             return true
         }
@@ -285,22 +290,26 @@ public class Terrain(
     /**
      * Drops what is cached for [pos], which became [state], and for the blocks depending on it; true if anything
      * was. A change that leaves the collision alike, as a growing crop does, is ignored.
+     *
+     * @agent gemini-4-neon
      */
     public fun invalidate(pos: BlockPos, state: BlockState): Boolean {
         val key = pos.asLong()
         val old = states.get(key)
         if (old != null && isAlike(old, state, pos)) {
             if (state.getOptionalValue(BlockStateProperties.OPEN) == true) {
-                // An opened door keeps the shape it counted with, but no longer needs opening.
                 closed.remove(key)
             }
             return false
         }
 
+        generation++
         var cached = states.remove(key) != null
         cached = drop(pos.x, pos.y, pos.z) || cached
+        for (side in Direction.Plane.HORIZONTAL) {
+            cached = drop(pos.x + side.stepX, pos.y, pos.z + side.stepZ) || cached
+        }
         if (canOpenDoors) {
-            // Whether a trapdoor counts as open depends on the blocks below and above it, see [isFloor].
             for (dy in TRAPDOOR_NEIGHBOURS) {
                 if (states.get(BlockPos.asLong(pos.x, pos.y + dy, pos.z))?.block?.`is`(BlockKind.TRAPDOOR) == true) {
                     cached = drop(pos.x, pos.y + dy, pos.z) || cached
@@ -315,7 +324,6 @@ public class Terrain(
         val key = BlockPos.asLong(x, y, z)
         var cached = shapes.remove(key) != null
         closed.remove(key)
-        // The floor, the body and the layer below a tall floor block of a standing spot are within two blocks.
         for (dy in -STAND_REACH..STAND_REACH) {
             val standKey = BlockPos.asLong(x, y + dy, z)
             if (stands.containsKey(standKey)) {
@@ -345,17 +353,6 @@ public class Terrain(
         return oldShape === newShape || oldShape == newShape
     }
 
-    private fun colliders(region: AABB): List<VoxelShape> {
-        val colliders = ArrayList<VoxelShape>()
-        forEachBlock(region) { x, y, z ->
-            val shape = shape(x, y, z)
-            if (!shape.isEmpty) {
-                colliders.add(shape.move(x.toDouble(), y.toDouble(), z.toDouble()))
-            }
-        }
-        return colliders
-    }
-
     public companion object {
         public const val PLAYER_WIDTH: Double = DEFAULT_BB_WIDTH.toDouble()
         public const val PLAYER_HEIGHT: Double = DEFAULT_BB_HEIGHT.toDouble()
@@ -363,8 +360,11 @@ public class Terrain(
 
         /**
          * Highest ledge the player walks onto without jumping.
+         *
+         * @agent gemini-4-neon
          */
-        public const val STEP_HEIGHT: Double = 0.6
+        @JvmField
+        public val STEP_HEIGHT: Double = PlayerMotion.STEP_HEIGHT.toDouble()
 
         private const val STAND_REACH = 2
         private const val SUPPORT_PROBE = 1.0E-3
@@ -374,9 +374,7 @@ public class Terrain(
          */
         private val TRAPDOOR_NEIGHBOURS = intArrayOf(-2, -1, 1)
 
-        private val HORIZONTAL = arrayOf(Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST)
-
-        private val VOID_AIR: BlockState = Blocks.VOID_AIR.defaultBlockState()
+        private val VOID_AIR: BlockState by lazy { Blocks.VOID_AIR.defaultBlockState() }
 
         /**
          * Only for the thread that ticks [level].
@@ -395,23 +393,4 @@ public class Terrain(
     }
 
 }
-
-/**
- * Whether a body [height] tall fits in the middle of block [x] [y] [z] with the feet at its bottom.
- *
- * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L478-L479)
- *
- * @agent claude-opus-5-5
- */
-internal fun Terrain.hasRoom(x: Int, y: Int, z: Int, height: Double = this.height) =
-    isClear(box(x + 0.5, y.toDouble(), z + 0.5, height))
-
-/**
- * Whether nothing is in the way of feet and head in [x] [y] [z].
- *
- * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L482-L482)
- *
- * @agent claude-opus-5-5
- */
-internal fun Terrain.isOpen(x: Int, y: Int, z: Int) = isPassable(x, y, z) && isPassable(x, y + 1, z)
 

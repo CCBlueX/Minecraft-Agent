@@ -29,6 +29,7 @@ import net.ccbluex.agent.v26_3.paper.body.PaperEvents
 import net.ccbluex.agent.v26_3.paper.body.spawnBotPlayer
 import net.ccbluex.agent.v26_3.defineGameTypes
 import net.ccbluex.agent.v26_3.toAgent
+import net.minecraft.core.SectionPos
 import org.bukkit.Location
 import org.bukkit.craftbukkit.entity.CraftEntity
 import org.bukkit.entity.Entity
@@ -36,6 +37,7 @@ import org.bukkit.entity.Player
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
+import net.ccbluex.agent.world.entity.Entity as AgentEntity
 
 /**
  * Paper 26.3: bodies of [PaperBody], chunk tickets for minigame bots.
@@ -57,10 +59,18 @@ internal class PaperPlatform : Platform {
     override fun spawn(plugin: Plugin, location: Location, name: String, skin: BotSkin?): BotBody =
         PaperBody(spawnBotPlayer(plugin, location, name, skin))
 
-    override fun toAgent(entity: Entity): net.ccbluex.agent.world.entity.Entity = (entity as CraftEntity).handle.toAgent()
+    override fun toAgent(entity: Entity): AgentEntity = (entity as CraftEntity).handle.toAgent()
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun hold(bot: Bot, location: Location) {
-        chunkHolds?.hold(bot, location.world, location.blockX shr CHUNK_SHIFT, location.blockZ shr CHUNK_SHIFT)
+        chunkHolds?.hold(
+            bot,
+            location.world,
+            SectionPos.blockToSectionCoord(location.blockX),
+            SectionPos.blockToSectionCoord(location.blockZ),
+        )
     }
 
     override fun release(bot: Bot) {
@@ -69,9 +79,5 @@ internal class PaperPlatform : Platform {
 
     override fun equip(entity: Player, slot: EquipmentSlot, item: ItemStack) {
         entity.equipment.setItem(slot, item)
-    }
-
-    private companion object {
-        const val CHUNK_SHIFT = 4
     }
 }

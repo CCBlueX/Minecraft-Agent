@@ -25,7 +25,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.block.Shapes.EPSILON
 import kotlin.math.abs
 
@@ -40,6 +39,7 @@ import kotlin.math.abs
 internal class BlockColliders(private val terrain: BlockGrid) {
 
     private val blocks = Long2ObjectOpenHashMap<DoubleArray>()
+    private var cachedGeneration = terrain.generation
     private var colliders = DoubleArray(BOX * INITIAL_COLLIDERS)
     private var count = 0
     private val moving = DoubleArray(BOX)
@@ -89,7 +89,6 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         count = 0
         for (x in Mth.floor(minX - EPSILON)..Mth.floor(maxX + EPSILON)) {
             for (z in Mth.floor(minZ - EPSILON)..Mth.floor(maxZ + EPSILON)) {
-                // One layer below for blocks taller than a block, like fences.
                 for (y in Mth.floor(minY - EPSILON) - 1..Mth.floor(maxY + EPSILON)) {
                     add(boxes(x, y, z))
                 }
@@ -246,8 +245,15 @@ internal class BlockColliders(private val terrain: BlockGrid) {
 
     /**
      * The collision boxes of the block at [x] [y] [z] in world coordinates.
+     *
+     * @agent gemini-4-neon
      */
     private fun boxes(x: Int, y: Int, z: Int): DoubleArray {
+        val currentGeneration = terrain.generation
+        if (currentGeneration != cachedGeneration) {
+            blocks.clear()
+            cachedGeneration = currentGeneration
+        }
         val key = BlockPos.asLong(x, y, z)
         blocks.get(key)?.let { return it }
 

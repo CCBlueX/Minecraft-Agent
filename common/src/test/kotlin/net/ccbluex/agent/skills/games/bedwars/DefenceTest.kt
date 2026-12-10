@@ -134,7 +134,10 @@ class DefenceTest {
         val plan = TeamPlan("Red", Shape.WOOD_SHELL)
         plan.locate(world, head) { true }
         assertEquals(1, plan.layer(world))
-        assertEquals(mapOf(Fill.WOOL to 8, Fill.WOOD to plan.defence.values.count { it.layer == 2 }), plan.lacking(world))
+        assertEquals(
+            mapOf(Fill.WOOL to 8, Fill.WOOD to plan.defence.values.count { it.layer == 2 }),
+            plan.lacking(world),
+        )
         val wool = Blocks.WOOL.pick(DyeColor.WHITE).defaultBlockState()
         for (spot in plan.defence.values.filter { it.layer == 1 }) world.set(spot.pos.x, spot.pos.y, spot.pos.z, wool)
         assertEquals(2, plan.layer(world))
@@ -160,7 +163,6 @@ class DefenceTest {
         val world = TestWorld().withBed()
         val plan = TeamPlan("Red", Shape.WOOL_CAP)
         plan.locate(world, head) { true }
-        // Without a floor only the bed is there to go against, and a click on it uses the bed
         assertNull(plan.nextDefence(world, "a", Vec3.ZERO) { false })
         assertNull(support(world, head.above()))
         assertNull(support(world, BlockPos(5, 5, 5)))
@@ -190,7 +192,6 @@ class DefenceTest {
         assertEquals(1, plan.goingFor("Blue", "b"))
         plan.leave("a")
         assertEquals(0, plan.goingFor("Blue", "b"))
-        assertEquals(listOf<Any>("c"), plan.others("b"))
     }
 
     private fun distance(a: BlockPos, b: BlockPos) = abs(a.x - b.x) + abs(a.y - b.y) + abs(a.z - b.z)

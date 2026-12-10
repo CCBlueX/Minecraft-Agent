@@ -47,7 +47,10 @@ class GridRecipesTest {
             assertTrue(logs.isNotEmpty() && logs.all { it in GridRecipes.logs }, "$plank from $logs")
             assertEquals(4, recipe.count)
         }
-        assertEquals(Item.of("spruce_planks"), GridRecipes.all.single { Item.of("stripped_spruce_log") in it.cells.first().orEmpty() }.result)
+        val spruceFromStripped = GridRecipes.all.single {
+            Item.of("stripped_spruce_log") in it.cells.first().orEmpty()
+        }
+        assertEquals(Item.of("spruce_planks"), spruceFromStripped.result)
     }
 
     @Test
@@ -69,7 +72,8 @@ class GridRecipesTest {
         val recipe = GridRecipes.of(Items.STONE_PICKAXE).single()
         assertEquals(3, recipe.width)
         assertTrue(recipe.needsTable)
-        assertEquals(listOf(Items.COBBLESTONE, Items.COBBLESTONE, Items.COBBLESTONE), recipe.cells.take(3).map { cell -> Items.COBBLESTONE.takeIf { it in cell.orEmpty() } })
+        val topRow = recipe.cells.take(3).map { cell -> Items.COBBLESTONE.takeIf { it in cell.orEmpty() } }
+        assertEquals(listOf(Items.COBBLESTONE, Items.COBBLESTONE, Items.COBBLESTONE), topRow)
         assertEquals(setOf(Items.STICK), recipe.cells[4])
         assertEquals(mapOf(GridRecipes.planks to 4), GridRecipes.of(Items.CRAFTING_TABLE).single().ingredients)
     }

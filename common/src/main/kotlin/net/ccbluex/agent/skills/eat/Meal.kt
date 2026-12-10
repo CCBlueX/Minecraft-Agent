@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.eat
 
 
 import net.ccbluex.agent.navigation.isPlainFood
+import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
@@ -31,6 +32,7 @@ import net.ccbluex.agent.world.item.Items
  * runs, then waits [cooldown] ticks.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal enum class Meal(val priority: Int, val cooldown: Int, val use: Use) {
 
@@ -63,7 +65,7 @@ internal enum class Meal(val priority: Int, val cooldown: Int, val use: Use) {
     fun matches(stack: ItemStack): Boolean = when (this) {
         SPLASH_HEAL -> stack.`is`(Items.SPLASH_POTION) && heals(stack)
         SOUP -> stack.`is`(Items.MUSHROOM_STEW)
-        GOLDEN_APPLE -> isGoldenApple(stack)
+        GOLDEN_APPLE -> stack.isGoldenApple
         FOOD -> isPlainFood(stack)
     }
 
@@ -84,8 +86,6 @@ internal enum class Meal(val priority: Int, val cooldown: Int, val use: Use) {
          * Health (times the fighting style's heal) at or below which soup is drunk.
          */
         const val SOUP_HP = 12.0
-
-        fun isGoldenApple(stack: ItemStack) = stack.`is`(Items.GOLDEN_APPLE) || stack.`is`(Items.ENCHANTED_GOLDEN_APPLE)
 
         /**
          * Whether a golden apple's effects still run.

@@ -30,11 +30,13 @@ import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * Where to look to throw ender pearls so they land on a spot.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal object Throws {
 
@@ -49,7 +51,7 @@ internal object Throws {
     /**
      * Turns either side of the way searched for a throw onto any ground, in degrees, and the steps of the search.
      */
-    private const val SPREAD = 30
+    private const val SPREAD = 90
     private const val SPREAD_STEP = 10
     private const val GROUND_X_ROT_STEP = 2
 
@@ -119,7 +121,7 @@ internal object Throws {
     }
 
     private fun landsAt(landing: Landing, to: Vec3): Boolean = abs(landing.at.y - to.y) <= LANDING_HEIGHT &&
-        Math.hypot(landing.at.x - to.x, landing.at.z - to.z) <= LANDING_SLACK
+        hypot(landing.at.x - to.x, landing.at.z - to.z) <= LANDING_SLACK
 
     /**
      * The rotation within [SPREAD] degrees of the way to [towards] whose pearl brings [player] onto any ground, the
@@ -166,14 +168,20 @@ internal object Throws {
     ): ViewRotation? {
         val yRot = ViewRotation.fromVector(Vec3(eye.x - from.x, 0.0, eye.z - from.z)).yRot
         var best: ViewRotation? = null
+        var bestLanding: Landing? = null
         var bestDistance = min
         for (turn in -SPREAD..SPREAD step SPREAD_STEP) {
             for (xRot in MIN_X_ROT..MAX_X_ROT step GROUND_X_ROT_STEP) {
                 val rotation = ViewRotation(yRot + turn, xRot.toFloat())
                 val landing = pearlLanding(world, eye, motion, rotation, lowest, obstacles) ?: continue
-                val distance = Math.hypot(landing.at.x - from.x, landing.at.z - from.z)
-                if (distance >= bestDistance) {
+                val distance = hypot(landing.at.x - from.x, landing.at.z - from.z)
+                if (distance < min) continue
+                val current = bestLanding
+                if (current == null || landing.ticks < current.ticks ||
+                    landing.ticks == current.ticks && distance > bestDistance
+                ) {
                     best = rotation
+                    bestLanding = landing
                     bestDistance = distance
                 }
             }

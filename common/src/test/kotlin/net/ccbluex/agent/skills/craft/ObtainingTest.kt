@@ -22,7 +22,6 @@ package net.ccbluex.agent.skills.craft
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.gather.Prey
 import net.ccbluex.agent.skills.gather.Resource
-import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import kotlin.test.Test
@@ -41,8 +40,12 @@ class ObtainingTest {
         TestInventories.bootstrap()
     }
 
-    private fun next(item: Item, vararg carried: Pair<Item, Int>, tableNear: Boolean = false, furnaceNear: Boolean = false) =
-        nextStep(setOf(item), 1, carried.toMap(), tableNear, furnaceNear)
+    private fun next(
+        item: Item,
+        vararg carried: Pair<Item, Int>,
+        tableNear: Boolean = false,
+        furnaceNear: Boolean = false,
+    ) = nextStep(setOf(item), 1, carried.toMap(), tableNear, furnaceNear)
 
     private fun crafts(step: Step?): Item = assertIs<Step.Craft>(step).recipe.result
 
@@ -60,7 +63,8 @@ class ObtainingTest {
 
     @Test
     fun `a wooden pickaxe needs sticks first, then the table it carries`() {
-        assertEquals(Items.STICK, crafts(next(Items.WOODEN_PICKAXE, Items.CRAFTING_TABLE to 1, Item.of("oak_planks") to 5)))
+        val sticks = next(Items.WOODEN_PICKAXE, Items.CRAFTING_TABLE to 1, Item.of("oak_planks") to 5)
+        assertEquals(Items.STICK, crafts(sticks))
         assertEquals(
             Items.WOODEN_PICKAXE,
             crafts(next(Items.WOODEN_PICKAXE, Items.CRAFTING_TABLE to 1, Item.of("oak_planks") to 3, Items.STICK to 2)),
@@ -70,12 +74,18 @@ class ObtainingTest {
     @Test
     fun `stone needs a pickaxe`() {
         assertEquals(Step.Gather(Resource.STONE, 16), next(Items.COBBLESTONE, Items.WOODEN_PICKAXE to 1))
-        assertEquals(Items.STICK, crafts(next(Items.COBBLESTONE, Items.CRAFTING_TABLE to 1, Item.of("oak_planks") to 5)))
+        val sticks = next(Items.COBBLESTONE, Items.CRAFTING_TABLE to 1, Item.of("oak_planks") to 5)
+        assertEquals(Items.STICK, crafts(sticks))
     }
 
     @Test
     fun `a wooden pickaxe cannot mine iron, so the stone pickaxe comes first`() {
-        val carried = arrayOf(Items.WOODEN_PICKAXE to 1, Items.COBBLESTONE to 3, Items.STICK to 2, Items.CRAFTING_TABLE to 1)
+        val carried = arrayOf(
+            Items.WOODEN_PICKAXE to 1,
+            Items.COBBLESTONE to 3,
+            Items.STICK to 2,
+            Items.CRAFTING_TABLE to 1,
+        )
         assertEquals(Items.STONE_PICKAXE, crafts(next(Items.IRON_INGOT, *carried)))
         assertEquals(Step.Gather(Resource.IRON, 3), next(Items.IRON_INGOT, Items.STONE_PICKAXE to 1))
     }
@@ -83,16 +93,33 @@ class ObtainingTest {
     @Test
     fun `an ingot needs raw iron, a furnace and fuel, in that order`() {
         val pickaxe = Items.STONE_PICKAXE to 1
-        assertEquals(Items.FURNACE, crafts(next(Items.IRON_INGOT, pickaxe, Items.RAW_IRON to 3, Items.COBBLESTONE to 9, Items.CRAFTING_TABLE to 1)))
-        assertEquals(Step.Gather(Resource.LOGS, 6), next(Items.IRON_INGOT, pickaxe, Items.RAW_IRON to 3, furnaceNear = true))
-        val smelt = assertIs<Step.Smelt>(next(Items.IRON_INGOT, pickaxe, Items.RAW_IRON to 3, Items.COAL to 1, Items.OAK_LOG to 1, furnaceNear = true))
+        val furnaceStep = next(
+            Items.IRON_INGOT,
+            pickaxe,
+            Items.RAW_IRON to 3,
+            Items.COBBLESTONE to 9,
+            Items.CRAFTING_TABLE to 1,
+        )
+        assertEquals(Items.FURNACE, crafts(furnaceStep))
+        val logsStep = next(Items.IRON_INGOT, pickaxe, Items.RAW_IRON to 3, furnaceNear = true)
+        assertEquals(Step.Gather(Resource.LOGS, 6), logsStep)
+        val smeltStep = next(
+            Items.IRON_INGOT,
+            pickaxe,
+            Items.RAW_IRON to 3,
+            Items.COAL to 1,
+            Items.OAK_LOG to 1,
+            furnaceNear = true,
+        )
+        val smelt = assertIs<Step.Smelt>(smeltStep)
         assertEquals(3, smelt.count)
         assertEquals(listOf(Items.COAL, Items.OAK_LOG), smelt.fuels)
     }
 
     @Test
     fun `a bed needs wool, which sheep give`() {
-        assertEquals(Step.Hunt(Prey.WOOL), next(Item.of("white_bed"), Item.of("oak_planks") to 3, Items.CRAFTING_TABLE to 1))
+        val woolStep = next(Item.of("white_bed"), Item.of("oak_planks") to 3, Items.CRAFTING_TABLE to 1)
+        assertEquals(Step.Hunt(Prey.WOOL), woolStep)
     }
 
     @Test

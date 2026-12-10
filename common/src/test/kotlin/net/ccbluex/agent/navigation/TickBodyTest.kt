@@ -42,6 +42,7 @@ import kotlin.test.assertTrue
  * options allow clicking through blocks; an entity behind a wall is not hit.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class TickBodyTest {
 
@@ -57,6 +58,8 @@ class TickBodyTest {
         var dug: BlockPos? = null
         var continued = 0
         var stopped = false
+        var canStartDestroy = true
+        var onStartDestroy: (BlockPos) -> Unit = {}
 
         override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
             used = hit
@@ -64,7 +67,11 @@ class TickBodyTest {
         }
 
         override fun startDestroy(pos: BlockPos, face: Direction): Boolean {
+            if (!canStartDestroy) {
+                return false
+            }
             dug = pos
+            onStartDestroy(pos)
             return true
         }
 
@@ -86,8 +93,10 @@ class TickBodyTest {
         return Host(TestBody(player))
     }
 
-    private fun click(host: Host, options: Options) =
-        TickBody(host) { options }.useItemOn(InteractionHand.MAIN_HAND, BlockHitResult(point, Direction.WEST, against, false))
+    private fun click(host: Host, options: Options) = TickBody(host) { options }.useItemOn(
+        InteractionHand.MAIN_HAND,
+        BlockHitResult(point, Direction.WEST, against, false),
+    )
 
     /**
      * Looking from the eyes at [at] on the west face of [against], with [between] in front of it: whether a place
@@ -105,15 +114,12 @@ class TickBodyTest {
 
     @Test
     fun `a partial block hides the face where its outline is and shows it through its empty part`() {
-        // Bottom slab: through its lower half, or over it through the empty upper half
         val slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState()
         assertFalse(clicksPast(slab, Vec3(3.0, 1.2, 0.5)))
         assertTrue(clicksPast(slab, Vec3(3.0, 1.7, 0.5)))
-        // Stairs up to the north: through the step on the north half, over the low south half
         val stairs = Blocks.STONE_STAIRS.defaultBlockState()
         assertFalse(clicksPast(stairs, Vec3(3.0, 1.7, 0.2)))
         assertTrue(clicksPast(stairs, Vec3(3.0, 1.7, 0.8)))
-        // A fence and a glass pane alone are a post in the middle: through it, or past it at the side
         for (post in listOf(Blocks.OAK_FENCE.defaultBlockState(), Blocks.GLASS_PANE.defaultBlockState())) {
             assertFalse(clicksPast(post, Vec3(3.0, 1.5, 0.5)))
             assertTrue(clicksPast(post, Vec3(3.0, 1.5, 0.95)))
@@ -164,8 +170,6 @@ class TickBodyTest {
 
     @Test
     fun `a look grazing an edge clicks the face the server's look hits`() {
-        // A Ninja click from a bridge test, yaw unwrapped: Vec3.directionFromRotation passes 0.0007 below the top edge
-        // onto the south face, the server's look lands on the top
         val block = BlockPos(4, 0, 12)
         val player = TestLevel(TestWorld().set(4, 0, 12, TestWorld.STONE))
             .player(Vec3(4.376737410055266, 1.0, 13.203064042982586))
@@ -184,6 +188,65 @@ class TickBodyTest {
         assertFalse(TestBody(player).sees(other.toAgent()))
 
         val open = TestLevel(TestWorld.flat())
-        assertTrue(TestBody(open.player(TestWorld.feet(0, 1, 0), -90f)).sees(open.player(TestWorld.feet(3, 1, 0)).toAgent()))
+        val openSees = TestBody(open.player(TestWorld.feet(0, 1, 0), -90f))
+            .sees(open.player(TestWorld.feet(3, 1, 0)).toAgent())
+        assertTrue(openSees)
+    }
+
+    @Test
+    fun `negative nanoTime does not trigger break delay before any block breaks`() {
+        val world = TestWorld.flat().set(against.x, against.y, against.z, TestWorld.STONE)
+        val body = TickBody(host(world), nanoTime = { -100_000_000L }) { Options() }
+        assertTrue(body.startDestroy(against, Direction.WEST))
+    }
+
+    @Test
+    fun `failed startDestroy does not set break delay even when block has empty collision shape`() {
+        val world = TestWorld.flat()
+        val host = host(world).apply { canStartDestroy = false }
+        var now = 0L
+        val body = TickBody(host, nanoTime = { now }) { Options() }
+        assertFalse(body.startDestroy(against, Direction.WEST))
+
+        world.set(against.x, against.y, against.z, TestWorld.STONE)
+        host.canStartDestroy = true
+        now = 1_000L
+        assertTrue(body.startDestroy(against, Direction.WEST))
+    }
+
+    @Test
+    fun `first continueDestroy does not stall and subsequent calls throttle within tick interval`() {
+        val world = TestWorld.flat().set(against.x, against.y, against.z, TestWorld.STONE)
+        val host = host(world)
+        var now = 0L
+        val body = TickBody(host, nanoTime = { now }) { Options() }
+        assertTrue(body.startDestroy(against, Direction.WEST))
+        assertTrue(body.continueDestroy(against, Direction.WEST))
+        assertEquals(1, host.continued)
+
+        assertTrue(body.continueDestroy(against, Direction.WEST))
+        assertEquals(1, host.continued)
+
+        now = 50_000_000L
+        assertTrue(body.continueDestroy(against, Direction.WEST))
+        assertEquals(2, host.continued)
+    }
+
+    @Test
+    fun `breaking a block into water triggers break delay`() {
+        val world = TestWorld.flat().set(against.x, against.y, against.z, TestWorld.STONE)
+        val host = host(world).apply {
+            onStartDestroy = { pos -> world.set(pos.x, pos.y, pos.z, Blocks.WATER.defaultBlockState()) }
+        }
+        var now = 1_000_000_000L
+        val body = TickBody(host, nanoTime = { now }) { Options() }
+        assertTrue(body.startDestroy(against, Direction.WEST))
+
+        world.set(against.x, against.y, against.z, TestWorld.STONE)
+        now += 100_000_000L
+        assertFalse(body.startDestroy(against, Direction.WEST))
+
+        now += 250_000_000L
+        assertTrue(body.startDestroy(against, Direction.WEST))
     }
 }

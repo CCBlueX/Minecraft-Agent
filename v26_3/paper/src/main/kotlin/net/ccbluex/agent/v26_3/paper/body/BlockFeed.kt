@@ -24,12 +24,17 @@ import net.ccbluex.agent.bukkit.Bots
 import net.ccbluex.agent.v26_3.toAgent
 import net.minecraft.core.BlockPos
 import org.bukkit.block.Block
+import org.bukkit.block.BlockFace
+import org.bukkit.block.data.Directional
+import org.bukkit.block.data.Openable
 import org.bukkit.craftbukkit.CraftWorld
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.block.Action
 import org.bukkit.event.block.BlockBreakEvent
 import org.bukkit.event.block.BlockBurnEvent
+import org.bukkit.event.block.BlockDispenseEvent
 import org.bukkit.event.block.BlockExplodeEvent
 import org.bukkit.event.block.BlockFadeEvent
 import org.bukkit.event.block.BlockFormEvent
@@ -39,9 +44,13 @@ import org.bukkit.event.block.BlockMultiPlaceEvent
 import org.bukkit.event.block.BlockPistonExtendEvent
 import org.bukkit.event.block.BlockPistonRetractEvent
 import org.bukkit.event.block.BlockPlaceEvent
+import org.bukkit.event.block.BlockRedstoneEvent
 import org.bukkit.event.block.LeavesDecayEvent
 import org.bukkit.event.entity.EntityChangeBlockEvent
 import org.bukkit.event.entity.EntityExplodeEvent
+import org.bukkit.event.player.PlayerBucketEmptyEvent
+import org.bukkit.event.player.PlayerBucketFillEvent
+import org.bukkit.event.player.PlayerInteractEvent
 import org.bukkit.event.world.ChunkLoadEvent
 import org.bukkit.event.world.ChunkUnloadEvent
 import org.bukkit.event.world.StructureGrowEvent
@@ -73,7 +82,6 @@ internal class BlockFeed(private val bots: Bots) : Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onFade(event: BlockFadeEvent) = changed(event.block)
 
-    // Also spreading blocks and blocks an entity forms, such as frosted ice
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onForm(event: BlockFormEvent) = changed(event.block)
 
@@ -100,8 +108,12 @@ internal class BlockFeed(private val bots: Bots) : Listener {
         event.blockList().forEach(::changed)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onPistonExtend(event: BlockPistonExtendEvent) {
+        changed(event.block)
         changed(event.block.getRelative(event.direction))
         for (block in event.blocks) {
             changed(block)
@@ -109,12 +121,60 @@ internal class BlockFeed(private val bots: Bots) : Listener {
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onPistonRetract(event: BlockPistonRetractEvent) {
+        changed(event.block)
         changed(event.block.getRelative(event.direction.oppositeFace))
         for (block in event.blocks) {
             changed(block)
             changed(block.getRelative(event.direction))
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onBucketEmpty(event: PlayerBucketEmptyEvent) = changed(event.block)
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onBucketFill(event: PlayerBucketFillEvent) = changed(event.block)
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onDispense(event: BlockDispenseEvent) {
+        changed(event.block)
+        val directional = event.block.blockData as? Directional ?: return
+        changed(event.block.getRelative(directional.facing))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onRedstone(event: BlockRedstoneEvent) {
+        if ((event.oldCurrent > 0) != (event.newCurrent > 0)) changed(event.block)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onInteract(event: PlayerInteractEvent) {
+        if (event.action != Action.RIGHT_CLICK_BLOCK) return
+        val clicked = event.clickedBlock ?: return
+        if (clicked.blockData is Openable) {
+            changed(clicked)
+            changed(clicked.getRelative(BlockFace.UP))
+            changed(clicked.getRelative(BlockFace.DOWN))
         }
     }
 
@@ -123,7 +183,6 @@ internal class BlockFeed(private val bots: Bots) : Listener {
         event.blocks.forEach { changed(it.block) }
     }
 
-    // Loads and unloads change what a search may copy; the copies of an unloaded world must go
     @EventHandler(priority = EventPriority.MONITOR)
     fun onChunkLoad(event: ChunkLoadEvent) {
         SectionCache.columnChanged((event.world as CraftWorld).handle, event.chunk.x, event.chunk.z)

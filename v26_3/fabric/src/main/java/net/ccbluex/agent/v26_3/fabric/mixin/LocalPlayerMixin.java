@@ -22,6 +22,7 @@ package net.ccbluex.agent.v26_3.fabric.mixin;
 import net.ccbluex.agent.v26_3.fabric.ClientHooks;
 import net.minecraft.client.player.ClientInput;
 import net.minecraft.client.player.LocalPlayer;
+import org.jspecify.annotations.NullMarked;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -34,7 +35,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * the position of a tick a ledge sneak stopped the player in.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
+@NullMarked
 @Mixin(LocalPlayer.class)
 abstract class LocalPlayerMixin {
 
@@ -43,20 +46,28 @@ abstract class LocalPlayerMixin {
 
     @Inject(
         method = "aiStep",
-        at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/ClientInput;tick()V", shift = At.Shift.AFTER)
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/minecraft/client/player/ClientInput;tick()V",
+            shift = At.Shift.AFTER
+        )
     )
     private void agent$navigate(CallbackInfo info) {
         ClientHooks.afterInputTick((LocalPlayer) (Object) this, input);
     }
 
     /**
-     * A sneak holding the player at a ledge can take its whole move while the player keeps its speed. Grim takes a
-     * tick without a position for one the player hardly moved in and predicts the next move without that speed.
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     @ModifyVariable(method = "sendPosition", at = @At("STORE"), name = "move")
     private boolean agent$sendPositionHeldAtLedge(boolean move) {
+        if (move || !ClientHooks.isNavigating()) {
+            return move;
+        }
         var player = (LocalPlayer) (Object) this;
-        return move || player.onGround() && player.isShiftKeyDown() && player.getDeltaMovement().horizontalDistanceSqr() > 0.0;
+        return player.onGround() && player.isShiftKeyDown()
+            && player.getDeltaMovement().horizontalDistanceSqr() > 0.0;
     }
 
 }

@@ -19,9 +19,11 @@
 
 package net.ccbluex.agent.v26_3
 
+import com.google.common.collect.MapMaker
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BedPart
 import net.ccbluex.agent.world.block.BlockState
@@ -35,7 +37,6 @@ import net.ccbluex.agent.world.block.Property
 import net.ccbluex.agent.world.block.Shapes
 import net.ccbluex.agent.world.block.SlabType
 import net.ccbluex.agent.world.block.VoxelShape
-import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.BonemealSource
 import net.minecraft.world.level.block.BonemealableBlock
@@ -45,13 +46,20 @@ import net.minecraft.world.level.block.LeverBlock
 import net.minecraft.world.level.block.NetherWartBlock
 import net.minecraft.world.level.block.SweetBerryBushBlock
 import net.minecraft.world.level.material.Fluids
-import java.util.Collections
-import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.atomic.AtomicReferenceArray
+import net.minecraft.core.BlockPos as McBlockPos
+import net.minecraft.core.Direction as McDirection
 import net.minecraft.world.level.BlockGetter as McBlockGetter
+import net.minecraft.world.level.EmptyBlockGetter as McEmptyBlockGetter
 import net.minecraft.world.level.block.state.BlockState as McBlockState
+import net.minecraft.world.level.block.state.properties.BedPart as McBedPart
 import net.minecraft.world.level.block.state.properties.BlockStateProperties as McProperties
+import net.minecraft.world.level.block.state.properties.ChestType as McChestType
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf as McDoubleBlockHalf
+import net.minecraft.world.level.block.state.properties.Half as McHalf
 import net.minecraft.world.level.block.state.properties.Property as McProperty
+import net.minecraft.world.level.block.state.properties.SlabType as McSlabType
 import net.minecraft.world.level.material.FluidState as McFluidState
 import net.minecraft.world.phys.shapes.Shapes as McShapes
 import net.minecraft.world.phys.shapes.VoxelShape as McVoxelShape
@@ -72,6 +80,12 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
 
     override fun getShape(level: BlockGetter, pos: BlockPos): VoxelShape =
         handle.getShape(level.toMinecraft(), pos.toMinecraft()).toAgent()
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun isFaceSturdy(level: BlockGetter, pos: BlockPos, direction: Direction): Boolean =
+        handle.isFaceSturdy(level.toMinecraft(), pos.toMinecraft(), direction.toMinecraft())
 
     override fun getDestroySpeed(level: BlockGetter, pos: BlockPos): Float =
         handle.getDestroySpeed(level.toMinecraft(), pos.toMinecraft())
@@ -102,7 +116,6 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
         handle.values.filter { it.property() in PLACED_PROPERTIES }.toList()
     }
 
-    // A lever's state is the player's choice; a farm saved with its lever on runs its pistons into place as it is built
     override val usedValues: List<Any> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         handle.values.filter {
             it.property() in USED_PROPERTIES || handle.block is LeverBlock && it.property() == McProperties.POWERED
@@ -141,7 +154,11 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
             McProperties.ATTACH_FACE, McProperties.DOOR_HINGE, McProperties.ORIENTATION, McProperties.CHEST_TYPE,
         )
 
-        val USED_PROPERTIES: Set<McProperty<*>> = setOf(McProperties.OPEN, McProperties.DELAY, McProperties.MODE_COMPARATOR)
+        val USED_PROPERTIES: Set<McProperty<*>> = setOf(
+            McProperties.OPEN,
+            McProperties.DELAY,
+            McProperties.MODE_COMPARATOR,
+        )
 
         fun Property<*>.toMinecraft(): McProperty<*>? = when (this) {
             BlockStateProperties.OPEN -> McProperties.OPEN
@@ -157,22 +174,22 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
         }
 
         fun fromGame(value: Any): Any = when (value) {
-            is net.minecraft.core.Direction -> value.toAgent()
-            is net.minecraft.world.level.block.state.properties.DoubleBlockHalf -> DoubleBlockHalf.valueOf(value.name)
-            is net.minecraft.world.level.block.state.properties.Half -> Half.valueOf(value.name)
-            is net.minecraft.world.level.block.state.properties.SlabType -> SlabType.valueOf(value.name)
-            is net.minecraft.world.level.block.state.properties.BedPart -> BedPart.valueOf(value.name)
-            is net.minecraft.world.level.block.state.properties.ChestType -> ChestType.valueOf(value.name)
+            is McDirection -> value.toAgent()
+            is McDoubleBlockHalf -> DoubleBlockHalf.valueOf(value.name)
+            is McHalf -> Half.valueOf(value.name)
+            is McSlabType -> SlabType.valueOf(value.name)
+            is McBedPart -> BedPart.valueOf(value.name)
+            is McChestType -> ChestType.valueOf(value.name)
             else -> value
         }
 
         fun toGame(value: Any): Any = when (value) {
             is Direction -> value.toMinecraft()
-            is DoubleBlockHalf -> net.minecraft.world.level.block.state.properties.DoubleBlockHalf.valueOf(value.name)
-            is Half -> net.minecraft.world.level.block.state.properties.Half.valueOf(value.name)
-            is SlabType -> net.minecraft.world.level.block.state.properties.SlabType.valueOf(value.name)
-            is BedPart -> net.minecraft.world.level.block.state.properties.BedPart.valueOf(value.name)
-            is ChestType -> net.minecraft.world.level.block.state.properties.ChestType.valueOf(value.name)
+            is DoubleBlockHalf -> McDoubleBlockHalf.valueOf(value.name)
+            is Half -> McHalf.valueOf(value.name)
+            is SlabType -> McSlabType.valueOf(value.name)
+            is BedPart -> McBedPart.valueOf(value.name)
+            is ChestType -> McChestType.valueOf(value.name)
             else -> value
         }
     }
@@ -184,12 +201,13 @@ private val states = AtomicReferenceArray<StateView?>(Block.BLOCK_STATE_REGISTRY
  * The library's state for the game's [this]; the same instance every time.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public fun McBlockState.toAgent(): BlockState {
     val id = Block.getId(this)
     states.get(id)?.let { return it }
     val view = StateView(this)
-    return if (states.compareAndSet(id, null, view)) view else states.get(id)!!
+    return states.compareAndExchange(id, null, view) ?: view
 }
 
 /**
@@ -213,18 +231,19 @@ internal fun McFluidState.toAgent(): FluidState = when {
     )
 }
 
-private val shapes: MutableMap<McVoxelShape, VoxelShape> = Collections.synchronizedMap(WeakHashMap())
+private val shapes: ConcurrentMap<McVoxelShape, VoxelShape> = MapMaker().weakKeys().makeMap()
 
 /**
  * The boxes of [this]; full and empty blocks become [Shapes.block] and [Shapes.empty].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public fun McVoxelShape.toAgent(): VoxelShape = when {
     this === McShapes.block() -> Shapes.block()
     isEmpty -> Shapes.empty()
-    else -> shapes.getOrPut(this) {
-        val boxes = toAabbs()
+    else -> shapes.computeIfAbsent(this) { shape ->
+        val boxes = shape.toAabbs()
         val array = DoubleArray(boxes.size * 6)
         boxes.forEachIndexed { i, box ->
             array[i * 6] = box.minX
@@ -254,7 +273,7 @@ public interface GameBlocks {
  */
 public fun BlockGetter.toMinecraft(): McBlockGetter = when (this) {
     is GameBlocks -> blocks
-    net.ccbluex.agent.world.EmptyBlockGetter -> EmptyBlockGetter.INSTANCE
+    EmptyBlockGetter -> McEmptyBlockGetter.INSTANCE
     else -> AgentBlocks(this)
 }
 
@@ -264,12 +283,12 @@ public fun BlockGetter.toMinecraft(): McBlockGetter = when (this) {
  * @agent claude-opus-5-5
  */
 private class AgentBlocks(private val blocks: BlockGetter) : McBlockGetter {
-    override fun getBlockEntity(pos: net.minecraft.core.BlockPos) = null
+    override fun getBlockEntity(pos: McBlockPos) = null
 
-    override fun getBlockState(pos: net.minecraft.core.BlockPos): McBlockState =
+    override fun getBlockState(pos: McBlockPos): McBlockState =
         blocks.getBlockState(pos.toAgent()).toMinecraft()
 
-    override fun getFluidState(pos: net.minecraft.core.BlockPos): McFluidState = getBlockState(pos).fluidState
+    override fun getFluidState(pos: McBlockPos): McFluidState = getBlockState(pos).fluidState
 
     override fun getHeight(): Int = blocks.height
 

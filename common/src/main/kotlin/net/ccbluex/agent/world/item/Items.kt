@@ -19,6 +19,8 @@
 
 package net.ccbluex.agent.world.item
 
+import java.util.Locale
+
 /**
  * The items the agents name.
  *
@@ -381,7 +383,9 @@ public object Items {
 
     /**
      * The wool blocks, in the order of [DyeColor].
+     *
+     * @agent gemini-4-neon
      */
     @JvmField
-    public val WOOL: List<Item> = DyeColor.entries.map { Item.of("${it.name.lowercase()}_wool") }
+    public val WOOL: List<Item> = DyeColor.entries.map { Item.of("${it.name.lowercase(Locale.ROOT)}_wool") }
 }

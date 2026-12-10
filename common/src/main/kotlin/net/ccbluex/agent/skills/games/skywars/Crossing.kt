@@ -24,9 +24,11 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.games.FlightSwitch
 import net.ccbluex.agent.skills.games.WayCost
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.min
@@ -95,8 +97,8 @@ internal class Crossing(private val switch: FlightSwitch, private val options: O
         val void = WayCost.of(terrain, position, goal).longestVoid
         val climb = goal.y - position.y
         val wants = when {
-            void > VOID_CROSSING -> "void=%.1f".format(java.util.Locale.ROOT, void)
-            toOpponent && climb > HIGHER_GROUND -> "higher=%.1f".format(java.util.Locale.ROOT, climb)
+            void > VOID_CROSSING -> "void=%.1f".format(Locale.ROOT, void)
+            toOpponent && climb > HIGHER_GROUND -> "higher=%.1f".format(Locale.ROOT, climb)
             else -> return false
         }
         val blocker = when {
@@ -137,8 +139,16 @@ internal class Crossing(private val switch: FlightSwitch, private val options: O
         val player = agent.body.player
         val position = player.position()
         val overVoid = WayCost.isVoidBelow(terrain, position.x, position.y, position.z)
-        val ground = !terrain.isClear(AABB(position.x - 0.3, position.y - LANDING_DEPTH, position.z - 0.3,
-            position.x + 0.3, position.y, position.z + 0.3))
+        val half = PlayerMotion.HALF_WIDTH
+        val box = AABB(
+            position.x - half,
+            position.y - LANDING_DEPTH,
+            position.z - half,
+            position.x + half,
+            position.y,
+            position.z + half,
+        )
+        val ground = !terrain.isClear(box)
         flight.crossedVoid = flight.crossedVoid || overVoid
         flight.airborne = flight.airborne || !player.onGround()
         val near = position.horizontalDistanceTo(flight.goal) <= LANDING_RADIUS

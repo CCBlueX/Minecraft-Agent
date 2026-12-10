@@ -70,7 +70,11 @@ internal class Heading(
         return ViewRotation(yRot, if (follower.dive) diveXRot(target) else player.xRot)
     }
 
-    // Looking the way the walk goes lets the keys press forward under movement correction, so the player can sprint.
+    /**
+     * @agent claude-fable-5-2
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun lookAlongPath() {
         actions.rotation?.let { aim ->
             lastLookYRot = aim.yRot
@@ -89,14 +93,17 @@ internal class Heading(
         }
         lastLookYRot = yRot
         val gaze = context.gaze
+        val nextBlock = follower.nextBlock
         val xRot = when {
             target == null -> player.xRot
             follower.dive -> diveXRot(target)
-            // Between block actions the view stays on the next block rather than coming up to the horizon.
-            else -> follower.nextBlock?.let(::xRotAt)
-                ?: (lookAhead.xRot(follower.pointAhead(player.position(), lookAhead.distance.toDouble()) ?: target) + gaze.xRot)
+            else -> nextBlock?.let(::xRotAt) ?: run {
+                val point = follower.pointAhead(player.position(), lookAhead.distance.toDouble()) ?: target
+                lookAhead.xRot(point) + gaze.xRot
+            }
         }
-        body.look(ViewRotation(yRot + gaze.yRot, xRot), LookPurpose.MOVEMENT)
+        val yRotOffset = if (follower.dive || nextBlock != null) 0f else gaze.yRot
+        body.look(ViewRotation(yRot + yRotOffset, xRot), LookPurpose.MOVEMENT)
     }
 
     private fun xRotAt(pos: BlockPos) = ViewRotation.fromVector(Vec3.atCenterOf(pos).subtract(player.eyePosition)).xRot

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.pathfinder.route
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
@@ -63,14 +64,25 @@ public interface Destination {
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class BlockDestination(positions: Collection<BlockPos>) : Destination {
 
+    init {
+        require(positions.isNotEmpty()) { "At least one destination block is required" }
+    }
+
     private val set = positions.toSet()
+    private val packed = LongOpenHashSet(set.size).apply {
+        set.forEach { add(it.asLong()) }
+    }
 
     override val ends: Collection<Vec3> = set.map(Vec3::atBottomCenterOf)
 
-    override fun isGoal(x: Int, y: Int, z: Int): Boolean = BlockPos(x, y, z) in set
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun isGoal(x: Int, y: Int, z: Int): Boolean = packed.contains(BlockPos.asLong(x, y, z))
 
     override fun distance(x: Int, y: Int, z: Int): Double = set.minOf { goal ->
         goal.distSqr(x, y, z)
@@ -131,15 +143,23 @@ public class StageDestination(
     override fun isGoal(x: Int, y: Int, z: Int): Boolean =
         goal.isGoal(x, y, z) || isStage(x, y, z) && goal.distance(x, y, z) <= maxStageDistance
 
-    // To [goal], which heads the search for the stage with the cheapest way on.
     override fun distance(x: Int, y: Int, z: Int): Double = goal.distance(x, y, z)
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun isStage(x: Int, y: Int, z: Int): Boolean {
         val dx = x + 0.5 - start.x
+        val dy = y - start.y
         val dz = z + 0.5 - start.z
-        return dx * dx + dz * dz >= range * range ||
-            !terrain.isKnown(x + 1, y, z) || !terrain.isKnown(x - 1, y, z) ||
+        if (dx * dx + dy * dy + dz * dz >= range * range) {
+            return true
+        }
+        val nearHorizontalEdge = !terrain.isKnown(x + 1, y, z) || !terrain.isKnown(x - 1, y, z) ||
             !terrain.isKnown(x, y, z + 1) || !terrain.isKnown(x, y, z - 1)
+        val nearVerticalEdge = y + 1 <= terrain.maxY && !terrain.isKnown(x, y + 1, z) ||
+            y - 1 >= terrain.minY && !terrain.isKnown(x, y - 1, z)
+        return nearHorizontalEdge || nearVerticalEdge
     }
 
     public companion object {

@@ -123,7 +123,12 @@ class GlideRoutingTest {
         repeat(200) {
             val input = control.steer(position, deltaMovement)
             assertFalse(input.shouldFireRocket, "fired a rocket at $position, ${position.y - goal.y} above the goal")
-            deltaMovement = ElytraMotion.updateFallFlyingMovement(deltaMovement, input.yRot, input.xRot, input.isBoosted)
+            deltaMovement = ElytraMotion.updateFallFlyingMovement(
+                deltaMovement,
+                input.yRot,
+                input.xRot,
+                input.isBoosted,
+            )
             position = position.add(deltaMovement)
         }
         assertEquals(8, control.rockets.left)

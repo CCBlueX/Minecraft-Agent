@@ -27,7 +27,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
 import kotlin.math.min
 
-// Above the thin superflat ground, so the pools fit into the stone below the rooms
 private const val COURSE_HEIGHT = 10
 private const val ARRIVAL_TICKS = 800
 private const val GOAL_RADIUS = 0.8
@@ -38,6 +37,7 @@ private const val GOAL_RADIUS = 0.8
  * From LiquidBounce: [WalkSwimGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/WalkSwimGameTest.kt#L38-L62)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val walkSwim: GameTestScope.() -> Unit = {
     lateinit var walker: TestWalker
@@ -56,8 +56,11 @@ internal val walkSwim: GameTestScope.() -> Unit = {
         var minAir = Int.MAX_VALUE
         unhurt("Swimming through the tunnel") {
             walker.walk(
-                context, Vec3(24.5, y.toDouble(), 0.5), ARRIVAL_TICKS,
-                title = "Swimming through the tunnel", failure = "Did not swim through the tunnel",
+                context = context,
+                goal = Vec3(24.5, y.toDouble(), 0.5),
+                ticks = ARRIVAL_TICKS,
+                title = "Swimming through the tunnel",
+                failure = "Did not swim through the tunnel",
             ) {
                 swam = swam || it.isSwimming
                 minAir = min(minAir, it.airSupply)
@@ -67,6 +70,7 @@ internal val walkSwim: GameTestScope.() -> Unit = {
         check(swam) { "Went through the tunnel without the swimming pose" }
     } finally {
         walker.stop(context)
+        run("gamerule minecraft:natural_health_regeneration true")
     }
 }
 

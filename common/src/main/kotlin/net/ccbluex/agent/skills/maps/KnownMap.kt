@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.maps
 
 import net.ccbluex.agent.math.Vec3
+import kotlin.math.roundToLong
 
 /**
  * What the bot learnt about a map by playing it, stored as `<id>.json`: how to tell it again
@@ -29,6 +30,7 @@ import net.ccbluex.agent.math.Vec3
  * Gson fills the fields without the constructor; a field newer than a file is null.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class KnownMap(
     public val id: String,
@@ -72,9 +74,29 @@ public class KnownMap(
         public companion object {
             public fun of(pos: Vec3): Point = Point(round(pos.x), round(pos.y), round(pos.z))
 
-            private fun round(value: Double) = Math.round(value * 10) / 10.0
+            private fun round(value: Double): Double = (value * 10).roundToLong() / 10.0
         }
     }
+
+    /**
+     * Returns a copy with any collection or map fields restored when missing from older JSON files.
+     *
+     * @agent gemini-4-neon
+     */
+    internal fun normalized(): KnownMap = KnownMap(
+        id = id,
+        name = name,
+        samples = nonNullList(samples),
+        signs = nonNullList(signs),
+        steps = nonNullList(steps),
+        courses = nonNullList<Course>(courses).mapTo(ArrayList()) {
+            Course(it.start, it.end, nonNullList(it.points), it.seconds, it.deaths)
+        },
+        hazards = nonNullList(hazards),
+        asks = nonNullSet(asks),
+        best = nonNullMap(best),
+        complete = complete,
+    )
 
     /**
      * One thing done that moved the map on: [action] at [at] (the player's place), on the [entity] type or block at
@@ -109,5 +131,20 @@ public class KnownMap(
 
     public companion object {
         public const val ASK_GLIDE: String = "glide-no-contact"
+
+        private fun <T> nonNullList(value: Any?): MutableList<T> {
+            @Suppress("UNCHECKED_CAST")
+            return (value as? List<T>)?.toMutableList() ?: ArrayList()
+        }
+
+        private fun <T> nonNullSet(value: Any?): MutableSet<T> {
+            @Suppress("UNCHECKED_CAST")
+            return (value as? Set<T>)?.toMutableSet() ?: LinkedHashSet()
+        }
+
+        private fun <K, V> nonNullMap(value: Any?): MutableMap<K, V> {
+            @Suppress("UNCHECKED_CAST")
+            return (value as? Map<K, V>)?.toMutableMap() ?: LinkedHashMap()
+        }
     }
 }

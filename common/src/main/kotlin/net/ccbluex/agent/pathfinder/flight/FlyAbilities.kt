@@ -32,11 +32,12 @@ import net.ccbluex.agent.world.entity.Abilities as PlayerAbilities
 public enum class Acceleration { MOMENTUM, DIRECT }
 
 /**
- * How the player flies, captured on the render thread for one search. Speeds are in blocks per tick.
+ * How the player flies, captured on the game thread for one search. Speeds are in blocks per tick.
  *
  * From LiquidBounce: [Abilities.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/flight/Abilities.kt#L32-L70)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class FlyAbilities(
     public val control: Acceleration,
@@ -68,7 +69,6 @@ public class FlyAbilities(
          * Creative flight at [flyingSpeed], as `Abilities.flyingSpeed` gives it.
          */
         public fun creative(flyingSpeed: Float, isFlying: Boolean): FlyAbilities {
-            // Sprinting doubles the flying speed, and the speed settles where drag takes what the keys add.
             val speed = flyingSpeed.toDouble()
             return FlyAbilities(
                 Acceleration.MOMENTUM,

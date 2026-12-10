@@ -34,6 +34,7 @@ import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.item.DyeColor
+import net.ccbluex.agent.world.Level as AgentLevel
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.item.ItemEntity
@@ -54,6 +55,7 @@ import kotlin.test.assertTrue
  * around x = -10, each with a bed.
  *
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal class LevelSensesTest {
 
@@ -253,11 +255,73 @@ internal class LevelSensesTest {
         val gold = ItemEntity(round.level, 25.5, 1.0, 0.5, ItemStack(Items.GOLD_INGOT))
         round.level.add(gold)
         round.senses.scanNow()
-        assertEquals(listOf(Generator(Currency.IRON, gold.position().toAgent(), "Red")), round.senses.generators)
+        assertEquals(listOf(Generator(Currency.GOLD, gold.position().toAgent(), "Red")), round.senses.generators)
 
         gold.discard()
         round.senses.scanNow()
-        assertEquals(listOf(Generator(Currency.IRON, gold.position().toAgent(), "Red")), round.senses.generators)
+        assertEquals(listOf(Generator(Currency.GOLD, gold.position().toAgent(), "Red")), round.senses.generators)
+    }
+
+    @Test
+    fun `iron and gold island generators are both registered on the same island`() {
+        val round = Round()
+        val iron = ItemEntity(round.level, 11.5, 1.0, 0.5, ItemStack(Items.IRON_INGOT))
+        val gold = ItemEntity(round.level, 12.5, 1.0, 0.5, ItemStack(Items.GOLD_INGOT))
+        round.level.add(iron).add(gold)
+        round.senses.scanNow()
+        assertEquals(
+            setOf(
+                Generator(Currency.IRON, iron.position().toAgent(), "Red"),
+                Generator(Currency.GOLD, gold.position().toAgent(), "Red"),
+            ),
+            round.senses.generators.toSet(),
+        )
+    }
+
+    @Test
+    fun `an unloaded bed stays alive until its chunk is loaded and missing`() {
+        val round = Round()
+        val enemyBed = BlockPos(-10, 1, 0)
+        var bedLoaded = true
+        val level = object : AgentLevel by round.level.toAgent() {
+            override fun isLoaded(pos: BlockPos): Boolean = if (pos == enemyBed) bedLoaded else true
+        }
+        val senses = LevelSenses(level, round.facts, BLOCKS_AROUND_ORIGIN)
+        senses.tick()
+        assertTrue(senses.teams[1].isBedAlive)
+        assertEquals(enemyBed, senses.teams[1].bed)
+
+        bedLoaded = false
+        round.world.set(-10, 1, 0, TestWorld.AIR)
+        senses.scanNow()
+        assertTrue(senses.teams[1].isBedAlive)
+        assertEquals(enemyBed, senses.teams[1].bed)
+
+        bedLoaded = true
+        senses.scanNow()
+        assertFalse(senses.teams[1].isBedAlive)
+    }
+
+    @Test
+    fun `unconfirmed bed guesses do not overwrite confirmed team spawns`() {
+        val world = TestWorld.flat()
+            .set(10, 1, 0, Blocks.BED.red().defaultBlockState())
+            .set(22, 1, 0, Blocks.BED.red().defaultBlockState())
+            .set(-25, 1, 0, Blocks.BED.red().defaultBlockState())
+        val level = TestLevel(world)
+        level.playerNamed("Me", TestWorld.feet(10, 1, 3))
+        val facts = FakeFacts()
+        val senses = LevelSenses(level.toAgent(), facts, BLOCKS_AROUND_ORIGIN)
+        senses.tick()
+        assertEquals(BlockPos(22, 1, 0), senses.teams[1].bed)
+
+        world.set(22, 1, 0, TestWorld.AIR)
+        level.playerNamed("Foe", TestWorld.feet(-25, 1, 3))
+        senses.scanNow()
+        val blue = senses.teams[1]
+        assertEquals(BlockPos(-25, 1, 0), blue.bed)
+        assertEquals(Vec3.atBottomCenterOf(BlockPos(-25, 1, 0)), blue.spawn)
+        assertTrue(blue.isBedAlive)
     }
 
     @Test

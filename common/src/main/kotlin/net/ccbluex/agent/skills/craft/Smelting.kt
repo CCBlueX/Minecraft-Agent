@@ -19,20 +19,20 @@
 
 package net.ccbluex.agent.skills.craft
 
-import net.ccbluex.agent.world.FurnaceMenu
-import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.keepBusy
 import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
-import net.ccbluex.agent.tick.tickUntil
+import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerInput
+import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.FurnaceMenu
+import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
-import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.math.BlockPos
 import java.util.function.Predicate
 import kotlin.math.ceil
 
@@ -43,45 +43,98 @@ import kotlin.math.ceil
  * comes back for the results.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 @JvmOverloads
-public suspend fun Agent.smelt(input: Set<Item>, count: Int, fuels: List<Item>, allows: Predicate<BlockPos> = Predicate { true }): Int {
+public suspend fun Agent.smelt(
+    input: Set<Item>,
+    count: Int,
+    fuels: List<Item>,
+    allows: Predicate<BlockPos> = Predicate { true },
+): Int {
     val furnace = openStation(Blocks.FURNACE, Items.FURNACE) { it is FurnaceMenu } ?: return 0
     var menu = body.containerMenu as? FurnaceMenu ?: return 0
     try {
         standStill()
         var taken = takeResult(menu)
-        if (menu.slots[INPUT].item.isEmpty) moveInto(menu, input, INPUT, count)
-        val smelting = menu.slots[INPUT].item.count
-        if (smelting == 0) return taken
-        val fuel = fuels.firstOrNull { countOf(setOf(it)) > 0 }
-        val burning = menu.slots[FUEL].item.let { if (it.isEmpty) 0 else it.count * burnTicks(it.item) }
-        if (fuel != null) {
-            val needed = ceil((smelting * SMELT_TICKS - burning).toDouble() / burnTicks(fuel)).toInt()
-            if (needed > 0) moveInto(menu, setOf(fuel), FUEL, needed)
-        }
+        val smelting = prepareSmelt(menu, input, count, fuels)
+        if (smelting <= 0) return taken
         if (smelting * SMELT_TICKS > 600) {
-            body.closeContainer()
-            keepBusy(smelting * SMELT_TICKS, allows)
-            if (!useBlock(furnace) { body.containerMenu is FurnaceMenu }) return taken
-            menu = body.containerMenu as? FurnaceMenu ?: return taken
-            standStill()
-            waitTicks(2)
+            menu = keepBusySmelting(furnace, menu, smelting, allows) ?: return taken
         }
-        val open = menu
-        val left = open.slots[INPUT].item.count
-        // Some time over what the furnace takes, for a fuel that ran out between two items
-        tickUntil { ticks ->
-            takeMovement()
-            open.slots[INPUT].item.isEmpty || ticks >= left * SMELT_TICKS + 100 || !body.player.isAlive ||
-                body.containerMenu !== open
-        }
+        waitSmeltAndRefill(menu, fuels)
         waitTicks(2)
-        taken += takeResult(open)
+        taken += takeResult(menu)
         return taken
     } finally {
+        (body.containerMenu as? FurnaceMenu)?.let(::clearCarried)
         body.closeContainer()
+    }
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private suspend fun Agent.prepareSmelt(menu: FurnaceMenu, input: Set<Item>, count: Int, fuels: List<Item>): Int {
+    val existing = menu.slots[INPUT].item
+    if (existing.isEmpty) {
+        moveInto(menu, input, INPUT, count)
+    } else if (existing.item !in input) {
+        return 0
+    }
+    val smelting = menu.slots[INPUT].item.count
+    if (smelting == 0 || menu.slots[INPUT].item.item !in input) return 0
+    val fuel = fuels.firstOrNull { burnTicks(it) > 0 && countOf(setOf(it)) > 0 }
+    val burning = menu.slots[FUEL].item.let { if (it.isEmpty) 0 else it.count * burnTicks(it.item) }
+    if (burning == 0 && fuel == null) return 0
+    if (fuel != null) {
+        val needed = ceil((smelting * SMELT_TICKS - burning).toDouble() / burnTicks(fuel)).toInt()
+        if (needed > 0) moveInto(menu, setOf(fuel), FUEL, needed)
+    }
+    return smelting
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private suspend fun Agent.keepBusySmelting(
+    furnace: BlockPos,
+    menu: FurnaceMenu,
+    smelting: Int,
+    allows: Predicate<BlockPos>,
+): FurnaceMenu? {
+    clearCarried(menu)
+    body.closeContainer()
+    keepBusy(smelting * SMELT_TICKS, allows)
+    if (!useBlock(furnace) { body.containerMenu is FurnaceMenu }) return null
+    val reopened = body.containerMenu as? FurnaceMenu ?: return null
+    standStill()
+    waitTicks(2)
+    return reopened
+}
+
+private suspend fun Agent.waitSmeltAndRefill(menu: FurnaceMenu, fuels: List<Item>) {
+    while (body.player.isAlive && body.containerMenu === menu && !menu.slots[INPUT].item.isEmpty) {
+        val remaining = menu.slots[INPUT].item.count
+        val beforeResult = menu.slots[RESULT].item.count
+        val timedOut = tickConditional(SMELT_TICKS + 100) {
+            takeMovement()
+            !body.player.isAlive ||
+                body.containerMenu !== menu ||
+                menu.slots[INPUT].item.count < remaining ||
+                menu.slots[RESULT].item.count > beforeResult
+        }
+        if (!body.player.isAlive || body.containerMenu !== menu || menu.slots[INPUT].item.isEmpty) break
+        if (menu.slots[FUEL].item.isEmpty) {
+            val extra = fuels.firstOrNull { burnTicks(it) > 0 && countOf(setOf(it)) > 0 }
+            if (extra != null) {
+                val more = ceil(menu.slots[INPUT].item.count * SMELT_TICKS.toDouble() / burnTicks(extra)).toInt()
+                moveInto(menu, setOf(extra), FUEL, more)
+                continue
+            }
+        }
+        if (timedOut) break
     }
 }
 
@@ -89,6 +142,7 @@ public suspend fun Agent.smelt(input: Set<Item>, count: Int, fuels: List<Item>, 
  * Moves up to [amount] of [items] from the inventory into [target] of [menu]; how many went in.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Agent.moveInto(menu: ContainerMenu, items: Set<Item>, target: Int, amount: Int): Int {
     var left = amount
@@ -103,7 +157,6 @@ private fun Agent.moveInto(menu: ContainerMenu, items: Set<Item>, target: Int, a
             left = 0
         }
         putBack(menu, source)
-        // A target that took nothing, as with a different item in it, would loop forever
         if (!menu.carried.isEmpty) break
     }
     return amount - left
@@ -118,13 +171,20 @@ private fun Agent.takeResult(menu: FurnaceMenu): Int {
 }
 
 /**
- * How long one of [fuel] burns, in ticks; the game's numbers for the common fuels.
+ * How long one of [fuel] burns, in ticks; the game's numbers for the common fuels, and 0 for non-fuels including
+ * nether wood stems, hyphae and planks.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public fun burnTicks(fuel: Item): Int {
-    val id = fuel.id
+    val id = fuel.id.removePrefix("minecraft:")
+    if (id.startsWith("crimson_") || id.startsWith("warped_") ||
+        id.startsWith("stripped_crimson_") || id.startsWith("stripped_warped_")
+    ) {
+        return 0
+    }
     return when {
         fuel == Items.COAL || fuel == Items.CHARCOAL -> 1600
         fuel == Items.COAL_BLOCK -> 16000
@@ -132,7 +192,8 @@ public fun burnTicks(fuel: Item): Int {
         fuel == Items.BLAZE_ROD -> 2400
         fuel == Items.STICK -> 100
         id.endsWith("_planks") || id.endsWith("_log") || id.endsWith("_wood") -> 300
-        else -> 200
+        id.startsWith("wooden_") -> 200
+        else -> 0
     }
 }
 

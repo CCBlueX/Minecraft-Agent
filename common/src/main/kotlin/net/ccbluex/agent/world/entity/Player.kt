@@ -23,6 +23,8 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.namespaced
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * A player, a bot body or a copy that simulates one.
@@ -168,10 +170,19 @@ public interface Inventory {
 
     /**
      * How many of [item] the main inventory and the offhand hold.
+     *
+     * @agent gemini-4-neon
      */
-    public fun countItem(item: Item): Int =
-        (0 until INVENTORY_SIZE + 1).map { if (it == INVENTORY_SIZE) SLOT_OFFHAND else it }
-            .sumOf { getItem(it).let { stack -> if (stack.`is`(item)) stack.count else 0 } }
+    public fun countItem(item: Item): Int {
+        var count = 0
+        for (slot in 0 until INVENTORY_SIZE) {
+            val stack = getItem(slot)
+            if (stack.`is`(item)) count += stack.count
+        }
+        val offhand = getItem(SLOT_OFFHAND)
+        if (offhand.`is`(item)) count += offhand.count
+        return count
+    }
 
     public val selectedSlot: Int
 
@@ -252,11 +263,11 @@ public class MobEffect private constructor(public val id: String) {
     override fun toString(): String = id
 
     public companion object {
-        private val effects = java.util.concurrent.ConcurrentHashMap<String, MobEffect>()
+        private val effects = ConcurrentHashMap<String, MobEffect>()
 
         @JvmStatic
         public fun of(id: String): MobEffect =
-            effects.computeIfAbsent(net.ccbluex.agent.world.namespaced(id)) { MobEffect(it) }
+            effects.computeIfAbsent(namespaced(id)) { MobEffect(it) }
     }
 }
 
@@ -301,11 +312,11 @@ public class Attribute private constructor(public val id: String) {
     override fun toString(): String = id
 
     public companion object {
-        private val attributes = java.util.concurrent.ConcurrentHashMap<String, Attribute>()
+        private val attributes = ConcurrentHashMap<String, Attribute>()
 
         @JvmStatic
         public fun of(id: String): Attribute =
-            attributes.computeIfAbsent(net.ccbluex.agent.world.namespaced(id)) { Attribute(it) }
+            attributes.computeIfAbsent(namespaced(id)) { Attribute(it) }
     }
 }
 

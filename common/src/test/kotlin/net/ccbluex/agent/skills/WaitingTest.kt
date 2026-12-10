@@ -46,7 +46,10 @@ class WaitingTest {
         val feet = BlockPos(0, 1, 0)
         val spots = strollSpots(world, feet, feet)
         assertTrue(spots.isNotEmpty())
-        assertTrue(spots.all { it.y == 1 && it.x in -2..2 && it.distSqr(feet) >= 16.0 && it.distSqr(feet) < 64.0 }, "$spots")
+        assertTrue(
+            spots.all { it.y == 1 && it.x in -2..2 && it.distSqr(feet) >= 16.0 && it.distSqr(feet) < 64.0 },
+            "$spots",
+        )
     }
 
     @Test

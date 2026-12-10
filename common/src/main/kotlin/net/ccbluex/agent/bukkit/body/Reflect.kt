@@ -33,11 +33,14 @@ internal object Reflect {
     fun method(owner: Class<*>, name: String, vararg parameters: Class<*>): Method =
         owner.getDeclaredMethod(name, *parameters).apply { isAccessible = true }
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun invoke(method: Method, owner: Any, vararg arguments: Any?) {
         try {
             method.invoke(owner, *arguments)
         } catch (e: InvocationTargetException) {
-            throw IllegalStateException(e.cause)
+            throw IllegalStateException("Failed to invoke ${method.name}", e)
         }
     }
 }

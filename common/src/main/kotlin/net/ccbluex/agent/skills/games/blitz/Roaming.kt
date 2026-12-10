@@ -22,26 +22,17 @@ package net.ccbluex.agent.skills.games.blitz
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.ChunkPos
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.math.SectionPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.horizontalDistanceToSqr
+import net.ccbluex.agent.math.toDegrees
+import net.ccbluex.agent.skills.games.centroidOrNull
 import net.ccbluex.agent.world.block.BlockTags
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
-
-/**
- * Where an opponent was last seen.
- *
- * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L1153-L1177)
- *
- * @agent claude-opus-5-5
- */
-internal class Sighting(val name: String, val position: Vec3, val at: Long) {
-    val label: String
-        get() = "seen $name"
-}
 
 /**
  * Players farther away at the start are not taken for pedestals of the agent's ring.
@@ -70,6 +61,7 @@ private const val VISITED_WEIGHT = 30.0
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L389-L413)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Round.locateCenter(fromPedestal: Boolean) {
     val position = player.position()
@@ -79,7 +71,8 @@ internal fun Round.locateCenter(fromPedestal: Boolean) {
         emptyList()
     }
     center = if (spawns.size >= MIN_SPAWNS) {
-        val middle = Vec3(spawns.sumOf { it.x } / spawns.size, position.y, spawns.sumOf { it.z } / spawns.size)
+        val avg = spawns.centroidOrNull()
+        val middle = if (avg != null) Vec3(avg.x, position.y, avg.z) else position
         chestCluster(middle, CENTER_SEARCH) ?: groundAt(middle.x, middle.z) ?: middle
     } else {
         val border = agent.body.level.worldBorder
@@ -94,6 +87,7 @@ internal fun Round.locateCenter(fromPedestal: Boolean) {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L416-L427)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Round.chestCluster(reference: Vec3, maxDistance: Double): Vec3? {
     val all = senses.chests.toList()
@@ -101,10 +95,7 @@ private fun Round.chestCluster(reference: Vec3, maxDistance: Double): Vec3? {
         .filter { reference.horizontalDistanceTo(Vec3.atBottomCenterOf(it)) <= maxDistance }
         .map { pos -> all.filter { it.closerThan(pos, CLUSTER_RADIUS) } }
         .filter { it.size >= MIN_CLUSTER }
-        .map { group ->
-            Vec3(group.sumOf { it.x + 0.5 }, group.sumOf { it.y.toDouble() }, group.sumOf { it.z + 0.5 })
-                .scale(1.0 / group.size)
-        }
+        .mapNotNull { group -> group.map { Vec3.atBottomCenterOf(it) }.centroidOrNull() }
         .minByOrNull { reference.horizontalDistanceToSqr(it) }
 }
 
@@ -120,7 +111,9 @@ internal fun Round.seek() {
     compassTarget()?.takeIf { isReachable(COMPASS_LABEL) }?.let { return walkTo(COMPASS_LABEL, it, ROAM_RADIUS) }
 
     val position = player.position()
-    lastSeen.values.removeIf { ticks - it.at > SEEN_TICKS || position.horizontalDistanceTo(it.position) <= SEEK_ARRIVAL }
+    lastSeen.values.removeIf {
+        ticks - it.at > SEEN_TICKS || position.horizontalDistanceTo(it.position) <= SEEK_ARRIVAL
+    }
     val sighting = targets.recentKillers(SEEN_TICKS)
         .firstNotNullOfOrNull { name -> lastSeen[name]?.takeIf { isReachable(it.label) } }
         ?: lastSeen.values.filter { isReachable(it.label) }.maxByOrNull { it.at }
@@ -171,6 +164,7 @@ internal fun Round.explore() {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L904-L935)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Round.pickRoam(): Vec3? {
     val position = player.position()
@@ -185,7 +179,7 @@ private fun Round.pickRoam(): Vec3? {
         if (!border.isWithinBounds(x, z)) continue
         val point = groundAt(x, z) ?: continue
         if (!isReachable(roamLabel(point))) continue
-        val turn = if (roamAngle.isNaN()) 0.0 else abs(Mth.wrapDegrees(Math.toDegrees(angle - roamAngle)))
+        val turn = if (roamAngle.isNaN()) 0.0 else abs(Mth.wrapDegrees((angle - roamAngle).toDegrees()))
         val score = visitedAround(point) * VISITED_WEIGHT + turn
         if (score < bestScore) {
             best = point
@@ -201,10 +195,11 @@ private fun Round.pickRoam(): Vec3? {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L937-L949)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Round.visitedAround(point: Vec3): Int {
-    val chunkX = Mth.floor(point.x) shr Round.CHUNK_SHIFT
-    val chunkZ = Mth.floor(point.z) shr Round.CHUNK_SHIFT
+    val chunkX = SectionPos.blockToSectionCoord(Mth.floor(point.x))
+    val chunkZ = SectionPos.blockToSectionCoord(Mth.floor(point.z))
     var count = 0
     for (x in chunkX - VISITED_SPREAD..chunkX + VISITED_SPREAD) {
         for (z in chunkZ - VISITED_SPREAD..chunkZ + VISITED_SPREAD) {
@@ -215,32 +210,38 @@ private fun Round.visitedAround(point: Vec3): Int {
 }
 
 /**
- * The ground at [x] [z] below any tree, or null where the chunk is not loaded.
+ * The ground at [x] [z] below any tree canopy, or null where the chunk is not loaded or void.
  *
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L952-L970)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-private fun Round.groundAt(x: Double, z: Double): Vec3? {
+internal fun Round.groundAt(x: Double, z: Double): Vec3? {
     val level = agent.body.level
     val blockX = Mth.floor(x)
     val blockZ = Mth.floor(z)
-    if (!level.hasChunk(blockX shr Round.CHUNK_SHIFT, blockZ shr Round.CHUNK_SHIFT)) return null
+    val chunkX = SectionPos.blockToSectionCoord(blockX)
+    val chunkZ = SectionPos.blockToSectionCoord(blockZ)
+    if (!level.hasChunk(chunkX, chunkZ)) return null
     var y = level.getHeight(blockX, blockZ)
     val pos = BlockPos.MutableBlockPos(blockX, y - 1, blockZ)
     while (y > level.minY) {
         val state = level.getBlockState(pos)
-        if (!state.`is`(BlockTags.LEAVES) && !state.`is`(BlockTags.LOGS)) break
+        val skip = state.isAir || state.`is`(BlockTags.LEAVES) || state.`is`(BlockTags.LOGS) ||
+            state.getCollisionShape(level, pos).isEmpty
+        if (!skip) return Vec3(x, y.toDouble(), z)
         y--
         pos.move(0, -1, 0)
     }
-    return Vec3(x, y.toDouble(), z)
+    return null
 }
 
 /**
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L1120-L1121)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun roamLabel(point: Vec3) =
-    "roam ${Mth.floor(point.x) shr Round.CHUNK_SHIFT},${Mth.floor(point.z) shr Round.CHUNK_SHIFT}"
+    "roam ${SectionPos.blockToSectionCoord(Mth.floor(point.x))},${SectionPos.blockToSectionCoord(Mth.floor(point.z))}"

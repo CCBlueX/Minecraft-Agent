@@ -84,8 +84,6 @@ internal class TeamPlan(val team: String, val shape: Shape) {
      */
     fun goingFor(target: String, except: Any?): Int = targets.count { it.key !== except && it.value == target }
 
-    fun others(except: Any): List<Any> = doing.keys.filter { it !== except }
-
     fun leave(member: Any) {
         doing.remove(member)
         targets.remove(member)

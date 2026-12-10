@@ -21,6 +21,8 @@ package net.ccbluex.agent.world.block
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.world.TagKey
+import kotlin.math.abs
 
 /**
  * Boxes relative to a block's corner, six numbers each: minimum x, y, z, then maximum x, y, z. Shapes are compared by
@@ -90,31 +92,40 @@ public class VoxelShape(private val boxes: DoubleArray) {
 
     /**
      * How far [box] moves along [axis] of [distance] before one of these boxes stops it, as the game's shapes do.
+     *
+     * @agent gemini-4-neon
      */
     public fun collide(axis: Direction.Axis, box: AABB, distance: Double): Double {
-        if (isEmpty || Math.abs(distance) < EPSILON) return if (isEmpty) distance else 0.0
+        if (isEmpty) return distance
+        if (abs(distance) < EPSILON) return 0.0
         val a = axis.ordinal
         val b = (a + 1) % AXES
         val c = (a + 2) % AXES
+        val isPositive = distance > 0.0
         var moved = distance
         for (o in boxes.indices step BOX) {
-            if (boxes[o + AXES + b] - EPSILON <= box.min(Direction.Axis.entries[b]) ||
-                boxes[o + b] + EPSILON >= box.max(Direction.Axis.entries[b]) ||
-                boxes[o + AXES + c] - EPSILON <= box.min(Direction.Axis.entries[c]) ||
-                boxes[o + c] + EPSILON >= box.max(Direction.Axis.entries[c])
-            ) {
-                continue
-            }
-            if (moved > 0.0) {
-                val gap = boxes[o + a] - box.max(axis)
-                if (gap > -EPSILON) moved = minOf(moved, gap)
-            } else {
-                val gap = boxes[o + AXES + a] - box.min(axis)
-                if (gap < EPSILON) moved = maxOf(moved, gap)
-            }
+            if (outsideAxis(o, b, box) || outsideAxis(o, c, box)) continue
+            val gap = blockingGap(o, axis, box, isPositive) ?: continue
+            moved = if (isPositive) minOf(moved, gap) else maxOf(moved, gap)
+            if (abs(moved) < EPSILON) return 0.0
         }
         return moved
     }
+
+    private fun outsideAxis(offset: Int, axisIndex: Int, box: AABB): Boolean {
+        val axis = Direction.Axis.entries[axisIndex]
+        return boxes[offset + AXES + axisIndex] - EPSILON <= box.min(axis) ||
+            boxes[offset + axisIndex] + EPSILON >= box.max(axis)
+    }
+
+    private fun blockingGap(offset: Int, axis: Direction.Axis, box: AABB, isPositive: Boolean): Double? =
+        if (isPositive) {
+            val gap = boxes[offset + axis.ordinal] - box.max(axis)
+            if (gap > -EPSILON) gap else null
+        } else {
+            val gap = boxes[offset + AXES + axis.ordinal] - box.min(axis)
+            if (gap < EPSILON) gap else null
+        }
 
     override fun equals(other: Any?): Boolean =
         this === other || other is VoxelShape && boxes.contentEquals(other.boxes)
@@ -147,18 +158,22 @@ public object Shapes {
     public fun empty(): VoxelShape = EMPTY
 
     @JvmStatic
-    public fun box(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double): VoxelShape =
-        if (minX == 0.0 && minY == 0.0 && minZ == 0.0 && maxX == 1.0 && maxY == 1.0 && maxZ == 1.0) BLOCK else
-            VoxelShape(doubleArrayOf(minX, minY, minZ, maxX, maxY, maxZ))
+    public fun box(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double): VoxelShape {
+        val isFullMin = minX == 0.0 && minY == 0.0 && minZ == 0.0
+        val isFullMax = maxX == 1.0 && maxY == 1.0 && maxZ == 1.0
+        return if (isFullMin && isFullMax) BLOCK else VoxelShape(doubleArrayOf(minX, minY, minZ, maxX, maxY, maxZ))
+    }
 
     /**
      * How far [box] moves along [axis] of [distance] through all [shapes].
+     *
+     * @agent gemini-4-neon
      */
     @JvmStatic
     public fun collide(axis: Direction.Axis, box: AABB, shapes: Iterable<VoxelShape>, distance: Double): Double {
         var moved = distance
         for (shape in shapes) {
-            if (Math.abs(moved) < VoxelShape.EPSILON) return 0.0
+            if (abs(moved) < VoxelShape.EPSILON) return 0.0
             moved = shape.collide(axis, box, moved)
         }
         return moved
@@ -187,50 +202,50 @@ public enum class BlockEntityType {
  */
 public object BlockTags {
     @JvmField
-    public val BASE_STONE_NETHER: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("base_stone_nether")
+    public val BASE_STONE_NETHER: TagKey<Block> = TagKey.of("base_stone_nether")
 
     @JvmField
-    public val BASE_STONE_OVERWORLD: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("base_stone_overworld")
+    public val BASE_STONE_OVERWORLD: TagKey<Block> = TagKey.of("base_stone_overworld")
 
     @JvmField
-    public val IMPERMEABLE: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("impermeable")
+    public val IMPERMEABLE: TagKey<Block> = TagKey.of("impermeable")
 
     @JvmField
-    public val LEAVES: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("leaves")
+    public val LEAVES: TagKey<Block> = TagKey.of("leaves")
 
     @JvmField
-    public val LOGS: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("logs")
+    public val LOGS: TagKey<Block> = TagKey.of("logs")
 
     @JvmField
-    public val ORES: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("ores")
+    public val ORES: TagKey<Block> = TagKey.of("ores")
 
     @JvmField
-    public val OVERWORLD_NATURAL_LOGS: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("overworld_natural_logs")
+    public val OVERWORLD_NATURAL_LOGS: TagKey<Block> = TagKey.of("overworld_natural_logs")
 
     @JvmField
-    public val PLANKS: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("planks")
+    public val PLANKS: TagKey<Block> = TagKey.of("planks")
 
     @JvmField
-    public val RAILS: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("rails")
+    public val RAILS: TagKey<Block> = TagKey.of("rails")
 
     @JvmField
-    public val SAND: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("sand")
+    public val SAND: TagKey<Block> = TagKey.of("sand")
 
     @JvmField
-    public val SNOW: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("snow")
+    public val SNOW: TagKey<Block> = TagKey.of("snow")
 
     @JvmField
-    public val SUBSTRATE_OVERWORLD: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("substrate_overworld")
+    public val SUBSTRATE_OVERWORLD: TagKey<Block> = TagKey.of("substrate_overworld")
 
     @JvmField
-    public val SUPPORTS_CROPS: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("supports_crops")
+    public val SUPPORTS_CROPS: TagKey<Block> = TagKey.of("supports_crops")
 
     @JvmField
-    public val SUPPORTS_NETHER_WART: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("supports_nether_wart")
+    public val SUPPORTS_NETHER_WART: TagKey<Block> = TagKey.of("supports_nether_wart")
 
     @JvmField
-    public val TURNS_INTO_FARMLAND: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("turns_into_farmland")
+    public val TURNS_INTO_FARMLAND: TagKey<Block> = TagKey.of("turns_into_farmland")
 
     @JvmField
-    public val WOOL: net.ccbluex.agent.world.TagKey<Block> = net.ccbluex.agent.world.TagKey.of("wool")
+    public val WOOL: TagKey<Block> = TagKey.of("wool")
 }

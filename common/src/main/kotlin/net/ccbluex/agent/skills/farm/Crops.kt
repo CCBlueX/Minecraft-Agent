@@ -22,26 +22,30 @@ package net.ccbluex.agent.skills.farm
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.BlockTags
+import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
-import net.ccbluex.agent.world.BlockGetter
-import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.block.BlockState
 
 /**
  * What a farm grows: when a crop is ripe, what sows it again, what bone meal helps, and which ground a hoe turns into
  * farmland.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public object Crops {
+
+    private val KELP = Block.of("kelp")
 
     private val produce = setOf(
         Items.WHEAT, Items.WHEAT_SEEDS, Items.CARROT, Items.POTATO, Items.POISONOUS_POTATO, Items.BEETROOT,
@@ -50,19 +54,30 @@ public object Crops {
     )
 
     /**
+     * Returns whether a kelp block is either the growing tip or a stem piece.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun isKelp(state: BlockState): Boolean = state.`is`(KELP) || state.`is`(BlockKind.KELP_PLANT)
+
+    /**
      * Whether the block at [pos] is ready to harvest: a crop, nether wart, cocoa or berry bush grown full, a melon or
      * pumpkin a stem grew, or the second block of sugar cane, cactus, bamboo or kelp, which leaves the bottom one to
      * grow again.
      *
      * From LiquidBounce: [AutoFarmHelper.kt](https://github.com/CCBlueX/LiquidBounce/blob/9cbf251494af9e5b1fe13d380089a2dd94a02926/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/world/autofarm/AutoFarmHelper.kt#L42-L97)
+     *
+     * @agent gemini-4-neon
      */
     @JvmStatic
     public fun isRipe(level: BlockGetter, pos: BlockPos, state: BlockState): Boolean = when {
         state.`is`(BlockKind.CROP) || state.`is`(BlockKind.NETHER_WART) || state.`is`(BlockKind.COCOA) ||
             state.`is`(BlockKind.SWEET_BERRY_BUSH) -> state.isMaxAge
-        state.`is`(BlockKind.SUGAR_CANE) || state.`is`(BlockKind.CACTUS) || state.`is`(BlockKind.BAMBOO) ||
-            state.`is`(BlockKind.KELP_PLANT) ->
-            level.getBlockState(pos.below()).block === state.block && level.getBlockState(pos.below(2)).block !== state.block
+        isKelp(state) ->
+            isKelp(level.getBlockState(pos.below())) && !isKelp(level.getBlockState(pos.below(2)))
+        state.`is`(BlockKind.SUGAR_CANE) || state.`is`(BlockKind.CACTUS) || state.`is`(BlockKind.BAMBOO) ->
+            level.getBlockState(pos.below()).block === state.block &&
+                level.getBlockState(pos.below(2)).block !== state.block
         else -> (state.`is`(Blocks.MELON) || state.`is`(Blocks.PUMPKIN)) && Direction.Plane.HORIZONTAL.any {
             val stem = level.getBlockState(pos.relative(it))
             stem.`is`(BlockKind.ATTACHED_STEM) && stem.getValue(BlockStateProperties.HORIZONTAL_FACING) == it.opposite

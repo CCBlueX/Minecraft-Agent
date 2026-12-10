@@ -61,7 +61,9 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
         breakTicks = if (options.canBreak) {
             val ticks = BreakTimes.capture(hotbar().filterNot { it.isEmpty })
             val breakable = options.breakableBlocks
-            ToDoubleFunction { state -> if (breakable.isBreakable(state)) ticks.applyAsDouble(state) else Double.POSITIVE_INFINITY }
+            ToDoubleFunction { state ->
+                if (breakable.isBreakable(state)) ticks.applyAsDouble(state) else Double.POSITIVE_INFINITY
+            }
         } else {
             ToDoubleFunction { Double.POSITIVE_INFINITY }
         },

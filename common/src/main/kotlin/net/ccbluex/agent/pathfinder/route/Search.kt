@@ -39,3 +39,22 @@ public interface Search<out T> {
     public fun preview(): List<Vec3>? = null
 
 }
+
+/**
+ * [points] without intermediate corners whose straight shortcut satisfies [isClear].
+ *
+ * @agent gemini-4-neon
+ */
+internal inline fun simplifyPath(points: List<Vec3>, isClear: (from: Vec3, to: Vec3) -> Boolean): List<Vec3> {
+    val corners = arrayListOf(points.first())
+    var anchor = 0
+    while (anchor < points.lastIndex) {
+        var next = anchor + 1
+        while (next < points.lastIndex && isClear(points[anchor], points[next + 1])) {
+            next++
+        }
+        corners += points[next]
+        anchor = next
+    }
+    return corners
+}

@@ -36,6 +36,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import net.ccbluex.agent.math.Direction as AgentDirection
 import net.ccbluex.agent.world.block.BlockState as AgentState
 
 /**
@@ -43,6 +44,7 @@ import net.ccbluex.agent.world.block.BlockState as AgentState
  * waterlogged blocks, observers and liquids.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class BuildingTest {
 
@@ -61,20 +63,27 @@ class BuildingTest {
     @Test
     fun `piston heads, upper halves and flowing liquids follow from other blocks`() {
         assertTrue(follows(Blocks.PISTON_HEAD.defaultBlockState().agent()))
-        assertTrue(follows(Blocks.TALL_GRASS.defaultBlockState().setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER).agent()))
+        val upperGrass = Blocks.TALL_GRASS.defaultBlockState()
+            .setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER)
+            .agent()
+        assertTrue(follows(upperGrass))
         assertTrue(follows(Blocks.WATER.defaultBlockState().setValue(BlockStateProperties.LEVEL, 3).agent()))
         assertFalse(follows(Blocks.WATER.defaultBlockState().agent()))
         assertFalse(follows(Blocks.TALL_GRASS.defaultBlockState().agent()))
-        assertFalse(follows(Blocks.STICKY_PISTON.defaultBlockState().setValue(BlockStateProperties.EXTENDED, true).agent()))
+        val extendedPiston = Blocks.STICKY_PISTON.defaultBlockState()
+            .setValue(BlockStateProperties.EXTENDED, true)
+            .agent()
+        assertFalse(follows(extendedPiston))
     }
 
     @Test
     fun `half a double chest is placed right while the other half is missing`() {
-        val left = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH).setValue(ChestBlock.TYPE, ChestType.LEFT)
+        val left = Blocks.CHEST.defaultBlockState()
+            .setValue(ChestBlock.FACING, Direction.NORTH)
+            .setValue(ChestBlock.TYPE, ChestType.LEFT)
         val single = left.setValue(ChestBlock.TYPE, ChestType.SINGLE)
         val world = ground().put(at, single)
         assertTrue(isPlaced(world, at, single.agent(), left.agent()))
-        // The left half's partner is clockwise of its facing: east of a chest facing north
         world.put(at.east(), single)
         assertFalse(isPlaced(world, at, single.agent(), left.agent()))
         assertTrue(isPlaced(world, at, left.agent(), left.agent()))
@@ -91,7 +100,6 @@ class BuildingTest {
         val repeater = Blocks.REPEATER.defaultBlockState()
         assertTrue(isPlaced(ground(), at, repeater.agent(), repeater.setValue(RepeaterBlock.DELAY, 3).agent()))
         assertFalse(isBuilt(ground().put(at, repeater), at, repeater.setValue(RepeaterBlock.DELAY, 3).agent()))
-        // A lever is switched as the schematic had it: a farm saved running needs its pistons out while it is built
         val lever = Blocks.LEVER.defaultBlockState()
         assertFalse(isBuilt(ground().put(at, lever), at, lever.setValue(BlockStateProperties.POWERED, true).agent()))
         assertTrue(isPlaced(ground(), at, lever.agent(), lever.setValue(BlockStateProperties.POWERED, true).agent()))
@@ -103,8 +111,8 @@ class BuildingTest {
         val wanted = mapOf(at to observer, at.east() to Blocks.STONE.defaultBlockState().agent())
         assertFalse(isReady(ground(), wanted, at, observer))
         assertTrue(isReady(ground().put(at.east(), Blocks.STONE.defaultBlockState()), wanted, at, observer))
-        // One behind it may come later: the observer does not watch that side
-        assertTrue(isReady(ground(), mapOf(at to observer, at.west() to Blocks.STONE.defaultBlockState().agent()), at, observer))
+        val westMap = mapOf(at to observer, at.west() to Blocks.STONE.defaultBlockState().agent())
+        assertTrue(isReady(ground(), westMap, at, observer))
     }
 
     @Test
@@ -123,20 +131,19 @@ class BuildingTest {
     fun `clicks go on the outline of the block clicked`() {
         val chest = Blocks.CHEST.defaultBlockState().agent()
         val bounds = chest.getShape(ground(), at).bounds()
-        val points = facePoints(bounds, at, net.ccbluex.agent.math.Direction.EAST)
-        // A chest stops a sixteenth short of its block; a point on the block's edge would be in the air before it
+        val points = facePoints(bounds, at, AgentDirection.EAST)
         assertTrue(points.all { it.x == at.x + 15.0 / 16 })
         assertTrue(points.size == 3)
         val comparator = Blocks.COMPARATOR.defaultBlockState().agent()
-        assertTrue(facePoints(comparator.getShape(ground(), at).bounds(), at, net.ccbluex.agent.math.Direction.EAST).size == 1)
+        val comparatorPoints = facePoints(comparator.getShape(ground(), at).bounds(), at, AgentDirection.EAST)
+        assertTrue(comparatorPoints.size == 1)
     }
 
     @Test
     fun `the top of a hopper is clicked on its rim`() {
         val world = ground().put(at, Blocks.HOPPER.defaultBlockState())
         val hopper = Blocks.HOPPER.defaultBlockState().agent()
-        val points = facePoints(hopper.getShape(world, at).bounds(), at, net.ccbluex.agent.math.Direction.UP)
-        // The middle of its top is the hollow of the funnel; a point beside each edge lies on the rim
+        val points = facePoints(hopper.getShape(world, at).bounds(), at, AgentDirection.UP)
         assertTrue(points.size == 5)
         assertTrue(points.drop(1).all { point ->
             val x = point.x - at.x

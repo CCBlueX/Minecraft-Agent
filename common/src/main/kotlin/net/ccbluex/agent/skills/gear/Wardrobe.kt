@@ -20,28 +20,31 @@
 package net.ccbluex.agent.skills.gear
 
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.HOTBAR_SLOTS
-import net.ccbluex.agent.skills.INVENTORY_SLOTS
 import net.ccbluex.agent.skills.SCRATCH_SLOT
 import net.ccbluex.agent.skills.bestSlot
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.item.Items
 
 /**
  * The built-in [Gear]: every [CHECK_TICKS] it puts on the best piece the inventory has where it beats the worn one,
- * one swap per tick, and moves the best weapon into the hotbar. It waits while the hands or a container are busy, and
- * stops for a swap as a player stops to open the inventory, unless the keys are taken for something else.
+ * one swap per tick, and moves the best weapon into the hotbar. It waits while fighting, eating, using an item or
+ * holding a container open, and stops for a swap as a player stops to open the inventory.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Wardrobe : Gear {
 
     private var nextCheck = 0L
     private var dressing = false
 
+    /** @agent gemini-4-neon */
     override fun tick(agent: Agent) {
         val body = agent.body
         if (!dressing && agent.ticks < nextCheck) return
-        if (body.isUsingItem || body.containerMenu != null || agent.skills.eat?.wantsToEat == true) return
+        val busy = body.isUsingItem || body.containerMenu != null ||
+            agent.skills.eat?.wantsToEat == true || agent.skills.fight?.target != null
+        if (busy) return
         nextCheck = agent.ticks + CHECK_TICKS
 
         val inventory = body.player.inventory
@@ -57,23 +60,29 @@ internal class Wardrobe : Gear {
     }
 
     /**
-     * The next swap towards a better piece, as the inventory slot and the hotbar slot it swaps with; null for none.
+     * The next swap towards the strongest better armor piece, skipping slots wearing an elytra; null for none.
+     *
+     * @agent gemini-4-neon
      */
     private fun betterPiece(agent: Agent, inventory: Inventory): Pair<Int, Int>? {
         val player = agent.body.player
-        for (slot in 0 until INVENTORY_SLOTS) {
+        val bestSlot = (0 until Inventory.INVENTORY_SIZE).filter { slot ->
             val stack = inventory.getItem(slot)
-            val armorSlot = GearScore.armorSlot(stack) ?: continue
-            if (GearScore.armorScore(stack) <= GearScore.armorScore(player.getItemBySlot(armorSlot))) continue
-            // From outside the hotbar it goes into the hotbar first, and onto the body from there the next tick
-            return if (slot < HOTBAR_SLOTS) GearScore.wornIndex(armorSlot) to slot else slot to spareHotbarSlot(inventory)
+            val armorSlot = GearScore.armorSlot(stack) ?: return@filter false
+            val worn = player.getItemBySlot(armorSlot)
+            !worn.`is`(Items.ELYTRA) && GearScore.armorScore(stack) > GearScore.armorScore(worn)
+        }.maxByOrNull { GearScore.armorScore(inventory.getItem(it)) } ?: return null
+        val armorSlot = GearScore.armorSlot(inventory.getItem(bestSlot)) ?: return null
+        return if (bestSlot < Inventory.SELECTION_SIZE) {
+            GearScore.wornIndex(armorSlot) to bestSlot
+        } else {
+            bestSlot to spareHotbarSlot(inventory)
         }
-        return null
     }
 
     private fun weaponToHotbar(inventory: Inventory): Pair<Int, Int>? {
         val best = inventory.bestSlot(GearScore::weaponScore)
-        if (best < HOTBAR_SLOTS || best >= INVENTORY_SLOTS) return null
+        if (best < Inventory.SELECTION_SIZE || best >= Inventory.INVENTORY_SIZE) return null
         return best to spareHotbarSlot(inventory)
     }
 
@@ -82,7 +91,7 @@ internal class Wardrobe : Gear {
      */
     private fun spareHotbarSlot(inventory: Inventory): Int {
         val selected = inventory.selectedSlot
-        return (0 until HOTBAR_SLOTS).firstOrNull { it != selected && inventory.getItem(it).isEmpty }
+        return (0 until Inventory.SELECTION_SIZE).firstOrNull { it != selected && inventory.getItem(it).isEmpty }
             ?: if (selected != SCRATCH_SLOT) SCRATCH_SLOT else SCRATCH_SLOT - 1
     }
 

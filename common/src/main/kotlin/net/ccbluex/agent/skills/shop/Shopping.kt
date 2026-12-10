@@ -24,10 +24,11 @@ import net.ccbluex.agent.skills.AgentBody
 
 /**
  * The built-in [Shop]: a tick after [buy] it runs the [Counter] until that is done, then counts the purchase
- * as bought once the price left the inventory and closes the shop menu, which would hold the agent's hands and feet.
- * A failed one keeps [buy] refusing for [RETRY_TICKS].
+ * as bought once the price left the inventory and any bought item arrived, closing the shop menu, which would hold
+ * the agent's hands and feet. A failed one keeps [buy] refusing for [RETRY_TICKS].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Shopping(
     private val body: AgentBody,
@@ -40,6 +41,7 @@ internal class Shopping(
 
     private var offer: Offer? = null
     private var before = 0
+    private var beforeItem = 0
     private var step = 0
     private var countedFrom = -1
 
@@ -49,6 +51,7 @@ internal class Shopping(
     override val isBuying: Boolean
         get() = offer != null
 
+    /** @agent gemini-4-neon */
     override fun buy(wish: Wish): Boolean {
         if (offer != null || ticks < retryAt) return false
         val next = catalogue.offer(wish) ?: return false
@@ -56,30 +59,40 @@ internal class Shopping(
         if (!inventory.affords(next)) return false
         offer = next
         before = inventory.money(next.currency)
+        beforeItem = if (next.upgrade == null) inventory.countItem(next.stack.item) else 0
         step = -1
         countedFrom = -1
         return true
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(agent: Agent) {
         ticks++
         val offer = offer ?: return
-        agent.takeMovement()
-        step++
-        // The shopkeeper was looked at in the tick of buy(); the purchase follows a tick later
-        if (step == 0) return
-        val paid = body.player.inventory.money(offer.currency) <= before - offer.price
-        if (countedFrom < 0) {
-            if (paid) {
-                finish(agent, offer, bought = true)
-                return
-            }
-            if (counter.step(offer, step - 1) && step < MAX_TICKS) return
-            countedFrom = step
+        if (!body.player.isAlive) {
+            finish(agent, offer, bought = false)
             return
         }
-        // Menu clicks are answered by the server a little later
-        if (paid || step - countedFrom >= CONFIRM_TICKS) finish(agent, offer, paid)
+        agent.takeMovement()
+        step++
+        if (step == 0) return
+        confirmPurchase(agent, offer)
+    }
+
+    private fun confirmPurchase(agent: Agent, offer: Offer) {
+        val inventory = body.player.inventory
+        val paid = inventory.money(offer.currency) <= before - offer.price
+        val gained = offer.upgrade != null || inventory.countItem(offer.stack.item) > beforeItem
+        val confirmed = paid && gained
+        if (countedFrom < 0) {
+            if (confirmed) {
+                finish(agent, offer, bought = true)
+            } else if (!counter.step(offer, step - 1) || step >= MAX_TICKS) {
+                countedFrom = step
+            }
+            return
+        }
+        if (confirmed || step - countedFrom >= CONFIRM_TICKS) finish(agent, offer, confirmed)
     }
 
     private fun finish(agent: Agent, offer: Offer, bought: Boolean) {

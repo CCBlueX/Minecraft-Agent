@@ -42,6 +42,7 @@ import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.java.JavaPlugin
 import org.slf4j.LoggerFactory
 import org.slf4j.helpers.NOPLoggerFactory
+import java.util.Locale
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.resume
@@ -109,13 +110,15 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         logger.info("SMOKE course at $x0 $ground $z0")
         // The smoke jar is relocated like the plugin jar, so this is the library's SLF4J
         val loggers = LoggerFactory.getILoggerFactory()
-        LoggerFactory.getLogger(MinecraftAgent::class.java).info("SMOKE library log through {}", loggers.javaClass.simpleName)
+        LoggerFactory.getLogger(MinecraftAgent::class.java)
+            .info("SMOKE library log through {}", loggers.javaClass.simpleName)
         report("library logs", loggers !is NOPLoggerFactory, loggers.javaClass.name)
         buildCourse(world, x0, ground, z0)
         val bots = MinecraftAgent.bots()
         val walker = bots.spawn(Location(world, x0 + 0.5, ground.toDouble(), z0 + 0.5), "Walker")
         ticks(WARM_UP)
-        report("hidden", walker.player !in server.onlinePlayers && walker.player !in world.players, "not online, not in the world's players")
+        val hidden = walker.player !in server.onlinePlayers && walker.player !in world.players
+        report("hidden", hidden, "not online, not in the world's players")
 
         walk(walker, "walks a slab and a gap", Location(world, x0 + 14.5, ground.toDouble(), z0 + 0.5)) { false }
         var swam = false
@@ -145,28 +148,75 @@ internal class SmokePlugin : JavaPlugin(), Listener {
             body.entity.location.distance(goal) <= 1.0 && body.isOnGround
         }
         val at = checkNotNull(bot.body).entity.location
-        report(check, taken >= 0, "ended at %.2f %.2f %.2f, %.2f from the goal, %d ticks".format(at.x, at.y, at.z, at.distance(goal), taken))
+        val summary = "ended at %.2f %.2f %.2f, %.2f from the goal, %d ticks".format(
+            Locale.ROOT, at.x, at.y, at.z, at.distance(goal), taken,
+        )
+        report(check, taken >= 0, summary)
         bot.stop()
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private suspend fun fight(world: World, x: Int, ground: Int, z: Int) {
         val bots = MinecraftAgent.bots()
-        val dummy = bots.spawn(Location(world, x + 0.5, ground.toDouble(), z + 0.5), "Dummy", null, BotSettings(immortal = true))
-        // A kiter, the style that holds back for a rod or bow, carrying neither: it must still close in
+        val dummy = bots.spawn(
+            Location(world, x + 0.5, ground.toDouble(), z + 0.5),
+            "Dummy",
+            null,
+            BotSettings(immortal = true),
+        )
         val kiter = BotSettings(personality = Personality.BALANCED.copy(fighting = FightingStyle.KITER))
         val fighter = bots.spawn(Location(world, x - 1.5, ground.toDouble(), z + 0.5, -90f, 0f), "Fighter", null, kiter)
         ticks(WARM_UP)
         val fighterBody = checkNotNull(fighter.body)
         val dummyBody = checkNotNull(dummy.body)
+        testCombatMechanics(world, x, ground, z, fighter, fighterBody, dummyBody)
+        fighter.remove()
+        dummy.remove()
+    }
+
+    private suspend fun testCombatMechanics(
+        world: World,
+        x: Int,
+        ground: Int,
+        z: Int,
+        fighter: Bot,
+        fighterBody: BotBody,
+        dummyBody: BotBody,
+    ) {
+        testKnockbackAndBlock(x, ground, z, fighterBody, dummyBody)
+        testItemsAndBlocks(world, x, ground, z, fighterBody)
+        hits.clear()
+        var blockHit = false
         fighterBody.entity.itemInHand = ItemStack(Material.DIAMOND_SWORD)
-        // The held item's attack damage applies with the next living tick
+        fighter.fight(dummyBody.entity)
+        until(FIGHT_TICKS) {
+            blockHit = blockHit || fighterBody.isBlocking
+            false
+        }
+        fighter.stop()
+        val landed = hits.count { it.first == "Dummy" }
+        report("fights a dummy", landed >= MIN_FIGHT_HITS, "$landed hits in $FIGHT_TICKS ticks, block-hit=$blockHit")
+    }
+
+    private suspend fun testKnockbackAndBlock(
+        x: Int,
+        ground: Int,
+        z: Int,
+        fighterBody: BotBody,
+        dummyBody: BotBody,
+    ) {
+        fighterBody.entity.itemInHand = ItemStack(Material.DIAMOND_SWORD)
         ticks(2)
         val before = dummyBody.entity.location
         hits.clear()
         val hurt = fighterBody.attack(dummyBody.entity)
         ticks(KNOCKBACK_TICKS)
         val pushed = dummyBody.entity.location.distance(before)
-        report("knockback", hurt && pushed > MIN_KNOCKBACK, "hurt=$hurt, pushed %.2f blocks, damage ${hits.firstOrNull()?.second}".format(pushed))
+        val kbDetail = "hurt=$hurt, pushed %.2f blocks, damage ${hits.firstOrNull()?.second}"
+            .format(Locale.ROOT, pushed)
+        report("knockback", hurt && pushed > MIN_KNOCKBACK, kbDetail)
 
         dummyBody.moveTo(x + 0.5, ground.toDouble(), z + 0.5, 90f, 0f)
         ticks(INVULNERABLE_TICKS)
@@ -182,17 +232,19 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         val blocked = hits.firstOrNull()?.second ?: 0.0
         dummyBody.stopUsingItem()
         report(
-            "sword blocking", raised && blocking && blocked > 0 && blocked == (1 + open) / 2,
+            "sword blocking",
+            raised && blocking && blocked > 0 && blocked == (1 + open) / 2,
             "raised=$raised blocking=$blocking open hit $open, blocked hit $blocked",
         )
+    }
 
+    private suspend fun testItemsAndBlocks(world: World, x: Int, ground: Int, z: Int, fighterBody: BotBody) {
         fighterBody.entity.foodLevel = HUNGRY
         fighterBody.entity.itemInHand = ItemStack(Material.COOKED_BEEF)
         val eating = fighterBody.startUsingItem(InteractionHand.MAIN_HAND)
         val ate = until(EAT_TIMEOUT) { fighterBody.entity.foodLevel > HUNGRY }
         report("eats", eating && ate >= 0, "started=$eating, food ${fighterBody.entity.foodLevel} after $ate ticks")
 
-        // Away from the dummy, which stands east of the fighter
         fighterBody.moveTo(x - 1.5, ground.toDouble(), z + 0.5, 90f, -30f)
         ticks(1)
         val from = fighterBody.entity.location
@@ -200,7 +252,9 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         val pearl = fighterBody.launch(ItemStack(Material.ENDER_PEARL))
         val landedAfter = until(PEARL_TIMEOUT) { pearlTeleports > 0 }
         val moved = fighterBody.entity.location.distance(from)
-        report("throws a pearl", pearl != null && landedAfter >= 0 && moved > MIN_PEARL, "thrown=${pearl != null}, teleported after $landedAfter ticks, %.2f blocks".format(moved))
+        val pearlDetail = "thrown=${pearl != null}, teleported after $landedAfter ticks, %.2f blocks"
+            .format(Locale.ROOT, moved)
+        report("throws a pearl", pearl != null && landedAfter >= 0 && moved > MIN_PEARL, pearlDetail)
 
         fighterBody.moveTo(x - 1.5, ground.toDouble(), z + 0.5, 180f, 45f)
         ticks(1)
@@ -208,7 +262,8 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         val placed = fighterBody.placeBlock(against, BlockFace.UP, ItemStack(Material.COBBLESTONE))
         val block = against.getRelative(BlockFace.UP)
         val cobblestone = block.type == Material.COBBLESTONE
-        report("places a block", placed && cobblestone, "placed=$placed, ${block.type} at ${block.x} ${block.y} ${block.z}")
+        val placeDetail = "placed=$placed, ${block.type} at ${block.x} ${block.y} ${block.z}"
+        report("places a block", placed && cobblestone, placeDetail)
         fighterBody.entity.itemInHand = ItemStack(Material.STONE_PICKAXE)
         ticks(1)
         val pos = BlockPos(block.x, block.y, block.z)
@@ -218,21 +273,6 @@ internal class SmokePlugin : JavaPlugin(), Listener {
             block.type == Material.AIR
         }
         report("breaks a block", cobblestone && broken > 0, "${block.type} after $broken ticks")
-
-        hits.clear()
-        var blockHit = false
-        fighterBody.entity.itemInHand = ItemStack(Material.DIAMOND_SWORD)
-        fighter.fight(dummyBody.entity)
-        until(FIGHT_TICKS) {
-            blockHit = blockHit || fighterBody.isBlocking
-            false
-        }
-        fighter.stop()
-        val landed = hits.count { it.first == "Dummy" }
-        report("fights a dummy", landed >= MIN_FIGHT_HITS, "$landed hits in $FIGHT_TICKS ticks, block-hit=$blockHit")
-
-        fighter.remove()
-        dummy.remove()
     }
 
     private suspend fun tab(world: World, x: Int, ground: Int, z: Int) {
@@ -257,20 +297,35 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         ticks(1)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun buildCourse(world: World, x0: Int, ground: Int, z0: Int) {
-        fun set(x: Int, y: Int, z: Int, type: Material, data: Int = 0) {
-            @Suppress("DEPRECATION")
-            world.getBlockAt(x, y, z).setTypeIdAndData(type.id, data.toByte(), false)
-        }
         for (z in z0 - WIDTH..z0 + WIDTH) {
-            set(x0 + 4, ground, z, Material.STEP)
-            set(x0 + 5, ground, z, Material.STONE)
-            for (x in x0 + 9..x0 + 10) for (y in ground - 3 until ground) set(x, y, z, Material.AIR)
-            for (x in x0 + 18..x0 + 24) for (y in ground - 3 until ground) set(x, y, z, Material.STATIONARY_WATER)
-            for (x in x0 + 30..x0 + 33) for (y in ground until ground + 4) set(x, y, z, Material.STONE)
+            setCourseSlice(world, x0, ground, z)
         }
-        // A ladder on the west face of the wall
-        for (y in ground until ground + 4) set(x0 + 29, y, z0, Material.LADDER, LADDER_FACING_WEST)
+        for (y in ground until ground + 4) {
+            setBlock(world, x0 + 29, y, z0, Material.LADDER, LADDER_FACING_WEST)
+        }
+    }
+
+    private fun setCourseSlice(world: World, x0: Int, ground: Int, z: Int) {
+        setBlock(world, x0 + 4, ground, z, Material.STEP)
+        setBlock(world, x0 + 5, ground, z, Material.STONE)
+        fillCourse(world, x0 + 9..x0 + 10, ground - 3 until ground, z, Material.AIR)
+        fillCourse(world, x0 + 18..x0 + 24, ground - 3 until ground, z, Material.STATIONARY_WATER)
+        fillCourse(world, x0 + 30..x0 + 33, ground until ground + 4, z, Material.STONE)
+    }
+
+    private fun fillCourse(world: World, xs: IntRange, ys: IntRange, z: Int, type: Material) {
+        for (x in xs) {
+            for (y in ys) setBlock(world, x, y, z, type)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setBlock(world: World, x: Int, y: Int, z: Int, type: Material, data: Int = 0) {
+        world.getBlockAt(x, y, z).setTypeIdAndData(type.id, data.toByte(), false)
     }
 
     private companion object {

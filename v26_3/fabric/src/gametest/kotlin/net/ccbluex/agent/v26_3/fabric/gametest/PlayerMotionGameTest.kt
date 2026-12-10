@@ -20,6 +20,7 @@
 package net.ccbluex.agent.v26_3.fabric.gametest
 
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.SimulatedInput
@@ -99,11 +100,26 @@ private class Course(
     fun difference(player: LocalPlayer): String? {
         val motion = PlayerMotion(Terrain.live(player.level()), MotionTraits.capture(player.toAgent()))
         motion.reset(player.toAgent())
-        val keys = Input(forward > 0, forward < 0, strafe > 0, strafe < 0, jump, sneak, sprint)
+        val keys = Input.EMPTY.copy(
+            forward = forward > 0,
+            backward = forward < 0,
+            left = strafe > 0,
+            right = strafe < 0,
+            jump = jump,
+            sneak = sneak,
+            sprint = sprint,
+        )
         val game = SimulatedPlayer.fromPlayer(player, SimulatedInput(keys), continuesTick = false)
 
         repeat(ticks) { tick ->
-            motion.tick(player.yRot, forward, strafe, jump, sprint, sneak)
+            motion.tick(
+                yRot = player.yRot,
+                forward = forward,
+                strafe = strafe,
+                jump = jump,
+                sprint = sprint,
+                sneak = sneak,
+            )
             game.tick()
             val gamePosition = game.position().toAgent()
             if (motion.position.distanceTo(gamePosition) > TOLERANCE || motion.onGround != game.onGround()) {

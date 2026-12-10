@@ -23,6 +23,7 @@ import java.util.Random
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -31,6 +32,7 @@ import kotlin.test.assertTrue
  * Exploring walks on the way it went, so a long search ends up far from where it began.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class ExploringTest {
 
@@ -45,7 +47,7 @@ class ExploringTest {
             x += cos(kept) * 40
             z += sin(kept) * 40
         }
-        val distance = Math.hypot(x, z)
+        val distance = hypot(x, z)
         assertTrue(distance > 400, "Got only ${distance.toInt()} blocks from the start in 800 blocks walked")
     }
 

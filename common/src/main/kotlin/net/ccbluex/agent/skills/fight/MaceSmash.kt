@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.fight
 
 
+import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
@@ -31,6 +32,7 @@ import net.ccbluex.agent.world.item.Items
  * the target between [min] and [max] blocks away horizontally.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class MaceSmash(private val min: Double, private val max: Double) : Technique(Skill.MACE_SMASH, 50, 50) {
 
@@ -51,9 +53,10 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
      */
     private var windup = 0
 
+    /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
-        if (!fight.player.onGround()) return false
+        if (!fight.player.onGround() || fight.player.cooldowns.isOnCooldown(Items.WIND_CHARGE)) return false
         return fight.horizontalDistance() in min..max && target.y - fight.player.y < 2 &&
             fight.hands.has { it.isOf(Items.WIND_CHARGE) } && fight.hands.has { it.isOf(Items.MACE) }
     }
@@ -73,7 +76,6 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
         }
     }
 
-    // A wind charge's rise and fall is shorter than a mace's cooldown after a swap: the hit waits as long as it can
     private fun landing(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return true
         return fight.player.y + fight.player.deltaMovement.y * 1.5 < target.y + 0.5
@@ -93,66 +95,73 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
         fight.attackHeld = true
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         fight.moveControlled = true
         val target = fight.target ?: return false
         if (fight.tick - since > MAX_TICKS) return false
-        val player = fight.player
-        val rising = player.deltaMovement.y > 0
+        val rising = fight.player.deltaMovement.y > 0
         val elapsed = fight.tick - phaseAt
-        when (phase) {
-            Phase.JUMP -> {
-                // Looking down before the jump: the charge has to go off at the feet, early in the rise, to lift far
-                fight.lookXRot(fight.down, 8.0)
-                fight.jump = fight.xRot >= 70 && elapsed >= windup
-                if (!player.onGround() && rising) {
-                    phase(fight, Phase.LAUNCH)
-                } else if (elapsed > 10 + windup) {
-                    return false
-                }
-            }
-            Phase.LAUNCH -> {
-                fight.lookXRot(fight.down, 4.0)
-                if (fight.xRot >= 75) {
-                    if (!fight.hands.hold { it.isOf(Items.WIND_CHARGE) }) return false
-                    fight.hands.use()
-                    chosen = pick(fight, 4f)
-                    phase(fight, Phase.RISE)
-                } else if (elapsed > 6) {
-                    return false
-                }
-            }
-            Phase.RISE -> {
-                // Every swap restarts the attack charge, so the mace goes in hand once, on the way up
-                fight.hands.hold(mace(chosen))
-                fight.forward = if (fight.horizontalDistance() > 1) 1f else 0f
-                if (!rising && elapsed > 2) phase(fight, Phase.FALL)
-                if (player.onGround() && elapsed > 5) return false
-            }
-            Phase.FALL -> {
-                fight.forward = if (fight.horizontalDistance() > 0.8) 1f else 0f
-                if (player.onGround()) return false
-                val ready = fight.body.attackStrength >= fight.skillLevel.strength || landing(fight)
-                if (player.fallDistance > SMASH_FALL && fight.inReach(target) && fight.aimedAt(target) && ready) {
-                    if (Shielding.targetBlocking(fight) && Shielding.holdAxe(fight)) {
-                        if (fight.inReach(target)) fight.strike(target)
-                        return true
-                    }
-                    val enchantment = chosen
-                    fight.hands.hold(mace(enchantment))
-                    fight.strike(target)
-                    if (enchantment == Enchantments.WIND_BURST && chains < 3) {
-                        chains++
-                        chosen = pick(fight, 0f)
-                        phase(fight, Phase.RISE)
-                        return true
-                    }
-                    return false
-                }
-            }
+        return when (phase) {
+            Phase.JUMP -> tickJump(fight, rising, elapsed)
+            Phase.LAUNCH -> tickLaunch(fight, elapsed)
+            Phase.RISE -> tickRise(fight, rising, elapsed)
+            Phase.FALL -> tickFall(fight, target)
+        }
+    }
+
+    private fun tickJump(fight: BuiltInFight, rising: Boolean, elapsed: Long): Boolean {
+        fight.lookXRot(fight.down, 8.0)
+        fight.jump = fight.xRot >= 70 && elapsed >= windup
+        if (!fight.player.onGround() && rising) {
+            phase(fight, Phase.LAUNCH)
+            return true
+        }
+        return elapsed <= 10 + windup
+    }
+
+    private fun tickLaunch(fight: BuiltInFight, elapsed: Long): Boolean {
+        fight.lookXRot(fight.down, 4.0)
+        if (fight.xRot < 75) return elapsed <= 6
+        if (!fight.hands.hold { it.isOf(Items.WIND_CHARGE) }) return false
+        fight.hands.use()
+        chosen = pick(fight, 4f)
+        phase(fight, Phase.RISE)
+        return true
+    }
+
+    private fun tickRise(fight: BuiltInFight, rising: Boolean, elapsed: Long): Boolean {
+        fight.forward = if (fight.horizontalDistance() > 1) 1f else 0f
+        if (fight.player.onGround() && elapsed > 5) return false
+        if (!rising && elapsed > 2) {
+            fight.hands.hold(mace(chosen))
+            phase(fight, Phase.FALL)
         }
         return true
+    }
+
+    private fun tickFall(fight: BuiltInFight, target: LivingEntity): Boolean {
+        val player = fight.player
+        fight.forward = if (fight.horizontalDistance() > 0.8) 1f else 0f
+        if (player.onGround()) return false
+        val ready = fight.body.attackStrength >= fight.skillLevel.strength || landing(fight)
+        val canSmash = player.fallDistance > SMASH_FALL && fight.inReach(target) && fight.aimedAt(target) && ready
+        if (!canSmash) return true
+        if (Shielding.targetBlocking(fight) && Shielding.holdAxe(fight)) {
+            if (fight.inReach(target)) fight.strike(target)
+            return true
+        }
+        val enchantment = chosen
+        fight.hands.hold(mace(enchantment))
+        fight.strike(target)
+        val shouldChain = enchantment == Enchantments.WIND_BURST && chains < 3
+        if (shouldChain) {
+            chains++
+            chosen = pick(fight, 0f)
+            phase(fight, Phase.RISE)
+        }
+        return shouldChain
     }
 
     override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()

@@ -49,3 +49,31 @@ internal class Water(private val terrain: Terrain, private val canSprint: Boolea
     }
 
 }
+
+/**
+ * Swims into the water block; the swimming pose, which needs sprinting, only goes on from water.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Moves.swimInto(tx: Int, ty: Int, tz: Int) {
+    if (!nodes.swims(tx, ty, tz) || nodes.water.isLow(tx, ty, tz) && !nodes.swims(from.x, from.y, from.z)) {
+        return
+    }
+
+    changes.clear()
+    val sprints = abilities.canSprint && ty == from.y && nodes.water.isSubmerged(tx, ty, tz)
+    emit(tx, ty, tz, Move.SWIM, if (sprints) Costs.SPRINT_SWIM else Costs.SWIM)
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Moves.swimOut(tx: Int, tz: Int) {
+    val y = from.y
+    changes.clear()
+    if (nodes.stands(tx, y, tz)) {
+        emit(tx, y, tz, Move.SWIM, Costs.SWIM)
+    } else if (nodes.stands(tx, y + 1, tz) && terrain.isPassable(from.x, y + 2, from.z)) {
+        emit(tx, y + 1, tz, Move.SWIM, Costs.SWIM + Costs.JUMP)
+    }
+}

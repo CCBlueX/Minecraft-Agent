@@ -28,6 +28,7 @@ package net.ccbluex.agent.navigation.teleport
  * adding it to the fall distance
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 public data class Options @JvmOverloads constructor(
     public val stepLength: Double = DEFAULT_STEP_LENGTH,
@@ -39,13 +40,4 @@ public data class Options @JvmOverloads constructor(
         public const val DEFAULT_STEP_LENGTH: Double = 5.0
     }
 
-}
-
-/**
- * Whoever teleports through [Teleports]; once it stops running, its excursion is undone.
- *
- * @agent claude-opus-5-5
- */
-public fun interface Owner {
-    public fun isRunning(): Boolean
 }

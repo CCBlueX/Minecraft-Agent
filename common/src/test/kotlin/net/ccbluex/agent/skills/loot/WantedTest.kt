@@ -80,4 +80,19 @@ class WantedTest {
         assertFalse(wanted.wants(inventory, stack(Items.CHAINMAIL_BOOTS)))
         assertTrue(wanted.wants(inventory, stack(Items.GOLDEN_HELMET)))
     }
+
+    @Test
+    fun plainFoodSkipsGoldenApplesAndHarmfulFoodAndIncludesNewThrowablesAndPvpItems() {
+        val gappleOnly = TestInventories.of(stack(Items.GOLDEN_APPLE, 2))
+        assertTrue(wanted.wants(gappleOnly, stack(Items.BREAD)))
+        assertFalse(wanted.wants(gappleOnly, stack(Items.ROTTEN_FLESH)))
+        assertFalse(wanted.wants(gappleOnly, stack(Items.SPIDER_EYE)))
+        assertFalse(wanted.wants(gappleOnly, stack(Items.POISONOUS_POTATO)))
+        assertTrue(wanted.wants(gappleOnly, stack(Items.BLUE_EGG)))
+        assertTrue(wanted.wants(gappleOnly, stack(Items.BROWN_EGG)))
+        assertTrue(wanted.wants(gappleOnly, stack(Items.WIND_CHARGE)))
+        assertTrue(wanted.wants(gappleOnly, stack(Items.TOTEM_OF_UNDYING)))
+        assertTrue(wanted.wants(gappleOnly, stack(Items.SHIELD)))
+        assertTrue(wanted.wants(gappleOnly, stack(Items.WATER_BUCKET)))
+    }
 }

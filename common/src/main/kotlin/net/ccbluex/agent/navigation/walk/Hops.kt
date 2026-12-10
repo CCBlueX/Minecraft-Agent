@@ -35,6 +35,7 @@ import kotlin.math.abs
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 internal class Hops(private val context: NavigationContext, private val stride: Stride) {
 
@@ -66,6 +67,7 @@ internal class Hops(private val context: NavigationContext, private val stride: 
      * waits until the player turned to the aim; the way is checked as far as the hop goes at the measured speed.
      *
      * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun canHop(position: Vec3, aim: Vec3): Boolean {
         val distance = position.horizontalDistanceTo(aim)
@@ -80,12 +82,11 @@ internal class Hops(private val context: NavigationContext, private val stride: 
         val terrain = Terrain.live(context.body.level)
         val dx = (aim.x - position.x) / distance
         val dz = (aim.z - position.z) / distance
-        val length = HOP_LENGTH * maxOf(1.0, stride.factor)
+        val length = minOf(distance, HOP_LENGTH * maxOf(1.0, stride.factor))
         var travelled = 0.0
         while (travelled <= length) {
             val x = position.x + dx * travelled
             val z = position.z + dz * travelled
-            // The landing would trample farmland.
             val floor = terrain.state(Mth.floor(x), Mth.floor(position.y - FLOOR_PROBE), Mth.floor(z))
             if (!terrain.isClear(terrain.box(x, position.y + HOP_HEIGHT, z)) || floor.block.`is`(BlockKind.FARMLAND)) {
                 return false

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
@@ -28,9 +29,12 @@ import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemTags
 import net.minecraft.server.v1_8_R3.BlockBed
 import net.minecraft.server.v1_8_R3.BlockButtonAbstract
+import net.minecraft.server.v1_8_R3.BlockCactus
 import net.minecraft.server.v1_8_R3.BlockChest
 import net.minecraft.server.v1_8_R3.BlockCloth
 import net.minecraft.server.v1_8_R3.BlockCobbleWall
+import net.minecraft.server.v1_8_R3.BlockCocoa
+import net.minecraft.server.v1_8_R3.BlockCrops
 import net.minecraft.server.v1_8_R3.BlockDoor
 import net.minecraft.server.v1_8_R3.BlockFalling
 import net.minecraft.server.v1_8_R3.BlockFence
@@ -42,12 +46,18 @@ import net.minecraft.server.v1_8_R3.BlockLeaves
 import net.minecraft.server.v1_8_R3.BlockLever
 import net.minecraft.server.v1_8_R3.BlockLogAbstract
 import net.minecraft.server.v1_8_R3.BlockMinecartTrackAbstract
+import net.minecraft.server.v1_8_R3.BlockNetherWart
+import net.minecraft.server.v1_8_R3.BlockPistonMoving
 import net.minecraft.server.v1_8_R3.BlockPressurePlateAbstract
+import net.minecraft.server.v1_8_R3.BlockReed
+import net.minecraft.server.v1_8_R3.BlockSkull
 import net.minecraft.server.v1_8_R3.BlockSlime
-import net.minecraft.server.v1_8_R3.BlockSoil
 import net.minecraft.server.v1_8_R3.BlockSlowSand
+import net.minecraft.server.v1_8_R3.BlockSoil
 import net.minecraft.server.v1_8_R3.BlockStainedGlass
 import net.minecraft.server.v1_8_R3.BlockStairs
+import net.minecraft.server.v1_8_R3.BlockStem
+import net.minecraft.server.v1_8_R3.BlockThin
 import net.minecraft.server.v1_8_R3.BlockTrapdoor
 import net.minecraft.server.v1_8_R3.BlockWood
 import net.minecraft.server.v1_8_R3.Blocks
@@ -55,15 +65,21 @@ import net.minecraft.server.v1_8_R3.EntityHuman
 import net.minecraft.server.v1_8_R3.EnumDirection
 import net.minecraft.server.v1_8_R3.IBlockData
 import net.minecraft.server.v1_8_R3.ItemAxe
+import net.minecraft.server.v1_8_R3.ItemBed
 import net.minecraft.server.v1_8_R3.ItemBlock
+import net.minecraft.server.v1_8_R3.ItemBoat
+import net.minecraft.server.v1_8_R3.ItemHoe
 import net.minecraft.server.v1_8_R3.ItemPickaxe
 import net.minecraft.server.v1_8_R3.ItemSword
 import net.minecraft.server.v1_8_R3.Material
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
+import net.ccbluex.agent.world.block.Blocks as AgentBlocks
 import net.minecraft.server.v1_8_R3.Block as McBlock
 import net.minecraft.server.v1_8_R3.BlockPosition as McBlockPos
 import net.minecraft.server.v1_8_R3.Item as McItem
+import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
+import net.minecraft.server.v1_8_R3.Items as McItems
 import net.minecraft.server.v1_8_R3.World as McLevel
 
 /**
@@ -71,6 +87,7 @@ import net.minecraft.server.v1_8_R3.World as McLevel
  * per combined id (`block << 4 | data`), and an item by id and data where 1.8 told items apart by data.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal object GameTypes {
     private val blocks = IdentityHashMap<McBlock, Block>()
@@ -86,7 +103,7 @@ internal object GameTypes {
      */
     private val placed = BooleanArray(BLOCK_IDS)
 
-    @OptIn(net.ccbluex.agent.InternalAgentApi::class)
+    @OptIn(InternalAgentApi::class)
     private fun define(game: McBlock, block: Block) {
         if (gameBlocks[block] !== game) return
         val tags = blockTags(game)
@@ -96,7 +113,6 @@ internal object GameTypes {
             kinds = kinds(game),
             tags = { it in tags },
             friction = game.frictionFactor,
-            // Soul sand slows by its entity collision, which PlayerMotion's 1.8 step takes from the speed factor
             speedFactor = if (game is BlockSlowSand) SOUL_SAND_SPEED else 1f,
             jumpFactor = 1f,
             bounceRestitution = if (game is BlockSlime) 1f else 0f,
@@ -105,7 +121,7 @@ internal object GameTypes {
         )
     }
 
-    @OptIn(net.ccbluex.agent.InternalAgentApi::class)
+    @OptIn(InternalAgentApi::class)
     private fun define(game: McItem, item: Item) {
         val data = when (item.id) {
             "minecraft:enchanted_golden_apple" -> 1
@@ -114,15 +130,22 @@ internal object GameTypes {
         }
         val tags = itemTags(game)
         item.define(
-            { StackView(net.minecraft.server.v1_8_R3.ItemStack(game, 1, data)) },
+            { StackView(McItemStack(game, 1, data)) },
             (game as? ItemBlock)?.d()?.let(blocks::get),
         ) { it in tags }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun kinds(block: McBlock): Set<BlockKind> = buildSet {
         when (block) {
-            is BlockDoor -> add(BlockKind.DOOR).also { if (block.getMaterial() != Material.ORE) add(BlockKind.OPENS_BY_HAND) }
-            is BlockTrapdoor -> add(BlockKind.TRAPDOOR).also { if (block !== Blocks.IRON_TRAPDOOR) add(BlockKind.OPENS_BY_HAND) }
+            is BlockDoor -> add(BlockKind.DOOR).also {
+                if (block.getMaterial() != Material.ORE) add(BlockKind.OPENS_BY_HAND)
+            }
+            is BlockTrapdoor -> add(BlockKind.TRAPDOOR).also {
+                if (block !== Blocks.IRON_TRAPDOOR) add(BlockKind.OPENS_BY_HAND)
+            }
             is BlockFenceGate -> addAll(listOf(BlockKind.FENCE_GATE, BlockKind.OPENS_BY_HAND))
             is BlockFence -> add(BlockKind.FENCE)
             is BlockCobbleWall -> add(BlockKind.WALL)
@@ -136,6 +159,12 @@ internal object GameTypes {
             is BlockSoil -> add(BlockKind.FARMLAND)
             is BlockSlime -> add(BlockKind.SLIME)
             is BlockFire -> add(BlockKind.FIRE)
+            is BlockCrops -> add(BlockKind.CROP)
+            is BlockNetherWart -> add(BlockKind.NETHER_WART)
+            is BlockCocoa -> add(BlockKind.COCOA)
+            is BlockReed -> add(BlockKind.SUGAR_CANE)
+            is BlockCactus -> add(BlockKind.CACTUS)
+            is BlockStem -> add(BlockKind.STEM)
         }
         if (block is BlockFalling) add(BlockKind.FALLING)
         if (block.isTileEntity) add(BlockKind.ENTITY_BLOCK)
@@ -151,15 +180,22 @@ internal object GameTypes {
         if (block is BlockGlass || block is BlockStainedGlass) add(BlockTags.IMPERMEABLE)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun itemTags(item: McItem): Set<TagKey<Item>> = buildSet {
         when (item) {
             is ItemSword -> add(ItemTags.SWORDS)
             is ItemAxe -> add(ItemTags.AXES)
             is ItemPickaxe -> add(ItemTags.PICKAXES)
+            is ItemHoe -> add(ItemTags.HOES)
+            is ItemBed -> add(ItemTags.BEDS)
+            is ItemBoat -> add(ItemTags.BOATS)
         }
         val block = (item as? ItemBlock)?.d()
         if (block is BlockLogAbstract) add(ItemTags.LOGS)
         if (block is BlockWood) add(ItemTags.PLANKS)
+        if (block is BlockCloth) add(TagKey.of("wool"))
     }
 
     /**
@@ -181,12 +217,9 @@ internal object GameTypes {
         false
     }
 
-    // Fences, panes, walls and stairs join their neighbours, doors read their other half, chests their neighbour,
-    // skulls and moving pistons their block entity
     private fun shapeDependsOnPosition(block: McBlock): Boolean = block is BlockFence || block is BlockCobbleWall ||
-        block is net.minecraft.server.v1_8_R3.BlockThin || block is BlockStairs || block is BlockDoor ||
-        block is net.minecraft.server.v1_8_R3.BlockChest || block is net.minecraft.server.v1_8_R3.BlockSkull ||
-        block is net.minecraft.server.v1_8_R3.BlockPistonMoving
+        block is BlockThin || block is BlockStairs || block is BlockDoor ||
+        block is BlockChest || block is BlockSkull || block is BlockPistonMoving
 
     /**
      * The id chunk sections store a state by: `block id << 4 | data`.
@@ -206,8 +239,8 @@ internal object GameTypes {
     fun toMinecraft(block: Block): McBlock = gameBlocks[block] ?: Blocks.AIR
 
     fun toAgent(item: McItem, data: Int): Item = when {
-        item === net.minecraft.server.v1_8_R3.Items.GOLDEN_APPLE && data == 1 -> Item.of("enchanted_golden_apple")
-        item === net.minecraft.server.v1_8_R3.Items.POTION && data and SPLASH_POTION != 0 -> Item.of("splash_potion")
+        item === McItems.GOLDEN_APPLE && data == 1 -> Item.of("enchanted_golden_apple")
+        item === McItems.POTION && data and SPLASH_POTION != 0 -> Item.of("splash_potion")
         else -> items.getValue(item)
     }
 
@@ -217,31 +250,30 @@ internal object GameTypes {
     private const val DATA_BITS = 4
     private const val COMBINED_IDS = BLOCK_IDS shl DATA_BITS
     private const val SOUL_SAND_SPEED = 0.4f
-    private const val DEFAULT_FRICTION = 0.6f
 
-    // The data bit of a thrown potion
     const val SPLASH_POTION = 16384
 
-    // 1.8's registry names that the modern game renamed, for the blocks and items the library tells apart
     private val RENAMED = mapOf(
         "web" to "cobweb", "slime" to "slime_block", "grass" to "grass_block", "tallgrass" to "short_grass",
         "waterlily" to "lily_pad", "snow_layer" to "snow", "snow" to "snow_block", "planks" to "oak_planks",
         "log" to "oak_log", "log2" to "acacia_log", "leaves" to "oak_leaves", "leaves2" to "acacia_leaves",
         "wool" to "white_wool", "flowing_water" to "water", "flowing_lava" to "lava", "lit_furnace" to "furnace",
-        "fence" to "oak_fence", "fence_gate" to "oak_fence_gate", "wooden_door" to "oak_door", "trapdoor" to "oak_trapdoor",
-        "golden_rail" to "powered_rail", "noteblock" to "note_block", "deadbush" to "dead_bush", "red_flower" to "poppy",
-        "yellow_flower" to "dandelion", "brick_block" to "bricks", "mob_spawner" to "spawner",
-        "stonebrick" to "stone_bricks", "melon_block" to "melon", "nether_brick" to "nether_bricks",
-        "lit_pumpkin" to "jack_o_lantern", "quartz_ore" to "nether_quartz_ore", "hardened_clay" to "terracotta",
+        "fence" to "oak_fence", "fence_gate" to "oak_fence_gate", "wooden_door" to "oak_door",
+        "trapdoor" to "oak_trapdoor", "golden_rail" to "powered_rail", "noteblock" to "note_block",
+        "deadbush" to "dead_bush", "red_flower" to "poppy", "yellow_flower" to "dandelion",
+        "brick_block" to "bricks", "mob_spawner" to "spawner", "stonebrick" to "stone_bricks",
+        "melon_block" to "melon", "nether_brick" to "nether_bricks", "lit_pumpkin" to "jack_o_lantern",
+        "quartz_ore" to "nether_quartz_ore", "hardened_clay" to "terracotta",
         "stained_hardened_clay" to "white_terracotta", "stained_glass" to "white_stained_glass",
         "stained_glass_pane" to "white_stained_glass_pane", "carpet" to "white_carpet", "sapling" to "oak_sapling",
         "monster_egg" to "infested_stone", "standing_sign" to "oak_sign", "wall_sign" to "oak_wall_sign",
         "portal" to "nether_portal", "piston_extension" to "moving_piston", "wooden_slab" to "oak_slab",
-        "double_wooden_slab" to "oak_slab", "double_stone_slab" to "smooth_stone_slab", "stone_slab" to "smooth_stone_slab",
-        "stone_slab2" to "red_sandstone_slab", "double_stone_slab2" to "red_sandstone_slab",
-        "wooden_pressure_plate" to "oak_pressure_plate", "wooden_button" to "oak_button",
-        "unpowered_repeater" to "repeater", "powered_repeater" to "repeater", "unpowered_comparator" to "comparator",
-        "powered_comparator" to "comparator", "lit_redstone_ore" to "redstone_ore", "lit_redstone_lamp" to "redstone_lamp",
+        "double_wooden_slab" to "oak_slab", "double_stone_slab" to "smooth_stone_slab",
+        "stone_slab" to "smooth_stone_slab", "stone_slab2" to "red_sandstone_slab",
+        "double_stone_slab2" to "red_sandstone_slab", "wooden_pressure_plate" to "oak_pressure_plate",
+        "wooden_button" to "oak_button", "unpowered_repeater" to "repeater", "powered_repeater" to "repeater",
+        "unpowered_comparator" to "comparator", "powered_comparator" to "comparator",
+        "lit_redstone_ore" to "redstone_ore", "lit_redstone_lamp" to "redstone_lamp",
         "unlit_redstone_torch" to "redstone_torch", "reeds" to "sugar_cane", "skull" to "skeleton_skull",
     )
 
@@ -251,9 +283,11 @@ internal object GameTypes {
         "netherbrick" to "nether_brick", "sign" to "oak_sign", "bed" to "red_bed",
     )
 
-    private fun modernBlockId(id: String): String = "minecraft:" + id.removePrefix("minecraft:").let { RENAMED[it] ?: it }
+    private fun modernBlockId(id: String): String =
+        "minecraft:" + id.removePrefix("minecraft:").let { RENAMED[it] ?: it }
 
-    private fun modernItemId(id: String): String = "minecraft:" + id.removePrefix("minecraft:").let { RENAMED_ITEMS[it] ?: it }
+    private fun modernItemId(id: String): String =
+        "minecraft:" + id.removePrefix("minecraft:").let { RENAMED_ITEMS[it] ?: it }
 
     init {
         for (block in McBlock.REGISTRY) {
@@ -271,26 +305,24 @@ internal object GameTypes {
             items[item] = agent
             gameItems.putIfAbsent(agent, item)
         }
-        // Items 1.8 tells apart only by data
-        gameItems[Item.of("enchanted_golden_apple")] = net.minecraft.server.v1_8_R3.Items.GOLDEN_APPLE
-        gameItems[Item.of("splash_potion")] = net.minecraft.server.v1_8_R3.Items.POTION
+        gameItems[Item.of("enchanted_golden_apple")] = McItems.GOLDEN_APPLE
+        gameItems[Item.of("splash_potion")] = McItems.POTION
         blocks.forEach { (game, block) -> define(game, block) }
         gameItems.forEach { (item, game) -> define(game, item) }
-        // Blocks the library names that 1.8 lacks, such as void air and campfires, are air in a 1.8 world
-        for (field in net.ccbluex.agent.world.block.Blocks::class.java.fields) {
+        for (field in AgentBlocks::class.java.fields) {
             val block = field.get(null) as? Block ?: continue
             if (block !in gameBlocks) defineAbsent(block)
         }
     }
 
-    @OptIn(net.ccbluex.agent.InternalAgentApi::class)
+    @OptIn(InternalAgentApi::class)
     private fun defineAbsent(block: Block) {
         block.define(
             defaultState = StateView(block, Blocks.AIR.blockData),
             item = null,
             kinds = emptySet(),
             tags = { false },
-            friction = DEFAULT_FRICTION,
+            friction = Block.DEFAULT_FRICTION,
             speedFactor = 1f,
             jumpFactor = 1f,
             bounceRestitution = 0f,

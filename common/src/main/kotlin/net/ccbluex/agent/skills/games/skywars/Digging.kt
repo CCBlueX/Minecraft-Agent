@@ -22,22 +22,14 @@ package net.ccbluex.agent.skills.games.skywars
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.canHarvest
-import net.ccbluex.agent.skills.diggingSlot
-import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.isBuildingBlock
-import net.ccbluex.agent.skills.sentHit
-import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockTags
 import kotlin.math.hypot
 
 private const val DUG_MAX = 40
-private const val DIG_REACH = 4.0
-private const val DIG_WITHIN = 2.5
-private const val DIG_TICKS = 200
 private const val INNER_RING = 2.5
 private const val DIG_DEPTH = 4
 
@@ -54,10 +46,10 @@ internal val Round.canDig: Boolean
  * the chests: in a ring around the island, the first block of each column within [DIG_DEPTH] below it.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Round.digCandidate(): BlockPos? {
     if (!canDig) return null
-    val level = agent.body.level
     val feet = player.blockPosition().below()
     val eye = player.eyePosition
     val top = Mth.floor(island.y) - 1
@@ -68,22 +60,26 @@ internal fun Round.digCandidate(): BlockPos? {
         for (dz in -radius..radius) {
             val across = hypot(dx.toDouble(), dz.toDouble())
             if (across < INNER_RING || across > SkyWars.ISLAND_RADIUS) continue
-            for (y in top downTo top - DIG_DEPTH + 1) {
-                val pos = BlockPos(Mth.floor(island.x) + dx, y, Mth.floor(island.z) + dz)
-                val state = level.getBlockState(pos)
-                if (state.isAir) continue
-                if (!terrain.isPassable(pos.x, pos.y + 1, pos.z) || pos == feet || nearChest(pos)) break
-                if (isAvoided(pos) || !givesBlock(state)) break
-                val distance = Vec3.atCenterOf(pos).distanceToSqr(eye)
-                if (distance < bestDistance) {
-                    best = pos
-                    bestDistance = distance
-                }
-                break
+            val pos = columnBlock(Mth.floor(island.x) + dx, Mth.floor(island.z) + dz, top, feet) ?: continue
+            val distance = Vec3.atCenterOf(pos).distanceToSqr(eye)
+            if (distance < bestDistance) {
+                best = pos
+                bestDistance = distance
             }
         }
     }
     return best
+}
+
+private fun Round.columnBlock(x: Int, z: Int, top: Int, feet: BlockPos): BlockPos? {
+    val level = agent.body.level
+    val y = (top downTo top - DIG_DEPTH + 1)
+        .firstOrNull { !level.getBlockState(BlockPos(x, it, z)).isAir } ?: return null
+    val pos = BlockPos(x, y, z)
+    val state = level.getBlockState(pos)
+    if (!terrain.isPassable(pos.x, pos.y + 1, pos.z) || pos == feet || nearChest(pos)) return null
+    if (isAvoided(pos) || !givesBlock(state)) return null
+    return pos
 }
 
 /**
@@ -108,42 +104,14 @@ private fun Round.givesBlock(state: BlockState): Boolean {
  * Walks up to the block at [point] and digs it; what to leave alone when it could not.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Round.gather(point: Vec3): Any? {
     val pos = BlockPos.containing(point)
-    val body = agent.body
-    val level = body.level
-    while (player.eyePosition.distanceTo(point) > DIG_REACH) {
-        if (level.getBlockState(pos).isAir) return null
-        if (step(point.add(0.0, 0.5, 0.0), DIG_WITHIN, pos, "dig") == Step.BLOCKED) return pos
-        goal = "Going to dig"
-        waitTicks(1)
-    }
-    val state = level.getBlockState(pos)
+    val state = agent.body.level.getBlockState(pos)
     if (state.isAir || !givesBlock(state)) return null
-    agent.diggingSlot(state).takeIf { it >= 0 }?.let { body.hold(it) }
     goal = "Gathering blocks"
-    try {
-        var started = false
-        repeat(DIG_TICKS) {
-            if (level.getBlockState(pos).isAir) {
-                dugCount++
-                return null
-            }
-            agent.takeMovement()
-            body.look(ViewRotation.fromVector(point.subtract(player.eyePosition)), LookPurpose.AIM)
-            // The face the rotation the server has hits first; none while another block is in the way
-            val face = agent.sentHit(pos, null)?.direction
-            if (face != null && started) {
-                agent.navigator.continueDestroy(pos, face)
-            } else if (face != null) {
-                started = agent.navigator.startDestroy(pos, face)
-            }
-            waitTicks(1)
-        }
-        return pos
-    } finally {
-        body.stopDestroy()
-        body.releaseHotbarSlot()
-    }
+    if (!agent.dig(pos, forDrops = true)) return pos
+    dugCount++
+    return null
 }

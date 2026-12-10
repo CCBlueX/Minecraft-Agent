@@ -31,6 +31,7 @@ import java.util.Random
  * An enemy as a [SkyWars] decision sees it. [way] is the straight way there; [reachable] means on foot.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Foe(
     val id: Int,
@@ -44,11 +45,8 @@ internal class Foe(
      * Someone not on its team stands close to it, so it is busy.
      */
     val fightingOther: Boolean,
-    /**
-     * It stands on a cage's island or the middle, rather than out on a bridge.
-     */
-    val onIsland: Boolean,
     val teammatesNear: Int,
+    val maxHealth: Double = 20.0,
 )
 
 /**
@@ -62,6 +60,7 @@ internal class Place(val point: Vec3, val way: WayCost, val chests: List<BlockPo
  * Everything one [SkyWars] decision weighs, taken at once so the scores are plain arithmetic.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Situation(
     val position: Vec3,
@@ -104,6 +103,8 @@ internal class Situation(
     val looted: Boolean,
     val heldTicks: Int,
     val holdTicks: Int,
+    val maxHealth: Double = 20.0,
+    val hasArmor: Boolean = gear > 6.0,
 ) {
     val nearestEnemy: Double = enemies.minOfOrNull { it.position.distanceTo(position) } ?: Double.MAX_VALUE
     val enemyGear: Double = if (enemies.isEmpty()) 0.0 else enemies.sumOf { it.gear } / enemies.size
@@ -136,6 +137,7 @@ internal class Situation(
  * to bridge over and climbs count, and a place is only gone for when the blocks for its bridge are there.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal object Plans {
 
@@ -157,6 +159,10 @@ internal object Plans {
         } ?: current ?: Plan(Activity.HOLD, 0.0, reason = "nothing")
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun score(s: Situation, p: Personality): List<Plan> {
         val options = ArrayList<Plan>()
         val middle = s.middle
@@ -164,11 +170,7 @@ internal object Plans {
             val centre = Vec3(middle.point.x, s.position.y, middle.point.z)
             options += Plan(Activity.DOOM, DOOM_SCORE, point = centre, reason = "border closes in")
         }
-        // Held long enough with at most one foe in sight, geared at least as well as it: the middle, where the last
-        // ones meet; a better geared foe is waited for on the island
-        if (s.enemies.size <= 1 && s.heldTicks >= s.holdTicks && s.enemies.all { it.gear <= s.gear } &&
-            middle != null && s.canGo(middle.way) && middle.point.horizontalDistanceTo(s.position) > DOOM_DISTANCE
-        ) {
+        if (canGoLastFoe(s, middle) && middle != null) {
             options += Plan(Activity.DOOM, LAST_FOE_SCORE, point = middle.point, reason = "last foe")
         }
         if (s.nearestEnemy < RETREAT_RANGE && s.health <= 6 + 8 * p.caution) {
@@ -176,7 +178,6 @@ internal object Plans {
         }
         loot(s, p)?.let { options += it }
         middle(s, p)?.let { options += it }
-        // Low without a golden apple it heals on its island first: a raid meets the next player at that health
         if (s.health >= LOW_RAID || s.apples > 0) {
             s.raids.filter { s.canGo(it.way) }.maxByOrNull { raidScore(it, p) }?.let {
                 options += Plan(Activity.RAID, raidScore(it, p), point = it.point, chests = it.chests, reason = "empty")
@@ -197,57 +198,99 @@ internal object Plans {
         return options
     }
 
+    private fun canGoLastFoe(s: Situation, middle: Place?): Boolean =
+        middle != null && s.enemies.size <= 1 && s.heldTicks >= s.holdTicks &&
+            s.enemies.all { it.gear <= s.gear } && s.canGo(middle.way) &&
+            middle.point.horizontalDistanceTo(s.position) > DOOM_DISTANCE
+
     private fun loot(s: Situation, p: Personality): Plan? {
         if (s.ownChests.isEmpty()) return null
-        // A rusher leaves the last chests once it has a sword and blocks.
         val rush = s.looted && s.blocks >= RUSH_BLOCKS && s.hasWeapon
         val score = LOOT_SCORE - if (rush) 100 * maxOf(0.0, p.aggression - 0.6) else 0.0
         return Plan(Activity.LOOT, score, chests = s.ownChests, reason = "own chests")
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun middle(s: Situation, p: Personality): Plan? {
-        val middle = s.middle ?: return null
-        if (!s.canGo(middle.way)) return null
+        val middle = s.middle
+        if (middle == null || !s.canGo(middle.way)) return null
         val danger = s.danger(middle.point)
-        if (s.middleChests.isNotEmpty()) {
-            // The rushers meet in the middle first; its chests are still there once they have fought it out, and
-            // their diamond gear comes before any fight
-            if (s.seconds < EARLY_MIDDLE) return null
-            val needs = ((20 - s.gear) * 1.5).coerceIn(-15.0, 15.0)
-            val score = 45 + 50 * p.greed + needs - danger * (10 + 15 * p.caution)
-            return Plan(Activity.MIDDLE, score, point = middle.point, chests = s.middleChests, reason = "chests")
+        val refill = s.secondsToRefill
+        return when {
+            s.middleChests.isNotEmpty() && isReadyForMiddle(s) -> {
+                val needs = ((20 - s.gear) * 1.5).coerceIn(-15.0, 15.0)
+                val score = 45 + 50 * p.greed + needs - danger * (10 + 15 * p.caution) - cautionPenalty(s, p)
+                Plan(Activity.MIDDLE, score, point = middle.point, chests = s.middleChests, reason = "chests")
+            }
+            s.middleChests.isEmpty() && refill != null && refill in 0 until REFILL_WAIT -> {
+                val score = 30 + 30 * p.greed - danger * 10
+                Plan(Activity.MIDDLE, score, point = middle.point, reason = "refill in ${refill}s")
+            }
+            else -> null
         }
-        val refill = s.secondsToRefill ?: return null
-        if (refill !in 0 until REFILL_WAIT) return null
-        val score = 30 + 30 * p.greed - danger * 10
-        return Plan(Activity.MIDDLE, score, point = middle.point, reason = "refill in ${refill}s")
     }
 
     fun raidScore(raid: Place, p: Personality): Double = 30 + 30 * p.greed - 0.4 * travel(raid.way)
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun hunt(s: Situation, p: Personality, foe: Foe): Plan? {
-        // Early on the rushers meet each other first, busy or not; later a better geared player is only gone for
-        // while someone else keeps it busy
-        if (s.seconds < EARLY_RAID || foe.gear > s.gear && !foe.fightingOther) return null
+        if (!isReadyToHunt(s, foe) || (foe.gear > s.gear && !foe.fightingOther)) return null
         if (s.health < LOW_HUNT && foe.health >= s.health) return null
-        var pearl = false
-        if (!foe.reachable && !s.canGo(foe.way)) {
-            val spare = if (p.aggression > 0.6) 0 else 1
-            if (s.pearls <= spare || foe.way.distance > PEARL_RANGE || !foe.onGround) return null
-            pearl = true
-        }
+        val needsPearl = !foe.reachable && !s.canGo(foe.way)
+        if (needsPearl && !canPearl(s, p, foe)) return null
         val edge = (2 * (s.gear - foe.gear) * (0.5 + p.caution)).coerceIn(-25.0, 20.0)
-        var score = 15 + 40 * p.aggression + edge + 10 * (1 - foe.health / 20) + 30 * (s.health / 20 - 0.6) -
-            0.6 * travel(foe.way) + s.pressure + if (s.enemies.size <= 2) 12 else 0
+        val score = huntScore(s, p, foe, edge, needsPearl)
+        val reason = huntReason(edge, foe, needsPearl)
+        return Plan(
+            activity = Activity.HUNT,
+            score = score,
+            targetId = foe.id,
+            pearl = needsPearl,
+            thirdParty = foe.fightingOther,
+            reason = reason,
+        )
+    }
+
+    private fun isIslandReady(s: Situation): Boolean =
+        (s.ownChests.isEmpty() || (s.looted && s.blocks >= RUSH_BLOCKS)) && s.hasWeapon && s.hasArmor
+
+    private fun isReadyForMiddle(s: Situation): Boolean = isIslandReady(s) && s.blocks >= READY_BLOCKS
+
+    private fun isReadyToHunt(s: Situation, foe: Foe): Boolean =
+        isIslandReady(s) && (s.blocks >= READY_BLOCKS || s.pearls > 0 || (foe.reachable && s.ownChests.isEmpty()))
+
+    private fun cautionPenalty(s: Situation, p: Personality): Double {
+        val early = ((EARLY_CAUTION_SECONDS - s.seconds) / EARLY_CAUTION_SECONDS).coerceIn(0.0, 1.0)
+        val unlooted = if (s.ownChests.isNotEmpty()) 15.0 * p.caution else 0.0
+        return early * EARLY_CAUTION * p.caution + unlooted
+    }
+
+    private fun canPearl(s: Situation, p: Personality, foe: Foe): Boolean {
+        val spare = if (p.aggression > 0.6) 0 else 1
+        return s.pearls > spare && foe.way.distance <= PEARL_RANGE && foe.onGround
+    }
+
+    private fun huntScore(s: Situation, p: Personality, foe: Foe, edge: Double, pearl: Boolean): Double {
+        val ownRatio = s.health / s.maxHealth.coerceAtLeast(1.0)
+        val foeRatio = foe.health / foe.maxHealth.coerceAtLeast(1.0)
+        var score = 15 + 40 * p.aggression + edge + 10 * (1 - foeRatio) + 30 * (ownRatio - 0.6) -
+            0.6 * travel(foe.way) + s.pressure - cautionPenalty(s, p) + if (s.enemies.size <= 2) 12 else 0
         if (foe.fightingOther) score += 30 * p.opportunism
         score += 15 * foe.teammatesNear
         if (pearl) score -= 10
-        val reason = buildString {
-            append("edge=").append("%.1f".format(Locale.ROOT, edge))
-            if (foe.fightingOther) append(" busy")
-            if (pearl) append(" pearl")
-        }
-        return Plan(Activity.HUNT, score, targetId = foe.id, pearl = pearl, thirdParty = foe.fightingOther, reason = reason)
+        return score
+    }
+
+    private fun huntReason(edge: Double, foe: Foe, pearl: Boolean): String = buildString {
+        append("edge=").append("%.1f".format(Locale.ROOT, edge))
+        if (foe.fightingOther) append(" busy")
+        if (pearl) append(" pearl")
     }
 
     private fun gather(s: Situation, p: Personality): Plan? {
@@ -277,10 +320,12 @@ internal object Plans {
     const val RETREAT_RANGE = 20.0
     const val LOOT_SCORE = 100.0
     const val RUSH_BLOCKS = 24
-    const val EARLY_MIDDLE = 90
+    const val READY_BLOCKS = 8
+    const val EARLY_CAUTION_SECONDS = 90.0
+    const val EARLY_CAUTION = 30.0
     const val REFILL_WAIT = 15
     const val PEARL_RANGE = 36.0
-    const val EARLY_RAID = 60
+    const val RAID_LEFTOVERS = 60
     const val LOW_HUNT = 14.0
     const val LOW_RAID = 10.0
     const val GATHER_BELOW = 16

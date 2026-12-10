@@ -106,7 +106,15 @@ public class Block private constructor(public val id: String) {
     override fun toString(): String = "Block{$id}"
 
     public companion object {
-        private const val DEFAULT_FRICTION = 0.6f
+        /**
+         * Slipperiness of stone and most solid blocks.
+         *
+         * @agent gemini-4-neon
+         */
+        @InternalAgentApi
+        public val DEFAULT_FRICTION: Float
+            get() = 0.6f
+
         private val blocks = ConcurrentHashMap<String, Block>()
 
         /**

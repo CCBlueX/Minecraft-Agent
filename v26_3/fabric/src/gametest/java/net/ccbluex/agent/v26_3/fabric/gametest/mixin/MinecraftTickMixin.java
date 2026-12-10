@@ -21,11 +21,16 @@ package net.ccbluex.agent.v26_3.fabric.gametest.mixin;
 
 import net.ccbluex.agent.v26_3.fabric.gametest.GameTicks;
 import net.minecraft.client.Minecraft;
+import org.jspecify.annotations.NullMarked;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+/**
+ * @agent gemini-4-neon
+ */
+@NullMarked
 @Mixin(Minecraft.class)
 abstract class MinecraftTickMixin {
 

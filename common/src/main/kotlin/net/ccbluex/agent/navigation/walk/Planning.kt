@@ -19,10 +19,8 @@
 
 package net.ccbluex.agent.navigation.walk
 
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import it.unimi.dsi.fastutil.longs.LongSet
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
@@ -45,6 +43,7 @@ import kotlin.math.min
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Planning(
     private val context: NavigationContext,
@@ -155,13 +154,11 @@ internal class Planning(
         failures = 0
         stuck = false
         if (path.steps.isEmpty()) {
-            // Nothing closer to the goal can be reached from here.
             follower.clear()
             settledAt = routes.ticks
             return
         }
 
-        // The player moved on while searching; the next search starts where the player is now.
         val startIndex = path.joinIndex(position) ?: return routes.forget()
 
         routes.routeEnds(path.steps.last().to)
@@ -178,7 +175,6 @@ internal class Planning(
         wasOffPath = offPath
 
         val finishedShort = path != null && follower.isFinished
-        // A search from the air starts in the air block, so a stage is searched on from the ground.
         val nearStage = path != null && routes.endsAtStage && context.body.player.onGround() &&
             position.horizontalDistanceTo(path.end) < Replanner.STAGE_LEAD
         val settled = settledAt.let { it != null && routes.ticks - it < SETTLE_TICKS }
@@ -192,16 +188,18 @@ internal class Planning(
         }
     }
 
+    /**
+     * @agent claude-fable-5-2
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun request(goal: Vec3, radius: Double, start: Vec3) {
+        settledAt = null
         if (routes.isNewGoal(goal)) {
             failures = 0
         }
-        // After searches that found nothing, the next ones look further around for a detour.
         val maxLength = context.options().maxLength * (1 shl min(failures, MAX_WIDENING))
         val abilities = context.captureWalk(stuckSpots.blocks, unbreakable)
-        // Every jump considered is simulated, which makes routes with them slower to work out. A slice runs off the
-        // game thread, one a tick, so a search that finds nothing ends in a few ticks rather than standing the player
-        // still for seconds at the end of a route that stopped short.
         val limits = if (abilities.canParkour) {
             Limits(
                 maxLength,
@@ -213,7 +211,6 @@ internal class Planning(
             Limits(maxLength, visitedNodesPerSlice = SLICE_EXPANSIONS)
         }
 
-        // A stage further out sees past more of the walls and gaps on the way, so the stages add up to fewer detours.
         routes.request(
             start, NearDestination(goal, radius), maxLength, stuckSpots.version, stageRange = maxLength * 0.75,
         ) { terrain, searchGoal ->
@@ -233,58 +230,4 @@ internal class Planning(
         const val MAX_WIDENING = 2
         val PARKOUR_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(2)
     }
-}
-
-/**
- * Feet blocks the walk got stuck at, which searches avoid until [FORGET_TICKS] passed or the goal changed.
- *
- * From LiquidBounce: [Navigator.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/Navigator.kt#L646-L681)
- *
- * @agent claude-fable-5-2
- */
-internal class StuckSpots {
-
-    val blocks = LongOpenHashSet()
-
-    /**
-     * Changes with [blocks], so a search for the set before is not kept.
-     */
-    var version = 0
-        private set
-
-    private var goal: Vec3? = null
-    private var age = 0
-
-    /**
-     * Whether [pos] was not avoided yet.
-     *
-     * @agent claude-opus-5-5
-     */
-    fun add(pos: BlockPos): Boolean {
-        if (!blocks.add(pos.asLong())) return false
-        version++
-        return true
-    }
-
-    fun clear() = blocks.clear()
-
-    fun tick(goal: Vec3) {
-        val outdated = blocks.isNotEmpty() &&
-            (++age > FORGET_TICKS || this.goal.let { it == null || it.distanceToSqr(goal) > Mth.square(GOAL_CHANGE) })
-        if (outdated) {
-            blocks.clear()
-            version++
-        }
-
-        if (blocks.isEmpty()) {
-            this.goal = goal
-            age = 0
-        }
-    }
-
-    private companion object {
-        const val GOAL_CHANGE = 8.0
-        const val FORGET_TICKS = 600
-    }
-
 }

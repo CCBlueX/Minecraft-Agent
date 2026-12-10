@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.world.Mechanics
+import net.ccbluex.agent.world.block.Shapes.EPSILON
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -65,10 +66,12 @@ public class Route(
 
     /**
      * This route with the way from [position] to its start put in front, or null when that way is blocked.
+     *
+     * @agent gemini-4-neon
      */
     public fun startingAt(position: Vec3, terrain: Terrain, stepLength: Double): Route? {
         val linked = ArrayList<Step>(steps.size + 2)
-        if (!appendSegment(terrain, position, start, stepLength, 0, linked)) {
+        if (!terrain.appendSegment(from = position, to = start, stepLength = stepLength, segment = 0, out = linked)) {
             return null
         }
 
@@ -112,8 +115,9 @@ public class Route(
 
     public companion object {
 
-        // The server adds every descending move to the fall distance, damages a landing after more than three blocks
-        // and clears the distance on any rise. The margin covers a fall the player was already in.
+        /**
+         * Maximum descent before a teleport drop inserts an upward bounce to reset fall distance.
+         */
         public const val MAX_FALL: Double = 2.5
 
         /**
@@ -121,23 +125,32 @@ public class Route(
          */
         public const val BOUNCE: Double = 0.1
 
-        // A 26.3 server sets the player back when the k-th position packet since its last tick ends more than
-        // 10 * sqrt(k) blocks from where that tick started; from the sixth packet on k counts as 1 again. A 1.8 server
-        // judges each packet alone: the squared move less the squared motion must stay under 100 (Spigot's
-        // moved-too-quickly threshold), so 10 blocks a packet and no limit per tick. See [Mechanics].
-        public const val MAX_PACKETS_PER_TICK: Int = 5
+        /**
+         * @agent gemini-4-neon
+         */
+        @JvmField
+        public val MAX_PACKETS_PER_TICK: Int = Mechanics.MODERN.maxPacketsPerTick
+
         public const val SAFE_DISTANCE: Double = 9.5
 
         public const val SAME_POSITION_SQ: Double = 1.0E-6
-        private const val EPSILON = 1.0E-6
 
         /**
          * The route through [points] in steps the server's collision sweep lets through; null when one is blocked.
+         *
+         * @agent gemini-4-neon
          */
         public fun plan(terrain: Terrain, points: List<Vec3>, stepLength: Double): Route? {
             val steps = ArrayList<Step>()
             for (segment in 0 until points.lastIndex) {
-                if (!appendSegment(terrain, points[segment], points[segment + 1], stepLength, segment, steps)) {
+                val added = terrain.appendSegment(
+                    from = points[segment],
+                    to = points[segment + 1],
+                    stepLength = stepLength,
+                    segment = segment,
+                    out = steps,
+                )
+                if (!added) {
                     return null
                 }
             }
@@ -172,90 +185,101 @@ public class Route(
                 if (top > to.y) add(to)
             }
         }
-
-        /**
-         * Rises in the column of [from], crosses at the higher level, then drops onto [to]; false when blocked.
-         */
-        internal fun appendSegment(
-            terrain: Terrain,
-            from: Vec3,
-            to: Vec3,
-            stepLength: Double,
-            segment: Int,
-            out: MutableList<Step>,
-        ): Boolean {
-            val top = max(from.y, to.y)
-            var position = from
-
-            if (top - from.y > EPSILON) {
-                position = appendLine(terrain, position, from.copy(y = top), stepLength, segment, out) ?: return false
-            }
-
-            position = appendLine(terrain, position, to.copy(y = top), stepLength, segment, out) ?: return false
-            return top - to.y <= EPSILON || appendDrop(terrain, position, to, stepLength, segment, out)
-        }
-
-        private fun appendLine(
-            terrain: Terrain,
-            from: Vec3,
-            to: Vec3,
-            stepLength: Double,
-            segment: Int,
-            out: MutableList<Step>,
-        ): Vec3? {
-            val distance = from.distanceTo(to)
-            if (distance < EPSILON) {
-                return from
-            }
-
-            val count = ceil(distance / stepLength).toInt()
-            var previous = from
-            for (index in 1..count) {
-                val next = if (index == count) to else from.lerp(to, index.toDouble() / count)
-                if (!terrain.sweep(previous, next)) {
-                    return null
-                }
-                out += Step(next, terrain.isSupported(next), segment)
-                previous = next
-            }
-
-            return to
-        }
-
-        /**
-         * Falls of at most [MAX_FALL] blocks with a [BOUNCE] between two of them. Only the landing claims ground.
-         */
-        private fun appendDrop(
-            terrain: Terrain,
-            from: Vec3,
-            to: Vec3,
-            stepLength: Double,
-            segment: Int,
-            out: MutableList<Step>,
-        ): Boolean {
-            val fall = min(stepLength, MAX_FALL)
-            var position = from
-            var fallen = 0.0
-
-            while (position.y - to.y > EPSILON) {
-                val remaining = position.y - to.y
-                val next = when {
-                    fallen + min(fall, remaining) > MAX_FALL + EPSILON -> position.add(0.0, BOUNCE, 0.0)
-                    remaining <= fall + EPSILON -> to
-                    else -> Vec3(to.x, position.y - fall, to.z)
-                }
-                if (!terrain.sweep(position, next)) {
-                    return false
-                }
-
-                fallen = if (next.y > position.y) 0.0 else fallen + position.y - next.y
-                out += Step(next, next === to && terrain.isSupported(to), segment)
-                position = next
-            }
-
-            return true
-        }
-
     }
 
+}
+
+/**
+ * Rises in the column of [from], crosses at the higher level, then drops onto [to]; false when blocked.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Terrain.appendSegment(
+    from: Vec3,
+    to: Vec3,
+    stepLength: Double,
+    segment: Int,
+    out: MutableList<Route.Step>,
+): Boolean {
+    val top = max(from.y, to.y)
+    var position = from
+
+    if (top - from.y > EPSILON) {
+        position = appendLine(
+            from = position,
+            to = from.copy(y = top),
+            stepLength = stepLength,
+            segment = segment,
+            out = out,
+        ) ?: return false
+    }
+
+    position = appendLine(from = position, to = to.copy(y = top), stepLength = stepLength, segment = segment, out = out)
+        ?: return false
+    return top - to.y <= EPSILON ||
+        appendDrop(from = position, to = to, stepLength = stepLength, segment = segment, out = out)
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun Terrain.appendLine(
+    from: Vec3,
+    to: Vec3,
+    stepLength: Double,
+    segment: Int,
+    out: MutableList<Route.Step>,
+): Vec3? {
+    val distance = from.distanceTo(to)
+    if (distance < EPSILON) {
+        return from
+    }
+
+    val count = ceil(distance / stepLength).toInt()
+    var previous = from
+    for (index in 1..count) {
+        val next = if (index == count) to else from.lerp(to, index.toDouble() / count)
+        if (!sweep(previous, next)) {
+            return null
+        }
+        out += Route.Step(next, isSupported(next), segment)
+        previous = next
+    }
+
+    return to
+}
+
+/**
+ * Falls of at most [Route.MAX_FALL] blocks with a [Route.BOUNCE] between two of them. Only the landing claims ground.
+ *
+ * @agent gemini-4-neon
+ */
+private fun Terrain.appendDrop(
+    from: Vec3,
+    to: Vec3,
+    stepLength: Double,
+    segment: Int,
+    out: MutableList<Route.Step>,
+): Boolean {
+    val fall = min(stepLength, Route.MAX_FALL)
+    var position = from
+    var fallen = 0.0
+
+    while (position.y - to.y > EPSILON) {
+        val remaining = position.y - to.y
+        val next = when {
+            fallen + min(fall, remaining) > Route.MAX_FALL + EPSILON -> position.add(0.0, Route.BOUNCE, 0.0)
+            remaining <= fall + EPSILON -> to
+            else -> Vec3(to.x, position.y - fall, to.z)
+        }
+        if (!sweep(position, next)) {
+            return false
+        }
+
+        fallen = if (next.y > position.y) 0.0 else fallen + position.y - next.y
+        out += Route.Step(next, next === to && isSupported(to), segment)
+        position = next
+    }
+
+    return true
 }

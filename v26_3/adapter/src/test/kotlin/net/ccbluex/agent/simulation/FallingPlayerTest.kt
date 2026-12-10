@@ -25,6 +25,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.Input
 import net.minecraft.core.BlockPos
+import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.phys.Vec3
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -70,10 +71,17 @@ class FallingPlayerTest {
         assertNull(still(falling(10.0)).findCollision(10))
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     @Test
     fun `the motion handed over replaces the player's`() {
-        // A jump's 0.42 up first rises, so the same fall takes longer.
-        val jumping = FallingPlayer(falling(10.0), SimulatedInput(Input.EMPTY), false, motion = Vec3(0.0, 0.42, 0.0))
+        val jumping = FallingPlayer(
+            falling(10.0),
+            SimulatedInput(Input.EMPTY),
+            continuesTick = false,
+            motion = Vec3(0.0, LivingEntity.BASE_JUMP_POWER.toDouble(), 0.0),
+        )
         assertTrue(assertNotNull(jumping.findCollision(60)).tick > 16)
     }
 

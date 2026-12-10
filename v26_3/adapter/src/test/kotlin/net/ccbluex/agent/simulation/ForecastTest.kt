@@ -38,6 +38,7 @@ import org.junit.jupiter.api.assertThrows
  * [Forecast] and [Forecasts] on a [TestLevel], against vanilla movement worked through by hand.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class ForecastTest {
 
@@ -47,10 +48,12 @@ class ForecastTest {
         }
     }
 
-    // A standing player keeps one tick of gravity, so its first move already lands on the floor.
     private fun standing(level: TestLevel = TestLevel(TestWorld.flat())) =
         level.player(TestWorld.feet(0, 1, 0)).apply { deltaMovement = Vec3(0.0, -0.0784000015258789, 0.0) }
 
+    /**
+     * @agent gemini-4-neon
+     */
     @Test
     fun `tick 0 is the player handed over and later ticks are kept`() {
         val forecast = Forecast(SimulatedPlayer.fromPlayer(standing(), SimulatedInput(DIRECTION_FORWARDS), false))
@@ -60,7 +63,7 @@ class ForecastTest {
         assertSame(tenth, forecast.getSnapshotAt(10), "a tick is simulated once")
         assertEquals(forecast.getSnapshotsBetween(0..10), forecast.simulate().take(11).toList())
         assertEquals(forecast.getSnapshotsBetween(3..5), forecast.simulateBetween(3..5).toList())
-        assertTrue(forecast.getSnapshotsBetween(0 until 0).isEmpty())
+        assertTrue(forecast.getSnapshotsBetween(IntRange.EMPTY).isEmpty())
     }
 
     @Test
@@ -69,7 +72,6 @@ class ForecastTest {
 
         val ticks = forecast.getSnapshotsBetween(1..20)
         assertTrue(ticks.all { it.onGround && it.pos.y == 1.0 }, "walks on the floor: $ticks")
-        // Yaw 0 faces south (+z). Walking settles at 0.098 a tick of push and 0.546 ground drag: 0.2159 a tick.
         val last = ticks.last()
         assertEquals(0.5, last.pos.x, 1.0E-9)
         assertEquals(0.2159, last.pos.z - ticks[ticks.size - 2].pos.z, 1.0E-3)

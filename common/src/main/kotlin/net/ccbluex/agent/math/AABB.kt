@@ -185,9 +185,10 @@ public class Clip(private val from: Vec3, to: Vec3) {
         val s = (point - fromA) / da
         val pb = fromB + s * db
         val pc = fromC + s * dc
-        if (0.0 < s && s < scale && minB - EPSILON < pb && pb < maxB + EPSILON && minC - EPSILON < pc &&
-            pc < maxC + EPSILON
-        ) {
+        val isPastOrigin = 0.0 < s && s < scale
+        val isInsideB = minB - EPSILON < pb && pb < maxB + EPSILON
+        val isInsideC = minC - EPSILON < pc && pc < maxC + EPSILON
+        if (isPastOrigin && isInsideB && isInsideC) {
             scale = s
             face = newFace
         }

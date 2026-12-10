@@ -36,6 +36,7 @@ private const val EDGE_INSET = 1.0E-7
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double): Vec3 {
     val minX = x - HALF_WIDTH
@@ -47,10 +48,14 @@ internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double): Vec3 {
     var directY = dy
     var directZ = dz
     if (dx * dx + dy * dy + dz * dz != 0.0) {
-        // AABB.expandTowards by the movement
-        colliders.collect(
-            if (dx < 0.0) minX + dx else minX, if (dy < 0.0) y + dy else y, if (dz < 0.0) minZ + dz else minZ,
-            if (dx > 0.0) maxX + dx else maxX, if (dy > 0.0) maxY + dy else maxY, if (dz > 0.0) maxZ + dz else maxZ,
+        collectDirect(
+            dx = dx,
+            dy = dy,
+            dz = dz,
+            minX = minX,
+            minZ = minZ,
+            maxX = maxX,
+            maxY = maxY,
         )
         colliders.collide(dx, dy, dz, minX, y, minZ, maxX, maxY, maxZ)
         directX = colliders.movedX
@@ -62,7 +67,53 @@ internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double): Vec3 {
         return Vec3(directX, directY, directZ)
     }
 
-    val box = AABB(minX, y, minZ, maxX, maxY, maxZ)
+    return stepUp(
+        dx = dx,
+        dz = dz,
+        box = AABB(minX, y, minZ, maxX, maxY, maxZ),
+        directX = directX,
+        directY = directY,
+        directZ = directZ,
+        lands = lands,
+    )
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+@Suppress("LongParameterList")
+private fun PlayerMotion.collectDirect(
+    dx: Double,
+    dy: Double,
+    dz: Double,
+    minX: Double,
+    minZ: Double,
+    maxX: Double,
+    maxY: Double,
+) {
+    val maxZ = z + HALF_WIDTH
+    val collectMinX = if (dx < 0.0) minX + dx else minX
+    val collectMinY = if (dy < 0.0) y + dy else y
+    val collectMinZ = if (dz < 0.0) minZ + dz else minZ
+    val collectMaxX = if (dx > 0.0) maxX + dx else maxX
+    val collectMaxY = if (dy > 0.0) maxY + dy else maxY
+    val collectMaxZ = if (dz > 0.0) maxZ + dz else maxZ
+    colliders.collect(collectMinX, collectMinY, collectMinZ, collectMaxX, collectMaxY, collectMaxZ)
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+@Suppress("LongParameterList")
+private fun PlayerMotion.stepUp(
+    dx: Double,
+    dz: Double,
+    box: AABB,
+    directX: Double,
+    directY: Double,
+    directZ: Double,
+    lands: Boolean,
+): Vec3 {
     val grounded = if (lands) box.move(0.0, directY, 0.0) else box
     var region = grounded.expandTowards(dx, STEP_HEIGHT.toDouble(), dz)
     if (!lands) {

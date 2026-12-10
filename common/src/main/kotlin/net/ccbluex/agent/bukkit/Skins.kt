@@ -59,6 +59,7 @@ internal class Skins(private val plugin: Plugin) {
         if (!lookups.add(key)) return
         plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
             val skin = fetchOrWarn(name)
+            if (!plugin.isEnabled) return@Runnable
             plugin.server.scheduler.runTask(plugin, Runnable { found(key, skin) })
         })
     }
@@ -106,7 +107,6 @@ internal class Skins(private val plugin: Plugin) {
         val response = http.send(request, HttpResponse.BodyHandlers.ofString())
         if (response.statusCode() == NO_CONTENT || response.statusCode() == NOT_FOUND) return null
         if (response.statusCode() != OK) throw IOException("HTTP ${response.statusCode()} from $url")
-        // 1.8 bundles Gson 2.2, which has no JsonParser.parseString
         return JsonParser().parse(response.body()).asJsonObject
     }
 

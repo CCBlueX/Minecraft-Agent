@@ -1,9 +1,11 @@
+import dev.detekt.gradle.extensions.DetektExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
 import net.ccbluex.agent.build.LicenseHeaderCheck
 
 plugins {
     id("org.jetbrains.kotlin.jvm")
+    id("dev.detekt")
 }
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -72,6 +74,11 @@ tasks.withType<Test>().configureEach {
     val runDirectory = layout.buildDirectory.dir("test-run")
     workingDir(runDirectory)
     doFirst { runDirectory.get().asFile.mkdirs() }
+}
+
+extensions.configure<DetektExtension> {
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    buildUponDefaultConfig = true
 }
 
 val checkLicenseHeaders = tasks.register<LicenseHeaderCheck>("checkLicenseHeaders") {

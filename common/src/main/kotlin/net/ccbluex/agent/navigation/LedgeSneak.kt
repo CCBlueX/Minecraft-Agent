@@ -20,8 +20,6 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.InternalAgentApi
-import net.ccbluex.agent.simulation.PlayerSimulation
-import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.world.Input
 
 /**
@@ -57,13 +55,16 @@ public class LedgeSneak {
      * Whether a tick of [input] without sneaking takes the player standing on the ground past a ledge, other than a
      * jump. That tick still ends on the ground, as the box drops before it moves on, so only the sneak's back-off
      * tells; a tick later the player falls, sneaking or not.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun reachesLedge(body: Body, input: Input): Boolean {
         val player = body.player
         if (!player.onGround() || input.jump || input.shift) {
             return false
         }
-        return body.simulateTick(input).hasBackedOffEdge
+        return body.reachesLedge(input)
     }
 
     private companion object {
@@ -72,15 +73,4 @@ public class LedgeSneak {
          */
         const val HOLD_TICKS = 3
     }
-}
-
-/**
- * The player after one more tick holding [input], moved as the game moves it.
- *
- * @agent claude-opus-5-5
- */
-internal fun Body.simulateTick(input: Input): PlayerSimulation.Steered {
-    val simulated = simulate(SimulatedInput(input), inputYRot)
-    simulated.tick()
-    return simulated
 }

@@ -95,6 +95,7 @@ private const val WALL_OFFSET = 40
  * From LiquidBounce: [ParkourAssistGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ParkourAssistGameTest.kt#L91-L147)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val parkourAssist: GameTestScope.() -> Unit = {
     try {
@@ -144,12 +145,19 @@ internal val parkourAssist: GameTestScope.() -> Unit = {
         val slimeFailure = runCourse(slimeStart, SLIME_COURSE, assist = true)
         check(slimeFailure == null) { "With Parkour the run over slime failed: $slimeFailure" }
 
-        val aroundFailure = runCourse(aroundStart, AROUND_COURSE, assist = true, carpet = true, facesGoal = true)
+        val aroundFailure = runCourse(
+            origin = aroundStart,
+            course = AROUND_COURSE,
+            assist = true,
+            carpet = true,
+            facesGoal = true,
+        )
         check(aroundFailure == null) { "With Parkour the run past the pot failed: $aroundFailure" }
 
         val bedFailure = runCourse(bedStart, BED_COURSE, assist = true)
         check(bedFailure == null) { "With Parkour the run over the bed failed: $bedFailure" }
     } finally {
+        run("effect clear $playerName minecraft:saturation")
         Parkour.disable(context)
     }
 }
@@ -166,6 +174,7 @@ public class ParkourAssistGameTest : ServerGameTest(parkourAssist)
  * From LiquidBounce: [ParkourAssistGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ParkourAssistGameTest.kt#L153-L175), [ParkourEdgeGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ParkourEdgeGameTest.kt#L44-L72)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun GameTestScope.runCourse(
     origin: BlockPos,
@@ -188,7 +197,13 @@ private fun GameTestScope.runCourse(
     input.holdKey { it.keySprint }
     try {
         val title = if (assist) "With Parkour" else "Without Parkour"
-        return runCourse(context, title, "ASSIST", lowest, TIMEOUT) { BlockPos.containing(it) == goal }
+        return runCourse(
+            context = context,
+            title = title,
+            tag = "ASSIST",
+            lowest = lowest,
+            timeout = TIMEOUT,
+        ) { BlockPos.containing(it) == goal }
     } finally {
         input.releaseKey { it.keyUp }
         input.releaseKey { it.keySprint }

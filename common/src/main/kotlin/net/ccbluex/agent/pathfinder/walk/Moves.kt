@@ -20,16 +20,14 @@
 package net.ccbluex.agent.pathfinder.walk
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.component1
 import net.ccbluex.agent.math.component2
 import net.ccbluex.agent.math.component3
-import net.ccbluex.agent.math.ifNaN
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.terrain.isBowl
 import net.ccbluex.agent.pathfinder.terrain.isOpen
-import net.ccbluex.agent.pathfinder.walk.Nodes.Companion.DX
-import net.ccbluex.agent.pathfinder.walk.Nodes.Companion.DZ
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -43,24 +41,23 @@ import kotlin.math.max
  * @agent claude-opus-5-5
  */
 @Suppress("TooManyFunctions")
-internal class Moves(private val terrain: Terrain, private val abilities: WalkAbilities) {
+internal class Moves(internal val terrain: Terrain, internal val abilities: WalkAbilities) {
 
     val nodes = Nodes(terrain, abilities)
 
     private val walk = if (abilities.canSprint) Costs.SPRINT else Costs.WALK
-    private val changes = Changes(terrain, nodes, abilities)
+    internal val changes = Changes(terrain, nodes, abilities)
     private val parkour = Parkour(terrain, abilities) { x, y, z, cost, jump ->
         emit(x, y, z, Move.PARKOUR, cost, jump)
     }
 
     private val opens = ArrayList<BlockPos>(1)
 
-    // The node the moves start from.
-    private var from = BlockPos.ZERO
-    private var fromHeight = 0.0
-    private var fromStands = true
+    internal var from = BlockPos.ZERO
+    internal var fromHeight = 0.0
+    internal var fromStands = true
     private var fromFloorFactor = 1.0
-    private var canJump = true
+    internal var canJump = true
     private var isJumpWorth = EVERY_JUMP
     private var sink = MoveSink { _, _, _, _, _, _, _ -> }
 
@@ -105,24 +102,12 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
 
         val floor = nodes.floorBlock(x, z, fromHeight)
         fromFloorFactor = if (water || climb) 1.0 else Costs.floorFactor(floor)
-        // Honey does not allow a full jump.
         canJump = water || climb || floor.jumpFactor >= 1f
 
-        for (i in DX.indices) {
-            val tx = x + DX[i]
-            val tz = z + DZ[i]
-            if (standing || climb) {
-                traverse(tx, tz, standing)
-                ascend(tx, tz)
-            }
-            if (standing) {
-                fall(tx, tz)
+        addCardinalMoves(x, y, z, standing, water, climb)
+        if (standing) {
+            for (i in DIAGONAL_X.indices) {
                 diagonal(x + DIAGONAL_X[i], z + DIAGONAL_Z[i])
-            }
-
-            swimInto(tx, y, tz)
-            if (water) {
-                swimOut(tx, tz)
             }
         }
 
@@ -133,6 +118,27 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
         if (standing) {
             pillar()
             downward()
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun addCardinalMoves(x: Int, y: Int, z: Int, standing: Boolean, water: Boolean, climb: Boolean) {
+        for (side in Direction.Plane.HORIZONTAL) {
+            val tx = x + side.stepX
+            val tz = z + side.stepZ
+            if (standing || climb) {
+                traverse(tx, tz, standing)
+                ascend(tx, tz)
+            }
+            if (standing) {
+                fall(tx, tz)
+            }
+            swimInto(tx, y, tz)
+            if (water) {
+                swimOut(tx, tz)
+            }
         }
     }
 
@@ -171,7 +177,6 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
             return
         }
 
-        // The walker stands on the floor of the node even if that was placed on the way.
         val onFloor = standing && fromHeight <= y + EPSILON
         val floor = floorOrPlace(tx, y, tz) { changes.canPlaceAgainst(tx, y - 1, tz, onFloor) }
         val jump = jumpCost(floor - fromHeight)
@@ -180,7 +185,6 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
         if (breaks.isEmpty() && places.isEmpty() || jump.isNaN() || jump > 0.0 && !hasJumpRoom(tx, tz)) {
             return
         }
-        // Over a placed floor as over any other: the rim of a composter or cauldron stood in walls the way out
         if (breaks.isEmpty() && !canCross(tx, tz, max(fromHeight, floor))) {
             return
         }
@@ -227,7 +231,6 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
             return
         }
 
-        // Over a gap, the floor below the new one is placed first against the floor stood on, as a one-stack does.
         var stacked = false
         val floor = floorOrPlace(tx, ty, tz) {
             nodes.isSolid(tx, y - 1, tz) || stacks(tx, y - 1, tz, headBreaks).also { stacked = it }
@@ -236,7 +239,6 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
         if (jump.isNaN() || changes.breaks.size == headBreaks && changes.places.isEmpty()) {
             return
         }
-        // A stack on the ground is two blocks placed from a stop, not a step of a bridge run over a gap.
         val placeCost = if (stacked && !nodes.isSolid(tx, y - 2, tz)) abilities.bridgeTicks else Costs.PLACE
         val cost = walkCost(tx, tz, floor) + jump + changes.breakCost + changes.places.size * placeCost
         emit(tx, ty, tz, Move.ASCEND, cost)
@@ -246,19 +248,23 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
      * Plans a block at [x] [y] [z] beside the floor stood on, when nothing is broken for the rise.
      *
      * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun stacks(x: Int, y: Int, z: Int, headBreaks: Int): Boolean {
-        // The floor stood on may be one placed on the way, as on a staircase of one-stacks.
         val (fx, fy, fz) = from
-        if (headBreaks > 0 || changes.breaks.isNotEmpty() || nodes.swims(fx, fy, fz) || nodes.climbs(fx, fy, fz) ||
-            fromHeight > y + 1 + EPSILON || !nodes.isPlaceable(x, y, z)
-        ) {
+        if (headBreaks > 0 || changes.breaks.isNotEmpty() || fromHeight > y + 1 + EPSILON) {
+            return false
+        }
+        if (nodes.swims(fx, fy, fz) || nodes.climbs(fx, fy, fz) || !nodes.isPlaceable(x, y, z)) {
             return false
         }
         changes.places += BlockPos(x, y, z)
         return true
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun fall(tx: Int, tz: Int) {
         val y = from.y
         if (!nodes.floorTop(tx, y, tz).isNaN() || terrain.isWater(tx, y, tz)) {
@@ -273,10 +279,11 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
             return
         }
 
-        val landing = nodes.landing(tx, y - 1, tz, fromHeight) ?: return
+        val landing = nodes.landing(tx, y - 1, tz, fromHeight, changes.breaks) ?: return
         val blocks = ceil(landing.drop).toInt()
         val bounce = Costs.bounce(nodes.floorBlock(tx, tz, fromHeight - landing.drop), blocks)
-        val cost = walk * fromFloorFactor + Costs.fall(blocks) + bounce + landing.damage * Costs.HURT + changes.breakCost
+        val hurtCost = landing.damage * Costs.HURT
+        val cost = walk * fromFloorFactor + Costs.fall(blocks) + bounce + hurtCost + changes.breakCost
         emit(tx, landing.y, tz, Move.FALL, cost)
     }
 
@@ -293,98 +300,6 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
         parkour.forEach(from, fromHeight, isJumpWorth)
     }
 
-    private fun pillar() {
-        val (x, y, z) = from
-        if (!canJump || !terrain.isPassable(x, y, z) || !nodes.isPlaceable(x, y, z)) {
-            return
-        }
-
-        changes.clear()
-        if (!changes.passOrBreak(x, y + 2, z)) {
-            return
-        }
-
-        changes.places += BlockPos(x, y, z)
-        emit(x, y + 1, z, Move.PILLAR, Costs.JUMP + Costs.PLACE + changes.breakCost)
-    }
-
-    private fun downward() {
-        val (x, y, z) = from
-        if (terrain.isPassable(x, y - 1, z)) {
-            return
-        }
-
-        changes.clear()
-        val ticks = changes.breakTicks(x, y - 1, z, floor = true)
-        if (ticks.isNaN() || nodes.floorTop(x, y - 1, z).isNaN()) {
-            return
-        }
-
-        changes.breaks += BlockPos(x, y - 1, z)
-        emit(x, y - 1, z, Move.DOWNWARD, ticks + Costs.BREAK_OVERHEAD + Costs.fall(1))
-    }
-
-    /**
-     * Swims into the water block; the swimming pose, which needs sprinting, only goes on from water.
-     */
-    private fun swimInto(tx: Int, ty: Int, tz: Int) {
-        if (!nodes.swims(tx, ty, tz) || nodes.water.isLow(tx, ty, tz) && !nodes.swims(from.x, from.y, from.z)) {
-            return
-        }
-
-        changes.clear()
-        val sprints = abilities.canSprint && ty == from.y && nodes.water.isSubmerged(tx, ty, tz)
-        emit(tx, ty, tz, Move.SWIM, if (sprints) Costs.SPRINT_SWIM else Costs.SWIM)
-    }
-
-    private fun swimOut(tx: Int, tz: Int) {
-        val y = from.y
-        changes.clear()
-        if (nodes.stands(tx, y, tz)) {
-            emit(tx, y, tz, Move.SWIM, Costs.SWIM)
-        } else if (nodes.stands(tx, y + 1, tz) && terrain.isPassable(from.x, y + 2, from.z)) {
-            emit(tx, y + 1, tz, Move.SWIM, Costs.SWIM + Costs.JUMP)
-        }
-    }
-
-    private fun climb() {
-        val (x, y, z) = from
-        if (!terrain.isClimbable(x, y, z)) {
-            return
-        }
-
-        changes.clear()
-        val canClimbUp = abilities.jumpClimbs || terrain.climbSide(x, y, z) != null
-        if (canClimbUp && (nodes.climbs(x, y + 1, z) || nodes.stands(x, y + 1, z))) {
-            emit(x, y + 1, z, Move.CLIMB_UP, Costs.CLIMB_UP)
-        }
-        if (nodes.climbs(x, y - 1, z)) {
-            emit(x, y - 1, z, Move.CLIMB_DOWN, Costs.CLIMB_DOWN)
-        } else if (!fromStands && terrain.isPassable(x, y - 1, z)) {
-            // Off the bottom of a ladder or vine that ends above the ground.
-            val landing = nodes.landing(x, y - 1, z, fromHeight) ?: return
-            val blocks = ceil(landing.drop).toInt()
-            val bounce = Costs.bounce(nodes.floorBlock(x, z, fromHeight - landing.drop), blocks)
-            emit(x, landing.y, z, Move.FALL, Costs.fall(blocks) + bounce + landing.damage * Costs.HURT)
-        }
-    }
-
-    /**
-     * Level moves out of a gap only a crouching player fits, where there is no room to jump.
-     */
-    private fun crouchMoves() {
-        val y = from.y
-        changes.clear()
-        for (i in DX.indices) {
-            val tx = from.x + DX[i]
-            val tz = from.z + DZ[i]
-            val top = terrain.standHeight(tx, y, tz).ifNaN { terrain.crouchHeight(tx, y, tz) }
-            if (!top.isNaN() && top - fromHeight <= Terrain.STEP_HEIGHT) {
-                emit(tx, y, tz, Move.TRAVERSE, Costs.SNEAK)
-            }
-        }
-    }
-
     /**
      * Whether the move to [to] goes level past a deadly drop.
      */
@@ -396,7 +311,6 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
         }
 
         val toHeight = nodes.height(to.x, to.y, to.z)
-        // Safe walk stops at every ledge higher than a step, the ones the move goes down included.
         if (abs(toHeight - fromHeight) > Terrain.STEP_HEIGHT) {
             return false
         }
@@ -404,7 +318,7 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
         return nodes.isNearDrop(x, y, z, fromHeight) || nodes.isNearDrop(to.x, to.y, to.z, toHeight)
     }
 
-    private fun emit(x: Int, y: Int, z: Int, move: Move, cost: Double, jump: Jump? = null) {
+    internal fun emit(x: Int, y: Int, z: Int, move: Move, cost: Double, jump: Jump? = null) {
         if (terrain.isBowl(x, y, z)) {
             return
         }
@@ -446,17 +360,24 @@ internal class Moves(private val terrain: Terrain, private val abilities: WalkAb
         if (!fromStands) return true
         val x = (from.x + tx) / 2.0 + 0.5
         val z = (from.z + tz) / 2.0 + 0.5
-        return terrain.isClear(terrain.box(x, height, z)) || terrain.isClear(terrain.box(x, height + Terrain.STEP_HEIGHT, z))
+        return terrain.isClear(terrain.box(x, height, z)) ||
+            terrain.isClear(terrain.box(x, height + Terrain.STEP_HEIGHT, z))
     }
 
     /**
      * Feet height on the floor of [x] [y] [z]; without one the block below is placed if [hasSupport]. NaN if not.
+     *
+     * @agent gemini-4-neon
      */
     private inline fun floorOrPlace(x: Int, y: Int, z: Int, hasSupport: () -> Boolean): Double {
         val floor = nodes.floorTop(x, y, z)
-        if (!floor.isNaN() || !nodes.isPlaceable(x, y - 1, z) || !hasSupport() ||
-            abilities.safeBridges && nodes.landing(x, y - 1, z, y.toDouble()) == null
-        ) {
+        if (!floor.isNaN() || !nodes.isPlaceable(x, y - 1, z)) {
+            return floor
+        }
+        if (abilities.safeBridges && nodes.landing(x, y - 1, z, y.toDouble(), changes.breaks) == null) {
+            return floor
+        }
+        if (!hasSupport()) {
             return floor
         }
 

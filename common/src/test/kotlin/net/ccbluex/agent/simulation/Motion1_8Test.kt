@@ -55,12 +55,15 @@ class Motion1_8Test {
 
     /**
      * A flat world (grass top at y 3), a row of bottom slabs and one of stone across the walk south from x 57 z 486.
+     *
+     * @agent gemini-4-neon
      */
     @Test
     fun flatCourse() {
+        val slab = Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM).toAgent()
         val grid = Grid()
             .fill(40, 3, 470, 75, 3, 520, Blocks.GRASS_BLOCK.defaultBlockState().toAgent())
-            .fill(54, 4, 496, 60, 4, 496, Blocks.STONE_SLAB.defaultBlockState().setValue(SlabBlock.TYPE, SlabType.BOTTOM).toAgent())
+            .fill(54, 4, 496, 60, 4, 496, slab)
             .fill(54, 4, 504, 60, 4, 504, Blocks.STONE.defaultBlockState().toAgent())
         val worst = replay(grid, "flat-course")
         assertTrue(worst <= TOLERANCE, "largest error $worst")
@@ -68,11 +71,12 @@ class Motion1_8Test {
 
     /**
      * Replays the trace and returns the largest error of position and motion on any axis.
+     *
+     * @agent gemini-4-neon
      */
     private fun replay(grid: Grid, name: String): Double {
         val ticks = checkNotNull(javaClass.getResourceAsStream("/traces/$name.jsonl")).bufferedReader().readLines()
             .map(::parse)
-        // From the first tick on the ground, which the spawn fall ends in
         val start = ticks.indexOfFirst { it.onGround }
         val motion = PlayerMotion(grid, TRAITS)
         val first = ticks[start]
@@ -80,14 +84,22 @@ class Motion1_8Test {
         var worst = 0.0
         for (tick in ticks.drop(start + 1)) {
             motion.tick(tick.yaw, tick.forward, tick.strafe, tick.jump, tick.sprint, tick.sneak)
-            val error = maxOf(
-                maxOf(abs(motion.x - tick.position.x), abs(motion.y - tick.position.y), abs(motion.z - tick.position.z)),
-                maxOf(abs(motion.deltaX - tick.motion.x), abs(motion.deltaY - tick.motion.y), abs(motion.deltaZ - tick.motion.z)),
+            val posError = maxOf(
+                abs(motion.x - tick.position.x),
+                abs(motion.y - tick.position.y),
+                abs(motion.z - tick.position.z),
             )
-            check(error <= TOLERANCE) { "tick ${tick.tick}: error $error, ${motion.position} ${motion.deltaMovement} vs $tick" }
+            val deltaError = maxOf(
+                abs(motion.deltaX - tick.motion.x),
+                abs(motion.deltaY - tick.motion.y),
+                abs(motion.deltaZ - tick.motion.z),
+            )
+            val error = maxOf(posError, deltaError)
+            check(error <= TOLERANCE) {
+                "tick ${tick.tick}: error $error, ${motion.position} ${motion.deltaMovement} vs $tick"
+            }
             worst = maxOf(worst, error)
         }
-        println("$name: ${ticks.size - start - 1} ticks, largest error $worst")
         return worst
     }
 

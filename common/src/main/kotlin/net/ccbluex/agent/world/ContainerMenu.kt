@@ -1,0 +1,86 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.world
+
+import net.ccbluex.agent.world.item.ItemStack
+
+/**
+ * An open container's slots, as the server numbers them.
+ *
+ * @agent claude-opus-5-5
+ */
+public interface ContainerMenu {
+    public val slots: List<Slot>
+
+    /**
+     * What the cursor holds.
+     */
+    public val carried: ItemStack
+
+    public companion object {
+        /**
+         * The slot index of a click outside the menu, which drops what the cursor holds.
+         */
+        public const val SLOT_CLICKED_OUTSIDE: Int = -999
+    }
+}
+
+/**
+ * A crafting grid: the own inventory's 2 by 2 or a crafting table's 3 by 3, with the slot of the result.
+ *
+ * @agent claude-sonnet-5-5
+ */
+public interface CraftingMenu : ContainerMenu {
+    public val resultSlot: Slot
+    public val inputGridSlots: List<Slot>
+    public val gridWidth: Int
+    public val gridHeight: Int
+}
+
+/**
+ * A furnace, blast furnace or smoker, with the input, fuel and result slots at 0, 1 and 2.
+ *
+ * @agent claude-sonnet-5-5
+ */
+public interface FurnaceMenu : ContainerMenu
+
+/**
+ * A slot of a [ContainerMenu]: [index] in the menu, [isPlayerInventory] for the player's own slots below the
+ * container's.
+ *
+ * @agent claude-opus-5-5
+ */
+public interface Slot {
+    public val index: Int
+    public val item: ItemStack
+    public val isPlayerInventory: Boolean
+
+    /**
+     * The index in the container the slot belongs to, such as 0 to 35 for the main inventory.
+     */
+    public val containerSlot: Int
+}
+
+/**
+ * The click kinds of a container.
+ *
+ * @agent claude-opus-5-5
+ */
+public enum class ContainerInput { PICKUP, QUICK_MOVE, SWAP, CLONE, THROW, QUICK_CRAFT, PICKUP_ALL }

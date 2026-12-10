@@ -28,11 +28,20 @@ import net.ccbluex.agent.math.Vec3
  * the same way again only repeats them.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Setbacks {
 
     private val spot = ArrayList<Vec3>()
     private var lastTick = 0L
+
+    /**
+     * @agent gemini-4-neon
+     */
+    fun clear() {
+        spot.clear()
+        lastTick = 0L
+    }
 
     /**
      * Notes a setback of the player from [at] on [tick]; the feet blocks of the refused spot once it is set back

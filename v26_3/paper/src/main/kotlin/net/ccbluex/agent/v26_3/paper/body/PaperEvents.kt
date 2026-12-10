@@ -28,42 +28,48 @@ import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
 import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.event.entity.EntityDamageEvent.DamageModifier
+import java.util.EnumMap
+import java.util.IdentityHashMap
 
 /**
  * Paper's events as they concern bot bodies beyond what every platform handles: who sees them and their shield blocks.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class PaperEvents(private val bots: Bots) : Listener {
 
-    private var blocked: EntityDamageByEntityEvent? = null
-    private var blockedModifiers: Map<DamageModifier, Double> = emptyMap()
+    @Suppress("DEPRECATION")
+    private val blocked = IdentityHashMap<EntityDamageByEntityEvent, EnumMap<DamageModifier, Double>>()
 
-    // Fires before the spawn packet; a client spawns a player only with an info entry for it. The entry stays,
-    // unlisted, as a real player's does, unless the body has none: clients take players without one for server NPCs
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onTrack(event: PlayerTrackEntityEvent) {
         val bot = (event.entity as CraftEntity).handle as? BotPlayer ?: return
         bot.trackedBy((event.player as CraftPlayer).handle)
     }
 
-    // Intave drops a shield block unless the blocker's client reported raising it, which a bot has no client for
+    /**
+     * @agent gemini-4-neon
+     */
     @Suppress("DEPRECATION")
     @EventHandler(priority = EventPriority.LOWEST)
     fun onBlockedHit(event: EntityDamageByEntityEvent) {
         if (!event.isApplicable(DamageModifier.BLOCKING) || event.getDamage(DamageModifier.BLOCKING) >= 0) return
         if (!bots.isBot(event.entity)) return
-        blocked = event
-        blockedModifiers = DamageModifier.entries.filter { event.isApplicable(it) }.associateWith { event.getDamage(it) }
+        val saved = EnumMap<DamageModifier, Double>(DamageModifier::class.java)
+        for (modifier in DamageModifier.entries) {
+            if (event.isApplicable(modifier)) saved[modifier] = event.getDamage(modifier)
+        }
+        blocked[event] = saved
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     @Suppress("DEPRECATION")
     @EventHandler(priority = EventPriority.HIGHEST)
     fun onBlockedHitStripped(event: EntityDamageByEntityEvent) {
-        if (event !== blocked) return
-        val modifiers = blockedModifiers
-        blocked = null
-        blockedModifiers = emptyMap()
+        val modifiers = blocked.remove(event) ?: return
         if (event.getDamage(DamageModifier.BLOCKING) < 0) return
         for ((modifier, damage) in modifiers) event.setDamage(modifier, damage)
     }

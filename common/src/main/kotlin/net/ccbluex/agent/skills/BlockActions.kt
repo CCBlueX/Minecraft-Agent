@@ -39,6 +39,7 @@ import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.BooleanSupplier
 
@@ -124,7 +125,9 @@ internal suspend fun Agent.walkNear(goal: Vec3, radius: Double, distance: (Vec3)
     val limit = walkTicks(goal)
     navigator.moveTo(goal, (radius - 1.6).coerceAtLeast(1.0)) { ending = it }
     try {
-        tickUntil { ticks -> ending != null || ticks >= limit || distance(goal) <= radius - 0.3 || !body.player.isAlive }
+        tickUntil { ticks ->
+            ending != null || ticks >= limit || distance(goal) <= radius - 0.3 || !body.player.isAlive
+        }
     } finally {
         if (ending == null) navigator.stop()
     }
@@ -164,7 +167,9 @@ internal fun Agent.sentHit(pos: BlockPos, face: Direction?): BlockHitResult? {
     val eye = player.eyePosition
     val end = eye.add(body.sentRotation.viewVector.scale(player.blockInteractionRange()))
     val hit = body.level.clip(ClipContext(eye, end, ClipContext.Block.OUTLINE, player))
-    return hit.takeIf { it.type == HitResult.Type.BLOCK && it.blockPos == pos && (face == null || it.direction == face) }
+    return hit.takeIf {
+        it.type == HitResult.Type.BLOCK && it.blockPos == pos && (face == null || it.direction == face)
+    }
 }
 
 /**
@@ -212,19 +217,29 @@ internal suspend fun Agent.useItemOn(slot: Int, pos: BlockPos, face: Direction?,
  * false when there is none to place against, none came into sight, or the server did not keep it.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean {
     val level = body.level
     if (!level.getBlockState(pos).canBeReplaced()) return false
-    val supports = (listOf(Direction.DOWN) + Direction.Plane.HORIZONTAL + Direction.UP)
-        .filter { !level.getBlockState(pos.relative(it)).getCollisionShape(level, pos.relative(it)).isEmpty }
-    if (supports.isEmpty()) return false
-    fun seenSupport() = supports.firstOrNull { seenPoint(pos.relative(it), it.opposite) != null }
-    val support = seenSupport() ?: supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seenSupport() } ?: return false
+    if (body.player.boundingBox.intersects(AABB(pos))) return false
+    val support = findSupport(pos) ?: return false
     val against = pos.relative(support)
     val face = support.opposite
-    if (body.player.boundingBox.intersects(AABB(pos))) return false
+    return placeAgainst(slot, pos, against, face)
+}
+
+private suspend fun Agent.findSupport(pos: BlockPos): Direction? {
+    val level = body.level
+    val supports = (listOf(Direction.DOWN) + Direction.Plane.HORIZONTAL + Direction.UP)
+        .filter { !level.getBlockState(pos.relative(it)).getCollisionShape(level, pos.relative(it)).isEmpty }
+    fun seenSupport() = supports.firstOrNull { seenPoint(pos.relative(it), it.opposite) != null }
+    return seenSupport() ?: supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seenSupport() }
+}
+
+private suspend fun Agent.placeAgainst(slot: Int, pos: BlockPos, against: BlockPos, face: Direction): Boolean {
+    val level = body.level
     try {
         val hotbar = hold(slot)
         val hit = aimAt(against, face, hotbar) ?: return false
@@ -232,7 +247,10 @@ public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean {
         navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
         body.swing(InteractionHand.MAIN_HAND)
         if (tickConditional(20) { takeMovement(); !level.getBlockState(pos).canBeReplaced() }) return false
-        waitTicks(4 + body.latencyMillis / 25)
+        repeat(4 + body.latencyMillis / 25) {
+            takeMovement()
+            waitTicks(1)
+        }
         return !level.getBlockState(pos).canBeReplaced()
     } finally {
         body.releaseHotbarSlot()
@@ -254,67 +272,87 @@ public suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean = true): Boolean =
  * [dig] with the carried slot [slotFor] picks for the block, -1 for none in particular.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (BlockState) -> Int): Boolean {
-    val level = body.level
-    if (level.getBlockState(pos).isAir) return true
-    if (forDrops && !canHarvest(level.getBlockState(pos))) return false.also { logger.debug("Could not dig {}: nothing carried makes it drop", pos) }
-    if (!reach(pos)) return false.also { logger.debug("Could not dig {}: out of reach or sight", pos) }
-    val state = level.getBlockState(pos)
+    val state = body.level.getBlockState(pos)
     if (state.isAir) return true
-    val slot = slotFor(state)
+    if (forDrops && !canHarvest(state)) {
+        logger.debug("Could not dig {}: nothing carried makes it drop", pos)
+        return false
+    }
+    if (!reach(pos)) {
+        logger.debug("Could not dig {}: out of reach or sight", pos)
+        return false
+    }
+    val current = body.level.getBlockState(pos)
+    return current.isAir || digWithSlot(pos, current, slotFor(current))
+}
+
+private suspend fun Agent.digWithSlot(pos: BlockPos, state: BlockState, slot: Int): Boolean {
     try {
         val hotbar = if (slot >= 0) hold(slot) else -1.also { body.releaseHotbarSlot() }
         waitTicks(1)
-        val held = if (slot >= 0) body.player.inventory.getItem(slot) else ItemStack.EMPTY
+        val held = if (hotbar >= 0) body.player.inventory.getItem(hotbar) else ItemStack.EMPTY
         val ticksToBreak = BreakTimes.capture(listOf(held)).applyAsDouble(state)
-        if (!ticksToBreak.isFinite()) return false.also { logger.debug("Could not dig {}: {} cannot be dug", pos, state) }
-        // Some ticks over what the server counts, for the latency and a slower start
-        val limit = ticksToBreak.toInt() + 20
-        var started = false
-        val centre = Vec3.atCenterOf(pos)
-        var aimed = aimAt(pos, null, hotbar) != null
-        if (!aimed && body.player.eyePosition.distanceTo(centre) > CLOSEST) {
-            walkNear(centre, CLOSEST) { body.player.eyePosition.distanceTo(it) }
-            aimed = aimAt(pos, null, hotbar) != null
+        if (!ticksToBreak.isFinite()) {
+            logger.debug("Could not dig {}: {} cannot be dug", pos, state)
+            return false
         }
-        if (!aimed) return false.also { logger.debug("Could not dig {}: the look never got onto it", pos) }
-        tickUntil { ticks ->
-            if (level.getBlockState(pos).isAir || ticks > limit) return@tickUntil true
-            takeMovement()
-            if (hotbar >= 0) body.selectHotbarSlot(hotbar)
-            val point = seenPoint(pos, null) ?: return@tickUntil true
-            body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
-            // Only while the rotation the server has hits the block itself, never through another
-            val hit = sentHit(pos, null) ?: return@tickUntil false
-            if (started) {
-                navigator.continueDestroy(pos, hit.direction)
-            } else {
-                started = navigator.startDestroy(pos, hit.direction)
-            }
-            false
+        if (!ensureDigAim(pos, hotbar)) {
+            logger.debug("Could not dig {}: the look never got onto it", pos)
+            return false
         }
-        val dug = level.getBlockState(pos).isAir
-        if (!dug) {
-            val why = if (seenPoint(pos, null) == null) "went out of sight" else "not broken in $limit ticks, started=$started"
-            logger.debug("Could not dig {}: {}", pos, why)
-        }
-        return dug
+        return breakBlock(pos, ticksToBreak.toInt() + 20, hotbar)
     } finally {
         body.stopDestroy()
         body.releaseHotbarSlot()
     }
 }
 
+private suspend fun Agent.ensureDigAim(pos: BlockPos, hotbar: Int): Boolean {
+    if (aimAt(pos, null, hotbar) != null) return true
+    val centre = Vec3.atCenterOf(pos)
+    if (body.player.eyePosition.distanceTo(centre) <= CLOSEST) return false
+    walkNear(centre, CLOSEST) { body.player.eyePosition.distanceTo(it) }
+    return aimAt(pos, null, hotbar) != null
+}
+
+private suspend fun Agent.breakBlock(pos: BlockPos, limit: Int, hotbar: Int): Boolean {
+    val level = body.level
+    var started = false
+    tickUntil { ticks ->
+        if (level.getBlockState(pos).isAir || ticks > limit) return@tickUntil true
+        takeMovement()
+        if (hotbar >= 0) body.selectHotbarSlot(hotbar)
+        val point = seenPoint(pos, null) ?: return@tickUntil true
+        body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
+        val hit = sentHit(pos, null) ?: return@tickUntil false
+        started = if (started) {
+            navigator.continueDestroy(pos, hit.direction)
+        } else {
+            navigator.startDestroy(pos, hit.direction)
+        }
+        false
+    }
+    val dug = level.getBlockState(pos).isAir
+    if (!dug) {
+        val why = if (seenPoint(pos, null) == null) "went out of sight" else "not broken in $limit ticks"
+        logger.debug("Could not dig {}: {} (started={})", pos, why, started)
+    }
+    return dug
+}
+
 /**
  * Whether [state] drops something when dug with what the agent carries.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Agent.canHarvest(state: BlockState): Boolean {
     if (!state.requiresCorrectToolForDrops()) return true
     val inventory = body.player.inventory
-    return (0 until INVENTORY_SLOTS).any { inventory.getItem(it).isCorrectToolForDrops(state) }
+    return (0 until Inventory.INVENTORY_SIZE).any { inventory.getItem(it).isCorrectToolForDrops(state) }
 }
 
 /**
@@ -322,11 +360,13 @@ internal fun Agent.canHarvest(state: BlockState): Boolean {
  * first, as any other tool only wears out on it; -1 when everything carried is a tool.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Agent.diggingSlot(state: BlockState): Int {
     val inventory = body.player.inventory
-    val slots = 0 until INVENTORY_SLOTS
-    slots.filter { isToolFor(inventory.getItem(it), state) }.maxByOrNull { inventory.getItem(it).getDestroySpeed(state) }
+    val slots = 0 until Inventory.INVENTORY_SIZE
+    slots.filter { isToolFor(inventory.getItem(it), state) }
+        .maxByOrNull { inventory.getItem(it).getDestroySpeed(state) }
         ?.let { return it }
     val selected = inventory.selectedSlot
     if (isWearFree(inventory.getItem(selected))) return selected

@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.games.bedwars
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.games.TravelStep
 import kotlin.math.abs
 
 /**
@@ -32,10 +33,9 @@ import kotlin.math.abs
  * From LiquidBounce: [GameBotBedWars.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBedWars.kt#L181-L186)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Travel {
-
-    enum class Status { ARRIVED, MOVING, BLOCKED }
 
     private var goal: Vec3? = null
     private var closest = Double.MAX_VALUE
@@ -53,22 +53,14 @@ internal class Travel {
     private var strandedBefore: Int? = null
 
     /**
-     * The tick a bridge last came out BLOCKED.
+     * Goes to [to], building a bridge where the navigator may; [TravelStep.BLOCKED] once it gets no closer.
      */
-    var blockedAt = Long.MIN_VALUE / 2
-        private set
-
-    /**
-     * Goes to [to], building a bridge where the navigator may; BLOCKED once it gets no closer.
-     */
-    fun bridgeTo(agent: Agent, to: Vec3, within: Double, tick: Long): Status {
+    fun bridgeTo(agent: Agent, to: Vec3, within: Double, tick: Long): TravelStep {
         val status = walk(agent, to, within)
-        if (isStalled(agent.body.player.position(), to, tick) && status != Status.ARRIVED) {
+        if (isStalled(agent.body.player.position(), to, tick) && status != TravelStep.ARRIVED) {
             forget()
-            blockedAt = tick
-            return Status.BLOCKED
+            return TravelStep.BLOCKED
         }
-        if (status == Status.BLOCKED) blockedAt = tick
         return status
     }
 
@@ -100,9 +92,9 @@ internal class Travel {
     }
 
     /**
-     * Walks to [to]; BLOCKED once the navigator found no way for a while.
+     * Walks to [to]; [TravelStep.BLOCKED] once the navigator found no way for a while.
      */
-    fun walk(agent: Agent, to: Vec3, within: Double): Status {
+    fun walk(agent: Agent, to: Vec3, within: Double): TravelStep {
         val navigatorTicks = agent.navigator.strandedTicks
         val before = strandedBefore
         val counted = when {
@@ -112,9 +104,9 @@ internal class Travel {
         }
         strandedBefore = counted
         strandedTicks = navigatorTicks - counted
-        if (isWithin(agent.body.player.position(), to, within)) return Status.ARRIVED
+        if (isWithin(agent.body.player.position(), to, within)) return TravelStep.ARRIVED
         agent.walkTo(to, within)
-        return if (strandedTicks >= STRANDED_TICKS) Status.BLOCKED else Status.MOVING
+        return if (strandedTicks >= STRANDED_TICKS) TravelStep.BLOCKED else TravelStep.MOVING
     }
 
     fun forget() {

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation
 
+import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 
@@ -28,39 +29,72 @@ import net.ccbluex.agent.world.entity.Inventory
  * before lets go of the food for them.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Snacking(private val context: NavigationContext) {
 
-    /**
-     * The hotbar slot of the food being eaten, -1 while not eating.
-     */
     private var hotbar = -1
-    private var feeding = false
+    private var isEating = false
+    private var isFeeding = false
 
     /**
      * One tick of eating; food outside the hotbar is swapped in once the player stands still.
      *
      * @agent claude-sonnet-5-5
+     * @agent gemini-4-neon
      */
     fun tick(isBuilding: Boolean) {
         val body = context.body
         val player = body.player
-        if (hotbar >= 0) {
-            if (player.isUsingItem && !isBuilding) {
-                body.selectHotbarSlot(hotbar)
+        if (isEating) {
+            if (!isBuilding && player.isUsingItem) {
+                if (hotbar >= 0) body.selectHotbarSlot(hotbar)
                 return
             }
             stop()
         }
         val hunger = player.foodData.foodLevel
-        if (hunger >= FED) feeding = false
-        if (!context.options().canEat || hunger > HUNGRY && !feeding) return
-        if (isBuilding || player.isUsingItem || player.isInWater || !player.onGround() && !player.isPassenger) return
-        val inventory = player.inventory
-        val slot = inventory.bestFoodSlot()
-        if (slot < 0) return
+        if (hunger >= FED) isFeeding = false
+        if (!canStart(isBuilding, hunger)) {
+            return
+        }
+        startEating(body, player.inventory.bestFoodSlot())
+    }
+
+    /**
+     * Lets go of the active food item and hotbar slot, ending a meal not finished yet.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    fun stop() {
+        val body = context.body
+        if (isEating && body is AgentBody && body.isUsingItem) {
+            body.releaseUsingItem()
+        }
+        isEating = false
+        if (hotbar >= 0) {
+            hotbar = -1
+            body.releaseHotbarSlot()
+        }
+    }
+
+    private fun canStart(isBuilding: Boolean, hunger: Int): Boolean {
+        val player = context.body.player
+        val ready = !isBuilding && !player.isUsingItem && !player.isInWater
+        return context.options().canEat && (hunger <= HUNGRY || isFeeding) && ready &&
+            (player.onGround() || player.isPassenger)
+    }
+
+    private fun startEating(body: Body, slot: Int) {
+        if (slot < 0) {
+            return
+        }
         if (slot == Inventory.SLOT_OFFHAND) {
-            if (body.useItem(InteractionHand.OFF_HAND)) feeding = true
+            if (body.useItem(InteractionHand.OFF_HAND)) {
+                isEating = true
+                isFeeding = true
+            }
             return
         }
         if (!Inventory.isHotbarSlot(slot) && !context.canClickInventory) {
@@ -70,21 +104,15 @@ internal class Snacking(private val context: NavigationContext) {
         val held = if (Inventory.isHotbarSlot(slot)) {
             slot
         } else {
-            inventory.suitableHotbarSlot.also { body.swapWithHotbar(slot, it) }
+            body.player.inventory.suitableHotbarSlot.also { body.swapWithHotbar(slot, it) }
         }
         body.selectHotbarSlot(held)
         if (body.useItem(InteractionHand.MAIN_HAND)) {
             hotbar = held
-            feeding = true
+            isEating = true
+            isFeeding = true
+        } else {
+            body.releaseHotbarSlot()
         }
-    }
-
-    /**
-     * Lets go of the food's hotbar slot, which ends a meal not finished yet.
-     */
-    fun stop() {
-        if (hotbar < 0) return
-        hotbar = -1
-        context.body.releaseHotbarSlot()
     }
 }

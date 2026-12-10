@@ -24,6 +24,7 @@ import com.mojang.authlib.GameProfile
 import com.mojang.authlib.properties.Property
 import com.mojang.authlib.properties.PropertyMap
 import net.ccbluex.agent.bukkit.BotSkin
+import net.minecraft.SharedConstants
 import org.bukkit.Location
 import org.bukkit.craftbukkit.CraftWorld
 import org.bukkit.event.entity.CreatureSpawnEvent
@@ -31,19 +32,18 @@ import org.bukkit.metadata.FixedMetadataValue
 import org.bukkit.plugin.Plugin
 import java.util.UUID
 
-// Longer names do not fit a game profile
-private const val MAX_NAME_LENGTH = 16
-
-// Paper deprecates metadata, but the NPC metadata is how plugins tell NPCs from players
 /**
  * Adds a bot player named [name] at [location], with the `NPC` metadata plugins check for NPCs, and takes it out of
  * the level's player list again.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @Suppress("DEPRECATION")
 internal fun spawnBotPlayer(plugin: Plugin, location: Location, name: String, skin: BotSkin?): BotPlayer {
-    require(name.length <= MAX_NAME_LENGTH) { "Bot name longer than $MAX_NAME_LENGTH characters: $name" }
+    require(name.length <= SharedConstants.MAX_PLAYER_NAME_LENGTH) {
+        "Bot name longer than ${SharedConstants.MAX_PLAYER_NAME_LENGTH} characters: $name"
+    }
     val level = (requireNotNull(location.world) { "Bot location without a world" } as CraftWorld).handle
     val properties: ImmutableMultimap<String, Property> = if (skin == null) {
         ImmutableMultimap.of()
@@ -67,7 +67,6 @@ internal fun spawnBotPlayer(plugin: Plugin, location: Location, name: String, sk
     return player
 }
 
-// A version 2 UUID, which Citizens gives its NPCs and plugins take for one; real players have version 4 or 3
 private fun npcId(): UUID {
     val random = UUID.randomUUID()
     return UUID(random.mostSignificantBits and 0xF000L.inv() or 0x2000L, random.leastSignificantBits)

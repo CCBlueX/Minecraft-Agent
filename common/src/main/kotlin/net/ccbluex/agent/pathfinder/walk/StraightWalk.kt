@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.pathfinder.walk
 
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
@@ -28,8 +29,6 @@ import kotlin.math.ceil
 import kotlin.math.min
 
 private const val SAMPLE_SPACING = 0.5
-private val SIDE_X = intArrayOf(1, -1, 0, 0)
-private val SIDE_Z = intArrayOf(0, 0, 1, -1)
 
 /**
  * Whether walking straight from [from] gets within [stopDistance] of [to], past no drop deeper than [safeFall].
@@ -37,6 +36,7 @@ private val SIDE_Z = intArrayOf(0, 0, 1, -1)
  * From LiquidBounce: [StraightWalk.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/StraightWalk.kt#L35-L60), [Moves.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/ride/Moves.kt#L106-L126)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public fun isStraightWalkable(
     terrain: Terrain,
@@ -53,6 +53,9 @@ public fun isStraightWalkable(
     var level = from.y
     if (terrain.isNearDrop(Mth.floor(from.x), level, Mth.floor(from.z), safeFall)) {
         return false
+    }
+    if (samples == 0) {
+        return to.distanceToSqr(from.x, level, from.z) <= stopDistance * stopDistance
     }
 
     for (sample in 1..samples) {
@@ -77,12 +80,13 @@ public fun isStraightWalkable(
  * From LiquidBounce: [StraightWalk.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/StraightWalk.kt#L69-L78)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Terrain.isNearDrop(x: Int, level: Double, z: Int, safeFall: Int): Boolean {
     val y = Mth.floor(level)
-    for (i in SIDE_X.indices) {
-        val sideX = x + SIDE_X[i]
-        val sideZ = z + SIDE_Z[i]
+    for (side in Direction.Plane.HORIZONTAL) {
+        val sideX = x + side.stepX
+        val sideZ = z + side.stepZ
         if (!isKnown(sideX, y, sideZ)) {
             return true
         }
@@ -98,9 +102,10 @@ private fun Terrain.isNearDrop(x: Int, level: Double, z: Int, safeFall: Int): Bo
  * From LiquidBounce: [StraightWalk.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/StraightWalk.kt#L85-L95)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Terrain.isSafeDrop(x: Int, y: Int, z: Int, level: Double, safeFall: Int): Boolean {
-    for (dropY in y downTo y - safeFall - 1) {
+    for (dropY in y downTo maxOf(y - safeFall - 1, minY)) {
         val stand = standHeight(x, dropY, z)
         when {
             isWater(x, dropY, z) -> return true

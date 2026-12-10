@@ -20,6 +20,7 @@
 package net.ccbluex.agent.pathfinder.walk
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.world.block.BlockKind
 
@@ -67,12 +68,15 @@ internal class Changes(private val terrain: Terrain, private val nodes: Nodes, p
 
     /**
      * Ticks to break the cell; NaN when it must not be broken. Only [floor] allows the block the walker stands on.
+     *
+     * @agent gemini-4-neon
      */
     fun breakTicks(x: Int, y: Int, z: Int, floor: Boolean = false): Double {
         val stoodOn = x == from.x && z == from.z && y == from.y - 1
-        if (!abilities.canBreak || !nodes.isHarmless(x, y, z) || stoodOn && !floor || !nodes.isDry(x, y, z) ||
-            BlockPos.asLong(x, y, z) in abilities.unbreakable
-        ) {
+        if (!abilities.canBreak || stoodOn && !floor || !nodes.isHarmless(x, y, z)) {
+            return Double.NaN
+        }
+        if (!nodes.isDry(x, y, z) || BlockPos.asLong(x, y, z) in abilities.unbreakable) {
             return Double.NaN
         }
 
@@ -86,15 +90,17 @@ internal class Changes(private val terrain: Terrain, private val nodes: Nodes, p
 
     /**
      * Whether a block placed at [x] [y] [z] has a side to place it against; the floor stood on counts if [onFloor].
+     *
+     * @agent gemini-4-neon
      */
     fun canPlaceAgainst(x: Int, y: Int, z: Int, onFloor: Boolean): Boolean {
         if (nodes.isSolid(x, y - 1, z)) {
             return true
         }
 
-        for (i in Nodes.DX.indices) {
-            val nx = x + Nodes.DX[i]
-            val nz = z + Nodes.DZ[i]
+        for (side in Direction.Plane.HORIZONTAL) {
+            val nx = x + side.stepX
+            val nz = z + side.stepZ
             if (onFloor && nx == from.x && nz == from.z && y == from.y - 1 || nodes.isSolid(nx, y, nz)) {
                 return true
             }

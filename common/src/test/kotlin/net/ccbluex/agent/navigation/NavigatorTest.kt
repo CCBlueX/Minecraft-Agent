@@ -21,22 +21,30 @@ package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * A client makes its navigators while it loads, before there is a player, and keeps them across worlds.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class NavigatorTest {
 
@@ -50,6 +58,58 @@ internal class NavigatorTest {
     fun `a navigator is made without a player`() {
         val navigator = Navigator(NoPlayerBody)
         assertFalse(navigator.isActing)
+    }
+
+    @Test
+    fun `breakRefused clears active digging and calls stopDestroy`() {
+        val obsidian = Blocks.OBSIDIAN.defaultBlockState()
+        val world = TestWorld.flat()
+            .fill(0, 1, -1, 4, 3, -1, obsidian)
+            .fill(0, 1, 1, 4, 3, 1, obsidian)
+            .fill(0, 1, 0, 0, 3, 0, obsidian)
+            .fill(4, 1, 0, 4, 3, 0, obsidian)
+            .fill(0, 3, -1, 4, 3, 1, obsidian)
+            .set(2, 1, 0, TestWorld.STONE)
+            .set(2, 2, 0, TestWorld.STONE)
+        val player = TestLevel(world).player(Vec3(1.5, 1.0, 0.5), -90f)
+        val started = ArrayList<BlockPos>()
+        val base = TestBody(player, canDestroy = true)
+        val body = object : Body by base {
+            override val level: Level = object : Level by base.level {
+                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = world
+            }
+
+            override fun look(rotation: ViewRotation, purpose: LookPurpose) {
+                player.yRot = rotation.yRot
+                player.xRot = rotation.xRot
+                base.look(rotation, purpose)
+            }
+
+            override fun startDestroy(pos: BlockPos, face: Direction): Boolean {
+                started += pos
+                return true
+            }
+        }
+        val navigator = Navigator(body, Options(canBreak = true, canParkour = false))
+        val goal = Vec3(3.5, 1.0, 0.5)
+        for (tick in 0 until 200) {
+            navigator.navigate(goal, 0.8)
+            if (started.isNotEmpty()) {
+                break
+            }
+            Thread.sleep(5)
+        }
+        assertTrue(started.isNotEmpty(), "Navigator did not start breaking the barrier")
+
+        val brokenCount = started.size
+        navigator.breakRefused()
+        assertEquals(1, base.stopDestroyCalls)
+
+        repeat(10) {
+            navigator.navigate(goal, 0.8)
+            Thread.sleep(5)
+        }
+        assertFalse(started.drop(brokenCount).contains(started.first()))
     }
 
     /**

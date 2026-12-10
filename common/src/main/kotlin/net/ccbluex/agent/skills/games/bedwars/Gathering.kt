@@ -19,15 +19,19 @@
 
 package net.ccbluex.agent.skills.games.bedwars
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.skills.aimAt
+import net.ccbluex.agent.skills.games.TravelStep
 import net.ccbluex.agent.skills.shop.Currency
 import net.ccbluex.agent.skills.shop.Wishes
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerInput
+import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.InteractionHand
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -43,6 +47,7 @@ private const val ORE_REST_TICKS = 900
 private const val RETRY_TICKS = 1200
 private const val ENOUGH_EMERALDS = 6
 private const val OPEN_TICKS = 20
+private const val SPARE_CLICK_TICKS = 2
 
 /**
  * GATHER: fills the team chest with what the agent has to spare, else stands on the own generator of what it saves
@@ -62,6 +67,7 @@ internal suspend fun Activities.gatherUp() {
  * A leader standing there has it.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Activities.gather(resource: Currency) {
     val generator = ownGenerator(resource) ?: ownGenerator(Currency.IRON)
@@ -74,28 +80,29 @@ internal fun Activities.gather(resource: Currency) {
     if (other != null && other.position.horizontalDistanceTo(at) < 3.5) at = at.add(other.position).scale(0.5)
     val mate = leaders().firstOrNull { it.position().distanceTo(at) < OCCUPIED }
     if (mate != null) {
-        val aside = team.spawn.subtract(at).multiply(1.0, 0.0, 1.0)
+        val aside = team.spawn.subtract(at).horizontal()
         val spot = if (aside.lengthSqr() < 1.0E-3) team.spawn else at.add(aside.normalize().scale(OCCUPIED + 1))
         guard(spot, "Leaving the generator to ${mate.scoreboardName}")
         return
     }
-    goal = "Collecting ${resource.name.lowercase()}"
+    goal = "Collecting ${resource.name.lowercase(Locale.ROOT)}"
     plan.bridge(game, null)
     val distance = self.position().horizontalDistanceTo(at)
-    if (!isOnIsland() && distance > Activities.ISLAND) {
-        travel.bridgeTo(agent, at, 0.3, tick)
-    } else if (distance > 0.5) {
-        travel.walk(agent, at, 0.4)
+    when {
+        !isOnIsland() && distance > Activities.ISLAND -> travel.bridgeTo(agent, at, 0.3, tick)
+        distance > 0.5 -> travel.walk(agent, at, 0.4)
+        else -> agent.takeMovement()
     }
 }
 
-/**
- * @agent claude-opus-5-5
- */
 private fun Activities.guard(spot: Vec3, text: String) {
     goal = text
     plan.bridge(game, null)
-    if (self.position().horizontalDistanceTo(spot) > 1.5) travel.walk(agent, spot, 1.0)
+    if (self.position().horizontalDistanceTo(spot) > 1.5) {
+        travel.walk(agent, spot, 1.0)
+    } else {
+        agent.takeMovement()
+    }
 }
 
 /**
@@ -118,28 +125,35 @@ internal fun Activities.neutralGenerator(resource: Currency): Generator? {
  * what lies there and waits a little for more; then it goes to spend it and comes back later.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Activities.ore(resource: Currency) {
     val name = if (resource == Currency.EMERALD) "emeralds" else "diamonds"
     while (!hasEnough(resource)) {
-        if (count(Wishes.WOOL) < TRAVEL_WOOL && isOnIsland()) {
-            if (!obtain(Wishes.wool(16, 0.0))) return
-        } else {
-            val at = neutralGenerator(resource)?.position ?: return
-            goal = "Getting $name"
-            if (!isAtGenerator(at)) {
-                if (travel.bridgeTo(agent, at, 0.5, tick) == Travel.Status.BLOCKED) {
-                    oreAgainAt[resource] = tick + RETRY_TICKS
-                    return
-                }
-                plan.bridge(game, agent.navigator.placesAhead)
-            } else if (!waitForDrops(resource, at)) {
-                oreAgainAt[resource] = tick + ORE_REST_TICKS
-                return
-            }
-        }
+        if (!stepOre(resource, name)) return
         waitTicks(1)
     }
+}
+
+private suspend fun Activities.stepOre(resource: Currency, name: String): Boolean {
+    if (count(Wishes.WOOL) < TRAVEL_WOOL && isOnIsland()) {
+        return obtain(Wishes.wool(16, 0.0))
+    }
+    val at = neutralGenerator(resource)?.position ?: return false
+    goal = "Getting $name"
+    if (!isAtGenerator(at)) {
+        if (travel.bridgeTo(agent, at, 0.5, tick) == TravelStep.BLOCKED) {
+            oreAgainAt[resource] = tick + RETRY_TICKS
+            return false
+        }
+        plan.bridge(game, agent.navigator.placesAhead)
+        return true
+    }
+    if (!waitForDrops(resource, at)) {
+        oreAgainAt[resource] = tick + ORE_REST_TICKS
+        return false
+    }
+    return true
 }
 
 /**
@@ -147,6 +161,7 @@ internal suspend fun Activities.ore(resource: Currency) {
  * pushed off or has enough.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private suspend fun Activities.waitForDrops(resource: Currency, at: Vec3): Boolean {
     plan.bridge(game, null)
@@ -156,6 +171,8 @@ private suspend fun Activities.waitForDrops(resource: Currency, at: Vec3): Boole
         if (self.position().horizontalDistanceTo(at) > 0.6) {
             travel.walk(agent, at, 0.5)
             since = tick
+        } else {
+            agent.takeMovement()
         }
         val now = count(resource)
         if (now != held) {
@@ -168,17 +185,11 @@ private suspend fun Activities.waitForDrops(resource: Currency, at: Vec3): Boole
     return true
 }
 
-/**
- * @agent claude-opus-5-5
- */
 private fun Activities.isAtGenerator(at: Vec3): Boolean {
     val here = self.position()
     return here.horizontalDistanceTo(at) <= 2.5 && abs(here.y - at.y) <= 2
 }
 
-/**
- * @agent claude-opus-5-5
- */
 private fun Activities.hasEnough(resource: Currency): Boolean {
     if (resource == Currency.EMERALD) return count(Currency.EMERALD) >= ENOUGH_EMERALDS
     val wanted = wantedUpgrade() ?: return true
@@ -187,9 +198,10 @@ private fun Activities.hasEnough(resource: Currency): Boolean {
 
 /**
  * Takes what the agent will not need to the team chest, for its leaders; false with nothing to spare or no leader.
- * Whole stacks move with a shift click, so a stack bigger than what is spare stays.
+ * Whole stacks move with a shift click spaced across ticks, so a stack bigger than what is spare stays.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Activities.spare(): Boolean {
     if (tick < chestAgainAt || leaders().isEmpty()) return false
@@ -198,39 +210,53 @@ internal suspend fun Activities.spare(): Boolean {
         (spare[Currency.EMERALD] ?: 0) > 0 || (spare[Currency.DIAMOND] ?: 0) > 0
     if (!worth) return false
     val chest = team.chest ?: return false
-    val at = Vec3.atBottomCenterOf(chest)
-    goal = "Filling the team chest"
-    plan.bridge(game, null)
-    while (!Travel.isWithin(self.position(), at, HAND_REACH + 0.5)) {
-        if (travel.walk(agent, at, HAND_REACH - 1) == Travel.Status.BLOCKED) {
-            chestAgainAt = tick + RETRY_TICKS
-            return true
-        }
-        waitTicks(1)
+    if (!openTeamChest(chest)) {
+        chestAgainAt = tick + RETRY_TICKS
+        return true
     }
-
     val body = agent.body
-    if (body.containerMenu == null) {
-        agent.aimAt(chest)?.let { agent.navigator.useItemOn(InteractionHand.MAIN_HAND, it) }
-        if (body.containerMenu == null && tickConditional(OPEN_TICKS) { body.containerMenu != null }) {
-            chestAgainAt = tick + RETRY_TICKS
-            return true
-        }
-    }
-    val menu = body.containerMenu ?: return true
-    var moved = 0
-    for ((currency, amount) in spare) {
-        var left = amount
-        for (slot in menu.slots) {
-            val stack = slot.item
-            if (!slot.isPlayerInventory || !stack.`is`(currency.item) || stack.count > left) continue
-            left -= stack.count
-            moved += stack.count
-            body.clickContainer(slot.index, 0, ContainerInput.QUICK_MOVE)
-        }
-    }
+    val moved = body.containerMenu?.let { depositSpare(spare) } ?: 0
     body.closeContainer()
     body.swing(InteractionHand.MAIN_HAND)
     if (moved > 0) say(Callout.LeftResources(moved)) else chestAgainAt = tick + RETRY_TICKS
     return true
+}
+
+private suspend fun Activities.openTeamChest(chest: BlockPos): Boolean {
+    val at = Vec3.atBottomCenterOf(chest)
+    goal = "Filling the team chest"
+    plan.bridge(game, null)
+    while (!Travel.isWithin(self.position(), at, HAND_REACH + 0.5)) {
+        if (travel.walk(agent, at, HAND_REACH - 1) == TravelStep.BLOCKED) return false
+        waitTicks(1)
+    }
+    val body = agent.body
+    if (body.containerMenu != null) return true
+    agent.aimAt(chest)?.let { agent.navigator.useItemOn(InteractionHand.MAIN_HAND, it) }
+    return !tickConditional(OPEN_TICKS) {
+        agent.takeMovement()
+        body.containerMenu != null
+    }
+}
+
+private suspend fun Activities.depositSpare(spare: Map<Currency, Int>): Int {
+    val body = agent.body
+    val clicked = HashSet<Int>()
+    var moved = 0
+    for ((currency, amount) in spare) {
+        var left = amount
+        while (left > 0) {
+            val menu: ContainerMenu = body.containerMenu ?: return moved
+            val slot = menu.slots.firstOrNull {
+                it.index !in clicked && it.isPlayerInventory && it.item.`is`(currency.item) && it.item.count <= left
+            } ?: break
+            clicked += slot.index
+            left -= slot.item.count
+            moved += slot.item.count
+            agent.takeMovement()
+            body.clickContainer(slot.index, 0, ContainerInput.QUICK_MOVE)
+            waitTicks(SPARE_CLICK_TICKS)
+        }
+    }
+    return moved
 }

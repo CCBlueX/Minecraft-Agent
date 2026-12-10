@@ -23,8 +23,10 @@ import com.google.gson.GsonBuilder
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.Level
 import java.io.File
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.Locale
 import java.util.function.Consumer
 
 /**
@@ -32,6 +34,7 @@ import java.util.function.Consumer
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 public class KnownMaps(private val folder: File) {
 
@@ -46,6 +49,7 @@ public class KnownMaps(private val folder: File) {
             runCatching { file.reader().use { gson.fromJson(it, KnownMap::class.java) } }
                 .onFailure { log.accept("known map ${file.name} not loaded: ${it.message}") }
                 .getOrNull()
+                ?.normalized()
         }
     }
 
@@ -61,7 +65,7 @@ public class KnownMaps(private val folder: File) {
      * A new map named [name], with an id of its own.
      */
     internal fun create(name: String): KnownMap {
-        val base = name.lowercase().replace(NOT_ID, "-").trim('-').ifEmpty { "map" }.take(MAX_ID)
+        val base = name.lowercase(Locale.ROOT).replace(NOT_ID, "-").trim('-').ifEmpty { "map" }.take(MAX_ID)
         val taken = maps.map { it.id }.toSet()
         val id = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base-$it" }.first { it !in taken }
         return KnownMap(id, name).also { maps = maps + it }
@@ -75,7 +79,16 @@ public class KnownMaps(private val folder: File) {
         val file = folder.resolve("${map.id}.json")
         val temporary = folder.resolve("${map.id}.json.tmp")
         temporary.writeText(gson.toJson(map))
-        Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        try {
+            Files.move(
+                temporary.toPath(),
+                file.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
     }
 
     /**
@@ -91,8 +104,13 @@ public class KnownMaps(private val folder: File) {
          * [pack] without words like "Resource Pack". Null when none tells.
          */
         @JvmStatic
-        public fun nameOf(motd: String?, sidebar: String?, title: String?, texts: List<String>, pack: String?): String? =
-            listOf(motd, sidebar, title).firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotEmpty) }
+        public fun nameOf(
+            motd: String?,
+            sidebar: String?,
+            title: String?,
+            texts: List<String>,
+            pack: String?,
+        ): String? = listOf(motd, sidebar, title).firstNotNullOfOrNull { it?.trim()?.takeIf(String::isNotEmpty) }
                 ?: texts.firstNotNullOfOrNull { WELCOME.find(it)?.groupValues?.get(1)?.trim()?.trimEnd('!', '.') }
                 ?: pack?.replace(PACK_WORDS, "")?.trim()?.takeIf(String::isNotEmpty)
 

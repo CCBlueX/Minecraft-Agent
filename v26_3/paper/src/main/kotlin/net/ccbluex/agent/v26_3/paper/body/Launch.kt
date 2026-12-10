@@ -33,7 +33,6 @@ import net.minecraft.world.item.BowItem
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
-// The speed of a thrown snowball, pearl or wind charge, and of an arrow from a fully drawn bow
 private const val THROW_POWER = 1.5f
 private const val BOW_POWER = 3.0f
 
@@ -77,7 +76,6 @@ internal fun BotPlayer.launch(stack: ItemStack): Projectile? {
             )
         }
         item is ArrowItem || item is BowItem -> {
-            // BowItem.releaseUsing at full draw
             val bow = if (item is BowItem) stack else ItemStack(Items.BOW)
             val ammo = if (item is ArrowItem) stack.copyWithCount(1) else ItemStack(Items.ARROW)
             val arrowItem = ammo.item as? ArrowItem ?: return null

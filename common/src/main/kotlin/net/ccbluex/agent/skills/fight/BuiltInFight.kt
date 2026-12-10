@@ -32,9 +32,9 @@ import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.Projectile
 import net.ccbluex.agent.world.item.Items
 import java.util.Random
-import kotlin.math.atan2
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -47,6 +47,7 @@ import kotlin.math.roundToInt
  * From LiquidBounce: [HurtTimeSync.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/killaura/features/HurtTimeSync.kt#L56-L72)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class BuiltInFight(
     val body: AgentBody,
@@ -54,13 +55,13 @@ internal class BuiltInFight(
     val personality: Personality,
     val rules: Rules,
     val random: Random = Random(),
-    private val clock: () -> Long = System::currentTimeMillis,
+    val clock: () -> Long = System::currentTimeMillis,
 ) : Fight {
 
     val player: Player get() = body.player
     val style: FightingStyle get() = personality.fighting
     val use: SkillLevel.Use = skillLevel.use(rules.blastWeight)
-    val hands = Hands(body)
+    val hands = Hands(body, rules.oldCombat)
     val eyes = EyeTrail()
     val runner = SkillRunner(skillsFor(rules))
     val striking = Striking(this)
@@ -126,7 +127,7 @@ internal class BuiltInFight(
     /**
      * Where the fighter turns this tick, with the noise of its hand.
      */
-    private var aimRotation = ViewRotation.ZERO
+    private var aimRotation: ViewRotation? = null
 
     /**
      * Until when the target's shield is down after an axe hit.
@@ -166,15 +167,22 @@ internal class BuiltInFight(
         stand()
     }
 
+    /** @agent gemini-4-neon */
     override fun damaged(agent: Agent, attacker: Entity?) {
-        // A teammate's hit is friendly fire, never a reason to turn on them
-        this.attacker = (attacker as? LivingEntity)?.takeUnless { agent.senses?.isTeammate(it) == true }
-        attackedAt = tick
-        attackerUntil = tick + ATTACKER_TICKS
+        val source = (attacker as? Projectile)?.owner ?: attacker
+        val living = (source as? LivingEntity)?.takeUnless {
+            it === player || agent.senses?.isTeammate(it) == true
+        }
+        if (living != null) {
+            this.attacker = living
+            attackedAt = tick
+            attackerUntil = tick + ATTACKER_TICKS
+        }
         tally.hurt()
         hurt = true
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(agent: Agent) {
         tick++
         navigator = agent.navigator
@@ -182,40 +190,55 @@ internal class BuiltInFight(
         eyes.record(clock(), player.eyePosition)
         val hit = hurt
         hurt = false
+        updateTotem()
+        resetInputs()
+        if (agent.skills.voidRescue?.isRescuing == true) return stand()
+
+        val target = trackTarget(agent) ?: return stand()
+        if (!eatWanted && runner.active == null && !body.isUsingItem &&
+            (!hands.holding || tick % PRIMARY_REFRESH_TICKS == 0L)
+        ) {
+            hands.holdPrimary()
+        }
+        seen++
+        recordTrail(target.position())
+
+        val reacted = seen > reaction
+        if (hit) footwork.reactToHit()
+        if (eatWanted) runner.end(this) else runner.run(this, isReacted = reacted)
+        if (runner.active != null) footwork.clearBlockHit()
+        aim(target, reacted)
+        if (!moveControlled) footwork.move(target)
+        if (eatWanted && !(player.health <= MEAL_HP && distance() <= MEAL_RANGE)) attackHeld = true
+        if (!attackHeld && reacted && rules.attacks) striking.attack(target)
+        striking.watchLanding()
+        apply(agent, target)
+        if (!eatWanted) hands.tick()
+    }
+
+    private fun updateTotem() {
         val totem = hands.offHand.isOf(Items.TOTEM_OF_UNDYING)
         if (hadTotem && !totem && player.health > 0) poppedAt = tick
         hadTotem = totem
-        resetInputs()
-        // The fall comes first: the rescue needs the look, the hand and the keys
-        if (agent.skills.voidRescue?.isRescuing == true) return stand()
+    }
 
+    private fun trackTarget(agent: Agent): LivingEntity? {
         val found = findTarget(agent)
         if (found !== target) {
             target = found
             seen = 0
             trail.clear()
         }
-        val target = found ?: return stand()
-        if (!fighting) {
+        if (found != null && !fighting) {
             down = DOWN_MOST - random.nextFloat() * DOWN_SPREAD
             fighting = true
         }
-        if (!eatWanted && !hands.holding) hands.holdPrimary()
-        seen++
-        trail.addFirst(target.position())
-        if (trail.size > TRAIL) trail.removeLast()
+        return found
+    }
 
-        val reacted = seen > reaction
-        if (reacted && hit) footwork.reactToHit()
-        // A meal of the eating ability holds the hand: no skills, and hits only to save the fighter's life
-        if (eatWanted) runner.end(this) else if (reacted) runner.run(this)
-        aim(target)
-        if (!moveControlled && reacted) footwork.move(target)
-        if (eatWanted && !(player.health <= MEAL_HP && distance() <= MEAL_RANGE)) attackHeld = true
-        if (!attackHeld && reacted && rules.attacks) striking.attack(target)
-        striking.watchLanding()
-        apply(agent, target)
-        if (!eatWanted) hands.tick()
+    private fun recordTrail(position: Vec3) {
+        trail.addFirst(position)
+        if (trail.size > TRAIL) trail.removeLast()
     }
 
     private fun resetInputs() {
@@ -233,19 +256,29 @@ internal class BuiltInFight(
 
     /**
      * The engaged target; else whoever hit the fighter lately, or the nearest opponent in sight when hunting.
+     *
+     * @agent gemini-4-neon
      */
     private fun findTarget(agent: Agent): LivingEntity? {
-        val engaged = engaged
-        if (engaged != null && !valid(engaged)) return null
-        val fought = rules.range * rules.range * ATTACKER_RANGE
-        val attacker = attacker?.takeIf { rules.retaliates && tick < attackerUntil }
-            ?.takeIf { valid(it) && it.distanceToSqr(player) <= fought }
-        // A running skill keeps its target: a rocket climbs out of the range over the target it dives on
-        val current = target?.takeIf { valid(it) && (runner.active != null || it.distanceToSqr(player) <= fought) }
-        val nearest = if (rules.hunts && engaged == null) nearestOpponent(agent) else null
-        return chooseTarget(engaged, attacker, tick - attackedAt, current, nearest, rules.hunts, { inArea(it) }) {
-            it.distanceTo(player).toDouble()
+        val currentEngaged = engaged
+        if (currentEngaged != null && !valid(currentEngaged)) {
+            engaged = null
+            return null
         }
+        val fought = rules.range * rules.range * ATTACKER_RANGE
+        val recentAttacker = attacker?.takeIf { rules.retaliates && tick < attackerUntil }
+            ?.takeIf { valid(it) && it.distanceToSqr(player) <= fought }
+        val current = target?.takeIf { valid(it) && (runner.active != null || it.distanceToSqr(player) <= fought) }
+        val nearest = if (rules.hunts && currentEngaged == null) nearestOpponent(agent) else null
+        val candidates = TargetCandidates(
+            engaged = currentEngaged,
+            attacker = recentAttacker,
+            sinceHit = tick - attackedAt,
+            current = current,
+            nearest = nearest,
+            hunts = rules.hunts,
+        )
+        return chooseTarget(candidates, { inArea(it) }) { it.distanceTo(player).toDouble() }
     }
 
     /**
@@ -287,9 +320,11 @@ internal class BuiltInFight(
      */
     fun lookXRot(xRot: Float, speed: Double) = lookAt(ViewRotation(yRot, xRot), speed)
 
-    private fun aim(target: LivingEntity) {
-        val want = look ?: Aiming.rotation(player.eyePosition, aimPoint(target))
-        aimRotation = Aiming.jitter(want, skillLevel.noise, random.nextGaussian(), random.nextGaussian())
+    private fun aim(target: LivingEntity, isReacted: Boolean) {
+        val want = look ?: if (isReacted) Aiming.rotation(player.eyePosition, aimPoint(target)) else null
+        aimRotation = want?.let {
+            Aiming.jitter(it, skillLevel.noise, random.nextGaussian(), random.nextGaussian())
+        }
     }
 
     /**
@@ -299,178 +334,31 @@ internal class BuiltInFight(
         get() = if (lookSpeed >= FLICK) LookPurpose.STEER else LookPurpose.AIM
 
     /**
-     * Where the fighter sees the target: a little behind where it is, at the height of the own eyes on its body.
-     */
-    private fun aimPoint(target: LivingEntity): Vec3 {
-        val seenAt = trail[min(reaction / 2, trail.size - 1)]
-        val y = max(seenAt.y + 0.5, min(seenAt.y + target.bbHeight - 0.2, player.eyeY))
-        return Vec3(seenAt.x, y, seenAt.z)
-    }
-
-    fun aimed(rotation: ViewRotation, tolerance: Double): Boolean = Aiming.aimed(body.sentRotation, rotation, tolerance)
-
-    /**
-     * Whether the fighter looks at [xRot] at its own yaw, as for a throw at its feet.
-     */
-    fun aimedXRot(xRot: Float, tolerance: Double): Boolean = aimed(ViewRotation(yRot, xRot), tolerance)
-
-    /**
-     * Whether the fighter looks at [entity] closely enough to hit it.
-     */
-    fun aimedAt(entity: Entity): Boolean {
-        val eye = player.eyePosition
-        val point = Aiming.nearestPoint(entity, eye)
-        return aimed(Aiming.rotation(eye, point), Aiming.hitTolerance(point.distanceTo(eye)))
-    }
-
-    /**
-     * Whether the fighter looks at [point] closely enough for its ray to land in the point's block.
-     */
-    fun aimedAtPoint(point: Vec3): Boolean {
-        val eye = player.eyePosition
-        return aimed(Aiming.rotation(eye, point), Math.toDegrees(atan2(0.3, max(0.5, eye.distanceTo(point)))))
-    }
-
-    /**
-     * The rotation that throws onto [point], leading the target's motion.
-     */
-    fun throwAt(point: Vec3, speed: Double, gravity: Double): ViewRotation =
-        Aiming.throwAt(player.eyePosition, point, targetMotion(), speed, gravity)
-
-    /**
      * The target's movement per tick over the last ticks.
      */
     fun targetMotion(): Vec3 = if (trail.size < 3) Vec3.ZERO else trail[0].subtract(trail[2]).scale(0.5)
-
-    fun maxReach(): Double = if (rules.reach > 0) rules.reach else body.maxAttackReach
-
-    fun minReach(): Double = if (rules.reach > 0) 0.0 else body.minAttackReach
-
-    /**
-     * How far the next swing reaches: the difficulty's share of the weapon's reach, less this swing's slack.
-     */
-    fun swingReach(): Double = maxReach() * skillLevel.reach - striking.reachSlack
-
-    fun reachDistance(entity: Entity): Double =
-        player.eyePosition.distanceTo(Aiming.nearestPoint(entity, player.eyePosition))
-
-    /**
-     * Whether a swing at [entity] lands with what is held: past the item's minimum reach, and for a living one within
-     * the next swing's reach as its player sees it; anything else (a crystal) within the item's reach.
-     */
-    fun inReach(entity: Entity): Boolean {
-        val distance = reachDistance(entity)
-        if (distance < minReach()) return false
-        return if (entity is LivingEntity) seenDistance(entity, distance) <= swingReach() else distance <= maxReach()
-    }
-
-    /**
-     * The distance to [entity] as its player's screen shows it, or the real one when longer. Only where the fighter
-     * stood lags behind; its height stays, so falling onto the target in a crit still lands.
-     */
-    private fun seenDistance(entity: LivingEntity, distance: Double): Double {
-        val lag = viewLag(entity)
-        if (lag == 0L) return distance
-        val old = eyes.at(clock(), lag) ?: return distance
-        val eye = Vec3(old.x, player.eyeY, old.z)
-        return max(distance, Aiming.nearestPoint(entity, eye).distanceTo(eye))
-    }
-
-    /**
-     * How late [entity]'s screen shows the fighter; 0 for anything without a player at a client.
-     */
-    private fun viewLag(entity: Entity): Long = when (entity) {
-        is Player -> when (val latency = entity.latency) {
-            null -> EyeTrail.viewLag(body.latencyMillis)
-            else -> latency.takeIf { it > 0 }?.let(EyeTrail::viewLag) ?: 0L
-        }
-        else -> 0L
-    }
-
-    fun distance(): Double = target?.let(::reachDistance) ?: Double.MAX_VALUE
-
-    fun horizontalDistance(): Double =
-        target?.let { Aiming.horizontal(player.position(), it.position()) } ?: Double.MAX_VALUE
-
-    fun hasLineOfSight(entity: Entity): Boolean = player.hasLineOfSight(entity)
-
-    /**
-     * Health and absorption over max health: absorption takes damage first, so it counts as health.
-     */
-    fun health(): Double = (player.health + player.absorptionAmount).toDouble() / player.maxHealth
-
-    /**
-     * Whether health is under [share], which the style moves: a defensive fighter heals earlier.
-     */
-    fun low(share: Double): Boolean = health() < share * style.heal
-
-    /**
-     * Backs off, as healing does; a style that stands its ground stays where it is.
-     */
-    fun backOff() {
-        forward = if (style.retreats) -1f else 0f
-    }
-
-    /**
-     * How long a skill's step takes: [hard] ticks on hard, up to [slowest] on the easiest level.
-     */
-    fun slow(hard: Int, slowest: Int): Int = hard + ((slowest - hard) * use.slowness).roundToInt()
-
-    /**
-     * Whether a placing click lands; a miss costs the tick.
-     */
-    fun clickLands(): Boolean = random.nextDouble() < 0.5 + 0.5 * use.placement
-
-    /**
-     * Noise in blocks on the score of where a block, crystal or anchor goes: worse spots on the easier levels.
-     */
-    fun placementNoise(): Double = random.nextGaussian() * (1 - use.placement) * 2.5
-
-    /**
-     * Whether the fighter carries totems: then it eats right after a pop and whenever absorption is gone.
-     */
-    fun carriesTotems(): Boolean =
-        hands.offHand.isOf(Items.TOTEM_OF_UNDYING) || hands.has { it.isOf(Items.TOTEM_OF_UNDYING) }
 
     fun strike(entity: Entity) = striking.strike(entity)
 
     private fun apply(agent: Agent, target: LivingEntity) {
         footwork.secure()
         if (!moveControlled && look == null && footwork.chasing) {
-            // Far or across a gap: the navigator walks there and turns the body; the aim picks up where it looks
             agent.walkTo(target.position(), CHASE_RADIUS)
             return
         }
         agent.press(footwork.input(), exact = false)
-        body.look(aimRotation, lookPurpose)
+        aimRotation?.let { body.look(it, lookPurpose) }
     }
 
     companion object {
-        /**
-         * A look this many times as fast as aiming is a flick.
-         */
         const val FLICK = 3.0
-
         private const val TRAIL = 20
-
+        private const val PRIMARY_REFRESH_TICKS = 10L
         private const val ATTACKER_TICKS = 200
-
-        /**
-         * Squared share of the range an attacker or the current target stays fought within.
-         */
         private const val ATTACKER_RANGE = 2.25
-
         private const val CHASE_RADIUS = 2.0
-
-        /**
-         * While the agent eats it only hits at this little health with the target this close.
-         */
         private const val MEAL_HP = 4f
         private const val MEAL_RANGE = 3.5
-
-        /**
-         * The pitch of [down], rolled per fight within [DOWN_SPREAD] degrees under [DOWN_MOST].
-         */
         private const val DOWN_MOST = 89.4f
         private const val DOWN_SPREAD = 3f
     }

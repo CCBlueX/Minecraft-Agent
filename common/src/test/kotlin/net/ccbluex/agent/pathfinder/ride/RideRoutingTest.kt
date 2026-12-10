@@ -105,7 +105,6 @@ class RideRoutingTest {
 
     @Test
     fun `boats go around an island through the water channel`() {
-        // The island reaches the south shore, so only the channel north of it at z 7..10 is open.
         val world = lake().fill(-3, 0, -10, 3, 1, 6)
         val path = completePath(search(world, afloat(-10, 0), NearDestination(Vec3(10.5, 1.0, 0.5), 1.0), BOAT))
 
@@ -165,7 +164,6 @@ class RideRoutingTest {
 
     @Test
     fun `a doorway two blocks high lets the player through but not a horse`() {
-        // A wall across the whole floor with an opening two wide and two high.
         val world = TestWorld.flat()
             .fill(5, 1, -40, 5, 4, 40)
             .fill(5, 1, 0, 5, 2, 1, AIR)
@@ -174,10 +172,10 @@ class RideRoutingTest {
         val ridden = search(world, feet(0, 1, 0), beyondDoor, horse())
         assertFalse(ridden is Outcome.Found && ridden.value.canReach)
 
-        val walker = WalkRouteSearch(world.terrain(), feet(0, 1, 0), beyondDoor, walkAbilities(breakTicks = 20.0), LIMITS)
+        val walk = walkAbilities(breakTicks = 20.0)
+        val walker = WalkRouteSearch(world.terrain(), feet(0, 1, 0), beyondDoor, walk, LIMITS)
         assertTrue(found(walker.advanceToEnd()).canReach)
 
-        // Three blocks high, the horse fits, off the middle of the blocks.
         world.set(5, 3, 0, AIR).set(5, 3, 1, AIR)
         completePath(search(world, feet(0, 1, 0), beyondDoor, horse()))
     }

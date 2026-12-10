@@ -61,30 +61,32 @@ internal object KeyTiming {
      * The key runs that broke the timing: a press or release that began and ended on plain ticks in a row of pressed
      * ticks but lasted fewer ticks than the minimum. Jumps go at once, so their releases are not checked.
      */
-    fun violations(): List<String> {
+    fun violations(): List<String> = KEYS.flatMap { (name, key) -> keyViolations(name, key) }
+
+    private fun keyViolations(name: String, key: (Input) -> Boolean): List<String> {
         val found = ArrayList<String>()
-        for ((name, key) in KEYS) {
-            var start = 0
-            for (i in 1 until presses.size) {
-                if (presses[i].tick != presses[i - 1].tick + 1) {
-                    // The navigator halted in between, which lets go of the keys
-                    start = i
-                    continue
-                }
-                val down = key(presses[i].input)
-                if (down == key(presses[i - 1].input)) continue
-                val wasDown = !down
-                val length = presses[i].tick - presses[start].tick
-                val least = if (wasDown) minPressTicks else minReleaseTicks
-                val checked = start > 0 && presses[start].tick == presses[start - 1].tick + 1 &&
-                    !presses[start].exact && !presses[i].exact && !(name == "jump" && !wasDown)
-                if (checked && length < least) {
-                    found += "$name ${if (wasDown) "down" else "up"} $length ticks from tick ${presses[start].tick}"
-                }
+        var start = 0
+        for (i in 1 until presses.size) {
+            if (presses[i].tick != presses[i - 1].tick + 1) {
                 start = i
+                continue
             }
+            val down = key(presses[i].input)
+            if (down == key(presses[i - 1].input)) continue
+            checkTransition(name, i, start, down)?.let { found += it }
+            start = i
         }
         return found
+    }
+
+    private fun checkTransition(name: String, index: Int, start: Int, down: Boolean): String? {
+        val wasDown = !down
+        val length = presses[index].tick - presses[start].tick
+        val least = if (wasDown) minPressTicks else minReleaseTicks
+        val checked = start > 0 && presses[start].tick == presses[start - 1].tick + 1 &&
+            !presses[start].exact && !presses[index].exact && !(name == "jump" && !wasDown)
+        if (!checked || length >= least) return null
+        return "$name ${if (wasDown) "down" else "up"} $length ticks from tick ${presses[start].tick}"
     }
 
     fun reset() {

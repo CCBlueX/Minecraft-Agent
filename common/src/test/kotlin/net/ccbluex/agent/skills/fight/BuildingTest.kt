@@ -61,7 +61,10 @@ class BuildingTest {
         player.inventory.selectedSlot = 0
         var sent = ViewRotation(90f, 0f)
         val clicks = ArrayList<BlockHitResult>()
-        val body = Proxy.newProxyInstance(AgentBody::class.java.classLoader, arrayOf(AgentBody::class.java)) { _, method, args ->
+        val body = Proxy.newProxyInstance(
+            AgentBody::class.java.classLoader,
+            arrayOf(AgentBody::class.java),
+        ) { _, method, args ->
             when (method.name) {
                 "getPlayer" -> player.toAgent()
                 "getLevel" -> level.toAgent()
@@ -80,7 +83,6 @@ class BuildingTest {
         fight.navigator = Navigator(body)
         val east = Vec3(5.5, 1.0, 0.5)
 
-        // Looking away: the server has not got the turn yet
         assertNull(Building.wall(fight, east, 0))
         assertTrue(clicks.isEmpty())
 

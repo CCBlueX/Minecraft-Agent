@@ -52,10 +52,10 @@ internal object Fingerprint {
      * The block id at a place, or null where the chunk is not loaded or the place is outside the level.
      */
     fun blockAt(level: Level, x: Int, y: Int, z: Int): String? {
-        if (y < level.minY || y > level.maxY || !level.hasChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z))) {
-            return null
-        }
-        return level.getBlockState(BlockPos(x, y, z)).block.id
+        if (y < level.minY || y > level.maxY) return null
+        val cx = SectionPos.blockToSectionCoord(x)
+        val cz = SectionPos.blockToSectionCoord(z)
+        return if (level.hasChunk(cx, cz)) level.getBlockState(BlockPos(x, y, z)).block.id else null
     }
 
     /**

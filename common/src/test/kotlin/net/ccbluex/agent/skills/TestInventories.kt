@@ -24,8 +24,6 @@ import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
-import net.minecraft.core.registries.BuiltInRegistries
-import net.minecraft.data.registries.VanillaRegistries
 import net.minecraft.world.item.Item
 import net.ccbluex.agent.world.item.Item as AgentItem
 import net.minecraft.world.item.ItemStack as McItemStack
@@ -35,19 +33,18 @@ import net.minecraft.world.item.ItemStack as McItemStack
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 object TestInventories {
 
     init {
         MinecraftBootstrap.ensureInitialized()
-        // Item stacks read their item's default components, which a server binds when it loads its data
-        BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(VanillaRegistries.createWorldLookup()).forEach { it.apply() }
     }
 
     /**
      * Makes item stacks usable; the first use of this object does it, this only names it.
      */
-    fun bootstrap() {}
+    fun bootstrap(): Unit = Unit
 
     /**
      * An inventory holding [stacks] from slot 0 on, with the hotbar's first slot selected.

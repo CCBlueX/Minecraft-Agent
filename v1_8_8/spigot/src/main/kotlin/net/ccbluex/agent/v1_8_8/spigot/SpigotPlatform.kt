@@ -24,6 +24,7 @@ import net.ccbluex.agent.bukkit.BotBody
 import net.ccbluex.agent.bukkit.BotSkin
 import net.ccbluex.agent.bukkit.Bots
 import net.ccbluex.agent.bukkit.Platform
+import net.ccbluex.agent.v1_8_8.spigot.body.BlockFeed
 import net.ccbluex.agent.v1_8_8.spigot.body.spawnBotPlayer
 import org.bukkit.Location
 import org.bukkit.craftbukkit.v1_8_R3.entity.CraftEntity
@@ -32,22 +33,28 @@ import org.bukkit.entity.Player
 import org.bukkit.inventory.EquipmentSlot
 import org.bukkit.inventory.ItemStack
 import org.bukkit.plugin.Plugin
+import net.ccbluex.agent.world.entity.Entity as AgentEntity
 
 /**
  * Spigot 1.8.8: bodies of [SpigotBody]. 1.8 has no chunk tickets, so minigame bots keep no chunks loaded.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class SpigotPlatform : Platform {
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun start(plugin: Plugin, bots: Bots) {
         defineGameTypes()
+        plugin.server.pluginManager.registerEvents(BlockFeed(bots), plugin)
     }
 
     override fun spawn(plugin: Plugin, location: Location, name: String, skin: BotSkin?): BotBody =
         SpigotBody(spawnBotPlayer(plugin, location, name, skin))
 
-    override fun toAgent(entity: Entity): net.ccbluex.agent.world.entity.Entity = (entity as CraftEntity).handle.toAgent()
+    override fun toAgent(entity: Entity): AgentEntity = (entity as CraftEntity).handle.toAgent()
 
     override fun hold(bot: Bot, location: Location) {}
 

@@ -91,11 +91,16 @@ class PacketsTest {
         assertFalse(senses.isPlayerPlaced(pos.toAgent()))
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     @Test
     fun `section updates are the server's word too`() {
         val pos = BlockPos(3, 1, 3)
-        val states = PalettedContainer(Blocks.AIR.defaultBlockState(), Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY))
-        // The packet reads no biomes
+        val states = PalettedContainer(
+            Blocks.AIR.defaultBlockState(),
+            Strategy.createForBlockStates(Block.BLOCK_STATE_REGISTRY),
+        )
         @Suppress("UNCHECKED_CAST")
         val section = LevelChunkSection(states, states as PalettedContainerRO<Holder<Biome>>)
         section.setBlockState(3, 1, 3, TestWorld.STONE.toMinecraft())

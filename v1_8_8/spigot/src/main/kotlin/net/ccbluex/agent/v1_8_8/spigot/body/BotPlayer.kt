@@ -20,16 +20,20 @@
 package net.ccbluex.agent.v1_8_8.spigot.body
 
 import com.mojang.authlib.GameProfile
+import net.ccbluex.agent.simulation.PlayerMotion
 import net.minecraft.server.v1_8_R3.Block
 import net.minecraft.server.v1_8_R3.BlockPosition
 import net.minecraft.server.v1_8_R3.DamageSource
 import net.minecraft.server.v1_8_R3.Entity
 import net.minecraft.server.v1_8_R3.EntityLiving
 import net.minecraft.server.v1_8_R3.EntityPlayer
+import net.minecraft.server.v1_8_R3.MobEffectList
 import net.minecraft.server.v1_8_R3.PlayerInteractManager
 import net.minecraft.server.v1_8_R3.WorldServer
 import net.minecraft.server.v1_8_R3.WorldSettings.EnumGamemode
 import org.bukkit.plugin.Plugin
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * A 1.8 player on the server that no client controls, set up as Citizens sets up its player NPCs: an empty
@@ -38,6 +42,7 @@ import org.bukkit.plugin.Plugin
  * holds, as a 1.8 client moves its player.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class BotPlayer(world: WorldServer, profile: GameProfile, private val plugin: Plugin) :
     EntityPlayer(world.minecraftServer, world, profile, PlayerInteractManager(world)) {
@@ -45,6 +50,7 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
     var forward = 0f
     var strafe = 0f
     var jump = false
+    var sprintKey = false
     var holdsSprint = false
     var safeWalk = false
     var anchored = false
@@ -72,19 +78,14 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
     init {
         BotConnection.connect(world.minecraftServer, this)
         playerInteractManager.gameMode = EnumGamemode.SURVIVAL
-        // A joining player's spawn protection, which keeps hits off
         invulnerableTicks = 0
-        // Entity.stepHeight: EntityPlayer zeroes it, since a real player's client does the stepping
-        S = STEP_HEIGHT
+        S = PlayerMotion.STEP_HEIGHT
         dataWatcher.watch(SKIN_PARTS, ALL_SKIN_PARTS)
         bukkitEntity = BotCraftPlayer(world.server, this)
     }
 
-    // Entity.isSpectatedByPlayer: the tracker shows the body only once Tracking, which sends the player info first,
-    // has replaced its entry
     override fun a(viewer: EntityPlayer?): Boolean = tracked && super.a(viewer)
 
-    // Entity.onUpdate; EntityPlayer.onUpdateEntity (l) is what a real player's move packets run
     override fun t_() {
         if (!knockedX.isNaN()) {
             if (knockback && !anchored) {
@@ -134,8 +135,9 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
         anchorZ = locZ
     }
 
-    // EntityPlayer.updateEntityActionState, called by onLivingUpdate (m): the move inputs for this tick, slowed as
-    // EntityPlayerSP slows them while using an item (a blocking sword) and while sneaking
+    /**
+     * @agent gemini-4-neon
+     */
     override fun doTick() {
         super.doTick()
         if (anchored) {
@@ -146,7 +148,6 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
         }
         var strafe = strafe
         var forward = forward
-        // EntityHuman.isUsingItem
         if (bS()) {
             strafe *= USING_ITEM_SLOWDOWN
             forward *= USING_ITEM_SLOWDOWN
@@ -155,16 +156,15 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
             strafe *= SNEAK_SLOWDOWN
             forward *= SNEAK_SLOWDOWN
         }
-        // EntityPlayerSP.onLivingUpdate: sprinting starts on a held key while running forward fed, and stops with it
-        val canSprint = forward >= SPRINT_FORWARD && !bS() && !isSneaking && foodData.foodLevel > SPRINT_FOOD
-        if (holdsSprint && canSprint && !isSprinting) isSprinting = true
-        if (isSprinting && (forward < SPRINT_FORWARD || positionChanged || bS() || isSneaking)) isSprinting = false
+        val canSprint = forward >= SPRINT_FORWARD && !bS() && !isSneaking &&
+            foodData.foodLevel > SPRINT_FOOD && !hasEffect(MobEffectList.BLINDNESS)
+        if ((sprintKey || holdsSprint) && canSprint && !isSprinting) isSprinting = true
+        if (isSprinting && (!canSprint || positionChanged)) isSprinting = false
         aZ = strafe
         ba = forward
         aY = jump
     }
 
-    // Entity.moveEntity holds a sneaking player back at edges; safe walk does it without the sneak others see
     override fun move(x: Double, y: Double, z: Double) {
         moving = true
         try {
@@ -176,18 +176,14 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
 
     override fun isSneaking(): Boolean = super.isSneaking() || moving && safeWalk
 
-    // Entity.updateFallState: EntityPlayer leaves falls to its client's move packets; the server simulates this one
     override fun a(y: Double, onGround: Boolean, block: Block?, position: BlockPosition?) = a(y, onGround)
 
-    // Entity.canBePushed
     override fun ae(): Boolean = knockback && !anchored && super.ae()
 
-    // EntityLivingBase.knockBack
     override fun a(attacker: Entity?, damage: Float, x: Double, z: Double) {
         if (knockback && !anchored) super.a(attacker, damage, x, z)
     }
 
-    // Entity.addVelocity
     override fun g(x: Double, y: Double, z: Double) {
         if (knockback && !anchored) super.g(x, y, z)
     }
@@ -223,16 +219,13 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
         /**
          * The bodies alive in some world, which the worlds keep out of their player lists.
          */
-        val spawned: MutableSet<BotPlayer> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
+        val spawned: MutableSet<BotPlayer> = Collections.newSetFromMap(IdentityHashMap())
 
-        private const val STEP_HEIGHT = 0.6f
         private const val USING_ITEM_SLOWDOWN = 0.2f
         private const val SNEAK_SLOWDOWN = 0.3f
         private const val SPRINT_FORWARD = 0.8f
         private const val SPRINT_FOOD = 6
         private const val ALL_SKIN_PARTS: Byte = 0x7F
-
-        // EntityHuman's data watcher entry for the shown skin layers
         private const val SKIN_PARTS = 10
     }
 }

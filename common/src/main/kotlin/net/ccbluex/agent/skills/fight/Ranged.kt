@@ -21,11 +21,12 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.skills.Throws
+import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
-import org.slf4j.LoggerFactory
 
 /**
  * Bow, rod, throwables and pearls: everything the fighter shoots or throws at its target.
@@ -80,7 +81,6 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         return false
     }
 
-    // Changing the held item lowers a drawn bow without shooting it
     override fun end(fight: BuiltInFight) {
         fight.hands.holdPrimary()
         if (!shot && fight.body.isUsingItem && fight.hands.mainHand.isOf(Items.BOW)) fight.body.releaseUsingItem()
@@ -105,6 +105,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
  * the next hit; reels in anyway when the hook missed.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Rod : Technique(Skill.ROD, 30, 40) {
 
@@ -124,20 +125,26 @@ internal class Rod : Technique(Skill.ROD, 30, 40) {
         phaseAt = fight.tick
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
-        val elapsed = fight.tick - phaseAt
         if (!fight.hands.mainHand.isOf(Items.FISHING_ROD)) return false
-        if (!out) {
-            val rotation = fight.throwAt(target.position().add(0.0, 1.0, 0.0), SPEED, GRAVITY)
-            fight.lookAt(rotation, 3.0)
-            if (!fight.aimed(rotation, AIM_TOLERANCE) && elapsed < AIM_TICKS) return true
-            if (!fight.hands.use()) return false
-            out = true
-            phaseAt = fight.tick
-            return true
-        }
+        val elapsed = fight.tick - phaseAt
+        return if (!out) tickCast(fight, target, elapsed) else tickHook(fight, target, elapsed)
+    }
+
+    private fun tickCast(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
+        val rotation = fight.throwAt(target.position().add(0.0, 1.0, 0.0), SPEED, GRAVITY)
+        fight.lookAt(rotation, 3.0)
+        if (!fight.aimed(rotation, AIM_TOLERANCE) && elapsed < AIM_TICKS) return true
+        if (!fight.hands.use()) return false
+        out = true
+        phaseAt = fight.tick
+        return true
+    }
+
+    private fun tickHook(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
         val hook = fight.player.fishing ?: return elapsed < 3
         val caught = hook.hookedIn === target ||
             Aiming.nearestPoint(target, hook.position()).distanceToSqr(hook.position()) < CAUGHT_SQ
@@ -263,18 +270,22 @@ internal class Pearl : Technique(Skill.PEARL, 20, 200) {
  * reach; the fight picks the target up again after.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
 
     private var rotation: ViewRotation? = null
     private var since = 0L
 
+    /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
+        val player = fight.player
+        if (player.health + player.absorptionAmount <= MIN_HP) return false
         val pearl = fight.hands.has { it.isOf(Items.ENDER_PEARL) }
         if (!wants(fight.health(), fight.distance(), pearl, fight.hands.has { it.isGoldenApple })) return false
-        if (!fight.player.onGround() || fight.player.cooldowns.isOnCooldown(Items.ENDER_PEARL)) return false
-        rotation = Throws.pearlAway(fight.body.level, fight.player, target.position(), MIN_AWAY, fight.body.players())
+        if (!player.onGround() || player.cooldowns.isOnCooldown(Items.ENDER_PEARL)) return false
+        rotation = Throws.pearlAway(fight.body.level, player, target.position(), MIN_AWAY, fight.body.players())
         return rotation != null
     }
 
@@ -283,23 +294,23 @@ internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
         since = fight.tick
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
+        fight.moveControlled = true
         val rotation = rotation ?: return false
         fight.lookAt(rotation, 3.0)
-        if (!fight.aimed(rotation, 3.0)) return fight.tick - since <= AIM_TICKS
-        if (fight.hands.mainHand.isOf(Items.ENDER_PEARL)) {
-            fight.hands.use()
-            logger.info("Escape pearl at {} hp, target {} away", fight.player.health, fight.distance())
-        }
+        val players = fight.body.players()
+        val lands = Throws.pearlLands(fight.body.level, fight.player, fight.body.sentRotation, players)
+        if (!fight.aimed(rotation, 3.0) || !lands) return fight.tick - since <= AIM_TICKS
+        if (fight.hands.mainHand.isOf(Items.ENDER_PEARL)) fight.hands.use()
         return false
     }
 
     override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
 
     companion object {
-        private val logger = LoggerFactory.getLogger("Agent/EscapePearl")
-
+        const val MIN_HP = 6f
         const val LOW = 0.35
         const val CLOSE = 6.0
         const val MIN_AWAY = 10.0

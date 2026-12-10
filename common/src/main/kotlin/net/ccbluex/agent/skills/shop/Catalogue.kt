@@ -90,10 +90,19 @@ public enum class Currency(public val item: Item) {
 }
 
 /**
- * The cheapest item offer giving something [match] accepts.
+ * The cheapest item offer giving something [match] accepts, weighting higher-tier currencies appropriately.
+ *
+ * @agent gemini-4-neon
  */
 internal fun Catalogue.cheapest(match: ItemMatch): Offer? =
-    items.filter { match.matches(it.stack) }.minByOrNull { it.price }
+    items.filter { match.matches(it.stack) }.minByOrNull { it.price * currencyWorth(it.currency) }
+
+private fun currencyWorth(currency: Currency): Double = when (currency) {
+    Currency.IRON -> 1.0
+    Currency.GOLD -> 4.0
+    Currency.DIAMOND -> 32.0
+    Currency.EMERALD -> 64.0
+}
 
 /**
  * The offer that makes [wish] come true: its team upgrade, or the cheapest matching item.

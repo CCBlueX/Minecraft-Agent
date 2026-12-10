@@ -19,16 +19,19 @@
 
 package net.ccbluex.agent.skills.maps
 
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.tick.waitTicks
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
-import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.world.entity.Player
+import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.acos
 
 /**
  * One glide through open space, as down a cave, flown by the navigator: along the [course] it knows, else far
@@ -37,6 +40,7 @@ import kotlin.math.abs
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal class Glide(private val changes: Changes) {
 
@@ -57,35 +61,51 @@ internal class Glide(private val changes: Changes) {
     /**
      * Glides until the player is on the ground or dead. A goal stays until the player comes near it or the way
      * turns away from it, as every new one is a new route for the navigator.
+     *
+     * @agent gemini-4-neon
      */
     suspend fun fly(agent: Agent, course: KnownMap.Course?) {
         val player = agent.body.player
-        val navigator = agent.navigator
         var goal: Vec3? = null
-        var heading = player.deltaMovement.horizontal().takeIf { it.lengthSqr() > 1e-4 }?.normalize() ?: player.lookAngle.horizontal().normalize()
+        var heading = player.deltaMovement.horizontal().takeIf { it.lengthSqr() > 1e-4 }?.normalize()
+            ?: player.lookAngle.horizontal().takeIf { it.lengthSqr() > 1e-4 }?.normalize()
+            ?: ViewRotation(player.yRot, 0f).viewVector
         while (player.isAlive && player.isFallFlying) {
             if (ticks % POINT_TICKS == 0) points += KnownMap.Point.of(player.position())
-            val landHere = landing == null && changes.recentChat(LAND_TICKS).any { LAND.containsMatchIn(it.lowercase()) }
+            val landHere = landing == null &&
+                changes.recentChat(LAND_TICKS).any { LAND.containsMatchIn(it.lowercase(Locale.ROOT)) }
             if (landHere || landing == null && ticks % GOAL_TICKS == 0) {
-                val position = player.position()
-                val next = when {
-                    landHere -> ground(player, heading)?.also { landing = it }
-                    course != null -> ahead(course, position)
-                    else -> openWay(player, heading)
-                }?.let { if (it == landing) it else aloft(player, it) }
-                val current = goal
-                val due = current == null || next == landing || current.distanceTo(position) < NEAR_GOAL ||
-                    next != null && angle(next.subtract(position), current.subtract(position)) > TURNED
-                if (next != null && due) {
-                    goal = next
-                    heading = next.subtract(position).horizontal().takeIf { it.lengthSqr() > 1e-4 }?.normalize() ?: heading
-                    navigator.moveTo(next, if (next == landing) LANDING_RADIUS else PASS_RADIUS)
-                }
+                val updated = stepGoal(agent, player, course, heading, goal, landHere)
+                goal = updated.first
+                heading = updated.second
             }
             ticks++
             waitTicks(1)
         }
         points += KnownMap.Point.of(player.position())
+    }
+
+    private fun stepGoal(
+        agent: Agent,
+        player: Player,
+        course: KnownMap.Course?,
+        heading: Vec3,
+        goal: Vec3?,
+        landHere: Boolean,
+    ): Pair<Vec3?, Vec3> {
+        val position = player.position()
+        val next = when {
+            landHere -> ground(player, heading)?.also { landing = it }
+            course != null -> ahead(course, position)
+            else -> openWay(player, heading)
+        }?.let { if (it == landing) it else aloft(player, it) } ?: return goal to heading
+        val due = goal == null || next == landing || goal.distanceTo(position) < NEAR_GOAL ||
+            angle(next.subtract(position), goal.subtract(position)) > TURNED
+        if (!due) return goal to heading
+        val nextHeading = next.subtract(position).horizontal().takeIf { it.lengthSqr() > 1e-4 }?.normalize()
+            ?: heading
+        agent.navigator.moveTo(next, if (next == landing) LANDING_RADIUS else PASS_RADIUS)
+        return next to nextHeading
     }
 
     /**
@@ -109,12 +129,19 @@ internal class Glide(private val changes: Changes) {
     private fun aloft(player: Player, goal: Vec3): Vec3 {
         val level = player.level()
         val below = BlockPos.containing(goal).below()
-        return if (level.getBlockState(below).getCollisionShape(level, below).isEmpty) goal else goal.add(0.0, LIFT, 0.0)
+        return if (level.getBlockState(below).getCollisionShape(level, below).isEmpty) {
+            goal
+        } else {
+            goal.add(0.0, LIFT, 0.0)
+        }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun angle(a: Vec3, b: Vec3): Double {
         val lengths = a.length() * b.length()
-        return if (lengths < 1e-6) 0.0 else Math.toDegrees(Math.acos((a.dot(b) / lengths).coerceIn(-1.0, 1.0)))
+        return if (lengths < 1e-6) 0.0 else acos((a.dot(b) / lengths).coerceIn(-1.0, 1.0)) * 180.0 / PI
     }
 
     /**
@@ -129,12 +156,23 @@ internal class Glide(private val changes: Changes) {
         var bestScore = Double.NEGATIVE_INFINITY
         for (dYaw in -180 until 180 step YAW_STEP) for (xRot in 0..MAX_X_ROT step X_ROT_STEP) {
             val direction = ViewRotation(yaw + dYaw, xRot.toFloat()).viewVector
-            val hit = player.level().clip(ClipContext(eye, eye.add(direction.scale(SIGHT)), ClipContext.Block.COLLIDER, player, ClipContext.Fluid.ANY))
+            val context = ClipContext(
+                eye,
+                eye.add(direction.scale(SIGHT)),
+                ClipContext.Block.COLLIDER,
+                player,
+                ClipContext.Fluid.ANY,
+            )
+            val hit = player.level().clip(context)
             val free = if (hit.type == HitResult.Type.MISS) SIGHT else hit.location.distanceTo(eye)
             val score = free - abs(dYaw) * TURN_COST
             if (score > bestScore) {
                 bestScore = score
-                val reach = if (xRot >= STEEP) (free - FLOOR_GAP).coerceAtLeast(MIN_FREE) else free.coerceAtLeast(MIN_FREE) * FAR
+                val reach = if (xRot >= STEEP) {
+                    (free - FLOOR_GAP).coerceAtLeast(MIN_FREE)
+                } else {
+                    free.coerceAtLeast(MIN_FREE) * FAR
+                }
                 best = eye.add(direction.scale(reach))
             }
         }
@@ -152,8 +190,10 @@ internal class Glide(private val changes: Changes) {
             val column = from.add(heading.scale(distance))
             for (dy in 0..DROP.toInt()) {
                 val feet = BlockPos.containing(column.x, from.y - dy, column.z)
-                if (!level.getBlockState(feet.below()).isAir && level.getBlockState(feet).isAir && level.getBlockState(feet.above()).isAir &&
-                    level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
+                val below = feet.below()
+                val belowState = level.getBlockState(below)
+                if (!belowState.isAir && level.getBlockState(feet).isAir && level.getBlockState(feet.above()).isAir &&
+                    belowState.isFaceSturdy(level, below, Direction.UP)
                 ) {
                     return Vec3.atBottomCenterOf(feet)
                 }

@@ -27,19 +27,7 @@ import net.ccbluex.agent.simulation.EntityFields
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Abilities
-import net.ccbluex.agent.world.entity.AbstractArrow
-import net.ccbluex.agent.world.entity.AbstractBoat
-import net.ccbluex.agent.world.entity.AbstractCow
-import net.ccbluex.agent.world.entity.AbstractHorse
-import net.ccbluex.agent.world.entity.AbstractSkeleton
-import net.ccbluex.agent.world.entity.Animal
-import net.ccbluex.agent.world.entity.ArmorStand
 import net.ccbluex.agent.world.entity.Attribute
-import net.ccbluex.agent.world.entity.Camel
-import net.ccbluex.agent.world.entity.Creeper
-import net.ccbluex.agent.world.entity.EndCrystal
-import net.ccbluex.agent.world.entity.Enderman
-import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.FishingHook
@@ -47,24 +35,11 @@ import net.ccbluex.agent.world.entity.FoodData
 import net.ccbluex.agent.world.entity.GameType
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.ItemCooldowns
-import net.ccbluex.agent.world.entity.ItemEntity
 import net.ccbluex.agent.world.entity.LivingEntity
-import net.ccbluex.agent.world.entity.Minecart
-import net.ccbluex.agent.world.entity.MinecartTNT
-import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffectInstance
-import net.ccbluex.agent.world.entity.Monster
-import net.ccbluex.agent.world.entity.Pig
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Pose
-import net.ccbluex.agent.world.entity.Projectile
-import net.ccbluex.agent.world.entity.Rabbit
-import net.ccbluex.agent.world.entity.Sheep
-import net.ccbluex.agent.world.entity.Spider
-import net.ccbluex.agent.world.entity.ThrownEnderpearl
-import net.ccbluex.agent.world.entity.Zombie
-import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.core.registries.BuiltInRegistries
@@ -75,32 +50,7 @@ import java.util.concurrent.ConcurrentMap
 import net.minecraft.world.effect.MobEffectInstance as McMobEffectInstance
 import net.minecraft.world.entity.Entity as McEntity
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
-import net.minecraft.world.entity.Mob as McMob
-import net.minecraft.world.entity.animal.Animal as McAnimal
-import net.minecraft.world.entity.animal.camel.Camel as McCamel
-import net.minecraft.world.entity.animal.cow.AbstractCow as McAbstractCow
-import net.minecraft.world.entity.animal.equine.AbstractHorse as McAbstractHorse
-import net.minecraft.world.entity.animal.pig.Pig as McPig
-import net.minecraft.world.entity.animal.rabbit.Rabbit as McRabbit
-import net.minecraft.world.entity.animal.sheep.Sheep as McSheep
-import net.minecraft.world.entity.boss.enderdragon.EndCrystal as McEndCrystal
-import net.minecraft.world.entity.decoration.ArmorStand as McArmorStand
-import net.minecraft.world.entity.item.ItemEntity as McItemEntity
-import net.minecraft.world.entity.monster.Creeper as McCreeper
-import net.minecraft.world.entity.monster.Enderman as McEnderman
-import net.minecraft.world.entity.monster.Enemy as McEnemy
-import net.minecraft.world.entity.monster.Monster as McMonster
-import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton as McAbstractSkeleton
-import net.minecraft.world.entity.monster.spider.Spider as McSpider
-import net.minecraft.world.entity.monster.zombie.Zombie as McZombie
 import net.minecraft.world.entity.player.Player as McPlayer
-import net.minecraft.world.entity.projectile.FishingHook as McFishingHook
-import net.minecraft.world.entity.projectile.Projectile as McProjectile
-import net.minecraft.world.entity.projectile.arrow.AbstractArrow as McAbstractArrow
-import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl as McThrownEnderpearl
-import net.minecraft.world.entity.vehicle.boat.AbstractBoat as McAbstractBoat
-import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart as McAbstractMinecart
-import net.minecraft.world.entity.vehicle.minecart.MinecartTNT as McMinecartTNT
 
 /**
  * An entity of the game as the agents see it; it shows the entity as it is now.
@@ -280,77 +230,6 @@ internal open class PlayerView(override val handle: McPlayer) : LivingEntityView
     override fun getAttackStrengthScale(adjustTicks: Float): Float = handle.getAttackStrengthScale(adjustTicks)
 }
 
-private class ItemEntityView(override val handle: McItemEntity) : EntityView(handle), ItemEntity {
-    override val item: ItemStack get() = handle.item.toAgent()
-}
-
-private open class ProjectileView(override val handle: McProjectile) : EntityView(handle), Projectile {
-    override val owner: Entity? get() = handle.owner?.toAgent()
-}
-
-private class ThrownEnderpearlView(handle: McThrownEnderpearl) : ProjectileView(handle), ThrownEnderpearl
-
-private class AbstractArrowView(handle: McAbstractArrow) : ProjectileView(handle), AbstractArrow
-
-private class FishingHookView(override val handle: McFishingHook) : ProjectileView(handle), FishingHook {
-    override val hookedIn: Entity? get() = handle.hookedIn?.toAgent()
-}
-
-private class EndCrystalView(handle: McEndCrystal) : EntityView(handle), EndCrystal
-
-private class MinecartTNTView(handle: McMinecartTNT) : EntityView(handle), MinecartTNT
-
-private class MinecartView(handle: McAbstractMinecart) : EntityView(handle), Minecart
-
-private class AbstractBoatView(handle: McAbstractBoat) : EntityView(handle), AbstractBoat
-
-private open class AbstractHorseView(override val handle: McAbstractHorse) : LivingEntityView(handle), AbstractHorse {
-    override fun canJump(): Boolean = handle.canJump()
-
-    override fun maxUpStep(): Float = handle.maxUpStep()
-}
-
-private class CamelView(handle: McCamel) : AbstractHorseView(handle), Camel
-
-private open class MobView(override val handle: McMob) : LivingEntityView(handle), Mob {
-    override val isLeashed: Boolean get() = handle.isLeashed
-}
-
-private open class EnemyView(handle: McMob) : MobView(handle), Enemy
-
-private open class MonsterView(handle: McMonster) : EnemyView(handle), Monster
-
-private class CreeperView(handle: McCreeper) : MonsterView(handle), Creeper
-
-private class EndermanView(override val handle: McEnderman) : MonsterView(handle), Enderman {
-    override val isCreepy: Boolean get() = handle.isCreepy
-}
-
-private class SpiderView(handle: McSpider) : MonsterView(handle), Spider
-
-private class ZombieView(handle: McZombie) : MonsterView(handle), Zombie
-
-private class SkeletonView(handle: McAbstractSkeleton) : MonsterView(handle), AbstractSkeleton
-
-private open class AnimalView(override val handle: McAnimal) : MobView(handle), Animal {
-    override val isBaby: Boolean get() = handle.isBaby
-}
-
-private class SheepView(override val handle: McSheep) : AnimalView(handle), Sheep {
-    override val isSheared: Boolean get() = handle.isSheared
-    override val color: DyeColor get() = DyeColor.valueOf(handle.color.name)
-}
-
-private class PigView(handle: McPig) : AnimalView(handle), Pig
-
-private class CowView(handle: McAbstractCow) : AnimalView(handle), AbstractCow
-
-private class RabbitView(handle: McRabbit) : AnimalView(handle), Rabbit
-
-private class ArmorStandView(override val handle: McArmorStand) : LivingEntityView(handle), ArmorStand {
-    override val isMarker: Boolean get() = handle.isMarker
-}
-
 /**
  * The views made so far, one per entity of the game; weak keys compared by identity.
  */
@@ -360,8 +239,9 @@ private val views: ConcurrentMap<McEntity, Entity> = MapMaker().weakKeys().makeM
  * The library's view of [this]; the same instance every time, so entities compare with `===` as the game's do.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-public fun McEntity.toAgent(): Entity = views.computeIfAbsent(this, ::view)
+public fun McEntity.toAgent(): Entity = views.computeIfAbsent(this, ::createEntityView)
 
 /**
  * @agent claude-opus-5-5
@@ -389,37 +269,6 @@ public fun LivingEntity.toMinecraft(): McLivingEntity = (this as LivingEntityVie
  * @agent claude-opus-5-5
  */
 public fun Player.toMinecraft(): McPlayer = (this as PlayerView).handle
-
-private fun view(entity: McEntity): Entity = when (entity) {
-    is McPlayer -> PlayerView(entity)
-    is McArmorStand -> ArmorStandView(entity)
-    is McCamel -> CamelView(entity)
-    is McAbstractHorse -> AbstractHorseView(entity)
-    is McSheep -> SheepView(entity)
-    is McPig -> PigView(entity)
-    is McAbstractCow -> CowView(entity)
-    is McRabbit -> RabbitView(entity)
-    is McAnimal -> AnimalView(entity)
-    is McCreeper -> CreeperView(entity)
-    is McEnderman -> EndermanView(entity)
-    is McSpider -> SpiderView(entity)
-    is McZombie -> ZombieView(entity)
-    is McAbstractSkeleton -> SkeletonView(entity)
-    is McMonster -> MonsterView(entity)
-    is McEnemy -> EnemyView(entity as McMob)
-    is McMob -> MobView(entity)
-    is McLivingEntity -> LivingEntityView(entity)
-    is McItemEntity -> ItemEntityView(entity)
-    is McThrownEnderpearl -> ThrownEnderpearlView(entity)
-    is McFishingHook -> FishingHookView(entity)
-    is McAbstractArrow -> AbstractArrowView(entity)
-    is McProjectile -> ProjectileView(entity)
-    is McEndCrystal -> EndCrystalView(entity)
-    is McMinecartTNT -> MinecartTNTView(entity)
-    is McAbstractMinecart -> MinecartView(entity)
-    is McAbstractBoat -> AbstractBoatView(entity)
-    else -> EntityView(entity)
-}
 
 private fun McMobEffectInstance.toAgent() =
     MobEffectInstance(MobEffect.of(effect.id), duration, amplifier)

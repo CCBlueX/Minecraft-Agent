@@ -47,11 +47,11 @@ import net.ccbluex.agent.math.AABB
  * one it places from the inventory. Lays the ingredients out with clicks as a player does; how many times it crafted.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.craft(recipe: GridRecipe, times: Int = 1): Int {
-    val player = body.player
     if (recipe.needsTable) {
         openStation(Blocks.CRAFTING_TABLE, Items.CRAFTING_TABLE) { it is CraftingMenu } ?: return 0
     } else if (body.containerMenu != null) {
@@ -63,20 +63,36 @@ public suspend fun Agent.craft(recipe: GridRecipe, times: Int = 1): Int {
         standStill()
         clearGrid(menu)
         waitTicks(3)
-        while (crafted < times && body.player.isAlive) {
-            // Clients work out no crafting result, so only the result the server shows counts
-            if (tickConditional(10) { menu.resultSlot.item.isEmpty }) break
-            if (!lay(menu, recipe)) break
-            if (tickConditional(20) { menu.resultSlot.item.`is`(recipe.result) }) break
-            if (!take(menu)) break
+        while (crafted < times && body.player.isAlive && craftOnce(menu, recipe)) {
             crafted++
             waitTicks(2)
         }
     } finally {
+        clearCarried(menu)
         clearGrid(menu)
         body.closeContainer()
     }
     return crafted
+}
+
+private suspend fun Agent.craftOnce(menu: CraftingMenu, recipe: GridRecipe): Boolean {
+    if (tickConditional(10) { menu.resultSlot.item.isEmpty }) return false
+    if (!lay(menu, recipe)) return false
+    if (tickConditional(20) { menu.resultSlot.item.`is`(recipe.result) }) return false
+    return take(menu)
+}
+
+/**
+ * Drops whatever [menu]'s cursor still holds back into an empty inventory slot or outside the menu.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Agent.clearCarried(menu: ContainerMenu) {
+    if (menu.carried.isEmpty) return
+    val emptySlot = menu.slots.firstOrNull {
+        it.isPlayerInventory && it.containerSlot < Inventory.INVENTORY_SIZE && it.item.isEmpty
+    }
+    body.click(menu, emptySlot?.index ?: ContainerMenu.SLOT_CLICKED_OUTSIDE, 0, ContainerInput.PICKUP)
 }
 
 /**
@@ -110,7 +126,7 @@ private fun Agent.lay(menu: CraftingMenu, recipe: GridRecipe): Boolean {
  * @agent claude-opus-5-5
  */
 internal fun carried(menu: ContainerMenu): List<Slot> =
-    menu.slots.filter { it.isPlayerInventory && it.containerSlot < 36 && !it.item.isEmpty }
+    menu.slots.filter { it.isPlayerInventory && it.containerSlot < Inventory.INVENTORY_SIZE && !it.item.isEmpty }
 
 /**
  * Drops what the cursor holds back into [slot].
@@ -131,11 +147,10 @@ private fun Agent.take(menu: CraftingMenu): Boolean {
     body.click(menu, menu.resultSlot.index, 0, ContainerInput.PICKUP)
     val result = menu.carried
     if (result.isEmpty) return false
-    val slots = menu.slots.filter { it.isPlayerInventory && it.containerSlot < 36 }
+    val slots = menu.slots.filter { it.isPlayerInventory && it.containerSlot < Inventory.INVENTORY_SIZE }
     val target = slots.firstOrNull {
         ItemStack.isSameItemSameComponents(it.item, result) && it.item.count + result.count <= it.item.maxStackSize
     } ?: slots.firstOrNull { it.item.isEmpty }
-    // With no room it goes on the ground, never back onto the result, which would craft again
     body.click(menu, target?.index ?: ContainerMenu.SLOT_CLICKED_OUTSIDE, 0, ContainerInput.PICKUP)
     return target != null
 }
@@ -181,7 +196,8 @@ internal suspend fun Agent.openStation(block: Block, item: Item, isOpen: (Contai
  */
 @ExperimentalAgentApi
 public suspend fun Agent.placeNearby(item: Item): BlockPos? {
-    val slot = (0 until 36).firstOrNull { body.player.inventory.getItem(it).`is`(item) } ?: return null
+    val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { body.player.inventory.getItem(it).`is`(item) }
+        ?: return null
     for (spot in groundSpots()) {
         if (placeBlock(slot, spot)) return spot
     }
@@ -214,4 +230,5 @@ internal fun Agent.groundSpots(): List<BlockPos> {
  * @agent claude-opus-5-5
  */
 internal fun Agent.countOf(items: Set<Item>): Int =
-    (0 until 36).sumOf { slot -> body.player.inventory.getItem(slot).let { if (it.item in items) it.count else 0 } }
+    (0 until Inventory.INVENTORY_SIZE)
+        .sumOf { slot -> body.player.inventory.getItem(slot).let { if (it.item in items) it.count else 0 } }

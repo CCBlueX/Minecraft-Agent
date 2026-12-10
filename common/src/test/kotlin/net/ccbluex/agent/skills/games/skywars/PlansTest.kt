@@ -36,6 +36,7 @@ import java.util.Random
  * The Sky Wars activity scores, with void and climbs on the way counted as extra distance.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class PlansTest {
 
@@ -49,19 +50,21 @@ class PlansTest {
     private fun foe(
         id: Int = 1, distance: Double = 10.0, way: WayCost = plainWay(distance), gear: Double = 10.0,
         health: Double = 20.0, reachable: Boolean = way.bridgeBlocks == 0, busy: Boolean = false,
-    ) = Foe(id, Vec3(distance, 0.0, 0.0), health, gear, true, reachable, way, busy, false, 0)
+        maxHealth: Double = 20.0,
+    ) = Foe(id, Vec3(distance, 0.0, 0.0), health, gear, true, reachable, way, busy, 0, maxHealth)
 
     private fun situation(
         health: Double = 20.0, gear: Double = 10.0, blocks: Int = 32, seconds: Int = 120, pearls: Int = 0,
         apples: Int = 0, enemies: List<Foe> = emptyList(), ownChests: List<BlockPos> = emptyList(),
         looted: Boolean = false, middle: Place? = null, middleChests: List<BlockPos> = emptyList(), refill: Int? = null,
         doom: Boolean = false, raids: List<Place> = emptyList(), heldTicks: Int = 0,
+        maxHealth: Double = 20.0, hasWeapon: Boolean = true, hasArmor: Boolean = gear > 6.0,
     ) = Situation(
-        position = Vec3.ZERO, island = Vec3.ZERO, health = health, gear = gear, blocks = blocks, hasWeapon = true,
-        pearls = pearls, apples = apples, seconds = seconds, secondsToRefill = refill, doom = doom, middle = middle,
-        ownChests = ownChests, middleChests = middleChests, raids = raids, enemies = enemies,
-        strayTeammates = emptyList(), digCandidate = null, pickup = null, looted = looted, heldTicks = heldTicks,
-        holdTicks = 600,
+        position = Vec3.ZERO, island = Vec3.ZERO, health = health, gear = gear, blocks = blocks,
+        hasWeapon = hasWeapon, pearls = pearls, apples = apples, seconds = seconds, secondsToRefill = refill,
+        doom = doom, middle = middle, ownChests = ownChests, middleChests = middleChests, raids = raids,
+        enemies = enemies, strayTeammates = emptyList(), digCandidate = null, pickup = null, looted = looted,
+        heldTicks = heldTicks, holdTicks = 600, maxHealth = maxHealth, hasArmor = hasArmor,
     )
 
     private fun List<Plan>.of(activity: Activity) = filter { it.activity == activity }
@@ -93,13 +96,16 @@ class PlansTest {
     }
 
     @Test
-    fun middleWaitsUntilTheRushersMet() {
+    fun `middle requires readiness without a hard early ban and scales caution smoothly`() {
         val middle = Place(Vec3(30.0, 0.0, 0.0), plainWay(30.0))
         val chests = listOf(BlockPos(30, 0, 0))
-        val early = situation(seconds = 30, middle = middle, middleChests = chests)
-        assertTrue(Plans.score(early, balanced).of(Activity.MIDDLE).isEmpty())
-        val later = situation(seconds = Plans.EARLY_MIDDLE, middle = middle, middleChests = chests)
-        assertTrue(Plans.score(later, balanced).of(Activity.MIDDLE).isNotEmpty())
+        val unarmored = situation(seconds = 30, middle = middle, middleChests = chests, hasArmor = false)
+        assertTrue(Plans.score(unarmored, balanced).of(Activity.MIDDLE).isEmpty())
+        val early = situation(seconds = 10, middle = middle, middleChests = chests)
+        val later = situation(seconds = 90, middle = middle, middleChests = chests)
+        val earlyScore = Plans.score(early, balanced).of(Activity.MIDDLE).single().score
+        val laterScore = Plans.score(later, balanced).of(Activity.MIDDLE).single().score
+        assertTrue(laterScore > earlyScore, "$laterScore > $earlyScore")
     }
 
     @Test
@@ -117,11 +123,29 @@ class PlansTest {
     }
 
     @Test
-    fun noHuntsBeforeTheRushersMet() {
-        val early = situation(seconds = Plans.EARLY_RAID - 1)
-        assertNull(Plans.hunt(early, rusher, foe(gear = 2.0)))
-        assertNull(Plans.hunt(early, rusher, foe(gear = 2.0, busy = true)))
-        assertTrue(Plans.hunt(situation(seconds = Plans.EARLY_RAID), rusher, foe(gear = 2.0, busy = true)) != null)
+    fun `hunt requires readiness and scales caution penalty smoothly instead of early ban`() {
+        val unlooted = situation(seconds = 10, ownChests = listOf(BlockPos(1, 1, 1)), looted = false)
+        assertNull(Plans.hunt(unlooted, rusher, foe(gear = 2.0)))
+        val unarmored = situation(seconds = 10, hasArmor = false)
+        assertNull(Plans.hunt(unarmored, rusher, foe(gear = 2.0)))
+        val readyEarly = hunt(situation(seconds = 10), balanced, foe(gear = 2.0))
+        val readyLate = hunt(situation(seconds = 90), balanced, foe(gear = 2.0))
+        assertTrue(readyLate.score > readyEarly.score)
+    }
+
+    @Test
+    fun `hunt health score normalizes by actual maxHealth`() {
+        val highCap = hunt(
+            situation(health = 30.0, maxHealth = 60.0),
+            balanced,
+            foe(health = 30.0, maxHealth = 60.0),
+        )
+        val lowCap = hunt(
+            situation(health = 15.0, maxHealth = 30.0),
+            balanced,
+            foe(health = 15.0, maxHealth = 30.0),
+        )
+        assertEquals(lowCap.score, highCap.score, 1e-9)
     }
 
     @Test

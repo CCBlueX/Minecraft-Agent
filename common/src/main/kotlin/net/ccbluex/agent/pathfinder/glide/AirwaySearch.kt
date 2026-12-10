@@ -30,10 +30,11 @@ import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.StageDestination
 import net.ccbluex.agent.pathfinder.route.WeightedEdge
+import net.ccbluex.agent.pathfinder.route.simplifyPath
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.isDryClear
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Vec3
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -83,28 +84,35 @@ public class AirwaySearch(
             goal.distance(feet) <= stageDistance
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun neighbors(node: BlockPos): Iterable<WeightedEdge<BlockPos>> {
         val edges = ArrayList<WeightedEdge<BlockPos>>(NEIGHBORS)
         for (dx in -1..1) {
             for (dy in -1..1) {
                 for (dz in -1..1) {
-                    if (dx == 0 && dy == 0 && dz == 0 || !canMove(node, dx, dy, dz)) {
-                        continue
-                    }
-
-                    val to = node.offset(dx, dy, dz)
-                    var cost = sqrt((dx * dx + dy * dy + dz * dz).toDouble())
-                    if (dy > 0) {
-                        cost *= CLIMB_FACTOR
-                    }
-                    if (!isRoomy(to.x, to.y, to.z)) {
-                        cost += TIGHT_COST
-                    }
-                    edges += WeightedEdge(to, cost)
+                    edgeTo(node, dx, dy, dz)?.let { edges += it }
                 }
             }
         }
         return edges
+    }
+
+    private fun edgeTo(node: BlockPos, dx: Int, dy: Int, dz: Int): WeightedEdge<BlockPos>? {
+        if (dx == 0 && dy == 0 && dz == 0 || !canMove(node, dx, dy, dz)) {
+            return null
+        }
+
+        val to = node.offset(dx, dy, dz)
+        var cost = sqrt((dx * dx + dy * dy + dz * dz).toDouble())
+        if (dy > 0) {
+            cost *= CLIMB_FACTOR
+        }
+        if (!isRoomy(to.x, to.y, to.z)) {
+            cost += TIGHT_COST
+        }
+        return WeightedEdge(to, cost)
     }
 
     override fun heuristic(node: BlockPos): Double = goal.distance(feetBlock(node)) * HEURISTIC_WEIGHT
@@ -116,30 +124,17 @@ public class AirwaySearch(
         return Outcome.Found(path(nodes, canReach = false))
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun path(nodes: List<BlockPos>, canReach: Boolean): Route {
         val points = ArrayList<Vec3>(nodes.size)
         points += start
         for (index in 1 until nodes.size) {
             points += point(nodes[index])
         }
-        return Route(start, simplify(points), canReach)
-    }
-
-    /**
-     * [points] without the corners that the line from the last kept corner passes with room to spare.
-     */
-    private fun simplify(points: List<Vec3>): List<Vec3> {
-        val corners = arrayListOf(points.first())
-        var anchor = 0
-        while (anchor < points.lastIndex) {
-            var next = anchor + 1
-            while (next < points.lastIndex && isClearLine(points[anchor], points[next + 1], clearance + LINE_ROOM)) {
-                next++
-            }
-            corners += points[next]
-            anchor = next
-        }
-        return corners
+        val simplified = simplifyPath(points) { from, to -> isClearLine(from, to, clearance + LINE_ROOM) }
+        return Route(start, simplified, canReach)
     }
 
     /**
@@ -149,14 +144,13 @@ public class AirwaySearch(
         val delta = to.subtract(from)
         val samples = max(1, ceil(delta.length() / LINE_SPACING).toInt())
         for (sample in 0..samples) {
-            if (!isClear(box(from.fma(sample.toDouble() / samples, delta), margin))) {
+            if (!terrain.isDryClear(box(from.fma(sample.toDouble() / samples, delta), margin))) {
                 return false
             }
         }
         return true
     }
 
-    // The body has to fit in every node a diagonal move passes, so no corner is cut.
     private fun canMove(node: BlockPos, dx: Int, dy: Int, dz: Int): Boolean {
         for (x in minOf(0, dx)..maxOf(0, dx)) {
             for (y in minOf(0, dy)..maxOf(0, dy)) {
@@ -175,10 +169,9 @@ public class AirwaySearch(
         if (open.containsKey(key)) {
             return open.get(key)
         }
-        // The start may lie closer to blocks than the clearance; the way out of there takes what room there is.
         val fromStart = maxOf(abs(x - startNode.x), abs(y - startNode.y), abs(z - startNode.z))
         val margin = minOf(clearance, (fromStart - 1).coerceAtLeast(0) * ESCAPE_ROOM)
-        return isClear(nodeBox(x, y, z, margin)).also { open.put(key, it) }
+        return terrain.isDryClear(nodeBox(x, y, z, margin)).also { open.put(key, it) }
     }
 
     private fun isRoomy(x: Int, y: Int, z: Int): Boolean {
@@ -186,10 +179,9 @@ public class AirwaySearch(
         if (roomy.containsKey(key)) {
             return roomy.get(key)
         }
-        return isClear(nodeBox(x, y, z, clearance + ROOM)).also { roomy.put(key, it) }
+        return terrain.isDryClear(nodeBox(x, y, z, clearance + ROOM)).also { roomy.put(key, it) }
     }
 
-    // Unknown blocks above and below are the edge of the searched region, not the end of what is loaded.
     private fun isNextToUnknown(node: BlockPos): Boolean {
         val y = feetBlock(node).y
         return !terrain.isKnown(node.x + edgeReach, y, node.z) || !terrain.isKnown(node.x - edgeReach, y, node.z) ||
@@ -208,9 +200,6 @@ public class AirwaySearch(
     private fun nodeBox(x: Int, y: Int, z: Int, margin: Double) = box(Vec3(x + 0.5, y + clearance, z + 0.5), margin)
 
     private fun box(feet: Vec3, margin: Double) = Passage.box(feet, margin)
-
-    // Water ends a glide, so it is kept clear of like a block.
-    private fun isClear(box: AABB) = terrain.isClear(box) && !terrain.containsAnyLiquid(box)
 
     @InternalAgentApi
     public companion object {

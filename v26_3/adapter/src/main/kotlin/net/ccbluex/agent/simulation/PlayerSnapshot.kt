@@ -22,8 +22,8 @@ package net.ccbluex.agent.simulation
 import net.minecraft.world.phys.Vec3
 
 /**
- * A [SimulatedPlayer] after one of its ticks. [hasBackedOffEdge] tells that sneaking or safe walk would have held it back
- * at a ledge in that tick.
+ * A [SimulatedPlayer] after one of its ticks. [hasBackedOffEdge] tells that sneaking or safe walk would have held it
+ * back at a ledge in that tick.
  *
  * From LiquidBounce: [PlayerSimulationCache.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerSimulationCache.kt#L205-L219)
  *

@@ -21,8 +21,6 @@ package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.horizontalDistanceTo
-import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.ProgressWatch
 import net.ccbluex.agent.pathfinder.walk.Leap
 
@@ -37,11 +35,6 @@ private const val STUCK_TICKS = 40
  */
 private const val PREDICT_INTERVAL = 5
 private const val ACTION_TICKS = 60
-
-/**
- * How far along the bridge line the walk aims ahead of the player.
- */
-private const val PURSUIT_AHEAD = 2.0
 
 /**
  * How a step is walked in a tick.
@@ -81,6 +74,7 @@ internal class Movement(
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class StepProgress {
     val leap = Leap()
@@ -99,27 +93,5 @@ internal class StepProgress {
             return false
         }
         return ++actingTicks >= ACTION_TICKS
-    }
-}
-
-/**
- * A straight bridge crossing; the walk aims [PURSUIT_AHEAD] along it, which pulls a drift back gently.
- *
- * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L344-L356)
- *
- * @agent claude-opus-5-5
- */
-internal class BridgeLine(val from: Vec3, val to: Vec3) {
-    private val length = from.horizontalDistanceTo(to)
-    private val dx = if (length > 0.0) (to.x - from.x) / length else 0.0
-    private val dz = if (length > 0.0) (to.z - from.z) / length else 0.0
-
-    val heading: Float
-        get() = to.subtract(from).yRot
-
-    fun aimFrom(position: Vec3): Vec3 {
-        val along = (position.x - from.x) * dx + (position.z - from.z) * dz
-        val ahead = (along + PURSUIT_AHEAD).coerceIn(0.0, length)
-        return Vec3(from.x + dx * ahead, to.y, from.z + dz * ahead)
     }
 }

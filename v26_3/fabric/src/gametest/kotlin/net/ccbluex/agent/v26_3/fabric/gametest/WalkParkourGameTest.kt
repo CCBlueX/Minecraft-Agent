@@ -95,6 +95,7 @@ public class WalkParkourSpeedGameTest : ServerGameTest(walkParkourSpeed)
  * Runs [courses] one after another; fails with the reasons of those that failed.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun GameTestScope.runCourses(courses: List<ParkourCourse>) {
     lateinit var walker: TestWalker
@@ -112,6 +113,7 @@ private fun GameTestScope.runCourses(courses: List<ParkourCourse>) {
         }
         check(failures.isEmpty()) { "Parkour courses failed:\n${failures.joinToString("\n")}" }
     } finally {
+        run("effect clear $playerName minecraft:saturation")
         walker.stop(context)
     }
 }
@@ -122,28 +124,39 @@ private fun GameTestScope.runCourses(courses: List<ParkourCourse>) {
  * From LiquidBounce: [WalkParkourGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/WalkParkourGameTest.kt#L75-L96)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun GameTestScope.runCourse(walker: TestWalker, ground: Int, origin: BlockPos, course: ParkourCourse): String? {
     val from = BlockPos(origin.x - MARGIN, ground - 2, -20)
     val to = BlockPos(origin.x + MARGIN * 2, ground - 1, 20)
-    forceLoadArea(from, to)
-    fill(from, to, "minecraft:water")
-    for (block in course.path + course.others) {
-        setBlock(origin.offset(block.pos), block.state)
-    }
-    val placed = (course.path + course.others).last()
-    val at = origin.offset(placed.pos)
-    awaitServer("block ${at.x} ${at.y} ${at.z} ${placed.state}")
+    return try {
+        forceLoadArea(from, to)
+        fill(from, to, "minecraft:water")
+        for (block in course.path + course.others) {
+            setBlock(origin.offset(block.pos), block.state)
+        }
+        val placed = (course.path + course.others).last()
+        val at = origin.offset(placed.pos)
+        awaitServer("block ${at.x} ${at.y} ${at.z} ${placed.state}")
 
-    val start = origin.offset(course.path.first().pos).above()
-    moveTo(Vec3.atBottomCenterOf(start))
-    val goal = feet(origin.offset(course.path.last().pos))
-    val lowest = origin.y + course.path.minOf { it.pos.y }
+        val start = origin.offset(course.path.first().pos).above()
+        moveTo(Vec3.atBottomCenterOf(start))
+        val goal = feet(origin.offset(course.path.last().pos))
+        val lowest = origin.y + course.path.minOf { it.pos.y }
 
-    val failure = walker.walking(context, goal) {
-        runCourse(context, course.name, course.name, lowest, TIMEOUT) { it.arrivedAt(goal, GOAL_RADIUS) }
+        val failure = walker.walking(context, goal) {
+            runCourse(
+                context = context,
+                title = course.name,
+                tag = course.name,
+                lowest = lowest,
+                timeout = TIMEOUT,
+            ) { it.arrivedAt(goal, GOAL_RADIUS) }
+        }
+        failure?.let { "${course.name}: $it" }
+    } finally {
+        run("forceload remove ${from.x} ${from.z} ${to.x} ${to.z}")
     }
-    return failure?.let { "${course.name}: $it" }
 }
 
 /**

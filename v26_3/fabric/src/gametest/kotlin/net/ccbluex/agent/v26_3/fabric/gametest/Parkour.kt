@@ -134,7 +134,6 @@ internal object Parkour {
         }
 
         val wanted = if (assisted.target != null && !aimYRot.isNaN()) aimYRot else viewYRot
-        // Whole turns are left out, as a player turning the mouse never makes them
         player.yRot += Mth.wrapDegrees(wanted - player.yRot)
         return player.yRot
     }
@@ -157,7 +156,15 @@ internal object Parkour {
         val heading = getInputYRot(viewYRot, held)
         val jumps = Jumps(terrain, abilities, holdsYRot = true)
         val targets = JumpTargets(terrain, abilities.motion)
-        return assisted.tick(state, yRot, heading, keys, MAX_ANGLE, jumps, targets)
+        return assisted.tick(
+            state = state,
+            yRot = yRot,
+            heading = heading,
+            keys = keys,
+            maxAngle = MAX_ANGLE,
+            jumps = jumps,
+            targets = targets,
+        )
     }
 
     /**

@@ -33,6 +33,7 @@ import kotlin.math.abs
  * it over the void, teammates with an enemy on them, and players of bedless teams to hunt.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Threats(private val senses: Senses) {
 
@@ -43,6 +44,8 @@ internal class Threats(private val senses: Senses) {
 
     private var attacker: Player? = null
     private var attackerUntil = 0L
+    private var lastThreat: Player? = null
+    private var threatUntil = 0L
 
     /**
      * How far each enemy was from the base at the last look, and at the one before.
@@ -59,6 +62,8 @@ internal class Threats(private val senses: Senses) {
 
     fun forget() {
         attacker = null
+        lastThreat = null
+        threatUntil = 0L
         approach.clear()
         lastIntruder = null
     }
@@ -78,34 +83,61 @@ internal class Threats(private val senses: Senses) {
 
     /**
      * Who to fight now: whoever hit it lately, an enemy close by, or one by the bed when it is at home; only one it
-     * can hit or walk up to. One across a gap is for the bridge or the edge of the island, not for a standoff.
+     * can hit or walk up to. Keeps an ongoing melee duel across one-hit knockback near bridge edges.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun threat(self: Player, team: BedWarsTeam, guardsBed: Boolean, terrain: Terrain, tick: Long): Player? {
         val attacker = attacker
         if (tick < attackerUntil && isEnemy(self, team, attacker) && attacker != null &&
-            self.distanceTo(attacker) < REVENGE_RANGE && isEngageable(self, attacker, terrain)
+            self.distanceTo(attacker) < REVENGE_RANGE &&
+            isEngageable(self, attacker, terrain, meleeLimit(attacker, tick))
         ) {
-            return attacker
+            return rememberThreat(attacker, tick)
         }
         val bed = team.bed?.takeIf { team.isBedAlive && guardsBed }?.let(Vec3::atCenterOf)
-        return enemies(self, team)
+        val chosen = enemies(self, team)
             .filter { enemy ->
                 val distance = self.distanceTo(enemy)
                 distance < FIGHT_RANGE && self.hasLineOfSight(enemy) ||
                     bed != null && enemy.position().distanceTo(bed) < GUARD_RANGE
             }
-            .filter { isEngageable(self, it, terrain) }
+            .filter { isEngageable(self, it, terrain, meleeLimit(it, tick)) }
             .minByOrNull { self.distanceToSqr(it) }
+        return rememberThreat(chosen, tick)
+    }
+
+    private fun meleeLimit(enemy: Player, tick: Long): Double =
+        if (enemy === lastThreat && tick < threatUntil) FIGHT_RANGE else MELEE
+
+    private fun rememberThreat(enemy: Player?, tick: Long): Player? {
+        if (enemy != null) {
+            lastThreat = enemy
+            threatUntil = tick + HOLD_TICKS
+        }
+        return enemy
     }
 
     /**
      * In sword reach, or reachable on foot: not standing over the void, with ground all the way to it. The void check
      * is the client's; it keeps the agent from chasing an enemy out over a bridge it would fall from.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    fun isEngageable(self: Player, enemy: Player, terrain: Terrain): Boolean {
+    fun isEngageable(
+        self: Player,
+        enemy: Player,
+        terrain: Terrain,
+        meleeRange: Double = MELEE,
+    ): Boolean {
         val here = self.position()
         val there = enemy.position()
-        if (here.horizontalDistanceTo(there) <= MELEE && abs(there.y - here.y) < 2.5) return true
+        val sameLevel = abs(there.y - here.y) < 2.5
+        val held = meleeRange > MELEE && there.y >= here.y - 1.5 &&
+            !(WayCost.isVoidBelow(terrain, there.x, there.y + 0.5, there.z) && enemy.deltaMovement.y < -0.2)
+        if (here.horizontalDistanceTo(there) <= (if (held) meleeRange else MELEE) && sameLevel) return true
         if (WayCost.isVoidBelow(terrain, there.x, there.y + 0.5, there.z)) return false
         return abs(there.y - here.y) < MAX_CLIMB && WayCost.of(terrain, here, there).voidColumns == 0
     }
@@ -176,14 +208,17 @@ internal class Threats(private val senses: Senses) {
     }
 
     /**
-     * The nearest enemy of a team without its bed, or of any team once no bed it knows of is left; null for none.
+     * The nearest [allowed] enemy of a team without its bed, or of any team once no bed it knows of is left.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    fun prey(self: Player, team: BedWarsTeam): Player? {
+    fun prey(self: Player, team: BedWarsTeam, allowed: (Player) -> Boolean = { true }): Player? {
         val beds = senses.teams.any {
             it.name != team.name && it.isBedAlive && it.bed != null && it.members.isNotEmpty()
         }
         return enemies(self, team)
-            .filter { !beds || senses.teamOf(it)?.isBedAlive == false }
+            .filter { allowed(it) && (!beds || senses.teamOf(it)?.isBedAlive == false) }
             .minByOrNull { self.distanceToSqr(it) }
     }
 
@@ -209,6 +244,7 @@ internal class Threats(private val senses: Senses) {
          * Enemies this close, and in reach of a sword, are fought even across a gap.
          */
         const val MELEE = 3.2
+        const val HOLD_TICKS = 40L
         const val ALERT_RANGE = 20.0
         const val APPROACH_RANGE = 36.0
         const val APPROACH_TICKS = 20

@@ -20,8 +20,9 @@
 package net.ccbluex.agent.skills.voidrescue
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.getDirectionalInputTowards
+import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.ItemMatch
@@ -35,13 +36,14 @@ import net.ccbluex.agent.world.item.Items
 /**
  * The built-in [VoidRescue]. On the ground it holds back moves that would drop the agent into the void, as little as
  * keeps it up ([EdgeHold]), except while the navigator bridges on purpose. That includes ticks without keys: a
- * player let go of at an edge, such as when a plan changes, slides on with its momentum. Once a fall into the void is under way,
- * knocked off or stepped off, it puts blocks under the fall ([Clutch]), else steers back towards the last safe ground
- * in the air and throws an ender pearl back to it or its spawn.
+ * player let go of at an edge, such as when a plan changes, slides on with its momentum. Once a fall into the void is
+ * under way, knocked off or stepped off, it puts blocks under the fall ([Clutch]), else steers back towards the last
+ * safe ground in the air and throws an ender pearl back to it or its spawn.
  *
  * From LiquidBounce: [VoidSafety.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/VoidSafety.kt#L67-L73)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class VoidSafety : VoidRescue {
 
@@ -53,6 +55,7 @@ internal class VoidSafety : VoidRescue {
     override val isRescuing: Boolean
         get() = falling
 
+    /** @agent gemini-4-neon */
     override fun tick(agent: Agent) {
         val body = agent.body
         val player = body.player
@@ -67,26 +70,27 @@ internal class VoidSafety : VoidRescue {
             endFall(agent)
             return
         }
-        // Caught while still above the edge, even rising from a knockback, so a block below the feet can still go in.
-        // A drop that lands, such as one onto a ledge the walk planned, stays the walk's: it steers the landing.
-        if (!falling && EdgeHold.fallsIntoVoid(body, agent.navigator.input, untilLanding = true)) {
+        if (!falling && EdgeHold.fallsIntoVoid(body, Input.EMPTY, untilLanding = true)) {
             falling = true
             agent.logger.debug("Falling into the void at {}", position)
         }
         if (!falling) return
 
         agent.takeMovement()
-        if (!Clutch.tick(agent)) {
-            safeGround?.let { agent.press(steering(player.position(), it, body.inputYRot), exact = true) }
-            throwPearlBack(agent)
-        }
+        safeGround?.let { agent.press(steering(player.position(), it, body.inputYRot), exact = true) }
+        if (!Clutch.tick(agent)) throwPearlBack(agent)
     }
 
+    /** @agent gemini-4-neon */
+    override fun letGo(agent: Agent) {
+        endFall(agent)
+    }
+
+    /** @agent gemini-4-neon */
     override fun guard(agent: Agent, input: Input): Input {
         val body = agent.body
         val player = body.player
         if (falling || isFlying(agent) || !player.onGround() || agent.navigator.isBuilding) return input
-        // No keys and no momentum: nothing moves the player off the edge
         if (input == Input.EMPTY && player.deltaMovement.horizontalDistanceSqr() < AT_REST) return input
         val hold = EdgeHold.of(body, input)
         if (hold == EdgeHold.NONE) return input
@@ -95,31 +99,36 @@ internal class VoidSafety : VoidRescue {
         return when (hold) {
             EdgeHold.NONE, EdgeHold.SAFE_WALK -> input
             EdgeHold.NO_JUMP -> with(EdgeHold) { input.withoutJump() }
-            EdgeHold.STOP -> Input(false, false, false, false, false, input.shift, false)
+            EdgeHold.STOP -> Input(false, false, false, false, false, input.shift || input == Input.EMPTY, false)
         }
     }
 
     /**
      * Aims a pearl back towards the last safe ground or the spawn, whichever is nearer, onto whatever ground a throw
      * that way comes down on; throws once the sent rotation lands one.
+     *
+     * @agent gemini-4-neon
      */
     private fun throwPearlBack(agent: Agent) {
         val body = agent.body
         val player = body.player
         val ground = safeGround ?: return
-        if (agent.ticks < pearlAt || player.y > ground.y - PEARL_DROP) return
-        val slot = player.inventory.slotOf(PEARL)
+        val slot = if (agent.ticks >= pearlAt && player.y <= ground.y - PEARL_DROP) {
+            player.inventory.slotOf(PEARL)
+        } else {
+            -1
+        }
         if (slot < 0) return
 
         val at = player.position()
         val place = listOfNotNull(ground, agent.senses?.ownSpawn)
-            .filter { horizontal(it, at) <= PEARL_RANGE }
-            .minByOrNull { horizontal(it, at) }
+            .filter { it.horizontalDistanceTo(at) <= PEARL_RANGE }
+            .minByOrNull { it.horizontalDistanceTo(at) }
             ?: return
         val players = body.players()
         val aim = Throws.pearlToGround(body.level, player, place, players) ?: return
         body.hold(slot)
-        body.look(aim, LookPurpose.AIM)
+        body.look(aim, LookPurpose.STEER)
         val lands = Throws.pearlLands(body.level, player, body.sentRotation, players)
         if (lands && body.useItem(InteractionHand.MAIN_HAND)) {
             pearlAt = agent.ticks + PEARL_TICKS
@@ -132,8 +141,6 @@ internal class VoidSafety : VoidRescue {
         falling = false
         agent.body.releaseHotbarSlot()
     }
-
-    private fun horizontal(a: Vec3, b: Vec3) = Math.hypot(a.x - b.x, a.z - b.z)
 
     companion object {
         /**
@@ -158,7 +165,8 @@ internal class VoidSafety : VoidRescue {
         /**
          * The keys a player falling at [here] holds for air control towards [ground], moving along [yRot].
          */
-        fun steering(here: Vec3, ground: Vec3, yRot: Float): Input = getDirectionalInputTowards(ground.subtract(here), yRot)
+        fun steering(here: Vec3, ground: Vec3, yRot: Float): Input =
+            getDirectionalInputTowards(ground.subtract(here), yRot)
     }
 
     /**

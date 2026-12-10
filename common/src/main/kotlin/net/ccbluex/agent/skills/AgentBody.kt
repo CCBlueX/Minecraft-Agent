@@ -81,6 +81,7 @@ public interface AgentBody : Body {
     /**
      * 1.8 rules: no attack cooldown, sword blocking.
      */
+    @Suppress("VariableNaming")
     public val isCombat1_8: Boolean
 
     public fun swapWithOffhand(inventorySlot: Int)
@@ -103,9 +104,10 @@ public interface AgentBody : Body {
     public fun clickContainer(containerSlot: Int, button: Int, type: ContainerInput)
 
     /**
-     * A raw click on the own inventory's menu while no container is open, as its 2 by 2 crafting grid needs; [menuSlot]
-     * is an index into the slots of the game's inventory menu. The inventory stays open from the first
-     * click until [closeContainer], as a player keeps it open while crafting; closing it gives back what the grid holds.
+     * A raw click on the own inventory's menu while no container is open, as its 2 by 2 crafting grid needs;
+     * [menuSlot] is an index into the slots of the game's inventory menu. The inventory stays open from the first
+     * click until [closeContainer], as a player keeps it open while crafting; closing it gives back what the grid
+     * holds.
      */
     public fun clickInventory(menuSlot: Int, button: Int, type: ContainerInput)
 

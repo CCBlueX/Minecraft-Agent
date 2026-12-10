@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.item.Items
@@ -29,6 +30,7 @@ import net.ccbluex.agent.world.item.Items
  * and sets it alight without leaving lava around.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class LavaTap : Technique(Skill.LAVA_TAP, 42, 40) {
 
@@ -52,7 +54,6 @@ internal class LavaTap : Technique(Skill.LAVA_TAP, 42, 40) {
         if (!fight.mayPlace(cell) || !Building.air(fight, cell) || !Building.solid(fight, cell.below())) return false
         val point = Building.centre(cell, 0.2)
         val eye = fight.player.eyePosition
-        // The ray has to come down onto the floor of the cell, and the fighter must stay out of the lava
         return eye.y > point.y + 0.5 && eye.distanceTo(point) <= POUR_REACH &&
             Aiming.horizontal(fight.player.position(), point) >= 1.3
     }
@@ -65,19 +66,25 @@ internal class LavaTap : Technique(Skill.LAVA_TAP, 42, 40) {
         fight.hands.hold { it.isOf(Items.LAVA_BUCKET) }
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         fight.moveControlled = true
         val point = Building.centre(cell, 0.2)
         fight.lookAt(point, 4.0)
-        if (pouredAt == 0L) {
-            if (!usable(fight, cell)) return false
-            if (fight.tick - since < wait) return true
-            if (!fight.aimedAtPoint(point)) return fight.tick - since < AIM_TICKS + wait
-            if (!fight.hands.mainHand.isOf(Items.LAVA_BUCKET) || !fight.hands.use()) return false
-            pouredAt = fight.tick
-            return true
-        }
+        return if (pouredAt == 0L) tickPour(fight, point) else tickScoop(fight, point)
+    }
+
+    private fun tickPour(fight: BuiltInFight, point: Vec3): Boolean {
+        if (!usable(fight, cell)) return false
+        if (fight.tick - since < wait) return true
+        if (!fight.aimedAtPoint(point)) return fight.tick - since < AIM_TICKS + wait
+        if (!fight.hands.mainHand.isOf(Items.LAVA_BUCKET) || !fight.hands.use()) return false
+        pouredAt = fight.tick
+        return true
+    }
+
+    private fun tickScoop(fight: BuiltInFight, point: Vec3): Boolean {
         if (!Building.lavaSource(fight, cell)) return false
         if (fight.aimedAtPoint(point) && fight.hands.mainHand.isOf(Items.BUCKET) && fight.hands.use()) return false
         return fight.tick - pouredAt < SCOOP_TICKS
@@ -99,6 +106,7 @@ internal class LavaTap : Technique(Skill.LAVA_TAP, 42, 40) {
  * From LiquidBounce: [GameBotBedWars.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBedWars.kt#L150-L180)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class WebEscape : Technique(Skill.WEB_ESCAPE, 85, 40) {
 
@@ -120,21 +128,25 @@ internal class WebEscape : Technique(Skill.WEB_ESCAPE, 85, 40) {
         fight.hands.hold { it.isOf(Items.WATER_BUCKET) }
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         fight.moveControlled = true
-        if (pouredAt == 0L) {
-            // Straight down the ray stops at the web, and the water goes into the free cell above it
-            fight.lookXRot(fight.down, 4.0)
-            if (!fight.aimedXRot(fight.down, AIM_TOLERANCE)) return fight.tick - since < AIM_TICKS
-            if (!fight.hands.mainHand.isOf(Items.WATER_BUCKET) || !fight.hands.use()) return false
-            pouredAt = fight.tick
-            return true
-        }
+        return if (pouredAt == 0L) tickPour(fight) else tickScoop(fight)
+    }
+
+    private fun tickPour(fight: BuiltInFight): Boolean {
+        fight.lookXRot(fight.down, 4.0)
+        if (!fight.aimedXRot(fight.down, AIM_TOLERANCE)) return fight.tick - since < AIM_TICKS
+        if (!fight.hands.mainHand.isOf(Items.WATER_BUCKET) || !fight.hands.use()) return false
+        pouredAt = fight.tick
+        return true
+    }
+
+    private fun tickScoop(fight: BuiltInFight): Boolean {
         val water = water(fight) ?: return false
         val xRot = if (water.y + 0.5 > fight.player.eyeY) -fight.down else fight.down
         fight.lookXRot(xRot, 4.0)
-        // Flowing water takes a few ticks to wash the web out
         if (webbed(fight) && fight.tick - pouredAt < WASH_TICKS) return true
         if (fight.aimedXRot(xRot, AIM_TOLERANCE) &&
             fight.hands.mainHand.isOf(Items.BUCKET) && fight.hands.use()

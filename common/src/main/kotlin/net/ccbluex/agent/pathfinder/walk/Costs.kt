@@ -19,11 +19,11 @@
 
 package net.ccbluex.agent.pathfinder.walk
 
-import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
-
+import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
+import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 
 /**
  * Durations in ticks, after Baritone's action costs.
@@ -31,6 +31,7 @@ import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR
  * From LiquidBounce: [Costs.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Costs.kt#L45-L81)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public object Costs {
     public const val WALK: Double = 20.0 / 4.317
@@ -76,7 +77,7 @@ public object Costs {
         var tick = 0
         for (blocks in ticks.indices) {
             while (distance < blocks) {
-                velocity = (velocity + 0.08) * 0.98
+                velocity = (velocity + DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
                 distance += velocity
                 tick++
             }
@@ -88,7 +89,7 @@ public object Costs {
 
     public val JUMP: Double = fall(2) - fall(1)
 
-    private val plainSpeed = groundSpeed(PlayerMotion.PLAIN_FRICTION, slowdown = 1.0)
+    private val plainSpeed = groundSpeed(Block.DEFAULT_FRICTION, slowdown = 1.0)
 
     /**
      * How many times longer walking over [block] takes than over plain ground. Ice gets as fast, so it is plain.

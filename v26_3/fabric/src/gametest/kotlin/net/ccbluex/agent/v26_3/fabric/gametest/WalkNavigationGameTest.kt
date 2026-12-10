@@ -207,7 +207,14 @@ private fun GameTestScope.checkPillarUnderLedge(builder: TestWalker, y: Int) {
     awaitServer("entity @a[name=$playerName,x=53.8,y=$y,z=10.5,distance=..0.2]")
     var bumps = 0
     unhurt("Pillaring under a ledge") {
-        builder.walk(context, Vec3(53.5, y + 2.0, 10.5), 600, "Pillaring under a ledge", "Did not pillar under a ledge", acting = { builder.isActing }) { player ->
+        builder.walk(
+            context = context,
+            goal = Vec3(53.5, y + 2.0, 10.5),
+            ticks = 600,
+            title = "Pillaring under a ledge",
+            failure = "Did not pillar under a ledge",
+            acting = { builder.isActing },
+        ) { player ->
             if (player.verticalCollision && !player.verticalCollisionBelow) bumps++
         }
     }
@@ -261,7 +268,14 @@ private fun GameTestScope.checkDoors(walker: TestWalker, y: Int) {
  * @agent claude-opus-5-5
  */
 private fun GameTestScope.walk(walker: TestWalker, goal: Vec3, ticks: Int, what: String) = unhurt("Walking $what") {
-    walker.walk(context, goal, ticks, "Walking $what", "Did not walk $what", acting = { walker.isActing })
+    walker.walk(
+        context = context,
+        goal = goal,
+        ticks = ticks,
+        title = "Walking $what",
+        failure = "Did not walk $what",
+        acting = { walker.isActing },
+    )
 }
 
 /**

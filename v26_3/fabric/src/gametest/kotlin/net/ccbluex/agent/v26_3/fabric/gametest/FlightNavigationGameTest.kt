@@ -39,6 +39,7 @@ private const val FAST_FLYING_SPEED = 0.1f
  * From LiquidBounce: [FlightNavigationGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/FlightNavigationGameTest.kt#L45-L58)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val flightNavigation: GameTestScope.() -> Unit = {
     try {
@@ -46,7 +47,6 @@ internal val flightNavigation: GameTestScope.() -> Unit = {
         buildCourse(y)
 
         checkElytra(y)
-        // Last, as a creative player who stops flying in mid-air falls in a way not every anticheat follows
         checkCreative(y)
         checkFastCreative(y)
     } finally {
@@ -81,12 +81,17 @@ private fun GameTestScope.buildCourse(y: Int) {
  */
 private fun GameTestScope.checkCreative(y: Int) {
     run("gamemode creative $playerName")
-    awaitClient("creative mode") { checkNotNull(it.player).abilities.mayfly }
-    moveTo(Vec3(4.5, y.toDouble(), 0.5), yRot = -90f)
+    try {
+        awaitClient("creative mode") { checkNotNull(it.player).abilities.mayfly }
+        moveTo(Vec3(4.5, y.toDouble(), 0.5), yRot = -90f)
 
-    check(goto(Vec3(26.5, y.toDouble(), 0.5), "across the canyon")) { "Crossed the canyon without flying" }
-    check(goto(Vec3(52.5, y.toDouble(), 0.5), "over the wall")) { "Crossed the wall without flying" }
-    check(context.fromClient { checkNotNull(it.player).y } > y - 1) { "Fell into the canyon" }
+        check(goto(Vec3(26.5, y.toDouble(), 0.5), "across the canyon")) { "Crossed the canyon without flying" }
+        check(goto(Vec3(52.5, y.toDouble(), 0.5), "over the wall")) { "Crossed the wall without flying" }
+        check(context.fromClient { checkNotNull(it.player).y } > y - 1) { "Fell into the canyon" }
+    } finally {
+        run("gamemode survival $playerName")
+        awaitClient("survival mode") { !checkNotNull(it.player).abilities.mayfly }
+    }
 }
 
 /**
@@ -110,31 +115,43 @@ private fun GameTestScope.checkFastCreative(y: Int) {
  */
 private fun GameTestScope.checkElytra(y: Int) {
     run("item replace entity $playerName armor.chest with minecraft:elytra")
-    moveTo(Vec3(1.5, y + 40.0, -50.5), yRot = -90f)
+    try {
+        moveTo(Vec3(1.5, y + 40.0, -50.5), yRot = -90f)
 
-    val destination = Vec3(71.5, y.toDouble(), -50.5)
-    unhurt("Gliding down") {
-        context.onClient { AutoWalk.goTo(destination) }
-        var glided = false
-        val took = await(context, GOTO_TICKS, "Did not glide to $destination") {
-            val (arrived, gliding) = context.fromClient { mc ->
-                !AutoWalk.running to checkNotNull(mc.player).isFallFlying
+        val destination = Vec3(71.5, y.toDouble(), -50.5)
+        unhurt("Gliding down") {
+            context.onClient { AutoWalk.goTo(destination) }
+            var glided = false
+            val took = await(context, GOTO_TICKS, "Did not glide to $destination") {
+                val (arrived, gliding) = context.fromClient { mc ->
+                    !AutoWalk.running to checkNotNull(mc.player).isFallFlying
+                }
+                glided = glided || gliding
+                arrived
             }
-            glided = glided || gliding
-            arrived
+            logTicks("Gliding down", took)
+            val position = context.playerPosition()
+            check(position.distanceTo(destination) <= ARRIVAL) { "The navigation stopped at $position" }
+            check(glided) { "Got down from the tower without gliding" }
         }
-        logTicks("Gliding down", took)
-        val position = context.playerPosition()
-        check(position.distanceTo(destination) <= ARRIVAL) { "The navigation stopped at $position" }
-        check(glided) { "Got down from the tower without gliding" }
+    } finally {
+        run("item replace entity $playerName armor.chest with minecraft:air")
     }
-    run("item replace entity $playerName armor.chest with minecraft:air")
 }
 
 /**
  * From LiquidBounce: [FlightNavigationGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/FlightNavigationGameTest.kt#L124-L125)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun GameTestScope.goto(destination: Vec3, what: String): Boolean =
-    goto(context, destination, what, GOTO_TICKS, ARRIVAL) { it.abilities.flying || !it.onGround() }
+    goto(
+        context = context,
+        goal = destination,
+        what = what,
+        ticks = GOTO_TICKS,
+        arrival = ARRIVAL,
+    ) {
+        it.abilities.flying || !it.onGround()
+    }

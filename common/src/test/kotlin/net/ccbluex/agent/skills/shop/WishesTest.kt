@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.shop
 
+import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.TestInventories
@@ -36,9 +37,11 @@ import java.util.Random
 import net.minecraft.world.item.Items as McItems
 
 /**
- * The Bed Wars wish ladder, its tier skips and the team upgrade appeal, on a shop priced like a common Bed Wars default.
+ * The Bed Wars wish ladder, its tier skips and the team upgrade appeal, on a shop priced like a common Bed Wars
+ * default.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class WishesTest {
 
@@ -52,7 +55,16 @@ class WishesTest {
         val inventory = TestInventories.of()
         val calm = wishes(aggression = 0.2).ladder(inventory, 100).map { it.name }
         assertEquals(
-            listOf("wool", "stone sword", "chain armor", "iron sword", "iron armor", "golden apple", "diamond sword", "diamond armor"),
+            listOf(
+                "wool",
+                "stone sword",
+                "chain armor",
+                "iron sword",
+                "iron armor",
+                "golden apple",
+                "diamond sword",
+                "diamond armor",
+            ),
             calm,
         )
         val late = wishes(aggression = 0.6).ladder(inventory, 301).map { it.name }
@@ -113,6 +125,23 @@ class WishesTest {
         assertEquals(Wishes.HEAL_POOL, wishes.upgradeToBuy(poor, true)?.upgrade)
         val rich = TestInventories.of(stack(Items.DIAMOND, 8))
         assertEquals(Wishes.SWORDS, wishes.upgradeToBuy(rich, true)?.upgrade)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun cheapestWeightsHigherTierCurrenciesAboveRawCount() {
+        val custom = object : Catalogue by catalogue {
+            override val items = listOf(
+                Offer(stack(Items.GOLDEN_APPLE, 1), Currency.GOLD, 3),
+                Offer(stack(Items.GOLDEN_APPLE, 1), Currency.EMERALD, 1),
+                Offer(stack(WOOL, 16), Currency.IRON, 4),
+                Offer(stack(WOOL, 16), Currency.DIAMOND, 1),
+            )
+        }
+        assertEquals(Currency.GOLD, custom.cheapest(ItemMatch.of(Items.GOLDEN_APPLE))?.currency)
+        assertEquals(Currency.IRON, custom.cheapest(ItemMatch.of(WOOL))?.currency)
     }
 
     private object NoTaste : Random() {

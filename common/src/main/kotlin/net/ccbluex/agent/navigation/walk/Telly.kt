@@ -25,7 +25,8 @@ import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Turning
-import net.ccbluex.agent.navigation.simulateTick
+import net.ccbluex.agent.navigation.landsOnFloor
+import net.ccbluex.agent.navigation.nextEyePosition
 import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
@@ -39,6 +40,7 @@ import kotlin.math.abs
  * is on blocks. The turns ease like a flick of the mouse; one click a tick at most, on a face the eye sees first.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Telly(
     private val context: NavigationContext,
@@ -62,7 +64,18 @@ internal class Telly(
         private set
 
     /**
+     * @agent gemini-4-neon
+     */
+    fun clear() {
+        view = null
+        acting = null
+    }
+
+    /**
      * One tick along [bridge] of [steps], the view held [xRot] degrees below the horizon.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun tick(keys: MovementKeys, frameYRot: Float, steps: List<Step>, bridge: Bridge, xRot: Float): Movement {
         val first = steps[bridge.start]
@@ -83,35 +96,44 @@ internal class Telly(
             return Movement(end, sprint = true)
         }
 
-        // Where the missing floor begins along the bridge: the face of the block before it, which it is placed on.
         val edge = Vec3.atCenterOf(pending).dot(way) - HALF_BLOCK
         val along = player.position().dot(way)
         val isPassing = along > edge + PASSING
-        if (player.onGround()) {
-            if (isPassing) {
+        return when {
+            player.onGround() && isPassing -> {
                 keys.directionalInput = Input.EMPTY
                 place(keys, pending, way, edge, back)
-                return Movement(end)
+                Movement(end)
             }
-            val yRot = turn(forward)
-            keys.jump = along >= edge - RUN_UP && abs(Mth.wrapDegrees(yRot - bridge.yRot)) < FACING
-            return Movement(end, sprint = true)
-        }
 
-        if (!isPassing && lands(keys.toInput(sprint = false), first.from.y.toDouble())) {
-            turn(forward)
-            return Movement(end, sprint = true)
+            player.onGround() -> {
+                val yRot = turn(forward)
+                keys.jump = along >= edge - RUN_UP && abs(Mth.wrapDegrees(yRot - bridge.yRot)) < FACING
+                Movement(end, sprint = true)
+            }
+
+            !isPassing &&
+                body.landsOnFloor(keys.toInput(sprint = false), FLIGHT_TICKS, first.from.y - LANDING_MARGIN) -> {
+                turn(forward)
+                Movement(end, sprint = true)
+            }
+
+            else -> {
+                place(keys, pending, way, edge, back)
+                Movement(end)
+            }
         }
-        place(keys, pending, way, edge, back)
-        return Movement(end)
     }
 
     /**
      * Faces back at the face [pending] is placed on, from where the eye is after this tick, and clicks it once the
      * crosshair is there; straight back while that face is still ahead of the eye.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun place(keys: MovementKeys, pending: BlockPos, way: Vec3, edge: Double, back: ViewRotation) {
-        val eye = body.simulateTick(keys.toInput(sprint = false)).player.eyePosition
+        val eye = body.nextEyePosition(keys.toInput(sprint = false))
         val face = Vec3.atCenterOf(pending).subtract(way.scale(HALF_BLOCK))
         val aim = if (eye.dot(way) > edge) ViewRotation.fromVector(face.subtract(eye)) else back
         turn(aim)
@@ -127,23 +149,6 @@ internal class Telly(
         val turned = FLICK.turn(body.sentRotation, goal, LookPurpose.MOVEMENT)
         body.look(turned, LookPurpose.STEER)
         return turned.yRot
-    }
-
-    /**
-     * Whether the flight with [input] held ends on blocks at height [y], not lower.
-     */
-    private fun lands(input: Input, y: Double): Boolean {
-        val simulated = body.simulateTick(input)
-        repeat(FLIGHT_TICKS) {
-            if (simulated.player.onGround()) {
-                return simulated.player.y >= y - LANDING_MARGIN
-            }
-            if (simulated.player.y < y - 1.0) {
-                return false
-            }
-            simulated.tick()
-        }
-        return false
     }
 
     private companion object {

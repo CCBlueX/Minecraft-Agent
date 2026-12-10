@@ -21,6 +21,10 @@ package net.ccbluex.agent.skills.maps
 
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.SectionPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.Navigator
@@ -32,14 +36,12 @@ import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.games.GameMode
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.tick.tickUntil
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.world.entity.MobEffects
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.Input
-import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.world.entity.EquipmentSlot
+import net.ccbluex.agent.world.entity.MobEffects
+import net.ccbluex.agent.world.entity.Player
+import java.util.Locale
 import java.util.function.Consumer
 import java.util.function.Supplier
 
@@ -50,6 +52,7 @@ import java.util.function.Supplier
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public class MapPlay(
@@ -79,6 +82,7 @@ public class MapPlay(
     private var deaths = 0
     private var glides = 0
     private var isDone = false
+    private var isDeadRecorded = false
     private var savedAt = 0
 
     /**
@@ -108,10 +112,12 @@ public class MapPlay(
         changes.tick(player)
         story.observe(player)
         map?.takeIf { changes.ticks % LANDMARK_TICKS == 0 && player.isAlive }?.let { landmark(it, player) }
-        // Maps that keep players from harm, as with Resistance V and up, let the walk take any drop; until the map
-        // sends the player back from where one led, as off a balcony, till it gets somewhere new
         val immune = (player.getEffect(MobEffects.RESISTANCE)?.amplifier ?: -1) >= IMMUNE_RESISTANCE
-        val maxFall = if (immune && changes.returnedAt <= story.committedAt) IMMUNE_FALL else NavigationOptions().maxFall
+        val maxFall = if (immune && changes.returnedAt <= story.committedAt) {
+            IMMUNE_FALL
+        } else {
+            NavigationOptions().maxFall
+        }
         if (agent.navigator.options.maxFall != maxFall) {
             agent.navigator.options = agent.navigator.options.copy(maxFall = maxFall)
         }
@@ -172,18 +178,18 @@ public class MapPlay(
         var ending: Ending? = null
         val limit = WALK_TICKS + (goal.distanceTo(player.position()) * TICKS_PER_BLOCK).toInt()
         agent.navigator.moveTo(goal, radius) { ending = it }
-        tickUntil { ticks -> ending != null || ticks >= limit || !player.isAlive || player.isFallFlying || isFalling(player) }
+        tickUntil { ticks ->
+            ending != null || ticks >= limit || !player.isAlive || player.isFallFlying || isFalling(player)
+        }
         if (ending == null) agent.navigator.stop()
         return ending
     }
 
     private suspend fun play(agent: Agent) {
         show("Looking around", null)
-        // Taken up in the air, as after a restart mid-glide: steered at once, the map is told once down
         while (agent.body.player.let { it.isFallFlying || isFalling(it) }) {
             step(agent)
         }
-        // The chunks around the player come in over the first ticks
         tickUntil { it >= LOAD_TICKS || allLoaded(agent.body.player) }
         val first = agent.body.player
         report("map situation ${situation(first)}")
@@ -194,9 +200,12 @@ public class MapPlay(
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private suspend fun step(agent: Agent) {
-        // A respawn makes a new player
         val player = agent.body.player
+        if (player.isAlive && !player.isDeadOrDying) isDeadRecorded = false
         when {
             !player.isAlive || player.isDeadOrDying -> respawn(agent, player)
             player.isFallFlying -> glide(agent, player)
@@ -206,18 +215,27 @@ public class MapPlay(
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun allLoaded(player: Player): Boolean {
-        val chunkX = player.blockPosition().x shr 4
-        val chunkZ = player.blockPosition().z shr 4
+        val chunkX = SectionPos.blockToSectionCoord(player.blockPosition().x)
+        val chunkZ = SectionPos.blockToSectionCoord(player.blockPosition().z)
         return (-2..2).all { dx -> (-2..2).all { dz -> player.level().hasChunk(chunkX + dx, chunkZ + dz) } }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun recognise(player: Player) {
         val level = player.level()
-        val found = maps.recognise { samples -> Fingerprint.similarity(samples) { x, y, z -> Fingerprint.blockAt(level, x, y, z) } }
+        val found = maps.recognise { samples ->
+            Fingerprint.similarity(samples) { x, y, z -> Fingerprint.blockAt(level, x, y, z) }
+        }
         if (found != null) {
             map = found.map
-            report("Recognised map ${found.map.name} (${found.map.id}), similarity ${"%.2f".format(found.similarity)}")
+            val score = "%.2f".format(Locale.ROOT, found.similarity)
+            report("Recognised map ${found.map.name} (${found.map.id}), similarity $score")
         } else {
             val name = mapName.get()
             val map = maps.create(name)
@@ -245,16 +263,23 @@ public class MapPlay(
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private suspend fun respawn(agent: Agent, player: Player) {
         show("Respawning", null)
-        deaths++
-        report("map died at ${describe(player.position())} deaths=$deaths, respawning")
+        if (!isDeadRecorded) {
+            isDeadRecorded = true
+            deaths++
+            report("map died at ${describe(player.position())} deaths=$deaths, respawning")
+        }
         agent.body.respawn()
         tickUntil { agent.body.player.let { it.isAlive && !it.isDeadOrDying } || it >= RESPAWN_TICKS }
     }
 
     internal fun isFalling(player: Player): Boolean = !player.onGround() && player.deltaMovement.y < FALL_SPEED &&
-        player.fallDistance > FALL_DISTANCE && player.getItemBySlot(EquipmentSlot.CHEST).canGlideUsing(EquipmentSlot.CHEST)
+        player.fallDistance > FALL_DISTANCE &&
+        player.getItemBySlot(EquipmentSlot.CHEST).canGlideUsing(EquipmentSlot.CHEST)
 
     /**
      * Jump presses mid-air start the glide, one tick down and one up.
@@ -268,20 +293,23 @@ public class MapPlay(
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private suspend fun glide(agent: Agent, player: Player) {
         val map = map
         show("Gliding", null)
-        // Dropping into open space is the story moving on
         story.commitIfProgressed(player)
         val start = player.position()
         if (map != null && glides++ == 0) {
             val seconds = (changes.ticks - startTick) / TICKS_PER_SECOND.toDouble()
-            report("map entry done in ${"%.1f".format(seconds)}s")
+            report("map entry done in ${"%.1f".format(Locale.ROOT, seconds)}s")
             if (seconds < (map.best["entry"] ?: Double.MAX_VALUE)) map.best["entry"] = seconds
         }
-        // Taken up mid-course too, as after a restart: the course that passes nearest
         fun distance(course: KnownMap.Course) = course.points.minOf { it.toVec3().distanceTo(start) }
-        val course = map?.courses?.filter { it.points.isNotEmpty() && distance(it) < COURSE_RANGE }?.minByOrNull(::distance)
+        val course = map?.courses
+            ?.filter { it.points.isNotEmpty() && distance(it) < COURSE_RANGE }
+            ?.minByOrNull(::distance)
         report("map course start at ${describe(start)} known=${course != null}")
         val deathsBefore = deaths
         val flight = Glide(changes)
@@ -292,18 +320,24 @@ public class MapPlay(
         } finally {
             glide = null
         }
-        // The map kills a player that touched the ground in its course a moment later
         tickUntil { it >= JUDGE_TICKS || agent.body.player !== player || !player.isAlive }
         val seconds = flight.ticks / TICKS_PER_SECOND.toDouble()
         val end = player.position()
         val landed = agent.body.player === player && player.isAlive && !player.isDeadOrDying
-        report("map course ${if (landed) "landed" else "ended"} at ${describe(end)} after ${"%.1f".format(seconds)}s touches=$touches")
-        // A glide taken up in the air, as after a restart, flies before the map is known and is only part of a course
+        val status = if (landed) "landed" else "ended"
+        val elapsed = "%.1f".format(Locale.ROOT, seconds)
+        report("map course $status at ${describe(end)} after ${elapsed}s touches=$touches")
         if (map == null || !landed || deaths != deathsBefore || flight.points.size < MIN_COURSE_POINTS) return
         map.asks += KnownMap.ASK_GLIDE
         val known = map.courses.indexOfFirst { it.start.toVec3().distanceTo(start) < COURSE_RANGE }
         if (known < 0 || map.courses[known].seconds > seconds) {
-            val learnt = KnownMap.Course(KnownMap.Point.of(start), KnownMap.Point.of(end), flight.points.toList(), seconds, deaths - deathsBefore)
+            val learnt = KnownMap.Course(
+                KnownMap.Point.of(start),
+                KnownMap.Point.of(end),
+                flight.points.toList(),
+                seconds,
+                deaths - deathsBefore,
+            )
             if (known < 0) map.courses += learnt else map.courses[known] = learnt
             map.best["course ${map.courses.indexOf(learnt) + 1}"] = seconds
         }
@@ -336,7 +370,6 @@ public class MapPlay(
         const val IMMUNE_FALL = 32
         const val FALL_SPEED = -0.3
         const val FALL_DISTANCE = 2.0
-        const val GLIDE_DROP = 8
         const val LANDMARK_SPACING = 48
         const val LANDMARK_TICKS = 40
         const val SAVE_TICKS = 30 * TICKS_PER_SECOND

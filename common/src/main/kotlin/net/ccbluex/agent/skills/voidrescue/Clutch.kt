@@ -35,14 +35,17 @@ import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.entity.LivingEntity
 
 /**
  * Blocks put under a fall into the void, one level below the feet: into the cells the body comes down on, clicked
  * onto a block beside or under them, else into the nearest cell around them that one can be clicked onto, which the
- * next one then leans on, up to [CHAIN] cells out. The look leads the click by a tick, so it is aimed from where the eyes will be.
+ * next one then leans on, up to [CHAIN] cells out. The look leads the click by a tick, so it is aimed from where the
+ * eyes will be.
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal object Clutch {
 
@@ -54,31 +57,24 @@ internal object Clutch {
      */
     val LOOK = LookPurpose.STEER
     private const val PLACE_REACH = 4.5
-    private const val HALF = 0.5
 
     /**
      * How many cells out from where the body comes down the chain of blocks may start.
      */
     private const val CHAIN = 4
-
-    /**
-     * Air movement of a player without keys, per tick.
-     */
-    private const val GRAVITY = 0.08
-    private const val VERTICAL_DRAG = 0.98
-    private const val AIR_DRAG = 0.91
     private const val FALL_TICKS = 20
 
     /**
      * One tick of placing; false when nothing in reach can catch the fall.
+     *
+     * @agent gemini-4-neon
      */
     fun tick(agent: Agent): Boolean {
         val body = agent.body
         val player = body.player
         val level = body.level
         val landing = landingCells(player.position(), player.deltaMovement, player.bbWidth.toDouble())
-        // Already placed, or about to land on something
-        if (landing.any { !level.getBlockState(it).canBeReplaced() }) return true
+        if (landing.any { !level.getBlockState(it).getCollisionShape(level, it).isEmpty }) return true
         val slot = player.inventory.slotOf(::isBuildingBlock)
         if (slot < 0) return false
 
@@ -91,7 +87,6 @@ internal object Clutch {
         val cells = placement.cells
         val aim = placement.aim
 
-        // Nobody places while eating: a use still held goes first
         if (body.isUsingItem) body.releaseUsingItem()
         body.hold(slot)
         aimedFace(body, cells)?.let { hit ->
@@ -106,18 +101,20 @@ internal object Clutch {
     /**
      * The cells one level below the feet that a box [width] wide at [start] covers once its fall without keys from
      * [startMotion] gets down to their top, nearest first.
+     *
+     * @agent gemini-4-neon
      */
     fun landingCells(start: Vec3, startMotion: Vec3, width: Double): List<BlockPos> {
-        val top = Mth.floor(start.y)
-        var position = start
-        var motion = startMotion
+        var position = start.add(startMotion)
+        var motion = stepAirMotion(startMotion)
+        val top = minOf(Mth.floor(start.y), Mth.floor(position.y))
         for (tick in 0 until FALL_TICKS) {
             if (position.y + motion.y <= top) {
                 position = position.add(motion.x, 0.0, motion.z)
                 break
             }
             position = position.add(motion)
-            motion = Vec3(motion.x * AIR_DRAG, (motion.y - GRAVITY) * VERTICAL_DRAG, motion.z * AIR_DRAG)
+            motion = stepAirMotion(motion)
         }
         val half = width / 2.0
         val cells = ArrayList<BlockPos>(4)
@@ -127,8 +124,14 @@ internal object Clutch {
             }
         }
         val centre = position
-        return cells.sortedBy { Vec3.atCenterOf(it).distanceToSqr(centre.x, it.y + HALF, centre.z) }
+        return cells.sortedBy { Vec3.atCenterOf(it).distanceToSqr(centre.x, it.y + 0.5, centre.z) }
     }
+
+    private fun stepAirMotion(motion: Vec3): Vec3 = Vec3(
+        motion.x * LivingEntity.BASE_HORIZONTAL_AIR_DRAG,
+        (motion.y - LivingEntity.DEFAULT_BASE_GRAVITY) * LivingEntity.BASE_VERTICAL_AIR_DRAG,
+        motion.z * LivingEntity.BASE_HORIZONTAL_AIR_DRAG,
+    )
 
     /**
      * The next block to put in: the nearest cell to [landing] that a block can be clicked onto, looking at most

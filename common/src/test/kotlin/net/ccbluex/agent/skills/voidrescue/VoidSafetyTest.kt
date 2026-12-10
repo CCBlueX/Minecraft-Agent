@@ -20,19 +20,32 @@
 package net.ccbluex.agent.skills.voidrescue
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.navigation.TestBody
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.Skills
+import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.Input
+import net.ccbluex.agent.world.entity.Player as AgentPlayer
+import net.minecraft.world.entity.player.Player as McPlayer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.lang.reflect.Proxy
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue as kotlinAssertTrue
 
 /**
  * A hit knocked a fighter without blocks from 1.1 blocks inside the edge of a 25-block island over the void. The void
  * rescue took the keys mid-air and held none, so it came down on the rim and slid off.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class VoidSafetyTest {
 
@@ -58,7 +71,11 @@ class VoidSafetyTest {
         val motion = PlayerMotion(terrain)
         motion.reset(Vec3(12.191, 100.4, 6.578), Vec3(0.174, 0.314, 0.348), onGround = false)
         repeat(40) {
-            val keys = if (motion.onGround || !steers) Input.EMPTY else VoidSafety.steering(motion.position, safeGround, Y_ROT)
+            val keys = if (motion.onGround || !steers) {
+                Input.EMPTY
+            } else {
+                VoidSafety.steering(motion.position, safeGround, Y_ROT)
+            }
             motion.tick(Y_ROT, axis(keys.forward, keys.backward), axis(keys.left, keys.right), false, false)
         }
         return motion.position
@@ -74,5 +91,73 @@ class VoidSafetyTest {
     @Test
     fun steeringBackInTheAirLandsItOnTheIsland() {
         assertEquals(100.0, landing(steers = true).y, 1.0E-6)
+    }
+
+    @Test
+    fun `small hop near an edge does not start void rescue`() {
+        val level = TestLevel(TestWorld().fill(-2, 99, -2, 2, 99, 2))
+        val mcPlayer = level.player(Vec3(2.3, 100.0, 0.5), -90f)
+        val safety = VoidSafety()
+        val body = proxyBody(mcPlayer, level)
+        val agent = Agent(body, Navigator(body), Skills(voidRescue = safety))
+
+        mcPlayer.isSprinting = true
+        mcPlayer.setOnGround(false)
+        mcPlayer.setPos(2.3, 100.3, 0.5)
+        mcPlayer.setDeltaMovement(0.0, 0.25, 0.0)
+        safety.tick(agent)
+
+        assertFalse(safety.isRescuing)
+    }
+
+    @Test
+    fun `letGo ends active void rescue and releases hotbar slot`() {
+        val level = TestLevel(TestWorld().fill(-2, 99, -2, 2, 99, 2))
+        val mcPlayer = level.player(Vec3(2.9, 100.0, 0.5), -90f)
+        val safety = VoidSafety()
+        var released = 0
+        val body = proxyBody(mcPlayer, level) { released++ }
+        val agent = Agent(body, Navigator(body), Skills(voidRescue = safety))
+
+        mcPlayer.setOnGround(false)
+        mcPlayer.setPos(2.9, 100.4, 0.5)
+        mcPlayer.setDeltaMovement(0.35, 0.2, 0.0)
+        safety.tick(agent)
+        kotlinAssertTrue(safety.isRescuing)
+
+        safety.letGo(agent)
+        assertFalse(safety.isRescuing)
+        kotlinAssertTrue(released > 0)
+    }
+
+    private fun proxyBody(
+        mcPlayer: McPlayer,
+        level: TestLevel,
+        onReleaseSlot: () -> Unit = {},
+    ): AgentBody {
+        val base = TestBody(mcPlayer)
+        return Proxy.newProxyInstance(
+            AgentBody::class.java.classLoader,
+            arrayOf(AgentBody::class.java),
+        ) { _, method, args ->
+            when {
+                method.name == "releaseHotbarSlot" -> {
+                    onReleaseSlot()
+                    Unit
+                }
+                method.name == "getLevel" -> level.toAgent()
+                method.name == "getPlayer" -> mcPlayer.toAgent()
+                method.name == "getPlayers" -> listOf<AgentPlayer>(mcPlayer.toAgent())
+                method.declaringClass.isAssignableFrom(TestBody::class.java) ->
+                    method.invoke(base, *(args ?: emptyArray()))
+                else -> when (method.returnType) {
+                    java.lang.Boolean.TYPE -> false
+                    Integer.TYPE -> 0
+                    java.lang.Float.TYPE -> 0f
+                    java.lang.Double.TYPE -> 0.0
+                    else -> null
+                }
+            }
+        } as AgentBody
     }
 }

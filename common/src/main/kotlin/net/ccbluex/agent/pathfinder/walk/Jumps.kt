@@ -20,10 +20,8 @@
 package net.ccbluex.agent.pathfinder.walk
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.pathfinder.walk.Course.Companion.HALF_BLOCK
 import net.ccbluex.agent.pathfinder.walk.Course.Companion.RUN_UP_STEP
 import net.ccbluex.agent.simulation.PlayerMotion
 import kotlin.math.min
@@ -49,7 +47,7 @@ public class Jumps(
 
     private val minMargin = if (abilities.riskyJumps) MIN_MARGIN else CAREFUL_MARGIN
 
-    private val course = Course(terrain, abilities)
+    internal val course = Course(terrain, abilities)
     private val motion = PlayerMotion(terrain, abilities.motion)
     private val flight = Airtime(course, motion, abilities, holdsYRot)
     private val run = RunUp(course, motion, flight, abilities)
@@ -61,8 +59,16 @@ public class Jumps(
     /**
      * The best way to jump from [from], standing at [fromHeight], to [to] with the feet at [toHeight], or null. With
      * [around], a jump that runs into something on the straight way is tried from all over [from] and past its sides.
+     *
+     * @agent gemini-4-neon
      */
-    public fun plan(from: BlockPos, fromHeight: Double, to: BlockPos, toHeight: Double, around: Boolean = false): Jump? {
+    public fun plan(
+        from: BlockPos,
+        fromHeight: Double,
+        to: BlockPos,
+        toHeight: Double,
+        around: Boolean = false,
+    ): Jump? {
         course.set(from.x + 0.5, fromHeight, from.z + 0.5, to, toHeight)
         if (!abilities.riskyJumps && !course.isSafe()) {
             return null
@@ -71,7 +77,6 @@ public class Jumps(
         val center = course.behind(0.0)
         var best = fromRest(center)
         if (!best.has(GOOD_MARGIN)) {
-            // Longer run-ups are faster, but the right take-off spot can be anywhere on the way.
             val longest = course.runUpLength(MAX_RUN_UP)
             var back = RUN_UP_SPACING
             while (back < longest + RUN_UP_SPACING && !best.has(GOOD_MARGIN)) {
@@ -222,7 +227,6 @@ public class Jumps(
             if (hopTicks < 0) {
                 return false
             }
-            // Running off the edge, the last tick on the ground is the one that leaves it.
             val groundTicks = jump.takeoff - hopTicks - if (jump.jumps) 0 else 1
             for (tick in 0 until groundTicks) {
                 run.tick(run.yRotAt(tick, yRot))
@@ -239,30 +243,6 @@ public class Jumps(
      * @agent claude-opus-5-5
      */
     public class AirKeys(public val forward: Int, public val strafe: Int, public val margin: Double)
-
-    /**
-     * A jump past something in the way: from rest at spots all over [from], nearest to its middle first, run towards
-     * points beside the target and steered back onto it in the air. Only ways clear of the body are simulated.
-     */
-    private fun around(from: BlockPos): Jump? {
-        var best: Jump? = null
-        for (spot in AROUND_SPOTS) {
-            val runUp = Vec3(from.x + spot.x, course.fromY, from.z + spot.z)
-            if (!course.canStandAt(runUp)) {
-                continue
-            }
-            for (offset in AROUND_AIMS) {
-                course.aimBeside(offset)
-                if (course.isWayClear(runUp)) {
-                    best = better(best, fromRest(runUp))
-                    if (best.has(GOOD_MARGIN)) {
-                        return best
-                    }
-                }
-            }
-        }
-        return best
-    }
 
     /**
      * A jump out of reach of a run: hops along a runway first, the last landing right before the edge.
@@ -285,7 +265,7 @@ public class Jumps(
         return null
     }
 
-    private fun fromRest(runUp: Vec3, hops: Int = 0): Jump? {
+    internal fun fromRest(runUp: Vec3, hops: Int = 0): Jump? {
         rest.reset(runUp, PlayerMotion.RESTING, onGround = true)
         return attempt(rest, runUp, null, hops, VALIDATED_TAKEOFFS)
     }
@@ -303,7 +283,6 @@ public class Jumps(
         }
 
         var best: Jump? = null
-        // Off a bouncing slime block, leaving the ground without a jump goes up as well.
         if (runToEdge(firstYRot) && (course.targetHeight < motion.y || motion.deltaY > 0.0)) {
             best = flight.jump(runUp, hopTicks + ground.size, jumps = false, hops)
         }
@@ -329,7 +308,6 @@ public class Jumps(
         for (tick in 0 until MAX_GROUND_TICKS) {
             ground += snapshot()
             run.tick(run.yRotAt(tick, firstYRot))
-            // Grazing a wall, the run slides on along it; only a wall it stops at ends it.
             if (motion.horizontalCollision && motion.horizontalSpeed < STOPPED_SPEED) {
                 return false
             }
@@ -356,13 +334,13 @@ public class Jumps(
     private fun snapshot(): PlayerMotion =
         if (pool.isEmpty()) motion.copy() else pool.removeLast().also { it.copyFrom(motion) }
 
-    private fun better(a: Jump?, b: Jump?) = if (a == null || b != null && b.margin > a.margin) b else a
+    internal fun better(a: Jump?, b: Jump?) = if (a == null || b != null && b.margin > a.margin) b else a
 
-    private fun Jump?.has(margin: Double) = this != null && this.margin >= margin
+    internal fun Jump?.has(margin: Double) = this != null && this.margin >= margin
 
     private class Estimate(val takeoff: Int, val margin: Double, val state: PlayerMotion)
 
-    private companion object {
+    internal companion object {
         const val MAX_RUN_UP = 1.6
         const val RUN_UP_SPACING = 0.3
 
@@ -379,16 +357,6 @@ public class Jumps(
         const val VALIDATED_TAKEOFFS = 4
 
         val SIDE_AIMS = doubleArrayOf(0.3, -0.3)
-
-        /**
-         * Run-up spots tried on the block for a jump [around] something, up to the edges a player still stands on.
-         */
-        val AROUND_SPOTS: List<Vec3> = doubleArrayOf(-0.25, 0.1, 0.5, 0.9, 1.25).let { along ->
-            along.flatMap { x -> along.map { z -> Vec3(x, 0.0, z) } }
-                .filter { it.x != HALF_BLOCK || it.z != HALF_BLOCK }
-                .sortedBy { Mth.lengthSquared(it.x - HALF_BLOCK, it.z - HALF_BLOCK) }
-        }
-        val AROUND_AIMS = doubleArrayOf(0.0, 0.3, -0.3, 0.7, -0.7, 1.2, -1.2)
 
         /**
          * How much better a margin must be for other keys than the ones tried first: forward, no strafe.

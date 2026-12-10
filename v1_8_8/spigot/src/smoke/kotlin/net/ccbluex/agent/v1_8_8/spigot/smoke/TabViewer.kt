@@ -35,8 +35,17 @@ import java.util.UUID
  *
  * @agent claude-opus-5-5
  */
-internal class TabViewer(private val world: WorldServer, x: Double, y: Double, z: Double) :
-    EntityPlayer(world.minecraftServer, world, GameProfile(UUID.randomUUID(), "TabViewer"), PlayerInteractManager(world)) {
+internal class TabViewer(
+    private val world: WorldServer,
+    x: Double,
+    y: Double,
+    z: Double,
+) : EntityPlayer(
+    world.minecraftServer,
+    world,
+    GameProfile(UUID.randomUUID(), "TabViewer"),
+    PlayerInteractManager(world),
+) {
 
     /**
      * The names in the tab list as the packets so far left it.
@@ -70,10 +79,17 @@ internal class TabViewer(private val world: WorldServer, x: Double, y: Double, z
         world.players.remove(this)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun record(packet: PacketPlayOutPlayerInfo) {
         val action = ACTION.get(packet) as PacketPlayOutPlayerInfo.EnumPlayerInfoAction
         for (entry in ENTRIES.get(packet) as List<*>) {
-            val name = (entry!!.javaClass.methods.first { it.returnType == GameProfile::class.java }.invoke(entry) as GameProfile).name
+            val target = entry ?: continue
+            val profile = target.javaClass.methods
+                .first { it.returnType == GameProfile::class.java }
+                .invoke(target) as GameProfile
+            val name = profile.name
             when (action) {
                 PacketPlayOutPlayerInfo.EnumPlayerInfoAction.ADD_PLAYER -> {
                     listed += name

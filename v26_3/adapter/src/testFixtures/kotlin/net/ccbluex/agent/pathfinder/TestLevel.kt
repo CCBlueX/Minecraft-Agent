@@ -21,6 +21,7 @@ package net.ccbluex.agent.pathfinder
 
 import com.mojang.authlib.GameProfile
 import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Holder
 import net.minecraft.core.RegistryAccess
@@ -54,6 +55,7 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.biome.Biome
 import net.minecraft.world.level.biome.Biomes
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.border.WorldBorder
 import net.minecraft.world.level.chunk.ChunkAccess
@@ -62,6 +64,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import net.minecraft.world.level.entity.LevelEntityGetter
 import net.minecraft.world.level.gameevent.GameEvent
+import net.minecraft.world.level.levelgen.Heightmap
 import net.minecraft.world.level.material.Fluid
 import net.minecraft.world.level.material.FluidState
 import net.minecraft.world.level.saveddata.maps.MapId
@@ -86,6 +89,7 @@ import net.ccbluex.agent.math.Vec3 as AgentVec3
  * needs the registries.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public class TestLevel(private val world: TestWorld) : Level(
     LEVEL_DATA,
@@ -128,7 +132,20 @@ public class TestLevel(private val world: TestWorld) : Level(
 
     override fun getBlockState(pos: BlockPos): BlockState = world.blocks.getBlockState(pos)
 
+    override fun getBlockEntity(pos: BlockPos): BlockEntity? = null
+
     override fun getFluidState(pos: BlockPos): FluidState = world.blocks.getFluidState(pos)
+
+    override fun getHeight(heightmapType: Heightmap.Types, x: Int, z: Int): Int {
+        val opaque = heightmapType.isOpaque()
+        val topY = world.minY + world.height - 1
+        for (y in topY downTo world.minY) {
+            if (opaque.test(world.getBlockState(AgentBlockPos(x, y, z)).toMinecraft())) {
+                return y + 1
+            }
+        }
+        return world.minY
+    }
 
     override fun getChunkForCollisions(chunkX: Int, chunkZ: Int): BlockGetter = world.blocks
 

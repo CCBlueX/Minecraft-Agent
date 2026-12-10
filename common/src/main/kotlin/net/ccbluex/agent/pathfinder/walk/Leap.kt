@@ -83,6 +83,9 @@ public class Leap {
         return input
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     public fun decide(state: PlayerMotion, yRot: Float, step: Step, planned: Jump, jumps: Jumps): LeapInput {
         target = step.feet
         if (!state.onGround) {
@@ -90,13 +93,23 @@ public class Leap {
             running = false
             val keys = jumps.airKeys(state, yRot, step.to, step.feet.y)
             val forward = keys?.forward ?: 1
-            return LeapInput(forward, keys?.strafe ?: 0, jump = false, sprint = forward > 0)
+            return LeapInput(forward, keys?.strafe ?: 0, jump = false, sprint = forward > 0 && jumps.canSprint)
         }
+        return decideOnGround(state = state, yRot = yRot, step = step, planned = planned, jumps = jumps)
+    }
 
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun decideOnGround(
+        state: PlayerMotion,
+        yRot: Float,
+        step: Step,
+        planned: Jump,
+        jumps: Jumps,
+    ): LeapInput {
         val jump = refined ?: planned
         val ready = isReady(state, stop(jump))
-
-        // Over a gap only, not a hop onto the next block of the same ledge, and facing it, as the flight is simulated.
         val acrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 && faces(state, yRot, step.feet)
         val takeOff = if (acrossGap) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
         if (takeOff != null) {
@@ -104,33 +117,28 @@ public class Leap {
             return LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
         }
 
-        // Away from the run-up, only a jump with room to spare beats walking back to it; a run once started goes on.
         val now = jumps.fromHere(state, yRot, step.to, step.feet.y, jump.aim)
             ?.takeIf { ready || running || it.margin >= LIVE_MARGIN }
-        // The run is simulated facing the aim from its second tick on; a body turning at its own pace turns first,
-        // staying where the jump works rather than walking back to the run-up. Checked against the middle of the target,
-        // as the best aim may switch sides while the body turns.
         if (now != null && !running && !faces(state, yRot, step.feet)) {
             target = now.aim
             return approach(state, yRot, state.position, now.aim)
         }
         running = now != null
-        if (now != null) {
-            target = now.aim
-            return LeapInput(1, 0, jump = now.jumps && now.takeoff == 0, sprint = jumps.canSprint)
+        return when {
+            now != null -> {
+                target = now.aim
+                LeapInput(1, 0, jump = now.jumps && now.takeoff == 0, sprint = jumps.canSprint)
+            }
+            hopsMade < jump.hops && (hopsMade > 0 || ready) -> {
+                hopsMade++
+                LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
+            }
+            else -> {
+                hopsMade = 0
+                if (ready && jump.hops == 0) moveRunUp(step, jump, jumps)
+                approach(state, yRot, stop(refined ?: planned), step.feet)
+            }
         }
-
-        // A momentum jump hops from its run-up, each hop right after the last one landed.
-        if (hopsMade < jump.hops && (hopsMade > 0 || ready)) {
-            hopsMade++
-            return LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
-        }
-
-        hopsMade = 0
-        if (ready && jump.hops == 0) {
-            moveRunUp(step, jump, jumps)
-        }
-        return approach(state, yRot, stop(refined ?: planned), step.feet)
     }
 
     /**
@@ -208,7 +216,6 @@ public class Leap {
                 sneak = held && input.shift,
             )
             if (!probe.onGround) {
-                // Leaving the ground later is the lesser evil.
                 return FALL_PENALTY - tick
             }
         }

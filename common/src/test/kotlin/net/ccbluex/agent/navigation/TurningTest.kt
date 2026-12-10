@@ -21,6 +21,7 @@ package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.ViewRotation
 import org.junit.jupiter.api.Test
+import kotlin.math.abs
 import kotlin.test.assertEquals
 
 /**
@@ -58,7 +59,8 @@ internal class TurningTest {
     @Test
     fun `an eased turn takes a share of what is left, at most the calm pace`() {
         val eased = Turning.eased()
-        assertEquals(Turning.CALM_TURN, eased.turn(ViewRotation(0f, 0f), ViewRotation(170f, 0f), LookPurpose.MOVEMENT).yRot)
+        val firstTurn = eased.turn(ViewRotation(0f, 0f), ViewRotation(170f, 0f), LookPurpose.MOVEMENT)
+        assertEquals(Turning.CALM_TURN, firstTurn.yRot)
         assertEquals(9f, eased.turn(ViewRotation(0f, 0f), ViewRotation(20f, 0f), LookPurpose.MOVEMENT).yRot, 1e-4f)
         assertEquals(1f, eased.turn(ViewRotation(0f, 0f), ViewRotation(1f, 0f), LookPurpose.MOVEMENT).yRot, 1e-4f)
     }
@@ -69,7 +71,8 @@ internal class TurningTest {
     @Test
     fun `an eased body flicks at the flick pace`() {
         val client = Turning.humanPaced(Turning.eased())
-        assertEquals(ViewRotation(90f, 78f), client.turn(ViewRotation(0f, 25f), ViewRotation(140f, 78f), LookPurpose.STEER))
+        val turned = client.turn(ViewRotation(0f, 25f), ViewRotation(140f, 78f), LookPurpose.STEER)
+        assertEquals(ViewRotation(90f, 78f), turned)
     }
 
     /**
@@ -92,7 +95,7 @@ internal class TurningTest {
         for (tick in 0 until 200) {
             val goal = ViewRotation(if (tick / 10 % 2 == 0) 179f else -1f, 0f)
             val turned = turning.turn(look, goal, purpose)
-            most = maxOf(most, kotlin.math.abs(turned.yRot - look.yRot))
+            most = maxOf(most, abs(turned.yRot - look.yRot))
             look = turned
         }
         return most

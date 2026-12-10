@@ -25,8 +25,13 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.FollowState
+import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.MovementKeys
+import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.navigation.Options
+import net.ccbluex.agent.navigation.RouteReport
 import net.ccbluex.agent.navigation.TestBody
+import net.ccbluex.agent.navigation.captureWalk
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
@@ -34,7 +39,10 @@ import net.ccbluex.agent.pathfinder.advanceToEnd
 import net.ccbluex.agent.pathfinder.completePath
 import net.ccbluex.agent.pathfinder.route.BlockDestination
 import net.ccbluex.agent.pathfinder.route.Limits
+import net.ccbluex.agent.pathfinder.route.Outcome
+import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.RouteSearch
+import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.pathfinder.walkAbilities
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
@@ -42,10 +50,18 @@ import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.minecraft.world.entity.Pose
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
+import it.unimi.dsi.fastutil.longs.LongSets
+import net.ccbluex.agent.world.entity.Player as AgentPlayer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.LoggerFactory
 import java.util.Random
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -53,6 +69,7 @@ import kotlin.test.assertTrue
  * the host makes it, or who turns slower than the bodies of the library do: it lands every jump and gets to the end.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class FollowerTest {
 
@@ -112,7 +129,11 @@ internal class FollowerTest {
      */
     private fun follow(world: TestWorld, host: Host, start: Vec3, goal: BlockPos, floor: Double): Int {
         val search = RouteSearch(
-            world.terrain(), start, BlockDestination(listOf(goal)), walkAbilities(canParkour = true, riskyJumps = true), LIMITS,
+            world.terrain(),
+            start,
+            BlockDestination(listOf(goal)),
+            walkAbilities(canParkour = true, riskyJumps = true),
+            LIMITS,
         )
         val path = completePath(search.advanceToEnd())
         val body = TestBody(host.player)
@@ -139,8 +160,6 @@ internal class FollowerTest {
 
     @Test
     fun `jumps down single blocks take off again right after landing`() {
-        // Single blocks two to four apart, each a block lower. Running on to the edge after a landing overshoots the next
-        // block and brakes in the air, landing too slow for the jump after it: 59 ticks against 55.
         val world = TestWorld()
         for ((index, x) in listOf(0, 4, 8, 12, 14).withIndex()) {
             world.set(x, 10 - index, 0, TestWorld.STONE)
@@ -155,7 +174,6 @@ internal class FollowerTest {
     @ParameterizedTest(name = "walking {0} times as fast")
     @ValueSource(doubles = [0.75, 2.5, 3.0])
     fun `a player faster or slower than vanilla lands every jump`(speedFactor: Double) {
-        // A platform, two gaps of three blocks with a single block between them, and a platform.
         val world = TestWorld().fill(-4, 0, -1, 0, 0, 1).set(4, 0, 0, TestWorld.STONE).fill(8, 0, -1, 11, 0, 1)
         val start = Vec3(-3.5, 1.0, 0.5)
         val level = TestLevel(world)
@@ -169,7 +187,6 @@ internal class FollowerTest {
         val world = TestWorld.flat()
         val start = Vec3(0.5, 1.0, 0.5)
         val level = TestLevel(world)
-        // Facing away from the goal, turning three degrees a tick.
         val host = Host(level.player(start, 180f), world, 1.0, turn = 3f)
 
         follow(world, host, start, BlockPos(8, 1, 12), floor = 0.5)
@@ -177,8 +194,6 @@ internal class FollowerTest {
 
     @Test
     fun `a chain of small islands at changing heights is jumped across`() {
-        // Fourteen 2x2 islands, gaps of one to three blocks, each up to a block higher or lower than the one before. The
-        // run-ups are short, so the walk brakes by sneaking before most jumps.
         val world = TestWorld()
         val random = Random(5)
         var x = 0
@@ -197,5 +212,94 @@ internal class FollowerTest {
         val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
 
         follow(world, host, start, BlockPos(x, y + 1, z), floor = 8.0)
+    }
+
+    @Test
+    fun `shouldJump allows jumping in water even when a solid block sits overhead`() {
+        val world = TestWorld()
+            .set(0, 0, 0, Blocks.WATER.defaultBlockState())
+            .set(0, 3, 0, TestWorld.STONE)
+        val player = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
+        val inWater = object : AgentPlayer by player {
+            override val isInWater = true
+        }
+        val step = Step(
+            from = BlockPos(0, 1, 0),
+            to = BlockPos(1, 2, 0),
+            move = Move.ASCEND,
+            feet = TestWorld.feet(1, 2, 0),
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        assertTrue(shouldJump(step, inWater, hopping = false))
+    }
+
+    @Test
+    fun `shouldJump uses partial rise clearance for step-ups and full block clearance for hopping`() {
+        val world = TestWorld.flat().set(0, 4, 0, TestWorld.STONE)
+        val player = TestLevel(world).player(Vec3(0.5, 1.4, 0.5)).toAgent()
+        val partialRiseStep = Step(
+            from = BlockPos(0, 1, 0),
+            to = BlockPos(1, 2, 0),
+            move = Move.ASCEND,
+            feet = Vec3(1.5, 2.1, 0.5),
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        val flatStep = Step(
+            from = BlockPos(0, 1, 0),
+            to = BlockPos(1, 1, 0),
+            move = Move.TRAVERSE,
+            feet = Vec3(1.5, 1.4, 0.5),
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        assertTrue(shouldJump(partialRiseStep, player, hopping = false))
+        assertFalse(shouldJump(flatStep, player, hopping = true))
+    }
+
+    @Test
+    fun `safeBridges refuses to bridge over a deadly drop when health is low`() {
+        val world = TestWorld()
+            .fill(0, 10, 0, 0, 10, 0)
+            .fill(0, 2, 0, 7, 2, 0)
+            .set(7, 10, 0, TestWorld.STONE)
+        val player = TestLevel(world).player(TestWorld.feet(0, 11, 0))
+        player.inventory.setItem(0, ItemStack(Items.COBBLESTONE, 64))
+        val context = NavigationContext(
+            body = TestBody(player),
+            route = RouteReport(Listener.NONE),
+            options = { Options(canPlace = true, canParkour = false) },
+            listener = Listener.NONE,
+            logger = LoggerFactory.getLogger("Test"),
+        ).apply { safeBridges = true }
+        val start = TestWorld.feet(0, 11, 0)
+        val destination = BlockDestination(listOf(BlockPos(7, 11, 0)))
+
+        player.health = 20f
+        val fullHealthSearch = RouteSearch(
+            terrain = world.terrain(),
+            start = start,
+            goal = destination,
+            abilities = context.captureWalk(LongSets.emptySet(), LongSets.emptySet()),
+            limits = LIMITS,
+        )
+        assertIs<Outcome.Found<*>>(fullHealthSearch.advanceToEnd())
+
+        player.health = 10f
+        val lowHealthSearch = RouteSearch(
+            terrain = world.terrain(),
+            start = start,
+            goal = destination,
+            abilities = context.captureWalk(LongSets.emptySet(), LongSets.emptySet()),
+            limits = LIMITS,
+        )
+        assertIs<Outcome.Failed>(lowHealthSearch.advanceToEnd())
     }
 }

@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.games.blitz
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.skills.fight.Fight
 import net.ccbluex.agent.skills.fight.OutnumberedPlan
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.skills.gear.GearScore
@@ -44,7 +45,7 @@ private const val WEAKER_MARGIN = 4.0
 /**
  * Without a weapon: how close a player may get before it is hit back, and one that counts as coming.
  */
-private const val CORNERED_RANGE = 2.0
+private const val CORNERED_RANGE = 3.2
 private const val CLOSE_RANGE = 3.0
 
 /**
@@ -85,7 +86,8 @@ internal fun Round.rivals(filter: (Player) -> Boolean): List<Rival> {
         val busy = players.any {
             it !== rival && it !== player && !it.isSpectator && it.distanceTo(rival) <= Plan.BUSY_RANGE
         }
-        Rival(rival.id, rival.scoreboardName, GearScore.of(rival, weapons), WayCost.of(terrain, position, rival.position()), busy)
+        val way = WayCost.of(terrain, position, rival.position())
+        Rival(rival.id, rival.scoreboardName, GearScore.of(rival, weapons), way, busy)
     }
 }
 
@@ -125,11 +127,13 @@ internal fun Round.chase(choice: Choice.Hunt) {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L678-L722)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Round.engage(): Boolean {
-    (outnumbered.plan as? OutnumberedPlan.Retreat)?.let {
+    val retreat = outnumbered.plan as? OutnumberedPlan.Retreat
+    if (retreat != null) {
         stopFight("outnumbered")
-        agent.walkTo(it.point, RETREAT_RADIUS)
+        agent.walkTo(retreat.point, RETREAT_RADIUS)
         goal = "Backing away from a group"
         return true
     }
@@ -144,11 +148,14 @@ internal fun Round.engage(): Boolean {
         .minByOrNull { it.distanceToSqr(player) }
     if (current == null && !equipped) return evade()
     evading = false
+    return engageTarget(fight, current)
+}
 
+private fun Round.engageTarget(fight: Fight, current: Player?): Boolean {
     if (current == null) {
-        val last = opponent ?: return false
-        if (++calmTicks >= CALM_TICKS) {
-            stopFight("calm")
+        val last = opponent?.takeIf { it.isAlive && !it.isSpectator && !it.isRemoved && senses.isOpponent(it) }
+        if (last == null || ++calmTicks >= CALM_TICKS) {
+            stopFight(if (last == null) "target gone" else "calm")
             return false
         }
         fight.engage(last)

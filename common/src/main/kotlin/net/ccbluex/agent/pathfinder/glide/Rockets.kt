@@ -37,7 +37,13 @@ public class Rockets(left: Int, private val burnTicks: Int) {
     public val canFire: Boolean
         get() = boostTicks == 0 && left > 0
 
+    /**
+     * @agent gemini-4-neon
+     */
     public fun fire() {
+        if (left <= 0) {
+            return
+        }
         left--
         boostTicks = burnTicks
     }

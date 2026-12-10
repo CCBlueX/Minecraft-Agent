@@ -19,15 +19,18 @@
 
 package net.ccbluex.agent.navigation
 
-import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.pathfinder.MinecraftBootstrap
-import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.world.level.block.Blocks as McBlocks
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -37,6 +40,7 @@ import kotlin.test.assertTrue
  * block first; a block only partly hidden is aimed at where it shows.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 class BlockSightTest {
 
@@ -61,7 +65,6 @@ class BlockSightTest {
         val point = assertNotNull(world.seenPoint(eye, target, 4.5, null, ahead, collision, 0f))
         assertTrue(world.isSeen(eye, point, target, null, collision))
         assertTrue(world.isSeen(eye, point, target, Direction.UP, collision))
-        // The face towards the player lies behind the wall
         assertNull(world.seenPoint(eye, target, 4.5, Direction.WEST, ahead, collision, 0f))
     }
 
@@ -74,7 +77,6 @@ class BlockSightTest {
 
     @Test
     fun `from a pond, a block between farmland is aimed at where looks a turn step off still meet it`() {
-        // Farmland lies lower than grass, so the grass block shows a sliver of its sides past its top
         val world = TestWorld()
             .fill(-2, 0, -2, 2, 0, 2, McBlocks.GRASS_BLOCK.defaultBlockState())
             .set(0, -1, 0, TestWorld.STONE)
@@ -85,12 +87,32 @@ class BlockSightTest {
         val grass = BlockPos(1, 0, 1)
         val inPond = Vec3(0.5156, 1.62, 0.3807)
         val step = 0.15f
-        val point = assertNotNull(world.seenPoint(inPond, grass, 4.2, Direction.UP, ViewRotation(-205.65f, 26.9f), collision, step))
+        val startLook = ViewRotation(-205.65f, 26.9f)
+        val point = assertNotNull(world.seenPoint(inPond, grass, 4.2, Direction.UP, startLook, collision, step))
         val look = ViewRotation.fromVector(point.subtract(inPond))
         val length = inPond.distanceTo(point) + 1.0
         for ((yRot, xRot) in listOf(step / 2 to 0f, -step / 2 to 0f, 0f to step / 2, 0f to -step / 2)) {
             val off = inPond.add(ViewRotation(look.yRot + yRot, look.xRot + xRot).viewVector.scale(length))
-            assertTrue(world.isSeen(inPond, off, grass, Direction.UP, collision), "A look $yRot/$xRot off misses the top")
+            assertTrue(
+                world.isSeen(inPond, off, grass, Direction.UP, collision),
+                "A look $yRot/$xRot off misses the top",
+            )
         }
+    }
+
+    @Test
+    fun `picks inflates entity hitbox by pickRadius`() {
+        val level = TestLevel(TestWorld.flat())
+        val viewer = level.player(TestWorld.feet(0, 1, 0))
+        val targetEntity = level.player(TestWorld.feet(3, 1, 0)).toAgent()
+        val lookPastBox = ViewRotation.fromVector(Vec3(3.5, 1.8, 0.9).subtract(viewer.eyePosition.toAgent()))
+        viewer.yRot = lookPastBox.yRot
+        viewer.xRot = lookPastBox.xRot
+        val body = TestBody(viewer)
+        val inflated = object : Entity by targetEntity {
+            override val pickRadius = 0.5f
+        }
+        assertFalse(body.picks(targetEntity, 4.5))
+        assertTrue(body.picks(inflated, 4.5))
     }
 }

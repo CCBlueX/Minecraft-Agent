@@ -22,7 +22,9 @@ package net.ccbluex.agent.skills.games.skywars
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.skills.games.TravelStep
 import net.ccbluex.agent.skills.gear.GearScore
+import net.ccbluex.agent.skills.loot.Loot
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.block.BlockEntityType
 import kotlin.math.abs
@@ -33,14 +35,16 @@ private const val FIRST_PICK_MIN = 60
 private const val FIRST_PICK_MAX = 100
 
 /**
- * The most ticks after a chest it stands still for the gear ability to put on armor from it.
+ * The most ticks after a chest it pauses for the gear ability to equip armor while no enemy is near.
  */
-private const val ARMOR_WAIT = 40
+private const val ARMOR_WAIT = 12
+private const val ARMOR_DANGER_RANGE = 16.0
 
 /**
  * Chests a bridge or flight leads to first, before the loot ability walks up to them.
  */
 private const val CHEST_TRAVEL = 8.0
+private const val SAME_LEVEL = 3
 
 /**
  * @agent claude-opus-5-5
@@ -124,47 +128,68 @@ internal fun sharingGround(blocked: BlockPos, chests: List<BlockPos>): List<Bloc
     }
 }
 
-private const val SAME_LEVEL = 3
-
 /**
  * Loots the nearest of [chests] one after the other while any is the agent's to loot: a far chest is travelled to
  * first, a close one left to the loot ability, which walks up, opens it and takes what is wanted. Armor from a chest
- * goes on before the next one: a rusher comes while the agent still loots. Returns once none is left.
+ * goes on before the next one while safe. Returns once none is left.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Round.loot(chests: () -> List<BlockPos>, where: String, leftovers: Boolean) {
     val loot = agent.skills.loot ?: return
     var armorWait = 0
     while (true) {
-        val current = chest
-        if (current != null && loot.isLooting) {
-            loot.open(current)
-            goal = "Looting"
+        if (continueLooting(loot)) {
             armorWait = 0
             waitTicks(1)
             continue
         }
-        if (agent.skills.gear != null && armorWait++ < ARMOR_WAIT && GearScore.hasArmorToWear(player)) {
+        if (shouldWaitArmor(armorWait)) {
+            armorWait++
             agent.takeMovement()
             goal = "Putting on armor"
             waitTicks(1)
             continue
         }
         val next = lootable(chests(), leftovers).minByOrNull { it.distToCenterSqr(player.position()) } ?: return
-        chest = next
-        val center = Vec3.atCenterOf(next)
-        if (player.position().distanceTo(center) > CHEST_TRAVEL) {
-            if (step(center, CHEST_TRAVEL / 2, next, where) == Step.BLOCKED) {
-                unreachable += if (agent.navigator.isStranded) sharingGround(next, chests()) else listOf(next)
-            }
-        } else if (loot.open(next)) {
-            openedAny = true
-            goal = if (loot.isLooting) "Looting" else "Going to $where"
-        } else {
-            unreachable += next
+        startNextChest(loot, chests, next, where)
+        waitTicks(1)
+    }
+}
+
+private fun Round.continueLooting(loot: Loot): Boolean {
+    val current = chest ?: return false
+    if (!loot.isLooting) {
+        chest = null
+        return false
+    }
+    if (agent.body.containerMenu != null) openedAny = true
+    loot.open(current)
+    goal = "Looting"
+    return true
+}
+
+private fun Round.shouldWaitArmor(armorWait: Int): Boolean {
+    if (agent.skills.gear == null || armorWait >= ARMOR_WAIT || !GearScore.hasArmorToWear(player)) return false
+    return enemies().none { it.distanceTo(player) <= ARMOR_DANGER_RANGE }
+}
+
+private fun Round.startNextChest(loot: Loot, chests: () -> List<BlockPos>, next: BlockPos, where: String) {
+    chest = next
+    val center = Vec3.atCenterOf(next)
+    if (player.position().distanceTo(center) > CHEST_TRAVEL) {
+        if (step(center, CHEST_TRAVEL / 2, next, where) == TravelStep.BLOCKED) {
+            unreachable += if (agent.navigator.isStranded) sharingGround(next, chests()) else listOf(next)
             chest = null
         }
-        waitTicks(1)
+        return
+    }
+    if (loot.open(next)) {
+        if (agent.body.containerMenu != null) openedAny = true
+        goal = if (loot.isLooting) "Looting" else "Going to $where"
+    } else {
+        unreachable += next
+        chest = null
     }
 }

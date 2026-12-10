@@ -38,11 +38,14 @@ internal class Digging(private val player: BotPlayer) {
     private var progress = 0f
     private var delay = 0
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun start(pos: BlockPos, face: Direction): Boolean {
         val level = player.level()
         if (player.blockActionRestricted(level, pos, player.gameMode.getGameModeForPlayer())) return false
         if (!level.getWorldBorder().isWithinBounds(pos)) return false
-        if (player.getAbilities().instabuild) {
+        if (player.gameMode.isCreative) {
             send(Action.START_DESTROY_BLOCK, pos, face)
             delay = AFTER_BREAK_DELAY
             return true
@@ -63,13 +66,16 @@ internal class Digging(private val player: BotPlayer) {
         return true
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun proceed(pos: BlockPos, face: Direction): Boolean {
         if (delay > 0) {
             delay--
             return true
         }
         val level = player.level()
-        if (player.getAbilities().instabuild && level.getWorldBorder().isWithinBounds(pos)) {
+        if (player.gameMode.isCreative && level.getWorldBorder().isWithinBounds(pos)) {
             send(Action.START_DESTROY_BLOCK, pos, face)
             delay = AFTER_BREAK_DELAY
             return true
@@ -107,7 +113,6 @@ internal class Digging(private val player: BotPlayer) {
     }
 
     private companion object {
-        // MultiPlayerGameMode waits this long after a break before it digs on
         const val AFTER_BREAK_DELAY = 5
     }
 }

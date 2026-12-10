@@ -24,19 +24,59 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
+import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
+import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
+import kotlin.math.abs
 
-// The blocks around the feet of a PlayerMotion that change how it moves.
+private const val SLIME_STEP_MOTION = 0.1
+private const val SLIME_STEP_BASE = 0.4
+private const val SLIME_STEP_FACTOR = 0.2
 
 /**
- * Block.fallOn: the part of a fall onto the block landed on that hurts; none onto slime.
+ * Block.fallOn: the part of a fall onto the block landed on that hurts; none onto slime unless sneaking.
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L395-L398)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun PlayerMotion.fallScale(): Double {
     val block = onPosLegacy()
-    return if (block.`is`(BlockKind.SLIME)) 0.0 else 1.0 - block.fallDistanceReduction
+    return if (block.`is`(BlockKind.SLIME) && !sneaking) 0.0 else 1.0 - block.fallDistanceReduction
+}
+
+/**
+ * Vertical motion after hitting a floor or ceiling: none, or the rebound of a bouncy floor unless sneaking.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun PlayerMotion.bounce(moved: Double): Double {
+    if (!onGround || sneaking) {
+        return 0.0
+    }
+
+    val restitution = onPosLegacy().bounceRestitution.toDouble()
+    if (-deltaY <= DEFAULT_BASE_GRAVITY || restitution <= 0.0) {
+        return 0.0
+    }
+
+    val portion = moved / deltaY
+    val compensation = portion * DEFAULT_BASE_GRAVITY
+    val drag = Mth.lerp(portion, 1.0, BASE_VERTICAL_AIR_DRAG.toDouble())
+    return (compensation - deltaY) * drag * restitution
+}
+
+/**
+ * SlimeBlock.stepOn, which Entity.applyEffectsFromBlocks runs after the whole move.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun PlayerMotion.stepOn() {
+    if (!sneaking && onPosLegacy().`is`(BlockKind.SLIME) && abs(deltaY) < SLIME_STEP_MOTION) {
+        val scale = SLIME_STEP_BASE + abs(deltaY) * SLIME_STEP_FACTOR
+        deltaX *= scale
+        deltaZ *= scale
+    }
 }
 
 /**

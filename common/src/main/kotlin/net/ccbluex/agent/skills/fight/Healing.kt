@@ -20,6 +20,8 @@
 package net.ccbluex.agent.skills.fight
 
 
+import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffect
@@ -32,6 +34,7 @@ import net.ccbluex.agent.world.item.Items
  * fighter with totems also eats right after a pop, and whenever its absorption is gone and the target is not close.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
 
@@ -41,11 +44,16 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
     override val heals: Boolean
         get() = true
 
+    /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
         if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has { it.isGoldenApple }) return false
+        val target = fight.target
+        val popped = fight.carriesTotems() && fight.tick - fight.poppedAt <= POP_TICKS
+        val covered = target == null || fight.distance() >= SAFE_DISTANCE || !fight.hasLineOfSight(target)
+        if (!covered && !popped) return false
         if (fight.low(LOW)) return true
         if (!fight.carriesTotems()) return false
-        return fight.tick - fight.poppedAt <= POP_TICKS || fight.player.absorptionAmount <= 0 && fight.distance() >= 3
+        return popped || fight.player.absorptionAmount <= 0 && covered
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -59,18 +67,19 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         since = fight.tick
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         fight.moveControlled = true
         if (walls > 0) {
             val target = fight.target
-            // Null while it still turns to the face; WALL_TICKS bounds the wait
             val built = if (target == null) false else Building.wall(fight, target.position(), 2 - walls)
-            if (built != null && (!built || --walls == 0)) {
+            val timedOut = fight.tick - since >= WALL_TICKS
+            if (timedOut || built != null && (!built || --walls == 0)) {
                 walls = 0
                 startEating(fight)
             }
-            return fight.tick - since < WALL_TICKS || walls == 0
+            return true
         }
         fight.backOff()
         val elapsed = fight.tick - since
@@ -86,12 +95,9 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
     private companion object {
         const val LOW = 0.4
         const val POP_TICKS = 20
+        const val SAFE_DISTANCE = 6.0
         const val WALL_DISTANCE = 4.0
         const val WALL_TICKS = 10
-
-        /**
-         * A little over vanilla's 32 ticks of eating.
-         */
         const val EAT_TICKS = 40
     }
 }
@@ -101,6 +107,7 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
  * 80 to 90 degrees for it to land within a block.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal abstract class Splash(kind: Skill, priority: Int, cooldown: Int) : Technique(kind, priority, cooldown) {
 
@@ -109,6 +116,8 @@ internal abstract class Splash(kind: Skill, priority: Int, cooldown: Int) : Tech
     private var since = 0L
 
     abstract fun potion(fight: BuiltInFight): MobEffect?
+
+    open fun targetRotation(fight: BuiltInFight): ViewRotation = ViewRotation(fight.yRot, xRot)
 
     override fun begin(fight: BuiltInFight) {
         if (fight.body.isUsingItem) fight.body.releaseUsingItem()
@@ -119,16 +128,20 @@ internal abstract class Splash(kind: Skill, priority: Int, cooldown: Int) : Tech
 
     fun lookDown(fight: BuiltInFight) {
         fight.attackHeld = true
-        fight.lookXRot(xRot, 4.0)
+        fight.lookAt(targetRotation(fight), 4.0)
     }
 
     /**
      * Looks down and throws once aimed, or after 6 ticks whatever the aim; true once there is nothing to throw.
+     *
+     * @agent gemini-4-neon
      */
     fun aimAndThrow(fight: BuiltInFight): Boolean {
-        lookDown(fight)
+        val rotation = targetRotation(fight)
+        fight.attackHeld = true
+        fight.lookAt(rotation, 4.0)
         val splash = effect ?: return true
-        if (!fight.aimedXRot(xRot, AIM_TOLERANCE) && fight.tick - since < AIM_TICKS) {
+        if (!fight.aimed(rotation, AIM_TOLERANCE) && fight.tick - since < AIM_TICKS) {
             return false
         }
         if (fight.hands.hold { it.splashes(splash) }) fight.hands.use()
@@ -150,14 +163,17 @@ internal abstract class Splash(kind: Skill, priority: Int, cooldown: Int) : Tech
 }
 
 /**
- * Under half health: backs off strafing, heals at its feet, and once more 2 to 4 ticks later while still low.
+ * Under half health: backs off strafing, splashes straight down or slightly behind its movement, and repeats once
+ * 2 to 4 ticks later while still low and carrying potions.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
 
     private var strafe = 1f
     private var thrown = 0
+    private var queuedSecond = false
     private var secondAt = 0L
 
     override val heals: Boolean
@@ -166,32 +182,53 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
     override fun potion(fight: BuiltInFight): MobEffect? =
         MobEffects.INSTANT_HEALTH.takeIf { effect -> fight.hands.has { it.splashes(effect) } }
 
+    override fun targetRotation(fight: BuiltInFight): ViewRotation {
+        val horizontal = fight.player.deltaMovement.multiply(1.0, 0.0, 1.0)
+        if (horizontal.lengthSqr() <= 0.0025) return ViewRotation(fight.yRot, DOWN_X_ROT)
+        val behindYaw = ViewRotation.fromVector(horizontal.scale(-1.0)).yRot
+        return ViewRotation(behindYaw, BEHIND_X_ROT)
+    }
+
     override fun can(fight: BuiltInFight): Boolean = !fight.eatWanted && fight.low(LOW) && potion(fight) != null
 
     override fun begin(fight: BuiltInFight) {
         super.begin(fight)
         strafe = if (fight.random.nextBoolean()) 1f else -1f
         thrown = 0
+        queuedSecond = false
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.moveControlled = true
         fight.backOff()
         if (fight.style.strafe > 0) fight.strafe = strafe
-        if (thrown == 1) {
-            lookDown(fight)
-            if (fight.tick < secondAt) return true
-            if (!fight.low(LOW)) return false
-            next(fight)
+        if (!fight.low(LOW) || potion(fight) == null) return false
+        if (thrown == 1) return tickSecond(fight)
+        if (aimAndThrow(fight)) {
+            thrown++
+            if (potion(fight) == null) return false
+            secondAt = fight.tick + fight.random.nextInt(2, 5)
         }
-        if (!aimAndThrow(fight)) return true
-        if (++thrown == 2) return false
-        secondAt = fight.tick + fight.random.nextInt(2, 5)
         return true
+    }
+
+    private fun tickSecond(fight: BuiltInFight): Boolean {
+        if (fight.tick < secondAt) {
+            lookDown(fight)
+            return true
+        }
+        if (!queuedSecond) {
+            next(fight)
+            queuedSecond = true
+        }
+        return !aimAndThrow(fight)
     }
 
     private companion object {
         const val LOW = 0.5
+        const val DOWN_X_ROT = 88f
+        const val BEHIND_X_ROT = 85f
     }
 }
 
@@ -222,6 +259,7 @@ internal class PotBuff : Splash(Skill.POT_BUFF, 60, 10) {
  * for the moment that takes.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Soup : Technique(Skill.SOUP, 75, 2) {
 
@@ -243,7 +281,7 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
     private fun isStew(stack: ItemStack) = stack.isOf(Items.MUSHROOM_STEW)
 
     private fun hotbarStews(fight: BuiltInFight) =
-        (0 until Inventory.getSelectionSize()).count { isStew(fight.hands.stack(it)) }
+        (0 until Inventory.SELECTION_SIZE).count { isStew(fight.hands.stack(it)) }
 
     override fun begin(fight: BuiltInFight) {
         if (fight.body.isUsingItem) fight.body.releaseUsingItem()
@@ -261,35 +299,38 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
         stepAt = fight.tick
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
-        when (step) {
-            Step.USE -> {
-                if (!fight.hands.mainHand.isOf(Items.MUSHROOM_STEW)) return false
-                if (fight.rules.instantSoup) {
-                    fight.hands.use()
-                    step(fight, Step.DROP)
-                } else {
-                    fight.body.startUsingItem(InteractionHand.MAIN_HAND)
-                    step(fight, Step.EAT)
-                }
-            }
+        return when (step) {
+            Step.USE -> tickUse(fight)
             Step.EAT -> {
                 fight.moveControlled = true
                 fight.backOff()
-                return fight.body.isUsingItem && fight.tick - stepAt < EAT_TICKS || fight.tick - stepAt <= 3
+                fight.body.isUsingItem && fight.tick - stepAt < EAT_TICKS || fight.tick - stepAt <= 3
             }
             Step.DROP -> {
                 val slot = fight.player.inventory.selectedSlot
                 if (fight.hands.stack(slot).isOf(Items.BOWL)) fight.body.drop(slot, true)
-                return false
+                false
             }
             Step.REFILL -> {
                 fight.moveControlled = true
                 fight.backOff()
                 moveStewToHotbar(fight)
-                return fight.tick - stepAt < refill
+                fight.tick - stepAt < refill
             }
+        }
+    }
+
+    private fun tickUse(fight: BuiltInFight): Boolean {
+        if (!fight.hands.mainHand.isOf(Items.MUSHROOM_STEW)) return false
+        if (fight.rules.instantSoup) {
+            fight.hands.use()
+            step(fight, Step.DROP)
+        } else {
+            fight.body.startUsingItem(InteractionHand.MAIN_HAND)
+            step(fight, Step.EAT)
         }
         return true
     }
@@ -298,10 +339,10 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
      * One stew from the inventory onto an empty or bowl-holding hotbar slot, a click a tick as by hand.
      */
     private fun moveStewToHotbar(fight: BuiltInFight) {
-        val free = (0 until Inventory.getSelectionSize()).firstOrNull {
+        val free = (0 until Inventory.SELECTION_SIZE).firstOrNull {
             fight.hands.stack(it).let { stack -> stack.isEmpty || stack.isOf(Items.BOWL) }
         } ?: return
-        val stew = (Inventory.getSelectionSize() until Inventory.INVENTORY_SIZE)
+        val stew = (Inventory.SELECTION_SIZE until Inventory.INVENTORY_SIZE)
             .firstOrNull { isStew(fight.hands.stack(it)) } ?: return
         if (fight.hands.stack(free).isOf(Items.BOWL)) fight.body.drop(free, true)
         fight.body.swapWithHotbar(stew, free)

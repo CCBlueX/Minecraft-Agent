@@ -43,10 +43,11 @@ import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
  * effects it gives, read from 1.8's item code.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class StackView(val handle: McItemStack) : ItemStack() {
 
-    override val item: Item = GameTypes.toAgent(handle.item, handle.data)
+    override val item: Item get() = GameTypes.toAgent(handle.item, handle.data)
 
     override val count: Int get() = handle.count
 
@@ -58,7 +59,10 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     override val isDamageableItem: Boolean get() = handle.e()
 
-    override fun copy(): ItemStack = StackView(handle.cloneItemStack())
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun copy(): ItemStack = of(handle.cloneItemStack())
 
     override fun getDestroySpeed(state: BlockState): Float = handle.a((state as StateView).data.block)
 
@@ -74,10 +78,18 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             EnchantmentManager.getEnchantmentLevel(id, handle).takeIf { it > 0 }?.let { Enchantment.of(name) to it }
         }.toMap()
 
+    /**
+     * @agent gemini-4-neon
+     */
     override val food: FoodProperties?
         get() {
             val food = handle.item as? ItemFood ?: return null
-            return FoodProperties(food.getNutrition(handle), food.getSaturationModifier(handle), food is ItemGoldenApple)
+            val nutrition = food.getNutrition(handle)
+            return FoodProperties(
+                nutrition,
+                nutrition * food.getSaturationModifier(handle) * 2f,
+                food.g() || food is ItemGoldenApple,
+            )
         }
 
     override val potionEffects: List<MobEffectInstance>?
@@ -87,10 +99,22 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             else -> null
         }
 
-    override fun computeAttribute(attribute: Attribute, base: Double, slot: EquipmentSlot): Double {
-        if (attribute != Attributes.ATTACK_DAMAGE || slot != EquipmentSlot.MAINHAND) return base
-        // 1.8's weapon modifiers add to the attack damage (operation 0)
-        return base + handle.B().get(ATTACK_DAMAGE).filter { it.c() == 0 }.sumOf { it.d() }
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun computeAttribute(attribute: Attribute, base: Double, slot: EquipmentSlot): Double = when (attribute) {
+        Attributes.ATTACK_DAMAGE -> {
+            if (slot != EquipmentSlot.MAINHAND) {
+                base
+            } else {
+                base + handle.B().get(ATTACK_DAMAGE).filter { it.c() == 0 }.sumOf { it.d() }
+            }
+        }
+        ARMOR_ATTRIBUTE -> {
+            val armor = handle.item as? ItemArmor
+            if (armor == null || slot != equipmentSlot) base else base + armor.c
+        }
+        else -> base
     }
 
     override val equipmentSlot: EquipmentSlot?
@@ -102,7 +126,6 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             else -> null
         }
 
-    // A 1.8 client slows any item use to 0.2 and stops sprinting
     override val useEffects: UseEffects get() = UseEffects.DEFAULT
 
     override val fireworkFlightDuration: Int? get() = null
@@ -116,8 +139,8 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     companion object {
         private const val ATTACK_DAMAGE = "generic.attackDamage"
+        private val ARMOR_ATTRIBUTE = Attribute.of("armor")
 
-        // 1.8's enchantment ids by modern name
         private val ENCHANTMENTS = mapOf(
             "minecraft:protection" to 0, "minecraft:fire_protection" to 1, "minecraft:feather_falling" to 2,
             "minecraft:blast_protection" to 3, "minecraft:projectile_protection" to 4, "minecraft:respiration" to 5,
@@ -129,7 +152,6 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             "minecraft:infinity" to 51, "minecraft:luck_of_the_sea" to 61, "minecraft:lure" to 62,
         )
 
-        // 1.8's effect ids, from 1
         private val EFFECTS = listOf(
             "speed", "slowness", "haste", "mining_fatigue", "strength", "instant_health", "instant_damage",
             "jump_boost", "nausea", "regeneration", "resistance", "fire_resistance", "water_breathing", "invisibility",
@@ -137,8 +159,10 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             "saturation",
         )
 
-        // ItemGoldenApple.c: what eating one gives
-        private val GOLDEN_APPLE = listOf(effect(MobEffectList.REGENERATION.id, 100, 1), effect(MobEffectList.ABSORBTION.id, 2400, 0))
+        private val GOLDEN_APPLE = listOf(
+            effect(MobEffectList.REGENERATION.id, 100, 1),
+            effect(MobEffectList.ABSORBTION.id, 2400, 0),
+        )
         private val ENCHANTED_GOLDEN_APPLE = listOf(
             effect(MobEffectList.REGENERATION.id, 600, 4),
             effect(MobEffectList.RESISTANCE.id, 6000, 0),

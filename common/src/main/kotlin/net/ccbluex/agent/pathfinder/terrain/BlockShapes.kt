@@ -20,11 +20,11 @@
 package net.ccbluex.agent.pathfinder.terrain
 
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.world.block.Shapes
+import net.ccbluex.agent.world.block.Shapes.EPSILON
 import net.ccbluex.agent.world.block.VoxelShape
-
-internal const val EPSILON = 1.0E-7
 
 /**
  * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L398-L473)
@@ -39,6 +39,7 @@ internal val FULL: VoxelShape = Shapes.block()
  * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L447-L455)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal inline fun forEachBlock(box: AABB, action: (x: Int, y: Int, z: Int) -> Unit) {
     for (x in Mth.floor(box.minX + EPSILON)..Mth.floor(box.maxX - EPSILON)) {
@@ -65,4 +66,79 @@ internal fun VoxelShape.intersects(x: Int, y: Int, z: Int, box: AABB): Boolean {
     return toAabbs().any {
         box.intersects(it.minX + x, it.minY + y, it.minZ + z, it.maxX + x, it.maxY + y, it.maxZ + z)
     }
+}
+
+/**
+ * Whether a body [height] tall fits in the middle of block [x] [y] [z] with the feet at its bottom.
+ *
+ * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L478-L479)
+ *
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ */
+internal fun Terrain.hasRoom(x: Int, y: Int, z: Int, height: Double = this.height) =
+    isClear(box(x + 0.5, y.toDouble(), z + 0.5, height))
+
+/**
+ * Whether nothing is in the way of feet and head in [x] [y] [z].
+ *
+ * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L482-L482)
+ *
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ */
+internal fun Terrain.isOpen(x: Int, y: Int, z: Int) = isPassable(x, y, z) && isPassable(x, y + 1, z)
+
+/**
+ * Whether [box] touches neither solid collision shapes (except [ignored] blocks) nor any liquid.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Terrain.isClear(box: AABB, ignored: List<BlockPos>): Boolean {
+    if (ignored.isEmpty()) return isClear(box)
+    forEachBlock(box) { x, y, z ->
+        if (!containsPos(ignored, x, y, z)) {
+            val shape = shape(x, y, z)
+            if (!shape.isEmpty && shape.intersects(x, y, z, box)) {
+                return false
+            }
+        }
+    }
+    return true
+}
+
+/**
+ * Whether [box] has no solid collisions and touches no liquid.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Terrain.isDryClear(box: AABB): Boolean = isClear(box) && !containsAnyLiquid(box)
+
+/**
+ * Collects moved collision shapes of every non-empty block inside [region].
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Terrain.collectColliders(region: AABB): List<VoxelShape> {
+    val colliders = ArrayList<VoxelShape>()
+    forEachBlock(region) { x, y, z ->
+        val shape = shape(x, y, z)
+        if (!shape.isEmpty) {
+            colliders.add(shape.move(x.toDouble(), y.toDouble(), z.toDouble()))
+        }
+    }
+    return colliders
+}
+
+/**
+ * Whether [positions] contains the block coordinate ([x], [y], [z]) without allocating a BlockPos or iterator.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun containsPos(positions: List<BlockPos>, x: Int, y: Int, z: Int): Boolean {
+    for (i in positions.indices) {
+        val pos = positions[i]
+        if (pos.x == x && pos.y == y && pos.z == z) return true
+    }
+    return false
 }

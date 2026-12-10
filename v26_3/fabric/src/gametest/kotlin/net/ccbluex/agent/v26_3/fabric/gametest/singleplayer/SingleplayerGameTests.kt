@@ -22,10 +22,13 @@ package net.ccbluex.agent.v26_3.fabric.gametest.singleplayer
 import net.ccbluex.agent.v26_3.fabric.gametest.autoWalk
 import net.ccbluex.agent.v26_3.fabric.gametest.autoWalkStages
 import net.ccbluex.agent.v26_3.fabric.gametest.blockSight
+import net.ccbluex.agent.v26_3.fabric.gametest.boatCrossing
 import net.ccbluex.agent.v26_3.fabric.gametest.building
+import net.ccbluex.agent.v26_3.fabric.gametest.climbingOut
 import net.ccbluex.agent.v26_3.fabric.gametest.dangers
 import net.ccbluex.agent.v26_3.fabric.gametest.depositing
 import net.ccbluex.agent.v26_3.fabric.gametest.eating
+import net.ccbluex.agent.v26_3.fabric.gametest.eatingOnTheWay
 import net.ccbluex.agent.v26_3.fabric.gametest.elytraTravel
 import net.ccbluex.agent.v26_3.fabric.gametest.exploring
 import net.ccbluex.agent.v26_3.fabric.gametest.farming
@@ -42,7 +45,6 @@ import net.ccbluex.agent.v26_3.fabric.gametest.playerMotion
 import net.ccbluex.agent.v26_3.fabric.gametest.playerSimulation
 import net.ccbluex.agent.v26_3.fabric.gametest.rideNavigation
 import net.ccbluex.agent.v26_3.fabric.gametest.sheltering
-import net.ccbluex.agent.v26_3.fabric.gametest.climbingOut
 import net.ccbluex.agent.v26_3.fabric.gametest.sleeping
 import net.ccbluex.agent.v26_3.fabric.gametest.tilling
 import net.ccbluex.agent.v26_3.fabric.gametest.tunnelGlide
@@ -58,9 +60,6 @@ import net.ccbluex.agent.v26_3.fabric.gametest.walkSneak
 import net.ccbluex.agent.v26_3.fabric.gametest.walkSwim
 import net.ccbluex.gametest.harness.SingleplayerGameTest
 import net.ccbluex.gametest.harness.TestWorld
-
-// The scenarios of the parent package's server game tests, played in a singleplayer world where no anticheat
-// watches. They run when GAMETEST_SERVER_ANTICHEAT is unset.
 
 /**
  * @agent claude-opus-5-5
@@ -246,3 +245,13 @@ public class TillGameTest : SingleplayerGameTest(tilling)
  * @agent claude-opus-5-5
  */
 public class DepositGameTest : SingleplayerGameTest(depositing)
+
+/**
+ * @agent gemini-4-neon
+ */
+public class BoatCrossingGameTest : SingleplayerGameTest(boatCrossing)
+
+/**
+ * @agent gemini-4-neon
+ */
+public class EatingOnTheWayGameTest : SingleplayerGameTest(eatingOnTheWay)

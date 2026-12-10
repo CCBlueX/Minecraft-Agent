@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.fits
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.world.InteractionHand
@@ -39,6 +40,7 @@ import net.ccbluex.agent.world.block.BlockEntityType
  * From LiquidBounce: [Chests.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/Chests.kt#L68-L74), [Chests.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/Chests.kt#L267-L290)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Looting(override val chests: Chests, private val wanted: Wanted) : Loot {
 
@@ -48,10 +50,14 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
     private var clicks = 0
     private var clickedAt = NEVER
     private var openedAt = NEVER
+    private var lastTakenSlot = -1
+    private var lastTakenCount = 0
+    private var failedTakes = 0
 
     override val isLooting: Boolean
         get() = chest != null
 
+    /** @agent gemini-4-neon */
     override fun open(chest: BlockPos): Boolean {
         if (chest == this.chest) {
             asked = true
@@ -65,6 +71,9 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
         clickedAt = NEVER
         openedAt = NEVER
         since = NEVER
+        lastTakenSlot = -1
+        lastTakenCount = 0
+        failedTakes = 0
         return true
     }
 
@@ -78,6 +87,7 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
         return wanted
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(agent: Agent) {
         val pos = chest ?: return
         if (!stillWanted()) {
@@ -91,18 +101,22 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
             giveUp(agent, pos, "no container")
             return
         }
-        if (openedAt != NEVER) {
-            takeOne(agent, pos)
-            return
-        }
         if (agent.ticks - since > CHEST_TICKS) {
             giveUp(agent, pos, "took too long")
             return
         }
+        if (openedAt != NEVER) {
+            agent.takeMovement()
+            takeOne(agent, pos)
+        } else {
+            approachAndOpen(agent, pos)
+        }
+    }
 
+    private fun approachAndOpen(agent: Agent, pos: BlockPos) {
+        val body = agent.body
         val center = Vec3.atCenterOf(pos)
         val eyes = body.player.eyePosition
-        // A chest behind another block is walked up to until a point of it shows
         val seen = agent.seenPoint(pos, null)
         if (eyes.distanceToSqr(center) > REACH * REACH || seen == null) {
             agent.walkTo(center, WALK_RADIUS)
@@ -115,16 +129,16 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
             openedAt = agent.ticks
             return
         }
-        if (agent.ticks - clickedAt < SCREEN_TICKS || agent.skills.eat?.wantsToEat == true) return
+        val coolingDown = agent.ticks - clickedAt < SCREEN_TICKS || agent.skills.eat?.wantsToEat == true
+        if (coolingDown) return
         if (clicks >= MAX_CLICKS) {
             giveUp(agent, pos, "no menu after $clicks clicks")
-            return
+        } else {
+            val hit = agent.sentHit(pos, null) ?: return
+            agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
+            clicks++
+            clickedAt = agent.ticks
         }
-        // The click carries the rotation the server has, so it waits until that one hits the chest first
-        val hit = agent.sentHit(pos, null) ?: return
-        agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
-        clicks++
-        clickedAt = agent.ticks
     }
 
     private fun takeOne(agent: Agent, pos: BlockPos) {
@@ -136,11 +150,24 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
         }
         if ((agent.ticks - openedAt) % TAKE_TICKS != 0L) return
         val player = body.player
-        val slot = menu.slots.indexOfFirst { !it.isPlayerInventory && wanted.wants(player, it.item) }
+        val slot = menu.slots.indexOfFirst {
+            !it.isPlayerInventory && wanted.wants(player, it.item) && player.inventory.fits(it.item)
+        }
         if (slot < 0) {
             body.closeContainer()
             done(agent, pos)
             return
+        }
+        val itemCount = menu.slots[slot].item.count
+        if (slot == lastTakenSlot && itemCount == lastTakenCount) {
+            if (++failedTakes >= MAX_FAILED_TAKES) {
+                giveUp(agent, pos, "stuck taking slot $slot")
+                return
+            }
+        } else {
+            lastTakenSlot = slot
+            lastTakenCount = itemCount
+            failedTakes = 0
         }
         body.takeFromContainer(slot)
     }
@@ -152,6 +179,7 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
     }
 
     private fun giveUp(agent: Agent, pos: BlockPos, reason: String) {
+        if (agent.body.containerMenu != null) agent.body.closeContainer()
         chests.giveUp(pos)
         chest = null
         agent.logger.debug("Gave up on chest {}: {}", pos, reason)
@@ -159,18 +187,11 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
 
     private companion object {
         const val NEVER = Long.MIN_VALUE / 2
-
-        /**
-         * From the eyes to the chest center.
-         */
         const val REACH = 4.0
         const val WALK_RADIUS = 2.0
-
-        /**
-         * A menu opening this long after a click came from it; without one, the chest is clicked again.
-         */
         const val SCREEN_TICKS = 10
         const val MAX_CLICKS = 4
+        const val MAX_FAILED_TAKES = 3
         const val TAKE_TICKS = 5
         const val CHEST_TICKS = 12 * 20
     }

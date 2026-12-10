@@ -52,7 +52,6 @@ public class Landing(
             return Controls(bearing, sweep.farthestXRot, shouldFireRocket = false, isBoosted = false)
         }
 
-        // No pitch comes down within the horizon: far too high, which no rocket helps with.
         val overhead = sweep.bestError == Double.POSITIVE_INFINITY && position.y > target.y
         val missed = sweep.bestError > LANDING_TOLERANCE
         val fire = missed && !overhead && sweep.bestAlong < 0.0 && rockets.canFire
@@ -78,7 +77,14 @@ public class Landing(
     /**
      * Finds the pitch that lands just short of the target unhurt, and the one that lands farthest along the way.
      */
-    private fun sweepXRots(position: Vec3, deltaMovement: Vec3, bearing: Float, distance: Double, dx: Double, dz: Double) {
+    private fun sweepXRots(
+        position: Vec3,
+        deltaMovement: Vec3,
+        bearing: Float,
+        distance: Double,
+        dx: Double,
+        dz: Double,
+    ) {
         val unitX = if (distance > MIN_DISTANCE) dx / distance else 0.0
         val unitZ = if (distance > MIN_DISTANCE) dz / distance else 1.0
         sweep.reset()

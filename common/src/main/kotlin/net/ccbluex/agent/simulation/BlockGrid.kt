@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.simulation
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.VoxelShape
 
@@ -35,4 +36,13 @@ public interface BlockGrid {
      * The collision shape of the block, relative to its corner.
      */
     public fun shape(x: Int, y: Int, z: Int): VoxelShape
+
+    /**
+     * Increases whenever cached blocks or shapes in this grid may have changed.
+     *
+     * @agent gemini-4-neon
+     */
+    @InternalAgentApi
+    public val generation: Long
+        get() = 0L
 }

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v26_3.paper.body
 
+import net.ccbluex.agent.math.Mth
 import org.bukkit.Location
 import org.bukkit.event.player.PlayerMoveEvent
 import org.bukkit.event.player.PlayerTeleportEvent
@@ -35,17 +36,19 @@ internal class MoveEvents(private val player: BotPlayer) {
 
     private var last: Location? = null
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun tick() {
         val bukkit = player.bukkitEntity
         val to = bukkit.location
-        // A jump this far is a teleport, which fires its own event
         val from = last?.takeIf { it.world == to.world && it.distanceSquared(to) <= TELEPORT_SQUARED }
         if (from == null) {
             last = to
             return
         }
         val moved = from.distanceSquared(to) > MIN_MOVE_SQUARED
-        val turned = abs(from.yaw - to.yaw) + abs(from.pitch - to.pitch) > MIN_TURN
+        val turned = abs(Mth.wrapDegrees(from.yaw - to.yaw)) + abs(from.pitch - to.pitch) > MIN_TURN
         if (!moved && !turned || player.isImmobile) return
         last = to
         val event = PlayerMoveEvent(bukkit, from, to.clone())
@@ -63,7 +66,6 @@ internal class MoveEvents(private val player: BotPlayer) {
     }
 
     private companion object {
-        // ServerGamePacketListenerImpl's thresholds for firing the event
         const val MIN_MOVE_SQUARED = 1.0 / 256
         const val MIN_TURN = 10f
         const val TELEPORT_SQUARED = 8.0 * 8.0

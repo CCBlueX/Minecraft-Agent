@@ -45,9 +45,14 @@ import kotlin.random.asKotlinRandom
  * another spot and looks about, all within 8 blocks of where it began.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
-public suspend fun Agent.keepBusy(limitTicks: Int, allows: Predicate<BlockPos> = Predicate { true }, isDone: () -> Boolean = { false }) {
+public suspend fun Agent.keepBusy(
+    limitTicks: Int,
+    allows: Predicate<BlockPos> = Predicate { true },
+    isDone: () -> Boolean = { false },
+) {
     val player = body.player
     val origin = player.blockPosition()
     val near = Predicate<BlockPos> { it.closerThan(origin, 8.0) && allows.test(it) }
@@ -62,7 +67,7 @@ public suspend fun Agent.keepBusy(limitTicks: Int, allows: Predicate<BlockPos> =
         if (block != null && !isOver() && !mine(block)) skipped += block
         val spot = strollSpots(body.level, origin, player.blockPosition()).randomOrNull(random.asKotlinRandom())
         if (spot != null && !isOver()) goTo(Vec3.atBottomCenterOf(spot), 0.5)
-        if (!isOver()) lookAbout(random)
+        if (!isOver()) lookAbout(random, ::isOver)
     }
 }
 
@@ -71,21 +76,26 @@ public suspend fun Agent.keepBusy(limitTicks: Int, allows: Predicate<BlockPos> =
  * room for the body and no fluid in or under them.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun strollSpots(level: BlockGetter, origin: BlockPos, feet: BlockPos): List<BlockPos> =
     (-7..7).flatMap { dx -> (-7..7).flatMap { dz -> (-1..1).map { dy -> feet.offset(dx, dy, dz) } } }.filter { spot ->
         val below = spot.below()
+        val hasSpace = listOf(spot, spot.above()).all {
+            level.getBlockState(it).getCollisionShape(level, it).isEmpty && level.getFluidState(it).isEmpty
+        }
         !spot.closerThan(feet, 4.0) && spot.closerThan(origin, 8.0) &&
-            listOf(spot, spot.above()).all { level.getBlockState(it).getCollisionShape(level, it).isEmpty && level.getFluidState(it).isEmpty } &&
-            level.getFluidState(below).isEmpty && level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)
+            hasSpace && level.getFluidState(below).isEmpty &&
+            level.getBlockState(below).isFaceSturdy(level, below, Direction.UP)
     }
 
 /**
  * Turns to look somewhere else about it at a calm pace, in whole mouse steps, and looks there for a moment.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal suspend fun Agent.lookAbout(random: Random) {
+internal suspend fun Agent.lookAbout(random: Random, stop: () -> Boolean = { false }) {
     val player = body.player
     val turn = 30f + random.nextFloat() * 120f
     val to = ViewRotation(player.yRot + if (random.nextBoolean()) turn else -turn, -20f + random.nextFloat() * 65f)
@@ -94,10 +104,15 @@ internal suspend fun Agent.lookAbout(random: Random) {
     fun steps(degrees: Float) = if (step > 0f) (degrees / step).roundToInt() * step else degrees
     val limit = 40 + random.nextInt(80)
     tickUntil { ticks ->
+        if (stop()) return@tickUntil true
         takeMovement()
         val from = ViewRotation(player.yRot, player.xRot)
         val next = turning.turn(from, to, LookPurpose.VIEW)
-        body.look(ViewRotation(from.yRot + steps(next.yRot - from.yRot), from.xRot + steps(next.xRot - from.xRot)), LookPurpose.VIEW)
-        !player.isAlive || ticks >= limit
+        val rotated = ViewRotation(
+            from.yRot + steps(next.yRot - from.yRot),
+            from.xRot + steps(next.xRot - from.xRot),
+        )
+        body.look(rotated, LookPurpose.VIEW)
+        !player.isAlive || ticks >= limit || stop()
     }
 }

@@ -1,6 +1,12 @@
 // The 1.8.8 plugin: plain Kotlin JVM against the stock Spigot 1.8.8 server jar (v1_8_R3). The plugin jar bundles the
 // library modules with Kotlin, coroutines, fastutil and SLF4J, since 1.8 has no plugin libraries and none of them.
 // `./gradlew :v1_8_8-spigot:runServer -PserverJar=<jar>` starts a headless 1.8.8 server with it.
+import dev.detekt.gradle.extensions.DetektExtension
+
+extensions.configure<DetektExtension> {
+    source.from("src/smoke/kotlin")
+}
+
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 dependencies {

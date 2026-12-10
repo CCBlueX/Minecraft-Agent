@@ -45,8 +45,16 @@ class BreakableBlocksTest {
     @Test
     fun `the ground, stone, ores and trees are natural`() {
         val natural = listOf(
-            Blocks.GRASS_BLOCK, Blocks.DIRT, Blocks.STONE, Blocks.DEEPSLATE, Blocks.GRAVEL, Blocks.SAND, Blocks.IRON_ORE,
-            Blocks.OAK_LOG, Blocks.OAK_LEAVES, Blocks.NETHERRACK,
+            Blocks.GRASS_BLOCK,
+            Blocks.DIRT,
+            Blocks.STONE,
+            Blocks.DEEPSLATE,
+            Blocks.GRAVEL,
+            Blocks.SAND,
+            Blocks.IRON_ORE,
+            Blocks.OAK_LOG,
+            Blocks.OAK_LEAVES,
+            Blocks.NETHERRACK,
         )
         for (block in natural) {
             assertTrue(BreakableBlocks.NATURAL.isBreakable(block.defaultBlockState().toAgent()), "$block")
@@ -73,7 +81,8 @@ class BreakableBlocksTest {
             MinecraftBootstrap.ensureInitialized()
             val vanilla = ServerPacksSource.createVanillaPackSource().fullResources()
             val resources = MultiPackResourceManager(PackType.SERVER_DATA, listOf(vanilla))
-            TagLoader.loadTagsForExistingRegistries(resources, RegistryLayer.createRegistryAccess().getLayer(RegistryLayer.STATIC))
+            val staticAccess = RegistryLayer.createRegistryAccess().getLayer(RegistryLayer.STATIC)
+            TagLoader.loadTagsForExistingRegistries(resources, staticAccess)
                 .forEach { it.apply() }
         }
     }

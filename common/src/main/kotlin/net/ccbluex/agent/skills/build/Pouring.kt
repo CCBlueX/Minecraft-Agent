@@ -44,6 +44,7 @@ import net.ccbluex.agent.world.item.Items
  * there.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Agent.pour(pos: BlockPos, wanted: BlockState, scaffold: Scaffold): Boolean {
     val level = body.level
@@ -51,34 +52,68 @@ internal suspend fun Agent.pour(pos: BlockPos, wanted: BlockState, scaffold: Sca
     if (fluid == Fluid.EMPTY) return false
     val bucket = ItemMatch.of(if (fluid == Fluid.LAVA) Items.LAVA_BUCKET else Items.WATER_BUCKET)
     val into = !isLiquid(wanted)
-    // The cell and the open cells beside and under it, where the liquid runs before it settles
-    val wet = if (into) emptyList() else (Direction.entries - Direction.UP).map(pos::relative).filter { level.getBlockState(it).canBeReplaced() } + pos
+    val wet = if (into) {
+        emptyList()
+    } else {
+        (Direction.entries - Direction.UP).map(pos::relative).filter { level.getBlockState(it).canBeReplaced() } + pos
+    }
     fun isDry(feet: Vec3): Boolean {
         val box = body.player.boundingBox.move(feet.subtract(body.player.position()))
         return wet.none { box.intersects(AABB(it)) }
     }
     val clicks = clicks(pos, scaffold, into) { click, _ ->
-        // Water poured at a block that can hold it goes into that block
-        val holds = fluid == Fluid.WATER && level.getBlockState(click.against).hasProperty(BlockStateProperties.WATERLOGGED)
+        val holds = fluid == Fluid.WATER &&
+            level.getBlockState(click.against).hasProperty(BlockStateProperties.WATERLOGGED)
         (into || !holds) && isDry(click.stand ?: body.player.position())
     }
     val usable = if (scaffold.hasSpare()) clicks else clicks.filter { !it.needsScaffold }
     for ((stand, group) in usable.groupBy { it.stand }.entries.take(3)) {
-        if (stand != null) {
-            if (group.first().needsScaffold && !scaffold.carriesSpare()) scaffold.free(BlockPos.containing(stand).below())
-            stepTo(stand, pos, scaffold)
-        }
-        if (!isDry(body.player.position())) continue
-        for (click in group) {
-            val eye = body.player.eyePosition
-            if (eye.distanceTo(click.point) > BLOCK_REACH || !level.isSeen(eye, click.point, click.against, click.face, body.player)) continue
-            if (pourOn(bucket, click.against, click.face, pos, wanted)) {
-                if (fluid == Fluid.LAVA) awaitSettled(pos)
-                return true
-            }
-        }
+        if (pourAtStand(stand, group, pos, scaffold, bucket, wanted, fluid, ::isDry)) return true
     }
     return isBuilt(level, pos, wanted)
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private suspend fun Agent.pourAtStand(
+    stand: Vec3?,
+    group: List<Click>,
+    pos: BlockPos,
+    scaffold: Scaffold,
+    bucket: ItemMatch,
+    wanted: BlockState,
+    fluid: Fluid,
+    isDry: (Vec3) -> Boolean,
+): Boolean {
+    if (stand != null) {
+        if (group.first().needsScaffold && !scaffold.carriesSpare()) {
+            scaffold.free(BlockPos.containing(stand).below())
+        }
+        stepTo(stand, pos, scaffold)
+    }
+    return isDry(body.player.position()) && tryPourGroup(group, bucket, pos, wanted, fluid)
+}
+
+private suspend fun Agent.tryPourGroup(
+    group: List<Click>,
+    bucket: ItemMatch,
+    pos: BlockPos,
+    wanted: BlockState,
+    fluid: Fluid,
+): Boolean {
+    val level = body.level
+    for (click in group) {
+        val eye = body.player.eyePosition
+        val seen = eye.distanceTo(click.point) <= BLOCK_REACH &&
+            level.isSeen(eye, click.point, click.against, click.face, body.player)
+        if (!seen) continue
+        if (pourOn(bucket, click.against, click.face, pos, wanted)) {
+            if (fluid == Fluid.LAVA) awaitSettled(pos)
+            return true
+        }
+    }
+    return false
 }
 
 /**
@@ -86,17 +121,19 @@ internal suspend fun Agent.pour(pos: BlockPos, wanted: BlockState, scaffold: Sca
  * yet to reach and runs into it there.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private suspend fun Agent.awaitSettled(pos: BlockPos) {
     val level = body.level
-    fun lava() = BlockPos.betweenClosed(pos.offset(-4, -4, -4), pos.offset(4, 0, 4)).count { level.getBlockState(it).fluidState.type == Fluid.LAVA }
+    fun lava() = BlockPos.betweenClosed(pos.offset(-4, -4, -4), pos.offset(4, 0, 4))
+        .count { level.getBlockState(it).fluidState.type == Fluid.LAVA }
     var count = lava()
     var still = 0
     tickUntil { ticks ->
         val now = lava()
         still = if (now == count) still + 1 else 0
         count = now
-        still >= 40 || ticks >= 200
+        still >= 40 || ticks >= 200 || !body.player.isAlive
     }
 }
 
@@ -105,28 +142,34 @@ private suspend fun Agent.awaitSettled(pos: BlockPos) {
  * stands at [pos].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-private suspend fun Agent.pourOn(bucket: ItemMatch, against: BlockPos, face: Direction?, pos: BlockPos, wanted: BlockState): Boolean {
+private suspend fun Agent.pourOn(
+    bucket: ItemMatch,
+    against: BlockPos,
+    face: Direction?,
+    pos: BlockPos,
+    wanted: BlockState,
+): Boolean {
     val level = body.level
-    // Looked up anew each time, as holding it moves it into the hotbar
     val slot = body.player.inventory.slotOf(bucket)
     if (slot < 0) return false
     try {
         val hotbar = body.hold(slot)
-        // A sneaking player's bucket pours beside a block that holds water instead of into it; the server learns of
-        // the sneak ending a tick after the client
         var standing = 0
         tickUntil { ticks ->
             takeMovement()
             body.selectHotbarSlot(hotbar)
             standing = if (body.player.isShiftKeyDown) 0 else standing + 1
-            standing >= 2 || ticks >= 10
+            standing >= 2 || ticks >= 10 || !body.player.isAlive
         }
-        val hit = aimAt(against, face, hotbar)
-        hit ?: return false
+        val hit = aimAt(against, face, hotbar) ?: return false
         body.selectHotbarSlot(hotbar)
-        val used = body.useItem(InteractionHand.MAIN_HAND)
-        tickConditional(20) { takeMovement(); isBuilt(level, pos, wanted) }
+        body.useItem(InteractionHand.MAIN_HAND)
+        tickConditional(20) {
+            takeMovement()
+            !body.player.isAlive || isBuilt(level, pos, wanted)
+        }
     } finally {
         body.releaseHotbarSlot()
     }

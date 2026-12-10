@@ -54,8 +54,11 @@ public open class BlockPos(x: Int, y: Int, z: Int) : Vec3i(x, y, z) {
     public open fun relative(direction: Direction): BlockPos =
         BlockPos(x + direction.stepX, y + direction.stepY, z + direction.stepZ)
 
-    public open fun relative(direction: Direction, steps: Int): BlockPos = if (steps == 0) this else
+    public open fun relative(direction: Direction, steps: Int): BlockPos = if (steps == 0) {
+        this
+    } else {
         BlockPos(x + direction.stepX * steps, y + direction.stepY * steps, z + direction.stepZ * steps)
+    }
 
     public fun mutable(): MutableBlockPos = MutableBlockPos(x, y, z)
 

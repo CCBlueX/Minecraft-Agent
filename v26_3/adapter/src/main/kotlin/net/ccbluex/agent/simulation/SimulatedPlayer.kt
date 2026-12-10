@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.simulation
 
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.minecraft.core.component.DataComponents
@@ -36,6 +37,8 @@ import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sqrt
+import net.ccbluex.agent.math.Vec3 as AgentVec3
+import net.ccbluex.agent.world.entity.Player as AgentPlayer
 
 /**
  * A vanilla player entity that is never added to a level and moves through the real one with a fixed [input].
@@ -94,10 +97,10 @@ public class SimulatedPlayer private constructor(
     override var hasBackedOffEdge: Boolean = false
         private set
 
-    override val predictedPos: net.ccbluex.agent.math.Vec3
+    override val predictedPos: AgentVec3
         get() = position().toAgent()
 
-    override val player: net.ccbluex.agent.world.entity.Player
+    override val player: AgentPlayer
         get() = toAgent()
 
     init {
@@ -106,7 +109,7 @@ public class SimulatedPlayer private constructor(
             addEffect(MobEffectInstance(effect))
         }
         for (slot in EquipmentSlot.VALUES) {
-            equipment.set(slot, source.getItemBySlot(slot))
+            equipment.set(slot, source.getItemBySlot(slot).copy())
         }
         abilities.flying = source.abilities.flying
         abilities.mayfly = source.abilities.mayfly
@@ -144,9 +147,13 @@ public class SimulatedPlayer private constructor(
 
     override fun gameMode(): GameType? = sourceGameMode
 
+    /**
+     * @agent gemini-4-neon
+     */
     override fun tick() {
         hasBackedOffEdge = false
 
+        val wasTicking = ticking.get()
         ticking.set(true)
         try {
             if (continuesTick) {
@@ -157,7 +164,7 @@ public class SimulatedPlayer private constructor(
                 super.tick()
             }
         } finally {
-            ticking.set(false)
+            ticking.set(wasTicking)
         }
 
         removeExpiredEffects()
@@ -251,8 +258,11 @@ public class SimulatedPlayer private constructor(
         return !isSprinting && input.hasForwardImpulse() && canSprint && free
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun shouldStopRunSprinting() =
-        !isSprintingPossible(abilities.flying) || !input.hasForwardImpulse() ||
+        !isSprintingPossible(abilities.flying) || !input.hasForwardImpulse() || isSlowDueToUsingItem ||
             horizontalCollision && !minorHorizontalCollision
 
     private fun shouldStopSwimSprinting() =
@@ -262,6 +272,8 @@ public class SimulatedPlayer private constructor(
     /**
      * LocalPlayer.isHorizontalCollisionMinor: the wall is grazed when the player moved within a few degrees of where
      * its input pushed.
+     *
+     * @agent gemini-4-neon
      */
     override fun isHorizontalCollisionMinor(movement: Vec3): Boolean {
         val yRot = (yRot * Mth.DEG_TO_RAD).toDouble()
@@ -276,7 +288,8 @@ public class SimulatedPlayer private constructor(
         }
 
         val dot = wantedX * movement.x + wantedZ * movement.z
-        return acos(dot / sqrt(wantedLengthSqr * movedLengthSqr)) < MINOR_COLLISION_ANGLE
+        val cosine = (dot / sqrt(wantedLengthSqr * movedLengthSqr)).coerceIn(-1.0, 1.0)
+        return acos(cosine) < MINOR_COLLISION_ANGLE
     }
 
     override fun move(moverType: MoverType, delta: Vec3) {
@@ -311,19 +324,13 @@ public class SimulatedPlayer private constructor(
 
     override fun isLocalClientAuthoritative(): Boolean = true
 
-    // On a server level Entity.isLocalInstanceAuthoritative asks this instead, which a player otherwise answers
-    // with true and so would leave the simulation's own movement to a client.
     override fun isClientAuthoritative(): Boolean = false
 
     override fun isEffectiveAi(): Boolean = true
 
-    override fun pushEntities() {
-        // Would push the real entities around
-    }
+    override fun pushEntities(): Unit = Unit
 
     public companion object {
-        private const val FLAG_FALL_FLYING = 7
-        private const val INPUT_FRICTION = 0.98f
         private const val MINOR_COLLISION_MIN_LENGTH_SQR = 1.0E-5f
         private const val MINOR_COLLISION_ANGLE = 0.13962634f
 

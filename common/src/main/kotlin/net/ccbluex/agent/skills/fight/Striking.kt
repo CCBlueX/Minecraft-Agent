@@ -32,6 +32,7 @@ import kotlin.math.roundToLong
  * jumps, misses, the return hit after taking one, and noticing which hits landed for the tally and the w-tap.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Striking(private val fight: BuiltInFight) {
 
@@ -67,46 +68,54 @@ internal class Striking(private val fight: BuiltInFight) {
     private val body get() = fight.body
     private val player get() = fight.player
 
+    /** @agent gemini-4-neon */
     fun attack(target: LivingEntity) {
         val tick = fight.tick
         if (critJump && player.onGround() && tick - critJumpAt > CRIT_LAND_TICKS) critJump = false
-        val distance = fight.reachDistance(target)
-        val strength = body.attackStrength.toDouble()
         val cpsMode = fight.cpsMode
+        val strength = body.attackStrength.toDouble()
+        if (tryHitBack(target, tick, strength, cpsMode)) return
+        if (tryCritJump(fight.reachDistance(target), tick, strength, cpsMode)) return
+        if (waitingForFall(cpsMode)) return
         val ready = if (cpsMode) tick >= nextAttack else strength >= threshold
-        if (!cpsMode && tick <= hitBackUntil && strength >= SPRINT_HIT && tick >= swingAfter && canHit(target)) {
-            // The return hit goes in at once, with the sprint kept for its knockback
-            hitBackUntil = 0
-            critJump = false
-            swingOrMiss(target)
-            return
-        }
-        if (fight.rules.crits && !critJump && player.onGround() && !fight.sneak && !fight.footwork.isCornered &&
-            distance < fight.maxReach() + 1.5
-        ) {
-            if (!cpsMode && wantCrit && strength >= threshold - CRIT_EARLY) {
-                startCritJump(tick)
-                return
-            }
-            if (cpsMode && fight.random.nextDouble() < fight.critChance * CPS_CRIT_SHARE) startCritJump(tick)
-        }
-        // A crit under 1.9 rules lands only while falling: wait for the top of the jump
-        if (!cpsMode && critJump && !player.onGround() && (player.deltaMovement.y >= 0 || player.fallDistance <= 0))
-            return
-        if (!ready || tick < swingAfter) return
-        val aimed = fight.aimedAt(target)
-        if (fight.inReach(target) && aimed && fight.hasLineOfSight(target)) {
-            if (critJump && !cpsMode) fight.sprint = false
-            swingOrMiss(target)
-        } else if (cpsMode && aimed && distance <= fight.maxReach() + 1.5) {
-            // A click into the air close by, as players do while closing in
-            body.swing(InteractionHand.MAIN_HAND)
-            nextAttack = tick + interval()
-        }
+        if (!ready || tick < swingAfter || !canHit(target)) return
+        if (critJump && !cpsMode) fight.sprint = false
+        fight.footwork.releaseBlockHit()
+        swingOrMiss(target)
     }
 
-    private fun canHit(target: LivingEntity) =
-        fight.inReach(target) && fight.aimedAt(target) && fight.hasLineOfSight(target)
+    private fun tryHitBack(target: LivingEntity, tick: Long, strength: Double, cpsMode: Boolean): Boolean {
+        if (cpsMode || tick > hitBackUntil || strength < SPRINT_HIT || tick < swingAfter || !canHit(target)) {
+            return false
+        }
+        hitBackUntil = 0
+        critJump = false
+        fight.footwork.releaseBlockHit()
+        swingOrMiss(target)
+        return true
+    }
+
+    private fun tryCritJump(distance: Double, tick: Long, strength: Double, cpsMode: Boolean): Boolean {
+        if (!canStartCrit(distance)) return false
+        if (!cpsMode && wantCrit && strength >= threshold - CRIT_EARLY) {
+            startCritJump(tick)
+            return true
+        }
+        if (cpsMode && fight.random.nextDouble() < fight.critChance * CPS_CRIT_SHARE) startCritJump(tick)
+        return false
+    }
+
+    private fun canStartCrit(distance: Double): Boolean {
+        val grounded = player.onGround() && !fight.sneak && !fight.footwork.isCornered
+        return fight.rules.crits && !critJump && grounded && distance < fight.maxReach() + 1.5
+    }
+
+    private fun waitingForFall(cpsMode: Boolean): Boolean =
+        !cpsMode && critJump && !player.onGround() && (player.deltaMovement.y >= 0 || player.fallDistance <= 0)
+
+    private fun canHit(target: LivingEntity): Boolean =
+        fight.inReach(target) && fight.aimedAt(target) && fight.hasLineOfSight(target) &&
+            fight.navigator.canHit(target) && body.picks(target, fight.maxReach() + 3.0)
 
     private fun startCritJump(tick: Long) {
         fight.jump = true
@@ -126,7 +135,6 @@ internal class Striking(private val fight: BuiltInFight) {
         body.swing(InteractionHand.MAIN_HAND)
         lastAttack = tick
         nextAttack = tick + interval()
-        // A swing restarts the 1.9 cooldown
         if (!fight.cpsMode) swingAfter = tick + MISS_COOLDOWN
         wantCrit = false
         critJump = false

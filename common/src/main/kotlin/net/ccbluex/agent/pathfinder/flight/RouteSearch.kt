@@ -30,6 +30,7 @@ import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.WeightedEdge
+import net.ccbluex.agent.pathfinder.route.simplifyPath
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -103,7 +104,9 @@ public class RouteSearch(
 
     override fun neighbors(node: BlockPos): Iterable<WeightedEdge<BlockPos>> = moves.neighbors(node)
 
-    // Ticks to the goal, split the way its nearest end lies, as flying up and down is slower than flying on.
+    /**
+     * @agent gemini-4-neon
+     */
     override fun heuristic(node: BlockPos): Double {
         val distance = goal.distance(node)
         val center = Vec3.atBottomCenterOf(node)
@@ -147,43 +150,29 @@ public class RouteSearch(
 
                 val over = point.copy(y = height.toDouble())
                 if (isClearLine(terrain, up, over) && isClearLine(terrain, over, point)) {
-                    return Outcome.Found(Route(start, simplify(listOf(start, up, over, point)), true))
+                    val corners = listOf(start, up, over, point)
+                    val simplified = simplifyPath(corners) { a, b -> isClearLine(terrain, a, b) }
+                    return Outcome.Found(Route(start, simplified, true))
                 }
             }
         }
         return null
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun path(nodes: List<BlockPos>, canReach: Boolean): Route {
         val points = ArrayList<Vec3>(nodes.size)
         points += start
         for (index in 1 until nodes.size) {
             points += moves.point(nodes[index])
         }
-        return Route(start, simplify(points), canReach)
-    }
-
-    /**
-     * [points] without the corners that the line from the last kept corner passes clear.
-     */
-    private fun simplify(points: List<Vec3>): List<Vec3> {
-        val corners = arrayListOf(points.first())
-        var anchor = 0
-        while (anchor < points.lastIndex) {
-            var next = anchor + 1
-            while (next < points.lastIndex && isClearLine(terrain, points[anchor], points[next + 1])) {
-                next++
-            }
-            corners += points[next]
-            anchor = next
-        }
-        return corners
+        return Route(start, simplifyPath(points) { from, to -> isClearLine(terrain, from, to) }, canReach)
     }
 
     private companion object {
         const val MAX_CLIMB = 32
-
-        // Finds a route much sooner for one a little longer than the shortest; its corners are cut anyway.
         const val HEURISTIC_WEIGHT = 1.5
     }
 

@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.fight
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.entity.MinecartTNT
@@ -76,6 +77,8 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
     /**
      * The free cell beside the target's feet the rail goes in, nearest the fighter so the arrow does not meet the
      * target first. Over a gap of one block when the fighter carries obsidian to fill it.
+     *
+     * @agent gemini-4-neon
      */
     private fun spot(fight: BuiltInFight): BlockPos? {
         val target = fight.target ?: return null
@@ -87,18 +90,28 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
         for (dx in -1..1) for (dz in -1..1) {
             if (dx == 0 && dz == 0) continue
             val block = feet.offset(dx, 0, dz)
-            if (!Building.air(fight, block) || !fight.mayPlace(block) || Building.occupied(fight, block, 1)) continue
-            val ground = block.below()
-            val filled = obsidian && Building.air(fight, ground) && fight.mayPlace(ground) &&
-                Building.solid(fight, ground.below()) && !Building.occupied(fight, ground, 1)
-            if (!Building.solid(fight, ground) && !filled) continue
-            val distance = Building.top(ground).distanceTo(eye)
-            if (distance <= PLACE_REACH && distance < bestDistance) {
+            val distance = cartSpotDistance(fight, eye, block, obsidian) ?: continue
+            if (distance < bestDistance) {
                 best = block
                 bestDistance = distance
             }
         }
         return best
+    }
+
+    private fun cartSpotDistance(
+        fight: BuiltInFight,
+        eye: Vec3,
+        block: BlockPos,
+        hasObsidian: Boolean,
+    ): Double? {
+        if (!Building.air(fight, block) || !fight.mayPlace(block) || Building.occupied(fight, block, 1)) return null
+        val ground = block.below()
+        val filled = hasObsidian && Building.air(fight, ground) && fight.mayPlace(ground) &&
+            Building.solid(fight, ground.below()) && !Building.occupied(fight, ground, 1)
+        if (!Building.solid(fight, ground) && !filled) return null
+        val distance = Building.top(ground).distanceTo(eye)
+        return distance.takeIf { it <= PLACE_REACH }
     }
 
     private fun phase(fight: BuiltInFight, phase: Phase) {
@@ -123,32 +136,37 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
         phase(fight, Phase.SHOOT)
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         if (fight.tick - since > MAX_TICKS) return false
         val elapsed = fight.tick - phaseAt
-        when (phase) {
-            Phase.BASE -> {
-                if (!fight.hands.hold { it.isOf(Items.OBSIDIAN) } || !Building.air(fight, cell.below())) return false
-                if (!place(fight, cell.below(2))) return elapsed <= 4
-                phase(fight, Phase.RAIL)
-            }
-            Phase.RAIL -> {
-                if (!fight.hands.hold { it.isOf(Items.RAIL) } || !Building.air(fight, cell)) return false
-                if (!place(fight, cell.below())) return elapsed <= 4
-                phase(fight, Phase.CART)
-            }
-            Phase.CART -> {
-                val rail = fight.body.level.getBlockState(cell).`is`(BlockTags.RAILS)
-                if (!rail || !fight.hands.hold { it.isOf(Items.TNT_MINECART) }) return false
-                // The cart is an entity: the minecart item used on the rail spawns it
-                if (!place(fight, cell)) return elapsed <= 4
-                cart = fight.body.level.getEntitiesOfClass(MinecartTNT::class.java, AABB(cell)).firstOrNull()
-                    ?: return false
-                startDraw(fight)
-            }
-            Phase.SHOOT -> return shoot(fight)
+        return when (phase) {
+            Phase.BASE -> tickBase(fight, elapsed)
+            Phase.RAIL -> tickRail(fight, elapsed)
+            Phase.CART -> tickCart(fight, elapsed)
+            Phase.SHOOT -> shoot(fight)
         }
+    }
+
+    private fun tickBase(fight: BuiltInFight, elapsed: Long): Boolean {
+        if (!fight.hands.hold { it.isOf(Items.OBSIDIAN) } || !Building.air(fight, cell.below())) return false
+        if (place(fight, cell.below(2))) phase(fight, Phase.RAIL) else return elapsed <= 4
+        return true
+    }
+
+    private fun tickRail(fight: BuiltInFight, elapsed: Long): Boolean {
+        if (!fight.hands.hold { it.isOf(Items.RAIL) } || !Building.air(fight, cell)) return false
+        if (place(fight, cell.below())) phase(fight, Phase.CART) else return elapsed <= 4
+        return true
+    }
+
+    private fun tickCart(fight: BuiltInFight, elapsed: Long): Boolean {
+        val rail = fight.body.level.getBlockState(cell).`is`(BlockTags.RAILS)
+        if (!rail || !fight.hands.hold { it.isOf(Items.TNT_MINECART) }) return false
+        if (!place(fight, cell)) return elapsed <= 4
+        cart = fight.body.level.getEntitiesOfClass(MinecartTNT::class.java, AABB(cell)).firstOrNull() ?: return false
+        startDraw(fight)
         return true
     }
 
@@ -162,13 +180,11 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
         val at = cart.position()
         val away = fight.player.position().distanceTo(at)
         val held = fight.tick - phaseAt
-        // The target walked off: the cart stays for later
         if (target.position().distanceTo(at) > LEFT_CART || held > draw + GIVE_UP_TICKS) return false
         fight.moveControlled = true
         if (away < SAFE + 1) fight.forward = -1f
         val rotation = Aiming.rotation(fight.player.eyePosition, at.add(0.0, 0.5, 0.0))
         fight.lookAt(rotation, 4.0)
-        // From 5 blocks the cart spans about 6 degrees either side of its middle; a held draw takes a worse shot
         val tolerance = if (held > draw + HURRY_TICKS) 9.0 else 6.0
         if (held < draw || away < SAFE && held < draw + HURRY_TICKS || !fight.aimed(rotation, tolerance) ||
             !fight.hasLineOfSight(cart)
@@ -190,7 +206,6 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
         return fight.clickLands() && Building.placeOn(fight, against, Direction.UP)
     }
 
-    // Changing the held item lowers a drawn bow without shooting it
     override fun end(fight: BuiltInFight) {
         fight.hands.holdPrimary()
         if (!shot && fight.body.isUsingItem && fight.hands.mainHand.isOf(Items.BOW)) fight.body.releaseUsingItem()

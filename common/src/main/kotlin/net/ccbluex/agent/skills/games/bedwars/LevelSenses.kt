@@ -27,6 +27,7 @@ import net.ccbluex.agent.skills.games.LevelRoundSenses
 import net.ccbluex.agent.skills.games.LoadedBlocks
 import net.ccbluex.agent.skills.games.RoundFacts
 import net.ccbluex.agent.skills.games.RoundState
+import net.ccbluex.agent.skills.games.centroidOrNull
 import net.ccbluex.agent.skills.shop.Currency
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockKind
@@ -38,7 +39,7 @@ import net.ccbluex.agent.world.item.DyeColor
 
 /**
  * A Bed Wars round of a client: the team texts from [LevelSenses.Facts], the rest from the [level]. A team's bed is
- * the one of its colour, or, where the beds' colours do not tell the teams apart as on 1.8 servers, the free bed
+ * the one of its color, or, where the beds' colors do not tell the teams apart as on 1.8 servers, the free bed
  * nearest to where the team was seen. Its island is the agent's spawn, where the agent stands after the teleport
  * from the waiting lobby, or the bed; its generator the iron or gold lying by the bed, the neutral generators the
  * diamonds and emeralds lying between the islands, its shopkeepers the entities the facts name near the island.
@@ -49,6 +50,7 @@ import net.ccbluex.agent.world.item.DyeColor
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public class LevelSenses internal constructor(
@@ -98,7 +100,7 @@ public class LevelSenses internal constructor(
     private var home: Vec3? = null
 
     /**
-     * The bed of each team, kept while it stands when the beds' colours do not tell the teams apart.
+     * The bed of each team, kept while it stands when the beds' colors do not tell the teams apart or while unloaded.
      */
     private var claimed: Map<String, BlockPos> = emptyMap()
     private val placed = HashSet<BlockPos>()
@@ -108,7 +110,7 @@ public class LevelSenses internal constructor(
      * Teams whose bed was seen: once its block is gone from a loaded chunk, it is broken whatever the text says yet.
      */
     private val seenBeds = HashSet<String>()
-    private val islandGenerators = HashMap<String, Generator>()
+    private val islandGenerators = HashMap<Pair<String, Currency>, Generator>()
     private val neutralGenerators = ArrayList<Generator>()
 
     override val ownSpawn: Vec3?
@@ -152,6 +154,11 @@ public class LevelSenses internal constructor(
         }
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-sonnet-5-5
+     * @agent gemini-4-neon
+     */
     override fun scan() {
         val me = self ?: return
         if (home == null && state == RoundState.PLAYING && !isSpectator && me.onGround()) {
@@ -162,43 +169,57 @@ public class LevelSenses internal constructor(
         val beds = blocks.find(level, me.blockPosition()) { it.`is`(BlockKind.BED) }.mapNotNull { pos ->
             level.getBlockState(pos).block.color?.let { it to pos }
         }
-        val colours = beds.associate { (color, pos) -> pos to color }
+        val colors = beds.associate { (color, pos) -> pos to color }
         val members = rows.associate { row ->
             row.name to level.players().filter { it.scoreboardName in row.memberNames && it.isAlive && !it.isSpectator }
         }
         val teamColors = rows.associate { it.name to bedColors(it.color) }
-        val byColour = colours.values.distinct().size > 1
+        val byColor = colors.values.distinct().size > 1
         claimed = claimBeds(
             beds = beds.map { it.second },
             teams = rows.sortedByDescending { it.name == ownTeamName }.map { it.name },
-            byColour = byColour,
-            coloured = { team, bed -> colours[bed] in teamColors.getValue(team) },
+            byColor = byColor,
+            colored = { team, bed -> colors[bed] in teamColors.getValue(team) },
             seen = { team -> if (team == ownTeamName) ownSpawn else middleOf(members.getValue(team)) },
             claimed = claimed,
+            isLoaded = level::isLoaded,
         )
-        // While the own bed stands and is not known yet, any bed might be it
         val own = rows.firstOrNull { it.name == ownTeamName }
         val isOwnBedKnown = own != null && (own.name in claimed || !own.isBedAlive)
-        val guessed = if (byColour || !isOwnBedKnown) emptyMap() else guessBeds(
-            beds = beds.map { it.second },
-            teams = rows.filter { it.isBedAlive && it.name != ownTeamName && it.name !in claimed }.map { it.name },
-            claimed = claimed,
-            from = ownSpawn,
-        )
+        val guessed = if (byColor || !isOwnBedKnown) {
+            emptyMap()
+        } else {
+            guessBeds(
+                beds = beds.map { it.second },
+                teams = rows.filter {
+                    it.isBedAlive && it.name != ownTeamName && it.name !in claimed && it.name !in seenBeds
+                }.map { it.name },
+                claimed = claimed,
+                from = ownSpawn,
+            )
+        }
         seenBeds += claimed.keys
-        known = rows.map { seeTeam(it, members.getValue(it.name), claimed[it.name] ?: guessed[it.name]) }
+        known = rows.map { seeTeam(it, members.getValue(it.name), claimed[it.name], guessed[it.name]) }
         seeGenerators()
     }
 
-    private fun seeTeam(row: TeamFacts, members: List<Player>, bed: BlockPos?): SeenTeam {
+    private fun seeTeam(
+        row: TeamFacts,
+        members: List<Player>,
+        confirmedBed: BlockPos?,
+        guessedBed: BlockPos?,
+    ): SeenTeam {
         val isOwn = row.name == ownTeamName
-        val spawn = (if (isOwn) ownSpawn else null) ?: bed?.let { Vec3.atBottomCenterOf(it) } ?: spawns[row.name]
-        spawn?.let { spawns[row.name] = it }
+        val confirmedSpawn = (if (isOwn) ownSpawn else null) ?: confirmedBed?.let(Vec3::atBottomCenterOf)
+        confirmedSpawn?.let { spawns[row.name] = it }
+        val spawn = confirmedSpawn ?: spawns[row.name] ?: guessedBed?.let(Vec3::atBottomCenterOf)
+        val bed = confirmedBed ?: guessedBed
+        val alive = row.isBedAlive && (confirmedBed != null || row.name !in seenBeds)
         return SeenTeam(
             name = row.name,
             spawn = spawn ?: Vec3.ZERO,
             bed = bed,
-            isBedAlive = row.isBedAlive && (bed != null || row.name !in seenBeds),
+            isBedAlive = alive,
             memberNames = row.memberNames,
             members = members,
             shopkeeper = spawn?.let { npcNear(it, facts::isShopkeeper) },
@@ -209,6 +230,9 @@ public class LevelSenses internal constructor(
     /**
      * The iron and gold of an island drop by the own spawn, or by the bed where the spawn is not known yet, up to 16
      * blocks away; islands lie farther apart. A generator once seen stays known while its drops are picked up.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun seeGenerators() {
         val bases = ArrayList<AABB>()
@@ -218,14 +242,15 @@ public class LevelSenses internal constructor(
                 team.bed?.let { Vec3.atCenterOf(it) },
             )
             bases += centers.map { AABB.ofSize(it, 16.0, 12.0, 16.0) }
-            centers.firstNotNullOfOrNull { center ->
-                items(AABB.ofSize(center, 32.0, 12.0, 32.0)) { it == Currency.IRON || it == Currency.GOLD }
-                    .minByOrNull { it.distanceToSqr(center) }
-            }?.let { islandGenerators[team.name] = Generator(Currency.IRON, it.position(), team.name) }
+            for (currency in listOf(Currency.IRON, Currency.GOLD)) {
+                centers.firstNotNullOfOrNull { center ->
+                    items(AABB.ofSize(center, 32.0, 12.0, 32.0)) { it == currency }
+                        .minByOrNull { it.distanceToSqr(center) }
+                }?.let { islandGenerators[team.name to currency] = Generator(currency, it.position(), team.name) }
+            }
         }
-        if (spawns.size >= 2) {
-            // The neutral generators lie between the islands, within a margin of the farthest one
-            val middle = spawns.values.reduce { a, b -> a.add(b) }.scale(1.0 / spawns.size)
+        val middle = if (spawns.size >= 2) spawns.values.centroidOrNull() else null
+        if (middle != null) {
             val radius = spawns.values.maxOf { it.distanceTo(middle) } + 24.0
             val area = AABB.ofSize(middle, radius * 2, 128.0, radius * 2)
             for (item in items(area) { it == Currency.DIAMOND || it == Currency.EMERALD }) {
@@ -253,12 +278,6 @@ public class LevelSenses internal constructor(
         .minByOrNull { it.position().distanceToSqr(spawn) }
         ?.position()
 
-    private fun bedColors(color: DyeColor): Set<DyeColor> = when (color) {
-        DyeColor.LIME, DyeColor.GREEN -> setOf(DyeColor.LIME, DyeColor.GREEN)
-        DyeColor.CYAN, DyeColor.LIGHT_BLUE -> setOf(DyeColor.CYAN, DyeColor.LIGHT_BLUE)
-        else -> setOf(color)
-    }
-
     /**
      * @agent claude-opus-5-5
      */
@@ -283,7 +302,7 @@ public class LevelSenses internal constructor(
 }
 
 /**
- * A team as the text shows it. [color] is the colour of its bed; lime and green, cyan and light blue count as one.
+ * A team as the text shows it. [color] is the color of its bed; lime and green, cyan and light blue count as one.
  *
  * @property memberNames the names of the players on the team, as the level's players carry them
  * @property isBedAlive whether the text says the bed still stands
@@ -296,82 +315,3 @@ public data class TeamFacts(
     public val memberNames: Set<String>,
     public val isBedAlive: Boolean,
 )
-
-/**
- * The own spawn, once the player stands on the ground at [at] [seconds] into the round: there when it is more than 24
- * blocks from [start], as servers teleport from the waiting lobby after announcing the start; [start] itself once
- * the player stayed for 2 seconds, as servers that teleport first. Null while it may still be teleported.
- *
- * @agent claude-sonnet-5-5
- */
-internal fun islandSpawn(start: Vec3?, at: Vec3, seconds: Int): Vec3? = when {
-    start == null || start.distanceTo(at) > 24.0 -> at
-    seconds >= 2 -> start
-    else -> null
-}
-
-/**
- * The bed of each of [teams], the own team first: by colour where the beds' colours tell the teams apart; else, as
- * on 1.8 servers whose beds all show red, the free bed nearest to where the team was [seen], within 24 blocks.
- * Without colours a bed [claimed] before stays its team's while it stands. Each half of a bed counts as the bed.
- *
- * @agent claude-sonnet-5-5
- */
-internal fun claimBeds(
-    beds: List<BlockPos>,
-    teams: List<String>,
-    byColour: Boolean,
-    coloured: (team: String, bed: BlockPos) -> Boolean,
-    seen: (team: String) -> Vec3?,
-    claimed: Map<String, BlockPos>,
-): Map<String, BlockPos> {
-    val claims = LinkedHashMap<String, BlockPos>()
-    if (!byColour) {
-        for (team in teams) claimed[team]?.takeIf { it in beds }?.let { claims[team] = it }
-    }
-    for (team in teams) {
-        if (team in claims) continue
-        val near = seen(team)
-        val free = beds.filter { bed -> claims.values.none { it.distManhattan(bed) <= 1 } }
-        val bed = when {
-            byColour -> free.filter { coloured(team, it) }.minByOrNull { if (near == null) 0.0 else it.distToCenterSqr(near) }
-            near == null -> null
-            else -> free.filter { it.distToCenterSqr(near) <= 24.0 * 24.0 }.minByOrNull { it.distToCenterSqr(near) }
-        }
-        bed?.let { claims[team] = it }
-    }
-    return claims
-}
-
-/**
- * A bed for each of [teams] that no player was seen by yet, where beds do not show their team's colour: the free
- * beds left after the [claimed] ones, nearest to [from] first. A broken bed is gone from the level, so each of them
- * belongs to a team still in the round, only perhaps not the one it is given; the guess is made again every scan.
- *
- * @agent claude-opus-5-5
- */
-internal fun guessBeds(
-    beds: List<BlockPos>,
-    teams: List<String>,
-    claimed: Map<String, BlockPos>,
-    from: Vec3?,
-): Map<String, BlockPos> {
-    val taken = ArrayList(claimed.values)
-    val free = beds.sortedBy { if (from == null) 0.0 else it.distToCenterSqr(from) }
-    val guesses = HashMap<String, BlockPos>()
-    for (team in teams) {
-        val bed = free.firstOrNull { bed -> taken.none { it.distManhattan(bed) <= 1 } } ?: break
-        guesses[team] = bed
-        taken += bed
-    }
-    return guesses
-}
-
-/**
- * Where [players] stand on average; null for none.
- */
-private fun middleOf(players: List<Player>): Vec3? {
-    if (players.isEmpty()) return null
-    val count = players.size.toDouble()
-    return Vec3(players.sumOf { it.x } / count, players.sumOf { it.y } / count, players.sumOf { it.z } / count)
-}

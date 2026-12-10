@@ -22,6 +22,7 @@ package net.ccbluex.agent.navigation.teleport
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Body
+import net.ccbluex.agent.navigation.Teleporter
 import net.ccbluex.agent.pathfinder.teleport.Route
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.world.block.BlockState
@@ -211,6 +212,10 @@ public class Teleports(private val body: Body) {
             setback = false
         }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun send(run: Teleport) {
         val teleporter = body.teleporter
         if (!run.isSent && teleporter != null) {
@@ -218,27 +223,29 @@ public class Teleports(private val body: Body) {
                 if (setback) {
                     return
                 }
-
-                val previous = lastSent?.position ?: run.route.start
-                val claimsGround = claimsGroundOnDescent && planned.position.y < previous.y
-                val step = if (claimsGround && !planned.onGround) {
-                    Route.Step(planned.position, true, planned.segment)
-                } else {
-                    planned
-                }
-                teleporter.send(step.position, step.onGround)
-                lastSent = step
-
-                val reached = run.route.points[step.segment + 1]
-                if (run.finish != Teleport.Finish.RESYNC &&
-                    step.position.distanceToSqr(reached) < Route.SAME_POSITION_SQ) {
-                    trail += reached
-                }
+                sendStep(teleporter, run, planned)
             }
         }
 
         if (run.isSent) {
             complete(run)
+        }
+    }
+
+    private fun sendStep(teleporter: Teleporter, run: Teleport, planned: Route.Step) {
+        val previous = lastSent?.position ?: run.route.start
+        val claimsGround = claimsGroundOnDescent && planned.position.y < previous.y
+        val step = if (claimsGround && !planned.onGround) {
+            Route.Step(planned.position, true, planned.segment)
+        } else {
+            planned
+        }
+        teleporter.send(step.position, step.onGround)
+        lastSent = step
+
+        val reached = run.route.points[step.segment + 1]
+        if (run.finish != Teleport.Finish.RESYNC && step.position.distanceToSqr(reached) < Route.SAME_POSITION_SQ) {
+            trail += reached
         }
     }
 

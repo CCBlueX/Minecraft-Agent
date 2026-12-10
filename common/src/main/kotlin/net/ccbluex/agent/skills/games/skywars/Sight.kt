@@ -21,7 +21,6 @@ package net.ccbluex.agent.skills.games.skywars
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.buildingBlocks
@@ -44,6 +43,7 @@ private const val ITEM_HEIGHT = 4.0
  * What the agent sees now, for a decision.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Round.situation(): Situation {
     val position = player.position()
@@ -51,6 +51,8 @@ internal fun Round.situation(): Situation {
     val enemies = enemies()
     val middle = middle()
     val canLoot = agent.skills.loot != null
+    val pearlReady = ticks >= pearlAt && !player.cooldowns.isOnCooldown(Items.ENDER_PEARL)
+    val pearls = if (pearlReady) player.inventory.count(ItemMatch.of(Items.ENDER_PEARL)) else 0
     return Situation(
         position = position,
         island = island,
@@ -58,7 +60,7 @@ internal fun Round.situation(): Situation {
         gear = GearScore.own(player).equipment,
         blocks = player.inventory.buildingBlocks(),
         hasWeapon = GearScore.bestWeapon(player.inventory) > 0.0,
-        pearls = player.inventory.count(ItemMatch.of(Items.ENDER_PEARL)),
+        pearls = pearls,
         apples = player.inventory.count(ItemMatch.of(Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE)),
         seconds = senses.matchSeconds,
         secondsToRefill = senses.secondsToRefill,
@@ -75,11 +77,14 @@ internal fun Round.situation(): Situation {
         looted = openedAny,
         heldTicks = heldTicks,
         holdTicks = holdTicks,
+        maxHealth = player.maxHealth.toDouble(),
+        hasArmor = GearScore.wornArmor(player) > 0.0,
     )
 }
 
 /**
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Round.foe(enemy: Player, teammates: List<Player>): Foe {
     val way = WayCost.of(terrain, player.position(), enemy.position())
@@ -95,8 +100,8 @@ private fun Round.foe(enemy: Player, teammates: List<Player>): Foe {
         reachable = way.bridgeBlocks == 0,
         way = way,
         fightingOther = busy,
-        onIsland = onIsland(enemy.position()),
         teammatesNear = teammates.count { it.distanceTo(enemy) < TEAMMATE_NEAR },
+        maxHealth = enemy.maxHealth.toDouble(),
     )
 }
 
@@ -106,36 +111,18 @@ private fun Round.foe(enemy: Player, teammates: List<Player>): Foe {
  * groups of chests outside the middle.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Round.raids(enemies: List<Player>): List<Place> {
     val position = player.position()
+    val leftovers = senses.matchSeconds >= Plans.RAID_LEFTOVERS
     return senses.cages.ifEmpty { chestIslands() }.filter { cage ->
         cage.horizontalDistanceTo(island) >= SkyWars.ISLAND_RADIUS + 2 &&
             !isAvoided(BlockPos.containing(cage)) &&
             enemies.none { it.position().horizontalDistanceTo(cage) <= OCCUPIED }
     }.mapNotNull { cage ->
-        val chests = lootable(chestsNear(cage, OWN_CHEST_RANGE), leftovers = senses.matchSeconds >= Plans.EARLY_RAID)
+        val chests = lootable(chestsNear(cage, OWN_CHEST_RANGE), leftovers = leftovers)
         if (chests.isEmpty()) null else Place(cage, WayCost.of(terrain, position, cage), chests)
-    }
-}
-
-/**
- * The centres of the groups of chests outside the middle, each chest within [SkyWars.ISLAND_RADIUS] of its group's
- * first one.
- *
- * @agent claude-opus-5-5
- */
-private fun Round.chestIslands(): List<Vec3> {
-    val middle = middleChests().toSet()
-    val groups = ArrayList<MutableList<Vec3>>()
-    for (pos in senses.chests) {
-        if (pos in middle) continue
-        val at = Vec3.atBottomCenterOf(pos)
-        groups.firstOrNull { it[0].horizontalDistanceTo(at) <= SkyWars.ISLAND_RADIUS }?.add(at)
-            ?: groups.add(mutableListOf(at))
-    }
-    return groups.map { group ->
-        Vec3(group.sumOf { it.x } / group.size, group.sumOf { it.y } / group.size, group.sumOf { it.z } / group.size)
     }
 }
 

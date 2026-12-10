@@ -37,8 +37,19 @@ public class Input(
         other.backward == backward && other.left == left && other.right == right && other.jump == jump &&
         other.shift == shift && other.sprint == sprint
 
-    override fun hashCode(): Int = listOf(forward, backward, left, right, jump, shift, sprint)
-        .fold(0) { hash, key -> hash * 2 + if (key) 1 else 0 }
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun hashCode(): Int {
+        var result = if (forward) 1 else 0
+        result = result * 2 + if (backward) 1 else 0
+        result = result * 2 + if (left) 1 else 0
+        result = result * 2 + if (right) 1 else 0
+        result = result * 2 + if (jump) 1 else 0
+        result = result * 2 + if (shift) 1 else 0
+        result = result * 2 + if (sprint) 1 else 0
+        return result
+    }
 
     override fun toString(): String =
         "Input[forward=$forward, backward=$backward, left=$left, right=$right, jump=$jump, shift=$shift, " +

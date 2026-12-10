@@ -25,7 +25,9 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.isSeen
 import net.ccbluex.agent.skills.aimAt
+import net.ccbluex.agent.skills.games.TravelStep
 import net.ccbluex.agent.skills.games.WayCost
+import net.ccbluex.agent.skills.games.holdWeapon
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.tick.waitTicks
@@ -94,6 +96,7 @@ internal fun Activities.skip(pos: BlockPos, reason: String) {
  * face it goes against shows, looks at it, and places once the last placement is far enough back.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private suspend fun Activities.place(spot: Spot, still: () -> Boolean) {
     val target = spot.pos
@@ -104,20 +107,26 @@ private suspend fun Activities.place(spot: Spot, still: () -> Boolean) {
     val point = agent.seenPoint(against, side) ?: return skip(target, "out of sight")
     look(point)
     while (tick < placeAt) {
+        agent.takeMovement()
         waitTicks(1)
         if (!still() || !isOpen(level, target) || !isInPlacingReach(target)) return
         look(point)
     }
     val slot = slotOf(blocks(spot.fill))
     if (slot < 0) return
-    placeAt = tick + PLACE_TICKS
-    val hotbar = agent.body.hold(slot)
-    val hit = agent.aimAt(against, side, hotbar)
-    agent.body.selectHotbarSlot(hotbar)
-    if (hit == null) {
-        skip(target, "aim missed $against $side")
-    } else if (!agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) {
-        skip(target, "click refused $against $side")
+    val hotbar = agent.hold(slot)
+    try {
+        if (!still() || !isOpen(level, target) || !isInPlacingReach(target)) return
+        placeAt = tick + PLACE_TICKS
+        val hit = agent.aimAt(against, side, hotbar)
+        agent.body.selectHotbarSlot(hotbar)
+        if (hit == null) {
+            skip(target, "aim missed $against $side")
+        } else if (!agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) {
+            skip(target, "click refused $against $side")
+        }
+    } finally {
+        agent.body.releaseHotbarSlot()
     }
 }
 
@@ -134,18 +143,13 @@ private suspend fun Activities.approach(target: BlockPos, still: () -> Boolean):
             support(level, target) { agent.seenPoint(target.relative(it), it.opposite) != null }?.let { return it }
         }
         when (travel.walk(agent, standFor(target), 0.3)) {
-            Travel.Status.BLOCKED -> return null.also { skip(target, "no way") }
-            Travel.Status.ARRIVED -> return null.also { skip(target, "no support in sight from ${self.position()}") }
-            Travel.Status.MOVING -> waitTicks(1)
+            TravelStep.BLOCKED -> return null.also { skip(target, "no way") }
+            TravelStep.ARRIVED -> return null.also { skip(target, "no support in sight from ${self.position()}") }
+            TravelStep.MOVING -> waitTicks(1)
         }
     }
 }
 
-/**
- * Out of the block's cells and within reach of it.
- *
- * @agent claude-opus-5-5
- */
 private fun Activities.isInPlacingReach(target: BlockPos): Boolean {
     val feet = self.blockPosition()
     return feet != target && feet.above() != target && eyes().distanceTo(Vec3.atCenterOf(target)) <= PLACE_REACH
@@ -156,6 +160,7 @@ private fun Activities.isInPlacingReach(target: BlockPos): Boolean {
  * defence layers up to the target's, so the agent never walls itself in; the team spawn without one.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Activities.standFor(target: BlockPos): Vec3 {
     val here = self.position()
@@ -166,34 +171,34 @@ private fun Activities.standFor(target: BlockPos): Vec3 {
         for (dz in -3..3) {
             val horizontal = hypot(dx.toDouble(), dz.toDouble())
             if (horizontal < 1.5 || horizontal > 2.9) continue
-            for (dy in STAND_HEIGHTS) {
-                val feet = target.offset(dx, dy, dz)
-                val blocked = plan.isInTheWay(feet, target) || plan.isInTheWay(feet.above(), target)
-                if (blocked || !isStandable(feet)) continue
-                val eye = Vec3.atBottomCenterOf(feet).add(0.0, eyeHeight, 0.0)
-                val shows = support(level, target) { side ->
-                    val face = Vec3.atCenterOf(target).add(side.unitVec3.scale(0.5))
-                    level.isSeen(eye, face, target.relative(side), side.opposite, self)
-                } != null
-                val distance = Vec3.atBottomCenterOf(feet).distanceToSqr(here)
-                if (shows && distance < bestDistance) {
-                    best = feet
-                    bestDistance = distance
-                }
-                break
+            val feet = bestStandColumn(target, dx, dz, eyeHeight) ?: continue
+            val distance = Vec3.atBottomCenterOf(feet).distanceToSqr(here)
+            if (distance < bestDistance) {
+                best = feet
+                bestDistance = distance
             }
         }
     }
     return best?.let(Vec3::atBottomCenterOf) ?: team.spawn
 }
 
-/**
- * @agent claude-opus-5-5
- */
-internal fun Activities.isStandable(feet: BlockPos): Boolean {
+private fun Activities.bestStandColumn(target: BlockPos, dx: Int, dz: Int, eyeHeight: Double): BlockPos? {
     val terrain = terrain()
-    return terrain.isPassable(feet.x, feet.y, feet.z) && terrain.isPassable(feet.x, feet.y + 1, feet.z) &&
-        isSolid(level, feet.below())
+    for (dy in STAND_HEIGHTS) {
+        val feet = target.offset(dx, dy, dz)
+        val blocked = plan.isInTheWay(feet, target) || plan.isInTheWay(feet.above(), target)
+        if (blocked || !terrain.isStandable(feet)) continue
+        return if (showsSupport(target, feet, eyeHeight)) feet else null
+    }
+    return null
+}
+
+private fun Activities.showsSupport(target: BlockPos, feet: BlockPos, eyeHeight: Double): Boolean {
+    val eye = Vec3.atBottomCenterOf(feet).add(0.0, eyeHeight, 0.0)
+    return support(level, target) { side ->
+        val face = Vec3.atCenterOf(target).add(side.unitVec3.scale(0.5))
+        level.isSeen(eye, face, target.relative(side), side.opposite, self)
+    } != null
 }
 
 /**
@@ -201,6 +206,7 @@ internal fun Activities.isStandable(feet: BlockPos): Boolean {
  * by it.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Activities.defend() {
     while (true) {
@@ -210,6 +216,7 @@ internal suspend fun Activities.defend() {
         when {
             !isOnIsland() -> {
                 goal = "$name is at our base, heading home"
+                wayHome.heading(tick, self.position().distanceTo(team.spawn))
                 travel.bridgeTo(agent, team.spawn, 3.0, tick)
             }
             intercept(enemy) -> Unit
@@ -224,6 +231,7 @@ internal suspend fun Activities.defend() {
  * One tick by the bed, weapon out, facing [enemy].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Activities.watch(enemy: Player) {
     goal = "Watching for ${enemy.scoreboardName}"
@@ -232,7 +240,8 @@ private fun Activities.watch(enemy: Player) {
     if (self.position().horizontalDistanceTo(spot) > 1.5) {
         travel.walk(agent, spot, 1.0)
     } else {
-        holdWeapon()
+        agent.takeMovement()
+        agent.holdWeapon()
         look(enemy.eyePosition)
     }
 }
@@ -241,10 +250,11 @@ private fun Activities.watch(enemy: Player) {
  * Three blocks from the bed toward the spawn.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Activities.bedGuardSpot(): Vec3 {
     val bed = team.bed?.let(Vec3::atBottomCenterOf) ?: return team.spawn
-    val towards = team.spawn.subtract(bed).multiply(1.0, 0.0, 1.0)
+    val towards = team.spawn.subtract(bed).horizontal()
     if (towards.lengthSqr() < 1.0E-3) return team.spawn
     return bed.add(towards.normalize().scale(3.0))
 }
@@ -255,6 +265,7 @@ private fun Activities.bedGuardSpot(): Vec3 {
  * False when that spot is off the island.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private suspend fun Activities.intercept(enemy: Player): Boolean {
     val name = enemy.scoreboardName
@@ -273,8 +284,7 @@ private suspend fun Activities.intercept(enemy: Player): Boolean {
             spotAt = tick
         }
         if (landing.horizontalDistanceTo(team.spawn) > Activities.ISLAND + 6) return false
-        // Its bridge cut at our edge while it is still out on it: back across or into the void
-        val cut = bridgeEnd(enemy.position())
+        val cut = enemyBridgeBlock(enemy.position())
         if (cut != null && enemy.position().distanceTo(Vec3.atCenterOf(cut)) > 2.5 &&
             eyes().distanceTo(Vec3.atCenterOf(cut)) <= 4.5
         ) {
@@ -290,7 +300,8 @@ private suspend fun Activities.intercept(enemy: Player): Boolean {
         if (self.position().horizontalDistanceTo(landing) > 1) {
             travel.walk(agent, landing, 0.8)
         } else {
-            holdWeapon()
+            agent.takeMovement()
+            agent.holdWeapon()
             look(enemy.eyePosition)
         }
         waitTicks(1)
@@ -304,10 +315,11 @@ private suspend fun Activities.intercept(enemy: Player): Boolean {
  * the enemy built is not island.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 private fun Activities.landing(toward: Vec3): Vec3 {
     val from = threats.base(team)
-    val way = toward.subtract(from).multiply(1.0, 0.0, 1.0)
+    val way = toward.subtract(from).horizontal()
     val length = way.length()
     if (length < LANDING_STEP) return from
     val step = way.scale(LANDING_STEP / length)
@@ -317,7 +329,6 @@ private fun Activities.landing(toward: Vec3): Vec3 {
         walked += LANDING_STEP
         val point = from.add(step.scale(walked / LANDING_STEP))
         if (WayCost.isVoidBelow(terrain(), point.x, point.y + 0.5, point.z)) break
-        // Past the bed's own defence, which players placed too
         if (walked > 4 && senses.isPlayerPlaced(BlockPos.containing(point).below())) break
         ground = walked
     }
@@ -327,22 +338,29 @@ private fun Activities.landing(toward: Vec3): Vec3 {
 
 /**
  * The first bridge block a player placed beyond the island's ground on the straight way from the base toward
- * [toward], where a bridge coming that way joins the island; null for none.
+ * [toward] within `y-1..y+4`, where an enemy's bridge joins the island; null for none.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-private fun Activities.bridgeEnd(toward: Vec3): BlockPos? {
+internal fun Activities.enemyBridgeBlock(toward: Vec3): BlockPos? {
     val from = threats.base(team)
-    val way = toward.subtract(from).multiply(1.0, 0.0, 1.0)
+    val way = toward.subtract(from).horizontal()
     val length = way.length()
     if (length < LANDING_STEP) return null
     val step = way.scale(LANDING_STEP / length)
     var walked = 0.0
     while (walked < length) {
         walked += LANDING_STEP
-        val below = BlockPos.containing(from.add(step.scale(walked / LANDING_STEP))).below()
-        if (walked > 4 && senses.isPlayerPlaced(below) && isSolid(level, below)) return below
-        if (!isSolid(level, below) && WayCost.isVoidBelow(terrain(), below.x + 0.5, below.y + 1.0, below.z + 0.5)) {
+        val basePos = BlockPos.containing(from.add(step.scale(walked / LANDING_STEP)))
+        if (walked > 4) {
+            val placed = (basePos.y - 1..basePos.y + 4)
+                .map { y -> BlockPos(basePos.x, y, basePos.z) }
+                .firstOrNull { senses.isPlayerPlaced(it) && isSolid(level, it) }
+            if (placed != null) return placed
+        }
+        val anySolid = (basePos.y - 1..basePos.y + 4).any { y -> isSolid(level, BlockPos(basePos.x, y, basePos.z)) }
+        if (!anySolid && WayCost.isVoidBelow(terrain(), basePos.x + 0.5, basePos.y + 0.5, basePos.z + 0.5)) {
             return null
         }
     }

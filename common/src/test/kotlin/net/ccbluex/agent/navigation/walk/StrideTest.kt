@@ -26,6 +26,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.v26_3.toAgent
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import net.minecraft.world.phys.Vec3 as McVec3
 
 /**
  * Landing from a parkour jump, the walk let go of sprint for one tick and the host started it again before the
@@ -46,11 +47,10 @@ internal class StrideTest {
         val player = TestLevel(TestWorld.flat()).player(Vec3(0.5, 1.0, 0.5))
         val stride = Stride()
         player.setOnGround(true)
-        player.deltaMovement = net.minecraft.world.phys.Vec3(0.2, 0.0, 0.0)
+        player.deltaMovement = McVec3(0.2, 0.0, 0.0)
         player.tickCount = 1
         stride.tick(player.toAgent())
 
-        // A walking push on top of the motion carried, then sprinting starts before the next measure.
         player.setPos(player.x + 0.2 + 0.1 * 0.98, player.y, player.z)
         player.isSprinting = true
         player.tickCount = 2

@@ -19,9 +19,7 @@
 
 package net.ccbluex.agent.skills.games.bedwars
 
-import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.skills.shop.Currency
@@ -29,20 +27,22 @@ import net.ccbluex.agent.skills.shop.Offer
 import net.ccbluex.agent.skills.shop.Wish
 import net.ccbluex.agent.skills.shop.Wishes
 import net.ccbluex.agent.skills.shop.affords
-import net.ccbluex.agent.skills.shop.cheapest
 import net.ccbluex.agent.skills.shop.money
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
-import kotlin.math.abs
 
-private const val SHOP_REACH = 3.0
 private const val WOOL_STACK = 16
+private const val RUSH_GEAR_SECONDS = 90
+
+/**
+ * Wool bought first thing after a respawn, before any activity takes the agent off the island.
+ */
+internal const val RESTOCK_WOOL = 2 * WOOL_STACK
 
 private val WOOD = ItemMatch { it.`is`(ItemTags.PLANKS) || it.`is`(ItemTags.LOGS) }
 private val END_STONE = ItemMatch.of(Items.END_STONE)
-private val HARD_BLOCK = ItemMatch { WOOD.matches(it) || END_STONE.matches(it) }
 
 /**
  * The wish ladder for this agent, with its Bed Wars leanings; null without a shop to buy from.
@@ -129,12 +129,16 @@ internal fun Activities.upgradeToBuy(): Offer? =
     wishes()?.upgradeToBuy(self.inventory, ownGenerator(Currency.IRON) != null)
 
 /**
- * The blocks of a defence layer: wool, or for a hard layer whichever hard block the shop sells cheapest per block, so
- * the first one goes up early; any hard block the agent carries counts.
+ * The blocks of a defence layer matching [fill].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal fun Activities.blocks(fill: Fill): ItemMatch = if (fill == Fill.WOOL) Wishes.WOOL else HARD_BLOCK
+internal fun Activities.blocks(fill: Fill): ItemMatch = when (fill) {
+    Fill.WOOL -> Wishes.WOOL
+    Fill.WOOD -> WOOD
+    Fill.END_STONE -> END_STONE
+}
 
 /**
  * The cheapest offer per block for [fill], an ingot weighed by how slowly a generator drops it.
@@ -150,175 +154,6 @@ private fun ironWorth(currency: Currency): Double = when (currency) {
     Currency.GOLD -> 4.0
     Currency.DIAMOND -> 32.0
     Currency.EMERALD -> 64.0
-}
-
-/**
- * Buys [wish], or takes a tick of gathering for it; false when it cannot be bought at all.
- *
- * @agent claude-opus-5-5
- */
-internal suspend fun Activities.obtain(wish: Wish): Boolean {
-    val offer = offer(wish) ?: return false
-    if (affords(offer)) {
-        shop(wish, offer)
-        return true
-    }
-    if (isWool(wish)) say(Callout.NeedWool)
-    gather(offer.currency)
-    return true
-}
-
-/**
- * @agent claude-opus-5-5
- */
-internal suspend fun Activities.obtainBlocks(fill: Fill): Boolean {
-    val offer = defenceOffer(fill) ?: return false
-    return obtain(Wish("blocks", blocks(fill), ItemMatch.of(offer.stack.item)))
-}
-
-/**
- * GEAR: buys the next wish of the ladder it can pay for, or saves up for it at the own generator.
- *
- * @agent claude-opus-5-5
- */
-internal suspend fun Activities.gear() {
-    while (true) {
-        val wish = nextWish() ?: return
-        val offer = offer(wish) ?: return
-        if (affords(offer)) {
-            shop(wish, offer)
-        } else {
-            gather(offer.currency)
-            goal = "Saving up for ${wish.name}"
-        }
-        waitTicks(1)
-    }
-}
-
-/**
- * UPGRADE: buys the team upgrade it wants, or the one it likes best of those it can pay for.
- *
- * @agent claude-opus-5-5
- */
-internal suspend fun Activities.upgrade() {
-    while (true) {
-        val name = upgradeToBuy()?.upgrade ?: return
-        val wish = Wish.upgrade(name)
-        shop(wish, offer(wish) ?: return)
-        waitTicks(1)
-    }
-}
-
-/**
- * Walks to the shopkeeper or the upgrades keeper, turns to them and starts the purchase. After a failed purchase it
- * keeps to its generator for [ShopVisits.AWAY_TICKS] rather than going back to the shop every tick. Far from home,
- * where the keeper is out of sight, it heads home first.
- *
- * @agent claude-opus-5-5
- */
-internal suspend fun Activities.shop(wish: Wish, offer: Offer) {
-    val shop = agent.skills.shop ?: return
-    val at = if (offer.upgrade != null) team.upgrader else team.shopkeeper
-    if (at == null) {
-        if (isOnIsland()) return
-        goal = "Heading home for ${wish.name}"
-        plan.bridge(game, null)
-        wayHome.heading(tick, self.position().distanceTo(team.spawn))
-        travel.bridgeTo(agent, team.spawn, 2.0, tick)
-        return
-    }
-    if (!shopVisits.mayVisit(tick)) {
-        gather(offer.currency)
-        return
-    }
-    goal = "Buying ${wish.name}"
-    plan.bridge(game, null)
-    while (!Travel.isWithin(self.position(), at, SHOP_REACH)) {
-        val status = if (isOnIsland()) {
-            travel.walk(agent, at, SHOP_REACH - 1.5)
-        } else {
-            wayHome.heading(tick, self.position().distanceTo(team.spawn))
-            travel.bridgeTo(agent, at, SHOP_REACH - 1.5, tick)
-        }
-        if (status == Travel.Status.BLOCKED) return
-        waitTicks(1)
-    }
-    // A paced turn takes a few ticks; the click goes out once the server sees the agent face the keeper
-    val face = at.add(0.0, 1.5, 0.0)
-    var turned = 0
-    while (!faces(face) && turned++ < FACE_TICKS) {
-        look(face)
-        waitTicks(1)
-    }
-    look(face)
-    if (shop.buy(wish)) {
-        purchasing = offer.upgrade ?: ""
-    } else {
-        shopVisits.failed(tick)
-        gather(offer.currency)
-    }
-}
-
-/**
- * @agent claude-opus-5-5
- */
-private fun Activities.faces(point: Vec3): Boolean {
-    val want = ViewRotation.fromVector(point.subtract(eyes()))
-    val sent = agent.body.sentRotation
-    return abs(Mth.wrapDegrees(want.yRot - sent.yRot)) <= FACE_TOLERANCE && abs(want.xRot - sent.xRot) <= FACE_TOLERANCE
-}
-
-private const val FACE_TICKS = 20
-private const val FACE_TOLERANCE = 12f
-
-/**
- * When the agent goes to the shop: not again for [AWAY_TICKS] after a purchase failed, which the shop refuses to
- * retry that long anyway. Going back each tick turned the look between keeper and generator every few ticks. After
- * [FAILS] failures in a row it stays away for [GIVE_UP_TICKS], so a shop it cannot read is not polled all round.
- *
- * @agent claude-opus-5-5
- */
-internal class ShopVisits {
-
-    private var againAt = Long.MIN_VALUE
-    private var fails = 0
-
-    fun mayVisit(tick: Long): Boolean = tick >= againAt
-
-    fun failed(tick: Long) {
-        fails++
-        againAt = tick + if (fails % FAILS == 0) GIVE_UP_TICKS else AWAY_TICKS
-    }
-
-    fun bought() {
-        fails = 0
-    }
-
-    companion object {
-        const val AWAY_TICKS = 100L
-        const val GIVE_UP_TICKS = 1200L
-        const val FAILS = 3
-    }
-}
-
-/**
- * Whether a purchase still runs; the agent stands still meanwhile.
- *
- * @agent claude-opus-5-5
- */
-internal fun Activities.shopping(): Boolean = agent.skills.shop?.isBuying == true
-
-/**
- * @agent claude-opus-5-5
- */
-internal fun Activities.bought() {
-    val upgrade = purchasing
-    purchasing = null
-    rethink()
-    if (agent.skills.shop?.lastPurchase == true) {
-        shopVisits.bought()
-        if (!upgrade.isNullOrEmpty()) say(Callout.BoughtUpgrade(upgrade))
-    }
 }
 
 /**
@@ -347,9 +182,6 @@ internal fun Activities.need(currency: Currency): Int {
     return need
 }
 
-/**
- * @agent claude-opus-5-5
- */
 private fun cost(offer: Offer, items: Int): Int {
     val amount = offer.stack.count.coerceAtLeast(1)
     return offer.price * maxOf(1, (items + amount - 1) / amount)
@@ -364,7 +196,6 @@ private fun cost(offer: Offer, items: Int): Int {
 internal suspend fun Activities.kitUp(target: BedWarsTeam): Boolean {
     val wool = Wishes.wool(rushWool(target), 0.0)
     if (!has(wool) && obtain(wool)) return true
-    // A covered bed takes a pickaxe; the agent gathers for one rather than punching end stone
     val bed = target.bed
     if (bed != null && threats.isCovered(self, bed) && !has(Wishes.PICK) && obtain(Wishes.PICK)) return true
     val wishes = wishes() ?: return false
@@ -384,36 +215,36 @@ internal suspend fun Activities.kitUp(target: BedWarsTeam): Boolean {
     return false
 }
 
-private const val RUSH_GEAR_SECONDS = 90
-
 /**
- * Wool for the bridge to [target] and some to spare, in stacks of 16, never under two stacks so Clutch keeps blocks
- * for a knock-off; the bridge counted on the straight way.
+ * Wool for the bridge from home to [target] and some to spare, in stacks of 16, never under two stacks so Clutch
+ * keeps blocks for a knock-off; the bridge counted on the straight way from the home spawn.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Activities.rushWool(target: BedWarsTeam): Int {
-    if (target.name != rushWoolFor) {
+    val bed = target.bed?.let(Vec3::atCenterOf) ?: target.spawn
+    if (bed == Vec3.ZERO) return RESTOCK_WOOL
+    if (target.name != rushWoolFor || target.bed != rushWoolBed) {
         rushWoolFor = target.name
-        val bed = target.bed?.let(Vec3::atCenterOf) ?: target.spawn
-        val blocks = WayCost.of(terrain(), self.position(), bed).bridgeBlocks + 8 + (traits.aggression * 16).toInt()
+        rushWoolBed = target.bed
+        val blocks = WayCost.of(terrain(), team.spawn, bed).bridgeBlocks + 8 + (traits.aggression * 16).toInt()
         rushWool = ((blocks + WOOL_STACK - 1) / WOOL_STACK * WOOL_STACK).coerceIn(RESTOCK_WOOL, 4 * WOOL_STACK)
     }
     return rushWool
 }
 
 /**
- * Wool bought first thing after a respawn, before any activity takes the agent off the island.
- */
-internal const val RESTOCK_WOOL = 2 * WOOL_STACK
-
-/**
  * Gets [RESTOCK_WOOL] wool after a respawn, gathering for it at the own generator for up to 20 s.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Activities.restock() {
     val wool = Wishes.wool(RESTOCK_WOOL, 0.0)
     val until = tick + 400
     while (tick < until && isOnIsland() && !has(wool) && obtain(wool)) waitTicks(1)
+    if (has(wool) || !isOnIsland() || tick >= until || offer(wool) == null) {
+        restocking = false
+    }
 }

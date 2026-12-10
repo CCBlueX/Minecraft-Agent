@@ -22,6 +22,8 @@ package net.ccbluex.agent.world
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 
+private val V1_8_AXIS_ORDER = listOf(Direction.Axis.Y, Direction.Axis.X, Direction.Axis.Z)
+
 /**
  * The rules a game version moves and fights by, where they differ between versions.
  *
@@ -30,6 +32,7 @@ import net.ccbluex.agent.math.Vec3
  * (a limit of 9.5 blocks times the square root of k), or each packet from the one before
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 public enum class Mechanics(public val maxPacketsPerTick: Int, public val isMoveJudgedPerTick: Boolean) {
     /**
@@ -46,9 +49,11 @@ public enum class Mechanics(public val maxPacketsPerTick: Int, public val isMove
     /**
      * The order the server moves a player along the axes of [movement]: 26.3 moves y, then the longer of x and z
      * first; 1.8 moves y, x, z.
+     *
+     * @agent gemini-4-neon
      */
     public fun axisStepOrder(movement: Vec3): List<Direction.Axis> = when (this) {
         MODERN -> Direction.axisStepOrder(movement)
-        V1_8 -> listOf(Direction.Axis.Y, Direction.Axis.X, Direction.Axis.Z)
+        V1_8 -> V1_8_AXIS_ORDER
     }
 }

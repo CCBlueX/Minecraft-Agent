@@ -55,13 +55,18 @@ class DiggingSafetyTest {
         val world = ground().fill(0, -2, 0, 0, -1, 0, Blocks.AIR.defaultBlockState())
         assertEquals(4, roomCells(world, room, BreakableBlocks.ANY).size)
         world.set(2, -2, 0, Blocks.AIR.defaultBlockState()).set(0, -2, 2, Blocks.WATER.defaultBlockState())
-        assertEquals(setOf(BlockPos(-1, -2, 0), BlockPos(0, -2, -1)), roomCells(world, room, BreakableBlocks.ANY).toSet())
+        assertEquals(
+            setOf(BlockPos(-1, -2, 0), BlockPos(0, -2, -1)),
+            roomCells(world, room, BreakableBlocks.ANY).toSet(),
+        )
     }
 
     @Test
     fun `a staircase step into plain stone is safe`() {
         val world = ground()
-        assertTrue(isSafeToDig(world, listOf(BlockPos(1, 1, 0), BlockPos(1, 0, 0), BlockPos(1, -1, 0)), BlockPos(1, -2, 0)))
+        assertTrue(
+            isSafeToDig(world, listOf(BlockPos(1, 1, 0), BlockPos(1, 0, 0), BlockPos(1, -1, 0)), BlockPos(1, -2, 0)),
+        )
     }
 
     @Test
@@ -70,6 +75,13 @@ class DiggingSafetyTest {
         assertFalse(isSafeToDig(ground().set(2, -1, 0, Blocks.LAVA.defaultBlockState()), cells, BlockPos(1, -2, 0)))
         assertFalse(isSafeToDig(ground().set(1, -2, 0, Blocks.AIR.defaultBlockState()), cells, BlockPos(1, -2, 0)))
         assertFalse(isSafeToDig(ground().set(1, 2, 0, Blocks.GRAVEL.defaultBlockState()), cells, BlockPos(1, -2, 0)))
+    }
+
+    @Test
+    fun `isSafeToOpen rejects gravel above any column of a staircase up`() {
+        val cells = listOf(BlockPos(0, 3, 0), BlockPos(1, 3, 0), BlockPos(1, 2, 0))
+        val gravelAboveSecondColumn = ground().set(1, 4, 0, Blocks.GRAVEL.defaultBlockState())
+        assertFalse(isSafeToOpen(gravelAboveSecondColumn, cells))
     }
 
     @Test

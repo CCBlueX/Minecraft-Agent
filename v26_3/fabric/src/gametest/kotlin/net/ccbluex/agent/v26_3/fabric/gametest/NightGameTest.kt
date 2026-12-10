@@ -33,6 +33,7 @@ import net.ccbluex.gametest.harness.action.give
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.tags.ItemTags
+import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.phys.Vec3
 
 /**
@@ -41,6 +42,7 @@ import net.minecraft.world.phys.Vec3
  * staircase off.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val sleeping: GameTestScope.() -> Unit = {
     run("clear $playerName")
@@ -51,10 +53,15 @@ internal val sleeping: GameTestScope.() -> Unit = {
     lateinit var agent: TestAgent
     context.onClient { agent = TestAgent(SURVIVAL_OPTIONS) }
     fun sleepAndTakeBack(): BlockPos {
-        val bed = agent.run(context, 1200, "Did not sleep through the night") { sleepThroughNight(null, takeBack = true) }
+        val bed = agent.run(context, 1200, "Did not sleep through the night") {
+            sleepThroughNight(null, takeBack = true)
+        }
         checkNotNull(bed) { "Did not lie down" }
         awaitServer("block ${bed.x} ${bed.y} ${bed.z} minecraft:air")
-        val beds = context.fromClient { mc -> checkNotNull(mc.player).inventory.let { inventory -> (0 until 36).count { inventory.getItem(it).`is`(ItemTags.BEDS) } } }
+        val beds = context.fromClient { mc ->
+            val inventory = checkNotNull(mc.player).inventory
+            (0 until Inventory.INVENTORY_SIZE).count { inventory.getItem(it).`is`(ItemTags.BEDS) }
+        }
         check(beds == 1) { "Carries $beds beds after the night, not the one it took back" }
         return BlockPos(bed.x, bed.y, bed.z)
     }
@@ -88,6 +95,7 @@ internal val sleeping: GameTestScope.() -> Unit = {
  * up out of reach.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val sheltering: GameTestScope.() -> Unit = {
     run("clear $playerName")
@@ -117,7 +125,9 @@ internal val sheltering: GameTestScope.() -> Unit = {
         give("minecraft:cobblestone", 16)
         run("time set 18000")
         moveTo(Vec3(0.5, -60.0, 0.5))
-        check(agent.run(context, 600, "Did not pillar in") { shelter() }) { "Did not pillar in on ground it cannot dig" }
+        check(agent.run(context, 600, "Did not pillar in") { shelter() }) {
+            "Did not pillar in on ground it cannot dig"
+        }
         val stands = context.fromClient { mc -> checkNotNull(mc.player).blockY }
         check(stands == -58) { "Stands at y $stands, not two blocks up" }
     } finally {
@@ -134,6 +144,7 @@ internal val sheltering: GameTestScope.() -> Unit = {
  * by hand within two minutes.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val climbingOut: GameTestScope.() -> Unit = {
     run("clear $playerName")
@@ -144,7 +155,9 @@ internal val climbingOut: GameTestScope.() -> Unit = {
     lateinit var agent: TestAgent
     context.onClient { agent = TestAgent(SURVIVAL_OPTIONS) }
     try {
-        check(agent.run(context, 2400, "Did not reach the surface in two minutes") { climbOut() }) { "Gave up digging out" }
+        check(agent.run(context, 2400, "Did not reach the surface in two minutes") { climbOut() }) {
+            "Gave up digging out"
+        }
     } finally {
         run("tp $playerName 0.5 -60 10.5")
         fill(BlockPos(-8, -60, -8), BlockPos(8, -52, 8), "minecraft:air")

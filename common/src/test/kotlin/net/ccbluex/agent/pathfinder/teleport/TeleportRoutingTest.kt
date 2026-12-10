@@ -144,10 +144,8 @@ class TeleportRoutingTest {
         val start = feet(0, 1, 0)
         val end = Vec3(3.5, 1.0, 1.5)
 
-        // X is the longer axis, so the server moves along X first: the block on that leg stops it.
         assertFalse(flat().set(3, 1, 0, STONE).terrain().sweep(start, end))
 
-        // The opposite corner is only passed by a Z-first move.
         assertTrue(flat().set(0, 1, 1, STONE).terrain().sweep(start, end))
     }
 
@@ -158,7 +156,6 @@ class TeleportRoutingTest {
         val start = feet(0, 1, 0)
         val end = Vec3(1.5, 1.0, 3.5)
 
-        // Z is the longer axis: 26.3 moves along Z first, 1.8 along X first.
         for ((mechanics, xFirstBlocked, zFirstBlocked) in listOf(
             Triple(Mechanics.MODERN, false, true),
             Triple(Mechanics.V1_8, true, false),
@@ -167,7 +164,6 @@ class TeleportRoutingTest {
             assertEquals(!zFirstBlocked, flat(mechanics).set(0, 1, 1, STONE).terrain().sweep(start, end), "$mechanics")
         }
 
-        // X is the longer axis: both move along X first.
         val across = Vec3(3.5, 1.0, 1.5)
         for (mechanics in Mechanics.entries) {
             assertFalse(flat(mechanics).set(3, 1, 0, STONE).terrain().sweep(start, across), "$mechanics")
@@ -203,7 +199,6 @@ class TeleportRoutingTest {
         val steps = List(8) { Route.Step(feet(9 * (it + 1), 1, 0), true, 0) }
         fun route(mechanics: Mechanics) = Route(listOf(feet(0, 1, 0), feet(72, 1, 0)), steps, mechanics)
 
-        // 9 blocks from the tick start fit the 9.5 allowance, 18 do not
         assertContentEquals(IntArray(8) { 1 }, route(Mechanics.MODERN).batches(8))
         assertContentEquals(intArrayOf(8), route(Mechanics.V1_8).batches(8))
     }
@@ -298,7 +293,6 @@ class TeleportRoutingTest {
 
     @Test
     fun `a target far below a tower is reached through the open air beside it`() {
-        // The tower top is at feet y 16; a floating wall at x 5 blocks crossing at that height.
         val terrain = flat().fill(0, 1, -2, 2, 15, 2).fill(5, 12, -1, 5, 20, 1).terrain()
         val start = feet(1, 16, 0)
         val route = found(search(terrain, start, BlockPos(8, 1, 0)))
@@ -316,7 +310,6 @@ class TeleportRoutingTest {
 
     @Test
     fun `a target on a platform far above is reached by rising beside it`() {
-        // A roof over the start keeps it from rising in place; the platform top is at feet y 15.
         val terrain = flat().fill(-2, 4, -2, 2, 4, 2).fill(6, 14, -2, 10, 14, 2).terrain()
         val start = feet(0, 1, 0)
         val route = found(search(terrain, start, BlockPos(8, 15, 0)))
@@ -371,7 +364,6 @@ class TeleportRoutingTest {
 
     @Test
     fun `arriving, missing and impossible destinations are told apart`() {
-        // A standable cell walled in on every side.
         val terrain = flat().fill(19, 1, -1, 21, 3, 1).fill(20, 1, 0, 20, 2, 0, AIR).terrain()
         val start = feet(0, 1, 0)
 
@@ -400,6 +392,18 @@ class TeleportRoutingTest {
 
         val capped = Limits(80.0, maxVisitedNodes = 20, visitedNodesPerSlice = 5)
         assertEquals(Failure.TOO_COMPLEX, failure(search(world.terrain(), start, goal, capped)))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `compact route preserves the terrain mechanics`() {
+        val terrain = flat(Mechanics.V1_8).fill(5, 1, -4, 5, 6, 4).terrain()
+        val route = found(search(terrain, feet(0, 1, 0), BlockPos(10, 1, 0)))
+
+        assertEquals(Mechanics.V1_8, route.mechanics)
+        assertTrue(route.fitsOneTick)
     }
 
 }

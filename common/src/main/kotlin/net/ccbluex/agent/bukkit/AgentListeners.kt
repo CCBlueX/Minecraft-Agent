@@ -48,6 +48,11 @@ internal class AgentListeners : AgentListener {
 
     override fun phase(name: String) = listeners.forEach { it.phase(name) }
 
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun step(description: String) = listeners.forEach { it.step(description) }
+
     override fun engaged(target: LivingEntity) = listeners.forEach { it.engaged(target) }
 
     override fun ate(item: ItemStack) = listeners.forEach { it.ate(item) }

@@ -45,6 +45,7 @@ class SkillRunnerTest {
         var startable: Boolean = true,
         override val interruptible: Boolean = false,
         override val essential: Boolean = false,
+        override val isDefensive: Boolean = false,
         var ticks: Int = 10,
     ) : Technique(kind, priority, cooldown) {
         var begun = 0
@@ -165,5 +166,29 @@ class SkillRunnerTest {
         assertEquals(false, mace.can(fight))
         crystal.startable = false
         assertEquals(true, mace.can(fight))
+    }
+
+    @Test
+    fun `one-tick skill ends immediately on its begin tick`() {
+        val burst = Probe(Skill.SHIELD_BREAK, 80, ticks = 1)
+        val runner = SkillRunner(listOf(burst))
+        runner.run(fight())
+        assertNull(runner.active)
+        assertEquals(1, burst.begun)
+        assertEquals(1, burst.ended)
+    }
+
+    @Test
+    fun `before reaction only defensive skills may start`() {
+        val bow = Probe(Skill.BOW, 20)
+        val guard = Probe(Skill.GUARD, 40, isDefensive = true, startable = false)
+        val runner = SkillRunner(listOf(bow, guard))
+        val fight = fight()
+        runner.run(fight, isReacted = false)
+        assertNull(runner.active)
+        assertEquals(0, bow.begun)
+        guard.startable = true
+        runner.run(fight, isReacted = false)
+        assertSame(guard, runner.active)
     }
 }

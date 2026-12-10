@@ -63,12 +63,21 @@ internal abstract class Technique(val kind: Skill, val priority: Int, val cooldo
      */
     open val heals: Boolean
         get() = false
+
+    /**
+     * Whether the skill is defensive and may start before the fighter finishes reacting to a new target.
+     *
+     * @agent gemini-4-neon
+     */
+    open val isDefensive: Boolean
+        get() = false
 }
 
 /**
  * A skill that only starts while none of [others] could, such as a mace jump only when no crystal can go down.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Unless(private val skill: Technique, private val others: List<Technique>) :
     Technique(skill.kind, skill.priority, skill.cooldown) {
@@ -83,6 +92,9 @@ internal class Unless(private val skill: Technique, private val others: List<Tec
 
     override val interruptible: Boolean
         get() = skill.interruptible
+
+    override val isDefensive: Boolean
+        get() = skill.isDefensive
 }
 
 /**
@@ -99,28 +111,37 @@ internal class SkillRunner(skills: List<Technique>) {
     var active: Technique? = null
         private set
 
-    fun run(fight: BuiltInFight) {
+    /** @agent gemini-4-neon */
+    fun run(fight: BuiltInFight, isReacted: Boolean = true) {
         val running = active
         if (running != null && !running.interruptible) {
             if (!running.tick(fight)) end(fight)
             return
         }
-        for (skill in skills) {
-            val current = active
-            if (current != null && skill.priority <= current.priority) break
-            if (fight.tick < skill.readyAt || !skill.can(fight)) continue
-            val favour = favour(fight.personality.fighting, skill.kind)
-            if (!skill.essential && fight.random.nextDouble() >= fight.use.skill * favour) {
-                skill.readyAt = fight.tick + RETRY_TICKS
-                continue
-            }
+        val picked = nextSkill(fight, isReacted)
+        if (picked != null) {
+            val favour = favour(fight.personality.fighting, picked.kind)
             end(fight)
-            skill.readyAt = fight.tick + cooldownTicks(skill.cooldown, fight.use.cooldown, favour)
-            active = skill
-            skill.begin(fight)
+            picked.readyAt = fight.tick + cooldownTicks(picked.cooldown, fight.use.cooldown, favour)
+            active = picked
+            picked.begin(fight)
+            if (!picked.tick(fight)) end(fight)
             return
         }
         active?.let { if (!it.tick(fight)) end(fight) }
+    }
+
+    private fun nextSkill(fight: BuiltInFight, isReacted: Boolean): Technique? {
+        val current = active
+        for (skill in skills) {
+            if (current != null && skill.priority <= current.priority) return null
+            val allowed = (isReacted || skill.isDefensive) && fight.tick >= skill.readyAt && skill.can(fight)
+            if (!allowed) continue
+            val favour = favour(fight.personality.fighting, skill.kind)
+            if (skill.essential || fight.random.nextDouble() < fight.use.skill * favour) return skill
+            skill.readyAt = fight.tick + RETRY_TICKS
+        }
+        return null
     }
 
     fun end(fight: BuiltInFight) {
@@ -165,16 +186,17 @@ internal class SkillRunner(skills: List<Technique>) {
  * serves every loadout. The mace jump waits while a crystal or anchor could go down instead.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun skillsFor(rules: Rules): List<Technique> {
     val allowed = rules.skills
     val crystal = Crystal().takeIf { Skill.CRYSTAL in allowed }
     val anchor = Anchor(ANCHOR_COOLDOWN).takeIf { Skill.ANCHOR in allowed }
-    val blasts = listOfNotNull(Crystal().takeIf { crystal != null }, Anchor(ANCHOR_COOLDOWN).takeIf { anchor != null })
+    val blasts = listOfNotNull(crystal, anchor)
     val all = listOfNotNull(
-        Totem(), WaterClutch(), WebEscape(), ShieldBreak(), EscapePearl(), Gapple(), Pillar(), Drain(), BlockPearl(), LavaTap(),
-        anchor, crystal, CartBomb(), Unless(MaceSmash(MACE_MIN, MACE_MAX), blasts), Rocket(), Guard(rules.alwaysGuard),
-        Cobweb(), PotHeal(), PotBuff(), Soup(), SpearCharge(), Rod(), Throw(), Bow(), Pearl(),
+        Totem(), WaterClutch(), WebEscape(), ShieldBreak(), EscapePearl(), Gapple(), Pillar(), Drain(), BlockPearl(),
+        LavaTap(), anchor, crystal, CartBomb(), Unless(MaceSmash(MACE_MIN, MACE_MAX), blasts), Rocket(),
+        Guard(rules.alwaysGuard), Cobweb(), PotHeal(), PotBuff(), Soup(), SpearCharge(), Rod(), Throw(), Bow(), Pearl(),
     )
     return all.filter { it.kind in allowed }
 }

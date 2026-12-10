@@ -21,6 +21,7 @@ package net.ccbluex.agent.v26_3.fabric.mixin;
 
 import net.ccbluex.agent.v26_3.fabric.ClientHooks;
 import net.minecraft.client.MouseHandler;
+import org.jspecify.annotations.NullMarked;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -29,7 +30,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * A turn of the mouse hands the view back to the user for a while.
+ *
+ * @agent gemini-4-neon
  */
+@NullMarked
 @Mixin(MouseHandler.class)
 abstract class MouseHandlerMixin {
 
@@ -39,8 +43,11 @@ abstract class MouseHandlerMixin {
     @Shadow
     private double accumulatedDY;
 
+    /**
+     * @agent gemini-4-neon
+     */
     @Inject(method = "turnPlayer", at = @At("HEAD"))
-    private void agent$mouseTurned(double mousea, CallbackInfo info) {
+    private void agent$mouseTurned(double timeDelta, CallbackInfo info) {
         if (accumulatedDX != 0.0 || accumulatedDY != 0.0) {
             ClientHooks.mouseTurned();
         }

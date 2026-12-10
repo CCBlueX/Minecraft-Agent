@@ -35,31 +35,31 @@ import org.bukkit.event.player.PlayerPickupItemEvent
 import org.bukkit.event.player.PlayerTeleportEvent
 import org.bukkit.event.world.ChunkUnloadEvent
 import org.bukkit.event.world.WorldUnloadEvent
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * The server's events as they concern bot bodies on every platform: what hurts them, their deaths, their gear, and
  * the chunks and worlds they leave with.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class BotEvents(private val bots: Bots) : Listener {
 
-    private var unharmed: EntityDamageEvent? = null
+    private val unharmed = Collections.newSetFromMap(IdentityHashMap<EntityDamageEvent, Boolean>())
 
-    // After the anticheats, which still see the hit; the bot still hears of it
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onDamage(event: EntityDamageEvent) {
         val bot = bots.get(event.entity) ?: return
         if (bot.settings.damageable) return
         event.isCancelled = true
-        unharmed = event
+        unharmed.add(event)
     }
 
-    // A hit that went through, or one an undamageable body ignored, with its shooter for a projectile
     @EventHandler(priority = EventPriority.MONITOR)
     fun onHurt(event: EntityDamageEvent) {
-        val ignored = event === unharmed
-        unharmed = null
+        val ignored = unharmed.remove(event)
         if (event.isCancelled && !ignored) return
         val bot = bots.get(event.entity) ?: return
         val damager = (event as? EntityDamageByEntityEvent)?.damager
@@ -67,14 +67,12 @@ internal class BotEvents(private val bots: Bots) : Listener {
         bot.damaged(attacker?.let(bots.platform::toAgent))
     }
 
-    // Unless it plays by the server's rules, gear comes from whoever set the bot up and nothing repairs it
     @EventHandler(ignoreCancelled = true)
     fun onItemDamage(event: PlayerItemDamageEvent) {
         val bot = bots.get(event.player) ?: return
         if (!bot.settings.isPlayerLike) event.isCancelled = true
     }
 
-    // Unless it plays by the server's rules, a body is no player that loses anything: no drops, no death message
     @EventHandler
     fun onDeath(event: EntityDeathEvent) {
         val bot = bots.get(event.entity) ?: return
@@ -90,21 +88,18 @@ internal class BotEvents(private val bots: Bots) : Listener {
         bots.bodyDied(bot)
     }
 
-    // A minigame sends players to cages and islands no player keeps loaded
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     fun onTeleport(event: PlayerTeleportEvent) {
         val bot = bots.get(event.player) ?: return
         bots.hold(bot, event.to)
     }
 
-    // Paper fires it before its EntityPickupItemEvent and keeps its cancellation
     @EventHandler(ignoreCancelled = true)
     fun onPickup(event: PlayerPickupItemEvent) {
         val bot = bots.get(event.player) ?: return
         if (!bot.settings.isPlayerLike) event.isCancelled = true
     }
 
-    // Unless it plays by the server's rules, a body stays fed, so it can sprint and never starves
     @EventHandler(ignoreCancelled = true)
     fun onHunger(event: FoodLevelChangeEvent) {
         val bot = bots.get(event.entity) ?: return

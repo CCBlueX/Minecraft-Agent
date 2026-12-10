@@ -39,6 +39,7 @@ private const val GOAL_RADIUS = 0.8
  * From LiquidBounce: [WalkClimbGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/WalkClimbGameTest.kt#L37-L53)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val walkClimb: GameTestScope.() -> Unit = {
     lateinit var walker: TestWalker
@@ -48,6 +49,7 @@ internal val walkClimb: GameTestScope.() -> Unit = {
 
     try {
         val y = origin.y + COURSE_HEIGHT
+        forceLoadArea(BlockPos(-3, y - 1, -4), BlockPos(20, y + TOWER_HEIGHT + 3, 4))
         buildCourse(y)
         run("gamerule minecraft:natural_health_regeneration false")
         walker.start(context)
@@ -55,18 +57,38 @@ internal val walkClimb: GameTestScope.() -> Unit = {
         val ground = Vec3(0.5, y.toDouble(), 0.5)
         val top = Vec3(6.5, (y + TOWER_HEIGHT).toDouble(), 0.5)
         moveTo(ground, yRot = 90f)
-        walker.walk(context, top, CLIMB_TICKS, "Climbing the ladder", "Did not climb the ladder")
+        walker.walk(
+            context = context,
+            goal = top,
+            ticks = CLIMB_TICKS,
+            title = "Climbing the ladder",
+            failure = "Did not climb the ladder",
+        )
         unhurt("Climbing down the ladder") {
-            walker.walk(context, ground, CLIMB_TICKS, "Climbing down the ladder", "Did not climb down the ladder")
+            walker.walk(
+                context = context,
+                goal = ground,
+                ticks = CLIMB_TICKS,
+                title = "Climbing down the ladder",
+                failure = "Did not climb down the ladder",
+            )
         }
 
         moveTo(Vec3(14.5, (y + TOWER_HEIGHT).toDouble(), 0.5), yRot = -90f)
         unhurt("Climbing down the shaft") {
             val foot = Vec3(16.5, y.toDouble(), -0.5)
-            walker.walk(context, foot, CLIMB_TICKS, "Climbing down the shaft", "Did not climb down the shaft")
+            walker.walk(
+                context = context,
+                goal = foot,
+                ticks = CLIMB_TICKS,
+                title = "Climbing down the shaft",
+                failure = "Did not climb down the shaft",
+            )
         }
     } finally {
         walker.stop(context)
+        run("gamerule minecraft:natural_health_regeneration true")
+        run("forceload remove -3 -4 20 4")
     }
 }
 

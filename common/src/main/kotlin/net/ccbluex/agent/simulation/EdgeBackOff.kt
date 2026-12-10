@@ -35,9 +35,9 @@ private const val EDGE_STEP = 0.05
  */
 internal class EdgeBackOff {
     var x = 0.0
-        private set
+        internal set
     var z = 0.0
-        private set
+        internal set
 
     /**
      * Shortens [dx] and [dz] until [motion] no longer falls off.
@@ -57,5 +57,11 @@ internal class EdgeBackOff {
         }
     }
 
-    private fun shortened(delta: Double) = if (abs(delta) <= EDGE_STEP) 0.0 else delta - sign(delta) * EDGE_STEP
+    internal companion object {
+        /**
+         * @agent gemini-4-neon
+         */
+        internal fun shortened(delta: Double): Double =
+            if (abs(delta) <= EDGE_STEP) 0.0 else delta - sign(delta) * EDGE_STEP
+    }
 }

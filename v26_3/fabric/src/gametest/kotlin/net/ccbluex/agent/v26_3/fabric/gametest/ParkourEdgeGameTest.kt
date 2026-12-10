@@ -46,6 +46,7 @@ private val COURSE = listOf(
  * From LiquidBounce: [ParkourEdgeGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ParkourEdgeGameTest.kt#L44-L74), [ParkourAssistGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ParkourAssistGameTest.kt#L91-L147), [ParkourAssistGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ParkourAssistGameTest.kt#L153-L175)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val parkourEdge: GameTestScope.() -> Unit = {
     try {
@@ -65,7 +66,13 @@ internal val parkourEdge: GameTestScope.() -> Unit = {
         input.holdKey { it.keyUp }
         input.holdKey { it.keySprint }
         val failure = try {
-            runCourse(context, "Edge jumps", "EDGE", start.y + COURSE.minOf { it.y }, TIMEOUT) {
+            runCourse(
+                context = context,
+                title = "Edge jumps",
+                tag = "EDGE",
+                lowest = start.y + COURSE.minOf { it.y },
+                timeout = TIMEOUT,
+            ) {
                 BlockPos.containing(it) == goal
             }
         } finally {
@@ -74,6 +81,7 @@ internal val parkourEdge: GameTestScope.() -> Unit = {
         }
         check(failure == null) { "With Assist off the run failed: $failure" }
     } finally {
+        run("effect clear $playerName minecraft:saturation")
         Parkour.disable(context)
     }
 }
