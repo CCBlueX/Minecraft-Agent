@@ -63,6 +63,8 @@ public class Terrain(
     public val canOpenDoors: Boolean = false,
 ) : BlockGrid {
 
+    internal var walkOnMagma: Boolean = false
+
     private val halfWidth = width / 2.0
     private val states = Long2ObjectOpenHashMap<BlockState>()
     private val shapes = Long2ObjectOpenHashMap<VoxelShape>()
@@ -171,7 +173,11 @@ public class Terrain(
 
     public fun isPassable(x: Int, y: Int, z: Int): Boolean = shape(x, y, z).isEmpty
 
-    public fun isHazard(x: Int, y: Int, z: Int): Boolean = isKnown(x, y, z) && isHazard(state(x, y, z))
+    public fun isHazard(x: Int, y: Int, z: Int): Boolean {
+        if (!isKnown(x, y, z)) return false
+        val s = state(x, y, z)
+        return isHazard(s) && !(walkOnMagma && s.block == Blocks.MAGMA_BLOCK)
+    }
 
     public fun isWater(x: Int, y: Int, z: Int): Boolean = state(x, y, z).fluidState.type.isSame(Fluids.WATER)
 

@@ -302,4 +302,66 @@ internal class FollowerTest {
         )
         assertIs<Outcome.Failed>(lowHealthSearch.advanceToEnd())
     }
+
+    /**
+     * Replicates MoveMC headhitter sprint-jumping under a two-block ceiling: faster than plain sprinting (~71 ticks).
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `headhitter sprint jumping under a two-block ceiling beats plain sprinting`() {
+        val world = TestWorld.flat().fill(0, 3, -1, 24, 3, 1)
+        val start = Vec3(0.5, 1.0, 0.5)
+        val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
+
+        val ticks = follow(world, host, start, BlockPos(20, 1, 0), floor = 0.5)
+        assertTrue(ticks < 60, "Expected headhitter sprint-jumping under 60 ticks, took $ticks")
+    }
+
+    /**
+     * Replicates MoveMC undulating terrain: 1-block step-ups, a two-block canopy, and 1-block step-downs.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `forest speedrun terrain with step-ups and low canopy is cleared smoothly`() {
+        val world = TestWorld.flat()
+        // Rising hillside steps (x = 4..10)
+        world.fill(4, 1, -2, 10, 1, 2)
+        world.fill(7, 2, -2, 10, 2, 2)
+        // Low two-block tree canopy over the ridge (x = 7..15, y = 5 over feet at y = 3)
+        world.fill(11, 2, -2, 16, 2, 2)
+        world.fill(11, 1, -2, 16, 1, 2)
+        world.fill(7, 5, -2, 16, 5, 2)
+        // Step down to finish (x = 17..22)
+        world.fill(17, 1, -2, 19, 1, 2)
+
+        val start = Vec3(0.5, 1.0, 0.5)
+        val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
+
+        val ticks = follow(world, host, start, BlockPos(21, 1, 0), floor = 0.5)
+        assertTrue(ticks <= 85, "Expected fast undulating traversal within 85 ticks, took $ticks")
+    }
+
+    /**
+     * Verifies the pathfinder prefers a two-block headhitter ceiling corridor over an equal-length open lane.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `route search prefers a two-block headhitter corridor when sprinting`() {
+        val world = TestWorld.flat()
+        // Divider wall along z = 0 from x = 2..14 forces a choice between open z = -1 and headhitter z = 1.
+        world.fill(2, 1, 0, 14, 2, 0)
+        // Low ceiling at z = 1 from x = 2..14 (feet at y = 1, ceiling at y = 3).
+        world.fill(2, 3, 1, 14, 3, 1)
+        val start = Vec3(0.5, 1.0, 0.5)
+        val search = RouteSearch(
+            world.terrain(), start, BlockDestination(listOf(BlockPos(16, 1, 0))),
+            walkAbilities(canParkour = false, riskyJumps = false), LIMITS,
+        )
+        val path = completePath(search.advanceToEnd())
+        val underCanopy = path.steps.count { it.to.z == 1 && it.to.x in 2..14 }
+        assertTrue(underCanopy >= 8, "Expected route to use headhitter corridor (z=1), only $underCanopy steps did")
+    }
 }

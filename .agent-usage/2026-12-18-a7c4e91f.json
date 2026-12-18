@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-18",
+  "change": "feat(navigation): faster parkour, diagonal moves, movement replication and hazard guards",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": { "input": 0, "cachedInput": 0, "cacheWrite": 0, "output": 0 },
+      "usd": 0.0
+    }
+  ]
+}

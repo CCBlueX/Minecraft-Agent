@@ -110,7 +110,8 @@ public class Leap {
     ): LeapInput {
         val jump = refined ?: planned
         val ready = isReady(state, stop(jump))
-        val acrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 && faces(state, yRot, step.feet)
+        // Over a gap only, not a hop onto the next block of the same ledge, and facing it, as the flight is simulated.
+        val acrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 2.25 && faces(state, yRot, step.feet)
         val takeOff = if (acrossGap) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
         if (takeOff != null) {
             target = takeOff.aim

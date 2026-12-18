@@ -21,6 +21,7 @@ package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Step
 import kotlin.math.max
 
@@ -55,7 +56,11 @@ internal class Overshoot(private val context: NavigationContext) {
             count++
         }
         reversing = reverses
-        if (!reverses || !step.isPlain) {
+        val canLookAhead = step.isPlain ||
+            (!step.builds && step.opens.isEmpty() && step.jump == null &&
+                ((step.move == Move.FALL && step.from.y - step.to.y in 1..2) ||
+                    (step.move == Move.ASCEND && step.to.y - step.from.y == 1)))
+        if (!reverses || !canLookAhead) {
             return aim
         }
 

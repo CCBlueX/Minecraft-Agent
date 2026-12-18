@@ -20,19 +20,27 @@
 package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.getDirectionalInputForYRot
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.FollowState
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Progress
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.walk.Jumps
 import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
+import net.ccbluex.agent.pathfinder.walk.WalkAbilities
+import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Input
+import kotlin.math.abs
+import kotlin.math.min
 
 /**
  * Walks a [Route] step by step through movement keys, mining, placing and opening with [actions] on the way, and
@@ -83,6 +91,22 @@ internal class Follower(
     val bridgeAhead: Int get() = route.bridgeAhead
     val swimAhead: List<Step> get() = route.swimAhead
 
+    /**
+     * Whether the player is airborne on a straight sprint-hop where a 45° air-strafe offset yields the vanilla
+     * 1.0 vs 0.98 diagonal air-acceleration boost without risking a turn or block action.
+     *
+     * @agent gemini-4-neon
+     */
+    val wantsAirStrafe: Boolean
+        get() {
+            val s = route.step ?: return false
+            return !player.onGround() && player.deltaMovement.y > AIR_STRAFE_MIN_VY &&
+                player.isSprinting && movement.sprint &&
+                !building && s.jump == null && !s.shift && !s.edge &&
+                (s.isPlain || s.move == Move.ASCEND || s.move == Move.FALL) &&
+                turnAhead(AIR_STRAFE_LOOKAHEAD) <= AIR_STRAFE_MAX_TURN
+        }
+
     private var bridgeLine: BridgeLine? = null
     val bridgeYRot: Float? get() = bridgeLine?.heading
     val bridgeTarget: Vec3? get() = bridgeLine?.to
@@ -91,9 +115,10 @@ internal class Follower(
     val overshoots: Int get() = overshoot.count
 
     /**
-     * @agent claude-opus-5-5
-     * @agent gemini-4-neon
+     * The continuation step a full-sprint gap jump aimed for, held in the air so [Leap] does not brake backwards.
      */
+    private var runningGapAim: Vec3? = null
+
     fun follow(path: Route, startIndex: Int) {
         stuckAt = null
         route.follow(path, startIndex)
@@ -107,6 +132,7 @@ internal class Follower(
         movement = Movement.NONE
         stuckAt = null
         hops.clear()
+        runningGapAim = null
         bridgeLine = null
         crossing.clear()
         route.clear()
@@ -336,9 +362,13 @@ internal class Follower(
             step.isUnderWater -> water.swim(keys, frameYRot, step)
             step.move == Move.CLIMB_UP -> context.climbUp(keys, frameYRot, step)
             jump != null && abilities != null -> {
-                context.leap(keys, frameYRot, step, jump, abilities, route.progress.leap, stride)
+                tryRunningGapJump(keys, frameYRot, step, abilities)
+                    ?: context.leap(keys, frameYRot, step, jump, abilities, route.progress.leap, stride)
             }
-            else -> walkStep(keys, frameYRot, step)
+            else -> {
+                runningGapAim = null
+                walkStep(keys, frameYRot, step)
+            }
         }
     }
 
@@ -350,16 +380,198 @@ internal class Follower(
         val position = player.position()
         if (player.onGround()) {
             hops.clear()
+        } else {
+            hops.advanceAir(position, player.deltaMovement) { pointAhead(position, TERRAIN_HOP_LOOKAHEAD) }
         }
         val shortcut = route.path?.takeIf { step.isPlain && player.onGround() }
             ?.shortcut(route.index, position, Terrain.live(level))
-        val aim = overshoot.forwardAim(position, shortcut ?: hops.aim ?: step.feet, step, ::pointAhead)
+        val rawAim = overshoot.forwardAim(position, shortcut ?: hops.aim ?: step.feet, step, ::pointAhead)
+        val aim = if (!player.onGround() && isBehindOrNear(position, rawAim, player.deltaMovement)) {
+            pointAhead(position, AIR_LOOKAHEAD) ?: rawAim
+        } else {
+            rawAim
+        }
+        val hopAim = when {
+            aim !== step.feet -> aim
+            canHopAcrossTerrain(step) -> pointAhead(position, TERRAIN_HOP_LOOKAHEAD)
+            else -> null
+        }
 
         keys.directionalInput = centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
-        val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
-        keys.jump = shouldJump(step, player, hopping)
+        val hopping = hopAim != null && !leadsOntoStairs(step, level) && hops.starts(position, hopAim)
+        keys.jump = shouldJump(step, player, hopping = false) || hopping || wantsEarlyAscend(position, step)
         return Movement(aim, sprint = !step.shift, isPlainWalk = step.isLevelWalk, safeWalk = step.edge)
+    }
+
+    private fun isBehindOrNear(position: Vec3, target: Vec3, velocity: Vec3): Boolean {
+        val dx = target.x - position.x
+        val dz = target.z - position.z
+        if (dx * dx + dz * dz <= AIR_AIM_MIN * AIR_AIM_MIN) {
+            return true
+        }
+        return dx * velocity.x + dz * velocity.z <= 0.0
+    }
+
+    /**
+     * When arriving at a parkour gap at full sprint, checks if jumping straight onto the landing step or its
+     * continuation block works right now — avoiding braking backwards to hit a single landing tile.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun tryRunningGapJump(
+        keys: MovementKeys,
+        frameYRot: Float,
+        step: Step,
+        abilities: WalkAbilities,
+    ): Movement? {
+        if (!player.onGround()) {
+            return continueRunningGapAir(keys, frameYRot)
+        }
+        runningGapAim = null
+        val candidates = if (player.isSprinting) runningGapCandidates(step) else emptyList()
+        if (candidates.isEmpty()) {
+            return null
+        }
+        return launchOrApproachGap(keys, frameYRot, candidates, abilities)
+    }
+
+    private fun continueRunningGapAir(keys: MovementKeys, frameYRot: Float): Movement? {
+        val activeAir = runningGapAim ?: return null
+        val position = player.position()
+        val velocity = player.deltaMovement
+        val dx = activeAir.x - position.x
+        val dz = activeAir.z - position.z
+        val passed = dx * velocity.x + dz * velocity.z <= 0.0 ||
+            activeAir.horizontalDistanceTo(position) <= AIR_AIM_MIN
+        val aim = if (passed) {
+            (pointAhead(position, AIR_LOOKAHEAD) ?: activeAir).also { runningGapAim = it }
+        } else {
+            activeAir
+        }
+        keys.directionalInput = centerInput(position, aim, frameYRot)
+        keys.jump = false
+        keys.sneak = false
+        return Movement(aim, sprint = true)
+    }
+
+    private fun runningGapCandidates(step: Step): List<Step> {
+        val steps = route.path?.steps ?: return emptyList()
+        val candidates = ArrayList<Step>(3)
+        for (offset in 3 downTo 1) {
+            val s = steps.getOrNull(route.index + offset) ?: continue
+            val after = steps.getOrNull(route.index + offset + 1) ?: continue
+            val runway = (1..offset).all { i -> steps[route.index + i].let { it.isPlain && it.to.y == step.to.y } } &&
+                after.isPlain && after.to.y == step.to.y
+            if (runway) {
+                candidates += s
+            }
+        }
+        return candidates
+    }
+
+    private fun launchOrApproachGap(
+        keys: MovementKeys,
+        frameYRot: Float,
+        candidates: List<Step>,
+        abilities: WalkAbilities,
+    ): Movement? {
+        val terrain = Terrain.live(level)
+        val liveAbilities = stride.abilities(abilities, player)
+        val state = PlayerMotion(terrain, liveAbilities.motion).apply { reset(player) }
+        val jumps = Jumps(terrain, liveAbilities)
+        val movementYRot = context.body.movementYRot
+        val silentYRot = movementYRot.takeIf { it != frameYRot }
+
+        val matched = matchGapTakeoff(terrain, jumps, state, movementYRot, candidates)
+        if (matched != null) {
+            val (takeOff, targetStep) = matched
+            runningGapAim = targetStep.feet
+            keys.directionalInput = getDirectionalInputForYRot(1, 0, frameYRot, silentYRot)
+            keys.jump = true
+            keys.sneak = false
+            return Movement(takeOff.aim, sprint = true)
+        }
+        val upcoming = candidates.firstNotNullOfOrNull { targetStep ->
+            jumps.fromHere(state, movementYRot, targetStep.to, targetStep.feet.y)
+                ?.takeIf { it.jumps && it.takeoff > 0 }
+        } ?: return null
+        keys.directionalInput = getDirectionalInputForYRot(1, 0, frameYRot, silentYRot)
+        keys.jump = false
+        keys.sneak = false
+        return Movement(upcoming.aim, sprint = true)
+    }
+
+    private fun matchGapTakeoff(
+        terrain: Terrain,
+        jumps: Jumps,
+        state: PlayerMotion,
+        movementYRot: Float,
+        candidates: List<Step>,
+    ) = candidates.firstNotNullOfOrNull { targetStep ->
+        val playerZ = Mth.floor(player.z)
+        jumps.takingOffNow(state, movementYRot, targetStep.to, targetStep.feet.y)?.let { it to targetStep }
+            ?: if (abs(playerZ - targetStep.to.z) == 1 &&
+                terrain.standHeight(targetStep.to.x, targetStep.to.y, playerZ) == targetStep.feet.y
+            ) {
+                val aligned = BlockPos(targetStep.to.x, targetStep.to.y, playerZ)
+                jumps.takingOffNow(state, movementYRot, aligned, targetStep.feet.y)?.let { it to targetStep }
+            } else {
+                null
+            }
+    }
+
+    /**
+     * Whether the path continues straight ahead over plain ground or one-block drops without builds, edges, or
+     * parkour run-ups, so a sprint-hop can carry momentum across uneven terrain.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun canHopAcrossTerrain(step: Step): Boolean {
+        if (!player.onGround() || !player.isSprinting || step.shift || step.edge) {
+            return false
+        }
+        val steps = route.path?.steps ?: return false
+        if (turnAhead(TERRAIN_HOP_LOOKAHEAD) > TERRAIN_HOP_MAX_TURN) {
+            return false
+        }
+        val end = min(steps.size, route.index + TERRAIN_HOP_STEPS)
+        if (end - route.index < 3) {
+            return false
+        }
+        for (i in route.index until end) {
+            if (!isHoppableStep(steps[i])) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun isHoppableStep(s: Step): Boolean {
+        if (s.edge || s.shift || s.jump != null) {
+            return false
+        }
+        val plainDrop = s.move == Move.FALL && s.from.y - s.to.y in 1..3 && !s.builds && s.opens.isEmpty()
+        val plainAscend = s.move == Move.ASCEND && s.to.y - s.from.y == 1 && !s.builds && s.opens.isEmpty() &&
+            !leadsOntoStairs(s, level)
+        return s.isPlain || plainDrop || plainAscend
+    }
+
+    /**
+     * Jumps slightly early into an upcoming one-block step-up while sprinting so momentum is not lost against its face.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun wantsEarlyAscend(position: Vec3, step: Step): Boolean {
+        if (!step.isPlain || !player.onGround() || !player.isSprinting) {
+            return false
+        }
+        val next = route.path?.steps?.getOrNull(route.index + 1) ?: return false
+        if (next.move != Move.ASCEND || next.builds || next.opens.isNotEmpty() || leadsOntoStairs(next, level)) {
+            return false
+        }
+        return wantsJump(next, position, stable = true, inWater = false, sprinting = true) &&
+            abs(Mth.wrapDegrees(next.feet.subtract(position).yRot - context.body.movementYRot)) <= EARLY_ASCEND_FACING
     }
 
     private fun standStill(keys: MovementKeys) {
@@ -385,5 +597,18 @@ internal class Follower(
         const val MAX_REJECTIONS = 3
         const val JUMP_TICKS = 120
         const val LINE_KEEP = 1.5
+
+        /**
+         * Degrees the facing may be off an upcoming step-up for an early sprint jump into it.
+         */
+        const val EARLY_ASCEND_FACING = 25f
+        const val AIR_AIM_MIN = 0.25
+        const val AIR_LOOKAHEAD = 1.5
+        const val TERRAIN_HOP_LOOKAHEAD = 4.0
+        const val TERRAIN_HOP_MAX_TURN = 35f
+        const val TERRAIN_HOP_STEPS = 4
+        const val AIR_STRAFE_LOOKAHEAD = 3.5
+        const val AIR_STRAFE_MAX_TURN = 30f
+        const val AIR_STRAFE_MIN_VY = -0.25
     }
 }
