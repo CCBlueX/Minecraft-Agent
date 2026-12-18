@@ -51,7 +51,12 @@ internal class Planning(
     private val unbreakable: LongSet,
 ) {
 
-    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, { Terrain(it, canOpenDoors = true) })
+    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, {
+        Terrain(it, canOpenDoors = true).apply {
+            val opts = context.options()
+            walkOnMagma = opts.maxFall >= 10 || opts.riskyJumps
+        }
+    })
     private val stuckSpots = StuckSpots()
 
     /**
@@ -201,11 +206,13 @@ internal class Planning(
         val maxLength = context.options().maxLength * (1 shl min(failures, MAX_WIDENING))
         val abilities = context.captureWalk(stuckSpots.blocks, unbreakable)
         val limits = if (abilities.canParkour) {
+            val expansions = if (abilities.riskyJumps) RISKY_PARKOUR_EXPANSIONS else PARKOUR_EXPANSIONS
+            val computeNanos = if (abilities.riskyJumps) RISKY_PARKOUR_COMPUTE_NANOS else PARKOUR_COMPUTE_NANOS
             Limits(
                 maxLength,
-                maxVisitedNodes = PARKOUR_EXPANSIONS,
+                maxVisitedNodes = expansions,
                 visitedNodesPerSlice = SLICE_EXPANSIONS,
-                maxComputeNanos = PARKOUR_COMPUTE_NANOS,
+                maxComputeNanos = computeNanos,
             )
         } else {
             Limits(maxLength, visitedNodesPerSlice = SLICE_EXPANSIONS)
@@ -223,11 +230,13 @@ internal class Planning(
     }
 
     private companion object {
-        const val VERTICAL_MARGIN = 16
+        const val VERTICAL_MARGIN = 24
         const val SETTLE_TICKS = 100
         const val PARKOUR_EXPANSIONS = 40_000
+        const val RISKY_PARKOUR_EXPANSIONS = 120_000
         const val SLICE_EXPANSIONS = 5_000
         const val MAX_WIDENING = 2
         val PARKOUR_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(2)
+        val RISKY_PARKOUR_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(5)
     }
 }

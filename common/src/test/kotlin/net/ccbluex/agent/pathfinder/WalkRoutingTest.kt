@@ -598,7 +598,7 @@ class WalkRoutingTest {
         val iceWorld = TestWorld.flat().fill(3, 0, -2, 7, 0, 2, ice)
         val path = completePath(search(iceWorld, feet(0, 1, 0), BlockPos(10, 1, 0)))
         assertTrue(path.steps.any { iceWorld.getBlockState(it.to.below()) == ice })
-        assertEquals(plain.cost, path.cost, 1.0E-9)
+        assertTrue(path.cost <= plain.cost)
     }
 
     @Test

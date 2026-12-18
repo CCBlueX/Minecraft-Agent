@@ -43,17 +43,21 @@ import net.ccbluex.agent.world.entity.Player
 
 private const val RISE_MARGIN = 0.01
 private const val JUMP_REACH = 1.5
+private const val SPRINT_JUMP_REACH = 2.15
 private const val PREDICT_TICKS = 20
 
 /**
  * Whether [mover] jumps on [step]: up a rise in reach, up ladders and out of water level with it; never up stairs,
- * which a player walks up a half block at a time.
+ * which a player walks up a half block at a time. While sprinting, jumps earlier so the player rises past the ledge
+ * before reaching its vertical face.
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun wantsJump(step: Step, mover: Player): Boolean =
-    !leadsOntoStairs(step, mover.level()) && wantsJump(step, mover.position(), mover.isStable, mover.isInWater)
+    !leadsOntoStairs(step, mover.level()) &&
+        wantsJump(step, mover.position(), mover.isStable, mover.isInWater, mover.isSprinting)
 
 /**
  * Whether [mover] should jump on [step], checking [clearance] overhead only on dry ground unless [hopping].
@@ -111,8 +115,15 @@ internal fun isWalkableStair(state: BlockState): Boolean =
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal fun wantsJump(step: Step, position: Vec3, stable: Boolean, inWater: Boolean): Boolean {
+internal fun wantsJump(
+    step: Step,
+    position: Vec3,
+    stable: Boolean,
+    inWater: Boolean,
+    sprinting: Boolean = false,
+): Boolean {
     val keepsLevel = step.to.y >= step.from.y
     return when (step.move) {
         Move.SWIM -> keepsLevel
@@ -120,7 +131,8 @@ internal fun wantsJump(step: Step, position: Vec3, stable: Boolean, inWater: Boo
         Move.CLIMB_DOWN, Move.FALL, Move.DOWNWARD -> false
         else -> {
             val rises = step.feet.y - position.y > Terrain.STEP_HEIGHT + RISE_MARGIN
-            val inReach = position.horizontalDistanceTo(step.feet) < JUMP_REACH
+            val reach = if (sprinting) SPRINT_JUMP_REACH else JUMP_REACH
+            val inReach = position.horizontalDistanceTo(step.feet) < reach
             (rises && inReach && stable) || (inWater && keepsLevel)
         }
     }

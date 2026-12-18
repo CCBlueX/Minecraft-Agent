@@ -22,6 +22,7 @@ package net.ccbluex.agent.navigation.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import kotlin.math.abs
@@ -32,6 +33,7 @@ import kotlin.math.min
  */
 internal const val REACH_HORIZONTAL = 0.35
 private const val REACH_VERTICAL = 0.6
+private const val ASCEND_CLEAR_MARGIN = 0.15
 
 /**
  * Whether the steps of a path are done: their blocks changed and the player where they lead.
@@ -56,8 +58,11 @@ internal class StepCheck(private val context: NavigationContext, private val act
         val block = BlockPos.containing(position)
         if (step.jump != null) {
             val support = player.mainSupportingBlockPos
+            val landedAtTarget = block == step.to || support == step.to || support == step.to.below()
+            val landedPastOnContinuation = next != null && next.isPlain && next.to.y == step.to.y &&
+                (block == next.to || support == next.to || support == next.to.below())
             return player.onClimbable() && block == step.to ||
-                player.onGround() && (block == step.to || support == step.to || support == step.to.below())
+                player.onGround() && (landedAtTarget || landedPastOnContinuation)
         }
 
         val close = position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL
@@ -65,7 +70,9 @@ internal class StepCheck(private val context: NavigationContext, private val act
             return true
         }
 
-        if ((step.isPlain || step.isBridge) && hasPassed(step, position)) {
+        // Fast or in the air, the feet point is rarely hit; a plain, bridge, 1-block drop, or cleared 1-block ascend passed along its way is done.
+        val clearedAscend = step.isPlainAscend && position.y >= step.feet.y - ASCEND_CLEAR_MARGIN
+        if ((step.isPlain || step.isBridge || step.isStepDown || clearedAscend) && hasPassed(step, position)) {
             return true
         }
 
@@ -73,8 +80,11 @@ internal class StepCheck(private val context: NavigationContext, private val act
     }
 
     /**
-     * The step after the plain one from [index] whose block the player stands in, as a shortcut walks by the blocks
-     * of plain steps; [index] when there is none.
+     * The step after the plain (or simple 1-block step-up/drop) one from [index] whose block the player stands in,
+     * as a shortcut or sprint-hop can land past intermediate steps; [index] when there is none.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun skipAhead(path: Route, index: Int): Int {
         if (!player.onGround()) {
@@ -82,9 +92,21 @@ internal class StepCheck(private val context: NavigationContext, private val act
         }
 
         val block = BlockPos.containing(player.position())
+        val startStep = path.steps.getOrNull(index)
+        if (startStep?.jump != null) {
+            for (i in index until min(path.steps.size, index + SHORTCUT_STEPS)) {
+                val s = path.steps[i]
+                if (i > index && (!s.isPlain || s.to.y != startStep.to.y)) break
+                val near = s.to.y == block.y &&
+                    abs(s.to.x - block.x) <= 1 && abs(s.to.z - block.z) <= 1 &&
+                    (s.to.x == block.x || s.to.z == block.z)
+                if (near) return i + 1
+            }
+            return index
+        }
         for (i in index until min(path.steps.size, index + SHORTCUT_STEPS)) {
             val step = path.steps[i]
-            if (!step.isPlain) {
+            if (!step.isPlain && !step.isStepDown && !step.isPlainAscend) {
                 return index
             }
             if (step.to == block) {
@@ -93,6 +115,12 @@ internal class StepCheck(private val context: NavigationContext, private val act
         }
         return index
     }
+
+    private val Step.isStepDown: Boolean
+        get() = move == Move.FALL && from.y - to.y == 1 && !builds && opens.isEmpty() && jump == null
+
+    private val Step.isPlainAscend: Boolean
+        get() = move == Move.ASCEND && to.y - from.y == 1 && !builds && opens.isEmpty() && jump == null
 
     fun isCleared(pos: BlockPos) =
         level.getBlockState(pos).getCollisionShape(level, pos).isEmpty && !actions.isDugUnconfirmed(pos)

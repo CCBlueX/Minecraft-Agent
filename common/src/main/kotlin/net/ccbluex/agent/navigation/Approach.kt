@@ -27,9 +27,9 @@ import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.isStraightWalkable
 import kotlin.math.min
 
-private const val HEADWAY = 2.0
-private const val MIN_HEADWAY = 0.5
-private const val HEADWAY_TOLERANCE = 0.75
+private const val HEADWAY = 6.0
+private const val MIN_HEADWAY = 4.0
+private const val HEADWAY_TOLERANCE = 0.25
 
 /**
  * Whether the player stands on ground that goes on plainly for a bit towards [goal], so it can walk on while the first

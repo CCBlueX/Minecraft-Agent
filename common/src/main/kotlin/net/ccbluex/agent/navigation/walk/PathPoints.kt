@@ -55,6 +55,7 @@ private const val MIN_SEGMENT = 0.3
  */
 private const val PASS_BESIDE = 0.6
 private const val PASS_VERTICAL = 1.25
+private const val PASS_VERTICAL_DROP = 2.5
 private const val OFF_PATH = 1.5
 private const val JOIN_POINTS = 8
 private const val JOIN_DISTANCE = 1.0
@@ -235,7 +236,8 @@ internal fun hasPassed(step: Step, position: Vec3): Boolean {
     val dx = step.feet.x - from.x
     val dz = step.feet.z - from.z
     val length = sqrt(dx * dx + dz * dz)
-    if (length == 0.0 || abs(position.y - step.feet.y) >= PASS_VERTICAL) {
+    val dy = position.y - step.feet.y
+    if (length == 0.0 || dy < -PASS_VERTICAL || dy >= PASS_VERTICAL_DROP) {
         return false
     }
     val along = ((position.x - from.x) * dx + (position.z - from.z) * dz) / length
@@ -330,9 +332,21 @@ internal fun Route.lookAhead(index: Int, target: Vec3, position: Vec3, distance:
  * @agent claude-opus-5-5
  */
 internal fun Route.pointAhead(index: Int, position: Vec3, distance: Double): Vec3 {
+    // If fast movement carried the player past points[index + 1], start measuring from the closest point on the
+    // upcoming window instead of lerping backwards toward a passed step.
+    var start = index + 1
+    var bestDistSqr = Double.MAX_VALUE
+    val scanEnd = min(points.size, index + 1 + SHORTCUT_STEPS)
+    for (i in index + 1 until scanEnd) {
+        val d2 = points[i].horizontalDistanceToSqr(position)
+        if (d2 < bestDistSqr) {
+            bestDistSqr = d2
+            start = i
+        }
+    }
     var from = position
     var left = distance
-    for (i in index + 1 until points.size) {
+    for (i in start until points.size) {
         val to = points[i]
         val climbs = steps[i - 1].move.let { it == Move.CLIMB_UP || it == Move.CLIMB_DOWN }
         val length = if (climbs) from.distanceTo(to) else from.horizontalDistanceTo(to)

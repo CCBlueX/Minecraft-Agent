@@ -120,7 +120,11 @@ internal class Heading(
         val yRot = look.subtract(position).yRot
         val backwards = follower.building && lastLookYRot.isFinite() &&
             abs(Mth.wrapDegrees(yRot - lastLookYRot)) > QUARTER_TURN
-        return if (backwards) Mth.wrapDegrees(yRot + 2 * QUARTER_TURN) else yRot
+        return when {
+            backwards -> Mth.wrapDegrees(yRot + 2 * QUARTER_TURN)
+            follower.wantsAirStrafe -> Mth.wrapDegrees(yRot + AIR_STRAFE_OFFSET)
+            else -> yRot
+        }
     }
 
     private fun diveXRot(target: Vec3) = ViewRotation.fromVector(target.subtract(player.position())).xRot
@@ -157,5 +161,6 @@ internal class Heading(
          */
         const val LOOK_DISTANCE = 0.75
         const val QUARTER_TURN = 90f
+        const val AIR_STRAFE_OFFSET = 45f
     }
 }

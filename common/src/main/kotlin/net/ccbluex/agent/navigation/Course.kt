@@ -238,15 +238,17 @@ internal class Course(
     }
 
     /**
-     * Without a path: the rest of the way within the feet block, else on over plain ground while the first path is
-     * searched, else standing still.
+     * Without a path: the rest of the way within the feet block, else standing still until the search finishes.
+     *
+     * @agent claude-fable-5-2
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun fallback(keys: MovementKeys, goal: Vec3, radius: Double): Boolean {
         actions.idle()
 
         val searching = planning.isSearching
         val target = context.finalApproach(goal, radius)
-            ?: goal.takeIf { searching && !planning.failed && context.hasHeadway(it) }
         if (target != null) {
             heading.walkTowards(keys, target, sprint = target === goal)
         } else {
