@@ -75,9 +75,9 @@ internal class MoveMcForest13BenchmarkTest {
         private val LIMITS = Limits(maxLength = 240.0, maxVisitedNodes = 250_000, maxComputeNanos = Long.MAX_VALUE)
 
         private fun loadRealForest13(): LoadedMap {
-            val stream = checkNotNull(MoveMcForest13BenchmarkTest::class.java.getResourceAsStream("/forest_13_real_map.txt.gz")) {
-                "Missing /forest_13_real_map.txt.gz test resource"
-            }
+            val resource = MoveMcForest13BenchmarkTest::class.java
+                .getResourceAsStream("/forest_13_real_map.txt.gz")
+            val stream = checkNotNull(resource) { "Missing /forest_13_real_map.txt.gz test resource" }
             val world = TestWorld()
             var start = Vec3.ZERO
             var goal = Vec3.ZERO
@@ -114,82 +114,80 @@ internal class MoveMcForest13BenchmarkTest {
     @Test
     fun `completes real Forest 13 map`() {
         val loaded = loadRealForest13()
-        val world = loaded.world
-        val start = loaded.start
-        val goal = loaded.goal
-        val terrain = world.terrain()
+        val terrain = loaded.world.terrain()
+        val floorGoal = snapGoalToFloor(terrain, loaded.goal)
+
+        val abilities: WalkAbilities = walkAbilities(canParkour = true, riskyJumps = true, safeFall = 4)
+        val search = RouteSearch(terrain, loaded.start, NearDestination(floorGoal, 1.85), abilities, LIMITS)
+        val path = completePath(search.advanceToEnd())
+
+        val player = TestLevel(loaded.world).player(loaded.start, loaded.goal.subtract(loaded.start).yRot)
+        val motion = PlayerMotion(terrain, MotionTraits.DEFAULT).apply {
+            reset(loaded.start, PlayerMotion.RESTING, onGround = true)
+        }
+        val context = TestBody(player).context()
+        val follower = Follower(context, BlockActions(context)).apply { follow(path, 0) }
+
+        val finishedAt = simulateRun(player, motion, follower, floorGoal)
+        assertTrue(finishedAt > 0, "Did not finish real Forest 13 within $MAX_TICKS ticks, ended at ${motion.position}")
+        val seconds = finishedAt / 20.0
+        val speed = loaded.start.horizontalDistanceTo(loaded.goal) / seconds
+        println("Real Forest 13 map: $finishedAt ticks (${"%.2f".format(seconds)}s, ${"%.2f".format(speed)} b/s)")
+    }
+
+    private fun snapGoalToFloor(terrain: net.ccbluex.agent.pathfinder.terrain.Terrain, goal: Vec3): Vec3 {
         val gx = floor(goal.x).toInt()
         val gz = floor(goal.z).toInt()
         var gy = floor(goal.y).toInt()
         while (gy > 50 && !terrain.isStandable(BlockPos(gx, gy, gz))) {
             gy--
         }
-        val floorGoal = Vec3(goal.x, gy.toDouble(), goal.z)
+        return Vec3(goal.x, gy.toDouble(), goal.z)
+    }
 
-        val abilities: WalkAbilities = walkAbilities(canParkour = true, riskyJumps = true, safeFall = 4)
-        val search = RouteSearch(terrain, start, NearDestination(floorGoal, 1.85), abilities, LIMITS)
-        val path = completePath(search.advanceToEnd())
-
-        val initialYaw = goal.subtract(start).yRot
-        val player = TestLevel(world).player(start, initialYaw)
-        val motion = PlayerMotion(world.terrain(), MotionTraits.DEFAULT).apply {
-            reset(start, PlayerMotion.RESTING, onGround = true)
-        }
-        val body = TestBody(player)
-        val context = body.context()
-        val follower = Follower(context, BlockActions(context))
-        follower.follow(path, 0)
-
-        var sprintLostTicks = 0
-        var jumpTicks = 0
-        var finishedAt = -1
-
+    private fun simulateRun(
+        player: net.minecraft.world.entity.player.Player,
+        motion: PlayerMotion,
+        follower: Follower,
+        floorGoal: Vec3,
+    ): Int {
         for (tick in 0 until MAX_TICKS) {
             if (motion.position.distanceTo(floorGoal) <= 1.85) {
-                finishedAt = tick
-                break
+                return tick
             }
             val keys = MovementKeys()
             val state = follower.tick(keys, player.yRot)
             if (state == FollowState.FINISHED) {
-                finishedAt = tick
-                break
+                return tick
             }
             assertTrue(state != FollowState.STUCK, "Stuck at tick $tick pos=${player.position().toAgent()}")
-
-            val input = keys.directionalInput
-            val forward = (if (input.forward) 1 else 0) - (if (input.backward) 1 else 0)
-            val strafe = (if (input.left) 1 else 0) - (if (input.right) 1 else 0)
-            val wasSprinting = motion.isSprinting
-            motion.tick(player.yRot, forward, strafe, keys.jump, follower.sprint, keys.sneak)
-            if (wasSprinting && !motion.isSprinting) {
-                sprintLostTicks++
-            }
-            if (keys.jump) jumpTicks++
-
-            player.setPos(motion.position.toMinecraft())
-            player.deltaMovement = motion.deltaMovement.toMinecraft()
-            player.setOnGround(motion.onGround)
-            player.horizontalCollision = motion.horizontalCollision
-            player.isSprinting = motion.isSprinting
-            player.pose = if (motion.crouching) Pose.CROUCHING else Pose.STANDING
-            player.tickCount++
-
-            val target = follower.target
-            val airStrafe = follower.wantsAirStrafe
-            if (target != null && target.horizontalDistanceTo(motion.position) > 0.75) {
-                val baseYRot = target.subtract(motion.position).yRot
-                val wanted = if (airStrafe) Mth.wrapDegrees(baseYRot + 45f) else baseYRot
-                player.yRot += Mth.wrapDegrees(wanted - player.yRot)
-            }
+            stepPlayer(player, motion, follower, keys)
         }
+        return -1
+    }
 
-        assertTrue(finishedAt > 0, "Did not finish real Forest 13 within $MAX_TICKS ticks, ended at ${motion.position}")
-        val seconds = finishedAt / 20.0
-        val straightDist = start.horizontalDistanceTo(goal)
-        println(
-            "Real Forest 13 map: $finishedAt ticks (${"%.2f".format(seconds)}s, ${"%.2f".format(straightDist / seconds)} b/s) | " +
-                "jumps=$jumpTicks, sprintLost=$sprintLostTicks",
-        )
+    private fun stepPlayer(
+        player: net.minecraft.world.entity.player.Player,
+        motion: PlayerMotion,
+        follower: Follower,
+        keys: MovementKeys,
+    ) {
+        val input = keys.directionalInput
+        val forward = (if (input.forward) 1 else 0) - (if (input.backward) 1 else 0)
+        val strafe = (if (input.left) 1 else 0) - (if (input.right) 1 else 0)
+        motion.tick(player.yRot, forward, strafe, keys.jump, follower.sprint, keys.sneak)
+        player.setPos(motion.position.toMinecraft())
+        player.deltaMovement = motion.deltaMovement.toMinecraft()
+        player.setOnGround(motion.onGround)
+        player.horizontalCollision = motion.horizontalCollision
+        player.isSprinting = motion.isSprinting
+        player.pose = if (motion.crouching) Pose.CROUCHING else Pose.STANDING
+        player.tickCount++
+        val target = follower.target ?: return
+        if (target.horizontalDistanceTo(motion.position) > 0.75) {
+            val baseYRot = target.subtract(motion.position).yRot
+            val wanted = if (follower.wantsAirStrafe) Mth.wrapDegrees(baseYRot + 45f) else baseYRot
+            player.yRot += Mth.wrapDegrees(wanted - player.yRot)
+        }
     }
 }

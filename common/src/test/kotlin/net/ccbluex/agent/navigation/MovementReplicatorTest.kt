@@ -72,29 +72,13 @@ internal class MovementReplicatorTest {
         var ticks = 0
 
         while (replicator.tick(body)) {
-            val look = body.looked
-            if (look != null) {
-                player.yRot = look.yRot
-                player.xRot = look.xRot
-            }
-            val input = body.pressed
-            val forward = (if (input.forward) 1 else 0) - (if (input.backward) 1 else 0)
-            val strafe = (if (input.left) 1 else 0) - (if (input.right) 1 else 0)
-            val wasOnGround = motion.onGround
-            motion.tick(player.yRot, forward, strafe, input.jump, input.sprint, input.shift)
-            if (wasOnGround && input.jump && !motion.onGround) {
+            val jumped = stepSimulation(player, body, motion)
+            if (jumped) {
                 simulatedJumps++
             }
-
             totalDistance += hypot(motion.x - prevX, motion.z - prevZ)
             prevX = motion.x
             prevZ = motion.z
-
-            player.setPos(motion.position.toMinecraft())
-            player.deltaMovement = motion.deltaMovement.toMinecraft()
-            player.setOnGround(motion.onGround)
-            player.isSprinting = motion.isSprinting
-            player.tickCount++
             ticks++
         }
 
@@ -103,10 +87,36 @@ internal class MovementReplicatorTest {
 
         assertTrue(replicator.isFinished)
         assertEquals(wrRun.steps.size, ticks)
-        assertTrue(replicator.executedJumps >= 20, "Expected >= 20 replicated jumps, got ${replicator.executedJumps}")
-        assertTrue(replicator.executedHeadhitters >= 5, "Expected >= 5 headhitters, got ${replicator.executedHeadhitters}")
+        assertTrue(replicator.executedJumps >= 20, "Expected >= 20 jumps, got ${replicator.executedJumps}")
+        assertTrue(
+            replicator.executedHeadhitters >= 5,
+            "Expected >= 5 headhitters, got ${replicator.executedHeadhitters}",
+        )
         assertTrue(simulatedJumps >= 10, "Expected >= 10 physics jumps executed, got $simulatedJumps")
         assertTrue(abs(player.yRot - expectedYaw) < 0.5f, "Yaw drift: got ${player.yRot}, expected $expectedYaw")
-        assertTrue(avgSpeed > 4.5, "Expected fast replicated run (> 4.5 b/s), got $avgSpeed b/s over $totalDistance blocks")
+        assertTrue(avgSpeed > 4.5, "Expected fast run (> 4.5 b/s), got $avgSpeed b/s over $totalDistance blocks")
+    }
+
+    private fun stepSimulation(
+        player: net.minecraft.world.entity.player.Player,
+        body: TestBody,
+        motion: PlayerMotion,
+    ): Boolean {
+        val look = body.looked
+        if (look != null) {
+            player.yRot = look.yRot
+            player.xRot = look.xRot
+        }
+        val input = body.pressed
+        val forward = (if (input.forward) 1 else 0) - (if (input.backward) 1 else 0)
+        val strafe = (if (input.left) 1 else 0) - (if (input.right) 1 else 0)
+        val wasOnGround = motion.onGround
+        motion.tick(player.yRot, forward, strafe, input.jump, input.sprint, input.shift)
+        player.setPos(motion.position.toMinecraft())
+        player.deltaMovement = motion.deltaMovement.toMinecraft()
+        player.setOnGround(motion.onGround)
+        player.isSprinting = motion.isSprinting
+        player.tickCount++
+        return wasOnGround && input.jump && !motion.onGround
     }
 }

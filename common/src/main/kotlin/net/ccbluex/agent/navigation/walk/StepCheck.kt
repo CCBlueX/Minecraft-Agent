@@ -57,26 +57,26 @@ internal class StepCheck(private val context: NavigationContext, private val act
         val position = player.position()
         val block = BlockPos.containing(position)
         if (step.jump != null) {
-            val support = player.mainSupportingBlockPos
-            val landedAtTarget = block == step.to || support == step.to || support == step.to.below()
-            val landedPastOnContinuation = next != null && next.isPlain && next.to.y == step.to.y &&
-                (block == next.to || support == next.to || support == next.to.below())
-            return player.onClimbable() && block == step.to ||
-                player.onGround() && (landedAtTarget || landedPastOnContinuation)
+            return isJumpReached(step, next, block)
         }
+        val close = position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL &&
+            abs(position.y - step.feet.y) < REACH_VERTICAL
+        val passed = canPassThrough(step, position.y) && hasPassed(step, position)
+        return close || passed || player.isStable && next != null && block == step.to && continuesStraight(step, next)
+    }
 
-        val close = position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL
-        if (close && abs(position.y - step.feet.y) < REACH_VERTICAL) {
-            return true
-        }
+    private fun isJumpReached(step: Step, next: Step?, block: BlockPos): Boolean {
+        val support = player.mainSupportingBlockPos
+        val landedAtTarget = block == step.to || support == step.to || support == step.to.below()
+        val landedPastOnContinuation = next != null && next.isPlain && next.to.y == step.to.y &&
+            (block == next.to || support == next.to || support == next.to.below())
+        return player.onClimbable() && block == step.to ||
+            player.onGround() && (landedAtTarget || landedPastOnContinuation)
+    }
 
-        // Fast or in the air, the feet point is rarely hit; a plain, bridge, 1-block drop, or cleared 1-block ascend passed along its way is done.
-        val clearedAscend = step.isPlainAscend && position.y >= step.feet.y - ASCEND_CLEAR_MARGIN
-        if ((step.isPlain || step.isBridge || step.isStepDown || clearedAscend) && hasPassed(step, position)) {
-            return true
-        }
-
-        return player.isStable && next != null && block == step.to && continuesStraight(step, next)
+    private fun canPassThrough(step: Step, y: Double): Boolean {
+        val clearedAscend = step.isPlainAscend && y >= step.feet.y - ASCEND_CLEAR_MARGIN
+        return step.isPlain || step.isBridge || step.isStepDown || clearedAscend
     }
 
     /**
@@ -90,20 +90,32 @@ internal class StepCheck(private val context: NavigationContext, private val act
         if (!player.onGround()) {
             return index
         }
-
         val block = BlockPos.containing(player.position())
         val startStep = path.steps.getOrNull(index)
-        if (startStep?.jump != null) {
-            for (i in index until min(path.steps.size, index + SHORTCUT_STEPS)) {
-                val s = path.steps[i]
-                if (i > index && (!s.isPlain || s.to.y != startStep.to.y)) break
-                val near = s.to.y == block.y &&
-                    abs(s.to.x - block.x) <= 1 && abs(s.to.z - block.z) <= 1 &&
-                    (s.to.x == block.x || s.to.z == block.z)
-                if (near) return i + 1
-            }
-            return index
+        return if (startStep?.jump != null) {
+            skipJumpAhead(path, index, startStep, block)
+        } else {
+            skipWalkAhead(path, index, block)
         }
+    }
+
+    private fun skipJumpAhead(path: Route, index: Int, startStep: Step, block: BlockPos): Int {
+        for (i in index until min(path.steps.size, index + SHORTCUT_STEPS)) {
+            val s = path.steps[i]
+            if (i > index && (!s.isPlain || s.to.y != startStep.to.y)) {
+                break
+            }
+            val near = s.to.y == block.y &&
+                abs(s.to.x - block.x) <= 1 && abs(s.to.z - block.z) <= 1 &&
+                (s.to.x == block.x || s.to.z == block.z)
+            if (near) {
+                return i + 1
+            }
+        }
+        return index
+    }
+
+    private fun skipWalkAhead(path: Route, index: Int, block: BlockPos): Int {
         for (i in index until min(path.steps.size, index + SHORTCUT_STEPS)) {
             val step = path.steps[i]
             if (!step.isPlain && !step.isStepDown && !step.isPlainAscend) {

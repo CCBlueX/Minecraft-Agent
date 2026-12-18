@@ -243,10 +243,9 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
         if (jump.isNaN()) {
             return
         }
-        if (!terrain.isOpen(tx, y, z) || !terrain.isOpen(x, y, tz) ||
-            terrain.isHazard(tx, y - 1, z) || terrain.isHazard(x, y - 1, tz) ||
-            !terrain.isOpen(tx, ty, z) || !terrain.isOpen(x, ty, tz) || !canCross(tx, tz, top)
-        ) {
+        val cornersSafe = terrain.isOpen(tx, y, z) && terrain.isOpen(x, y, tz) &&
+            !terrain.isHazard(tx, y - 1, z) && !terrain.isHazard(x, y - 1, tz)
+        if (!cornersSafe || !terrain.isOpen(tx, ty, z) || !terrain.isOpen(x, ty, tz) || !canCross(tx, tz, top)) {
             return
         }
         emit(tx, ty, tz, Move.ASCEND, DIAGONAL * walkCost(tx, tz, top) + jump)

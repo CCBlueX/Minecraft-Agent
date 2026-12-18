@@ -97,27 +97,41 @@ internal class Hops(private val context: NavigationContext, private val stride: 
         while (travelled <= checkEnd) {
             val x = position.x + dx * travelled
             val z = position.z + dz * travelled
-            if (travelled <= length) {
-                // Do not sprint-hop over farmland or hazards (lava, fire, magma, cactus).
-                val fx = Mth.floor(x)
-                val fy = Mth.floor(position.y - FLOOR_PROBE)
-                val fz = Mth.floor(z)
-                val floor = terrain.state(fx, fy, fz)
-                if (!terrain.isClear(terrain.box(x, position.y + clearance, z)) ||
-                    floor.block.`is`(BlockKind.FARMLAND) ||
-                    Terrain.isHazard(floor) ||
-                    Terrain.isHazard(terrain.state(fx, fy + 1, fz))
-                ) {
-                    return false
-                }
-            }
-            // In the descent zone of an open-sky hop, a 1-block rise would be hit in the side and kill sprint.
-            if (!headhitter && travelled >= DESCENT_START && !terrain.isClear(terrain.box(x, position.y + HEADHITTER_RISE, z))) {
+            if (!isHopPointClear(terrain, x, position.y, z, travelled, length, clearance, headhitter)) {
                 return false
             }
             travelled += HOP_SAMPLE
         }
         return true
+    }
+
+    private fun isHopPointClear(
+        terrain: Terrain,
+        x: Double,
+        y: Double,
+        z: Double,
+        travelled: Double,
+        length: Double,
+        clearance: Double,
+        headhitter: Boolean,
+    ): Boolean {
+        if (travelled <= length) {
+            val fx = Mth.floor(x)
+            val fy = Mth.floor(y - FLOOR_PROBE)
+            val fz = Mth.floor(z)
+            val floor = terrain.state(fx, fy, fz)
+            val unsafe = !terrain.isClear(terrain.box(x, y + clearance, z)) ||
+                floor.block.`is`(BlockKind.FARMLAND) ||
+                Terrain.isHazard(floor) ||
+                Terrain.isHazard(terrain.state(fx, fy + 1, fz))
+            if (unsafe) {
+                return false
+            }
+        }
+        val hitsDescentRise = !headhitter &&
+            travelled >= DESCENT_START &&
+            !terrain.isClear(terrain.box(x, y + HEADHITTER_RISE, z))
+        return !hitsDescentRise
     }
 
     /**
