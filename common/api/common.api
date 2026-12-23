@@ -673,66 +673,6 @@ public final class net/ccbluex/agent/navigation/LookPurpose : java/lang/Enum {
 	public static fun values ()[Lnet/ccbluex/agent/navigation/LookPurpose;
 }
 
-public final class net/ccbluex/agent/navigation/MovementReplicator {
-	public fun <init> (Lnet/ccbluex/agent/navigation/MovementTrace;Lnet/ccbluex/agent/navigation/Turning;)V
-	public synthetic fun <init> (Lnet/ccbluex/agent/navigation/MovementTrace;Lnet/ccbluex/agent/navigation/Turning;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun getExecutedHeadhitters ()I
-	public final fun getExecutedJumps ()I
-	public final fun getIndex ()I
-	public final fun isFinished ()Z
-	public final fun reset ()V
-	public final fun tick (Lnet/ccbluex/agent/navigation/Body;)Z
-}
-
-public final class net/ccbluex/agent/navigation/MovementStep {
-	public fun <init> (IFFIIZZZLjava/lang/String;)V
-	public synthetic fun <init> (IFFIIZZZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()I
-	public final fun component2 ()F
-	public final fun component3 ()F
-	public final fun component4 ()I
-	public final fun component5 ()I
-	public final fun component6 ()Z
-	public final fun component7 ()Z
-	public final fun component8 ()Z
-	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (IFFIIZZZLjava/lang/String;)Lnet/ccbluex/agent/navigation/MovementStep;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/navigation/MovementStep;IFFIIZZZLjava/lang/String;ILjava/lang/Object;)Lnet/ccbluex/agent/navigation/MovementStep;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEvent ()Ljava/lang/String;
-	public final fun getForward ()I
-	public final fun getJump ()Z
-	public final fun getPitchDelta ()F
-	public final fun getSneak ()Z
-	public final fun getSprint ()Z
-	public final fun getStrafe ()I
-	public final fun getTick ()I
-	public final fun getYawDelta ()F
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class net/ccbluex/agent/navigation/MovementTrace {
-	public static final field Companion Lnet/ccbluex/agent/navigation/MovementTrace$Companion;
-	public fun <init> (Ljava/util/List;D)V
-	public synthetic fun <init> (Ljava/util/List;DILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/util/List;
-	public final fun component2 ()D
-	public final fun copy (Ljava/util/List;D)Lnet/ccbluex/agent/navigation/MovementTrace;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/navigation/MovementTrace;Ljava/util/List;DILjava/lang/Object;)Lnet/ccbluex/agent/navigation/MovementTrace;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getSteps ()Ljava/util/List;
-	public final fun getTps ()D
-	public fun hashCode ()I
-	public static final fun parseCsv (Ljava/lang/Iterable;)Lnet/ccbluex/agent/navigation/MovementTrace;
-	public final fun slice (II)Lnet/ccbluex/agent/navigation/MovementTrace;
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class net/ccbluex/agent/navigation/MovementTrace$Companion {
-	public final fun parseCsv (Ljava/lang/Iterable;)Lnet/ccbluex/agent/navigation/MovementTrace;
-}
-
 public final class net/ccbluex/agent/navigation/Navigator {
 	public static final field Companion Lnet/ccbluex/agent/navigation/Navigator$Companion;
 	public static final field UNREACHABLE_TICKS I
