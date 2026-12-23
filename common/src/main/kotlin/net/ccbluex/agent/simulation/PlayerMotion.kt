@@ -158,9 +158,11 @@ public class PlayerMotion internal constructor(
      * Call on the game thread.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     public fun reset(player: Player) {
         reset(player.position(), player.deltaMovement, player.onGround(), player.isSprinting, player.noJumpDelay)
+        horizontalCollision = player.horizontalCollision && !player.minorHorizontalCollision
         crouching = player.isCrouching
         sneaking = player.isShiftKeyDown
         player.mainSupportingBlockPos?.let { support.set(it.x, it.y, it.z) }

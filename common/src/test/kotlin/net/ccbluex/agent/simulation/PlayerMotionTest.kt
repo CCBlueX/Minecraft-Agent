@@ -22,12 +22,15 @@ package net.ccbluex.agent.simulation
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.VoxelShape
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -79,6 +82,21 @@ class PlayerMotionTest {
             }
         }
         return peak
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a wall hit in the last tick stops the sprint`() {
+        val world = TestWorld()
+        val player = TestLevel(world).player(Vec3(0.5, 1.0, 0.5), 0f)
+        player.isSprinting = true
+        player.horizontalCollision = true
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(player.toAgent())
+        motion.tick(0f, 1, 0, jump = false, sprint = true)
+        assertFalse(motion.isSprinting)
     }
 
     @Test
