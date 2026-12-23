@@ -22,10 +22,12 @@ package net.ccbluex.agent.navigation.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.horizontalDistanceTo
-import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.FollowState
+import net.ccbluex.agent.navigation.Heading
 import net.ccbluex.agent.navigation.Listener
+import net.ccbluex.agent.navigation.LookAhead
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Options
@@ -60,7 +62,6 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.LoggerFactory
 import java.util.Random
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -78,14 +79,14 @@ internal class FollowerTest {
             MinecraftBootstrap.ensureInitialized()
         }
 
-        private const val MAX_TICKS = 600
+        private const val MAX_TICKS = 1000
         private const val ARRIVAL = 0.8
-        private val LIMITS = Limits(maxLength = 64.0, maxVisitedNodes = 50_000, maxComputeNanos = Long.MAX_VALUE)
+        private val LIMITS = Limits(maxLength = 240.0, maxVisitedNodes = 250_000, maxComputeNanos = Long.MAX_VALUE)
     }
 
     /**
      * A host that moves [player] as the game does, but walking [speedFactor] times as fast on the ground, and turns it
-     * at most [turn] degrees a tick towards where the walk heads.
+     * at most [turn] degrees a tick towards where the walk looks.
      *
      * @agent claude-opus-5-5
      */
@@ -102,9 +103,8 @@ internal class FollowerTest {
             motion.reset(position, PlayerMotion.RESTING, onGround = true)
         }
 
-        fun turnTo(target: Vec3?) {
-            val wanted = target?.takeIf { it.horizontalDistanceTo(position) > 0.75 }
-                ?.subtract(position)?.yRot ?: return
+        fun turnTo(view: ViewRotation?) {
+            val wanted = view?.yRot ?: return
             player.yRot += Mth.wrapDegrees(wanted - player.yRot).coerceIn(-turn, turn)
         }
 
@@ -138,7 +138,9 @@ internal class FollowerTest {
         val path = completePath(search.advanceToEnd())
         val body = TestBody(host.player)
         val context = body.context()
-        val follower = Follower(context, BlockActions(context))
+        val actions = BlockActions(context)
+        val follower = Follower(context, actions)
+        val heading = Heading(context, follower, actions, LookAhead(context))
         follower.follow(path, 0)
 
         repeat(MAX_TICKS) { tick ->
@@ -152,7 +154,9 @@ internal class FollowerTest {
             }
             assertTrue(state != FollowState.STUCK, "Gave up a step at ${host.position}")
             host.move(keys, follower.sprint)
-            host.turnTo(follower.target)
+            heading.target = follower.target
+            heading.lookAlongPath()
+            host.turnTo(body.looked)
             assertTrue(host.player.y > floor, "Fell at ${host.position}")
         }
         error("Did not get to $goal in $MAX_TICKS ticks, at ${host.position}")
@@ -233,11 +237,11 @@ internal class FollowerTest {
             opens = emptyList(),
             cost = 1.0,
         )
-        assertTrue(shouldJump(step, inWater, hopping = false))
+        assertTrue(shouldJump(step, inWater))
     }
 
     @Test
-    fun `shouldJump uses partial rise clearance for step-ups and full block clearance for hopping`() {
+    fun `shouldJump only needs room to rise as high as the step`() {
         val world = TestWorld.flat().set(0, 4, 0, TestWorld.STONE)
         val player = TestLevel(world).player(Vec3(0.5, 1.4, 0.5)).toAgent()
         val partialRiseStep = Step(
@@ -250,18 +254,7 @@ internal class FollowerTest {
             opens = emptyList(),
             cost = 1.0,
         )
-        val flatStep = Step(
-            from = BlockPos(0, 1, 0),
-            to = BlockPos(1, 1, 0),
-            move = Move.TRAVERSE,
-            feet = Vec3(1.5, 1.4, 0.5),
-            breaks = emptyList(),
-            places = emptyList(),
-            opens = emptyList(),
-            cost = 1.0,
-        )
-        assertTrue(shouldJump(partialRiseStep, player, hopping = false))
-        assertFalse(shouldJump(flatStep, player, hopping = true))
+        assertTrue(shouldJump(partialRiseStep, player))
     }
 
     @Test
@@ -304,64 +297,62 @@ internal class FollowerTest {
     }
 
     /**
-     * Replicates MoveMC headhitter sprint-jumping under a two-block ceiling: faster than plain sprinting (~71 ticks).
-     *
      * @agent gemini-4-neon
      */
     @Test
-    fun `headhitter sprint jumping under a two-block ceiling beats plain sprinting`() {
+    fun `sprint jumping under a ceiling two blocks high is faster than sprinting`() {
         val world = TestWorld.flat().fill(0, 3, -1, 24, 3, 1)
         val start = Vec3(0.5, 1.0, 0.5)
         val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
 
         val ticks = follow(world, host, start, BlockPos(20, 1, 0), floor = 0.5)
-        assertTrue(ticks < 60, "Expected headhitter sprint-jumping under 60 ticks, took $ticks")
+        assertTrue(ticks < 60, "Took $ticks ticks")
     }
 
     /**
-     * Replicates MoveMC undulating terrain: 1-block step-ups, a two-block canopy, and 1-block step-downs.
-     *
      * @agent gemini-4-neon
      */
     @Test
-    fun `forest speedrun terrain with step-ups and low canopy is cleared smoothly`() {
+    fun `a hill under low leaves is crossed at a sprint`() {
         val world = TestWorld.flat()
-        // Rising hillside steps (x = 4..10)
-        world.fill(4, 1, -2, 10, 1, 2)
-        world.fill(7, 2, -2, 10, 2, 2)
-        // Low two-block tree canopy over the ridge (x = 7..15, y = 5 over feet at y = 3)
-        world.fill(11, 2, -2, 16, 2, 2)
-        world.fill(11, 1, -2, 16, 1, 2)
-        world.fill(7, 5, -2, 16, 5, 2)
-        // Step down to finish (x = 17..22)
-        world.fill(17, 1, -2, 19, 1, 2)
-
+            .fill(4, 1, -2, 19, 1, 2)
+            .fill(7, 2, -2, 16, 2, 2)
+            .fill(7, 5, -2, 16, 5, 2)
         val start = Vec3(0.5, 1.0, 0.5)
         val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
 
         val ticks = follow(world, host, start, BlockPos(21, 1, 0), floor = 0.5)
-        assertTrue(ticks <= 85, "Expected fast undulating traversal within 85 ticks, took $ticks")
+        assertTrue(ticks <= 85, "Took $ticks ticks")
     }
 
     /**
-     * Verifies the pathfinder prefers a two-block headhitter ceiling corridor over an equal-length open lane.
+     * Of the two ways along a wall the one under the ceiling is taken.
      *
      * @agent gemini-4-neon
      */
     @Test
-    fun `route search prefers a two-block headhitter corridor when sprinting`() {
+    fun `a route prefers a tunnel two blocks high when sprinting`() {
         val world = TestWorld.flat()
-        // Divider wall along z = 0 from x = 2..14 forces a choice between open z = -1 and headhitter z = 1.
-        world.fill(2, 1, 0, 14, 2, 0)
-        // Low ceiling at z = 1 from x = 2..14 (feet at y = 1, ceiling at y = 3).
-        world.fill(2, 3, 1, 14, 3, 1)
-        val start = Vec3(0.5, 1.0, 0.5)
+            .fill(2, 1, 0, 14, 2, 0)
+            .fill(2, 3, 1, 14, 3, 1)
         val search = RouteSearch(
-            world.terrain(), start, BlockDestination(listOf(BlockPos(16, 1, 0))),
+            world.terrain(), Vec3(0.5, 1.0, 0.5), BlockDestination(listOf(BlockPos(16, 1, 0))),
             walkAbilities(canParkour = false, riskyJumps = false), LIMITS,
         )
-        val path = completePath(search.advanceToEnd())
-        val underCanopy = path.steps.count { it.to.z == 1 && it.to.x in 2..14 }
-        assertTrue(underCanopy >= 8, "Expected route to use headhitter corridor (z=1), only $underCanopy steps did")
+        val inTunnel = completePath(search.advanceToEnd()).steps.count { it.to.z == 1 && it.to.x in 2..14 }
+        assertTrue(inTunnel >= 8, "Only $inTunnel steps in the tunnel")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a forest parkour course is run to its end`() {
+        val course = TestCourse.read("forest_13")
+        val host = Host(TestLevel(course.world).player(course.start, -90f), course.world, 1.0, turn = 180f)
+
+        val ticks = follow(course.world, host, course.start, course.goal, floor = 50.0)
+        assertTrue(ticks <= 620, "Took $ticks ticks")
     }
 }

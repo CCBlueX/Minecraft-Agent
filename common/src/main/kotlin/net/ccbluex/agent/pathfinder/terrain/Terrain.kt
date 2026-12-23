@@ -63,7 +63,7 @@ public class Terrain(
     public val canOpenDoors: Boolean = false,
 ) : BlockGrid {
 
-    internal var walkOnMagma: Boolean = false
+    internal var canWalkOnMagma: Boolean = false
 
     private val halfWidth = width / 2.0
     private val states = Long2ObjectOpenHashMap<BlockState>()
@@ -173,10 +173,13 @@ public class Terrain(
 
     public fun isPassable(x: Int, y: Int, z: Int): Boolean = shape(x, y, z).isEmpty
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     public fun isHazard(x: Int, y: Int, z: Int): Boolean {
-        if (!isKnown(x, y, z)) return false
-        val s = state(x, y, z)
-        return isHazard(s) && !(walkOnMagma && s.block == Blocks.MAGMA_BLOCK)
+        val state = if (isKnown(x, y, z)) state(x, y, z) else return false
+        return isHazard(state) && !(canWalkOnMagma && state.block == Blocks.MAGMA_BLOCK)
     }
 
     public fun isWater(x: Int, y: Int, z: Int): Boolean = state(x, y, z).fluidState.type.isSame(Fluids.WATER)
@@ -184,13 +187,19 @@ public class Terrain(
     public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).block in CLIMBABLE
 
     /**
-     * The side a player in the climbable block at [x] [y] [z] pushes against to climb: the wall of a ladder, else a
-     * block beside it. Null when there is none, where only jumping climbs.
+     * The side a player in the climbable block at [x] [y] [z] pushes against to climb: the wall of a ladder or a block
+     * beside a vine. Null when there is none, where only jumping climbs.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     public fun climbSide(x: Int, y: Int, z: Int): Direction? {
         val state = state(x, y, z)
         if (state.block.`is`(BlockKind.LADDER)) {
             return state.getValue(BlockStateProperties.HORIZONTAL_FACING).opposite
+        }
+        if (state.block != Blocks.VINE) {
+            return null
         }
 
         for (side in Direction.Plane.HORIZONTAL) {

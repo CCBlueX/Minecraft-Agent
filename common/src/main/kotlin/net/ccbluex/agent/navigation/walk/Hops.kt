@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
@@ -42,7 +43,7 @@ internal class Hops(private val context: NavigationContext, private val stride: 
     private val player get() = context.body.player
 
     /**
-     * Where the sprint hop in the air was aimed; the steps it passes over lie behind the player.
+     * Where the sprint hop in the air goes; the steps it passes over lie behind the player.
      */
     var aim: Vec3? = null
         private set
@@ -52,7 +53,7 @@ internal class Hops(private val context: NavigationContext, private val stride: 
     }
 
     /**
-     * Whether to jump now towards [aim], which then stays the aim until landing.
+     * Whether to jump now towards [aim], which then stays the aim until [advanceAir] or the landing.
      */
     fun starts(position: Vec3, aim: Vec3): Boolean {
         if (!canHop(position, aim)) {
@@ -64,14 +65,13 @@ internal class Hops(private val context: NavigationContext, private val stride: 
 
     /**
      * Whether to jump while sprinting straight on to [aim]. The jump pushes the way the player moves along, so it
-     * waits until the player turned to the aim; the way is checked as far as the hop goes at the measured speed.
-     * Under a two-block ceiling, a headhitter jump lands in a few ticks and accelerates past normal sprinting.
+     * waits until the player turned to the aim.
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun canHop(position: Vec3, aim: Vec3): Boolean {
-        val distance = position.horizontalDistanceTo(aim)
         val able = player.onGround() && player.isSprinting && player.foodData.foodLevel > HOP_FOOD
         if (!able) {
             return false
@@ -81,86 +81,72 @@ internal class Hops(private val context: NavigationContext, private val stride: 
         }
 
         val terrain = Terrain.live(context.body.level)
-        val headhitter = isHeadhitter(terrain, position)
-        val minDistance = if (headhitter) HEADHITTER_DISTANCE else HOP_DISTANCE
-        if (distance < minDistance) {
-            return false
-        }
-
-        val dx = (aim.x - position.x) / distance
-        val dz = (aim.z - position.z) / distance
-        val baseLength = if (headhitter) HEADHITTER_LENGTH else HOP_LENGTH
-        val length = minOf(distance, baseLength * maxOf(1.0, stride.factor))
-        val checkEnd = if (headhitter) length else maxOf(length, WALL_CHECK_LENGTH * maxOf(1.0, stride.factor))
-        val clearance = if (headhitter) HEADHITTER_RISE else HOP_HEIGHT
-        var travelled = 0.0
-        while (travelled <= checkEnd) {
-            val x = position.x + dx * travelled
-            val z = position.z + dz * travelled
-            if (!isHopPointClear(terrain, x, position.y, z, travelled, length, clearance, headhitter)) {
-                return false
-            }
-            travelled += HOP_SAMPLE
-        }
-        return true
-    }
-
-    private fun isHopPointClear(
-        terrain: Terrain,
-        x: Double,
-        y: Double,
-        z: Double,
-        travelled: Double,
-        length: Double,
-        clearance: Double,
-        headhitter: Boolean,
-    ): Boolean {
-        if (travelled <= length) {
-            val fx = Mth.floor(x)
-            val fy = Mth.floor(y - FLOOR_PROBE)
-            val fz = Mth.floor(z)
-            val floor = terrain.state(fx, fy, fz)
-            val unsafe = !terrain.isClear(terrain.box(x, y + clearance, z)) ||
-                floor.block.`is`(BlockKind.FARMLAND) ||
-                Terrain.isHazard(floor) ||
-                Terrain.isHazard(terrain.state(fx, fy + 1, fz))
-            if (unsafe) {
-                return false
-            }
-        }
-        val hitsDescentRise = !headhitter &&
-            travelled >= DESCENT_START &&
-            !terrain.isClear(terrain.box(x, y + HEADHITTER_RISE, z))
-        return !hitsDescentRise
+        val isHeadhitter = hasCeiling(terrain, position)
+        val nearest = if (isHeadhitter) 1.6 else HOP_DISTANCE
+        return position.horizontalDistanceTo(aim) >= nearest && isWayClear(terrain, position, aim, isHeadhitter)
     }
 
     /**
-     * Advances [aim] to [next] if the player has flown close to or past it while airborne, so a hop never pulls back.
+     * Whether nothing is in the way as far as the hop goes at the measured speed, and a block further nothing it
+     * would run into on its way down. A headhitter, a jump under a ceiling right over the head, is short.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private fun isWayClear(terrain: Terrain, position: Vec3, aim: Vec3, isHeadhitter: Boolean): Boolean {
+        val distance = position.horizontalDistanceTo(aim)
+        val dx = (aim.x - position.x) / distance
+        val dz = (aim.z - position.z) / distance
+        val pace = maxOf(1.0, stride.factor)
+        val rise = if (isHeadhitter) LOW_RISE else HOP_HEIGHT
+        val length = minOf(distance, (if (isHeadhitter) 2.0 else HOP_LENGTH) * pace)
+        val descent = if (isHeadhitter) length else 4.5 * pace
+        return generateSequence(0.0) { it + HOP_SAMPLE }.takeWhile { it <= descent }.all { travelled ->
+            val point = position.add(dx * travelled, 0.0, dz * travelled)
+            val lands = isHeadhitter || travelled < DESCENT_START || isClear(terrain, point, LOW_RISE)
+            lands && (travelled > length || isClear(terrain, point, rise) && isSafe(terrain, point))
+        }
+    }
+
+    private fun isClear(terrain: Terrain, point: Vec3, rise: Double): Boolean =
+        terrain.isClear(terrain.box(point.x, point.y + rise, point.z))
+
+    /**
+     * Whether nothing at [point] or under it hurts or gets trampled.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private fun isSafe(terrain: Terrain, point: Vec3): Boolean {
+        val pos = BlockPos.containing(point.x, point.y - FLOOR_PROBE, point.z)
+        val floor = terrain.state(pos.x, pos.y, pos.z)
+        return !floor.block.`is`(BlockKind.FARMLAND) && !Terrain.isHazard(floor) &&
+            !Terrain.isHazard(terrain.state(pos.x, pos.y + 1, pos.z))
+    }
+
+    /**
+     * Moves [aim] on to [next] once the player flew close to it or past it, so a hop never turns back.
      *
      * @agent gemini-4-neon
      */
     fun advanceAir(position: Vec3, velocity: Vec3, next: () -> Vec3?) {
         val target = aim ?: return
-        val dx = target.x - position.x
-        val dz = target.z - position.z
-        val behind = dx * velocity.x + dz * velocity.z <= 0.0
-        if (behind || dx * dx + dz * dz < AIR_CLEAR_SQR) {
+        if (isBehindOrNear(target, position, velocity, near = 0.8)) {
             aim = next()
         }
     }
 
     /**
-     * Whether a two-block ceiling sits directly above [position], capping a jump's apex to a fast headhitter hop.
+     * Whether a ceiling two blocks over the floor at [position] cuts a jump short.
      *
      * @agent gemini-4-neon
      */
-    private fun isHeadhitter(terrain: Terrain, position: Vec3): Boolean =
-        terrain.isClear(terrain.box(position.x, position.y, position.z)) &&
-            !terrain.isClear(terrain.box(position.x, position.y + HEADHITTER_CEILING, position.z))
+    private fun hasCeiling(terrain: Terrain, position: Vec3): Boolean =
+        isClear(terrain, position, 0.0) && !isClear(terrain, position, 0.25)
 
     private companion object {
         const val HOP_DISTANCE = 2.2
-        const val HEADHITTER_DISTANCE = 1.6
 
         /**
          * Degrees the facing may be off the aim for the push of the jump to carry the player there.
@@ -168,13 +154,17 @@ internal class Hops(private val context: NavigationContext, private val stride: 
         const val HOP_FACING = 20f
         const val HOP_FOOD = 10
         const val HOP_LENGTH = 3.5
-        const val WALL_CHECK_LENGTH = 4.5
-        const val HEADHITTER_LENGTH = 2.0
-        const val DESCENT_START = 3.6
-        const val AIR_CLEAR_SQR = 0.64
         const val HOP_HEIGHT = 1.25
-        const val HEADHITTER_CEILING = 0.25
-        const val HEADHITTER_RISE = 0.05
+
+        /**
+         * Blocks along a hop from which it comes down, where a block may no longer rise over the floor.
+         */
+        const val DESCENT_START = 3.6
+
+        /**
+         * Just over the floor, to leave it out.
+         */
+        const val LOW_RISE = 0.05
         const val HOP_SAMPLE = 0.5
         const val FLOOR_PROBE = 0.5
     }

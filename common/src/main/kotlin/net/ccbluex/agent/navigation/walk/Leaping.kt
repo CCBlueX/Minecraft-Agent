@@ -26,6 +26,7 @@ import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import net.ccbluex.agent.pathfinder.walk.Jump
 import net.ccbluex.agent.pathfinder.walk.Leap
+import net.ccbluex.agent.pathfinder.walk.LeapInput
 import net.ccbluex.agent.pathfinder.walk.Step
 
 /**
@@ -50,9 +51,18 @@ internal fun NavigationContext.leap(
     val terrain = Terrain.live(body.level)
     val player = body.player
     val input = leap.tick(player, terrain, body.movementYRot, step, jump, stride.abilities(abilities, player))
+    press(keys, frameYRot, input)
+    return Movement(leap.target, leap.sprint)
+}
+
+/**
+ * Presses the keys of [input], which goes the way the player moves, relative to [frameYRot].
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun NavigationContext.press(keys: MovementKeys, frameYRot: Float, input: LeapInput) {
     val silentYRot = body.movementYRot.takeIf { it != frameYRot }
     keys.directionalInput = getDirectionalInputForYRot(input.forward, input.strafe, frameYRot, silentYRot)
     keys.jump = input.jump
     keys.sneak = input.shift
-    return Movement(leap.target, leap.sprint)
 }

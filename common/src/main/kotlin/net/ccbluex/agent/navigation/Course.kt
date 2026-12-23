@@ -247,17 +247,16 @@ internal class Course(
     private fun fallback(keys: MovementKeys, goal: Vec3, radius: Double): Boolean {
         actions.idle()
 
-        val searching = planning.isSearching
         val target = context.finalApproach(goal, radius)
         if (target != null) {
-            heading.walkTowards(keys, target, sprint = target === goal)
+            heading.walkTowards(keys, target, sprint = false)
         } else {
             stop(keys)
         }
 
         when {
             planning.failed -> route.invalid()
-            searching -> route.searching(player.position(), goal, radius, planning.preview)
+            planning.isSearching -> route.searching(player.position(), goal, radius, planning.preview)
             else -> route.done()
         }
         return false

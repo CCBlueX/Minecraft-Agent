@@ -53,8 +53,8 @@ internal class Planning(
 
     private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, {
         Terrain(it, canOpenDoors = true).apply {
-            val opts = context.options()
-            walkOnMagma = opts.maxFall >= 10 || opts.riskyJumps
+            val options = context.options()
+            canWalkOnMagma = options.riskyJumps || options.maxFall >= 10
         }
     })
     private val stuckSpots = StuckSpots()

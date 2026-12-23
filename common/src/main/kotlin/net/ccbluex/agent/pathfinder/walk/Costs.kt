@@ -70,6 +70,8 @@ public object Costs {
     private const val SLIME_BOUNCES = 2
     private const val SLIME_SLOWDOWN = 0.4
     private const val GROUND_ACCELERATION = 0.216
+    private const val ICE_FRICTION = 0.98f
+    private const val BLUE_ICE_FRICTION = 0.989f
 
     private val fallTicks = DoubleArray(257).also { ticks ->
         var distance = 0.0
@@ -92,8 +94,8 @@ public object Costs {
     private val plainSpeed = groundSpeed(Block.DEFAULT_FRICTION, slowdown = 1.0)
 
     /**
-     * How many times longer walking over [block] takes than over plain ground. Slippery ice lets sprint-jumps
-     * accelerate past normal ground speed.
+     * How many times longer walking over [block] takes than over plain ground; below 1 on ice, where sprint jumps get
+     * faster.
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
@@ -102,16 +104,11 @@ public object Costs {
         val slowdown = block.speedFactor * if (block.`is`(BlockKind.SLIME)) SLIME_SLOWDOWN else 1.0
         return when {
             slowdown < 1.0 -> plainSpeed / groundSpeed(block.friction, slowdown)
-            block.friction >= BLUE_ICE_FRICTION -> BLUE_ICE_FACTOR
-            block.friction >= ICE_FRICTION -> ICE_FACTOR
+            block.friction >= BLUE_ICE_FRICTION -> 0.6
+            block.friction >= ICE_FRICTION -> 0.72
             else -> 1.0
         }
     }
-
-    private const val ICE_FRICTION = 0.98f
-    private const val BLUE_ICE_FRICTION = 0.989f
-    private const val ICE_FACTOR = 0.72
-    private const val BLUE_ICE_FACTOR = 0.60
 
     public fun bounce(block: Block, blocks: Int): Double =
         if (block.`is`(BlockKind.SLIME)) 2 * SLIME_BOUNCES * fall(blocks) else 0.0

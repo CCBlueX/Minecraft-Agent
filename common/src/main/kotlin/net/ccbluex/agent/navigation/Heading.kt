@@ -110,7 +110,11 @@ internal class Heading(
 
     /**
      * NaN with nothing to look at yet. A target the player is about to pass would turn the look around, so the path
-     * beyond it is looked at or the last look held; while building the player keeps facing the way of the last aim.
+     * beyond it is looked at or the last look held; while building the player keeps facing the way of the last aim. In
+     * a sprint hop it is 45° off the way while [Follower.wantsAirStrafe].
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun lookYRot(target: Vec3): Float {
         val position = player.position()
@@ -122,7 +126,7 @@ internal class Heading(
             abs(Mth.wrapDegrees(yRot - lastLookYRot)) > QUARTER_TURN
         return when {
             backwards -> Mth.wrapDegrees(yRot + 2 * QUARTER_TURN)
-            follower.wantsAirStrafe -> Mth.wrapDegrees(yRot + AIR_STRAFE_OFFSET)
+            follower.wantsAirStrafe -> Mth.wrapDegrees(yRot + QUARTER_TURN / 2)
             else -> yRot
         }
     }
@@ -161,6 +165,5 @@ internal class Heading(
          */
         const val LOOK_DISTANCE = 0.75
         const val QUARTER_TURN = 90f
-        const val AIR_STRAFE_OFFSET = 45f
     }
 }

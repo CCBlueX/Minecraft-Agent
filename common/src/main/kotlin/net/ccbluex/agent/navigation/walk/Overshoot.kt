@@ -21,7 +21,6 @@ package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.NavigationContext
-import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Step
 import kotlin.math.max
 
@@ -45,6 +44,10 @@ internal class Overshoot(private val context: NavigationContext) {
     /**
      * [aim], unless it lies behind the way the player moves fast: then the point [pointAhead] on the path the player
      * covers in [STEER_TICKS], and in the air no aim at all rather than one back, which only turns in an arc.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-fable-5-2
+     * @agent gemini-4-neon
      */
     fun forwardAim(position: Vec3, aim: Vec3, step: Step, pointAhead: (Vec3, Double) -> Vec3?): Vec3 {
         val player = context.body.player
@@ -56,10 +59,7 @@ internal class Overshoot(private val context: NavigationContext) {
             count++
         }
         reversing = reverses
-        val canLookAhead = step.isPlain ||
-            (!step.builds && step.opens.isEmpty() && step.jump == null &&
-                ((step.move == Move.FALL && step.from.y - step.to.y in 1..2) ||
-                    (step.move == Move.ASCEND && step.to.y - step.from.y == 1)))
+        val canLookAhead = step.isPlain || step.isPlainAscend || step.isPlainFall(2)
         if (!reverses || !canLookAhead) {
             return aim
         }

@@ -21,42 +21,7 @@ package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.fma
 import net.ccbluex.agent.pathfinder.route.NearDestination
-import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.pathfinder.walk.isStraightWalkable
-import kotlin.math.min
-
-private const val HEADWAY = 6.0
-private const val MIN_HEADWAY = 4.0
-private const val HEADWAY_TOLERANCE = 0.25
-
-/**
- * Whether the player stands on ground that goes on plainly for a bit towards [goal], so it can walk on while the first
- * path is searched.
- *
- * From LiquidBounce: [Navigator.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/Navigator.kt#L445-L460)
- *
- * @agent claude-fable-5-2
- * @agent claude-opus-5-5
- */
-internal fun NavigationContext.hasHeadway(goal: Vec3): Boolean {
-    val player = body.player
-    if (!player.onGround()) {
-        return false
-    }
-
-    val position = player.position()
-    val delta = Vec3(goal.x - position.x, 0.0, goal.z - position.z)
-    val length = delta.length()
-    if (length < MIN_HEADWAY) {
-        return false
-    }
-
-    val ahead = position.fma(min(HEADWAY, length) / length, delta)
-    val terrain = Terrain.live(body.level)
-    return isStraightWalkable(terrain, position, ahead, HEADWAY_TOLERANCE, safeFall())
-}
 
 /**
  * The point of the block the player stands in closest to [goal], if that block is close enough to it. Searches

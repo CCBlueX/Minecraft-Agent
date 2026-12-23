@@ -24,8 +24,6 @@ import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Step
-import net.ccbluex.agent.world.block.BlockKind
-import net.ccbluex.agent.world.block.Blocks
 
 /**
  * How far past the middle of a ladder or vine the climb pushes, into the block it hangs on.
@@ -33,23 +31,19 @@ import net.ccbluex.agent.world.block.Blocks
 private const val GRIP_REACH = 1.0
 
 /**
- * Pushes against the side a wall-mounted ladder or vine hangs on, which climbs on every version; center-hanging vines
- * (twisting, weeping, cave vines) keep centered in the block while jumping so the player does not slip off them.
+ * Pushes against the side the ladder or vine hangs on, which climbs on every version; jumping only from 1.14.
  *
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L400-L427)
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
- * @agent gemini-4-neon
  */
 internal fun NavigationContext.climbUp(keys: MovementKeys, frameYRot: Float, step: Step): Movement {
     val position = body.player.position()
     val terrain = Terrain.live(body.level)
     val feet = BlockPos.containing(position)
     val cell = if (terrain.isClimbable(feet.x, feet.y, feet.z)) feet else step.from
-    val block = terrain.state(cell.x, cell.y, cell.z).block
-    val wallMounted = block.`is`(BlockKind.LADDER) || block == Blocks.VINE
-    val side = if (wallMounted) terrain.climbSide(cell.x, cell.y, cell.z) else null
+    val side = terrain.climbSide(cell.x, cell.y, cell.z)
     val aim = if (side == null) step.feet else step.feet.add(side.stepX * GRIP_REACH, 0.0, side.stepZ * GRIP_REACH)
 
     keys.directionalInput = centerInput(position, aim, frameYRot)

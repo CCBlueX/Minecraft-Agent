@@ -21,13 +21,11 @@ package net.ccbluex.agent.pathfinder.walk
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.component1
 import net.ccbluex.agent.math.component2
 import net.ccbluex.agent.math.component3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.terrain.isBowl
-import net.ccbluex.agent.pathfinder.terrain.isOpen
 import net.ccbluex.agent.world.block.BlockKind
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -84,6 +82,9 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
 
     /**
      * Passes every move out of [node] to [sink]. Jumps, each simulated, are only worked out to spots [isJumpWorth].
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun forEach(node: BlockPos, sink: MoveSink, isJumpWorth: JumpFilter = EVERY_JUMP) {
         val (x, y, z) = node
@@ -107,13 +108,7 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
 
         addCardinalMoves(x, y, z, standing, water, climb)
         if (standing) {
-            for (i in DIAGONAL_X.indices) {
-                val dx = x + DIAGONAL_X[i]
-                val dz = z + DIAGONAL_Z[i]
-                diagonal(dx, dz)
-                diagonalAscend(dx, dz)
-                diagonalFall(dx, dz)
-            }
+            diagonalMoves()
         }
 
         parkour()
@@ -198,85 +193,6 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
         emit(tx, y, tz, Move.TRAVERSE, cost)
     }
 
-    /**
-     * Diagonal walk step when both corner columns are open and neither corner floor is a flush hazard (e.g. lava).
-     *
-     * @agent claude-opus-5-5
-     * @agent gemini-4-neon
-     */
-    private fun diagonal(tx: Int, tz: Int) {
-        val (x, y, z) = from
-        changes.clear()
-
-        val top = terrain.standHeight(tx, y, tz)
-        if (top.isNaN() || top - fromHeight > Terrain.STEP_HEIGHT) {
-            return
-        }
-        if (!terrain.isOpen(tx, y, z) || !terrain.isOpen(x, y, tz) ||
-            terrain.isHazard(tx, y - 1, z) || terrain.isHazard(x, y - 1, tz) ||
-            !canCross(tx, tz, max(fromHeight, top))
-        ) {
-            return
-        }
-
-        emit(tx, y, tz, Move.DIAGONAL, DIAGONAL * walkCost(tx, tz, top, isWet(tx, tz)))
-    }
-
-    /**
-     * Diagonal one-block step-up when both corner columns are open at the landing height.
-     *
-     * @agent gemini-4-neon
-     */
-    private fun diagonalAscend(tx: Int, tz: Int) {
-        val (x, y, z) = from
-        val ty = y + 1
-        changes.clear()
-
-        if (!terrain.isPassable(x, y + 2, z)) {
-            return
-        }
-        val top = terrain.standHeight(tx, ty, tz)
-        if (top.isNaN()) {
-            return
-        }
-        val jump = jumpCost(top - fromHeight)
-        if (jump.isNaN()) {
-            return
-        }
-        val cornersSafe = terrain.isOpen(tx, y, z) && terrain.isOpen(x, y, tz) &&
-            !terrain.isHazard(tx, y - 1, z) && !terrain.isHazard(x, y - 1, tz)
-        if (!cornersSafe || !terrain.isOpen(tx, ty, z) || !terrain.isOpen(x, ty, tz) || !canCross(tx, tz, top)) {
-            return
-        }
-        emit(tx, ty, tz, Move.ASCEND, DIAGONAL * walkCost(tx, tz, top) + jump)
-    }
-
-    /**
-     * Diagonal fall off an edge when both corner columns are open at the takeoff height.
-     *
-     * @agent gemini-4-neon
-     */
-    private fun diagonalFall(tx: Int, tz: Int) {
-        val (x, y, z) = from
-        if (!nodes.floorTop(tx, y, tz).isNaN() || terrain.isWater(tx, y, tz)) {
-            return
-        }
-        changes.clear()
-        if (!terrain.isOpen(tx, y, z) || !terrain.isOpen(x, y, tz) || !terrain.isOpen(tx, y, tz) ||
-            terrain.isHazard(tx, y - 1, z) || terrain.isHazard(x, y - 1, tz)
-        ) {
-            return
-        }
-        if (!canCross(tx, tz, fromHeight)) {
-            return
-        }
-        val landing = nodes.landing(tx, y - 1, tz, fromHeight) ?: return
-        val blocks = ceil(landing.drop).toInt()
-        val bounce = Costs.bounce(nodes.floorBlock(tx, tz, fromHeight - landing.drop), blocks)
-        val cost = DIAGONAL * walk * fromFloorFactor + Costs.fall(blocks) + bounce + landing.damage * Costs.HURT
-        emit(tx, landing.y, tz, Move.FALL, cost)
-    }
-
     private fun ascend(tx: Int, tz: Int) {
         val y = from.y
         val ty = y + 1
@@ -348,11 +264,20 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
             return
         }
 
-        val landing = nodes.landing(tx, y - 1, tz, fromHeight, changes.breaks) ?: return
+        emitFall(tx, tz, distance = 1.0)
+    }
+
+    /**
+     * Emits the drop to the floor below [tx] [tz], which is [distance] blocks away.
+     *
+     * @agent gemini-4-neon
+     */
+    internal fun emitFall(tx: Int, tz: Int, distance: Double) {
+        val landing = nodes.landing(tx, from.y - 1, tz, fromHeight, changes.breaks) ?: return
         val blocks = ceil(landing.drop).toInt()
         val bounce = Costs.bounce(nodes.floorBlock(tx, tz, fromHeight - landing.drop), blocks)
         val hurtCost = landing.damage * Costs.HURT
-        val cost = walk * fromFloorFactor + Costs.fall(blocks) + bounce + hurtCost + changes.breakCost
+        val cost = distance * walk * fromFloorFactor + Costs.fall(blocks) + bounce + hurtCost + changes.breakCost
         emit(tx, landing.y, tz, Move.FALL, cost)
     }
 
@@ -402,29 +327,31 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
     }
 
     /**
-     * Ticks to walk one block onto the floor at [x] [z] with the feet at [top], or to swim it when [wet].
-     * Level sprinting under a two-block ceiling gets a headhitter speed discount.
+     * Ticks to walk one block onto the floor at [x] [z] with the feet at [top], or to swim it when [wet]. Sprint
+     * jumps make a level way quicker under a ceiling right over the head.
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
      */
-    private fun walkCost(x: Int, z: Int, top: Double, wet: Boolean = false): Double {
-        if (wet) return Costs.SWIM
+    internal fun walkCost(x: Int, z: Int, top: Double, wet: Boolean = false): Double {
+        if (wet) {
+            return Costs.SWIM
+        }
         val floor = nodes.floorBlock(x, z, top)
-        val toFactor = Costs.floorFactor(floor)
-        val base = walk * (fromFloorFactor + toFactor) / 2.0
+        val floorFactor = Costs.floorFactor(floor)
+        val cost = walk * (fromFloorFactor + floorFactor) / 2.0
         val isHeadhitter = abilities.canSprint && canJump && abs(top - fromHeight) <= EPSILON &&
-            fromFloorFactor == 1.0 && toFactor == 1.0 && !floor.`is`(BlockKind.FARMLAND) &&
+            fromFloorFactor == 1.0 && floorFactor == 1.0 && !floor.`is`(BlockKind.FARMLAND) &&
             !terrain.isPassable(x, from.y + 2, z)
-        return if (isHeadhitter) base * HEADHITTER_COST_FACTOR else base
+        return if (isHeadhitter) cost * 0.8 else cost
     }
 
-    private fun isWet(tx: Int, tz: Int) = terrain.isWater(from.x, from.y, from.z) || terrain.isWater(tx, from.y, tz)
+    internal fun isWet(tx: Int, tz: Int) = terrain.isWater(from.x, from.y, from.z) || terrain.isWater(tx, from.y, tz)
 
     /**
      * Extra ticks to rise [rise] blocks: nothing up to a step, a jump up to [MAX_JUMP], NaN beyond.
      */
-    private fun jumpCost(rise: Double) = when {
+    internal fun jumpCost(rise: Double) = when {
         rise <= Terrain.STEP_HEIGHT -> 0.0
         canJump && rise <= MAX_JUMP -> Costs.JUMP
         else -> Double.NaN
@@ -437,7 +364,7 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
      * Whether no thin block on the edge to [tx] [tz], such as a closed door, is in the way of a body at [height], or
      * only one it steps over, as the rim of a hopper stood in.
      */
-    private fun canCross(tx: Int, tz: Int, height: Double): Boolean {
+    internal fun canCross(tx: Int, tz: Int, height: Double): Boolean {
         if (!fromStands) return true
         val x = (from.x + tx) / 2.0 + 0.5
         val z = (from.z + tz) / 2.0 + 0.5
@@ -469,12 +396,6 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
     private companion object {
         const val MAX_JUMP = 1.25
         const val EPSILON = 1.0E-6
-        const val HEADHITTER_COST_FACTOR = 0.8
-
-        val DIAGONAL = Mth.SQRT_OF_TWO
-
-        val DIAGONAL_X = intArrayOf(1, 1, -1, -1)
-        val DIAGONAL_Z = intArrayOf(1, -1, 1, -1)
 
         val EVERY_JUMP = JumpFilter { _, _, _ -> true }
     }
