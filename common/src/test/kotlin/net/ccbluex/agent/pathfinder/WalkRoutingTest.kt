@@ -585,13 +585,8 @@ class WalkRoutingTest {
         assertTrue(path.end.distanceTo(item) <= 0.75, "the path ends at ${path.end}, away from $item")
     }
 
-    /**
-     * @agent claude-opus-5-5
-     * @agent gemini-4-neon
-     * @agent claude-opus-5-6
-     */
     @Test
-    fun `soul sand is walked around while ice is crossed faster than plain ground`() {
+    fun `soul sand is walked around while ice is crossed like plain ground`() {
         val plain = completePath(search(TestWorld.flat(), feet(0, 1, 0), BlockPos(10, 1, 0)))
 
         val soulSand = Blocks.SOUL_SAND.defaultBlockState().toAgent()
@@ -603,7 +598,7 @@ class WalkRoutingTest {
         val iceWorld = TestWorld.flat().fill(3, 0, -2, 7, 0, 2, ice)
         val path = completePath(search(iceWorld, feet(0, 1, 0), BlockPos(10, 1, 0)))
         assertTrue(path.steps.any { iceWorld.getBlockState(it.to.below()) == ice })
-        assertTrue(path.cost < plain.cost)
+        assertEquals(plain.cost, path.cost, 1.0E-9)
     }
 
     @Test

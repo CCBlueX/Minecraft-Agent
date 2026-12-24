@@ -32,15 +32,10 @@ public data class Options(
     public val canBreak: Boolean = false,
     public val canPlace: Boolean = false,
     public val canParkour: Boolean = true,
-
-    /**
-     * Whether jumps may leave less room for error. Routes then also cross magma blocks and are searched for longer.
-     */
     public val riskyJumps: Boolean = false,
 
     /**
-     * Highest drop onto ground, in blocks, on top of what the safe fall distance has over the vanilla one. From 10 on
-     * routes also cross magma blocks.
+     * Highest drop onto ground, in blocks, on top of what the safe fall distance has over the vanilla one.
      */
     public val maxFall: Int = 3,
 

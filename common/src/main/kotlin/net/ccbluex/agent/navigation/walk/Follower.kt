@@ -28,6 +28,7 @@ import net.ccbluex.agent.navigation.FollowState
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Progress
+import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
@@ -54,11 +55,11 @@ internal class Follower(
     private val water = Swimming(context)
 
     val stride = Stride()
+    private val hops = Hops(context, stride)
     private val check = StepCheck(context, actions)
+    private val overshoot = Overshoot(context)
     private val crossing = Crossing(context, actions, check, stride)
     private val route = FollowerRoute(context, check)
-    private val walking = Walking(context, route, stride)
-    private val gapJump = GapJump(context, route, stride)
 
     val path: Route? get() = route.path
     val isFinished: Boolean get() = route.isFinished
@@ -82,25 +83,12 @@ internal class Follower(
     val bridgeAhead: Int get() = route.bridgeAhead
     val swimAhead: List<Step> get() = route.swimAhead
 
-    /**
-     * Whether to turn 45° off the way for the rest of a sprint hop straight on, where two keys push harder than one.
-     *
-     * @agent gemini-4-neon
-     */
-    val wantsAirStrafe: Boolean
-        get() {
-            val step = route.step ?: return false
-            return !player.onGround() && player.deltaMovement.y > -0.25 && player.isSprinting && movement.sprint &&
-                !building && !step.shift && turnAhead(3.5) <= 30f &&
-                (step.isPlain || step.move == Move.ASCEND || step.move == Move.FALL)
-        }
-
     private var bridgeLine: BridgeLine? = null
     val bridgeYRot: Float? get() = bridgeLine?.heading
     val bridgeTarget: Vec3? get() = bridgeLine?.to
     val remainingBreaks: List<BlockPos> get() = route.remainingBreaks
     val remainingPlaces: List<BlockPos> get() = route.remainingPlaces
-    val overshoots: Int get() = walking.overshoots
+    val overshoots: Int get() = overshoot.count
 
     /**
      * @agent claude-opus-5-5
@@ -118,15 +106,14 @@ internal class Follower(
     fun clear() {
         movement = Movement.NONE
         stuckAt = null
-        walking.clear()
-        gapJump.clear()
+        hops.clear()
         bridgeLine = null
         crossing.clear()
         route.clear()
     }
 
     fun positionCorrected() {
-        walking.clear()
+        hops.clear()
         route.resetProgress()
     }
 
@@ -349,14 +336,33 @@ internal class Follower(
             step.isUnderWater -> water.swim(keys, frameYRot, step)
             step.move == Move.CLIMB_UP -> context.climbUp(keys, frameYRot, step)
             jump != null && abilities != null -> {
-                gapJump.tick(keys, frameYRot, step, abilities)
-                    ?: context.leap(keys, frameYRot, step, jump, abilities, route.progress.leap, stride)
+                context.leap(keys, frameYRot, step, jump, abilities, route.progress.leap, stride)
             }
-            else -> {
-                gapJump.clear()
-                walking.walk(keys, frameYRot, step)
-            }
+            else -> walkStep(keys, frameYRot, step)
         }
+    }
+
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private fun walkStep(keys: MovementKeys, frameYRot: Float, step: Step): Movement {
+        val position = player.position()
+        if (player.onGround()) {
+            hops.clear()
+        }
+        val shortcut = route.path?.takeIf { step.isPlain && player.onGround() }
+            ?.shortcut(route.index, position, Terrain.live(level))
+        val aim = overshoot.forwardAim(position, shortcut ?: hops.aim ?: step.feet, step, ::pointAhead)
+
+        keys.directionalInput = centerInput(position, aim, frameYRot)
+        keys.sneak = step.shift
+        val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
+        val next = path?.steps?.getOrNull(route.index + 1)
+        keys.jump = hopping || shouldJump(step, player) ||
+            next != null && shouldJumpAhead(step, next, player, context.body.movementYRot)
+        return Movement(aim, sprint = !step.shift, isPlainWalk = step.isLevelWalk, safeWalk = step.edge)
     }
 
     private fun standStill(keys: MovementKeys) {

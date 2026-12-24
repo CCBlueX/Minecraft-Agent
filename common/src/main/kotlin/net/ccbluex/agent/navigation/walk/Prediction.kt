@@ -56,9 +56,7 @@ private const val PREDICT_TICKS = 20
  */
 internal fun wantsJump(step: Step, mover: Player): Boolean =
     !leadsOntoStairs(step, mover.level()) &&
-        wantsJump(
-            step, mover.position(), stable = mover.isStable, inWater = mover.isInWater, sprinting = mover.isSprinting,
-        )
+        wantsJump(step, mover.position(), mover.isStable, mover.isInWater, mover.isSprinting)
 
 /**
  * Whether [mover] jumps on [step] and, on dry ground, has the room overhead to rise as high as the step.
@@ -68,6 +66,16 @@ internal fun wantsJump(step: Step, mover: Player): Boolean =
 internal fun shouldJump(step: Step, mover: Player): Boolean =
     wantsJump(step, mover) &&
         (mover.isInWater || !mover.onGround() || mover.isHeadClear(maxOf(0.0, step.feet.y - mover.y)))
+
+/**
+ * Whether [mover], sprinting along [step], already jumps for the block one up [next], so it does not run into its side.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun shouldJumpAhead(step: Step, next: Step, mover: Player, movementYRot: Float): Boolean =
+    step.isPlain && next.isWalk && next.move == Move.ASCEND && mover.onGround() && mover.isSprinting &&
+        shouldJump(next, mover) && angle(mover.position(), next.feet, movementYRot) <= 25f
 
 /**
  * Whether a jump from here rises [clearance] blocks before anything over the head stops it.
@@ -126,8 +134,7 @@ internal fun wantsJump(
         Move.CLIMB_DOWN, Move.FALL, Move.DOWNWARD -> false
         else -> {
             val rises = step.feet.y - position.y > Terrain.STEP_HEIGHT + RISE_MARGIN
-            val reach = if (sprinting) SPRINT_JUMP_REACH else JUMP_REACH
-            val inReach = position.horizontalDistanceTo(step.feet) < reach
+            val inReach = position.horizontalDistanceTo(step.feet) < if (sprinting) SPRINT_JUMP_REACH else JUMP_REACH
             (rises && inReach && stable) || (inWater && keepsLevel)
         }
     }
@@ -210,7 +217,6 @@ private fun NavigationContext.simulatesAhead(
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L251-L273)
  *
  * @agent gemini-4-neon
- * @agent claude-opus-5-6
  */
 private fun NavigationContext.movesAhead(
     keys: MovementKeys,
@@ -232,9 +238,7 @@ private fun NavigationContext.movesAhead(
         if (position.distanceTo(aim) < closer) {
             return true
         }
-        val jump = wantsJump(
-            step, position, stable = state.onGround, inWater = inWater, sprinting = state.isSprinting,
-        )
+        val jump = wantsJump(step, position, state.onGround, inWater, state.isSprinting)
         input = centerInput(position, aim, frameYRot).withKeys(jump, keys.sneak, sprint)
     }
     return false

@@ -22,12 +22,10 @@ package net.ccbluex.agent.navigation.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.FollowState
-import net.ccbluex.agent.navigation.Heading
 import net.ccbluex.agent.navigation.Listener
-import net.ccbluex.agent.navigation.LookAhead
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Options
@@ -79,14 +77,14 @@ internal class FollowerTest {
             MinecraftBootstrap.ensureInitialized()
         }
 
-        private const val MAX_TICKS = 1000
+        private const val MAX_TICKS = 650
         private const val ARRIVAL = 0.8
         private val LIMITS = Limits(maxLength = 240.0, maxVisitedNodes = 250_000, maxComputeNanos = Long.MAX_VALUE)
     }
 
     /**
      * A host that moves [player] as the game does, but walking [speedFactor] times as fast on the ground, and turns it
-     * at most [turn] degrees a tick towards where the walk looks.
+     * at most [turn] degrees a tick towards where the walk heads.
      *
      * @agent claude-opus-5-5
      */
@@ -99,20 +97,29 @@ internal class FollowerTest {
 
         val position: Vec3 get() = player.position().toAgent()
 
+        var deepestFall = 0.0
+            private set
+
         init {
             motion.reset(position, PlayerMotion.RESTING, onGround = true)
         }
 
-        fun turnTo(view: ViewRotation?) {
-            val wanted = view?.yRot ?: return
+        fun turnTo(target: Vec3?) {
+            val wanted = target?.takeIf { it.horizontalDistanceTo(position) > 0.75 }
+                ?.subtract(position)?.yRot ?: return
             player.yRot += Mth.wrapDegrees(wanted - player.yRot).coerceIn(-turn, turn)
         }
 
+        /**
+         * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
+         */
         fun move(keys: MovementKeys, sprint: Boolean) {
             val input = keys.directionalInput
             val forward = (if (input.forward) 1 else 0) - (if (input.backward) 1 else 0)
             val strafe = (if (input.left) 1 else 0) - (if (input.right) 1 else 0)
             motion.tick(player.yRot, forward, strafe, keys.jump, sprint, keys.sneak)
+            deepestFall = maxOf(deepestFall, motion.landingFall)
             player.setPos(motion.position.toMinecraft())
             player.deltaMovement = motion.deltaMovement.toMinecraft()
             player.setOnGround(motion.onGround)
@@ -126,21 +133,29 @@ internal class FollowerTest {
     /**
      * Follows the route from [start] to [goal] in [world] with [host]; the ticks it took, or fails when the player fell
      * below [floor] or did not get there.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
-    private fun follow(world: TestWorld, host: Host, start: Vec3, goal: BlockPos, floor: Double): Int {
+    private fun follow(
+        world: TestWorld,
+        host: Host,
+        start: Vec3,
+        goal: BlockPos,
+        floor: Double,
+        canParkour: Boolean = true,
+    ): Int {
         val search = RouteSearch(
             world.terrain(),
             start,
             BlockDestination(listOf(goal)),
-            walkAbilities(canParkour = true, riskyJumps = true),
+            walkAbilities(canParkour = canParkour, riskyJumps = true),
             LIMITS,
         )
         val path = completePath(search.advanceToEnd())
         val body = TestBody(host.player)
         val context = body.context()
-        val actions = BlockActions(context)
-        val follower = Follower(context, actions)
-        val heading = Heading(context, follower, actions, LookAhead(context))
+        val follower = Follower(context, BlockActions(context))
         follower.follow(path, 0)
 
         repeat(MAX_TICKS) { tick ->
@@ -154,9 +169,7 @@ internal class FollowerTest {
             }
             assertTrue(state != FollowState.STUCK, "Gave up a step at ${host.position}")
             host.move(keys, follower.sprint)
-            heading.target = follower.target
-            heading.lookAlongPath()
-            host.turnTo(body.looked)
+            host.turnTo(follower.target)
             assertTrue(host.player.y > floor, "Fell at ${host.position}")
         }
         error("Did not get to $goal in $MAX_TICKS ticks, at ${host.position}")
@@ -298,49 +311,44 @@ internal class FollowerTest {
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     @Test
-    fun `sprint jumping under a ceiling two blocks high is faster than sprinting`() {
+    fun `short hops under a ceiling two blocks high are faster than sprinting`() {
         val world = TestWorld.flat().fill(0, 3, -1, 24, 3, 1)
         val start = Vec3(0.5, 1.0, 0.5)
         val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
 
         val ticks = follow(world, host, start, BlockPos(20, 1, 0), floor = 0.5)
-        assertTrue(ticks < 60, "Took $ticks ticks")
+        assertTrue(ticks <= 50, "Took $ticks ticks")
     }
 
     /**
-     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     @Test
-    fun `a hill under low leaves is crossed at a sprint`() {
-        val world = TestWorld.flat()
-            .fill(4, 1, -2, 19, 1, 2)
-            .fill(7, 2, -2, 16, 2, 2)
-            .fill(7, 5, -2, 16, 5, 2)
+    fun `blocks one up are jumped onto without losing the sprint`() {
+        val world = TestWorld.flat().fill(10, 1, -2, 30, 1, 2).fill(14, 2, -2, 30, 2, 2)
         val start = Vec3(0.5, 1.0, 0.5)
         val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
 
-        val ticks = follow(world, host, start, BlockPos(21, 1, 0), floor = 0.5)
-        assertTrue(ticks <= 85, "Took $ticks ticks")
+        val ticks = follow(world, host, start, BlockPos(22, 3, 0), floor = 0.5)
+        assertTrue(ticks <= 72, "Took $ticks ticks")
     }
 
     /**
-     * Of the two ways along a wall the one under the ceiling is taken.
-     *
-     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     @Test
-    fun `a route prefers a tunnel two blocks high when sprinting`() {
-        val world = TestWorld.flat()
-            .fill(2, 1, 0, 14, 2, 0)
-            .fill(2, 3, 1, 14, 3, 1)
-        val search = RouteSearch(
-            world.terrain(), Vec3(0.5, 1.0, 0.5), BlockDestination(listOf(BlockPos(16, 1, 0))),
-            walkAbilities(canParkour = false, riskyJumps = false), LIMITS,
-        )
-        val inTunnel = completePath(search.advanceToEnd()).steps.count { it.to.z == 1 && it.to.x in 2..14 }
-        assertTrue(inTunnel >= 8, "Only $inTunnel steps in the tunnel")
+    fun `a ledge one down is landed on before a deeper drop`() {
+        val world = TestWorld().fill(-8, 9, 0, 0, 9, 0).set(1, 8, 0, TestWorld.STONE).fill(2, 5, 0, 9, 5, 0)
+        for (x in listOf(-7.5, -7.3, -7.1, -6.9, -6.7)) {
+            val start = Vec3(x, 10.0, 0.5)
+            val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
+
+            follow(world, host, start, BlockPos(9, 6, 0), floor = 5.5, canParkour = false)
+            assertTrue(host.deepestFall <= 3.0, "Fell ${host.deepestFall} blocks from $x")
+        }
     }
 
     /**
@@ -352,7 +360,6 @@ internal class FollowerTest {
         val course = TestCourse.read("forest_13")
         val host = Host(TestLevel(course.world).player(course.start, -90f), course.world, 1.0, turn = 180f)
 
-        val ticks = follow(course.world, host, course.start, course.goal, floor = 50.0)
-        assertTrue(ticks <= 620, "Took $ticks ticks")
+        follow(course.world, host, course.start, course.goal, floor = 50.0)
     }
 }

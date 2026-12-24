@@ -51,11 +51,10 @@ private const val LOOK_STEPS = 4
 private const val MIN_SEGMENT = 0.3
 
 /**
- * A step counts as passed this close beside its way, not further below its end nor further above it than these.
+ * A plain step counts as passed this close beside its way and level with it.
  */
 private const val PASS_BESIDE = 0.6
 private const val PASS_VERTICAL = 1.25
-private const val PASS_VERTICAL_DROP = 2.5
 private const val OFF_PATH = 1.5
 private const val JOIN_POINTS = 8
 private const val JOIN_DISTANCE = 1.0
@@ -201,20 +200,13 @@ internal val Step.isPlain: Boolean
     get() = isLevelWalk && jump == null && !builds && opens.isEmpty() && !isUnderWater
 
 /**
- * A step one block up with nothing to break, place or open.
+ * A step walked without a stop: plain, or one block up or down with nothing to break, place or open.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-internal val Step.isPlainAscend: Boolean
-    get() = move == Move.ASCEND && !builds && opens.isEmpty()
-
-/**
- * A drop of at most [blocks] with nothing to break, place or open.
- *
- * @agent gemini-4-neon
- */
-internal fun Step.isPlainFall(blocks: Int): Boolean =
-    move == Move.FALL && from.y - to.y <= blocks && !builds && opens.isEmpty()
+internal val Step.isWalk: Boolean
+    get() = isPlain || (move == Move.ASCEND || move == Move.FALL && from.y - to.y == 1) && !builds && opens.isEmpty()
 
 /**
  * The index after the bridge steps in a row from [start].
@@ -241,37 +233,23 @@ internal fun continuesStraight(step: Step, next: Step) =
         (step.to.x != step.from.x || step.to.z != step.from.z)
 
 /**
- * Whether [position] lies beyond the end of [step], seen along its way, and close beside it, level with it or up to
- * [PASS_VERTICAL_DROP] above.
+ * Whether [position] lies beyond the end of [step], seen along its way, and close beside and level with it.
  *
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L640-L651)
  *
  * @agent claude-opus-5-5
- * @agent gemini-4-neon
  */
 internal fun hasPassed(step: Step, position: Vec3): Boolean {
     val from = Vec3.atBottomCenterOf(step.from)
     val dx = step.feet.x - from.x
     val dz = step.feet.z - from.z
     val length = sqrt(dx * dx + dz * dz)
-    val dy = position.y - step.feet.y
-    if (length == 0.0 || dy < -PASS_VERTICAL || dy >= PASS_VERTICAL_DROP) {
+    if (length == 0.0 || abs(position.y - step.feet.y) >= PASS_VERTICAL) {
         return false
     }
     val along = ((position.x - from.x) * dx + (position.z - from.z) * dz) / length
     val beside = abs((position.x - from.x) * dz - (position.z - from.z) * dx) / length
     return along >= length && beside <= PASS_BESIDE
-}
-
-/**
- * Whether [aim] lies within [near] blocks of [position] or behind the way it moves with [velocity].
- *
- * @agent gemini-4-neon
- */
-internal fun isBehindOrNear(aim: Vec3, position: Vec3, velocity: Vec3, near: Double): Boolean {
-    val dx = aim.x - position.x
-    val dz = aim.z - position.z
-    return dx * dx + dz * dz <= near * near || dx * velocity.x + dz * velocity.z <= 0.0
 }
 
 /**
@@ -354,21 +332,16 @@ internal fun Route.lookAhead(index: Int, target: Vec3, position: Vec3, distance:
 
 /**
  * The point [distance] blocks ahead along the rest of the path from [position] at step [index], measured
- * horizontally and up or down ladders and vines; the end if the path is shorter. It goes on from the closest of the
- * next points, so a player who flew past some is not led back to them.
+ * horizontally and up or down ladders and vines; the end if the path is shorter.
  *
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L564-L580)
  *
  * @agent claude-opus-5-5
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
  */
 internal fun Route.pointAhead(index: Int, position: Vec3, distance: Double): Vec3 {
-    val start = (index + 1 until min(points.size, index + 1 + SHORTCUT_STEPS))
-        .minByOrNull { points[it].horizontalDistanceToSqr(position) } ?: (index + 1)
     var from = position
     var left = distance
-    for (i in start until points.size) {
+    for (i in index + 1 until points.size) {
         val to = points[i]
         val climbs = steps[i - 1].move.let { it == Move.CLIMB_UP || it == Move.CLIMB_DOWN }
         val length = if (climbs) from.distanceTo(to) else from.horizontalDistanceTo(to)

@@ -150,15 +150,4 @@ internal class FollowerRoute(
     fun pointAhead(position: Vec3, distance: Double): Vec3? = path?.pointAhead(index, position, distance)
 
     fun turnAhead(distance: Double): Float = path?.turnAhead(index, player.position(), distance) ?: 0f
-
-    /**
-     * [aim] of a player in the air, or a point further along the path once it flew past that.
-     *
-     * @agent gemini-4-neon
-     */
-    fun aimInAir(aim: Vec3): Vec3 {
-        val position = player.position()
-        val passed = isBehindOrNear(aim, position, player.deltaMovement, near = 0.25)
-        return if (passed) pointAhead(position, 1.5) ?: aim else aim
-    }
 }

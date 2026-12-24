@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.component2
 import net.ccbluex.agent.math.component3
 import net.ccbluex.agent.math.ifNaN
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import kotlin.math.ceil
 
 /**
  * Emits climbing moves up and down ladders or vines, pillaring up, digging down, and crouch-level moves.
@@ -46,7 +47,10 @@ internal fun Moves.climb() {
     if (nodes.climbs(x, y - 1, z)) {
         emit(x, y - 1, z, Move.CLIMB_DOWN, Costs.CLIMB_DOWN)
     } else if (!fromStands && terrain.isPassable(x, y - 1, z)) {
-        emitFall(x, z, distance = 0.0)
+        val landing = nodes.landing(x, y - 1, z, fromHeight) ?: return
+        val blocks = ceil(landing.drop).toInt()
+        val bounce = Costs.bounce(nodes.floorBlock(x, z, fromHeight - landing.drop), blocks)
+        emit(x, landing.y, z, Move.FALL, Costs.fall(blocks) + bounce + landing.damage * Costs.HURT)
     }
 }
 
