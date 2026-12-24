@@ -58,7 +58,7 @@ private class CraftingView(private val menu: AbstractCraftingMenu) : MenuView(me
 
 private class FurnaceView(menu: AbstractFurnaceMenu) : MenuView(menu), FurnaceMenu
 
-private val menus: ConcurrentMap<AbstractContainerMenu, ContainerMenu> = MapMaker().weakKeys().makeMap()
+private val menus: ConcurrentMap<AbstractContainerMenu, ContainerMenu> = MapMaker().weakKeys().weakValues().makeMap()
 
 /**
  * The library's view of [this]; the same instance every time, so menus compare with `===`.

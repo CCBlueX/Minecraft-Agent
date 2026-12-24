@@ -291,7 +291,7 @@ private val getPlacementState = BlockItem::class.java
     .getDeclaredMethod("getPlacementState", BlockPlaceContext::class.java)
     .apply { isAccessible = true }
 
-private val levels: ConcurrentMap<McLevel, Level> = MapMaker().weakKeys().makeMap()
+private val levels: ConcurrentMap<McLevel, Level> = MapMaker().weakKeys().weakValues().makeMap()
 
 /**
  * The library's view of [this]; the same instance every time.
