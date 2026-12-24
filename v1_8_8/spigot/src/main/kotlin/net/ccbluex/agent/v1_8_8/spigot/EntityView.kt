@@ -137,7 +137,7 @@ internal open class EntityView(open val handle: McEntity) : Entity {
             "VillagerGolem" to "iron_golem", "EntityHorse" to "horse", "EnderCrystal" to "end_crystal",
         )
 
-        private val views: ConcurrentMap<McEntity, EntityView> = MapMaker().weakKeys().makeMap()
+        private val views: ConcurrentMap<McEntity, EntityView> = MapMaker().weakKeys().weakValues().makeMap()
 
         /**
          * @agent claude-opus-5-5

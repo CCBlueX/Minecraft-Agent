@@ -233,7 +233,7 @@ internal open class PlayerView(override val handle: McPlayer) : LivingEntityView
 /**
  * The views made so far, one per entity of the game; weak keys compared by identity.
  */
-private val views: ConcurrentMap<McEntity, Entity> = MapMaker().weakKeys().makeMap()
+private val views: ConcurrentMap<McEntity, Entity> = MapMaker().weakKeys().weakValues().makeMap()
 
 /**
  * The library's view of [this]; the same instance every time, so entities compare with `===` as the game's do.
