@@ -27,16 +27,18 @@ import net.ccbluex.agent.navigation.glide.Gliding
 import net.ccbluex.agent.navigation.glide.RoofBounce
 import net.ccbluex.agent.navigation.glide.captureGlide
 import net.ccbluex.agent.navigation.ride.Riding
+import net.ccbluex.agent.navigation.run.Running
 
 /**
- * The ways of a [Navigator] besides walking: riding a vehicle, flying, gliding and bouncing along a roof. Taking one
- * up stops the walk through [stopWalking]; a ride only [resetWalk]s, as it shows its own route.
+ * The ways of a [Navigator] besides walking: riding a vehicle, flying, gliding, bouncing along a roof and
+ * running. Taking one up stops the walk through [stopWalking]; a ride only [resetWalk]s, as it shows its own route.
  *
  * From LiquidBounce: [Navigator.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/Navigator.kt#L330-L387)
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal class Travel(
     private val context: NavigationContext,
@@ -48,6 +50,7 @@ internal class Travel(
     private val glide = Gliding(context)
     private val bounce = RoofBounce(context)
     private val ride = Riding(context) { context.options().maxLength }
+    private val run = Running(context)
 
     /**
      * Where the way taken this tick steers to, null where it turns the player itself.
@@ -62,6 +65,12 @@ internal class Travel(
         private set
 
     /**
+     * Whether the player is on a run worked out to the tick, which nothing may slow down.
+     */
+    val isRunning: Boolean
+        get() = run.isMoving
+
+    /**
      * Drives a ridden vehicle one tick towards [goal]; false without one.
      */
     fun ride(goal: Vec3, radius: Double): Boolean {
@@ -70,18 +79,29 @@ internal class Travel(
         }
 
         haltFlying()
+        haltRun()
         resetWalk()
         return true
     }
 
     /**
-     * Flies, glides or bounces one tick towards [goal]; false to walk. [straight] tells a straight walk gets there.
+     * Flies, glides, bounces or runs one tick towards [goal]; false to walk. [straight] tells a straight walk gets
+     * there. A run goes on first, as its hops over a gap look like falls to glide from.
      */
-    fun fly(goal: Vec3, radius: Double, straight: Boolean): Boolean =
-        fly(goal, radius, straight, context.body.inputYRot) ||
+    fun fly(goal: Vec3, radius: Double, straight: Boolean): Boolean {
+        if (run.isMoving && run(goal, radius, straight)) {
+            return true
+        }
+
+        val flies = fly(goal, radius, straight, context.body.inputYRot) ||
             (bounce.isActive && bounce(goal, context.body.inputYRot)) ||
             glide(goal, radius, straight, context.body.inputYRot) ||
             bounce(goal, context.body.inputYRot)
+        if (flies) {
+            haltRun()
+        }
+        return flies || run(goal, radius, straight)
+    }
 
     private fun fly(goal: Vec3, radius: Double, straight: Boolean, frameYRot: Float): Boolean {
         val abilities = context.captureFlight(flight.handling)?.takeUnless { straight && !it.isFlying }
@@ -104,16 +124,8 @@ internal class Travel(
 
     private fun glide(goal: Vec3, radius: Double, straight: Boolean, frameYRot: Float): Boolean {
         val wasGliding = glide.isActive
-        if (!glide.navigate(goal, radius, context.captureGlide(), straight, frameYRot)) {
-            return false
-        }
-
-        if (!wasGliding) {
-            stopWalking()
-        }
-        target = null
-        sprint = glide.sprint
-        return true
+        return glide.navigate(goal, radius, context.captureGlide(), straight, frameYRot) &&
+            take(wasGliding, glide.sprint)
     }
 
     /**
@@ -128,16 +140,35 @@ internal class Travel(
 
         if (!wasBouncing) {
             glide.halt()
+        }
+        return take(wasBouncing, sprint = true)
+    }
+
+    private fun run(goal: Vec3, radius: Double, straight: Boolean): Boolean {
+        val wasRunning = run.isActive
+        return run.navigate(goal, radius, straight) && take(wasRunning, sprint = true)
+    }
+
+    /**
+     * Goes a way that turns the player itself, instead of walking.
+     */
+    private fun take(wasTaken: Boolean, sprint: Boolean): Boolean {
+        if (!wasTaken) {
             stopWalking()
         }
         target = null
-        sprint = true
+        this.sprint = sprint
         return true
     }
 
     fun halt() {
         ride.halt()
         haltFlying()
+        haltRun()
+    }
+
+    fun haltRun() {
+        run.halt()
     }
 
     fun haltFlying() {
@@ -150,11 +181,13 @@ internal class Travel(
         flight.blockChanged(pos)
         glide.blockChanged(pos)
         ride.blockChanged(pos)
+        run.blockChanged(pos)
     }
 
     fun levelChanged() {
         flight.levelChanged()
         glide.levelChanged()
         ride.levelChanged()
+        haltRun()
     }
 }

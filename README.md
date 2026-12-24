@@ -84,6 +84,7 @@ A linked feature has a video.
 | | Client | Server |
 |---|:-:|:-:|
 | [Parkour jumps](https://ccbluex.github.io/Minecraft-Agent/clips/walk-parkour.mp4) | Yes | Untested |
+| Speedruns parkour courses | Yes | Untested |
 | [Assists jumps the player starts](https://ccbluex.github.io/Minecraft-Agent/clips/parkour-assist.mp4) | Yes | Untested |
 | [Jumps from the very edge](https://ccbluex.github.io/Minecraft-Agent/clips/parkour-edge.mp4) | Yes | Untested |
 

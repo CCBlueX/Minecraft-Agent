@@ -733,8 +733,8 @@ public final class net/ccbluex/agent/navigation/NavigatorKt {
 
 public final class net/ccbluex/agent/navigation/Options {
 	public fun <init> ()V
-	public fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;)V
-	public synthetic fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;Z)V
+	public synthetic fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component10 ()Z
 	public final fun component11 ()F
@@ -754,6 +754,7 @@ public final class net/ccbluex/agent/navigation/Options {
 	public final fun component24 ()Z
 	public final fun component25 ()Z
 	public final fun component26 ()Lit/unimi/dsi/fastutil/longs/LongSet;
+	public final fun component27 ()Z
 	public final fun component3 ()Z
 	public final fun component4 ()Z
 	public final fun component5 ()I
@@ -761,8 +762,8 @@ public final class net/ccbluex/agent/navigation/Options {
 	public final fun component7 ()Z
 	public final fun component8 ()Z
 	public final fun component9 ()Z
-	public final fun copy (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;)Lnet/ccbluex/agent/navigation/Options;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/navigation/Options;ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;ILjava/lang/Object;)Lnet/ccbluex/agent/navigation/Options;
+	public final fun copy (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;Z)Lnet/ccbluex/agent/navigation/Options;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/navigation/Options;ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;ZILjava/lang/Object;)Lnet/ccbluex/agent/navigation/Options;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBreakableBlocks ()Lnet/ccbluex/agent/navigation/BreakableBlocks;
 	public final fun getBridging ()Lnet/ccbluex/agent/navigation/Bridging;
@@ -774,6 +775,7 @@ public final class net/ccbluex/agent/navigation/Options {
 	public final fun getCanFly ()Z
 	public final fun getCanParkour ()Z
 	public final fun getCanPlace ()Z
+	public final fun getCanSpeedrun ()Z
 	public final fun getElytraRockets ()Z
 	public final fun getFastBridges ()Z
 	public final fun getGlideClearance ()D

@@ -32,6 +32,7 @@ import net.ccbluex.agent.navigation.Options
 import net.ccbluex.agent.navigation.RouteReport
 import net.ccbluex.agent.navigation.TestBody
 import net.ccbluex.agent.navigation.captureWalk
+import net.ccbluex.agent.navigation.follow
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
@@ -47,8 +48,6 @@ import net.ccbluex.agent.pathfinder.walkAbilities
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_3.toAgent
-import net.ccbluex.agent.v26_3.toMinecraft
-import net.minecraft.world.entity.Pose
 import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -120,13 +119,7 @@ internal class FollowerTest {
             val strafe = (if (input.left) 1 else 0) - (if (input.right) 1 else 0)
             motion.tick(player.yRot, forward, strafe, keys.jump, sprint, keys.sneak)
             deepestFall = maxOf(deepestFall, motion.landingFall)
-            player.setPos(motion.position.toMinecraft())
-            player.deltaMovement = motion.deltaMovement.toMinecraft()
-            player.setOnGround(motion.onGround)
-            player.horizontalCollision = motion.horizontalCollision
-            player.isSprinting = motion.isSprinting
-            player.pose = if (motion.crouching) Pose.CROUCHING else Pose.STANDING
-            player.tickCount++
+            player.follow(motion)
         }
     }
 

@@ -73,9 +73,9 @@ public class Navigator @JvmOverloads constructor(
      */
     @InternalAgentApi
     public var guard: ((Input) -> Input)?
-        get() = engine.guard
+        get() = engine.context.guard
         set(value) {
-            engine.guard = value
+            engine.context.guard = value
         }
 
     /**

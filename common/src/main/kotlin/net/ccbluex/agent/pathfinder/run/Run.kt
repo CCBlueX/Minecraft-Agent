@@ -1,0 +1,71 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.ccbluex.agent.pathfinder.run
+
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.PlayerMotion
+
+/**
+ * One tick of a run: the yaw, whether the player sprints forward and jumps, and where it is after it.
+ *
+ * @agent claude-opus-5-6
+ */
+internal class Tick(val yRot: Float, val isForward: Boolean, val isJumping: Boolean, val position: Vec3) {
+
+    val forward: Int
+        get() = if (isForward) 1 else 0
+}
+
+/**
+ * A way to the goal worked out to the tick, from the first landing to [end].
+ *
+ * @agent claude-opus-5-6
+ */
+internal class Run(end: Landing) {
+
+    /**
+     * The start and where each hop ends.
+     */
+    val landings: List<Landing> = generateSequence(end) { it.from }.toList().asReversed()
+
+    val points: List<Vec3> = landings.map { it.position }
+
+    val ticks: List<Tick> = landings.zipWithNext().flatMap { (from, to) ->
+        val runner = from.runner.copy()
+        List(to.tick - from.tick) { tick ->
+            val isJumping = runner.motion.onGround && to.hop.isJumping(tick)
+            runner.tick(to.hop, tick)
+            Tick(runner.yRot, to.hop.isForward(tick), isJumping, runner.motion.position)
+        }
+    }
+
+    /**
+     * Whether the keys from tick [next] on still take [motion] along this run.
+     */
+    fun canFollow(motion: PlayerMotion, next: Int): Boolean {
+        val ahead = ticks.subList(next, minOf(next + AHEAD, ticks.size))
+        ahead.forEach { motion.tick(it.yRot, it.forward, 0, it.isJumping, it.isForward) }
+        return motion.position.closerThan(ahead.last().position, MAX_DRIFT)
+    }
+
+    private companion object {
+        const val AHEAD = 40
+        const val MAX_DRIFT = 0.5
+    }
+}
