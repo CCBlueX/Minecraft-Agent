@@ -43,8 +43,7 @@ public class JumpTargets(
     private val traits: MotionTraits = MotionTraits.DEFAULT,
 ) {
 
-    private val extraHeight = traits.jumpHeight - MotionTraits.DEFAULT.jumpHeight
-    private val maxRise = MAX_RISE + extraHeight
+    private val maxRise = MAX_RISE + traits.jumpHeight - MotionTraits.DEFAULT.jumpHeight
     private val reachScale = maxOf(1.0, traits.walkingSpeed.toDouble() / MotionTraits.DEFAULT.walkingSpeed)
 
     /**
@@ -135,7 +134,8 @@ public class JumpTargets(
     ) = when {
         walkReaches(x, y, z, offset, ty - y) -> false
         bouncing -> ty > y || crossesGap(x, y, z, height, offset)
-        else -> offset.distance <= maxReach(rise) && leavesOverGap(x, y, z, height, offset, ty, around)
+        else -> offset.distance <= minOf(traits.jumpReach(rise) * reachScale, MAX_REACH.toDouble()) &&
+            leavesOverGap(x, y, z, height, offset, ty, around)
     }
 
     private fun catchHeight(x: Int, y: Int, z: Int) =
@@ -259,16 +259,6 @@ public class JumpTargets(
         abs(offset.x) > 1 || abs(offset.z) > 1 -> false
         offset.x == 0 || offset.z == 0 -> dy <= 1
         else -> dy == 0 && terrain.isOpen(x + offset.x, y, z) && terrain.isOpen(x, y, z + offset.z)
-    }
-
-    private fun maxReach(rise: Double): Double {
-        val climb = rise - extraHeight
-        val reach = when {
-            climb > 0.0 -> 5.1
-            climb > -1.0 -> 5.8
-            else -> 5.8 - climb * 0.5
-        }
-        return minOf(reach * reachScale, MAX_REACH.toDouble())
     }
 
     private class Offset(val x: Int, val z: Int) {

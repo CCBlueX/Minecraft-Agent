@@ -75,6 +75,12 @@ internal class Course(
     var lastGoal: Vec3? = null
         private set
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    val isRunning: Boolean
+        get() = travel.isRunning
+
     val isStranded: Boolean
         get() = !straight && follower.path == null && (planning.failed || planning.isSettled)
 
@@ -119,12 +125,16 @@ internal class Course(
         return followPlannedPath(keys, goal, radius, position)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     private fun markArrived(keys: MovementKeys, goal: Vec3) {
         stop(keys)
         heading.forgetLook()
         route.done()
         if (!arrived) {
             arrived = true
+            travel.haltRun()
             context.listener.arrived(goal)
         }
     }

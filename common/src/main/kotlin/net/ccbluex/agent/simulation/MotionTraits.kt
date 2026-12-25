@@ -51,6 +51,18 @@ public class MotionTraits @JvmOverloads constructor(
      */
     public val jumpHeight: Double = rise(jumpPower)
 
+    /**
+     * How far a sprint jump gets at most, from middle to middle, to a block [rise] higher.
+     */
+    internal fun jumpReach(rise: Double): Double {
+        val climb = rise - (jumpHeight - DEFAULT.jumpHeight)
+        return when {
+            climb > 0.0 -> 5.1
+            climb > -1.0 -> 5.8
+            else -> 5.8 - climb * 0.5
+        }
+    }
+
     public companion object {
         @JvmField
         public val DEFAULT: MotionTraits =

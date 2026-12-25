@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation
 
+import net.ccbluex.agent.world.Input
 import org.slf4j.Logger
 import java.util.Random
 
@@ -46,6 +47,11 @@ internal class NavigationContext(
      * As [Navigator.safeBridges].
      */
     var safeBridges = false
+
+    /**
+     * As [Navigator.guard].
+     */
+    var guard: ((Input) -> Input)? = null
 
     /**
      * Set by a part waiting for [canClickInventory]: the navigator presses no key this tick.

@@ -86,6 +86,19 @@ class WalkCourseAndMovesTest {
         assertTrue(BlockPos(1, 1, 0) in fall.breaks)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a block is left diagonally past open corners without a hazard only`() {
+        fun move(world: TestWorld) =
+            Moves(world.set(1, 1, 1, STONE).terrain(), walkAbilities()).step(BlockPos(1, 2, 1), BlockPos(0, 1, 0))?.move
+
+        assertEquals(Move.FALL, move(TestWorld.flat()))
+        assertNull(move(TestWorld.flat().set(1, 1, 0, Blocks.LAVA.defaultBlockState())))
+        assertNull(move(TestWorld.flat().set(1, 2, 0, STONE)))
+    }
+
     @Test
     fun `isStraightWalkable handles zero horizontal distance and minY floor`() {
         val flat = TestWorld.flat().terrain()

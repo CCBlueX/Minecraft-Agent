@@ -193,15 +193,23 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
         emit(tx, y, tz, Move.TRAVERSE, cost)
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     private fun diagonal(tx: Int, tz: Int) {
         val (x, y, z) = from
-        changes.clear()
-
-        val top = terrain.standHeight(tx, y, tz)
-        if (top.isNaN() || top - fromHeight > Terrain.STEP_HEIGHT) {
+        if (!terrain.isOpen(tx, y, z) || !terrain.isOpen(x, y, tz)) {
             return
         }
-        if (!terrain.isOpen(tx, y, z) || !terrain.isOpen(x, y, tz) || !canCross(tx, tz, max(fromHeight, top))) {
+        if (terrain.isOpen(tx, y, tz) && !terrain.isHazard(tx, y - 1, z) && !terrain.isHazard(x, y - 1, tz)) {
+            fall(tx, tz, DIAGONAL)
+        }
+
+        changes.clear()
+        val top = terrain.standHeight(tx, y, tz)
+        if (top.isNaN() || top - fromHeight > Terrain.STEP_HEIGHT || !canCross(tx, tz, max(fromHeight, top))) {
             return
         }
 
@@ -265,7 +273,7 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
     /**
      * @agent gemini-4-neon
      */
-    private fun fall(tx: Int, tz: Int) {
+    private fun fall(tx: Int, tz: Int, distance: Float = 1f) {
         val y = from.y
         if (!nodes.floorTop(tx, y, tz).isNaN() || terrain.isWater(tx, y, tz)) {
             return
@@ -283,7 +291,7 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
         val blocks = ceil(landing.drop).toInt()
         val bounce = Costs.bounce(nodes.floorBlock(tx, tz, fromHeight - landing.drop), blocks)
         val hurtCost = landing.damage * Costs.HURT
-        val cost = walk * fromFloorFactor + Costs.fall(blocks) + bounce + hurtCost + changes.breakCost
+        val cost = distance * walk * fromFloorFactor + Costs.fall(blocks) + bounce + hurtCost + changes.breakCost
         emit(tx, landing.y, tz, Move.FALL, cost)
     }
 

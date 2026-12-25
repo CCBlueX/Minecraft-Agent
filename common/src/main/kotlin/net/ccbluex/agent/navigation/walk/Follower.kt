@@ -345,6 +345,7 @@ internal class Follower(
     /**
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun walkStep(keys: MovementKeys, frameYRot: Float, step: Step): Movement {
         val position = player.position()
@@ -358,7 +359,9 @@ internal class Follower(
         keys.directionalInput = centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
         val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
-        keys.jump = shouldJump(step, player, hopping)
+        val next = path?.steps?.getOrNull(route.index + 1)
+        keys.jump = hopping || shouldJump(step, player) ||
+            next != null && shouldJumpAhead(step, next, player, context.body.movementYRot)
         return Movement(aim, sprint = !step.shift, isPlainWalk = step.isLevelWalk, safeWalk = step.edge)
     }
 

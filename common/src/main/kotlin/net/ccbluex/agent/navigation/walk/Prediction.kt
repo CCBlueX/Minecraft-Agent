@@ -43,32 +43,39 @@ import net.ccbluex.agent.world.entity.Player
 
 private const val RISE_MARGIN = 0.01
 private const val JUMP_REACH = 1.5
+private const val SPRINT_JUMP_REACH = 2.15
 private const val PREDICT_TICKS = 20
 
 /**
  * Whether [mover] jumps on [step]: up a rise in reach, up ladders and out of water level with it; never up stairs,
- * which a player walks up a half block at a time.
+ * which a player walks up a half block at a time. A sprint jumps earlier, to be up before it runs into the block.
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun wantsJump(step: Step, mover: Player): Boolean =
-    !leadsOntoStairs(step, mover.level()) && wantsJump(step, mover.position(), mover.isStable, mover.isInWater)
+    !leadsOntoStairs(step, mover.level()) &&
+        wantsJump(step, mover.position(), mover.isStable, mover.isInWater, mover.isSprinting)
 
 /**
- * Whether [mover] should jump on [step], checking [clearance] overhead only on dry ground unless [hopping].
+ * Whether [mover] jumps on [step] and, on dry ground, has the room overhead to rise as high as the step.
  *
  * @agent gemini-4-neon
  */
-internal fun shouldJump(step: Step, mover: Player, hopping: Boolean): Boolean {
-    if (mover.isInWater) {
-        return wantsJump(step, mover)
-    }
-    if (wantsJump(step, mover)) {
-        return !mover.onGround() || mover.isHeadClear(maxOf(0.0, step.feet.y - mover.y))
-    }
-    return hopping && (!mover.onGround() || mover.isHeadClear(1.0))
-}
+internal fun shouldJump(step: Step, mover: Player): Boolean =
+    wantsJump(step, mover) &&
+        (mover.isInWater || !mover.onGround() || mover.isHeadClear(maxOf(0.0, step.feet.y - mover.y)))
+
+/**
+ * Whether [mover], sprinting along [step], already jumps for the block one up [next], so it does not run into its side.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun shouldJumpAhead(step: Step, next: Step, mover: Player, movementYRot: Float): Boolean =
+    step.isPlain && next.isWalk && next.move == Move.ASCEND && mover.onGround() && mover.isSprinting &&
+        shouldJump(next, mover) && angle(mover.position(), next.feet, movementYRot) <= 25f
 
 /**
  * Whether a jump from here rises [clearance] blocks before anything over the head stops it.
@@ -105,14 +112,21 @@ internal fun isWalkableStair(state: BlockState): Boolean =
     state.block.`is`(BlockKind.STAIRS) && state.getValue(BlockStateProperties.HALF) == Half.BOTTOM
 
 /**
- * Whether a mover at [position], [stable] or [inWater], jumps on [step].
+ * Whether a mover at [position], [stable], [inWater] or [sprinting], jumps on [step].
  *
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L414-L427)
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal fun wantsJump(step: Step, position: Vec3, stable: Boolean, inWater: Boolean): Boolean {
+internal fun wantsJump(
+    step: Step,
+    position: Vec3,
+    stable: Boolean,
+    inWater: Boolean,
+    sprinting: Boolean,
+): Boolean {
     val keepsLevel = step.to.y >= step.from.y
     return when (step.move) {
         Move.SWIM -> keepsLevel
@@ -120,7 +134,7 @@ internal fun wantsJump(step: Step, position: Vec3, stable: Boolean, inWater: Boo
         Move.CLIMB_DOWN, Move.FALL, Move.DOWNWARD -> false
         else -> {
             val rises = step.feet.y - position.y > Terrain.STEP_HEIGHT + RISE_MARGIN
-            val inReach = position.horizontalDistanceTo(step.feet) < JUMP_REACH
+            val inReach = position.horizontalDistanceTo(step.feet) < if (sprinting) SPRINT_JUMP_REACH else JUMP_REACH
             (rises && inReach && stable) || (inWater && keepsLevel)
         }
     }
@@ -192,7 +206,7 @@ private fun NavigationContext.simulatesAhead(
         if (position.distanceTo(aim) < closer) {
             return true
         }
-        val jump = shouldJump(step, simulated.player, hopping = false)
+        val jump = shouldJump(step, simulated.player)
         val next = centerInput(position, aim, frameYRot).withKeys(jump, keys.sneak, sprint)
         simulated.input = SimulatedInput(next, forceStayOnGroundSurface = movement.safeWalk)
     }
@@ -224,7 +238,7 @@ private fun NavigationContext.movesAhead(
         if (position.distanceTo(aim) < closer) {
             return true
         }
-        val jump = wantsJump(step, position, stable = state.onGround, inWater = inWater)
+        val jump = wantsJump(step, position, state.onGround, inWater, state.isSprinting)
         input = centerInput(position, aim, frameYRot).withKeys(jump, keys.sneak, sprint)
     }
     return false

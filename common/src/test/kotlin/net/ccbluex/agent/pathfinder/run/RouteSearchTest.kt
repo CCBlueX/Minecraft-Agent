@@ -1,0 +1,109 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.ccbluex.agent.pathfinder.run
+
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.walk.TestCourse
+import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.pathfinder.advanceToEnd
+import net.ccbluex.agent.pathfinder.found
+import net.ccbluex.agent.pathfinder.route.NearDestination
+import net.ccbluex.agent.pathfinder.route.Outcome
+import net.ccbluex.agent.simulation.MotionTraits
+import net.ccbluex.agent.simulation.PlayerMotion
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal class RouteSearchTest {
+
+    companion object {
+        init {
+            MinecraftBootstrap.ensureInitialized()
+        }
+
+        private const val HUMAN_RECORD = 409
+    }
+
+    private fun search(world: TestWorld, start: Vec3, goal: Vec3, radius: Double = 0.6): Outcome<Run> {
+        val destination = NearDestination(goal, radius)
+        val course = Course(
+            terrain = world.terrain(), position = start, yRot = 0f, goal = destination,
+            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f,
+        )
+        return RouteSearch(course, seed = 0, deadline = Long.MAX_VALUE).advanceToEnd()
+    }
+
+    @Test
+    fun `a run over a parkour course is quicker than the human record`() {
+        val course = TestCourse.read("forest_13")
+        val run = found(search(course.world, course.start, Vec3.atBottomCenterOf(course.goal), radius = 1.5))
+        assertTrue(run.ticks.size < HUMAN_RECORD, "Took ${run.ticks.size} ticks")
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["water", "magma_block", "cobweb", "ladder"])
+    fun `a run touches nothing that hurts and climbs nothing`(name: String) {
+        val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
+        val (bottom, top) = if (block == Blocks.MAGMA_BLOCK) 0 to 0 else 1 to 3
+        val width = if (block == Blocks.LADDER) 0.0 else PlayerMotion.HALF_WIDTH
+        val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(4, 0, -4, 7, 0, 4).fill(8, 0, 0, 11, 0, 0)
+            .fill(5, bottom, -1, 6, top, 1, block.defaultBlockState())
+
+        val run = found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(11, 1, 0)))
+        val touched = AABB(5 - width, bottom - 0.1, -1 - width, 7 + width, top + 1.001, 2 + width)
+        assertNull(run.ticks.map { it.position }.firstOrNull(touched::contains))
+    }
+
+    @Test
+    fun `a run does not slide down honey`() {
+        val honey = Blocks.HONEY_BLOCK.defaultBlockState()
+        val world = TestWorld().fill(0, 1, -1, 32, 3, -1, honey).fill(0, 1, 1, 32, 3, 1, honey)
+        for (x in 0..30 step 5) world.fill(x, 0, 0, x + 2, 0, 0)
+
+        val run = found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(32, 1, 0)))
+        val inAir = run.ticks.map { it.position }.filter { it.y != 1.0 }
+        assertTrue(inAir.all { it.z in PlayerMotion.HALF_WIDTH..1 - PlayerMotion.HALF_WIDTH })
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = [1, -1])
+    fun `a run goes over carpets and down steep steps either way`(way: Int) {
+        val world = TestWorld().fill(0, 0, 0, 3 * way, 0, 0)
+            .fill(way, 1, 0, 2 * way, 1, 0, Blocks.MOSS_CARPET.defaultBlockState())
+            .fill(4 * way, -3, 1, 4 * way, -3, 1).fill(5 * way, -6, 0, 8 * way, -6, 0)
+        found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(8 * way, -5, 0)))
+    }
+
+    @Test
+    fun `no run is found to a goal out of reach`() {
+        val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(12, 0, 0, 14, 0, 0)
+        assertIs<Outcome.Failed>(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(13, 1, 0)))
+    }
+}

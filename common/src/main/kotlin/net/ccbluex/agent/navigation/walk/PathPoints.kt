@@ -200,6 +200,15 @@ internal val Step.isPlain: Boolean
     get() = isLevelWalk && jump == null && !builds && opens.isEmpty() && !isUnderWater
 
 /**
+ * A step walked without a stop: plain, or one block up or down with nothing to break, place or open.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal val Step.isWalk: Boolean
+    get() = isPlain || (move == Move.ASCEND || move == Move.FALL && from.y - to.y == 1) && !builds && opens.isEmpty()
+
+/**
  * The index after the bridge steps in a row from [start].
  *
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L335-L341)

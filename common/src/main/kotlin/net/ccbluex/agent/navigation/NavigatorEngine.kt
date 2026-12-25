@@ -104,11 +104,14 @@ internal class NavigatorEngine(
 
     fun movementRotation(): ViewRotation = heading.rotation(lastInput)
 
+    /**
+     * @agent claude-opus-5-6
+     */
     fun navigate(goal: Vec3, radius: Double): Boolean {
         startTick()
         val keys = MovementKeys()
         val plainWalk = course.move(keys, goal, radius)
-        snacking.tick(isBuilding)
+        snacking.tick(isBuilding || course.isRunning)
         strandedTicks = if (course.isStranded) strandedTicks + 1 else 0
         val pressed = tickBody.takePressed()
         val input = if (context.shouldStand) Input.EMPTY else pressed ?: keys.toInput(sprint = false)
@@ -223,17 +226,22 @@ internal class NavigatorEngine(
         context.isMoving = false
     }
 
+    /**
+     * Presses [input]. A player that stops before or after a run is held at edges, as it slides on with its momentum.
+     *
+     * @agent claude-opus-5-6
+     */
     private fun finishTick(input: Input, exact: Boolean) {
         val options = context.options()
         val timed = keystrokes.press(input, exact, options.minPressTicks, options.minReleaseTicks)
-        body.safeWalk = course.isHoldingShore || follower.path != null && follower.safeWalk
-        val guarded = guard?.invoke(timed) ?: timed
+        val path = follower.path
+        val isStopping = options.canSpeedrun && path == null && !input.isMoving && !course.isRunning
+        body.safeWalk = course.isHoldingShore || isStopping || path != null && follower.safeWalk
+        val guarded = context.guard?.invoke(timed) ?: timed
         lastInput = guarded
         context.isMoving = guarded.isMoving
         body.press(guarded, exact || guarded != timed)
     }
-
-    var guard: ((Input) -> Input)? = null
 
     private companion object {
         const val LOGGER = "Agent/Navigator"
