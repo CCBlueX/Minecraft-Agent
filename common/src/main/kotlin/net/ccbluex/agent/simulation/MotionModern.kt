@@ -95,9 +95,14 @@ private fun PlayerMotion.jumpFromGround(yRot: Float) {
 
 /**
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, inputScale: Float) {
-    val blockFriction = if (onGround) movementBlock().friction else 1f
+    val blockFriction = when {
+        !onGround -> 1f
+        isAmongPlain -> PLAIN_FRICTION
+        else -> movementBlock().friction
+    }
     val walkingSpeed = if (isSprinting) traits.walkingSpeed * SPRINT_FACTOR else traits.walkingSpeed
     val speed = when {
         !onGround -> if (isSprinting) SPRINT_AIR_SPEED else AIR_SPEED

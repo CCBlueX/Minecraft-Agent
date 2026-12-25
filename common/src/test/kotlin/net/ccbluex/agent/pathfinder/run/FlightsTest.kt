@@ -1,0 +1,62 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.ccbluex.agent.pathfinder.run
+
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.MotionTraits
+import net.ccbluex.agent.simulation.PlayerMotion
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
+import kotlin.test.assertEquals
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal class FlightsTest {
+
+    companion object {
+        init {
+            MinecraftBootstrap.ensureInitialized()
+        }
+
+        private const val FLAT_JUMP = 12
+        private const val EAST = -90f
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["stone", "packed_ice", "blue_ice"])
+    fun `sprint jumps get on as fast as the game moves them`(name: String) {
+        val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
+        val world = TestWorld().fill(0, 0, -1, 160, 0, 1, block.defaultBlockState())
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(Vec3(0.5, 1.0, 0.5), PlayerMotion.RESTING, onGround = true)
+        val places = List(FLAT_JUMP * 20) { tick ->
+            motion.tick(EAST, 1, 0, jump = tick % FLAT_JUMP == 0, sprint = true)
+            motion.x
+        }
+
+        val distance = places.last() - places[places.lastIndex - FLAT_JUMP]
+        val pace = Flights(MotionTraits.DEFAULT).pace(Flights.OPEN, block.friction)
+        assertEquals(FLAT_JUMP / distance, pace, 0.03)
+    }
+}

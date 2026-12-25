@@ -26,17 +26,27 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.world.block.Shapes
+import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
 import java.util.PriorityQueue
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.sqrt
 
 /**
- * A block to land on, standing at [top], about [left] ticks from the goal by way of [next]. On a [isLow] one the player
- * hits its head jumping, so it lands and jumps again sooner, which is faster.
+ * A block of [friction] to land on, standing at [top] with [room] above the head, about [left] ticks from the goal by
+ * way of [next].
  *
  * @agent claude-opus-5-6
  */
-internal class Spot(val x: Int, val y: Int, val z: Int, val top: Double, val isLow: Boolean) {
+internal class Spot(
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val top: Double,
+    val room: Double,
+    val friction: Float,
+) {
     val centerX = x + 0.5
     val centerZ = z + 0.5
     var left = Float.MAX_VALUE
@@ -72,10 +82,16 @@ internal class Field(
 
     private class Open(val spot: Spot, val total: Float)
 
+    val flights = Flights(start.traits)
+
     private val spots = Long2ObjectOpenHashMap<Spot>()
     private val open = PriorityQueue(compareBy(Open::total))
     private val maxRise = start.traits.jumpHeight
-    private val rises = -minOf(maxFall, DEEPEST_HOP)..ceil(maxRise).toInt()
+
+    /**
+     * How many blocks higher a hop may land, each with how far it may get.
+     */
+    private val rises = (-minOf(maxFall, DEEPEST_HOP)..ceil(maxRise).toInt()).associateWith(flights::reach)
     private val origin = spotAround(start.blockPosition)
     private val goals = goalSpots(goal)
 
@@ -128,10 +144,11 @@ internal class Field(
     }
 
     private fun expand(to: Spot) {
-        for (offset in OFFSETS) {
-            for (rise in rises) {
+        for ((rise, reach) in rises) {
+            for (offset in OFFSETS) {
+                if (offset.distance > reach) break
                 val from = spotAt(to.x - offset.x, to.y - rise, to.z - offset.z)?.takeUnless { it.isDone } ?: continue
-                val left = to.left + from.delay + if (from.isLow && to.isLow) offset.lowTicks else offset.ticks
+                val left = to.left + from.delay + ticks(from, to, offset.distance)
                 if (left < from.left && canReach(from, to, offset)) {
                     offer(from, left, to)
                 }
@@ -154,16 +171,53 @@ internal class Field(
 
     private fun newSpot(x: Int, y: Int, z: Int): Spot {
         val top = if (isAirLike(x, y, z)) terrain.standHeight(x, y, z) else Double.NaN
-        return if (top.isNaN()) NONE else Spot(x, y, z, top, isLow = !terrain.isPassable(x, y + 2, z))
+        if (top.isNaN()) {
+            return NONE
+        }
+        val friction = terrain.state(x, Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5), z).block.friction
+        return Spot(x, y, z, top, room(x, y, z, top + PlayerMotion.HEIGHT), friction)
     }
 
     /**
-     * Whether a hop may get from one spot to the other: near enough, with room on the line and on one side of it. Down
-     * the line drops as a player falls, so it clears the edge it leaves.
+     * How far it is from [head] up to the next block over [x] [y] [z].
+     */
+    private fun room(x: Int, y: Int, z: Int, head: Double): Double {
+        for (above in y + 1..Mth.floor(head + maxRise)) {
+            val shape = terrain.shape(x, above, z)
+            val room = above + shape.min(Direction.Axis.Y) - head
+            if (!shape.isEmpty && room > -Shapes.EPSILON) {
+                return maxOf(room, 0.0)
+            }
+        }
+        return Flights.OPEN
+    }
+
+    /**
+     * The ticks of the quickest hop that may get from one spot to the other, or of the part of one a step is.
+     */
+    private fun ticks(from: Spot, to: Spot, distance: Double): Float {
+        val rise = to.top - from.top
+        val room = to.room + rise
+        val ticks = if (distance < SHORTEST_HOP && abs(rise) <= PlayerMotion.STEP_HEIGHT) {
+            distance * flights.pace(minOf(from.room, to.room), from.friction)
+        } else {
+            minOf(
+                flights.jump(distance, rise, from.room, from.friction),
+                flights.jump(distance, rise, if (room >= 0.0) room else from.room, from.friction),
+                flights.jump(distance, rise, Flights.OPEN, from.friction),
+                if (rise < 0.0) flights.drop(distance, -rise) else Double.POSITIVE_INFINITY,
+            )
+        }
+        return ticks.toFloat()
+    }
+
+    /**
+     * Whether nothing is in the way of a hop from one spot to the other: there is room on the line and on one side of
+     * it. Down the line drops as a player falls, so it clears the edge it leaves.
      */
     private fun canReach(from: Spot, to: Spot, offset: Offset): Boolean {
         val rise = to.top - from.top
-        if (rise > maxRise || rise < -maxFall || offset.distance > start.traits.jumpReach(rise)) {
+        if (rise > maxRise || rise < -maxFall) {
             return false
         }
         val samples = Mth.ceil(offset.distance * 2.0)
@@ -192,8 +246,32 @@ internal class Field(
     private fun isAirLike(x: Int, y: Int, z: Int): Boolean =
         terrain.state(x, y, z).fluidState.isEmpty && !terrain.isClimbable(x, y, z)
 
+    /**
+     * The spot a run landed on as [motion] tells, null where no way goes on.
+     */
     fun spotOf(motion: PlayerMotion): Spot? =
-        spotAround(motion.blockPosition)?.takeIf { it.left < Float.MAX_VALUE }
+        (spotUnder(motion) ?: spotAround(motion.blockPosition))?.takeIf { it.left < Float.MAX_VALUE }
+
+    /**
+     * The spot [motion] stands on top of, of several the one whose middle is nearest.
+     */
+    private fun spotUnder(motion: PlayerMotion): Spot? {
+        val reach = PlayerMotion.HALF_WIDTH - TOLERANCE
+        val y = Mth.floor(motion.y + TOLERANCE)
+        var nearest: Spot? = null
+        var distance = Double.MAX_VALUE
+        for (x in Mth.floor(motion.x - reach)..Mth.floor(motion.x + reach)) {
+            for (z in Mth.floor(motion.z - reach)..Mth.floor(motion.z + reach)) {
+                val spot = spotAt(x, y, z)?.takeIf { abs(it.top - motion.y) < TOLERANCE } ?: continue
+                val away = Mth.length(spot.centerX - motion.x, spot.centerZ - motion.z)
+                if (away < distance) {
+                    nearest = spot
+                    distance = away
+                }
+            }
+        }
+        return nearest
+    }
 
     /**
      * The spot at [feet], or the one a step up or down of it, as on the lower half of a stair.
@@ -202,18 +280,17 @@ internal class Field(
         spotAt(feet.x, feet.y, feet.z) ?: spotAt(feet.x, feet.y + 1, feet.z) ?: spotAt(feet.x, feet.y - 1, feet.z)
 
     /**
-     * The blocks worth a hop from where [motion] stands: the next one on the way, on the last its own, and those far
-     * enough for a whole hop that are not much of a detour.
+     * The blocks worth a hop from [from]: the next one on the way, on the last its own, and those far enough for a
+     * whole hop that are not much of a detour.
      */
-    fun targets(motion: PlayerMotion): List<Spot> {
-        val from = spotOf(motion) ?: return emptyList()
-        return from.targets ?: (hops(from) + (from.next ?: from)).distinct().also { from.targets = it }
-    }
+    fun targets(from: Spot): List<Spot> =
+        from.targets ?: (hops(from) + (from.next ?: from)).distinct().also { from.targets = it }
 
-    private fun hops(from: Spot) = OFFSETS.filter { it.distance >= SHORTEST_HOP }.flatMap { offset ->
-        rises.mapNotNull { rise ->
-            spotAt(from.x + offset.x, from.y + rise, from.z + offset.z)
-                ?.takeIf { it.left + offset.ticks <= from.left + LOSS && canReach(from, it, offset) }
+    private fun hops(from: Spot) = rises.flatMap { (rise, reach) ->
+        OFFSETS.filter { it.distance in SHORTEST_HOP..reach }.mapNotNull { offset ->
+            spotAt(from.x + offset.x, from.y + rise, from.z + offset.z)?.takeIf {
+                it.left + ticks(from, it, offset.distance) <= from.left + LOSS && canReach(from, it, offset)
+            }
         }
     }
 
@@ -234,8 +311,6 @@ internal class Field(
 
     private class Offset(val x: Int, val z: Int) {
         val distance = sqrt((x * x + z * z).toDouble())
-        val ticks = (distance * PACE + HOP_COST).toFloat()
-        val lowTicks = (distance * LOW_PACE + HOP_COST).toFloat()
         val sideX = z / distance * PlayerMotion.HALF_WIDTH
         val sideZ = -x / distance * PlayerMotion.HALF_WIDTH
     }
@@ -245,27 +320,26 @@ internal class Field(
          * The ticks a block takes at the speed of sprint jumps.
          */
         const val PACE = 2.85
-        const val LOW_PACE = 2.1
-        const val HOP_COST = 0.2
         const val DETOUR = 30f
         const val STUCK_DELAY = 30f
         const val LOSS = 4f
         const val AHEAD = 2.5
         const val CLEARANCE = 0.7
         const val SHORTEST_HOP = 2.0
-        const val LONGEST_HOP = 7.3
+        const val LONGEST_HOP = 9.2
         const val DEEPEST_HOP = 32
 
         /**
          * Puts a point right on the border of two blocks into the further one, whichever way the hop goes.
          */
         const val PAST_BORDER = 1.0E-6
+        const val TOLERANCE = 1.0E-4
 
-        val NONE = Spot(0, 0, 0, Double.NaN, isLow = false)
+        val NONE = Spot(0, 0, 0, Double.NaN, Double.NaN, 0f)
 
         val OFFSETS = buildList {
-            for (x in -7..7) {
-                for (z in -7..7) {
+            for (x in -9..9) {
+                for (z in -9..9) {
                     add(Offset(x, z))
                 }
             }

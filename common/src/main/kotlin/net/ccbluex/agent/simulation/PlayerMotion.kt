@@ -222,6 +222,14 @@ public class PlayerMotion internal constructor(
         groundWithoutBlocks = !hasSupport
     }
 
+    /**
+     * Whether the player moves over the blocks around it as over stone. Of a block it just slid off, that is not known.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val isAmongPlain: Boolean
+        get() = (!hasSupport || support.isUnder(x, z)) && colliders.isPlainAround(x, y, z)
+
     private fun findSupport(backX: Double, backZ: Double) = support.find(colliders, x, y, z, backX, backZ)
 
     /**

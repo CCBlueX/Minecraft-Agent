@@ -46,5 +46,10 @@ internal class Hop(
 
     companion object {
         const val FLIGHT_TICKS = 11
+
+        /**
+         * After how many ticks a hop that has not landed is given up.
+         */
+        const val LONGEST = 40
     }
 }

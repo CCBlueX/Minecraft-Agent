@@ -18,12 +18,13 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.simulation.BlockCache
+import net.ccbluex.agent.simulation.BlockMap
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Mechanics
@@ -46,7 +47,7 @@ internal class Course(
 ) {
 
     val start = Runner(
-        PlayerMotion(terrain, traits).also { it.reset(position, PlayerMotion.RESTING, onGround = true) },
+        PlayerMotion(BlockCache(terrain), traits).also { it.reset(position, PlayerMotion.RESTING, onGround = true) },
         yRot,
         viewStep,
         nextTurn = 180f,
@@ -57,39 +58,53 @@ internal class Course(
      * The deepest fall taken. 1.8 rounds the damage of a fall up, later versions down, so half a block more is free.
      */
     private val deepestFall = if (traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.5
-    private val plain = LongOpenHashSet()
+    private val plain = BlockMap<Boolean>()
 
     /**
      * Whether the game moves a player as [motion] tells and it takes no harm: it does not fall too deep, climbs
      * nothing, slides down no honey and touches no hazard, fluid or unknown block.
      */
     fun isSafe(motion: PlayerMotion): Boolean {
-        val isClimbing = terrain.isClimbable(Mth.floor(motion.x), Mth.floor(motion.y), Mth.floor(motion.z))
-        return !isClimbing && maxOf(motion.landingFall, motion.peakY - motion.y) <= deepestFall && isOnPlain(motion)
+        val fall = maxOf(motion.landingFall, motion.peakY - motion.y)
+        return fall <= deepestFall && (isAmongPlain(motion) || isUnharmed(motion))
     }
 
-    private fun isOnPlain(motion: PlayerMotion): Boolean {
-        val reach = PlayerMotion.HALF_WIDTH + TOUCH
-        for (x in Mth.floor(motion.x - reach)..Mth.floor(motion.x + reach)) {
-            for (z in Mth.floor(motion.z - reach)..Mth.floor(motion.z + reach)) {
-                for (y in Mth.floor(motion.y - TOUCH)..Mth.floor(motion.y + PlayerMotion.HEIGHT)) {
-                    if (!isPlain(motion, x, y, z)) return false
-                }
-            }
-        }
-        return true
+    /**
+     * Whether nothing near could harm or hold a player, wherever in these blocks it is.
+     */
+    private fun isAmongPlain(motion: PlayerMotion): Boolean {
+        val x = Mth.floor(motion.x - REACH)
+        val y = Mth.floor(motion.y - TOUCH)
+        val z = Mth.floor(motion.z - REACH)
+        return plain[x, y, z] ?: BlockPos.betweenClosed(BlockPos(x, y, z), BlockPos(x + 1, y + 2, z + 1))
+            .all { isPlain(it.x, it.y, it.z) && !terrain.isClimbable(it.x, it.y, it.z) && !isHoney(it.x, it.y, it.z) }
+            .also { plain[x, y, z] = it }
     }
 
-    private fun isPlain(motion: PlayerMotion, x: Int, y: Int, z: Int): Boolean {
-        val key = BlockPos.asLong(x, y, z)
-        if (plain.contains(key)) return true
-        val state = terrain.state(x, y, z)
-        return when {
-            !terrain.isKnown(x, y, z) || terrain.isHazard(x, y, z) || !state.fluidState.isEmpty -> false
-            state.block === HONEY -> motion.onGround || motion.y >= y + HONEY_TOP
-            else -> plain.add(key)
+    /**
+     * Whether a player as [motion] is in no fluid and touches nothing else that harms or holds it, not even beside the
+     * block it stands on: the game lets a player fall on by itself, so lava and magma just below harm it as well.
+     */
+    private fun isUnharmed(motion: PlayerMotion): Boolean {
+        if (terrain.isClimbable(Mth.floor(motion.x), Mth.floor(motion.y), Mth.floor(motion.z))) {
+            return false
+        }
+        val feet = Mth.floor(motion.y + INSIDE)
+        val lowest = BlockPos.containing(motion.x - REACH, motion.y - TOUCH, motion.z - REACH)
+        val highest = BlockPos.containing(motion.x + REACH, motion.y + PlayerMotion.HEIGHT, motion.z + REACH)
+        return BlockPos.betweenClosed(lowest, highest).all {
+            isHarmless(it.x, it.y, it.z) &&
+                (it.y < feet || terrain.state(it.x, it.y, it.z).fluidState.isEmpty) &&
+                (motion.onGround || motion.y >= it.y + HONEY_TOP || !isHoney(it.x, it.y, it.z))
         }
     }
+
+    private fun isPlain(x: Int, y: Int, z: Int): Boolean =
+        isHarmless(x, y, z) && terrain.state(x, y, z).fluidState.isEmpty
+
+    private fun isHarmless(x: Int, y: Int, z: Int): Boolean = terrain.isKnown(x, y, z) && !terrain.isHazard(x, y, z)
+
+    private fun isHoney(x: Int, y: Int, z: Int): Boolean = terrain.state(x, y, z).block === HONEY
 
     fun isAtGoal(motion: PlayerMotion): Boolean = motion.position.closerThan(goal.center, goal.radius)
 
@@ -107,6 +122,12 @@ internal class Course(
 
     private companion object {
         const val TOUCH = 1.0E-3
+        const val REACH = PlayerMotion.HALF_WIDTH + TOUCH
+
+        /**
+         * How deep a player has to be in a block for the game to notice.
+         */
+        const val INSIDE = 1.0E-5
         const val REST_TICKS = 40
         const val HONEY_TOP = 0.9375
         val HONEY = Block.of("honey_block")

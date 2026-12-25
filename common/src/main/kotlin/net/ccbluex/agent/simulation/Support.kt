@@ -22,6 +22,7 @@ package net.ccbluex.agent.simulation
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
+import kotlin.math.abs
 
 private const val SUPPORT_EPSILON = 1.0E-6
 
@@ -53,6 +54,14 @@ internal class Support {
         exists = false
     }
 
+    /**
+     * Whether the block is below any part of a player at [feetX] [feetZ].
+     *
+     * @agent claude-opus-5-6
+     */
+    fun isUnder(feetX: Double, feetZ: Double): Boolean =
+        abs(x + 0.5 - feetX) < 0.5 + HALF_WIDTH && abs(z + 0.5 - feetZ) < 0.5 + HALF_WIDTH
+
     fun copyFrom(other: Support) {
         x = other.x
         y = other.y
@@ -63,6 +72,8 @@ internal class Support {
     /**
      * Entity.checkSupportingBlock: the block right below feet at [feetX] [feetY] [feetZ] closest to them, looked for
      * [backX] [backZ] back.
+     *
+     * @agent claude-opus-5-6
      */
     fun find(colliders: BlockColliders, feetX: Double, feetY: Double, feetZ: Double, backX: Double, backZ: Double) {
         val minX = feetX - backX - HALF_WIDTH
@@ -70,19 +81,11 @@ internal class Support {
         val probe = AABB(minX, feetY - SUPPORT_EPSILON, minZ, minX + 2 * HALF_WIDTH, feetY, minZ + 2 * HALF_WIDTH)
         var best = Double.MAX_VALUE
         exists = false
-        for (bx in Mth.floor(probe.minX)..Mth.floor(probe.maxX)) {
-            for (bz in Mth.floor(probe.minZ)..Mth.floor(probe.maxZ)) {
-                for (by in Mth.floor(probe.minY) - 1..Mth.floor(probe.maxY)) {
-                    if (!colliders.intersects(bx, by, bz, probe)) {
-                        continue
-                    }
-
-                    val distance = Mth.lengthSquared(bx + 0.5 - feetX, by + 0.5 - feetY, bz + 0.5 - feetZ)
-                    if (distance < best) {
-                        best = distance
-                        set(bx, by, bz)
-                    }
-                }
+        colliders.forEachIn(probe) { x, y, z ->
+            val distance = Mth.lengthSquared(x + 0.5 - feetX, y + 0.5 - feetY, z + 0.5 - feetZ)
+            if (distance < best && colliders.intersects(x, y, z, probe)) {
+                best = distance
+                set(x, y, z)
             }
         }
     }

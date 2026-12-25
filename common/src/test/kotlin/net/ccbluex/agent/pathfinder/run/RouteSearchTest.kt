@@ -101,6 +101,15 @@ internal class RouteSearchTest {
         found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(8 * way, -5, 0)))
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["lava", "magma_block", "cactus"])
+    fun `no run lands on what hurts to get further`(name: String) {
+        val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
+        val world = TestWorld().fill(0, 0, 0, 1, 0, 0).fill(7, 0, 0, 9, 0, 0)
+            .fill(2, 0, 0, 6, 0, 0, block.defaultBlockState())
+        assertIs<Outcome.Failed>(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(9, 1, 0)))
+    }
+
     @Test
     fun `no run is found to a goal out of reach`() {
         val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(12, 0, 0, 14, 0, 0)
