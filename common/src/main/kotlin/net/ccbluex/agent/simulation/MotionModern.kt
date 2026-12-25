@@ -35,11 +35,14 @@ import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_D
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.MIN_MOVEMENT_DISTANCE
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.sqrt
 
 private const val GROUND_FACTOR = 0.21600002f
 private const val SNEAK_SPEED = 0.3f
 private const val MIN_HORIZONTAL_SQR = 9.0E-6
+private const val MIN_COLLISION_SQR = 1.0E-5f
+private const val MINOR_COLLISION_ANGLE = 0.13962634f
 
 /**
  * One modern 26.3 tick: crouch slowdown lags by one tick, then sprint, jump, and travel apply.
@@ -111,7 +114,10 @@ private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, inputSca
         else -> walkingSpeed
     }
     accelerate(yRot, forward, strafe, speed, inputScale)
+    val fromX = x
+    val fromZ = z
     move(deltaX, deltaY, deltaZ)
+    horizontalCollision = horizontalCollision && !isCollisionMinor(yRot, forward, strafe, x - fromX, z - fromZ)
 
     val friction = (blockFriction * BASE_HORIZONTAL_AIR_DRAG).toDouble()
     deltaX *= friction
@@ -158,6 +164,25 @@ private fun PlayerMotion.accelerate(yRot: Float, forward: Int, strafe: Int, spee
     val cos = angle.fastCos()
     deltaX += vectorX * cos - vectorZ * sin
     deltaZ += vectorZ * cos + vectorX * sin
+}
+
+/**
+ * LocalPlayer.isHorizontalCollisionMinor: whether a player at a wall still moves about the way it pushes, by [movedX]
+ * and [movedZ]. It goes on sprinting then.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun isCollisionMinor(yRot: Float, forward: Int, strafe: Int, movedX: Double, movedZ: Double): Boolean {
+    val sin = yRot.toRadians().fastSin().toDouble()
+    val cos = yRot.toRadians().fastCos().toDouble()
+    val pushX = strafe * cos - forward * sin
+    val pushZ = forward * cos + strafe * sin
+    val pushSqr = Mth.lengthSquared(pushX, pushZ)
+    val movedSqr = Mth.lengthSquared(movedX, movedZ)
+    if (pushSqr < MIN_COLLISION_SQR || movedSqr < MIN_COLLISION_SQR) {
+        return false
+    }
+    return acos((pushX * movedX + pushZ * movedZ) / sqrt(pushSqr * movedSqr)) < MINOR_COLLISION_ANGLE
 }
 
 /**

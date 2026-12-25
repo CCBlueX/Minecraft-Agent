@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 
 /**
  * [PlayerMotion] on slime and beds, held against Entity.move, Entity.restituteMovementAfterCollisions, Block.fallOn and
@@ -82,6 +84,18 @@ class PlayerMotionTest {
             }
         }
         return peak
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @CsvSource("5, true", "15, false")
+    fun `a player goes on sprinting along a wall it only grazes`(angle: Float, isSprinting: Boolean) {
+        val motion = PlayerMotion(TestWorld().fill(0, 0, 0, 20, 0, 0).fill(0, 1, 1, 20, 2, 1).terrain())
+        motion.reset(Vec3(0.5, 1.0, 0.7), PlayerMotion.RESTING, onGround = true)
+        repeat(WALK_TICKS) { motion.tick(angle - 90f, 1, 0, jump = false, sprint = true) }
+        assertEquals(isSprinting, motion.isSprinting)
     }
 
     /**
