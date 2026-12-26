@@ -23,8 +23,8 @@ import net.ccbluex.agent.simulation.PlayerMotion
 import kotlin.math.roundToInt
 
 /**
- * A player running: moved as [motion], facing [yRot], which it turns in whole steps of [viewStep], in the next tick by
- * up to [nextTurn].
+ * A player running: moved as [motion], facing [yRot], which it turns by up to [maxTurn] a tick in whole steps of
+ * [viewStep], in the next tick by up to [nextTurn].
  *
  * @agent claude-opus-5-6
  */
@@ -32,26 +32,30 @@ internal class Runner(
     val motion: PlayerMotion,
     yRot: Float,
     private val viewStep: Float,
-    private var nextTurn: Float = MAX_TURN,
+    private val maxTurn: Float,
+    private var nextTurn: Float = maxTurn,
 ) {
 
     var yRot = yRot
         private set
 
-    fun copy(): Runner = Runner(motion.copy(), yRot, viewStep, nextTurn)
+    /**
+     * The side key held in the last tick, 1 for left.
+     */
+    var strafe = 0
+        private set
+
+    fun copy(): Runner = Runner(motion.copy(), yRot, viewStep, maxTurn, nextTurn)
 
     /**
-     * Makes tick [tick] of [hop], turning no further than a hand does in a tick.
+     * Makes tick [tick] of [hop].
      */
     fun tick(hop: Hop, tick: Int) {
-        val turn = Mth.wrapDegrees(hop.yRot(tick) - yRot).coerceIn(-nextTurn, nextTurn)
-        nextTurn = MAX_TURN
-        yRot += if (viewStep > 0f) (turn / viewStep).roundToInt() * viewStep else turn
         val isForward = hop.isForward(tick)
-        motion.tick(yRot, if (isForward) 1 else 0, 0, hop.isJumping(tick), sprint = isForward)
-    }
-
-    private companion object {
-        const val MAX_TURN = 40f
+        strafe = if (isForward && tick != hop.run) hop.side else 0
+        val turn = Mth.wrapDegrees(hop.yRot(tick) + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
+        nextTurn = maxTurn
+        yRot += if (viewStep > 0f) (turn / viewStep).roundToInt() * viewStep else turn
+        motion.tick(yRot, if (isForward) 1 else 0, strafe, hop.isJumping(tick), sprint = isForward)
     }
 }

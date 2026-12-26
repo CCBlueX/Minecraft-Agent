@@ -170,7 +170,7 @@ internal class Field(
     }
 
     private fun newSpot(x: Int, y: Int, z: Int): Spot {
-        val top = if (isAirLike(x, y, z)) terrain.standHeight(x, y, z) else Double.NaN
+        val top = if (terrain.state(x, y, z).fluidState.isEmpty) terrain.standHeight(x, y, z) else Double.NaN
         if (top.isNaN()) {
             return NONE
         }
@@ -212,8 +212,8 @@ internal class Field(
     }
 
     /**
-     * Whether nothing is in the way of a hop from one spot to the other: there is room on the line and on one side of
-     * it. Down the line drops as a player falls, so it clears the edge it leaves.
+     * Whether a hop from one spot to the other may get past what is in its way: a line, or an arc over it, that bends
+     * to the side as a flight can. Down the line drops as a player falls, so it clears the edge it leaves.
      */
     private fun canReach(from: Spot, to: Spot, offset: Offset): Boolean {
         val rise = to.top - from.top
@@ -221,14 +221,20 @@ internal class Field(
             return false
         }
         val samples = Mth.ceil(offset.distance * 2.0)
-        return (1 until samples).all { sample ->
+        var open = SIDES.toList()
+        for (sample in 1 until samples) {
             val along = (sample + PAST_BORDER) / samples
             val x = from.centerX + offset.x * along
             val y = from.top + rise * (if (rise < 0.0) along * along else along) + CLEARANCE
             val z = from.centerZ + offset.z * along
-            isOpen(x, y, z) &&
-                (isOpen(x + offset.sideX, y, z + offset.sideZ) || isOpen(x - offset.sideX, y, z - offset.sideZ))
+            val arc = y + ARC * along * (1.0 - along)
+            open = SIDES.filter { side ->
+                val sideX = x + offset.sideX * side
+                val sideZ = z + offset.sideZ * side
+                open.any { abs(it - side) <= 1 } && (isOpen(sideX, y, sideZ) || isOpen(sideX, arc, sideZ))
+            }
         }
+        return open.isNotEmpty()
     }
 
     /**
@@ -311,8 +317,8 @@ internal class Field(
 
     private class Offset(val x: Int, val z: Int) {
         val distance = sqrt((x * x + z * z).toDouble())
-        val sideX = z / distance * PlayerMotion.HALF_WIDTH
-        val sideZ = -x / distance * PlayerMotion.HALF_WIDTH
+        val sideX = z / distance * SIDE
+        val sideZ = -x / distance * SIDE
     }
 
     private companion object {
@@ -325,6 +331,13 @@ internal class Field(
         const val LOSS = 4f
         const val AHEAD = 2.5
         const val CLEARANCE = 0.7
+        const val ARC = 2.4
+
+        /**
+         * How many times [SIDE] blocks beside the line between two spots a hop from one to the other may be.
+         */
+        val SIDES = -3..3
+        const val SIDE = 0.21
         const val SHORTEST_HOP = 2.0
         const val LONGEST_HOP = 9.2
         const val DEEPEST_HOP = 32

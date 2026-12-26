@@ -41,10 +41,11 @@ internal class Pass(private val course: Course, private val best: Run?, private 
     private val reached = HashSet<Spot>()
     private var closest = Float.MAX_VALUE
     private var closestTick = 0
+    private var simulated = 0
 
     private val aim = Aim(course.field.flights, random)
 
-    private val width = if (best == null) 40 else 240
+    private val width = if (best == null) 40 else 120
     private val perArea = if (best == null) 12 else width
     private val perBlock = if (best == null) 4 else 40
     private val slack = if (best == null) 10f else 6f
@@ -56,8 +57,7 @@ internal class Pass(private val course: Course, private val best: Run?, private 
     private val leastTotal = if (best == null) 0f else best.ticks.size - Lane.SPEED_WORTH.toFloat() - MOST_GAIN
 
     init {
-        val yRot = course.start.yRot
-        val hop = Hop(0, 0, launch = yRot, from = yRot, to = yRot)
+        val hop = Hop.none(course.start.yRot)
         val index = if (best == null) -1 else 0
         landings[0] = mutableListOf(
             Landing(from = null, hop = hop, runner = course.start, tick = 0, place = 0, left = 0f, index = index),
@@ -82,7 +82,7 @@ internal class Pass(private val course: Course, private val best: Run?, private 
      */
     fun advance(): Boolean {
         val (tick, landed) = landings.pollFirstEntry() ?: return false
-        if (tick >= (end?.tick ?: Int.MAX_VALUE) || tick > closestTick + PATIENCE) {
+        if (tick >= (end?.tick ?: Int.MAX_VALUE) || best == null && tick > closestTick + PATIENCE) {
             return false
         }
         val soon = landings.headMap(tick + HORIZON).values + listOf(landed)
@@ -90,8 +90,8 @@ internal class Pass(private val course: Course, private val best: Run?, private 
         val expansions = select(landed, slowest).map(::Expansion)
         expansions.forEach { it.spot?.let { spot -> reach(spot, tick) } }
         when {
-            tick == 0 -> expansions.forEach { it.expand(FIRST_TRIES) }
-            best == null -> expansions.forEach { it.expand(TRIES) }
+            tick == 0 -> expansions.forEach { it.expand(ticks = 56_000) }
+            best == null -> expansions.forEach { it.expand(ticks = 448) }
             else -> expandBest(expansions)
         }
         return true
@@ -102,9 +102,9 @@ internal class Pass(private val course: Course, private val best: Run?, private 
      */
     private fun expandBest(expansions: List<Expansion>) {
         var open = expansions
-        for ((count, tries) in STAGES) {
+        for ((count, ticks) in STAGES) {
             open = open.sortedWith(compareBy({ it.from.index < 0 }, { it.good?.total ?: Float.MAX_VALUE })).take(count)
-            open.forEach { it.expand(tries) }
+            open.forEach { it.expand(ticks) }
         }
     }
 
@@ -168,8 +168,12 @@ internal class Pass(private val course: Course, private val best: Run?, private 
             }
         }
 
-        fun expand(tries: Int) {
-            repeat(tries) {
+        /**
+         * Tries hops for [ticks] simulated ones, so more of them where they soon end at a wall.
+         */
+        fun expand(ticks: Int) {
+            val last = simulated + ticks
+            while (simulated < last) {
                 val good = good
                 val pick = random.nextInt(4)
                 val hop = when {
@@ -185,13 +189,20 @@ internal class Pass(private val course: Course, private val best: Run?, private 
         }
     }
 
+    /**
+     * Where [hop] lands, null where it does harm, ends nowhere or, but for one of the known run, crashes into a wall.
+     */
     private fun fly(from: Landing, hop: Hop, index: Int): Landing? {
         val runner = from.runner.copy()
         val motion = runner.motion
         var hasFlown = false
+        simulated += TICKS_TO_START
         for (tick in 0 until Hop.LONGEST) {
+            val speed = motion.horizontalSpeed
             runner.tick(hop, tick)
-            if (!course.isSafe(motion)) {
+            simulated++
+            val hasCrashed = motion.horizontalCollision && speed > 0.15 && motion.horizontalSpeed < speed * 0.6
+            if (hasCrashed && index < 0 || !course.isSafe(motion)) {
                 return null
             }
             if (course.isAtGoal(motion)) {
@@ -231,7 +242,7 @@ internal class Pass(private val course: Course, private val best: Run?, private 
     private fun similar(from: Landing, run: Run): Hop {
         val (start, end) = run.landings.zipWithNext().minBy { (start) -> abs(start.tick - from.place) }
         val turn = end.position.subtract(from.position).yRot - end.position.subtract(start.position).yRot
-        return end.hop.changed(end.hop.run, end.hop.held, turn, turn, turn)
+        return end.hop.copy(launch = end.hop.launch + turn)
     }
 
     private fun varied(hop: Hop): Hop {
@@ -241,23 +252,44 @@ internal class Pass(private val course: Course, private val best: Run?, private 
             1 -> maxOf(hop.run - 1, 0)
             else -> hop.run
         }
-        val held = if (hop.held == Hop.LONGEST) hop.held else maxOf(hop.held + random.nextInt(-1, 2), 0)
-        return hop.changed(run, held, random.spread(width), random.spread(width), random.spread(width * 1.5f))
+        val turn = random.spread(width)
+        return Hop(
+            run = run,
+            held = if (hop.held == Hop.LONGEST) hop.held else maxOf(hop.held + random.nextInt(-1, 2), 0),
+            approach = if (random.nextInt(4) == 0) hop.approach + random.spread(width * 2) else hop.approach,
+            launch = hop.launch + turn,
+            curve = varied(hop.curve, width, turn),
+            side = if (random.nextInt(8) == 0) aim.side() else hop.side,
+        )
     }
+
+    private fun varied(curve: Curve, width: Float, turn: Float): Curve = Curve(
+        from = curve.from + random.spread(width) - turn,
+        to = curve.to + random.spread(width * 1.5f) - turn,
+        hold = if (random.nextInt(4) == 0) (curve.hold + random.nextInt(-3, 4)).coerceIn(0, 10) else curve.hold,
+        ticks = if (random.nextInt(4) == 0) {
+            (curve.ticks + random.nextInt(-4, 5)).coerceIn(1, Curve.FLIGHT_TICKS)
+        } else {
+            curve.ticks
+        },
+    )
 
     private companion object {
         const val AREA = 8.0
         const val HORIZON = 48
-        const val FIRST_TRIES = 4000
-        const val TRIES = 32
 
         /**
-         * How many of the landings of a tick are gone on from around a known run, by how many hops each.
+         * What it costs to try a hop besides its ticks, in ticks.
          */
-        val STAGES = listOf(240 to 4, 60 to 8, 24 to 24)
+        const val TICKS_TO_START = 2
+
+        /**
+         * How many of the landings of a tick are gone on from around a known run, by how many ticks of hops each.
+         */
+        val STAGES = listOf(120 to 56, 30 to 168, 12 to 1120)
         const val MOST_GAIN = 3f
         const val PATIENCE = 60
         const val STUCK_RANGE = 10f
-        val WIDTHS = floatArrayOf(2f, 6f, 16f)
+        val WIDTHS = floatArrayOf(1f, 4f, 12f, 40f)
     }
 }

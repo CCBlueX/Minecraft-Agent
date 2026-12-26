@@ -31,8 +31,8 @@ import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Block
 
 /**
- * What a run goes over: from a player at rest at [position] to [goal]. It faces [yRot], but may turn any way before it
- * starts.
+ * What a run goes over: from a player at rest at [position] to [goal]. It faces [yRot] and turns by up to [maxTurn] a
+ * tick, but any way before it starts.
  *
  * @agent claude-opus-5-6
  */
@@ -44,12 +44,14 @@ internal class Course(
     traits: MotionTraits,
     maxFall: Int,
     viewStep: Float,
+    maxTurn: Float,
 ) {
 
     val start = Runner(
         PlayerMotion(BlockCache(terrain), traits).also { it.reset(position, PlayerMotion.RESTING, onGround = true) },
         yRot,
         viewStep,
+        maxTurn,
         nextTurn = 180f,
     )
     val field by lazy { Field(terrain, start.motion, goal, maxFall) }

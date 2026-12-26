@@ -80,7 +80,7 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
 
     private companion object {
         const val MAX_STUCK_PASSES = 20
-        const val MAX_IDLE_PASSES = 3
+        const val MAX_IDLE_PASSES = 5
         val SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(90)
     }
 }

@@ -21,35 +21,59 @@ package net.ccbluex.agent.pathfinder.run
 import net.ccbluex.agent.math.Mth
 
 /**
- * One sprint jump: [run] ticks on the ground and the jump facing [launch], then the flight turning from [from] to [to].
- * A short one lets go of forward [held] ticks after the jump.
+ * One sprint jump: [run] ticks on the ground, first [approach] off the jump and turning to it, then the jump facing
+ * [launch] and the flight pushing along [curve]. But for the jump the player holds a [side] key too, 1 for left, and
+ * looks away from it, as both keys push a little harder than one. A short hop lets go of the keys [held] ticks after
+ * the jump.
  *
  * @agent claude-opus-5-6
  */
-internal class Hop(
+internal data class Hop(
     val run: Int,
     val held: Int,
-    private val launch: Float,
-    private val from: Float,
-    private val to: Float,
+    val approach: Float,
+    val launch: Float,
+    val curve: Curve,
+    val side: Int,
 ) {
 
     fun isForward(tick: Int): Boolean = tick - run <= held
 
     fun isJumping(tick: Int): Boolean = tick == run
 
-    fun yRot(tick: Int): Float =
-        if (tick <= run) launch else Mth.lerp(minOf((tick - run).toFloat() / FLIGHT_TICKS, 1f), from, to)
-
-    fun changed(run: Int, held: Int, launch: Float, from: Float, to: Float): Hop =
-        Hop(run, held, this.launch + launch, this.from + from, this.to + to)
+    /**
+     * Where the player pushes to in tick [tick].
+     */
+    fun yRot(tick: Int): Float = when {
+        tick < run -> launch + approach * (run - tick) / run
+        tick == run -> launch
+        else -> launch + curve.yRot(tick - run)
+    }
 
     companion object {
-        const val FLIGHT_TICKS = 11
-
         /**
          * After how many ticks a hop that has not landed is given up.
          */
         const val LONGEST = 40
+
+        /**
+         * No hop at all, facing [yRot].
+         */
+        fun none(yRot: Float): Hop = Hop(run = 0, held = 0, approach = 0f, launch = yRot, Curve(0f, 0f), side = 0)
+    }
+}
+
+/**
+ * Where a player pushes to in the air, off the way it jumped: to [from], after [hold] ticks turning to [to] within
+ * [ticks].
+ *
+ * @agent claude-opus-5-6
+ */
+internal data class Curve(val from: Float, val to: Float, val hold: Int = 0, val ticks: Int = FLIGHT_TICKS) {
+
+    fun yRot(tick: Int): Float = Mth.lerp(((tick - hold).toFloat() / ticks).coerceIn(0f, 1f), from, to)
+
+    companion object {
+        const val FLIGHT_TICKS = 11
     }
 }

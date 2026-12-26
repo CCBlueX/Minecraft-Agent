@@ -80,6 +80,12 @@ internal class Running(private val context: NavigationContext) : Progress {
     private val lead: Int
         get() = if (body.traits.navigatesInMovementTick) 0 else 1
 
+    /**
+     * How far the view turns in a tick: on a client as far as quick players turn it, a bot on a server turns slower.
+     */
+    private val maxTurn: Float
+        get() = if (body.traits.navigatesInMovementTick) 90f else 40f
+
     override fun head(partialTicks: Float): Vec3 = player.getPosition(partialTicks)
 
     /**
@@ -167,6 +173,7 @@ internal class Running(private val context: NavigationContext) : Progress {
         val traits = MotionTraits.capture(player)
         val maxFall = context.safeFall()
         val viewStep = body.viewStep
+        val maxTurn = this.maxTurn
         val destination = NearDestination(goal, radius)
         val region = destination.region(from.start, context.options().maxLength, VERTICAL_MARGIN)
         val deadline = System.nanoTime() + SEARCH_NANOS
@@ -174,7 +181,7 @@ internal class Running(private val context: NavigationContext) : Progress {
             search.request(goal, region) { terrain ->
                 val course = Course(
                     terrain = terrain, position = from.start, yRot = from.yRot, goal = destination,
-                    traits = traits, maxFall = maxFall, viewStep = viewStep,
+                    traits = traits, maxFall = maxFall, viewStep = viewStep, maxTurn = maxTurn,
                 )
                 RouteSearch(course, seed = index.toLong(), deadline)
             }
@@ -206,7 +213,7 @@ internal class Running(private val context: NavigationContext) : Progress {
         val view = ticks[(phase.next + lead).coerceIn(ticks.indices)]
         body.look(ViewRotation(view.yRot, player.xRot), LookPurpose.STEER)
         ticks.getOrNull(phase.next++)?.let { tick ->
-            val keys = getDirectionalInputForYRot(tick.forward, 0, body.inputYRot, tick.yRot)
+            val keys = getDirectionalInputForYRot(tick.forward, tick.strafe, body.inputYRot, tick.yRot)
             body.press(keys.withKeys(tick.isJumping, sneak = false, sprint = tick.isForward), exact = true)
         }
         context.route.following(phase.run.points, this)

@@ -157,6 +157,11 @@ internal class Flights(private val traits: MotionTraits) {
         const val AIR_DRAG = 0.91
 
         /**
+         * How many times its speed a player gets on within so many [ticks] in the air.
+         */
+        fun carry(ticks: Int): Double = (1.0 - AIR_DRAG.pow(ticks)) / (1.0 - AIR_DRAG)
+
+        /**
          * What a tick of sprinting on ground of [friction] adds to the speed.
          */
         fun groundPush(friction: Float): Double =

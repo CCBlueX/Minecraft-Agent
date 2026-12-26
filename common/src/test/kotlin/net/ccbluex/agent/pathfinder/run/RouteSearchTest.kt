@@ -55,7 +55,7 @@ internal class RouteSearchTest {
         val destination = NearDestination(goal, radius)
         val course = Course(
             terrain = world.terrain(), position = start, yRot = 0f, goal = destination,
-            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f,
+            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f, maxTurn = 90f,
         )
         return RouteSearch(course, seed = 0, deadline = Long.MAX_VALUE).advanceToEnd()
     }
@@ -99,6 +99,20 @@ internal class RouteSearchTest {
             .fill(way, 1, 0, 2 * way, 1, 0, Blocks.MOSS_CARPET.defaultBlockState())
             .fill(4 * way, -3, 1, 4 * way, -3, 1).fill(5 * way, -6, 0, 8 * way, -6, 0)
         found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(8 * way, -5, 0)))
+    }
+
+    @Test
+    fun `a run bends around a pillar in its way`() {
+        val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(5, 0, 0, 5, 4, 0).fill(7, 0, 0, 10, 0, 0)
+        found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(10, 1, 0)))
+    }
+
+    @Test
+    fun `a run lands beside a vine without climbing it`() {
+        val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(7, 0, 0, 7, 0, 0).fill(11, 0, 0, 14, 0, 0)
+            .fill(7, 1, 0, 7, 2, 0, Blocks.VINE.defaultBlockState())
+        val run = found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(14, 1, 0)))
+        assertNull(run.ticks.map { it.position }.firstOrNull(AABB(7.0, 0.9, 0.0, 8.0, 3.0, 1.0)::contains))
     }
 
     @ParameterizedTest

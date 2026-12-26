@@ -22,11 +22,18 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion
 
 /**
- * One tick of a run: the yaw, whether the player sprints forward and jumps, and where it is after it.
+ * One tick of a run: the yaw, whether the player sprints forward, its side key, 1 for left, whether it jumps, and
+ * where it is after it.
  *
  * @agent claude-opus-5-6
  */
-internal class Tick(val yRot: Float, val isForward: Boolean, val isJumping: Boolean, val position: Vec3) {
+internal class Tick(
+    val yRot: Float,
+    val isForward: Boolean,
+    val strafe: Int,
+    val isJumping: Boolean,
+    val position: Vec3,
+) {
 
     val forward: Int
         get() = if (isForward) 1 else 0
@@ -51,7 +58,7 @@ internal class Run(end: Landing) {
         List(to.tick - from.tick) { tick ->
             val isJumping = runner.motion.onGround && to.hop.isJumping(tick)
             runner.tick(to.hop, tick)
-            Tick(runner.yRot, to.hop.isForward(tick), isJumping, runner.motion.position)
+            Tick(runner.yRot, to.hop.isForward(tick), runner.strafe, isJumping, runner.motion.position)
         }
     }
 
@@ -60,7 +67,7 @@ internal class Run(end: Landing) {
      */
     fun canFollow(motion: PlayerMotion, next: Int): Boolean {
         val ahead = ticks.subList(next, minOf(next + AHEAD, ticks.size))
-        ahead.forEach { motion.tick(it.yRot, it.forward, 0, it.isJumping, it.isForward) }
+        ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward) }
         return motion.position.closerThan(ahead.last().position, MAX_DRIFT)
     }
 
