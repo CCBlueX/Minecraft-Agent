@@ -24,6 +24,7 @@ import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.entity.Player
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 private const val QUARTER_TURN = 90f
 private const val HALF_TURN = 180f
@@ -93,6 +94,7 @@ public fun Input.withDirection(direction: Input): Input =
  * relative to a view at [toYRot]; jump, shift and sprint stay.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 public fun Input.turned(fromYRot: Float, toYRot: Float): Input {
     val delta = fromYRot - toYRot
@@ -102,12 +104,25 @@ public fun Input.turned(fromYRot: Float, toYRot: Float): Input {
 
     val strafe = strafeImpulse
     val forward = forwardImpulse
-    val radians = (delta * Mth.DEG_TO_RAD).toDouble()
+    val radians = (keyTurn(delta) * Mth.DEG_TO_RAD).toDouble()
     val cos = Mth.cos(radians)
     val sin = Mth.sin(radians)
     val turnedStrafe = (strafe * cos - forward * sin).roundToInt()
     val turnedForward = (forward * cos + strafe * sin).roundToInt()
     return Input(turnedForward > 0, turnedForward < 0, turnedStrafe > 0, turnedStrafe < 0, jump, shift, sprint)
+}
+
+/**
+ * The turn in whole eighths that movement keys make for a view turned by [degrees], so each of the eight ways they
+ * move the player turns to one of its own.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun keyTurn(degrees: Float): Float {
+    val turn = Mth.wrapDegrees(degrees)
+    val quarters = (turn / 90f).roundToInt() * 90f
+    val rest = turn - quarters
+    return if (abs(rest) < 30f) quarters else quarters + 45f * sign(rest)
 }
 
 /**
@@ -178,6 +193,7 @@ public fun inputYRot(player: Player, strictMovementYRot: Float? = null): Float =
  * From LiquidBounce: [MovementUtils.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/movement/MovementUtils.kt#L99-L119)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 public fun getDirectionalInputForYRot(
     forward: Int,
@@ -189,7 +205,7 @@ public fun getDirectionalInputForYRot(
         return axisInput(forward, strafe)
     }
 
-    val turn = ((frameYRot - silentYRot) * Mth.DEG_TO_RAD).toDouble()
+    val turn = (keyTurn(frameYRot - silentYRot) * Mth.DEG_TO_RAD).toDouble()
     val cos = Mth.cos(turn)
     val sin = Mth.sin(turn)
     for (pressedForward in -1..1) {
