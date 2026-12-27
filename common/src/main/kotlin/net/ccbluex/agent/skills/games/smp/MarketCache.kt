@@ -45,6 +45,7 @@ internal class MarketCache {
     private val blacklistedListings = LinkedHashMap<String, Long>()
     private val blacklistedOrders = LinkedHashMap<String, Long>()
     private val liveMultipliers = LinkedHashMap<String, Double>()
+    private val stackedMultipliers = LinkedHashMap<String, Double>()
     private var globalMultiplier: Double? = null
     private var liveBalance: Double? = null
     private var liveSecondaryBalance: Double? = null
@@ -132,10 +133,11 @@ internal class MarketCache {
             is ServerEvent.BalanceUpdated -> liveBalance = event.balance
             is ServerEvent.SecondaryCurrencyUpdated -> liveSecondaryBalance = event.balance
             is ServerEvent.MultiplierUpdated -> {
-                if (event.category.equals("all", ignoreCase = true)) {
-                    globalMultiplier = event.multiplier
-                } else {
-                    liveMultipliers[event.category.lowercase(Locale.ROOT)] = event.multiplier
+                val key = event.category.lowercase(Locale.ROOT)
+                when {
+                    key == "all" -> globalMultiplier = event.multiplier
+                    key in STACK_CATEGORIES -> stackedMultipliers[key] = event.multiplier
+                    else -> liveMultipliers[key] = event.multiplier
                 }
                 multiplierShifts++
             }
@@ -150,13 +152,19 @@ internal class MarketCache {
         val hasOverrides = scannedListings.isNotEmpty() || scannedOrders.isNotEmpty() ||
             scannedQuotes.isNotEmpty() || blacklistedListings.isNotEmpty() ||
             blacklistedOrders.isNotEmpty() || liveMultipliers.isNotEmpty() ||
-            globalMultiplier != null || liveBalance != null || liveSecondaryBalance != null
+            stackedMultipliers.isNotEmpty() || globalMultiplier != null ||
+            liveBalance != null || liveSecondaryBalance != null
         if (!hasOverrides) return base
         return object : Economy {
             override val balance: Double get() = liveBalance ?: base.balance
             override val secondaryBalance: Double get() = liveSecondaryBalance ?: base.secondaryBalance
-            override fun sellMultiplier(category: String): Double =
-                liveMultipliers[category.lowercase(Locale.ROOT)] ?: globalMultiplier ?: base.sellMultiplier(category)
+            override fun sellMultiplier(category: String): Double {
+                val baseMult = liveMultipliers[category.lowercase(Locale.ROOT)]
+                    ?: globalMultiplier
+                    ?: base.sellMultiplier(category)
+                val boost = stackedMultipliers.values.fold(1.0) { acc, value -> acc * value }
+                return baseMult * boost
+            }
             override val conversions: List<Conversion> get() = base.conversions
             override val listings: List<Listing>
                 get() {
@@ -195,6 +203,7 @@ internal class MarketCache {
 
     private companion object {
         const val BLACKLIST_TICKS = 600L
+        val STACK_CATEGORIES = setOf("booster", "event", "global_boost")
     }
 }
 

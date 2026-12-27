@@ -193,3 +193,91 @@ internal suspend fun Session.runGuardedTeleport(command: String?, menuSteps: Lis
     }
     return outcome
 }
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.metrics(): Metrics = Metrics(
+    teleportsCompleted = teleportsCompleted,
+    teleportsAborted = teleportsAborted,
+    blockedCommandsPrevented = blockedCommandsPrevented,
+    flipsExecuted = flipsExecuted,
+    itemsSold = itemsSold,
+    itemsBought = itemsBought,
+    itemsStashed = itemsStashed,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.survivalMetrics(): SurvivalMetrics = SurvivalMetrics(
+    baseBuilt = baseBuilt,
+    heartsWithdrawn = heartsWithdrawn,
+    gravesRecovered = gravesRecovered,
+    tpaTrapsDenied = tpaTrapsDenied,
+    cropsHarvested = cropsHarvested,
+    totemsRestocked = totemsRestocked,
+    basesEvacuated = basesEvacuated,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.marketMetrics(): MarketMetrics = MarketMetrics(
+    menuScansCompleted = menuScansCompleted,
+    menuPagesScanned = menuPagesScanned,
+    auctionsListed = auctionsListed,
+    kelpDried = kelpDried,
+    listingsInvalidated = marketCache.listingsInvalidated,
+    multiplierShifts = marketCache.multiplierShifts,
+    restocksCompleted = restocksCompleted,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.defenseMetrics(): DefenseMetrics = DefenseMetrics(
+    hazardsEvaded = hazardsEvaded,
+    trapsEscaped = trapsEscaped,
+    buffsUsed = buffsUsed,
+    shulkersEvacuated = shulkersEvacuated,
+    blastCoversPlaced = blastCoversPlaced,
+    shieldsDisabled = shieldsDisabled,
+    elytraEscapes = elytraEscapes,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.growthMetrics(): GrowthMetrics = GrowthMetrics(
+    cropsPlanted = cropsPlanted,
+    overflowStashed = overflowStashed,
+    chainsExecuted = chainsExecuted,
+    eventsParsed = eventsParsed,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.auctionMetrics(): AuctionMetrics = AuctionMetrics(
+    activeSlots = auctionBook.activeCount,
+    realizedProfit = auctionBook.realizedProfit,
+    salesCompleted = auctionBook.totalSales,
+    auctionsRepriced = auctionsRepriced,
+    auctionsReclaimed = auctionsReclaimed,
+    ordersPosted = ordersPosted,
+    partialOrdersActive = auctionBook.activeIncompleteOrders().size,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.partyMetrics(): PartyMetrics = PartyMetrics(
+    tpaAccepted = tpaAccepted,
+    tpaDenied = tpaTrapsDenied,
+    tpaExpired = tpaExpired,
+    sharedDeposited = sharedDeposited,
+    sharedPulled = sharedPulled,
+    consumablesStocked = consumablesStocked,
+    teamAlertsSent = teamAlertsSent,
+)

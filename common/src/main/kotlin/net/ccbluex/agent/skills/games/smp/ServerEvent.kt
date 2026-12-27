@@ -107,4 +107,21 @@ public sealed interface ServerEvent {
         public val sender: String,
         public val isHere: Boolean,
     ) : ServerEvent
+
+    /**
+     * One of the agent's own auction listings expired and awaits reclaim ([detail]).
+     *
+     * @agent gemini-4-neon
+     */
+    public data class AuctionExpired(public val detail: String) : ServerEvent
+
+    /**
+     * Team warning or raid alert received via team chat ([message], optional [sender]).
+     *
+     * @agent gemini-4-neon
+     */
+    public data class TeamAlert @JvmOverloads constructor(
+        public val message: String,
+        public val sender: String = "",
+    ) : ServerEvent
 }

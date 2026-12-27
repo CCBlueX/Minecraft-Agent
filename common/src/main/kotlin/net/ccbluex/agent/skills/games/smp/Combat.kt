@@ -31,6 +31,7 @@ import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.slotOf
+import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
@@ -38,91 +39,8 @@ import net.ccbluex.agent.world.item.Items
 import kotlin.math.atan2
 
 /**
- * High-burst modern PvP hazard requiring immediate positional evasion or shielding.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public enum class HazardKind {
-    END_CRYSTAL,
-    RESPAWN_ANCHOR,
-    MACE_DROP,
-}
-
-/**
- * Combat and disengagement decision for an SMP tick.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public sealed interface CombatDecision {
-
-    /**
-     * Engage [target] with the agent's combat ability.
-     *
-     * @agent gemini-4-neon
-     */
-    public data class Fight(public val target: Player) : CombatDecision
-
-    /**
-     * Evade an immediate burst threat ([hazard]) centered at [origin], optionally raising a shield or elevating feet.
-     *
-     * @agent gemini-4-neon
-     */
-    public data class EvadeHazard @JvmOverloads constructor(
-        public val hazard: HazardKind,
-        public val origin: Vec3,
-        public val raiseShield: Boolean = false,
-        public val elevate: Boolean = false,
-    ) : CombatDecision
-
-    /**
-     * Disengage from [threat] for [reason], optionally throwing an escape pearl when [usePearl] is true.
-     *
-     * @agent gemini-4-neon
-     */
-    public data class Flee(
-        public val threat: Player,
-        public val usePearl: Boolean,
-        public val reason: String,
-    ) : CombatDecision
-
-    /**
-     * Escape an active cobweb, lava or box-in PvP [trap] before resuming movement or combat.
-     *
-     * @agent gemini-4-neon
-     */
-    public data class EscapeTrap(public val trap: TrapSituation) : CombatDecision
-
-    /**
-     * Consume a pre-combat or mid-combat [buff] from inventory [slot] while maintaining distance from [threat].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class ApplyBuff @JvmOverloads constructor(
-        public val buff: BuffKind,
-        public val slot: Int,
-        public val threat: Player? = null,
-    ) : CombatDecision
-
-    /**
-     * Remain alert without running blocked commands until the remaining [remainingTicks] of combat tag expire.
-     *
-     * @agent gemini-4-neon
-     */
-    public data class HoldOutTag(public val remainingTicks: Int) : CombatDecision
-
-    /**
-     * No PvP threat or active combat tag.
-     *
-     * @agent gemini-4-neon
-     */
-    public data object Clear : CombatDecision
-}
-
-/**
- * PvP threat assessment, crystal/anchor/mace hazard defense, combat-tag discipline, automatic offhand totem restock
- * and pearl disengagement for SMP play.
+ * PvP threat assessment, crystal/anchor/mace hazard defense, blast-cover placement, axe shield-disable counterplay,
+ * combat-tag discipline, automatic offhand totem restock and pearl/elytra disengagement for SMP play.
  *
  * @agent gemini-4-neon
  */
@@ -179,7 +97,7 @@ public object Combat {
                 }
             }
             val reason = if (heartsCritical) "critical hearts" else "critical totem reserve"
-            return CombatDecision.Flee(threat, canPearl, reason)
+            return CombatDecision.Flee(threat, canPearl, reason, CombatCounterplay.canElytraEscape(agent))
         }
         return PvpHazards.detect(agent, senses, threat)
     }
@@ -195,11 +113,25 @@ public object Combat {
         val outmatched = own.score < enemy.score * OUTMATCHED_RATIO ||
             (player.health <= LOW_HEALTH && countTotems(player) == 0) ||
             (cornered && player.health <= CORNERED_HEALTH)
-        return if (outmatched) {
-            CombatDecision.Flee(threat, canPearlFrom(player, threat), if (cornered) "cornered" else "outmatched")
-        } else {
-            CombatDecision.Fight(threat)
+        if (outmatched) {
+            return CombatDecision.Flee(
+                threat = threat,
+                usePearl = canPearlFrom(player, threat),
+                reason = if (cornered) "cornered" else "outmatched",
+                useElytra = CombatCounterplay.canElytraEscape(agent),
+            )
         }
+        if (CombatCounterplay.isShieldBlocking(threat)) {
+            val axeSlot = CombatCounterplay.bestAxeSlot(player.inventory)
+            if (axeSlot >= 0) {
+                return CombatDecision.BreakShield(
+                    target = threat,
+                    axeSlot = axeSlot,
+                    followUpSlot = CombatCounterplay.bestFollowUpWeaponSlot(player.inventory),
+                )
+            }
+        }
+        return CombatDecision.Fight(threat)
     }
 
     private fun canPearlFrom(player: Player, threat: Player): Boolean =
@@ -240,28 +172,72 @@ public object Combat {
     }
 
     /**
-     * Applies one tick of evading a modern PvP burst [hazard]: disengages melee, ensures an offhand totem, moves out
-     * of blast or drop exposure, elevates feet against end crystals or raises a shield against a diving mace attacker.
+     * Applies one tick of evading a modern PvP burst [hazard]: disengages melee, ensures an offhand totem, places a
+     * foot-level blast-cover block when exposed, moves out of blast or drop exposure, elevates feet against end
+     * crystals or raises a shield against a diving mace attacker. Returns true when a blast-cover block was placed.
      */
     @JvmStatic
-    public fun evadeStep(agent: Agent, hazard: CombatDecision.EvadeHazard) {
+    public fun evadeStep(agent: Agent, hazard: CombatDecision.EvadeHazard): Boolean {
         agent.skills.fight?.disengage()
         if (!hazard.raiseShield || !agent.body.player.inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.SHIELD)) {
             ensureOffhandTotem(agent)
         }
-        PvpHazards.evade(agent, hazard)
+        return PvpHazards.evade(agent, hazard)
     }
 
     /**
-     * Applies one tick of disengagement from [threat]: equips a totem if carried, throws an escape pearl when
-     * [usePearl] is requested and a safe landing exists, and walks away from [threat].
+     * Places a foot-level blast-cover block between the player and [hazardOrigin] across up to [maxTicks] ticks;
+     * returns the placed [BlockPos], or null when already covered or no cover placement succeeded.
+     *
+     * @agent gemini-4-neon
      */
     @JvmStatic
-    public fun fleeStep(agent: Agent, threat: Player, usePearl: Boolean): Boolean {
+    @JvmOverloads
+    public suspend fun placeBlastCover(
+        agent: Agent,
+        senses: Senses,
+        hazardOrigin: Vec3,
+        maxTicks: Int = 20,
+    ): BlockPos? {
+        val target = BlastCover.findCoverPos(agent, senses, hazardOrigin) ?: return null
+        try {
+            repeat(maxTicks.coerceAtLeast(1)) {
+                if (!agent.body.player.isAlive) return null
+                if (!agent.body.level.getBlockState(target).canBeReplaced()) return target
+                BlastCover.tryPlace(agent, target)
+                waitTicks(1)
+            }
+            return target.takeUnless { agent.body.level.getBlockState(it).canBeReplaced() }
+        } finally {
+            agent.body.releaseHotbarSlot()
+        }
+    }
+
+    /**
+     * Applies one tick of axe shield-disable counterplay against a blocking opponent; returns true when an axe hit
+     * was executed.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    public fun breakShieldStep(agent: Agent, decision: CombatDecision.BreakShield): Boolean =
+        CombatCounterplay.breakShieldStep(agent, decision)
+
+    /**
+     * Applies one tick of disengagement from [threat]: equips a totem if carried, throws an escape pearl when
+     * [usePearl] is requested, launches an elytra firework burst when [useElytra] is requested, or walks away from
+     * [threat]. Returns true when a pearl or firework burst was triggered.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun fleeStep(agent: Agent, threat: Player, usePearl: Boolean, useElytra: Boolean = false): Boolean {
         agent.skills.fight?.disengage()
         ensureOffhandTotem(agent)
         val player = agent.body.player
         if (usePearl && tryEscapePearl(agent, threat)) return true
+        if (useElytra && CombatCounterplay.canElytraEscape(agent)) {
+            return CombatCounterplay.elytraDisengageStep(agent, threat)
+        }
         val delta = player.position().subtract(threat.position()).multiply(1.0, 0.0, 1.0)
         val direction = if (delta.lengthSqr() >= 1.0E-4) delta.normalize() else Vec3(1.0, 0.0, 0.0)
         agent.walkTo(player.position().add(direction.scale(FLEE_STEP)), 1.0)

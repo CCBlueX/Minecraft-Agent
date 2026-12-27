@@ -44,7 +44,7 @@ private const val TRADE_RETRY_TICKS = 20L
 
 private val IRON_BLOCK: Item = Item.of("iron_block")
 
-private val COMMODITIES: Set<Item> = setOf(
+internal val COMMODITIES: Set<Item> = setOf(
     Items.BAMBOO,
     Items.BAMBOO_BLOCK,
     Items.KELP,
@@ -94,7 +94,7 @@ internal fun Session.canFlipNow(): Boolean {
  * @agent gemini-4-neon
  */
 internal fun Session.hasAuctionableInventory(): Boolean {
-    if (ticks < tradeRetryAt || ticks < auctionRetryAt) return false
+    if (ticks < tradeRetryAt || ticks < auctionRetryAt || !auctionBook.hasFreeSlot) return false
     val economy = effectiveEconomy() ?: return false
     if (senses.commands.sellAuction(1L) == null) return false
     return bestCarriedAuction(economy) != null
@@ -149,7 +149,8 @@ internal suspend fun Session.executeBestFlip() {
         return
     }
     marketCache.markListingBought(flip.listing)
-    val delivered = deliverOrder(flip.order, flip.quantity)
+    val cappedQty = minOf(flip.quantity, auctionBook.remainingFor(flip.order))
+    val delivered = deliverOrder(flip.order, cappedQty)
     if (delivered > 0) {
         marketCache.markOrderDelivered(flip.order, delivered)
         flipsExecuted++
@@ -179,6 +180,7 @@ internal suspend fun Session.listBestAuction() {
     val after = agent.body.player.inventory.getItem(slot).count
     val listed = (before - after).coerceAtLeast(0)
     if (listed > 0) {
+        auctionBook.recordListed(plan.item, listed, plan.listPrice, ticks)
         auctionsListed++
         itemsSold += listed
         auctionRetryAt = ticks + options.economy.live.auctionCooldownTicks
@@ -286,16 +288,20 @@ internal suspend fun Session.directSell(item: Item, quantity: Int): Int {
 
 internal suspend fun Session.deliverOrder(order: BuyOrder, quantity: Int): Int {
     val ordersCmd = senses.commands.market.orders ?: return 0
+    val capped = minOf(quantity, auctionBook.remainingFor(order))
+    if (capped <= 0) return 0
     marketCache.recordAttemptedOrder(order)
     val outcome = agent.fulfillOrderInMenu(
         openCommand = { senses.sendCommand(ordersCmd) },
         orderTarget = MenuButton.ByItem(ItemMatch.of(order.item)),
         items = ItemMatch.of(order.item),
-        maxCount = quantity,
+        maxCount = capped,
         spec = options.economy.orderMenu,
         abort = abortCheck(),
     )
-    return (outcome as? MenuOutcome.Succeeded)?.itemsMoved ?: 0
+    val moved = (outcome as? MenuOutcome.Succeeded)?.itemsMoved ?: 0
+    if (moved > 0) auctionBook.recordOrderDelivery(order, moved)
+    return moved
 }
 
 private fun Session.bestCarriedAuction(economy: Economy): Pair<Int, TradePlan.ListAuction>? {
@@ -326,9 +332,27 @@ private fun Session.bestCarriedAuction(economy: Economy): Pair<Int, TradePlan.Li
     return bestPlan?.let { bestSlot to it }
 }
 
-private fun Session.bestCarriedSale(economy: Economy): TradePlan? = carriedCommodityCounts().entries
-    .mapNotNull { (item, count) -> Trading.bestSalePlan(economy, item, count) }
-    .maxByOrNull { expectedValue(it) }
+private fun Session.bestCarriedSale(economy: Economy): TradePlan? {
+    val holdForAuction = !auctionBook.hasFreeSlot &&
+        senses.commands.sellAuction(1L) != null &&
+        freeInventorySlots() > 2
+    val live = options.economy.live
+    return carriedCommodityCounts().entries
+        .asSequence()
+        .filter { (item, count) ->
+            !holdForAuction || Trading.bestAuctionListing(
+                economy = economy,
+                item = item,
+                quantity = minOf(count, 64),
+                taxRate = live.auctionTaxRate,
+                undercutRatio = live.auctionUndercutRatio,
+                minPremiumOverDirect = live.minAuctionPremium,
+                minListPrice = live.minAuctionPrice,
+            ) == null
+        }
+        .mapNotNull { (item, count) -> Trading.bestSalePlan(economy, item, count) }
+        .maxByOrNull { expectedValue(it) }
+}
 
 internal fun Session.carriedCommodityCounts(): Map<Item, Int> {
     val inventory = agent.body.player.inventory
@@ -343,10 +367,19 @@ internal fun Session.carriedCommodityCounts(): Map<Item, Int> {
 }
 
 private fun Session.nextPurchase(economy: Economy): TradePlan.Buy? {
-    val effectiveRestock = if (options.mode == Mode.LIFESTEAL) {
+    var effectiveRestock = if (options.mode == Mode.LIFESTEAL) {
         restock.copy(minTotems = maxOf(restock.minTotems, 2))
     } else {
         restock
+    }
+    if (partyOptions.role == Role.TRADER && sharedTeamChest() != null && !sharedConsumablesSatisfied) {
+        val t = partyOptions.sharedConsumables
+        effectiveRestock = effectiveRestock.copy(
+            enabled = true,
+            minTotems = maxOf(effectiveRestock.minTotems, 1 + t.minTotems),
+            minEnderPearls = maxOf(effectiveRestock.minEnderPearls, 2 + t.minEnderPearls),
+            minFuel = maxOf(effectiveRestock.minFuel, 4 + t.minFuel),
+        )
     }
     return Restock.nextPurchase(
         inventory = agent.body.player.inventory,

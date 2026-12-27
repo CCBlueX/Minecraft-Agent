@@ -56,7 +56,11 @@ public object MenuScanner {
     private val NAV_LABELS = setOf(
         "next", "next page", "previous", "previous page", "prev", "back", "go back",
         "close", "exit", "sort", "filter", "search", "refresh", "info", "help", "balance",
+        "expired", "expired items", "claim", "claim all", "returns", "my auctions",
+        "my listings", "active listings", "sold items", "history", "cancel",
     )
+
+    private val EXPIRED_CUES = listOf("expired", "click to claim", "unsold", "reclaim", "return item")
 
     /**
      * Whether [slot] is UI chrome or a menu navigation control rather than a tradeable market entry.
@@ -116,6 +120,36 @@ public object MenuScanner {
     ): List<SellQuote> = menu.slots.mapNotNull { slot ->
         if (isNavigationSlot(slot, spec)) return@mapNotNull null
         PriceParser.toSellQuote(slot.item, category = category)
+    }
+
+    /**
+     * Whether [slot] holds an expired or claimable auction return based on its hover name or lore cues.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    public fun isExpiredSlot(slot: Slot): Boolean {
+        if (slot.isPlayerInventory || slot.item.isEmpty) return false
+        val name = slot.item.hoverName?.let(PriceParser::stripFormatting)?.lowercase(Locale.ROOT).orEmpty()
+        if (EXPIRED_CUES.any { it in name }) return true
+        return slot.item.lore.any { line ->
+            val lower = PriceParser.stripFormatting(line).lowercase(Locale.ROOT)
+            EXPIRED_CUES.any { it in lower }
+        }
+    }
+
+    /**
+     * Lists every non-navigation slot in [menu] carrying an expired or claimable auction item.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun readExpiredSlots(
+        menu: ContainerMenu,
+        spec: MenuSpec = MenuSpec(),
+    ): List<Slot> = menu.slots.filter { slot ->
+        !isNavigationSlot(slot, spec) && isExpiredSlot(slot)
     }
 }
 

@@ -24,7 +24,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
-import net.ccbluex.agent.skills.market.Trading
 import net.ccbluex.agent.skills.market.stripFormatting
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
@@ -63,21 +62,17 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openMenuKind = "furnace"
         server.currentMenu = furnace.open(isSmoker)
     }
-
     fun openCraftingMenu() {
         openMenuKind = "crafting"
         server.round3.openCraftingMenu()
     }
-
     fun openShulkerContainer(pos: BlockPos) {
         menuSlots = server.round3.shulkerContainers.computeIfAbsent(pos) { emptyContainer() }
         openMenuKind = "shulker"
         openChestPos = pos
         openMenu()
     }
-
     fun tickSmelting() = furnace.tick()
-
     fun openWorldContainer(pos: BlockPos, isChest: Boolean) {
         menuSlots = if (isChest) {
             server.chests.computeIfAbsent(pos) { emptyContainer() }
@@ -88,7 +83,6 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openChestPos = pos
         openMenu()
     }
-
     fun openRtpDimensionMenu() {
         openMenuKind = "rtp"
         menuSlots = emptyContainer().also {
@@ -97,7 +91,6 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         }
         openMenu()
     }
-
     fun openSellMenu() {
         openMenuKind = "sell"
         menuSlots = emptyContainer()
@@ -141,20 +134,23 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         populateListingPage(ListingSource.AUCTION, null)
         openMenu()
     }
-
+    fun openAuctionManageMenu() {
+        openMenuKind = "ah-manage"
+        menuSlots = emptyContainer()
+        server.round4.populateManageMenu(menuSlots)
+        openMenu()
+    }
     fun openOrdersMenu() {
         openMenuKind = "orders-list"
         openMenuPage = 1
         populateOrdersPage()
         openMenu()
     }
-
     fun openEnderChestMenu() {
         openMenuKind = "ec"
         menuSlots = server.enderChest
         openMenu()
     }
-
     fun openGravesMenu() {
         openMenuKind = "graves-list"
         menuSlots = emptyContainer().also { slots ->
@@ -166,6 +162,10 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
         if (openMenuKind == "furnace") return furnace.handleClick(slotIndex, button, type)
         if (openMenuKind == "crafting") return server.round3.handleCraftingClick(slotIndex, button, type)
+        if (openMenuKind == "ah-manage") {
+            menuSlots.getOrNull(slotIndex)?.let(server.round4::reclaimOwnAuction)
+            return
+        }
         if (type == ContainerInput.QUICK_MOVE) return handleQuickMove(slotIndex)
         val clicked = menuSlots.getOrNull(slotIndex) ?: return
         val label = clicked.hoverName.string.let(::stripFormatting)

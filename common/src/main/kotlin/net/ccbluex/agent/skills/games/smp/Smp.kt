@@ -74,7 +74,8 @@ public data class MarketMetrics @JvmOverloads constructor(
 )
 
 /**
- * Modern PvP defense, trap-escape, buffing and shulker-evacuation counters recorded by [Smp].
+ * Modern PvP defense, blast-cover, shield-disable, elytra-disengage, trap-escape, buffing and shulker-evacuation
+ * counters recorded by [Smp].
  *
  * @agent gemini-4-neon
  */
@@ -84,6 +85,9 @@ public data class DefenseMetrics @JvmOverloads constructor(
     public val trapsEscaped: Int = 0,
     public val buffsUsed: Int = 0,
     public val shulkersEvacuated: Int = 0,
+    public val blastCoversPlaced: Int = 0,
+    public val shieldsDisabled: Int = 0,
+    public val elytraEscapes: Int = 0,
 )
 
 /**
@@ -97,6 +101,38 @@ public data class GrowthMetrics @JvmOverloads constructor(
     public val overflowStashed: Int = 0,
     public val chainsExecuted: Int = 0,
     public val eventsParsed: Int = 0,
+)
+
+/**
+ * Active auction-slot lifecycle, repricing, floor reclamation and buy-order counters recorded by [Smp].
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class AuctionMetrics @JvmOverloads constructor(
+    public val activeSlots: Int = 0,
+    public val realizedProfit: Double = 0.0,
+    public val salesCompleted: Int = 0,
+    public val auctionsRepriced: Int = 0,
+    public val auctionsReclaimed: Int = 0,
+    public val ordersPosted: Int = 0,
+    public val partialOrdersActive: Int = 0,
+)
+
+/**
+ * Co-op party TPA security, shared-chest handoff and raid-callout counters recorded by [Smp].
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class PartyMetrics @JvmOverloads constructor(
+    public val tpaAccepted: Int = 0,
+    public val tpaDenied: Int = 0,
+    public val tpaExpired: Int = 0,
+    public val sharedDeposited: Int = 0,
+    public val sharedPulled: Int = 0,
+    public val consumablesStocked: Int = 0,
+    public val teamAlertsSent: Int = 0,
 )
 
 /**
@@ -114,6 +150,7 @@ public class Smp @JvmOverloads constructor(
     private val initialStash: StashState = StashState(),
     private val statusRules: StatusRules = StatusRules(),
     private val restock: RestockOptions = RestockOptions(),
+    private val party: PartyOptions = PartyOptions(),
 ) : GameMode {
 
     private var session: Session? = null
@@ -172,6 +209,22 @@ public class Smp @JvmOverloads constructor(
         get() = session?.growthMetrics() ?: GrowthMetrics()
 
     /**
+     * Snapshot of active auction-slot tracking, repricing, floor-reclaim and buy-order counters.
+     *
+     * @agent gemini-4-neon
+     */
+    public val auctionMetrics: AuctionMetrics
+        get() = session?.auctionMetrics() ?: AuctionMetrics()
+
+    /**
+     * Snapshot of co-op party TPA filtering, shared-chest handoff and raid-callout counters.
+     *
+     * @agent gemini-4-neon
+     */
+    public val partyMetrics: PartyMetrics
+        get() = session?.partyMetrics() ?: PartyMetrics()
+
+    /**
      * Current concealed base and stash state, if any.
      */
     public val stash: StashState
@@ -223,7 +276,7 @@ public class Smp @JvmOverloads constructor(
 
     override fun tick(agent: Agent) {
         val current = session?.takeIf { it.agent === agent }
-            ?: Session(agent, smpSenses, options, initialStash, statusRules, restock).also { created ->
+            ?: Session(agent, smpSenses, options, initialStash, statusRules, restock, party).also { created ->
                 session = created
                 while (pendingEvents.isNotEmpty()) created.applyServerEvent(pendingEvents.removeFirst())
             }

@@ -42,6 +42,7 @@ import net.minecraft.world.level.block.Blocks as McBlocks
  * @agent gemini-4-neon
  */
 internal fun MockSmpServer.applyMovementPhysics(input: Input) {
+    if (round4.handleElytraPhysics(input)) return
     val (nx, ny, nz) = stepHorizontal(input)
     val finalY = if (world.getBlockState(BlockPos.containing(nx, ny - 0.05, nz)).isAir) ny - 1.0 else ny
     mcPlayer.snapTo(nx, finalY, nz, mcPlayer.yRot, mcPlayer.xRot)
@@ -181,12 +182,15 @@ internal fun MockSmpServer.dispatchCommand(raw: String) {
         cmd.startsWith("/home") -> serverHome?.let { startWarmup(Vec3.atBottomCenterOf(it)) }
         cmd == "/sell" -> menus.openSellMenu()
         cmd == "/shop" -> menus.openShopMenu()
+        cmd == "/ah manage" -> menus.openAuctionManageMenu()
         cmd.startsWith("/ah sell ") -> handleAuctionSell(cmd.removePrefix("/ah sell ").trim())
         cmd == "/ah" -> menus.openAuctionMenu()
+        cmd.startsWith("/order create ") -> round4.handlePostOrder(cmd.removePrefix("/order create "))
         cmd == "/orders" -> menus.openOrdersMenu()
         cmd == "/ec" -> menus.openEnderChestMenu()
         cmd == "/graves" -> menus.openGravesMenu()
         cmd.startsWith("/withdraw") -> handleWithdrawHeart()
+        cmd.startsWith("/tc ") -> round4.handleTeamChat(cmd.removePrefix("/tc "))
         cmd == "/tpaccept" || cmd == "/tpdeny" -> Unit
     }
 }
@@ -205,6 +209,7 @@ private fun MockSmpServer.handleSetHome() {
 private fun MockSmpServer.handleAuctionSell(priceArg: String) {
     val price = priceArg.toDoubleOrNull() ?: return
     if (price <= 0.0) return
+    if (round4.handleAuctionSell(price)) return
     val slot = mcPlayer.inventory.selectedSlot
     val stack = mcPlayer.inventory.getItem(slot)
     if (stack.isEmpty) return
@@ -215,6 +220,7 @@ private fun MockSmpServer.handleAuctionSell(priceArg: String) {
     balance += net
     totalEarned += net
     auctionRevenue += net
+    round3.emitMessage("§aBuyer bought your auction for $${"%.2f".format(net)}!")
 }
 
 private fun MockSmpServer.handleWithdrawHeart() {

@@ -37,6 +37,7 @@ public data class EconomyStatusRules @JvmOverloads constructor(
     public val saleCompletedPatterns: List<Regex> = DEFAULT_SALE_PATTERNS,
     public val listingUnavailableKeywords: List<String> = DEFAULT_LISTING_UNAVAILABLE,
     public val commandRejectedKeywords: List<String> = DEFAULT_COMMAND_REJECTED,
+    public val auctionExpiredKeywords: List<String> = DEFAULT_AUCTION_EXPIRED,
 ) {
     public companion object {
         internal val DEFAULT_BALANCE_PATTERNS: List<Regex> = listOf(
@@ -47,15 +48,17 @@ public data class EconomyStatusRules @JvmOverloads constructor(
         )
         internal val DEFAULT_MULTIPLIER_PATTERNS: List<Regex> = listOf(
             Regex(
-                """(?i)\b(?:sell\s+)?multiplier\s*(?:\(([A-Za-z_]+)\)|\[([A-Za-z_]+)])?\s*[:\-]\s*(.+)""",
+                """(?i)\b(?:sell\s+)?multiplier\s*(?:\(([A-Za-z_]+)\)|\[([A-Za-z_]+)])\s*[:\-]\s*(.+)""",
             ),
             Regex("""(?i)\b([A-Za-z_]+)\s+(?:sell\s+)?multiplier\s*[:\-]\s*(.+)"""),
+            Regex("""(?i)\bmultiplier\s*[:\-]\s*(.+)"""),
         )
         internal val DEFAULT_SALE_PATTERNS: List<Regex> = listOf(
             Regex(
                 """(?i)\b(?:you\s+)?(?:received|earned)\s+([^,\n]+?)(?:\s+from\s+([A-Za-z\s]+))?[.!]?$""",
             ),
-            Regex("""(?i)\bsold\b.*?\bfor\s+([^,\n.!?]+)"""),
+            Regex("""(?i)\bbought\s+your\s+(?:auction|listing|item).*?\bfor\s+([^,\n!?]+?)[.!?]*$"""),
+            Regex("""(?i)\bsold\b.*?\bfor\s+([^,\n!?]+?)[.!?]*$"""),
             Regex("""(?i)\border\s+filled\b.*?([$€£]\s*[0-9][0-9.,]*\s*[kKmMbBtT]?)"""),
         )
         internal val DEFAULT_LISTING_UNAVAILABLE: List<String> = listOf(
@@ -80,11 +83,18 @@ public data class EconomyStatusRules @JvmOverloads constructor(
             "on cooldown",
             "inventory is full",
         )
+        internal val DEFAULT_AUCTION_EXPIRED: List<String> = listOf(
+            "your auction has expired",
+            "your listing has expired",
+            "auction expired",
+            "claim expired",
+            "returned to expired",
+        )
     }
 }
 
 /**
- * Host-configurable regex and keyword rules for parsing combat-tag, teleport, heart and TPA lines.
+ * Host-configurable regex and keyword rules for parsing combat-tag, teleport, heart, TPA and team-alert lines.
  *
  * @agent gemini-4-neon
  */
@@ -96,12 +106,13 @@ public data class SurvivalStatusRules @JvmOverloads constructor(
     public val heartsPatterns: List<Regex> = DEFAULT_HEARTS_PATTERNS,
     public val tpaPatterns: List<Regex> = DEFAULT_TPA_PATTERNS,
     public val tpaHereKeywords: List<String> = DEFAULT_TPA_HERE,
+    public val teamAlertKeywords: List<String> = DEFAULT_TEAM_ALERTS,
 ) {
     public companion object {
         internal val DEFAULT_COMBAT_PATTERNS: List<Regex> = listOf(
             Regex(
-                """(?i)\b(?:combat(?:\s+tag)?|in\s+combat|tagged)\s*[:\-(]?\s*""" +
-                    """([0-9]+(?:\.[0-9]+)?)\s*(?:s|sec|seconds?)\b""",
+                """(?i)\b(?:combat(?:\s+(?:tag|timer|time|left))?|in\s+combat|tagged)\s*[:\-(]?\s*""" +
+                    """([0-9]+:[0-9]{2}|[0-9]+(?:\.[0-9]+)?\s*(?:s|sec|seconds?)\b)""",
             ),
         )
         internal val DEFAULT_COMBAT_CLEARED: List<String> = listOf(
@@ -136,6 +147,13 @@ public data class SurvivalStatusRules @JvmOverloads constructor(
             "bring you",
             "pull you",
         )
+        internal val DEFAULT_TEAM_ALERTS: List<String> = listOf(
+            "raid alert",
+            "raider near",
+            "evacuate base",
+            "base compromised",
+            "incoming raid",
+        )
     }
 }
 
@@ -159,7 +177,10 @@ public data class StatusRules @JvmOverloads constructor(
 @ExperimentalAgentApi
 public object StatusParser {
 
-    private val LEADING_BULLETS = Regex("""^[\s•▪▸▹»>\-*|\[\]]+""")
+    private val LEADING_BULLETS = Regex("""^[\s•▪▸▹»>\-*|\[\]⚔￦★⚡♦]+""")
+    private val BARE_HEADER = Regex("""^[A-Za-z][A-Za-z\s()\[\]_]{1,28}[:\-]\s*$""")
+    private val MINUTES_SECONDS = Regex("""^([0-9]+):([0-9]{2})$""")
+    private val LEADING_SECONDS = Regex("""^([0-9]+(?:\.[0-9]+)?)""")
     private const val TICKS_PER_SECOND = 20.0
 
     /**
@@ -168,7 +189,7 @@ public object StatusParser {
     @JvmStatic
     @JvmOverloads
     public fun parseLine(rawLine: String, rules: StatusRules = StatusRules()): List<ServerEvent> {
-        val clean = PriceParser.stripFormatting(rawLine).trim().replace(LEADING_BULLETS, "").trim()
+        val clean = sanitize(rawLine)
         if (clean.isEmpty()) return emptyList()
         val lower = clean.lowercase(Locale.ROOT)
         val events = ArrayList<ServerEvent>()
@@ -178,12 +199,38 @@ public object StatusParser {
     }
 
     /**
-     * Parses every line in [lines] in order and flattens all extracted [ServerEvent] records.
+     * Parses every line in [lines] in order (joining split multi-line headers such as `Combat Timer:` followed by
+     * `14.5s` on the next line) and flattens all extracted [ServerEvent] records.
      */
     @JvmStatic
     @JvmOverloads
-    public fun parseAll(lines: Collection<String>, rules: StatusRules = StatusRules()): List<ServerEvent> =
-        lines.flatMap { parseLine(it, rules) }
+    public fun parseAll(lines: Collection<String>, rules: StatusRules = StatusRules()): List<ServerEvent> {
+        val out = ArrayList<ServerEvent>()
+        var pendingHeader: String? = null
+        for (raw in lines) {
+            val clean = sanitize(raw)
+            if (clean.isEmpty()) continue
+            val header = pendingHeader
+            if (header != null) {
+                pendingHeader = null
+                val combined = parseLine("$header $clean", rules)
+                if (combined.isNotEmpty()) {
+                    out += combined
+                    continue
+                }
+            }
+            val parsed = parseLine(clean, rules)
+            if (parsed.isNotEmpty()) {
+                out += parsed
+            } else if (BARE_HEADER.matches(clean)) {
+                pendingHeader = clean
+            }
+        }
+        return out
+    }
+
+    private fun sanitize(rawLine: String): String =
+        PriceParser.stripFormatting(rawLine).trim().replace(LEADING_BULLETS, "").trim()
 
     private fun parseSurvival(
         clean: String,
@@ -201,6 +248,9 @@ public object StatusParser {
         }
         parseHearts(clean, rules.heartsPatterns)?.let(out::add)
         parseTpa(clean, lower, rules)?.let(out::add)
+        if (rules.teamAlertKeywords.any { it in lower }) {
+            out += ServerEvent.TeamAlert(message = clean)
+        }
     }
 
     private fun parseEconomy(
@@ -209,6 +259,9 @@ public object StatusParser {
         rules: EconomyStatusRules,
         out: MutableList<ServerEvent>,
     ) {
+        if (rules.auctionExpiredKeywords.any { it in lower }) {
+            out += ServerEvent.AuctionExpired(clean)
+        }
         if (rules.listingUnavailableKeywords.any { it in lower }) {
             out += ServerEvent.ListingUnavailable(clean)
         }
@@ -224,12 +277,23 @@ public object StatusParser {
     private fun parseCombatTag(clean: String, patterns: List<Regex>): ServerEvent.CombatTagUpdated? {
         for (pattern in patterns) {
             val match = pattern.find(clean) ?: continue
-            val seconds = match.groupValues.getOrNull(1)?.toDoubleOrNull() ?: continue
+            val seconds = parseDurationSeconds(match.groupValues.getOrNull(1).orEmpty()) ?: continue
             if (seconds.isFinite() && seconds >= 0.0) {
                 return ServerEvent.CombatTagUpdated((seconds * TICKS_PER_SECOND).roundToInt())
             }
         }
         return null
+    }
+
+    private fun parseDurationSeconds(raw: String): Double? {
+        val trimmed = raw.trim()
+        val mmss = MINUTES_SECONDS.matchEntire(trimmed)
+        if (mmss != null) {
+            val minutes = mmss.groupValues[1].toDoubleOrNull()
+            val secs = mmss.groupValues[2].toDoubleOrNull()
+            return if (minutes != null && secs != null) minutes * 60.0 + secs else null
+        }
+        return LEADING_SECONDS.find(trimmed)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
     }
 
     private fun parseHearts(clean: String, patterns: List<Regex>): ServerEvent.HeartsUpdated? {
@@ -268,7 +332,8 @@ public object StatusParser {
     private fun normalizeCategory(raw: String?): String {
         val candidate = raw?.trim()?.lowercase(Locale.ROOT).orEmpty()
         return when {
-            candidate.isEmpty() || candidate == "sell" || candidate == "global" -> "all"
+            candidate.isEmpty() || candidate == "sell" || candidate == "global" ||
+                candidate == "personal" || candidate == "rank" -> "all"
             else -> candidate
         }
     }
@@ -302,7 +367,7 @@ public object StatusParser {
         for (pattern in patterns) {
             val match = pattern.find(clean) ?: continue
             val tail = match.groupValues.getOrNull(1).orEmpty()
-            val amount = PriceParser.parseAmount(tail) ?: continue
+            val amount = PriceParser.parseLabelledAmount(tail) ?: continue
             return ServerEvent.SecondaryCurrencyUpdated(amount)
         }
         return null
@@ -312,7 +377,7 @@ public object StatusParser {
         for (pattern in patterns) {
             val match = pattern.find(clean) ?: continue
             val tail = match.groupValues.getOrNull(1).orEmpty()
-            val amount = PriceParser.parseAmount(tail) ?: continue
+            val amount = PriceParser.parseLabelledAmount(tail) ?: continue
             return ServerEvent.BalanceUpdated(amount)
         }
         return null

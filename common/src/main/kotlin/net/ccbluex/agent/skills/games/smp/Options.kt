@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.MenuSpec
 
 /**
@@ -81,7 +82,7 @@ public data class EconomyOptions @JvmOverloads constructor(
 )
 
 /**
- * Stale-cache live menu scanning and active auction undercutting settings.
+ * Stale-cache live menu scanning, active auction undercutting and slot lifecycle settings.
  *
  * @agent gemini-4-neon
  */
@@ -93,6 +94,23 @@ public data class LiveMarketOptions @JvmOverloads constructor(
     public val minAuctionPremium: Double = 0.25,
     public val minAuctionPrice: Double = 100.0,
     public val auctionCooldownTicks: Int = 40,
+    public val auction: AuctionOptions = AuctionOptions(),
+)
+
+/**
+ * Per-player `/ah` slot cap, expiry/repricing cadence and buy-order creation controls.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class AuctionOptions @JvmOverloads constructor(
+    public val maxSlots: Int = 5,
+    public val listingTtlTicks: Long = 12_000L,
+    public val repriceCooldownTicks: Int = 40,
+    public val minOrderPostMargin: Double = 0.25,
+    public val maxPostedOrders: Int = 2,
+    public val manageButton: MenuButton = MenuButton.ByName("My Auctions"),
+    public val expiredButton: MenuButton = MenuButton.ByName("Expired"),
 )
 
 /**

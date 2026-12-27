@@ -25,6 +25,7 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.games.RoundSenses
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.MenuButton
+import net.ccbluex.agent.world.item.Item
 import kotlin.math.roundToLong
 
 /**
@@ -182,6 +183,51 @@ public data class Commands @JvmOverloads constructor(
      */
     public fun sellAuction(price: Double): String? = sellAuction(price.roundToLong().coerceAtLeast(1L))
 
+    /**
+     * Builds the command string to post a player buy order for [quantity] of [item] at [unitPrice] each; null when
+     * [MarketCommands.postOrder] is not configured.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun postOrder(item: Item, quantity: Int, unitPrice: Long): String? {
+        val template = market.postOrder?.trim().takeUnless { it.isNullOrEmpty() } ?: return null
+        if (quantity <= 0) return null
+        val itemName = item.id.substringAfter(':')
+        val safePrice = unitPrice.coerceAtLeast(1L).toString()
+        val qtyText = quantity.toString()
+        return if ("{item}" in template || "{qty}" in template || "{quantity}" in template || "{price}" in template) {
+            template
+                .replace("{item}", itemName)
+                .replace("{qty}", qtyText)
+                .replace("{quantity}", qtyText)
+                .replace("{price}", safePrice)
+        } else {
+            "$template $itemName $qtyText $safePrice"
+        }
+    }
+
+    /**
+     * Builds the command string to post a player buy order for [quantity] of [item] at [unitPrice] each, rounded to
+     * the nearest whole currency unit.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun postOrder(item: Item, quantity: Int, unitPrice: Double): String? =
+        postOrder(item, quantity, unitPrice.roundToLong().coerceAtLeast(1L))
+
+    /**
+     * Builds the command string to broadcast [message] in team or party chat; null when [UtilityCommands.teamChat] is
+     * not configured or [message] is blank.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun teamChat(message: String): String? {
+        val template = utility.teamChat?.trim().takeUnless { it.isNullOrEmpty() } ?: return null
+        val clean = message.trim()
+        if (clean.isEmpty()) return null
+        return if ("{message}" in template) template.replace("{message}", clean) else "$template $clean"
+    }
+
     public companion object {
         @JvmField
         public val NONE: Commands = Commands()
@@ -214,10 +260,12 @@ public data class MarketCommands @JvmOverloads constructor(
     public val orders: String? = null,
     public val auction: String? = null,
     public val auctionSell: String? = null,
+    public val auctionManage: String? = null,
+    public val postOrder: String? = null,
 )
 
 /**
- * Storage, grave recovery, heart withdrawal and teleport-request command templates.
+ * Storage, grave recovery, heart withdrawal, team-chat and teleport-request command templates.
  *
  * @agent gemini-4-neon
  */
@@ -229,6 +277,7 @@ public data class UtilityCommands @JvmOverloads constructor(
     public val withdrawHeart: String? = null,
     public val acceptTeleport: String? = null,
     public val denyTeleport: String? = null,
+    public val teamChat: String? = null,
 )
 
 /**

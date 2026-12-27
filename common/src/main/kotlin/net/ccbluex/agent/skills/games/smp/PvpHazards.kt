@@ -57,11 +57,11 @@ internal object PvpHazards {
     private const val EVADE_DISTANCE = 8.0
 
     fun detect(agent: Agent, senses: Senses, threat: Player?): CombatDecision.EvadeHazard? =
-        detectEndCrystal(agent, threat)
-            ?: detectRespawnAnchor(agent, threat)
+        detectEndCrystal(agent, senses, threat)
+            ?: detectRespawnAnchor(agent, senses, threat)
             ?: detectMaceDrop(agent, senses, threat)
 
-    fun evade(agent: Agent, hazard: CombatDecision.EvadeHazard) {
+    fun evade(agent: Agent, hazard: CombatDecision.EvadeHazard): Boolean {
         val player = agent.body.player
         val escapeDir = escapeDirection(player.position(), hazard)
         if (hazard.raiseShield) {
@@ -69,6 +69,7 @@ internal object PvpHazards {
         } else if (agent.body.isUsingItem && player.useItem.`is`(Items.SHIELD)) {
             agent.body.releaseUsingItem()
         }
+        val coverPlaced = hazard.coverPos?.let { BlastCover.tryPlace(agent, it) } == true
         val target = if (hazard.elevate) {
             elevatedEscapeTarget(agent, hazard.origin, escapeDir)
         } else {
@@ -89,9 +90,10 @@ internal object PvpHazards {
                 exact = false,
             )
         }
+        return coverPlaced
     }
 
-    private fun detectEndCrystal(agent: Agent, threat: Player?): CombatDecision.EvadeHazard? {
+    private fun detectEndCrystal(agent: Agent, senses: Senses, threat: Player?): CombatDecision.EvadeHazard? {
         val player = agent.body.player
         val level = agent.body.level
         val crystal = level.getEntitiesOfClass(
@@ -100,17 +102,19 @@ internal object PvpHazards {
         ) { it.isAlive }.minByOrNull { it.distanceTo(player) }
         if (crystal != null) {
             val elevate = player.y <= crystal.y + 0.5
+            val cover = BlastCover.findCoverPos(agent, senses, crystal.position())
             return CombatDecision.EvadeHazard(
                 hazard = HazardKind.END_CRYSTAL,
                 origin = crystal.position(),
                 raiseShield = false,
                 elevate = elevate,
+                coverPos = cover,
             )
         }
-        return detectCrystalSetup(agent, threat)
+        return detectCrystalSetup(agent, senses, threat)
     }
 
-    private fun detectCrystalSetup(agent: Agent, threat: Player?): CombatDecision.EvadeHazard? {
+    private fun detectCrystalSetup(agent: Agent, senses: Senses, threat: Player?): CombatDecision.EvadeHazard? {
         val enemy = threat ?: return null
         val player = agent.body.player
         if (player.distanceTo(enemy) > CRYSTAL_ITEM_RANGE) return null
@@ -123,17 +127,19 @@ internal object PvpHazards {
             val state = agent.body.level.getBlockState(pos)
             state.`is`(Blocks.OBSIDIAN) || state.`is`(Blocks.BEDROCK)
         }
-        val origin = obsidian?.let(Vec3::atCenterOf) ?: enemy.position()
+        val origin = obsidian?.let { Vec3.atCenterOf(it.above()) } ?: enemy.position()
         val elevate = obsidian != null && player.y <= obsidian.y + 1.0
+        val cover = obsidian?.let { BlastCover.findCoverPos(agent, senses, origin) }
         return CombatDecision.EvadeHazard(
             hazard = HazardKind.END_CRYSTAL,
             origin = origin,
             raiseShield = false,
             elevate = elevate,
+            coverPos = cover,
         )
     }
 
-    private fun detectRespawnAnchor(agent: Agent, threat: Player?): CombatDecision.EvadeHazard? {
+    private fun detectRespawnAnchor(agent: Agent, senses: Senses, threat: Player?): CombatDecision.EvadeHazard? {
         val level = agent.body.level
         if (level.dimension() == Level.NETHER) return null
         val feet = agent.body.player.blockPosition()
@@ -145,11 +151,13 @@ internal object PvpHazards {
             val charges = state.getOptionalValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES) ?: 0
             charges > 0 || (enemyHasGlowstone && pos.closerToCenterThan(threat.position(), 6.0))
         } ?: return null
+        val origin = Vec3.atCenterOf(anchor)
         return CombatDecision.EvadeHazard(
             hazard = HazardKind.RESPAWN_ANCHOR,
-            origin = Vec3.atCenterOf(anchor),
+            origin = origin,
             raiseShield = false,
             elevate = false,
+            coverPos = BlastCover.findCoverPos(agent, senses, origin),
         )
     }
 

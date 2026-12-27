@@ -33,10 +33,7 @@ import kotlin.math.roundToInt
 @ExperimentalAgentApi
 public object PriceParser {
 
-    private val BUNGEE_HEX = Regex("§x(?:§[0-9a-fA-F]){6}", RegexOption.IGNORE_CASE)
-    private val HEX_CODES = Regex("(?:[§&]#|<#)[0-9a-fA-F]{6}>?")
-    private val LEGACY_CODES = Regex("§[0-9a-fk-orxA-FK-ORX]")
-    private val LEADING_GLYPHS = Regex("""^[\s•▪▸▹»>\-*|]+""")
+    private val LEADING_GLYPHS = Regex("""^[\s•▪▸▹»>\-*|⚔￦★⚡♦]+""")
     private val PREFIXED_CURRENCY = Regex("""[$€£]\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmMbBtT])?(?![A-Za-z0-9])""")
     private val SUFFIXED_CURRENCY = Regex(
         """(?<![A-Za-z0-9])([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmMbBtT])?\s*""" +
@@ -44,9 +41,11 @@ public object PriceParser {
         RegexOption.IGNORE_CASE,
     )
     private val STANDALONE_NUMBER = Regex("""^([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmMbBtT])?$""")
+    private val LEADING_AMOUNT = Regex("""^([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmMbBtT])?(?=\s|$|[(\[,])""")
     private val MULTIPLIER = Regex(
         """(?<![A-Za-z0-9])(?:([0-9]+(?:\.[0-9]+)?)\s*[xX]|[xX]\s*([0-9]+(?:\.[0-9]+)?))(?![A-Za-z0-9])""",
     )
+    private val ADDITIVE_MULTIPLIER = Regex("""\(\s*\+\s*([0-9]+(?:\.[0-9]+)?)\s*[xX]\b""")
     private val PROGRESS = Regex(
         """([0-9][0-9,]*(?:\.[0-9]+)?\s*[kKmMbB]?)\s*(?:/|\bof\b)\s*([0-9][0-9,]*(?:\.[0-9]+)?\s*[kKmMbB]?)""",
         RegexOption.IGNORE_CASE,
@@ -64,17 +63,15 @@ public object PriceParser {
     private val IGNORED_KEYS = setOf("expires", "time", "time left", "ends in", "page", "status", "rarity")
 
     /**
-     * Removes legacy `§` codes, Bungee `§x§R§R§G§G§B§B` hex sequences and `&#RRGGBB` / `<#RRGGBB>` tags.
+     * Removes legacy `§` codes, Bungee `§x§R§R§G§G§B§B` hex sequences, `&#RRGGBB` / `<#RRGGBB>` / MiniMessage tags
+     * and normalizes Unicode small-caps and fullwidth characters into ASCII.
      */
     @JvmStatic
-    public fun stripFormatting(text: String): String = text
-        .replace(BUNGEE_HEX, "")
-        .replace(HEX_CODES, "")
-        .replace(LEGACY_CODES, "")
+    public fun stripFormatting(text: String): String = TextNormalization.stripAndNormalize(text)
 
     /**
      * Parses a currency amount from [text], supporting commas, decimals, currency symbols/words and `K`/`M`/`B`/`T`
-     * suffixes (`$1,250`, `$4.5K`, `$1.25M`, `$2B`, `500 coins`, `12.5k`); null when none matches cleanly.
+     * suffixes (`$1,250`, `$4.5K`, `$1.25M`, `$1.25B`, `999.9k`, `500 coins`); null when none matches cleanly.
      */
     @JvmStatic
     public fun parseAmount(text: String): Double? {
@@ -87,12 +84,35 @@ public object PriceParser {
         return scaleNumber(match.groupValues[1], match.groupValues[2])
     }
 
+    internal fun parseLabelledAmount(text: String): Double? {
+        parseAmount(text)?.let { return it }
+        val clean = stripFormatting(text).trim()
+        val match = LEADING_AMOUNT.find(clean) ?: return null
+        return scaleNumber(match.groupValues[1], match.groupValues[2])
+    }
+
     /**
-     * Parses a multiplier such as `Multiplier: 2.4x` or `x1.8`; null when none is present.
+     * Parses a multiplier such as `Multiplier: 2.4x`, `x1.8`, additive `2.0x (+0.5x)` or multiplicative
+     * `1.5x * 2.0x`; null when none is present.
      */
     @JvmStatic
     public fun parseMultiplier(text: String): Double? {
         val clean = stripFormatting(text).trim()
+        ADDITIVE_MULTIPLIER.find(clean)?.let { return parseAdditiveMultiplier(clean, it) }
+        val matches = MULTIPLIER.findAll(clean).mapNotNull { m ->
+            m.groupValues[1].ifEmpty { m.groupValues[2] }.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        }.toList()
+        if (matches.isEmpty()) return null
+        return matches.fold(1.0) { acc, value -> acc * value }.takeIf { it.isFinite() && it > 0.0 }
+    }
+
+    private fun parseAdditiveMultiplier(clean: String, additive: MatchResult): Double? {
+        val base = parseSingleMultiplier(clean.substring(0, additive.range.first))
+        val bonus = additive.groupValues[1].toDoubleOrNull()
+        return if (base != null && bonus != null) (base + bonus).takeIf { it.isFinite() && it > 0.0 } else null
+    }
+
+    private fun parseSingleMultiplier(clean: String): Double? {
         val match = MULTIPLIER.find(clean) ?: return null
         val raw = match.groupValues[1].ifEmpty { match.groupValues[2] }
         val value = raw.toDoubleOrNull() ?: return null

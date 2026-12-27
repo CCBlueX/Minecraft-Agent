@@ -86,6 +86,7 @@ internal class MockSmpServer(
     val evacLanding: BlockPos = BlockPos(560, 10, 560),
     val exposeRawEconomy: Boolean = true,
     val auctionTaxRate: Double = 0.05,
+    sharedEnv: SharedWorldEnv? = null,
 ) {
 
     init {
@@ -93,9 +94,10 @@ internal class MockSmpServer(
         TestInventories.bootstrap()
     }
 
-    val world: TestWorld = buildMockSmpTerrain(wildLanding, evacLanding)
-    val level: TestLevel = TestLevel(world)
-    val mcPlayer: McPlayer = level.playerNamed("Bot", Vec3(0.5, 1.0, 0.5))
+    val playerName: String = sharedEnv?.playerName ?: "Bot"
+    val world: TestWorld = sharedEnv?.world ?: buildMockSmpTerrain(wildLanding, evacLanding)
+    val level: TestLevel = sharedEnv?.level ?: TestLevel(world)
+    val mcPlayer: McPlayer = level.playerNamed(playerName, Vec3(0.5, 1.0, 0.5))
 
     var balance: Double = startingBalance
     var totalEarned: Double = 0.0
@@ -122,7 +124,7 @@ internal class MockSmpServer(
     val conversions = ArrayList<Conversion>()
     val auctionSalesLog = ArrayList<Pair<Item, Double>>()
     val enderChest = Array(27) { McItemStack.EMPTY }
-    val chests = HashMap<BlockPos, Array<McItemStack>>()
+    val chests: HashMap<BlockPos, Array<McItemStack>> = sharedEnv?.chests ?: HashMap()
     val graveLoot = HashMap<BlockPos, Array<McItemStack>>()
 
     val commandLog = ArrayList<String>()
@@ -144,6 +146,7 @@ internal class MockSmpServer(
     private var lastInput: Input = Input.EMPTY
     internal val menus = MockSmpMenus(this)
     internal val round3 = MockSmpRound3(this)
+    internal val round4 = MockSmpRound4(this)
 
     val economy: Economy = object : Economy {
         override val balance: Double get() = this@MockSmpServer.balance
@@ -205,6 +208,8 @@ internal class MockSmpServer(
                 orders = "/orders",
                 auction = "/ah",
                 auctionSell = "/ah sell {price}",
+                auctionManage = "/ah manage",
+                postOrder = "/order create {item} {qty} {price}",
             ),
             utility = UtilityCommands(
                 enderChest = "/ec",
@@ -213,6 +218,7 @@ internal class MockSmpServer(
                 withdrawHeart = "/withdraw 1",
                 acceptTeleport = "/tpaccept",
                 denyTeleport = "/tpdeny",
+                teamChat = "/tc {message}",
             ),
         )
 
@@ -235,21 +241,16 @@ internal class MockSmpServer(
             lastInput = input
             fakeBody.press(input, exact)
         }
-
         override fun look(rotation: ViewRotation, purpose: LookPurpose) {
             mcPlayer.yRot = rotation.yRot
             mcPlayer.xRot = rotation.xRot
             fakeBody.look(rotation, purpose)
         }
-
         override fun startDestroy(pos: BlockPos, face: Direction): Boolean = breakBlockAt(pos)
-
         override fun continueDestroy(pos: BlockPos, face: Direction): Boolean = breakBlockAt(pos)
-
         override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean = handleUseBlock(hit)
-
-        override fun useItem(hand: InteractionHand): Boolean = handleUseItem()
-
+        override fun useItem(hand: InteractionHand): Boolean = round4.handleFireworkRocket(hand) || handleUseItem()
+        override fun attack(target: Entity) = round4.handleAttack(target)
         override fun startUsingItem(hand: InteractionHand): Boolean {
             val slot = if (hand == InteractionHand.OFF_HAND) Inventory.SLOT_OFFHAND else mcPlayer.inventory.selectedSlot
             val stack = mcPlayer.inventory.getItem(slot)
@@ -260,24 +261,19 @@ internal class MockSmpServer(
             }
             return round3.tryStartConsumable(slot) || fakeBody.startUsingItem(hand)
         }
-
         override fun releaseUsingItem() {
             isShieldRaised = false
             round3.cancelConsumable()
             fakeBody.releaseUsingItem()
         }
-
         override val isUsingItem: Boolean get() = isShieldRaised || round3.isUsingConsumable || fakeBody.isUsingItem
-
         override fun swapWithOffhand(inventorySlot: Int) {
             val prev = mcPlayer.inventory.getItem(Inventory.SLOT_OFFHAND)
             mcPlayer.inventory.setItem(Inventory.SLOT_OFFHAND, mcPlayer.inventory.getItem(inventorySlot))
             mcPlayer.inventory.setItem(inventorySlot, prev)
         }
-
         override fun clickContainer(containerSlot: Int, button: Int, type: ContainerInput) =
             menus.handleClick(containerSlot, button, type)
-
         override fun closeContainer() = menus.handleClose()
     }
 
@@ -294,6 +290,7 @@ internal class MockSmpServer(
 
     fun tick() {
         ticksElapsed++
+        mcPlayer.tickCount++
         clockMillis += 50L
         if (combatTagTicks > 0) combatTagTicks--
         if (teleportCooldownTicks > 0) teleportCooldownTicks--
@@ -302,6 +299,7 @@ internal class MockSmpServer(
         applyMovementPhysics(input)
         tickPendingTeleport()
         round3.tickConsumable()
+        round4.tickAuctions()
         menus.tickSmelting()
         agent.tick()
     }

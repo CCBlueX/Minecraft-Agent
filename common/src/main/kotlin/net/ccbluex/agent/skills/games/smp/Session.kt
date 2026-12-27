@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
 import net.ccbluex.agent.skills.games.RoundState
+import net.ccbluex.agent.skills.market.AuctionBook
 import net.ccbluex.agent.skills.night.isShutIn
 import net.ccbluex.agent.skills.night.shelter
 import net.ccbluex.agent.skills.night.waitForMorning
@@ -49,11 +50,17 @@ internal class Session(
     initialStash: StashState = StashState(),
     val statusRules: StatusRules = StatusRules(),
     val restock: RestockOptions = RestockOptions(),
+    val partyOptions: PartyOptions = PartyOptions(),
 ) {
 
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
     internal val marketCache = MarketCache()
+    internal val auctionBook = AuctionBook(
+        maxAuctionSlots = options.economy.live.auction.maxSlots,
+        defaultTtlTicks = options.economy.live.auction.listingTtlTicks,
+        ownerName = agent.body.player.scoreboardName,
+    )
     private var job: Job? = null
     internal var attacker: Player? = null
     internal var attackedAt = -1000L
@@ -64,6 +71,14 @@ internal class Session(
     internal var graveRetryAt = 0L
     internal var tradeRetryAt = 0L
     internal var auctionRetryAt = 0L
+    internal var orderRestockRetryAt = 0L
+    internal var orderPostRetryAt = 0L
+    internal var sharedChestRetryAt = 0L
+    internal var consumableStockRetryAt = 0L
+    internal var farmerExpandRetryAt = 0L
+    internal var lastRaidCalloutTick = -1000L
+    internal var patrolIndex = 0
+    internal var sharedConsumablesSatisfied = false
     internal var dryRetryAt = 0L
     internal var overflowRetryAt = 0L
     internal var landingPos: BlockPos? = null
@@ -80,6 +95,9 @@ internal class Session(
     internal var lastBuffCountTick = -100L
     internal var pendingEmergencyHome = false
     internal var evacuating = false
+    internal var pendingShieldFollowUp: Player? = null
+    internal var pendingFollowUpSlot = -1
+    internal val pendingTpaOffers = ArrayDeque<PendingTpa>()
     private var announced = "Waiting"
 
     var phase = "Waiting"
@@ -114,6 +132,18 @@ internal class Session(
     internal var eventsParsed = 0
     internal var trapsEscaped = 0
     internal var buffsUsed = 0
+    internal var blastCoversPlaced = 0
+    internal var shieldsDisabled = 0
+    internal var elytraEscapes = 0
+    internal var auctionsRepriced = 0
+    internal var auctionsReclaimed = 0
+    internal var ordersPosted = 0
+    internal var tpaAccepted = 0
+    internal var tpaExpired = 0
+    internal var sharedDeposited = 0
+    internal var sharedPulled = 0
+    internal var consumablesStocked = 0
+    internal var teamAlertsSent = 0
     var hazardsEvaded = 0
         internal set
 
@@ -122,50 +152,6 @@ internal class Session(
 
     internal val effectiveHearts: Int?
         get() = liveHearts ?: senses.hearts
-
-    fun metrics(): Metrics = Metrics(
-        teleportsCompleted = teleportsCompleted,
-        teleportsAborted = teleportsAborted,
-        blockedCommandsPrevented = blockedCommandsPrevented,
-        flipsExecuted = flipsExecuted,
-        itemsSold = itemsSold,
-        itemsBought = itemsBought,
-        itemsStashed = itemsStashed,
-    )
-
-    fun survivalMetrics(): SurvivalMetrics = SurvivalMetrics(
-        baseBuilt = baseBuilt,
-        heartsWithdrawn = heartsWithdrawn,
-        gravesRecovered = gravesRecovered,
-        tpaTrapsDenied = tpaTrapsDenied,
-        cropsHarvested = cropsHarvested,
-        totemsRestocked = totemsRestocked,
-        basesEvacuated = basesEvacuated,
-    )
-
-    fun marketMetrics(): MarketMetrics = MarketMetrics(
-        menuScansCompleted = menuScansCompleted,
-        menuPagesScanned = menuPagesScanned,
-        auctionsListed = auctionsListed,
-        kelpDried = kelpDried,
-        listingsInvalidated = marketCache.listingsInvalidated,
-        multiplierShifts = marketCache.multiplierShifts,
-        restocksCompleted = restocksCompleted,
-    )
-
-    fun defenseMetrics(): DefenseMetrics = DefenseMetrics(
-        hazardsEvaded = hazardsEvaded,
-        trapsEscaped = trapsEscaped,
-        buffsUsed = buffsUsed,
-        shulkersEvacuated = shulkersEvacuated,
-    )
-
-    fun growthMetrics(): GrowthMetrics = GrowthMetrics(
-        cropsPlanted = cropsPlanted,
-        overflowStashed = overflowStashed,
-        chainsExecuted = chainsExecuted,
-        eventsParsed = eventsParsed,
-    )
 
     fun tick() {
         ticks++
@@ -183,6 +169,7 @@ internal class Session(
         }
         maintainTotemState()
         handleIncomingRequests()
+        checkWatcherPerimeter()
         checkBaseCompromise()
         if (tickPvpAndCombatTag()) {
             scope.tick()
@@ -232,15 +219,16 @@ internal class Session(
     private fun checkBaseCompromise() {
         if (evacuating || stashState.home == null && senses.serverHome == null) return
         if (!baseBuilt && stashState.chest == null && !stashState.isSealed) return
-        val compromise = Evacuation.detectCompromise(agent, senses, stashState, options) ?: return
+        val compromise = Evacuation.detectCompromise(agent, liveSenses(), stashState, options) ?: return
         evacuating = true
         goal = compromise.reason.name
         dropJob()
     }
 
     private fun handleIncomingRequests() {
-        val accepted = Teleports.handleTeleportRequest(senses, options.mode) ?: return
-        if (!accepted) tpaTrapsDenied++
+        processPendingTpaOffers()
+        val accepted = Teleports.handleTeleportRequest(liveSenses(), options.mode) ?: return
+        if (accepted) tpaAccepted++ else tpaTrapsDenied++
     }
 
     private fun launchNextTask() {
@@ -253,12 +241,22 @@ internal class Session(
             shouldLeaveSpawn() -> launch("LeavingSpawn") { leaveSpawn() }
             shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
             needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
+            launchRoleSpecificTask() -> Unit
+            else -> launchGeneralTask()
+        }
+    }
+
+    private fun launchGeneralTask() {
+        when {
             shouldStashNow() -> launch("Stashing") { stashValuables() }
             needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
+            needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }
             canFlipNow() -> launch("Flipping") { executeBestFlip() }
+            needsOrderTripRestock() -> launch("RestockingOrder") { pullForPartialOrder() }
             canDryKelpNow() -> launch("DryingKelp") { dryFarmedKelp() }
             hasAuctionableInventory() -> launch("ListingAuction") { listBestAuction() }
             hasSellableInventory() -> launch("Trading") { sellBestInventory() }
+            canPostProfitOrder() -> launch("PostingOrder") { postProfitOrder() }
             wantsUpgradePurchase() -> launch("Shopping") { buyNextUpgrade() }
             needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
             hasRipeFarm() -> launch("Farming") { farmCrops() }
@@ -270,7 +268,7 @@ internal class Session(
         }
     }
 
-    private fun launch(nextPhase: String, block: suspend () -> Unit) {
+    internal fun launch(nextPhase: String, block: suspend () -> Unit) {
         enterPhase(nextPhase)
         goal = nextPhase
         job = scope.launch { block() }
@@ -305,20 +303,20 @@ internal class Session(
     private fun needsHiddenBase(home: BlockPos?): Boolean =
         home == null && !senses.isInSpawn && landingPos != null && !baseBuilt
 
-    private fun shouldStashNow(): Boolean {
+    internal fun shouldStashNow(): Boolean {
         val count = Stash.countStashable(agent, senses)
         if (count < options.stash.minStashItems) return false
         return senses.commands.utility.enderChest != null || stashState.chest != null
     }
 
-    private fun canDryKelpNow(): Boolean {
+    internal fun canDryKelpNow(): Boolean {
         if (!options.farm.dryKelp || ticks < dryRetryAt) return false
         val economy = effectiveEconomy() ?: return false
         val kelp = agent.body.player.inventory.countItem(Items.KELP)
         return kelp >= options.farm.dryBatchSize && SmpFarm.shouldDryKelp(economy, kelp)
     }
 
-    private fun needsFarmOverflow(): Boolean {
+    internal fun needsFarmOverflow(): Boolean {
         if (!options.farm.overflowToChest || ticks < overflowRetryAt) return false
         val inv = agent.body.player.inventory
         val freeSlots = (0 until Inventory.INVENTORY_SIZE).count { inv.getItem(it).isEmpty }
@@ -327,12 +325,12 @@ internal class Session(
         return SmpFarmExpansion.hasOverflowTarget(agent.body.level, center, options.farm.range, stashState.chest)
     }
 
-    private fun hasRipeFarm(): Boolean {
+    internal fun hasRipeFarm(): Boolean {
         val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
         return SmpFarm.hasRipeCrops(agent.body.level, center, options.farm.range)
     }
 
-    private fun hasExpandableFarm(): Boolean {
+    internal fun hasExpandableFarm(): Boolean {
         if (!options.farm.expandFarm) return false
         val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
         val inv = agent.body.player.inventory

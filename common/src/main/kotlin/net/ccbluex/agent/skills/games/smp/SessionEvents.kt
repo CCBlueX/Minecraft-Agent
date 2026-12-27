@@ -19,6 +19,8 @@
 
 package net.ccbluex.agent.skills.games.smp
 
+import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.Player
 import java.util.Locale
 
 /**
@@ -63,32 +65,35 @@ internal fun Session.applyServerEvent(event: ServerEvent) {
             if ("combat" in lower) blockedCommandsPrevented++
         }
         is ServerEvent.TpaOffer -> handleLiveTpaOffer(event)
+        is ServerEvent.SaleCompleted ->
+            auctionBook.recordSale(event.amount, event.channel, options.economy.live.auctionTaxRate)
+        is ServerEvent.AuctionExpired -> auctionBook.markOldestExpired()
+        is ServerEvent.TeamAlert -> triggerTeamEvacuation()
         is ServerEvent.BalanceUpdated,
         is ServerEvent.SecondaryCurrencyUpdated,
         is ServerEvent.MultiplierUpdated,
         is ServerEvent.ListingUnavailable,
-        is ServerEvent.SaleCompleted,
         -> Unit
     }
 }
 
 private fun Session.handleLiveTpaOffer(offer: ServerEvent.TpaOffer) {
     if (senses.pendingTeleportRequest != null) return
-    val isMate = agent.body.players().any {
-        it.scoreboardName.equals(offer.sender, ignoreCase = true) && senses.isTeammate(it)
-    }
-    val trusted = isMate && !isEffectivelyCombatTagged && (!offer.isHere || options.mode == Mode.COOP)
-    val utility = senses.commands.utility
-    if (trusted && utility.acceptTeleport != null) {
-        senses.sendCommand(utility.acceptTeleport)
-    } else {
-        utility.denyTeleport?.let(senses::sendCommand)
-        tpaTrapsDenied++
-    }
+    pendingTpaOffers.addLast(PendingTpa(offer, ticks))
+}
+
+private fun Session.triggerTeamEvacuation() {
+    if (evacuating) return
+    val hasVault = stashState.home != null || senses.serverHome != null ||
+        stashState.chest != null || partyOptions.sharedChest != null
+    if (!hasVault) return
+    evacuating = true
+    goal = "TEAM_ALERT"
+    dropJob()
 }
 
 /**
- * [Senses] view merging host state with live parsed [ServerEvent] combat-tag and heart overrides.
+ * [Senses] view merging host state with live parsed [ServerEvent] combat-tag, heart and trusted-teammate overrides.
  *
  * @agent gemini-4-neon
  */
@@ -101,6 +106,12 @@ internal fun Session.liveSenses(): Senses = object : Senses by senses {
 
     override val hearts: Int?
         get() = liveHearts ?: senses.hearts
+
+    override fun isTeammate(entity: Entity): Boolean =
+        senses.isTeammate(entity) ||
+            (entity is Player && partyOptions.trustedTeammates.any { it.equals(entity.scoreboardName, true) })
+
+    override fun isOpponent(entity: Entity): Boolean = !isTeammate(entity) && senses.isOpponent(entity)
 }
 
 private const val ATTACKER_MEMORY_TICKS = 100L
@@ -136,6 +147,7 @@ private fun Session.applyCombatDecision(decision: CombatDecision, live: Senses):
         is CombatDecision.EscapeTrap -> handleTrapDecision(decision, live)
         is CombatDecision.EvadeHazard -> handleEvadeDecision(decision)
         is CombatDecision.ApplyBuff -> handleBuffDecision(decision)
+        is CombatDecision.BreakShield -> handleBreakShieldDecision(decision)
         is CombatDecision.Fight -> handleFightDecision(decision)
         is CombatDecision.Flee -> handleFleeDecision(decision)
         is CombatDecision.HoldOutTag -> handleTagDecision(decision)
@@ -153,7 +165,7 @@ private fun Session.handleTrapDecision(decision: CombatDecision.EscapeTrap, live
 }
 
 private fun Session.handleEvadeDecision(decision: CombatDecision.EvadeHazard) {
-    Combat.evadeStep(agent, decision)
+    if (Combat.evadeStep(agent, decision)) blastCoversPlaced++
     hazardsEvaded++
     enterPhase("Evading")
     goal = decision.hazard.name
@@ -169,17 +181,38 @@ private fun Session.handleBuffDecision(decision: CombatDecision.ApplyBuff) {
     goal = decision.buff.name
 }
 
+private fun Session.handleBreakShieldDecision(decision: CombatDecision.BreakShield) {
+    if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    val struck = Combat.breakShieldStep(agent, decision)
+    if (struck) {
+        pendingShieldFollowUp = decision.target
+        pendingFollowUpSlot = decision.followUpSlot
+        if (!CombatCounterplay.isShieldBlocking(decision.target)) shieldsDisabled++
+    }
+    enterPhase("BreakingShield")
+    goal = decision.target.scoreboardName
+}
+
 private fun Session.handleFightDecision(decision: CombatDecision.Fight) {
     if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    val followTarget = pendingShieldFollowUp
+    if (followTarget === decision.target) {
+        if (!CombatCounterplay.isShieldBlocking(decision.target) && pendingFollowUpSlot >= 0) {
+            CombatCounterplay.followUpStrikeStep(agent, decision.target, pendingFollowUpSlot)
+        }
+        pendingShieldFollowUp = null
+        pendingFollowUpSlot = -1
+    }
     agent.skills.fight?.engage(decision.target)
     enterPhase("Fighting")
     goal = decision.target.scoreboardName
 }
 
 private fun Session.handleFleeDecision(decision: CombatDecision.Flee) {
-    if (decision.reason == "critical totem reserve") pendingEmergencyHome = true
+    if (decision.reason == "critical totem reserve" || decision.useElytra) pendingEmergencyHome = true
     if (Combat.restockOffhandTotem(agent)) totemsRestocked++
-    Combat.fleeStep(agent, decision.threat, decision.usePearl)
+    val burst = Combat.fleeStep(agent, decision.threat, decision.usePearl, decision.useElytra)
+    if (burst && decision.useElytra && agent.body.player.isFallFlying) elytraEscapes++
     enterPhase("Retreating")
     goal = decision.reason
 }
