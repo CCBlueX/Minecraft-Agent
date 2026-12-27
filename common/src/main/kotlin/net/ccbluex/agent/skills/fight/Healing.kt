@@ -49,7 +49,11 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has { it.isGoldenApple }) return false
         val target = fight.target
         val popped = fight.carriesTotems() && fight.tick - fight.poppedAt <= POP_TICKS
-        val covered = target == null || fight.distance() >= SAFE_DISTANCE || !fight.hasLineOfSight(target)
+        val flankerNear = fight.flankers.any {
+            fight.reachDistance(it) < SAFE_DISTANCE && fight.hasLineOfSight(it)
+        }
+        val covered = !flankerNear &&
+            (target == null || fight.distance() >= SAFE_DISTANCE || !fight.hasLineOfSight(target))
         if (!covered && !popped) return false
         if (fight.low(LOW)) return true
         if (!fight.carriesTotems()) return false

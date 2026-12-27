@@ -43,6 +43,11 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import java.lang.reflect.Proxy
 import java.util.Random
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -235,6 +240,214 @@ class FootworkTest {
             fight.forward >= 0f,
             "Expected fighter not to back up toward void edge, got forward=${fight.forward}",
         )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `cornered triggers at 4_5 blocks from void edge even on a large platform`() {
+        val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
+        val level = TestLevel(world)
+        // 4.5 blocks from the z = -12 void edge, with target inland knocking us straight toward -Z
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, -7.5)).apply { yRot = 0f; setOnGround(true) }
+        val target = level.playerNamed("Target", Vec3(0.5, 64.0, -4.0))
+        val body = FakeAgentBody(me).apply { instantLook = true }
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        val agent = testAgent(body)
+
+        fight.engage(target.toAgent())
+        fight.tick(agent)
+
+        assertTrue(
+            fight.footwork.isCornered,
+            "Expected 4.5 blocks from void edge with inland attacker to trigger isCornered",
+        )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `does not freeze in chasing mode when primary is far but a confirmed flanker is close`() {
+        val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(9.5, 64.0, -11.5)).apply { yRot = 0f; setOnGround(true) }
+        val farPrimary = level.playerNamed("Primary", Vec3(9.0, 64.0, 0.0))
+        val closeFlanker = level.playerNamed("Flanker", Vec3(7.0, 64.0, -9.0))
+        val body = FakeAgentBody(me).apply { instantLook = true }
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        val agent = testAgent(body)
+
+        fight.engage(farPrimary.toAgent())
+        fight.damaged(agent, closeFlanker.toAgent())
+        fight.tick(agent)
+
+        assertFalse(
+            fight.footwork.chasing,
+            "Expected fighter not to hand off to navigator chasing while close flanker is nearby on void edge",
+        )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `combat focus finishes low-hp hostile target within reach over full-hp primary`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { yRot = 0f; setOnGround(true) }
+        val fullHp = level.playerNamed("FullHp", Vec3(0.5, 1.0, 2.8)).apply { health = 20f }
+        val lowHp = level.playerNamed("LowHp", Vec3(2.3, 1.0, 1.5)).apply { health = 4f }
+        val attacked = ArrayList<Int>()
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                attacked += target.id
+            }
+        }
+        val rules = Rules.DEFAULT.copy(reaction = 0.0, crits = false)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(fullHp.toAgent())
+        fight.damaged(agent, lowHp.toAgent())
+
+        repeat(3) { fight.tick(agent) }
+
+        assertEquals(
+            lowHp.id,
+            attacked.firstOrNull(),
+            "Expected fighter to focus-finish 4 HP rival before hitting 20 HP primary, attacked=$attacked",
+        )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `outnumbered kiting turns away from pincer while charging instead of walking into both rivals`() {
+        val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply { yRot = -90f; setOnGround(true) }
+        val east = level.playerNamed("East", Vec3(4.2, 64.0, 0.5)).apply { yRot = 90f }
+        val west = level.playerNamed("West", Vec3(-3.2, 64.0, 0.5)).apply { yRot = -90f }
+        val body = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 0.2f
+        }
+        val rules = Rules.DEFAULT.copy(reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = testAgent(body)
+        fight.engage(east.toAgent())
+        fight.damaged(agent, west.toAgent())
+
+        val yawBefore = fight.yRot
+        fight.tick(agent)
+
+        val move = moveDirection(fight, yawBefore)
+        assertNotNull(move, "Expected non-zero kiting movement while pincered and charging")
+        assertTrue(
+            abs(move.z) > abs(move.x),
+            "Expected perpendicular escape along Z out of E/W pincer, got move=$move",
+        )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `guardEdges steps inland instead of freezing when standing right on a void edge`() {
+        val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
+        val level = TestLevel(world)
+        // Standing on the z=-12 edge facing -Z (out over void) with an enemy behind us inland
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, -11.7)).apply { yRot = 180f; setOnGround(true) }
+        val enemy = level.playerNamed("Enemy", Vec3(0.5, 64.0, -7.0))
+        val body = FakeAgentBody(me).apply { instantLook = true }
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        val agent = testAgent(body)
+        fight.engage(enemy.toAgent())
+        fight.forward = 1f
+        fight.strafe = 0f
+
+        EdgeGuard.guardEdges(fight, Vec3(0.0, 0.0, -1.0))
+
+        val moved = moveDirection(fight)
+        assertNotNull(moved, "Expected edge guard to step inland instead of freezing at zero input")
+        assertTrue(moved.z > 0.3, "Expected inland recovery toward +Z, got moved=$moved")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `outnumbered kiting orbits inland instead of hugging a void edge`() {
+        val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, 9.5)).apply { yRot = -90f; setOnGround(true) }
+        val r1 = level.playerNamed("R1", Vec3(3.5, 64.0, 5.5)).apply { yRot = 35f }
+        val r2 = level.playerNamed("R2", Vec3(-2.5, 64.0, 5.5)).apply { yRot = -35f }
+        val body = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 0.2f
+        }
+        val rules = Rules.DEFAULT.copy(reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = testAgent(body)
+        fight.engage(r1.toAgent())
+        fight.damaged(agent, r2.toAgent())
+
+        val yawBefore = fight.yRot
+        fight.tick(agent)
+
+        val moved = moveDirection(fight, yawBefore)
+        assertNotNull(moved, "Expected kiting movement near void edge")
+        assertTrue(moved.z < 0.0, "Expected kiting near z=+13 void edge to steer inland (-Z), got moved=$moved")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `combat focus prefers knocking a vulnerable flanker off a void edge`() {
+        val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(7.0, 64.0, 0.5)).apply { yRot = 90f; setOnGround(true) }
+        val inlandPrimary = level.playerNamed("Inland", Vec3(4.5, 64.0, 0.5))
+        val edgeFlanker = level.playerNamed("Edge", Vec3(9.6, 64.0, 0.5))
+        val attacked = ArrayList<Int>()
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                attacked += target.id
+            }
+        }
+        val rules = Rules.DEFAULT.copy(reaction = 0.0, crits = false)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(inlandPrimary.toAgent())
+        fight.damaged(agent, edgeFlanker.toAgent())
+
+        repeat(3) { fight.tick(agent) }
+
+        assertEquals(
+            edgeFlanker.id,
+            attacked.firstOrNull(),
+            "Expected fighter to knock edge flanker off void before hitting inland primary, attacked=$attacked",
+        )
+    }
+
+    private fun moveDirection(fight: BuiltInFight, yRot: Float = fight.yRot): Vec3? {
+        val radians = yRot.toDouble() * (PI / 180.0)
+        val x = fight.strafe * cos(radians) - fight.forward * sin(radians)
+        val z = fight.forward * cos(radians) + fight.strafe * sin(radians)
+        val len = hypot(x, z)
+        return if (len < 0.01) null else Vec3(x / len, 0.0, z / len)
     }
 
     private fun keep(vararg stacks: ItemStack, sees: Boolean = true): Double {

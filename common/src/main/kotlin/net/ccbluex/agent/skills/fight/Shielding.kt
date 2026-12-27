@@ -139,7 +139,9 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
         Shielding.hasShield(fight) && Shielding.shieldReady(fight) && inThreatRange(fight) && wanted(fight)
 
     private fun inThreatRange(fight: BuiltInFight): Boolean =
-        fight.distance() <= MELEE_RANGE || Shielding.incomingArrow(fight)
+        fight.distance() <= MELEE_RANGE ||
+            fight.flankers.any { fight.reachDistance(it) <= MELEE_RANGE } ||
+            Shielding.incomingArrow(fight)
 
     private fun wanted(fight: BuiltInFight): Boolean {
         if (always) return fight.tick >= fight.stunUntil
@@ -148,8 +150,14 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
             fight.inReach(target) && (fight.cpsMode || fight.body.attackStrength >= fight.skillLevel.strength)
         if (hitPending) return false
         if (Shielding.incomingArrow(fight)) return true
-        val axed = fight.skillLevel == SkillLevel.HARD && target.mainHandItem.isAxe
-        return fight.distance() <= MELEE_RANGE && !axed && Shielding.facesMe(fight, target, FACING)
+        val targetThreat = threatFrom(fight, target, fight.distance())
+        val flankerThreat = fight.flankers.any { threatFrom(fight, it, fight.reachDistance(it)) }
+        return targetThreat || flankerThreat
+    }
+
+    private fun threatFrom(fight: BuiltInFight, entity: LivingEntity, distance: Double): Boolean {
+        val axed = fight.skillLevel == SkillLevel.HARD && entity.mainHandItem.isAxe
+        return distance <= MELEE_RANGE && !axed && Shielding.facesMe(fight, entity, FACING)
     }
 
     override fun begin(fight: BuiltInFight) {

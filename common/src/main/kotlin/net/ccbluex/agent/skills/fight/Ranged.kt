@@ -70,10 +70,17 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         draw = fight.slow(20, 40)
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
-        if (fight.horizontalDistance() < ABORT_RANGE) return false
+        val flankerClose = fight.flankers.any {
+            Aiming.horizontal(fight.player.position(), it.position()) < ABORT_RANGE
+        }
+        if (fight.horizontalDistance() < ABORT_RANGE || flankerClose) return false
         fight.lookAt(fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), SPEED, GRAVITY), 2.0)
         if (fight.tick - since < draw) return true
         fight.body.releaseUsingItem()

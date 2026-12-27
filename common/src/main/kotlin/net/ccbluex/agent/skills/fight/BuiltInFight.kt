@@ -66,6 +66,7 @@ internal class BuiltInFight(
     val runner = SkillRunner(skillsFor(rules))
     val striking = Striking(this)
     val footwork = Footwork(this)
+    val kiting = Kiting(this)
     val tally = Tally()
 
     /**
@@ -204,11 +205,7 @@ internal class BuiltInFight(
 
         val target = trackTarget(agent) ?: return stand()
         flankers = nearbyFlankers(agent, target)
-        if (!eatWanted && runner.active == null && !body.isUsingItem &&
-            (!hands.holding || tick % PRIMARY_REFRESH_TICKS == 0L)
-        ) {
-            hands.holdPrimary()
-        }
+        refreshHands()
         seen++
         recordTrail(target.position())
 
@@ -216,8 +213,8 @@ internal class BuiltInFight(
         if (hit) footwork.reactToHit()
         if (eatWanted) runner.end(this) else runner.run(this, isReacted = reacted)
         if (runner.active != null) footwork.clearBlockHit()
-        val focus = combatFocus(agent, target)
-        if (focus !== target) flankers = nearbyFlankers(agent, focus)
+        val focus = pickFocus(agent, target)
+        if (!moveControlled) kiting.tick(focus, activeThreats(agent, focus))
         aim(focus, reacted)
         if (!moveControlled) footwork.move(focus)
         if (eatWanted && !(player.health <= MEAL_HP && distance() <= MEAL_RANGE)) attackHeld = true
@@ -225,6 +222,20 @@ internal class BuiltInFight(
         striking.watchLanding()
         apply(agent, focus)
         if (!eatWanted) hands.tick()
+    }
+
+    private fun refreshHands() {
+        if (!eatWanted && runner.active == null && !body.isUsingItem &&
+            (!hands.holding || tick % PRIMARY_REFRESH_TICKS == 0L)
+        ) {
+            hands.holdPrimary()
+        }
+    }
+
+    private fun pickFocus(agent: Agent, target: LivingEntity): LivingEntity {
+        val focus = combatFocus(agent, target)
+        if (focus !== target) flankers = nearbyFlankers(agent, focus)
+        return focus
     }
 
     private fun updateTotem() {
@@ -315,6 +326,7 @@ internal class BuiltInFight(
         runner.end(this)
         if (body.isUsingItem) body.releaseUsingItem()
         footwork.stop()
+        kiting.stop()
         hands.release()
     }
 

@@ -44,10 +44,15 @@ internal object EdgeGuard {
     private const val GROUND_DEPTH = 4
     private const val STEP_DEPTH = 3
     private const val CORNER_SIDE = 0.8
-    private const val KNOCKBACK_CARRY = 5.0
-    private const val SOLO_EDGE_REACH = 4.5
-    private const val OUTNUMBERED_EDGE_REACH = 6.5
-    private const val OUTNUMBERED_CARRY = 7.5
+    private const val KNOCKBACK_CARRY = 6.0
+    private const val KNOCKOFF_TARGET_CARRY = 4.5
+    private const val SOLO_EDGE_REACH = 5.5
+    private const val OUTNUMBERED_EDGE_REACH = 7.5
+    private const val OUTNUMBERED_CARRY = 8.0
+    private const val INLAND_SCAN = 10.0
+    private const val INLAND_DIRS = 8
+    private const val BLOCK_ANGLE_DOT = 0.7
+    private const val BLOCK_RANGE = 4.8
     private val EDGE_DISTANCES = doubleArrayOf(1.5, 2.5, 3.5)
 
     fun hasFloor(level: Level, point: Vec3, depth: Int = GROUND_DEPTH): Boolean {
@@ -92,10 +97,18 @@ internal object EdgeGuard {
         fight.sneak = fight.sneak || edge || player.onGround() && !hasFloor(level, at)
         if (activeWay == null) return
         if (edge) {
-            fight.forward = 0f
-            fight.strafe = 0f
-            fight.jump = false
-            fight.sprint = false
+            val inland = inlandDirection(level, at)
+            if (inland != null && hasFloor(level, at.add(inland.scale(0.7)))) {
+                fight.footwork.stepTowardsDirection(inland, weave = false)
+                fight.jump = false
+                fight.sprint = false
+                fight.sneak = fight.sneak || !hasFloor(level, at)
+            } else {
+                fight.forward = 0f
+                fight.strafe = 0f
+                fight.jump = false
+                fight.sprint = false
+            }
             return
         }
         val side = Vec3(-activeWay.z, 0.0, activeWay.x).scale(0.6)
@@ -193,6 +206,67 @@ internal object EdgeGuard {
     }
 
     /**
+     * Distance up to [maxDistance] along [direction] from [here] before the first void drop.
+     *
+     * @agent gemini-4-neon
+     */
+    fun voidEdgeDistance(level: Level, here: Vec3, direction: Vec3, maxDistance: Double): Double {
+        var step = 0.5
+        while (step <= maxDistance) {
+            if (!hasFloor(level, here.add(direction.scale(step)), VOID_DEPTH)) return step - 0.5
+            step += 0.5
+        }
+        return maxDistance
+    }
+
+    /**
+     * Shortest distance from [point] to any void drop across eight horizontal directions, capped at [maxDistance].
+     *
+     * @agent gemini-4-neon
+     */
+    fun nearestVoidDistance(level: Level, point: Vec3, maxDistance: Double): Double {
+        var nearest = maxDistance
+        for (i in 0 until INLAND_DIRS) {
+            val angle = i * (2.0 * PI / INLAND_DIRS)
+            val dx = cos(angle)
+            val dz = sin(angle)
+            var step = 1.0
+            while (step <= nearest) {
+                if (!hasFloor(level, point.add(dx * step, 0.0, dz * step), VOID_DEPTH)) {
+                    nearest = minOf(nearest, step - 0.5)
+                    break
+                }
+                step += 1.0
+            }
+        }
+        return nearest
+    }
+
+    /**
+     * Unit horizontal vector pointing away from nearby void edges toward open ground; null when no void drop lies
+     * within [scan] blocks.
+     *
+     * @agent gemini-4-neon
+     */
+    fun inlandDirection(level: Level, here: Vec3, scan: Double = INLAND_SCAN): Vec3? {
+        var x = 0.0
+        var z = 0.0
+        var sawEdge = false
+        for (i in 0 until INLAND_DIRS) {
+            val angle = i * (2.0 * PI / INLAND_DIRS)
+            val dx = cos(angle)
+            val dz = sin(angle)
+            val clearance = voidEdgeDistance(level, here, Vec3(dx, 0.0, dz), scan)
+            if (clearance < scan) sawEdge = true
+            x += dx * clearance
+            z += dz * clearance
+        }
+        if (!sawEdge) return null
+        val len = hypot(x, z)
+        return if (len < 0.2) null else Vec3(x / len, 0.0, z / len)
+    }
+
+    /**
      * Ground centre to retreat towards when [attacker] or any nearby flanker can knock the fighter into the void.
      *
      * @agent claude-opus-5-5
@@ -213,8 +287,54 @@ internal object EdgeGuard {
         val byFlanker = flankers.any {
             Aiming.horizontal(here, it.position()) <= reach && canKnockOff(it.position(), here, hasFloor, carry)
         }
-        return if (byTarget || byFlanker) groundCentre(here, hasFloor) else null
+        if (!byTarget && !byFlanker) return null
+        val inland = inlandDirection(level, here)
+        return if (inland != null) here.add(inland.scale(6.0)) else groundCentre(here, hasFloor)
     }
+
+    /**
+     * Escape unit vector inland from [here] along [inland], curving sideways around any close opponent standing
+     * directly between the fighter and the arena interior.
+     *
+     * @agent gemini-4-neon
+     */
+    fun escapeDirection(level: Level, here: Vec3, inland: Vec3, opponents: List<LivingEntity>): Vec3 {
+        val blocked = opponents.any { opp ->
+            val dx = opp.x - here.x
+            val dz = opp.z - here.z
+            val dist = hypot(dx, dz)
+            dist in 0.5..BLOCK_RANGE && (dx * inland.x + dz * inland.z) / dist > BLOCK_ANGLE_DOT
+        }
+        if (!blocked) return inland
+        val left = Vec3(-inland.z, 0.0, inland.x)
+        val right = Vec3(inland.z, 0.0, -inland.x)
+        val diagLeft = inland.add(left).normalize()
+        val diagRight = inland.add(right).normalize()
+        val leftScore = voidEdgeDistance(level, here, diagLeft, INLAND_SCAN) +
+            clearanceFrom(here, diagLeft, opponents)
+        val rightScore = voidEdgeDistance(level, here, diagRight, INLAND_SCAN) +
+            clearanceFrom(here, diagRight, opponents)
+        return if (leftScore >= rightScore) diagLeft else diagRight
+    }
+
+    private fun clearanceFrom(here: Vec3, dir: Vec3, opponents: List<LivingEntity>): Double {
+        var score = 0.0
+        for (opp in opponents) {
+            val dx = opp.x - here.x
+            val dz = opp.z - here.z
+            val dist = hypot(dx, dz).coerceAtLeast(0.5)
+            score -= (dx * dir.x + dz * dir.z) / dist * (4.0 / dist)
+        }
+        return score
+    }
+
+    /**
+     * Whether a sprint hit from [here] would knock [target] off a void edge.
+     *
+     * @agent gemini-4-neon
+     */
+    fun canKnockOffTarget(level: Level, here: Vec3, target: Vec3): Boolean =
+        canKnockOff(here, target, { hasFloor(level, it, VOID_DEPTH) }, KNOCKOFF_TARGET_CARRY)
 
     /**
      * Whether any flanker within [range] stands behind the fighter's facing [head].

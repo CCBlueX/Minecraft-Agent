@@ -92,9 +92,13 @@ internal fun BuiltInFight.nearestOpponent(agent: Agent): LivingEntity? {
         .minByOrNull { it.distanceToSqr(player) }
 }
 
-private const val FLANK_RANGE = 7.0
-private const val PEEL_MARGIN = 0.6
+private const val FLANK_RANGE = 9.0
+private const val PEEL_MARGIN = 0.8
 private const val PEEL_CLOSER = 0.8
+private const val SWITCH_CLOSE_RANGE = 5.5
+private const val SWITCH_CLOSER_MARGIN = 0.5
+private const val FINISH_HP_ADVANTAGE = 3.0
+private const val THREAT_FACE_DEGREES = 55.0
 
 /**
  * Other live hostile players within melee-flank range besides [primary].
@@ -114,8 +118,25 @@ internal fun BuiltInFight.nearbyFlankers(agent: Agent, primary: LivingEntity): L
 }
 
 /**
- * The entity to focus melee aim and strikes on this tick: [primary], or a closer confirmed attacker to peel while
- * [primary] is invulnerable or out of reach.
+ * Flankers actively threatening the fighter: known opponents, recent attackers, or nearby players facing us.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun BuiltInFight.activeThreats(agent: Agent, primary: LivingEntity): List<LivingEntity> {
+    val senses = agent.senses
+    return flankers.filter { other ->
+        other !== primary && (
+            senses?.isOpponent(other) == true ||
+                (recentAttackers[other.id] ?: 0L) > tick ||
+                Shielding.facesMe(this, other, THREAT_FACE_DEGREES)
+            )
+    }
+}
+
+/**
+ * The entity to focus melee aim and strikes on this tick: prefers finishing a low-health hostile within reach,
+ * peeling a closer attacker while [primary] is invulnerable, or engaging a close confirmed attacker while [primary]
+ * is far away.
  *
  * @agent gemini-4-neon
  */
@@ -128,15 +149,38 @@ internal fun BuiltInFight.combatFocus(agent: Agent, primary: LivingEntity): Livi
     val primaryDist = reachDistance(primary)
     val primaryBusy = !cpsMode && primary.hurtTime > lead || primaryDist > reach
     val senses = agent.senses
-    val peel = flankers
-        .filter { other ->
-            val hostile = senses?.isOpponent(other) == true || (recentAttackers[other.id] ?: 0L) > tick
-            hostile && other.hurtTime <= lead && hasLineOfSight(other)
-        }
-        .filter { other ->
-            val dist = reachDistance(other)
-            dist <= reach && (primaryBusy || dist < primaryDist - PEEL_CLOSER)
-        }
-        .minByOrNull(::reachDistance)
-    return peel ?: primary
+    val hostiles = flankers.filter { other ->
+        val hostile = senses?.isOpponent(other) == true || (recentAttackers[other.id] ?: 0L) > tick
+        hostile && hasLineOfSight(other)
+    }
+    if (hostiles.isEmpty()) return primary
+
+    val primaryLife = Striking.life(primary)
+    val inReach = hostiles.filter { other -> other.hurtTime <= lead && reachDistance(other) <= reach }
+    val primaryKnockOff = !primaryBusy && rules.guardsEdges &&
+        EdgeGuard.canKnockOffTarget(body.level, player.position(), primary.position())
+    val knockOff = if (!primaryKnockOff && rules.guardsEdges) {
+        inReach
+            .filter { EdgeGuard.canKnockOffTarget(body.level, player.position(), it.position()) }
+            .minByOrNull(::reachDistance)
+    } else {
+        null
+    }
+    val finishable = inReach
+        .filter { Striking.life(it) <= primaryLife - FINISH_HP_ADVANTAGE }
+        .minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
+    val peel = inReach
+        .filter { other -> primaryBusy || reachDistance(other) < primaryDist - PEEL_CLOSER }
+        .minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
+    val closer = if (primaryDist > swingReach() + 0.5) {
+        hostiles
+            .filter { other ->
+                val dist = reachDistance(other)
+                dist <= SWITCH_CLOSE_RANGE && dist < primaryDist - SWITCH_CLOSER_MARGIN
+            }
+            .minByOrNull(::reachDistance)
+    } else {
+        null
+    }
+    return knockOff ?: finishable ?: peel ?: closer ?: primary
 }
