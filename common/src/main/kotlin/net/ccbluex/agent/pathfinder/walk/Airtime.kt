@@ -65,6 +65,9 @@ internal class Airtime(
 
     /**
      * Flies [motion] on to the ground; the margin of its landing on the target, NaN for any other end.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun land(): Double {
         val floor = min(course.targetHeight, course.fromY) - MAX_BELOW
@@ -89,12 +92,21 @@ internal class Airtime(
             return Double.NaN
         }
         val touchdown = footing()
+        if (motion.deltaY > 0.0) {
+            return touchdown
+        }
         // A landing on the lip of a block is followed by a few careful steps onto it, as into a hole between walls.
         repeat(SETTLE_TICKS) {
             motion.tick(yRotToTarget(), 1, 0, jump = false, sprint = false, sneak = true)
         }
         val settled = footing()
-        return if (touchdown.isNaN() || settled > touchdown) settled else touchdown
+        val stayedUp = motion.onGround && abs(motion.y - course.targetHeight) <= HEIGHT_TOLERANCE
+        return when {
+            !stayedUp -> Double.NaN
+            touchdown.isNaN() -> settled
+            settled.isNaN() -> touchdown
+            else -> min(settled, (touchdown + settled) / 2.0)
+        }
     }
 
     /**

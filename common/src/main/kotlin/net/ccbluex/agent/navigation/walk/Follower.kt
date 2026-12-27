@@ -77,6 +77,7 @@ internal class Follower(
     val dive get() = movement.dive
     val isPlainWalk get() = movement.isPlainWalk
     val safeWalk get() = movement.safeWalk
+    val isJumping: Boolean get() = route.step?.jump != null
     val building: Boolean get() = route.building
     val nextBlock: BlockPos? get() = route.nextBlock
     val view: ViewRotation? get() = crossing.view
@@ -106,13 +107,19 @@ internal class Follower(
     fun clear() {
         movement = Movement.NONE
         stuckAt = null
+        stride.resetSample()
         hops.clear()
         bridgeLine = null
         crossing.clear()
         route.clear()
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun positionCorrected() {
+        stride.reset()
         hops.clear()
         route.resetProgress()
     }
