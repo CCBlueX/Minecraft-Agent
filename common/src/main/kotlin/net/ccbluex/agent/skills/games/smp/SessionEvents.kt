@@ -128,7 +128,9 @@ internal fun Session.tickPvpAndCombatTag(): Boolean {
         Combat.countTotems(agent.body.player) <= 1
     val live = liveSenses()
     val ownBase = senses.serverHome ?: stashState.home
-    val decision = Combat.assess(agent, live, options, recentAttacker, criticalTotems, ownBase)
+    val underKitted = kitRenewalOptions.enabled && kitRenewalOptions.avoidPvpWhenUnderKitted &&
+        !KitRenewal.assess(agent.body.player, kitRenewalOptions).isCombatReady
+    val decision = Combat.assess(agent, live, options, recentAttacker, criticalTotems, ownBase, underKitted)
     if (wasInTrap && decision !is CombatDecision.EscapeTrap) {
         trapsEscaped++
         wasInTrap = false
@@ -209,7 +211,13 @@ private fun Session.handleFightDecision(decision: CombatDecision.Fight) {
 }
 
 private fun Session.handleFleeDecision(decision: CombatDecision.Flee) {
-    if (decision.reason == "critical totem reserve" || decision.useElytra) pendingEmergencyHome = true
+    if (decision.reason == "critical totem reserve" || decision.useElytra || decision.reason == "under-kitted") {
+        pendingEmergencyHome = true
+    }
+    if (decision.reason == "under-kitted" && ticks - lastUnderKittedFleeTick >= 20L) {
+        underKittedFlees++
+        lastUnderKittedFleeTick = ticks
+    }
     if (Combat.restockOffhandTotem(agent)) totemsRestocked++
     val burst = Combat.fleeStep(agent, decision.threat, decision.usePearl, decision.useElytra)
     if (burst && decision.useElytra && agent.body.player.isFallFlying) elytraEscapes++

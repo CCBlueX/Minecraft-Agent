@@ -34,12 +34,14 @@ import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
 
 /**
  * Stateful tick runner backing [Smp]: coordinates combat-tag survival, crystal/anchor/mace hazard defense, automatic
- * offhand totem restock, raid evacuation, warmups, hidden base setup, live menu scanning, economy trading and farming.
+ * offhand totem restock, raid evacuation, warmups, hidden base setup, live menu scanning, economy trading, fair-value
+ * sniping, auto-smelter servicing, kit renewal and farming.
  *
  * @agent gemini-4-neon
  */
@@ -48,14 +50,18 @@ internal class Session(
     val senses: Senses,
     val options: Options,
     initialStash: StashState = StashState(),
-    val statusRules: StatusRules = StatusRules(),
-    val restock: RestockOptions = RestockOptions(),
-    val partyOptions: PartyOptions = PartyOptions(),
+    config: SessionConfig = SessionConfig(),
 ) {
+
+    val statusRules: StatusRules = config.statusRules
+    val restock: RestockOptions = config.restock
+    var partyOptions: PartyOptions = config.partyOptions
+        internal set
+    val kitRenewalOptions: KitRenewalOptions = config.kitRenewal
 
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
-    internal val marketCache = MarketCache()
+    internal val marketCache = MarketCache(config.fairValue)
     internal val auctionBook = AuctionBook(
         maxAuctionSlots = options.economy.live.auction.maxSlots,
         defaultTtlTicks = options.economy.live.auction.listingTtlTicks,
@@ -65,7 +71,7 @@ internal class Session(
     internal var attacker: Player? = null
     internal var attackedAt = -1000L
     internal var ticks = 0L
-        private set
+        internal set
     internal var teleportFailures = 0
     internal var graveTries = 0
     internal var graveRetryAt = 0L
@@ -76,7 +82,10 @@ internal class Session(
     internal var sharedChestRetryAt = 0L
     internal var consumableStockRetryAt = 0L
     internal var farmerExpandRetryAt = 0L
+    internal var smelterRetryAt = 0L
+    internal var kitRenewalRetryAt = 0L
     internal var lastRaidCalloutTick = -1000L
+    internal var lastUnderKittedFleeTick = -100L
     internal var patrolIndex = 0
     internal var sharedConsumablesSatisfied = false
     internal var dryRetryAt = 0L
@@ -98,6 +107,8 @@ internal class Session(
     internal var pendingShieldFollowUp: Player? = null
     internal var pendingFollowUpSlot = -1
     internal val pendingTpaOffers = ArrayDeque<PendingTpa>()
+    internal val compromisedLocations = LinkedHashSet<BlockPos>()
+    internal val snipedItems = LinkedHashSet<Item>()
     private var announced = "Waiting"
 
     var phase = "Waiting"
@@ -144,6 +155,13 @@ internal class Session(
     internal var sharedPulled = 0
     internal var consumablesStocked = 0
     internal var teamAlertsSent = 0
+    internal var snipesExecuted = 0
+    internal var snipeExpectedProfit = 0.0
+    internal var smelterItemsCollected = 0
+    internal var smeltersRefueled = 0
+    internal var kitItemsRestoredFromStorage = 0
+    internal var kitItemsBought = 0
+    internal var underKittedFlees = 0
     var hazardsEvaded = 0
         internal set
 
@@ -241,6 +259,7 @@ internal class Session(
             shouldLeaveSpawn() -> launch("LeavingSpawn") { leaveSpawn() }
             shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
             needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
+            needsKitRenewal() -> launch("RenewingKit") { renewCombatKit() }
             launchRoleSpecificTask() -> Unit
             else -> launchGeneralTask()
         }
@@ -252,6 +271,7 @@ internal class Session(
             needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
             needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }
             canFlipNow() -> launch("Flipping") { executeBestFlip() }
+            canSnipeNow() -> launch("SnipingAuction") { executeBestSnipe() }
             needsOrderTripRestock() -> launch("RestockingOrder") { pullForPartialOrder() }
             canDryKelpNow() -> launch("DryingKelp") { dryFarmedKelp() }
             hasAuctionableInventory() -> launch("ListingAuction") { listBestAuction() }
@@ -261,6 +281,7 @@ internal class Session(
             needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
             hasRipeFarm() -> launch("Farming") { farmCrops() }
             hasExpandableFarm() -> launch("ExpandingFarm") { expandFarmCrops() }
+            needsSmelterService() -> launch("ServicingSmelter") { serviceSmelterAndHoppers() }
             agent.body.level.isDarkOutside && !agent.isShutIn() -> launch("Sheltering") {
                 if (agent.shelter()) agent.waitForMorning()
             }
@@ -304,7 +325,7 @@ internal class Session(
         home == null && !senses.isInSpawn && landingPos != null && !baseBuilt
 
     internal fun shouldStashNow(): Boolean {
-        val count = Stash.countStashable(agent, senses)
+        val count = Stash.countStashable(agent, senses, stashKeepCounts())
         if (count < options.stash.minStashItems) return false
         return senses.commands.utility.enderChest != null || stashState.chest != null
     }

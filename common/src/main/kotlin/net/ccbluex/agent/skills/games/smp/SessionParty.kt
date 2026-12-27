@@ -185,6 +185,7 @@ private fun Session.launchFarmerTask(): Boolean {
             expandFarmCrops()
             farmerExpandRetryAt = ticks + FARMER_EXPAND_COOLDOWN_TICKS
         }
+        needsSmelterService() -> launch("ServicingSmelter") { serviceSmelterAndHoppers() }
         shouldDepositFarmerSurplus() -> launch("DepositingSurplus") { depositFarmerSurplus() }
         needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
         else -> launch("Idle") { waitTicks(10) }
@@ -199,6 +200,7 @@ private fun Session.launchTraderTask(): Boolean {
         needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
         needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }
         canFlipNow() -> launch("Flipping") { executeBestFlip() }
+        canSnipeNow() -> launch("SnipingAuction") { executeBestSnipe() }
         canDryKelpNow() -> launch("DryingKelp") { dryFarmedKelp() }
         hasAuctionableInventory() -> launch("ListingAuction") { listBestAuction() }
         hasSellableInventory() -> launch("Trading") { sellBestInventory() }

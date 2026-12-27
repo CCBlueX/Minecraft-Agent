@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-27",
+  "change": "feat(smp): add level senses, session snapshots, fair-value sniping, smelter loops, and kit renewal",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 0,
+        "cachedInput": 0,
+        "cacheWrite": 0,
+        "output": 0
+      },
+      "usd": 0
+    }
+  ]
+}

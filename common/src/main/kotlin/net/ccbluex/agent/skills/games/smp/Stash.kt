@@ -271,6 +271,80 @@ public object Stash {
         return total
     }
 
+    /**
+     * Counts how many items currently carried qualify for stashing while keeping [keepCounts] per item in inventory
+     * (e.g. active combat-kit reserves or sniped items awaiting `/ah` relisting).
+     */
+    internal fun countStashable(agent: Agent, senses: Senses, keepCounts: Map<Item, Int>): Int {
+        if (keepCounts.isEmpty()) return countStashable(agent, senses)
+        val inventory = agent.body.player.inventory
+        val kept = HashMap<Item, Int>()
+        var total = 0
+        for (slot in 0 until Inventory.INVENTORY_SIZE) {
+            val stack = inventory.getItem(slot)
+            if (!shouldStash(stack, slot, inventory, senses)) continue
+            val reserve = keepCounts[stack.item] ?: 0
+            val alreadyKept = kept[stack.item] ?: 0
+            if (alreadyKept < reserve) {
+                kept[stack.item] = alreadyKept + stack.count
+            } else {
+                total += stack.count
+            }
+        }
+        return total
+    }
+
+    internal suspend fun stashValuables(
+        agent: Agent,
+        senses: Senses,
+        chest: BlockPos?,
+        options: Options,
+        keepCounts: Map<Item, Int>,
+        abort: BooleanSupplier,
+    ): Int {
+        if (keepCounts.isEmpty()) return stashValuables(agent, senses, chest, options, abort)
+        if (abort.asBoolean || senses.isCombatTagged) return 0
+        val inventory = agent.body.player.inventory
+        val stashableSlots = stashableSlotSet(inventory, senses, keepCounts)
+        if (stashableSlots.isEmpty()) return 0
+        var moved = 0
+        val ecCommand = senses.commands.utility.enderChest
+        if (ecCommand != null) {
+            val allowedItems = stashableSlots.map { inventory.getItem(it).item }.toHashSet()
+            val outcome = agent.depositToMenu(
+                openCommand = { senses.sendCommand(ecCommand) },
+                items = ItemMatch { it.item in allowedItems && shouldStashAny(it, inventory, senses) },
+                maxCount = countStashable(agent, senses, keepCounts),
+                spec = options.stash.enderChestMenu,
+                abort = BooleanSupplier { abort.asBoolean || senses.isCombatTagged },
+            )
+            if (outcome is MenuOutcome.Succeeded) moved += outcome.itemsMoved
+        }
+        if (chest != null && !abort.asBoolean && !senses.isCombatTagged &&
+            countStashable(agent, senses, keepCounts) > 0
+        ) {
+            moved += depositToPhysicalChest(agent, senses, chest, abort, keepCounts)
+        }
+        return moved
+    }
+
+    private fun stashableSlotSet(inventory: Inventory, senses: Senses, keepCounts: Map<Item, Int>): Set<Int> {
+        val kept = HashMap<Item, Int>()
+        val slots = HashSet<Int>()
+        for (slot in 0 until Inventory.INVENTORY_SIZE) {
+            val stack = inventory.getItem(slot)
+            if (!shouldStash(stack, slot, inventory, senses)) continue
+            val reserve = keepCounts[stack.item] ?: 0
+            val alreadyKept = kept[stack.item] ?: 0
+            if (alreadyKept < reserve) {
+                kept[stack.item] = alreadyKept + stack.count
+            } else {
+                slots += slot
+            }
+        }
+        return slots
+    }
+
     private fun hasStashableItems(agent: Agent, senses: Senses): Boolean = countStashable(agent, senses) > 0
 
     private suspend fun depositToPhysicalChest(
@@ -278,15 +352,18 @@ public object Stash {
         senses: Senses,
         chest: BlockPos,
         abort: BooleanSupplier,
+        keepCounts: Map<Item, Int> = emptyMap(),
     ): Int {
         if (!agent.useBlock(chest) { agent.body.containerMenu != null || abort.asBoolean }) return 0
         val menu = agent.body.containerMenu ?: return 0
         agent.standStill()
         var moved = 0
         val inventory = agent.body.player.inventory
+        val allowed = if (keepCounts.isEmpty()) null else stashableSlotSet(inventory, senses, keepCounts)
         try {
             val targets = menu.slots.filter { slot ->
                 slot.isPlayerInventory && slot.containerSlot < Inventory.INVENTORY_SIZE &&
+                    (allowed == null || slot.containerSlot in allowed) &&
                     shouldStash(slot.item, slot.containerSlot, inventory, senses)
             }
             for (slot in targets) {

@@ -23,7 +23,9 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.market.Economy
+import net.ccbluex.agent.skills.market.FairValueTracker
 import net.ccbluex.agent.skills.market.Listing
+import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.skills.market.TradePlan
 import net.ccbluex.agent.skills.market.Trading
 import net.ccbluex.agent.world.TagKey
@@ -52,16 +54,32 @@ internal object Restock {
         economy: Economy,
         reserveBalance: Double,
         options: RestockOptions,
+        fairValue: FairValueTracker? = null,
     ): TradePlan.Buy? {
+        val safeEconomy = filterOverpricedAuctions(economy, fairValue)
         if (options.enabled) {
-            nextConsumableRestock(inventory, economy, reserveBalance, options)?.let { return it }
+            nextConsumableRestock(inventory, safeEconomy, reserveBalance, options)?.let { return it }
         }
-        bestGearUpgrade(inventory, economy, reserveBalance)?.let { return it }
+        bestGearUpgrade(inventory, safeEconomy, reserveBalance)?.let { return it }
         if (options.enabled && options.restockTools) {
-            nextToolRestock(inventory, economy, reserveBalance)?.let { return it }
+            nextToolRestock(inventory, safeEconomy, reserveBalance)?.let { return it }
         }
         return null
     }
+
+    private fun filterOverpricedAuctions(economy: Economy, fairValue: FairValueTracker?): Economy {
+        if (fairValue == null) return economy
+        return object : Economy by economy {
+            override val listings: List<Listing>
+                get() = economy.listings.filter { listing ->
+                    listing.source != ListingSource.AUCTION ||
+                        (!fairValue.isListingOverpriced(listing, MAX_AUCTION_OVERPAY) &&
+                            !fairValue.isSpoofSpike(listing.stack.item, listing.price / listing.stack.count))
+                }
+        }
+    }
+
+    private const val MAX_AUCTION_OVERPAY = 1.35
 
     private fun nextConsumableRestock(
         inventory: Inventory,

@@ -25,14 +25,11 @@ import net.ccbluex.agent.skills.craft.craft
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.Economy
-import net.ccbluex.agent.skills.market.Listing
-import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.MenuOutcome
 import net.ccbluex.agent.skills.market.SaleChannel
 import net.ccbluex.agent.skills.market.TradePlan
 import net.ccbluex.agent.skills.market.Trading
-import net.ccbluex.agent.skills.market.buyFromMenu
 import net.ccbluex.agent.skills.market.depositToMenu
 import net.ccbluex.agent.skills.market.fulfillOrderInMenu
 import net.ccbluex.agent.tick.waitTicks
@@ -181,6 +178,7 @@ internal suspend fun Session.listBestAuction() {
     val listed = (before - after).coerceAtLeast(0)
     if (listed > 0) {
         auctionBook.recordListed(plan.item, listed, plan.listPrice, ticks)
+        if (agent.body.player.inventory.countItem(plan.item) == 0) snipedItems.remove(plan.item)
         auctionsListed++
         itemsSold += listed
         auctionRetryAt = ticks + options.economy.live.auctionCooldownTicks
@@ -254,26 +252,6 @@ private suspend fun Session.executeProcessedSale(plan: TradePlan.ProcessAndSell)
     }
 }
 
-private suspend fun Session.buyListing(listing: Listing): Boolean {
-    val market = senses.commands.market
-    val command = if (listing.source == ListingSource.AUCTION) market.auction ?: market.shop else market.shop
-    if (command == null) return false
-    marketCache.recordAttemptedListing(listing)
-    val countBefore = agent.body.player.inventory.countItem(listing.stack.item)
-    val category = listing.category?.let { MenuButton.ByName(it) }
-    val target = MenuButton.ByItem(ItemMatch.of(listing.stack.item))
-    val outcome = agent.buyFromMenu(
-        openCommand = { senses.sendCommand(command) },
-        category = category,
-        target = target,
-        spec = options.economy.shopMenu,
-        abort = abortCheck(),
-    )
-    if (outcome !is MenuOutcome.Succeeded) return false
-    val countAfter = agent.body.player.inventory.countItem(listing.stack.item)
-    return countAfter > countBefore
-}
-
 internal suspend fun Session.directSell(item: Item, quantity: Int): Int {
     val sellCmd = senses.commands.market.sell ?: return 0
     val outcome = agent.depositToMenu(
@@ -313,6 +291,7 @@ private fun Session.bestCarriedAuction(economy: Economy): Pair<Int, TradePlan.Li
         val stack = inventory.getItem(slot)
         if (stack.isEmpty) continue
         val eligible = stack.item in COMMODITIES ||
+            stack.item in snipedItems ||
             (Stash.isValuable(stack, senses) && Stash.shouldStash(stack, slot, inventory, senses))
         if (!eligible) continue
         val plan = Trading.bestAuctionListing(
@@ -386,6 +365,7 @@ private fun Session.nextPurchase(economy: Economy): TradePlan.Buy? {
         economy = economy,
         reserveBalance = options.economy.reserveBalance,
         options = effectiveRestock,
+        fairValue = marketCache.fairValue,
     )
 }
 

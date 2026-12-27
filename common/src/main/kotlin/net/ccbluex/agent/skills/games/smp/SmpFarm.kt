@@ -27,12 +27,9 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.craft.SMELT_TICKS
 import net.ccbluex.agent.skills.craft.burnTicks
-import net.ccbluex.agent.skills.craft.carried
 import net.ccbluex.agent.skills.craft.clearCarried
-import net.ccbluex.agent.skills.craft.click
 import net.ccbluex.agent.skills.craft.countOf
 import net.ccbluex.agent.skills.craft.openStation
-import net.ccbluex.agent.skills.craft.putBack
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.farm.Crops
 import net.ccbluex.agent.skills.farm.Farm
@@ -46,8 +43,6 @@ import net.ccbluex.agent.skills.useItemOn
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
-import net.ccbluex.agent.world.ContainerInput
-import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockKind
@@ -194,6 +189,46 @@ public object SmpFarm {
     ): Int = SmpFarmExpansion.depositOverflow(agent, center, range, chest, abort)
 
     /**
+     * Finds chests or barrels within [range] of [center] that are fed by an adjacent hopper pointing into them.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    public fun findHopperCollectionChests(level: Level, center: BlockPos, range: Double): List<BlockPos> =
+        SmpSmelter.findHopperCollectionChests(level, center, range)
+
+    /**
+     * Harvests finished smelted goods and farm outputs from hopper-fed collection chests around [center]; returns
+     * how many items were collected.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    @JvmOverloads
+    public suspend fun collectHopperChests(
+        agent: Agent,
+        center: BlockPos,
+        range: Double,
+        abort: BooleanSupplier = BooleanSupplier { false },
+    ): Int = SmpSmelter.collectHopperChests(agent, center, range, abort)
+
+    /**
+     * Collects from hopper-fed output chests, pulls finished stacks from smokers and furnaces around [center],
+     * auto-refuels stations below [minFuelItems], and feeds carried raw smeltables cleanly.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    @JvmOverloads
+    public suspend fun serviceSmelters(
+        agent: Agent,
+        center: BlockPos,
+        range: Double,
+        minFuelItems: Int = 4,
+        abort: BooleanSupplier = BooleanSupplier { false },
+    ): SmelterServiceResult = SmpSmelter.serviceSmelters(agent, center, range, minFuelItems, abort)
+
+    /**
      * Harvests ripe bamboo, sugar-cane, kelp and cactus rows around [center] while strictly preserving every base
      * stalk, replants missing row gaps when [options.replantGaps] is enabled, and tends any remaining tilled crops.
      * Returns how many crops were harvested.
@@ -263,12 +298,12 @@ public object SmpFarm {
         abort: BooleanSupplier,
     ): Int = try {
         agent.standStill()
-        var taken = takeResult(agent, menu)
+        var taken = SmpSmelter.takeResult(agent, menu)
         val loaded = loadKelpAndFuel(agent, menu, batch, ticksPerItem)
         if (loaded > 0) {
             waitForDriedOutput(agent, menu, ticksPerItem, abort)
             waitTicks(1)
-            taken += takeResult(agent, menu)
+            taken += SmpSmelter.takeResult(agent, menu)
         }
         taken
     } finally {
@@ -279,7 +314,7 @@ public object SmpFarm {
     private fun loadKelpAndFuel(agent: Agent, menu: FurnaceMenu, batch: Int, ticksPerItem: Int): Int {
         val existing = menu.slots[INPUT_SLOT].item
         if (existing.isEmpty) {
-            moveInto(agent, menu, setOf(Items.KELP), INPUT_SLOT, batch)
+            SmpSmelter.moveInto(agent, menu, setOf(Items.KELP), INPUT_SLOT, batch)
         } else if (!existing.`is`(Items.KELP)) {
             return 0
         }
@@ -290,7 +325,7 @@ public object SmpFarm {
         if (burning == 0 && fuel == null) return 0
         if (fuel != null) {
             val needed = ceil((queued * ticksPerItem - burning).toDouble() / burnTicks(fuel)).toInt()
-            if (needed > 0) moveInto(agent, menu, setOf(fuel), FUEL_SLOT, needed)
+            if (needed > 0) SmpSmelter.moveInto(agent, menu, setOf(fuel), FUEL_SLOT, needed)
         }
         return queued
     }
@@ -314,32 +349,6 @@ public object SmpFarm {
             }
             if (timedOut || abort.asBoolean) break
         }
-    }
-
-    private fun moveInto(agent: Agent, menu: ContainerMenu, items: Set<Item>, target: Int, amount: Int): Int {
-        var left = amount
-        while (left > 0) {
-            val source = carried(menu).firstOrNull { it.item.item in items } ?: break
-            agent.body.click(menu, source.index, 0, ContainerInput.PICKUP)
-            if (menu.carried.count <= left) {
-                left -= menu.carried.count
-                agent.body.click(menu, target, 0, ContainerInput.PICKUP)
-            } else {
-                repeat(left) { agent.body.click(menu, target, 1, ContainerInput.PICKUP) }
-                left = 0
-            }
-            agent.putBack(menu, source)
-            if (!menu.carried.isEmpty) break
-        }
-        return amount - left
-    }
-
-    private fun takeResult(agent: Agent, menu: FurnaceMenu): Int {
-        val result = menu.slots[RESULT_SLOT].item
-        if (result.isEmpty) return 0
-        val count = result.count
-        agent.body.click(menu, RESULT_SLOT, 0, ContainerInput.QUICK_MOVE)
-        return count
     }
 
     private suspend fun replantRowGaps(agent: Agent, center: BlockPos, range: Double, abort: BooleanSupplier) {

@@ -30,8 +30,12 @@ private const val DRY_RETRY_TICKS = 100L
  * @agent gemini-4-neon
  */
 internal suspend fun Session.evacuateBase() {
+    val oldHome = stashState.home ?: senses.serverHome
+    val oldChest = stashState.chest
     when (val outcome = Evacuation.evacuate(agent, liveSenses(), stashState, options, BooleanSupplier { hitSignal })) {
         is EvacuationOutcome.Relocated -> {
+            oldHome?.let(compromisedLocations::add)
+            oldChest?.let(compromisedLocations::add)
             stashState = outcome.newStash
             itemsStashed += outcome.itemsSaved
             shulkersEvacuated += outcome.shulkersSaved
@@ -127,7 +131,7 @@ internal suspend fun Session.buildHiddenBase() {
  * @agent gemini-4-neon
  */
 internal suspend fun Session.stashValuables() {
-    val moved = Stash.stashValuables(agent, senses, stashState.chest, options, abortCheck())
+    val moved = Stash.stashValuables(agent, senses, stashState.chest, options, stashKeepCounts(), abortCheck())
     itemsStashed += moved
     stashState = stashState.copy(stashedItems = stashState.stashedItems + moved)
 }
@@ -280,4 +284,25 @@ internal fun Session.partyMetrics(): PartyMetrics = PartyMetrics(
     sharedPulled = sharedPulled,
     consumablesStocked = consumablesStocked,
     teamAlertsSent = teamAlertsSent,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.snipeMetrics(): SnipeMetrics = SnipeMetrics(
+    snipesExecuted = snipesExecuted,
+    expectedProfit = snipeExpectedProfit,
+    baitListingsRejected = marketCache.fairValue.rejectedBaitCount,
+    trackedItems = marketCache.fairValue.trackedItemCount,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.renewalMetrics(): RenewalMetrics = RenewalMetrics(
+    smelterItemsCollected = smelterItemsCollected,
+    smeltersRefueled = smeltersRefueled,
+    kitRestoredFromStorage = kitItemsRestoredFromStorage,
+    kitItemsBought = kitItemsBought,
+    underKittedFlees = underKittedFlees,
 )

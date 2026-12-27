@@ -157,6 +157,23 @@ public data class BuyOrderProposal(
     public val margin: Double,
 )
 
+/**
+ * Immutable persistence snapshot of [AuctionBook] active slots, partial buy-order progress, posted input orders and
+ * realized counters for reconnect-resilient sessions.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class AuctionBookSnapshot @JvmOverloads constructor(
+    public val activeListings: List<TrackedAuction> = emptyList(),
+    public val orders: List<PartialOrderProgress> = emptyList(),
+    public val postedOrders: List<BuyOrderProposal> = emptyList(),
+    public val realizedProfit: Double = 0.0,
+    public val totalSales: Int = 0,
+    public val totalReprices: Int = 0,
+    public val totalFloorReclaims: Int = 0,
+)
+
 internal fun evaluateInputOrderProposal(
     economy: Economy,
     input: Item,

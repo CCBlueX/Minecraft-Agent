@@ -68,12 +68,24 @@ public object Combat {
         attacker: Player?,
         criticalTotemReserve: Boolean = false,
         ownBasePos: BlockPos? = null,
+        underKitted: Boolean = false,
     ): CombatDecision {
         val player = agent.body.player
         val threat = nearestThreat(agent, senses, attacker)
         return assessUrgent(agent, senses, options, threat, criticalTotemReserve, ownBasePos)
+            ?: assessUnderKitted(agent, threat, underKitted)
             ?: selectCombatBuffDecision(player, senses, threat, criticalTotemReserve)
             ?: assessEngagement(agent, senses, threat)
+    }
+
+    private fun assessUnderKitted(agent: Agent, threat: Player?, underKitted: Boolean): CombatDecision? {
+        if (!underKitted || threat == null) return null
+        return CombatDecision.Flee(
+            threat = threat,
+            usePearl = canPearlFrom(agent.body.player, threat),
+            reason = "under-kitted",
+            useElytra = CombatCounterplay.canElytraEscape(agent),
+        )
     }
 
     private fun assessUrgent(

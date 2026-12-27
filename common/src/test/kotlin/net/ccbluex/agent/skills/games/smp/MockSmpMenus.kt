@@ -57,10 +57,13 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     private var menuSlots = Array(27) { McItemStack.EMPTY }
     private val furnace = MockSmpFurnace(server)
     private var rtpCount = 0
+    internal var listingsPerPage: Int = 2
 
-    fun openFurnaceMenu(isSmoker: Boolean) {
+    fun furnaceState(): MockSmpFurnace = furnace
+
+    fun openFurnaceMenu(isSmoker: Boolean, pos: BlockPos? = null) {
         openMenuKind = "furnace"
-        server.currentMenu = furnace.open(isSmoker)
+        server.currentMenu = furnace.open(isSmoker, pos)
     }
     fun openCraftingMenu() {
         openMenuKind = "crafting"
@@ -238,7 +241,8 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     private fun populateListingPage(source: ListingSource, category: String?) {
         menuSlots = emptyContainer()
         val matching = server.listings.filter { it.source == source && (category == null || it.category == category) }
-        matching.drop((openMenuPage - 1) * 2).take(2).forEachIndexed { idx, listing ->
+        val perPage = listingsPerPage.coerceIn(1, 16)
+        matching.drop((openMenuPage - 1) * perPage).take(perPage).forEachIndexed { idx, listing ->
             val stack = listing.stack.toMinecraft().copy()
             stack.set(DataComponents.CUSTOM_NAME, Component.literal("§b${listing.id}"))
             val loreLines = buildList {
@@ -252,7 +256,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
             stack.set(DataComponents.LORE, ItemLore(loreLines))
             menuSlots[10 + idx] = stack
         }
-        if (matching.size > openMenuPage * 2) menuSlots[26] = namedStack(Items.ARROW, "§eNext Page")
+        if (matching.size > openMenuPage * perPage) menuSlots[26] = namedStack(Items.ARROW, "§eNext Page")
     }
 
     private fun populateOrdersPage() {
@@ -299,10 +303,12 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
             populateListingPage(source, openMenuCategory)
             return openMenu()
         }
-        val listing = server.listings.firstOrNull {
-            it.source == source && (openMenuCategory == null || it.category == openMenuCategory) &&
-                it.stack.item == clicked.item.toAgent()
-        } ?: return
+        val matching = server.listings.filter {
+            it.source == source && (openMenuCategory == null || it.category == openMenuCategory)
+        }
+        val listing = matching.firstOrNull { it.id == label }
+            ?: matching.firstOrNull { it.stack.item == clicked.item.toAgent() }
+            ?: return
         selectedListing = listing
         openMenuKind = "buy-confirm"
         menuSlots = emptyContainer().also { it[13] = namedStack(Items.EMERALD, "§aConfirm") }

@@ -23,6 +23,7 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.games.GameMode
 import net.ccbluex.agent.skills.games.RoundSenses
+import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.world.entity.Entity
 
 /**
@@ -136,10 +137,37 @@ public data class PartyMetrics @JvmOverloads constructor(
 )
 
 /**
+ * Fair-value `/ah` sniping and spoof-bait rejection counters recorded by [Smp].
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class SnipeMetrics @JvmOverloads constructor(
+    public val snipesExecuted: Int = 0,
+    public val expectedProfit: Double = 0.0,
+    public val baitListingsRejected: Int = 0,
+    public val trackedItems: Int = 0,
+)
+
+/**
+ * Auto-smelter collection, refueling, combat-kit renewal and under-kitted disengagement counters recorded by [Smp].
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class RenewalMetrics @JvmOverloads constructor(
+    public val smelterItemsCollected: Int = 0,
+    public val smeltersRefueled: Int = 0,
+    public val kitRestoredFromStorage: Int = 0,
+    public val kitItemsBought: Int = 0,
+    public val underKittedFlees: Int = 0,
+)
+
+/**
  * Server-agnostic SMP [GameMode] driven on a [net.ccbluex.agent.tick.TickScope]: handles combat-tag survival and PvP
  * disengagement, warmup-disciplined teleports, concealed underground base and stash building, multi-page GUI economy
- * trading (direct sales with category multipliers, buy-order fulfillment, order flipping, gear upgrades), heart-risk
- * discipline and co-op grave recovery.
+ * trading (direct sales with category multipliers, buy-order fulfillment, order flipping, fair-value sniping, gear
+ * upgrades), combat-kit renewal, auto-smelter harvesting, heart-risk discipline and co-op grave recovery.
  *
  * @agent gemini-4-neon
  */
@@ -151,9 +179,12 @@ public class Smp @JvmOverloads constructor(
     private val statusRules: StatusRules = StatusRules(),
     private val restock: RestockOptions = RestockOptions(),
     private val party: PartyOptions = PartyOptions(),
+    private val kitRenewal: KitRenewalOptions = KitRenewalOptions.DISABLED,
 ) : GameMode {
 
     private var session: Session? = null
+    private var fairValueOptions: FairValueOptions = FairValueOptions()
+    private var pendingSnapshot: SmpSnapshot? = null
     private val pendingEvents = ArrayDeque<ServerEvent>()
 
     override val name: String
@@ -225,10 +256,64 @@ public class Smp @JvmOverloads constructor(
         get() = session?.partyMetrics() ?: PartyMetrics()
 
     /**
+     * Snapshot of fair-value `/ah` sniping and spoof-bait rejection counters.
+     *
+     * @agent gemini-4-neon
+     */
+    public val snipeMetrics: SnipeMetrics
+        get() = session?.snipeMetrics() ?: SnipeMetrics()
+
+    /**
+     * Snapshot of auto-smelter collection, refueling, kit renewal and under-kitted disengagement counters.
+     *
+     * @agent gemini-4-neon
+     */
+    public val renewalMetrics: RenewalMetrics
+        get() = session?.renewalMetrics() ?: RenewalMetrics()
+
+    /**
      * Current concealed base and stash state, if any.
      */
     public val stash: StashState
-        get() = session?.stashState ?: StashState()
+        get() = session?.stashState ?: pendingSnapshot?.stash?.stash ?: initialStash
+
+    /**
+     * Configures rolling fair-value and spoof-protection parameters for this [Smp] instance before ticking.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun withFairValue(options: FairValueOptions): Smp {
+        fairValueOptions = options
+        return this
+    }
+
+    /**
+     * Captures an immutable [SmpSnapshot] of session state (vault coordinates, compromised bases, active `/ah` slots,
+     * partial buy orders, learned fair-value baselines and party roster) for reconnect-resilient persistence.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun snapshot(): SmpSnapshot = session?.snapshot()
+        ?: pendingSnapshot
+        ?: SmpSnapshot(
+            stash = StashSnapshot(stash = initialStash, serverHome = smpSenses.serverHome),
+            party = PartySnapshot(
+                role = party.role,
+                trustedTeammates = party.trustedTeammates,
+                sharedChest = party.sharedChest,
+            ),
+        )
+
+    /**
+     * Restores [snapshot] into the active session (or queues it to apply before the first [tick]), resuming active
+     * `/ah` slots, partial buy-order remainders, vault coordinates, fair-value baselines and party roster cleanly.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun restore(snapshot: SmpSnapshot) {
+        val current = session
+        if (current != null) current.restore(snapshot) else pendingSnapshot = snapshot
+    }
 
     /**
      * Parses a raw server chat message using [statusRules], feeds every extracted [ServerEvent] into the live
@@ -276,8 +361,18 @@ public class Smp @JvmOverloads constructor(
 
     override fun tick(agent: Agent) {
         val current = session?.takeIf { it.agent === agent }
-            ?: Session(agent, smpSenses, options, initialStash, statusRules, restock, party).also { created ->
+            ?: Session(
+                agent = agent,
+                senses = smpSenses,
+                options = options,
+                initialStash = initialStash,
+                config = SessionConfig(statusRules, restock, party, kitRenewal, fairValueOptions),
+            ).also { created ->
                 session = created
+                pendingSnapshot?.let { snap ->
+                    created.restore(snap)
+                    pendingSnapshot = null
+                }
                 while (pendingEvents.isNotEmpty()) created.applyServerEvent(pendingEvents.removeFirst())
             }
         current.tick()

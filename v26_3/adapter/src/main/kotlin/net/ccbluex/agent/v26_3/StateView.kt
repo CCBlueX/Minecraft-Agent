@@ -130,10 +130,21 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
     override fun isCollisionShapeFullBlock(level: BlockGetter, pos: BlockPos): Boolean =
         handle.isCollisionShapeFullBlock(level.toMinecraft(), pos.toMinecraft())
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     @Suppress("UNCHECKED_CAST")
     override fun <T : Any> getOptionalValue(property: Property<T>): T? {
         val game = property.toMinecraft() ?: return null
-        val value = handle.getOptionalValue(game).orElse(null) ?: return null
+        val direct = handle.getOptionalValue(game).orElse(null)
+        val value = direct
+            ?: if (property === BlockStateProperties.FACING) {
+                handle.getOptionalValue(McProperties.FACING_HOPPER).orElse(null)
+            } else {
+                null
+            }
+            ?: return null
         return fromGame(value) as T?
     }
 

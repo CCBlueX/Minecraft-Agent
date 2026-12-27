@@ -22,6 +22,8 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.Conversion
 import net.ccbluex.agent.skills.market.Economy
+import net.ccbluex.agent.skills.market.FairValueOptions
+import net.ccbluex.agent.skills.market.FairValueTracker
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.skills.market.SellQuote
@@ -32,13 +34,15 @@ import java.util.Locale
 
 /**
  * Stale-aware live market cache for [Session]: merges tooltip-scanned auction listings, buy orders and shop sell
- * quotes with the host's [Economy], applies real-time [ServerEvent] balance/multiplier updates, and immediately
- * blacklists raced or sold-out listings and filled orders so the bot never loops on stale entries.
+ * quotes with the host's [Economy], applies real-time [ServerEvent] balance/multiplier updates, tracks rolling
+ * median + EWMA fair-value baselines via [FairValueTracker], and immediately blacklists raced or sold-out listings
+ * and filled orders so the bot never loops on stale entries.
  *
  * @agent gemini-4-neon
  */
-internal class MarketCache {
+internal class MarketCache(fairValueOptions: FairValueOptions = FairValueOptions()) {
 
+    internal val fairValue = FairValueTracker(fairValueOptions)
     private var scannedListings: MutableList<Listing> = ArrayList()
     private var scannedOrders: MutableList<BuyOrder> = ArrayList()
     private var scannedQuotes: MutableList<SellQuote> = ArrayList()
@@ -77,12 +81,38 @@ internal class MarketCache {
         lastScanTick = nowTicks
         pruneBlacklists(nowTicks)
         if (listings.isNotEmpty()) {
-            scannedListings = listings.filter { it.id !in blacklistedListings }.toMutableList()
+            val active = listings.filter { it.id !in blacklistedListings }
+            scannedListings = active.toMutableList()
+            fairValue.observeAll(active, nowTicks)
         }
         if (orders.isNotEmpty()) {
             scannedOrders = orders.filter { it.id !in blacklistedOrders }.toMutableList()
         }
         if (quotes.isNotEmpty()) scannedQuotes = quotes.toMutableList()
+    }
+
+    fun observe(listings: Collection<Listing>, nowTicks: Long) {
+        if (listings.isNotEmpty()) fairValue.observeAll(listings, nowTicks)
+    }
+
+    fun snapshot(): MarketSnapshot = MarketSnapshot(
+        fairValues = fairValue.snapshot(),
+        liveBalance = liveBalance,
+        liveSecondaryBalance = liveSecondaryBalance,
+        globalMultiplier = globalMultiplier,
+        categoryMultipliers = liveMultipliers.toMap(),
+        stackedMultipliers = stackedMultipliers.toMap(),
+    )
+
+    fun restore(snapshot: MarketSnapshot) {
+        fairValue.restore(snapshot.fairValues)
+        liveBalance = snapshot.liveBalance
+        liveSecondaryBalance = snapshot.liveSecondaryBalance
+        globalMultiplier = snapshot.globalMultiplier
+        liveMultipliers.clear()
+        liveMultipliers.putAll(snapshot.categoryMultipliers)
+        stackedMultipliers.clear()
+        stackedMultipliers.putAll(snapshot.stackedMultipliers)
     }
 
     fun markScannedEmpty(nowTicks: Long) {
@@ -149,6 +179,7 @@ internal class MarketCache {
 
     fun view(base: Economy, nowTicks: Long = 0L): Economy {
         pruneBlacklists(nowTicks)
+        if (base.listings.isNotEmpty()) fairValue.observeAll(base.listings, nowTicks)
         val hasOverrides = scannedListings.isNotEmpty() || scannedOrders.isNotEmpty() ||
             scannedQuotes.isNotEmpty() || blacklistedListings.isNotEmpty() ||
             blacklistedOrders.isNotEmpty() || liveMultipliers.isNotEmpty() ||

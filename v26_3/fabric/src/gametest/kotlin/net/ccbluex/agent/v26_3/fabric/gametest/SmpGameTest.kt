@@ -80,6 +80,7 @@ internal val smp: GameTestScope.() -> Unit = {
         verifyStalkPreservingHarvest(agent)
         verifyLiveTrapEscapeAndFarmExpansion(agent)
         verifyLiveBlastCoverAndMultiTripTransfer(agent)
+        verifyLiveRound5ResilienceAndSustainment(agent)
         verifyConcealedVaultSetup(agent)
     } finally {
         run("tp $playerName 0.5 -60 0.5")
@@ -214,7 +215,7 @@ private fun GameTestScope.verifyConcealedVaultSetup(agent: TestAgent) {
     }
     val stash = checkNotNull(built) { "buildHiddenBase returned null" }
     val home = checkNotNull(stash.home) { "Vault home was null" }
-    val chest = checkNotNull(stash.chest) { "Vault chest was not placed" }
+    val chest = checkNotNull(stash.chest) { "Vault chest was not placed: $stash" }
     check(stash.isSealed) { "Vault was not sealed overhead" }
     check(home.y <= -63) { "Vault floor at y=${home.y}, expected <= -63" }
     check(savedHome == home) { "Expected saved home $home, got $savedHome" }

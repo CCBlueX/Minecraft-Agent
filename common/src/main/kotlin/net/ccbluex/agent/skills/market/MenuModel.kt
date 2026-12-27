@@ -107,6 +107,32 @@ public sealed interface MenuButton {
             return true
         }
     }
+
+    /**
+     * Matches a top-container listing slot for [item] whose parsed tooltip price is at most [maxPrice] (and matches
+     * [seller] when both are present), preventing clicks on overpriced spoof listings of the same item.
+     *
+     * @agent gemini-4-neon
+     */
+    public data class ByListing @JvmOverloads constructor(
+        public val item: ItemMatch,
+        public val maxPrice: Double,
+        public val seller: String = "",
+        public val minCount: Int = 1,
+    ) : MenuButton {
+        override fun matches(slot: Slot): Boolean {
+            if (slot.isPlayerInventory || slot.item.isEmpty || !item.matches(slot.item)) return false
+            if (slot.item.count < minCount) return false
+            val parsed = PriceParser.parseTooltip(slot.item)
+            val price = parsed.price
+            if (price != null && price > maxPrice * 1.001) return false
+            val slotSeller = parsed.seller
+            if (seller.isNotEmpty() && !slotSeller.isNullOrEmpty() && !slotSeller.equals(seller, ignoreCase = true)) {
+                return false
+            }
+            return true
+        }
+    }
 }
 
 /**

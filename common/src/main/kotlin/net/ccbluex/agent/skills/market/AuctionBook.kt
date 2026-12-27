@@ -331,6 +331,47 @@ public class AuctionBook @JvmOverloads constructor(
         posted += proposal
     }
 
+    /**
+     * Captures an immutable [AuctionBookSnapshot] of active listings, all tracked order progress (including finished
+     * entries), posted input orders and cumulative counters.
+     */
+    public fun snapshot(): AuctionBookSnapshot = AuctionBookSnapshot(
+        activeListings = listings.toList(),
+        orders = orders.values.toList(),
+        postedOrders = posted.toList(),
+        realizedProfit = realizedProfit,
+        totalSales = totalSales,
+        totalReprices = totalReprices,
+        totalFloorReclaims = totalFloorReclaims,
+    )
+
+    /**
+     * Restores active listings, partial order progress, posted orders and counters from [snapshot], replacing prior
+     * state and advancing the local id sequence past restored listings to prevent duplicate ids.
+     */
+    public fun restore(snapshot: AuctionBookSnapshot) {
+        listings.clear()
+        val seenIds = HashSet<String>()
+        for (entry in snapshot.activeListings) {
+            if (listings.size >= maxAuctionSlots) break
+            if (seenIds.add(entry.listingId)) listings += entry
+        }
+        orders.clear()
+        for (progress in snapshot.orders) {
+            orders[progress.orderId] = progress
+        }
+        posted.clear()
+        posted += snapshot.postedOrders
+        realizedProfit = snapshot.realizedProfit
+        totalSales = snapshot.totalSales
+        totalReprices = snapshot.totalReprices
+        totalFloorReclaims = snapshot.totalFloorReclaims
+        val maxSuffix = listings
+            .mapNotNull { it.listingId.removePrefix("own-ah-").toIntOrNull() }
+            .maxOrNull() ?: 0
+        nextId = maxOf(nextId, maxSuffix + 1, listings.size + 1)
+    }
+
     private fun evaluateSingleListing(
         economy: Economy,
         auction: TrackedAuction,
