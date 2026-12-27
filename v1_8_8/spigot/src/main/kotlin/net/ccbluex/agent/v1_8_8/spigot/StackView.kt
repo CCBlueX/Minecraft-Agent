@@ -132,12 +132,27 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     override fun canGlideUsing(slot: EquipmentSlot): Boolean = false
 
+    override val hoverName: String get() = handle.name
+
+    override val lore: List<String>
+        get() {
+            val tag = handle.tag ?: return emptyList()
+            if (!tag.hasKeyOfType("display", NBT_COMPOUND)) return emptyList()
+            val display = tag.getCompound("display")
+            if (!display.hasKeyOfType("Lore", NBT_LIST)) return emptyList()
+            val list = display.getList("Lore", NBT_STRING)
+            return List(list.size()) { list.getString(it) }
+        }
+
     override fun sameData(other: ItemStack): Boolean {
         val game = (other as? StackView)?.handle ?: return false
         return handle.data == game.data && handle.tag == game.tag
     }
 
     companion object {
+        private const val NBT_STRING = 8
+        private const val NBT_LIST = 9
+        private const val NBT_COMPOUND = 10
         private const val ATTACK_DAMAGE = "generic.attackDamage"
         private val ARMOR_ATTRIBUTE = Attribute.of("armor")
 

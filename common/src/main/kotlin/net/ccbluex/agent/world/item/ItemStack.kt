@@ -102,6 +102,20 @@ public abstract class ItemStack {
      */
     public abstract fun canGlideUsing(slot: EquipmentSlot): Boolean
 
+    /**
+     * The plain display name of the stack, custom names included; null where an adapter does not tell.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val hoverName: String? get() = null
+
+    /**
+     * The plain lore lines of the stack; empty when none or where an adapter does not tell.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val lore: List<String> get() = emptyList()
+
     public fun `is`(item: Item): Boolean = this.item === item
 
     public fun `is`(tag: TagKey<Item>): Boolean = item.`is`(tag)

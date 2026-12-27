@@ -53,11 +53,19 @@ import java.util.function.Consumer
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class Navigator @JvmOverloads constructor(
+public class Navigator internal constructor(
     body: Body,
-    options: Options = Options(),
-    listener: Listener = Listener.NONE,
+    options: Options,
+    listener: Listener,
+    nanoTime: () -> Long,
 ) {
+
+    @JvmOverloads
+    public constructor(
+        body: Body,
+        options: Options = Options(),
+        listener: Listener = Listener.NONE,
+    ) : this(body, options, listener, System::nanoTime)
 
     /**
      * Read every tick; a new copy takes effect at once.
@@ -65,7 +73,7 @@ public class Navigator @JvmOverloads constructor(
     @Volatile
     public var options: Options = options
 
-    private val engine = NavigatorEngine(body, { this.options }, listener)
+    private val engine = NavigatorEngine(body, { this.options }, listener, nanoTime)
     private var walk: Walk? = null
 
     /**

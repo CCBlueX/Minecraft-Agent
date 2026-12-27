@@ -99,6 +99,11 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     override fun canGlideUsing(slot: EquipmentSlot): Boolean = LivingEntity.canGlideUsing(handle, slot.toMinecraft())
 
+    override val hoverName: String get() = handle.hoverName.string
+
+    override val lore: List<String>
+        get() = handle.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
+
     override fun sameData(other: ItemStack): Boolean =
         McItemStack.isSameItemSameComponents(handle, other.toMinecraft())
 

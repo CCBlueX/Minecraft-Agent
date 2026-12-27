@@ -29,6 +29,9 @@ public object Blocks {
     public val AIR: Block = Block.of("air")
 
     @JvmField
+    public val BAMBOO: Block = Block.of("bamboo")
+
+    @JvmField
     public val BEDROCK: Block = Block.of("bedrock")
 
     @JvmField
@@ -45,6 +48,9 @@ public object Blocks {
 
     @JvmField
     public val CAVE_VINES_PLANT: Block = Block.of("cave_vines_plant")
+
+    @JvmField
+    public val CHEST: Block = Block.of("chest")
 
     @JvmField
     public val CLAY: Block = Block.of("clay")
@@ -77,6 +83,9 @@ public object Blocks {
     public val DRIPSTONE_BLOCK: Block = Block.of("dripstone_block")
 
     @JvmField
+    public val ENDER_CHEST: Block = Block.of("ender_chest")
+
+    @JvmField
     public val FARMLAND: Block = Block.of("farmland")
 
     @JvmField
@@ -93,6 +102,9 @@ public object Blocks {
 
     @JvmField
     public val IRON_TRAPDOOR: Block = Block.of("iron_trapdoor")
+
+    @JvmField
+    public val KELP: Block = Block.of("kelp")
 
     @JvmField
     public val LADDER: Block = Block.of("ladder")
@@ -141,6 +153,9 @@ public object Blocks {
 
     @JvmField
     public val STICKY_PISTON: Block = Block.of("sticky_piston")
+
+    @JvmField
+    public val SUGAR_CANE: Block = Block.of("sugar_cane")
 
     @JvmField
     public val SWEET_BERRY_BUSH: Block = Block.of("sweet_berry_bush")

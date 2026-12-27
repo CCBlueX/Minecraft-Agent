@@ -1,0 +1,116 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.games.smp
+
+import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.market.MenuSpec
+
+/**
+ * High-level SMP scenario style that drives priorities between economy scaling, heart preservation and co-op play.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public enum class Mode {
+    ECONOMY,
+    LIFESTEAL,
+    COOP,
+}
+
+/**
+ * Tuning options for [Smp], grouped by subsystem.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class Options @JvmOverloads constructor(
+    public val mode: Mode = Mode.ECONOMY,
+    public val teleport: TeleportOptions = TeleportOptions(),
+    public val economy: EconomyOptions = EconomyOptions(),
+    public val stash: StashOptions = StashOptions(),
+    public val lifesteal: LifestealOptions = LifestealOptions(),
+    public val grave: GraveOptions = GraveOptions(),
+)
+
+/**
+ * Warmup stillness and arrival settlement settings for server teleports.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class TeleportOptions @JvmOverloads constructor(
+    public val warmupTicks: Int = 100,
+    public val moveTolerance: Double = 0.25,
+    public val arrivalDistance: Double = 24.0,
+    public val settleTicks: Int = 15,
+    public val maxAttempts: Int = 3,
+)
+
+/**
+ * Reserve, arbitrage threshold and menu controls for virtual-economy trading.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class EconomyOptions @JvmOverloads constructor(
+    public val reserveBalance: Double = 500.0,
+    public val minFlipMargin: Double = 0.15,
+    public val minFlipProfit: Double = 50.0,
+    public val sellMenu: MenuSpec = MenuSpec(confirm = null),
+    public val shopMenu: MenuSpec = MenuSpec(),
+    public val orderMenu: MenuSpec = MenuSpec(),
+)
+
+/**
+ * Concealed underground base and valuables-stashing settings.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class StashOptions @JvmOverloads constructor(
+    public val minBaseOffset: Double = 12.0,
+    public val baseDepth: Int = 4,
+    public val minStashItems: Int = 4,
+    public val enderChestMenu: MenuSpec = MenuSpec(confirm = null),
+)
+
+/**
+ * Risk thresholds and heart-banking settings for heart-stealing servers.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class LifestealOptions @JvmOverloads constructor(
+    public val criticalHearts: Int = 4,
+    public val safeHeartBuffer: Int = 12,
+    public val withdrawAmount: Int = 1,
+)
+
+/**
+ * Expiration and safety limits for death grave recovery.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class GraveOptions @JvmOverloads constructor(
+    public val maxAgeMillis: Long = 20L * 60 * 60 * 1000,
+    public val maxTries: Int = 3,
+    public val hostileCheckRange: Double = 16.0,
+)

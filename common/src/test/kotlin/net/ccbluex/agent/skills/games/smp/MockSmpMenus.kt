@@ -1,0 +1,344 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.games.smp
+
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.skills.market.BuyOrder
+import net.ccbluex.agent.skills.market.Listing
+import net.ccbluex.agent.skills.market.ListingSource
+import net.ccbluex.agent.skills.market.Trading
+import net.ccbluex.agent.skills.market.stripFormatting
+import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.world.ContainerInput
+import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.Slot
+import net.ccbluex.agent.world.block.Blocks
+import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.Items
+import net.minecraft.core.component.DataComponents
+import net.minecraft.network.chat.Component
+import net.minecraft.world.item.ItemStack as McItemStack
+
+/**
+ * Simulated chest-GUI menus for [MockSmpServer]: dimension selector, paged shop & auction house with confirm click,
+ * paged buy-order book with delivery chest, close-to-sell chest with multipliers, virtual ender chest, physical chests
+ * and two-step grave recovery menus.
+ *
+ * @agent gemini-4-neon
+ */
+internal class MockSmpMenus(private val server: MockSmpServer) {
+
+    private var openMenuKind = ""
+    private var openMenuPage = 1
+    private var openMenuCategory: String? = null
+    private var selectedListing: Listing? = null
+    private var selectedOrder: BuyOrder? = null
+    private var openChestPos: BlockPos? = null
+    private var menuSlots = Array(27) { McItemStack.EMPTY }
+
+    fun openWorldContainer(pos: BlockPos, isChest: Boolean) {
+        menuSlots = if (isChest) {
+            server.chests.computeIfAbsent(pos) { Array(27) { McItemStack.EMPTY } }
+        } else {
+            server.graveLoot[pos] ?: Array(27) { McItemStack.EMPTY }
+        }
+        openMenuKind = if (isChest) "chest" else "grave-loot"
+        openChestPos = pos
+        openMenu()
+    }
+
+    fun openRtpDimensionMenu() {
+        openMenuKind = "rtp"
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots[11] = namedStack(Items.OAK_LOG, "§aOverworld")
+        menuSlots[15] = namedStack(Items.OBSIDIAN, "§cNether")
+        openMenu()
+    }
+
+    fun openSellMenu() {
+        openMenuKind = "sell"
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        openMenu()
+    }
+
+    fun openShopMenu() {
+        openMenuKind = "shop-categories"
+        openMenuPage = 1
+        openMenuCategory = null
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        val categories = server.listings.filter { it.source == ListingSource.SHOP }
+            .mapNotNull { it.category }
+            .distinct()
+        if (categories.isEmpty()) {
+            openMenuKind = "shop-items"
+            populateListingPage(ListingSource.SHOP, null)
+        } else {
+            categories.forEachIndexed { i, cat -> menuSlots[10 + i] = namedStack(Items.CHEST, "§e$cat") }
+        }
+        openMenu()
+    }
+
+    fun openAuctionMenu() {
+        openMenuKind = "ah-items"
+        openMenuPage = 1
+        populateListingPage(ListingSource.AUCTION, null)
+        openMenu()
+    }
+
+    fun openOrdersMenu() {
+        openMenuKind = "orders-list"
+        openMenuPage = 1
+        populateOrdersPage()
+        openMenu()
+    }
+
+    fun openEnderChestMenu() {
+        openMenuKind = "ec"
+        menuSlots = server.enderChest
+        openMenu()
+    }
+
+    fun openGravesMenu() {
+        openMenuKind = "graves-list"
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        if (server.activeGrave != null) menuSlots[13] = namedStack(Items.CHEST, "§6Grave #1")
+        openMenu()
+    }
+
+    fun handleClick(slotIndex: Int, type: ContainerInput) {
+        if (type == ContainerInput.QUICK_MOVE) {
+            handleQuickMove(slotIndex)
+            return
+        }
+        val clicked = menuSlots.getOrNull(slotIndex) ?: return
+        val label = clicked.hoverName.string.let(::stripFormatting)
+        when (openMenuKind) {
+            "rtp" -> if (label.contains("Overworld")) {
+                server.currentMenu = null
+                server.startWarmup(Vec3.atBottomCenterOf(server.wildLanding))
+            }
+            "graves-list" -> if (label.contains("Grave")) {
+                openMenuKind = "graves-confirm"
+                menuSlots = Array(27) { McItemStack.EMPTY }
+                menuSlots[13] = namedStack(Items.ENDER_PEARL, "§aTeleport")
+                openMenu()
+            }
+            "graves-confirm" -> if (label.contains("Teleport")) {
+                server.currentMenu = null
+                server.activeGrave?.let { server.startWarmup(Vec3.atBottomCenterOf(it.pos)) }
+            }
+            "shop-categories" -> {
+                openMenuCategory = label
+                openMenuKind = "shop-items"
+                openMenuPage = 1
+                populateListingPage(ListingSource.SHOP, openMenuCategory)
+                openMenu()
+            }
+            "shop-items", "ah-items" -> handleListingClick(clicked, label)
+            "buy-confirm" -> if (label.contains("Confirm")) finishPurchase()
+            "orders-list" -> handleOrderListClick(clicked, label)
+            "order-deliver" -> if (label.contains("Confirm")) finishOrderDelivery()
+        }
+    }
+
+    fun handleClose() {
+        if (openMenuKind == "sell") {
+            settleSellMenu()
+        } else if (openMenuKind == "grave-loot") {
+            openChestPos?.let { pos ->
+                if (menuSlots.all { it.isEmpty }) {
+                    server.world.set(pos.x, pos.y, pos.z, Blocks.AIR.defaultBlockState())
+                    server.graveLoot.remove(pos)
+                }
+            }
+        }
+        server.currentMenu = null
+        openMenuKind = ""
+        openChestPos = null
+    }
+
+    private fun openMenu() {
+        server.currentMenu = object : ContainerMenu {
+            override val slots: List<Slot>
+                get() = buildList {
+                    val top = menuSlots
+                    for (i in top.indices) add(SimpleSlot(i, top[i].toAgent(), false, i))
+                    for (inv in 0 until 36) {
+                        add(SimpleSlot(top.size + inv, server.mcPlayer.inventory.getItem(inv).toAgent(), true, inv))
+                    }
+                }
+            override val carried: ItemStack get() = ItemStack.EMPTY
+        }
+    }
+
+    private fun populateListingPage(source: ListingSource, category: String?) {
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        val matching = server.listings.filter { it.source == source && (category == null || it.category == category) }
+        val perPage = 2
+        val slice = matching.drop((openMenuPage - 1) * perPage).take(perPage)
+        slice.forEachIndexed { idx, listing ->
+            val stack = listing.stack.toMinecraft().copy()
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal("§b${listing.id} ($${listing.price})"))
+            menuSlots[10 + idx] = stack
+        }
+        if (matching.size > openMenuPage * perPage) {
+            menuSlots[26] = namedStack(Items.ARROW, "§eNext Page")
+        }
+    }
+
+    private fun populateOrdersPage() {
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        val active = server.buyOrders.filter { it.remaining > 0 }
+        val perPage = 2
+        val slice = active.drop((openMenuPage - 1) * perPage).take(perPage)
+        slice.forEachIndexed { idx, order ->
+            val stack = McItemStack(order.item.toMinecraft(), 1)
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal("§aOrder ${order.id} ($${order.unitPrice})"))
+            menuSlots[10 + idx] = stack
+        }
+        if (active.size > openMenuPage * perPage) {
+            menuSlots[26] = namedStack(Items.ARROW, "§eNext Page")
+        }
+    }
+
+    private fun handleQuickMove(slotIndex: Int) {
+        if (slotIndex < menuSlots.size) {
+            val stack = menuSlots[slotIndex]
+            if (!stack.isEmpty) {
+                server.mcPlayer.inventory.add(stack.copy())
+                menuSlots[slotIndex] = McItemStack.EMPTY
+            }
+            return
+        }
+        val invSlot = slotIndex - menuSlots.size
+        val stack = server.mcPlayer.inventory.getItem(invSlot)
+        val free = menuSlots.indices.firstOrNull { idx ->
+            menuSlots[idx].isEmpty && !(openMenuKind == "order-deliver" && idx == 22)
+        } ?: return
+        if (!stack.isEmpty) {
+            menuSlots[free] = stack.copy()
+            server.mcPlayer.inventory.setItem(invSlot, McItemStack.EMPTY)
+        }
+    }
+
+    private fun handleListingClick(clicked: McItemStack, label: String) {
+        val source = if (openMenuKind == "ah-items") ListingSource.AUCTION else ListingSource.SHOP
+        if (label.contains("Next")) {
+            openMenuPage++
+            populateListingPage(source, openMenuCategory)
+            openMenu()
+            return
+        }
+        val listing = server.listings.firstOrNull {
+            it.source == source &&
+                (openMenuCategory == null || it.category == openMenuCategory) &&
+                it.stack.item == clicked.item.toAgent()
+        } ?: return
+        selectedListing = listing
+        openMenuKind = "buy-confirm"
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots[13] = namedStack(Items.EMERALD, "§aConfirm")
+        openMenu()
+    }
+
+    private fun finishPurchase() {
+        val listing = selectedListing ?: return
+        selectedListing = null
+        if (server.balance >= listing.price) {
+            server.balance -= listing.price
+            if (listing.source == ListingSource.AUCTION) {
+                server.flipSpent += listing.price
+                server.listings.remove(listing)
+            } else {
+                server.shopSpent += listing.price
+            }
+            server.mcPlayer.inventory.add(listing.stack.toMinecraft().copy())
+        }
+        server.currentMenu = null
+    }
+
+    private fun handleOrderListClick(clicked: McItemStack, label: String) {
+        if (label.contains("Next")) {
+            openMenuPage++
+            populateOrdersPage()
+            openMenu()
+            return
+        }
+        val order = server.buyOrders.firstOrNull { it.remaining > 0 && it.item == clicked.item.toAgent() } ?: return
+        selectedOrder = order
+        openMenuKind = "order-deliver"
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots[22] = namedStack(Items.EMERALD, "§aConfirm")
+        openMenu()
+    }
+
+    private fun finishOrderDelivery() {
+        val order = selectedOrder ?: return
+        selectedOrder = null
+        var delivered = 0
+        for (idx in menuSlots.indices) {
+            if (idx == 22) continue
+            val stack = menuSlots[idx]
+            if (!stack.isEmpty && stack.item.toAgent() == order.item) {
+                val accepted = minOf(stack.count, order.remaining - delivered)
+                delivered += accepted
+                val leftover = stack.count - accepted
+                if (leftover > 0) server.mcPlayer.inventory.add(McItemStack(stack.item, leftover))
+                menuSlots[idx] = McItemStack.EMPTY
+            }
+        }
+        if (delivered > 0) {
+            val payout = delivered * order.unitPrice
+            server.balance += payout
+            server.totalEarned += payout
+            server.orderRevenue += payout
+            val idx = server.buyOrders.indexOf(order)
+            if (idx >= 0) server.buyOrders[idx] = order.copy(remaining = order.remaining - delivered)
+        }
+        server.currentMenu = null
+    }
+
+    private fun settleSellMenu() {
+        var payout = 0.0
+        for (idx in menuSlots.indices) {
+            val stack = menuSlots[idx]
+            if (!stack.isEmpty) {
+                payout += Trading.directUnitPrice(server.economy, stack.item.toAgent()) * stack.count
+                menuSlots[idx] = McItemStack.EMPTY
+            }
+        }
+        server.balance += payout
+        server.totalEarned += payout
+        server.sellRevenue += payout
+    }
+
+    private fun namedStack(item: Item, name: String): McItemStack =
+        McItemStack(item.toMinecraft(), 1).apply { set(DataComponents.CUSTOM_NAME, Component.literal(name)) }
+
+    private class SimpleSlot(
+        override val index: Int,
+        override val item: ItemStack,
+        override val isPlayerInventory: Boolean,
+        override val containerSlot: Int,
+    ) : Slot
+}

@@ -37,6 +37,9 @@ public object Items {
     public val BAMBOO: Item = Item.of("bamboo")
 
     @JvmField
+    public val BAMBOO_BLOCK: Item = Item.of("bamboo_block")
+
+    @JvmField
     public val BAMBOO_PLANKS: Item = Item.of("bamboo_planks")
 
     @JvmField
@@ -139,6 +142,15 @@ public object Items {
     public val DIAMOND_BOOTS: Item = Item.of("diamond_boots")
 
     @JvmField
+    public val DIAMOND_CHESTPLATE: Item = Item.of("diamond_chestplate")
+
+    @JvmField
+    public val DIAMOND_HELMET: Item = Item.of("diamond_helmet")
+
+    @JvmField
+    public val DIAMOND_LEGGINGS: Item = Item.of("diamond_leggings")
+
+    @JvmField
     public val DIAMOND_PICKAXE: Item = Item.of("diamond_pickaxe")
 
     @JvmField
@@ -151,6 +163,12 @@ public object Items {
     public val DIAMOND_SWORD: Item = Item.of("diamond_sword")
 
     @JvmField
+    public val DRIED_KELP: Item = Item.of("dried_kelp")
+
+    @JvmField
+    public val DRIED_KELP_BLOCK: Item = Item.of("dried_kelp_block")
+
+    @JvmField
     public val EGG: Item = Item.of("egg")
 
     @JvmField
@@ -161,6 +179,9 @@ public object Items {
 
     @JvmField
     public val ENCHANTED_GOLDEN_APPLE: Item = Item.of("enchanted_golden_apple")
+
+    @JvmField
+    public val ENDER_CHEST: Item = Item.of("ender_chest")
 
     @JvmField
     public val ENDER_PEARL: Item = Item.of("ender_pearl")
@@ -211,6 +232,9 @@ public object Items {
     public val GOLD_INGOT: Item = Item.of("gold_ingot")
 
     @JvmField
+    public val HAY_BLOCK: Item = Item.of("hay_block")
+
+    @JvmField
     public val IRON_AXE: Item = Item.of("iron_axe")
 
     @JvmField
@@ -259,6 +283,18 @@ public object Items {
     public val NETHERITE_AXE: Item = Item.of("netherite_axe")
 
     @JvmField
+    public val NETHERITE_BOOTS: Item = Item.of("netherite_boots")
+
+    @JvmField
+    public val NETHERITE_CHESTPLATE: Item = Item.of("netherite_chestplate")
+
+    @JvmField
+    public val NETHERITE_HELMET: Item = Item.of("netherite_helmet")
+
+    @JvmField
+    public val NETHERITE_LEGGINGS: Item = Item.of("netherite_leggings")
+
+    @JvmField
     public val NETHERITE_PICKAXE: Item = Item.of("netherite_pickaxe")
 
     @JvmField
@@ -278,6 +314,9 @@ public object Items {
 
     @JvmField
     public val OBSIDIAN: Item = Item.of("obsidian")
+
+    @JvmField
+    public val PAPER: Item = Item.of("paper")
 
     @JvmField
     public val POISONOUS_POTATO: Item = Item.of("poisonous_potato")
