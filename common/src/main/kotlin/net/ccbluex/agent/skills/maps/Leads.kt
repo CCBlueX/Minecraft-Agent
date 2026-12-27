@@ -66,6 +66,7 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
     private var lastFamily: String? = null
     private var spent: String? = null
     private var openedAt = 0
+    private var lastPosition: Vec3? = null
 
     /**
      * Notes where the entities around [player] are, every few ticks.
@@ -91,16 +92,29 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
      */
     fun best(player: Player, changes: Changes, signs: List<KnownMap.Sign>, now: Int, tried: Vec3?): Lead? {
         val position = player.position()
+        lastPosition = position
         changes.removed.lastOrNull()?.takeIf { it.tick > openedAt }?.let { opened ->
             openedAt = opened.tick
             this.tried.values.removeIf { it.unreachable }
         }
+        clearReachedUnreachable(position)
         val hint = changes.recentChat(HINT_TICKS).joinToString(" ").lowercase(Locale.ROOT)
         val talking = changes.isTalking
         return find(player, changes, tried, now)
             .filter { lead -> lead.key !in avoided && !isCoolingDown(lead, now) }
             .filter { lead -> !talking || lead.isNew || lead.position.distanceTo(position) <= TALK_RANGE }
             .minByOrNull { score(it, position, signs, hint) }
+    }
+
+    private fun clearReachedUnreachable(position: Vec3) {
+        this.tried.values.removeIf { record ->
+            val from = record.from ?: return@removeIf false
+            val target = record.target ?: return@removeIf false
+            record.unreachable && (
+                abs(position.y - from.y) >= FLOOR_CHANGE ||
+                    position.distanceTo(target) <= from.distanceTo(target) - CLOSER_RETRY
+                )
+        }
     }
 
     private fun isCoolingDown(lead: Lead, now: Int): Boolean {
@@ -111,7 +125,14 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
 
     fun tried(lead: Lead, now: Int, worked: Boolean, unreachable: Boolean = false) {
         val last = tried[lead.key]
-        tried[lead.key] = Tried(now, (last?.attempts ?: 0) + 1, worked || last?.worked == true, unreachable)
+        tried[lead.key] = Tried(
+            tick = now,
+            attempts = (last?.attempts ?: 0) + 1,
+            worked = worked || last?.worked == true,
+            unreachable = unreachable,
+            from = lastPosition,
+            target = lead.position,
+        )
         if (lead.kind != Lead.Kind.STEP_INTO) misses.merge(lead.family, 1, Int::plus)
         lastFamily = lead.family
     }
@@ -301,7 +322,14 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         }
     }
 
-    private data class Tried(val tick: Int, val attempts: Int, val worked: Boolean, val unreachable: Boolean)
+    private data class Tried(
+        val tick: Int,
+        val attempts: Int,
+        val worked: Boolean,
+        val unreachable: Boolean,
+        val from: Vec3?,
+        val target: Vec3?,
+    )
 
     private class Seen(val position: Vec3, val tick: Int) {
         var moved = false
@@ -352,6 +380,8 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         private const val WALK_UP_COST = 30.0
         private const val AVOID_COST = 80.0
         private const val GO_BONUS = 40.0
+        private const val FLOOR_CHANGE = 4.0
+        private const val CLOSER_RETRY = 8.0
 
         private val AVOID = listOf(
             "toggle", "caption", "music", "voice", "test", "setting", "credits", "reset", "speedrun", "advert",

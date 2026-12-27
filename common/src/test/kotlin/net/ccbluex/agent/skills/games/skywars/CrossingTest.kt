@@ -19,11 +19,19 @@
 
 package net.ccbluex.agent.skills.games.skywars
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.TestWorld.Companion.feet
+import net.ccbluex.agent.skills.games.FakeAgentBody
+import net.ccbluex.agent.skills.games.FlightSwitch
+import net.ccbluex.agent.skills.games.playerNamed
+import net.ccbluex.agent.skills.games.testAgent
+import net.ccbluex.agent.v26_3.toMinecraft
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -62,5 +70,45 @@ class CrossingTest {
     @Test
     fun goalFarFromGroundHasNoLandingSpot() {
         assertNull(landingSpot(island, feet(12, 1, 0)))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun flightDoesNotCancelAboveOneWidePillarWhenMomentumCarriesOverVoid() {
+        val world = TestWorld()
+            .fill(-2, 60, -2, 2, 60, 2)
+            .fill(14, 60, 0, 14, 60, 0)
+            .fill(24, 60, -2, 28, 60, 2)
+        val terrain = world.terrain()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 61.0, 0.5)).apply { setOnGround(true) }
+        val body = FakeAgentBody(me)
+        val agent = testAgent(body)
+        val flightSwitch = object : FlightSwitch {
+            override var isFlying: Boolean = false
+            override fun fly(on: Boolean) {
+                isFlying = on
+            }
+        }
+        val crossing = Crossing(flightSwitch, Options())
+        val goal = Vec3(26.5, 61.0, 0.5)
+
+        assertTrue(crossing.tick(agent, terrain, goal, toOpponent = false, now = 1L))
+        assertTrue(flightSwitch.isFlying)
+
+        me.setOnGround(false)
+        me.setPos(8.5, 64.0, 0.5)
+        assertTrue(crossing.tick(agent, terrain, goal, toOpponent = false, now = 20L))
+
+        // Passing 3 blocks above a 1-wide pillar with fast +X velocity into void
+        me.setPos(14.5, 64.0, 0.5)
+        me.deltaMovement = Vec3(0.8, 0.0, 0.0).toMinecraft()
+        assertTrue(
+            crossing.tick(agent, terrain, goal, toOpponent = false, now = 30L),
+            "Expected flight to stay on when horizontal momentum carries off 1-wide pillar into void",
+        )
+        assertTrue(flightSwitch.isFlying)
     }
 }

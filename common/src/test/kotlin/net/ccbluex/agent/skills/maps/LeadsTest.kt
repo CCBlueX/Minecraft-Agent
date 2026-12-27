@@ -222,4 +222,24 @@ internal class LeadsTest {
         far.blockChanged(BlockPos(-40, 0, 0), TestWorld.AIR, player.position())
         assertNull(Leads(SWITCHES).best(player, far, emptyList(), 0, null))
     }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `an unreachable lead is retried immediately after the player moves closer or changes floor`() {
+        val box = interaction(24.5, 0.5)
+        val first = assertNotNull(best(now = 0))
+        assertEquals(box, first.entity)
+        leads.tried(first, now = 0, worked = false, unreachable = true)
+        assertNull(best(now = 10), "Expected unreachable lead to cool down while standing in the same place")
+
+        // Player reaches the lead's room / moves 15 blocks closer
+        handle.snapTo(Vec3(18.5, 1.0, 0.5).toMinecraft(), 0f, 0f)
+        val retried = assertNotNull(
+            best(now = 15),
+            "Expected unreachable lead to become immediately retryable after moving closer",
+        )
+        assertEquals(box, retried.entity)
+    }
 }

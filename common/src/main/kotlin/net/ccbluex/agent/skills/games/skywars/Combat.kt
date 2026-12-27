@@ -120,6 +120,7 @@ private fun Round.retreat(point: Vec3) {
     dropPlan()
     release()
     decideAt = ticks
+    if (agent.body.containerMenu != null) agent.body.closeContainer()
     agent.walkTo(point, Round.RETREAT_RADIUS)
     enterPhase("Retreating")
     goal = "Backing away from a group"

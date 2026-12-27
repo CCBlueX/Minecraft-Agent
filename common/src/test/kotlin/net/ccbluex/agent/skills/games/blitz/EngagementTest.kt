@@ -25,20 +25,28 @@ import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.fight.Outnumbered
+import net.ccbluex.agent.skills.fight.Targets
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.FakeRoundFacts
 import net.ccbluex.agent.skills.games.RoundFacts
+import net.ccbluex.agent.skills.games.RoundSenses
 import net.ccbluex.agent.skills.games.RoundState
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.testAgent
+import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.Slot
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.GameType
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import net.ccbluex.agent.world.item.ItemStack as AgentItemStack
 
 /**
  * Who an under-equipped agent keeps away from. One evaded two players six times at the center chests, and each time
@@ -106,5 +114,79 @@ class EngagementTest {
         round.targets.tick(agent)
         assertFalse(round.engage())
         assertTrue(spec.isSpectator)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `outnumbered retreatPoint avoids running straight into a solid wall`() {
+        TestInventories.bootstrap()
+        // Solid wall directly behind the player along x = -3..-10, open floor to +/-Z
+        val world = TestWorld.flat().fill(-10, 1, -3, -3, 3, 3)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))
+        val foe1 = level.playerNamed("Foe1", Vec3(4.5, 1.0, 0.0))
+        val foe2 = level.playerNamed("Foe2", Vec3(4.5, 1.0, 1.0))
+        val body = FakeAgentBody(me)
+        val agent = testAgent(body)
+        val senses = object : RoundSenses {
+            override val state = RoundState.PLAYING
+            override val countdownSeconds: Int? = null
+            override val matchSeconds = 10
+            override fun isOpponent(entity: Entity) = entity.scoreboardName.startsWith("Foe")
+            override fun isTeammate(entity: Entity) = false
+            override val isSpectator = false
+            override val ownSpawn: Vec3? = Vec3(0.5, 1.0, 0.5)
+        }
+        val outnumbered = Outnumbered(Targets(senses))
+
+        val retreat = assertNotNull(outnumbered.retreatPoint(agent, listOf(foe1.toAgent(), foe2.toAgent())))
+        assertTrue(
+            retreat.x > -2.5,
+            "Expected retreatPoint to turn away from the solid wall at x=-3..-10, got $retreat",
+        )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `blitz engage closes an open chest menu when fighting starts`() {
+        TestInventories.bootstrap()
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))
+        me.inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        me.inventory.setItem(36, ItemStack(Items.IRON_BOOTS))
+        me.inventory.setItem(37, ItemStack(Items.IRON_LEGGINGS))
+        me.inventory.setItem(38, ItemStack(Items.IRON_CHESTPLATE))
+        me.inventory.setItem(39, ItemStack(Items.IRON_HELMET))
+        level.playerNamed("Foe", Vec3(3.5, 1.0, 0.5))
+        val body = FakeAgentBody(me).apply {
+            containerMenu = object : ContainerMenu {
+                override val slots: List<Slot> = emptyList()
+                override val carried: AgentItemStack = AgentItemStack.EMPTY
+            }
+        }
+        val agent = testAgent(body, Skills(fight = Skills.builtIn(body).fight))
+        val facts = FakeRoundFacts().apply { state = RoundState.PLAYING }
+        val senses = object : Senses, RoundFacts by facts {
+            override val chests = emptyList<BlockPos>()
+            override val refills = 0
+            override val secondsToRefill: Int? = null
+            override val kitDelaySeconds: Int? = null
+            override val secondsToDeathmatch: Int? = null
+            override val isDeathmatchStarted = false
+            override val compassTarget: BlockPos? = null
+            override fun isOpponent(entity: Entity): Boolean = entity.scoreboardName == "Foe"
+            override fun isTeammate(entity: Entity): Boolean = false
+            override val isSpectator = false
+            override val ownSpawn: Vec3? = Vec3(0.5, 1.0, 0.5)
+        }
+        val round = Round(agent, senses)
+        round.targets.tick(agent)
+
+        assertTrue(round.engage())
+        assertNull(body.containerMenu, "Expected Blitz engage() to close open chest menu")
     }
 }

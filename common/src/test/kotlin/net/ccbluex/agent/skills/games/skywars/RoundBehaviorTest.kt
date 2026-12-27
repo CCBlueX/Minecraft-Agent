@@ -328,4 +328,55 @@ internal class RoundBehaviorTest {
         round.scope.tick()
         assertNull(round.chest)
     }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `lootable accepts barrels as well as chests`() {
+        val world = TestWorld().fill(-2, 60, -2, 2, 64, 2).set(1, 65, 0, Blocks.BARREL.defaultBlockState())
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 65.0, 0.5))
+        val barrelPos = BlockPos(1, 65, 0)
+        val body = FakeAgentBody(me).apply {
+            levelOverride = object : AgentLevel by level.toAgent() {
+                override fun getBlockEntity(pos: BlockPos): BlockEntityType? =
+                    if (pos == barrelPos) BlockEntityType.CONTAINER else null
+            }
+        }
+        val loot = FakeLoot()
+        val senses = FakeSenses().apply { chests = listOf(barrelPos) }
+        val round = Round(testAgent(body, Skills(loot = loot)), senses, Options())
+
+        assertEquals(
+            listOf(barrelPos),
+            round.lootable(listOf(barrelPos), leftovers = true),
+            "Expected Sky Wars lootable() to include BlockEntityType.CONTAINER barrels",
+        )
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `retreating when outnumbered closes an open chest menu`() {
+        val world = TestWorld().fill(-12, 60, -12, 12, 64, 12)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 65.0, 0.5)).apply { health = 8f }
+        level.playerNamed("Foe1", Vec3(3.5, 65.0, 0.5))
+        level.playerNamed("Foe2", Vec3(3.5, 65.0, 2.5))
+        val body = FakeAgentBody(me).apply {
+            containerMenu = object : ContainerMenu {
+                override val slots: List<Slot> = emptyList()
+                override val carried: AgentItemStack = AgentItemStack.EMPTY
+            }
+        }
+        val senses = FakeSenses()
+        val round = Round(testAgent(body, Skills(fight = Skills.builtIn(body).fight)), senses, Options())
+
+        repeat(25) { round.tick() }
+
+        assertEquals("Retreating", round.phase)
+        assertNull(body.containerMenu, "Expected outnumbered retreat to close open chest menu")
+    }
 }
