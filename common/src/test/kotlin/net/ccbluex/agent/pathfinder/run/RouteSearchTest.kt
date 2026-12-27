@@ -19,6 +19,7 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.walk.TestCourse
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
@@ -29,11 +30,15 @@ import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.v26_3.toMinecraft
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.LadderBlock
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import java.util.concurrent.TimeUnit
+import kotlin.math.hypot
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -180,5 +185,99 @@ internal class RouteSearchTest {
             .fill(17, 0, -1, 20, 0, 4)
         val run = found(search(world, TestWorld.feet(0, 1, 1), TestWorld.feet(19, 1, 1)))
         assertTrue(run.ticks.any { it.position.x in 6.0..14.0 && it.position.z > 2.0 }, "Took soul sand path")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run drops onto slime and bounces up onto a high platform`() {
+        val world = TestWorld()
+            .fill(0, 8, 0, 2, 8, 0)
+            .fill(4, 0, -1, 6, 0, 1, Blocks.SLIME_BLOCK.defaultBlockState())
+            .fill(8, 3, -1, 12, 3, 1)
+        val start = TestWorld.feet(0, 9, 0)
+        val goal = TestWorld.feet(11, 4, 0)
+        val run = found(search(world, start, goal))
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(start, PlayerMotion.RESTING, onGround = true)
+        var bouncedUp = false
+        for (tick in run.ticks) {
+            motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, tick.isForward)
+            if (motion.onGround && motion.deltaY > 0.5) bouncedUp = true
+            assertTrue(motion.landingFall <= 3.95, "Unsafe fall ${motion.landingFall}")
+            assertTrue(motion.position.closerThan(tick.position, 1.0E-5))
+        }
+        assertTrue(bouncedUp, "Expected slime rebound")
+        assertTrue(motion.position.closerThan(goal, 0.6))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run climbs a ladder wall to reach a high platform`() {
+        val ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST.toMinecraft())
+        val world = TestWorld()
+            .fill(0, 0, -1, 5, 0, 1)
+            .fill(4, 1, -1, 4, 4, 1)
+            .fill(3, 1, 0, 3, 4, 0, ladder)
+            .fill(4, 4, -1, 9, 4, 1)
+        val start = TestWorld.feet(0, 1, 0)
+        val goal = TestWorld.feet(8, 5, 0)
+        val run = found(search(world, start, goal))
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(start, PlayerMotion.RESTING, onGround = true)
+        var climbed = false
+        for (tick in run.ticks) {
+            motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, tick.isForward)
+            if (motion.isOnClimbable) climbed = true
+            assertTrue(motion.position.closerThan(tick.position, 1.0E-5))
+        }
+        assertTrue(climbed, "Expected run to use the ladder")
+        assertTrue(motion.position.closerThan(goal, 0.6))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run enters the center of a standable goal despite a wide radius`() {
+        val world = TestWorld().fill(0, 0, -1, 14, 0, 1)
+        val start = TestWorld.feet(0, 1, 0)
+        val goal = TestWorld.feet(12, 1, 0)
+        val run = found(search(world, start, goal, radius = 1.4))
+        val end = run.ticks.last().position
+        assertTrue(hypot(end.x - goal.x, end.z - goal.z) < 0.52, "Stopped too far from goal center: $end")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `route search reserves time for beam polishing before a tight deadline`() {
+        val world = TestWorld()
+            .fill(0, 0, 0, 3, 0, 1)
+            .fill(7, 0, 0, 9, 0, 1)
+            .fill(13, 0, 1, 16, 0, 2)
+            .fill(20, 0, 0, 24, 0, 2)
+        val start = TestWorld.feet(0, 1, 0)
+        val goal = TestWorld.feet(23, 1, 1)
+        val course = Course(
+            terrain = world.terrain(), position = start, yRot = 0f, goal = NearDestination(goal, 0.8),
+            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f, maxTurn = 90f,
+        )
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1200)
+        val routeSearch = RouteSearch(course, seed = 0, deadline = deadline)
+        val polishingField = RouteSearch::class.java.getDeclaredField("polishing").apply { isAccessible = true }
+        var enteredBeam = false
+        var outcome: Outcome<Run> = Outcome.Searching
+        while (outcome == Outcome.Searching) {
+            outcome = routeSearch.advance()
+            if (polishingField.getBoolean(routeSearch)) enteredBeam = true
+        }
+        val run = found(outcome)
+        assertTrue(enteredBeam, "Expected RouteSearch to enter Beam polishing before deadline")
+        assertTrue(run.ticks.isNotEmpty())
     }
 }

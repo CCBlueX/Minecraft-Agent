@@ -90,7 +90,7 @@ internal fun PlayerMotion.tickModern(
         jumpDelay = JUMP_DELAY
     }
 
-    travel(yRot, forward, strafe, if (slow) INPUT_FRICTION * SNEAK_SPEED else INPUT_FRICTION)
+    travel(yRot, forward, strafe, jump, if (slow) INPUT_FRICTION * SNEAK_SPEED else INPUT_FRICTION)
 }
 
 /**
@@ -109,7 +109,7 @@ private fun PlayerMotion.jumpFromGround(yRot: Float) {
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, inputScale: Float) {
+private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, jump: Boolean, inputScale: Float) {
     val blockFriction = when {
         !onGround -> 1f
         isAmongPlain -> PLAIN_FRICTION
@@ -123,9 +123,13 @@ private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, inputSca
         else -> walkingSpeed
     }
     accelerate(yRot, forward, strafe, speed, inputScale)
+    handleOnClimbable()
     val fromX = x
     val fromZ = z
     move(deltaX, deltaY, deltaZ)
+    if ((horizontalCollision || jump) && !isAmongPlain && onClimbable()) {
+        deltaY = CLIMB_UP_SPEED
+    }
     horizontalCollision = horizontalCollision && !isCollisionMinor(yRot, forward, strafe, x - fromX, z - fromZ)
 
     val friction = (blockFriction * BASE_HORIZONTAL_AIR_DRAG).toDouble()
@@ -219,6 +223,9 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double) {
     val movedX = colliders.movedX
     val movedY = colliders.movedY
     val movedZ = colliders.movedZ
+    if (peakY > y && passedClimbable(movedX, movedY, movedZ)) {
+        peakY = y
+    }
     x += movedX
     y += movedY
     z += movedZ

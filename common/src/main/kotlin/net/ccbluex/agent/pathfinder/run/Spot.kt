@@ -19,8 +19,8 @@
 package net.ccbluex.agent.pathfinder.run
 
 /**
- * A block of [friction] and [speedFactor] to land on, standing at [top] with [room] above the head, about [left] ticks
- * from the goal by way of [next].
+ * A block of [friction], [speedFactor], [bounce] and [fallScale] to land on, standing at [top] with [room] above the
+ * head, about [left] ticks from the goal by way of [next].
  *
  * @agent claude-opus-5-6
  * @agent gemini-4-neon
@@ -33,6 +33,9 @@ internal class Spot(
     val room: Double,
     val friction: Float,
     val speedFactor: Float,
+    val bounce: Float = 0f,
+    val fallScale: Float = 1f,
+    val isClimbable: Boolean = false,
 ) {
     val centerX = x + 0.5
     val centerZ = z + 0.5

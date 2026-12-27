@@ -35,13 +35,28 @@ import java.util.concurrent.TimeUnit
  */
 internal class RouteSearch(private val course: Course, seed: Long, private val deadline: Long) : Search<Run> {
 
+    private val seedSlot = Math.floorMod(seed, PACES.size)
     private val random = SplittableRandom(seed)
-    private val field by lazy { course.fieldWith(PACES[Math.floorMod(seed, PACES.size)]) }
+    private val field by lazy { course.fieldWith(PACES[seedSlot]) }
+    private val started = System.nanoTime()
+    private val hasDeadline = deadline != Long.MAX_VALUE
+    private val beamSoftStart = if (hasDeadline) {
+        started + ((deadline - started) * PASS_SOFT_FRACTION).toLong()
+    } else {
+        Long.MAX_VALUE
+    }
+    private val beamHardStart = if (hasDeadline) {
+        started + ((deadline - started) * PASS_HARD_FRACTION).toLong()
+    } else {
+        Long.MAX_VALUE
+    }
     private var pass: Pass? = null
     private var beam: Beam? = null
     private var stuckPasses = 0
     private var idlePasses = 0
+    private var passSimulated = 0L
     private var polishing = false
+    private var passBest: Run? = null
     private var best: Run? = null
 
     override fun advance(): Outcome<Run> {
@@ -69,17 +84,44 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         return if (polishing) stepBeam() else stepPass()
     }
 
+    private fun shouldStartBeam(midPass: Boolean): Boolean {
+        if (best == null) return false
+        val currentSim = passSimulated + (pass?.simulatedTicks ?: 0)
+        return if (hasDeadline) {
+            val now = System.nanoTime()
+            now >= beamHardStart || (!midPass && idlePasses >= 1 && now >= beamSoftStart)
+        } else {
+            currentSim >= HARD_PASS_SIMULATED || (!midPass && idlePasses >= 1 && currentSim >= SOFT_PASS_SIMULATED)
+        }
+    }
+
     private fun stepPass(): Outcome<Run> {
+        if (shouldStartBeam(midPass = pass != null)) {
+            passSimulated += pass?.simulatedTicks ?: 0
+            this.pass = null
+            polishing = true
+            idlePasses = 0
+            return Outcome.Searching
+        }
         val current = pass ?: newPass().also { pass = it }
         if (current.advance()) return Outcome.Searching
+        passSimulated += current.simulatedTicks
         this.pass = null
         val run = current.run
         if (run == null) {
             field.avoid(current.stuck)
             return if (++stuckPasses < MAX_STUCK_PASSES) Outcome.Searching else Outcome.Failed(Failure.NO_PATH)
         }
-        idlePasses = if (run.ticks.size < (best?.ticks?.size ?: Int.MAX_VALUE)) 0 else idlePasses + 1
-        best = run
+        val prevPassBest = passBest
+        val improvedPass = prevPassBest == null || run.ticks.size < prevPassBest.ticks.size
+        idlePasses = if (improvedPass) 0 else idlePasses + 1
+        if (improvedPass || run.ticks.size == prevPassBest.ticks.size) {
+            passBest = run
+        }
+        val prevBest = best
+        if (prevBest == null || run.ticks.size < prevBest.ticks.size) {
+            best = run
+        }
         if (idlePasses >= MAX_IDLE_HOPS) {
             polishing = true
             idlePasses = 0
@@ -88,17 +130,31 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
     }
 
     private fun newPass(): Pass {
-        val current = best
-        if (current == null || idlePasses % 2 != 1) {
-            return Pass(course, current, random.split())
+        val guide = passBest ?: best
+        if (guide == null) {
+            return Pass(course, best = null, random = random.split())
         }
-        return Pass(course, current, random.split(), WIDE_LANE_WIDTH, WIDE_LANE_HEIGHT)
+        if (idlePasses % 2 != 1) {
+            return Pass(course, guide, random.split())
+        }
+        return if (idlePasses >= 3) {
+            Pass(course, guide, random.split(), EXTRA_WIDE_LANE_WIDTH, EXTRA_WIDE_LANE_HEIGHT)
+        } else {
+            Pass(course, guide, random.split(), WIDE_LANE_WIDTH, WIDE_LANE_HEIGHT)
+        }
     }
 
     private fun stepBeam(): Outcome<Run> {
         val guide = best ?: return Outcome.Failed(Failure.NO_PATH)
-        val width = BEAM_WIDTHS[minOf(idlePasses, BEAM_WIDTHS.lastIndex)]
-        val current = beam ?: Beam(course, guide, random.split(), width).also { beam = it }
+        val stage = minOf(idlePasses, BEAM_WIDTHS.lastIndex)
+        val current = beam ?: Beam(
+            course = course,
+            guide = guide,
+            random = random.split(),
+            width = BEAM_WIDTHS[stage],
+            tubeWidth = BEAM_TUBE_WIDTHS[stage],
+            tubeHeight = BEAM_TUBE_HEIGHTS[stage],
+        ).also { beam = it }
         if (current.advance()) return Outcome.Searching
         this.beam = null
         val improved = current.run
@@ -108,17 +164,26 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         } else {
             idlePasses++
         }
-        return if (idlePasses < MAX_IDLE_BEAMS) Outcome.Searching else Outcome.Found(best ?: guide)
+        if (idlePasses < MAX_IDLE_BEAMS) return Outcome.Searching
+        return Outcome.Found(best ?: guide)
     }
 
     private companion object {
         const val MAX_STUCK_PASSES = 20
         const val WIDE_LANE_WIDTH = 4.5
         const val WIDE_LANE_HEIGHT = 3.0
-        const val MAX_IDLE_HOPS = 5
-        const val MAX_IDLE_BEAMS = 2
+        const val EXTRA_WIDE_LANE_WIDTH = 6.0
+        const val EXTRA_WIDE_LANE_HEIGHT = 4.0
+        const val MAX_IDLE_HOPS = 4
+        const val MAX_IDLE_BEAMS = 3
+        const val PASS_SOFT_FRACTION = 0.72
+        const val PASS_HARD_FRACTION = 0.84
+        const val SOFT_PASS_SIMULATED = 42_000_000L
+        const val HARD_PASS_SIMULATED = 54_000_000L
         val PACES = doubleArrayOf(Field.PACE, 2.55, 2.25)
-        val BEAM_WIDTHS = intArrayOf(520, 880)
+        val BEAM_WIDTHS = intArrayOf(480, 800, 1040)
+        val BEAM_TUBE_WIDTHS = doubleArrayOf(3.2, 4.0, 5.0)
+        val BEAM_TUBE_HEIGHTS = doubleArrayOf(2.4, 2.8, 3.4)
         val SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(90)
     }
 }

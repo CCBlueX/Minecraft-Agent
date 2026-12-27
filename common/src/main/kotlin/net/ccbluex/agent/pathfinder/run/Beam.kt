@@ -24,8 +24,6 @@ import it.unimi.dsi.fastutil.ints.IntComparator
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
-import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.simulation.PlayerMotion
 import java.util.SplittableRandom
 
 /**
@@ -39,9 +37,11 @@ internal class Beam(
     private val guide: Run,
     private val random: SplittableRandom,
     private val width: Int = DEFAULT_WIDTH,
+    tubeWidth: Double = TUBE_WIDTH,
+    tubeHeight: Double = TUBE_HEIGHT,
 ) {
 
-    private val lane = Lane(guide, TUBE_WIDTH, TUBE_HEIGHT)
+    private val lane = Lane(guide, tubeWidth, tubeHeight)
     private val limit = guide.ticks.size - 1
     private val prefersStrafe = course.start.prefersStrafe
     private val guideTicks = guide.ticks
@@ -58,6 +58,7 @@ internal class Beam(
     private val phaseLists = ArrayList<IntArrayList>()
     private val seenFine = LongOpenHashSet(width * 4)
     private val areaCounts = Long2IntOpenHashMap(width * 2)
+    private val pickedSet = LongOpenHashSet(width * 2)
     private val selected = IntArray(width)
 
     /**
@@ -119,11 +120,17 @@ internal class Beam(
         val baseSide = curr.side[parent]
         if (tryGuide(parent, place)) return children.size - 1
         val goalHeading = if (nearGoal) course.goalHeading(runner.motion) else ahead
+        val canJump = onGround || runner.motion.isOnClimbable
+        if (!onGround &&
+            tryStep(parent = parent, heading = curr.heading[parent], isForward = false, side = 0, jump = false)
+        ) {
+            return children.size - 1
+        }
         for (i in 0 until count) {
             val heading = sampleHeading(i, curr.heading[parent], ahead, goalHeading)
-            val side = sampleSide(i, baseSide)
+            val side = sampleSide(i, baseSide, onGround)
             val done = tryStep(parent = parent, heading = heading, isForward = true, side = side, jump = false) ||
-                onGround && tryStep(parent = parent, heading = heading, isForward = true, side = 0, jump = true)
+                canJump && tryStep(parent = parent, heading = heading, isForward = true, side = 0, jump = true)
             if (done) return children.size - 1
         }
         return -1
@@ -148,15 +155,16 @@ internal class Beam(
         )
         val motion = scratch.motion
         if (course.isSafe(motion) && course.isAtGoal(motion) && course.canStop(motion)) {
-            recordChild(
-                parent = parent, heading = heading, side = gt.strafe, flags = flags, place = lane.lastTick, left = 0f,
+            children.record(
+                parent = parent, heading = heading, side = gt.strafe, flags = flags,
+                place = lane.lastTick, left = 0f, motion = motion,
             )
             return true
         }
         val nextPlace = minOf(tick + 1, lane.lastTick)
-        recordChild(
+        children.record(
             parent = parent, heading = heading, side = gt.strafe, flags = flags,
-            place = nextPlace, left = lane.left(motion, nextPlace),
+            place = nextPlace, left = lane.left(motion, nextPlace), motion = motion,
         )
         anchorChild = children.size - 1
         return false
@@ -166,21 +174,24 @@ internal class Beam(
         index == 0 -> current
         index == 1 -> ahead
         index == 2 && goalHeading != ahead -> goalHeading
+        index == 2 -> current
         tick == 0 -> ahead + random.spread(180f)
-        else -> when (random.nextInt(8)) {
-            0, 1 -> current + random.spread(8f)
-            2, 3 -> current + random.spread(28f)
-            4 -> ahead + random.spread(18f)
-            5 -> ahead + random.spread(65f)
-            6 -> current + random.spread(80f)
-            else -> ahead + random.spread(150f)
+        else -> when (random.nextInt(10)) {
+            0, 1 -> current + random.spread(4f)
+            2, 3 -> current + random.spread(12f)
+            4, 5 -> current + random.spread(28f)
+            6 -> ahead + random.spread(14f)
+            7 -> ahead + random.spread(45f)
+            8 -> current + random.spread(65f)
+            else -> ahead + random.spread(120f)
         }
     }
 
-    private fun sampleSide(index: Int, baseSide: Int): Int = when {
+    private fun sampleSide(index: Int, baseSide: Int, onGround: Boolean): Int = when {
         !prefersStrafe -> if (index % 4 == 3) 1 else 0
         tick == 0 -> if (index % 2 == 0) 1 else -1
-        index >= 4 && random.nextInt(12) == 0 -> -baseSide
+        index == 2 -> -baseSide
+        !onGround && index >= 4 && random.nextInt(8) == 0 -> -baseSide
         else -> baseSide
     }
 
@@ -195,32 +206,24 @@ internal class Beam(
         val motion = scratch.motion
         if (!course.isSafe(motion)) return false
         if (course.isAtGoal(motion) && course.canStop(motion)) {
-            recordChild(
-                parent = parent, heading = heading, side = side, flags = flags, place = lane.lastTick, left = 0f,
+            children.record(
+                parent = parent, heading = heading, side = side, flags = flags,
+                place = lane.lastTick, left = 0f, motion = motion,
             )
             return true
         }
         val place = lane.place(motion, frontier.curr.place[parent], ticks = 1) ?: return false
-        recordChild(
+        val laneLeft = lane.left(motion, place)
+        val left = if (place >= lane.lastTick - GOAL_SCORE_WINDOW) {
+            minOf(laneLeft, course.goalLeft(motion))
+        } else {
+            laneLeft
+        }
+        children.record(
             parent = parent, heading = heading, side = side, flags = flags,
-            place = place, left = lane.left(motion, place),
+            place = place, left = left, motion = motion,
         )
         return false
-    }
-
-    private fun recordChild(parent: Int, heading: Float, side: Int, flags: Int, place: Int, left: Float) {
-        val motion = scratch.motion
-        children.ensureExtra()
-        val idx = children.size++
-        children.parent[idx] = parent
-        children.heading[idx] = heading
-        children.side[idx] = side.toByte()
-        children.flags[idx] = flags.toByte()
-        children.place[idx] = place
-        children.left[idx] = left
-        children.phase[idx] = phaseKey(motion)
-        children.fine[idx] = fineKey(motion)
-        children.area[idx] = areaKey(motion)
     }
 
     private fun select(): Int {
@@ -250,20 +253,48 @@ internal class Beam(
             bucketBest[b] = if (list.isEmpty) Float.MAX_VALUE else children.left[list.getInt(0)]
         }
         IntArrays.quickSort(order, 0, bucketCount, IntComparator { a, b -> bucketBest[a].compareTo(bucketBest[b]) })
-        return pickFromBuckets(order, fairShare(sizes, width - picked), picked)
+        return pickHybrid(order, sizes, picked)
     }
 
-    private fun pickFromBuckets(order: IntArray, share: Int, startPicked: Int): Int {
+    private fun pickHybrid(order: IntArray, sizes: IntArray, startPicked: Int): Int {
+        pickedSet.clear()
         var picked = startPicked
+        if (anchorChild >= 0) pickedSet.add(anchorChild.toLong())
+        val topTarget = startPicked + (width - startPicked) * GLOBAL_SHARE_NUM / GLOBAL_SHARE_DEN
+        picked = pickBestGlobal(order, picked, topTarget)
+        val remaining = width - picked
+        if (remaining <= 0) return picked
+        val share = fairShare(sizes, remaining)
         for (k in order.indices) {
             val list = phaseLists[order[k]]
-            val take = minOf(list.size, share)
-            for (i in 0 until take) {
+            var taken = 0
+            for (i in 0 until list.size) {
                 val idx = list.getInt(i)
-                if (idx == anchorChild) continue
+                if (!pickedSet.add(idx.toLong())) continue
                 selected[picked++] = idx
                 if (picked >= width) return picked
+                if (++taken >= share) break
             }
+        }
+        return picked
+    }
+
+    private fun pickBestGlobal(order: IntArray, startPicked: Int, target: Int): Int {
+        val pool = IntArrayList(width * 2)
+        for (k in order.indices) {
+            val list = phaseLists[order[k]]
+            val take = minOf(list.size, target - startPicked)
+            for (i in 0 until take) pool.add(list.getInt(i))
+        }
+        val raw = pool.elements()
+        val left = children.left
+        IntArrays.quickSort(raw, 0, pool.size, IntComparator { a, b -> left[a].compareTo(left[b]) })
+        var picked = startPicked
+        for (i in 0 until pool.size) {
+            val idx = raw[i]
+            if (!pickedSet.add(idx.toLong())) continue
+            selected[picked++] = idx
+            if (picked >= target) break
         }
         return picked
     }
@@ -330,37 +361,10 @@ internal class Beam(
             val flags = stepFlags[t].toInt()
             val isForward = (flags and 1) != 0
             val jump = (flags and 2) != 0
-            val isJumping = jump && scratch.motion.onGround
             scratch.step(headings[t], isForward, sides[t].toInt(), jump)
-            list.add(Tick(scratch.yRot, isForward, scratch.strafe, isJumping, scratch.motion.position))
+            list.add(Tick(scratch.yRot, isForward, scratch.strafe, scratch.isJumping, scratch.motion.position))
         }
         return Run.fromTicks(course.start.motion.position, list)
-    }
-
-    private fun phaseKey(motion: PlayerMotion): Long {
-        var h = HASH_SEED
-        h = mix(h, Mth.floor(motion.deltaY * 6.0))
-        h = mix(h, Mth.floor(motion.y))
-        return mix(h, if (motion.onGround) 1 else 0)
-    }
-
-    private fun fineKey(motion: PlayerMotion): Long {
-        var h = HASH_SEED
-        h = mix(h, Mth.floor(motion.x * 10.0))
-        h = mix(h, Mth.floor(motion.z * 10.0))
-        h = mix(h, Mth.floor(motion.y * 50.0))
-        h = mix(h, Mth.floor(motion.deltaX * 33.0))
-        h = mix(h, Mth.floor(motion.deltaZ * 33.0))
-        h = mix(h, Mth.floor(motion.deltaY * 100.0))
-        return mix(h, (if (motion.onGround) 2 else 0) + (if (motion.isSprinting) 1 else 0))
-    }
-
-    private fun areaKey(motion: PlayerMotion): Long =
-        (Mth.floor(motion.x).toLong() shl 32) or (Mth.floor(motion.z).toLong() and 0xFFFFFFFFL)
-
-    private fun mix(hash: Long, value: Int): Long {
-        val mixed = (hash xor value.toLong()) * HASH_MULT
-        return mixed xor (mixed ushr 27)
     }
 
     private fun fairShare(sizes: IntArray, total: Int): Int {
@@ -384,7 +388,8 @@ internal class Beam(
         const val WINDOW = 8f
         const val PER_AREA = 32
         const val GOAL_WINDOW = 24
-        const val HASH_SEED = -0x61c8864680b583ebL
-        const val HASH_MULT = -0x40a7b892e31b1a47L
+        const val GOAL_SCORE_WINDOW = 12
+        const val GLOBAL_SHARE_NUM = 2
+        const val GLOBAL_SHARE_DEN = 5
     }
 }

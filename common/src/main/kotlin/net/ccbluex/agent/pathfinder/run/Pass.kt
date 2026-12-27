@@ -63,6 +63,14 @@ internal class Pass(
     private var closestTick = 0
     private var simulated = 0
 
+    /**
+     * Number of player-motion ticks simulated in this pass so far.
+     *
+     * @agent gemini-4-neon
+     */
+    val simulatedTicks: Int
+        get() = simulated
+
     private val aim = Aim(course.field.flights, course.deepestFall, course.start.motion.traits.jumpHeight, random)
     private val scratch = course.start.copy()
 
@@ -79,7 +87,7 @@ internal class Pass(
 
     init {
         val hop = Hop.none(course.start.yRot)
-        val index = if (best == null) -1 else 0
+        val index = if (best == null || best.landings.size < 2) -1 else 0
         val first = Bucket()
         first.add(Landing(from = null, hop = hop, runner = course.start, tick = 0, place = 0, left = 0f, index = index))
         landings[0] = first
@@ -128,7 +136,8 @@ internal class Pass(
      */
     private fun expandBest(expansions: List<Expansion>) {
         var open = expansions
-        for ((count, ticks) in STAGES) {
+        val stages = if ((best?.ticks?.size ?: 0) >= LONG_RUN_TICKS) LONG_STAGES else STAGES
+        for ((count, ticks) in stages) {
             open = open.sortedWith(compareBy({ it.from.index < 0 }, { it.good?.total ?: Float.MAX_VALUE })).take(count)
             open.forEach { it.expand(ticks) }
         }
@@ -212,7 +221,7 @@ internal class Pass(
         private val nearGoal = course.goalDistanceSqr(from.runner.motion) <= GOAL_DIVE_RANGE_SQR
 
         init {
-            if (best != null && from.index >= 0) {
+            if (best != null && from.index >= 0 && from.index + 1 < best.landings.size) {
                 val next = from.index + 1
                 good = fly(from, best.landings[next].hop, next)
             }
@@ -249,10 +258,15 @@ internal class Pass(
     }
 
     private fun goalDive(motion: PlayerMotion): Hop {
-        val launch = course.goalHeading(motion) + random.spread(14f)
+        val tight = random.nextBoolean()
+        val launch = course.goalHeading(motion) + random.spread(if (tight) 5f else 14f)
         val run = if (random.nextInt(3) == 0) random.nextInt(1, 3) else 0
         val jumps = random.nextInt(4) != 0
-        val curve = Curve(random.spread(8f), random.spread(12f))
+        val curve = if (tight) {
+            Curve(random.spread(4f), random.spread(6f))
+        } else {
+            Curve(random.spread(8f), random.spread(12f))
+        }
         return Hop(run, Hop.LONGEST, approach = 0f, launch = launch, curve = curve, side = aim.side(), jumps = jumps)
     }
 
@@ -264,22 +278,49 @@ internal class Pass(
         val motion = scratch.motion
         var hasFlown = false
         simulated += TICKS_TO_START
-        for (tick in 0 until Hop.LONGEST) {
+        var maxTicks = Hop.LONGEST
+        var tick = 0
+        while (tick < maxTicks) {
             val prevX = motion.deltaX
             val prevZ = motion.deltaZ
             scratch.tick(hop, tick)
             simulated++
-            val aborted = (index < 0 && isCrash(motion, prevX, prevZ)) ||
-                !course.isSafe(motion) ||
-                (!hop.jumps && !hasFlown && tick > hop.run + MAX_DROP_RUN)
-            if (aborted) return null
-            if (course.isAtGoal(motion)) return finish(from, hop, scratch, from.tick + tick + 1)
-            if (motion.onGround && (hasFlown || hop.jumps && tick >= hop.run)) {
+            if (isAborted(hop = hop, index = index, hasFlown = hasFlown, tick = tick, prevX = prevX, prevZ = prevZ)) {
+                return null
+            }
+            if (course.isAtGoal(motion)) {
+                finish(from, hop, scratch, from.tick + tick + 1)?.let { return it }
+            }
+            if (shouldLand(motion, hop, hasFlown, tick)) {
                 return land(from, hop, scratch, from.tick + tick + 1, index)
             }
             hasFlown = hasFlown || !motion.onGround
+            if (tick == Hop.LONGEST - 1 && !motion.onGround && course.isNearCushion(motion)) {
+                maxTicks = LONGEST_CUSHION_FLIGHT
+            }
+            tick++
         }
         return null
+    }
+
+    private fun isAborted(
+        hop: Hop,
+        index: Int,
+        hasFlown: Boolean,
+        tick: Int,
+        prevX: Double,
+        prevZ: Double,
+    ): Boolean {
+        val motion = scratch.motion
+        val crashed = index < 0 && !motion.isOnClimbable && isCrash(motion, prevX, prevZ)
+        val stalledDrop = !hop.jumps && !hasFlown && motion.deltaY <= 0.0 && tick > hop.run + MAX_DROP_RUN
+        return crashed || !course.isSafe(motion) || stalledDrop
+    }
+
+    private fun shouldLand(motion: PlayerMotion, hop: Hop, hasFlown: Boolean, tick: Int): Boolean {
+        val landed = motion.onGround && (hasFlown || hop.jumps && tick >= hop.run)
+        val climbWaypoint = motion.isOnClimbable && !motion.onGround && tick > 0 && tick % CLIMB_WAYPOINT_TICKS == 0
+        return landed || climbWaypoint
     }
 
     private fun isCrash(motion: PlayerMotion, prevX: Double, prevZ: Double): Boolean {
@@ -290,13 +331,9 @@ internal class Pass(
     }
 
     private fun finish(from: Landing, hop: Hop, runner: Runner, tick: Int): Landing? {
-        if (!course.canStop(runner.motion)) {
-            return null
-        }
+        if (tick >= (end?.tick ?: Int.MAX_VALUE) || !course.canStop(runner.motion)) return null
         val landing = Landing(from, hop, runner.copy(), tick, place = 0, left = 0f, index = -1)
-        if (tick < (end?.tick ?: Int.MAX_VALUE)) {
-            end = landing
-        }
+        end = landing
         return landing
     }
 
@@ -375,10 +412,14 @@ internal class Pass(
          * How many of the landings of a tick are gone on from around a known run, by how many ticks of hops each.
          */
         val STAGES = listOf(120 to 56, 30 to 168, 12 to 1120)
+        val LONG_STAGES = listOf(100 to 48, 28 to 140, 10 to 680)
+        const val LONG_RUN_TICKS = 380
         const val MOST_GAIN = 3f
         const val PATIENCE = 60
         const val STUCK_RANGE = 10f
         const val MAX_DROP_RUN = 6
+        const val LONGEST_CUSHION_FLIGHT = 56
+        const val CLIMB_WAYPOINT_TICKS = 5
         const val GOAL_DIVE_RANGE_SQR = 64.0
         val WIDTHS = floatArrayOf(1f, 4f, 12f, 40f)
     }

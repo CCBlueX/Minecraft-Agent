@@ -45,6 +45,14 @@ internal class Runner(
     var strafe = 0
         private set
 
+    /**
+     * Whether jump was held in the last tick.
+     *
+     * @agent gemini-4-neon
+     */
+    var isJumping = false
+        private set
+
     val prefersStrafe: Boolean
         get() = maxTurn >= 45f
 
@@ -59,6 +67,7 @@ internal class Runner(
         motion.copyFrom(other.motion)
         yRot = other.yRot
         strafe = other.strafe
+        isJumping = other.isJumping
         nextTurn = other.nextTurn
     }
 
@@ -70,7 +79,8 @@ internal class Runner(
      */
     fun tick(hop: Hop, tick: Int) {
         val isForward = hop.isForward(tick)
-        val isJumping = hop.isJumping(tick)
+        val wantJump = hop.isJumping(tick) || (hop.jumps && motion.isOnClimbable && !motion.onGround)
+        isJumping = wantJump && (motion.onGround || motion.isOnClimbable)
         strafe = if (isForward && !isJumping) hop.side else 0
         val turn = Mth.wrapDegrees(hop.yRot(tick) + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
         nextTurn = maxTurn
@@ -84,7 +94,7 @@ internal class Runner(
      * @agent gemini-4-neon
      */
     fun step(heading: Float, isForward: Boolean, side: Int, jump: Boolean) {
-        val isJumping = jump && motion.onGround
+        isJumping = jump && (motion.onGround || motion.isOnClimbable)
         strafe = if (isForward && !isJumping) side else 0
         val turn = Mth.wrapDegrees(heading + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
         nextTurn = maxTurn

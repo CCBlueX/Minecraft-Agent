@@ -102,6 +102,21 @@ internal class Flights(private val traits: MotionTraits) {
     }
 
     /**
+     * The ticks of a bounce off a block of [restitution] reaching [distance] far and [rise] higher, infinite where it
+     * cannot get there.
+     *
+     * @agent gemini-4-neon
+     */
+    fun bounce(distance: Double, rise: Double, restitution: Float): Double {
+        if (restitution <= 0f) return Double.POSITIVE_INFINITY
+        val speed = minOf(MAX_BOUNCE_SPEED * restitution.toDouble(), MAX_BOUNCE_SPEED)
+        val ticks = airTime(speed, rise, OPEN)
+        if (ticks == 0) return Double.POSITIVE_INFINITY
+        val reach = EDGES + distances(PlayerMotion.PLAIN_FRICTION)[ticks]
+        return if (distance > reach) Double.POSITIVE_INFINITY else maxOf(ticks.toDouble(), distance * DROP_PACE)
+    }
+
+    /**
      * The ticks until a player running off an edge lands [fall] lower, 0 where it does not.
      *
      * @agent gemini-4-neon
@@ -115,6 +130,14 @@ internal class Flights(private val traits: MotionTraits) {
             airTime(PlayerMotion.RESTING.y, -fall, OPEN).also { drops.put(key, it) }
         }
     }
+
+    /**
+     * The ticks of a bounce launch starting with vertical [speed] that lands [rise] higher with [room] above the head,
+     * 0 where it does not get so high.
+     *
+     * @agent gemini-4-neon
+     */
+    fun bounceTicks(speed: Double, rise: Double, room: Double): Int = airTime(speed, rise, room)
 
     /**
      * The ticks of a jump that lands [rise] higher with [room] above the head, 0 where it does not get so high.
@@ -179,6 +202,7 @@ internal class Flights(private val traits: MotionTraits) {
         private const val EDGES = 2.1
         private const val DROP_SPEED = 0.3
         private const val DROP_PACE = 3.56
+        private const val MAX_BOUNCE_SPEED = 1.45
 
         private const val BASE_FRICTION = 0.6
         private const val HIGHEST_FRICTION = 0.989f

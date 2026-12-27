@@ -18,21 +18,21 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.BlockMap
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Mechanics
-import net.ccbluex.agent.world.block.Shapes
+import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
 import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.sqrt
 
 /**
  * How many ticks each block a run may land on is away from [goal], searched backwards from there to [start] over all
@@ -55,22 +55,44 @@ internal class Field(
 
     private val spots = BlockMap<Spot>()
     private val allSpots = ArrayList<Spot>()
-    private val clearSections = Long2ObjectOpenHashMap<DoubleArray>()
     private val open = PriorityQueue(compareBy(Open::total))
     private val maxRise = start.traits.jumpHeight
     private val maxDrop = if (start.traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.95
+    private val canClimb = start.traits.mechanics != Mechanics.V1_8
+    private val clearance = Clearance(terrain, maxRise, canClimb)
 
     private val minRise = -minOf(ceil(maxDrop).toInt(), DEEPEST_HOP)
     private val maxRiseInt = ceil(maxRise).toInt()
 
     /**
-     * How far any hop may get for each integer rise from [minRise] to [maxRiseInt].
+     * How far any hop may get for each integer rise from [-DEEPEST_HOP] to [maxRiseInt].
      */
-    private val maxReach = DoubleArray(maxRiseInt - minRise + 1) { index ->
-        val rise = minRise + index
-        if (rise < -maxFall) flights.dropReach(maxDrop) else flights.reach(rise)
+    private val reachByRise = DoubleArray(maxRiseInt + DEEPEST_HOP + 1) { index ->
+        val rise = index - DEEPEST_HOP
+        if (rise < -maxFall) flights.dropReach(-rise.toDouble()) else flights.reach(rise)
     }
+
+    /**
+     * Spots that reduce fall damage (slime, bed, hay, honey, climbable), indexed by column for O(1) mid-air checks.
+     *
+     * @agent gemini-4-neon
+     */
+    private val cushions = ArrayList<Spot>()
+    private val cushionColumns = LongOpenHashSet()
+
+    /**
+     * Whether [x] [z] is near a cushion block that can safely absorb a deep fall.
+     *
+     * @agent gemini-4-neon
+     */
+    fun isNearCushion(x: Double, z: Double): Boolean =
+        cushionColumns.isNotEmpty() && cushionColumns.contains(columnKey(Mth.floor(x) shr 2, Mth.floor(z) shr 2))
+
+    private fun columnKey(cx: Int, cz: Int): Long = (cx.toLong() shl 32) or (cz.toLong() and 0xFFFFFFFFL)
+
     private val origin = spotAround(start.blockPosition.x, start.blockPosition.y, start.blockPosition.z)
+    private val goalCenterX = goal.center.x
+    private val goalCenterZ = goal.center.z
     private val goals = goalSpots(goal)
 
     /**
@@ -86,7 +108,14 @@ internal class Field(
         get() = origin?.left ?: Float.MAX_VALUE
 
     init {
-        goals.forEach { offer(it, 0f, null) }
+        seedGoals()
+    }
+
+    private fun seedGoals() {
+        goals.forEach { spot ->
+            val tie = Mth.length(spot.centerX - goalCenterX, spot.centerZ - goalCenterZ) * GOAL_TIE_PACE
+            offer(spot, tie.toFloat(), null)
+        }
     }
 
     private fun goalSpots(goal: NearDestination): List<Spot> {
@@ -105,7 +134,7 @@ internal class Field(
         for (i in allSpots.indices) allSpots[i].reset()
         open.clear()
         isDone = false
-        goals.forEach { offer(it, 0f, null) }
+        seedGoals()
     }
 
     /**
@@ -121,22 +150,66 @@ internal class Field(
         }
     }
 
-    private fun expand(to: Spot) {
-        for (rise in minRise..maxRiseInt) expandRise(to, rise)
+    private fun maxDropTo(to: Spot): Double = when {
+        to.fallScale <= 0f -> DEEPEST_HOP.toDouble()
+        to.fallScale < 1f -> minOf(maxDrop / to.fallScale, DEEPEST_HOP.toDouble())
+        else -> maxDrop
     }
 
-    private fun expandRise(to: Spot, rise: Int) {
-        val reach = maxReach[rise - minRise]
+    private fun expand(to: Spot) {
+        val dropLimit = maxDropTo(to)
+        val lowestRise = -minOf(ceil(dropLimit).toInt(), DEEPEST_HOP)
+        for (rise in lowestRise..maxRiseInt) expandRise(to, rise, dropLimit)
+        expandBounce(to, dropLimit)
+        if (canClimb && to.isClimbable) expandClimb(to)
+    }
+
+    private fun expandBounce(to: Spot, dropLimit: Double) {
+        clearance.forEachBounceBelow(x = to.x, y = to.y, z = to.z, maxRiseInt = maxRiseInt) { bx, by, bz ->
+            offerBounceFrom(to = to, bx = bx, by = by + 1, bz = bz, dropLimit = dropLimit)
+            offerBounceFrom(to = to, bx = bx, by = by, bz = bz, dropLimit = dropLimit)
+        }
+    }
+
+    private fun offerBounceFrom(to: Spot, bx: Int, by: Int, bz: Int, dropLimit: Double) {
+        val rise = to.y - by
+        if (rise <= maxRiseInt || rise > Clearance.MAX_BOUNCE_RISE) return
+        val from = spotAt(bx, by, bz)
+        if (from == null || from.isDone || from.bounce <= 0f) return
+        val topRise = to.top - from.top
+        if (topRise <= maxRise || topRise > Clearance.MAX_BOUNCE_RISE) return
+        val offset = Clearance.Offset(to.x - bx, to.z - bz)
+        val left = to.left + from.delay + ticks(from, to, offset.distance, dropLimit)
+        if (left < from.left && clearance.canReach(from, to, offset, dropLimit)) {
+            offer(from, left, to)
+        }
+    }
+
+    private fun expandClimb(to: Spot) {
+        spotAt(to.x, to.y - 1, to.z)?.takeIf { !it.isDone }?.let { below ->
+            val left = to.left + below.delay + CLIMB_UP_TICKS
+            if (left < below.left) offer(below, left, to)
+        }
+        spotAt(to.x, to.y + 1, to.z)?.takeIf { !it.isDone }?.let { above ->
+            val left = to.left + above.delay + CLIMB_DOWN_TICKS
+            if (left < above.left) offer(above, left, to)
+        }
+    }
+
+    private fun expandRise(to: Spot, rise: Int, dropLimit: Double) {
+        val reach = reachByRise[rise + DEEPEST_HOP]
         val fromY = to.y - rise
-        for (i in OFFSETS.indices) {
-            val offset = OFFSETS[i]
+        val offsets = Clearance.OFFSETS
+        for (i in offsets.indices) {
+            val offset = offsets[i]
             if (offset.distance > reach) break
             val from = spotAt(to.x - offset.x, fromY, to.z - offset.z)
             if (from == null || from.isDone) continue
             val topRise = to.top - from.top
-            if (topRise in -maxDrop..maxRise) {
-                val left = to.left + from.delay + ticks(from, to, offset.distance)
-                if (left < from.left && canReach(from, to, offset)) {
+            val maxFromRise = if (from.bounce > 0f) Clearance.MAX_BOUNCE_RISE.toDouble() else maxRise
+            if (topRise in -dropLimit..maxFromRise) {
+                val left = to.left + from.delay + ticks(from, to, offset.distance, dropLimit)
+                if (left < from.left && clearance.canReach(from, to, offset, dropLimit)) {
                     offer(from, left, to)
                 }
             }
@@ -160,117 +233,68 @@ internal class Field(
 
     private fun newSpot(x: Int, y: Int, z: Int): Spot {
         val at = terrain.state(x, y, z)
-        if (at.isAir && terrain.state(x, y - 1, z).isAir) return NONE
-        val top = if (at.fluidState.isEmpty) terrain.standHeight(x, y, z) else Double.NaN
+        val climbable = canClimb && terrain.isClimbable(x, y, z)
+        val top = standTop(x = x, y = y, z = z, at = at, climbable = climbable)
         if (top.isNaN()) return NONE
         val below = terrain.state(x, Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5), z).block
-        val speed = minOf(at.block.speedFactor, below.speedFactor)
-        val room = room(x, y, z, top + PlayerMotion.HEIGHT)
-        return Spot(x = x, y = y, z = z, top = top, room = room, friction = below.friction, speedFactor = speed)
+        val legacy = terrain.state(x, Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2), z).block
+        val speed = minOf(at.block.speedFactor, below.speedFactor, if (climbable) CLIMB_SPEED_FACTOR else 1f)
+        val fallScale = if (climbable || legacy.`is`(BlockKind.SLIME)) 0f else 1f - legacy.fallDistanceReduction
+        val room = clearance.room(x, y, z, top + PlayerMotion.HEIGHT)
+        val spot = Spot(
+            x = x, y = y, z = z, top = top, room = room, friction = below.friction,
+            speedFactor = speed, bounce = legacy.bounceRestitution, fallScale = fallScale, isClimbable = climbable,
+        )
+        if (fallScale < 1f) registerCushion(spot)
+        return spot
     }
 
-    /**
-     * How far it is from [head] up to the next block over [x] [y] [z].
-     */
-    private fun room(x: Int, y: Int, z: Int, head: Double): Double {
-        for (above in y + 1..Mth.floor(head + maxRise)) {
-            val shape = terrain.shape(x, above, z)
-            val room = above + shape.min(Direction.Axis.Y) - head
-            if (!shape.isEmpty && room > -Shapes.EPSILON) {
-                return maxOf(room, 0.0)
-            }
-        }
-        return Flights.OPEN
+    private fun standTop(x: Int, y: Int, z: Int, at: BlockState, climbable: Boolean): Double {
+        if (!climbable && at.isAir && terrain.state(x, y - 1, z).isAir) return Double.NaN
+        if (!at.fluidState.isEmpty) return Double.NaN
+        val top = terrain.standHeight(x, y, z)
+        if (!top.isNaN()) return top
+        val clearClimb = climbable && terrain.isClear(terrain.box(x + 0.5, y.toDouble(), z + 0.5))
+        return if (clearClimb) y.toDouble() else Double.NaN
+    }
+
+    private fun registerCushion(spot: Spot) {
+        cushions.add(spot)
+        val cx = spot.x shr 2
+        val cz = spot.z shr 2
+        for (dx in -2..2) for (dz in -2..2) cushionColumns.add(columnKey(cx + dx, cz + dz))
     }
 
     /**
      * The ticks of the quickest hop that may get from one spot to the other, or of the part of one a step is.
      */
-    private fun ticks(from: Spot, to: Spot, distance: Double): Float {
+    private fun ticks(from: Spot, to: Spot, distance: Double, dropLimit: Double): Float {
         val rise = to.top - from.top
-        val base = if (distance < SHORTEST_HOP && abs(rise) <= PlayerMotion.STEP_HEIGHT) {
-            distance * flights.pace(minOf(from.room, to.room), from.friction)
-        } else {
-            val toRoom = to.room + rise
-            minOf(
-                jumpTicks(from, distance, rise, from.room),
-                jumpTicks(from, distance, rise, if (toRoom >= 0.0) toRoom else from.room),
-                jumpTicks(from, distance, rise, Flights.OPEN),
-                if (rise < 0.0) flights.drop(distance, -rise) else Double.POSITIVE_INFINITY,
-            )
+        val base = when {
+            rise > maxRise -> flights.bounce(distance, rise, from.bounce)
+            distance < SHORTEST_HOP && abs(rise) <= PlayerMotion.STEP_HEIGHT ->
+                distance * flights.pace(minOf(from.room, to.room), from.friction)
+            else -> {
+                val toRoom = to.room + rise
+                minOf(
+                    jumpTicks(from, distance, rise, from.room, dropLimit),
+                    jumpTicks(from, distance, rise, if (toRoom >= 0.0) toRoom else from.room, dropLimit),
+                    jumpTicks(from, distance, rise, Flights.OPEN, dropLimit),
+                    if (rise < 0.0) flights.drop(distance, -rise) else Double.POSITIVE_INFINITY,
+                )
+            }
         }
-        val scaled = if (from.speedFactor < 1f) base / maxOf(from.speedFactor.toDouble(), MIN_SPEED_FACTOR) else base
+        val slow = minOf(from.speedFactor, if (to.isClimbable) CLIMB_SPEED_FACTOR else 1f)
+        val scaled = if (slow < 1f) base / maxOf(slow.toDouble(), MIN_SPEED_FACTOR) else base
         return scaled.toFloat()
     }
 
-    private fun jumpTicks(from: Spot, distance: Double, rise: Double, room: Double): Double =
-        if (minOf(room, maxRise) - rise <= maxDrop) {
+    private fun jumpTicks(from: Spot, distance: Double, rise: Double, room: Double, dropLimit: Double): Double =
+        if (minOf(room, maxRise) - rise <= dropLimit) {
             flights.jump(distance, rise, room, from.friction)
         } else {
             Double.POSITIVE_INFINITY
         }
-
-    /**
-     * Whether a hop from one spot to the other may get past what is in its way: a line, or an arc over it, that bends
-     * to the side as a flight can. Down the line drops as a player falls, so it clears the edge it leaves.
-     */
-    private fun canReach(from: Spot, to: Spot, offset: Offset): Boolean {
-        val rise = to.top - from.top
-        if (rise > maxRise || rise < -maxDrop) return false
-        val samples = Mth.ceil(offset.distance * 2.0)
-        var open = ALL_SIDES
-        for (sample in 1 until samples) {
-            val along = (sample + PAST_BORDER) / samples
-            val x = from.centerX + offset.x * along
-            val y = from.top + rise * (if (rise < 0.0) along * along else along) + CLEARANCE
-            val z = from.centerZ + offset.z * along
-            val arc = y + ARC * along * (1.0 - along)
-            val allowed = (open or (open shl 1) or (open shr 1)) and ALL_SIDES
-            open = openSides(allowed = allowed, x = x, y = y, arc = arc, z = z, offset = offset)
-            if (open == 0) return false
-        }
-        return open != 0
-    }
-
-    private fun openSides(allowed: Int, x: Double, y: Double, arc: Double, z: Double, offset: Offset): Int {
-        var next = 0
-        for (bit in 0 until SIDE_COUNT) {
-            val mask = 1 shl bit
-            if ((allowed and mask) == 0) continue
-            val side = bit - HALF_SIDES
-            val sideX = x + offset.sideX * side
-            val sideZ = z + offset.sideZ * side
-            if (isOpen(sideX, y, sideZ) || isOpen(sideX, arc, sideZ)) next = next or mask
-        }
-        return next
-    }
-
-    /**
-     * Whether a player with its feet at [y] fits, above what is lower in that block.
-     */
-    private fun isOpen(x: Double, y: Double, z: Double): Boolean =
-        clearHeight(Mth.floor(x), Mth.floor(y), Mth.floor(z)) <= y
-
-    private fun clearHeight(fx: Int, fy: Int, fz: Int): Double {
-        val key = BlockPos.asLong(fx shr 3, fy shr 3, fz shr 3)
-        val section = clearSections.get(key) ?: DoubleArray(512) { Double.NaN }.also { clearSections.put(key, it) }
-        val index = (fx and 7 shl 6) or (fz and 7 shl 3) or (fy and 7)
-        val cached = section[index]
-        if (!cached.isNaN()) return cached
-        val computed = if (isAirLike(fx, fy, fz) && terrain.isPassable(fx, fy + 1, fz)) {
-            fy + terrain.shape(fx, fy, fz).max(Direction.Axis.Y)
-        } else {
-            Double.POSITIVE_INFINITY
-        }
-        section[index] = computed
-        return computed
-    }
-
-    /**
-     * Whether a player with its feet in the block moves as in air, not as in a fluid or on a ladder.
-     */
-    private fun isAirLike(x: Int, y: Int, z: Int): Boolean =
-        terrain.state(x, y, z).fluidState.isEmpty && !terrain.isClimbable(x, y, z)
 
     /**
      * The spot a run landed on as [motion] tells, null where no way goes on.
@@ -323,19 +347,50 @@ internal class Field(
 
     private fun hops(from: Spot): List<Spot> {
         val result = ArrayList<Spot>()
-        for (rise in minRise..maxRiseInt) {
-            val reach = maxReach[rise - minRise]
-            for (i in OFFSETS.indices) {
-                val offset = OFFSETS[i]
-                if (offset.distance < SHORTEST_HOP) continue
-                if (offset.distance > reach) break
-                val to = spotAt(from.x + offset.x, from.y + rise, from.z + offset.z) ?: continue
-                if (to.left + ticks(from, to, offset.distance) <= from.left + LOSS && canReach(from, to, offset)) {
-                    result.add(to)
-                }
-            }
+        val highestRise = if (from.bounce > 0f) Clearance.MAX_BOUNCE_RISE else maxRiseInt
+        for (rise in minRise..highestRise) {
+            val reach = if (rise > maxRiseInt) Clearance.LONGEST_HOP else reachByRise[rise + DEEPEST_HOP]
+            addHopsAtRise(from, rise, reach, result)
+        }
+        if (cushionColumns.contains(columnKey(from.x shr 2, from.z shr 2))) {
+            addCushionDrops(from, result)
         }
         return result
+    }
+
+    private fun addHopsAtRise(from: Spot, rise: Int, reach: Double, result: MutableList<Spot>) {
+        val offsets = Clearance.OFFSETS
+        for (i in offsets.indices) {
+            val offset = offsets[i]
+            if (offset.distance < SHORTEST_HOP) continue
+            if (offset.distance > reach) break
+            val to = spotAt(from.x + offset.x, from.y + rise, from.z + offset.z) ?: continue
+            val dropLimit = maxDropTo(to)
+            if (to.left + ticks(from, to, offset.distance, dropLimit) <= from.left + LOSS &&
+                clearance.canReach(from, to, offset, dropLimit)
+            ) {
+                result.add(to)
+            }
+        }
+    }
+
+    private fun addCushionDrops(from: Spot, result: MutableList<Spot>) {
+        for (i in cushions.indices) {
+            val to = cushions[i]
+            val rise = to.y - from.y
+            if (rise >= minRise || rise < -DEEPEST_HOP) continue
+            val dx = to.x - from.x
+            val dz = to.z - from.z
+            val distSqr = dx * dx + dz * dz
+            if (distSqr < 4 || distSqr > Clearance.LONGEST_HOP * Clearance.LONGEST_HOP) continue
+            val dropLimit = maxDropTo(to)
+            val offset = Clearance.Offset(dx, dz)
+            if (to.left + ticks(from, to, offset.distance, dropLimit) <= from.left + LOSS &&
+                clearance.canReach(from, to, offset, dropLimit)
+            ) {
+                result.add(to)
+            }
+        }
     }
 
     /**
@@ -353,12 +408,6 @@ internal class Field(
         return target.left + ((distance - speed * Lane.SPEED_WORTH) * pace).toFloat()
     }
 
-    private class Offset(val x: Int, val z: Int) {
-        val distance = sqrt((x * x + z * z).toDouble())
-        val sideX = z / distance * SIDE
-        val sideZ = -x / distance * SIDE
-    }
-
     companion object {
         /**
          * The ticks a block takes at the speed of sprint jumps.
@@ -368,36 +417,18 @@ internal class Field(
         private const val STUCK_DELAY = 30f
         private const val LOSS = 4f
         private const val AHEAD = 2.5
-        private const val CLEARANCE = 0.7
-        private const val ARC = 2.4
         private const val MIN_SPEED_FACTOR = 0.4
-
-        /**
-         * How many times [SIDE] blocks beside the line between two spots a hop from one to the other may be.
-         */
-        private const val HALF_SIDES = 3
-        private const val SIDE_COUNT = HALF_SIDES * 2 + 1
-        private const val ALL_SIDES = (1 shl SIDE_COUNT) - 1
-        private const val SIDE = 0.21
+        private const val CLIMB_SPEED_FACTOR = 0.42f
+        private const val CLIMB_UP_TICKS = 5.0f
+        private const val CLIMB_DOWN_TICKS = 6.7f
+        private const val GOAL_TIE_PACE = 1.5
         private const val SHORTEST_HOP = 2.0
-        private const val LONGEST_HOP = 9.2
         private const val DEEPEST_HOP = 32
-
-        /**
-         * Puts a point right on the border of two blocks into the further one, whichever way the hop goes.
-         */
-        private const val PAST_BORDER = 1.0E-6
         private const val TOLERANCE = 1.0E-4
         private const val FEET_PROBE = 1.0E-3
 
         private val NONE = Spot(
             x = 0, y = 0, z = 0, top = Double.NaN, room = Double.NaN, friction = 0f, speedFactor = 1f,
         )
-
-        private val OFFSETS = buildList {
-            for (x in -9..9) for (z in -9..9) add(Offset(x, z))
-            removeIf { it.distance == 0.0 || it.distance > LONGEST_HOP }
-            sortBy(Offset::distance)
-        }
     }
 }

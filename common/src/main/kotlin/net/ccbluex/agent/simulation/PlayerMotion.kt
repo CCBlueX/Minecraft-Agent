@@ -33,9 +33,9 @@ import net.ccbluex.agent.world.entity.Player
 internal const val SPRINT_FACTOR = 1.3f
 
 /**
- * A player walking, sprinting, sneaking and jumping on land, tick for tick as LivingEntity.aiStep moves it.
- * Fluids, climbing and slow falling are left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it
- * runs off the game thread.
+ * A player walking, sprinting, sneaking, climbing and jumping on land, tick for tick as LivingEntity.aiStep moves it.
+ * Fluids and slow falling are left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it runs off the
+ * game thread.
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L87-L392)
  *
@@ -232,6 +232,14 @@ public class PlayerMotion internal constructor(
      */
     internal val isAmongPlain: Boolean
         get() = (!hasSupport || support.isUnder(x, z)) && colliders.isPlainAround(x, y, z)
+
+    /**
+     * Whether the player currently occupies a climbable block (modern mechanics only).
+     *
+     * @agent gemini-4-neon
+     */
+    internal val isOnClimbable: Boolean
+        get() = traits.mechanics != Mechanics.V1_8 && !isAmongPlain && onClimbable()
 
     private fun findSupport(backX: Double, backZ: Double) = support.find(colliders, x, y, z, backX, backZ)
 

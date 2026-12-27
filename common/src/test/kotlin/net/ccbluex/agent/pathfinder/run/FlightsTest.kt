@@ -25,9 +25,11 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * @agent claude-opus-5-6
@@ -75,5 +77,29 @@ internal class FlightsTest {
             ticks++
         }
         assertEquals(ticks, Flights(MotionTraits.DEFAULT).dropTicks(depth.toDouble()))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `bounce air time matches rebounding off a slime block`() {
+        val world = TestWorld()
+            .fill(0, 0, 0, 2, 0, 0, Blocks.SLIME_BLOCK.defaultBlockState())
+            .fill(3, 3, 0, 7, 3, 0)
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(Vec3(1.5, 8.0, 0.5), Vec3.ZERO, onGround = false)
+        while (!motion.onGround) {
+            motion.tick(EAST, 0, 0, jump = false, sprint = false)
+        }
+        val launchSpeed = motion.deltaY
+        assertTrue(launchSpeed > 0.7, "Expected upward slime rebound, got $launchSpeed")
+        var ticks = 0
+        while (ticks < 40) {
+            motion.tick(EAST, 1, 0, jump = false, sprint = true)
+            ticks++
+            if (motion.onGround && motion.y >= 4.0 - 1.0E-4) break
+        }
+        assertEquals(ticks, Flights(MotionTraits.DEFAULT).bounceTicks(launchSpeed, rise = 3.0, room = Flights.OPEN))
     }
 }

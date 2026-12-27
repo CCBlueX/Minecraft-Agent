@@ -19,6 +19,7 @@
 package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.world.block.Block
+import net.ccbluex.agent.world.block.BlockKind
 
 /**
  * What matters to a player of the blocks around it, [WIDTH] by [HEIGHT] by [WIDTH] from one on and those below them:
@@ -26,6 +27,7 @@ import net.ccbluex.agent.world.block.Block
  * the ones below only those taller than a block, such as fences, count as solid.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal class Surroundings private constructor(val solid: Int, val isPlain: Boolean) {
 
@@ -72,6 +74,7 @@ internal class Surroundings private constructor(val solid: Int, val isPlain: Boo
         }
 
         private fun isPlain(block: Block) = block.friction == Block.DEFAULT_FRICTION && block.speedFactor == 1f &&
-            block.jumpFactor == 1f && block.bounceRestitution == 0f && block.fallDistanceReduction == 0f
+            block.jumpFactor == 1f && block.bounceRestitution == 0f && block.fallDistanceReduction == 0f &&
+            !isClimbableBlock(block) && !block.`is`(BlockKind.TRAPDOOR)
     }
 }

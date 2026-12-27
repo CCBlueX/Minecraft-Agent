@@ -48,6 +48,7 @@ private const val SETTLE_TICKS = 10
  * From LiquidBounce: [PlayerMotionGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/PlayerMotionGameTest.kt#L42-L59)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val playerMotion: GameTestScope.() -> Unit = {
     val y = origin.y
@@ -175,6 +176,10 @@ private fun bedsBelowTower(y: Int) = listOf("fill 0 $y -1 5 ${y + 5} 1 stone") +
         )
     }
 
+/**
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ */
 private val courses = listOf(
     Course("walking"),
     Course("sprinting", sprint = true),
@@ -231,6 +236,20 @@ private val courses = listOf(
             "fill 4 $y -1 5 $y 1 white_carpet",
             "fill 7 $y -1 7 $y 1 oak_stairs[facing=east]",
             "fill 8 $y -1 12 $y 1 stone",
+        )
+    },
+    Course("climbing a ladder", jump = true, sprint = true, ticks = 60) { y ->
+        listOf(
+            "fill 5 $y -1 5 ${y + 5} 1 stone",
+            "fill 4 $y -1 4 ${y + 5} 1 ladder[facing=west]",
+            "fill 5 ${y + 5} -1 12 ${y + 5} 1 stone",
+        )
+    },
+    Course("climbing through vines", jump = true, sprint = true, ticks = 50) { y ->
+        listOf(
+            "fill 5 $y -1 5 ${y + 3} 1 stone",
+            "fill 4 $y -1 4 ${y + 3} 1 vine[east=true]",
+            "fill 5 ${y + 3} -1 12 ${y + 3} 1 stone",
         )
     },
 )

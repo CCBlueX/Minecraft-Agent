@@ -19,18 +19,124 @@
 
 package net.ccbluex.agent.simulation
 
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 private const val SLIME_STEP_MOTION = 0.1
 private const val SLIME_STEP_BASE = 0.4
 private const val SLIME_STEP_FACTOR = 0.2
+internal const val CLIMB_MAX_SPEED: Double = 0.15f.toDouble()
+internal const val CLIMB_UP_SPEED: Double = 0.2
+
+private val SCAFFOLDING: Block = Block.of("scaffolding")
+private val CLIMBABLE_TAG: TagKey<Block> = TagKey.of("climbable")
+private val CLIMBABLE_BLOCKS = ReferenceOpenHashSet<Block>(
+    listOf(
+        Blocks.LADDER,
+        Blocks.VINE,
+        Blocks.WEEPING_VINES,
+        Blocks.WEEPING_VINES_PLANT,
+        Blocks.TWISTING_VINES,
+        Blocks.TWISTING_VINES_PLANT,
+        Blocks.CAVE_VINES,
+        Blocks.CAVE_VINES_PLANT,
+        SCAFFOLDING,
+    ),
+)
+
+/**
+ * Whether [block] is directly climbable, either by vanilla block id or the climbable tag.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun isClimbableBlock(block: Block): Boolean = block in CLIMBABLE_BLOCKS || block.`is`(CLIMBABLE_TAG)
+
+/**
+ * LivingEntity.onClimbable: whether the player's block position is climbable or an open trapdoor above a matching
+ * ladder.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun PlayerMotion.onClimbable(): Boolean {
+    val bx = Mth.floor(x)
+    val by = Mth.floor(y)
+    val bz = Mth.floor(z)
+    val state = terrain.state(bx, by, bz)
+    if (isClimbableBlock(state.block)) return true
+    return state.`is`(BlockKind.TRAPDOOR) && isTrapdoorLadder(bx, by, bz, state)
+}
+
+/**
+ * Whether [state] at [x] [y] [z] is an open trapdoor facing the same way as a ladder directly below it.
+ *
+ * @agent gemini-4-neon
+ */
+private fun PlayerMotion.isTrapdoorLadder(x: Int, y: Int, z: Int, state: BlockState): Boolean {
+    if (state.getOptionalValue(BlockStateProperties.OPEN) != true) return false
+    val below = terrain.state(x, y - 1, z)
+    return below.`is`(BlockKind.LADDER) &&
+        below.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING) ==
+        state.getOptionalValue(BlockStateProperties.HORIZONTAL_FACING)
+}
+
+/**
+ * LivingEntity.handleOnClimbable: clamps velocity and resets fall distance when inside a climbable block.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun PlayerMotion.handleOnClimbable() {
+    if (isAmongPlain || !onClimbable()) return
+    peakY = y
+    deltaX = deltaX.coerceIn(-CLIMB_MAX_SPEED, CLIMB_MAX_SPEED)
+    deltaZ = deltaZ.coerceIn(-CLIMB_MAX_SPEED, CLIMB_MAX_SPEED)
+    if (deltaY < -CLIMB_MAX_SPEED) deltaY = -CLIMB_MAX_SPEED
+    if (deltaY < 0.0 && sneaking && terrain.state(Mth.floor(x), Mth.floor(y), Mth.floor(z)).block !== SCAFFOLDING) {
+        deltaY = 0.0
+    }
+}
+
+/**
+ * Checks whether a fast movement segment passed through a climbable block that resets fall distance, matching
+ * Entity.move's FALLDAMAGE_RESETTING ray check.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun PlayerMotion.passedClimbable(dx: Double, dy: Double, dz: Double): Boolean {
+    val distSqr = dx * dx + dy * dy + dz * dz
+    if (distSqr < 1.0) return false
+    val dist = sqrt(distSqr)
+    val limit = minOf(dist, 8.0)
+    val steps = Mth.ceil(limit * 4.0)
+    val stepX = dx / dist * (limit / steps)
+    val stepY = dy / dist * (limit / steps)
+    val stepZ = dz / dist * (limit / steps)
+    var px = x
+    var py = y
+    var pz = z
+    for (s in 0..steps) {
+        val bx = Mth.floor(px)
+        val by = Mth.floor(py)
+        val bz = Mth.floor(pz)
+        val state = terrain.state(bx, by, bz)
+        if (isClimbableBlock(state.block)) return true
+        px += stepX
+        py += stepY
+        pz += stepZ
+    }
+    return false
+}
 
 /**
  * Block.fallOn: the part of a fall onto the block landed on that hurts; none onto slime unless sneaking.

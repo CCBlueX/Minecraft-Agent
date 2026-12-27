@@ -88,10 +88,22 @@ internal class Aim(
      * The ticks after the one of the jump until a player has to be over [to] to land there; below 0 where it does not
      * get so high.
      */
-    private fun airTicks(from: Spot, to: Spot): Int =
-        minOf(flights.jumpTicks(to.top - from.top, from.room) - 2, Bend.LONGEST_AIR)
+    private fun airTicks(from: Spot, to: Spot, bounceSpeed: Double = 0.0): Int {
+        val ticks = if (bounceSpeed > 0.0) {
+            flights.bounceTicks(bounceSpeed, to.top - from.top, from.room)
+        } else {
+            flights.jumpTicks(to.top - from.top, from.room)
+        }
+        return minOf(ticks - 2, Bend.LONGEST_AIR)
+    }
 
-    private fun mustDrop(from: Spot, to: Spot): Boolean = from.top - to.top > maxDrop - minOf(from.room, maxRise)
+    private fun dropLimit(to: Spot): Double = when {
+        to.fallScale <= 0f -> Double.POSITIVE_INFINITY
+        to.fallScale < 1f -> maxDrop / to.fallScale
+        else -> maxDrop
+    }
+
+    private fun mustDrop(from: Spot, to: Spot): Boolean = from.top - to.top > dropLimit(to) - minOf(from.room, maxRise)
 
     private fun dropAirTicks(from: Spot, to: Spot): Int {
         val fall = from.top - to.top
@@ -152,7 +164,8 @@ internal class Aim(
                 val dropRun = if (dropAir < 0) -1 else shortestRun(target, dropAir, gain = 1.0, jumps = false)
                 return if (dropRun < 0) OUT_OF_REACH else dropRun + dropAir + 1
             }
-            val air = airTicks(from, target)
+            val bounceSpeed = if (from.bounce > 0f && motion.deltaY > 0.1) motion.deltaY else 0.0
+            val air = airTicks(from, target, bounceSpeed)
             val jumpRun = if (air < 0) -1 else shortestRun(target, air, gain = 1.0, jumps = true)
             if (jumpRun >= 0) return jumpRun + air + 2
             if (dropAir < 0) return OUT_OF_REACH
@@ -224,7 +237,8 @@ internal class Aim(
                     null
                 }
             }
-            val air = airTicks(from, target)
+            val bounceSpeed = if (from.bounce > 0f && motion.deltaY > 0.1) motion.deltaY else 0.0
+            val air = airTicks(from, target, bounceSpeed)
             return if (air < 0) null else (1..TRIES).firstNotNullOfOrNull { exact(target, air, jumps = true) }
         }
 

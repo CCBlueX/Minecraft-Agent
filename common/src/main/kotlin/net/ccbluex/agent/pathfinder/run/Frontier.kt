@@ -18,6 +18,9 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
+import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.simulation.PlayerMotion
+
 /**
  * Flat primitive storage for one [Beam] sweep: active parents, candidate children, and per-tick history layers used
  * to reconstruct a winning [Run].
@@ -65,6 +68,54 @@ internal class Frontier(width: Int, start: Runner) {
             fine = fine.copyOf(next)
             area = area.copyOf(next)
         }
+
+        fun record(
+            parent: Int,
+            heading: Float,
+            side: Int,
+            flags: Int,
+            place: Int,
+            left: Float,
+            motion: PlayerMotion,
+        ) {
+            ensureExtra()
+            val idx = size++
+            this.parent[idx] = parent
+            this.heading[idx] = heading
+            this.side[idx] = side.toByte()
+            this.flags[idx] = flags.toByte()
+            this.place[idx] = place
+            this.left[idx] = left
+            phase[idx] = phaseKey(motion)
+            fine[idx] = fineKey(motion)
+            area[idx] = areaKey(motion)
+        }
+
+        private fun phaseKey(motion: PlayerMotion): Long {
+            var h = HASH_SEED
+            h = mix(h, Mth.floor(motion.deltaY * 6.0))
+            h = mix(h, Mth.floor(motion.y))
+            return mix(h, if (motion.onGround) 1 else 0)
+        }
+
+        private fun fineKey(motion: PlayerMotion): Long {
+            var h = HASH_SEED
+            h = mix(h, Mth.floor(motion.x * 10.0))
+            h = mix(h, Mth.floor(motion.z * 10.0))
+            h = mix(h, Mth.floor(motion.y * 50.0))
+            h = mix(h, Mth.floor(motion.deltaX * 33.0))
+            h = mix(h, Mth.floor(motion.deltaZ * 33.0))
+            h = mix(h, Mth.floor(motion.deltaY * 100.0))
+            return mix(h, (if (motion.onGround) 2 else 0) + (if (motion.isSprinting) 1 else 0))
+        }
+
+        private fun areaKey(motion: PlayerMotion): Long =
+            (Mth.floor(motion.x).toLong() shl 32) or (Mth.floor(motion.z).toLong() and 0xFFFFFFFFL)
+
+        private fun mix(hash: Long, value: Int): Long {
+            val mixed = (hash xor value.toLong()) * HASH_MULT
+            return mixed xor (mixed ushr 27)
+        }
     }
 
     var curr = Slice(width, start)
@@ -108,5 +159,7 @@ internal class Frontier(width: Int, start: Runner) {
 
     private companion object {
         const val INITIAL_CHILDREN_FACTOR = 12
+        const val HASH_SEED = -0x61c8864680b583ebL
+        const val HASH_MULT = -0x40a7b892e31b1a47L
     }
 }

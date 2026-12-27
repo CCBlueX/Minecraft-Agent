@@ -18,18 +18,23 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.intersects
 import net.ccbluex.agent.simulation.BlockCache
 import net.ccbluex.agent.simulation.BlockMap
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Block
+import net.ccbluex.agent.world.block.Fluids
+import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.sqrt
 
 /**
  * What a run goes over: from a player at rest at [position] to [goal]. It faces [yRot] and turns by up to [maxTurn] a
@@ -75,20 +80,55 @@ internal class Course(
      * @agent gemini-4-neon
      */
     val deepestFall = if (traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.95
+    private val canClimb = traits.mechanics != Mechanics.V1_8
     private val plain = BlockMap<Boolean>()
     private val goalX = goal.center.x
     private val goalY = goal.center.y
     private val goalZ = goal.center.z
     private val goalRadiusSqr = goal.radius * goal.radius
+    private val innerGoalRadiusSqr = computeInnerGoalRadiusSqr(goal.radius)
 
     /**
-     * Whether the game moves a player as [motion] tells and it takes no harm: it does not fall too deep, climbs
-     * nothing, slides down no honey and touches no hazard, fluid or unknown block.
+     * @agent gemini-4-neon
+     */
+    private fun computeInnerGoalRadiusSqr(radius: Double): Double {
+        if (radius <= INNER_GOAL_RADIUS) return radius * radius
+        val gx = Mth.floor(goalX)
+        val gy = Mth.floor(goalY)
+        val gz = Mth.floor(goalZ)
+        val standTop = terrain.standHeight(gx, gy, gz).takeIf { !it.isNaN() }
+            ?: terrain.standHeight(gx, gy - 1, gz).takeIf { !it.isNaN() }
+            ?: return radius * radius
+        if (abs(standTop - goalY) > 1.0) return radius * radius
+        val clear = terrain.isClear(terrain.box(goalX, standTop, goalZ))
+        val supported = terrain.isSupported(Vec3(goalX, standTop, goalZ))
+        val dry = terrain.state(gx, Mth.floor(standTop), gz).fluidState.isEmpty && !terrain.isHazard(gx, gy, gz)
+        return if (clear && supported && dry) INNER_GOAL_RADIUS * INNER_GOAL_RADIUS else radius * radius
+    }
+
+    /**
+     * Whether the game moves a player as [motion] tells and it takes no harm: it does not fall too deep, slides down
+     * no honey and touches no hazard, fluid or unknown block.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun isSafe(motion: PlayerMotion): Boolean {
-        val fall = maxOf(motion.landingFall, motion.peakY - motion.y)
-        return fall <= deepestFall && (isAmongPlain(motion) || isUnharmed(motion))
+        if (motion.landingFall > deepestFall) return false
+        val fallen = motion.peakY - motion.y
+        if (fallen > deepestFall) {
+            val nearCushion = cachedField?.isNearCushion(motion.x, motion.z) == true
+            if (!nearCushion || fallen > MAX_CUSHION_FALL) return false
+        }
+        return isAmongPlain(motion) || isUnharmed(motion)
     }
+
+    /**
+     * Whether [motion] is near a fall-reducing block where extended air drops are allowed.
+     *
+     * @agent gemini-4-neon
+     */
+    fun isNearCushion(motion: PlayerMotion): Boolean = cachedField?.isNearCushion(motion.x, motion.z) == true
 
     /**
      * Whether nothing near could harm or hold a player, wherever in these blocks it is.
@@ -124,7 +164,7 @@ internal class Course(
      * @agent gemini-4-neon
      */
     private fun isUnharmed(motion: PlayerMotion): Boolean {
-        if (terrain.isClimbable(Mth.floor(motion.x), Mth.floor(motion.y), Mth.floor(motion.z))) {
+        if (!canClimb && terrain.isClimbable(Mth.floor(motion.x), Mth.floor(motion.y), Mth.floor(motion.z))) {
             return false
         }
         val feet = Mth.floor(motion.y + INSIDE)
@@ -144,10 +184,48 @@ internal class Course(
         return true
     }
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     private fun isBlockSafe(x: Int, y: Int, z: Int, feet: Int, motion: PlayerMotion): Boolean {
-        val dry = y < feet || terrain.state(x, y, z).fluidState.isEmpty
-        val notHoney = motion.onGround || motion.y >= y + HONEY_TOP || !isHoney(x, y, z)
-        return isHarmless(x, y, z) && dry && notHoney
+        if (!terrain.isKnown(x, y, z)) return false
+        val state = terrain.state(x, y, z)
+        val dry = y < feet || state.fluidState.isEmpty
+        val notHoney = motion.onGround || motion.y >= y + HONEY_TOP || state.block !== HONEY
+        val harmless = if (y < feet && state.fluidState.type.isSame(Fluids.LAVA)) {
+            !motion.onGround || hasSolidSupport(motion, y)
+        } else {
+            !Terrain.isHazard(state)
+        }
+        return harmless && dry && notHoney
+    }
+
+    /**
+     * Whether a real non-hazard block under [motion]'s footprint supports it at [motion.y] on layer [y], ensuring the
+     * player is not standing on the solid placeholder shape [Terrain] gives lava.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun hasSolidSupport(motion: PlayerMotion, y: Int): Boolean {
+        val hw = PlayerMotion.HALF_WIDTH - INSIDE
+        val probe = AABB(
+            minX = motion.x - hw, minY = motion.y - TOUCH, minZ = motion.z - hw,
+            maxX = motion.x + hw, maxY = motion.y, maxZ = motion.z + hw,
+        )
+        for (sx in Mth.floor(probe.minX)..Mth.floor(probe.maxX)) {
+            for (sz in Mth.floor(probe.minZ)..Mth.floor(probe.maxZ)) {
+                val s = terrain.state(sx, y, sz)
+                if (Terrain.isHazard(s) || !s.fluidState.isEmpty) continue
+                val shape = terrain.shape(sx, y, sz)
+                if (!shape.isEmpty && shape.intersects(sx, y, sz, probe) &&
+                    s.block.friction == PlayerMotion.PLAIN_FRICTION && s.block.speedFactor == 1f
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     private fun isPlain(x: Int, y: Int, z: Int): Boolean =
@@ -178,19 +256,57 @@ internal class Course(
     }
 
     /**
+     * Estimated ticks remaining to reach the goal center directly, accounting for velocity towards it.
+     *
+     * @agent gemini-4-neon
+     */
+    fun goalLeft(motion: PlayerMotion): Float {
+        val dx = goalX - motion.x
+        val dz = goalZ - motion.z
+        val dist = sqrt(dx * dx + dz * dz)
+        val toward = if (dist > 1.0E-4) (motion.deltaX * dx + motion.deltaZ * dz) / dist else 0.0
+        return ((dist - toward * Lane.SPEED_WORTH) * Field.PACE).toFloat()
+    }
+
+    /**
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    fun isAtGoal(motion: PlayerMotion): Boolean = goalDistanceSqr(motion) < goalRadiusSqr
+    fun isAtGoal(motion: PlayerMotion): Boolean {
+        val dx = motion.x - goalX
+        val dz = motion.z - goalZ
+        val horizSqr = dx * dx + dz * dz
+        if (horizSqr >= innerGoalRadiusSqr) return false
+        val dy = motion.y - goalY
+        return horizSqr + dy * dy < goalRadiusSqr
+    }
 
     /**
-     * Whether a player as [motion] ends on the ground unharmed once it lets go of the keys.
+     * Whether a player as [motion] comes to rest safely on the ground or a climbable once it lets go of the keys,
+     * waiting longer when landing bounces on a slime or bed.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun canStop(motion: PlayerMotion): Boolean {
         val resting = motion.copy()
+        var bounced = false
         repeat(REST_TICKS) {
             resting.tick(start.yRot, 0, 0, jump = false, sprint = false)
             if (!isSafe(resting)) return false
+            if (resting.onGround && resting.deltaY > 0.0) bounced = true
+        }
+        return resting.onGround || resting.isOnClimbable || (bounced && settleBounce(resting))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun settleBounce(resting: PlayerMotion): Boolean {
+        repeat(BOUNCE_REST_TICKS) {
+            resting.tick(start.yRot, 0, 0, jump = false, sprint = false)
+            if (!isSafe(resting)) return false
+            if (resting.onGround && abs(resting.deltaY) < 0.1) return true
         }
         return resting.onGround
     }
@@ -204,6 +320,9 @@ internal class Course(
          */
         const val INSIDE = 1.0E-5
         const val REST_TICKS = 40
+        const val BOUNCE_REST_TICKS = 80
+        const val MAX_CUSHION_FALL = 32.0
+        const val INNER_GOAL_RADIUS = 0.52
         const val HONEY_TOP = 0.9375
         val HONEY = Block.of("honey_block")
     }

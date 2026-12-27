@@ -60,9 +60,8 @@ internal class Run private constructor(
         ticks = chain.zipWithNext().flatMap { (from, to) ->
             val runner = from.runner.copy()
             List(to.tick - from.tick) { tick ->
-                val isJumping = runner.motion.onGround && to.hop.isJumping(tick)
                 runner.tick(to.hop, tick)
-                Tick(runner.yRot, to.hop.isForward(tick), runner.strafe, isJumping, runner.motion.position)
+                Tick(runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.motion.position)
             }
         },
         markTicks = IntArray(chain.size) { chain[it].tick },
