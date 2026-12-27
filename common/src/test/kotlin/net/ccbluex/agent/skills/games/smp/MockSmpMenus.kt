@@ -37,6 +37,7 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
+import net.minecraft.world.item.component.ItemLore
 import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
@@ -55,6 +56,15 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     private var selectedOrder: BuyOrder? = null
     private var openChestPos: BlockPos? = null
     private var menuSlots = Array(27) { McItemStack.EMPTY }
+    private val furnace = MockSmpFurnace(server)
+    private var rtpCount = 0
+
+    fun openFurnaceMenu(isSmoker: Boolean) {
+        openMenuKind = "furnace"
+        server.currentMenu = furnace.open(isSmoker)
+    }
+
+    fun tickSmelting() = furnace.tick()
 
     fun openWorldContainer(pos: BlockPos, isChest: Boolean) {
         menuSlots = if (isChest) {
@@ -87,15 +97,29 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openMenuCategory = null
         menuSlots = Array(27) { McItemStack.EMPTY }
         val categories = server.listings.filter { it.source == ListingSource.SHOP }
-            .mapNotNull { it.category }
-            .distinct()
+            .mapNotNull { it.category }.distinct()
         if (categories.isEmpty()) {
             openMenuKind = "shop-items"
-            populateListingPage(ListingSource.SHOP, null)
+            populateShopItemsOrQuotes()
         } else {
             categories.forEachIndexed { i, cat -> menuSlots[10 + i] = namedStack(Items.CHEST, "§e$cat") }
         }
         openMenu()
+    }
+
+    private fun populateShopItemsOrQuotes() {
+        val shopListings = server.listings.filter { it.source == ListingSource.SHOP }
+        if (shopListings.isNotEmpty()) {
+            populateListingPage(ListingSource.SHOP, null)
+            return
+        }
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        server.sellQuotes.take(14).forEachIndexed { idx, quote ->
+            val stack = McItemStack(quote.item.toMinecraft(), 1)
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal("§e${quote.item.id}"))
+            stack.set(DataComponents.LORE, ItemLore(listOf(Component.literal("§eSell: §a$${quote.unitPrice} each"))))
+            menuSlots[10 + idx] = stack
+        }
     }
 
     fun openAuctionMenu() {
@@ -125,7 +149,11 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openMenu()
     }
 
-    fun handleClick(slotIndex: Int, type: ContainerInput) {
+    fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
+        if (openMenuKind == "furnace") {
+            furnace.handleClick(slotIndex, button, type)
+            return
+        }
         if (type == ContainerInput.QUICK_MOVE) {
             handleQuickMove(slotIndex)
             return
@@ -133,32 +161,43 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         val clicked = menuSlots.getOrNull(slotIndex) ?: return
         val label = clicked.hoverName.string.let(::stripFormatting)
         when (openMenuKind) {
-            "rtp" -> if (label.contains("Overworld")) {
-                server.currentMenu = null
-                server.startWarmup(Vec3.atBottomCenterOf(server.wildLanding))
-            }
-            "graves-list" -> if (label.contains("Grave")) {
-                openMenuKind = "graves-confirm"
-                menuSlots = Array(27) { McItemStack.EMPTY }
-                menuSlots[13] = namedStack(Items.ENDER_PEARL, "§aTeleport")
-                openMenu()
-            }
+            "rtp" -> handleRtpClick(label)
+            "graves-list" -> handleGravesListClick(label)
             "graves-confirm" -> if (label.contains("Teleport")) {
                 server.currentMenu = null
                 server.activeGrave?.let { server.startWarmup(Vec3.atBottomCenterOf(it.pos)) }
             }
-            "shop-categories" -> {
-                openMenuCategory = label
-                openMenuKind = "shop-items"
-                openMenuPage = 1
-                populateListingPage(ListingSource.SHOP, openMenuCategory)
-                openMenu()
-            }
+            "shop-categories" -> openShopCategory(label)
             "shop-items", "ah-items" -> handleListingClick(clicked, label)
             "buy-confirm" -> if (label.contains("Confirm")) finishPurchase()
             "orders-list" -> handleOrderListClick(clicked, label)
             "order-deliver" -> if (label.contains("Confirm")) finishOrderDelivery()
         }
+    }
+
+    private fun handleRtpClick(label: String) {
+        if (!label.contains("Overworld")) return
+        server.currentMenu = null
+        val nearWild = server.wildLanding.closerToCenterThan(server.mcPlayer.position().toAgent(), 80.0)
+        val dest = if (nearWild || rtpCount > 0) server.evacLanding else server.wildLanding
+        rtpCount++
+        server.startWarmup(Vec3.atBottomCenterOf(dest))
+    }
+
+    private fun handleGravesListClick(label: String) {
+        if (!label.contains("Grave")) return
+        openMenuKind = "graves-confirm"
+        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots[13] = namedStack(Items.ENDER_PEARL, "§aTeleport")
+        openMenu()
+    }
+
+    private fun openShopCategory(label: String) {
+        openMenuCategory = label
+        openMenuKind = "shop-items"
+        openMenuPage = 1
+        populateListingPage(ListingSource.SHOP, openMenuCategory)
+        openMenu()
     }
 
     fun handleClose() {
@@ -198,7 +237,16 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         val slice = matching.drop((openMenuPage - 1) * perPage).take(perPage)
         slice.forEachIndexed { idx, listing ->
             val stack = listing.stack.toMinecraft().copy()
-            stack.set(DataComponents.CUSTOM_NAME, Component.literal("§b${listing.id} ($${listing.price})"))
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal("§b${listing.id}"))
+            val loreLines = buildList {
+                add(Component.literal("§aPrice: §f$${listing.price}"))
+                if (listing.seller.isNotEmpty()) add(Component.literal("§7Seller: §e${listing.seller}"))
+                val sellQuote = server.sellQuotes.firstOrNull { it.item == listing.stack.item }
+                if (source == ListingSource.SHOP && sellQuote != null) {
+                    add(Component.literal("§eSell: §a$${sellQuote.unitPrice} each"))
+                }
+            }
+            stack.set(DataComponents.LORE, ItemLore(loreLines))
             menuSlots[10 + idx] = stack
         }
         if (matching.size > openMenuPage * perPage) {
@@ -213,7 +261,13 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         val slice = active.drop((openMenuPage - 1) * perPage).take(perPage)
         slice.forEachIndexed { idx, order ->
             val stack = McItemStack(order.item.toMinecraft(), 1)
-            stack.set(DataComponents.CUSTOM_NAME, Component.literal("§aOrder ${order.id} ($${order.unitPrice})"))
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal("§aOrder ${order.id}"))
+            val loreLines = listOf(
+                Component.literal("§aEach: §f$${order.unitPrice}"),
+                Component.literal("§7Delivered: §e0/${order.remaining}"),
+                Component.literal("§7Buyer: §f${order.buyer.ifEmpty { "Buyer" }}"),
+            )
+            stack.set(DataComponents.LORE, ItemLore(loreLines))
             menuSlots[10 + idx] = stack
         }
         if (active.size > openMenuPage * perPage) {
@@ -322,10 +376,12 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         var payout = 0.0
         for (idx in menuSlots.indices) {
             val stack = menuSlots[idx]
-            if (!stack.isEmpty) {
-                payout += Trading.directUnitPrice(server.economy, stack.item.toAgent()) * stack.count
-                menuSlots[idx] = McItemStack.EMPTY
-            }
+            if (stack.isEmpty) continue
+            val item = stack.item.toAgent()
+            val quote = server.sellQuotes.filter { it.item == item }
+                .maxOfOrNull { it.unitPrice * (server.multipliers[it.category] ?: 1.0) } ?: 0.0
+            payout += quote * stack.count
+            menuSlots[idx] = McItemStack.EMPTY
         }
         server.balance += payout
         server.totalEarned += payout

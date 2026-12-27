@@ -203,6 +203,50 @@ class TradingTest {
         assertTrue(Trading.bestSalePlan(economy, Items.BAMBOO, 27) is TradePlan.ProcessAndSell)
     }
 
+    @Test
+    fun `bestAuctionListing undercuts cheapest auction after tax and rejects when direct sell wins`() {
+        val highAh = TestEconomy(
+            balance = 500.0,
+            sellQuotes = listOf(SellQuote(Items.BAMBOO_BLOCK, 50.0, "blocks")),
+            listings = listOf(
+                Listing("ah-1", TestInventories.stack(Items.BAMBOO_BLOCK, 16), 3200.0, ListingSource.AUCTION),
+                Listing("ah-2", TestInventories.stack(Items.BAMBOO_BLOCK, 16), 4000.0, ListingSource.AUCTION),
+            ),
+        )
+        // Market cheapest unit is $200/block -> 16 blocks = $3200; 5% undercut = $3040; after 5% tax = $2888 >> $800 direct
+        val plan = assertNotNull(
+            Trading.bestAuctionListing(
+                economy = highAh,
+                item = Items.BAMBOO_BLOCK,
+                quantity = 16,
+                taxRate = 0.05,
+                undercutRatio = 0.05,
+                minPremiumOverDirect = 0.25,
+            ),
+        )
+        assertEquals(3040.0, plan.listPrice, 1e-6)
+        assertEquals(2888.0, plan.expectedNetRevenue, 1e-6)
+        assertEquals(800.0, plan.directAlternative, 1e-6)
+        assertEquals(200.0, plan.marketUnitPrice, 1e-6)
+
+        // When direct sell ($190 * 16 = $3040) beats after-tax AH ($2888), reject auction listing
+        val highDirect = TestEconomy(
+            balance = 500.0,
+            sellQuotes = listOf(SellQuote(Items.BAMBOO_BLOCK, 190.0, "blocks")),
+            listings = highAh.listings,
+        )
+        assertNull(
+            Trading.bestAuctionListing(
+                economy = highDirect,
+                item = Items.BAMBOO_BLOCK,
+                quantity = 16,
+                taxRate = 0.05,
+                undercutRatio = 0.05,
+                minPremiumOverDirect = 0.25,
+            ),
+        )
+    }
+
     private class TestEconomy(
         override val balance: Double,
         private val multipliers: Map<String, Double> = emptyMap(),

@@ -47,6 +47,7 @@ public data class Options @JvmOverloads constructor(
     public val stash: StashOptions = StashOptions(),
     public val lifesteal: LifestealOptions = LifestealOptions(),
     public val grave: GraveOptions = GraveOptions(),
+    public val farm: FarmOptions = FarmOptions(),
 )
 
 /**
@@ -76,10 +77,26 @@ public data class EconomyOptions @JvmOverloads constructor(
     public val sellMenu: MenuSpec = MenuSpec(confirm = null),
     public val shopMenu: MenuSpec = MenuSpec(),
     public val orderMenu: MenuSpec = MenuSpec(),
+    public val live: LiveMarketOptions = LiveMarketOptions(),
 )
 
 /**
- * Concealed underground base and valuables-stashing settings.
+ * Stale-cache live menu scanning and active auction undercutting settings.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class LiveMarketOptions @JvmOverloads constructor(
+    public val scanIntervalTicks: Int = 600,
+    public val auctionTaxRate: Double = 0.05,
+    public val auctionUndercutRatio: Double = 0.05,
+    public val minAuctionPremium: Double = 0.25,
+    public val minAuctionPrice: Double = 100.0,
+    public val auctionCooldownTicks: Int = 40,
+)
+
+/**
+ * Concealed underground base, raid-detection and valuables-stashing settings.
  *
  * @agent gemini-4-neon
  */
@@ -89,6 +106,7 @@ public data class StashOptions @JvmOverloads constructor(
     public val baseDepth: Int = 4,
     public val minStashItems: Int = 4,
     public val enderChestMenu: MenuSpec = MenuSpec(confirm = null),
+    public val raidDetectRadius: Double = 24.0,
 )
 
 /**
@@ -113,4 +131,17 @@ public data class GraveOptions @JvmOverloads constructor(
     public val maxAgeMillis: Long = 20L * 60 * 60 * 1000,
     public val maxTries: Int = 3,
     public val hostileCheckRange: Double = 16.0,
+)
+
+/**
+ * Multi-row cash-crop farming, stalk preservation and kelp-drying settings.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class FarmOptions @JvmOverloads constructor(
+    public val range: Double = 16.0,
+    public val replantGaps: Boolean = true,
+    public val dryKelp: Boolean = true,
+    public val dryBatchSize: Int = 8,
 )

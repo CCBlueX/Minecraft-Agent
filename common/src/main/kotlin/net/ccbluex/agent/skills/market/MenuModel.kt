@@ -23,8 +23,6 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.world.Slot
 
-private val FORMAT_CODES = Regex("§.")
-
 /**
  * Identifies a clickable slot in the container portion of an open chest menu.
  *
@@ -167,4 +165,52 @@ public sealed interface MenuOutcome {
     public data class Interrupted(public val reason: String) : MenuOutcome
 }
 
-internal fun stripFormatting(text: String): String = text.replace(FORMAT_CODES, "")
+internal fun stripFormatting(text: String): String = PriceParser.stripFormatting(text)
+
+/**
+ * Delivered-versus-total item count read from an order tooltip such as `Delivered: 64/128`.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class QuantityProgress(
+    public val delivered: Int,
+    public val total: Int,
+) {
+    /**
+     * Items still left to deliver; never negative.
+     */
+    public val remaining: Int
+        get() = (total - delivered).coerceAtLeast(0)
+}
+
+/**
+ * Structured price, order-depth, seller and multiplier data extracted from a container slot's name and lore.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class ParsedTooltip @JvmOverloads constructor(
+    public val price: Double? = null,
+    public val sellPrice: Double? = null,
+    public val unitPrice: Double? = null,
+    public val quantity: Int? = null,
+    public val progress: QuantityProgress? = null,
+    public val seller: String? = null,
+    public val multiplier: Double? = null,
+) {
+    /**
+     * Whether any parsed currency string used a secondary currency word such as shards, tokens or gems.
+     */
+    public var secondaryCurrency: Boolean = false
+        internal set
+
+    internal var isTotalPrice: Boolean = false
+    internal var isSellUnit: Boolean = false
+
+    /**
+     * Remaining quantity from [progress] when present, else [quantity].
+     */
+    public val remaining: Int?
+        get() = progress?.remaining ?: quantity
+}

@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.market
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.world.item.Item
+import kotlin.math.floor
 
 /**
  * Profit-driven market decisions over an [Economy]: compares direct sales with category multipliers, open buy orders
@@ -155,6 +156,56 @@ public object Trading {
             else -> 0.0
         }
         unitValue * (yieldPerHarvest[item] ?: 1.0)
+    }
+
+    /**
+     * Computes a safe undercut auction listing for [quantity] of [item] when active primary-currency auction listings
+     * trade significantly above direct sale and instant buy orders after deducting [taxRate]; null when instant sale
+     * is better or no auction benchmark exists.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun bestAuctionListing(
+        economy: Economy,
+        item: Item,
+        quantity: Int,
+        taxRate: Double = 0.05,
+        undercutRatio: Double = 0.05,
+        minPremiumOverDirect: Double = 0.25,
+        minListPrice: Double = 100.0,
+    ): TradePlan.ListAuction? {
+        if (quantity <= 0) return null
+        val cheapestUnit = economy.listings
+            .asSequence()
+            .filter {
+                it.source == ListingSource.AUCTION && !it.secondaryCurrency &&
+                    !it.stack.isEmpty && it.stack.item == item && it.price > 0.0
+            }
+            .minOfOrNull { it.price / it.stack.count }
+            ?: return null
+        val clampedTax = taxRate.coerceIn(0.0, 0.9)
+        val clampedUndercut = undercutRatio.coerceIn(0.0, 0.5)
+        val marketTotal = cheapestUnit * quantity
+        val rawTarget = floor(marketTotal * (1.0 - clampedUndercut)).coerceAtLeast(1.0)
+        val listPrice = if (rawTarget >= marketTotal) floor(marketTotal - 1.0).coerceAtLeast(1.0) else rawTarget
+        if (listPrice < minListPrice || listPrice >= marketTotal) return null
+        val netRevenue = listPrice * (1.0 - clampedTax)
+        val directAlternative = totalRawValue(
+            count = quantity,
+            directUnit = directUnitPrice(economy, item),
+            order = bestOrderFor(economy, item, quantity),
+        )
+        val required = directAlternative * (1.0 + minPremiumOverDirect.coerceAtLeast(0.0))
+        if (netRevenue <= directAlternative || netRevenue < required) return null
+        return TradePlan.ListAuction(
+            item = item,
+            quantity = quantity,
+            listPrice = listPrice,
+            expectedNetRevenue = netRevenue,
+            directAlternative = directAlternative,
+            marketUnitPrice = cheapestUnit,
+            taxRate = clampedTax,
+        )
     }
 
     private fun rawSalePlan(

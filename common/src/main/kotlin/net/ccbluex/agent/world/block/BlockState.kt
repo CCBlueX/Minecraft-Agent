@@ -182,6 +182,14 @@ public object BlockStateProperties {
 
     @JvmField
     public val CHEST_TYPE: Property<ChestType> = Property("type", ChestType::class.java)
+
+    /**
+     * Charge level (0 to 4) of a respawn anchor.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmField
+    public val RESPAWN_ANCHOR_CHARGES: Property<Int> = Property("charges", Int::class.javaObjectType)
 }
 
 /**

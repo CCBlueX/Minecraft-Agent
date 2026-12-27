@@ -118,6 +118,7 @@ public data class Listing @JvmOverloads constructor(
     public val source: ListingSource = ListingSource.SHOP,
     public val category: String? = null,
     public val secondaryCurrency: Boolean = false,
+    public val seller: String = "",
 )
 
 /**
@@ -212,5 +213,21 @@ public sealed interface TradePlan {
     public data class Buy(
         public val listing: Listing,
         public val reason: String,
+    ) : TradePlan
+
+    /**
+     * List [quantity] of [item] on the auction house at [listPrice], undercutting [marketUnitPrice] after [taxRate]
+     * when expected net revenue [expectedNetRevenue] significantly beats [directAlternative].
+     *
+     * @agent gemini-4-neon
+     */
+    public data class ListAuction(
+        public val item: Item,
+        public val quantity: Int,
+        public val listPrice: Double,
+        public val expectedNetRevenue: Double,
+        public val directAlternative: Double,
+        public val marketUnitPrice: Double,
+        public val taxRate: Double,
     ) : TradePlan
 }

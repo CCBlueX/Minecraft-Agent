@@ -189,4 +189,10 @@ public object Blocks {
 
     @JvmField
     public val SLIME_BLOCK: Block = Block.of("slime_block")
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @JvmField
+    public val SMOKER: Block = Block.of("smoker")
 }

@@ -68,6 +68,7 @@ import net.minecraft.world.phys.shapes.VoxelShape as McVoxelShape
  * One state of the game's blocks; one instance per state, made by [toAgent].
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class StateView(val handle: McBlockState) : BlockState(handle.block.toAgent()) {
 
@@ -170,6 +171,7 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
             BlockStateProperties.FACING -> McProperties.FACING
             BlockStateProperties.WATERLOGGED -> McProperties.WATERLOGGED
             BlockStateProperties.CHEST_TYPE -> McProperties.CHEST_TYPE
+            BlockStateProperties.RESPAWN_ANCHOR_CHARGES -> McProperties.RESPAWN_ANCHOR_CHARGES
             else -> null
         }
 

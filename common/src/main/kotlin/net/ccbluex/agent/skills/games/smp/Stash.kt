@@ -65,6 +65,7 @@ public data class StashState @JvmOverloads constructor(
     public val chest: BlockPos? = null,
     public val isSealed: Boolean = false,
     public val stashedItems: Int = 0,
+    public val sealPos: BlockPos? = null,
 )
 
 /**
@@ -174,7 +175,12 @@ public object Stash {
         val chestPos = placeHiddenChest(agent, roomFeet)
         val sealed = agent.isShutIn()
         Teleports.setServerHome(senses, roomFeet)
-        return StashState(home = roomFeet, chest = chestPos, isSealed = sealed)
+        return StashState(
+            home = roomFeet,
+            chest = chestPos,
+            isSealed = sealed,
+            sealPos = if (sealed) roomFeet.above(2) else null,
+        )
     }
 
     private suspend fun placeHiddenChest(agent: Agent, roomFeet: BlockPos): BlockPos? {
@@ -269,7 +275,7 @@ public object Stash {
     }
 
     private fun shouldStashAny(stack: ItemStack, inventory: Inventory, senses: Senses): Boolean {
-        val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it) === stack }
+        val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it) == stack }
             ?: (0 until Inventory.INVENTORY_SIZE).firstOrNull {
                 ItemStack.isSameItemSameComponents(inventory.getItem(it), stack)
             }

@@ -21,27 +21,24 @@ package net.ccbluex.agent.skills.games.smp
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
-import net.ccbluex.agent.skills.farm.Crops
-import net.ccbluex.agent.skills.farm.Farm
-import net.ccbluex.agent.skills.farm.farm
 import net.ccbluex.agent.skills.games.RoundState
-import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.night.isShutIn
 import net.ccbluex.agent.skills.night.shelter
 import net.ccbluex.agent.skills.night.waitForMorning
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
 
 /**
- * Stateful tick runner backing [Smp]: coordinates combat-tag survival, environmental dangers, warmups, hidden base
- * setup, heart preservation, grave recovery, economy trading and farming on one [TickScope].
+ * Stateful tick runner backing [Smp]: coordinates combat-tag survival, crystal/anchor/mace hazard defense, automatic
+ * offhand totem restock, raid evacuation, warmups, hidden base setup, live menu scanning, economy trading and farming.
  *
  * @agent gemini-4-neon
  */
@@ -49,42 +46,58 @@ internal class Session(
     val agent: Agent,
     val senses: Senses,
     val options: Options,
+    initialStash: StashState = StashState(),
 ) {
 
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
+    internal val marketCache = MarketCache()
     private var job: Job? = null
     private var attacker: Player? = null
     private var attackedAt = -1000L
     internal var ticks = 0L
         private set
-    private var teleportFailures = 0
-    private var graveTries = 0
-    private var graveRetryAt = 0L
+    internal var teleportFailures = 0
+    internal var graveTries = 0
+    internal var graveRetryAt = 0L
     internal var tradeRetryAt = 0L
-    private var landingPos: BlockPos? = null
-    private var hitSignal = false
+    internal var auctionRetryAt = 0L
+    internal var dryRetryAt = 0L
+    internal var landingPos: BlockPos? = null
+    internal var hitSignal = false
+    private var hadOffhandTotem = false
+    private var everCarriedMultipleTotems = false
+    private var totemPoppedInFight = false
+    internal var pendingEmergencyHome = false
+    internal var evacuating = false
     private var announced = "Waiting"
 
     var phase = "Waiting"
         private set
     var goal: String? = null
         private set
-    var stashState = StashState()
-        private set
+    internal var stashState = initialStash
 
-    private var teleportsCompleted = 0
-    private var teleportsAborted = 0
+    internal var teleportsCompleted = 0
+    internal var teleportsAborted = 0
     internal var blockedCommandsPrevented = 0
     internal var flipsExecuted = 0
     internal var itemsSold = 0
     internal var itemsBought = 0
-    private var itemsStashed = 0
-    private var baseBuilt = false
-    private var heartsWithdrawn = 0
-    private var gravesRecovered = 0
-    private var tpaTrapsDenied = 0
-    private var cropsHarvested = 0
+    internal var itemsStashed = 0
+    internal var baseBuilt = initialStash.home != null && (initialStash.isSealed || initialStash.chest != null)
+    internal var heartsWithdrawn = 0
+    internal var gravesRecovered = 0
+    internal var tpaTrapsDenied = 0
+    internal var cropsHarvested = 0
+    private var totemsRestocked = 0
+    internal var basesEvacuated = 0
+    internal var menuScansCompleted = 0
+    internal var menuPagesScanned = 0
+    internal var auctionsListed = 0
+    internal var kelpDried = 0
+    var hazardsEvaded = 0
+        private set
 
     fun metrics(): Metrics = Metrics(
         teleportsCompleted = teleportsCompleted,
@@ -102,6 +115,15 @@ internal class Session(
         gravesRecovered = gravesRecovered,
         tpaTrapsDenied = tpaTrapsDenied,
         cropsHarvested = cropsHarvested,
+        totemsRestocked = totemsRestocked,
+        basesEvacuated = basesEvacuated,
+    )
+
+    fun marketMetrics(): MarketMetrics = MarketMetrics(
+        menuScansCompleted = menuScansCompleted,
+        menuPagesScanned = menuPagesScanned,
+        auctionsListed = auctionsListed,
+        kelpDried = kelpDried,
     )
 
     fun tick() {
@@ -117,7 +139,9 @@ internal class Session(
             agent.body.respawn()
             return
         }
+        maintainTotemState()
         handleIncomingRequests()
+        checkBaseCompromise()
         if (tickPvpAndCombatTag()) {
             scope.tick()
             return
@@ -148,7 +172,28 @@ internal class Session(
     }
 
     internal fun abortCheck(): BooleanSupplier = BooleanSupplier {
-        hitSignal || senses.isCombatTagged || !agent.body.player.isAlive
+        hitSignal || senses.isCombatTagged || !agent.body.player.isAlive || evacuating
+    }
+
+    private fun maintainTotemState() {
+        val player = agent.body.player
+        val offhandTotem = player.inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.TOTEM_OF_UNDYING)
+        if (hadOffhandTotem && !offhandTotem) {
+            totemPoppedInFight = true
+            if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+            if (Combat.countTotems(player) <= 1) pendingEmergencyHome = true
+        }
+        if (Combat.countTotems(player) >= 2) everCarriedMultipleTotems = true
+        hadOffhandTotem = player.inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.TOTEM_OF_UNDYING)
+    }
+
+    private fun checkBaseCompromise() {
+        if (evacuating || stashState.home == null && senses.serverHome == null) return
+        if (!baseBuilt && stashState.chest == null && !stashState.isSealed) return
+        val compromise = Evacuation.detectCompromise(agent, senses, stashState, options) ?: return
+        evacuating = true
+        goal = compromise.reason.name
+        dropJob()
     }
 
     private fun handleIncomingRequests() {
@@ -158,10 +203,20 @@ internal class Session(
 
     private fun tickPvpAndCombatTag(): Boolean {
         val recentAttacker = attacker.takeIf { ticks - attackedAt <= ATTACKER_MEMORY_TICKS }
-        return when (val decision = Combat.assess(agent, senses, options, recentAttacker)) {
+        val criticalTotems = (totemPoppedInFight || everCarriedMultipleTotems) &&
+            Combat.countTotems(agent.body.player) <= 1
+        return when (val decision = Combat.assess(agent, senses, options, recentAttacker, criticalTotems)) {
+            is CombatDecision.EvadeHazard -> {
+                dropJob()
+                Combat.evadeStep(agent, decision)
+                hazardsEvaded++
+                enterPhase("Evading")
+                goal = decision.hazard.name
+                true
+            }
             is CombatDecision.Fight -> {
                 dropJob()
-                Combat.ensureOffhandTotem(agent)
+                if (Combat.restockOffhandTotem(agent)) totemsRestocked++
                 agent.skills.fight?.engage(decision.target)
                 enterPhase("Fighting")
                 goal = decision.target.scoreboardName
@@ -169,6 +224,8 @@ internal class Session(
             }
             is CombatDecision.Flee -> {
                 dropJob()
+                if (decision.reason == "critical totem reserve") pendingEmergencyHome = true
+                if (Combat.restockOffhandTotem(agent)) totemsRestocked++
                 Combat.fleeStep(agent, decision.threat, decision.usePearl)
                 enterPhase("Retreating")
                 goal = decision.reason
@@ -176,15 +233,16 @@ internal class Session(
             }
             is CombatDecision.HoldOutTag -> {
                 dropJob()
+                if (Combat.restockOffhandTotem(agent)) totemsRestocked++
                 Combat.holdOutTag(agent)
-                if (needsCriticalHeartRetreat(senses.serverHome ?: stashState.home) || senses.isInSpawn) {
-                    blockedCommandsPrevented++
-                }
+                val home = senses.serverHome ?: stashState.home
+                if (needsEmergencyHome(home) || senses.isInSpawn) blockedCommandsPrevented++
                 enterPhase("CombatTag")
                 goal = "${decision.remainingTicks}t"
                 true
             }
             CombatDecision.Clear -> {
+                totemPoppedInFight = false
                 agent.skills.fight?.disengage()
                 false
             }
@@ -195,13 +253,17 @@ internal class Session(
         hitSignal = false
         val home = senses.serverHome ?: stashState.home
         when {
-            needsCriticalHeartRetreat(home) -> launch("RetreatHome") { retreatHome() }
+            evacuating -> launch("Evacuating") { evacuateBase() }
+            needsEmergencyHome(home) -> launch("RetreatHome") { retreatHome() }
             needsHeartWithdrawal() -> launch("BankingHearts") { withdrawAndStashHeart() }
             shouldLeaveSpawn() -> launch("LeavingSpawn") { leaveSpawn() }
             shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
             needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
             shouldStashNow() -> launch("Stashing") { stashValuables() }
+            needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
             canFlipNow() -> launch("Flipping") { executeBestFlip() }
+            canDryKelpNow() -> launch("DryingKelp") { dryFarmedKelp() }
+            hasAuctionableInventory() -> launch("ListingAuction") { listBestAuction() }
             hasSellableInventory() -> launch("Trading") { sellBestInventory() }
             wantsUpgradePurchase() -> launch("Shopping") { buyNextUpgrade() }
             hasRipeFarm() -> launch("Farming") { farmCrops() }
@@ -218,12 +280,16 @@ internal class Session(
         job = scope.launch { block() }
     }
 
-    private fun needsCriticalHeartRetreat(home: BlockPos?): Boolean {
+    private fun needsEmergencyHome(home: BlockPos?): Boolean {
+        if (home == null || senses.commands.teleport.home == null) return false
+        if (home.closerToCenterThan(agent.body.player.position(), HOME_NEAR_DISTANCE)) {
+            pendingEmergencyHome = false
+            return false
+        }
+        if (pendingEmergencyHome) return true
         if (options.mode != Mode.LIFESTEAL) return false
         val hearts = senses.hearts ?: return false
-        if (hearts > options.lifesteal.criticalHearts || home == null) return false
-        if (senses.commands.teleport.home == null) return false
-        return !home.closerToCenterThan(agent.body.player.position(), HOME_NEAR_DISTANCE)
+        return hearts <= options.lifesteal.criticalHearts
     }
 
     private fun needsHeartWithdrawal(): Boolean {
@@ -249,106 +315,16 @@ internal class Session(
         return senses.commands.utility.enderChest != null || stashState.chest != null
     }
 
+    private fun canDryKelpNow(): Boolean {
+        if (!options.farm.dryKelp || ticks < dryRetryAt) return false
+        val economy = effectiveEconomy() ?: return false
+        val kelp = agent.body.player.inventory.countItem(Items.KELP)
+        return kelp >= options.farm.dryBatchSize && SmpFarm.shouldDryKelp(economy, kelp)
+    }
+
     private fun hasRipeFarm(): Boolean {
         val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
-        val level = agent.body.level
-        val area = AABB(center).inflate(FARM_RANGE, 4.0, FARM_RANGE)
-        val min = BlockPos.containing(area.minX, area.minY, area.minZ)
-        val max = BlockPos.containing(area.maxX, area.maxY, area.maxZ)
-        return BlockPos.betweenClosed(min, max).any { pos ->
-            val state = level.getBlockState(pos)
-            !state.isAir && Crops.isRipe(level, pos, state)
-        }
-    }
-
-    private suspend fun retreatHome() {
-        val outcome = runGuardedTeleport(senses.commands.teleport.home, emptyList())
-        if (outcome !is TeleportOutcome.Arrived) waitTicks(20)
-    }
-
-    private suspend fun withdrawAndStashHeart() {
-        val cmd = senses.commands.utility.withdrawHeart ?: return
-        if (senses.isCombatTagged) {
-            blockedCommandsPrevented++
-            return
-        }
-        senses.sendCommand(cmd)
-        heartsWithdrawn += options.lifesteal.withdrawAmount
-        waitTicks(5)
-        itemsStashed += Stash.stashValuables(agent, senses, stashState.chest, options, abortCheck())
-    }
-
-    private suspend fun leaveSpawn() {
-        val homeCmd = senses.commands.teleport.home
-        if (senses.serverHome != null && homeCmd != null) {
-            if (runGuardedTeleport(homeCmd, emptyList()) is TeleportOutcome.Arrived) return
-        }
-        val tp = senses.commands.teleport
-        val outcome = runGuardedTeleport(tp.randomTeleport, tp.randomTeleportMenu)
-        if (outcome is TeleportOutcome.Arrived) {
-            teleportFailures = 0
-            landingPos = agent.body.player.blockPosition()
-        } else if (outcome !is TeleportOutcome.Blocked) {
-            teleportFailures++
-        }
-    }
-
-    private suspend fun recoverGrave() {
-        graveTries++
-        graveRetryAt = ticks + GRAVE_RETRY_TICKS
-        when (val outcome = Graves.recover(agent, senses, options, graveTries - 1, abortCheck())) {
-            is GraveOutcome.Recovered -> {
-                gravesRecovered++
-                graveTries = 0
-            }
-            is GraveOutcome.Skipped -> graveTries = 0
-            else -> Unit
-        }
-    }
-
-    private suspend fun buildHiddenBase() {
-        val landing = landingPos ?: agent.body.player.blockPosition()
-        val built = Stash.buildHiddenBase(agent, senses, landing, options, abortCheck())
-        if (built != null) {
-            stashState = built
-            baseBuilt = true
-        } else {
-            waitTicks(20)
-        }
-    }
-
-    private suspend fun stashValuables() {
-        val moved = Stash.stashValuables(agent, senses, stashState.chest, options, abortCheck())
-        itemsStashed += moved
-        stashState = stashState.copy(stashedItems = stashState.stashedItems + moved)
-    }
-
-    private suspend fun farmCrops() {
-        val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
-        val farm = Farm(
-            area = AABB(center).inflate(FARM_RANGE, 4.0, FARM_RANGE),
-            chest = stashState.chest,
-            delayTicks = 1..2,
-        )
-        cropsHarvested += agent.farm(farm)
-    }
-
-    private suspend fun runGuardedTeleport(command: String?, menuSteps: List<MenuButton>): TeleportOutcome {
-        val outcome = Teleports.teleport(
-            agent = agent,
-            senses = senses,
-            command = command,
-            menuSteps = menuSteps,
-            options = options.teleport,
-            hitOccurred = BooleanSupplier { hitSignal },
-        )
-        when (outcome) {
-            is TeleportOutcome.Arrived -> teleportsCompleted++
-            is TeleportOutcome.Aborted -> teleportsAborted++
-            is TeleportOutcome.Blocked -> if (outcome.reason == BlockReason.COMBAT_TAGGED) blockedCommandsPrevented++
-            TeleportOutcome.TimedOut -> Unit
-        }
-        return outcome
+        return SmpFarm.hasRipeCrops(agent.body.level, center, options.farm.range)
     }
 
     private fun dropJob() {
@@ -367,7 +343,5 @@ internal class Session(
     private companion object {
         const val ATTACKER_MEMORY_TICKS = 100L
         const val HOME_NEAR_DISTANCE = 16.0
-        const val FARM_RANGE = 16.0
-        const val GRAVE_RETRY_TICKS = 600L
     }
 }

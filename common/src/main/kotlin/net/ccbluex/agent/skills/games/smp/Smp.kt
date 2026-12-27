@@ -53,6 +53,21 @@ public data class SurvivalMetrics @JvmOverloads constructor(
     public val gravesRecovered: Int = 0,
     public val tpaTrapsDenied: Int = 0,
     public val cropsHarvested: Int = 0,
+    public val totemsRestocked: Int = 0,
+    public val basesEvacuated: Int = 0,
+)
+
+/**
+ * Live menu scanning, active auction listing and crop-processing counters recorded by [Smp].
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class MarketMetrics @JvmOverloads constructor(
+    public val menuScansCompleted: Int = 0,
+    public val menuPagesScanned: Int = 0,
+    public val auctionsListed: Int = 0,
+    public val kelpDried: Int = 0,
 )
 
 /**
@@ -67,6 +82,7 @@ public data class SurvivalMetrics @JvmOverloads constructor(
 public class Smp @JvmOverloads constructor(
     private val smpSenses: Senses,
     private val options: Options = Options(),
+    private val initialStash: StashState = StashState(),
 ) : GameMode {
 
     private var session: Session? = null
@@ -90,10 +106,22 @@ public class Smp @JvmOverloads constructor(
         get() = session?.metrics() ?: Metrics()
 
     /**
-     * Snapshot of base, heart-economy, grave and farming metrics recorded so far.
+     * Snapshot of base, heart-economy, grave, totem-restock and evacuation metrics recorded so far.
      */
     public val survivalMetrics: SurvivalMetrics
         get() = session?.survivalMetrics() ?: SurvivalMetrics()
+
+    /**
+     * Snapshot of live menu scanning, auction listing and crop-drying metrics recorded so far.
+     */
+    public val marketMetrics: MarketMetrics
+        get() = session?.marketMetrics() ?: MarketMetrics()
+
+    /**
+     * Number of modern PvP burst hazards (crystals, charged anchors or diving mace threats) evaded so far.
+     */
+    public val hazardsEvaded: Int
+        get() = session?.hazardsEvaded ?: 0
 
     /**
      * Current concealed base and stash state, if any.
@@ -102,7 +130,8 @@ public class Smp @JvmOverloads constructor(
         get() = session?.stashState ?: StashState()
 
     override fun tick(agent: Agent) {
-        val current = session?.takeIf { it.agent === agent } ?: Session(agent, smpSenses, options).also { session = it }
+        val current = session?.takeIf { it.agent === agent }
+            ?: Session(agent, smpSenses, options, initialStash).also { session = it }
         current.tick()
     }
 

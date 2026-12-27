@@ -34,6 +34,18 @@ import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Items
 
 /**
+ * High-burst modern PvP hazard requiring immediate positional evasion or shielding.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public enum class HazardKind {
+    END_CRYSTAL,
+    RESPAWN_ANCHOR,
+    MACE_DROP,
+}
+
+/**
  * Combat and disengagement decision for an SMP tick.
  *
  * @agent gemini-4-neon
@@ -47,6 +59,18 @@ public sealed interface CombatDecision {
      * @agent gemini-4-neon
      */
     public data class Fight(public val target: Player) : CombatDecision
+
+    /**
+     * Evade an immediate burst threat ([hazard]) centered at [origin], optionally raising a shield or elevating feet.
+     *
+     * @agent gemini-4-neon
+     */
+    public data class EvadeHazard @JvmOverloads constructor(
+        public val hazard: HazardKind,
+        public val origin: Vec3,
+        public val raiseShield: Boolean = false,
+        public val elevate: Boolean = false,
+    ) : CombatDecision
 
     /**
      * Disengage from [threat] for [reason], optionally throwing an escape pearl when [usePearl] is true.
@@ -75,7 +99,8 @@ public sealed interface CombatDecision {
 }
 
 /**
- * PvP threat assessment, combat-tag discipline, offhand totem management and pearl disengagement for SMP play.
+ * PvP threat assessment, crystal/anchor/mace hazard defense, combat-tag discipline, automatic offhand totem restock
+ * and pearl disengagement for SMP play.
  *
  * @agent gemini-4-neon
  */
@@ -90,36 +115,46 @@ public object Combat {
     private const val LOW_HEALTH = 8f
 
     /**
-     * Evaluates nearby enemy players, recent [attacker], gear advantage, totems, heart count and combat tag.
+     * Evaluates nearby burst hazards (crystals, charged anchors, diving mace attackers), enemy players, recent
+     * [attacker], gear advantage, totem reserve, heart count and combat tag.
      */
     @JvmStatic
+    @JvmOverloads
     public fun assess(
         agent: Agent,
         senses: Senses,
         options: Options,
         attacker: Player?,
+        criticalTotemReserve: Boolean = false,
     ): CombatDecision {
+        val player = agent.body.player
         val threat = nearestThreat(agent, senses, attacker)
+        val heartsCritical = options.mode == Mode.LIFESTEAL &&
+            (senses.hearts ?: Int.MAX_VALUE) <= options.lifesteal.criticalHearts
+        val canPearl = threat != null &&
+            player.inventory.countItem(Items.ENDER_PEARL) > 0 &&
+            !player.cooldowns.isOnCooldown(Items.ENDER_PEARL) &&
+            player.distanceTo(threat) <= PEARL_TRIGGER_RANGE
+        if (threat != null && (heartsCritical || criticalTotemReserve)) {
+            val reason = if (heartsCritical) "critical hearts" else "critical totem reserve"
+            return CombatDecision.Flee(threat, canPearl, reason)
+        }
+        PvpHazards.detect(agent, senses, threat)?.let { return it }
         if (threat == null) {
             return if (senses.isCombatTagged) CombatDecision.HoldOutTag(senses.combatTagTicks) else CombatDecision.Clear
         }
-        val player = agent.body.player
-        val heartsCritical = options.mode == Mode.LIFESTEAL &&
-            (senses.hearts ?: Int.MAX_VALUE) <= options.lifesteal.criticalHearts
         val own = GearScore.own(player)
         val enemy = GearScore.of(threat)
-        val hasTotem = player.inventory.countItem(Items.TOTEM_OF_UNDYING) > 0
+        val hasTotem = countTotems(player) > 0
         val outmatched = own.score < enemy.score * OUTMATCHED_RATIO || (player.health <= LOW_HEALTH && !hasTotem)
-        val distance = player.distanceTo(threat).toDouble()
-        val canPearl = player.inventory.countItem(Items.ENDER_PEARL) > 0 &&
-            !player.cooldowns.isOnCooldown(Items.ENDER_PEARL) &&
-            distance <= PEARL_TRIGGER_RANGE
-        return when {
-            heartsCritical -> CombatDecision.Flee(threat, canPearl, "critical hearts")
-            outmatched -> CombatDecision.Flee(threat, canPearl, "outmatched")
-            else -> CombatDecision.Fight(threat)
-        }
+        return if (outmatched) CombatDecision.Flee(threat, canPearl, "outmatched") else CombatDecision.Fight(threat)
     }
+
+    /**
+     * Total totems of undying carried across main inventory and offhand.
+     */
+    @JvmStatic
+    public fun countTotems(player: Player): Int = player.inventory.countItem(Items.TOTEM_OF_UNDYING)
 
     /**
      * Moves a totem of undying into the offhand when carried and not already equipped; returns whether the offhand
@@ -129,11 +164,35 @@ public object Combat {
     public fun ensureOffhandTotem(agent: Agent): Boolean {
         val inventory = agent.body.player.inventory
         if (inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.TOTEM_OF_UNDYING)) return true
+        return restockOffhandTotem(agent)
+    }
+
+    /**
+     * Swaps a carried totem of undying from main inventory into the offhand when the offhand does not currently hold
+     * one; returns true only when a totem was newly moved into the offhand.
+     */
+    @JvmStatic
+    public fun restockOffhandTotem(agent: Agent): Boolean {
+        val inventory = agent.body.player.inventory
+        if (inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.TOTEM_OF_UNDYING)) return false
         val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull {
             inventory.getItem(it).`is`(Items.TOTEM_OF_UNDYING)
         } ?: return false
         agent.body.swapWithOffhand(slot)
         return true
+    }
+
+    /**
+     * Applies one tick of evading a modern PvP burst [hazard]: disengages melee, ensures an offhand totem, moves out
+     * of blast or drop exposure, elevates feet against end crystals or raises a shield against a diving mace attacker.
+     */
+    @JvmStatic
+    public fun evadeStep(agent: Agent, hazard: CombatDecision.EvadeHazard) {
+        agent.skills.fight?.disengage()
+        if (!hazard.raiseShield || !agent.body.player.inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.SHIELD)) {
+            ensureOffhandTotem(agent)
+        }
+        PvpHazards.evade(agent, hazard)
     }
 
     /**

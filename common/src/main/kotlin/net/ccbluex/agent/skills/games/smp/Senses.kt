@@ -25,6 +25,7 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.games.RoundSenses
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.MenuButton
+import kotlin.math.roundToLong
 
 /**
  * Facts and command hooks an SMP game mode needs from its host, independent of any specific server: command dispatch,
@@ -143,6 +144,30 @@ public data class Commands @JvmOverloads constructor(
     public val market: MarketCommands = MarketCommands(),
     public val utility: UtilityCommands = UtilityCommands(),
 ) {
+    /**
+     * Builds the command string to list the held item on the auction house at [price]; null when no
+     * [MarketCommands.auctionSell] template is configured.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun sellAuction(price: Long): String? {
+        val template = market.auctionSell?.trim().takeUnless { it.isNullOrEmpty() } ?: return null
+        val safePrice = price.coerceAtLeast(1L).toString()
+        return if ("{price}" in template) {
+            template.replace("{price}", safePrice)
+        } else {
+            "$template $safePrice"
+        }
+    }
+
+    /**
+     * Builds the command string to list the held item on the auction house at [price], rounded to the nearest whole
+     * currency unit.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun sellAuction(price: Double): String? = sellAuction(price.roundToLong().coerceAtLeast(1L))
+
     public companion object {
         @JvmField
         public val NONE: Commands = Commands()
@@ -174,6 +199,7 @@ public data class MarketCommands @JvmOverloads constructor(
     public val shop: String? = null,
     public val orders: String? = null,
     public val auction: String? = null,
+    public val auctionSell: String? = null,
 )
 
 /**

@@ -23,6 +23,7 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.skills.craft.craft
 import net.ccbluex.agent.skills.gear.GearScore
+import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.Listing
@@ -35,6 +36,7 @@ import net.ccbluex.agent.skills.market.Trading
 import net.ccbluex.agent.skills.market.buyFromMenu
 import net.ccbluex.agent.skills.market.depositToMenu
 import net.ccbluex.agent.skills.market.fulfillOrderInMenu
+import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
@@ -66,9 +68,14 @@ private val COMMODITIES: Set<Item> = setOf(
 /**
  * @agent gemini-4-neon
  */
+internal fun Session.effectiveEconomy(): Economy? = senses.economy?.let(marketCache::view)
+
+/**
+ * @agent gemini-4-neon
+ */
 internal fun Session.canFlipNow(): Boolean {
     if (ticks < tradeRetryAt) return false
-    val economy = senses.economy ?: return false
+    val economy = effectiveEconomy() ?: return false
     val market = senses.commands.market
     if (market.orders == null || (market.auction == null && market.shop == null)) return false
     return Trading.bestFlips(
@@ -82,9 +89,19 @@ internal fun Session.canFlipNow(): Boolean {
 /**
  * @agent gemini-4-neon
  */
+internal fun Session.hasAuctionableInventory(): Boolean {
+    if (ticks < tradeRetryAt || ticks < auctionRetryAt) return false
+    val economy = effectiveEconomy() ?: return false
+    if (senses.commands.sellAuction(1L) == null) return false
+    return bestCarriedAuction(economy) != null
+}
+
+/**
+ * @agent gemini-4-neon
+ */
 internal fun Session.hasSellableInventory(): Boolean {
     if (ticks < tradeRetryAt) return false
-    val economy = senses.economy ?: return false
+    val economy = effectiveEconomy() ?: return false
     val market = senses.commands.market
     if (market.sell == null && market.orders == null) return false
     return bestCarriedSale(economy) != null
@@ -95,7 +112,7 @@ internal fun Session.hasSellableInventory(): Boolean {
  */
 internal fun Session.wantsUpgradePurchase(): Boolean {
     if (ticks < tradeRetryAt) return false
-    val economy = senses.economy ?: return false
+    val economy = effectiveEconomy() ?: return false
     val market = senses.commands.market
     if (market.shop == null && market.auction == null) return false
     return nextUpgradePurchase(economy) != null
@@ -105,7 +122,7 @@ internal fun Session.wantsUpgradePurchase(): Boolean {
  * @agent gemini-4-neon
  */
 internal suspend fun Session.executeBestFlip() {
-    val economy = senses.economy ?: return
+    val economy = effectiveEconomy() ?: return
     val flip = Trading.bestFlips(
         economy = economy,
         minMargin = options.economy.minFlipMargin,
@@ -120,8 +137,10 @@ internal suspend fun Session.executeBestFlip() {
         tradeRetryAt = ticks + TRADE_RETRY_TICKS
         return
     }
+    marketCache.markListingBought(flip.listing)
     val delivered = deliverOrder(flip.order, flip.quantity)
     if (delivered > 0) {
+        marketCache.markOrderDelivered(flip.order, delivered)
         flipsExecuted++
         itemsSold += delivered
     } else {
@@ -132,8 +151,35 @@ internal suspend fun Session.executeBestFlip() {
 /**
  * @agent gemini-4-neon
  */
+internal suspend fun Session.listBestAuction() {
+    val economy = effectiveEconomy() ?: return
+    val (slot, plan) = bestCarriedAuction(economy) ?: return
+    val command = senses.commands.sellAuction(plan.listPrice) ?: return
+    if (senses.isCombatTagged) {
+        blockedCommandsPrevented++
+        return
+    }
+    val before = agent.body.player.inventory.getItem(slot).count
+    agent.body.hold(slot)
+    senses.sendCommand(command)
+    waitTicks(2)
+    agent.body.releaseHotbarSlot()
+    val after = agent.body.player.inventory.getItem(slot).count
+    val listed = (before - after).coerceAtLeast(0)
+    if (listed > 0) {
+        auctionsListed++
+        itemsSold += listed
+        auctionRetryAt = ticks + options.economy.live.auctionCooldownTicks
+    } else {
+        auctionRetryAt = ticks + TRADE_RETRY_TICKS
+    }
+}
+
+/**
+ * @agent gemini-4-neon
+ */
 internal suspend fun Session.sellBestInventory() {
-    val economy = senses.economy ?: return
+    val economy = effectiveEconomy() ?: return
     val plan = bestCarriedSale(economy) ?: return
     if (senses.isCombatTagged) {
         blockedCommandsPrevented++
@@ -141,7 +187,9 @@ internal suspend fun Session.sellBestInventory() {
     }
     val moved = when (plan) {
         is TradePlan.DirectSell -> directSell(plan.item, plan.quantity)
-        is TradePlan.FulfillOrder -> deliverOrder(plan.order, plan.quantity)
+        is TradePlan.FulfillOrder -> deliverOrder(plan.order, plan.quantity).also {
+            marketCache.markOrderDelivered(plan.order, it)
+        }
         is TradePlan.ProcessAndSell -> executeProcessedSale(plan)
         else -> 0
     }
@@ -152,13 +200,14 @@ internal suspend fun Session.sellBestInventory() {
  * @agent gemini-4-neon
  */
 internal suspend fun Session.buyNextUpgrade() {
-    val economy = senses.economy ?: return
+    val economy = effectiveEconomy() ?: return
     val purchase = nextUpgradePurchase(economy) ?: return
     if (senses.isCombatTagged) {
         blockedCommandsPrevented++
         return
     }
     if (buyListing(purchase.listing)) {
+        marketCache.markListingBought(purchase.listing)
         itemsBought += purchase.listing.stack.count
     } else {
         tradeRetryAt = ticks + TRADE_RETRY_TICKS
@@ -174,7 +223,7 @@ private suspend fun Session.executeProcessedSale(plan: TradePlan.ProcessAndSell)
     val produced = crafted * plan.conversion.outputCount
     val order = plan.order
     return if (plan.channel == SaleChannel.BUY_ORDER && order != null) {
-        deliverOrder(order, produced)
+        deliverOrder(order, produced).also { marketCache.markOrderDelivered(order, it) }
     } else {
         directSell(plan.conversion.output, produced)
     }
@@ -221,6 +270,34 @@ private suspend fun Session.deliverOrder(order: BuyOrder, quantity: Int): Int {
     return (outcome as? MenuOutcome.Succeeded)?.itemsMoved ?: 0
 }
 
+private fun Session.bestCarriedAuction(economy: Economy): Pair<Int, TradePlan.ListAuction>? {
+    val inventory = agent.body.player.inventory
+    val live = options.economy.live
+    var bestSlot = -1
+    var bestPlan: TradePlan.ListAuction? = null
+    for (slot in 0 until Inventory.INVENTORY_SIZE) {
+        val stack = inventory.getItem(slot)
+        if (stack.isEmpty) continue
+        val eligible = stack.item in COMMODITIES ||
+            (Stash.isValuable(stack, senses) && Stash.shouldStash(stack, slot, inventory, senses))
+        if (!eligible) continue
+        val plan = Trading.bestAuctionListing(
+            economy = economy,
+            item = stack.item,
+            quantity = stack.count,
+            taxRate = live.auctionTaxRate,
+            undercutRatio = live.auctionUndercutRatio,
+            minPremiumOverDirect = live.minAuctionPremium,
+            minListPrice = live.minAuctionPrice,
+        ) ?: continue
+        if (bestPlan == null || plan.expectedNetRevenue > bestPlan.expectedNetRevenue) {
+            bestSlot = slot
+            bestPlan = plan
+        }
+    }
+    return bestPlan?.let { bestSlot to it }
+}
+
 private fun Session.bestCarriedSale(economy: Economy): TradePlan? {
     val inventory = agent.body.player.inventory
     val counts = LinkedHashMap<Item, Int>()
@@ -261,5 +338,6 @@ private fun expectedValue(plan: TradePlan): Double = when (plan) {
     is TradePlan.FulfillOrder -> plan.expectedRevenue
     is TradePlan.ProcessAndSell -> plan.expectedNetProfit
     is TradePlan.Flip -> plan.expectedProfit
+    is TradePlan.ListAuction -> plan.expectedNetRevenue
     is TradePlan.Buy -> 0.0
 }

@@ -52,12 +52,10 @@ import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
-import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
-import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
@@ -66,10 +64,6 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
-import net.minecraft.world.item.BlockItem
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
 import net.ccbluex.agent.navigation.Options as NavOptions
 import net.minecraft.world.entity.player.Player as McPlayer
 import net.minecraft.world.item.ItemStack as McItemStack
@@ -78,7 +72,7 @@ import net.minecraft.world.level.block.Blocks as McBlocks
 /**
  * Tick-driven mock SMP server over [TestWorld] and [TestLevel] reproducing protected spawns, warmup-gated teleports,
  * double-confirm homes, 15s combat tags that count blocked-command violations, persistent ender chests, graves, heart
- * withdrawals and TPA requests. GUI chest menus live in [MockSmpMenus].
+ * withdrawals, TPA requests, `/ah sell` undercutting and smokers/furnaces. GUI chest menus live in [MockSmpMenus].
  *
  * @agent gemini-4-neon
  */
@@ -89,6 +83,9 @@ internal class MockSmpServer(
     val warmupDurationTicks: Int = 100,
     val combatTagDurationTicks: Int = 300,
     val wildLanding: BlockPos = BlockPos(300, 10, 300),
+    val evacLanding: BlockPos = BlockPos(560, 10, 560),
+    val exposeRawEconomy: Boolean = true,
+    val auctionTaxRate: Double = 0.05,
 ) {
 
     init {
@@ -96,7 +93,7 @@ internal class MockSmpServer(
         TestInventories.bootstrap()
     }
 
-    val world: TestWorld = buildTerrain(wildLanding)
+    val world: TestWorld = buildMockSmpTerrain(wildLanding, evacLanding)
     val level: TestLevel = TestLevel(world)
     val mcPlayer: McPlayer = level.playerNamed("Bot", Vec3(0.5, 1.0, 0.5))
 
@@ -104,6 +101,7 @@ internal class MockSmpServer(
     var totalEarned: Double = 0.0
     var sellRevenue: Double = 0.0
     var orderRevenue: Double = 0.0
+    var auctionRevenue: Double = 0.0
     var flipSpent: Double = 0.0
     var shopSpent: Double = 0.0
     var hearts: Int? = startingHearts
@@ -122,6 +120,7 @@ internal class MockSmpServer(
     val buyOrders = ArrayList<BuyOrder>()
     val listings = ArrayList<Listing>()
     val conversions = ArrayList<Conversion>()
+    val auctionSalesLog = ArrayList<Pair<Item, Double>>()
     val enderChest = Array(27) { McItemStack.EMPTY }
     val chests = HashMap<BlockPos, Array<McItemStack>>()
     val graveLoot = HashMap<BlockPos, Array<McItemStack>>()
@@ -135,20 +134,25 @@ internal class MockSmpServer(
     var tpaDenied = 0
     var setHomeConfirmCount = 0
     var pearlsThrown = 0
+    var shieldRaisedCount = 0
+    var isShieldRaised = false
     var ticksElapsed = 0
 
     internal var currentMenu: ContainerMenu? = null
     private var pendingTeleport: PendingTeleport? = null
-    private var awaitingSetHomeConfirm = false
+    internal var awaitingSetHomeConfirm = false
     private var lastInput: Input = Input.EMPTY
     internal val menus = MockSmpMenus(this)
 
     val economy: Economy = object : Economy {
         override val balance: Double get() = this@MockSmpServer.balance
         override fun sellMultiplier(category: String): Double = multipliers[category] ?: 1.0
-        override val sellQuotes: List<SellQuote> get() = this@MockSmpServer.sellQuotes.toList()
-        override val buyOrders: List<BuyOrder> get() = this@MockSmpServer.buyOrders.toList()
-        override val listings: List<Listing> get() = this@MockSmpServer.listings.toList()
+        override val sellQuotes: List<SellQuote>
+            get() = if (exposeRawEconomy) this@MockSmpServer.sellQuotes.toList() else emptyList()
+        override val buyOrders: List<BuyOrder>
+            get() = if (exposeRawEconomy) this@MockSmpServer.buyOrders.toList() else emptyList()
+        override val listings: List<Listing>
+            get() = if (exposeRawEconomy) this@MockSmpServer.listings.toList() else emptyList()
         override val conversions: List<Conversion> get() = this@MockSmpServer.conversions.toList()
     }
 
@@ -192,7 +196,13 @@ internal class MockSmpServer(
                 setHome = "/sethome base",
                 confirmSetHomeTwice = true,
             ),
-            market = MarketCommands(sell = "/sell", shop = "/shop", orders = "/orders", auction = "/ah"),
+            market = MarketCommands(
+                sell = "/sell",
+                shop = "/shop",
+                orders = "/orders",
+                auction = "/ah",
+                auctionSell = "/ah sell {price}",
+            ),
             utility = UtilityCommands(
                 enderChest = "/ec",
                 graves = "/graves",
@@ -237,6 +247,27 @@ internal class MockSmpServer(
 
         override fun useItem(hand: InteractionHand): Boolean = handleUseItem()
 
+        override fun startUsingItem(hand: InteractionHand): Boolean {
+            val stack = if (hand == InteractionHand.OFF_HAND) {
+                mcPlayer.inventory.getItem(Inventory.SLOT_OFFHAND)
+            } else {
+                mcPlayer.inventory.getItem(mcPlayer.inventory.selectedSlot)
+            }
+            if (stack.item == Items.SHIELD.toMinecraft()) {
+                isShieldRaised = true
+                shieldRaisedCount++
+                return true
+            }
+            return fakeBody.startUsingItem(hand)
+        }
+
+        override fun releaseUsingItem() {
+            isShieldRaised = false
+            fakeBody.releaseUsingItem()
+        }
+
+        override val isUsingItem: Boolean get() = isShieldRaised || fakeBody.isUsingItem
+
         override fun swapWithOffhand(inventorySlot: Int) {
             val prev = mcPlayer.inventory.getItem(Inventory.SLOT_OFFHAND)
             mcPlayer.inventory.setItem(Inventory.SLOT_OFFHAND, mcPlayer.inventory.getItem(inventorySlot))
@@ -244,7 +275,7 @@ internal class MockSmpServer(
         }
 
         override fun clickContainer(containerSlot: Int, button: Int, type: ContainerInput) =
-            menus.handleClick(containerSlot, type)
+            menus.handleClick(containerSlot, button, type)
 
         override fun closeContainer() = menus.handleClose()
     }
@@ -265,9 +296,20 @@ internal class MockSmpServer(
         clockMillis += 50L
         if (combatTagTicks > 0) combatTagTicks--
         if (teleportCooldownTicks > 0) teleportCooldownTicks--
-        applyMovementPhysics()
+        val input = lastInput
+        lastInput = Input.EMPTY
+        applyMovementPhysics(input)
         tickPendingTeleport()
+        menus.tickSmelting()
         agent.tick()
+    }
+
+    fun triggerTotemPop(attacker: McPlayer) {
+        val offhand = mcPlayer.inventory.getItem(Inventory.SLOT_OFFHAND)
+        if (offhand.item == Items.TOTEM_OF_UNDYING.toMinecraft()) {
+            mcPlayer.inventory.setItem(Inventory.SLOT_OFFHAND, McItemStack.EMPTY)
+        }
+        triggerPvpHit(attacker, damage = 2f)
     }
 
     fun runFor(smp: Smp, ticks: Int) {
@@ -332,49 +374,6 @@ internal class MockSmpServer(
         pendingTeleport = PendingTeleport(mcPlayer.position().toAgent(), destination, warmupDurationTicks)
     }
 
-    private fun dispatchCommand(raw: String) {
-        val cmd = raw.trim()
-        commandLog += cmd
-        if (combatTagTicks > 0 && isBlockedInCombat(cmd)) {
-            combatTagViolations++
-            return
-        }
-        when {
-            cmd == "/rtp" -> menus.openRtpDimensionMenu()
-            cmd.startsWith("/sethome") -> handleSetHome()
-            cmd.startsWith("/home") -> serverHome?.let { startWarmup(Vec3.atBottomCenterOf(it)) }
-            cmd == "/sell" -> menus.openSellMenu()
-            cmd == "/shop" -> menus.openShopMenu()
-            cmd == "/ah" -> menus.openAuctionMenu()
-            cmd == "/orders" -> menus.openOrdersMenu()
-            cmd == "/ec" -> menus.openEnderChestMenu()
-            cmd == "/graves" -> menus.openGravesMenu()
-            cmd.startsWith("/withdraw") -> handleWithdrawHeart()
-            cmd == "/tpaccept" || cmd == "/tpdeny" -> Unit
-        }
-    }
-
-    private fun isBlockedInCombat(cmd: String): Boolean =
-        BLOCKED_COMBAT_PREFIXES.any(cmd::startsWith)
-
-    private fun handleSetHome() {
-        val feet = mcPlayer.blockPosition().toAgent()
-        if (serverHome != null && !awaitingSetHomeConfirm) {
-            awaitingSetHomeConfirm = true
-            return
-        }
-        awaitingSetHomeConfirm = false
-        setHomeConfirmCount++
-        serverHome = feet
-    }
-
-    private fun handleWithdrawHeart() {
-        val current = hearts ?: return
-        if (current <= 1) return
-        hearts = current - 1
-        giveItem(Items.EMERALD, 1, "§cHeart")
-    }
-
     private fun tickPendingTeleport() {
         val tp = pendingTeleport ?: return
         val moved = mcPlayer.position().toAgent().distanceTo(tp.origin)
@@ -392,106 +391,5 @@ internal class MockSmpServer(
         }
     }
 
-    private fun applyMovementPhysics() {
-        val input = lastInput
-        lastInput = Input.EMPTY
-        val (nx, ny, nz) = stepHorizontal(input)
-        val finalY = if (world.getBlockState(BlockPos.containing(nx, ny - 0.05, nz)).isAir) ny - 1.0 else ny
-        mcPlayer.snapTo(nx, finalY, nz, mcPlayer.yRot, mcPlayer.xRot)
-        mcPlayer.setOnGround(!world.getBlockState(BlockPos.containing(nx, finalY - 0.05, nz)).isAir)
-    }
-
-    private fun stepHorizontal(input: Input): Triple<Double, Double, Double> {
-        val forward = axisDelta(input.forward, input.backward)
-        val strafe = axisDelta(input.left, input.right)
-        if (forward == 0.0 && strafe == 0.0) return Triple(mcPlayer.x, mcPlayer.y, mcPlayer.z)
-        val speed = when {
-            input.sprint -> 0.28
-            input.shift -> 0.08
-            else -> 0.22
-        }
-        val rad = Math.toRadians(mcPlayer.yRot.toDouble())
-        val dx = -sin(rad) * forward + cos(rad) * strafe
-        val dz = cos(rad) * forward + sin(rad) * strafe
-        val len = sqrt(dx * dx + dz * dz).coerceAtLeast(1e-6)
-        val nx = mcPlayer.x + dx / len * speed
-        val nz = mcPlayer.z + dz / len * speed
-        return when {
-            isPassable(nx, mcPlayer.y, nz) -> Triple(nx, mcPlayer.y, nz)
-            isPassable(nx, mcPlayer.y + 1.0, nz) -> Triple(nx, mcPlayer.y + 1.0, nz)
-            else -> Triple(mcPlayer.x, mcPlayer.y, mcPlayer.z)
-        }
-    }
-
-    private fun axisDelta(positive: Boolean, negative: Boolean): Double =
-        (if (positive) 1.0 else 0.0) - (if (negative) 1.0 else 0.0)
-
-    private fun isPassable(x: Double, y: Double, z: Double): Boolean {
-        val feet = BlockPos.containing(x, y, z)
-        val head = BlockPos.containing(x, y + 1.0, z)
-        return world.getBlockState(feet).getCollisionShape(level.toAgent(), feet).isEmpty &&
-            world.getBlockState(head).getCollisionShape(level.toAgent(), head).isEmpty
-    }
-
-    private fun breakBlockAt(pos: BlockPos): Boolean {
-        if (!senses.canModify(pos)) return false
-        val state = world.getBlockState(pos)
-        if (state.isAir) return true
-        world.set(pos.x, pos.y, pos.z, Blocks.AIR.defaultBlockState())
-        when (state.block.id) {
-            "minecraft:bamboo" -> giveItem(Items.BAMBOO, 2)
-            "minecraft:sugar_cane" -> giveItem(Items.SUGAR_CANE, 2)
-            "minecraft:wheat" -> giveItem(Items.WHEAT, 2)
-            "minecraft:dirt", "minecraft:grass_block", "minecraft:stone" -> giveItem(Items.COBBLESTONE, 1)
-            "minecraft:player_head" -> graveLoot.remove(pos)?.forEach { if (!it.isEmpty) mcPlayer.inventory.add(it) }
-        }
-        return true
-    }
-
-    private fun handleUseBlock(hit: BlockHitResult): Boolean {
-        val state = world.getBlockState(hit.blockPos)
-        if (state.`is`(Blocks.CHEST) || state.block.id == "minecraft:player_head") {
-            menus.openWorldContainer(hit.blockPos, isChest = state.`is`(Blocks.CHEST))
-            return true
-        }
-        val held = mcPlayer.inventory.getItem(mcPlayer.inventory.selectedSlot)
-        val blockItem = held.item as? BlockItem ?: return false
-        val placePos = hit.blockPos.relative(hit.direction)
-        if (!senses.canModify(placePos) || !world.getBlockState(placePos).canBeReplaced()) return false
-        world.set(placePos.x, placePos.y, placePos.z, blockItem.block.defaultBlockState())
-        held.shrink(1)
-        if (blockItem.block == McBlocks.CHEST) chests[placePos] = Array(27) { McItemStack.EMPTY }
-        return true
-    }
-
-    private fun handleUseItem(): Boolean {
-        val held = mcPlayer.inventory.getItem(mcPlayer.inventory.selectedSlot)
-        if (held.item != Items.ENDER_PEARL.toMinecraft()) return false
-        held.shrink(1)
-        pearlsThrown++
-        val rad = Math.toRadians(mcPlayer.yRot.toDouble())
-        val nx = mcPlayer.x - sin(rad) * 14.0
-        val nz = mcPlayer.z + cos(rad) * 14.0
-        val y = level.toAgent().getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, nx.toInt(), nz.toInt()).toDouble()
-        mcPlayer.snapTo(nx, y, nz, mcPlayer.yRot, mcPlayer.xRot)
-        mcPlayer.setOnGround(true)
-        return true
-    }
-
-    private fun buildTerrain(wild: BlockPos): TestWorld {
-        val dirt = McBlocks.DIRT.defaultBlockState()
-        val stone = McBlocks.STONE.defaultBlockState()
-        return TestWorld()
-            .fill(-20, -4, -20, 20, 0, 20, stone)
-            .fill(wild.x - 40, wild.y - 6, wild.z - 40, wild.x + 40, wild.y - 1, wild.z + 40, dirt)
-            .fill(wild.x - 40, wild.y - 7, wild.z - 40, wild.x + 40, wild.y - 7, wild.z + 40, stone)
-    }
-
     private class PendingTeleport(val origin: Vec3, val destination: Vec3, var remainingTicks: Int)
-
-    private companion object {
-        val BLOCKED_COMBAT_PREFIXES = listOf(
-            "/rtp", "/home", "/sethome", "/sell", "/shop", "/orders", "/ah", "/ec", "/withdraw", "/graves",
-        )
-    }
 }

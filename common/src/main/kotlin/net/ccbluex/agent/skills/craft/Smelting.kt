@@ -188,8 +188,11 @@ public fun burnTicks(fuel: Item): Int {
     return when {
         fuel == Items.COAL || fuel == Items.CHARCOAL -> 1600
         fuel == Items.COAL_BLOCK -> 16000
+        fuel == Items.DRIED_KELP_BLOCK -> 4000
         fuel == Items.LAVA_BUCKET -> 20000
         fuel == Items.BLAZE_ROD -> 2400
+        fuel == Items.BAMBOO_BLOCK -> 300
+        fuel == Items.BAMBOO -> 50
         fuel == Items.STICK -> 100
         id.endsWith("_planks") || id.endsWith("_log") || id.endsWith("_wood") -> 300
         id.startsWith("wooden_") -> 200

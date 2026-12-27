@@ -348,6 +348,12 @@ public object Items {
     @JvmField
     public val SHIELD: Item = Item.of("shield")
 
+    /**
+     * @agent gemini-4-neon
+     */
+    @JvmField
+    public val SMOKER: Item = Item.of("smoker")
+
     @JvmField
     public val SNOWBALL: Item = Item.of("snowball")
 
