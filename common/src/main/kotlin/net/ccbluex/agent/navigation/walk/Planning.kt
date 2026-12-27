@@ -131,6 +131,9 @@ internal class Planning(
     }
 
     fun collect(position: Vec3) {
+        if (follower.isJumping && !context.body.player.isStable) {
+            return
+        }
         when (val result = routes.poll()) {
             Outcome.Searching -> Unit
 
@@ -175,7 +178,7 @@ internal class Planning(
         wasOffPath = offPath
 
         val finishedShort = path != null && follower.isFinished
-        val nearStage = path != null && routes.endsAtStage && context.body.player.onGround() &&
+        val nearStage = path != null && routes.endsAtStage && context.body.player.isStable &&
             position.horizontalDistanceTo(path.end) < Replanner.STAGE_LEAD
         val settled = settledAt.let { it != null && routes.ticks - it < SETTLE_TICKS }
 
@@ -198,7 +201,8 @@ internal class Planning(
         if (routes.isNewGoal(goal)) {
             failures = 0
         }
-        val maxLength = context.options().maxLength * (1 shl min(failures, MAX_WIDENING))
+        val widening = 1 shl min(failures, MAX_WIDENING)
+        val maxLength = context.options().maxLength * widening
         val abilities = context.captureWalk(stuckSpots.blocks, unbreakable)
         val limits = if (abilities.canParkour) {
             Limits(
@@ -208,7 +212,12 @@ internal class Planning(
                 maxComputeNanos = PARKOUR_COMPUTE_NANOS,
             )
         } else {
-            Limits(maxLength, visitedNodesPerSlice = SLICE_EXPANSIONS)
+            Limits(
+                maxLength,
+                maxVisitedNodes = min(BASE_EXPANSIONS * widening, PARKOUR_EXPANSIONS),
+                visitedNodesPerSlice = SLICE_EXPANSIONS,
+                maxComputeNanos = BASE_COMPUTE_NANOS * widening,
+            )
         }
 
         routes.request(
@@ -223,11 +232,13 @@ internal class Planning(
     }
 
     private companion object {
-        const val VERTICAL_MARGIN = 16
+        const val VERTICAL_MARGIN = 32
         const val SETTLE_TICKS = 100
+        const val BASE_EXPANSIONS = 8_000
         const val PARKOUR_EXPANSIONS = 40_000
         const val SLICE_EXPANSIONS = 5_000
         const val MAX_WIDENING = 2
+        val BASE_COMPUTE_NANOS = TimeUnit.MILLISECONDS.toNanos(150)
         val PARKOUR_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(2)
     }
 }

@@ -212,11 +212,13 @@ private fun NavigationContext.movesAhead(
     aim: Vec3,
     closer: Double,
 ): Boolean {
+    if (isUnsupportedByMotion(step)) {
+        return true
+    }
     val sprint = movement.sprint
     val state = PlayerMotion(Terrain.live(body.level), MotionTraits.capture(body.player))
     state.reset(body.player)
     var input = keys.toInput(sprint)
-    val inWater = body.player.isInWater
 
     repeat(PREDICT_TICKS) {
         state.tick(frameYRot, input.forwardImpulse, input.strafeImpulse, input.jump, sprint, keys.sneak)
@@ -224,8 +226,19 @@ private fun NavigationContext.movesAhead(
         if (position.distanceTo(aim) < closer) {
             return true
         }
-        val jump = wantsJump(step, position, stable = state.onGround, inWater = inWater)
+        val jump = wantsJump(step, position, stable = state.onGround, inWater = false)
         input = centerInput(position, aim, frameYRot).withKeys(jump, keys.sneak, sprint)
     }
     return false
 }
+
+/**
+ * Water buoyancy and climbable movement are outside [PlayerMotion], so surface swim and climb steps rely on live
+ * progress instead of a land-only prediction.
+ *
+ * @agent gemini-4-neon
+ */
+private fun NavigationContext.isUnsupportedByMotion(step: Step): Boolean =
+    body.player.isInWater || body.player.onClimbable() || step.move in UNSIMULATED_MOVES
+
+private val UNSIMULATED_MOVES = setOf(Move.SWIM, Move.CLIMB_UP, Move.CLIMB_DOWN)

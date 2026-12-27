@@ -302,4 +302,65 @@ internal class FollowerTest {
         )
         assertIs<Outcome.Failed>(lowHealthSearch.advanceToEnd())
     }
+
+    /**
+     * Without exact game simulation, land-only motion prediction must not falsely mark surface swimming as stuck.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `getsAhead does not mark surface swimming stuck without exact simulation`() {
+        val world = TestWorld()
+            .fill(-2, 60, -2, 12, 60, 2, TestWorld.STONE)
+            .fill(0, 61, -2, 10, 63, 2, Blocks.WATER.defaultBlockState())
+        val player = TestLevel(world).player(Vec3(2.5, 62.7, 0.5), -90f).apply {
+            setOnGround(false)
+            setDeltaMovement(0.0, -0.04, 0.0)
+        }
+        val context = TestBody(player).context()
+        val step = Step(
+            from = BlockPos(2, 63, 0),
+            to = BlockPos(3, 63, 0),
+            move = Move.SWIM,
+            feet = Vec3(3.5, 63.0, 0.5),
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        val keys = MovementKeys().apply {
+            directionalInput = centerInput(Vec3(2.5, 62.7, 0.5), step.feet, -90f)
+            jump = true
+        }
+        assertTrue(context.getsAhead(keys, -90f, step, Movement(step.feet, sprint = true)))
+    }
+
+    /**
+     * Without exact game simulation, land-only motion prediction must not falsely mark climbing a ladder as stuck.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `getsAhead does not mark climbing a ladder stuck without exact simulation`() {
+        val world = TestWorld.flat()
+            .fill(2, 1, 0, 2, 6, 0, TestWorld.STONE)
+            .fill(1, 1, 0, 1, 6, 0, Blocks.LADDER.defaultBlockState())
+        val player = TestLevel(world).player(Vec3(1.5, 2.5, 0.5), -90f).apply {
+            setOnGround(false)
+            setDeltaMovement(0.0, 0.0, 0.0)
+        }
+        val context = TestBody(player).context()
+        val step = Step(
+            from = BlockPos(1, 2, 0),
+            to = BlockPos(1, 3, 0),
+            move = Move.CLIMB_UP,
+            feet = Vec3(1.5, 3.5, 0.5),
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        val keys = MovementKeys().apply { jump = true }
+        assertTrue(context.getsAhead(keys, -90f, step, Movement(step.feet, sprint = false)))
+    }
 }
