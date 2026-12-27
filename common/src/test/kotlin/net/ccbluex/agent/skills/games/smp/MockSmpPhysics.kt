@@ -95,21 +95,32 @@ internal fun MockSmpServer.breakBlockAt(pos: BlockPos): Boolean {
             aboveY++
         }
     }
-    when (blockId) {
-        "minecraft:bamboo" -> giveItem(Items.BAMBOO, maxOf(2, broken))
-        "minecraft:sugar_cane" -> giveItem(Items.SUGAR_CANE, maxOf(2, broken))
-        "minecraft:cactus" -> giveItem(Items.CACTUS, maxOf(1, broken))
-        "minecraft:wheat" -> giveItem(Items.WHEAT, 2)
-        "minecraft:dirt", "minecraft:grass_block", "minecraft:stone" -> giveItem(Items.COBBLESTONE, 1)
-        "minecraft:player_head" -> graveLoot.remove(pos)?.forEach { if (!it.isEmpty) mcPlayer.inventory.add(it) }
+    when {
+        blockId.endsWith("shulker_box") -> round3.handleShulkerBroken(pos)
+        blockId == "minecraft:bamboo" -> giveItem(Items.BAMBOO, maxOf(2, broken))
+        blockId == "minecraft:sugar_cane" -> giveItem(Items.SUGAR_CANE, maxOf(2, broken))
+        blockId == "minecraft:cactus" -> giveItem(Items.CACTUS, maxOf(1, broken))
+        blockId == "minecraft:wheat" -> giveItem(Items.WHEAT, 2)
+        blockId == "minecraft:dirt" || blockId == "minecraft:grass_block" || blockId == "minecraft:stone" ->
+            giveItem(Items.COBBLESTONE, 1)
+        blockId == "minecraft:player_head" ->
+            graveLoot.remove(pos)?.forEach { if (!it.isEmpty) mcPlayer.inventory.add(it) }
     }
     return true
 }
 
 internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
     val state = world.getBlockState(hit.blockPos)
+    if (state.`is`(Blocks.CRAFTING_TABLE)) {
+        menus.openCraftingMenu()
+        return true
+    }
     if (state.`is`(Blocks.SMOKER) || state.`is`(Blocks.FURNACE)) {
         menus.openFurnaceMenu(isSmoker = state.`is`(Blocks.SMOKER))
+        return true
+    }
+    if (round3.isShulkerAt(hit.blockPos)) {
+        menus.openShulkerContainer(hit.blockPos)
         return true
     }
     if (state.`is`(Blocks.CHEST) || state.block.id == "minecraft:player_head") {
@@ -121,12 +132,14 @@ internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
     val placePos = hit.blockPos.relative(hit.direction)
     if (!senses.canModify(placePos) || !world.getBlockState(placePos).canBeReplaced()) return false
     world.set(placePos.x, placePos.y, placePos.z, blockItem.block.defaultBlockState())
+    if (held.item.toAgent().id.endsWith("shulker_box")) round3.handleShulkerPlaced(placePos, held)
     held.shrink(1)
     if (blockItem.block == McBlocks.CHEST) chests[placePos] = Array(27) { McItemStack.EMPTY }
     return true
 }
 
 internal fun MockSmpServer.handleUseItem(): Boolean {
+    if (round3.handleUseBucketOrSplash()) return true
     val held = mcPlayer.inventory.getItem(mcPlayer.inventory.selectedSlot)
     if (held.item != Items.ENDER_PEARL.toMinecraft()) return false
     held.shrink(1)

@@ -137,6 +137,27 @@ public object Trading {
     }
 
     /**
+     * Evaluates multi-hop crafting and smelting chains starting from [count] of [item] via [ProfitChains.bestChain].
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun bestChainPlan(
+        economy: Economy,
+        item: Item,
+        count: Int,
+        maxDepth: Int = 3,
+        preferThroughput: Boolean = false,
+    ): ChainPlan? = ProfitChains.bestChain(
+        economy = economy,
+        item = item,
+        count = count,
+        maxDepth = maxDepth,
+        preferThroughput = preferThroughput,
+    )
+
+    /**
      * Picks the crop from [candidates] with the highest expected value per harvest given current multipliers, open
      * buy orders and profitable conversions.
      */

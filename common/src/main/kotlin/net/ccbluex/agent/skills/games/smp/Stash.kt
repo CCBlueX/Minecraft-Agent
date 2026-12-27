@@ -95,6 +95,7 @@ public object Stash {
     @JvmStatic
     public fun isValuable(stack: ItemStack, senses: Senses): Boolean {
         if (stack.isEmpty) return false
+        if (ShulkerPacker.isShulkerBox(stack)) return true
         if (senses.heartItem?.matches(stack) == true) return true
         if (stack.item in HIGH_VALUE_ITEMS) return true
         return stack.enchantments.isNotEmpty()
@@ -106,6 +107,7 @@ public object Stash {
     @JvmStatic
     public fun shouldStash(stack: ItemStack, slot: Int, inventory: Inventory, senses: Senses): Boolean {
         if (!isValuable(stack, senses)) return false
+        if (ShulkerPacker.isFilledShulkerBox(stack)) return true
         if (senses.heartItem?.matches(stack) == true) return true
         if (stack.`is`(Items.TOTEM_OF_UNDYING)) {
             return hasPriorMatch(inventory, slot) { it.`is`(Items.TOTEM_OF_UNDYING) } ||
@@ -196,8 +198,9 @@ public object Stash {
     }
 
     /**
-     * Stashes valuables into the virtual ender chest (when configured and out of combat) first, then into [chest]
-     * when reachable; returns how many items were secured.
+     * Stashes valuables into the virtual ender chest (when configured and out of combat) first, prioritizing filled
+     * shulker boxes so every 27-slot container secures maximum wealth, then into [chest] when reachable; returns how
+     * many items were secured.
      */
     @JvmStatic
     @JvmOverloads
@@ -212,17 +215,44 @@ public object Stash {
         var moved = 0
         val ecCommand = senses.commands.utility.enderChest
         if (ecCommand != null && hasStashableItems(agent, senses)) {
-            val inventory = agent.body.player.inventory
+            moved += depositToEnderChest(agent, senses, ecCommand, options, abort)
+        }
+        if (chest != null && !abort.asBoolean && !senses.isCombatTagged && hasStashableItems(agent, senses)) {
+            moved += depositToPhysicalChest(agent, senses, chest, abort)
+        }
+        return moved
+    }
+
+    private suspend fun depositToEnderChest(
+        agent: Agent,
+        senses: Senses,
+        ecCommand: String,
+        options: Options,
+        abort: BooleanSupplier,
+    ): Int {
+        val inventory = agent.body.player.inventory
+        val menuAbort = BooleanSupplier { abort.asBoolean || senses.isCombatTagged }
+        var moved = 0
+        val hasShulkers = (0 until Inventory.INVENTORY_SIZE).any {
+            ShulkerPacker.isFilledShulkerBox(inventory.getItem(it))
+        }
+        if (hasShulkers) {
+            val shulkerOutcome = agent.depositToMenu(
+                openCommand = { senses.sendCommand(ecCommand) },
+                items = ItemMatch(ShulkerPacker::isFilledShulkerBox),
+                spec = options.stash.enderChestMenu,
+                abort = menuAbort,
+            )
+            if (shulkerOutcome is MenuOutcome.Succeeded) moved += shulkerOutcome.itemsMoved
+        }
+        if (!menuAbort.asBoolean && hasStashableItems(agent, senses)) {
             val outcome = agent.depositToMenu(
                 openCommand = { senses.sendCommand(ecCommand) },
                 items = ItemMatch { stack -> shouldStashAny(stack, inventory, senses) },
                 spec = options.stash.enderChestMenu,
-                abort = BooleanSupplier { abort.asBoolean || senses.isCombatTagged },
+                abort = menuAbort,
             )
             if (outcome is MenuOutcome.Succeeded) moved += outcome.itemsMoved
-        }
-        if (chest != null && !abort.asBoolean && !senses.isCombatTagged && hasStashableItems(agent, senses)) {
-            moved += depositToPhysicalChest(agent, senses, chest, abort)
         }
         return moved
     }

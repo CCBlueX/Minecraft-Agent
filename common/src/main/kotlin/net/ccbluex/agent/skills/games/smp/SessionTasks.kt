@@ -30,10 +30,11 @@ private const val DRY_RETRY_TICKS = 100L
  * @agent gemini-4-neon
  */
 internal suspend fun Session.evacuateBase() {
-    when (val outcome = Evacuation.evacuate(agent, senses, stashState, options, BooleanSupplier { hitSignal })) {
+    when (val outcome = Evacuation.evacuate(agent, liveSenses(), stashState, options, BooleanSupplier { hitSignal })) {
         is EvacuationOutcome.Relocated -> {
             stashState = outcome.newStash
             itemsStashed += outcome.itemsSaved
+            shulkersEvacuated += outcome.shulkersSaved
             teleportsCompleted++
             baseBuilt = true
             basesEvacuated++
@@ -142,6 +143,28 @@ internal suspend fun Session.farmCrops() {
 /**
  * @agent gemini-4-neon
  */
+internal suspend fun Session.expandFarmCrops() {
+    val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
+    cropsPlanted += SmpFarm.expandCrops(agent, center, options.farm, abortCheck())
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+internal suspend fun Session.storeFarmOverflow() {
+    val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
+    val moved = SmpFarm.depositOverflow(agent, center, options.farm.range, stashState.chest, abortCheck())
+    if (moved > 0) {
+        overflowStashed += moved
+        itemsStashed += moved
+    } else {
+        overflowRetryAt = ticks + DRY_RETRY_TICKS
+    }
+}
+
+/**
+ * @agent gemini-4-neon
+ */
 internal suspend fun Session.dryFarmedKelp() {
     val dried = SmpFarm.dryKelp(agent, options.farm.dryBatchSize, abortCheck())
     if (dried > 0) kelpDried += dried else dryRetryAt = ticks + DRY_RETRY_TICKS
@@ -151,14 +174,17 @@ internal suspend fun Session.dryFarmedKelp() {
  * @agent gemini-4-neon
  */
 internal suspend fun Session.runGuardedTeleport(command: String?, menuSteps: List<MenuButton>): TeleportOutcome {
+    teleportCancelledSignal = false
     val outcome = Teleports.teleport(
         agent = agent,
-        senses = senses,
+        senses = liveSenses(),
         command = command,
         menuSteps = menuSteps,
         options = options.teleport,
         hitOccurred = BooleanSupplier { hitSignal },
+        cancelled = BooleanSupplier { teleportCancelledSignal },
     )
+    teleportCancelledSignal = false
     when (outcome) {
         is TeleportOutcome.Arrived -> teleportsCompleted++
         is TeleportOutcome.Aborted -> teleportsAborted++

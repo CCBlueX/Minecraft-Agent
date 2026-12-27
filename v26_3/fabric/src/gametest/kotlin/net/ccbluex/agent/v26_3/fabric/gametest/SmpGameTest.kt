@@ -78,6 +78,7 @@ internal val smp: GameTestScope.() -> Unit = {
     try {
         verifyLiveChestScanningAndDriver(agent)
         verifyStalkPreservingHarvest(agent)
+        verifyLiveTrapEscapeAndFarmExpansion(agent)
         verifyConcealedVaultSetup(agent)
     } finally {
         run("tp $playerName 0.5 -60 0.5")

@@ -64,13 +64,25 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         server.currentMenu = furnace.open(isSmoker)
     }
 
+    fun openCraftingMenu() {
+        openMenuKind = "crafting"
+        server.round3.openCraftingMenu()
+    }
+
+    fun openShulkerContainer(pos: BlockPos) {
+        menuSlots = server.round3.shulkerContainers.computeIfAbsent(pos) { emptyContainer() }
+        openMenuKind = "shulker"
+        openChestPos = pos
+        openMenu()
+    }
+
     fun tickSmelting() = furnace.tick()
 
     fun openWorldContainer(pos: BlockPos, isChest: Boolean) {
         menuSlots = if (isChest) {
-            server.chests.computeIfAbsent(pos) { Array(27) { McItemStack.EMPTY } }
+            server.chests.computeIfAbsent(pos) { emptyContainer() }
         } else {
-            server.graveLoot[pos] ?: Array(27) { McItemStack.EMPTY }
+            server.graveLoot[pos] ?: emptyContainer()
         }
         openMenuKind = if (isChest) "chest" else "grave-loot"
         openChestPos = pos
@@ -79,15 +91,16 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
 
     fun openRtpDimensionMenu() {
         openMenuKind = "rtp"
-        menuSlots = Array(27) { McItemStack.EMPTY }
-        menuSlots[11] = namedStack(Items.OAK_LOG, "§aOverworld")
-        menuSlots[15] = namedStack(Items.OBSIDIAN, "§cNether")
+        menuSlots = emptyContainer().also {
+            it[11] = namedStack(Items.OAK_LOG, "§aOverworld")
+            it[15] = namedStack(Items.OBSIDIAN, "§cNether")
+        }
         openMenu()
     }
 
     fun openSellMenu() {
         openMenuKind = "sell"
-        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots = emptyContainer()
         openMenu()
     }
 
@@ -95,7 +108,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openMenuKind = "shop-categories"
         openMenuPage = 1
         openMenuCategory = null
-        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots = emptyContainer()
         val categories = server.listings.filter { it.source == ListingSource.SHOP }
             .mapNotNull { it.category }.distinct()
         if (categories.isEmpty()) {
@@ -108,12 +121,10 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     }
 
     private fun populateShopItemsOrQuotes() {
-        val shopListings = server.listings.filter { it.source == ListingSource.SHOP }
-        if (shopListings.isNotEmpty()) {
-            populateListingPage(ListingSource.SHOP, null)
-            return
+        if (server.listings.any { it.source == ListingSource.SHOP }) {
+            return populateListingPage(ListingSource.SHOP, null)
         }
-        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots = emptyContainer()
         server.sellQuotes.take(14).forEachIndexed { idx, quote ->
             val stack = McItemStack(quote.item.toMinecraft(), 1)
             stack.set(DataComponents.CUSTOM_NAME, Component.literal("§e${quote.item.id}"))
@@ -121,6 +132,8 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
             menuSlots[10 + idx] = stack
         }
     }
+
+    private fun emptyContainer(): Array<McItemStack> = Array(27) { McItemStack.EMPTY }
 
     fun openAuctionMenu() {
         openMenuKind = "ah-items"
@@ -144,20 +157,16 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
 
     fun openGravesMenu() {
         openMenuKind = "graves-list"
-        menuSlots = Array(27) { McItemStack.EMPTY }
-        if (server.activeGrave != null) menuSlots[13] = namedStack(Items.CHEST, "§6Grave #1")
+        menuSlots = emptyContainer().also { slots ->
+            if (server.activeGrave != null) slots[13] = namedStack(Items.CHEST, "§6Grave #1")
+        }
         openMenu()
     }
 
     fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
-        if (openMenuKind == "furnace") {
-            furnace.handleClick(slotIndex, button, type)
-            return
-        }
-        if (type == ContainerInput.QUICK_MOVE) {
-            handleQuickMove(slotIndex)
-            return
-        }
+        if (openMenuKind == "furnace") return furnace.handleClick(slotIndex, button, type)
+        if (openMenuKind == "crafting") return server.round3.handleCraftingClick(slotIndex, button, type)
+        if (type == ContainerInput.QUICK_MOVE) return handleQuickMove(slotIndex)
         val clicked = menuSlots.getOrNull(slotIndex) ?: return
         val label = clicked.hoverName.string.let(::stripFormatting)
         when (openMenuKind) {
@@ -179,16 +188,14 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         if (!label.contains("Overworld")) return
         server.currentMenu = null
         val nearWild = server.wildLanding.closerToCenterThan(server.mcPlayer.position().toAgent(), 80.0)
-        val dest = if (nearWild || rtpCount > 0) server.evacLanding else server.wildLanding
-        rtpCount++
+        val dest = if (nearWild || rtpCount++ > 0) server.evacLanding else server.wildLanding
         server.startWarmup(Vec3.atBottomCenterOf(dest))
     }
 
     private fun handleGravesListClick(label: String) {
         if (!label.contains("Grave")) return
         openMenuKind = "graves-confirm"
-        menuSlots = Array(27) { McItemStack.EMPTY }
-        menuSlots[13] = namedStack(Items.ENDER_PEARL, "§aTeleport")
+        menuSlots = Array(27) { McItemStack.EMPTY }.also { it[13] = namedStack(Items.ENDER_PEARL, "§aTeleport") }
         openMenu()
     }
 
@@ -201,14 +208,12 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     }
 
     fun handleClose() {
-        if (openMenuKind == "sell") {
-            settleSellMenu()
-        } else if (openMenuKind == "grave-loot") {
-            openChestPos?.let { pos ->
-                if (menuSlots.all { it.isEmpty }) {
-                    server.world.set(pos.x, pos.y, pos.z, Blocks.AIR.defaultBlockState())
-                    server.graveLoot.remove(pos)
-                }
+        if (openMenuKind == "crafting") server.round3.closeCrafting()
+        if (openMenuKind == "sell") settleSellMenu()
+        if (openMenuKind == "grave-loot") {
+            openChestPos?.takeIf { menuSlots.all { s -> s.isEmpty } }?.let { pos ->
+                server.world.set(pos.x, pos.y, pos.z, Blocks.AIR.defaultBlockState())
+                server.graveLoot.remove(pos)
             }
         }
         server.currentMenu = null
@@ -220,10 +225,10 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         server.currentMenu = object : ContainerMenu {
             override val slots: List<Slot>
                 get() = buildList {
-                    val top = menuSlots
-                    for (i in top.indices) add(SimpleSlot(i, top[i].toAgent(), false, i))
+                    for (i in menuSlots.indices) add(SimpleSlot(i, menuSlots[i].toAgent(), false, i))
                     for (inv in 0 until 36) {
-                        add(SimpleSlot(top.size + inv, server.mcPlayer.inventory.getItem(inv).toAgent(), true, inv))
+                        val stack = server.mcPlayer.inventory.getItem(inv).toAgent()
+                        add(SimpleSlot(menuSlots.size + inv, stack, true, inv))
                     }
                 }
             override val carried: ItemStack get() = ItemStack.EMPTY
@@ -231,11 +236,9 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     }
 
     private fun populateListingPage(source: ListingSource, category: String?) {
-        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots = emptyContainer()
         val matching = server.listings.filter { it.source == source && (category == null || it.category == category) }
-        val perPage = 2
-        val slice = matching.drop((openMenuPage - 1) * perPage).take(perPage)
-        slice.forEachIndexed { idx, listing ->
+        matching.drop((openMenuPage - 1) * 2).take(2).forEachIndexed { idx, listing ->
             val stack = listing.stack.toMinecraft().copy()
             stack.set(DataComponents.CUSTOM_NAME, Component.literal("§b${listing.id}"))
             val loreLines = buildList {
@@ -249,17 +252,13 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
             stack.set(DataComponents.LORE, ItemLore(loreLines))
             menuSlots[10 + idx] = stack
         }
-        if (matching.size > openMenuPage * perPage) {
-            menuSlots[26] = namedStack(Items.ARROW, "§eNext Page")
-        }
+        if (matching.size > openMenuPage * 2) menuSlots[26] = namedStack(Items.ARROW, "§eNext Page")
     }
 
     private fun populateOrdersPage() {
-        menuSlots = Array(27) { McItemStack.EMPTY }
+        menuSlots = emptyContainer()
         val active = server.buyOrders.filter { it.remaining > 0 }
-        val perPage = 2
-        val slice = active.drop((openMenuPage - 1) * perPage).take(perPage)
-        slice.forEachIndexed { idx, order ->
+        active.drop((openMenuPage - 1) * 2).take(2).forEachIndexed { idx, order ->
             val stack = McItemStack(order.item.toMinecraft(), 1)
             stack.set(DataComponents.CUSTOM_NAME, Component.literal("§aOrder ${order.id}"))
             val loreLines = listOf(
@@ -270,9 +269,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
             stack.set(DataComponents.LORE, ItemLore(loreLines))
             menuSlots[10 + idx] = stack
         }
-        if (active.size > openMenuPage * perPage) {
-            menuSlots[26] = namedStack(Items.ARROW, "§eNext Page")
-        }
+        if (active.size > openMenuPage * 2) menuSlots[26] = namedStack(Items.ARROW, "§eNext Page")
     }
 
     private fun handleQuickMove(slotIndex: Int) {
@@ -286,8 +283,8 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         }
         val invSlot = slotIndex - menuSlots.size
         val stack = server.mcPlayer.inventory.getItem(invSlot)
-        val free = menuSlots.indices.firstOrNull { idx ->
-            menuSlots[idx].isEmpty && !(openMenuKind == "order-deliver" && idx == 22)
+        val free = menuSlots.indices.firstOrNull { i ->
+            menuSlots[i].isEmpty && !(openMenuKind == "order-deliver" && i == 22)
         } ?: return
         if (!stack.isEmpty) {
             menuSlots[free] = stack.copy()
@@ -300,24 +297,27 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         if (label.contains("Next")) {
             openMenuPage++
             populateListingPage(source, openMenuCategory)
-            openMenu()
-            return
+            return openMenu()
         }
         val listing = server.listings.firstOrNull {
-            it.source == source &&
-                (openMenuCategory == null || it.category == openMenuCategory) &&
+            it.source == source && (openMenuCategory == null || it.category == openMenuCategory) &&
                 it.stack.item == clicked.item.toAgent()
         } ?: return
         selectedListing = listing
         openMenuKind = "buy-confirm"
-        menuSlots = Array(27) { McItemStack.EMPTY }
-        menuSlots[13] = namedStack(Items.EMERALD, "§aConfirm")
+        menuSlots = emptyContainer().also { it[13] = namedStack(Items.EMERALD, "§aConfirm") }
         openMenu()
     }
 
     private fun finishPurchase() {
         val listing = selectedListing ?: return
         selectedListing = null
+        if (listing.id in server.round3.racedListingIds) {
+            server.listings.remove(listing)
+            server.round3.emitMessage("§cListing already sold!")
+            server.currentMenu = null
+            return
+        }
         if (server.balance >= listing.price) {
             server.balance -= listing.price
             if (listing.source == ListingSource.AUCTION) {
@@ -335,14 +335,12 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         if (label.contains("Next")) {
             openMenuPage++
             populateOrdersPage()
-            openMenu()
-            return
+            return openMenu()
         }
         val order = server.buyOrders.firstOrNull { it.remaining > 0 && it.item == clicked.item.toAgent() } ?: return
         selectedOrder = order
         openMenuKind = "order-deliver"
-        menuSlots = Array(27) { McItemStack.EMPTY }
-        menuSlots[22] = namedStack(Items.EMERALD, "§aConfirm")
+        menuSlots = emptyContainer().also { it[22] = namedStack(Items.EMERALD, "§aConfirm") }
         openMenu()
     }
 

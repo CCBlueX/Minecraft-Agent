@@ -104,6 +104,16 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     override val lore: List<String>
         get() = handle.get(DataComponents.LORE)?.lines()?.map { it.string }.orEmpty()
 
+    /**
+     * @agent gemini-4-neon
+     */
+    override val containerItems: List<ItemStack>
+        get() = handle.get(DataComponents.CONTAINER)
+            ?.nonEmptyItemCopyStream()
+            ?.map { it.toAgent() }
+            ?.toList()
+            .orEmpty()
+
     override fun sameData(other: ItemStack): Boolean =
         McItemStack.isSameItemSameComponents(handle, other.toMinecraft())
 

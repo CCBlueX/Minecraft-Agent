@@ -47,14 +47,16 @@ internal class Session(
     val senses: Senses,
     val options: Options,
     initialStash: StashState = StashState(),
+    val statusRules: StatusRules = StatusRules(),
+    val restock: RestockOptions = RestockOptions(),
 ) {
 
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
     internal val marketCache = MarketCache()
     private var job: Job? = null
-    private var attacker: Player? = null
-    private var attackedAt = -1000L
+    internal var attacker: Player? = null
+    internal var attackedAt = -1000L
     internal var ticks = 0L
         private set
     internal var teleportFailures = 0
@@ -63,11 +65,19 @@ internal class Session(
     internal var tradeRetryAt = 0L
     internal var auctionRetryAt = 0L
     internal var dryRetryAt = 0L
+    internal var overflowRetryAt = 0L
     internal var landingPos: BlockPos? = null
     internal var hitSignal = false
-    private var hadOffhandTotem = false
-    private var everCarriedMultipleTotems = false
-    private var totemPoppedInFight = false
+    internal var teleportCancelledSignal = false
+    internal var liveCombatTagTicks = 0
+    internal var liveHearts: Int? = null
+    internal var lastScoreboardLines: List<String> = emptyList()
+    internal var lastScoreboardSet: Set<String> = emptySet()
+    internal var hadOffhandTotem = false
+    internal var everCarriedMultipleTotems = false
+    internal var totemPoppedInFight = false
+    internal var wasInTrap = false
+    internal var lastBuffCountTick = -100L
     internal var pendingEmergencyHome = false
     internal var evacuating = false
     private var announced = "Waiting"
@@ -75,7 +85,7 @@ internal class Session(
     var phase = "Waiting"
         private set
     var goal: String? = null
-        private set
+        internal set
     internal var stashState = initialStash
 
     internal var teleportsCompleted = 0
@@ -90,14 +100,28 @@ internal class Session(
     internal var gravesRecovered = 0
     internal var tpaTrapsDenied = 0
     internal var cropsHarvested = 0
-    private var totemsRestocked = 0
+    internal var totemsRestocked = 0
     internal var basesEvacuated = 0
     internal var menuScansCompleted = 0
     internal var menuPagesScanned = 0
     internal var auctionsListed = 0
     internal var kelpDried = 0
+    internal var restocksCompleted = 0
+    internal var shulkersEvacuated = 0
+    internal var cropsPlanted = 0
+    internal var overflowStashed = 0
+    internal var chainsExecuted = 0
+    internal var eventsParsed = 0
+    internal var trapsEscaped = 0
+    internal var buffsUsed = 0
     var hazardsEvaded = 0
-        private set
+        internal set
+
+    internal val isEffectivelyCombatTagged: Boolean
+        get() = senses.isCombatTagged || liveCombatTagTicks > 0
+
+    internal val effectiveHearts: Int?
+        get() = liveHearts ?: senses.hearts
 
     fun metrics(): Metrics = Metrics(
         teleportsCompleted = teleportsCompleted,
@@ -124,10 +148,28 @@ internal class Session(
         menuPagesScanned = menuPagesScanned,
         auctionsListed = auctionsListed,
         kelpDried = kelpDried,
+        listingsInvalidated = marketCache.listingsInvalidated,
+        multiplierShifts = marketCache.multiplierShifts,
+        restocksCompleted = restocksCompleted,
+    )
+
+    fun defenseMetrics(): DefenseMetrics = DefenseMetrics(
+        hazardsEvaded = hazardsEvaded,
+        trapsEscaped = trapsEscaped,
+        buffsUsed = buffsUsed,
+        shulkersEvacuated = shulkersEvacuated,
+    )
+
+    fun growthMetrics(): GrowthMetrics = GrowthMetrics(
+        cropsPlanted = cropsPlanted,
+        overflowStashed = overflowStashed,
+        chainsExecuted = chainsExecuted,
+        eventsParsed = eventsParsed,
     )
 
     fun tick() {
         ticks++
+        pollServerFeedback()
         if (senses.state != RoundState.PLAYING || senses.isSpectator) {
             enterPhase("Waiting")
             dropJob()
@@ -172,7 +214,7 @@ internal class Session(
     }
 
     internal fun abortCheck(): BooleanSupplier = BooleanSupplier {
-        hitSignal || senses.isCombatTagged || !agent.body.player.isAlive || evacuating
+        hitSignal || isEffectivelyCombatTagged || !agent.body.player.isAlive || evacuating
     }
 
     private fun maintainTotemState() {
@@ -201,54 +243,6 @@ internal class Session(
         if (!accepted) tpaTrapsDenied++
     }
 
-    private fun tickPvpAndCombatTag(): Boolean {
-        val recentAttacker = attacker.takeIf { ticks - attackedAt <= ATTACKER_MEMORY_TICKS }
-        val criticalTotems = (totemPoppedInFight || everCarriedMultipleTotems) &&
-            Combat.countTotems(agent.body.player) <= 1
-        return when (val decision = Combat.assess(agent, senses, options, recentAttacker, criticalTotems)) {
-            is CombatDecision.EvadeHazard -> {
-                dropJob()
-                Combat.evadeStep(agent, decision)
-                hazardsEvaded++
-                enterPhase("Evading")
-                goal = decision.hazard.name
-                true
-            }
-            is CombatDecision.Fight -> {
-                dropJob()
-                if (Combat.restockOffhandTotem(agent)) totemsRestocked++
-                agent.skills.fight?.engage(decision.target)
-                enterPhase("Fighting")
-                goal = decision.target.scoreboardName
-                true
-            }
-            is CombatDecision.Flee -> {
-                dropJob()
-                if (decision.reason == "critical totem reserve") pendingEmergencyHome = true
-                if (Combat.restockOffhandTotem(agent)) totemsRestocked++
-                Combat.fleeStep(agent, decision.threat, decision.usePearl)
-                enterPhase("Retreating")
-                goal = decision.reason
-                true
-            }
-            is CombatDecision.HoldOutTag -> {
-                dropJob()
-                if (Combat.restockOffhandTotem(agent)) totemsRestocked++
-                Combat.holdOutTag(agent)
-                val home = senses.serverHome ?: stashState.home
-                if (needsEmergencyHome(home) || senses.isInSpawn) blockedCommandsPrevented++
-                enterPhase("CombatTag")
-                goal = "${decision.remainingTicks}t"
-                true
-            }
-            CombatDecision.Clear -> {
-                totemPoppedInFight = false
-                agent.skills.fight?.disengage()
-                false
-            }
-        }
-    }
-
     private fun launchNextTask() {
         hitSignal = false
         val home = senses.serverHome ?: stashState.home
@@ -266,7 +260,9 @@ internal class Session(
             hasAuctionableInventory() -> launch("ListingAuction") { listBestAuction() }
             hasSellableInventory() -> launch("Trading") { sellBestInventory() }
             wantsUpgradePurchase() -> launch("Shopping") { buyNextUpgrade() }
+            needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
             hasRipeFarm() -> launch("Farming") { farmCrops() }
+            hasExpandableFarm() -> launch("ExpandingFarm") { expandFarmCrops() }
             agent.body.level.isDarkOutside && !agent.isShutIn() -> launch("Sheltering") {
                 if (agent.shelter()) agent.waitForMorning()
             }
@@ -280,7 +276,7 @@ internal class Session(
         job = scope.launch { block() }
     }
 
-    private fun needsEmergencyHome(home: BlockPos?): Boolean {
+    internal fun needsEmergencyHome(home: BlockPos?): Boolean {
         if (home == null || senses.commands.teleport.home == null) return false
         if (home.closerToCenterThan(agent.body.player.position(), HOME_NEAR_DISTANCE)) {
             pendingEmergencyHome = false
@@ -288,13 +284,13 @@ internal class Session(
         }
         if (pendingEmergencyHome) return true
         if (options.mode != Mode.LIFESTEAL) return false
-        val hearts = senses.hearts ?: return false
+        val hearts = effectiveHearts ?: return false
         return hearts <= options.lifesteal.criticalHearts
     }
 
     private fun needsHeartWithdrawal(): Boolean {
         if (options.mode != Mode.LIFESTEAL) return false
-        val hearts = senses.hearts ?: return false
+        val hearts = effectiveHearts ?: return false
         return hearts > options.lifesteal.safeHeartBuffer && senses.commands.utility.withdrawHeart != null
     }
 
@@ -322,17 +318,37 @@ internal class Session(
         return kelp >= options.farm.dryBatchSize && SmpFarm.shouldDryKelp(economy, kelp)
     }
 
+    private fun needsFarmOverflow(): Boolean {
+        if (!options.farm.overflowToChest || ticks < overflowRetryAt) return false
+        val inv = agent.body.player.inventory
+        val freeSlots = (0 until Inventory.INVENTORY_SIZE).count { inv.getItem(it).isEmpty }
+        if (freeSlots > 6) return false
+        val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
+        return SmpFarmExpansion.hasOverflowTarget(agent.body.level, center, options.farm.range, stashState.chest)
+    }
+
     private fun hasRipeFarm(): Boolean {
         val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
         return SmpFarm.hasRipeCrops(agent.body.level, center, options.farm.range)
     }
 
-    private fun dropJob() {
+    private fun hasExpandableFarm(): Boolean {
+        if (!options.farm.expandFarm) return false
+        val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
+        val inv = agent.body.player.inventory
+        val reserve = options.farm.expandReserve.coerceAtLeast(0)
+        return listOf(Items.SUGAR_CANE, Items.BAMBOO, Items.CACTUS).any { crop ->
+            inv.countItem(crop) > reserve &&
+                SmpFarm.findExpansionSpots(agent.body.level, center, options.farm.range, crop).isNotEmpty()
+        }
+    }
+
+    internal fun dropJob() {
         job?.cancel()
         job = null
     }
 
-    private fun enterPhase(next: String) {
+    internal fun enterPhase(next: String) {
         phase = next
         if (announced != next) {
             announced = next
@@ -341,7 +357,6 @@ internal class Session(
     }
 
     private companion object {
-        const val ATTACKER_MEMORY_TICKS = 100L
         const val HOME_NEAR_DISTANCE = 16.0
     }
 }

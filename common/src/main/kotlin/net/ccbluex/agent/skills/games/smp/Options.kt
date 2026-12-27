@@ -96,7 +96,7 @@ public data class LiveMarketOptions @JvmOverloads constructor(
 )
 
 /**
- * Concealed underground base, raid-detection and valuables-stashing settings.
+ * Concealed underground base, raid-detection, shulker-packing and valuables-stashing settings.
  *
  * @agent gemini-4-neon
  */
@@ -107,6 +107,7 @@ public data class StashOptions @JvmOverloads constructor(
     public val minStashItems: Int = 4,
     public val enderChestMenu: MenuSpec = MenuSpec(confirm = null),
     public val raidDetectRadius: Double = 24.0,
+    public val packShulkers: Boolean = true,
 )
 
 /**
@@ -134,7 +135,7 @@ public data class GraveOptions @JvmOverloads constructor(
 )
 
 /**
- * Multi-row cash-crop farming, stalk preservation and kelp-drying settings.
+ * Multi-row cash-crop farming, stalk preservation, plot expansion, chest overflow and kelp-drying settings.
  *
  * @agent gemini-4-neon
  */
@@ -144,4 +145,23 @@ public data class FarmOptions @JvmOverloads constructor(
     public val replantGaps: Boolean = true,
     public val dryKelp: Boolean = true,
     public val dryBatchSize: Int = 8,
+    public val expandFarm: Boolean = true,
+    public val expandReserve: Int = 8,
+    public val overflowToChest: Boolean = true,
+)
+
+/**
+ * Autonomous minimum reserve targets for critical SMP consumables, fuel and utility tools.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class RestockOptions @JvmOverloads constructor(
+    public val enabled: Boolean = true,
+    public val minTotems: Int = 2,
+    public val minEnderPearls: Int = 4,
+    public val minGoldenApples: Int = 4,
+    public val minFood: Int = 16,
+    public val minFuel: Int = 8,
+    public val restockTools: Boolean = true,
 )

@@ -54,6 +54,7 @@ public enum class AbortReason {
     COMBAT_TAGGED,
     MOVED,
     DEAD,
+    CANCELLED,
 }
 
 /**
@@ -166,6 +167,7 @@ public object Teleports {
         menuSteps: List<MenuButton> = emptyList(),
         options: TeleportOptions = TeleportOptions(),
         hitOccurred: BooleanSupplier = BooleanSupplier { false },
+        cancelled: BooleanSupplier = BooleanSupplier { false },
     ): TeleportOutcome {
         blockReason(senses, command)?.let { return TeleportOutcome.Blocked(it) }
         val targetCommand = command ?: return TeleportOutcome.Blocked(BlockReason.NO_COMMAND)
@@ -174,7 +176,8 @@ public object Teleports {
         val origin = player.position()
         val startHealth = player.health
         val menuAbort = BooleanSupplier {
-            hitOccurred.asBoolean || senses.isCombatTagged || !player.isAlive || player.health < startHealth
+            hitOccurred.asBoolean || cancelled.asBoolean || senses.isCombatTagged ||
+                !player.isAlive || player.health < startHealth
         }
         if (menuSteps.isNotEmpty()) {
             val outcome = agent.clickMenuSteps(
@@ -184,18 +187,29 @@ public object Teleports {
                 abort = menuAbort,
             )
             if (outcome !is MenuOutcome.Succeeded) {
-                return abortFromMenu(senses, player.health < startHealth || hitOccurred.asBoolean, player.isAlive)
+                return abortFromMenu(
+                    senses,
+                    player.health < startHealth || hitOccurred.asBoolean,
+                    cancelled.asBoolean,
+                    player.isAlive,
+                )
             }
         } else {
             senses.sendCommand(targetCommand)
         }
-        return awaitWarmup(agent, senses, origin, startHealth, options, hitOccurred)
+        return awaitWarmup(agent, senses, origin, startHealth, options, hitOccurred, cancelled)
     }
 
-    private fun abortFromMenu(senses: Senses, damaged: Boolean, alive: Boolean): TeleportOutcome = when {
+    private fun abortFromMenu(
+        senses: Senses,
+        damaged: Boolean,
+        cancelled: Boolean,
+        alive: Boolean,
+    ): TeleportOutcome = when {
         !alive -> TeleportOutcome.Aborted(AbortReason.DEAD, 0)
         senses.isCombatTagged -> TeleportOutcome.Aborted(AbortReason.COMBAT_TAGGED, 0)
         damaged -> TeleportOutcome.Aborted(AbortReason.DAMAGED, 0)
+        cancelled -> TeleportOutcome.Aborted(AbortReason.CANCELLED, 0)
         else -> TeleportOutcome.TimedOut
     }
 
@@ -206,6 +220,7 @@ public object Teleports {
         startHealth: Float,
         options: TeleportOptions,
         hitOccurred: BooleanSupplier,
+        cancelled: BooleanSupplier,
     ): TeleportOutcome {
         val player = agent.body.player
         var waited = 0
@@ -220,6 +235,7 @@ public object Teleports {
                 !player.isAlive -> aborted = AbortReason.DEAD
                 senses.isCombatTagged -> aborted = AbortReason.COMBAT_TAGGED
                 hitOccurred.asBoolean || player.health < startHealth -> aborted = AbortReason.DAMAGED
+                cancelled.asBoolean -> aborted = AbortReason.CANCELLED
                 dist >= options.arrivalDistance -> arrived = true
                 dist > options.moveTolerance -> aborted = AbortReason.MOVED
             }

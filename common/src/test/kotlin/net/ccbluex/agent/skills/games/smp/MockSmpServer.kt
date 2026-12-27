@@ -143,6 +143,7 @@ internal class MockSmpServer(
     internal var awaitingSetHomeConfirm = false
     private var lastInput: Input = Input.EMPTY
     internal val menus = MockSmpMenus(this)
+    internal val round3 = MockSmpRound3(this)
 
     val economy: Economy = object : Economy {
         override val balance: Double get() = this@MockSmpServer.balance
@@ -188,6 +189,8 @@ internal class MockSmpServer(
         }
         override fun canModify(pos: BlockPos): Boolean = !isInSpawn && pos !in protectedRegion
         override val clockMillis: Long get() = this@MockSmpServer.clockMillis
+        override fun drainServerLines(): List<String> = round3.drainMessages()
+        override val scoreboardLines: List<String> get() = round3.scoreboardLines.toList()
         override val commands: Commands = Commands(
             teleport = TeleportCommands(
                 randomTeleport = "/rtp",
@@ -248,25 +251,23 @@ internal class MockSmpServer(
         override fun useItem(hand: InteractionHand): Boolean = handleUseItem()
 
         override fun startUsingItem(hand: InteractionHand): Boolean {
-            val stack = if (hand == InteractionHand.OFF_HAND) {
-                mcPlayer.inventory.getItem(Inventory.SLOT_OFFHAND)
-            } else {
-                mcPlayer.inventory.getItem(mcPlayer.inventory.selectedSlot)
-            }
+            val slot = if (hand == InteractionHand.OFF_HAND) Inventory.SLOT_OFFHAND else mcPlayer.inventory.selectedSlot
+            val stack = mcPlayer.inventory.getItem(slot)
             if (stack.item == Items.SHIELD.toMinecraft()) {
                 isShieldRaised = true
                 shieldRaisedCount++
                 return true
             }
-            return fakeBody.startUsingItem(hand)
+            return round3.tryStartConsumable(slot) || fakeBody.startUsingItem(hand)
         }
 
         override fun releaseUsingItem() {
             isShieldRaised = false
+            round3.cancelConsumable()
             fakeBody.releaseUsingItem()
         }
 
-        override val isUsingItem: Boolean get() = isShieldRaised || fakeBody.isUsingItem
+        override val isUsingItem: Boolean get() = isShieldRaised || round3.isUsingConsumable || fakeBody.isUsingItem
 
         override fun swapWithOffhand(inventorySlot: Int) {
             val prev = mcPlayer.inventory.getItem(Inventory.SLOT_OFFHAND)
@@ -300,6 +301,7 @@ internal class MockSmpServer(
         lastInput = Input.EMPTY
         applyMovementPhysics(input)
         tickPendingTeleport()
+        round3.tickConsumable()
         menus.tickSmelting()
         agent.tick()
     }
@@ -346,6 +348,7 @@ internal class MockSmpServer(
 
     fun itemValue(stack: ItemStack): Double {
         if (stack.isEmpty) return 0.0
+        if (stack.item.id.endsWith("shulker_box")) return 2500.0 + stack.containerItems.sumOf(::itemValue)
         if (senses.heartItem?.matches(stack) == true) return 5000.0
         return when (stack.item) {
             Items.TOTEM_OF_UNDYING -> 2000.0 * stack.count

@@ -58,7 +58,7 @@ public data class SurvivalMetrics @JvmOverloads constructor(
 )
 
 /**
- * Live menu scanning, active auction listing and crop-processing counters recorded by [Smp].
+ * Live menu scanning, active auction listing, invalidation, restock and crop-processing counters recorded by [Smp].
  *
  * @agent gemini-4-neon
  */
@@ -68,6 +68,35 @@ public data class MarketMetrics @JvmOverloads constructor(
     public val menuPagesScanned: Int = 0,
     public val auctionsListed: Int = 0,
     public val kelpDried: Int = 0,
+    public val listingsInvalidated: Int = 0,
+    public val multiplierShifts: Int = 0,
+    public val restocksCompleted: Int = 0,
+)
+
+/**
+ * Modern PvP defense, trap-escape, buffing and shulker-evacuation counters recorded by [Smp].
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class DefenseMetrics @JvmOverloads constructor(
+    public val hazardsEvaded: Int = 0,
+    public val trapsEscaped: Int = 0,
+    public val buffsUsed: Int = 0,
+    public val shulkersEvacuated: Int = 0,
+)
+
+/**
+ * Farm-expansion, chest-overflow, multi-step profit-chain and live event-parsing counters recorded by [Smp].
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class GrowthMetrics @JvmOverloads constructor(
+    public val cropsPlanted: Int = 0,
+    public val overflowStashed: Int = 0,
+    public val chainsExecuted: Int = 0,
+    public val eventsParsed: Int = 0,
 )
 
 /**
@@ -83,9 +112,12 @@ public class Smp @JvmOverloads constructor(
     private val smpSenses: Senses,
     private val options: Options = Options(),
     private val initialStash: StashState = StashState(),
+    private val statusRules: StatusRules = StatusRules(),
+    private val restock: RestockOptions = RestockOptions(),
 ) : GameMode {
 
     private var session: Session? = null
+    private val pendingEvents = ArrayDeque<ServerEvent>()
 
     override val name: String
         get() = "SMP"
@@ -124,14 +156,77 @@ public class Smp @JvmOverloads constructor(
         get() = session?.hazardsEvaded ?: 0
 
     /**
+     * Snapshot of modern PvP hazard-evasion, trap-escape, buffing and shulker-evacuation counters.
+     *
+     * @agent gemini-4-neon
+     */
+    public val defenseMetrics: DefenseMetrics
+        get() = session?.defenseMetrics() ?: DefenseMetrics()
+
+    /**
+     * Snapshot of farm-expansion, overflow-stashing, profit-chain and status-parser counters.
+     *
+     * @agent gemini-4-neon
+     */
+    public val growthMetrics: GrowthMetrics
+        get() = session?.growthMetrics() ?: GrowthMetrics()
+
+    /**
      * Current concealed base and stash state, if any.
      */
     public val stash: StashState
         get() = session?.stashState ?: StashState()
 
+    /**
+     * Parses a raw server chat message using [statusRules], feeds every extracted [ServerEvent] into the live
+     * session immediately, and returns the parsed events.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun onServerMessage(text: String): List<ServerEvent> = ingestLine(text)
+
+    /**
+     * Parses a raw actionbar update using [statusRules], feeds every extracted [ServerEvent] into the live session,
+     * and returns the parsed events.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun onActionBar(text: String): List<ServerEvent> = ingestLine(text)
+
+    /**
+     * Parses scoreboard sidebar [lines] using [statusRules], feeds extracted [ServerEvent]s into the live session,
+     * and returns the parsed events.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun onScoreboard(lines: Collection<String>): List<ServerEvent> {
+        val events = StatusParser.parseAll(lines, statusRules)
+        for (event in events) onServerEvent(event)
+        return events
+    }
+
+    /**
+     * Feeds a pre-parsed [event] directly into the live session (or queues it until the first [tick]).
+     *
+     * @agent gemini-4-neon
+     */
+    public fun onServerEvent(event: ServerEvent) {
+        val current = session
+        if (current != null) current.applyServerEvent(event) else pendingEvents.addLast(event)
+    }
+
+    private fun ingestLine(text: String): List<ServerEvent> {
+        val events = StatusParser.parseLine(text, statusRules)
+        for (event in events) onServerEvent(event)
+        return events
+    }
+
     override fun tick(agent: Agent) {
         val current = session?.takeIf { it.agent === agent }
-            ?: Session(agent, smpSenses, options, initialStash).also { session = it }
+            ?: Session(agent, smpSenses, options, initialStash, statusRules, restock).also { created ->
+                session = created
+                while (pendingEvents.isNotEmpty()) created.applyServerEvent(pendingEvents.removeFirst())
+            }
         current.tick()
     }
 

@@ -1,0 +1,194 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.games.smp
+
+import java.util.Locale
+
+/**
+ * Live server-message polling, scoreboard diffing and [ServerEvent] feedback routing for [Session].
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.pollServerFeedback() {
+    if (liveCombatTagTicks > 0) liveCombatTagTicks--
+    val drained = senses.drainServerLines()
+    if (drained.isNotEmpty()) {
+        for (event in StatusParser.parseAll(drained, statusRules)) {
+            applyServerEvent(event)
+        }
+    }
+    val board = senses.scoreboardLines
+    if (board.isNotEmpty() && board != lastScoreboardLines) {
+        val changed = board.filter { it !in lastScoreboardSet }
+        lastScoreboardLines = board.toList()
+        lastScoreboardSet = board.toHashSet()
+        for (event in StatusParser.parseAll(changed, statusRules)) {
+            applyServerEvent(event)
+        }
+    }
+}
+
+/**
+ * Applies one live [event] to [Session] and [MarketCache], invalidating raced listings, updating multipliers,
+ * syncing combat tags and hearts, aborting cancelled warmups and filtering live TPA requests.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.applyServerEvent(event: ServerEvent) {
+    eventsParsed++
+    marketCache.applyEvent(event, ticks)
+    when (event) {
+        is ServerEvent.CombatTagUpdated -> liveCombatTagTicks = event.remainingTicks.coerceAtLeast(0)
+        is ServerEvent.TeleportCancelled -> teleportCancelledSignal = true
+        is ServerEvent.HeartsUpdated -> liveHearts = event.hearts
+        is ServerEvent.CommandRejected -> {
+            val lower = event.reason.lowercase(Locale.ROOT)
+            if ("combat" in lower) blockedCommandsPrevented++
+        }
+        is ServerEvent.TpaOffer -> handleLiveTpaOffer(event)
+        is ServerEvent.BalanceUpdated,
+        is ServerEvent.SecondaryCurrencyUpdated,
+        is ServerEvent.MultiplierUpdated,
+        is ServerEvent.ListingUnavailable,
+        is ServerEvent.SaleCompleted,
+        -> Unit
+    }
+}
+
+private fun Session.handleLiveTpaOffer(offer: ServerEvent.TpaOffer) {
+    if (senses.pendingTeleportRequest != null) return
+    val isMate = agent.body.players().any {
+        it.scoreboardName.equals(offer.sender, ignoreCase = true) && senses.isTeammate(it)
+    }
+    val trusted = isMate && !isEffectivelyCombatTagged && (!offer.isHere || options.mode == Mode.COOP)
+    val utility = senses.commands.utility
+    if (trusted && utility.acceptTeleport != null) {
+        senses.sendCommand(utility.acceptTeleport)
+    } else {
+        utility.denyTeleport?.let(senses::sendCommand)
+        tpaTrapsDenied++
+    }
+}
+
+/**
+ * [Senses] view merging host state with live parsed [ServerEvent] combat-tag and heart overrides.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.liveSenses(): Senses = object : Senses by senses {
+    override val combatTagTicks: Int
+        get() = maxOf(senses.combatTagTicks, liveCombatTagTicks)
+
+    override val isCombatTagged: Boolean
+        get() = combatTagTicks > 0
+
+    override val hearts: Int?
+        get() = liveHearts ?: senses.hearts
+}
+
+private const val ATTACKER_MEMORY_TICKS = 100L
+private const val BUFF_COUNT_COOLDOWN = 20L
+
+/**
+ * Evaluates PvP traps, burst hazards, combat buffs, fights, flees and combat tags on each [Session] tick.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.tickPvpAndCombatTag(): Boolean {
+    val recentAttacker = attacker.takeIf { ticks - attackedAt <= ATTACKER_MEMORY_TICKS }
+    val criticalTotems = (totemPoppedInFight || everCarriedMultipleTotems) &&
+        Combat.countTotems(agent.body.player) <= 1
+    val live = liveSenses()
+    val ownBase = senses.serverHome ?: stashState.home
+    val decision = Combat.assess(agent, live, options, recentAttacker, criticalTotems, ownBase)
+    if (wasInTrap && decision !is CombatDecision.EscapeTrap) {
+        trapsEscaped++
+        wasInTrap = false
+    }
+    return applyCombatDecision(decision, live)
+}
+
+private fun Session.applyCombatDecision(decision: CombatDecision, live: Senses): Boolean {
+    if (decision === CombatDecision.Clear) {
+        totemPoppedInFight = false
+        agent.skills.fight?.disengage()
+        return false
+    }
+    dropJob()
+    when (decision) {
+        is CombatDecision.EscapeTrap -> handleTrapDecision(decision, live)
+        is CombatDecision.EvadeHazard -> handleEvadeDecision(decision)
+        is CombatDecision.ApplyBuff -> handleBuffDecision(decision)
+        is CombatDecision.Fight -> handleFightDecision(decision)
+        is CombatDecision.Flee -> handleFleeDecision(decision)
+        is CombatDecision.HoldOutTag -> handleTagDecision(decision)
+        CombatDecision.Clear -> Unit
+    }
+    return true
+}
+
+private fun Session.handleTrapDecision(decision: CombatDecision.EscapeTrap, live: Senses) {
+    wasInTrap = true
+    if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    TrapEscape.escapeStep(agent, live, decision.trap)
+    enterPhase("EscapingTrap")
+    goal = decision.trap.kind.name
+}
+
+private fun Session.handleEvadeDecision(decision: CombatDecision.EvadeHazard) {
+    Combat.evadeStep(agent, decision)
+    hazardsEvaded++
+    enterPhase("Evading")
+    goal = decision.hazard.name
+}
+
+private fun Session.handleBuffDecision(decision: CombatDecision.ApplyBuff) {
+    if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    if (Combat.buffStep(agent, decision) && ticks - lastBuffCountTick >= BUFF_COUNT_COOLDOWN) {
+        buffsUsed++
+        lastBuffCountTick = ticks
+    }
+    enterPhase("Buffing")
+    goal = decision.buff.name
+}
+
+private fun Session.handleFightDecision(decision: CombatDecision.Fight) {
+    if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    agent.skills.fight?.engage(decision.target)
+    enterPhase("Fighting")
+    goal = decision.target.scoreboardName
+}
+
+private fun Session.handleFleeDecision(decision: CombatDecision.Flee) {
+    if (decision.reason == "critical totem reserve") pendingEmergencyHome = true
+    if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    Combat.fleeStep(agent, decision.threat, decision.usePearl)
+    enterPhase("Retreating")
+    goal = decision.reason
+}
+
+private fun Session.handleTagDecision(decision: CombatDecision.HoldOutTag) {
+    if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    Combat.holdOutTag(agent)
+    val home = senses.serverHome ?: stashState.home
+    if (needsEmergencyHome(home) || senses.isInSpawn) blockedCommandsPrevented++
+    enterPhase("CombatTag")
+    goal = "${decision.remainingTicks}t"
+}

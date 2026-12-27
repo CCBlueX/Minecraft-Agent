@@ -22,7 +22,6 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.skills.craft.craft
-import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.Economy
@@ -43,6 +42,8 @@ import net.ccbluex.agent.world.item.Items
 
 private const val TRADE_RETRY_TICKS = 20L
 
+private val IRON_BLOCK: Item = Item.of("iron_block")
+
 private val COMMODITIES: Set<Item> = setOf(
     Items.BAMBOO,
     Items.BAMBOO_BLOCK,
@@ -54,6 +55,7 @@ private val COMMODITIES: Set<Item> = setOf(
     Items.CACTUS,
     Items.WHEAT,
     Items.HAY_BLOCK,
+    Items.BREAD,
     Items.MELON_SLICE,
     Items.PUMPKIN,
     Items.NETHER_WART,
@@ -61,14 +63,16 @@ private val COMMODITIES: Set<Item> = setOf(
     Items.POTATO,
     Items.BEETROOT,
     Items.COBBLESTONE,
+    Items.RAW_IRON,
     Items.IRON_INGOT,
+    IRON_BLOCK,
     Items.GOLD_INGOT,
 )
 
 /**
  * @agent gemini-4-neon
  */
-internal fun Session.effectiveEconomy(): Economy? = senses.economy?.let(marketCache::view)
+internal fun Session.effectiveEconomy(): Economy? = senses.economy?.let { marketCache.view(it, ticks) }
 
 /**
  * @agent gemini-4-neon
@@ -104,7 +108,7 @@ internal fun Session.hasSellableInventory(): Boolean {
     val economy = effectiveEconomy() ?: return false
     val market = senses.commands.market
     if (market.sell == null && market.orders == null) return false
-    return bestCarriedSale(economy) != null
+    return bestCarriedChain(economy) != null || bestCarriedSale(economy) != null
 }
 
 /**
@@ -115,7 +119,7 @@ internal fun Session.wantsUpgradePurchase(): Boolean {
     val economy = effectiveEconomy() ?: return false
     val market = senses.commands.market
     if (market.shop == null && market.auction == null) return false
-    return nextUpgradePurchase(economy) != null
+    return nextPurchase(economy) != null
 }
 
 /**
@@ -129,12 +133,19 @@ internal suspend fun Session.executeBestFlip() {
         minProfit = options.economy.minFlipProfit,
         reserveBalance = options.economy.reserveBalance,
     ).firstOrNull() ?: return
-    if (senses.isCombatTagged) {
+    if (isEffectivelyCombatTagged) {
         blockedCommandsPrevented++
         return
     }
     if (!buyListing(flip.listing)) {
-        tradeRetryAt = ticks + TRADE_RETRY_TICKS
+        marketCache.blacklistListing(flip.listing.id, ticks)
+        val hasAlternative = Trading.bestFlips(
+            economy = effectiveEconomy() ?: return,
+            minMargin = options.economy.minFlipMargin,
+            minProfit = options.economy.minFlipProfit,
+            reserveBalance = options.economy.reserveBalance,
+        ).isNotEmpty()
+        if (!hasAlternative) tradeRetryAt = ticks + TRADE_RETRY_TICKS
         return
     }
     marketCache.markListingBought(flip.listing)
@@ -144,6 +155,7 @@ internal suspend fun Session.executeBestFlip() {
         flipsExecuted++
         itemsSold += delivered
     } else {
+        marketCache.blacklistOrder(flip.order.id, ticks)
         tradeRetryAt = ticks + TRADE_RETRY_TICKS
     }
 }
@@ -155,7 +167,7 @@ internal suspend fun Session.listBestAuction() {
     val economy = effectiveEconomy() ?: return
     val (slot, plan) = bestCarriedAuction(economy) ?: return
     val command = senses.commands.sellAuction(plan.listPrice) ?: return
-    if (senses.isCombatTagged) {
+    if (isEffectivelyCombatTagged) {
         blockedCommandsPrevented++
         return
     }
@@ -180,11 +192,20 @@ internal suspend fun Session.listBestAuction() {
  */
 internal suspend fun Session.sellBestInventory() {
     val economy = effectiveEconomy() ?: return
-    val plan = bestCarriedSale(economy) ?: return
-    if (senses.isCombatTagged) {
+    if (isEffectivelyCombatTagged) {
         blockedCommandsPrevented++
         return
     }
+    val chain = bestCarriedChain(economy)
+    if (chain != null && chain.steps.isNotEmpty()) {
+        val moved = executeChainSale(chain)
+        if (moved > 0) {
+            chainsExecuted++
+            itemsSold += moved
+            return
+        }
+    }
+    val plan = bestCarriedSale(economy) ?: return
     val moved = when (plan) {
         is TradePlan.DirectSell -> directSell(plan.item, plan.quantity)
         is TradePlan.FulfillOrder -> deliverOrder(plan.order, plan.quantity).also {
@@ -201,15 +222,17 @@ internal suspend fun Session.sellBestInventory() {
  */
 internal suspend fun Session.buyNextUpgrade() {
     val economy = effectiveEconomy() ?: return
-    val purchase = nextUpgradePurchase(economy) ?: return
-    if (senses.isCombatTagged) {
+    val purchase = nextPurchase(economy) ?: return
+    if (isEffectivelyCombatTagged) {
         blockedCommandsPrevented++
         return
     }
     if (buyListing(purchase.listing)) {
         marketCache.markListingBought(purchase.listing)
         itemsBought += purchase.listing.stack.count
+        if (purchase.reason.endsWith("restock")) restocksCompleted++
     } else {
+        marketCache.blacklistListing(purchase.listing.id, ticks)
         tradeRetryAt = ticks + TRADE_RETRY_TICKS
     }
 }
@@ -233,6 +256,8 @@ private suspend fun Session.buyListing(listing: Listing): Boolean {
     val market = senses.commands.market
     val command = if (listing.source == ListingSource.AUCTION) market.auction ?: market.shop else market.shop
     if (command == null) return false
+    marketCache.recordAttemptedListing(listing)
+    val countBefore = agent.body.player.inventory.countItem(listing.stack.item)
     val category = listing.category?.let { MenuButton.ByName(it) }
     val target = MenuButton.ByItem(ItemMatch.of(listing.stack.item))
     val outcome = agent.buyFromMenu(
@@ -242,10 +267,12 @@ private suspend fun Session.buyListing(listing: Listing): Boolean {
         spec = options.economy.shopMenu,
         abort = abortCheck(),
     )
-    return outcome is MenuOutcome.Succeeded
+    if (outcome !is MenuOutcome.Succeeded) return false
+    val countAfter = agent.body.player.inventory.countItem(listing.stack.item)
+    return countAfter > countBefore
 }
 
-private suspend fun Session.directSell(item: Item, quantity: Int): Int {
+internal suspend fun Session.directSell(item: Item, quantity: Int): Int {
     val sellCmd = senses.commands.market.sell ?: return 0
     val outcome = agent.depositToMenu(
         openCommand = { senses.sendCommand(sellCmd) },
@@ -257,8 +284,9 @@ private suspend fun Session.directSell(item: Item, quantity: Int): Int {
     return (outcome as? MenuOutcome.Succeeded)?.itemsMoved ?: 0
 }
 
-private suspend fun Session.deliverOrder(order: BuyOrder, quantity: Int): Int {
+internal suspend fun Session.deliverOrder(order: BuyOrder, quantity: Int): Int {
     val ordersCmd = senses.commands.market.orders ?: return 0
+    marketCache.recordAttemptedOrder(order)
     val outcome = agent.fulfillOrderInMenu(
         openCommand = { senses.sendCommand(ordersCmd) },
         orderTarget = MenuButton.ByItem(ItemMatch.of(order.item)),
@@ -298,7 +326,11 @@ private fun Session.bestCarriedAuction(economy: Economy): Pair<Int, TradePlan.Li
     return bestPlan?.let { bestSlot to it }
 }
 
-private fun Session.bestCarriedSale(economy: Economy): TradePlan? {
+private fun Session.bestCarriedSale(economy: Economy): TradePlan? = carriedCommodityCounts().entries
+    .mapNotNull { (item, count) -> Trading.bestSalePlan(economy, item, count) }
+    .maxByOrNull { expectedValue(it) }
+
+internal fun Session.carriedCommodityCounts(): Map<Item, Int> {
     val inventory = agent.body.player.inventory
     val counts = LinkedHashMap<Item, Int>()
     for (slot in 0 until Inventory.INVENTORY_SIZE) {
@@ -307,30 +339,21 @@ private fun Session.bestCarriedSale(economy: Economy): TradePlan? {
             counts.merge(stack.item, stack.count, Int::plus)
         }
     }
-    return counts.entries
-        .mapNotNull { (item, count) -> Trading.bestSalePlan(economy, item, count) }
-        .maxByOrNull { expectedValue(it) }
+    return counts
 }
 
-private fun Session.nextUpgradePurchase(economy: Economy): TradePlan.Buy? {
-    val inventory = agent.body.player.inventory
-    val reserve = options.economy.reserveBalance
-    if (options.mode == Mode.LIFESTEAL && inventory.countItem(Items.TOTEM_OF_UNDYING) < 2) {
-        Trading.bestPurchase(economy, ItemMatch.of(Items.TOTEM_OF_UNDYING), reserve, "totem")?.let { return it }
+private fun Session.nextPurchase(economy: Economy): TradePlan.Buy? {
+    val effectiveRestock = if (options.mode == Mode.LIFESTEAL) {
+        restock.copy(minTotems = maxOf(restock.minTotems, 2))
+    } else {
+        restock
     }
-    if (inventory.countItem(Items.ENDER_PEARL) < 4) {
-        Trading.bestPurchase(economy, ItemMatch.of(Items.ENDER_PEARL), reserve, "escape pearl")?.let { return it }
-    }
-    val spendable = (economy.balance - reserve).coerceAtLeast(0.0)
-    val bestGear = economy.listings
-        .asSequence()
-        .filter { !it.secondaryCurrency && !it.stack.isEmpty && it.price > 0.0 && it.price <= spendable }
-        .filter { GearScore.isUpgrade(inventory, it.stack) }
-        .maxWithOrNull(
-            compareBy<Listing> { maxOf(GearScore.weaponScore(it.stack), GearScore.armorScore(it.stack)) }
-                .thenByDescending { -it.price },
-        )
-    return bestGear?.let { TradePlan.Buy(it, "gear upgrade") }
+    return Restock.nextPurchase(
+        inventory = agent.body.player.inventory,
+        economy = economy,
+        reserveBalance = options.economy.reserveBalance,
+        options = effectiveRestock,
+    )
 }
 
 private fun expectedValue(plan: TradePlan): Double = when (plan) {

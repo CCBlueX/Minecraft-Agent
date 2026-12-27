@@ -53,7 +53,6 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
@@ -153,6 +152,46 @@ public object SmpFarm {
     @JvmStatic
     public fun bestCashCrop(economy: Economy): Item? =
         Trading.bestCropToFarm(economy, CASH_CROPS)
+
+    /**
+     * Finds valid empty planting blocks adjacent to existing rows of [crop] within [range] of [center].
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    public fun findExpansionSpots(level: Level, center: BlockPos, range: Double, crop: Item): List<BlockPos> =
+        SmpFarmExpansion.findExpansionSpots(level, center, range, crop)
+
+    /**
+     * Expands bamboo, sugar-cane and cactus rows around [center] by planting surplus carried stalks onto adjacent
+     * valid soil or sand blocks; returns how many new stalks were planted.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    @JvmOverloads
+    public suspend fun expandCrops(
+        agent: Agent,
+        center: BlockPos,
+        options: FarmOptions = FarmOptions(),
+        abort: BooleanSupplier = BooleanSupplier { false },
+    ): Int = SmpFarmExpansion.expandRows(agent, center, options, abort)
+
+    /**
+     * Deposits overflow farm crops into [chest] (or the nearest chest within [range]) when inventory slots run low;
+     * returns how many items were stored.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    @JvmOverloads
+    public suspend fun depositOverflow(
+        agent: Agent,
+        center: BlockPos,
+        range: Double,
+        chest: BlockPos? = null,
+        abort: BooleanSupplier = BooleanSupplier { false },
+    ): Int = SmpFarmExpansion.depositOverflow(agent, center, range, chest, abort)
 
     /**
      * Harvests ripe bamboo, sugar-cane, kelp and cactus rows around [center] while strictly preserving every base
@@ -317,7 +356,7 @@ public object SmpFarm {
     private suspend fun tryReplantGap(agent: Agent, level: Level, pos: BlockPos) {
         if (!level.getBlockState(pos).isAir) return
         val crop = rowCropNeighbor(level, pos) ?: return
-        if (!canPlantCropAt(level, pos, crop)) return
+        if (!SmpFarmExpansion.canExpandCropAt(level, pos, crop)) return
         val slot = agent.body.player.inventory.slotOf(ItemMatch.of(crop))
         if (slot >= 0) {
             agent.useItemOn(slot, pos.below(), Direction.UP) { !level.getBlockState(pos).isAir }
@@ -325,24 +364,12 @@ public object SmpFarm {
     }
 
     private fun rowCropNeighbor(level: Level, pos: BlockPos): Item? {
-        val adjacent = Direction.Plane.HORIZONTAL.map { level.getBlockState(pos.relative(it)) }
+        val ns = listOf(level.getBlockState(pos.north()), level.getBlockState(pos.south()))
+        val ew = listOf(level.getBlockState(pos.east()), level.getBlockState(pos.west()))
         return when {
-            adjacent.count { it.`is`(BlockKind.SUGAR_CANE) } >= 2 -> Items.SUGAR_CANE
-            adjacent.count { it.`is`(BlockKind.BAMBOO) } >= 2 -> Items.BAMBOO
+            ns.all { it.`is`(BlockKind.SUGAR_CANE) } || ew.all { it.`is`(BlockKind.SUGAR_CANE) } -> Items.SUGAR_CANE
+            ns.all { it.`is`(BlockKind.BAMBOO) } || ew.all { it.`is`(BlockKind.BAMBOO) } -> Items.BAMBOO
             else -> null
-        }
-    }
-
-    private fun canPlantCropAt(level: Level, pos: BlockPos, crop: Item): Boolean {
-        val below = pos.below()
-        val soil = level.getBlockState(below)
-        return when (crop) {
-            Items.SUGAR_CANE -> (soil.block.id == "minecraft:sand" || soil.block.id == "minecraft:dirt" ||
-                soil.block.id == "minecraft:grass_block") &&
-                Direction.Plane.HORIZONTAL.any { level.getFluidState(below.relative(it)).type == Fluid.WATER }
-            Items.BAMBOO -> soil.block.id == "minecraft:dirt" || soil.block.id == "minecraft:grass_block" ||
-                soil.block.id == "minecraft:podzol"
-            else -> false
         }
     }
 

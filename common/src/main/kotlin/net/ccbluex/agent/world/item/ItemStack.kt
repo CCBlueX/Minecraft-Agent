@@ -116,6 +116,13 @@ public abstract class ItemStack {
      */
     public open val lore: List<String> get() = emptyList()
 
+    /**
+     * Non-empty item stacks stored inside a container item such as a shulker box; empty when none or unsupported.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val containerItems: List<ItemStack> get() = emptyList()
+
     public fun `is`(item: Item): Boolean = this.item === item
 
     public fun `is`(tag: TagKey<Item>): Boolean = item.`is`(tag)

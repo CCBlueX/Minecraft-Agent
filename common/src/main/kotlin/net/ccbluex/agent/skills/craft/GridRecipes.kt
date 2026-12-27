@@ -113,6 +113,7 @@ public object GridRecipes {
             add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.DRIED_KELP)))
         }
         item("hay_block")?.let { add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.WHEAT))) }
+        item("iron_block")?.let { add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.IRON_INGOT))) }
         item("paper")?.let { add(shaped(it, 3, listOf("###"), '#' to setOf(Items.SUGAR_CANE))) }
     }
 

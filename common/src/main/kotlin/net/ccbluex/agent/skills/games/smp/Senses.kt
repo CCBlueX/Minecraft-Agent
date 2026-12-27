@@ -131,6 +131,20 @@ public interface Senses : RoundSenses {
      * Wall-clock timestamp in milliseconds used for grave expiration checks.
      */
     public val clockMillis: Long get() = System.currentTimeMillis()
+
+    /**
+     * Drains newly received raw server chat, actionbar or status lines since the last tick for [StatusParser].
+     *
+     * @agent gemini-4-neon
+     */
+    public fun drainServerLines(): List<String> = emptyList()
+
+    /**
+     * Latest scoreboard sidebar lines exposed by the host; empty when unavailable.
+     *
+     * @agent gemini-4-neon
+     */
+    public val scoreboardLines: List<String> get() = emptyList()
 }
 
 /**

@@ -22,6 +22,9 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.ItemMatch
+import net.ccbluex.agent.skills.market.MenuOutcome
+import net.ccbluex.agent.skills.market.depositToMenu
 import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
 import net.ccbluex.agent.tick.waitTicks
@@ -64,13 +67,15 @@ public data class BaseCompromise(
 public sealed interface EvacuationOutcome {
 
     /**
-     * Evacuated valuables, relocated to [newStash] and saved [itemsSaved] items along the way.
+     * Evacuated valuables, relocated to [newStash], saved [itemsSaved] loose items and rescued or packed
+     * [shulkersSaved] shulker boxes along the way.
      *
      * @agent gemini-4-neon
      */
-    public data class Relocated(
+    public data class Relocated @JvmOverloads constructor(
         public val newStash: StashState,
         public val itemsSaved: Int,
+        public val shulkersSaved: Int = 0,
     ) : EvacuationOutcome
 
     /**
@@ -147,6 +152,7 @@ public object Evacuation {
         senses: Senses,
         chest: BlockPos,
         abort: BooleanSupplier = BooleanSupplier { false },
+        onlyShulkers: Boolean = false,
     ): Int {
         if (abort.asBoolean || senses.isCombatTagged) return 0
         if (!agent.useBlock(chest) { agent.body.containerMenu != null || abort.asBoolean }) return 0
@@ -155,7 +161,10 @@ public object Evacuation {
         var pulled = 0
         try {
             val ranked = menu.slots
-                .filter { !it.isPlayerInventory && !it.item.isEmpty }
+                .filter {
+                    !it.isPlayerInventory && !it.item.isEmpty &&
+                        (!onlyShulkers || ShulkerPacker.isShulkerBox(it.item))
+                }
                 .sortedByDescending { evacuationPriority(it.item, senses) }
             for (slot in ranked) {
                 if (abort.asBoolean || senses.isCombatTagged || agent.body.containerMenu !== menu) break
@@ -174,8 +183,9 @@ public object Evacuation {
     }
 
     /**
-     * Executes emergency base evacuation: pulls valuables from an accessible stash chest, secures them in `/ec` when
-     * out of combat, random-teleports away from the compromised coordinates, digs a new sealed underground vault and
+     * Executes emergency base evacuation: discovers all accessible vault chests, pulls filled shulker boxes first,
+     * packs loose high-value stacks into any carried empty shulker boxes to multiply `/ec` capacity, secures valuables
+     * into `/ec` when out of combat, random-teleports away from compromised coordinates, digs a new sealed vault and
      * overwrites `/sethome`.
      */
     @JvmStatic
@@ -188,10 +198,8 @@ public object Evacuation {
         hitOccurred: BooleanSupplier = BooleanSupplier { false },
     ): EvacuationOutcome {
         val abort = BooleanSupplier { hitOccurred.asBoolean || senses.isCombatTagged || !agent.body.player.isAlive }
-        var saved = rescueChestLoot(agent, senses, stash, abort)
-        if (!abort.asBoolean) {
-            saved += Stash.stashValuables(agent, senses, chest = null, options = options, abort = abort)
-        }
+        val (savedFromVault, shulkersSaved) = rescueVaultMultiWave(agent, senses, stash, options, abort)
+        var saved = savedFromVault
         if (senses.isCombatTagged || hitOccurred.asBoolean) return EvacuationOutcome.Deferred("combat tag")
         val tp = senses.commands.teleport
         val tpOutcome = Teleports.teleport(
@@ -209,35 +217,144 @@ public object Evacuation {
         if (!abort.asBoolean) {
             saved += Stash.stashValuables(agent, senses, rebuilt.chest, options, abort)
         }
-        return EvacuationOutcome.Relocated(rebuilt.copy(stashedItems = saved), saved)
+        return EvacuationOutcome.Relocated(rebuilt.copy(stashedItems = saved), saved, shulkersSaved)
     }
 
-    private suspend fun rescueChestLoot(
+    private suspend fun rescueVaultMultiWave(
         agent: Agent,
         senses: Senses,
         stash: StashState,
+        options: Options,
+        abort: BooleanSupplier,
+    ): Pair<Int, Int> {
+        val chests = if (options.stash.packShulkers) {
+            ShulkerPacker.discoverVaultChests(agent, stash)
+        } else {
+            listOfNotNull(stash.chest)
+        }
+        var (totalSaved, shulkersSecured) = if (options.stash.packShulkers && !abort.asBoolean) {
+            pullShulkersFirst(agent, senses, chests, options, abort)
+        } else {
+            0 to 0
+        }
+        for (wave in 0 until MAX_RESCUE_WAVES) {
+            if (abort.asBoolean) break
+            val (waveSaved, waveShulkers, pulled) = runRescueWave(agent, senses, chests, options, abort)
+            totalSaved += waveSaved
+            shulkersSecured += waveShulkers
+            if (pulled == 0 || waveSaved == 0) break
+        }
+        return totalSaved to shulkersSecured
+    }
+
+    private suspend fun pullShulkersFirst(
+        agent: Agent,
+        senses: Senses,
+        chests: List<BlockPos>,
+        options: Options,
+        abort: BooleanSupplier,
+    ): Pair<Int, Int> {
+        pullFromAccessibleChests(agent, senses, chests, abort, onlyShulkers = true)
+        val filledBefore = countCarriedFilledShulkers(agent)
+        if (filledBefore == 0 || abort.asBoolean) return 0 to 0
+        val moved = depositFilledShulkersOnly(agent, senses, options, abort)
+        val secured = (filledBefore - countCarriedFilledShulkers(agent)).coerceAtLeast(0)
+        return moved to secured
+    }
+
+    private suspend fun runRescueWave(
+        agent: Agent,
+        senses: Senses,
+        chests: List<BlockPos>,
+        options: Options,
+        abort: BooleanSupplier,
+    ): Triple<Int, Int, Int> {
+        val pulled = pullFromAccessibleChests(agent, senses, chests, abort, onlyShulkers = false)
+        var shulkers = 0
+        if (!abort.asBoolean && options.stash.packShulkers) {
+            val packed = ShulkerPacker.packCarriedValuables(agent, senses, abort) { evacuationPriority(it, senses) }
+            if (packed > 0) shulkers++
+        }
+        val filledBefore = countCarriedFilledShulkers(agent)
+        val stashed = if (!abort.asBoolean) {
+            Stash.stashValuables(agent, senses, chest = null, options = options, abort = abort)
+        } else {
+            0
+        }
+        shulkers += (filledBefore - countCarriedFilledShulkers(agent)).coerceAtLeast(0)
+        return Triple(stashed, shulkers, pulled)
+    }
+
+    private suspend fun pullFromAccessibleChests(
+        agent: Agent,
+        senses: Senses,
+        chests: List<BlockPos>,
+        abort: BooleanSupplier,
+        onlyShulkers: Boolean,
+    ): Int {
+        var pulled = 0
+        for (chest in chests) {
+            if (abort.asBoolean || !hasFreeSlot(agent)) break
+            if (canSafelyReachChest(agent, senses, chest)) {
+                pulled += pullValuablesFromChest(agent, senses, chest, abort, onlyShulkers = onlyShulkers)
+            }
+        }
+        return pulled
+    }
+
+    private suspend fun depositFilledShulkersOnly(
+        agent: Agent,
+        senses: Senses,
+        options: Options,
         abort: BooleanSupplier,
     ): Int {
-        val chest = stash.chest ?: return 0
-        if (abort.asBoolean) return 0
+        val ecCommand = senses.commands.utility.enderChest ?: return 0
+        val outcome = agent.depositToMenu(
+            openCommand = { senses.sendCommand(ecCommand) },
+            items = ItemMatch(ShulkerPacker::isFilledShulkerBox),
+            spec = options.stash.enderChestMenu,
+            abort = BooleanSupplier { abort.asBoolean || senses.isCombatTagged },
+        )
+        return (outcome as? MenuOutcome.Succeeded)?.itemsMoved ?: 0
+    }
+
+    private fun canSafelyReachChest(agent: Agent, senses: Senses, chest: BlockPos): Boolean {
         val player = agent.body.player
-        if (!chest.closerToCenterThan(player.position(), CHEST_PULL_RANGE)) return 0
-        if (!agent.body.level.getBlockState(chest).`is`(Blocks.CHEST)) return 0
-        val raiderTooClose = agent.body.players().any { other ->
+        if (!chest.closerToCenterThan(player.position(), CHEST_PULL_RANGE)) return false
+        if (!agent.body.level.getBlockState(chest).`is`(Blocks.CHEST)) return false
+        return agent.body.players().none { other ->
             other !== player && other.isAlive && !other.isSpectator && !senses.isTeammate(other) &&
                 chest.closerToCenterThan(other.position(), CHEST_RAIDER_CLEARANCE)
         }
-        if (raiderTooClose) return 0
-        return pullValuablesFromChest(agent, senses, chest, abort)
     }
 
-    private fun evacuationPriority(stack: ItemStack, senses: Senses): Int = when {
+    private fun countCarriedFilledShulkers(agent: Agent): Int {
+        val inv = agent.body.player.inventory
+        return (0 until Inventory.INVENTORY_SIZE).count { ShulkerPacker.isFilledShulkerBox(inv.getItem(it)) }
+    }
+
+    /**
+     * Scores [stack] for evacuation pull order: filled shulker boxes rank strictly above single loose stacks,
+     * followed by hearts, empty shulker boxes, totems, enchanted golden apples and other valuables.
+     */
+    @JvmStatic
+    public fun evacuationPriority(stack: ItemStack, senses: Senses): Int = when {
+        ShulkerPacker.isFilledShulkerBox(stack) ->
+            20_000 + stack.containerItems.sumOf { looseItemPriority(it, senses) }
+        senses.heartItem?.matches(stack) == true -> 10_000
+        ShulkerPacker.isEmptyShulkerBox(stack) -> 8_000
+        else -> looseItemPriority(stack, senses)
+    }
+
+    private fun looseItemPriority(stack: ItemStack, senses: Senses): Int = when {
         senses.heartItem?.matches(stack) == true -> 10_000
         stack.`is`(Items.TOTEM_OF_UNDYING) || stack.`is`(Items.ENCHANTED_GOLDEN_APPLE) -> 6_000
         stack.`is`(Items.ENDER_CHEST) || stack.`is`(Items.END_CRYSTAL) || stack.`is`(Items.RESPAWN_ANCHOR) -> 4_500
         Stash.isValuable(stack, senses) -> 2_000 + stack.enchantments.size * 250 + stack.count
         else -> 100 + stack.count
     }
+
+    private const val MAX_RESCUE_WAVES = 4
 
     private fun hasFreeSlot(agent: Agent): Boolean {
         val inventory = agent.body.player.inventory

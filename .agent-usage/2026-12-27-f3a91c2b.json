@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-27",
+  "change": "feat(smp): add status parser, trap escape, combat buffs, shulker evacuation, profit chains, and farm expansion",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 0,
+        "cachedInput": 0,
+        "cacheWrite": 0,
+        "output": 0
+      },
+      "usd": 0
+    }
+  ]
+}
