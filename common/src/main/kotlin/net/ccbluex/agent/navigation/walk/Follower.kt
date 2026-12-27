@@ -342,6 +342,7 @@ internal class Follower(
         return when {
             step.isUnderWater -> water.swim(keys, frameYRot, step)
             step.move == Move.CLIMB_UP -> context.climbUp(keys, frameYRot, step)
+            step.move == Move.CLIMB_DOWN -> context.climbDown(keys, frameYRot, step)
             jump != null && abilities != null -> {
                 context.leap(keys, frameYRot, step, jump, abilities, route.progress.leap, stride)
             }

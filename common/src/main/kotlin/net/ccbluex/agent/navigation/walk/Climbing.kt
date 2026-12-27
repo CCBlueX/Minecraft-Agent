@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.isScaffolding
 import net.ccbluex.agent.pathfinder.walk.Step
 
 /**
@@ -50,4 +51,24 @@ internal fun NavigationContext.climbUp(keys: MovementKeys, frameYRot: Float, ste
     keys.jump = true
     keys.sneak = false
     return Movement(aim)
+}
+
+/**
+ * Descends a climbable column toward [step]: holds sneak inside or on top of scaffolding so the player sinks through
+ * it, and leaves sneak off on ladders and vines so they do not halt on the rungs.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun NavigationContext.climbDown(keys: MovementKeys, frameYRot: Float, step: Step): Movement {
+    val position = body.player.position()
+    val terrain = Terrain.live(body.level)
+    val feet = BlockPos.containing(position)
+    val scaffolding = terrain.isScaffolding(feet.x, feet.y, feet.z) ||
+        terrain.isScaffolding(feet.x, feet.y - 1, feet.z) ||
+        terrain.isScaffolding(step.to.x, step.to.y, step.to.z)
+
+    keys.directionalInput = centerInput(position, step.feet, frameYRot)
+    keys.jump = false
+    keys.sneak = scaffolding
+    return Movement(step.feet)
 }

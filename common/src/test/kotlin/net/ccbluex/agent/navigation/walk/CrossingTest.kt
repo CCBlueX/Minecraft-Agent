@@ -20,8 +20,15 @@ package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Body
+import net.ccbluex.agent.navigation.BodyTraits
+import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.MovementKeys
+import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.navigation.Options
+import net.ccbluex.agent.navigation.RouteReport
 import net.ccbluex.agent.navigation.TestBody
+import org.slf4j.LoggerFactory
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
@@ -31,7 +38,14 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.world.BlockHitResult
+import net.ccbluex.agent.world.Input
+import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.block.BlockState
 import net.minecraft.world.entity.Pose
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import kotlin.test.assertTrue
 import net.minecraft.world.entity.player.Player as McPlayer
@@ -61,7 +75,13 @@ internal class CrossingTest {
         val start = Vec3(0.692, 1.0, 1.102)
         val player = TestLevel(world).player(start, 0f)
         val body = TestBody(player)
-        val context = body.context()
+        val context = NavigationContext(
+            body = body,
+            route = RouteReport(Listener.NONE),
+            options = { Options() },
+            listener = Listener.NONE,
+            logger = LoggerFactory.getLogger("CrossingTest"),
+        )
         val actions = BlockActions(context)
         val stride = Stride()
         val crossing = Crossing(context, actions, StepCheck(context, actions), stride)
@@ -99,6 +119,111 @@ internal class CrossingTest {
             stepMotion(player, motion, keys, sprint)
             assertTrue(motion.position.y > 0.99, "Fell off the floor in tick $tick at ${player.position().toAgent()}")
         }
+    }
+
+    @Test
+    fun `ninja bridge crosses flat gap with non-exact motion simulation`() {
+        val world = TestWorld().fill(-2, 0, -1, 0, 0, 1).fill(7, 0, -1, 9, 0, 1)
+        val terrain = world.terrain()
+        val start = Vec3(-0.5, 1.0, 0.5)
+        val player = TestLevel(world).player(start, -90f)
+        player.inventory.setItem(0, ItemStack(Items.COBBLESTONE, 64))
+        val base = TestBody(player)
+        var confirmAction: ((BlockPos, BlockState) -> Unit)? = null
+        val body = object : Body by base {
+            override val traits = BodyTraits(jumpClimbsLadders = true, exactSimulation = false)
+            override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
+                val target = hit.blockPos.relative(hit.direction)
+                if (!world.getBlockState(target).canBeReplaced()) return false
+                val placed = Blocks.COBBLESTONE.defaultBlockState()
+                world.set(target.x, target.y, target.z, placed)
+                val agentState = placed.toAgent()
+                terrain.invalidate(target, agentState)
+                confirmAction?.invoke(target, agentState)
+                return true
+            }
+        }
+        val context = NavigationContext(
+            body = body,
+            route = RouteReport(Listener.NONE),
+            options = { Options() },
+            listener = Listener.NONE,
+            logger = LoggerFactory.getLogger("CrossingTest"),
+        )
+        val actions = BlockActions(context)
+        confirmAction = actions::answer
+        val check = StepCheck(context, actions)
+        val stride = Stride()
+        val crossing = Crossing(context, actions, check, stride)
+        val steps = (0 until 6).map { x ->
+            Step(
+                BlockPos(x, 1, 0),
+                BlockPos(x + 1, 1, 0),
+                Move.TRAVERSE,
+                Vec3(x + 1.5, 1.0, 0.5),
+                emptyList(),
+                listOf(BlockPos(x + 1, 0, 0)),
+                emptyList(),
+                1.0,
+            )
+        }
+        val motion = PlayerMotion(terrain, MotionTraits.DEFAULT)
+        motion.reset(start, PlayerMotion.RESTING, onGround = true)
+        syncPlayer(player, motion)
+
+        var index = 0
+        repeat(300) { tick ->
+            if (index >= steps.size) return
+            while (index < steps.size && check.isReached(steps[index], steps.getOrNull(index + 1))) index++
+            if (index >= steps.size) return
+            stride.tick(context.body.player)
+            actions.tick()
+            actions.aim()
+            assertTrue(crossing.takes(steps, index))
+            val keys = MovementKeys()
+            crossing.tick(keys, player.yRot, steps, index)
+            (actions.rotation ?: crossing.view ?: base.looked)?.let {
+                player.yRot = it.yRot
+                player.xRot = it.xRot
+            }
+            stepMotion(player, motion, keys, sprint = false)
+            assertTrue(motion.position.y > 0.5, "Fell at tick $tick pos=${motion.position}")
+        }
+        assertTrue(index >= steps.size, "Stuck on step $index/${steps.size} at ${motion.position}")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `telly jumps off a coyote tick over air instead of stopping to place`() {
+        val world = TestWorld().fill(0, 0, 0, 10, 0, 0)
+        val player = TestLevel(world).player(Vec3(11.54, 1.0, 0.5), 90f)
+        player.setOnGround(true)
+        val body = TestBody(player)
+        val context = body.context()
+        val actions = BlockActions(context)
+        val check = StepCheck(context, actions)
+        val telly = Telly(context, actions, check)
+        val steps = (0 until 15).map { x ->
+            Step(
+                BlockPos(x, 1, 0),
+                BlockPos(x + 1, 1, 0),
+                Move.TRAVERSE,
+                Vec3(x + 1.5, 1.0, 0.5),
+                emptyList(),
+                listOf(BlockPos(x + 1, 0, 0)),
+                emptyList(),
+                1.0,
+            )
+        }
+        val bridge = checkNotNull(Bridge.at(steps, 10))
+        val keys = MovementKeys()
+
+        telly.tick(keys, player.yRot, steps, bridge, 75f)
+
+        assertTrue(keys.jump, "Expected Telly to jump off coyote tick over missing floor")
+        assertTrue(keys.directionalInput != Input.EMPTY, "Expected directional input to carry forward off coyote tick")
     }
 
     private fun nextSprintState(

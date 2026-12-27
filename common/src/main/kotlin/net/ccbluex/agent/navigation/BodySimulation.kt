@@ -25,6 +25,7 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
+import net.ccbluex.agent.simulation.canFall
 import net.ccbluex.agent.world.Input
 
 internal val Input.forwardImpulse: Int
@@ -73,7 +74,7 @@ internal fun Body.reachesLedge(input: Input): Boolean {
     }
     val state = motionState()
     state.tickInput(inputYRot, input)
-    return !state.onGround
+    return !state.onGround || state.canFall(0.0, 0.0, PlayerMotion.STEP_HEIGHT.toDouble())
 }
 
 /**

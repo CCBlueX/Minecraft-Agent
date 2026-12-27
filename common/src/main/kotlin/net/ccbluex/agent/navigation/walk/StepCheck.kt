@@ -22,6 +22,8 @@ package net.ccbluex.agent.navigation.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import kotlin.math.abs
@@ -32,6 +34,7 @@ import kotlin.math.min
  */
 internal const val REACH_HORIZONTAL = 0.35
 private const val REACH_VERTICAL = 0.6
+private const val TOP_CLIMB_SLACK = 0.01
 
 /**
  * Whether the steps of a path are done: their blocks changed and the player where they lead.
@@ -40,6 +43,7 @@ private const val REACH_VERTICAL = 0.6
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 internal class StepCheck(private val context: NavigationContext, private val actions: BlockActions) {
 
@@ -61,8 +65,15 @@ internal class StepCheck(private val context: NavigationContext, private val act
         }
 
         val close = position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL
-        if (close && abs(position.y - step.feet.y) < REACH_VERTICAL) {
-            return true
+        val topClimb = step.move == Move.CLIMB_UP && next?.move != Move.CLIMB_UP &&
+            !Terrain.live(level).isClimbable(step.to.x, step.to.y, step.to.z)
+        if (close) {
+            if (topClimb) {
+                return position.y >= step.feet.y - TOP_CLIMB_SLACK
+            }
+            if (abs(position.y - step.feet.y) < REACH_VERTICAL) {
+                return true
+            }
         }
 
         if ((step.isPlain || step.isBridge) && hasPassed(step, position)) {
