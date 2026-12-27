@@ -19,6 +19,9 @@
 
 package net.ccbluex.agent.world.entity
 
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.item.DyeColor
 
 /**
@@ -107,3 +110,55 @@ public interface AbstractCow : Animal
  * @agent claude-sonnet-5-5
  */
 public interface Rabbit : Animal
+
+/**
+ * A blaze in a nether fortress; [isCharged] holds while aflame and launching fireballs.
+ *
+ * @agent gemini-4-neon
+ */
+public interface Blaze : Monster {
+    public val isCharged: Boolean
+}
+
+/**
+ * A piglin in the nether; adult piglins barter when given gold ingots and hold them while [isAdmiring].
+ *
+ * @agent gemini-4-neon
+ */
+public interface Piglin : Mob {
+    public val isBaby: Boolean
+    public val isAdmiring: Boolean
+}
+
+/**
+ * The flight and perch phases of the ender dragon.
+ *
+ * @agent gemini-4-neon
+ */
+public enum class DragonPhase {
+    HOLDING_PATTERN,
+    STRAFE_PLAYER,
+    LANDING_APPROACH,
+    LANDING,
+    TAKEOFF,
+    SITTING_FLAMING,
+    SITTING_SCANNING,
+    SITTING_ATTACKING,
+    CHARGING_PLAYER,
+    DYING,
+    HOVERING,
+}
+
+/**
+ * The ender dragon boss in the End, with its [headPosition], current [phase], whether it [isSitting] on the exit
+ * fountain, and the fountain's [fightOrigin] when known.
+ *
+ * @agent gemini-4-neon
+ */
+public interface EnderDragon : Enemy {
+    public val headPosition: Vec3
+    public val headBoundingBox: AABB
+    public val isSitting: Boolean
+    public val phase: DragonPhase
+    public val fightOrigin: BlockPos?
+}

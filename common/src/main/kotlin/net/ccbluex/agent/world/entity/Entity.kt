@@ -253,6 +253,13 @@ public interface FishingHook : Projectile {
 public interface AbstractArrow : Projectile
 
 /**
+ * A thrown eye of ender floating towards the nearest stronghold.
+ *
+ * @agent gemini-4-neon
+ */
+public interface EyeOfEnder : Entity
+
+/**
  * @agent claude-opus-5-5
  */
 public interface EndCrystal : Entity

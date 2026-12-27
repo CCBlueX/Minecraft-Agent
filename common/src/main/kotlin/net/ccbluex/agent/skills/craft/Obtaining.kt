@@ -70,7 +70,8 @@ internal class Obtaining(
         }
         return when {
             Items.IRON_INGOT in items -> smelt(setOf(Items.RAW_IRON), missing, depth)
-            items.any { it in Items.WOOL } -> Step.Hunt(Prey.WOOL)
+            Items.GOLD_INGOT in items && count(Items.GOLD_BLOCK) == 0 -> smelt(setOf(Items.RAW_GOLD), missing, depth)
+            items.any { it in Items.WOOL } && count(Items.STRING) < 4 -> Step.Hunt(Prey.WOOL)
             else -> craft(items, missing, depth)
         }
     }

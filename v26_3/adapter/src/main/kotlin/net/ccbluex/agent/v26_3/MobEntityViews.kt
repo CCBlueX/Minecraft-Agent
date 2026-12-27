@@ -19,6 +19,9 @@
 
 package net.ccbluex.agent.v26_3
 
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.entity.AbstractArrow
 import net.ccbluex.agent.world.entity.AbstractBoat
 import net.ccbluex.agent.world.entity.AbstractCow
@@ -26,12 +29,16 @@ import net.ccbluex.agent.world.entity.AbstractHorse
 import net.ccbluex.agent.world.entity.AbstractSkeleton
 import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.world.entity.ArmorStand
+import net.ccbluex.agent.world.entity.Blaze
 import net.ccbluex.agent.world.entity.Camel
 import net.ccbluex.agent.world.entity.Creeper
+import net.ccbluex.agent.world.entity.DragonPhase
 import net.ccbluex.agent.world.entity.EndCrystal
+import net.ccbluex.agent.world.entity.EnderDragon
 import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.EyeOfEnder
 import net.ccbluex.agent.world.entity.FishingHook
 import net.ccbluex.agent.world.entity.ItemEntity
 import net.ccbluex.agent.world.entity.Minecart
@@ -39,6 +46,7 @@ import net.ccbluex.agent.world.entity.MinecartTNT
 import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.entity.Monster
 import net.ccbluex.agent.world.entity.Pig
+import net.ccbluex.agent.world.entity.Piglin
 import net.ccbluex.agent.world.entity.Projectile
 import net.ccbluex.agent.world.entity.Rabbit
 import net.ccbluex.agent.world.entity.Sheep
@@ -58,16 +66,22 @@ import net.minecraft.world.entity.animal.pig.Pig as McPig
 import net.minecraft.world.entity.animal.rabbit.Rabbit as McRabbit
 import net.minecraft.world.entity.animal.sheep.Sheep as McSheep
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal as McEndCrystal
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon as McEnderDragon
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase as McDragonPhase
 import net.minecraft.world.entity.decoration.ArmorStand as McArmorStand
 import net.minecraft.world.entity.item.ItemEntity as McItemEntity
+import net.minecraft.world.entity.monster.Blaze as McBlaze
 import net.minecraft.world.entity.monster.Creeper as McCreeper
 import net.minecraft.world.entity.monster.Enderman as McEnderman
 import net.minecraft.world.entity.monster.Enemy as McEnemy
 import net.minecraft.world.entity.monster.Monster as McMonster
+import net.minecraft.world.entity.monster.piglin.Piglin as McPiglin
+import net.minecraft.world.entity.monster.piglin.PiglinArmPose as McPiglinArmPose
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton as McAbstractSkeleton
 import net.minecraft.world.entity.monster.spider.Spider as McSpider
 import net.minecraft.world.entity.monster.zombie.Zombie as McZombie
 import net.minecraft.world.entity.player.Player as McPlayer
+import net.minecraft.world.entity.projectile.EyeOfEnder as McEyeOfEnder
 import net.minecraft.world.entity.projectile.FishingHook as McFishingHook
 import net.minecraft.world.entity.projectile.Projectile as McProjectile
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow as McAbstractArrow
@@ -93,6 +107,39 @@ private class FishingHookView(override val handle: McFishingHook) : ProjectileVi
 }
 
 private class EndCrystalView(handle: McEndCrystal) : EntityView(handle), EndCrystal
+
+private class EyeOfEnderView(handle: McEyeOfEnder) : EntityView(handle), EyeOfEnder
+
+private class BlazeView(override val handle: McBlaze) : MonsterView(handle), Blaze {
+    override val isCharged: Boolean get() = handle.isOnFire
+}
+
+private class PiglinView(override val handle: McPiglin) : MonsterView(handle), Piglin {
+    override val isBaby: Boolean get() = handle.isBaby
+    override val isAdmiring: Boolean get() = handle.armPose == McPiglinArmPose.ADMIRING_ITEM
+}
+
+private class EnderDragonView(override val handle: McEnderDragon) : EnemyView(handle), EnderDragon {
+    override val headPosition: Vec3 get() = handle.head.position().toAgent()
+    override val headBoundingBox: AABB get() = handle.head.boundingBox.toAgent()
+    override val isSitting: Boolean get() = handle.phaseManager.currentPhase.isSitting
+    override val phase: DragonPhase get() = toDragonPhase(handle.phaseManager.currentPhase.phase)
+    override val fightOrigin: BlockPos? get() = handle.fightOrigin?.toAgent()
+}
+
+private fun toDragonPhase(phase: McDragonPhase<*>): DragonPhase = when (phase) {
+    McDragonPhase.HOLDING_PATTERN -> DragonPhase.HOLDING_PATTERN
+    McDragonPhase.STRAFE_PLAYER -> DragonPhase.STRAFE_PLAYER
+    McDragonPhase.LANDING_APPROACH -> DragonPhase.LANDING_APPROACH
+    McDragonPhase.LANDING -> DragonPhase.LANDING
+    McDragonPhase.TAKEOFF -> DragonPhase.TAKEOFF
+    McDragonPhase.SITTING_FLAMING -> DragonPhase.SITTING_FLAMING
+    McDragonPhase.SITTING_SCANNING -> DragonPhase.SITTING_SCANNING
+    McDragonPhase.SITTING_ATTACKING -> DragonPhase.SITTING_ATTACKING
+    McDragonPhase.CHARGING_PLAYER -> DragonPhase.CHARGING_PLAYER
+    McDragonPhase.DYING -> DragonPhase.DYING
+    else -> DragonPhase.HOVERING
+}
 
 private class MinecartTNTView(handle: McMinecartTNT) : EntityView(handle), MinecartTNT
 
@@ -165,14 +212,18 @@ internal fun createEntityView(entity: McEntity): Entity = when {
     entity is McAnimal -> AnimalView(entity)
     entity is McCreeper -> CreeperView(entity)
     entity is McEnderman -> EndermanView(entity)
+    entity is McBlaze -> BlazeView(entity)
+    entity is McPiglin -> PiglinView(entity)
     entity is McSpider -> SpiderView(entity)
     entity is McZombie -> ZombieView(entity)
     entity is McAbstractSkeleton -> SkeletonView(entity)
     entity is McMonster -> MonsterView(entity)
+    entity is McEnderDragon -> EnderDragonView(entity)
     entity is McEnemy && entity is McMob -> EnemyView(entity)
     entity is McMob -> MobView(entity)
     entity is McLivingEntity -> LivingEntityView(entity)
     entity is McItemEntity -> ItemEntityView(entity)
+    entity is McEyeOfEnder -> EyeOfEnderView(entity)
     entity is McThrownEnderpearl -> ThrownEnderpearlView(entity)
     entity is McFishingHook -> FishingHookView(entity)
     entity is McAbstractArrow -> AbstractArrowView(entity)

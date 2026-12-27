@@ -23,6 +23,7 @@ package net.ccbluex.agent.world.block
  * The blocks the agents name.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public object Blocks {
     @JvmField
@@ -59,6 +60,9 @@ public object Blocks {
     public val CRAFTING_TABLE: Block = Block.of("crafting_table")
 
     @JvmField
+    public val CRYING_OBSIDIAN: Block = Block.of("crying_obsidian")
+
+    @JvmField
     public val DEEPSLATE: Block = Block.of("deepslate")
 
     @JvmField
@@ -66,6 +70,9 @@ public object Blocks {
 
     @JvmField
     public val DEEPSLATE_DIAMOND_ORE: Block = Block.of("deepslate_diamond_ore")
+
+    @JvmField
+    public val DEEPSLATE_GOLD_ORE: Block = Block.of("deepslate_gold_ore")
 
     @JvmField
     public val DEEPSLATE_IRON_ORE: Block = Block.of("deepslate_iron_ore")
@@ -77,7 +84,19 @@ public object Blocks {
     public val DRIPSTONE_BLOCK: Block = Block.of("dripstone_block")
 
     @JvmField
+    public val END_PORTAL: Block = Block.of("end_portal")
+
+    @JvmField
+    public val END_PORTAL_FRAME: Block = Block.of("end_portal_frame")
+
+    @JvmField
+    public val END_STONE: Block = Block.of("end_stone")
+
+    @JvmField
     public val FARMLAND: Block = Block.of("farmland")
+
+    @JvmField
+    public val FIRE: Block = Block.of("fire")
 
     @JvmField
     public val FURNACE: Block = Block.of("furnace")
@@ -86,7 +105,16 @@ public object Blocks {
     public val GLOWSTONE: Block = Block.of("glowstone")
 
     @JvmField
+    public val GOLD_BLOCK: Block = Block.of("gold_block")
+
+    @JvmField
+    public val GOLD_ORE: Block = Block.of("gold_ore")
+
+    @JvmField
     public val GRAVEL: Block = Block.of("gravel")
+
+    @JvmField
+    public val IRON_BARS: Block = Block.of("iron_bars")
 
     @JvmField
     public val IRON_ORE: Block = Block.of("iron_ore")
@@ -108,6 +136,15 @@ public object Blocks {
 
     @JvmField
     public val MOVING_PISTON: Block = Block.of("moving_piston")
+
+    @JvmField
+    public val NETHER_BRICKS: Block = Block.of("nether_bricks")
+
+    @JvmField
+    public val NETHER_GOLD_ORE: Block = Block.of("nether_gold_ore")
+
+    @JvmField
+    public val NETHER_PORTAL: Block = Block.of("nether_portal")
 
     @JvmField
     public val OBSERVER: Block = Block.of("observer")
@@ -135,6 +172,12 @@ public object Blocks {
 
     @JvmField
     public val SOUL_CAMPFIRE: Block = Block.of("soul_campfire")
+
+    @JvmField
+    public val SOUL_SAND: Block = Block.of("soul_sand")
+
+    @JvmField
+    public val SPAWNER: Block = Block.of("spawner")
 
     @JvmField
     public val STONE: Block = Block.of("stone")

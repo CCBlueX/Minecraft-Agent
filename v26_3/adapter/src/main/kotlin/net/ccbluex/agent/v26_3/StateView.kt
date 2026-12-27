@@ -160,6 +160,9 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
             McProperties.MODE_COMPARATOR,
         )
 
+        /**
+         * @agent gemini-4-neon
+         */
         fun Property<*>.toMinecraft(): McProperty<*>? = when (this) {
             BlockStateProperties.OPEN -> McProperties.OPEN
             BlockStateProperties.DOUBLE_BLOCK_HALF -> McProperties.DOUBLE_BLOCK_HALF
@@ -170,6 +173,7 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
             BlockStateProperties.FACING -> McProperties.FACING
             BlockStateProperties.WATERLOGGED -> McProperties.WATERLOGGED
             BlockStateProperties.CHEST_TYPE -> McProperties.CHEST_TYPE
+            BlockStateProperties.EYE -> McProperties.EYE
             else -> null
         }
 
