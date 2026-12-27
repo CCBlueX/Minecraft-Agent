@@ -142,6 +142,7 @@ internal class Course(
         else -> false
     }
 
+    /** @agent gemini-4-neon */
     private fun followPlannedPath(keys: MovementKeys, goal: Vec3, radius: Double, position: Vec3): Boolean {
         straightGoal = null
         planning.collect(position)
@@ -149,8 +150,12 @@ internal class Course(
         val path = follower.path
         val plainWalk = if (path != null && !follower.isFinished) {
             followPath(keys).also {
-                val ahead = follower.pointAhead(player.position(), lookAhead.distance.toDouble())
-                lookAhead.aim(follower.bridgeTarget ?: ahead)
+                if (follower.view != null) {
+                    lookAhead.reset()
+                } else {
+                    val ahead = follower.pointAhead(player.position(), lookAhead.distance.toDouble())
+                    lookAhead.aim(follower.bridgeTarget ?: ahead)
+                }
             }
         } else {
             fallback(keys, goal, radius).also { lookAhead.aim(heading.target) }
