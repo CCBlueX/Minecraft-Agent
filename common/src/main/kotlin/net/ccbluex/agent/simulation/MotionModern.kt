@@ -44,6 +44,15 @@ private const val MIN_HORIZONTAL_SQR = 9.0E-6
 private const val MIN_COLLISION_SQR = 1.0E-5f
 private const val MINOR_COLLISION_ANGLE = 0.13962634f
 
+private val DIAGONAL_INPUT: Double = run {
+    val length = sqrt(2f)
+    val base = 1f / length * INPUT_FRICTION
+    val stretched = minOf(INPUT_FRICTION * Mth.sqrt(2f), 1f) / INPUT_FRICTION
+    val v = (base * stretched).toDouble()
+    val lenSqr = v * v * 2.0
+    if (lenSqr > 1.0) v / sqrt(lenSqr) else v
+}
+
 /**
  * One modern 26.3 tick: crouch slowdown lags by one tick, then sprint, jump, and travel apply.
  *
@@ -137,27 +146,37 @@ private fun PlayerMotion.accelerate(yRot: Float, forward: Int, strafe: Int, spee
     if (forward == 0 && strafe == 0) {
         return
     }
-
-    val length = sqrt((strafe * strafe + forward * forward).toFloat())
-    var inputX = strafe / length * inputScale
-    var inputZ = forward / length * inputScale
-    val absX = abs(inputX)
-    val absZ = abs(inputZ)
-    val tan = if (absZ > absX) absX / absZ else absZ / absX
-    val stretched = minOf(inputScale * Mth.sqrt(1f + tan * tan), 1f) / inputScale
-    inputX *= stretched
-    inputZ *= stretched
-
-    var vectorX = inputX.toDouble()
-    var vectorZ = inputZ.toDouble()
-    val lengthSqr = Mth.lengthSquared(vectorX, vectorZ)
-    if (lengthSqr > 1.0) {
-        val vectorLength = sqrt(lengthSqr)
-        vectorX /= vectorLength
-        vectorZ /= vectorLength
+    val vectorX: Double
+    val vectorZ: Double
+    if (inputScale == INPUT_FRICTION && forward == 1 && strafe in -1..1) {
+        if (strafe == 0) {
+            vectorX = 0.0
+            vectorZ = INPUT_FRICTION.toDouble() * speed
+        } else {
+            vectorX = strafe * DIAGONAL_INPUT * speed
+            vectorZ = DIAGONAL_INPUT * speed
+        }
+    } else {
+        val length = sqrt((strafe * strafe + forward * forward).toFloat())
+        var inputX = strafe / length * inputScale
+        var inputZ = forward / length * inputScale
+        val absX = abs(inputX)
+        val absZ = abs(inputZ)
+        val tan = if (absZ > absX) absX / absZ else absZ / absX
+        val stretched = minOf(inputScale * Mth.sqrt(1f + tan * tan), 1f) / inputScale
+        inputX *= stretched
+        inputZ *= stretched
+        var vx = inputX.toDouble()
+        var vz = inputZ.toDouble()
+        val lengthSqr = Mth.lengthSquared(vx, vz)
+        if (lengthSqr > 1.0) {
+            val vectorLength = sqrt(lengthSqr)
+            vx /= vectorLength
+            vz /= vectorLength
+        }
+        vectorX = vx * speed
+        vectorZ = vz * speed
     }
-    vectorX *= speed
-    vectorZ *= speed
 
     val angle = yRot.toRadians()
     val sin = angle.fastSin()
@@ -196,18 +215,23 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double) {
         dx = edge.x
         dz = edge.z
     }
-    val movement = collide(dx, dy, dz)
-    x += movement.x
-    y += movement.y
-    z += movement.z
+    collide(dx, dy, dz)
+    val movedX = colliders.movedX
+    val movedY = colliders.movedY
+    val movedZ = colliders.movedZ
+    x += movedX
+    y += movedY
+    z += movedZ
 
-    val xCollision = !Mth.equal(dx, movement.x)
-    val zCollision = !Mth.equal(dz, movement.z)
-    val verticalCollision = dy != movement.y
+    val xCollision = !Mth.equal(dx, movedX)
+    val zCollision = !Mth.equal(dz, movedZ)
+    val verticalCollision = dy != movedY
     val wasOnGround = onGround
     horizontalCollision = xCollision || zCollision
     onGround = verticalCollision && dy < 0.0
-    updateSupport(movement)
+    if (onGround || wasOnGround) {
+        updateSupport(movedX, movedZ)
+    }
 
     if (xCollision) {
         deltaX = 0.0
@@ -216,7 +240,7 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double) {
         deltaZ = 0.0
     }
     if (verticalCollision) {
-        deltaY = bounce(movement.y)
+        deltaY = bounce(movedY)
     }
 
     if (onGround) {

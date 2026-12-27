@@ -59,4 +59,21 @@ internal class FlightsTest {
         val pace = Flights(MotionTraits.DEFAULT).pace(Flights.OPEN, block.friction)
         assertEquals(FLAT_JUMP / distance, pace, 0.03)
     }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @ParameterizedTest
+    @ValueSource(ints = [1, 2, 3])
+    fun `drop air time matches falling off a ledge`(depth: Int) {
+        val world = TestWorld().fill(0, depth, 0, 1, depth, 0).fill(2, 0, 0, 6, 0, 0)
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(Vec3(2.35, depth + 1.0, 0.5), PlayerMotion.RESTING, onGround = false)
+        var ticks = 0
+        while (!motion.onGround && ticks < 40) {
+            motion.tick(EAST, 1, 0, jump = false, sprint = true)
+            ticks++
+        }
+        assertEquals(ticks, Flights(MotionTraits.DEFAULT).dropTicks(depth.toDouble()))
+    }
 }

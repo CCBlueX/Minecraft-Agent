@@ -45,21 +45,46 @@ internal class BlockColliders(private val terrain: BlockGrid) {
     private val moving = DoubleArray(BOX)
 
     var movedX: Double = 0.0
-        private set
+        internal set
     var movedY: Double = 0.0
-        private set
+        internal set
     var movedZ: Double = 0.0
-        private set
+        internal set
+
+    val isEmpty: Boolean
+        get() = count == 0
 
     fun intersects(x: Int, y: Int, z: Int, box: AABB): Boolean {
+        setProbe(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)
+        return intersectsProbe(x, y, z)
+    }
+
+    /**
+     * Sets the reusable probe box for [intersectsProbe].
+     *
+     * @agent gemini-4-neon
+     */
+    fun setProbe(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) {
+        moving[X] = minX
+        moving[Y] = minY
+        moving[Z] = minZ
+        moving[AXES + X] = maxX
+        moving[AXES + Y] = maxY
+        moving[AXES + Z] = maxZ
+    }
+
+    /**
+     * Whether any collision box of the block at [x] [y] [z] overlaps the probe set by [setProbe].
+     *
+     * @agent gemini-4-neon
+     */
+    fun intersectsProbe(x: Int, y: Int, z: Int): Boolean {
         val block = boxes(x, y, z)
         for (offset in block.indices step BOX) {
-            val alongX = block[offset + X] < box.maxX && block[offset + AXES + X] > box.minX
-            val alongY = block[offset + Y] < box.maxY && block[offset + AXES + Y] > box.minY
-            val alongZ = block[offset + Z] < box.maxZ && block[offset + AXES + Z] > box.minZ
-            if (alongX && alongY && alongZ) {
-                return true
-            }
+            val alongX = block[offset + X] < moving[AXES + X] && block[offset + AXES + X] > moving[X]
+            val alongY = block[offset + Y] < moving[AXES + Y] && block[offset + AXES + Y] > moving[Y]
+            val alongZ = block[offset + Z] < moving[AXES + Z] && block[offset + AXES + Z] > moving[Z]
+            if (alongX && alongY && alongZ) return true
         }
         return false
     }
@@ -118,17 +143,26 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         around(Mth.floor(x - HALF_WIDTH), Mth.floor(y), Mth.floor(z - HALF_WIDTH)).isPlain
 
     /**
-     * Goes over the blocks that may reach into [box], which is not wider than a player.
+     * Goes over the blocks that may reach into the given bounds, which are not wider than a player.
      *
      * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
-    inline fun forEachIn(box: AABB, action: (x: Int, y: Int, z: Int) -> Unit) {
-        val firstX = Mth.floor(box.minX)
-        val firstY = Mth.floor(box.minY)
-        val firstZ = Mth.floor(box.minZ)
-        val alongX = Mth.floor(box.maxX) - firstX
-        val alongY = Mth.floor(box.maxY) - firstY
-        val alongZ = Mth.floor(box.maxZ) - firstZ
+    inline fun forEachIn(
+        minX: Double,
+        minY: Double,
+        minZ: Double,
+        maxX: Double,
+        maxY: Double,
+        maxZ: Double,
+        action: (x: Int, y: Int, z: Int) -> Unit,
+    ) {
+        val firstX = Mth.floor(minX)
+        val firstY = Mth.floor(minY)
+        val firstZ = Mth.floor(minZ)
+        val alongX = Mth.floor(maxX) - firstX
+        val alongY = Mth.floor(maxY) - firstY
+        val alongZ = Mth.floor(maxZ) - firstZ
         around(firstX, firstY, firstZ).forEachSolid(alongX, alongY, alongZ) { x, y, z ->
             action(firstX + x, firstY + y, firstZ + z)
         }
@@ -167,12 +201,7 @@ internal class BlockColliders(private val terrain: BlockGrid) {
             return
         }
 
-        moving[X] = minX
-        moving[Y] = minY
-        moving[Z] = minZ
-        moving[AXES + X] = maxX
-        moving[AXES + Y] = maxY
-        moving[AXES + Z] = maxZ
+        setProbe(minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ)
         movedY = clip(Y, dy)
         if (abs(dx) < abs(dz)) {
             movedZ = clip(Z, dz)
@@ -195,12 +224,7 @@ internal class BlockColliders(private val terrain: BlockGrid) {
      * a collected box, without the modern epsilon.
      */
     fun offset(axis: Int, box: AABB, movement: Double): Double {
-        moving[X] = box.minX
-        moving[Y] = box.minY
-        moving[Z] = box.minZ
-        moving[AXES + X] = box.maxX
-        moving[AXES + Y] = box.maxY
-        moving[AXES + Z] = box.maxZ
+        setProbe(minX = box.minX, minY = box.minY, minZ = box.minZ, maxX = box.maxX, maxY = box.maxY, maxZ = box.maxZ)
         val a = (axis + 1) % AXES
         val b = (axis + 2) % AXES
         var moved = movement
@@ -240,42 +264,71 @@ internal class BlockColliders(private val terrain: BlockGrid) {
 
     /**
      * VoxelShape.collide: moves the [moving] box along [axis] until a collider stops it; how far it got.
+     *
+     * @agent gemini-4-neon
      */
     private fun clip(axis: Int, movement: Double): Double {
         if (abs(movement) < EPSILON) {
             return 0.0
         }
-
-        var moved = movement
-        for (offset in 0 until count * BOX step BOX) {
-            moved = clipBy(offset, axis, moved)
-            if (abs(moved) < EPSILON) {
-                moved = 0.0
-                break
-            }
+        val a = (axis + 1) % AXES
+        val b = (axis + 2) % AXES
+        val moved = if (movement > 0.0) {
+            clipPositive(axis, a, b, movement)
+        } else {
+            clipNegative(axis, a, b, movement)
         }
-
         moving[axis] += moved
         moving[AXES + axis] += moved
         return moved
     }
 
-    private fun clipBy(offset: Int, axis: Int, moved: Double): Double {
-        if (!overlaps(offset, (axis + 1) % AXES) || !overlaps(offset, (axis + 2) % AXES)) {
-            return moved
+    private fun clipPositive(axis: Int, a: Int, b: Int, movement: Double): Double {
+        val minA = moving[a]
+        val maxA = moving[AXES + a]
+        val minB = moving[b]
+        val maxB = moving[AXES + b]
+        val maxAxis = moving[AXES + axis]
+        val end = count * BOX
+        var moved = movement
+        var offset = 0
+        while (offset < end) {
+            if (overlaps(offset, a, minA, maxA) && overlaps(offset, b, minB, maxB)) {
+                val gap = colliders[offset + axis] - maxAxis
+                if (gap > -EPSILON && gap < moved) {
+                    moved = gap
+                    if (moved < EPSILON) return 0.0
+                }
+            }
+            offset += BOX
         }
-        return if (moved > 0.0) {
-            val gap = colliders[offset + axis] - moving[AXES + axis]
-            if (gap > -EPSILON) minOf(moved, gap) else moved
-        } else {
-            val gap = colliders[offset + AXES + axis] - moving[axis]
-            if (gap < EPSILON) maxOf(moved, gap) else moved
-        }
+        return moved
     }
 
-    private fun overlaps(offset: Int, axis: Int) =
-        colliders[offset + AXES + axis] - EPSILON > moving[axis] &&
-            colliders[offset + axis] + EPSILON < moving[AXES + axis]
+    private fun clipNegative(axis: Int, a: Int, b: Int, movement: Double): Double {
+        val minA = moving[a]
+        val maxA = moving[AXES + a]
+        val minB = moving[b]
+        val maxB = moving[AXES + b]
+        val minAxis = moving[axis]
+        val end = count * BOX
+        var moved = movement
+        var offset = 0
+        while (offset < end) {
+            if (overlaps(offset, a, minA, maxA) && overlaps(offset, b, minB, maxB)) {
+                val gap = colliders[offset + AXES + axis] - minAxis
+                if (gap < EPSILON && gap > moved) {
+                    moved = gap
+                    if (moved > -EPSILON) return 0.0
+                }
+            }
+            offset += BOX
+        }
+        return moved
+    }
+
+    private fun overlaps(offset: Int, axis: Int, min: Double, max: Double) =
+        colliders[offset + AXES + axis] - EPSILON > min && colliders[offset + axis] + EPSILON < max
 
     private fun add(block: DoubleArray) {
         if (block.isEmpty()) {

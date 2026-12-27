@@ -18,6 +18,7 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
+import it.unimi.dsi.fastutil.floats.Float2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
@@ -31,22 +32,30 @@ import kotlin.math.roundToInt
  * air: a player that hits its head lands and jumps again sooner. On ice it also keeps more of its speed.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal class Flights(private val traits: MotionTraits) {
 
     /**
      * The air times by the heights that decide them, in sixteenths of a block.
      */
-    private val jumps = Int2IntOpenHashMap()
-    private val drops = Int2IntOpenHashMap()
+    private val jumps = Int2IntOpenHashMap().apply { defaultReturnValue(-1) }
+    private val drops = Int2IntOpenHashMap().apply { defaultReturnValue(-1) }
+
+    private val plainDistances = DoubleArray(LONGEST + 1) { steadyDistance(it, PlayerMotion.PLAIN_FRICTION) }
 
     /**
      * How far hops of so many ticks get off ground of some friction once each is as fast as the one before.
      */
-    private val distances = HashMap<Float, DoubleArray>()
+    private val distances = Float2ObjectOpenHashMap<DoubleArray>()
 
-    private fun distances(friction: Float): DoubleArray =
-        distances.getOrPut(friction) { DoubleArray(LONGEST + 1) { steadyDistance(it, friction) } }
+    private fun distances(friction: Float): DoubleArray {
+        if (friction == PlayerMotion.PLAIN_FRICTION) {
+            return plainDistances
+        }
+        return distances.get(friction)
+            ?: DoubleArray(LONGEST + 1) { steadyDistance(it, friction) }.also { distances.put(friction, it) }
+    }
 
     /**
      * The ticks a block takes on level ground of [friction] with [room] above the head.
@@ -56,7 +65,15 @@ internal class Flights(private val traits: MotionTraits) {
     /**
      * How far any jump gets that lands [rise] blocks higher.
      */
-    fun reach(rise: Int): Double = EDGES + distances(HIGHEST_FRICTION)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)]
+    fun reach(rise: Int, friction: Float = HIGHEST_FRICTION): Double =
+        EDGES + distances(friction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)]
+
+    /**
+     * How far a non-jumping drop gets that lands [fall] blocks lower.
+     *
+     * @agent gemini-4-neon
+     */
+    fun dropReach(fall: Double): Double = EDGES + dropTicks(fall) * DROP_SPEED
 
     /**
      * The ticks of a jump [distance] far off ground of [friction] that lands [rise] higher, infinite where it does not
@@ -76,7 +93,7 @@ internal class Flights(private val traits: MotionTraits) {
      * The ticks of a run off the edge [distance] far that lands [fall] lower, infinite where it does not get there.
      */
     fun drop(distance: Double, fall: Double): Double {
-        val ticks = drops.getOrPut(sixteenths(fall)) { airTime(PlayerMotion.RESTING.y, -fall, OPEN) }
+        val ticks = dropTicks(fall)
         return if (ticks == 0 || distance > EDGES + ticks * DROP_SPEED) {
             Double.POSITIVE_INFINITY
         } else {
@@ -85,10 +102,28 @@ internal class Flights(private val traits: MotionTraits) {
     }
 
     /**
+     * The ticks until a player running off an edge lands [fall] lower, 0 where it does not.
+     *
+     * @agent gemini-4-neon
+     */
+    fun dropTicks(fall: Double): Int {
+        val key = sixteenths(fall)
+        val cached = drops.get(key)
+        return if (cached >= 0) {
+            cached
+        } else {
+            airTime(PlayerMotion.RESTING.y, -fall, OPEN).also { drops.put(key, it) }
+        }
+    }
+
+    /**
      * The ticks of a jump that lands [rise] higher with [room] above the head, 0 where it does not get so high.
      */
-    fun jumpTicks(rise: Double, room: Double): Int =
-        jumps.getOrPut(sixteenths(rise) * ROOMS + sixteenths(room)) { airTime(traits.jumpPower, rise, room) }
+    fun jumpTicks(rise: Double, room: Double): Int {
+        val key = sixteenths(rise) * ROOMS + sixteenths(room)
+        val cached = jumps.get(key)
+        return if (cached >= 0) cached else airTime(traits.jumpPower, rise, room).also { jumps.put(key, it) }
+    }
 
     private fun sixteenths(height: Double): Int = (height * 16).roundToInt()
 

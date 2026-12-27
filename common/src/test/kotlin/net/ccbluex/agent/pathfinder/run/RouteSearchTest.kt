@@ -129,4 +129,56 @@ internal class RouteSearchTest {
         val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(12, 0, 0, 14, 0, 0)
         assertIs<Outcome.Failed>(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(13, 1, 0)))
     }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run drops down a three-block ledge without jumping`() {
+        val world = TestWorld().fill(0, 4, 0, 3, 4, 0).fill(5, 1, 0, 9, 1, 0)
+        val run = found(search(world, TestWorld.feet(0, 5, 0), TestWorld.feet(8, 2, 0)))
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(TestWorld.feet(0, 5, 0), PlayerMotion.RESTING, onGround = true)
+        var droppedWithoutJump = false
+        for (tick in run.ticks) {
+            val wasOnGround = motion.onGround
+            motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, tick.isForward)
+            if (wasOnGround && !motion.onGround && !tick.isJumping) droppedWithoutJump = true
+            assertTrue(motion.landingFall <= 3.95, "Unsafe fall ${motion.landingFall}")
+            assertTrue(motion.position.closerThan(tick.position, 1.0E-5))
+        }
+        assertTrue(droppedWithoutJump, "Expected a non-jumping ledge drop")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run takes a safe jump drop onto a bottom slab`() {
+        val slab = Blocks.STONE_SLAB.defaultBlockState()
+        val world = TestWorld().fill(0, 4, 0, 3, 4, 0).fill(7, 2, 0, 10, 2, 0, slab)
+        val run = found(search(world, TestWorld.feet(0, 5, 0), Vec3(9.5, 2.5, 0.5)))
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(TestWorld.feet(0, 5, 0), PlayerMotion.RESTING, onGround = true)
+        for (tick in run.ticks) {
+            motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, tick.isForward)
+            assertTrue(motion.landingFall <= 3.95, "Unsafe fall ${motion.landingFall}")
+        }
+        assertTrue(motion.position.closerThan(Vec3(9.5, 2.5, 0.5), 0.6))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run avoids a soul sand bridge when a stone one runs beside it`() {
+        val soulSand = Blocks.SOUL_SAND.defaultBlockState()
+        val world = TestWorld()
+            .fill(0, 0, -1, 2, 0, 4)
+            .fill(3, 0, 0, 16, 0, 0, soulSand)
+            .fill(3, 0, 3, 16, 0, 3)
+            .fill(17, 0, -1, 20, 0, 4)
+        val run = found(search(world, TestWorld.feet(0, 1, 1), TestWorld.feet(19, 1, 1)))
+        assertTrue(run.ticks.any { it.position.x in 6.0..14.0 && it.position.z > 2.0 }, "Took soul sand path")
+    }
 }

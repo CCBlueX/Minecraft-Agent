@@ -40,25 +40,42 @@ internal class Tick(
 }
 
 /**
- * A way to the goal worked out to the tick, from the first landing to [end].
+ * A way to the goal worked out to the tick, from start to finish.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
-internal class Run(end: Landing) {
+internal class Run private constructor(
+    val landings: List<Landing>,
+    val points: List<Vec3>,
+    val ticks: List<Tick>,
+    private val markTicks: IntArray,
+) {
+
+    constructor(end: Landing) : this(generateSequence(end) { it.from }.toList().asReversed())
+
+    private constructor(chain: List<Landing>) : this(
+        landings = chain,
+        points = chain.map { it.position },
+        ticks = chain.zipWithNext().flatMap { (from, to) ->
+            val runner = from.runner.copy()
+            List(to.tick - from.tick) { tick ->
+                val isJumping = runner.motion.onGround && to.hop.isJumping(tick)
+                runner.tick(to.hop, tick)
+                Tick(runner.yRot, to.hop.isForward(tick), runner.strafe, isJumping, runner.motion.position)
+            }
+        },
+        markTicks = IntArray(chain.size) { chain[it].tick },
+    )
 
     /**
-     * The start and where each hop ends.
+     * Landmark positions strictly after [tick].
+     *
+     * @agent gemini-4-neon
      */
-    val landings: List<Landing> = generateSequence(end) { it.from }.toList().asReversed()
-
-    val points: List<Vec3> = landings.map { it.position }
-
-    val ticks: List<Tick> = landings.zipWithNext().flatMap { (from, to) ->
-        val runner = from.runner.copy()
-        List(to.tick - from.tick) { tick ->
-            val isJumping = runner.motion.onGround && to.hop.isJumping(tick)
-            runner.tick(to.hop, tick)
-            Tick(runner.yRot, to.hop.isForward(tick), runner.strafe, isJumping, runner.motion.position)
+    fun ahead(tick: Int): List<Vec3> = buildList {
+        for (i in markTicks.indices) {
+            if (markTicks[i] > tick) add(points[i])
         }
     }
 
@@ -71,8 +88,31 @@ internal class Run(end: Landing) {
         return motion.position.closerThan(ahead.last().position, MAX_DRIFT)
     }
 
-    private companion object {
-        const val AHEAD = 40
-        const val MAX_DRIFT = 0.5
+    companion object {
+        private const val AHEAD = 40
+        private const val MAX_DRIFT = 0.5
+
+        /**
+         * Builds a run from a tick sequence starting at [start].
+         *
+         * @agent gemini-4-neon
+         */
+        fun fromTicks(start: Vec3, ticks: List<Tick>): Run {
+            val points = ArrayList<Vec3>()
+            val marks = ArrayList<Int>()
+            points.add(start)
+            marks.add(0)
+            for (i in ticks.indices) {
+                if (ticks[i].isJumping) {
+                    points.add(if (i > 0) ticks[i - 1].position else start)
+                    marks.add(i)
+                }
+            }
+            if (ticks.isNotEmpty() && marks.last() != ticks.size) {
+                points.add(ticks.last().position)
+                marks.add(ticks.size)
+            }
+            return Run(emptyList(), points, ticks, IntArray(marks.size) { marks[it] })
+        }
     }
 }

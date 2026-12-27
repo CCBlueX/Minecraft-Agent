@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.simulation
 
-import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import kotlin.math.abs
@@ -74,16 +73,20 @@ internal class Support {
      * [backX] [backZ] back.
      *
      * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun find(colliders: BlockColliders, feetX: Double, feetY: Double, feetZ: Double, backX: Double, backZ: Double) {
         val minX = feetX - backX - HALF_WIDTH
+        val minY = feetY - SUPPORT_EPSILON
         val minZ = feetZ - backZ - HALF_WIDTH
-        val probe = AABB(minX, feetY - SUPPORT_EPSILON, minZ, minX + 2 * HALF_WIDTH, feetY, minZ + 2 * HALF_WIDTH)
+        val maxX = minX + 2 * HALF_WIDTH
+        val maxZ = minZ + 2 * HALF_WIDTH
         var best = Double.MAX_VALUE
         exists = false
-        colliders.forEachIn(probe) { x, y, z ->
+        colliders.setProbe(minX, minY, minZ, maxX, feetY, maxZ)
+        colliders.forEachIn(minX, minY, minZ, maxX, feetY, maxZ) { x, y, z ->
             val distance = Mth.lengthSquared(x + 0.5 - feetX, y + 0.5 - feetY, z + 0.5 - feetZ)
-            if (distance < best && colliders.intersects(x, y, z, probe)) {
+            if (distance < best && colliders.intersectsProbe(x, y, z)) {
                 best = distance
                 set(x, y, z)
             }

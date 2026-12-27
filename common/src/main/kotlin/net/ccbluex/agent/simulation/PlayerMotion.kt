@@ -208,7 +208,10 @@ public class PlayerMotion internal constructor(
         }
     }
 
-    internal fun updateSupport(movement: Vec3) {
+    /**
+     * @agent gemini-4-neon
+     */
+    internal fun updateSupport(moveX: Double, moveZ: Double) {
         if (!onGround) {
             support.clear()
             groundWithoutBlocks = false
@@ -217,7 +220,7 @@ public class PlayerMotion internal constructor(
 
         findSupport(0.0, 0.0)
         if (!hasSupport && !groundWithoutBlocks) {
-            findSupport(movement.x, movement.z)
+            findSupport(moveX, moveZ)
         }
         groundWithoutBlocks = !hasSupport
     }

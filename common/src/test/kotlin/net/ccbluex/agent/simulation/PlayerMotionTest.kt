@@ -187,6 +187,21 @@ class PlayerMotionTest {
     }
 
     /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `diagonal sprinting accelerates faster than straight sprinting`() {
+        val straight = PlayerMotion(Grid.flat())
+        val diagonal = PlayerMotion(Grid.flat())
+        straight.reset(Vec3(0.5, 1.0, 0.5), PlayerMotion.RESTING, onGround = true)
+        diagonal.reset(Vec3(0.5, 1.0, 0.5), PlayerMotion.RESTING, onGround = true)
+        straight.tick(0f, 1, 0, jump = false, sprint = true)
+        diagonal.tick(45f, 1, 1, jump = false, sprint = true)
+        assertTrue(diagonal.horizontalSpeed > straight.horizontalSpeed)
+        assertEquals(0.0, diagonal.deltaX, 1.0E-4)
+    }
+
+    /**
      * Blocks set by hand, air everywhere else, with the shapes the blocks have on their own.
      *
      * @agent claude-opus-5-5

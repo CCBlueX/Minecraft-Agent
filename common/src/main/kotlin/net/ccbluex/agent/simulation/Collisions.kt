@@ -21,7 +21,6 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HEIGHT
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
@@ -30,7 +29,8 @@ private const val STEP_PROBE = 1.0E-5
 private const val EDGE_INSET = 1.0E-7
 
 /**
- * Entity.collide: the movement the blocks in the way leave, stepping up ledges of up to [STEP_HEIGHT].
+ * Entity.collide: the movement the blocks in the way leave, stepping up ledges of up to [STEP_HEIGHT], written into
+ * [BlockColliders.movedX], [BlockColliders.movedY] and [BlockColliders.movedZ].
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L477-L504)
  *
@@ -38,7 +38,7 @@ private const val EDGE_INSET = 1.0E-7
  * @agent claude-fable-5-2
  * @agent gemini-4-neon
  */
-internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double): Vec3 {
+internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double) {
     val minX = x - HALF_WIDTH
     val minZ = z - HALF_WIDTH
     val maxX = x + HALF_WIDTH
@@ -61,13 +61,17 @@ internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double): Vec3 {
         directX = colliders.movedX
         directY = colliders.movedY
         directZ = colliders.movedZ
+    } else {
+        colliders.movedX = 0.0
+        colliders.movedY = 0.0
+        colliders.movedZ = 0.0
     }
     val lands = dy != directY && dy < 0.0
     if (!(lands || onGround) || dx == directX && dz == directZ) {
-        return Vec3(directX, directY, directZ)
+        return
     }
 
-    return stepUp(
+    stepUp(
         dx = dx,
         dz = dz,
         box = AABB(minX, y, minZ, maxX, maxY, maxZ),
@@ -113,7 +117,7 @@ private fun PlayerMotion.stepUp(
     directY: Double,
     directZ: Double,
     lands: Boolean,
-): Vec3 {
+) {
     val grounded = if (lands) box.move(0.0, directY, 0.0) else box
     var region = grounded.expandTowards(dx, STEP_HEIGHT.toDouble(), dz)
     if (!lands) {
@@ -128,10 +132,15 @@ private fun PlayerMotion.stepUp(
         val steppedX = colliders.movedX
         val steppedZ = colliders.movedZ
         if (steppedX * steppedX + steppedZ * steppedZ > directX * directX + directZ * directZ) {
-            return Vec3(steppedX, colliders.movedY - (box.minY - grounded.minY), steppedZ)
+            colliders.movedX = steppedX
+            colliders.movedY = colliders.movedY - (box.minY - grounded.minY)
+            colliders.movedZ = steppedZ
+            return
         }
     }
-    return Vec3(directX, directY, directZ)
+    colliders.movedX = directX
+    colliders.movedY = directY
+    colliders.movedZ = directZ
 }
 
 /**

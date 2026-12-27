@@ -18,45 +18,104 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
-import net.ccbluex.agent.math.horizontalDistanceToSqr
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.simulation.PlayerMotion
+import kotlin.math.abs
+import kotlin.math.atan2
 
 /**
  * The way of [run], which tells a player close to it how far along it is.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
-internal class Lane(run: Run) {
+internal class Lane(run: Run, width: Double = WIDTH, private val maxHeight: Double = HEIGHT) {
 
-    private val points = listOf(run.points.first()) + run.ticks.map { it.position }
+    private val size = run.ticks.size + 1
+    private val lastIndex = size - 1
+    private val widthSqr = width * width
+    private val px = DoubleArray(size)
+    private val py = DoubleArray(size)
+    private val pz = DoubleArray(size)
+    private val scaleX = DoubleArray(size)
+    private val scaleZ = DoubleArray(size)
+    private val forwardYaw = FloatArray(size)
+
+    val lastTick: Int
+        get() = lastIndex
+
+    init {
+        val start = run.points.first()
+        px[0] = start.x
+        py[0] = start.y
+        pz[0] = start.z
+        for (i in run.ticks.indices) {
+            val pos = run.ticks[i].position
+            px[i + 1] = pos.x
+            py[i + 1] = pos.y
+            pz[i + 1] = pos.z
+        }
+        for (place in 0 until size) {
+            val first = maxOf(place - 5, 0)
+            val last = minOf(place + 5, lastIndex)
+            val span = maxOf(last - first, 1).toDouble()
+            val sx = (px[last] - px[first]) / span
+            val sz = (pz[last] - pz[first]) / span
+            val scale = maxOf(sx * sx + sz * sz, MIN_SPEED * MIN_SPEED)
+            scaleX[place] = sx / scale
+            scaleZ[place] = sz / scale
+            val dFirst = minOf(place, maxOf(lastIndex - 1, 0))
+            val dLast = minOf(place + 5, lastIndex)
+            forwardYaw[place] = (atan2(-(px[dLast] - px[dFirst]), pz[dLast] - pz[dFirst]) * Mth.RAD_TO_DEG).toFloat()
+        }
+    }
 
     /**
      * The tick of the run closest to [motion], which came [ticks] on from the one at [place]; null away from it.
      */
     fun place(motion: PlayerMotion, place: Int, ticks: Int): Int? {
-        val position = motion.position
-        return (maxOf(place - 4, 0)..minOf(place + ticks * 2 + 10, points.lastIndex))
-            .filter { points[it].closerThan(position, WIDTH, HEIGHT) }
-            .minByOrNull { points[it].horizontalDistanceToSqr(position) }
+        val from = maxOf(place - 4, 0)
+        val to = minOf(place + ticks * 2 + 10, lastIndex)
+        val x = motion.x
+        val y = motion.y
+        val z = motion.z
+        var best = -1
+        var bestDistSqr = widthSqr
+        for (i in from..to) {
+            val dy = py[i] - y
+            if (abs(dy) >= maxHeight) continue
+            val dx = px[i] - x
+            val dz = pz[i] - z
+            val distSqr = dx * dx + dz * dz
+            if (distSqr < bestDistSqr) {
+                bestDistSqr = distSqr
+                best = i
+            }
+        }
+        return if (best >= 0) best else null
     }
 
     /**
      * The ticks left from [motion] at [place], fewer the further ahead and the faster it is.
      */
     fun left(motion: PlayerMotion, place: Int): Float {
-        val first = maxOf(place - 5, 0)
-        val last = minOf(place + 5, points.lastIndex)
-        val speed = points[last].subtract(points[first]).scale(1.0 / (last - first))
-        val scale = maxOf(speed.horizontalDistanceSqr(), MIN_SPEED * MIN_SPEED)
-        val point = points[place]
-        val along = ((motion.x - point.x) * speed.x + (motion.z - point.z) * speed.z) / scale
-        val pace = (motion.deltaX * speed.x + motion.deltaZ * speed.z) / scale
-        return (points.lastIndex - place - along.coerceIn(-4.0, 4.0) - pace * SPEED_WORTH).toFloat()
+        val sx = scaleX[place]
+        val sz = scaleZ[place]
+        val along = (motion.x - px[place]) * sx + (motion.z - pz[place]) * sz
+        val pace = motion.deltaX * sx + motion.deltaZ * sz
+        return (lastIndex - place - Mth.clamp(along, -4.0, 4.0) - pace * SPEED_WORTH).toFloat()
     }
 
+    /**
+     * Forward yaw looking ahead along the lane from [place].
+     *
+     * @agent gemini-4-neon
+     */
+    fun heading(place: Int): Float = forwardYaw[place]
+
     companion object {
-        private const val WIDTH = 2.5
-        private const val HEIGHT = 1.6
+        const val WIDTH = 2.5
+        const val HEIGHT = 1.6
         private const val MIN_SPEED = 0.08
 
         /**

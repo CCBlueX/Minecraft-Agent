@@ -45,17 +45,50 @@ internal class Runner(
     var strafe = 0
         private set
 
+    val prefersStrafe: Boolean
+        get() = maxTurn >= 45f
+
     fun copy(): Runner = Runner(motion.copy(), yRot, viewStep, maxTurn, nextTurn)
 
     /**
+     * Copies state from [other] without allocating.
+     *
+     * @agent gemini-4-neon
+     */
+    fun copyFrom(other: Runner) {
+        motion.copyFrom(other.motion)
+        yRot = other.yRot
+        strafe = other.strafe
+        nextTurn = other.nextTurn
+    }
+
+    /**
      * Makes tick [tick] of [hop].
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun tick(hop: Hop, tick: Int) {
         val isForward = hop.isForward(tick)
-        strafe = if (isForward && tick != hop.run) hop.side else 0
+        val isJumping = hop.isJumping(tick)
+        strafe = if (isForward && !isJumping) hop.side else 0
         val turn = Mth.wrapDegrees(hop.yRot(tick) + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
         nextTurn = maxTurn
         yRot += if (viewStep > 0f) (turn / viewStep).roundToInt() * viewStep else turn
-        motion.tick(yRot, if (isForward) 1 else 0, strafe, hop.isJumping(tick), sprint = isForward)
+        motion.tick(yRot, if (isForward) 1 else 0, strafe, isJumping, sprint = isForward)
+    }
+
+    /**
+     * Makes one tick moving towards [heading], using [side] strafe when not jumping, within turn limits and [viewStep].
+     *
+     * @agent gemini-4-neon
+     */
+    fun step(heading: Float, isForward: Boolean, side: Int, jump: Boolean) {
+        val isJumping = jump && motion.onGround
+        strafe = if (isForward && !isJumping) side else 0
+        val turn = Mth.wrapDegrees(heading + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
+        nextTurn = maxTurn
+        yRot += if (viewStep > 0f) (turn / viewStep).roundToInt() * viewStep else turn
+        motion.tick(yRot, if (isForward) 1 else 0, strafe, isJumping, sprint = isForward)
     }
 }

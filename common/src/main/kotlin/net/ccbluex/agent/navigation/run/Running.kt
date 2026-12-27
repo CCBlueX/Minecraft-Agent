@@ -68,7 +68,7 @@ internal class Running(private val context: NavigationContext) : Progress {
     override val ahead: List<Vec3>
         get() {
             val playing = phase as? Phase.Playing ?: return emptyList()
-            return playing.run.landings.filter { it.tick > playing.next }.map { it.position }
+            return playing.run.ahead(playing.next)
         }
 
     private val canSprint: Boolean

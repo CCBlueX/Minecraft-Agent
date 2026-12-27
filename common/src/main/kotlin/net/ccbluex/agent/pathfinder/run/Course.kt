@@ -29,6 +29,7 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Block
+import kotlin.math.atan2
 
 /**
  * What a run goes over: from a player at rest at [position] to [goal]. It faces [yRot] and turns by up to [maxTurn] a
@@ -42,7 +43,7 @@ internal class Course(
     yRot: Float,
     private val goal: NearDestination,
     traits: MotionTraits,
-    maxFall: Int,
+    private val maxFall: Int,
     viewStep: Float,
     maxTurn: Float,
 ) {
@@ -54,13 +55,31 @@ internal class Course(
         maxTurn,
         nextTurn = 180f,
     )
-    val field by lazy { Field(terrain, start.motion, goal, maxFall) }
+    private var cachedField: Field? = null
+
+    val field: Field
+        get() = fieldWith(Field.PACE)
 
     /**
-     * The deepest fall taken. 1.8 rounds the damage of a fall up, later versions down, so half a block more is free.
+     * Builds the course [Field] once with heuristic [pace], returning it thereafter.
+     *
+     * @agent gemini-4-neon
      */
-    private val deepestFall = if (traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.5
+    fun fieldWith(pace: Double): Field =
+        cachedField ?: Field(terrain, start.motion, goal, maxFall, pace).also { cachedField = it }
+
+    /**
+     * The deepest fall taken. 1.8 rounds the damage of a fall up, later versions down, so nearly a block more is free.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
+    val deepestFall = if (traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.95
     private val plain = BlockMap<Boolean>()
+    private val goalX = goal.center.x
+    private val goalY = goal.center.y
+    private val goalZ = goal.center.z
+    private val goalRadiusSqr = goal.radius * goal.radius
 
     /**
      * Whether the game moves a player as [motion] tells and it takes no harm: it does not fall too deep, climbs
@@ -73,32 +92,62 @@ internal class Course(
 
     /**
      * Whether nothing near could harm or hold a player, wherever in these blocks it is.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     private fun isAmongPlain(motion: PlayerMotion): Boolean {
-        val x = Mth.floor(motion.x - REACH)
-        val y = Mth.floor(motion.y - TOUCH)
-        val z = Mth.floor(motion.z - REACH)
-        return plain[x, y, z] ?: BlockPos.betweenClosed(BlockPos(x, y, z), BlockPos(x + 1, y + 2, z + 1))
-            .all { isPlain(it.x, it.y, it.z) && !terrain.isClimbable(it.x, it.y, it.z) && !isHoney(it.x, it.y, it.z) }
-            .also { plain[x, y, z] = it }
+        val bx = Mth.floor(motion.x - REACH)
+        val by = Mth.floor(motion.y - TOUCH)
+        val bz = Mth.floor(motion.z - REACH)
+        plain[bx, by, bz]?.let { return it }
+        var ok = true
+        outer@ for (x in bx..bx + 1) {
+            for (y in by..by + 2) {
+                for (z in bz..bz + 1) {
+                    if (!isPlain(x, y, z) || terrain.isClimbable(x, y, z) || isHoney(x, y, z)) {
+                        ok = false
+                        break@outer
+                    }
+                }
+            }
+        }
+        plain[bx, by, bz] = ok
+        return ok
     }
 
     /**
      * Whether a player as [motion] is in no fluid and touches nothing else that harms or holds it, not even beside the
      * block it stands on: the game lets a player fall on by itself, so lava and magma just below harm it as well.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     private fun isUnharmed(motion: PlayerMotion): Boolean {
         if (terrain.isClimbable(Mth.floor(motion.x), Mth.floor(motion.y), Mth.floor(motion.z))) {
             return false
         }
         val feet = Mth.floor(motion.y + INSIDE)
-        val lowest = BlockPos.containing(motion.x - REACH, motion.y - TOUCH, motion.z - REACH)
-        val highest = BlockPos.containing(motion.x + REACH, motion.y + PlayerMotion.HEIGHT, motion.z + REACH)
-        return BlockPos.betweenClosed(lowest, highest).all {
-            isHarmless(it.x, it.y, it.z) &&
-                (it.y < feet || terrain.state(it.x, it.y, it.z).fluidState.isEmpty) &&
-                (motion.onGround || motion.y >= it.y + HONEY_TOP || !isHoney(it.x, it.y, it.z))
+        val minX = Mth.floor(motion.x - REACH)
+        val minY = Mth.floor(motion.y - TOUCH)
+        val minZ = Mth.floor(motion.z - REACH)
+        val maxX = Mth.floor(motion.x + REACH)
+        val maxY = Mth.floor(motion.y + PlayerMotion.HEIGHT)
+        val maxZ = Mth.floor(motion.z + REACH)
+        for (x in minX..maxX) {
+            for (y in minY..maxY) {
+                for (z in minZ..maxZ) {
+                    if (!isBlockSafe(x = x, y = y, z = z, feet = feet, motion = motion)) return false
+                }
+            }
         }
+        return true
+    }
+
+    private fun isBlockSafe(x: Int, y: Int, z: Int, feet: Int, motion: PlayerMotion): Boolean {
+        val dry = y < feet || terrain.state(x, y, z).fluidState.isEmpty
+        val notHoney = motion.onGround || motion.y >= y + HONEY_TOP || !isHoney(x, y, z)
+        return isHarmless(x, y, z) && dry && notHoney
     }
 
     private fun isPlain(x: Int, y: Int, z: Int): Boolean =
@@ -108,7 +157,31 @@ internal class Course(
 
     private fun isHoney(x: Int, y: Int, z: Int): Boolean = terrain.state(x, y, z).block === HONEY
 
-    fun isAtGoal(motion: PlayerMotion): Boolean = motion.position.closerThan(goal.center, goal.radius)
+    /**
+     * Horizontal yaw from [motion] directly towards the goal center.
+     *
+     * @agent gemini-4-neon
+     */
+    fun goalHeading(motion: PlayerMotion): Float =
+        (atan2(-(goalX - motion.x), goalZ - motion.z) * Mth.RAD_TO_DEG).toFloat()
+
+    /**
+     * Squared distance from [motion] to the goal center.
+     *
+     * @agent gemini-4-neon
+     */
+    fun goalDistanceSqr(motion: PlayerMotion): Double {
+        val dx = motion.x - goalX
+        val dy = motion.y - goalY
+        val dz = motion.z - goalZ
+        return dx * dx + dy * dy + dz * dz
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
+    fun isAtGoal(motion: PlayerMotion): Boolean = goalDistanceSqr(motion) < goalRadiusSqr
 
     /**
      * Whether a player as [motion] ends on the ground unharmed once it lets go of the keys.
