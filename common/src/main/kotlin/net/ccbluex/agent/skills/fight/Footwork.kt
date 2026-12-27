@@ -129,40 +129,56 @@ internal class Footwork(private val fight: BuiltInFight) {
             return
         }
         val reachDistance = fight.reachDistance(target)
-        val centre = cornerCentre(here, target.position(), reachDistance)
+        val centre = if (fight.rules.guardsEdges) {
+            EdgeGuard.cornerCentre(level, here, target.position(), reachDistance, fight.flankers)
+        } else {
+            null
+        }
         isCornered = centre != null && here.horizontalDistanceTo(centre) > CORNER_CENTRE_DIST
         if (fight.style == FightingStyle.TRICKSTER) feint(reachDistance)
-        fight.forward = computeForward(reachDistance, keep)
+        fight.forward = computeForward(here, target, reachDistance, keep)
         if (distance < STRAFE_RANGE) strafe(here)
         if (shouldStepJump(here, distance)) fight.jump = true
         applyHitReactions(here, centre)
         blockHit()
     }
 
-    private fun cornerCentre(here: Vec3, attacker: Vec3, distance: Double): Vec3? {
-        if (!fight.rules.guardsEdges || distance > KNOCKBACK_REACH) return null
-        val hasFloor = { p: Vec3 -> EdgeGuard.hasFloor(level, p, EdgeGuard.VOID_DEPTH) }
-        if (!EdgeGuard.canKnockOff(attacker, here, hasFloor)) return null
-        return EdgeGuard.groundCentre(here, hasFloor)
-    }
-
-    private fun computeForward(reachDistance: Double, keep: Double): Float = when {
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    private fun computeForward(here: Vec3, target: LivingEntity, reachDistance: Double, keep: Double): Float = when {
         wtapTicks > 0 -> {
             wtapTicks--
-            if (stap) -1f else 0f
+            backUpIfSafe(here, stap)
         }
         fight.minReach() > 0 && reachDistance < fight.minReach() + 0.4 -> -1f
-        fight.tick < feintUntil -> -1f
-        keep > 0 && reachDistance < keep + 0.4 -> if (reachDistance < keep - 0.4) -1f else 0f
+        fight.tick < feintUntil -> backUpIfSafe(here)
+        keep > 0 && reachDistance < keep + 0.4 -> backUpIfSafe(here, reachDistance < keep - 0.4)
+        shouldSpaceOutnumbered(here, target, reachDistance) -> -1f
         reachDistance >= TOO_CLOSE -> {
             fight.sprint = true
             1f
         }
-        else -> -1f
+        else -> backUpIfSafe(here)
+    }
+
+    private fun backUpIfSafe(here: Vec3, shouldBackUp: Boolean = true): Float =
+        if (shouldBackUp && safeToBackUp(here)) -1f else 0f
+
+    private fun safeToBackUp(here: Vec3): Boolean = !fight.rules.guardsEdges ||
+        EdgeGuard.hasFloorAlong(level, here, heading(fight.yRot.toDouble()).scale(-1.0), BACK_VOID_BUFFER)
+
+    private fun shouldSpaceOutnumbered(here: Vec3, target: LivingEntity, reachDistance: Double): Boolean {
+        if (fight.skillLevel.technique < 0.5 || reachDistance >= KEEP_CHARGING || !safeToBackUp(here)) return false
+        val close = fight.flankers.filter { Aiming.horizontal(here, it.position()) <= FLANK_SPACE_RANGE }
+        if (close.isEmpty()) return false
+        val waiting = !fight.cpsMode && fight.striking.charging() || target.hurtTime > HURT_SPACE_TICKS
+        return waiting && !EdgeGuard.isFlankedBehind(here, heading(fight.yRot.toDouble()), close, FLANK_BEHIND_RANGE)
     }
 
     private fun shouldStepJump(here: Vec3, distance: Double): Boolean =
-        player.onGround() && fight.forward > 0 &&
+        player.onGround() && fight.forward > 0 && !isCornered &&
             (blockedAhead(here) || distance > 7 && fight.random.nextDouble() < FAR_JUMP_CHANCE)
 
     private fun applyHitReactions(here: Vec3, centre: Vec3?) {
@@ -170,14 +186,17 @@ internal class Footwork(private val fight: BuiltInFight) {
             fight.forward = 1f
             fight.sprint = true
         }
-        if (resetJump) {
+        if (resetJump && !isCornered) {
             fight.jump = true
             if (fight.forward >= 0) {
                 fight.forward = 1f
                 fight.sprint = true
             }
         }
-        if (isCornered && centre != null) stepTowards(here, centre)
+        if (isCornered && centre != null) {
+            fight.jump = false
+            stepTowards(here, centre)
+        }
     }
 
     /**
@@ -208,6 +227,7 @@ internal class Footwork(private val fight: BuiltInFight) {
 
     /**
      * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun strafe(here: Vec3) {
         fight.strafe = when (fight.rules.strafe) {
@@ -223,8 +243,26 @@ internal class Footwork(private val fight: BuiltInFight) {
             strafeSwitchAt = fight.tick + fight.random.nextInt(10, 36)
         }
         val ring = fight.rules.ringCentre?.takeIf { chance > 0 }
-        if (ring != null) strafeDir = towards(here, ring)
-        if (strafing || ring != null) fight.strafe = strafeDir.toFloat()
+        if (ring != null) {
+            strafeDir = towards(here, ring)
+            fight.strafe = strafeDir.toFloat()
+            return
+        }
+        if (chance > 0 && fight.flankers.isNotEmpty()) {
+            val wanted = EdgeGuard.herdStrafe(here, fight.yRot, fight.flankers) ?: strafeDir
+            strafeDir = safeStrafeDir(here, wanted)
+            fight.strafe = strafeDir.toFloat()
+            return
+        }
+        if (strafing) {
+            strafeDir = safeStrafeDir(here, strafeDir)
+            fight.strafe = strafeDir.toFloat()
+        }
+    }
+
+    private fun safeStrafeDir(here: Vec3, wanted: Int): Int {
+        if (!fight.rules.guardsEdges) return wanted
+        return EdgeGuard.safeStrafeDir(level, here, fight.yRot, wanted, STRAFE_VOID_BUFFER)
     }
 
     /**
@@ -251,7 +289,8 @@ internal class Footwork(private val fight: BuiltInFight) {
         val length = hypot(ahead, left)
         if (length < 1) return
         fight.forward = key(ahead / length)
-        fight.strafe = key(left / length)
+        val side = key(left / length)
+        fight.strafe = if (side != 0f) side else safeStrafeDir(here, strafeDir).toFloat()
         fight.sprint = fight.forward > 0
     }
 
@@ -331,7 +370,11 @@ internal class Footwork(private val fight: BuiltInFight) {
         private const val KEEP_ROD = 5.5
         private const val STRAFE_RANGE = 6.0
         private const val TOO_CLOSE = 0.6
-        private const val KNOCKBACK_REACH = 4.5
+        private const val BACK_VOID_BUFFER = 5.5
+        private const val STRAFE_VOID_BUFFER = 4.5
+        private const val FLANK_SPACE_RANGE = 5.5
+        private const val FLANK_BEHIND_RANGE = 4.5
+        private const val HURT_SPACE_TICKS = 3
         private const val CORNER_CENTRE_DIST = 1.5
 
         /**

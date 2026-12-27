@@ -24,6 +24,12 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.voidrescue.VoidSafety
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Fluids
+import net.ccbluex.agent.world.entity.LivingEntity
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
  * Edge, lava and void-gap checks that keep [Footwork] from stepping or getting knocked into hazards without blocking
@@ -39,6 +45,9 @@ internal object EdgeGuard {
     private const val STEP_DEPTH = 3
     private const val CORNER_SIDE = 0.8
     private const val KNOCKBACK_CARRY = 5.0
+    private const val SOLO_EDGE_REACH = 4.5
+    private const val OUTNUMBERED_EDGE_REACH = 6.5
+    private const val OUTNUMBERED_CARRY = 7.5
     private val EDGE_DISTANCES = doubleArrayOf(1.5, 2.5, 3.5)
 
     fun hasFloor(level: Level, point: Vec3, depth: Int = GROUND_DEPTH): Boolean {
@@ -97,12 +106,17 @@ internal object EdgeGuard {
         }
     }
 
-    fun canKnockOff(attacker: Vec3, here: Vec3, hasGround: (Vec3) -> Boolean): Boolean {
+    fun canKnockOff(
+        attacker: Vec3,
+        here: Vec3,
+        hasGround: (Vec3) -> Boolean,
+        carry: Double = KNOCKBACK_CARRY,
+    ): Boolean {
         val away = Vec3(here.x - attacker.x, 0.0, here.z - attacker.z)
         if (away.lengthSqr() < 1e-4) return false
         val unit = away.normalize()
         var step = 0.5
-        while (step <= KNOCKBACK_CARRY) {
+        while (step <= carry) {
             if (!hasGround(here.add(unit.scale(step)))) return true
             step += 0.5
         }
@@ -125,6 +139,93 @@ internal object EdgeGuard {
 
     fun isSolid(level: Level, pos: BlockPos): Boolean =
         !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
+
+    /**
+     * Strafe direction moving away from [flankers] so the primary target stays between the fighter and the crowd.
+     *
+     * @agent gemini-4-neon
+     */
+    fun herdStrafe(here: Vec3, yRot: Float, flankers: List<LivingEntity>): Int? {
+        var awayX = 0.0
+        var awayZ = 0.0
+        for (flanker in flankers) {
+            val dx = here.x - flanker.x
+            val dz = here.z - flanker.z
+            val dist = hypot(dx, dz).coerceAtLeast(0.5)
+            val weight = 1.0 / dist
+            awayX += dx / dist * weight
+            awayZ += dz / dist * weight
+        }
+        val radians = yRot.toDouble() * (PI / 180.0)
+        val leftDot = awayX * cos(radians) + awayZ * sin(radians)
+        return when {
+            abs(leftDot) < 0.1 -> null
+            leftDot > 0.0 -> 1
+            else -> -1
+        }
+    }
+
+    /**
+     * Whether stepping [distance] blocks along [direction] from [here] stays over solid ground rather than a void drop.
+     *
+     * @agent gemini-4-neon
+     */
+    fun hasFloorAlong(level: Level, here: Vec3, direction: Vec3, distance: Double): Boolean {
+        var step = 1.0
+        while (step <= distance) {
+            if (!hasFloor(level, here.add(direction.scale(step)), VOID_DEPTH)) return false
+            step += 1.0
+        }
+        return true
+    }
+
+    /**
+     * Picks [wanted] strafe direction unless it approaches a void drop while the opposite side has solid ground.
+     *
+     * @agent gemini-4-neon
+     */
+    fun safeStrafeDir(level: Level, here: Vec3, yRot: Float, wanted: Int, buffer: Double): Int {
+        val radians = yRot.toDouble() * (PI / 180.0)
+        val side = Vec3(wanted * cos(radians), 0.0, wanted * sin(radians))
+        if (hasFloorAlong(level, here, side, buffer)) return wanted
+        val other = Vec3(-wanted * cos(radians), 0.0, -wanted * sin(radians))
+        return if (hasFloorAlong(level, here, other, buffer)) -wanted else wanted
+    }
+
+    /**
+     * Ground centre to retreat towards when [attacker] or any nearby flanker can knock the fighter into the void.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    fun cornerCentre(
+        level: Level,
+        here: Vec3,
+        attacker: Vec3,
+        distance: Double,
+        flankers: List<LivingEntity>,
+    ): Vec3? {
+        val outnumbered = flankers.isNotEmpty()
+        val reach = if (outnumbered) OUTNUMBERED_EDGE_REACH else SOLO_EDGE_REACH
+        val carry = if (outnumbered) OUTNUMBERED_CARRY else KNOCKBACK_CARRY
+        val hasFloor = { p: Vec3 -> hasFloor(level, p, VOID_DEPTH) }
+        val byTarget = distance <= reach && canKnockOff(attacker, here, hasFloor, carry)
+        val byFlanker = flankers.any {
+            Aiming.horizontal(here, it.position()) <= reach && canKnockOff(it.position(), here, hasFloor, carry)
+        }
+        return if (byTarget || byFlanker) groundCentre(here, hasFloor) else null
+    }
+
+    /**
+     * Whether any flanker within [range] stands behind the fighter's facing [head].
+     *
+     * @agent gemini-4-neon
+     */
+    fun isFlankedBehind(here: Vec3, head: Vec3, flankers: List<LivingEntity>, range: Double): Boolean =
+        flankers.any { f ->
+            Aiming.horizontal(here, f.position()) <= range &&
+                Vec3(f.x - here.x, 0.0, f.z - here.z).dot(head) < 0.0
+        }
 
     private fun isLava(level: Level, pos: BlockPos): Boolean =
         level.getFluidState(pos).type.isSame(Fluids.LAVA)

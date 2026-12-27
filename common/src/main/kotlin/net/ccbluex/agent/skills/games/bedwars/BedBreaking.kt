@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
@@ -91,7 +92,7 @@ internal fun Activities.dig(pos: BlockPos): Boolean {
         stopDigging()
         return false
     }
-    look(centre)
+    look(agent.seenPoint(pos, null) ?: centre)
     val face = agent.sentHit(pos, null)?.direction
     if (pos != digging) {
         return startDigging(pos, tool, face)

@@ -267,6 +267,24 @@ internal class ActivitiesBehaviorTest {
         assertEquals(obs, activities.digTarget(bed))
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `bedBreaking digs a partially occluded bed cover via seenPoint instead of blind center`() {
+        val world = TestWorld.flat()
+            .set(-2, 2, 0, Blocks.OAK_FENCE.defaultBlockState())
+            .set(-3, 2, 0, Blocks.WOOL.white().defaultBlockState())
+        val (activities, body, senses) = setup(world = world, meFeet = Vec3(0.5, 1.0, 0.5))
+        body.instantLook = true
+        val cover = BlockPos(-3, 2, 0)
+        senses.playerPlaced += cover
+
+        activities.tick = 10L
+        assertTrue(activities.dig(cover), "Expected dig() to aim around partial occlusion at $cover")
+        assertEquals(cover, activities.digging)
+    }
+
     @Test
     fun `shopVisits records failure cooldown when lastPurchase is false`() {
         val shop = FakeShop(lastPurchase = false)

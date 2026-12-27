@@ -21,12 +21,22 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
+import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.TestInventories.stack
+import net.ccbluex.agent.skills.games.FakeAgentBody
+import net.ccbluex.agent.skills.games.playerNamed
+import net.ccbluex.agent.skills.games.testAgent
+import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
@@ -49,6 +59,7 @@ import kotlin.test.assertTrue
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 class FootworkTest {
 
@@ -93,6 +104,137 @@ class FootworkTest {
     fun `the middle of the ground lies inland of the edge`() {
         val centre = assertNotNull(Footwork.groundCentre(edge, ::hasGround))
         assertTrue(centre.x < edge.x - 2, "inland: $centre")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `cornerCentre guards against a nearby flanker knocking the fighter into the void`() {
+        val world = TestWorld().fill(-6, 63, -6, 6, 63, 6)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(5.4, 64.0, 0.5)).apply { yRot = -90f; setOnGround(true) }
+        val target = level.playerNamed("Target", Vec3(6.4, 64.0, 0.5))
+        level.playerNamed("Flanker", Vec3(2.5, 64.0, 0.5))
+        val body = FakeAgentBody(me).apply { instantLook = true }
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        val agent = testAgent(body)
+
+        fight.engage(target.toAgent())
+        fight.tick(agent)
+
+        assertTrue(fight.footwork.isCornered, "Expected flanker behind fighter near void edge to trigger isCornered")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `outnumbered strafe herds away from a flanker on the side`() {
+        val world = TestWorld.flat()
+        for (seed in 1L..10L) {
+            val level = TestLevel(world)
+            val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { yRot = 0f; setOnGround(true) }
+            val target = level.playerNamed("Target", Vec3(0.5, 1.0, 4.0))
+            level.playerNamed("Flanker", Vec3(3.0, 1.0, 1.0))
+            val body = FakeAgentBody(me).apply { instantLook = true }
+            val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(seed))
+            val agent = testAgent(body)
+
+            fight.engage(target.toAgent())
+            fight.tick(agent)
+
+            assertTrue(
+                fight.strafe < 0f,
+                "Seed $seed: expected strafe right away from left flanker, got ${fight.strafe}",
+            )
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `crit jumps are suppressed while a flanker is within melee reach`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { yRot = 0f; setOnGround(true) }
+        val target = level.playerNamed("Target", Vec3(0.5, 1.0, 3.0))
+        level.playerNamed("Flanker", Vec3(-2.0, 1.0, 0.5))
+        val body = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val rules = Rules.DEFAULT.copy(crits = true, critChance = 1.0, reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = testAgent(body)
+        fight.engage(target.toAgent())
+
+        var jumped = false
+        repeat(20) {
+            fight.tick(agent)
+            if (fight.jump) jumped = true
+        }
+
+        assertFalse(jumped, "Expected no crit jump while flanked within melee reach")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `modern melee holds swing during invulnerability frames and peels a close attacker`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { yRot = 0f; setOnGround(true) }
+        val target = level.playerNamed("Target", Vec3(0.5, 1.0, 2.8)).apply { hurtTime = 6 }
+        val flanker = level.playerNamed("Flanker", Vec3(2.4, 1.0, 0.5))
+        val attacked = ArrayList<Int>()
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                attacked += target.id
+            }
+        }
+        val rules = Rules.DEFAULT.copy(reaction = 0.0, crits = false)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(target.toAgent())
+
+        // Without flanker having attacked, target is invulnerable so no swing is wasted
+        fight.tick(agent)
+        assertTrue(attacked.isEmpty(), "Expected swing to wait while target.hurtTime=6, attacked=$attacked")
+
+        // Once flanker hits us, fighter peels the close flanker while primary is invulnerable
+        fight.damaged(agent, flanker.toAgent())
+        repeat(3) { fight.tick(agent) }
+        assertTrue(flanker.id in attacked, "Expected fighter to peel close attacker ${flanker.id}, attacked=$attacked")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `outnumbered spacing does not back up toward a void edge`() {
+        val world = TestWorld().fill(-6, 63, -6, 6, 63, 6)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(4.5, 64.0, 0.5)).apply { yRot = 90f; setOnGround(true) }
+        val target = level.playerNamed("Target", Vec3(2.0, 64.0, 0.5)).apply { hurtTime = 6 }
+        level.playerNamed("Flanker", Vec3(1.5, 64.0, 2.5))
+        val body = FakeAgentBody(me).apply { instantLook = true }
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        val agent = testAgent(body)
+
+        fight.engage(target.toAgent())
+        fight.tick(agent)
+
+        assertTrue(
+            fight.forward >= 0f,
+            "Expected fighter not to back up toward void edge, got forward=${fight.forward}",
+        )
     }
 
     private fun keep(vararg stacks: ItemStack, sees: Boolean = true): Double {

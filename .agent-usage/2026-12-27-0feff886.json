@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "change": "fix(pathfinder): climb scaffolding, split multi-turn bridges and reach high-cost drops",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": { "input": 224129, "cachedInput": 24653400, "cacheWrite": 0, "output": 52828 },
+      "usd": 6.01
+    }
+  ]
+}

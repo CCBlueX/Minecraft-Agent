@@ -114,11 +114,13 @@ class WalkCourseAndMovesTest {
         val abilities = walkAbilities(jumpClimbs = true)
         val limits = Limits(maxLength = 64.0, maxVisitedNodes = 20_000, maxComputeNanos = Long.MAX_VALUE)
 
-        val up = RouteSearch(terrain, Vec3(0.5, 1.0, 1.5), BlockDestination(listOf(BlockPos(4, 9, 1))), abilities, limits)
+        val upGoal = BlockDestination(listOf(BlockPos(4, 9, 1)))
+        val up = RouteSearch(terrain, Vec3(0.5, 1.0, 1.5), upGoal, abilities, limits)
         val upRoute = completePath(up.advanceToEnd())
         assertTrue(upRoute.steps.any { it.move == Move.CLIMB_UP })
 
-        val down = RouteSearch(terrain, Vec3(4.5, 9.0, 1.5), BlockDestination(listOf(BlockPos(0, 1, 1))), abilities, limits)
+        val downGoal = BlockDestination(listOf(BlockPos(0, 1, 1)))
+        val down = RouteSearch(terrain, Vec3(4.5, 9.0, 1.5), downGoal, abilities, limits)
         val downRoute = completePath(down.advanceToEnd())
         assertTrue(downRoute.steps.any { it.move == Move.CLIMB_DOWN })
     }
@@ -135,7 +137,8 @@ class WalkCourseAndMovesTest {
         val abilities = walkAbilities(canPlace = true, safeFall = 3, health = 20f)
         val limits = Limits(maxLength = 64.0, maxVisitedNodes = 2_000, maxComputeNanos = Long.MAX_VALUE)
 
-        val search = RouteSearch(terrain, Vec3(0.5, 65.0, 0.5), BlockDestination(listOf(BlockPos(6, 53, 0))), abilities, limits)
+        val goal = BlockDestination(listOf(BlockPos(6, 53, 0)))
+        val search = RouteSearch(terrain, Vec3(0.5, 65.0, 0.5), goal, abilities, limits)
         val route = completePath(search.advanceToEnd())
         assertTrue(route.steps.any { it.move == Move.FALL })
     }

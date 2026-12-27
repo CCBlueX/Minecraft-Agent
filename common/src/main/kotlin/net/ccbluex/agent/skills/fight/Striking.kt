@@ -78,21 +78,31 @@ internal class Striking(private val fight: BuiltInFight) {
         if (tryCritJump(fight.reachDistance(target), tick, strength, cpsMode)) return
         if (waitingForFall(cpsMode)) return
         val ready = if (cpsMode) tick >= nextAttack else strength >= threshold
-        if (!ready || tick < swingAfter || !canHit(target)) return
+        if (!ready || tick < swingAfter || isInvulnerable(target, cpsMode) || !canHit(target)) return
         if (critJump && !cpsMode) fight.sprint = false
         fight.footwork.releaseBlockHit()
         swingOrMiss(target)
     }
 
     private fun tryHitBack(target: LivingEntity, tick: Long, strength: Double, cpsMode: Boolean): Boolean {
-        if (cpsMode || tick > hitBackUntil || strength < SPRINT_HIT || tick < swingAfter || !canHit(target)) {
-            return false
-        }
+        if (cpsMode || tick > hitBackUntil || strength < SPRINT_HIT) return false
+        if (tick < swingAfter || isInvulnerable(target, cpsMode) || !canHit(target)) return false
         hitBackUntil = 0
         critJump = false
         fight.footwork.releaseBlockHit()
         swingOrMiss(target)
         return true
+    }
+
+    /**
+     * Under 1.9+ rules, swinging into invulnerability frames resets attack charge for zero damage and zero knockback.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun isInvulnerable(target: LivingEntity, cpsMode: Boolean): Boolean {
+        if (cpsMode || fight.skillLevel.technique < 0.5) return false
+        val lead = (body.latencyMillis / 50).coerceAtMost(2)
+        return target.hurtTime > lead
     }
 
     private fun tryCritJump(distance: Double, tick: Long, strength: Double, cpsMode: Boolean): Boolean {
@@ -105,9 +115,16 @@ internal class Striking(private val fight: BuiltInFight) {
         return false
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun canStartCrit(distance: Double): Boolean {
         val grounded = player.onGround() && !fight.sneak && !fight.footwork.isCornered
-        return fight.rules.crits && !critJump && grounded && distance < fight.maxReach() + 1.5
+        val flanked = fight.flankers.any {
+            Aiming.horizontal(player.position(), it.position()) < FLANK_CRIT_RANGE
+        }
+        return fight.rules.crits && !critJump && grounded && !flanked && distance < fight.maxReach() + 1.5
     }
 
     private fun waitingForFall(cpsMode: Boolean): Boolean =
@@ -150,7 +167,9 @@ internal class Striking(private val fight: BuiltInFight) {
         if (!fight.navigator.canHit(entity) || !body.picks(entity, fight.maxReach() + 3.0)) return
         val tick = fight.tick
         val living = entity as? LivingEntity
-        if (living != null && living === fight.target) pending = Pending(living, tick, life(living), living.hurtTime)
+        if (living != null && (living === fight.target || living in fight.flankers)) {
+            pending = Pending(living, tick, life(living), living.hurtTime)
+        }
         body.attack(entity)
         lastAttack = tick
         nextAttack = tick + interval()
@@ -205,6 +224,7 @@ internal class Striking(private val fight: BuiltInFight) {
         private const val MISS_COOLDOWN = 10
         private const val THRESHOLD_NOISE = 0.03
         private const val CHARGING_MARGIN = 0.3
+        private const val FLANK_CRIT_RANGE = 4.5
         private const val LANDING_TICKS = 10
         private const val INTERVAL_NOISE = 0.2
 

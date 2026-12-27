@@ -91,3 +91,52 @@ internal fun BuiltInFight.nearestOpponent(agent: Agent): LivingEntity? {
         .filter { inArea(it) && player.hasLineOfSight(it) }
         .minByOrNull { it.distanceToSqr(player) }
 }
+
+private const val FLANK_RANGE = 7.0
+private const val PEEL_MARGIN = 0.6
+private const val PEEL_CLOSER = 0.8
+
+/**
+ * Other live hostile players within melee-flank range besides [primary].
+ *
+ * @agent gemini-4-neon
+ */
+internal fun BuiltInFight.nearbyFlankers(agent: Agent, primary: LivingEntity): List<LivingEntity> {
+    val senses = agent.senses
+    val rangeSqr = FLANK_RANGE * FLANK_RANGE
+    return body.players().filter { other ->
+        other !== player &&
+            other !== primary &&
+            valid(other) &&
+            other.distanceToSqr(player) <= rangeSqr &&
+            (senses?.isOpponent(other) ?: !other.isInvisible)
+    }
+}
+
+/**
+ * The entity to focus melee aim and strikes on this tick: [primary], or a closer confirmed attacker to peel while
+ * [primary] is invulnerable or out of reach.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun BuiltInFight.combatFocus(agent: Agent, primary: LivingEntity): LivingEntity {
+    if (skillLevel.technique < 0.5 || runner.active != null || !rules.attacks || flankers.isEmpty()) {
+        return primary
+    }
+    val lead = (body.latencyMillis / 50).coerceAtMost(2)
+    val reach = swingReach() + PEEL_MARGIN
+    val primaryDist = reachDistance(primary)
+    val primaryBusy = !cpsMode && primary.hurtTime > lead || primaryDist > reach
+    val senses = agent.senses
+    val peel = flankers
+        .filter { other ->
+            val hostile = senses?.isOpponent(other) == true || (recentAttackers[other.id] ?: 0L) > tick
+            hostile && other.hurtTime <= lead && hasLineOfSight(other)
+        }
+        .filter { other ->
+            val dist = reachDistance(other)
+            dist <= reach && (primaryBusy || dist < primaryDist - PEEL_CLOSER)
+        }
+        .minByOrNull(::reachDistance)
+    return peel ?: primary
+}

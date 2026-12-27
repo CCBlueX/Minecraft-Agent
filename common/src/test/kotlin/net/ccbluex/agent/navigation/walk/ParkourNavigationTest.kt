@@ -233,28 +233,30 @@ internal class ParkourNavigationTest {
         try {
             for (tick in 1..MAX_TICKS) {
                 navigator.tick()
-                if (searching) {
-                    var waited = 0
-                    while (searching && waited < 400 && ending == null) {
-                        Thread.sleep(5)
-                        navigator.tick()
-                        waited++
-                    }
-                }
+                awaitSearch(navigator, { searching }, { ending != null })
                 body.step()
                 val pos = player.position().toAgent()
                 if (pos.y < lowest) return "fell at $pos (t=$tick)"
-                val end = ending
-                if (end != null) {
-                    return if (end == Ending.ARRIVED) null else "$end at $pos (t=$tick)"
-                }
-                if (pos.subtract(goal).horizontalDistance() <= 0.6 && abs(pos.y - goal.y) < 1.0) return null
+                ending?.let { return if (it == Ending.ARRIVED) null else "$it at $pos (t=$tick)" }
+                if (arrivedAt(pos, goal)) return null
             }
             return "timeout at ${player.position().toAgent()}"
         } finally {
             navigator.stop()
         }
     }
+
+    private fun awaitSearch(navigator: Navigator, searching: () -> Boolean, ended: () -> Boolean) {
+        var waited = 0
+        while (searching() && waited < 400 && !ended()) {
+            Thread.sleep(5)
+            navigator.tick()
+            waited++
+        }
+    }
+
+    private fun arrivedAt(pos: Vec3, goal: Vec3): Boolean =
+        pos.subtract(goal).horizontalDistance() <= 0.6 && abs(pos.y - goal.y) < 1.0
 
     @Test
     fun `straight, down, diagonal, thin and Speed II down parkour courses pass every run`() {

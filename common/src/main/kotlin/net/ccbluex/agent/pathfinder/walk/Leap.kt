@@ -110,31 +110,16 @@ public class Leap {
     ): LeapInput {
         val jump = refined ?: planned
         val ready = isReady(state, stop(jump))
-        val acrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 &&
-            faces(state, yRot, step.feet, TAKEOFF_FACING_OFF)
-        val takeOff = if (acrossGap) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
-        if (takeOff != null) {
-            target = takeOff.aim
-            return LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
-        }
+        tryImmediateTakeoff(state, yRot, step, jumps)?.let { return it }
 
         val candidate = jumps.fromHere(state, yRot, step.to, step.feet.y, jump.aim)
         val now = candidate?.takeIf { ready || running || it.margin >= LIVE_MARGIN }
         if (now != null && !running) {
-            val facingLimit = if (now.jumps && now.takeoff == 0) TAKEOFF_FACING_OFF else MAX_FACING_OFF
-            if (!faces(state, yRot, now.aim, facingLimit)) {
-                safeApproach(state, yRot, state.position, now.aim)?.let { hold ->
-                    target = now.aim
-                    return hold
-                }
-            }
+            holdForAlignment(state, yRot, now)?.let { return it }
         }
         running = now != null
         return when {
-            now != null -> {
-                target = now.aim
-                LeapInput(1, 0, jump = now.jumps && now.takeoff == 0, sprint = jumps.canSprint)
-            }
+            now != null -> runJump(now, jumps.canSprint)
             hopsMade < jump.hops && (hopsMade > 0 || ready) -> {
                 hopsMade++
                 LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
@@ -142,16 +127,59 @@ public class Leap {
             else -> {
                 hopsMade = 0
                 if (ready && jump.hops == 0) moveRunUp(step, jump, jumps)
-                val settle = safeApproach(state, yRot, stop(refined ?: planned), step.feet)
-                if (settle == null && candidate != null) {
-                    running = true
-                    target = candidate.aim
-                    LeapInput(1, 0, jump = candidate.jumps && candidate.takeoff == 0, sprint = jumps.canSprint)
-                } else {
-                    settle ?: approach(state, yRot, stop(refined ?: planned), step.feet)
-                }
+                settleToRunUp(
+                    state = state,
+                    yRot = yRot,
+                    step = step,
+                    planned = planned,
+                    canSprint = jumps.canSprint,
+                    candidate = candidate,
+                )
             }
         }
+    }
+
+    private fun tryImmediateTakeoff(state: PlayerMotion, yRot: Float, step: Step, jumps: Jumps): LeapInput? {
+        val acrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 &&
+            faces(state, yRot, step.feet, TAKEOFF_FACING_OFF)
+        val takeOff = if (acrossGap) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
+        return takeOff?.let {
+            target = it.aim
+            LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
+        }
+    }
+
+    private fun holdForAlignment(state: PlayerMotion, yRot: Float, now: Jump): LeapInput? {
+        if (!now.jumps && now.aim.horizontalDistanceToSqr(state.x, state.z) <= 1.0 || stillTicks >= STILL_TICKS) {
+            return null
+        }
+        val facingLimit = if (now.jumps && now.takeoff == 0) TAKEOFF_FACING_OFF else MAX_FACING_OFF
+        if (faces(state, yRot, now.aim, facingLimit)) {
+            return null
+        }
+        return safeApproach(state, yRot, state.position, now.aim)?.also { target = now.aim }
+    }
+
+    private fun runJump(jump: Jump, canSprint: Boolean): LeapInput {
+        target = jump.aim
+        return LeapInput(1, 0, jump = jump.jumps && jump.takeoff == 0, sprint = canSprint)
+    }
+
+    private fun settleToRunUp(
+        state: PlayerMotion,
+        yRot: Float,
+        step: Step,
+        planned: Jump,
+        canSprint: Boolean,
+        candidate: Jump?,
+    ): LeapInput {
+        val runUp = stop(refined ?: planned)
+        val settle = safeApproach(state, yRot, runUp, step.feet)
+        if (settle == null && candidate != null) {
+            running = true
+            return runJump(candidate, canSprint)
+        }
+        return settle ?: approach(state, yRot, runUp, step.feet)
     }
 
     /**
