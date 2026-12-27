@@ -19,11 +19,13 @@
 
 package net.ccbluex.agent.skills.fight
 
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.yRot
+import net.ccbluex.agent.navigation.walk.isHeadClear
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.PI
@@ -41,9 +43,24 @@ import kotlin.math.sin
 internal class Kiting(private val fight: BuiltInFight) {
 
     private var lastDir: Vec3? = null
+    private val floorCache = Long2ByteOpenHashMap()
+    private var floorBaseY = 0
 
     fun stop() {
         lastDir = null
+        floorCache.clear()
+    }
+
+    private fun hasGround(point: Vec3): Boolean {
+        val x = Mth.floor(point.x)
+        val z = Mth.floor(point.z)
+        val key = BlockPos.asLong(x, 0, z)
+        val cached = floorCache.get(key)
+        if (cached != 0.toByte()) return cached > 0
+        val probe = Vec3(x + 0.5, floorBaseY.toDouble(), z + 0.5)
+        val solid = EdgeGuard.hasFloor(fight.body.level, probe, EdgeGuard.VOID_DEPTH)
+        floorCache.put(key, if (solid) 1 else -1)
+        return solid
     }
 
     /**
@@ -51,43 +68,105 @@ internal class Kiting(private val fight: BuiltInFight) {
      * took over steering this tick.
      */
     fun tick(focus: LivingEntity, threats: List<LivingEntity>): Boolean {
-        if (fight.skillLevel.technique < 0.5 || fight.runner.active != null || !fight.rules.attacks) {
-            lastDir = null
-            return false
-        }
         val here = fight.player.position()
-        val closeThreats = threats.filter { Aiming.horizontal(here, it.position()) <= ACTIVE_RANGE }
+        val closeThreats = activeCloseThreats(here, threats)
         if (closeThreats.isEmpty()) {
             lastDir = null
             return false
         }
+        floorCache.clear()
+        floorBaseY = Mth.floor(here.y)
+        return drive(here, focus, closeThreats)
+    }
+
+    private fun activeCloseThreats(here: Vec3, threats: List<LivingEntity>): List<LivingEntity> =
+        if (fight.skillLevel.technique < 0.5 || fight.runner.active != null || !fight.rules.attacks) {
+            emptyList()
+        } else {
+            threats.filter { Aiming.horizontal(here, it.position()) <= ACTIVE_RANGE }
+        }
+
+    private fun drive(here: Vec3, focus: LivingEntity, closeThreats: List<LivingEntity>): Boolean {
         val focusDist = fight.reachDistance(focus)
         val nearestOther = closeThreats.minOf { Aiming.horizontal(here, it.position()) }
         val hereEdge = if (fight.rules.guardsEdges) {
-            EdgeGuard.nearestVoidDistance(fight.body.level, here, SAFE_CORE_SCAN)
+            EdgeGuard.nearestVoidDistance(here, SAFE_CORE_SCAN, ::hasGround)
         } else {
             SAFE_CORE_SCAN
         }
-        if (shouldFinishEdge(here, focus, focusDist, nearestOther, hereEdge)) {
-            return false
-        }
-        val pincered = isPincered(here, focus, closeThreats)
-        val turnIn = shouldTurnIn(here, focus, focusDist, nearestOther, hereEdge, pincered)
+        if (shouldFinishEdge(here, focus, focusDist, nearestOther, hereEdge)) return false
+        if (airInlandBrake(here, focus)) return true
+        return steerOrLunge(
+            here = here, focus = focus, closeThreats = closeThreats,
+            focusDist = focusDist, nearestOther = nearestOther, hereEdge = hereEdge,
+        )
+    }
+
+    private fun steerOrLunge(
+        here: Vec3, focus: LivingEntity, closeThreats: List<LivingEntity>,
+        focusDist: Double, nearestOther: Double, hereEdge: Double,
+    ): Boolean {
+        val riskyEdge = isRiskyEdge(here, focus, hereEdge)
+        val commitTurn = shouldTurnIn(
+            here = here,
+            focus = focus,
+            focusDist = focusDist,
+            nearestOther = nearestOther,
+            hereEdge = hereEdge,
+            pincered = isPincered(here, focus, closeThreats),
+            riskyEdge = riskyEdge,
+        )
+        val turnIn = commitTurn || focusDist <= fight.swingReach() + PEEL_IN_REACH &&
+            isVulnerable(focus) && isAlmostReady()
         val yawToFocus = abs(
             Mth.wrapDegrees(Aiming.rotation(fight.player.eyePosition, focus.eyePosition).yRot - fight.yRot),
         )
-        if (turnIn && yawToFocus <= LUNGE_YAW && focusDist <= fight.swingReach() + LUNGE_MARGIN) {
-            return false
-        }
-        val opponents = ArrayList<LivingEntity>(closeThreats.size + 1).apply {
-            add(focus)
-            addAll(closeThreats)
-        }
-        val dir = bestDirection(here, opponents, hereEdge) ?: return false
+        if (commitTurn && canLungeNow(focus, focusDist, yawToFocus)) return false
+        val dir = bestDirection(here, buildList(closeThreats.size + 1) { add(focus); addAll(closeThreats) }, hereEdge)
+            ?: return false
         lastDir = dir
-        steerAlong(here, dir, focus, turnIn)
+        val minJumpOpp = if (closeThreats.size >= 2) SPRINT_JUMP_CROWD_MIN else SPRINT_JUMP_OPP_MIN
+        val sprintJump = !turnIn && minOf(focusDist, nearestOther) >= minJumpOpp && canSprintJump(here, dir, hereEdge)
+        steerAlong(here = here, dir = dir, focus = focus, turnIn = turnIn, sprintJump = sprintJump)
         return true
     }
+
+    private fun airInlandBrake(here: Vec3, focus: LivingEntity): Boolean {
+        if (fight.player.onGround() || fight.player.hurtTime <= 0 || !fight.rules.guardsEdges) return false
+        val inland = EdgeGuard.inlandDirection(here, hasGround = ::hasGround) ?: return false
+        steerAlong(here = here, dir = inland, focus = focus, turnIn = false)
+        return true
+    }
+
+    private fun canSprintJump(here: Vec3, dir: Vec3, hereEdge: Double): Boolean {
+        if (!fight.player.onGround() || fight.player.hurtTime > 0) return false
+        if (fight.rules.guardsEdges) {
+            val clearance = EdgeGuard.voidEdgeDistance(here, dir, SPRINT_JUMP_CLEARANCE, ::hasGround)
+            if (hereEdge < SPRINT_JUMP_EDGE_MIN || clearance < SPRINT_JUMP_CLEARANCE) return false
+        }
+        return fight.player.isHeadClear(1.0)
+    }
+
+    private fun isVulnerable(focus: LivingEntity): Boolean {
+        val lead = (fight.body.latencyMillis / 50).coerceAtMost(2)
+        return fight.cpsMode || focus.hurtTime <= lead + 3
+    }
+
+    private fun isAlmostReady(): Boolean = if (fight.cpsMode) {
+        fight.tick >= fight.striking.nextAttack - 2
+    } else {
+        fight.body.attackStrength >= fight.striking.threshold - TURN_IN_MARGIN
+    }
+
+    private fun isRiskyEdge(here: Vec3, focus: LivingEntity, hereEdge: Double): Boolean =
+        fight.rules.guardsEdges &&
+            hereEdge < EDGE_TRADE_MIN &&
+            EdgeGuard.canKnockOff(
+                focus.position(),
+                here,
+                { EdgeGuard.hasFloor(fight.body.level, it, EdgeGuard.VOID_DEPTH) },
+                EDGE_TRADE_CARRY,
+            )
 
     private fun shouldFinishEdge(
         here: Vec3,
@@ -101,6 +180,18 @@ internal class Kiting(private val fight: BuiltInFight) {
         focusDist <= EDGE_FINISH_RANGE &&
         EdgeGuard.canKnockOffTarget(fight.body.level, here, focus.position())
 
+    private fun canLungeNow(focus: LivingEntity, focusDist: Double, yawToFocus: Float): Boolean {
+        if (yawToFocus > LUNGE_YAW || focusDist > fight.swingReach() + LUNGE_MARGIN) return false
+        val lead = (fight.body.latencyMillis / 50).coerceAtMost(2)
+        val ready = if (fight.cpsMode) {
+            fight.tick >= fight.striking.nextAttack - 1
+        } else {
+            fight.body.attackStrength >= fight.striking.threshold - LUNGE_CHARGE_MARGIN
+        }
+        val targetOpen = fight.cpsMode || focus.hurtTime <= lead + 1
+        return ready && targetOpen
+    }
+
     private fun shouldTurnIn(
         here: Vec3,
         focus: LivingEntity,
@@ -108,20 +199,18 @@ internal class Kiting(private val fight: BuiltInFight) {
         nearestOther: Double,
         hereEdge: Double,
         pincered: Boolean,
+        riskyEdge: Boolean,
     ): Boolean {
-        val lead = (fight.body.latencyMillis / 50).coerceAtMost(2)
-        val vulnerable = fight.cpsMode || focus.hurtTime <= lead + 3
-        val almostReady = if (fight.cpsMode) {
-            fight.tick >= fight.striking.nextAttack - 2
-        } else {
-            fight.body.attackStrength >= fight.striking.threshold - TURN_IN_MARGIN
-        }
-        if (!vulnerable || !almostReady || focusDist > TURN_IN_RANGE) return false
+        if (!isVulnerable(focus) || !isAlmostReady() || focusDist > TURN_IN_RANGE) return false
+        val level = fight.body.level
         val knockOff = fight.rules.guardsEdges &&
             hereEdge >= SAFE_KNOCKOFF_EDGE &&
-            EdgeGuard.canKnockOffTarget(fight.body.level, here, focus.position()) &&
+            EdgeGuard.canKnockOffTarget(level, here, focus.position()) &&
             nearestOther > KNOCKOFF_OTHER_RANGE
         val finish = Striking.life(focus) <= FINISH_HP && focusDist <= fight.swingReach() + URGENT_MARGIN
+        if (riskyEdge) {
+            return knockOff || finish && nearestOther > EDGE_FINISH_OTHER_RANGE
+        }
         val separated = !pincered && (
             nearestOther > focusDist + SEPARATION_MARGIN ||
                 nearestOther > SAFE_OTHER_RANGE ||
@@ -141,9 +230,12 @@ internal class Kiting(private val fight: BuiltInFight) {
     }
 
     private fun bestDirection(here: Vec3, opponents: List<LivingEntity>, hereEdge: Double): Vec3? {
-        val level = fight.body.level
         val guards = fight.rules.guardsEdges
-        val inland = if (guards && hereEdge < SAFE_CORE_MARGIN) EdgeGuard.inlandDirection(level, here) else null
+        val inland = if (guards && hereEdge < SAFE_CORE_MARGIN) {
+            EdgeGuard.inlandDirection(here, hasGround = ::hasGround)
+        } else {
+            null
+        }
         var bestDir: Vec3? = null
         var bestScore = Double.NEGATIVE_INFINITY
         for (index in 0 until DIRECTIONS) {
@@ -168,21 +260,35 @@ internal class Kiting(private val fight: BuiltInFight) {
         val level = fight.body.level
         val guards = fight.rules.guardsEdges
         val clearance = if (guards) {
-            EdgeGuard.voidEdgeDistance(level, here, dir, CLEARANCE_SCAN)
+            EdgeGuard.voidEdgeDistance(here, dir, CLEARANCE_SCAN, ::hasGround)
         } else {
             CLEARANCE_SCAN
         }
-        if (guards && clearance < MIN_CLEARANCE) return null
+        if (guards && clearance < 2.0) return null
 
-        var score = clearance * CLEARANCE_WEIGHT - terrainPenalty(level, here, dir, guards, hereEdge)
+        var score = clearance - terrainPenalty(level, here, dir, guards, hereEdge)
+        val oppScale = if (guards && hereEdge < URGENT_EDGE_MARGIN) 0.65 else 1.0
         if (inland != null) {
-            score += dir.dot(inland) * (SAFE_CORE_MARGIN - hereEdge) * INLAND_PULL_WEIGHT
+            val pull = if (hereEdge < URGENT_EDGE_MARGIN) 6.5 else 3.2
+            score += dir.dot(inland) * (SAFE_CORE_MARGIN - hereEdge) * pull
+            score += orbitBonus(here, dir, inland, opponents)
         }
         for (opponent in opponents) {
-            score -= opponentPenalty(here, dir, opponent)
+            score -= opponentPenalty(here, dir, opponent) * oppScale
         }
-        lastDir?.let { score += dir.dot(it) * CONTINUITY_WEIGHT }
+        lastDir?.let { score += dir.dot(it) * 3.0 }
         return score
+    }
+
+    private fun orbitBonus(here: Vec3, dir: Vec3, inland: Vec3, opponents: List<LivingEntity>): Double {
+        val blocked = opponents.any { opp ->
+            val dx = opp.x - here.x
+            val dz = opp.z - here.z
+            val dist = hypot(dx, dz)
+            dist in 0.5..5.5 && (dx * inland.x + dz * inland.z) / dist > 0.55
+        }
+        if (!blocked) return 0.0
+        return abs(dir.x * -inland.z + dir.z * inland.x) * 10.0
     }
 
     private fun terrainPenalty(
@@ -194,19 +300,21 @@ internal class Kiting(private val fight: BuiltInFight) {
     ): Double {
         var penalty = 0.0
         if (guards) {
-            val ahead = here.add(dir.scale(CORE_PROBE))
-            val aheadEdge = EdgeGuard.nearestVoidDistance(level, ahead, SAFE_CORE_SCAN)
-            if (aheadEdge < HARD_EDGE_LIMIT && aheadEdge <= hereEdge) {
-                penalty += HARD_EDGE_PENALTY
-            } else if (aheadEdge < SAFE_CORE_MARGIN) {
-                val deficit = SAFE_CORE_MARGIN - aheadEdge
-                penalty += deficit * deficit * CORE_PENALTY_WEIGHT
+            val ahead = here.add(dir.scale(2.5))
+            val aheadEdge = EdgeGuard.nearestVoidDistance(ahead, SAFE_CORE_SCAN, ::hasGround)
+            val farAhead = here.add(dir.scale(4.5))
+            val farEdge = EdgeGuard.nearestVoidDistance(farAhead, SAFE_CORE_SCAN, ::hasGround)
+            val worst = minOf(aheadEdge, farEdge)
+            if (worst < 4.0 && worst <= hereEdge) {
+                penalty += 70.0
+            } else if (worst < SAFE_CORE_MARGIN) {
+                val deficit = SAFE_CORE_MARGIN - worst
+                penalty += deficit * deficit * 3.5
             }
+            if (EdgeGuard.isCornerNear(ahead, 5.5, ::hasGround)) penalty += 35.0
         }
-        val feet = BlockPos.containing(here.add(dir.scale(WALL_PROBE)))
-        if (EdgeGuard.isSolid(level, feet) && EdgeGuard.isSolid(level, feet.above())) {
-            penalty += WALL_PENALTY
-        }
+        val feet = BlockPos.containing(here.add(dir.scale(1.2)))
+        if (EdgeGuard.isSolid(level, feet) && EdgeGuard.isSolid(level, feet.above())) penalty += 18.0
         return penalty
     }
 
@@ -214,16 +322,18 @@ internal class Kiting(private val fight: BuiltInFight) {
         val toOpp = Vec3(opponent.x - here.x, 0.0, opponent.z - here.z)
         val dist = toOpp.length().coerceAtLeast(0.5)
         val dot = dir.dot(toOpp) / dist
-        val close = if (dist < CLOSE_REPEL_RANGE && dot > 0.1) CLOSE_REPEL_PENALTY * dot else 0.0
-        val blocking = if (dist < BLOCK_CONE_RANGE && dot > BLOCK_CONE_DOT) {
-            (dot - 0.35) * (BLOCK_CONE_WEIGHT / dist.coerceAtLeast(1.4))
-        } else {
-            0.0
-        }
-        return dot * (REPULSION / dist) + close + blocking
+        val close = if (dist < 4.8 && dot > 0.1) 16.0 * dot else 0.0
+        val blocking = if (dist < 6.0 && dot > 0.45) (dot - 0.35) * (42.0 / dist.coerceAtLeast(1.4)) else 0.0
+        return dot * (14.0 / dist) + close + blocking
     }
 
-    private fun steerAlong(here: Vec3, dir: Vec3, focus: LivingEntity, turnIn: Boolean) {
+    private fun steerAlong(
+        here: Vec3,
+        dir: Vec3,
+        focus: LivingEntity,
+        turnIn: Boolean,
+        sprintJump: Boolean = false,
+    ) {
         fight.moveControlled = true
         if (turnIn) {
             fight.lookAt(Aiming.rotation(fight.player.eyePosition, focus.eyePosition), BuiltInFight.FLICK)
@@ -236,16 +346,12 @@ internal class Kiting(private val fight: BuiltInFight) {
                 fight.forward = 1f
                 fight.strafe = 0f
                 fight.sprint = true
+                if (sprintJump) fight.jump = true
             } else {
                 fight.footwork.stepTowardsDirection(dir, weave = false)
             }
         }
-        val feet = BlockPos.containing(here.add(dir.scale(0.8)))
-        val stepUp = fight.player.onGround() && fight.forward > 0f &&
-            EdgeGuard.isSolid(fight.body.level, feet) &&
-            !EdgeGuard.isSolid(fight.body.level, feet.above()) &&
-            !EdgeGuard.isSolid(fight.body.level, feet.above(2))
-        if (stepUp) {
+        if (fight.player.onGround() && fight.forward > 0f && EdgeGuard.hasStepUp(fight.body.level, here, dir)) {
             fight.jump = true
         }
     }
@@ -258,43 +364,36 @@ internal class Kiting(private val fight: BuiltInFight) {
     }
 
     private companion object {
-        const val DIRECTIONS = 16
-        const val ACTIVE_RANGE = 8.5
+        const val DIRECTIONS = 12
+        const val ACTIVE_RANGE = 10.0
+        const val SPRINT_JUMP_OPP_MIN = 4.2
+        const val SPRINT_JUMP_CROWD_MIN = 5.5
+        const val SPRINT_JUMP_EDGE_MIN = 5.0
+        const val SPRINT_JUMP_CLEARANCE = 8.5
         const val TURN_IN_MARGIN = 0.32
+        const val LUNGE_CHARGE_MARGIN = 0.10
         const val TURN_IN_RANGE = 5.6
         const val LUNGE_YAW = 40f
         const val LUNGE_MARGIN = 1.6
         const val FINISH_HP = 7.0
         const val URGENT_MARGIN = 0.9
-        const val SAFE_KNOCKOFF_EDGE = 5.5
-        const val KNOCKOFF_OTHER_RANGE = 3.6
-        const val EDGE_FINISH_OWN_MARGIN = 6.0
-        const val EDGE_FINISH_OTHER_RANGE = 4.8
+        const val SAFE_KNOCKOFF_EDGE = 4.5
+        const val EDGE_TRADE_MIN = 5.5
+        const val EDGE_TRADE_CARRY = 6.5
+        const val KNOCKOFF_OTHER_RANGE = 3.2
+        const val EDGE_FINISH_OWN_MARGIN = 4.5
+        const val EDGE_FINISH_OTHER_RANGE = 3.4
         const val EDGE_FINISH_RANGE = 5.5
+        const val PEEL_IN_REACH = 0.35
+        const val URGENT_EDGE_MARGIN = 4.2
         const val SEPARATION_MARGIN = 0.7
         const val SAFE_OTHER_RANGE = 4.4
         const val PEEL_OTHER_RANGE = 3.5
         const val PINCER_DETECT_RANGE = 6.5
         const val PINCER_DOT = -0.15
         const val CLEARANCE_SCAN = 9.0
-        const val MIN_CLEARANCE = 2.0
-        const val CLEARANCE_WEIGHT = 1.0
-        const val CORE_PROBE = 2.5
         const val SAFE_CORE_SCAN = 8.0
         const val SAFE_CORE_MARGIN = 7.5
-        const val CORE_PENALTY_WEIGHT = 3.5
-        const val HARD_EDGE_LIMIT = 4.0
-        const val HARD_EDGE_PENALTY = 70.0
-        const val INLAND_PULL_WEIGHT = 3.2
-        const val WALL_PROBE = 1.2
-        const val WALL_PENALTY = 18.0
-        const val REPULSION = 14.0
-        const val CLOSE_REPEL_RANGE = 4.8
-        const val CLOSE_REPEL_PENALTY = 16.0
-        const val BLOCK_CONE_RANGE = 6.0
-        const val BLOCK_CONE_DOT = 0.45
-        const val BLOCK_CONE_WEIGHT = 42.0
-        const val CONTINUITY_WEIGHT = 3.0
         const val SPRINT_ALIGN_YAW = 35f
     }
 }

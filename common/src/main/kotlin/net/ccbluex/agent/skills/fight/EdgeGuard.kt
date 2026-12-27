@@ -45,6 +45,8 @@ internal object EdgeGuard {
     private const val STEP_DEPTH = 3
     private const val CORNER_SIDE = 0.8
     private const val KNOCKBACK_CARRY = 6.0
+    private const val RING_CARRY = 4.2
+    private const val RING_SAFE_RADIUS = 2.0
     private const val KNOCKOFF_TARGET_CARRY = 4.5
     private const val SOLO_EDGE_REACH = 5.5
     private const val OUTNUMBERED_EDGE_REACH = 7.5
@@ -53,7 +55,7 @@ internal object EdgeGuard {
     private const val INLAND_DIRS = 8
     private const val BLOCK_ANGLE_DOT = 0.7
     private const val BLOCK_RANGE = 4.8
-    private val EDGE_DISTANCES = doubleArrayOf(1.5, 2.5, 3.5)
+    private val EDGE_DISTANCES = doubleArrayOf(1.5, 2.5)
 
     fun hasFloor(level: Level, point: Vec3, depth: Int = GROUND_DEPTH): Boolean {
         val pos = BlockPos.containing(point)
@@ -99,10 +101,11 @@ internal object EdgeGuard {
         if (edge) {
             val inland = inlandDirection(level, at)
             if (inland != null && hasFloor(level, at.add(inland.scale(0.7)))) {
+                val safeRun = hasFloor(level, at) && hasFloorAlong(level, at, inland, 2.5)
                 fight.footwork.stepTowardsDirection(inland, weave = false)
                 fight.jump = false
-                fight.sprint = false
-                fight.sneak = fight.sneak || !hasFloor(level, at)
+                fight.sneak = !safeRun
+                fight.sprint = safeRun && fight.forward > 0f
             } else {
                 fight.forward = 0f
                 fight.strafe = 0f
@@ -112,7 +115,7 @@ internal object EdgeGuard {
             return
         }
         val side = Vec3(-activeWay.z, 0.0, activeWay.x).scale(0.6)
-        val narrow = !hasFloor(level, at.add(side), VOID_DEPTH) || !hasFloor(level, at.subtract(side), VOID_DEPTH)
+        val narrow = !hasFloor(level, at.add(side), VOID_DEPTH) && !hasFloor(level, at.subtract(side), VOID_DEPTH)
         if (narrow || EDGE_DISTANCES.any { !hasFloor(level, at.add(activeWay.scale(it)), VOID_DEPTH) }) {
             fight.jump = false
             fight.sprint = false
@@ -152,6 +155,16 @@ internal object EdgeGuard {
 
     fun isSolid(level: Level, pos: BlockPos): Boolean =
         !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
+
+    /**
+     * Whether a one-block step-up stands ahead of [here] along horizontal unit vector [dir].
+     *
+     * @agent gemini-4-neon
+     */
+    fun hasStepUp(level: Level, here: Vec3, dir: Vec3): Boolean {
+        val feet = BlockPos.containing(here.add(dir.scale(0.8)))
+        return isSolid(level, feet) && !isSolid(level, feet.above()) && !isSolid(level, feet.above(2))
+    }
 
     /**
      * Strafe direction moving away from [flankers] so the primary target stays between the fighter and the crowd.
@@ -210,10 +223,13 @@ internal object EdgeGuard {
      *
      * @agent gemini-4-neon
      */
-    fun voidEdgeDistance(level: Level, here: Vec3, direction: Vec3, maxDistance: Double): Double {
+    fun voidEdgeDistance(level: Level, here: Vec3, direction: Vec3, maxDistance: Double): Double =
+        voidEdgeDistance(here, direction, maxDistance) { hasFloor(level, it, VOID_DEPTH) }
+
+    fun voidEdgeDistance(here: Vec3, direction: Vec3, maxDistance: Double, hasGround: (Vec3) -> Boolean): Double {
         var step = 0.5
         while (step <= maxDistance) {
-            if (!hasFloor(level, here.add(direction.scale(step)), VOID_DEPTH)) return step - 0.5
+            if (!hasGround(here.add(direction.scale(step)))) return step - 0.5
             step += 0.5
         }
         return maxDistance
@@ -224,7 +240,10 @@ internal object EdgeGuard {
      *
      * @agent gemini-4-neon
      */
-    fun nearestVoidDistance(level: Level, point: Vec3, maxDistance: Double): Double {
+    fun nearestVoidDistance(level: Level, point: Vec3, maxDistance: Double): Double =
+        nearestVoidDistance(point, maxDistance) { hasFloor(level, it, VOID_DEPTH) }
+
+    fun nearestVoidDistance(point: Vec3, maxDistance: Double, hasGround: (Vec3) -> Boolean): Double {
         var nearest = maxDistance
         for (i in 0 until INLAND_DIRS) {
             val angle = i * (2.0 * PI / INLAND_DIRS)
@@ -232,7 +251,7 @@ internal object EdgeGuard {
             val dz = sin(angle)
             var step = 1.0
             while (step <= nearest) {
-                if (!hasFloor(level, point.add(dx * step, 0.0, dz * step), VOID_DEPTH)) {
+                if (!hasGround(point.add(dx * step, 0.0, dz * step))) {
                     nearest = minOf(nearest, step - 0.5)
                     break
                 }
@@ -248,7 +267,10 @@ internal object EdgeGuard {
      *
      * @agent gemini-4-neon
      */
-    fun inlandDirection(level: Level, here: Vec3, scan: Double = INLAND_SCAN): Vec3? {
+    fun inlandDirection(level: Level, here: Vec3, scan: Double = INLAND_SCAN): Vec3? =
+        inlandDirection(here, scan) { hasFloor(level, it, VOID_DEPTH) }
+
+    fun inlandDirection(here: Vec3, scan: Double = INLAND_SCAN, hasGround: (Vec3) -> Boolean): Vec3? {
         var x = 0.0
         var z = 0.0
         var sawEdge = false
@@ -256,7 +278,7 @@ internal object EdgeGuard {
             val angle = i * (2.0 * PI / INLAND_DIRS)
             val dx = cos(angle)
             val dz = sin(angle)
-            val clearance = voidEdgeDistance(level, here, Vec3(dx, 0.0, dz), scan)
+            val clearance = voidEdgeDistance(here, Vec3(dx, 0.0, dz), scan, hasGround)
             if (clearance < scan) sawEdge = true
             x += dx * clearance
             z += dz * clearance
@@ -264,6 +286,22 @@ internal object EdgeGuard {
         if (!sawEdge) return null
         val len = hypot(x, z)
         return if (len < 0.2) null else Vec3(x / len, 0.0, z / len)
+    }
+
+    /**
+     * Whether two or more orthogonal directions from [point] reach a void drop within [threshold] blocks.
+     *
+     * @agent gemini-4-neon
+     */
+    fun isCornerNear(point: Vec3, threshold: Double, hasGround: (Vec3) -> Boolean): Boolean {
+        var nearEdges = 0
+        for (i in 0 until 4) {
+            val angle = i * (PI / 2.0)
+            if (voidEdgeDistance(point, Vec3(cos(angle), 0.0, sin(angle)), threshold, hasGround) < threshold) {
+                nearEdges++
+            }
+        }
+        return nearEdges >= 2
     }
 
     /**
@@ -278,18 +316,25 @@ internal object EdgeGuard {
         attacker: Vec3,
         distance: Double,
         flankers: List<LivingEntity>,
+        ringCentre: Vec3? = null,
     ): Vec3? {
         val outnumbered = flankers.isNotEmpty()
+        val hasFloor = { p: Vec3 -> hasFloor(level, p, VOID_DEPTH) }
+        if (ringCentre != null && !outnumbered) {
+            val pushed = Aiming.horizontal(here, ringCentre) > RING_SAFE_RADIUS &&
+                distance <= SOLO_EDGE_REACH &&
+                canKnockOff(attacker, here, hasFloor, RING_CARRY)
+            return ringCentre.takeIf { pushed }
+        }
         val reach = if (outnumbered) OUTNUMBERED_EDGE_REACH else SOLO_EDGE_REACH
         val carry = if (outnumbered) OUTNUMBERED_CARRY else KNOCKBACK_CARRY
-        val hasFloor = { p: Vec3 -> hasFloor(level, p, VOID_DEPTH) }
         val byTarget = distance <= reach && canKnockOff(attacker, here, hasFloor, carry)
         val byFlanker = flankers.any {
             Aiming.horizontal(here, it.position()) <= reach && canKnockOff(it.position(), here, hasFloor, carry)
         }
         if (!byTarget && !byFlanker) return null
-        val inland = inlandDirection(level, here)
-        return if (inland != null) here.add(inland.scale(6.0)) else groundCentre(here, hasFloor)
+        return ringCentre ?: inlandDirection(level, here)?.let { here.add(it.scale(6.0)) }
+            ?: groundCentre(here, hasFloor)
     }
 
     /**

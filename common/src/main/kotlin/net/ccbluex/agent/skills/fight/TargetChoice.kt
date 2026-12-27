@@ -92,12 +92,17 @@ internal fun BuiltInFight.nearestOpponent(agent: Agent): LivingEntity? {
         .minByOrNull { it.distanceToSqr(player) }
 }
 
-private const val FLANK_RANGE = 9.0
+private const val FLANK_RANGE = 11.0
 private const val PEEL_MARGIN = 0.8
 private const val PEEL_CLOSER = 0.8
 private const val SWITCH_CLOSE_RANGE = 5.5
 private const val SWITCH_CLOSER_MARGIN = 0.5
+private const val FINISH_CHASE_RANGE = 6.5
+private const val FINISH_MELEE_HP = 12.0
+private const val FINISH_FIST_HP = 3.0
 private const val FINISH_HP_ADVANTAGE = 3.0
+private const val KNOCKOFF_CHASE_RANGE = 5.5
+private const val SAFE_KNOCKOFF_SELF_EDGE = 5.5
 private const val THREAT_FACE_DEGREES = 55.0
 
 /**
@@ -144,43 +149,93 @@ internal fun BuiltInFight.combatFocus(agent: Agent, primary: LivingEntity): Livi
     if (skillLevel.technique < 0.5 || runner.active != null || !rules.attacks || flankers.isEmpty()) {
         return primary
     }
+    val hostiles = visibleHostiles(agent)
+    if (hostiles.isEmpty()) return primary
+
     val lead = (body.latencyMillis / 50).coerceAtMost(2)
     val reach = swingReach() + PEEL_MARGIN
     val primaryDist = reachDistance(primary)
     val primaryBusy = !cpsMode && primary.hurtTime > lead || primaryDist > reach
+    val primaryLife = Striking.life(primary)
+    val inReach = hostiles.filter { it.hurtTime <= lead && reachDistance(it) <= reach }
+    val primaryKnockOff = !primaryBusy && rules.guardsEdges &&
+        EdgeGuard.canKnockOffTarget(body.level, player.position(), primary.position())
+
+    return knockOffInReach(inReach, primaryKnockOff)
+        ?: finishCandidate(inReach, primaryLife, Double.POSITIVE_INFINITY)
+        ?: peelCandidate(inReach, primaryBusy, primaryDist)
+        ?: finishCandidate(hostiles, primaryLife, finishCap())
+        ?: knockOffClose(hostiles, primaryKnockOff)
+        ?: closerCandidate(hostiles, primaryDist)
+        ?: primary
+}
+
+private fun BuiltInFight.visibleHostiles(agent: Agent): List<LivingEntity> {
     val senses = agent.senses
-    val hostiles = flankers.filter { other ->
+    return flankers.filter { other ->
         val hostile = senses?.isOpponent(other) == true || (recentAttackers[other.id] ?: 0L) > tick
         hostile && hasLineOfSight(other)
     }
-    if (hostiles.isEmpty()) return primary
+}
 
-    val primaryLife = Striking.life(primary)
-    val inReach = hostiles.filter { other -> other.hurtTime <= lead && reachDistance(other) <= reach }
-    val primaryKnockOff = !primaryBusy && rules.guardsEdges &&
-        EdgeGuard.canKnockOffTarget(body.level, player.position(), primary.position())
-    val knockOff = if (!primaryKnockOff && rules.guardsEdges) {
-        inReach
-            .filter { EdgeGuard.canKnockOffTarget(body.level, player.position(), it.position()) }
-            .minByOrNull(::reachDistance)
-    } else {
-        null
-    }
-    val finishable = inReach
-        .filter { Striking.life(it) <= primaryLife - FINISH_HP_ADVANTAGE }
-        .minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
-    val peel = inReach
-        .filter { other -> primaryBusy || reachDistance(other) < primaryDist - PEEL_CLOSER }
-        .minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
-    val closer = if (primaryDist > swingReach() + 0.5) {
-        hostiles
-            .filter { other ->
-                val dist = reachDistance(other)
-                dist <= SWITCH_CLOSE_RANGE && dist < primaryDist - SWITCH_CLOSER_MARGIN
-            }
-            .minByOrNull(::reachDistance)
-    } else {
-        null
-    }
-    return knockOff ?: finishable ?: peel ?: closer ?: primary
+private fun BuiltInFight.finishCap(): Double =
+    if (hands.mainHand.isSword || hands.mainHand.isAxe) FINISH_MELEE_HP else FINISH_FIST_HP
+
+private fun BuiltInFight.knockOffInReach(
+    inReach: List<LivingEntity>,
+    primaryKnockOff: Boolean,
+): LivingEntity? = if (!primaryKnockOff && rules.guardsEdges) {
+    inReach
+        .filter { EdgeGuard.canKnockOffTarget(body.level, player.position(), it.position()) }
+        .minByOrNull(::reachDistance)
+} else {
+    null
+}
+
+private fun BuiltInFight.finishCandidate(
+    candidates: List<LivingEntity>,
+    primaryLife: Double,
+    lifeCap: Double,
+): LivingEntity? = candidates.filter { other ->
+    val life = Striking.life(other)
+    reachDistance(other) <= FINISH_CHASE_RANGE &&
+        life <= lifeCap &&
+        life <= primaryLife - FINISH_HP_ADVANTAGE
+}.minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
+
+private fun BuiltInFight.peelCandidate(
+    inReach: List<LivingEntity>,
+    primaryBusy: Boolean,
+    primaryDist: Double,
+): LivingEntity? = inReach
+    .filter { other -> primaryBusy || reachDistance(other) < primaryDist - PEEL_CLOSER }
+    .minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
+
+private fun BuiltInFight.knockOffClose(
+    hostiles: List<LivingEntity>,
+    primaryKnockOff: Boolean,
+): LivingEntity? {
+    val safeEdge = !primaryKnockOff && rules.guardsEdges &&
+        EdgeGuard.nearestVoidDistance(body.level, player.position(), SAFE_KNOCKOFF_SELF_EDGE) >= SAFE_KNOCKOFF_SELF_EDGE
+    if (!safeEdge) return null
+    return hostiles
+        .filter { other ->
+            reachDistance(other) <= KNOCKOFF_CHASE_RANGE &&
+                EdgeGuard.canKnockOffTarget(body.level, player.position(), other.position())
+        }
+        .minByOrNull(::reachDistance)
+}
+
+private fun BuiltInFight.closerCandidate(
+    hostiles: List<LivingEntity>,
+    primaryDist: Double,
+): LivingEntity? = if (primaryDist > swingReach() + 0.5) {
+    hostiles
+        .filter { other ->
+            val dist = reachDistance(other)
+            dist <= SWITCH_CLOSE_RANGE && dist < primaryDist - SWITCH_CLOSER_MARGIN
+        }
+        .minByOrNull(::reachDistance)
+} else {
+    null
 }
