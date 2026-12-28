@@ -40,7 +40,10 @@ import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.EyeOfEnder
 import net.ccbluex.agent.world.entity.FishingHook
+import net.ccbluex.agent.world.entity.Ghast
+import net.ccbluex.agent.world.entity.IronGolem
 import net.ccbluex.agent.world.entity.ItemEntity
+import net.ccbluex.agent.world.entity.LargeFireball
 import net.ccbluex.agent.world.entity.Minecart
 import net.ccbluex.agent.world.entity.MinecartTNT
 import net.ccbluex.agent.world.entity.Mob
@@ -50,6 +53,7 @@ import net.ccbluex.agent.world.entity.Piglin
 import net.ccbluex.agent.world.entity.Projectile
 import net.ccbluex.agent.world.entity.Rabbit
 import net.ccbluex.agent.world.entity.Sheep
+import net.ccbluex.agent.world.entity.Silverfish
 import net.ccbluex.agent.world.entity.Spider
 import net.ccbluex.agent.world.entity.ThrownEnderpearl
 import net.ccbluex.agent.world.entity.Zombie
@@ -62,6 +66,7 @@ import net.minecraft.world.entity.animal.Animal as McAnimal
 import net.minecraft.world.entity.animal.camel.Camel as McCamel
 import net.minecraft.world.entity.animal.cow.AbstractCow as McAbstractCow
 import net.minecraft.world.entity.animal.equine.AbstractHorse as McAbstractHorse
+import net.minecraft.world.entity.animal.golem.IronGolem as McIronGolem
 import net.minecraft.world.entity.animal.pig.Pig as McPig
 import net.minecraft.world.entity.animal.rabbit.Rabbit as McRabbit
 import net.minecraft.world.entity.animal.sheep.Sheep as McSheep
@@ -74,7 +79,9 @@ import net.minecraft.world.entity.monster.Blaze as McBlaze
 import net.minecraft.world.entity.monster.Creeper as McCreeper
 import net.minecraft.world.entity.monster.Enderman as McEnderman
 import net.minecraft.world.entity.monster.Enemy as McEnemy
+import net.minecraft.world.entity.monster.Ghast as McGhast
 import net.minecraft.world.entity.monster.Monster as McMonster
+import net.minecraft.world.entity.monster.Silverfish as McSilverfish
 import net.minecraft.world.entity.monster.piglin.Piglin as McPiglin
 import net.minecraft.world.entity.monster.piglin.PiglinArmPose as McPiglinArmPose
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton as McAbstractSkeleton
@@ -85,6 +92,7 @@ import net.minecraft.world.entity.projectile.EyeOfEnder as McEyeOfEnder
 import net.minecraft.world.entity.projectile.FishingHook as McFishingHook
 import net.minecraft.world.entity.projectile.Projectile as McProjectile
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow as McAbstractArrow
+import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball as McLargeFireball
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl as McThrownEnderpearl
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat as McAbstractBoat
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart as McAbstractMinecart
@@ -102,6 +110,8 @@ private class ThrownEnderpearlView(handle: McThrownEnderpearl) : ProjectileView(
 
 private class AbstractArrowView(handle: McAbstractArrow) : ProjectileView(handle), AbstractArrow
 
+private class LargeFireballView(handle: McLargeFireball) : ProjectileView(handle), LargeFireball
+
 private class FishingHookView(override val handle: McFishingHook) : ProjectileView(handle), FishingHook {
     override val hookedIn: Entity? get() = handle.hookedIn?.toAgent()
 }
@@ -118,6 +128,12 @@ private class PiglinView(override val handle: McPiglin) : MonsterView(handle), P
     override val isBaby: Boolean get() = handle.isBaby
     override val isAdmiring: Boolean get() = handle.armPose == McPiglinArmPose.ADMIRING_ITEM
 }
+
+private class IronGolemView(handle: McIronGolem) : MobView(handle), IronGolem
+
+private class GhastView(handle: McGhast) : EnemyView(handle), Ghast
+
+private class SilverfishView(handle: McSilverfish) : MonsterView(handle), Silverfish
 
 private class EnderDragonView(override val handle: McEnderDragon) : EnemyView(handle), EnderDragon {
     override val headPosition: Vec3 get() = handle.head.position().toAgent()
@@ -214,6 +230,9 @@ internal fun createEntityView(entity: McEntity): Entity = when {
     entity is McEnderman -> EndermanView(entity)
     entity is McBlaze -> BlazeView(entity)
     entity is McPiglin -> PiglinView(entity)
+    entity is McIronGolem -> IronGolemView(entity)
+    entity is McGhast -> GhastView(entity)
+    entity is McSilverfish -> SilverfishView(entity)
     entity is McSpider -> SpiderView(entity)
     entity is McZombie -> ZombieView(entity)
     entity is McAbstractSkeleton -> SkeletonView(entity)
@@ -227,6 +246,7 @@ internal fun createEntityView(entity: McEntity): Entity = when {
     entity is McThrownEnderpearl -> ThrownEnderpearlView(entity)
     entity is McFishingHook -> FishingHookView(entity)
     entity is McAbstractArrow -> AbstractArrowView(entity)
+    entity is McLargeFireball -> LargeFireballView(entity)
     entity is McProjectile -> ProjectileView(entity)
     entity is McEndCrystal -> EndCrystalView(entity)
     entity is McMinecartTNT -> MinecartTNTView(entity)

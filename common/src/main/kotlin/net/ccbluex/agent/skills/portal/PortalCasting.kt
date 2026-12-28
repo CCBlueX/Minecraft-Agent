@@ -24,33 +24,21 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.Ending
-import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.aimAt
 import net.ccbluex.agent.skills.dig
-import net.ccbluex.agent.skills.gather.fillFluid
-import net.ccbluex.agent.skills.gather.meetsFluidSource
 import net.ccbluex.agent.skills.gather.scoopFluidAt
 import net.ccbluex.agent.skills.goTo
-import net.ccbluex.agent.skills.hold
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
-import net.ccbluex.agent.skills.reach
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.useItemOn
 import net.ccbluex.agent.tick.tickConditional
-import net.ccbluex.agent.tick.tickUntil
-import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Fluid
-import net.ccbluex.agent.world.entity.Inventory
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 
 private const val MOLD_BLOCKS_NEEDED = 18
-private const val DRAIN_WAIT_TICKS = 40
+private const val DRAIN_WAIT_TICKS = 80
 
 /**
  * Finds an existing portal frame to repair or a lava pool site within [radius], builds all ten obsidian frame blocks
@@ -63,10 +51,17 @@ private const val DRAIN_WAIT_TICKS = 40
 @JvmOverloads
 public suspend fun Agent.castAndLightNetherPortal(radius: Int = 24): PortalResult {
     val center = body.player.blockPosition()
-    val site = PortalFrames.findExisting(body.level, center, radius)
-        ?: PortalFrames.findLavaPoolSite(body.level, center, radius)
+    PortalFrames.findExisting(body.level, center, radius)?.let { existing ->
+        return buildAndLightPortal(existing, radius)
+    }
+    PortalFrames.findInlineLavaPoolSite(body.level, center, radius)?.let { inlineSite ->
+        val inlineResult = castInlineLavaPoolPortal(inlineSite, radius)
+        if (inlineResult !is PortalResult.Failed) return inlineResult
+        listener.step("inline portal cast fell back: ${inlineResult.reason}")
+    }
+    val fallback = PortalFrames.findLavaPoolSite(body.level, center, radius)
         ?: return PortalResult.Failed("no portal frame or lava pool within $radius blocks")
-    return buildAndLightPortal(site, radius)
+    return buildAndLightPortal(fallback, radius)
 }
 
 /**
@@ -126,8 +121,8 @@ public suspend fun Agent.lightNetherPortal(site: PortalSite): Boolean {
         if (!state.isAir && !state.`is`(Blocks.NETHER_PORTAL) && !dig(cell, forDrops = false)) return false
     }
     val igniter = slotOfItem(Items.FLINT_AND_STEEL) ?: slotOfItem(Items.FIRE_CHARGE) ?: return false
-    val floor = site.bottom.first()
-    return useItemOn(igniter, floor, Direction.UP) { site.isLit(level) }
+    val targets = site.bottom.sortedByDescending { if (seenPoint(it, Direction.UP) != null) 1 else 0 }
+    return targets.any { floor -> useItemOn(igniter, floor, Direction.UP) { site.isLit(level) } }
 }
 
 /**
@@ -140,7 +135,10 @@ public suspend fun Agent.lightNetherPortal(site: PortalSite): Boolean {
 @JvmOverloads
 public suspend fun Agent.enterNetherPortal(portalPos: BlockPos? = null, timeoutTicks: Int = 200): Boolean {
     val startDimension = body.level.dimension()
-    val target = portalPos ?: PortalFrames.findLitPortal(body.level, body.player.blockPosition()) ?: return false
+    var target = portalPos ?: PortalFrames.findLitPortal(body.level, body.player.blockPosition()) ?: return false
+    while (body.level.getBlockState(target.below()).`is`(Blocks.NETHER_PORTAL)) {
+        target = target.below()
+    }
     if (goTo(Vec3.atBottomCenterOf(target), 0.4) != Ending.ARRIVED) return false
     val timedOut = tickConditional(timeoutTicks) {
         takeMovement()
@@ -149,27 +147,14 @@ public suspend fun Agent.enterNetherPortal(portalPos: BlockPos? = null, timeoutT
     return !timedOut && body.level.dimension() != startDimension
 }
 
-private suspend fun Agent.placeCarriedObsidian(site: PortalSite) {
-    for (cell in site.missingFrame(body.level)) {
-        val slot = slotOfItem(Items.OBSIDIAN) ?: return
-        val state = body.level.getBlockState(cell)
-        if (!state.canBeReplaced() && !dig(cell, forDrops = false)) continue
-        placeBlock(slot, cell)
-    }
-}
-
 private suspend fun Agent.validateCastSupplies(): String? {
-    val inventory = body.player.inventory
-    if (inventory.countItem(Items.WATER_BUCKET) == 0) {
-        if (inventory.countItem(Items.BUCKET) == 0 || fillFluid(Blocks.WATER, Items.WATER_BUCKET) != true) {
-            return "water bucket required for lava-pool portal casting"
-        }
+    validateWaterBucket()?.let { return it }
+    val blocks = countBuildingBlocks()
+    return if (blocks < MOLD_BLOCKS_NEEDED) {
+        "need at least $MOLD_BLOCKS_NEEDED building blocks for cast mold"
+    } else {
+        null
     }
-    val blocks = (0 until Inventory.INVENTORY_SIZE).sumOf { slot ->
-        val stack = inventory.getItem(slot)
-        if (isBuildingBlock(stack)) stack.count else 0
-    }
-    return if (blocks < MOLD_BLOCKS_NEEDED) "need at least $MOLD_BLOCKS_NEEDED building blocks for cast mold" else null
 }
 
 private suspend fun Agent.prepareCastMold(site: PortalSite): String? =
@@ -352,52 +337,8 @@ private suspend fun Agent.ensureLavaBucket(
     return candidates.any { source -> scoopFluidAt(bucket, source, Items.LAVA_BUCKET) }
 }
 
-private suspend fun Agent.pourBucket(
-    bucketItem: Item,
-    against: BlockPos,
-    face: Direction,
-    done: () -> Boolean,
-): Boolean {
-    val slot = slotOfItem(bucketItem) ?: return false
-    if (!reach(against, face)) return false
-    try {
-        val hotbar = hold(slot)
-        if (aimAt(against, face, hotbar) == null) return false
-        body.selectHotbarSlot(hotbar)
-        body.useItem(InteractionHand.MAIN_HAND)
-        body.swing(InteractionHand.MAIN_HAND)
-        tickConditional(20) {
-            takeMovement()
-            done()
-        }
-    } finally {
-        body.releaseHotbarSlot()
-    }
-    return done()
-}
-
 private suspend fun Agent.recoverWater(site: PortalSite, waterPos: BlockPos) {
     if (body.level.getFluidState(waterPos).type != Fluid.WATER) return
-    val bucket = slotOfItem(Items.BUCKET) ?: return
-    val point = Vec3.atCenterOf(waterPos)
     climbToHighStand(site)
-    try {
-        val hotbar = hold(bucket)
-        tickUntil { ticks ->
-            if (!body.player.isAlive) return@tickUntil true
-            takeMovement()
-            body.selectHotbarSlot(hotbar)
-            body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
-            if (ticks % 4 == 0 && meetsFluidSource(waterPos)) body.useItem(InteractionHand.MAIN_HAND)
-            body.player.inventory.countItem(Items.WATER_BUCKET) > 0 || ticks >= 40
-        }
-    } finally {
-        body.releaseHotbarSlot()
-    }
+    recoverWaterInPlace(waterPos)
 }
-
-private fun Agent.slotOfItem(item: Item): Int? =
-    (0 until Inventory.INVENTORY_SIZE).firstOrNull { body.player.inventory.getItem(it).`is`(item) }
-
-private fun Agent.buildingSlot(): Int? =
-    (0 until Inventory.INVENTORY_SIZE).firstOrNull { isBuildingBlock(body.player.inventory.getItem(it)) }

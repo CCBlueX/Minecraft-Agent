@@ -31,6 +31,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.speedrun.pillarUp
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
@@ -47,12 +48,16 @@ import kotlin.math.abs
 
 private const val BOW_SPEED = 3.0
 private const val BOW_GRAVITY = 0.05
-private const val BOW_DRAW_TICKS = 20
+private const val BOW_DRAW_TICKS = 22
 private const val THROW_SPEED = 1.5
 private const val THROW_GRAVITY = 0.03
 private const val PROJECTILE_DRAG = 0.99
+private const val PROJECTILE_EYE_OFFSET = 0.1
 private const val MAX_SIM_TICKS = 140
-private const val CRYSTAL_HIT_MARGIN = 1.1
+private const val CRYSTAL_HIT_MARGIN = 0.9
+private const val PITCH_STEP = 0.25f
+private const val DIRECT_ARC_SLACK_TICKS = 10
+private const val MAX_SHOT_ATTEMPTS = 3
 
 /**
  * One end crystal on an obsidian pillar, classified by whether iron bars surround it.
@@ -120,18 +125,43 @@ public object EndCrystals {
             target.z + CRYSTAL_HIT_MARGIN,
         )
         val physics = ProjectilePhysics(speed, gravity, drag)
-        var best: ViewRotation? = null
-        var bestTicks = Int.MAX_VALUE
-        for (pitchSteps in -170..90) {
-            val xRot = pitchSteps * 0.5f
-            val rotation = ViewRotation(yRot, xRot)
-            val hitTick = simulateHit(level, eye, rotation, physics, targetBox, target.y - 4.0)
-            if (hitTick != null && hitTick < bestTicks) {
-                bestTicks = hitTick
-                best = rotation
+        val hits = ArrayList<Pair<Float, Int>>()
+        for (pitchSteps in -350..180) {
+            val xRot = pitchSteps * PITCH_STEP
+            val hitTick = simulateHit(level, eye, ViewRotation(yRot, xRot), physics, targetBox, target.y - 4.0)
+            if (hitTick != null) hits += xRot to hitTick
+        }
+        if (hits.isEmpty()) return null
+        val minTick = hits.minOf { it.second }
+        val direct = hits.filter { it.second <= minTick + DIRECT_ARC_SLACK_TICKS }.map { it.first }
+        val band = widestPitchBand(direct)
+        return ViewRotation(yRot, (band.first + band.second) * 0.5f)
+    }
+
+    private fun widestPitchBand(pitches: List<Float>): Pair<Float, Float> {
+        var bestStart = pitches[0]
+        var bestEnd = pitches[0]
+        var bestCount = 1
+        var curStart = pitches[0]
+        var curEnd = pitches[0]
+        var curCount = 1
+        for (i in 1 until pitches.size) {
+            val pitch = pitches[i]
+            if (pitch - curEnd <= PITCH_STEP + 0.01f) {
+                curEnd = pitch
+                curCount++
+            } else {
+                curStart = pitch
+                curEnd = pitch
+                curCount = 1
+            }
+            if (curCount > bestCount) {
+                bestStart = curStart
+                bestEnd = curEnd
+                bestCount = curCount
             }
         }
-        return best
+        return bestStart to bestEnd
     }
 
     private data class ProjectilePhysics(val speed: Double, val gravity: Double, val drag: Double)
@@ -148,8 +178,9 @@ public object EndCrystals {
         var vel = rotation.viewVector.scale(physics.speed)
         for (tick in 1..MAX_SIM_TICKS) {
             val next = pos.add(vel)
-            if (targetBox.clip(pos, next) != null) return tick
             val hit = level.clip(ClipContext(pos, next, ClipContext.Block.COLLIDER, null))
+            val end = if (hit.type != HitResult.Type.MISS) hit.location else next
+            if (targetBox.clip(pos, end) != null) return tick
             if (hit.type != HitResult.Type.MISS) return null
             pos = next
             vel = Vec3(vel.x * physics.drag, vel.y * physics.drag - physics.gravity, vel.z * physics.drag)
@@ -181,15 +212,42 @@ public suspend fun Agent.destroyEndCrystals(radius: Double = 96.0): Int {
 private suspend fun Agent.destroyCrystal(target: CrystalTarget): Boolean {
     val crystal = target.crystal
     if (!target.isCaged && shootCrystal(crystal)) return true
-    if (target.isCaged) openCageBar(crystal)
+    if (target.isCaged) return destroyCagedCrystal(crystal)
     if (body.player.distanceTo(crystal) <= body.maxAttackReach) {
         return strikeCrystal(crystal)
     }
     if (goTo(crystal.position(), 3.5) == Ending.ARRIVED) {
-        if (EndCrystals.isCaged(body.level, crystal)) openCageBar(crystal)
         return strikeCrystal(crystal)
     }
     return shootCrystal(crystal)
+}
+
+/**
+ * Destroys a caged pillar [crystal]: walks to the obsidian pillar base, pillars up safely beside it, breaks an iron
+ * bar, places a blast-shield block in front of feet to absorb explosion damage, detonates the crystal, and descends
+ * safely with a water-bucket MLG or ender pearl rescue.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public suspend fun Agent.destroyCagedCrystal(crystal: EndCrystal): Boolean {
+    val crystalPos = crystal.blockPosition()
+    val pillarBase = findPillarClimbSpot(crystalPos) ?: return false
+    if (goTo(Vec3.atBottomCenterOf(pillarBase), 0.25) != Ending.ARRIVED) return false
+    val climbHeight = (crystalPos.y - 1 - body.player.blockY).coerceAtLeast(0)
+    if (climbHeight > 0 && !pillarUp(climbHeight)) return false
+    body.safeWalk = true
+    val destroyed = try {
+        openCageBar(crystal)
+        placeCrystalBlastShield(crystalPos)
+        strikeCrystal(crystal)
+    } finally {
+        body.safeWalk = false
+    }
+    if (climbHeight >= 4) {
+        descendPillarSafely(crystalPos)
+    }
+    return destroyed
 }
 
 private suspend fun Agent.shootCrystal(crystal: EndCrystal): Boolean {
@@ -202,21 +260,30 @@ private suspend fun Agent.shootCrystal(crystal: EndCrystal): Boolean {
 
 private suspend fun Agent.shootWithBow(bowSlot: Int, crystal: EndCrystal): Boolean {
     val target = crystal.boundingBox.center
-    val rotation = EndCrystals.ballisticRotation(body.level, body.player.eyePosition, target, BOW_SPEED, BOW_GRAVITY)
-        ?: return false
     try {
         val hotbar = hold(bowSlot)
-        if (!aimRotation(rotation, hotbar)) return false
-        body.selectHotbarSlot(hotbar)
-        body.startUsingItem(InteractionHand.MAIN_HAND)
-        tickConditional(BOW_DRAW_TICKS) {
-            takeMovement()
+        repeat(MAX_SHOT_ATTEMPTS) {
+            if (!body.player.isAlive || !crystal.isAlive || crystal.isRemoved || loadedBowSlot() == null) {
+                return@repeat
+            }
+            val launch = body.player.eyePosition.subtract(0.0, PROJECTILE_EYE_OFFSET, 0.0)
+            val rotation = EndCrystals.ballisticRotation(body.level, launch, target, BOW_SPEED, BOW_GRAVITY)
+                ?: return false
+            if (!aimRotation(rotation, hotbar, tolerance = 1.0f)) return false
             body.selectHotbarSlot(hotbar)
             body.look(rotation, LookPurpose.AIM)
-            !body.player.isAlive || !crystal.isAlive
+            if (!body.startUsingItem(InteractionHand.MAIN_HAND)) return false
+            tickConditional(BOW_DRAW_TICKS) {
+                takeMovement()
+                body.selectHotbarSlot(hotbar)
+                body.look(rotation, LookPurpose.AIM)
+                !body.player.isAlive || !crystal.isAlive || crystal.isRemoved
+            }
+            body.selectHotbarSlot(hotbar)
+            body.look(rotation, LookPurpose.AIM)
+            body.releaseUsingItem()
+            tickConditional(35) { !crystal.isAlive || crystal.isRemoved || !body.player.isAlive }
         }
-        body.releaseUsingItem()
-        tickConditional(45) { !crystal.isAlive || crystal.isRemoved || !body.player.isAlive }
     } finally {
         if (body.isUsingItem) body.releaseUsingItem()
         body.releaseHotbarSlot()
@@ -226,20 +293,27 @@ private suspend fun Agent.shootWithBow(bowSlot: Int, crystal: EndCrystal): Boole
 
 private suspend fun Agent.throwAtCrystal(slot: Int, crystal: EndCrystal): Boolean {
     val target = crystal.boundingBox.center
-    val rotation = EndCrystals.ballisticRotation(
-        body.level,
-        body.player.eyePosition,
-        target,
-        THROW_SPEED,
-        THROW_GRAVITY,
-    ) ?: return false
     try {
         val hotbar = hold(slot)
-        if (!aimRotation(rotation, hotbar)) return false
-        body.selectHotbarSlot(hotbar)
-        body.useItem(InteractionHand.MAIN_HAND)
-        body.swing(InteractionHand.MAIN_HAND)
-        tickConditional(45) { !crystal.isAlive || crystal.isRemoved || !body.player.isAlive }
+        repeat(MAX_SHOT_ATTEMPTS) {
+            if (!body.player.isAlive || !crystal.isAlive || crystal.isRemoved || throwableSlot() == null) {
+                return@repeat
+            }
+            val launch = body.player.eyePosition.subtract(0.0, PROJECTILE_EYE_OFFSET, 0.0)
+            val rotation = EndCrystals.ballisticRotation(
+                body.level,
+                launch,
+                target,
+                THROW_SPEED,
+                THROW_GRAVITY,
+            ) ?: return false
+            if (!aimRotation(rotation, hotbar, tolerance = 1.0f)) return false
+            body.selectHotbarSlot(hotbar)
+            body.look(rotation, LookPurpose.AIM)
+            body.useItem(InteractionHand.MAIN_HAND)
+            body.swing(InteractionHand.MAIN_HAND)
+            tickConditional(35) { !crystal.isAlive || crystal.isRemoved || !body.player.isAlive }
+        }
     } finally {
         body.releaseHotbarSlot()
     }
@@ -253,6 +327,10 @@ private suspend fun Agent.openCageBar(crystal: EndCrystal) {
         .filter { body.level.getBlockState(it).`is`(Blocks.IRON_BARS) }
         .minByOrNull { it.distSqr(body.player.blockPosition()) } ?: return
     dig(bar, forDrops = false)
+    val upper = bar.above()
+    if (body.level.getBlockState(upper).`is`(Blocks.IRON_BARS)) {
+        dig(upper, forDrops = false)
+    }
 }
 
 private suspend fun Agent.strikeCrystal(crystal: EndCrystal): Boolean {
@@ -265,13 +343,13 @@ private suspend fun Agent.strikeCrystal(crystal: EndCrystal): Boolean {
     return !crystal.isAlive || crystal.isRemoved
 }
 
-private suspend fun Agent.aimRotation(rotation: ViewRotation, hotbar: Int): Boolean {
-    val timedOut = tickConditional(15) {
+private suspend fun Agent.aimRotation(rotation: ViewRotation, hotbar: Int, tolerance: Float = 2.5f): Boolean {
+    val timedOut = tickConditional(25) {
         takeMovement()
         if (hotbar >= 0) body.selectHotbarSlot(hotbar)
         body.look(rotation, LookPurpose.AIM)
-        abs(Mth.wrapDegrees(body.sentRotation.yRot - rotation.yRot)) < 2.5f &&
-            abs(body.sentRotation.xRot - rotation.xRot) < 2.5f
+        abs(Mth.wrapDegrees(body.sentRotation.yRot - rotation.yRot)) < tolerance &&
+            abs(body.sentRotation.xRot - rotation.xRot) < tolerance
     }
     return !timedOut
 }

@@ -90,10 +90,22 @@ public object GridRecipes {
         )
         recipes += shaped(Items.WHEAT, 9, listOf("H"), 'H' to setOf(Items.HAY_BLOCK))
         recipes += shaped(Items.GOLD_INGOT, 9, listOf("G"), 'G' to setOf(Items.GOLD_BLOCK))
+        recipes += shaped(Items.GOLD_INGOT, 1, listOf("NNN", "NNN", "NNN"), 'N' to setOf(Items.GOLD_NUGGET))
+        recipes += shaped(Items.IRON_INGOT, 1, listOf("NNN", "NNN", "NNN"), 'N' to setOf(Items.IRON_NUGGET))
         recipes += shaped(Items.BREAD, 1, listOf("###"), '#' to setOf(Items.WHEAT))
         item("white_wool")?.let { wool ->
             recipes += shaped(wool, 1, listOf("##", "##"), '#' to setOf(Items.STRING))
         }
+        addEquipmentAndBeds(recipes, stone, iron, gold)
+        return recipes
+    }
+
+    private fun addEquipmentAndBeds(
+        recipes: MutableList<GridRecipe>,
+        stone: Set<Item>,
+        iron: Set<Item>,
+        gold: Set<Item>,
+    ) {
         recipes += tools(planks, Items.WOODEN_PICKAXE, Items.WOODEN_AXE, Items.WOODEN_SHOVEL, Items.WOODEN_SWORD)
         recipes += tools(stone, Items.STONE_PICKAXE, Items.STONE_AXE, Items.STONE_SHOVEL, Items.STONE_SWORD)
         recipes += tools(iron, Items.IRON_PICKAXE, Items.IRON_AXE, Items.IRON_SHOVEL, Items.IRON_SWORD)
@@ -112,7 +124,6 @@ public object GridRecipes {
             val bed = item("${colorName}_bed") ?: continue
             recipes += shaped(bed, 1, listOf("###", "XXX"), '#' to setOf(wool), 'X' to planks)
         }
-        return recipes
     }
 
     private fun armor(

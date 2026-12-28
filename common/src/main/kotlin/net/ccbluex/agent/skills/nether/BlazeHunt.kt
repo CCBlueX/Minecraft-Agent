@@ -67,6 +67,7 @@ public suspend fun Agent.huntBlazes(
     ) {
         val blaze = nearestBlaze(searchRadius.toDouble())
         if (blaze != null) {
+            if (fireResistancePotionSlot() != null) drinkFireResistance()
             fightBlaze(blaze)
             continue
         }

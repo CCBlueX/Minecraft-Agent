@@ -253,6 +253,13 @@ public interface FishingHook : Projectile {
 public interface AbstractArrow : Projectile
 
 /**
+ * A ghast fireball projectile that can be deflected back by attacking it.
+ *
+ * @agent gemini-4-neon
+ */
+public interface LargeFireball : Projectile
+
+/**
  * A thrown eye of ender floating towards the nearest stronghold.
  *
  * @agent gemini-4-neon

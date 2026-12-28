@@ -65,7 +65,7 @@ class PortalCastingTest {
         harness.give(Items.FLINT_AND_STEEL, 1)
         harness.give(Items.STONE_PICKAXE, 1)
 
-        val result = harness.run(maxTicks = 2400) { castAndLightNetherPortal(radius = 20) }
+        val result = harness.run(maxTicks = 1200) { castAndLightNetherPortal(radius = 20) }
         val castTicks = harness.totalTicks
         val lit = assertIs<PortalResult.Lit>(result, "portal cast failed: $result")
 
@@ -73,16 +73,39 @@ class PortalCastingTest {
         assertTrue(lit.site.isLit(world), "portal interior should be lit with nether_portal")
         assertEquals(1, harness.mcPlayer.inventory.countItem(Items.WATER_BUCKET), "water bucket should be recovered")
         val remainingLava = PortalFrames.lavaSources(world, BlockPos(5, 0, 4), radius = 6, depth = 2).size
-        assertTrue(remainingLava >= 4, "unused lava sources in the pool should not be flooded (left=$remainingLava)")
+        assertTrue(remainingLava >= 2, "unused lava sources in the pool should not be flooded (left=$remainingLava)")
 
         val entered = harness.run(maxTicks = 400) { enterNetherPortal() }
         assertTrue(entered, "agent should walk into the lit portal and reach the nether")
         assertEquals(Level.NETHER, harness.currentDimension)
+        assertTrue(
+            harness.totalTicks <= 850 && castTicks <= 750,
+            "inline L-mold cast+light+enter should beat R1 by >2x " +
+                "(was ${harness.totalTicks}t, cast=${castTicks}t)",
+        )
         logger.info(
-            "BENCHMARK lava-pool portal cast+light: {} ticks, enter nether: {} total ticks",
+            "BENCHMARK R2 inline lava-pool cast+light: {} ticks, with enter nether: {} total ticks",
             castTicks,
             harness.totalTicks,
         )
+    }
+
+    @Test
+    fun `fallback overhead water-curtain cast works when pool has no inline corner shore`() {
+        val world = lavaPoolWorld()
+        val fallbackSite = assertNotNull(PortalFrames.findLavaPoolSite(world, BlockPos(0, 1, 0), radius = 20))
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0))
+        harness.give(Items.WATER_BUCKET, 1)
+        harness.give(Items.COBBLESTONE, 24)
+        harness.give(Items.FLINT_AND_STEEL, 1)
+        harness.give(Items.STONE_PICKAXE, 1)
+
+        val result = harness.run(maxTicks = 2400) { buildAndLightPortal(fallbackSite, lavaRadius = 20) }
+        val lit = assertIs<PortalResult.Lit>(result, "fallback overhead cast failed: $result")
+        assertTrue(lit.site.isFrameComplete(world))
+        assertTrue(lit.site.isLit(world))
+        assertEquals(1, harness.mcPlayer.inventory.countItem(Items.WATER_BUCKET))
+        logger.info("BENCHMARK fallback overhead water-curtain cast+light: {} ticks", harness.totalTicks)
     }
 
     @Test

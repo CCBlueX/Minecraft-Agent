@@ -52,7 +52,7 @@ import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs
 
 private const val DRAGON_SCAN_RANGE = 160.0
-private const val OPTIMAL_BED_HEAD_RANGE = 4.8
+private const val OPTIMAL_BED_HEAD_RANGE = 5.5
 private const val FOUNTAIN_SCAN_RADIUS = 32
 
 /**
@@ -128,17 +128,23 @@ public object DragonTactics {
         val bedrock = level.nearestBlocks(searchCenter, radius, 24, 64) { _, state ->
             state.`is`(Blocks.BEDROCK)
         }
-        val pillarBase = bedrock.firstOrNull { pos ->
+        val pillarHit = bedrock.firstOrNull { pos ->
             level.getBlockState(pos.above()).`is`(Blocks.BEDROCK) &&
                 level.getBlockState(pos.above(2)).`is`(Blocks.BEDROCK)
         } ?: return null
-        val groundY = pillarBase.y
-        val center = BlockPos(pillarBase.x, groundY, pillarBase.z)
-        val rimSide = Direction.Plane.HORIZONTAL.firstOrNull { dir ->
-            val stand = center.relative(dir, 4)
-            level.getBlockState(stand.below()).isFaceSturdy(level, stand.below(), Direction.UP) &&
-                level.getBlockState(stand).canBeReplaced()
-        } ?: Direction.SOUTH
+        var topY = pillarHit.y
+        while (level.getBlockState(BlockPos(pillarHit.x, topY + 1, pillarHit.z)).`is`(Blocks.BEDROCK)) {
+            topY++
+        }
+        val center = BlockPos(pillarHit.x, topY - 3, pillarHit.z)
+        val rimSide = Direction.Plane.HORIZONTAL
+            .filter { dir ->
+                val stand = center.relative(dir, 4)
+                level.getBlockState(stand.below()).isFaceSturdy(level, stand.below(), Direction.UP) &&
+                    level.getBlockState(stand).canBeReplaced()
+            }
+            .minByOrNull { dir -> center.relative(dir, 4).distSqr(searchCenter) }
+            ?: Direction.SOUTH
         val bedFoot = center.relative(rimSide, 2).above(1)
         val shield = center.relative(rimSide, 3)
         val stand = center.relative(rimSide, 4)
@@ -196,10 +202,12 @@ public suspend fun Agent.fightEnderDragon(options: DragonFightOptions = DragonFi
         crystalsDestroyed = destroyEndCrystals()
     }
     val initialDragon = findDragon()
-    val fountain = DragonTactics.findFountain(
-        body.level,
-        initialDragon?.fightOrigin ?: BlockPos(0, body.player.blockY, 0),
-    ) ?: return DragonResult.Failed("end exit fountain not found")
+    val fountainHint = initialDragon?.takeIf { it.isSitting }?.headPosition?.let { BlockPos.containing(it) }
+        ?: initialDragon?.fightOrigin?.takeIf { it != BlockPos.ZERO }
+    val fountain = fountainHint?.let { DragonTactics.findFountain(body.level, it) }
+        ?: DragonTactics.findFountain(body.level, body.player.blockPosition())
+        ?: DragonTactics.findFountain(body.level, BlockPos(0, body.player.blockY, 0))
+        ?: return DragonResult.Failed("end exit fountain not found")
     if (goTo(Vec3.atBottomCenterOf(fountain.standPos), 1.5) != Ending.ARRIVED) {
         return DragonResult.Failed("could not reach fountain rim")
     }
@@ -217,6 +225,10 @@ public suspend fun Agent.fightEnderDragon(options: DragonFightOptions = DragonFi
 }
 
 private suspend fun Agent.tickDragonPhase(dragon: EnderDragon, fountain: FountainSite): Int {
+    if (EndRecovery.isDangerousFall(body.player, body.level)) {
+        recoverFromDragonKnockback(fountain.center)
+        return 0
+    }
     if (DragonTactics.bedCount(body.player.inventory) > 0 && DragonTactics.isPerchingOrLanding(dragon)) {
         if (executeBedBlast(dragon, fountain)) return 1
         return 0
@@ -238,30 +250,44 @@ private suspend fun Agent.setupBlastShield(fountain: FountainSite) {
     val headSupport = fountain.bedFootPos.relative(fountain.bedFacing).below()
     for (support in listOf(headSupport, bedSupport, fountain.shieldPos)) {
         if (!body.level.getBlockState(support).canBeReplaced()) continue
-        val slot = shieldBlockSlot() ?: return
+        val slot = shieldBlockSlot() ?: break
         placeBlock(slot, support)
     }
+    goTo(Vec3.atBottomCenterOf(fountain.standPos), 0.7)
 }
 
 private suspend fun Agent.executeBedBlast(dragon: EnderDragon, fountain: FountainSite): Boolean {
+    if (!ensureBedPlaced(fountain)) return false
     val level = body.level
     val bedPos = fountain.bedFootPos
-    if (!level.getBlockState(bedPos).`is`(BlockKind.BED)) {
-        val bedSlot = bedSlot() ?: return false
-        if (!placeBedAt(bedSlot, bedPos, fountain.bedFacing)) return false
-    }
     val bedCenter = Vec3.atCenterOf(bedPos)
+    var waited = 0
     val timedOut = tickConditional(80) {
+        waited++
         takeMovement()
+        val sittingBodyReady = waited >= 25 &&
+            dragon.isSitting &&
+            dragon.hurtTime == 0 &&
+            dragon.position().distanceTo(bedCenter) <= OPTIMAL_BED_HEAD_RANGE
         !body.player.isAlive || !dragon.isAlive || !level.getBlockState(bedPos).`is`(BlockKind.BED) ||
-            DragonTactics.shouldDetonateBed(dragon, bedCenter)
+            DragonTactics.shouldDetonateBed(dragon, bedCenter) || sittingBodyReady
     }
     if (timedOut || !level.getBlockState(bedPos).`is`(BlockKind.BED)) return false
-    val hit = aimAt(bedPos, Direction.UP) ?: return false
+    val hit = aimAt(bedPos, Direction.UP) ?: aimAt(bedPos) ?: return false
     navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
     body.swing(InteractionHand.MAIN_HAND)
     tickConditional(10) { !level.getBlockState(bedPos).`is`(BlockKind.BED) || !body.player.isAlive }
     return !level.getBlockState(bedPos).`is`(BlockKind.BED)
+}
+
+private suspend fun Agent.ensureBedPlaced(fountain: FountainSite): Boolean {
+    val standCenter = Vec3.atBottomCenterOf(fountain.standPos)
+    if (body.player.position().distanceTo(standCenter) > 1.0 && goTo(standCenter, 0.7) != Ending.ARRIVED) {
+        return false
+    }
+    if (body.level.getBlockState(fountain.bedFootPos).`is`(BlockKind.BED)) return true
+    val bedSlot = bedSlot() ?: return false
+    return placeBedAt(bedSlot, fountain.bedFootPos, fountain.bedFacing)
 }
 
 private suspend fun Agent.placeBedAt(bedSlot: Int, foot: BlockPos, facing: Direction): Boolean {

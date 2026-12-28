@@ -196,9 +196,11 @@ public object PortalFrames {
         center: BlockPos,
         radius: Int = 24,
         depth: Int = 8,
-    ): BlockPos? = level.nearestBlocks(center, radius, depth, 1) { _, state ->
-        state.`is`(Blocks.NETHER_PORTAL)
-    }.firstOrNull()
+    ): BlockPos? {
+        val portals = level.nearestBlocks(center, radius, depth, 12) { _, s -> s.`is`(Blocks.NETHER_PORTAL) }
+        val bottom = portals.firstOrNull { !level.getBlockState(it.below()).`is`(Blocks.NETHER_PORTAL) }
+        return bottom ?: portals.firstOrNull()
+    }
 
     /**
      * Finds a complete or partial 4 by 5 obsidian frame (such as a ruined portal) with at least four obsidian blocks

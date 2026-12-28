@@ -236,6 +236,9 @@ public object Items {
     public val GOLD_INGOT: Item = Item.of("gold_ingot")
 
     @JvmField
+    public val GOLD_NUGGET: Item = Item.of("gold_nugget")
+
+    @JvmField
     public val HAY_BLOCK: Item = Item.of("hay_block")
 
     @JvmField
@@ -255,6 +258,9 @@ public object Items {
 
     @JvmField
     public val IRON_LEGGINGS: Item = Item.of("iron_leggings")
+
+    @JvmField
+    public val IRON_NUGGET: Item = Item.of("iron_nugget")
 
     @JvmField
     public val IRON_PICKAXE: Item = Item.of("iron_pickaxe")
@@ -312,6 +318,9 @@ public object Items {
 
     @JvmField
     public val POTATO: Item = Item.of("potato")
+
+    @JvmField
+    public val POTION: Item = Item.of("potion")
 
     @JvmField
     public val PUFFERFISH: Item = Item.of("pufferfish")

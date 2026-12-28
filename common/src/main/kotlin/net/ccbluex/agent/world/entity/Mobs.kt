@@ -150,6 +150,27 @@ public enum class DragonPhase {
 }
 
 /**
+ * A village iron golem; drops iron ingots when defeated.
+ *
+ * @agent gemini-4-neon
+ */
+public interface IronGolem : Mob
+
+/**
+ * A ghast in the nether that launches deflectable [LargeFireball] projectiles.
+ *
+ * @agent gemini-4-neon
+ */
+public interface Ghast : Enemy
+
+/**
+ * A silverfish spawned around stronghold portal rooms.
+ *
+ * @agent gemini-4-neon
+ */
+public interface Silverfish : Monster
+
+/**
  * The ender dragon boss in the End, with its [headPosition], current [phase], whether it [isSitting] on the exit
  * fountain, and the fountain's [fightOrigin] when known.
  *

@@ -94,13 +94,30 @@ internal suspend fun Agent.scoopFluidAt(bucketSlot: Int, source: BlockPos, fille
     val inventory = body.player.inventory
     val before = inventory.countItem(filledItem)
     val center = Vec3.atCenterOf(source)
-    if (goTo(center, 3.5) != Ending.ARRIVED) return false
-    val point = Vec3(source.x + 0.5, source.y + 0.9, source.z + 0.5)
+    val point = Vec3(source.x + 0.5, source.y + 0.7, source.z + 0.5)
+    if (!canSeeFluidFromHere(source, point) && goTo(center, 3.5) != Ending.ARRIVED) return false
     if (!tryScoopLoop(bucketSlot, source, point, filledItem, before)) {
         goTo(center, 2.2)
         tryScoopLoop(bucketSlot, source, point, filledItem, before)
     }
     return inventory.countItem(filledItem) > before
+}
+
+/**
+ * Whether the fluid source at [source] is within reach and unobstructed from the player's current eye position.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Agent.canSeeFluidFromHere(
+    source: BlockPos,
+    point: Vec3 = Vec3(source.x + 0.5, source.y + 0.7, source.z + 0.5),
+): Boolean {
+    val player = body.player
+    val eye = player.eyePosition
+    if (eye.distanceTo(point) > player.blockInteractionRange() - 0.15) return false
+    val clip = ClipContext(eye, point, ClipContext.Block.OUTLINE, player, ClipContext.Fluid.SOURCE_ONLY)
+    val hit = body.level.clip(clip)
+    return hit.type == HitResult.Type.BLOCK && hit.blockPos == source
 }
 
 private suspend fun Agent.tryScoopLoop(
@@ -118,8 +135,8 @@ private suspend fun Agent.tryScoopLoop(
             takeMovement()
             body.selectHotbarSlot(hotbar)
             body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
-            if (ticks % 5 == 0 && meetsFluidSource(source)) body.useItem(InteractionHand.MAIN_HAND)
-            inventory.countItem(filledItem) > before || ticks >= 30
+            if (ticks % 2 == 0 && meetsFluidSource(source)) body.useItem(InteractionHand.MAIN_HAND)
+            inventory.countItem(filledItem) > before || ticks >= 24
         }
     } finally {
         body.releaseHotbarSlot()

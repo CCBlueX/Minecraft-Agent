@@ -134,6 +134,29 @@ class NetherAndDragonTest {
     }
 
     @Test
+    fun `ballisticRotation clears obsidian pillar lip from vanilla arrow spawn height`() {
+        val world = TestWorld().fill(184, 79, 184, 216, 79, 216, Blocks.END_STONE.defaultBlockState())
+            .fill(210, 80, 199, 212, 88, 201, Blocks.OBSIDIAN.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(200, 80, 208), startDimension = Level.END)
+        harness.give(Items.BOW, 1)
+        harness.give(Items.ARROW, 16)
+        val crystal = EndCrystal(EntityTypes.END_CRYSTAL, harness.mcLevel).apply { setPos(211.5, 89.0, 200.5) }
+        harness.mcLevel.add(crystal)
+
+        val launch = Vec3(200.5, 81.52, 208.5)
+        val rotation = EndCrystals.ballisticRotation(world, launch, Vec3(211.5, 90.0, 200.5), 3.0, 0.05)
+        assertNotNull(rotation, "should find unobstructed direct arc above obsidian pillar lip")
+        assertTrue(
+            rotation.xRot < -34.5f,
+            "chosen pitch ${rotation.xRot} must clear obsidian pillar corner instead of grazing it",
+        )
+
+        val destroyed = harness.run(maxTicks = 400) { destroyEndCrystals(radius = 32.0) }
+        assertEquals(1, destroyed, "crystal atop 3x3 obsidian pillar should be shot cleanly on first volley")
+        assertFalse(crystal.isAlive)
+    }
+
+    @Test
     fun `fightEnderDragon executes one-cycle bed kill with blast shield and enters return portal`() {
         val world = TestWorld().fill(-24, 0, -24, 24, 0, 24, Blocks.END_STONE.defaultBlockState())
         val fountain = BlockPos(0, 1, 0)

@@ -1,0 +1,123 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.nether
+
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.portal.PortalResult
+import net.ccbluex.agent.skills.speedrun.SpeedrunHarness
+import net.ccbluex.agent.skills.stronghold.StrongholdEstimate
+import net.ccbluex.agent.tick.tickConditional
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.entity.MobEffects
+import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball
+import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
+import org.slf4j.LoggerFactory
+import kotlin.math.hypot
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * Benchmarks and tests for Nether structure detection & quadrant search, Fire Resistance drinking, ghast fireball
+ * deflection, and Nether `/8` blind travel with exit portal construction.
+ *
+ * @agent gemini-4-neon
+ */
+class NetherAdvancedTest {
+
+    private val logger = LoggerFactory.getLogger("NetherAdvancedTest")
+
+    init {
+        MinecraftBootstrap.ensureInitialized()
+    }
+
+    @Test
+    fun `detects Fortress and Bastion block signatures and calculates optimal Nether blind-travel ring`() {
+        val world = TestWorld().fill(-32, 0, -32, 32, 0, 32, Blocks.NETHERRACK.defaultBlockState())
+        world.fill(14, 1, 10, 16, 2, 10, Blocks.NETHER_BRICKS.defaultBlockState())
+        world.set(15, 3, 10, Blocks.NETHER_BRICK_FENCE.defaultBlockState())
+        world.fill(-14, 1, -12, -12, 1, -12, Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState())
+        world.set(-13, 2, -12, Blocks.GILDED_BLACKSTONE.defaultBlockState())
+
+        val fortress = assertNotNull(NetherStructures.detectFortress(world, BlockPos(0, 1, 0), radius = 32))
+        val bastion = assertNotNull(NetherStructures.detectBastion(world, BlockPos(0, 1, 0), radius = 32))
+        assertTrue(fortress.x in 14..16)
+        assertTrue(bastion.x in -14..-12)
+
+        val (bx, bz) = NetherStructures.optimalBlindTravelCoords(120, -90, ringRadius = 200)
+        val radius = hypot(bx.toDouble(), bz.toDouble())
+        assertTrue(radius in 195.0..205.0, "optimal blind-travel coords should sit on ~200 Nether ring (got $radius)")
+
+        val est = StrongholdEstimate(1600.0, -800.0, 100, -50, 4.0, 15.0, 2)
+        assertEquals(200 to -100, NetherStructures.blindTravelTarget(est, 0, 0))
+    }
+
+    @Test
+    fun `deflects approaching ghast fireball and drinks Fire Resistance near lava`() {
+        val world = TestWorld().fill(-16, 0, -16, 16, 0, 16, Blocks.NETHERRACK.defaultBlockState())
+            .set(2, 0, 0, Blocks.LAVA.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0), startDimension = Level.NETHER)
+        harness.giveFireResistancePotion()
+
+        val drank = harness.run(maxTicks = 120) { drinkFireResistance() }
+        assertTrue(drank, "should drink carried Fire Resistance potion")
+        assertTrue(harness.body.player.hasEffect(MobEffects.FIRE_RESISTANCE))
+
+        val fb = LargeFireball(EntityTypes.FIREBALL, harness.mcLevel).apply { setPos(4.5, 2.2, 0.5) }
+        harness.registerFireball(fb, Vec3(-0.35, 0.0, 0.0))
+
+        val deflected = harness.run(maxTicks = 40) {
+            var acted = false
+            tickConditional(30) {
+                if (tickNetherDefense()) acted = true
+                harness.fireballsDeflected > 0
+            }
+            acted
+        }
+        assertTrue(deflected && harness.fireballsDeflected >= 1, "should punch and deflect incoming ghast fireball")
+        assertEquals(0, harness.fireballHitsTaken, "deflected fireball must not hit player")
+        logger.info("BENCHMARK fire-res drink + ghast fireball deflect: {} ticks", harness.totalTicks)
+    }
+
+    @Test
+    fun `netherBlindTravel navigates to stronghold Nether coords and builds + lights obsidian exit portal`() {
+        val world = TestWorld().fill(-8, 0, -8, 28, 0, 12, Blocks.NETHERRACK.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0), startDimension = Level.NETHER)
+        harness.give(Items.OBSIDIAN, 12)
+        harness.give(Items.FLINT_AND_STEEL, 1)
+        harness.give(Items.COBBLESTONE, 16)
+
+        val result = harness.run(maxTicks = 900) {
+            netherBlindTravel(targetNetherX = 16, targetNetherZ = 0, buildExitPortal = true)
+        }
+        val lit = assertIs<PortalResult.Lit>(result, "blind travel exit portal failed: $result")
+        assertTrue(lit.site.isFrameComplete(world), "exit portal frame should be complete obsidian")
+        assertTrue(lit.site.isLit(world), "exit portal should be lit")
+        assertTrue(hypot(harness.mcPlayer.x - 16.5, harness.mcPlayer.z - 0.5) <= 10.0)
+        logger.info("BENCHMARK Nether /8 blind travel + obsidian exit portal: {} ticks", harness.totalTicks)
+    }
+}

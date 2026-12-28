@@ -57,6 +57,9 @@ public object Blocks {
     public val COBWEB: Block = Block.of("cobweb")
 
     @JvmField
+    public val CRACKED_STONE_BRICKS: Block = Block.of("cracked_stone_bricks")
+
+    @JvmField
     public val CRAFTING_TABLE: Block = Block.of("crafting_table")
 
     @JvmField
@@ -102,6 +105,9 @@ public object Blocks {
     public val FURNACE: Block = Block.of("furnace")
 
     @JvmField
+    public val GILDED_BLACKSTONE: Block = Block.of("gilded_blackstone")
+
+    @JvmField
     public val GLOWSTONE: Block = Block.of("glowstone")
 
     @JvmField
@@ -114,7 +120,13 @@ public object Blocks {
     public val GRAVEL: Block = Block.of("gravel")
 
     @JvmField
+    public val HAY_BLOCK: Block = Block.of("hay_block")
+
+    @JvmField
     public val IRON_BARS: Block = Block.of("iron_bars")
+
+    @JvmField
+    public val IRON_DOOR: Block = Block.of("iron_door")
 
     @JvmField
     public val IRON_ORE: Block = Block.of("iron_ore")
@@ -135,7 +147,13 @@ public object Blocks {
     public val MELON: Block = Block.of("melon")
 
     @JvmField
+    public val MOSSY_STONE_BRICKS: Block = Block.of("mossy_stone_bricks")
+
+    @JvmField
     public val MOVING_PISTON: Block = Block.of("moving_piston")
+
+    @JvmField
+    public val NETHER_BRICK_FENCE: Block = Block.of("nether_brick_fence")
 
     @JvmField
     public val NETHER_BRICKS: Block = Block.of("nether_bricks")
@@ -154,6 +172,9 @@ public object Blocks {
 
     @JvmField
     public val PISTON: Block = Block.of("piston")
+
+    @JvmField
+    public val POLISHED_BLACKSTONE_BRICKS: Block = Block.of("polished_blackstone_bricks")
 
     @JvmField
     public val POWDER_SNOW: Block = Block.of("powder_snow")
@@ -181,6 +202,9 @@ public object Blocks {
 
     @JvmField
     public val STONE: Block = Block.of("stone")
+
+    @JvmField
+    public val STONE_BRICKS: Block = Block.of("stone_bricks")
 
     @JvmField
     public val STICKY_PISTON: Block = Block.of("sticky_piston")
