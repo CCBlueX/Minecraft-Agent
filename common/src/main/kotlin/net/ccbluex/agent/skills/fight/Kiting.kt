@@ -169,11 +169,7 @@ internal class Kiting(private val fight: BuiltInFight) {
             )
 
     private fun shouldFinishEdge(
-        here: Vec3,
-        focus: LivingEntity,
-        focusDist: Double,
-        nearestOther: Double,
-        hereEdge: Double,
+        here: Vec3, focus: LivingEntity, focusDist: Double, nearestOther: Double, hereEdge: Double,
     ): Boolean = fight.rules.guardsEdges &&
         hereEdge >= EDGE_FINISH_OWN_MARGIN &&
         nearestOther > EDGE_FINISH_OTHER_RANGE &&
@@ -193,13 +189,8 @@ internal class Kiting(private val fight: BuiltInFight) {
     }
 
     private fun shouldTurnIn(
-        here: Vec3,
-        focus: LivingEntity,
-        focusDist: Double,
-        nearestOther: Double,
-        hereEdge: Double,
-        pincered: Boolean,
-        riskyEdge: Boolean,
+        here: Vec3, focus: LivingEntity, focusDist: Double, nearestOther: Double,
+        hereEdge: Double, pincered: Boolean, riskyEdge: Boolean,
     ): Boolean {
         if (!isVulnerable(focus) || !isAlmostReady() || focusDist > TURN_IN_RANGE) return false
         val level = fight.body.level
@@ -207,7 +198,8 @@ internal class Kiting(private val fight: BuiltInFight) {
             hereEdge >= SAFE_KNOCKOFF_EDGE &&
             EdgeGuard.canKnockOffTarget(level, here, focus.position()) &&
             nearestOther > KNOCKOFF_OTHER_RANGE
-        val finish = Striking.life(focus) <= FINISH_HP && focusDist <= fight.swingReach() + URGENT_MARGIN
+        val finishCap = if (fight.hands.mainHand.isSword || fight.hands.mainHand.isAxe) FINISH_MELEE_HP else FINISH_HP
+        val finish = Striking.life(focus) <= finishCap && focusDist <= fight.swingReach() + URGENT_MARGIN
         if (riskyEdge) {
             return knockOff || finish && nearestOther > EDGE_FINISH_OTHER_RANGE
         }
@@ -216,7 +208,8 @@ internal class Kiting(private val fight: BuiltInFight) {
                 nearestOther > SAFE_OTHER_RANGE ||
                 focusDist <= fight.swingReach() + 0.6
             )
-        val emergencyPeel = focusDist <= fight.swingReach() - 0.1 && nearestOther > PEEL_OTHER_RANGE
+        val emergencyPeel = focusDist <= fight.swingReach() ||
+            focusDist <= fight.swingReach() + 0.2 && nearestOther > PEEL_OTHER_RANGE
         return knockOff || finish || separated || emergencyPeel
     }
 
@@ -251,31 +244,25 @@ internal class Kiting(private val fight: BuiltInFight) {
     }
 
     private fun scoreDirection(
-        here: Vec3,
-        dir: Vec3,
-        opponents: List<LivingEntity>,
-        hereEdge: Double,
-        inland: Vec3?,
+        here: Vec3, dir: Vec3, opponents: List<LivingEntity>, hereEdge: Double, inland: Vec3?,
     ): Double? {
         val level = fight.body.level
         val guards = fight.rules.guardsEdges
-        val clearance = if (guards) {
-            EdgeGuard.voidEdgeDistance(here, dir, CLEARANCE_SCAN, ::hasGround)
-        } else {
-            CLEARANCE_SCAN
-        }
+        val clearance =
+            if (guards) EdgeGuard.voidEdgeDistance(here, dir, CLEARANCE_SCAN, ::hasGround) else CLEARANCE_SCAN
         if (guards && clearance < 2.0) return null
 
         var score = clearance - terrainPenalty(level, here, dir, guards, hereEdge)
-        val oppScale = if (guards && hereEdge < URGENT_EDGE_MARGIN) 0.65 else 1.0
+        val oppScale = when {
+            !guards || hereEdge >= SAFE_CORE_MARGIN -> 1.0
+            hereEdge < URGENT_EDGE_MARGIN -> 0.35
+            else -> 0.65
+        }
         if (inland != null) {
-            val pull = if (hereEdge < URGENT_EDGE_MARGIN) 6.5 else 3.2
-            score += dir.dot(inland) * (SAFE_CORE_MARGIN - hereEdge) * pull
-            score += orbitBonus(here, dir, inland, opponents)
+            val pull = if (hereEdge < URGENT_EDGE_MARGIN) 9.5 else 3.8
+            score += dir.dot(inland) * (SAFE_CORE_MARGIN - hereEdge) * pull + orbitBonus(here, dir, inland, opponents)
         }
-        for (opponent in opponents) {
-            score -= opponentPenalty(here, dir, opponent) * oppScale
-        }
+        for (opponent in opponents) score -= opponentPenalty(here, dir, opponent) * oppScale
         lastDir?.let { score += dir.dot(it) * 3.0 }
         return score
     }
@@ -285,10 +272,10 @@ internal class Kiting(private val fight: BuiltInFight) {
             val dx = opp.x - here.x
             val dz = opp.z - here.z
             val dist = hypot(dx, dz)
-            dist in 0.5..5.5 && (dx * inland.x + dz * inland.z) / dist > 0.55
+            dist in 0.5..6.5 && (dx * inland.x + dz * inland.z) / dist > 0.45
         }
         if (!blocked) return 0.0
-        return abs(dir.x * -inland.z + dir.z * inland.x) * 10.0
+        return abs(dir.x * -inland.z + dir.z * inland.x) * 16.0
     }
 
     private fun terrainPenalty(
@@ -328,21 +315,21 @@ internal class Kiting(private val fight: BuiltInFight) {
     }
 
     private fun steerAlong(
-        here: Vec3,
-        dir: Vec3,
-        focus: LivingEntity,
-        turnIn: Boolean,
-        sprintJump: Boolean = false,
+        here: Vec3, dir: Vec3, focus: LivingEntity, turnIn: Boolean, sprintJump: Boolean = false,
     ) {
         fight.moveControlled = true
         if (turnIn) {
-            fight.lookAt(Aiming.rotation(fight.player.eyePosition, focus.eyePosition), BuiltInFight.FLICK)
-            fight.footwork.stepTowardsDirection(dir, weave = false)
+            val aim = Aiming.rotation(fight.player.eyePosition, focus.eyePosition)
+            fight.lookAt(aim, BuiltInFight.FLICK)
+            if (canSprintPeel(here, focus, aim.yRot)) {
+                fight.forward = 1f; fight.strafe = 0f; fight.sprint = true
+            } else {
+                fight.footwork.stepTowardsDirection(dir, weave = false)
+            }
         } else {
             val targetYaw = dir.yRot
             fight.lookAt(ViewRotation(targetYaw, 0f), BuiltInFight.FLICK)
-            val yawDiff = abs(Mth.wrapDegrees(targetYaw - fight.yRot))
-            if (yawDiff <= SPRINT_ALIGN_YAW) {
+            if (abs(Mth.wrapDegrees(targetYaw - fight.yRot)) <= SPRINT_ALIGN_YAW) {
                 fight.forward = 1f
                 fight.strafe = 0f
                 fight.sprint = true
@@ -356,6 +343,15 @@ internal class Kiting(private val fight: BuiltInFight) {
         }
     }
 
+    private fun canSprintPeel(here: Vec3, focus: LivingEntity, aimYaw: Float): Boolean {
+        val toFocus = horizontalUnit(here, focus) ?: return false
+        val ready = fight.cpsMode || fight.body.attackStrength >= Striking.SPRINT_HIT
+        val safeAhead = !fight.rules.guardsEdges || EdgeGuard.voidEdgeDistance(here, toFocus, 4.0, ::hasGround) >= 3.5
+        return ready && safeAhead &&
+            fight.reachDistance(focus) <= fight.swingReach() + PEEL_SPRINT_MARGIN &&
+            abs(Mth.wrapDegrees(aimYaw - fight.yRot)) <= SPRINT_ALIGN_YAW
+    }
+
     private fun horizontalUnit(here: Vec3, entity: LivingEntity): Vec3? {
         val dx = entity.x - here.x
         val dz = entity.z - here.z
@@ -366,17 +362,19 @@ internal class Kiting(private val fight: BuiltInFight) {
     private companion object {
         const val DIRECTIONS = 12
         const val ACTIVE_RANGE = 10.0
-        const val SPRINT_JUMP_OPP_MIN = 4.2
-        const val SPRINT_JUMP_CROWD_MIN = 5.5
-        const val SPRINT_JUMP_EDGE_MIN = 5.0
+        const val SPRINT_JUMP_OPP_MIN = 3.3
+        const val SPRINT_JUMP_CROWD_MIN = 3.8
+        const val SPRINT_JUMP_EDGE_MIN = 5.5
         const val SPRINT_JUMP_CLEARANCE = 8.5
         const val TURN_IN_MARGIN = 0.32
         const val LUNGE_CHARGE_MARGIN = 0.10
         const val TURN_IN_RANGE = 5.6
         const val LUNGE_YAW = 40f
         const val LUNGE_MARGIN = 1.6
-        const val FINISH_HP = 7.0
-        const val URGENT_MARGIN = 0.9
+        const val FINISH_HP = 10.0
+        const val FINISH_MELEE_HP = 12.0
+        const val PEEL_SPRINT_MARGIN = 0.55
+        const val URGENT_MARGIN = 1.1
         const val SAFE_KNOCKOFF_EDGE = 4.5
         const val EDGE_TRADE_MIN = 5.5
         const val EDGE_TRADE_CARRY = 6.5
@@ -385,7 +383,7 @@ internal class Kiting(private val fight: BuiltInFight) {
         const val EDGE_FINISH_OTHER_RANGE = 3.4
         const val EDGE_FINISH_RANGE = 5.5
         const val PEEL_IN_REACH = 0.35
-        const val URGENT_EDGE_MARGIN = 4.2
+        const val URGENT_EDGE_MARGIN = 4.8
         const val SEPARATION_MARGIN = 0.7
         const val SAFE_OTHER_RANGE = 4.4
         const val PEEL_OTHER_RANGE = 3.5

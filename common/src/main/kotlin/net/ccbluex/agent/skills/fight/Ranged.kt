@@ -77,16 +77,44 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
+        val distance = fight.horizontalDistance()
         val flankerClose = fight.flankers.any {
             Aiming.horizontal(fight.player.position(), it.position()) < ABORT_RANGE
         }
-        if (fight.horizontalDistance() < ABORT_RANGE || flankerClose) return false
-        fight.lookAt(fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), SPEED, GRAVITY), 2.0)
-        if (fight.tick - since < draw) return true
+        val elapsed = fight.tick - since
+        val speed = bowSpeed(elapsed)
+        val rotation = Aiming.leadThrow(
+            eye = fight.player.eyePosition, point = target.position().add(0.0, AIM_HEIGHT, 0.0),
+            motion = fight.targetMotion(), speed = speed, gravity = GRAVITY,
+        )
+        fight.lookAt(rotation, BuiltInFight.FLICK)
+        if (distance < ABORT_RANGE || flankerClose) {
+            if (elapsed >= PANIC_DRAW && fight.aimed(rotation, PANIC_TOLERANCE)) {
+                fight.body.releaseUsingItem()
+                shot = true
+            }
+            return false
+        }
+        if (!fight.cpsMode && fight.skillLevel.technique >= 0.5 && distance < SPACE_RANGE && safeBack(fight)) {
+            fight.moveControlled = true
+            fight.forward = -1f
+        }
+        if (elapsed < draw || !fight.aimed(rotation, AIM_TOLERANCE) && elapsed < draw + AIM_EXTRA_TICKS) return true
         fight.body.releaseUsingItem()
         shot = true
         return false
     }
+
+    private fun bowSpeed(elapsed: Long): Double {
+        val t = (elapsed.coerceAtMost(20L) / 20.0)
+        val power = ((t * t + t * 2.0) / 3.0).coerceIn(0.3, 1.0)
+        return SPEED * power
+    }
+
+    private fun safeBack(fight: BuiltInFight): Boolean = !fight.rules.guardsEdges ||
+        EdgeGuard.hasFloorAlong(
+            fight.body.level, fight.player.position(), Footwork.heading(fight.yRot.toDouble()).scale(-1.0), 4.5,
+        )
 
     override fun end(fight: BuiltInFight) {
         fight.hands.holdPrimary()
@@ -97,7 +125,12 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val MIN_RANGE = 9.0
         const val MAX_RANGE = 45.0
         const val ABORT_RANGE = 5.0
+        const val SPACE_RANGE = 8.5
         const val AIM_HEIGHT = 1.2
+        const val AIM_TOLERANCE = 3.5
+        const val AIM_EXTRA_TICKS = 6
+        const val PANIC_DRAW = 10
+        const val PANIC_TOLERANCE = 9.0
 
         /**
          * A fully drawn arrow, blocks a tick.
@@ -108,28 +141,37 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
 }
 
 /**
- * At 4 to 7 blocks: casts the rod at the target and reels in once the hook caught it, which pulls the target into
- * the next hit; reels in anyway when the hook missed.
+ * At mid range: casts the rod at a vulnerable target to break its sprint, aborts immediately if the opponent enters
+ * melee reach, and swaps back to the primary weapon as soon as the hook lands.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-internal class Rod : Technique(Skill.ROD, 30, 40) {
+internal class Rod : Technique(Skill.ROD, 30, 24) {
 
     private var out = false
     private var phaseAt = 0L
+    private var startHurtTime = 0
 
+    /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         if (!fight.player.onGround() || fight.body.isUsingItem || fight.player.fishing != null) return false
-        return fight.horizontalDistance() in MIN_RANGE..MAX_RANGE && fight.hands.has { it.isOf(Items.FISHING_ROD) } &&
-            fight.hasLineOfSight(target)
+        if (target.hurtTime > 2) return false
+        val distance = fight.horizontalDistance()
+        if (!fight.cpsMode && distance < MODERN_MIN_RANGE && fight.body.attackStrength >= 0.5f) return false
+        val flankerClose = fight.flankers.any {
+            Aiming.horizontal(fight.player.position(), it.position()) < fight.swingReach() + ABORT_MARGIN
+        }
+        return !flankerClose && distance in MIN_RANGE..MAX_RANGE &&
+            fight.hands.has { it.isOf(Items.FISHING_ROD) } && fight.hasLineOfSight(target)
     }
 
     override fun begin(fight: BuiltInFight) {
         fight.hands.hold { it.isOf(Items.FISHING_ROD) }
         out = false
         phaseAt = fight.tick
+        startHurtTime = fight.target?.hurtTime ?: 0
     }
 
     /** @agent gemini-4-neon */
@@ -137,13 +179,17 @@ internal class Rod : Technique(Skill.ROD, 30, 40) {
         fight.attackHeld = true
         val target = fight.target ?: return false
         if (!fight.hands.mainHand.isOf(Items.FISHING_ROD)) return false
+        if (fight.horizontalDistance() <= fight.swingReach() + ABORT_MARGIN) return false
         val elapsed = fight.tick - phaseAt
         return if (!out) tickCast(fight, target, elapsed) else tickHook(fight, target, elapsed)
     }
 
     private fun tickCast(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
-        val rotation = fight.throwAt(target.position().add(0.0, 1.0, 0.0), SPEED, GRAVITY)
-        fight.lookAt(rotation, 3.0)
+        val rotation = Aiming.leadThrow(
+            eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
+            motion = fight.targetMotion(), speed = SPEED, gravity = GRAVITY,
+        )
+        fight.lookAt(rotation, BuiltInFight.FLICK)
         if (!fight.aimed(rotation, AIM_TOLERANCE) && elapsed < AIM_TICKS) return true
         if (!fight.hands.use()) return false
         out = true
@@ -152,11 +198,12 @@ internal class Rod : Technique(Skill.ROD, 30, 40) {
     }
 
     private fun tickHook(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
-        val hook = fight.player.fishing ?: return elapsed < 3
+        val hook = fight.player.fishing ?: return elapsed < 2
         val caught = hook.hookedIn === target ||
+            target.hurtTime > startHurtTime ||
             Aiming.nearestPoint(target, hook.position()).distanceToSqr(hook.position()) < CAUGHT_SQ
-        if (caught || hook.onGround() || elapsed > REEL_TICKS) {
-            fight.hands.use()
+        if (caught || hook.onGround() || elapsed >= REEL_TICKS) {
+            if (!fight.cpsMode || !caught) fight.hands.use()
             return false
         }
         return true
@@ -165,12 +212,14 @@ internal class Rod : Technique(Skill.ROD, 30, 40) {
     override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
 
     private companion object {
-        const val MIN_RANGE = 4.0
-        const val MAX_RANGE = 7.0
-        const val AIM_TOLERANCE = 4.0
-        const val AIM_TICKS = 8
-        const val REEL_TICKS = 15
-        const val CAUGHT_SQ = 0.25
+        const val MIN_RANGE = 4.4
+        const val MODERN_MIN_RANGE = 5.8
+        const val MAX_RANGE = 8.5
+        const val ABORT_MARGIN = 0.6
+        const val AIM_TOLERANCE = 4.5
+        const val AIM_TICKS = 4
+        const val REEL_TICKS = 8
+        const val CAUGHT_SQ = 0.36
 
         /**
          * A cast hook flies at about 1.1 blocks a tick, falling 0.03 a tick.
@@ -181,20 +230,29 @@ internal class Rod : Technique(Skill.ROD, 30, 40) {
 }
 
 /**
- * Snowballs, eggs and wind charges thrown at a target out of reach: knocks it back, off its pillar or into a hole.
+ * Snowballs, eggs and wind charges thrown at a target out of reach: knocks it back, off its pillar or into a hole,
+ * without resetting modern melee weapon charge inside close sword range unless a knock-off is available.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class Throw : Technique(Skill.THROW, 25, 15) {
 
     private var since = 0L
     private var aim = 0
 
+    /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
+        if (target.hurtTime > 2) return false
         val slot = fight.hands.find(Ranged::throwable) ?: return false
-        val max = if (fight.hands.stack(slot).isOf(Items.WIND_CHARGE)) WIND_RANGE else MAX_RANGE
-        return fight.horizontalDistance() in MIN_RANGE..max && fight.hasLineOfSight(target)
+        val stack = fight.hands.stack(slot)
+        val distance = fight.horizontalDistance()
+        val max = if (stack.isOf(Items.WIND_CHARGE)) WIND_RANGE else MAX_RANGE
+        val knockOff = fight.rules.guardsEdges &&
+            EdgeGuard.canKnockOffTarget(fight.body.level, fight.player.position(), target.position())
+        val min = if (fight.cpsMode || knockOff || stack.isOf(Items.WIND_CHARGE)) MIN_RANGE else MODERN_MIN_RANGE
+        return distance in min..max && fight.hasLineOfSight(target)
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -203,22 +261,32 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         aim = fight.slow(2, 10)
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
-        if (!Ranged.throwable(fight.hands.mainHand)) return false
+        if (!Ranged.throwable(fight.hands.mainHand) ||
+            fight.horizontalDistance() <= fight.swingReach() + ABORT_MARGIN
+        ) {
+            return false
+        }
         val gravity = if (fight.hands.mainHand.isOf(Items.WIND_CHARGE)) WIND_GRAVITY else GRAVITY
-        val rotation = fight.throwAt(target.position().add(0.0, 1.0, 0.0), SPEED, gravity)
-        fight.lookAt(rotation, 3.0)
-        if (fight.tick - since < aim && !fight.aimed(rotation, 3.0)) return true
-        fight.hands.use()
-        return false
+        val rotation = Aiming.leadThrow(
+            eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
+            motion = fight.targetMotion(), speed = SPEED, gravity = gravity,
+        )
+        fight.lookAt(rotation, BuiltInFight.FLICK)
+        val aiming = fight.tick - since < aim && !fight.aimed(rotation, 3.0)
+        if (!aiming) fight.hands.use()
+        return aiming
     }
 
     override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
 
     private companion object {
-        const val MIN_RANGE = 4.0
+        const val MIN_RANGE = 4.4
+        const val MODERN_MIN_RANGE = 7.2
+        const val ABORT_MARGIN = 0.55
         const val MAX_RANGE = 24.0
         const val WIND_RANGE = 12.0
         const val SPEED = 1.5

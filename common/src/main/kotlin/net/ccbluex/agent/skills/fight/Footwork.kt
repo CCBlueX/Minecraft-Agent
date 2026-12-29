@@ -88,8 +88,9 @@ internal class Footwork(private val fight: BuiltInFight) {
 
     /** @agent gemini-4-neon */
     fun startWtap() {
-        wtapTicks = if (fight.cpsMode) fight.random.nextInt(2, 4) else fight.random.nextInt(1, 3)
-        stap = fight.random.nextDouble() < 0.3
+        val ring = fight.rules.ringCentre != null
+        wtapTicks = if (fight.cpsMode) fight.random.nextInt(2, 4) else if (ring) 1 else fight.random.nextInt(1, 3)
+        stap = !ring && fight.random.nextDouble() < 0.3
     }
 
     /**
@@ -160,13 +161,14 @@ internal class Footwork(private val fight: BuiltInFight) {
 
     private fun airBrake(here: Vec3, preferInland: Boolean) {
         wtapTicks = 0
-        val inland = if (preferInland) EdgeGuard.inlandDirection(level, here) else null
+        val ring = fight.rules.ringCentre?.subtract(here)?.horizontal()?.takeIf { it.lengthSqr() > 0.64 }?.normalize()
+        val inland = ring ?: if (preferInland) EdgeGuard.inlandDirection(level, here) else null
         if (inland != null) {
             stepTowardsDirection(inland, weave = false)
-        } else {
-            fight.forward = 1f
-            fight.sprint = true
+            return
         }
+        fight.forward = 1f
+        fight.sprint = true
     }
 
     /**
@@ -194,7 +196,7 @@ internal class Footwork(private val fight: BuiltInFight) {
         EdgeGuard.hasFloorAlong(level, here, heading(fight.yRot.toDouble()).scale(-1.0), 5.5)
 
     private fun shouldSpaceWaiting(here: Vec3, target: LivingEntity, reachDistance: Double): Float? {
-        val grounded = player.onGround() && player.hurtTime == 0 && !isCornered
+        val grounded = player.onGround() && player.hurtTime == 0 && !isCornered && fight.rules.ringCentre == null
         val soloModern = !fight.cpsMode && fight.skillLevel.technique >= 0.5 && fight.flankers.isEmpty()
         val lead = (fight.body.latencyMillis / 50).coerceAtMost(2)
         if (!grounded || !soloModern || target.hurtTime <= lead + 2 || reachDistance >= KEEP_CHARGING) return null
@@ -392,8 +394,7 @@ internal class Footwork(private val fight: BuiltInFight) {
         fun canKnockOff(attacker: Vec3, here: Vec3, hasGround: (Vec3) -> Boolean): Boolean =
             EdgeGuard.canKnockOff(attacker, here, hasGround)
         /** @agent gemini-4-neon */
-        fun groundCentre(here: Vec3, hasGround: (Vec3) -> Boolean): Vec3? =
-            EdgeGuard.groundCentre(here, hasGround)
+        fun groundCentre(here: Vec3, hasGround: (Vec3) -> Boolean): Vec3? = EdgeGuard.groundCentre(here, hasGround)
         fun heading(yRot: Double): Vec3 = (yRot * (PI / 180.0)).let { Vec3(-sin(it), 0.0, cos(it)) }
     }
 }

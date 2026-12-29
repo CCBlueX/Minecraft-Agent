@@ -98,9 +98,10 @@ private const val PEEL_CLOSER = 0.8
 private const val SWITCH_CLOSE_RANGE = 5.5
 private const val SWITCH_CLOSER_MARGIN = 0.5
 private const val FINISH_CHASE_RANGE = 6.5
-private const val FINISH_MELEE_HP = 12.0
-private const val FINISH_FIST_HP = 3.0
-private const val FINISH_HP_ADVANTAGE = 3.0
+private const val FINISH_MELEE_HP = 14.0
+private const val FINISH_FIST_HP = 15.0
+private const val FINISH_HP_ADVANTAGE = 2.0
+private const val PROACTIVE_HOSTILE_RANGE = 4.5
 private const val KNOCKOFF_CHASE_RANGE = 5.5
 private const val SAFE_KNOCKOFF_SELF_EDGE = 5.5
 private const val THREAT_FACE_DEGREES = 55.0
@@ -173,7 +174,12 @@ internal fun BuiltInFight.combatFocus(agent: Agent, primary: LivingEntity): Livi
 private fun BuiltInFight.visibleHostiles(agent: Agent): List<LivingEntity> {
     val senses = agent.senses
     return flankers.filter { other ->
-        val hostile = senses?.isOpponent(other) == true || (recentAttackers[other.id] ?: 0L) > tick
+        val hostile = when {
+            senses != null -> senses.isOpponent(other)
+            (recentAttackers[other.id] ?: 0L) > tick -> true
+            else -> reachDistance(other) <= PROACTIVE_HOSTILE_RANGE &&
+                Shielding.facesMe(this, other, THREAT_FACE_DEGREES)
+        }
         hostile && hasLineOfSight(other)
     }
 }
