@@ -25,11 +25,16 @@ import net.ccbluex.agent.skills.market.ExposureLimits
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.skills.market.MenuSpec
+import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
+import net.minecraft.world.entity.EquipmentSlot as McEquipmentSlot
+import net.minecraft.world.entity.LivingEntity as McLivingEntity
 import net.minecraft.world.entity.monster.Blaze as McBlaze
+import net.minecraft.world.entity.monster.skeleton.Skeleton as McSkeleton
+import net.minecraft.world.entity.monster.zombie.Zombie as McZombie
 import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
@@ -57,6 +62,8 @@ internal class MockSmpRound7(private val server: MockSmpServer) {
     val claimableStacks = ArrayList<McItemStack>()
     var voidDeaths: Int = 0
     var blazesKilled: Int = 0
+    var grinderMobsKilled: Int = 0
+    var xpBottlesUsed: Int = 0
     var maxLockedCapital: Double = 0.0
     var peakEquity: Double = 0.0
 
@@ -110,14 +117,50 @@ internal class MockSmpRound7(private val server: MockSmpServer) {
         else -> false
     }
 
+    fun handleXpBottleUse(): Boolean {
+        val held = server.mcPlayer.inventory.getItem(server.mcPlayer.inventory.selectedSlot)
+        if (held.item.toAgent() != ArmorMaintenance.EXPERIENCE_BOTTLE) return false
+        held.shrink(1)
+        xpBottlesUsed++
+        val slots = listOf(
+            McEquipmentSlot.HEAD,
+            McEquipmentSlot.CHEST,
+            McEquipmentSlot.LEGS,
+            McEquipmentSlot.FEET,
+        )
+        val damaged = slots
+            .map { server.mcPlayer.getItemBySlot(it) }
+            .filter { !it.isEmpty && it.damageValue > 0 && ArmorMaintenance.hasMending(it.toAgent()) }
+            .maxByOrNull { it.damageValue }
+        if (damaged != null) {
+            damaged.damageValue = (damaged.damageValue - 16).coerceAtLeast(0)
+        }
+        return true
+    }
+
     fun handleEntityAttack(target: Entity): Boolean {
-        val mob = server.level.getEntity(target.id) as? McBlaze ?: return false
+        val mob = server.level.getEntity(target.id) as? McLivingEntity ?: return false
+        if (mob !is McBlaze && mob !is McSkeleton && mob !is McZombie) return false
         if (!mob.isAlive) return true
+        val held = server.mcPlayer.inventory.getItem(server.mcPlayer.inventory.selectedSlot).toAgent()
+        val looting = held.getEnchantmentLevel(FarmGrinder.LOOTING)
         mob.health = (mob.health - 10f).coerceAtLeast(0f)
         if (mob.health <= 0f) {
             mob.discard()
-            blazesKilled++
-            server.giveItem(Items.BLAZE_ROD, 2)
+            when (mob) {
+                is McBlaze -> {
+                    blazesKilled++
+                    server.giveItem(Items.BLAZE_ROD, 2 + looting)
+                }
+                is McSkeleton -> {
+                    grinderMobsKilled++
+                    server.giveItem(Item.of("bone"), 2 + looting)
+                }
+                is McZombie -> {
+                    grinderMobsKilled++
+                    server.giveItem(Item.of("rotten_flesh"), 2 + looting)
+                }
+            }
         }
         return true
     }

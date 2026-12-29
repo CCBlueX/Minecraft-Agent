@@ -19,11 +19,20 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import net.ccbluex.agent.bukkit.SmpHost
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.games.smp.FarmGrinder
+import net.ccbluex.agent.skills.games.smp.FarmRanker
+import net.ccbluex.agent.skills.games.smp.FarmSourceKind
+import net.ccbluex.agent.skills.games.smp.LevelSenses
+import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.PartySnapshot
+import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore
+import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
 import net.ccbluex.agent.skills.games.smp.StashSnapshot
 import net.ccbluex.agent.skills.games.smp.StashState
 import net.ccbluex.agent.skills.market.BuyOrder
@@ -35,18 +44,31 @@ import net.ccbluex.agent.skills.market.FairValueTracker
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.skills.market.MarketExposure
+import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.PriceParser
+import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.LevelBlocks
+import net.ccbluex.agent.world.Mechanics
+import net.ccbluex.agent.world.WorldBorder
+import net.ccbluex.agent.world.block.BlockEntityType
+import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.block.VoxelShape
+import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.server.v1_8_R3.DispenserRegistry
+import net.minecraft.server.v1_8_R3.Enchantment
 import net.minecraft.server.v1_8_R3.NBTTagCompound
 import net.minecraft.server.v1_8_R3.NBTTagList
 import net.minecraft.server.v1_8_R3.NBTTagString
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.util.function.Consumer
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import net.minecraft.server.v1_8_R3.Item as McItem
@@ -132,6 +154,91 @@ class SmpSpigotParityTest {
         assertEquals(1, store.backupRecoveries)
         assertEquals(50L, recovered.savedAtTicks)
         assertEquals(BlockPos(101, 64, 100), recovered.stash.stash.chest)
+    }
+
+    @Test
+    fun `SmpHost lifecycle, PartyMarketLedger, Looting StackView and FarmRanker work on 1_8_8`(@TempDir dir: File) {
+        val sword = McItemStack(McItems.DIAMOND_SWORD, 1).apply { addEnchantment(Enchantment.LOOT_BONUS_MOBS, 3) }
+        assertEquals(3, StackView.of(sword).getEnchantmentLevel(FarmGrinder.LOOTING))
+
+        val ledger = PartyMarketLedger()
+        val host = SmpHost(dir, SnapshotCheckpointOptions(intervalTicks = 100), ledger)
+        val profile = LevelSenses.Profile(
+            ownName = "LegacySpigotBot",
+            party = PartyOptions(role = Role.TRADER, trustedTeammates = setOf("LegacyFarmer")),
+        )
+        val stash = StashState(BlockPos(80, 64, 80), BlockPos(81, 64, 80), isSealed = true)
+        val entry = host.attachSession(
+            name = "LegacySpigotBot",
+            level = LegacyStubLevel(),
+            profile = profile,
+            commandSink = Consumer {},
+            restock = RestockOptions(enabled = false),
+            initialStash = stash,
+        )
+        assertTrue(ledger.tryClaimListing("legacy-ah-1", "LegacySpigotBot", 10L))
+        assertFalse(ledger.tryClaimListing("legacy-ah-1", "LegacyFarmer", 15L))
+        assertTrue(host.onBodyDespawned("LegacySpigotBot"))
+        entry.smp.restore(entry.smp.snapshot().copy(savedAtTicks = 120L))
+        assertTrue(host.onBodyDespawned("LegacySpigotBot"))
+        entry.store.file.writeText("{corrupt")
+        val respawned = assertNotNull(host.onBodyRespawned("LegacySpigotBot", LegacyStubLevel()))
+        assertEquals(1, respawned.store.backupRecoveries)
+        assertEquals(BlockPos(81, 64, 80), respawned.smp.stashIn(Level.OVERWORLD)?.chest)
+
+        val ranker = FarmRanker()
+        ranker.record(FarmSourceKind.CROP_FARM, 150.0, 200L)
+        ranker.record(FarmSourceKind.SPAWNER_GRINDER, 800.0, 200L)
+        assertEquals(
+            FarmSourceKind.SPAWNER_GRINDER,
+            ranker.bestAvailable(listOf(FarmSourceKind.CROP_FARM, FarmSourceKind.SPAWNER_GRINDER)),
+        )
+        host.close()
+    }
+
+    private class LegacyStubLevel : Level {
+        override val mechanics: Mechanics = Mechanics.V1_8
+        override val minY: Int = 0
+        override val height: Int = 256
+        override fun getBlockState(pos: BlockPos): BlockState = error("unused")
+        override fun getBlockEntity(pos: BlockPos): BlockEntityType? = null
+        override fun getFluidState(pos: BlockPos) = error("unused")
+        override fun players(): List<Player> = emptyList()
+        override fun getEntity(id: Int): Entity? = null
+        override fun getEntities(except: Entity?, area: AABB, predicate: (Entity) -> Boolean): List<Entity> =
+            emptyList()
+        override fun <T : Entity> getEntitiesOfClass(
+            type: Class<T>,
+            area: AABB,
+            predicate: (T) -> Boolean,
+        ): List<T> = emptyList()
+        override val worldBorder: WorldBorder = object : WorldBorder {
+            override val minX: Double = -1000.0
+            override val minZ: Double = -1000.0
+            override val maxX: Double = 1000.0
+            override val maxZ: Double = 1000.0
+            override val isShrinking: Boolean = false
+        }
+        override fun dimension(): String = Level.OVERWORLD
+        override fun hasCeiling(): Boolean = false
+        override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = false
+        override fun getHeight(heightmap: Heightmap, x: Int, z: Int): Int = 64
+        override val isDarkOutside: Boolean = false
+        override val isBrightOutside: Boolean = true
+        override val dayTime: Long = 1000L
+        override fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape> = emptyList()
+        override fun blockEntities(chunkX: Int, chunkZ: Int, type: BlockEntityType): List<BlockPos> = emptyList()
+        override fun findBlocks(
+            chunkX: Int,
+            chunkZ: Int,
+            minY: Int,
+            maxY: Int,
+            test: (BlockState) -> Boolean,
+        ): List<BlockPos> = emptyList()
+        override fun signs(chunkX: Int, chunkZ: Int): Map<BlockPos, List<String>> = emptyMap()
+        override val respawnPos: BlockPos = BlockPos(0, 64, 0)
+        override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
+            error("unused")
     }
 
     private fun auctionStack(

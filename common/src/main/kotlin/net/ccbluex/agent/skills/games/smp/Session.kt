@@ -27,6 +27,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
 import net.ccbluex.agent.skills.games.RoundState
 import net.ccbluex.agent.skills.market.AuctionBook
+import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.night.isShutIn
 import net.ccbluex.agent.skills.night.shelter
 import net.ccbluex.agent.skills.night.waitForMorning
@@ -61,15 +62,21 @@ internal class Session(
     val kitRenewalOptions: KitRenewalOptions = config.kitRenewal
     val snapshotStore: SmpSnapshotStore? = config.snapshotStore
     val checkpointOptions: SnapshotCheckpointOptions = config.checkpoint
+    val marketLedger: PartyMarketLedger? = config.marketLedger
 
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
-    internal val marketCache = MarketCache(config.fairValue)
+    internal val farmRanker = FarmRanker()
+    internal val marketCache = MarketCache(
+        fairValueOptions = config.fairValue,
+        ledger = config.marketLedger,
+        memberName = agent.body.player.scoreboardName,
+    )
     internal val auctionBook = AuctionBook(
         maxAuctionSlots = options.economy.live.auction.maxSlots,
         defaultTtlTicks = options.economy.live.auction.listingTtlTicks,
         ownerName = agent.body.player.scoreboardName,
-    )
+    ).also { config.marketLedger?.registerMember(agent.body.player.scoreboardName) }
     private var job: Job? = null
     internal var attacker: Player? = null
     internal var attackedAt = -1000L
@@ -90,6 +97,7 @@ internal class Session(
     internal var dimensionHarvestRetryAt = 0L
     internal var prePortalStashRetryAt = 0L
     internal var postedClaimRetryAt = 0L
+    internal var grinderRetryAt = 0L
     internal var pendingPostedClaims = 0
     internal var lastCheckpointTick = 0L
     internal var lastDimensionId: String = agent.body.level.dimension()
@@ -122,6 +130,7 @@ internal class Session(
     internal val pendingTpaOffers = ArrayDeque<PendingTpa>()
     internal val compromisedLocations = LinkedHashSet<BlockPos>()
     internal val snipedItems = LinkedHashSet<Item>()
+    internal val snipedCostByItem = LinkedHashMap<Item, Double>()
     internal val dimensionStashes = LinkedHashMap<String, StashState>().apply {
         if (initialStash.home != null || initialStash.chest != null) put(initialStash.dimensionId, initialStash)
     }
@@ -184,6 +193,11 @@ internal class Session(
     internal var chainArbitragesExecuted = 0
     internal var prePortalStashes = 0
     internal var voidRescuesCompleted = 0
+    internal var xpBottlesThrown = 0
+    internal var chestSwaps = 0
+    internal var spawnerMobsKilled = 0
+    internal var bulkShulkerItemsPacked = 0
+    internal var duplicateBidsPrevented = 0
     var hazardsEvaded = 0
         internal set
 
@@ -213,6 +227,7 @@ internal class Session(
         if (player.onGround() && !PortalSafety.isOverVoid(agent.body.level, player.blockPosition())) {
             lastSafeGround = player.position()
         }
+        syncMarketLedger()
         tickCheckpoints()
         maintainTotemState()
         handleIncomingRequests()
@@ -223,7 +238,8 @@ internal class Session(
             return
         }
         val sheltered = agent.isShutIn()
-        if (!shouldPreferBlazeHarvest() && dangers.tick(agent, sheltered)) {
+        val skipDangers = shouldPreferBlazeHarvest() || shouldPreferGrinderSweep()
+        if (!skipDangers && dangers.tick(agent, sheltered)) {
             if (!sheltered) dropJob()
             enterPhase("Dangers")
             scope.tick()
@@ -312,10 +328,8 @@ internal class Session(
             canPostProfitOrder() -> launch("PostingOrder") { postProfitOrder() }
             wantsUpgradePurchase() -> launch("Shopping") { buyNextUpgrade() }
             needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
-            hasDimensionResources() -> launch("DimensionHarvest") { harvestDimensionResources() }
-            hasRipeFarm() -> launch("Farming") { farmCrops() }
+            launchBestRankedFarmTask() -> Unit
             hasExpandableFarm() -> launch("ExpandingFarm") { expandFarmCrops() }
-            needsSmelterService() -> launch("ServicingSmelter") { serviceSmelterAndHoppers() }
             agent.body.level.isDarkOutside && !agent.isShutIn() -> launch("Sheltering") {
                 if (agent.shelter()) agent.waitForMorning()
             }

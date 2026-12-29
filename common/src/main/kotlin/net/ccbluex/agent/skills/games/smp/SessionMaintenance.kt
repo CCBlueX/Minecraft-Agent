@@ -24,9 +24,9 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
-import net.ccbluex.agent.skills.market.MarketExposure
 import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.MenuOutcome
+import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.buyFromMenu
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
@@ -47,6 +47,7 @@ internal data class SessionConfig(
     val fairValue: FairValueOptions = FairValueOptions(),
     val snapshotStore: SmpSnapshotStore? = null,
     val checkpoint: SnapshotCheckpointOptions = SnapshotCheckpointOptions(),
+    val marketLedger: PartyMarketLedger? = null,
 )
 
 /**
@@ -202,8 +203,8 @@ internal fun Session.canSnipeNow(): Boolean {
         ownerName = auctionBook.ownerName,
         nowTicks = ticks,
         exposure = live.exposure,
-        committedByItem = MarketExposure.committedByItem(auctionBook),
-    ).isNotEmpty()
+        committedByItem = effectiveCommittedByItem(),
+    ).any { canAffordTeamExposure(it.listing.stack.item, it.listing.price, economy.balance) }
 }
 
 /**
@@ -223,15 +224,17 @@ internal suspend fun Session.executeBestSnipe() {
         ownerName = auctionBook.ownerName,
         nowTicks = ticks,
         exposure = live.exposure,
-        committedByItem = MarketExposure.committedByItem(auctionBook),
-    ).firstOrNull() ?: return
+        committedByItem = effectiveCommittedByItem(),
+    ).firstOrNull { canAffordTeamExposure(it.listing.stack.item, it.listing.price, economy.balance) } ?: return
     if (isEffectivelyCombatTagged) {
         blockedCommandsPrevented++
         return
     }
     if (buyListing(snipe.listing)) {
-        marketCache.markListingBought(snipe.listing)
+        marketCache.markListingBought(snipe.listing, ticks)
         snipedItems += snipe.listing.stack.item
+        snipedCostByItem.merge(snipe.listing.stack.item, snipe.listing.price, Double::plus)
+        syncMarketLedger()
         snipesExecuted++
         snipeExpectedProfit += snipe.expectedNetProfit
         itemsBought += snipe.listing.stack.count
@@ -251,6 +254,14 @@ internal suspend fun Session.buyListing(listing: Listing): Boolean {
     val market = senses.commands.market
     val command = if (listing.source == ListingSource.AUCTION) market.auction ?: market.shop else market.shop
     if (command == null) return false
+    val ledger = marketLedger
+    val claimed = listing.source == ListingSource.AUCTION && ledger != null
+    val claimOk = !claimed ||
+        ledger.tryClaimListing(listing.id, auctionBook.ownerName, ticks, listing.stack.item, listing.price)
+    if (!claimOk) {
+        duplicateBidsPrevented++
+        return false
+    }
     marketCache.recordAttemptedListing(listing)
     val countBefore = agent.body.player.inventory.countItem(listing.stack.item)
     val category = listing.category?.let { MenuButton.ByName(it) }
@@ -271,9 +282,10 @@ internal suspend fun Session.buyListing(listing: Listing): Boolean {
         spec = options.economy.shopMenu,
         abort = abortCheck(),
     )
-    if (outcome !is MenuOutcome.Succeeded) return false
-    val countAfter = agent.body.player.inventory.countItem(listing.stack.item)
-    return countAfter > countBefore
+    val bought = outcome is MenuOutcome.Succeeded &&
+        agent.body.player.inventory.countItem(listing.stack.item) > countBefore
+    if (claimed && !bought) ledger.releaseListing(listing.id, auctionBook.ownerName)
+    return bought
 }
 
 /**
@@ -333,7 +345,20 @@ internal suspend fun Session.serviceSmelterAndHoppers() {
  */
 internal fun Session.needsKitRenewal(): Boolean {
     if (!kitRenewalOptions.enabled || ticks < kitRenewalRetryAt || isEffectivelyCombatTagged) return false
-    return !KitRenewal.assess(agent.body.player, kitRenewalOptions).isCombatReady
+    val player = agent.body.player
+    if (!KitRenewal.assess(player, kitRenewalOptions).isCombatReady) return true
+    if (!kitRenewalOptions.mendWithXpBottles) return false
+    if (!ArmorMaintenance.needsMendingRepair(player, kitRenewalOptions.mendTriggerRatio)) return false
+    val hasBottles = player.inventory.countItem(ArmorMaintenance.EXPERIENCE_BOTTLE) > 0
+    val canBuy = effectiveEconomy()?.let {
+        ArmorMaintenance.selectXpBottleListing(
+            it,
+            options.economy.reserveBalance,
+            marketCache.fairValue,
+            kitRenewalOptions.maxAuctionOverpayRatio,
+        ) != null
+    } == true
+    return hasBottles || canBuy
 }
 
 /**
@@ -367,6 +392,7 @@ internal suspend fun Session.renewCombatKit() {
     kitItemsRestoredFromStorage += outcome.fromStorage
     kitItemsBought += outcome.fromMarket
     itemsBought += outcome.fromMarket
+    xpBottlesThrown += outcome.xpBottlesThrown
     if (outcome.fromMarket > 0) restocksCompleted++
     if (!outcome.readiness.isCombatReady) {
         kitRenewalRetryAt = ticks + kitRenewalOptions.retryCooldownTicks.coerceAtLeast(10)

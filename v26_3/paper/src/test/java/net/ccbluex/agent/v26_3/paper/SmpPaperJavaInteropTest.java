@@ -19,9 +19,14 @@
 
 package net.ccbluex.agent.v26_3.paper;
 
+import net.ccbluex.agent.bukkit.SmpHost;
 import net.ccbluex.agent.math.BlockPos;
+import net.ccbluex.agent.skills.games.smp.ArmorMaintenance;
+import net.ccbluex.agent.skills.games.smp.ChestMode;
 import net.ccbluex.agent.skills.games.smp.Commands;
 import net.ccbluex.agent.skills.games.smp.DimensionResourceKind;
+import net.ccbluex.agent.skills.games.smp.FarmRanker;
+import net.ccbluex.agent.skills.games.smp.FarmSourceKind;
 import net.ccbluex.agent.skills.games.smp.LevelSenses;
 import net.ccbluex.agent.skills.games.smp.MarketSnapshot;
 import net.ccbluex.agent.skills.games.smp.PartyOptions;
@@ -40,6 +45,7 @@ import net.ccbluex.agent.skills.market.ExposureLimits;
 import net.ccbluex.agent.skills.market.FairValueOptions;
 import net.ccbluex.agent.skills.market.FairValueTracker;
 import net.ccbluex.agent.skills.market.MarketExposure;
+import net.ccbluex.agent.skills.market.PartyMarketLedger;
 import net.ccbluex.agent.world.Level;
 import net.ccbluex.agent.world.item.Items;
 import org.junit.jupiter.api.Test;
@@ -49,10 +55,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -162,5 +170,30 @@ class SmpPaperJavaInteropTest {
         assertEquals(700.0, budget, 1e-6);
         assertEquals(600, new SnapshotCheckpointOptions().getIntervalTicks());
         assertEquals(VoidRecoveryAction.PEARL_BACK, VoidRecoveryAction.valueOf("PEARL_BACK"));
+    }
+
+    @Test
+    void javaCallersUseSmpHostPartyLedgerFarmRankerAndArmorMaintenance(@TempDir File dir) {
+        PartyMarketLedger ledger = new PartyMarketLedger();
+        ledger.registerMember("JavaTraderA");
+        assertTrue(ledger.tryClaimListing("ah-1", "JavaTraderA", 10L));
+        assertFalse(ledger.tryClaimListing("ah-1", "JavaTraderB", 20L));
+        assertEquals(1, ledger.getDuplicateBidsPrevented());
+        assertTrue(ledger.isPartySeller("JavaTraderA"));
+
+        SmpHost host = new SmpHost(dir, new SnapshotCheckpointOptions(), ledger);
+        assertEquals("JavaTraderA-smp.json", host.snapshotFileFor("JavaTraderA").getName());
+        assertEquals(0, host.saveAll());
+        host.close();
+
+        FarmRanker ranker = new FarmRanker();
+        ranker.record(FarmSourceKind.CROP_FARM, 200.0, 200L);
+        ranker.record(FarmSourceKind.SPAWNER_GRINDER, 900.0, 200L);
+        assertEquals(
+            FarmSourceKind.SPAWNER_GRINDER,
+            ranker.bestAvailable(List.of(FarmSourceKind.CROP_FARM, FarmSourceKind.SPAWNER_GRINDER))
+        );
+        assertEquals(ChestMode.ELYTRA, ChestMode.valueOf("ELYTRA"));
+        assertEquals("minecraft:experience_bottle", ArmorMaintenance.EXPERIENCE_BOTTLE.getId());
     }
 }

@@ -97,6 +97,8 @@ public data class GrowthMetrics @JvmOverloads constructor(
     public val overflowStashed: Int = 0,
     public val chainsExecuted: Int = 0,
     public val eventsParsed: Int = 0,
+    public val spawnerMobsKilled: Int = 0,
+    public val bulkShulkerItemsPacked: Int = 0,
 )
 
 /**
@@ -130,6 +132,7 @@ public data class PartyMetrics @JvmOverloads constructor(
     public val sharedPulled: Int = 0,
     public val consumablesStocked: Int = 0,
     public val teamAlertsSent: Int = 0,
+    public val duplicateBidsPrevented: Int = 0,
 )
 
 /**
@@ -157,4 +160,6 @@ public data class RenewalMetrics @JvmOverloads constructor(
     public val kitRestoredFromStorage: Int = 0,
     public val kitItemsBought: Int = 0,
     public val underKittedFlees: Int = 0,
+    public val xpBottlesThrown: Int = 0,
+    public val chestSwaps: Int = 0,
 )

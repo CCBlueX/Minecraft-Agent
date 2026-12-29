@@ -77,6 +77,9 @@ public data class KitRenewalOptions @JvmOverloads constructor(
     public val avoidPvpWhenUnderKitted: Boolean = true,
     public val maxAuctionOverpayRatio: Double = 1.25,
     public val retryCooldownTicks: Int = 60,
+    public val mendWithXpBottles: Boolean = true,
+    public val mendTriggerRatio: Double = 0.60,
+    public val mendTargetRatio: Double = 0.90,
 ) {
     public companion object {
         @JvmField
@@ -114,10 +117,12 @@ public data class KitReadiness(
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
-public data class KitRenewalOutcome(
+public data class KitRenewalOutcome @JvmOverloads constructor(
     public val fromStorage: Int,
     public val fromMarket: Int,
     public val readiness: KitReadiness,
+    public val xpBottlesThrown: Int = 0,
+    public val durabilityMended: Int = 0,
 )
 
 internal val ARMOR_NEEDS: Set<KitNeedKind> = setOf(

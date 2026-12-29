@@ -1,0 +1,202 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.v26_3.paper
+
+import net.ccbluex.agent.bukkit.SmpHost
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.games.smp.Commands
+import net.ccbluex.agent.skills.games.smp.FarmRanker
+import net.ccbluex.agent.skills.games.smp.FarmSourceKind
+import net.ccbluex.agent.skills.games.smp.LevelSenses
+import net.ccbluex.agent.skills.games.smp.PartyOptions
+import net.ccbluex.agent.skills.games.smp.RestockOptions
+import net.ccbluex.agent.skills.games.smp.Role
+import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
+import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
+import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.UtilityCommands
+import net.ccbluex.agent.skills.market.AuctionBookSnapshot
+import net.ccbluex.agent.skills.market.Economy
+import net.ccbluex.agent.skills.market.ExposureLimits
+import net.ccbluex.agent.skills.market.PartyMarketLedger
+import net.ccbluex.agent.skills.market.SellQuote
+import net.ccbluex.agent.skills.market.TrackedAuction
+import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.LevelBlocks
+import net.ccbluex.agent.world.WorldBorder
+import net.ccbluex.agent.world.block.BlockEntityType
+import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.block.VoxelShape
+import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.Items
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.util.function.Consumer
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/**
+ * Verifies [SmpHost] server-side lifecycle persistence (attach, chat events, despawn checkpoint, `.bak` corruption
+ * recovery on respawn, and restart restoration) plus [PartyMarketLedger] and [FarmRanker] on Paper 26.3.
+ *
+ * @agent gemini-4-neon
+ */
+class SmpPaperHostLifecycleTest {
+
+    @Test
+    fun `SmpHost persists across despawn, self-heals bak on respawn and restores across restart`(@TempDir dir: File) {
+        val ledger = PartyMarketLedger()
+        val host = SmpHost(dir, SnapshotCheckpointOptions(intervalTicks = 100), ledger)
+        val commands = ArrayList<String>()
+        val profile = LevelSenses.Profile(
+            ownName = "PaperHostTrader",
+            commands = Commands(utility = UtilityCommands(enderChest = "/ec")),
+            party = PartyOptions(role = Role.TRADER, trustedTeammates = setOf("PaperHostFarmer")),
+        )
+        val initialStash = StashState(
+            home = BlockPos(200, 12, 200),
+            chest = BlockPos(201, 12, 200),
+            isSealed = true,
+            stashedItems = 14,
+            dimensionId = Level.OVERWORLD,
+        )
+        val managed = host.attachSession(
+            name = "PaperHostTrader",
+            level = StubLevel(Level.OVERWORLD),
+            profile = profile,
+            commandSink = Consumer(commands::add),
+            restock = RestockOptions(enabled = false),
+            initialStash = initialStash,
+        )
+        assertTrue(ledger.isPartySeller("PaperHostTrader"))
+
+        // Save two generations so .bak holds valid prior state
+        val snap1 = managed.smp.snapshot().copy(
+            auctions = AuctionBookSnapshot(
+                activeListings = listOf(TrackedAuction("host-ah-1", Items.DIAMOND, 4, 1_600.0, 120L)),
+            ),
+            savedAtTicks = 120L,
+        )
+        managed.smp.restore(snap1)
+        assertTrue(host.onBodyDespawned("PaperHostTrader"))
+        managed.smp.restore(snap1.copy(savedAtTicks = 220L))
+        assertTrue(host.onBodyDespawned("PaperHostTrader"))
+        assertTrue(managed.store.backupFile.isFile)
+
+        // Corrupt primary snapshot before chunk reload / respawn -> SmpHost must recover from .bak
+        managed.store.file.writeText("{corrupt-restart")
+        val respawned = assertNotNull(host.onBodyRespawned("PaperHostTrader", StubLevel(Level.OVERWORLD)))
+        assertEquals(1, respawned.store.backupRecoveries)
+        assertNotNull(SmpSnapshotCodec.load(respawned.store.file), "primary snapshot self-healed")
+        assertEquals(1, respawned.smp.snapshot().auctions.activeListings.size)
+        assertEquals(BlockPos(201, 12, 200), respawned.smp.stashIn(Level.OVERWORLD)?.chest)
+
+        // Server shutdown saveAll + fresh SmpHost restart
+        assertEquals(1, host.saveAll())
+        host.close()
+        val restartedHost = SmpHost(dir, ledger = PartyMarketLedger())
+        val restored = restartedHost.attachSession(
+            name = "PaperHostTrader",
+            level = StubLevel(Level.OVERWORLD),
+            profile = profile,
+            commandSink = Consumer {},
+            restock = RestockOptions(enabled = false),
+        )
+        assertEquals(1, restored.restoreCount)
+        assertEquals(1, restored.smp.snapshot().auctions.activeListings.size)
+        assertEquals(Role.TRADER, restored.smp.snapshot().party.role)
+    }
+
+    @Test
+    fun `FarmRanker shifts dynamically to spawner grinder when mob drop prices surge`() {
+        val economy = object : Economy {
+            override val balance: Double = 2_000.0
+            override val sellQuotes: List<SellQuote> = listOf(
+                SellQuote(Items.BAMBOO, 8.0, "crops"),
+                SellQuote(Item.of("bone"), 95.0, "mobs"),
+            )
+            override fun sellMultiplier(category: String): Double = if (category == "mobs") 2.0 else 1.0
+        }
+        val ranker = FarmRanker()
+        val best = ranker.bestAvailable(
+            listOf(FarmSourceKind.CROP_FARM, FarmSourceKind.SPAWNER_GRINDER),
+            economy,
+        )
+        assertEquals(FarmSourceKind.SPAWNER_GRINDER, best)
+
+        val ledger = PartyMarketLedger()
+        ledger.registerMember("BotA")
+        assertEquals(
+            700.0,
+            ledger.availableTeamBudgetFor("BotA", Items.DIAMOND, 2_000.0, 200.0, ExposureLimits(0.35, 0.75, 0.15)),
+            1e-6,
+        )
+    }
+
+    private class StubLevel(private val dim: String) : Level {
+        override val minY: Int = -64
+        override val height: Int = 384
+        override fun getBlockState(pos: BlockPos): BlockState = error("unused")
+        override fun getBlockEntity(pos: BlockPos): BlockEntityType? = null
+        override fun getFluidState(pos: BlockPos) = error("unused")
+        override fun players(): List<Player> = emptyList()
+        override fun getEntity(id: Int): Entity? = null
+        override fun getEntities(except: Entity?, area: AABB, predicate: (Entity) -> Boolean): List<Entity> =
+            emptyList()
+        override fun <T : Entity> getEntitiesOfClass(
+            type: Class<T>,
+            area: AABB,
+            predicate: (T) -> Boolean,
+        ): List<T> = emptyList()
+        override val worldBorder: WorldBorder = object : WorldBorder {
+            override val minX: Double = -1000.0
+            override val minZ: Double = -1000.0
+            override val maxX: Double = 1000.0
+            override val maxZ: Double = 1000.0
+            override val isShrinking: Boolean = false
+        }
+        override fun dimension(): String = dim
+        override fun hasCeiling(): Boolean = dim == Level.NETHER
+        override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = false
+        override fun getHeight(heightmap: Heightmap, x: Int, z: Int): Int = 64
+        override val isDarkOutside: Boolean = false
+        override val isBrightOutside: Boolean = true
+        override val dayTime: Long = 1000L
+        override fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape> = emptyList()
+        override fun blockEntities(chunkX: Int, chunkZ: Int, type: BlockEntityType): List<BlockPos> = emptyList()
+        override fun findBlocks(
+            chunkX: Int,
+            chunkZ: Int,
+            minY: Int,
+            maxY: Int,
+            test: (BlockState) -> Boolean,
+        ): List<BlockPos> = emptyList()
+        override fun signs(chunkX: Int, chunkZ: Int): Map<BlockPos, List<String>> = emptyMap()
+        override val respawnPos: BlockPos = BlockPos(0, 64, 0)
+        override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
+            error("unused")
+    }
+}

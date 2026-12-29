@@ -330,6 +330,8 @@ internal fun Session.growthMetrics(): GrowthMetrics = GrowthMetrics(
     overflowStashed = overflowStashed,
     chainsExecuted = chainsExecuted,
     eventsParsed = eventsParsed,
+    spawnerMobsKilled = spawnerMobsKilled,
+    bulkShulkerItemsPacked = bulkShulkerItemsPacked,
 )
 
 /**
@@ -357,6 +359,7 @@ internal fun Session.partyMetrics(): PartyMetrics = PartyMetrics(
     sharedPulled = sharedPulled,
     consumablesStocked = consumablesStocked,
     teamAlertsSent = teamAlertsSent,
+    duplicateBidsPrevented = maxOf(duplicateBidsPrevented, marketLedger?.duplicateBidsPrevented ?: 0),
 )
 
 /**
@@ -378,6 +381,8 @@ internal fun Session.renewalMetrics(): RenewalMetrics = RenewalMetrics(
     kitRestoredFromStorage = kitItemsRestoredFromStorage,
     kitItemsBought = kitItemsBought,
     underKittedFlees = underKittedFlees,
+    xpBottlesThrown = xpBottlesThrown,
+    chestSwaps = chestSwaps,
 )
 
 /**

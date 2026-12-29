@@ -181,13 +181,11 @@ internal fun Session.launchRoleSpecificTask(): Boolean = when (partyOptions.role
 
 private fun Session.launchFarmerTask(): Boolean {
     when {
-        hasDimensionResources() -> launch("DimensionHarvest") { harvestDimensionResources() }
-        hasRipeFarm() -> launch("Farming") { farmCrops() }
+        launchBestRankedFarmTask() -> Unit
         canFarmerExpand() -> launch("ExpandingFarm") {
             expandFarmCrops()
             farmerExpandRetryAt = ticks + FARMER_EXPAND_COOLDOWN_TICKS
         }
-        needsSmelterService() -> launch("ServicingSmelter") { serviceSmelterAndHoppers() }
         shouldDepositFarmerSurplus() -> launch("DepositingSurplus") { depositFarmerSurplus() }
         needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
         else -> launch("Idle") { waitTicks(10) }

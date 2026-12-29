@@ -1,0 +1,310 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.bukkit
+
+import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.games.smp.KitRenewalOptions
+import net.ccbluex.agent.skills.games.smp.LevelSenses
+import net.ccbluex.agent.skills.games.smp.RestockOptions
+import net.ccbluex.agent.skills.games.smp.ServerEvent
+import net.ccbluex.agent.skills.games.smp.Smp
+import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore
+import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
+import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.market.Economy
+import net.ccbluex.agent.skills.market.PartyMarketLedger
+import net.ccbluex.agent.world.Level
+import java.io.File
+import java.util.Locale
+import java.util.function.Consumer
+
+/**
+ * Server-side SMP lifecycle manager bridging [Bots], [LevelSenses], [SmpSnapshotStore] and optional
+ * [PartyMarketLedger] on Paper 26.3 and Spigot 1.8.8: automatically checkpoints each bot's SMP snapshot on despawn,
+ * death, chunk unload and server shutdown, and restores it cleanly (with `.bak` corruption self-healing) when the bot
+ * respawns or the server restarts.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public class SmpHost @JvmOverloads constructor(
+    public val storageDir: File,
+    public val defaultCheckpoint: SnapshotCheckpointOptions = SnapshotCheckpointOptions(),
+    public val ledger: PartyMarketLedger? = null,
+) : BotListener {
+
+    /**
+     * Attached SMP session record owned by [SmpHost] for one bot.
+     *
+     * @agent gemini-4-neon
+     */
+    public class ManagedBot internal constructor(
+        public val name: String,
+        public val profile: LevelSenses.Profile,
+        public val store: SmpSnapshotStore,
+        internal val restock: RestockOptions,
+        internal val kitRenewal: KitRenewalOptions,
+        internal val initialStash: StashState,
+        internal val baseEconomy: Economy?,
+        internal val commandSink: Consumer<String>,
+        senses: LevelSenses,
+        smp: Smp,
+    ) {
+        /**
+         * Live [LevelSenses] bound to the bot's current level.
+         */
+        public var senses: LevelSenses = senses
+            internal set
+
+        /**
+         * Active [Smp] game mode bound to [store] and optional shared ledger.
+         */
+        public var smp: Smp = smp
+            internal set
+
+        /**
+         * Number of times this bot's SMP session has been restored across spawns or restarts.
+         */
+        public var restoreCount: Int = 0
+            internal set
+    }
+
+    private val managed = LinkedHashMap<String, ManagedBot>()
+    private var boundBots: Bots? = null
+
+    /**
+     * Binds this host to [bots] as a [BotListener] so every spawn, despawn, death and removal is tracked automatically.
+     */
+    public fun bind(bots: Bots): SmpHost {
+        boundBots?.removeListener(this)
+        boundBots = bots
+        bots.addListener(this)
+        return this
+    }
+
+    /**
+     * Attaches an SMP lifecycle session to a live Bukkit [bot], restoring any persisted snapshot (falling back to
+     * `.bak` if corrupt) and starting [Bot.play] when [bot] currently has a spawned body.
+     */
+    @JvmOverloads
+    public fun attach(
+        bot: Bot,
+        profile: LevelSenses.Profile,
+        restock: RestockOptions = RestockOptions(),
+        kitRenewal: KitRenewalOptions = KitRenewalOptions.DISABLED,
+        initialStash: StashState = StashState(),
+        baseEconomy: Economy? = null,
+        commandSink: Consumer<String>? = null,
+    ): ManagedBot {
+        val sink = commandSink ?: Consumer { raw ->
+            val clean = raw.trim().removePrefix("/")
+            if (clean.isNotEmpty()) bot.player?.performCommand(clean)
+        }
+        val level = checkNotNull(bot.body?.level) { "Bot ${bot.name} has no spawned body" }
+        val entry = attachSession(
+            name = bot.name,
+            level = level,
+            profile = profile,
+            commandSink = sink,
+            restock = restock,
+            kitRenewal = kitRenewal,
+            initialStash = initialStash,
+            baseEconomy = baseEconomy,
+        )
+        bot.play(entry.smp)
+        return entry
+    }
+
+    /**
+     * Attaches an SMP lifecycle session directly over [level] (for headless host drivers and Paper/Spigot tests
+     * without a full running server), restoring any existing `.json` or `.bak` snapshot from [storageDir].
+     */
+    @JvmOverloads
+    public fun attachSession(
+        name: String,
+        level: Level,
+        profile: LevelSenses.Profile,
+        commandSink: Consumer<String>,
+        restock: RestockOptions = RestockOptions(),
+        kitRenewal: KitRenewalOptions = KitRenewalOptions.DISABLED,
+        initialStash: StashState = StashState(),
+        baseEconomy: Economy? = null,
+    ): ManagedBot {
+        storageDir.mkdirs()
+        val store = SmpSnapshotStore(snapshotFileFor(name))
+        val senses = LevelSenses(level, profile, commandSink, baseEconomy = baseEconomy)
+        val hasSaved = store.file.isFile || store.backupFile.isFile
+        val smp = buildSmp(senses, store, restock, kitRenewal, initialStash)
+        val entry = ManagedBot(
+            name = name,
+            profile = profile,
+            store = store,
+            restock = restock,
+            kitRenewal = kitRenewal,
+            initialStash = initialStash,
+            baseEconomy = baseEconomy,
+            commandSink = commandSink,
+            senses = senses,
+            smp = smp,
+        )
+        if (hasSaved && store.load() != null) entry.restoreCount++
+        ledger?.registerMember(profile.ownName)
+        managed[key(name)] = entry
+        return entry
+    }
+
+    /**
+     * Managed SMP entry for [name] (case-insensitive), or null when not attached.
+     */
+    public fun get(name: String): ManagedBot? = managed[key(name)]
+
+    /**
+     * All currently managed SMP entries.
+     */
+    public val all: List<ManagedBot>
+        get() = managed.values.toList()
+
+    /**
+     * Persists a checkpoint for [name] when its body despawns or its chunk unloads; returns true when saved.
+     */
+    public fun onBodyDespawned(name: String): Boolean {
+        val entry = managed[key(name)] ?: return false
+        return entry.store.saveFrom(entry.smp)
+    }
+
+    /**
+     * Rebinds [name] onto a freshly spawned [level], restores its persisted snapshot (recovering from `.bak` on
+     * primary corruption), and returns the refreshed [ManagedBot]; null when [name] is not attached.
+     */
+    public fun onBodyRespawned(name: String, level: Level): ManagedBot? {
+        val entry = managed[key(name)] ?: return null
+        val freshSenses = LevelSenses(level, entry.profile, entry.commandSink, baseEconomy = entry.baseEconomy)
+        val freshSmp = buildSmp(freshSenses, entry.store, entry.restock, entry.kitRenewal, entry.initialStash)
+        entry.senses = freshSenses
+        entry.smp = freshSmp
+        entry.restoreCount++
+        return entry
+    }
+
+    /**
+     * Forwards a server chat line to [name]'s [LevelSenses] and returns parsed [ServerEvent]s.
+     */
+    public fun onChat(name: String, text: String): List<ServerEvent> =
+        managed[key(name)]?.senses?.onChat(text).orEmpty()
+
+    /**
+     * Forwards an actionbar line to [name]'s [LevelSenses] and returns parsed [ServerEvent]s.
+     */
+    public fun onActionBar(name: String, text: String): List<ServerEvent> =
+        managed[key(name)]?.senses?.onActionBar(text).orEmpty()
+
+    /**
+     * Forwards scoreboard sidebar [lines] to [name]'s [LevelSenses].
+     */
+    public fun onScoreboard(name: String, lines: List<String>) {
+        managed[key(name)]?.senses?.onScoreboard(lines)
+    }
+
+    /**
+     * Saves atomic checkpoints for every attached bot (for graceful server shutdown or reload); returns how many
+     * snapshots succeeded.
+     */
+    public fun saveAll(): Int = managed.values.count { it.store.saveFrom(it.smp) }
+
+    /**
+     * Saves and detaches [name] from this host.
+     */
+    public fun detach(name: String): Boolean {
+        val entry = managed.remove(key(name)) ?: return false
+        entry.store.saveFrom(entry.smp)
+        return true
+    }
+
+    /**
+     * Saves every managed bot and unregisters from any bound [Bots] manager.
+     */
+    public fun close() {
+        saveAll()
+        boundBots?.removeListener(this)
+        boundBots = null
+        managed.clear()
+    }
+
+    override fun spawned(bot: Bot) {
+        val level = bot.body?.level ?: return
+        val entry = onBodyRespawned(bot.name, level) ?: return
+        bot.play(entry.smp)
+    }
+
+    override fun despawned(bot: Bot) {
+        onBodyDespawned(bot.name)
+    }
+
+    override fun died(bot: Bot) {
+        val entry = managed[key(bot.name)] ?: return
+        val pos = bot.body?.player?.blockPosition()
+        if (pos != null) entry.senses.onDeath(pos)
+        entry.store.saveFrom(entry.smp)
+    }
+
+    override fun removed(bot: Bot) {
+        detach(bot.name)
+    }
+
+    /**
+     * Snapshot file path for [name] under [storageDir].
+     */
+    public fun snapshotFileFor(name: String): File {
+        val safe = name.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifEmpty { "bot" }
+        return File(storageDir, "$safe-smp.json")
+    }
+
+    private fun buildSmp(
+        senses: LevelSenses,
+        store: SmpSnapshotStore,
+        restock: RestockOptions,
+        kitRenewal: KitRenewalOptions,
+        initialStash: StashState,
+    ): Smp {
+        val smp = senses.createGameMode(
+            restock = restock,
+            kitRenewal = kitRenewal,
+            initialStash = initialStash,
+        ).withSnapshotStore(store, defaultCheckpoint)
+        ledger?.let { smp.withMarketLedger(it) }
+        return smp
+    }
+
+    private fun key(name: String): String = name.trim().lowercase(Locale.ROOT)
+
+    public companion object {
+        /**
+         * Creates an [SmpHost] already bound to [bots] with checkpoints stored under [storageDir].
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun create(
+            bots: Bots,
+            storageDir: File,
+            defaultCheckpoint: SnapshotCheckpointOptions = SnapshotCheckpointOptions(),
+            ledger: PartyMarketLedger? = null,
+        ): SmpHost = SmpHost(storageDir, defaultCheckpoint, ledger).bind(bots)
+    }
+}

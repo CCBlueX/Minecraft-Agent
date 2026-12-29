@@ -24,6 +24,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.games.GameMode
 import net.ccbluex.agent.skills.games.RoundSenses
 import net.ccbluex.agent.skills.market.FairValueOptions
+import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.world.entity.Entity
 
 /**
@@ -49,6 +50,7 @@ public class Smp @JvmOverloads constructor(
     private var fairValueOptions: FairValueOptions = FairValueOptions()
     private var snapshotStore: SmpSnapshotStore? = null
     private var checkpointOptions: SnapshotCheckpointOptions = SnapshotCheckpointOptions()
+    private var marketLedger: PartyMarketLedger? = null
     private var pendingSnapshot: SmpSnapshot? = null
     private val pendingEvents = ArrayDeque<ServerEvent>()
 
@@ -159,6 +161,24 @@ public class Smp @JvmOverloads constructor(
         session?.stashIn(dimensionId)
             ?: pendingSnapshot?.stash?.stashFor(dimensionId)
             ?: initialStash.takeIf { it.dimensionId == dimensionId && (it.home != null || it.chest != null) }
+
+    /**
+     * Attaches a shared [PartyMarketLedger] so co-op teammates share fair-value baselines, raced-listing blacklists,
+     * listing reservations and team-wide bankroll exposure caps.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun withMarketLedger(ledger: PartyMarketLedger): Smp {
+        marketLedger = ledger
+        return this
+    }
+
+    /**
+     * Realized `$/min` throughput report recorded for [kind] in the active session, or null if not yet run.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun farmYieldReport(kind: FarmSourceKind): FarmYieldReport? = session?.farmRanker?.report(kind)
 
     /**
      * Configures rolling fair-value and spoof-protection parameters for this [Smp] instance before ticking.
@@ -299,6 +319,7 @@ public class Smp @JvmOverloads constructor(
                     fairValue = fairValueOptions,
                     snapshotStore = snapshotStore,
                     checkpoint = checkpointOptions,
+                    marketLedger = marketLedger,
                 ),
             ).also { created ->
                 session = created

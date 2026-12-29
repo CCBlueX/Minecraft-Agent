@@ -20,7 +20,9 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Items
 import java.util.Locale
 
 /**
@@ -146,7 +148,10 @@ internal fun Session.tickPvpAndCombatTag(): Boolean {
 }
 
 private fun Session.handleVoidRecoveryTick(live: Senses): Boolean {
+    val wasWearingElytra = agent.body.player.getItemBySlot(EquipmentSlot.CHEST).`is`(Items.ELYTRA)
     val action = PortalSafety.voidRecoveryStep(agent, live, lastSafeGround)
+    val nowWearingElytra = agent.body.player.getItemBySlot(EquipmentSlot.CHEST).`is`(Items.ELYTRA)
+    if (wasWearingElytra != nowWearingElytra) chestSwaps++
     if (action == VoidRecoveryAction.NONE || action == VoidRecoveryAction.EDGE_HOLD) {
         val player = agent.body.player
         val safe = player.onGround() && !PortalSafety.isOverVoid(agent.body.level, player.blockPosition())
@@ -154,6 +159,7 @@ private fun Session.handleVoidRecoveryTick(live: Senses): Boolean {
             voidRescuesCompleted++
             wasInVoidRecovery = false
             agent.body.releaseHotbarSlot()
+            if (ArmorMaintenance.swapChestTo(agent, ChestMode.CHESTPLATE)) chestSwaps++
         }
         return false
     }
@@ -229,6 +235,7 @@ private fun Session.handleTrapDecision(decision: CombatDecision.EscapeTrap, live
 }
 
 private fun Session.handleEvadeDecision(decision: CombatDecision.EvadeHazard) {
+    if (ArmorMaintenance.swapChestTo(agent, ChestMode.CHESTPLATE)) chestSwaps++
     if (Combat.evadeStep(agent, decision)) blastCoversPlaced++
     hazardsEvaded++
     enterPhase("Evading")
@@ -236,6 +243,7 @@ private fun Session.handleEvadeDecision(decision: CombatDecision.EvadeHazard) {
 }
 
 private fun Session.handleBuffDecision(decision: CombatDecision.ApplyBuff) {
+    if (ArmorMaintenance.swapChestTo(agent, ChestMode.CHESTPLATE)) chestSwaps++
     if (Combat.restockOffhandTotem(agent)) totemsRestocked++
     if (Combat.buffStep(agent, decision) && ticks - lastBuffCountTick >= BUFF_COUNT_COOLDOWN) {
         buffsUsed++
@@ -246,6 +254,7 @@ private fun Session.handleBuffDecision(decision: CombatDecision.ApplyBuff) {
 }
 
 private fun Session.handleBreakShieldDecision(decision: CombatDecision.BreakShield) {
+    if (ArmorMaintenance.swapChestTo(agent, ChestMode.CHESTPLATE)) chestSwaps++
     if (Combat.restockOffhandTotem(agent)) totemsRestocked++
     val struck = Combat.breakShieldStep(agent, decision)
     if (struck) {
@@ -258,6 +267,7 @@ private fun Session.handleBreakShieldDecision(decision: CombatDecision.BreakShie
 }
 
 private fun Session.handleFightDecision(decision: CombatDecision.Fight) {
+    if (ArmorMaintenance.swapChestTo(agent, ChestMode.CHESTPLATE)) chestSwaps++
     if (Combat.restockOffhandTotem(agent)) totemsRestocked++
     val followTarget = pendingShieldFollowUp
     if (followTarget === decision.target) {
@@ -280,6 +290,7 @@ private fun Session.handleFleeDecision(decision: CombatDecision.Flee) {
         underKittedFlees++
         lastUnderKittedFleeTick = ticks
     }
+    if (decision.useElytra && ArmorMaintenance.swapChestTo(agent, ChestMode.ELYTRA)) chestSwaps++
     if (Combat.restockOffhandTotem(agent)) totemsRestocked++
     val burst = Combat.fleeStep(agent, decision.threat, decision.usePearl, decision.useElytra)
     if (burst && decision.useElytra && agent.body.player.isFallFlying) elytraEscapes++

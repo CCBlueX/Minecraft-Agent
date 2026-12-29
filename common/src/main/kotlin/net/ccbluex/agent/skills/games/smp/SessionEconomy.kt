@@ -44,35 +44,16 @@ private val QUARTZ: Item = Item.of("quartz")
 private val GOLD_NUGGET: Item = Item.of("gold_nugget")
 private val CHORUS_FLOWER_ITEM: Item = Item.of("chorus_flower")
 
-internal val COMMODITIES: Set<Item> = setOf(
-    Items.BAMBOO,
-    Items.BAMBOO_BLOCK,
-    Items.KELP,
-    Items.DRIED_KELP,
-    Items.DRIED_KELP_BLOCK,
-    Items.SUGAR_CANE,
-    Items.PAPER,
-    Items.CACTUS,
-    Items.WHEAT,
-    Items.HAY_BLOCK,
-    Items.BREAD,
-    Items.MELON_SLICE,
-    Items.PUMPKIN,
-    Items.NETHER_WART,
-    Items.CARROT,
-    Items.POTATO,
-    Items.BEETROOT,
-    Items.COBBLESTONE,
-    Items.RAW_IRON,
-    Items.IRON_INGOT,
-    IRON_BLOCK,
-    Items.GOLD_INGOT,
-    QUARTZ,
-    GOLD_NUGGET,
-    Items.BLAZE_ROD,
-    Items.CHORUS_FRUIT,
-    CHORUS_FLOWER_ITEM,
+private val COMMODITIES_EXTRA: Set<Item> = setOf(
+    Items.GOLD_INGOT, QUARTZ, GOLD_NUGGET, Items.BLAZE_ROD, Items.CHORUS_FRUIT, CHORUS_FLOWER_ITEM,
 )
+
+internal val COMMODITIES: Set<Item> = setOf(
+    Items.BAMBOO, Items.BAMBOO_BLOCK, Items.KELP, Items.DRIED_KELP, Items.DRIED_KELP_BLOCK,
+    Items.SUGAR_CANE, Items.PAPER, Items.CACTUS, Items.WHEAT, Items.HAY_BLOCK, Items.BREAD,
+    Items.MELON_SLICE, Items.PUMPKIN, Items.NETHER_WART, Items.CARROT, Items.POTATO, Items.BEETROOT,
+    Items.COBBLESTONE, Items.RAW_IRON, Items.IRON_INGOT, IRON_BLOCK,
+) + COMMODITIES_EXTRA
 
 /**
  * @agent gemini-4-neon
@@ -153,7 +134,7 @@ internal suspend fun Session.executeBestFlip() {
         if (!hasAlternative) tradeRetryAt = ticks + TRADE_RETRY_TICKS
         return
     }
-    marketCache.markListingBought(flip.listing)
+    marketCache.markListingBought(flip.listing, ticks)
     val cappedQty = minOf(flip.quantity, auctionBook.remainingFor(flip.order))
     val delivered = deliverOrder(flip.order, cappedQty)
     if (delivered > 0) {
@@ -187,7 +168,11 @@ internal suspend fun Session.listBestAuction() {
     val listed = (before - after).coerceAtLeast(0)
     if (listed > 0) {
         auctionBook.recordListed(plan.item, listed, plan.listPrice, ticks)
-        if (agent.body.player.inventory.countItem(plan.item) == 0) snipedItems.remove(plan.item)
+        if (agent.body.player.inventory.countItem(plan.item) == 0) {
+            snipedItems.remove(plan.item)
+            snipedCostByItem.remove(plan.item)
+        }
+        syncMarketLedger()
         auctionsListed++
         itemsSold += listed
         auctionRetryAt = ticks + options.economy.live.auctionCooldownTicks
@@ -244,7 +229,7 @@ internal suspend fun Session.buyNextUpgrade() {
         return
     }
     if (buyListing(purchase.listing)) {
-        marketCache.markListingBought(purchase.listing)
+        marketCache.markListingBought(purchase.listing, ticks)
         itemsBought += purchase.listing.stack.count
         if (purchase.reason.endsWith("restock")) restocksCompleted++
     } else {
@@ -307,6 +292,7 @@ private fun Session.bestCarriedAuction(economy: Economy): Pair<Int, TradePlan.Li
         val stack = inventory.getItem(slot)
         if (stack.isEmpty) continue
         val eligible = stack.item in COMMODITIES ||
+            stack.item in FarmGrinder.GRINDER_DROPS ||
             stack.item in snipedItems ||
             (Stash.isValuable(stack, senses) && Stash.shouldStash(stack, slot, inventory, senses))
         if (!eligible) continue
@@ -354,7 +340,9 @@ internal fun Session.carriedCommodityCounts(): Map<Item, Int> {
     val counts = LinkedHashMap<Item, Int>()
     for (slot in 0 until Inventory.INVENTORY_SIZE) {
         val stack = inventory.getItem(slot)
-        if (!stack.isEmpty && !Stash.isValuable(stack, senses) && stack.item in COMMODITIES) {
+        if (!stack.isEmpty && !Stash.isValuable(stack, senses) &&
+            (stack.item in COMMODITIES || stack.item in FarmGrinder.GRINDER_DROPS)
+        ) {
             counts.merge(stack.item, stack.count, Int::plus)
         }
     }

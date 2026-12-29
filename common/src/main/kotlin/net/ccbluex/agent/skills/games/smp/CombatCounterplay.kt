@@ -74,7 +74,7 @@ internal object CombatCounterplay {
 
     fun canElytraEscape(agent: Agent): Boolean {
         val player = agent.body.player
-        if (!player.getItemBySlot(EquipmentSlot.CHEST).`is`(Items.ELYTRA)) return false
+        if (!ArmorMaintenance.hasUsableElytra(player)) return false
         val hasRocket = player.offhandItem.`is`(Items.FIREWORK_ROCKET) ||
             player.inventory.countItem(Items.FIREWORK_ROCKET) > 0
         if (!hasRocket) return false
@@ -132,6 +132,7 @@ internal object CombatCounterplay {
      * on ticks when a rocket boost is triggered.
      */
     fun elytraDisengageStep(agent: Agent, threat: Player): Boolean {
+        ArmorMaintenance.swapChestTo(agent, ChestMode.ELYTRA)
         val player = agent.body.player
         val away = awayDirection(player.position(), threat.position())
         val yRot = Math.toDegrees(atan2(-away.x, away.z)).toFloat()

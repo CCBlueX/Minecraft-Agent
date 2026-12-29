@@ -96,9 +96,11 @@ internal object VoidRecovery {
 
     private fun tryElytraRocketClimb(agent: Agent, target: Vec3?): Boolean {
         val player = agent.body.player
-        if (!player.getItemBySlot(EquipmentSlot.CHEST).`is`(Items.ELYTRA)) return false
         val rocketSlot = player.inventory.slotOf(ItemMatch.of(Items.FIREWORK_ROCKET))
         if (rocketSlot < 0) return false
+        if (!player.getItemBySlot(EquipmentSlot.CHEST).`is`(Items.ELYTRA)) {
+            if (!ArmorMaintenance.swapChestTo(agent, ChestMode.ELYTRA)) return false
+        }
         val yaw = target?.let { ViewRotation.fromVector(it.subtract(player.position())).yRot } ?: player.yRot
         agent.body.look(ViewRotation(yaw, CLIMB_PITCH), LookPurpose.STEER)
         if (!player.isFallFlying) {

@@ -142,6 +142,7 @@ internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
 
 internal fun MockSmpServer.handleUseItem(): Boolean {
     if (round3.handleUseBucketOrSplash()) return true
+    if (round7.handleXpBottleUse()) return true
     val held = mcPlayer.inventory.getItem(mcPlayer.inventory.selectedSlot)
     if (held.item != Items.ENDER_PEARL.toMinecraft()) return false
     held.shrink(1)

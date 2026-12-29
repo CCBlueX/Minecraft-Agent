@@ -23,6 +23,7 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.market.BuyOrderProposal
 import net.ccbluex.agent.skills.market.Economy
+import net.ccbluex.agent.skills.market.MarketExposure
 import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.MenuOutcome
 import net.ccbluex.agent.skills.market.ProfitChains
@@ -31,6 +32,7 @@ import net.ccbluex.agent.skills.market.clickMenuSteps
 import net.ccbluex.agent.skills.market.withdrawFromMenu
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.tick.waitTicks
+import net.ccbluex.agent.world.item.Item
 
 private const val POSTED_CLAIM_RETRY_TICKS = 30L
 
@@ -180,4 +182,30 @@ private suspend fun Session.relistOrSellProcessed(
     } else {
         0
     }
+}
+
+/**
+ * Publishes this session's cash balance and active commitments into the shared [PartyMarketLedger], when attached.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.syncMarketLedger() {
+    val ledger = marketLedger ?: return
+    val cash = effectiveEconomy()?.balance ?: 0.0
+    ledger.reportMemberState(auctionBook.ownerName, cash, auctionBook, snipedCostByItem)
+}
+
+internal fun Session.effectiveCommittedByItem(): Map<Item, Double> =
+    marketLedger?.teamCommittedByItem() ?: MarketExposure.committedByItem(auctionBook)
+
+internal fun Session.canAffordTeamExposure(item: Item, spend: Double, cashBalance: Double): Boolean {
+    val ledger = marketLedger ?: return true
+    val budget = ledger.availableTeamBudgetFor(
+        memberName = auctionBook.ownerName,
+        item = item,
+        ownCashBalance = cashBalance,
+        reserveBalance = options.economy.reserveBalance,
+        limits = options.economy.live.exposure,
+    )
+    return spend <= budget + 1.0E-6
 }

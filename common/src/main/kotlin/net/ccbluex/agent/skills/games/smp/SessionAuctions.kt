@@ -290,7 +290,7 @@ internal fun Session.canPostProfitOrder(): Boolean {
         maxPostedOrders = cfg.maxPostedOrders,
         exposure = options.economy.live.exposure,
         fairValue = marketCache.fairValue,
-    ) != null
+    )?.let { canAffordTeamExposure(it.inputItem, it.quantity * it.bidUnitPrice, economy.balance) } == true
 }
 
 /**
@@ -311,7 +311,7 @@ internal suspend fun Session.postProfitOrder() {
         maxPostedOrders = cfg.maxPostedOrders,
         exposure = options.economy.live.exposure,
         fairValue = marketCache.fairValue,
-    ) ?: return
+    )?.takeIf { canAffordTeamExposure(it.inputItem, it.quantity * it.bidUnitPrice, economy.balance) } ?: return
     val cmd = senses.commands.postOrder(proposal.inputItem, proposal.quantity, proposal.bidUnitPrice) ?: return
     senses.sendCommand(cmd)
     auctionBook.recordPostedOrder(proposal)

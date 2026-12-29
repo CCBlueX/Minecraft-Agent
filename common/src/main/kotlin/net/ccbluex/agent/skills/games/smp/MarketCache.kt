@@ -26,6 +26,7 @@ import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.skills.market.FairValueTracker
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
+import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.market.scanBuyOrders
 import net.ccbluex.agent.skills.market.scanListings
@@ -40,9 +41,13 @@ import java.util.Locale
  *
  * @agent gemini-4-neon
  */
-internal class MarketCache(fairValueOptions: FairValueOptions = FairValueOptions()) {
+internal class MarketCache(
+    fairValueOptions: FairValueOptions = FairValueOptions(),
+    private val ledger: PartyMarketLedger? = null,
+    private val memberName: String = "",
+) {
 
-    internal val fairValue = FairValueTracker(fairValueOptions)
+    internal val fairValue: FairValueTracker = ledger?.fairValue ?: FairValueTracker(fairValueOptions)
     private var scannedListings: MutableList<Listing> = ArrayList()
     private var scannedOrders: MutableList<BuyOrder> = ArrayList()
     private var scannedQuotes: MutableList<SellQuote> = ArrayList()
@@ -127,22 +132,25 @@ internal class MarketCache(fairValueOptions: FairValueOptions = FairValueOptions
         lastAttemptedOrderId = order.id
     }
 
-    fun markListingBought(listing: Listing) {
+    fun markListingBought(listing: Listing, nowTicks: Long = 0L) {
         if (lastAttemptedListingId == listing.id) lastAttemptedListingId = null
         if (listing.source != ListingSource.AUCTION) return
         scannedListings.removeAll { it.id == listing.id }
+        ledger?.markListingBought(listing.id, nowTicks)
     }
 
     fun blacklistListing(id: String, nowTicks: Long) {
         if (blacklistedListings.put(id, nowTicks + BLACKLIST_TICKS) == null) listingsInvalidated++
         scannedListings.removeAll { it.id == id }
         if (lastAttemptedListingId == id) lastAttemptedListingId = null
+        ledger?.blacklistListing(id, nowTicks)
     }
 
     fun blacklistOrder(id: String, nowTicks: Long) {
         if (blacklistedOrders.put(id, nowTicks + BLACKLIST_TICKS) == null) listingsInvalidated++
         scannedOrders.removeAll { it.id == id }
         if (lastAttemptedOrderId == id) lastAttemptedOrderId = null
+        ledger?.blacklistOrder(id, nowTicks)
     }
 
     fun markOrderDelivered(order: BuyOrder, delivered: Int) {
@@ -180,7 +188,7 @@ internal class MarketCache(fairValueOptions: FairValueOptions = FairValueOptions
     fun view(base: Economy, nowTicks: Long = 0L): Economy {
         pruneBlacklists(nowTicks)
         if (base.listings.isNotEmpty()) fairValue.observeAll(base.listings, nowTicks)
-        val hasOverrides = scannedListings.isNotEmpty() || scannedOrders.isNotEmpty() ||
+        val hasOverrides = ledger != null || scannedListings.isNotEmpty() || scannedOrders.isNotEmpty() ||
             scannedQuotes.isNotEmpty() || blacklistedListings.isNotEmpty() ||
             blacklistedOrders.isNotEmpty() || liveMultipliers.isNotEmpty() ||
             stackedMultipliers.isNotEmpty() || globalMultiplier != null ||
@@ -200,12 +208,17 @@ internal class MarketCache(fairValueOptions: FairValueOptions = FairValueOptions
             override val listings: List<Listing>
                 get() {
                     val source = if (base.listings.isNotEmpty()) base.listings else scannedListings
-                    return source.filter { it.id !in blacklistedListings }
+                    return source.filter {
+                        it.id !in blacklistedListings &&
+                            ledger?.isListingBlockedFor(memberName, it, nowTicks) != true
+                    }
                 }
             override val buyOrders: List<BuyOrder>
                 get() {
                     val source = if (base.buyOrders.isNotEmpty()) base.buyOrders else scannedOrders
-                    return source.filter { it.id !in blacklistedOrders }
+                    return source.filter {
+                        it.id !in blacklistedOrders && ledger?.isOrderBlocked(it.id, nowTicks) != true
+                    }
                 }
             override val sellQuotes: List<SellQuote>
                 get() = if (base.sellQuotes.isNotEmpty()) base.sellQuotes else scannedQuotes.toList()

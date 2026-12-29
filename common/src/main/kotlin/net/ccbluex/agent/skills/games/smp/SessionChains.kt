@@ -32,7 +32,6 @@ import net.ccbluex.agent.skills.market.ChainArbitragePlan
 import net.ccbluex.agent.skills.market.ChainPlan
 import net.ccbluex.agent.skills.market.ConversionStep
 import net.ccbluex.agent.skills.market.Economy
-import net.ccbluex.agent.skills.market.MarketExposure
 import net.ccbluex.agent.skills.market.ProcessingKind
 import net.ccbluex.agent.skills.market.ProfitChains
 import net.ccbluex.agent.skills.market.SaleChannel
@@ -104,7 +103,7 @@ internal suspend fun Session.executeChainArbitrage() {
         tradeRetryAt = ticks + CHAIN_ARB_RETRY_TICKS
         return
     }
-    marketCache.markListingBought(plan.listing)
+    marketCache.markListingBought(plan.listing, ticks)
     itemsBought += plan.listing.stack.count
     for (step in plan.steps) {
         if (abortCheck().asBoolean) return
@@ -171,9 +170,11 @@ private fun Session.bestExecutableChainArbitrage(economy: Economy): ChainArbitra
         steps = executable,
         fairValue = marketCache.fairValue,
         ownerName = auctionBook.ownerName,
-        committedByItem = MarketExposure.committedByItem(auctionBook),
+        committedByItem = effectiveCommittedByItem(),
     )
-    return (choice as? ArbitrageChoice.ChainSpread)?.plan
+    return (choice as? ArbitrageChoice.ChainSpread)
+        ?.plan
+        ?.takeIf { canAffordTeamExposure(it.listing.stack.item, it.listing.price, economy.balance) }
 }
 
 private suspend fun Session.liquidateChainOutput(plan: ChainArbitragePlan, outputCount: Int): Int =

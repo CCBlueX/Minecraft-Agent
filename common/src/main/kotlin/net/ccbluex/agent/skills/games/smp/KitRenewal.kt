@@ -165,14 +165,29 @@ public object KitRenewal {
         if (!kitOptions.enabled || abort.asBoolean || senses.isCombatTagged) {
             return KitRenewalOutcome(0, 0, assess(agent.body.player, kitOptions))
         }
+        val mendResult = if (
+            kitOptions.mendWithXpBottles &&
+            ArmorMaintenance.needsMendingRepair(agent.body.player, kitOptions.mendTriggerRatio)
+        ) {
+            ArmorMaintenance.mendArmorWithXpBottles(agent, senses, options, kitOptions, fairValue, abort = abort)
+        } else {
+            MendResult()
+        }
         equipReplacementArmor(agent, kitOptions)
         var fromStorage = restockFromEnderChest(agent, senses, kitOptions, abort)
         equipReplacementArmor(agent, kitOptions)
         fromStorage += restockFromVaultChests(agent, senses, kitOptions, stashChests, abort)
         equipReplacementArmor(agent, kitOptions)
-        val fromMarket = restockFromMarket(agent, senses, options, kitOptions, fairValue, abort)
+        val marketBought = restockFromMarket(agent, senses, options, kitOptions, fairValue, abort)
+        val fromMarket = mendResult.bottlesBought + marketBought
         equipReplacementArmor(agent, kitOptions)
-        return KitRenewalOutcome(fromStorage, fromMarket, assess(agent.body.player, kitOptions))
+        return KitRenewalOutcome(
+            fromStorage = fromStorage,
+            fromMarket = fromMarket,
+            readiness = assess(agent.body.player, kitOptions),
+            xpBottlesThrown = mendResult.bottlesThrown,
+            durabilityMended = mendResult.durabilityRestored,
+        )
     }
 
     private suspend fun restockFromEnderChest(
