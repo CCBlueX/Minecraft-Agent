@@ -27,143 +27,6 @@ import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.world.entity.Entity
 
 /**
- * Operational counters recorded by [Smp] across a session.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class Metrics @JvmOverloads constructor(
-    public val teleportsCompleted: Int = 0,
-    public val teleportsAborted: Int = 0,
-    public val blockedCommandsPrevented: Int = 0,
-    public val flipsExecuted: Int = 0,
-    public val itemsSold: Int = 0,
-    public val itemsBought: Int = 0,
-    public val itemsStashed: Int = 0,
-)
-
-/**
- * Extended SMP counters for survival, heart-economy and co-op operations.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class SurvivalMetrics @JvmOverloads constructor(
-    public val baseBuilt: Boolean = false,
-    public val heartsWithdrawn: Int = 0,
-    public val gravesRecovered: Int = 0,
-    public val tpaTrapsDenied: Int = 0,
-    public val cropsHarvested: Int = 0,
-    public val totemsRestocked: Int = 0,
-    public val basesEvacuated: Int = 0,
-)
-
-/**
- * Live menu scanning, active auction listing, invalidation, restock and crop-processing counters recorded by [Smp].
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class MarketMetrics @JvmOverloads constructor(
-    public val menuScansCompleted: Int = 0,
-    public val menuPagesScanned: Int = 0,
-    public val auctionsListed: Int = 0,
-    public val kelpDried: Int = 0,
-    public val listingsInvalidated: Int = 0,
-    public val multiplierShifts: Int = 0,
-    public val restocksCompleted: Int = 0,
-)
-
-/**
- * Modern PvP defense, blast-cover, shield-disable, elytra-disengage, trap-escape, buffing and shulker-evacuation
- * counters recorded by [Smp].
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class DefenseMetrics @JvmOverloads constructor(
-    public val hazardsEvaded: Int = 0,
-    public val trapsEscaped: Int = 0,
-    public val buffsUsed: Int = 0,
-    public val shulkersEvacuated: Int = 0,
-    public val blastCoversPlaced: Int = 0,
-    public val shieldsDisabled: Int = 0,
-    public val elytraEscapes: Int = 0,
-)
-
-/**
- * Farm-expansion, chest-overflow, multi-step profit-chain and live event-parsing counters recorded by [Smp].
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class GrowthMetrics @JvmOverloads constructor(
-    public val cropsPlanted: Int = 0,
-    public val overflowStashed: Int = 0,
-    public val chainsExecuted: Int = 0,
-    public val eventsParsed: Int = 0,
-)
-
-/**
- * Active auction-slot lifecycle, repricing, floor reclamation and buy-order counters recorded by [Smp].
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class AuctionMetrics @JvmOverloads constructor(
-    public val activeSlots: Int = 0,
-    public val realizedProfit: Double = 0.0,
-    public val salesCompleted: Int = 0,
-    public val auctionsRepriced: Int = 0,
-    public val auctionsReclaimed: Int = 0,
-    public val ordersPosted: Int = 0,
-    public val partialOrdersActive: Int = 0,
-)
-
-/**
- * Co-op party TPA security, shared-chest handoff and raid-callout counters recorded by [Smp].
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class PartyMetrics @JvmOverloads constructor(
-    public val tpaAccepted: Int = 0,
-    public val tpaDenied: Int = 0,
-    public val tpaExpired: Int = 0,
-    public val sharedDeposited: Int = 0,
-    public val sharedPulled: Int = 0,
-    public val consumablesStocked: Int = 0,
-    public val teamAlertsSent: Int = 0,
-)
-
-/**
- * Fair-value `/ah` sniping and spoof-bait rejection counters recorded by [Smp].
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class SnipeMetrics @JvmOverloads constructor(
-    public val snipesExecuted: Int = 0,
-    public val expectedProfit: Double = 0.0,
-    public val baitListingsRejected: Int = 0,
-    public val trackedItems: Int = 0,
-)
-
-/**
- * Auto-smelter collection, refueling, combat-kit renewal and under-kitted disengagement counters recorded by [Smp].
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class RenewalMetrics @JvmOverloads constructor(
-    public val smelterItemsCollected: Int = 0,
-    public val smeltersRefueled: Int = 0,
-    public val kitRestoredFromStorage: Int = 0,
-    public val kitItemsBought: Int = 0,
-    public val underKittedFlees: Int = 0,
-)
-
-/**
  * Server-agnostic SMP [GameMode] driven on a [net.ccbluex.agent.tick.TickScope]: handles combat-tag survival and PvP
  * disengagement, warmup-disciplined teleports, concealed underground base and stash building, multi-page GUI economy
  * trading (direct sales with category multipliers, buy-order fulfillment, order flipping, fair-value sniping, gear
@@ -272,10 +135,28 @@ public class Smp @JvmOverloads constructor(
         get() = session?.renewalMetrics() ?: RenewalMetrics()
 
     /**
-     * Current concealed base and stash state, if any.
+     * Snapshot of multi-dimension portal-escape, resource-loop and cross-item arbitrage counters.
+     *
+     * @agent gemini-4-neon
+     */
+    public val dimensionMetrics: DimensionMetrics
+        get() = session?.dimensionMetrics() ?: DimensionMetrics()
+
+    /**
+     * Current concealed base and stash state in the active dimension, if any.
      */
     public val stash: StashState
-        get() = session?.stashState ?: pendingSnapshot?.stash?.stash ?: initialStash
+        get() = session?.activeStash() ?: pendingSnapshot?.stash?.stash ?: initialStash
+
+    /**
+     * Saved concealed base and stash state for [dimensionId], or null when none is recorded in that dimension.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun stashIn(dimensionId: String): StashState? =
+        session?.stashIn(dimensionId)
+            ?: pendingSnapshot?.stash?.stashFor(dimensionId)
+            ?: initialStash.takeIf { it.dimensionId == dimensionId && (it.home != null || it.chest != null) }
 
     /**
      * Configures rolling fair-value and spoof-protection parameters for this [Smp] instance before ticking.
@@ -296,7 +177,16 @@ public class Smp @JvmOverloads constructor(
     public fun snapshot(): SmpSnapshot = session?.snapshot()
         ?: pendingSnapshot
         ?: SmpSnapshot(
-            stash = StashSnapshot(stash = initialStash, serverHome = smpSenses.serverHome),
+            stash = StashSnapshot(
+                stash = initialStash,
+                serverHome = smpSenses.serverHome,
+                dimensionId = initialStash.dimensionId,
+                dimensionStashes = if (initialStash.home != null || initialStash.chest != null) {
+                    mapOf(initialStash.dimensionId to initialStash)
+                } else {
+                    emptyMap()
+                },
+            ),
             party = PartySnapshot(
                 role = party.role,
                 trustedTeammates = party.trustedTeammates,

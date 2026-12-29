@@ -199,6 +199,7 @@ private fun Session.launchTraderTask(): Boolean {
         shouldStashNow() -> launch("Stashing") { stashValuables() }
         needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
         needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }
+        canChainArbitrageNow() -> launch("ChainArbitrage") { executeChainArbitrage() }
         canFlipNow() -> launch("Flipping") { executeBestFlip() }
         canSnipeNow() -> launch("SnipingAuction") { executeBestSnipe() }
         canDryKelpNow() -> launch("DryingKelp") { dryFarmedKelp() }
@@ -237,4 +238,7 @@ internal suspend fun Session.patrolPerimeter() {
     waitTicks(10)
 }
 
+/**
+ * @agent gemini-4-neon
+ */
 internal fun Session.sharedTeamChest(): BlockPos? = partyOptions.sharedChest ?: stashState.chest

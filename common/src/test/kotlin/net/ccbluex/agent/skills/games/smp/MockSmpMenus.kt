@@ -87,15 +87,14 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openMenu()
     }
     fun openRtpDimensionMenu() {
-        openMenuKind = "rtp"
-        menuSlots = emptyContainer().also {
-            it[11] = namedStack(Items.OAK_LOG, "§aOverworld")
-            it[15] = namedStack(Items.OBSIDIAN, "§cNether")
-        }
-        openMenu()
+        openEmptyMenu("rtp")
+        menuSlots[11] = namedStack(Items.OAK_LOG, "§aOverworld")
+        menuSlots[13] = namedStack(Items.END_STONE, "§eEnd")
+        menuSlots[15] = namedStack(Items.OBSIDIAN, "§cNether")
     }
-    fun openSellMenu() {
-        openMenuKind = "sell"
+    fun openSellMenu() = openEmptyMenu("sell")
+    private fun openEmptyMenu(kind: String) {
+        openMenuKind = kind
         menuSlots = emptyContainer()
         openMenu()
     }
@@ -138,10 +137,8 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openMenu()
     }
     fun openAuctionManageMenu() {
-        openMenuKind = "ah-manage"
-        menuSlots = emptyContainer()
+        openEmptyMenu("ah-manage")
         server.round4.populateManageMenu(menuSlots)
-        openMenu()
     }
     fun openOrdersMenu() {
         openMenuKind = "orders-list"
@@ -155,11 +152,8 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openMenu()
     }
     fun openGravesMenu() {
-        openMenuKind = "graves-list"
-        menuSlots = emptyContainer().also { slots ->
-            if (server.activeGrave != null) slots[13] = namedStack(Items.CHEST, "§6Grave #1")
-        }
-        openMenu()
+        openEmptyMenu("graves-list")
+        if (server.activeGrave != null) menuSlots[13] = namedStack(Items.CHEST, "§6Grave #1")
     }
 
     fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
@@ -188,7 +182,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     }
 
     private fun handleRtpClick(label: String) {
-        if (!label.contains("Overworld")) return
+        if (!label.contains("Overworld") && !label.contains("Nether") && !label.contains("End")) return
         server.currentMenu = null
         val nearWild = server.wildLanding.closerToCenterThan(server.mcPlayer.position().toAgent(), 80.0)
         val dest = if (nearWild || rtpCount++ > 0) server.evacLanding else server.wildLanding

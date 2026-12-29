@@ -145,6 +145,7 @@ public data class Conversion @JvmOverloads constructor(
 public enum class SaleChannel {
     DIRECT_SELL,
     BUY_ORDER,
+    AUCTION_HOUSE,
 }
 
 /**

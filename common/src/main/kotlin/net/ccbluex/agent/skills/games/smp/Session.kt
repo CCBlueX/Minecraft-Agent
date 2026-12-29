@@ -101,6 +101,8 @@ internal class Session(
     internal var everCarriedMultipleTotems = false
     internal var totemPoppedInFight = false
     internal var wasInTrap = false
+    internal var wasInPortalTrap = false
+    internal var activePortalTrap: PortalTrap? = null
     internal var lastBuffCountTick = -100L
     internal var pendingEmergencyHome = false
     internal var evacuating = false
@@ -109,6 +111,9 @@ internal class Session(
     internal val pendingTpaOffers = ArrayDeque<PendingTpa>()
     internal val compromisedLocations = LinkedHashSet<BlockPos>()
     internal val snipedItems = LinkedHashSet<Item>()
+    internal val dimensionStashes = LinkedHashMap<String, StashState>().apply {
+        if (initialStash.home != null || initialStash.chest != null) put(initialStash.dimensionId, initialStash)
+    }
     private var announced = "Waiting"
 
     var phase = "Waiting"
@@ -162,6 +167,10 @@ internal class Session(
     internal var kitItemsRestoredFromStorage = 0
     internal var kitItemsBought = 0
     internal var underKittedFlees = 0
+    internal var portalTrapsEscaped = 0
+    internal var portalTeleportsExecuted = 0
+    internal var dimensionResourcesGathered = 0
+    internal var chainArbitragesExecuted = 0
     var hazardsEvaded = 0
         internal set
 
@@ -170,6 +179,9 @@ internal class Session(
 
     internal val effectiveHearts: Int?
         get() = liveHearts ?: senses.hearts
+
+    internal val hasActiveJob: Boolean
+        get() = job?.isActive == true
 
     fun tick() {
         ticks++
@@ -235,9 +247,10 @@ internal class Session(
     }
 
     private fun checkBaseCompromise() {
-        if (evacuating || stashState.home == null && senses.serverHome == null) return
-        if (!baseBuilt && stashState.chest == null && !stashState.isSealed) return
-        val compromise = Evacuation.detectCompromise(agent, liveSenses(), stashState, options) ?: return
+        val currentStash = activeStash()
+        if (evacuating || currentStash.home == null && senses.serverHome == null) return
+        if (!baseBuilt && currentStash.chest == null && !currentStash.isSealed) return
+        val compromise = Evacuation.detectCompromise(agent, liveSenses(), currentStash, options) ?: return
         evacuating = true
         goal = compromise.reason.name
         dropJob()
@@ -270,6 +283,7 @@ internal class Session(
             shouldStashNow() -> launch("Stashing") { stashValuables() }
             needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
             needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }
+            canChainArbitrageNow() -> launch("ChainArbitrage") { executeChainArbitrage() }
             canFlipNow() -> launch("Flipping") { executeBestFlip() }
             canSnipeNow() -> launch("SnipingAuction") { executeBestSnipe() }
             needsOrderTripRestock() -> launch("RestockingOrder") { pullForPartialOrder() }
@@ -297,7 +311,8 @@ internal class Session(
 
     internal fun needsEmergencyHome(home: BlockPos?): Boolean {
         if (home == null || senses.commands.teleport.home == null) return false
-        if (home.closerToCenterThan(agent.body.player.position(), HOME_NEAR_DISTANCE)) {
+        val sameDimension = stashState.dimensionId == currentDimension()
+        if (sameDimension && home.closerToCenterThan(agent.body.player.position(), HOME_NEAR_DISTANCE)) {
             pendingEmergencyHome = false
             return false
         }
@@ -327,7 +342,7 @@ internal class Session(
     internal fun shouldStashNow(): Boolean {
         val count = Stash.countStashable(agent, senses, stashKeepCounts())
         if (count < options.stash.minStashItems) return false
-        return senses.commands.utility.enderChest != null || stashState.chest != null
+        return senses.commands.utility.enderChest != null || activeStash().chest != null
     }
 
     internal fun canDryKelpNow(): Boolean {
@@ -342,18 +357,16 @@ internal class Session(
         val inv = agent.body.player.inventory
         val freeSlots = (0 until Inventory.INVENTORY_SIZE).count { inv.getItem(it).isEmpty }
         if (freeSlots > 6) return false
-        val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
-        return SmpFarmExpansion.hasOverflowTarget(agent.body.level, center, options.farm.range, stashState.chest)
+        val center = activeHomeCenter()
+        return SmpFarmExpansion.hasOverflowTarget(agent.body.level, center, options.farm.range, activeStash().chest)
     }
 
-    internal fun hasRipeFarm(): Boolean {
-        val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
-        return SmpFarm.hasRipeCrops(agent.body.level, center, options.farm.range)
-    }
+    internal fun hasRipeFarm(): Boolean =
+        SmpFarm.hasRipeCrops(agent.body.level, activeHomeCenter(), options.farm.range)
 
     internal fun hasExpandableFarm(): Boolean {
         if (!options.farm.expandFarm) return false
-        val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
+        val center = activeHomeCenter()
         val inv = agent.body.player.inventory
         val reserve = options.farm.expandReserve.coerceAtLeast(0)
         return listOf(Items.SUGAR_CANE, Items.BAMBOO, Items.CACTUS).any { crop ->

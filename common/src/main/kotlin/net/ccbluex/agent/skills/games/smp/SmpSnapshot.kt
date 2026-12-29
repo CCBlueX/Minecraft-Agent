@@ -25,7 +25,7 @@ import net.ccbluex.agent.skills.market.AuctionBookSnapshot
 import net.ccbluex.agent.skills.market.FairValueSnapshot
 
 /**
- * Immutable persistence record of base, vault and compromised coordinates across reconnects.
+ * Immutable persistence record of base, vault and compromised coordinates across reconnects and dimensions.
  *
  * @agent gemini-4-neon
  */
@@ -36,7 +36,16 @@ public data class StashSnapshot @JvmOverloads constructor(
     public val landingPos: BlockPos? = null,
     public val baseBuilt: Boolean = false,
     public val compromisedLocations: Set<BlockPos> = emptySet(),
-)
+    public val dimensionId: String = stash.dimensionId,
+    public val dimensionStashes: Map<String, StashState> = emptyMap(),
+) {
+    /**
+     * Returns the saved [StashState] for [dimension], falling back to [stash] when its [StashState.dimensionId]
+     * matches; null when no vault is recorded in [dimension].
+     */
+    public fun stashFor(dimension: String): StashState? =
+        dimensionStashes[dimension] ?: stash.takeIf { it.dimensionId == dimension }
+}
 
 /**
  * Immutable persistence record of learned fair-value baselines, live balances and category multipliers.
@@ -83,6 +92,6 @@ public data class SmpSnapshot @JvmOverloads constructor(
     public val version: Int = CURRENT_VERSION,
 ) {
     public companion object {
-        public const val CURRENT_VERSION: Int = 1
+        public const val CURRENT_VERSION: Int = 2
     }
 }

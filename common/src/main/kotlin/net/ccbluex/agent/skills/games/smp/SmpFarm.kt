@@ -299,7 +299,7 @@ public object SmpFarm {
     ): Int = try {
         agent.standStill()
         var taken = SmpSmelter.takeResult(agent, menu)
-        val loaded = loadKelpAndFuel(agent, menu, batch, ticksPerItem)
+        val loaded = loadKelpAndFuel(agent, menu, batch)
         if (loaded > 0) {
             waitForDriedOutput(agent, menu, ticksPerItem, abort)
             waitTicks(1)
@@ -311,7 +311,7 @@ public object SmpFarm {
         if (agent.body.containerMenu != null) agent.body.closeContainer()
     }
 
-    private fun loadKelpAndFuel(agent: Agent, menu: FurnaceMenu, batch: Int, ticksPerItem: Int): Int {
+    private fun loadKelpAndFuel(agent: Agent, menu: FurnaceMenu, batch: Int): Int {
         val existing = menu.slots[INPUT_SLOT].item
         if (existing.isEmpty) {
             SmpSmelter.moveInto(agent, menu, setOf(Items.KELP), INPUT_SLOT, batch)
@@ -324,7 +324,7 @@ public object SmpFarm {
         val burning = menu.slots[FUEL_SLOT].item.let { if (it.isEmpty) 0 else it.count * burnTicks(it.item) }
         if (burning == 0 && fuel == null) return 0
         if (fuel != null) {
-            val needed = ceil((queued * ticksPerItem - burning).toDouble() / burnTicks(fuel)).toInt()
+            val needed = ceil((queued * SMELT_TICKS - burning).toDouble() / burnTicks(fuel)).toInt()
             if (needed > 0) SmpSmelter.moveInto(agent, menu, setOf(fuel), FUEL_SLOT, needed)
         }
         return queued

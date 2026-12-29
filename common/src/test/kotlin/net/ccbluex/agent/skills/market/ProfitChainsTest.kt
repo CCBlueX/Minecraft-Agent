@@ -141,7 +141,7 @@ class ProfitChainsTest {
             ),
             listings = listOf(expensiveCoal),
         )
-        // Fuel cost is $10/smelt -> $5/smoke, so $15 dried - $5 = $10 < $12 raw -> keep raw kelp!
+        // Fuel cost is $10/item in both furnace and smoker, so $15 dried - $10 = $5 < $12 raw -> keep raw kelp!
         val kelpPlan = assertNotNull(ProfitChains.bestChain(economy, Items.KELP, 16))
         assertTrue(kelpPlan.steps.isEmpty(), "rejects negative-margin smoke chain after fuel cost")
 

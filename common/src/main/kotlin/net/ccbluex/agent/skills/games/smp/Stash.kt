@@ -66,6 +66,7 @@ public data class StashState @JvmOverloads constructor(
     public val isSealed: Boolean = false,
     public val stashedItems: Int = 0,
     public val sealPos: BlockPos? = null,
+    public val dimensionId: String = Level.OVERWORLD,
 )
 
 /**
@@ -78,14 +79,8 @@ public data class StashState @JvmOverloads constructor(
 public object Stash {
 
     private val HIGH_VALUE_ITEMS: Set<Item> = setOf(
-        Items.DIAMOND,
-        Items.EMERALD,
-        Items.TOTEM_OF_UNDYING,
-        Items.ENCHANTED_GOLDEN_APPLE,
-        Items.OBSIDIAN,
-        Items.END_CRYSTAL,
-        Items.RESPAWN_ANCHOR,
-        Items.ENDER_CHEST,
+        Items.DIAMOND, Items.EMERALD, Items.TOTEM_OF_UNDYING, Items.ENCHANTED_GOLDEN_APPLE,
+        Items.OBSIDIAN, Items.END_CRYSTAL, Items.RESPAWN_ANCHOR, Items.ENDER_CHEST,
     )
 
     /**
@@ -182,17 +177,22 @@ public object Stash {
             chest = chestPos,
             isSealed = sealed,
             sealPos = if (sealed) roomFeet.above(2) else null,
+            dimensionId = agent.body.level.dimension(),
         )
     }
 
     private suspend fun placeHiddenChest(agent: Agent, roomFeet: BlockPos): BlockPos? {
-        val chestSlot = (0 until Inventory.INVENTORY_SIZE).firstOrNull {
-            agent.body.player.inventory.getItem(it).`is`(Items.CHEST)
-        } ?: return null
+        val inventory = agent.body.player.inventory
+        fun chestSlot(): Int? =
+            (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it).`is`(Items.CHEST) }
+        if (chestSlot() == null) return null
         val breakable = agent.navigator.options.breakableBlocks
-        val alcove = roomCells(agent.body.level, listOf(roomFeet), breakable).firstOrNull()
-        if (alcove != null && agent.dig(alcove.above(), forDrops = false) && agent.dig(alcove, forDrops = false)) {
-            if (agent.placeBlock(chestSlot, alcove)) return alcove
+        for (alcove in roomCells(agent.body.level, listOf(roomFeet), breakable)) {
+            if (!agent.dig(alcove.above(), forDrops = false) || !agent.dig(alcove, forDrops = false)) continue
+            agent.goTo(Vec3.atBottomCenterOf(roomFeet), 0.12)
+            agent.standStill()
+            val slot = chestSlot() ?: return null
+            if (agent.placeBlock(slot, alcove)) return alcove
         }
         return agent.placeNearby(Items.CHEST)
     }
@@ -278,20 +278,7 @@ public object Stash {
     internal fun countStashable(agent: Agent, senses: Senses, keepCounts: Map<Item, Int>): Int {
         if (keepCounts.isEmpty()) return countStashable(agent, senses)
         val inventory = agent.body.player.inventory
-        val kept = HashMap<Item, Int>()
-        var total = 0
-        for (slot in 0 until Inventory.INVENTORY_SIZE) {
-            val stack = inventory.getItem(slot)
-            if (!shouldStash(stack, slot, inventory, senses)) continue
-            val reserve = keepCounts[stack.item] ?: 0
-            val alreadyKept = kept[stack.item] ?: 0
-            if (alreadyKept < reserve) {
-                kept[stack.item] = alreadyKept + stack.count
-            } else {
-                total += stack.count
-            }
-        }
-        return total
+        return stashableSlotSet(inventory, senses, keepCounts).sumOf { inventory.getItem(it).count }
     }
 
     internal suspend fun stashValuables(
@@ -320,9 +307,8 @@ public object Stash {
             )
             if (outcome is MenuOutcome.Succeeded) moved += outcome.itemsMoved
         }
-        if (chest != null && !abort.asBoolean && !senses.isCombatTagged &&
-            countStashable(agent, senses, keepCounts) > 0
-        ) {
+        val canPhysical = chest != null && !abort.asBoolean && !senses.isCombatTagged
+        if (canPhysical && countStashable(agent, senses, keepCounts) > 0) {
             moved += depositToPhysicalChest(agent, senses, chest, abort, keepCounts)
         }
         return moved
@@ -346,7 +332,6 @@ public object Stash {
     }
 
     private fun hasStashableItems(agent: Agent, senses: Senses): Boolean = countStashable(agent, senses) > 0
-
     private suspend fun depositToPhysicalChest(
         agent: Agent,
         senses: Senses,
@@ -385,8 +370,7 @@ public object Stash {
         val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it) == stack }
             ?: (0 until Inventory.INVENTORY_SIZE).firstOrNull {
                 ItemStack.isSameItemSameComponents(inventory.getItem(it), stack)
-            }
-            ?: return isValuable(stack, senses)
+            } ?: return isValuable(stack, senses)
         return shouldStash(stack, slot, inventory, senses)
     }
 

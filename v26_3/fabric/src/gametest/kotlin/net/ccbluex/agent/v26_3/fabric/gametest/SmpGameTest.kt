@@ -81,6 +81,7 @@ internal val smp: GameTestScope.() -> Unit = {
         verifyLiveTrapEscapeAndFarmExpansion(agent)
         verifyLiveBlastCoverAndMultiTripTransfer(agent)
         verifyLiveRound5ResilienceAndSustainment(agent)
+        verifyLiveRound6MultiDimensionAndArbitrage(agent)
         verifyConcealedVaultSetup(agent)
     } finally {
         run("tp $playerName 0.5 -60 0.5")
@@ -184,6 +185,7 @@ private fun GameTestScope.verifyConcealedVaultSetup(agent: TestAgent) {
     give("minecraft:cobblestone", 16)
     give("minecraft:chest")
     moveTo(Vec3(0.5, -60.0, 2.5))
+    ticks(4)
 
     val sentCommands = ArrayList<String>()
     var savedHome: AgentBlockPos? = null

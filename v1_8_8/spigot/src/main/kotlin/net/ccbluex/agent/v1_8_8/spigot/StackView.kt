@@ -132,7 +132,15 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     override fun canGlideUsing(slot: EquipmentSlot): Boolean = false
 
-    override val hoverName: String get() = handle.name
+    override val hoverName: String
+        get() {
+            val tag = handle.tag
+            if (tag != null && tag.hasKeyOfType("display", NBT_COMPOUND)) {
+                val display = tag.getCompound("display")
+                if (display.hasKeyOfType("Name", NBT_STRING)) return display.getString("Name")
+            }
+            return handle.name ?: item.id
+        }
 
     override val lore: List<String>
         get() {
@@ -144,10 +152,29 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             return List(list.size()) { list.getString(it) }
         }
 
+    override val containerItems: List<ItemStack>
+        get() {
+            val tag = handle.tag ?: return emptyList()
+            if (!tag.hasKeyOfType("BlockEntityTag", NBT_COMPOUND)) return emptyList()
+            val blockTag = tag.getCompound("BlockEntityTag")
+            if (!blockTag.hasKeyOfType("Items", NBT_LIST)) return emptyList()
+            val list = blockTag.getList("Items", NBT_COMPOUND)
+            return buildList(list.size()) {
+                for (i in 0 until list.size()) {
+                    val stack = of(McItemStack.createStack(list.get(i)))
+                    if (!stack.isEmpty) add(stack)
+                }
+            }
+        }
+
     override fun sameData(other: ItemStack): Boolean {
         val game = (other as? StackView)?.handle ?: return false
         return handle.data == game.data && handle.tag == game.tag
     }
+
+    override fun equals(other: Any?): Boolean = other is StackView && other.handle === handle
+
+    override fun hashCode(): Int = System.identityHashCode(handle)
 
     companion object {
         private const val NBT_STRING = 8

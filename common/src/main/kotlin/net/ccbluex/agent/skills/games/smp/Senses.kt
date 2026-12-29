@@ -246,6 +246,7 @@ public data class TeleportCommands @JvmOverloads constructor(
     public val home: String? = null,
     public val setHome: String? = null,
     public val confirmSetHomeTwice: Boolean = false,
+    public val dimensionRandomTeleport: Map<String, List<MenuButton>> = emptyMap(),
 )
 
 /**

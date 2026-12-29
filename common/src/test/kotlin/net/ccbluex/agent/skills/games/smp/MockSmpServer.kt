@@ -110,6 +110,7 @@ internal class MockSmpServer(
     var combatTagTicks: Int = 0
     var teleportCooldownTicks: Int = 0
     var serverHome: BlockPos? = null
+    var dimensionId: String = Level.OVERWORLD
     var activeGrave: Grave? = null
     var pendingRequest: TeleportRequest? = null
     var clockMillis: Long = 1_000_000L
@@ -229,6 +230,7 @@ internal class MockSmpServer(
     private val fakeBody = FakeAgentBody(testBody).apply {
         instantLook = true
         levelOverride = object : Level by this@MockSmpServer.level.toAgent() {
+            override fun dimension(): String = this@MockSmpServer.dimensionId
             override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
                 world
         }

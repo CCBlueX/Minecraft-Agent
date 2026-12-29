@@ -120,6 +120,7 @@ public object Evacuation {
         options: Options,
     ): BaseCompromise? {
         val home = stash.home ?: senses.serverHome ?: return null
+        if (stash.home != null && stash.dimensionId != agent.body.level.dimension()) return null
         val self = agent.body.player
         val raider = agent.body.players().firstOrNull { other ->
             other !== self && other.isAlive && !other.isSpectator && !senses.isTeammate(other) &&
@@ -201,12 +202,12 @@ public object Evacuation {
         val (savedFromVault, shulkersSaved) = rescueVaultMultiWave(agent, senses, stash, options, abort)
         var saved = savedFromVault
         if (senses.isCombatTagged || hitOccurred.asBoolean) return EvacuationOutcome.Deferred("combat tag")
-        val tp = senses.commands.teleport
+        val rtp = PortalSafety.dimensionRtpPlan(senses, agent.body.level.dimension())
         val tpOutcome = Teleports.teleport(
             agent = agent,
             senses = senses,
-            command = tp.randomTeleport,
-            menuSteps = tp.randomTeleportMenu,
+            command = rtp?.command,
+            menuSteps = rtp?.menuSteps.orEmpty(),
             options = options.teleport,
             hitOccurred = hitOccurred,
         )

@@ -158,6 +158,45 @@ public object Trading {
     )
 
     /**
+     * Links underpriced raw-material listings into multi-step [ProfitChains] conversions and liquidation across
+     * `/orders`, `/sell` and `/ah`, ranked by net `$/min`.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun bestChainArbitrage(
+        economy: Economy,
+        options: ArbitrageOptions = ArbitrageOptions(),
+        fairValue: FairValueTracker? = null,
+        ownerName: String = "",
+    ): List<ChainArbitragePlan> = ChainArbitrage.bestChainArbitrage(
+        economy = economy,
+        options = options,
+        fairValue = fairValue,
+        ownerName = ownerName,
+    )
+
+    /**
+     * Picks the highest-`$/min` opportunity between direct same-item flips and cross-item processing spread arbitrage.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun bestArbitrageOpportunity(
+        economy: Economy,
+        options: ArbitrageOptions = ArbitrageOptions(),
+        fairValue: FairValueTracker? = null,
+        ownerName: String = "",
+    ): ArbitrageChoice? = ChainArbitrage.bestOpportunity(
+        economy = economy,
+        options = options,
+        fairValue = fairValue,
+        ownerName = ownerName,
+    )
+
+    /**
      * Picks the crop from [candidates] with the highest expected value per harvest given current multipliers, open
      * buy orders and profitable conversions.
      */

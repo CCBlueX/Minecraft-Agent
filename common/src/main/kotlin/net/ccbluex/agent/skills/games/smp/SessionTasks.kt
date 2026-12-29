@@ -30,13 +30,14 @@ private const val DRY_RETRY_TICKS = 100L
  * @agent gemini-4-neon
  */
 internal suspend fun Session.evacuateBase() {
-    val oldHome = stashState.home ?: senses.serverHome
-    val oldChest = stashState.chest
-    when (val outcome = Evacuation.evacuate(agent, liveSenses(), stashState, options, BooleanSupplier { hitSignal })) {
+    val active = activeStash()
+    val oldHome = active.home ?: senses.serverHome
+    val oldChest = active.chest
+    when (val outcome = Evacuation.evacuate(agent, liveSenses(), active, options, BooleanSupplier { hitSignal })) {
         is EvacuationOutcome.Relocated -> {
             oldHome?.let(compromisedLocations::add)
             oldChest?.let(compromisedLocations::add)
-            stashState = outcome.newStash
+            recordStash(outcome.newStash)
             itemsStashed += outcome.itemsSaved
             shulkersEvacuated += outcome.shulkersSaved
             teleportsCompleted++
@@ -82,13 +83,36 @@ internal suspend fun Session.withdrawAndStashHeart() {
 /**
  * @agent gemini-4-neon
  */
+internal suspend fun Session.escapePortalTrap() {
+    val homeCmd = senses.commands.teleport.home
+    if (homeCmd != null) {
+        val outcome = runGuardedTeleport(homeCmd, emptyList())
+        if (outcome is TeleportOutcome.Arrived) {
+            portalTeleportsExecuted++
+            return
+        }
+    }
+    val rtp = PortalSafety.dimensionRtpPlan(liveSenses(), currentDimension())
+    if (rtp != null) {
+        val outcome = runGuardedTeleport(rtp.command, rtp.menuSteps)
+        if (outcome is TeleportOutcome.Arrived) {
+            portalTeleportsExecuted++
+            return
+        }
+    }
+    waitTicks(10)
+}
+
+/**
+ * @agent gemini-4-neon
+ */
 internal suspend fun Session.leaveSpawn() {
     val homeCmd = senses.commands.teleport.home
     if (senses.serverHome != null && homeCmd != null) {
         if (runGuardedTeleport(homeCmd, emptyList()) is TeleportOutcome.Arrived) return
     }
-    val tp = senses.commands.teleport
-    val outcome = runGuardedTeleport(tp.randomTeleport, tp.randomTeleportMenu)
+    val rtp = PortalSafety.dimensionRtpPlan(liveSenses(), currentDimension())
+    val outcome = runGuardedTeleport(rtp?.command, rtp?.menuSteps.orEmpty())
     if (outcome is TeleportOutcome.Arrived) {
         teleportFailures = 0
         landingPos = agent.body.player.blockPosition()
@@ -120,7 +144,7 @@ internal suspend fun Session.buildHiddenBase() {
     val landing = landingPos ?: agent.body.player.blockPosition()
     val built = Stash.buildHiddenBase(agent, senses, landing, options, abortCheck())
     if (built != null) {
-        stashState = built
+        recordStash(built)
         baseBuilt = true
     } else {
         waitTicks(20)
@@ -131,33 +155,33 @@ internal suspend fun Session.buildHiddenBase() {
  * @agent gemini-4-neon
  */
 internal suspend fun Session.stashValuables() {
-    val moved = Stash.stashValuables(agent, senses, stashState.chest, options, stashKeepCounts(), abortCheck())
+    val active = activeStash()
+    val moved = Stash.stashValuables(agent, senses, active.chest, options, stashKeepCounts(), abortCheck())
     itemsStashed += moved
-    stashState = stashState.copy(stashedItems = stashState.stashedItems + moved)
+    recordStash(active.copy(stashedItems = active.stashedItems + moved))
 }
 
 /**
  * @agent gemini-4-neon
  */
 internal suspend fun Session.farmCrops() {
-    val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
-    cropsHarvested += SmpFarm.harvestAndReplant(agent, center, options.farm, stashState.chest, abortCheck())
+    val center = activeHomeCenter()
+    cropsHarvested += SmpFarm.harvestAndReplant(agent, center, options.farm, activeStash().chest, abortCheck())
 }
 
 /**
  * @agent gemini-4-neon
  */
 internal suspend fun Session.expandFarmCrops() {
-    val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
-    cropsPlanted += SmpFarm.expandCrops(agent, center, options.farm, abortCheck())
+    cropsPlanted += SmpFarm.expandCrops(agent, activeHomeCenter(), options.farm, abortCheck())
 }
 
 /**
  * @agent gemini-4-neon
  */
 internal suspend fun Session.storeFarmOverflow() {
-    val center = senses.serverHome ?: stashState.home ?: agent.body.player.blockPosition()
-    val moved = SmpFarm.depositOverflow(agent, center, options.farm.range, stashState.chest, abortCheck())
+    val center = activeHomeCenter()
+    val moved = SmpFarm.depositOverflow(agent, center, options.farm.range, activeStash().chest, abortCheck())
     if (moved > 0) {
         overflowStashed += moved
         itemsStashed += moved
@@ -305,4 +329,14 @@ internal fun Session.renewalMetrics(): RenewalMetrics = RenewalMetrics(
     kitRestoredFromStorage = kitItemsRestoredFromStorage,
     kitItemsBought = kitItemsBought,
     underKittedFlees = underKittedFlees,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.dimensionMetrics(): DimensionMetrics = DimensionMetrics(
+    portalTrapsEscaped = portalTrapsEscaped,
+    portalTeleportsExecuted = portalTeleportsExecuted,
+    dimensionResourcesGathered = dimensionResourcesGathered,
+    chainArbitragesExecuted = chainArbitragesExecuted,
 )

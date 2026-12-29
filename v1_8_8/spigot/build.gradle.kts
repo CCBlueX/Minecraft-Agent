@@ -12,6 +12,7 @@ kotlin {
 
 dependencies {
     api(project(":common"))
+    testImplementation("org.spigotmc:spigot:1.8.8-R0.1-SNAPSHOT") { isTransitive = false }
 }
 
 // The library artifact is bundled into other plugins, whose own plugin.yml would clash with this one

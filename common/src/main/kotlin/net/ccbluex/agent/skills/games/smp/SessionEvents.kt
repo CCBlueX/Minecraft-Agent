@@ -123,11 +123,12 @@ private const val BUFF_COUNT_COOLDOWN = 20L
  * @agent gemini-4-neon
  */
 internal fun Session.tickPvpAndCombatTag(): Boolean {
+    val live = liveSenses()
+    if (handlePortalSafetyTick(live)) return true
     val recentAttacker = attacker.takeIf { ticks - attackedAt <= ATTACKER_MEMORY_TICKS }
     val criticalTotems = (totemPoppedInFight || everCarriedMultipleTotems) &&
         Combat.countTotems(agent.body.player) <= 1
-    val live = liveSenses()
-    val ownBase = senses.serverHome ?: stashState.home
+    val ownBase = activeStash().home
     val underKitted = kitRenewalOptions.enabled && kitRenewalOptions.avoidPvpWhenUnderKitted &&
         !KitRenewal.assess(agent.body.player, kitRenewalOptions).isCombatReady
     val decision = Combat.assess(agent, live, options, recentAttacker, criticalTotems, ownBase, underKitted)
@@ -136,6 +137,40 @@ internal fun Session.tickPvpAndCombatTag(): Boolean {
         wasInTrap = false
     }
     return applyCombatDecision(decision, live)
+}
+
+private fun Session.handlePortalSafetyTick(live: Senses): Boolean {
+    val portalTrap = PortalSafety.detectPortalTrap(agent, live)
+    if (portalTrap == null) {
+        if (wasInPortalTrap) {
+            portalTrapsEscaped++
+            trapsEscaped++
+            wasInPortalTrap = false
+            activePortalTrap = null
+        }
+        return false
+    }
+    wasInPortalTrap = true
+    activePortalTrap = portalTrap
+    val planned = PortalSafety.planStep(agent, live, portalTrap)
+    if (planned == PortalEscapeAction.EMERGENCY_TELEPORT && !isEffectivelyCombatTagged) {
+        if (phase != "EscapingPortal" || !hasActiveJob) {
+            dropJob()
+            launch("EscapingPortal") { escapePortalTrap() }
+        }
+        return true
+    }
+    dropJob()
+    if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    val executed = PortalSafety.escapeStep(agent, live, portalTrap)
+    if (executed == PortalEscapeAction.PRE_BUFF_FIRE_RESISTANCE && ticks - lastBuffCountTick >= BUFF_COUNT_COOLDOWN) {
+        buffsUsed++
+        lastBuffCountTick = ticks
+    }
+    if (isEffectivelyCombatTagged && portalTrap.shouldEmergencyTeleport) blockedCommandsPrevented++
+    enterPhase("EscapingPortal")
+    goal = portalTrap.hazards.firstOrNull()?.name ?: "PORTAL"
+    return true
 }
 
 private fun Session.applyCombatDecision(decision: CombatDecision, live: Senses): Boolean {

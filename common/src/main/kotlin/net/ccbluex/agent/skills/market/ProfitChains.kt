@@ -96,6 +96,10 @@ public data class ChainPlan @JvmOverloads constructor(
 public object ProfitChains {
 
     private val IRON_BLOCK: Item = Item.of("iron_block")
+    private val RAW_GOLD: Item = Item.of("raw_gold")
+    private val GOLD_BLOCK: Item = Item.of("gold_block")
+    private val QUARTZ: Item = Item.of("quartz")
+    private val QUARTZ_BLOCK: Item = Item.of("quartz_block")
     private const val TICKS_PER_MINUTE = 1200.0
     private const val SELL_OVERHEAD_TICKS = 20
     private const val DEFAULT_MAX_DEPTH = 3
@@ -104,57 +108,37 @@ public object ProfitChains {
      * Built-in vanilla conversion catalog covering common SMP cash-crop and ore processing chains.
      */
     @JvmStatic
-    public fun standardSteps(fuelCostPerSmelt: Double = 0.0): List<ConversionStep> {
-        val smokeFuel = fuelCostPerSmelt * 0.5
-        return listOf(
-            ConversionStep(
-                Conversion(Items.KELP, 1, Items.DRIED_KELP, 1),
-                ProcessingKind.SMOKE,
-                ConversionStep.SMOKE_TICKS,
-                smokeFuel,
-            ),
-            ConversionStep(
-                Conversion(Items.DRIED_KELP, 9, Items.DRIED_KELP_BLOCK, 1),
-                ProcessingKind.CRAFT,
-                ConversionStep.CRAFT_TICKS,
-            ),
-            ConversionStep(
-                Conversion(Items.BAMBOO, 9, Items.BAMBOO_BLOCK, 1),
-                ProcessingKind.CRAFT,
-                ConversionStep.CRAFT_TICKS,
-            ),
-            ConversionStep(
-                Conversion(Items.SUGAR_CANE, 3, Items.PAPER, 3),
-                ProcessingKind.CRAFT,
-                ConversionStep.CRAFT_TICKS,
-            ),
-            ConversionStep(
-                Conversion(Items.RAW_IRON, 1, Items.IRON_INGOT, 1),
-                ProcessingKind.SMELT,
-                ConversionStep.SMELT_TICKS,
-                fuelCostPerSmelt,
-            ),
-            ConversionStep(
-                Conversion(Items.IRON_INGOT, 9, IRON_BLOCK, 1),
-                ProcessingKind.CRAFT,
-                ConversionStep.CRAFT_TICKS,
-            ),
-            ConversionStep(
-                Conversion(Items.WHEAT, 9, Items.HAY_BLOCK, 1),
-                ProcessingKind.CRAFT,
-                ConversionStep.CRAFT_TICKS,
-            ),
-            ConversionStep(
-                Conversion(Items.WHEAT, 3, Items.BREAD, 1),
-                ProcessingKind.CRAFT,
-                ConversionStep.CRAFT_TICKS,
-            ),
-            ConversionStep(
-                Conversion(Items.HAY_BLOCK, 1, Items.WHEAT, 9),
-                ProcessingKind.CRAFT,
-                ConversionStep.CRAFT_TICKS,
-            ),
+    public fun standardSteps(fuelCostPerSmelt: Double = 0.0): List<ConversionStep> =
+        standardCropSteps(fuelCostPerSmelt) + standardOreSteps(fuelCostPerSmelt)
+
+    private fun standardCropSteps(smokeFuel: Double): List<ConversionStep> = listOf(
+        cookStep(Items.KELP, Items.DRIED_KELP, ProcessingKind.SMOKE, smokeFuel),
+        craftStep(Items.DRIED_KELP, 9, Items.DRIED_KELP_BLOCK, 1),
+        craftStep(Items.BAMBOO, 9, Items.BAMBOO_BLOCK, 1),
+        craftStep(Items.SUGAR_CANE, 3, Items.PAPER, 3),
+        craftStep(Items.WHEAT, 9, Items.HAY_BLOCK, 1),
+        craftStep(Items.WHEAT, 3, Items.BREAD, 1),
+        craftStep(Items.HAY_BLOCK, 1, Items.WHEAT, 9),
+    )
+
+    private fun standardOreSteps(fuelCostPerSmelt: Double): List<ConversionStep> = listOf(
+        cookStep(Items.RAW_IRON, Items.IRON_INGOT, ProcessingKind.SMELT, fuelCostPerSmelt),
+        craftStep(Items.IRON_INGOT, 9, IRON_BLOCK, 1),
+        cookStep(RAW_GOLD, Items.GOLD_INGOT, ProcessingKind.SMELT, fuelCostPerSmelt),
+        craftStep(Items.GOLD_INGOT, 9, GOLD_BLOCK, 1),
+        craftStep(QUARTZ, 4, QUARTZ_BLOCK, 1),
+    )
+
+    private fun craftStep(input: Item, inputCount: Int, output: Item, outputCount: Int): ConversionStep =
+        ConversionStep(
+            conversion = Conversion(input, inputCount, output, outputCount),
+            kind = ProcessingKind.CRAFT,
+            ticksPerBatch = ConversionStep.CRAFT_TICKS,
         )
+
+    private fun cookStep(input: Item, output: Item, kind: ProcessingKind, fuelCost: Double): ConversionStep {
+        val ticks = if (kind == ProcessingKind.SMOKE) ConversionStep.SMOKE_TICKS else ConversionStep.SMELT_TICKS
+        return ConversionStep(Conversion(input, 1, output, 1), kind, ticks, fuelCost)
     }
 
     /**
@@ -349,6 +333,7 @@ public object ProfitChains {
     private fun inferKind(conv: Conversion): ProcessingKind = when {
         conv.input == Items.KELP && conv.output == Items.DRIED_KELP -> ProcessingKind.SMOKE
         conv.input == Items.RAW_IRON && conv.output == Items.IRON_INGOT -> ProcessingKind.SMELT
+        conv.input == RAW_GOLD && conv.output == Items.GOLD_INGOT -> ProcessingKind.SMELT
         else -> ProcessingKind.CRAFT
     }
 
