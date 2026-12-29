@@ -97,11 +97,15 @@ private const val PEEL_MARGIN = 0.8
 private const val PEEL_CLOSER = 0.8
 private const val SWITCH_CLOSE_RANGE = 5.5
 private const val SWITCH_CLOSER_MARGIN = 0.5
-private const val FINISH_CHASE_RANGE = 6.5
+private const val FINISH_CHASE_RANGE = 7.5
+private const val LETHAL_CHASE_RANGE = 8.5
 private const val FINISH_MELEE_HP = 14.0
 private const val FINISH_FIST_HP = 15.0
+private const val LETHAL_MELEE_HP = 6.5
+private const val LETHAL_FIST_HP = 3.5
 private const val FINISH_HP_ADVANTAGE = 2.0
-private const val PROACTIVE_HOSTILE_RANGE = 4.5
+private const val PROACTIVE_HOSTILE_RANGE = 7.0
+private const val PEEL_URGENT_RANGE = 2.75
 private const val KNOCKOFF_CHASE_RANGE = 5.5
 private const val SAFE_KNOCKOFF_SELF_EDGE = 5.5
 private const val THREAT_FACE_DEGREES = 55.0
@@ -162,12 +166,17 @@ internal fun BuiltInFight.combatFocus(agent: Agent, primary: LivingEntity): Livi
     val primaryKnockOff = !primaryBusy && rules.guardsEdges &&
         EdgeGuard.canKnockOffTarget(body.level, player.position(), primary.position())
 
+    val primaryLethal = primaryLife <= lethalCap() && primaryDist <= LETHAL_CHASE_RANGE
+    val holdForFinish = (primaryLethal && primaryDist <= swingReach() + 1.0 ||
+        !cpsMode && (hands.mainHand.isSword || hands.mainHand.isAxe) &&
+        primaryLife <= FINISH_MELEE_HP && primaryDist <= swingReach() + 0.8) && primary.hurtTime <= lead + 3
     return knockOffInReach(inReach, primaryKnockOff)
         ?: finishCandidate(inReach, primaryLife, Double.POSITIVE_INFINITY)
-        ?: peelCandidate(inReach, primaryBusy, primaryDist)
+        ?: peelCandidate(inReach, primaryBusy, primaryDist, holdForFinish)
+        ?: lethalCandidate(hostiles, primaryLife, primaryDist, lead)
         ?: finishCandidate(hostiles, primaryLife, finishCap())
         ?: knockOffClose(hostiles, primaryKnockOff)
-        ?: closerCandidate(hostiles, primaryDist)
+        ?: closerCandidate(hostiles, primaryDist, primaryLife)
         ?: primary
 }
 
@@ -186,6 +195,26 @@ private fun BuiltInFight.visibleHostiles(agent: Agent): List<LivingEntity> {
 
 private fun BuiltInFight.finishCap(): Double =
     if (hands.mainHand.isSword || hands.mainHand.isAxe) FINISH_MELEE_HP else FINISH_FIST_HP
+
+private fun BuiltInFight.lethalCap(): Double =
+    if (hands.mainHand.isSword || hands.mainHand.isAxe) LETHAL_MELEE_HP else LETHAL_FIST_HP
+
+private fun BuiltInFight.lethalCandidate(
+    hostiles: List<LivingEntity>,
+    primaryLife: Double,
+    primaryDist: Double,
+    lead: Int,
+): LivingEntity? {
+    val cap = lethalCap()
+    if (primaryLife <= cap && primaryDist <= swingReach() + 1.5) return null
+    return hostiles.filter { other ->
+        val life = Striking.life(other)
+        life <= cap &&
+            life <= primaryLife - FINISH_HP_ADVANTAGE &&
+            other.hurtTime <= lead + 3 &&
+            reachDistance(other) <= LETHAL_CHASE_RANGE
+    }.minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
+}
 
 private fun BuiltInFight.knockOffInReach(
     inReach: List<LivingEntity>,
@@ -213,8 +242,12 @@ private fun BuiltInFight.peelCandidate(
     inReach: List<LivingEntity>,
     primaryBusy: Boolean,
     primaryDist: Double,
+    holdForFinish: Boolean,
 ): LivingEntity? = inReach
-    .filter { other -> primaryBusy || reachDistance(other) < primaryDist - PEEL_CLOSER }
+    .filter { other ->
+        val dist = reachDistance(other)
+        if (holdForFinish) dist <= PEEL_URGENT_RANGE else primaryBusy || dist < primaryDist - PEEL_CLOSER
+    }
     .minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
 
 private fun BuiltInFight.knockOffClose(
@@ -235,13 +268,18 @@ private fun BuiltInFight.knockOffClose(
 private fun BuiltInFight.closerCandidate(
     hostiles: List<LivingEntity>,
     primaryDist: Double,
+    primaryLife: Double,
 ): LivingEntity? = if (primaryDist > swingReach() + 0.5) {
     hostiles
         .filter { other ->
             val dist = reachDistance(other)
-            dist <= SWITCH_CLOSE_RANGE && dist < primaryDist - SWITCH_CLOSER_MARGIN
+            val keepFinishing = primaryLife <= finishCap() && primaryDist <= FINISH_CHASE_RANGE &&
+                Striking.life(other) > primaryLife + FINISH_HP_ADVANTAGE && dist > swingReach() + 0.3
+            val keepLethal = primaryLife <= lethalCap() && primaryDist <= LETHAL_CHASE_RANGE &&
+                Striking.life(other) > primaryLife + FINISH_HP_ADVANTAGE && dist > swingReach() + 0.1
+            !keepFinishing && !keepLethal && dist <= SWITCH_CLOSE_RANGE && dist < primaryDist - SWITCH_CLOSER_MARGIN
         }
-        .minByOrNull(::reachDistance)
+        .minWithOrNull(compareBy<LivingEntity>(Striking::life).thenBy(::reachDistance))
 } else {
     null
 }

@@ -129,8 +129,7 @@ internal class Footwork(private val fight: BuiltInFight) {
             null
         }
         isCornered = centre != null && here.horizontalDistanceTo(centre) > 1.5
-        val edgeNear = fight.rules.guardsEdges && EdgeGuard.nearestVoidDistance(level, here, 5.5) < 5.0
-        if (handleRemoteOrAirborne(here, distance, keep, gap, edgeNear)) return
+        if (handleRemoteOrAirborne(here, distance, keep, gap)) return
         if (fight.style == FightingStyle.TRICKSTER) feint(reachDistance)
         fight.forward = computeForward(here, target, reachDistance, keep)
         if (distance < 6.0) strafe(here)
@@ -139,9 +138,8 @@ internal class Footwork(private val fight: BuiltInFight) {
         blockHit()
     }
 
-    private fun handleRemoteOrAirborne(
-        here: Vec3, distance: Double, keep: Double, gap: Boolean, edgeNear: Boolean,
-    ): Boolean {
+    private fun handleRemoteOrAirborne(here: Vec3, distance: Double, keep: Double, gap: Boolean): Boolean {
+        val edgeNear = fight.rules.guardsEdges && EdgeGuard.nearestVoidDistance(level, here, 5.5) < 5.0
         if (!player.onGround() && player.hurtTime > 0) {
             airBrake(here, edgeNear || isCornered)
             return true
@@ -199,8 +197,9 @@ internal class Footwork(private val fight: BuiltInFight) {
         val grounded = player.onGround() && player.hurtTime == 0 && !isCornered && fight.rules.ringCentre == null
         val soloModern = !fight.cpsMode && fight.skillLevel.technique >= 0.5 && fight.flankers.isEmpty()
         val lead = (fight.body.latencyMillis / 50).coerceAtMost(2)
-        if (!grounded || !soloModern || target.hurtTime <= lead + 2 || reachDistance >= KEEP_CHARGING) return null
-        return if (reachDistance < SPACE_INNER && safeToBackUp(here)) -1f else 0f
+        val waiting = target.hurtTime > lead + 2 || fight.striking.charging()
+        if (!grounded || !soloModern || !waiting || reachDistance >= KEEP_CHARGING) return null
+        return if (reachDistance < 2.95 && safeToBackUp(here)) -1f else 0f
     }
 
     private fun shouldStepJump(here: Vec3, distance: Double): Boolean {
@@ -240,10 +239,9 @@ internal class Footwork(private val fight: BuiltInFight) {
     internal fun keep(target: LivingEntity): Double = when (fight.style) {
         FightingStyle.DEFENSIVE -> if (fight.striking.charging()) KEEP_CHARGING else 0.0
         FightingStyle.KITER -> when {
-            fight.runner.readySoon(fight, Skill.BOW) && Ranged.bowLoaded(fight) && fight.hasLineOfSight(target) ->
-                KEEP_BOW
+            fight.runner.readySoon(fight, Skill.BOW) && Ranged.bowLoaded(fight) && fight.hasLineOfSight(target) -> 10.0
             fight.runner.readySoon(fight, Skill.ROD) && fight.hands.has { it.isOf(Items.FISHING_ROD) } &&
-                fight.hasLineOfSight(target) -> KEEP_ROD
+                fight.hasLineOfSight(target) -> 5.5
             fight.striking.charging() -> KEEP_CHARGING
             else -> 0.0
         }
@@ -381,9 +379,6 @@ internal class Footwork(private val fight: BuiltInFight) {
     companion object {
         private const val HIT_BACK_TICKS = 3
         private const val KEEP_CHARGING = 3.5
-        private const val SPACE_INNER = 2.95
-        private const val KEEP_BOW = 10.0
-        private const val KEEP_ROD = 5.5
 
         /**
          * Beyond this the navigator walks to the target; within it the fighter steers itself.

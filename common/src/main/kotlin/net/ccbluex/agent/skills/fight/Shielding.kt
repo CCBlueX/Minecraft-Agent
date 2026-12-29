@@ -188,11 +188,12 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
 
     private fun meleeThreat(fight: BuiltInFight, target: LivingEntity, readyToHit: Boolean): Boolean {
         // Melee-recharge guard requires an off-hand shield so swapping does not reset attack charge,
+        // drops as soon as our strike is ready so sneak-speed never stalls closing reach,
         // and only starts while enough recharge remains for the 5-tick shield warmup to activate.
-        if (!fight.hands.offHand.isOf(Items.SHIELD)) return false
+        if (readyToHit || !fight.hands.offHand.isOf(Items.SHIELD)) return false
         val starting = !fight.body.isUsingItem
         val tooCharged = starting && !fight.cpsMode && fight.body.attackStrength >= MELEE_START_MAX_CHARGE
-        if (tooCharged || readyToHit && fight.distance() > CLOSE_GUARD_RANGE) return false
+        if (tooCharged) return false
         val maxRange = if (starting) MELEE_START_RANGE else MELEE_RANGE
         return threatFrom(fight, target, fight.distance(), maxRange) ||
             fight.flankers.any { threatFrom(fight, it, fight.reachDistance(it), maxRange) }
@@ -224,9 +225,8 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
     private companion object {
         const val MELEE_RANGE = 6.0
         const val MELEE_START_RANGE = 5.5
-        const val MELEE_START_MAX_CHARGE = 0.72f
-        const val CLOSE_GUARD_RANGE = 3.2
-        const val DROP_MARGIN = 0.14
+        const val MELEE_START_MAX_CHARGE = 0.60f
+        const val DROP_MARGIN = 0.04
         const val FACING = 55.0
     }
 }

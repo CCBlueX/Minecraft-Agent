@@ -19,15 +19,15 @@
 
 package net.ccbluex.agent.skills.fight
 
-
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffects
-import net.ccbluex.agent.world.item.ItemStack
-import net.ccbluex.agent.world.item.Items
 
 /**
  * Eats a golden apple when low, backing off; walls itself in first when it carries blocks and the target is close. A
@@ -47,17 +47,30 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
     /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
         if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has { it.isGoldenApple }) return false
-        val target = fight.target
         val popped = fight.carriesTotems() && fight.tick - fight.poppedAt <= POP_TICKS
-        val flankerNear = fight.flankers.any {
-            fight.reachDistance(it) < SAFE_DISTANCE && fight.hasLineOfSight(it)
+        val flankerNear = hasCloseFlanker(fight)
+        if (!canStartEatingSafely(fight, popped, flankerNear)) return false
+        val effective = Striking.life(fight.player) / fight.player.maxHealth.coerceAtLeast(1f)
+        if (effective < LOW * fight.style.heal && fight.player.absorptionAmount <= 0f || effective < CRITICAL_LOW) {
+            return true
         }
-        val covered = !flankerNear &&
-            (target == null || fight.distance() >= SAFE_DISTANCE || !fight.hasLineOfSight(target))
-        if (!covered && !popped) return false
-        if (fight.low(LOW)) return true
-        if (!fight.carriesTotems()) return false
-        return popped || fight.player.absorptionAmount <= 0 && covered
+        return fight.carriesTotems() && (popped || fight.player.absorptionAmount <= 0 &&
+            !flankerNear && isTargetClear(fight, ABSORB_SAFE_DISTANCE))
+    }
+
+    private fun hasCloseFlanker(fight: BuiltInFight): Boolean =
+        fight.flankers.any { fight.reachDistance(it) < SAFE_DISTANCE && fight.hasLineOfSight(it) }
+
+    private fun isTargetClear(fight: BuiltInFight, minDistance: Double): Boolean {
+        val target = fight.target ?: return true
+        return fight.distance() >= minDistance || !fight.hasLineOfSight(target)
+    }
+
+    private fun canStartEatingSafely(fight: BuiltInFight, popped: Boolean, flankerNear: Boolean): Boolean {
+        if (flankerNear) return false
+        if (isTargetClear(fight, SAFE_DISTANCE)) return true
+        val canWall = fight.hands.has { it.isBuildingBlock }
+        return popped && (canWall || isTargetClear(fight, POP_SAFE_DISTANCE))
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -75,20 +88,31 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         fight.moveControlled = true
-        if (walls > 0) {
-            val target = fight.target
-            val built = if (target == null) false else Building.wall(fight, target.position(), 2 - walls)
-            val timedOut = fight.tick - since >= WALL_TICKS
-            if (timedOut || built != null && (!built || --walls == 0)) {
-                walls = 0
-                startEating(fight)
-            }
-            return true
-        }
+        if (walls > 0) return tickWall(fight)
         fight.backOff()
         val elapsed = fight.tick - since
+        if (isRushedWhileEating(fight, elapsed)) return false
         if (!fight.body.isUsingItem && elapsed > 3) return false
         return elapsed < EAT_TICKS
+    }
+
+    private fun tickWall(fight: BuiltInFight): Boolean {
+        val target = fight.target
+        val built = if (target == null) false else Building.wall(fight, target.position(), 2 - walls)
+        val timedOut = fight.tick - since >= WALL_TICKS
+        if (timedOut || built != null && (!built || --walls == 0)) {
+            walls = 0
+            startEating(fight)
+        }
+        return true
+    }
+
+    private fun isRushedWhileEating(fight: BuiltInFight, elapsed: Long): Boolean {
+        val target = fight.target ?: return false
+        if (!fight.hasLineOfSight(target)) return false
+        val dist = fight.distance()
+        return fight.player.health >= ABORT_HP && dist < ABORT_DISTANCE ||
+            dist < URGENT_ABORT_DISTANCE && elapsed < EAT_FINISH_COMMIT
     }
 
     override fun end(fight: BuiltInFight) {
@@ -98,8 +122,15 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
 
     private companion object {
         const val LOW = 0.4
+        const val CRITICAL_LOW = 0.25
         const val POP_TICKS = 20
         const val SAFE_DISTANCE = 6.0
+        const val POP_SAFE_DISTANCE = 5.0
+        const val ABSORB_SAFE_DISTANCE = 11.0
+        const val ABORT_HP = 14f
+        const val ABORT_DISTANCE = 4.2
+        const val URGENT_ABORT_DISTANCE = 3.2
+        const val EAT_FINISH_COMMIT = 22
         const val WALL_DISTANCE = 4.0
         const val WALL_TICKS = 10
         const val EAT_TICKS = 40
@@ -167,8 +198,9 @@ internal abstract class Splash(kind: Skill, priority: Int, cooldown: Int) : Tech
 }
 
 /**
- * Under half health: backs off strafing, splashes straight down or slightly behind its movement, and repeats once
- * 2 to 4 ticks later while still low and carrying potions.
+ * Under half health (or slightly earlier while stocked): sprints away from the opponent and throws a splash potion
+ * down-forward into its own path so the fighter gets the full heal without healing the opponent; falls back to
+ * straight down when cornered against a wall or void edge.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
@@ -179,6 +211,7 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
     private var thrown = 0
     private var queuedSecond = false
     private var secondAt = 0L
+    private var runAwayDir: Vec3? = null
 
     override val heals: Boolean
         get() = true
@@ -186,28 +219,58 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
     override fun potion(fight: BuiltInFight): MobEffect? =
         MobEffects.INSTANT_HEALTH.takeIf { effect -> fight.hands.has { it.splashes(effect) } }
 
-    override fun targetRotation(fight: BuiltInFight): ViewRotation {
-        val horizontal = fight.player.deltaMovement.multiply(1.0, 0.0, 1.0)
-        if (horizontal.lengthSqr() <= 0.0025) return ViewRotation(fight.yRot, DOWN_X_ROT)
-        val behindYaw = ViewRotation.fromVector(horizontal.scale(-1.0)).yRot
-        return ViewRotation(behindYaw, BEHIND_X_ROT)
+    private fun healCount(fight: BuiltInFight): Int =
+        (0 until Inventory.INVENTORY_SIZE).sumOf { slot ->
+            val stack = fight.hands.stack(slot)
+            if (stack.splashes(MobEffects.INSTANT_HEALTH)) stack.count else 0
+        }
+
+    private fun lowThreshold(fight: BuiltInFight): Double =
+        if (healCount(fight) >= STOCKED_POTS) LOW_STOCKED else LOW
+
+    private fun safeRunAway(fight: BuiltInFight): Vec3? {
+        val target = fight.target ?: return null
+        val here = fight.player.position()
+        val away = Vec3(here.x - target.x, 0.0, here.z - target.z)
+        if (away.lengthSqr() < 0.04) return null
+        val unit = away.normalize()
+        val level = fight.body.level
+        if (fight.rules.guardsEdges && !EdgeGuard.hasFloorAlong(level, here, unit, 3.5)) return null
+        val blocked = (1..2).any { step ->
+            val feet = BlockPos.containing(here.add(unit.scale(step.toDouble())))
+            EdgeGuard.isSolid(level, feet) && EdgeGuard.isSolid(level, feet.above())
+        }
+        return unit.takeUnless { blocked }
     }
 
-    override fun can(fight: BuiltInFight): Boolean = !fight.eatWanted && fight.low(LOW) && potion(fight) != null
+    override fun targetRotation(fight: BuiltInFight): ViewRotation {
+        val away = runAwayDir
+        return if (away != null) ViewRotation(away.yRot, FORWARD_DOWN_X_ROT) else ViewRotation(fight.yRot, DOWN_X_ROT)
+    }
+
+    override fun can(fight: BuiltInFight): Boolean =
+        !fight.eatWanted && fight.low(lowThreshold(fight)) && potion(fight) != null
 
     override fun begin(fight: BuiltInFight) {
         super.begin(fight)
         strafe = if (fight.random.nextBoolean()) 1f else -1f
         thrown = 0
         queuedSecond = false
+        runAwayDir = safeRunAway(fight)
     }
 
     /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.moveControlled = true
-        fight.backOff()
-        if (fight.style.strafe > 0) fight.strafe = strafe
-        if (!fight.low(LOW) || potion(fight) == null) return false
+        runAwayDir = safeRunAway(fight)
+        val away = runAwayDir
+        if (away != null) {
+            fight.footwork.stepTowardsDirection(away, weave = false)
+        } else {
+            fight.backOff()
+            if (fight.style.strafe > 0) fight.strafe = strafe
+        }
+        if (!fight.low(lowThreshold(fight)) || potion(fight) == null) return false
         if (thrown == 1) return tickSecond(fight)
         if (aimAndThrow(fight)) {
             thrown++
@@ -231,15 +294,19 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
 
     private companion object {
         const val LOW = 0.5
-        const val DOWN_X_ROT = 88f
-        const val BEHIND_X_ROT = 85f
+        const val LOW_STOCKED = 0.56
+        const val STOCKED_POTS = 3
+        const val DOWN_X_ROT = 89f
+        const val FORWARD_DOWN_X_ROT = 83f
     }
 }
 
 /**
- * Splashes strength or swiftness again when it is missing or has under 5 seconds left.
+ * Splashes strength or swiftness again when it is missing or has under 5 seconds left, outside splash range of the
+ * opponent so buffs are not shared.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal class PotBuff : Splash(Skill.POT_BUFF, 60, 10) {
 
@@ -248,121 +315,13 @@ internal class PotBuff : Splash(Skill.POT_BUFF, 60, 10) {
             (fight.player.getEffect(effect)?.duration ?: 0) < RENEW_TICKS && fight.hands.has { it.splashes(effect) }
         }
 
-    override fun can(fight: BuiltInFight): Boolean = potion(fight) != null && fight.distance() > 2.5
+    /** @agent gemini-4-neon */
+    override fun can(fight: BuiltInFight): Boolean = potion(fight) != null && fight.distance() > BUFF_SAFE_RANGE
 
     override fun tick(fight: BuiltInFight): Boolean = !aimAndThrow(fight)
 
     private companion object {
         const val RENEW_TICKS = 100
-    }
-}
-
-/**
- * Under 12 health: a stew from the hotbar used, and with [Rules.instantSoup] the bowl dropped the tick after; on
- * a server without instant soup the stew is eaten. An empty hotbar is refilled from the inventory first, backing off
- * for the moment that takes.
- *
- * @agent claude-opus-5-5
- * @agent gemini-4-neon
- */
-internal class Soup : Technique(Skill.SOUP, 75, 2) {
-
-    private enum class Step { USE, EAT, DROP, REFILL }
-
-    private var step = Step.USE
-    private var stepAt = 0L
-    private var refill = 0
-
-    override val heals: Boolean
-        get() = true
-
-    override fun can(fight: BuiltInFight): Boolean {
-        if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has(::isStew)) return false
-        val low = fight.player.health <= LOW_HEALTH * fight.style.heal
-        return low || hotbarStews(fight) == 0 && fight.distance() > REFILL_DISTANCE
-    }
-
-    private fun isStew(stack: ItemStack) = stack.isOf(Items.MUSHROOM_STEW)
-
-    private fun hotbarStews(fight: BuiltInFight) =
-        (0 until Inventory.SELECTION_SIZE).count { isStew(fight.hands.stack(it)) }
-
-    override fun begin(fight: BuiltInFight) {
-        if (fight.body.isUsingItem) fight.body.releaseUsingItem()
-        if (hotbarStews(fight) == 0) {
-            step(fight, Step.REFILL)
-            refill = fight.slow(12, 40)
-            return
-        }
-        fight.hands.hold(::isStew)
-        step(fight, Step.USE)
-    }
-
-    private fun step(fight: BuiltInFight, step: Step) {
-        this.step = step
-        stepAt = fight.tick
-    }
-
-    /** @agent gemini-4-neon */
-    override fun tick(fight: BuiltInFight): Boolean {
-        fight.attackHeld = true
-        return when (step) {
-            Step.USE -> tickUse(fight)
-            Step.EAT -> {
-                fight.moveControlled = true
-                fight.backOff()
-                fight.body.isUsingItem && fight.tick - stepAt < EAT_TICKS || fight.tick - stepAt <= 3
-            }
-            Step.DROP -> {
-                val slot = fight.player.inventory.selectedSlot
-                if (fight.hands.stack(slot).isOf(Items.BOWL)) fight.body.drop(slot, true)
-                false
-            }
-            Step.REFILL -> {
-                fight.moveControlled = true
-                fight.backOff()
-                moveStewToHotbar(fight)
-                fight.tick - stepAt < refill
-            }
-        }
-    }
-
-    private fun tickUse(fight: BuiltInFight): Boolean {
-        if (!fight.hands.mainHand.isOf(Items.MUSHROOM_STEW)) return false
-        if (fight.rules.instantSoup) {
-            fight.hands.use()
-            step(fight, Step.DROP)
-        } else {
-            fight.body.startUsingItem(InteractionHand.MAIN_HAND)
-            step(fight, Step.EAT)
-        }
-        return true
-    }
-
-    /**
-     * One stew from the inventory onto an empty or bowl-holding hotbar slot, a click a tick as by hand.
-     */
-    private fun moveStewToHotbar(fight: BuiltInFight) {
-        val free = (0 until Inventory.SELECTION_SIZE).firstOrNull {
-            fight.hands.stack(it).let { stack -> stack.isEmpty || stack.isOf(Items.BOWL) }
-        } ?: return
-        val stew = (Inventory.SELECTION_SIZE until Inventory.INVENTORY_SIZE)
-            .firstOrNull { isStew(fight.hands.stack(it)) } ?: return
-        if (fight.hands.stack(free).isOf(Items.BOWL)) fight.body.drop(free, true)
-        fight.body.swapWithHotbar(stew, free)
-    }
-
-    override fun end(fight: BuiltInFight) {
-        if (step == Step.EAT) fight.body.releaseUsingItem()
-        fight.hands.holdPrimary()
-    }
-
-    private companion object {
-        /**
-         * Health, not a share: stews heal a fixed 3.5 hearts.
-         */
-        const val LOW_HEALTH = 12.0
-        const val REFILL_DISTANCE = 4.0
-        const val EAT_TICKS = 40
+        const val BUFF_SAFE_RANGE = 4.5
     }
 }

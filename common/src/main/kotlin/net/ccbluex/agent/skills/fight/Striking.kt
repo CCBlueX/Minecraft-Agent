@@ -75,7 +75,13 @@ internal class Striking(private val fight: BuiltInFight) {
         val cpsMode = fight.cpsMode
         val strength = body.attackStrength.toDouble()
         if (tryHitBack(target, tick, strength, cpsMode)) return
-        if (tryCritJump(target, fight.reachDistance(target), tick, strength, cpsMode)) return
+        if (tryCritJump(
+                target = target, distance = fight.reachDistance(target),
+                tick = tick, strength = strength, cpsMode = cpsMode,
+            )
+        ) {
+            return
+        }
         if (waitingForFall(target, strength, cpsMode)) return
         val ready = if (cpsMode) tick >= nextAttack else strength >= threshold
         if (!ready || tick < swingAfter || isInvulnerable(target, cpsMode) || !canHit(target)) return
@@ -258,7 +264,7 @@ internal class Striking(private val fight: BuiltInFight) {
         private const val MISS_COOLDOWN = 10
         private const val THRESHOLD_NOISE = 0.03
         private const val CHARGING_MARGIN = 0.3
-        private const val FLANK_CRIT_RANGE = 6.0
+        private const val FLANK_CRIT_RANGE = 4.3
         private const val EDGE_CRIT_SCAN = 5.5
         private const val EDGE_CRIT_MIN = 4.5
         private const val LETHAL_MELEE_HP = 5.0

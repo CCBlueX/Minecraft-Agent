@@ -60,6 +60,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         val distance = fight.horizontalDistance()
+        if (fight.cpsMode && Striking.life(target) <= 8.0 && distance < 15.0) return false
         return distance in MIN_RANGE..MAX_RANGE && fight.hasLineOfSight(target) && Ranged.bowLoaded(fight)
     }
 
@@ -89,17 +90,17 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         if (distance < ABORT_RANGE || flankerClose) {
-            if (elapsed >= PANIC_DRAW && fight.aimed(rotation, PANIC_TOLERANCE)) {
+            if (elapsed >= 10 && fight.aimed(rotation, 9.0)) {
                 fight.body.releaseUsingItem()
                 shot = true
             }
             return false
         }
-        if (!fight.cpsMode && fight.skillLevel.technique >= 0.5 && distance < SPACE_RANGE && safeBack(fight)) {
+        if (!fight.cpsMode && fight.skillLevel.technique >= 0.5 && distance < 8.5 && safeBack(fight)) {
             fight.moveControlled = true
             fight.forward = -1f
         }
-        if (elapsed < draw || !fight.aimed(rotation, AIM_TOLERANCE) && elapsed < draw + AIM_EXTRA_TICKS) return true
+        if (elapsed < draw || !fight.aimed(rotation, 3.5) && elapsed < draw + 6) return true
         fight.body.releaseUsingItem()
         shot = true
         return false
@@ -125,12 +126,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val MIN_RANGE = 9.0
         const val MAX_RANGE = 45.0
         const val ABORT_RANGE = 5.0
-        const val SPACE_RANGE = 8.5
         const val AIM_HEIGHT = 1.2
-        const val AIM_TOLERANCE = 3.5
-        const val AIM_EXTRA_TICKS = 6
-        const val PANIC_DRAW = 10
-        const val PANIC_TOLERANCE = 9.0
 
         /**
          * A fully drawn arrow, blocks a tick.
@@ -152,18 +148,21 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
     private var out = false
     private var phaseAt = 0L
     private var startHurtTime = 0
+    private var comboUntil = 0L
 
     /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         if (!fight.player.onGround() || fight.body.isUsingItem || fight.player.fishing != null) return false
-        if (target.hurtTime > 2) return false
+        if (target.hurtTime > 2 || fight.cpsMode && fight.tick < comboUntil) return false
+        if (fight.cpsMode && Striking.life(target) <= 6.0) return false
         val distance = fight.horizontalDistance()
         if (!fight.cpsMode && distance < MODERN_MIN_RANGE && fight.body.attackStrength >= 0.5f) return false
         val flankerClose = fight.flankers.any {
             Aiming.horizontal(fight.player.position(), it.position()) < fight.swingReach() + ABORT_MARGIN
         }
-        return !flankerClose && distance in MIN_RANGE..MAX_RANGE &&
+        val maxRange = if (fight.cpsMode) CPS_MAX_RANGE else MAX_RANGE
+        return !flankerClose && distance in MIN_RANGE..maxRange &&
             fight.hands.has { it.isOf(Items.FISHING_ROD) } && fight.hasLineOfSight(target)
     }
 
@@ -190,7 +189,7 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
             motion = fight.targetMotion(), speed = SPEED, gravity = GRAVITY,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
-        if (!fight.aimed(rotation, AIM_TOLERANCE) && elapsed < AIM_TICKS) return true
+        if (!fight.aimed(rotation, 4.5) && elapsed < 4) return true
         if (!fight.hands.use()) return false
         out = true
         phaseAt = fight.tick
@@ -201,8 +200,9 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         val hook = fight.player.fishing ?: return elapsed < 2
         val caught = hook.hookedIn === target ||
             target.hurtTime > startHurtTime ||
-            Aiming.nearestPoint(target, hook.position()).distanceToSqr(hook.position()) < CAUGHT_SQ
-        if (caught || hook.onGround() || elapsed >= REEL_TICKS) {
+            Aiming.nearestPoint(target, hook.position()).distanceToSqr(hook.position()) < 0.36
+        if (caught || hook.onGround() || elapsed >= 8) {
+            if (caught && fight.cpsMode) comboUntil = fight.tick + 36L
             if (!fight.cpsMode || !caught) fight.hands.use()
             return false
         }
@@ -215,11 +215,8 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         const val MIN_RANGE = 4.4
         const val MODERN_MIN_RANGE = 5.8
         const val MAX_RANGE = 8.5
+        const val CPS_MAX_RANGE = 7.4
         const val ABORT_MARGIN = 0.6
-        const val AIM_TOLERANCE = 4.5
-        const val AIM_TICKS = 4
-        const val REEL_TICKS = 8
-        const val CAUGHT_SQ = 0.36
 
         /**
          * A cast hook flies at about 1.1 blocks a tick, falling 0.03 a tick.
