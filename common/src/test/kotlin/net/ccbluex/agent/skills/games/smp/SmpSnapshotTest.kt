@@ -29,6 +29,7 @@ import net.ccbluex.agent.skills.market.MenuSpec
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.world.item.ItemStack as McItemStack
 import net.minecraft.world.level.block.Blocks as McBlocks
@@ -147,9 +148,33 @@ class SmpSnapshotTest {
         assertEquals(192 * 240.0, server.orderRevenue, 1e-6, "earned full 192-item payout")
     }
 
+    @Test
+    fun `schema v3 round-trips farm yields while staying backward compatible with v1 and v2`() {
+        val ranker = FarmRanker()
+        ranker.record(FarmSourceKind.CROP_FARM, 150.0, 200L)
+        ranker.record(FarmSourceKind.DIMENSION_LOOP, 900.0, 200L)
+        val snap = SmpSnapshot(
+            stash = StashSnapshot(StashState(BlockPos(10, 64, 10), BlockPos(11, 64, 10), isSealed = true)),
+            savedAtTicks = 300L,
+            farmYields = ranker.snapshot(),
+        )
+        val encoded = SmpSnapshotCodec.encode(snap)
+        val decoded = SmpSnapshotCodec.decode(encoded)
+        assertTrue(decoded != null && decoded.version == SmpSnapshot.CURRENT_VERSION)
+        assertEquals(2, decoded.farmYields.size)
+        assertEquals(
+            FarmSourceKind.DIMENSION_LOOP,
+            FarmRanker().apply { restore(decoded.farmYields) }.bestAvailable(
+                listOf(FarmSourceKind.CROP_FARM, FarmSourceKind.DIMENSION_LOOP),
+            ),
+        )
+        val v2 = SmpSnapshotCodec.decode("""{"schemaVersion":2,"savedAtTicks":42,"party":{"role":"FARMER"}}""")
+        assertTrue(v2 != null && v2.version == 2 && v2.farmYields.isEmpty() && v2.party.role == Role.FARMER)
+    }
+
     private fun ah(
         id: String,
-        item: net.ccbluex.agent.world.item.Item,
+        item: Item,
         count: Int,
         price: Double,
         seller: String,

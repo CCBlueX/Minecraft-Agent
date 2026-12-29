@@ -121,6 +121,10 @@ internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
         menus.openFurnaceMenu(isSmoker = state.`is`(Blocks.SMOKER), pos = hit.blockPos)
         return true
     }
+    if (state.`is`(SmpBrewing.BREWING_STAND_BLOCK)) {
+        menus.openBrewingMenu()
+        return true
+    }
     if (round3.isShulkerAt(hit.blockPos)) {
         menus.openShulkerContainer(hit.blockPos)
         return true

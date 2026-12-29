@@ -115,6 +115,47 @@ public object GridRecipes {
         item("hay_block")?.let { add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.WHEAT))) }
         item("iron_block")?.let { add(shaped(it, 1, listOf("###", "###", "###"), '#' to setOf(Items.IRON_INGOT))) }
         item("paper")?.let { add(shaped(it, 3, listOf("###"), '#' to setOf(Items.SUGAR_CANE))) }
+        addAll(combatSupplyRecipes())
+    }
+
+    private fun combatSupplyRecipes(): List<GridRecipe> = buildList {
+        val paper = item("paper")
+        val gunpowder = item("gunpowder")
+        if (paper != null && gunpowder != null) {
+            add(shaped(Items.FIREWORK_ROCKET, 3, listOf("PG"), 'P' to setOf(paper), 'G' to setOf(gunpowder)))
+        }
+        item("gold_nugget")?.let { nugget ->
+            add(shaped(Items.GOLD_INGOT, 1, listOf("###", "###", "###"), '#' to setOf(nugget)))
+        }
+        item("apple")?.let { apple ->
+            add(
+                shaped(
+                    Items.GOLDEN_APPLE,
+                    1,
+                    listOf("GGG", "GAG", "GGG"),
+                    'G' to setOf(Items.GOLD_INGOT),
+                    'A' to setOf(apple),
+                ),
+            )
+        }
+        val bone = item("bone")
+        val boneMeal = item("bone_meal")
+        if (bone != null && boneMeal != null) {
+            add(shaped(boneMeal, 3, listOf("#"), '#' to setOf(bone)))
+        }
+        val boneBlock = item("bone_block")
+        if (boneMeal != null && boneBlock != null) {
+            add(shaped(boneBlock, 1, listOf("###", "###", "###"), '#' to setOf(boneMeal)))
+        }
+        val blazePowder = item("blaze_powder")
+        if (blazePowder != null) {
+            add(shaped(blazePowder, 2, listOf("#"), '#' to setOf(Items.BLAZE_ROD)))
+            item("slime_ball")?.let { slime ->
+                item("magma_cream")?.let { magma ->
+                    add(shaped(magma, 1, listOf("BS"), 'B' to setOf(blazePowder), 'S' to setOf(slime)))
+                }
+            }
+        }
     }
 
     private fun armor(

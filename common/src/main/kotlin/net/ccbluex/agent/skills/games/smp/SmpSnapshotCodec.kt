@@ -125,6 +125,7 @@ public object SmpSnapshotCodec {
         auctions = toAuctionBookDto(snapshot.auctions),
         market = toMarketDto(snapshot.market),
         party = toPartyDto(snapshot.party),
+        farmYields = snapshot.farmYields.map { FarmYieldDto(it.kind.name, it.realizedValue, it.activeTicks) },
     )
 
     private fun toStashSnapshotDto(s: StashSnapshot): StashSnapshotDto = StashSnapshotDto(
@@ -212,7 +213,15 @@ public object SmpSnapshotCodec {
         party = fromPartyDto(dto.party),
         savedAtTicks = (dto.savedAtTicks ?: 0L).coerceAtLeast(0L),
         version = schemaVersion,
+        farmYields = dto.farmYields.orEmpty().mapNotNull(::fromFarmYieldDto),
     )
+
+    private fun fromFarmYieldDto(entry: FarmYieldDto?): FarmYieldReport? {
+        val kind = entry?.kind?.let { runCatching { FarmSourceKind.valueOf(it) }.getOrNull() } ?: return null
+        val ticks = entry.activeTicks?.takeIf { it > 0L } ?: return null
+        val value = finiteOrZero(entry.realizedValue).coerceAtLeast(0.0)
+        return FarmYieldReport(kind, value, ticks, value / (ticks.toDouble() / 1_200.0))
+    }
 
     private fun fromStashSnapshotDto(dto: StashSnapshotDto?): StashSnapshot {
         if (dto == null) return StashSnapshot()

@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.games.smp.Commands
 import net.ccbluex.agent.skills.games.smp.FarmRanker
 import net.ccbluex.agent.skills.games.smp.FarmSourceKind
+import net.ccbluex.agent.skills.games.smp.FarmYieldReport
 import net.ccbluex.agent.skills.games.smp.LevelSenses
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
@@ -36,7 +37,11 @@ import net.ccbluex.agent.skills.games.smp.UtilityCommands
 import net.ccbluex.agent.skills.market.AuctionBookSnapshot
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.ExposureLimits
+import net.ccbluex.agent.skills.market.FairValueSample
+import net.ccbluex.agent.skills.market.FairValueSnapshot
 import net.ccbluex.agent.skills.market.PartyMarketLedger
+import net.ccbluex.agent.skills.market.PartyMarketLedgerSnapshot
+import net.ccbluex.agent.skills.market.PartyMarketLedgerStore
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.market.TrackedAuction
 import net.ccbluex.agent.world.Heightmap
@@ -153,6 +158,86 @@ class SmpPaperHostLifecycleTest {
             700.0,
             ledger.availableTeamBudgetFor("BotA", Items.DIAMOND, 2_000.0, 200.0, ExposureLimits(0.35, 0.75, 0.15)),
             1e-6,
+        )
+    }
+
+    @Test
+    fun `SmpHost multi-bot crash stress heals v3 snapshots and shared ledger`(@TempDir dir: File) {
+        val ledger = PartyMarketLedger()
+        val host = SmpHost(dir, SnapshotCheckpointOptions(intervalTicks = 100), ledger)
+        val roles = listOf(
+            "StressFarmer" to Role.FARMER,
+            "StressTrader" to Role.TRADER,
+            "StressWatcher" to Role.WATCHER,
+        )
+        seedMultiBotHost(host, ledger, roles)
+        assertEquals(3, host.saveAll())
+        assertEquals(3, host.saveAll())
+        val ledgerStore = assertNotNull(host.ledgerStore)
+        assertTrue(ledgerStore.backupFile.isFile)
+        host.close()
+
+        // Simulate abrupt server crash truncating primary ledger JSON and one bot's primary v3 snapshot
+        ledgerStore.file.writeText("{corrupt-crash")
+        host.snapshotFileFor("StressTrader").writeText("{corrupt-trader")
+
+        val recoveredLedger = PartyMarketLedger()
+        val restartedHost = SmpHost(dir, ledger = recoveredLedger)
+        assertEquals(1, assertNotNull(restartedHost.ledgerStore).backupRecoveries)
+        assertNotNull(PartyMarketLedgerStore.decode(ledgerStore.file.readText()), "primary ledger self-healed")
+        assertEquals(5, recoveredLedger.duplicateBidsPrevented)
+        assertTrue(recoveredLedger.isPartySeller("StressTrader"))
+        assertNotNull(recoveredLedger.fairValue.estimate(Items.DIAMOND))
+
+        for ((name, role) in roles) {
+            val restored = restartedHost.attachSession(
+                name = name,
+                level = StubLevel(Level.OVERWORLD),
+                profile = LevelSenses.Profile(name, party = PartyOptions(role = role)),
+                commandSink = Consumer {},
+                restock = RestockOptions(enabled = false),
+            )
+            assertEquals(1, restored.restoreCount)
+            assertNotNull(restored.smp.farmYieldReport(FarmSourceKind.SPAWNER_GRINDER), "v3 farmYields preserved")
+        }
+        assertEquals(1, assertNotNull(restartedHost.get("StressTrader")).store.backupRecoveries)
+        restartedHost.close()
+    }
+
+    private fun seedMultiBotHost(
+        host: SmpHost,
+        ledger: PartyMarketLedger,
+        roles: List<Pair<String, Role>>,
+    ) {
+        val yields = listOf(FarmYieldReport(FarmSourceKind.SPAWNER_GRINDER, 2_400.0, 200L, 14_400.0))
+        for ((name, role) in roles) {
+            val entry = host.attachSession(
+                name = name,
+                level = StubLevel(Level.OVERWORLD),
+                profile = LevelSenses.Profile(name, party = PartyOptions(role = role)),
+                commandSink = Consumer {},
+                restock = RestockOptions(enabled = false),
+                initialStash = StashState(BlockPos(100, 64, 100), BlockPos(101, 64, 100), isSealed = true),
+            )
+            entry.smp.restore(entry.smp.snapshot().copy(savedAtTicks = 100L, farmYields = yields))
+        }
+        ledger.restore(
+            PartyMarketLedgerSnapshot(
+                members = roles.mapTo(HashSet()) { it.first },
+                fairValues = listOf(
+                    FairValueSnapshot(
+                        Items.DIAMOND.id,
+                        400.0,
+                        listOf(
+                            FairValueSample("a", 400.0, "S1", 10L),
+                            FairValueSample("b", 410.0, "S2", 20L),
+                            FairValueSample("c", 390.0, "S3", 30L),
+                        ),
+                        30L,
+                    ),
+                ),
+                duplicateBidsPrevented = 5,
+            ),
         )
     }
 

@@ -155,6 +155,15 @@ internal class PartyDto(
 /**
  * @agent gemini-4-neon
  */
+internal class FarmYieldDto(
+    val kind: String? = null,
+    val realizedValue: Double? = null,
+    val activeTicks: Long? = null,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
 internal class SnapshotDto(
     val schemaVersion: Int? = null,
     val savedAtTicks: Long? = null,
@@ -162,4 +171,5 @@ internal class SnapshotDto(
     val auctions: AuctionBookDto? = null,
     val market: MarketDto? = null,
     val party: PartyDto? = null,
+    val farmYields: List<FarmYieldDto?>? = null,
 )

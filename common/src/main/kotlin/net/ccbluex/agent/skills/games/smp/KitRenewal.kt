@@ -178,6 +178,9 @@ public object KitRenewal {
         equipReplacementArmor(agent, kitOptions)
         fromStorage += restockFromVaultChests(agent, senses, kitOptions, stashChests, abort)
         equipReplacementArmor(agent, kitOptions)
+        val shulkerRes = ShulkerLogistics.unpackKitShulkers(agent, senses, kitOptions, abort)
+        fromStorage += shulkerRes.itemsUnpacked
+        val craftRes = KitCrafting.craftCombatSupplies(agent, kitOptions, abort)
         val marketBought = restockFromMarket(agent, senses, options, kitOptions, fairValue, abort)
         val fromMarket = mendResult.bottlesBought + marketBought
         equipReplacementArmor(agent, kitOptions)
@@ -187,6 +190,8 @@ public object KitRenewal {
             readiness = assess(agent.body.player, kitOptions),
             xpBottlesThrown = mendResult.bottlesThrown,
             durabilityMended = mendResult.durabilityRestored,
+            suppliesCrafted = craftRes.totalSuppliesCrafted,
+            kitShulkersUnpacked = shulkerRes.shulkersUnpacked,
         )
     }
 
@@ -273,6 +278,9 @@ public object KitRenewal {
                 totalPulled += moved
                 left -= moved
             }
+        }
+        if (!abort.asBoolean && agent.body.containerMenu === menu) {
+            ShulkerLogistics.pullMatchingKitShulkerFromMenu(agent, menu, kitOptions, abort)
         }
         return totalPulled
     }

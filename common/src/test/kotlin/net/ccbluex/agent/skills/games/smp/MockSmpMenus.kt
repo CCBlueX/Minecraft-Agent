@@ -56,10 +56,16 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     private var openChestPos: BlockPos? = null
     private var menuSlots = Array(27) { McItemStack.EMPTY }
     private val furnace = MockSmpFurnace(server)
+    private val brewing = MockSmpBrewing(server)
     private var rtpCount = 0
     internal var listingsPerPage: Int = 2
 
     fun furnaceState(): MockSmpFurnace = furnace
+
+    fun openBrewingMenu() {
+        openMenuKind = "brewing"
+        server.currentMenu = brewing.open()
+    }
 
     fun openFurnaceMenu(isSmoker: Boolean, pos: BlockPos? = null) {
         openMenuKind = "furnace"
@@ -75,7 +81,10 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openChestPos = pos
         openMenu()
     }
-    fun tickSmelting() = furnace.tick()
+    fun tickSmelting() {
+        furnace.tick()
+        brewing.tick()
+    }
     fun openWorldContainer(pos: BlockPos, isChest: Boolean) {
         menuSlots = if (isChest) {
             server.chests.computeIfAbsent(pos) { emptyContainer() }
@@ -147,6 +156,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
 
     fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
         if (openMenuKind == "furnace") return furnace.handleClick(slotIndex, button, type)
+        if (openMenuKind == "brewing") return brewing.handleClick(slotIndex, button, type)
         if (openMenuKind == "crafting") return server.round3.handleCraftingClick(slotIndex, button, type)
         if (openMenuKind == "ah-manage") {
             menuSlots.getOrNull(slotIndex)?.let(server.round4::reclaimOwnAuction)
@@ -195,6 +205,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
 
     fun handleClose() {
         if (openMenuKind == "crafting") server.round3.closeCrafting()
+        if (openMenuKind == "brewing") brewing.close()
         if (openMenuKind == "sell") settleSellMenu()
         if (openMenuKind == "grave-loot") {
             openChestPos?.takeIf { menuSlots.all { s -> s.isEmpty } }?.let { pos ->

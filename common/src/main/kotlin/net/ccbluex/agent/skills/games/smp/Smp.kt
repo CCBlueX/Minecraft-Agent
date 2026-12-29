@@ -51,6 +51,7 @@ public class Smp @JvmOverloads constructor(
     private var snapshotStore: SmpSnapshotStore? = null
     private var checkpointOptions: SnapshotCheckpointOptions = SnapshotCheckpointOptions()
     private var marketLedger: PartyMarketLedger? = null
+    private var brewOptions: BrewOptions = BrewOptions.DISABLED
     private var pendingSnapshot: SmpSnapshot? = null
     private val pendingEvents = ArrayDeque<ServerEvent>()
 
@@ -174,11 +175,23 @@ public class Smp @JvmOverloads constructor(
     }
 
     /**
+     * Enables autonomous potion-brewing stand cycles (Fire Resistance, Strength, Speed + splash/modifiers) using
+     * farmed and Nether-gathered reagents.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun withBrewing(options: BrewOptions): Smp {
+        brewOptions = options
+        return this
+    }
+
+    /**
      * Realized `$/min` throughput report recorded for [kind] in the active session, or null if not yet run.
      *
      * @agent gemini-4-neon
      */
-    public fun farmYieldReport(kind: FarmSourceKind): FarmYieldReport? = session?.farmRanker?.report(kind)
+    public fun farmYieldReport(kind: FarmSourceKind): FarmYieldReport? =
+        session?.farmRanker?.report(kind) ?: pendingSnapshot?.farmYields?.firstOrNull { it.kind == kind }
 
     /**
      * Configures rolling fair-value and spoof-protection parameters for this [Smp] instance before ticking.
@@ -320,6 +333,7 @@ public class Smp @JvmOverloads constructor(
                     snapshotStore = snapshotStore,
                     checkpoint = checkpointOptions,
                     marketLedger = marketLedger,
+                    brewOptions = brewOptions,
                 ),
             ).also { created ->
                 session = created

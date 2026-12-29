@@ -196,6 +196,7 @@ private fun Session.launchFarmerTask(): Boolean {
 private fun Session.launchTraderTask(): Boolean {
     when {
         shouldStockTeamConsumables() -> launch("StockingTeam") { stockTeamConsumables() }
+        needsShulkerLiquidation() -> launch("UnpackingShulker") { unpackCommodityShulkerForSale() }
         shouldStashNow() -> launch("Stashing") { stashValuables() }
         needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
         needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }

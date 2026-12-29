@@ -295,6 +295,31 @@ public class PartyMarketLedger @JvmOverloads constructor(
         return minOf(ownSpendable, teamRoom).coerceAtLeast(0.0)
     }
 
+    /**
+     * Captures a restart-resilient [PartyMarketLedgerSnapshot] of registered members, shared fair-value baselines
+     * and party collision counters.
+     */
+    @Synchronized
+    @JvmOverloads
+    public fun snapshot(savedAtTicks: Long = 0L): PartyMarketLedgerSnapshot = PartyMarketLedgerSnapshot(
+        members = members.toSet(),
+        fairValues = fairValue.snapshot(),
+        duplicateBidsPrevented = duplicateBidsPrevented,
+        sharedBlacklists = sharedBlacklists,
+        savedAtTicks = savedAtTicks.coerceAtLeast(0L),
+    )
+
+    /**
+     * Restores persisted party members, fair-value baselines and counters from [snapshot] across server restarts.
+     */
+    @Synchronized
+    public fun restore(snapshot: PartyMarketLedgerSnapshot) {
+        for (member in snapshot.members) registerMember(member)
+        if (snapshot.fairValues.isNotEmpty()) fairValue.restore(snapshot.fairValues)
+        duplicateBidsPrevented = maxOf(duplicateBidsPrevented, snapshot.duplicateBidsPrevented.coerceAtLeast(0))
+        sharedBlacklists = maxOf(sharedBlacklists, snapshot.sharedBlacklists.coerceAtLeast(0))
+    }
+
     private fun prune(nowTicks: Long) {
         if (nowTicks <= 0L) return
         claims.entries.removeIf { it.value.expiresAtTick <= nowTicks }

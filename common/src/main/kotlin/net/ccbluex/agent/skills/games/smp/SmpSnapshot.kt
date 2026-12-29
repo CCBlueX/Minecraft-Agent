@@ -90,8 +90,9 @@ public data class SmpSnapshot @JvmOverloads constructor(
     public val party: PartySnapshot = PartySnapshot(),
     public val savedAtTicks: Long = 0L,
     public val version: Int = CURRENT_VERSION,
+    public val farmYields: List<FarmYieldReport> = emptyList(),
 ) {
     public companion object {
-        public const val CURRENT_VERSION: Int = 2
+        public const val CURRENT_VERSION: Int = 3
     }
 }

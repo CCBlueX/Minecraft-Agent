@@ -105,6 +105,23 @@ public class FarmRanker {
     }
 
     /**
+     * Immutable snapshot of all recorded [FarmYieldReport]s for schema v3 persistence.
+     */
+    public fun snapshot(): List<FarmYieldReport> = FarmSourceKind.entries.mapNotNull(::report)
+
+    /**
+     * Restores persisted [reports] into this ranker after a disconnect or server restart.
+     */
+    public fun restore(reports: Collection<FarmYieldReport>) {
+        stats.clear()
+        for (entry in reports) {
+            if (entry.realizedValue >= 0.0 && entry.activeTicks > 0L) {
+                stats[entry.kind] = Accumulator(entry.realizedValue, entry.activeTicks)
+            }
+        }
+    }
+
+    /**
      * Ranks [available] sources descending by expected `$/min`, blending observed yield with live [economy] quote
      * estimates so price shifts re-order priorities immediately even before new samples finish.
      */

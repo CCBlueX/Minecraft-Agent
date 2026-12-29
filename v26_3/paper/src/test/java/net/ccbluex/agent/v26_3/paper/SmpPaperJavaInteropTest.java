@@ -22,17 +22,22 @@ package net.ccbluex.agent.v26_3.paper;
 import net.ccbluex.agent.bukkit.SmpHost;
 import net.ccbluex.agent.math.BlockPos;
 import net.ccbluex.agent.skills.games.smp.ArmorMaintenance;
+import net.ccbluex.agent.skills.games.smp.BrewOptions;
+import net.ccbluex.agent.skills.games.smp.BrewTarget;
 import net.ccbluex.agent.skills.games.smp.ChestMode;
 import net.ccbluex.agent.skills.games.smp.Commands;
 import net.ccbluex.agent.skills.games.smp.DimensionResourceKind;
 import net.ccbluex.agent.skills.games.smp.FarmRanker;
 import net.ccbluex.agent.skills.games.smp.FarmSourceKind;
+import net.ccbluex.agent.skills.games.smp.FarmYieldReport;
+import net.ccbluex.agent.skills.games.smp.KitCrafting;
 import net.ccbluex.agent.skills.games.smp.LevelSenses;
 import net.ccbluex.agent.skills.games.smp.MarketSnapshot;
 import net.ccbluex.agent.skills.games.smp.PartyOptions;
 import net.ccbluex.agent.skills.games.smp.PartySnapshot;
 import net.ccbluex.agent.skills.games.smp.PortalSafety;
 import net.ccbluex.agent.skills.games.smp.Role;
+import net.ccbluex.agent.skills.games.smp.SmpBrewing;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore;
@@ -46,6 +51,8 @@ import net.ccbluex.agent.skills.market.FairValueOptions;
 import net.ccbluex.agent.skills.market.FairValueTracker;
 import net.ccbluex.agent.skills.market.MarketExposure;
 import net.ccbluex.agent.skills.market.PartyMarketLedger;
+import net.ccbluex.agent.skills.market.PartyMarketLedgerSnapshot;
+import net.ccbluex.agent.skills.market.PartyMarketLedgerStore;
 import net.ccbluex.agent.world.Level;
 import net.ccbluex.agent.world.item.Items;
 import org.junit.jupiter.api.Test;
@@ -195,5 +202,47 @@ class SmpPaperJavaInteropTest {
         );
         assertEquals(ChestMode.ELYTRA, ChestMode.valueOf("ELYTRA"));
         assertEquals("minecraft:experience_bottle", ArmorMaintenance.EXPERIENCE_BOTTLE.getId());
+    }
+
+    @Test
+    void javaCallersUseLedgerStoreV3YieldsBrewOptionsAndKitCrafting(@TempDir File dir) throws IOException {
+        File ledgerFile = new File(dir, "java-ledger.json");
+        PartyMarketLedgerStore ledgerStore = new PartyMarketLedgerStore(ledgerFile);
+        PartyMarketLedger ledger = new PartyMarketLedger();
+        ledger.registerMember("JavaTrader1");
+        ledger.tryClaimListing("j-1", "JavaTrader1", 10L);
+        ledger.tryClaimListing("j-1", "JavaTrader2", 15L);
+        assertTrue(ledgerStore.saveFrom(ledger, 100L));
+        assertTrue(ledgerStore.saveFrom(ledger, 200L));
+        Files.writeString(ledgerFile.toPath(), "{corrupt-java");
+
+        PartyMarketLedger restored = new PartyMarketLedger();
+        assertTrue(ledgerStore.restoreInto(restored));
+        assertEquals(1, ledgerStore.getBackupRecoveries());
+        assertEquals(1, restored.getDuplicateBidsPrevented());
+        assertTrue(restored.isPartySeller("JavaTrader1"));
+
+        PartyMarketLedgerSnapshot snap = restored.snapshot(250L);
+        assertEquals(1, snap.getVersion());
+
+        SmpSnapshot v3 = new SmpSnapshot(
+            new StashSnapshot(),
+            new AuctionBookSnapshot(),
+            new MarketSnapshot(),
+            new PartySnapshot(),
+            300L,
+            SmpSnapshot.CURRENT_VERSION,
+            List.of(new FarmYieldReport(FarmSourceKind.SPAWNER_GRINDER, 1200.0, 200L, 7200.0))
+        );
+        SmpSnapshot decoded = SmpSnapshotCodec.decode(SmpSnapshotCodec.encode(v3));
+        assertNotNull(decoded);
+        assertEquals(3, decoded.getVersion());
+        assertEquals(1, decoded.getFarmYields().size());
+
+        BrewOptions brew = new BrewOptions(true);
+        assertTrue(brew.getEnabled());
+        assertEquals(BrewTarget.FIRE_RESISTANCE, brew.getTargets().get(0));
+        assertEquals("minecraft:brewing_stand", SmpBrewing.BREWING_STAND_BLOCK.getId());
+        assertEquals("minecraft:blaze_powder", KitCrafting.BLAZE_POWDER.getId());
     }
 }

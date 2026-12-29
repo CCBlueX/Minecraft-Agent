@@ -52,7 +52,7 @@ import net.ccbluex.agent.math.AABB
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.craft(recipe: GridRecipe, times: Int = 1): Int {
-    if (recipe.needsTable) {
+    if (recipe.needsTable || body.inventoryMenu == null) {
         openStation(Blocks.CRAFTING_TABLE, Items.CRAFTING_TABLE) { it is CraftingMenu } ?: return 0
     } else if (body.containerMenu != null) {
         body.closeContainer()

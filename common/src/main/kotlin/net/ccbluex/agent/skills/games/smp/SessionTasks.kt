@@ -332,6 +332,7 @@ internal fun Session.growthMetrics(): GrowthMetrics = GrowthMetrics(
     eventsParsed = eventsParsed,
     spawnerMobsKilled = spawnerMobsKilled,
     bulkShulkerItemsPacked = bulkShulkerItemsPacked,
+    bulkShulkersUnpacked = bulkShulkersUnpacked,
 )
 
 /**
@@ -383,6 +384,9 @@ internal fun Session.renewalMetrics(): RenewalMetrics = RenewalMetrics(
     underKittedFlees = underKittedFlees,
     xpBottlesThrown = xpBottlesThrown,
     chestSwaps = chestSwaps,
+    suppliesCrafted = suppliesCrafted,
+    potionsBrewed = potionsBrewed,
+    kitShulkersUnpacked = kitShulkersUnpacked,
 )
 
 /**

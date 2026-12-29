@@ -30,6 +30,7 @@ import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
 import net.ccbluex.agent.skills.games.smp.StashState
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.PartyMarketLedger
+import net.ccbluex.agent.skills.market.PartyMarketLedgerStore
 import net.ccbluex.agent.world.Level
 import java.io.File
 import java.util.Locale
@@ -84,6 +85,21 @@ public class SmpHost @JvmOverloads constructor(
          */
         public var restoreCount: Int = 0
             internal set
+    }
+
+    /**
+     * Crash-resilient disk store persisting [ledger] across restarts with `.bak` fallback, or null when no [ledger]
+     * is attached.
+     */
+    public val ledgerStore: PartyMarketLedgerStore? = ledger?.let {
+        PartyMarketLedgerStore(File(storageDir, "party-market-ledger.json"))
+    }
+
+    init {
+        if (ledger != null) {
+            storageDir.mkdirs()
+            ledgerStore?.restoreInto(ledger)
+        }
     }
 
     private val managed = LinkedHashMap<String, ManagedBot>()
@@ -186,7 +202,9 @@ public class SmpHost @JvmOverloads constructor(
      */
     public fun onBodyDespawned(name: String): Boolean {
         val entry = managed[key(name)] ?: return false
-        return entry.store.saveFrom(entry.smp)
+        val saved = entry.store.saveFrom(entry.smp)
+        if (ledger != null) ledgerStore?.saveFrom(ledger)
+        return saved
     }
 
     /**
@@ -226,7 +244,11 @@ public class SmpHost @JvmOverloads constructor(
      * Saves atomic checkpoints for every attached bot (for graceful server shutdown or reload); returns how many
      * snapshots succeeded.
      */
-    public fun saveAll(): Int = managed.values.count { it.store.saveFrom(it.smp) }
+    public fun saveAll(): Int {
+        val count = managed.values.count { it.store.saveFrom(it.smp) }
+        if (ledger != null) ledgerStore?.saveFrom(ledger)
+        return count
+    }
 
     /**
      * Saves and detaches [name] from this host.
@@ -234,6 +256,7 @@ public class SmpHost @JvmOverloads constructor(
     public fun detach(name: String): Boolean {
         val entry = managed.remove(key(name)) ?: return false
         entry.store.saveFrom(entry.smp)
+        if (ledger != null) ledgerStore?.saveFrom(ledger)
         return true
     }
 

@@ -63,6 +63,7 @@ internal class Session(
     val snapshotStore: SmpSnapshotStore? = config.snapshotStore
     val checkpointOptions: SnapshotCheckpointOptions = config.checkpoint
     val marketLedger: PartyMarketLedger? = config.marketLedger
+    val brewOptions: BrewOptions = config.brewOptions
 
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
@@ -98,6 +99,10 @@ internal class Session(
     internal var prePortalStashRetryAt = 0L
     internal var postedClaimRetryAt = 0L
     internal var grinderRetryAt = 0L
+    internal var shulkerUnpackRetryAt = 0L
+    internal var lastShulkerPackedAt = -1000L
+    internal var lastPackedMultiplierShifts = 0
+    internal var brewRetryAt = 0L
     internal var pendingPostedClaims = 0
     internal var lastCheckpointTick = 0L
     internal var lastDimensionId: String = agent.body.level.dimension()
@@ -197,6 +202,10 @@ internal class Session(
     internal var chestSwaps = 0
     internal var spawnerMobsKilled = 0
     internal var bulkShulkerItemsPacked = 0
+    internal var bulkShulkersUnpacked = 0
+    internal var suppliesCrafted = 0
+    internal var potionsBrewed = 0
+    internal var kitShulkersUnpacked = 0
     internal var duplicateBidsPrevented = 0
     var hazardsEvaded = 0
         internal set
@@ -306,6 +315,7 @@ internal class Session(
             shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
             needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
             needsKitRenewal() -> launch("RenewingKit") { renewCombatKit() }
+            needsBrewingNow() -> launch("BrewingPotions") { brewCombatPotions() }
             needsPrePortalStashNow() -> launch("PrePortalStash") { quickStashBeforePortal() }
             launchRoleSpecificTask() -> Unit
             else -> launchGeneralTask()
@@ -314,6 +324,7 @@ internal class Session(
 
     private fun launchGeneralTask() {
         when {
+            needsShulkerLiquidation() -> launch("UnpackingShulker") { unpackCommodityShulkerForSale() }
             shouldStashNow() -> launch("Stashing") { stashValuables() }
             needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
             needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }

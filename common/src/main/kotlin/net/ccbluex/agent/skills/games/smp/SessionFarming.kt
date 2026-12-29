@@ -27,7 +27,77 @@ import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
 
 private const val GRINDER_RETRY_TICKS = 30L
+private const val SHULKER_UNPACK_RETRY_TICKS = 40L
+private const val SHULKER_PACK_HOLD_TICKS = 200L
+private const val BREW_RETRY_TICKS = 60L
 private const val GRINDER_SAFE_HEALTH = 10f
+
+/**
+ * Whether a carried commodity shulker box should be unpacked for boosted `/sell`, `/orders` or `/ah` liquidation.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.needsShulkerLiquidation(): Boolean {
+    if (ticks < shulkerUnpackRetryAt || ticks < tradeRetryAt || isEffectivelyCombatTagged) return false
+    val recentlyPacked = ticks - lastShulkerPackedAt < SHULKER_PACK_HOLD_TICKS &&
+        marketCache.multiplierShifts == lastPackedMultiplierShifts
+    if (recentlyPacked) return false
+    val market = senses.commands.market
+    if (market.sell == null && market.orders == null && senses.commands.sellAuction(1L) == null) return false
+    val economy = effectiveEconomy() ?: return false
+    return ShulkerLogistics.hasLiquidableCommodityShulker(agent.body.player, liveSenses(), economy)
+}
+
+/**
+ * Unpacks one carried surge/order commodity shulker box into inventory and recovers the emptied shulker box cleanly.
+ *
+ * @agent gemini-4-neon
+ */
+internal suspend fun Session.unpackCommodityShulkerForSale() {
+    val economy = effectiveEconomy() ?: return
+    val result = ShulkerLogistics.unpackCommodityShulker(
+        agent = agent,
+        senses = liveSenses(),
+        economy = economy,
+        abort = abortCheck(),
+    )
+    if (result.didWork) {
+        bulkShulkersUnpacked += result.shulkersUnpacked
+    } else {
+        shulkerUnpackRetryAt = ticks + SHULKER_UNPACK_RETRY_TICKS
+    }
+}
+
+/**
+ * Whether an autonomous combat potion brewing batch can run right now.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.needsBrewingNow(): Boolean {
+    if (!brewOptions.enabled || ticks < brewRetryAt || isEffectivelyCombatTagged) return false
+    return SmpBrewing.canBrew(agent.body.player, agent.body.level, activeHomeCenter(), brewOptions)
+}
+
+/**
+ * Runs one autonomous brewing-stand batch for missing Fire Resistance, Strength or Speed potions.
+ *
+ * @agent gemini-4-neon
+ */
+internal suspend fun Session.brewCombatPotions() {
+    val result = SmpBrewing.brewNextBatch(
+        agent = agent,
+        senses = liveSenses(),
+        center = activeHomeCenter(),
+        options = brewOptions,
+        abort = abortCheck(),
+    )
+    if (result.didBrew) {
+        potionsBrewed += result.potionsBrewed
+        checkpointNow()
+    } else {
+        brewRetryAt = ticks + BREW_RETRY_TICKS
+    }
+}
 
 /**
  * Dynamic `$/min` farm-source ranking, spawner/mob-grinder sweep loops and bulk shulker packing routines for [Session].
@@ -93,7 +163,11 @@ internal suspend fun Session.runRankedGrinderSweep() {
     spawnerMobsKilled += result.mobsKilled
     smelterItemsCollected += result.itemsCollected
     bulkShulkerItemsPacked += result.itemsPacked
-    if (result.itemsPacked > 0) itemsStashed += result.itemsPacked
+    if (result.itemsPacked > 0) {
+        itemsStashed += result.itemsPacked
+        lastShulkerPackedAt = ticks
+        lastPackedMultiplierShifts = marketCache.multiplierShifts
+    }
     val elapsed = (ticks - startTicks).coerceAtLeast(1L)
     val gained = (carriedCommodityValue() - beforeValue).coerceAtLeast(0.0) + result.itemsPacked * 10.0
     if (result.didWork) {

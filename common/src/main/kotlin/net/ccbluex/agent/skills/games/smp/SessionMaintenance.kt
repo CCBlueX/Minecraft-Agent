@@ -48,6 +48,7 @@ internal data class SessionConfig(
     val snapshotStore: SmpSnapshotStore? = null,
     val checkpoint: SnapshotCheckpointOptions = SnapshotCheckpointOptions(),
     val marketLedger: PartyMarketLedger? = null,
+    val brewOptions: BrewOptions = BrewOptions.DISABLED,
 )
 
 /**
@@ -141,6 +142,7 @@ internal fun Session.snapshot(): SmpSnapshot {
             pendingTpaOffers = pendingTpaOffers.toList(),
         ),
         savedAtTicks = ticks,
+        farmYields = farmRanker.snapshot(),
     )
 }
 
@@ -181,6 +183,7 @@ internal fun Session.restore(snapshot: SmpSnapshot) {
     )
     pendingTpaOffers.clear()
     pendingTpaOffers.addAll(snapshot.party.pendingTpaOffers)
+    if (snapshot.farmYields.isNotEmpty()) farmRanker.restore(snapshot.farmYields)
 }
 
 /**
@@ -393,6 +396,8 @@ internal suspend fun Session.renewCombatKit() {
     kitItemsBought += outcome.fromMarket
     itemsBought += outcome.fromMarket
     xpBottlesThrown += outcome.xpBottlesThrown
+    suppliesCrafted += outcome.suppliesCrafted
+    kitShulkersUnpacked += outcome.kitShulkersUnpacked
     if (outcome.fromMarket > 0) restocksCompleted++
     if (!outcome.readiness.isCombatReady) {
         kitRenewalRetryAt = ticks + kitRenewalOptions.retryCooldownTicks.coerceAtLeast(10)

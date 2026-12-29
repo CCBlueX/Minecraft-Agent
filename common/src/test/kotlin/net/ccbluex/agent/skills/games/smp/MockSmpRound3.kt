@@ -260,7 +260,13 @@ private class MockCraftingTable(private val server: MockSmpServer) {
 
     fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
         if (slotIndex == 0 && !result.isEmpty) {
-            server.mcPlayer.inventory.add(result.copy())
+            if (type == ContainerInput.QUICK_MOVE) {
+                server.mcPlayer.inventory.add(result.copy())
+            } else if (cursor.isEmpty) {
+                cursor = result.copy()
+            } else {
+                return
+            }
             for (i in grid.indices) if (!grid[i].isEmpty) grid[i].shrink(1)
             recomputeResult()
             return

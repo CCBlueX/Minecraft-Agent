@@ -99,6 +99,7 @@ public data class GrowthMetrics @JvmOverloads constructor(
     public val eventsParsed: Int = 0,
     public val spawnerMobsKilled: Int = 0,
     public val bulkShulkerItemsPacked: Int = 0,
+    public val bulkShulkersUnpacked: Int = 0,
 )
 
 /**
@@ -162,4 +163,7 @@ public data class RenewalMetrics @JvmOverloads constructor(
     public val underKittedFlees: Int = 0,
     public val xpBottlesThrown: Int = 0,
     public val chestSwaps: Int = 0,
+    public val suppliesCrafted: Int = 0,
+    public val potionsBrewed: Int = 0,
+    public val kitShulkersUnpacked: Int = 0,
 )

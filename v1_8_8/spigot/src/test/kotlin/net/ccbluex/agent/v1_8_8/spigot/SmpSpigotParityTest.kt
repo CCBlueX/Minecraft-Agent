@@ -22,15 +22,19 @@ package net.ccbluex.agent.v1_8_8.spigot
 import net.ccbluex.agent.bukkit.SmpHost
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.games.smp.BrewOptions
 import net.ccbluex.agent.skills.games.smp.FarmGrinder
 import net.ccbluex.agent.skills.games.smp.FarmRanker
 import net.ccbluex.agent.skills.games.smp.FarmSourceKind
+import net.ccbluex.agent.skills.games.smp.FarmYieldReport
+import net.ccbluex.agent.skills.games.smp.KitCrafting
 import net.ccbluex.agent.skills.games.smp.LevelSenses
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.PartySnapshot
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
+import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
 import net.ccbluex.agent.skills.games.smp.StashSnapshot
@@ -45,6 +49,7 @@ import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.skills.market.MarketExposure
 import net.ccbluex.agent.skills.market.PartyMarketLedger
+import net.ccbluex.agent.skills.market.PartyMarketLedgerStore
 import net.ccbluex.agent.skills.market.PriceParser
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
@@ -194,6 +199,53 @@ class SmpSpigotParityTest {
             ranker.bestAvailable(listOf(FarmSourceKind.CROP_FARM, FarmSourceKind.SPAWNER_GRINDER)),
         )
         host.close()
+    }
+
+    @Test
+    fun `1_8_8 SmpHost persists schema v3 farm yields and PartyMarketLedgerStore across crash`(@TempDir dir: File) {
+        val ledger = PartyMarketLedger()
+        val host = SmpHost(dir, SnapshotCheckpointOptions(intervalTicks = 100), ledger)
+        val entry = host.attachSession(
+            name = "LegacyStressBot",
+            level = LegacyStubLevel(),
+            profile = LevelSenses.Profile("LegacyStressBot", party = PartyOptions(role = Role.TRADER)),
+            commandSink = Consumer {},
+            restock = RestockOptions(enabled = false),
+            initialStash = StashState(BlockPos(50, 64, 50), BlockPos(51, 64, 50), isSealed = true),
+        )
+        assertTrue(ledger.tryClaimListing("legacy-race", "LegacyStressBot", 10L))
+        assertFalse(ledger.tryClaimListing("legacy-race", "LegacyMate", 15L))
+        val yields = listOf(FarmYieldReport(FarmSourceKind.SPAWNER_GRINDER, 1_500.0, 200L, 9_000.0))
+        entry.smp.restore(entry.smp.snapshot().copy(savedAtTicks = 100L, farmYields = yields))
+        assertEquals(1, host.saveAll())
+        assertEquals(1, host.saveAll())
+        val ledgerFile = assertNotNull(host.ledgerStore).file
+        host.close()
+
+        // Truncate primary files to simulate 1.8.8 server crash
+        ledgerFile.writeText("{corrupt-1-8-ledger")
+        host.snapshotFileFor("LegacyStressBot").writeText("{corrupt-1-8-bot")
+
+        val restoredLedger = PartyMarketLedger()
+        val restarted = SmpHost(dir, ledger = restoredLedger)
+        assertEquals(1, assertNotNull(restarted.ledgerStore).backupRecoveries)
+        assertNotNull(PartyMarketLedgerStore.decode(ledgerFile.readText()))
+        assertEquals(1, restoredLedger.duplicateBidsPrevented)
+        assertTrue(restoredLedger.isPartySeller("LegacyStressBot"))
+
+        val reloaded = restarted.attachSession(
+            name = "LegacyStressBot",
+            level = LegacyStubLevel(),
+            profile = LevelSenses.Profile("LegacyStressBot", party = PartyOptions(role = Role.TRADER)),
+            commandSink = Consumer {},
+            restock = RestockOptions(enabled = false),
+        )
+        assertEquals(1, reloaded.store.backupRecoveries)
+        assertNotNull(SmpSnapshotCodec.load(reloaded.store.file))
+        assertNotNull(reloaded.smp.farmYieldReport(FarmSourceKind.SPAWNER_GRINDER))
+        assertTrue(BrewOptions(enabled = true).enabled)
+        assertEquals("minecraft:gunpowder", KitCrafting.GUNPOWDER.id)
+        restarted.close()
     }
 
     private class LegacyStubLevel : Level {

@@ -123,6 +123,8 @@ public data class KitRenewalOutcome @JvmOverloads constructor(
     public val readiness: KitReadiness,
     public val xpBottlesThrown: Int = 0,
     public val durabilityMended: Int = 0,
+    public val suppliesCrafted: Int = 0,
+    public val kitShulkersUnpacked: Int = 0,
 )
 
 internal val ARMOR_NEEDS: Set<KitNeedKind> = setOf(
