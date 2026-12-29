@@ -204,10 +204,12 @@ class EndResilienceAndSpeedrunTest {
     }
 
     private fun runStagedNetherSplit(): Int {
-        val nether = TestWorld().fill(-16, 0, -16, 28, 0, 16, Blocks.NETHER_BRICKS.defaultBlockState())
+        val nether = TestWorld().fill(-16, -2, -16, 28, 0, 16, Blocks.NETHER_BRICKS.defaultBlockState())
+            .set(-4, 0, 0, Blocks.AIR.defaultBlockState())
+            .set(-4, -1, 0, Blocks.AIR.defaultBlockState())
         val nHarness = SpeedrunHarness(nether, BlockPos(0, 1, 0), startDimension = Level.NETHER)
         nHarness.give(Items.IRON_SWORD, 1)
-        nHarness.give(Items.GOLD_INGOT, 8)
+        nHarness.give(Items.GOLD_INGOT, 12)
         nHarness.give(Items.OBSIDIAN, 12)
         nHarness.give(Items.FLINT_AND_STEEL, 1)
         nHarness.give(Items.COBBLESTONE, 16)
@@ -215,10 +217,14 @@ class EndResilienceAndSpeedrunTest {
             val blaze = Blaze(EntityTypes.BLAZE, nHarness.mcLevel).apply { setPos(5.5 + i * 1.5, 1.0, 0.5) }
             nHarness.registerBlaze(blaze, rodsOnDeath = 3)
         }
-        val piglin = Piglin(EntityTypes.PIGLIN, nHarness.mcLevel).apply { setPos(-4.5, 1.0, 0.5) }
-        nHarness.registerPiglin(piglin, dropItem = Items.ENDER_PEARL, dropCount = 4)
+        repeat(4) { i ->
+            val piglin = Piglin(EntityTypes.PIGLIN, nHarness.mcLevel).apply {
+                setPos(-3.7 + (i % 2) * 0.4, -1.0, 0.3 + (i / 2) * 0.4)
+            }
+            nHarness.registerPiglin(piglin, dropItem = Items.ENDER_PEARL, dropCount = 4)
+        }
         assertTrue(nHarness.run(maxTicks = 800) { huntBlazes(targetRods = 7) })
-        assertTrue(nHarness.run(maxTicks = 800) { barterWithPiglins(BarterGoals(enderPearls = 12)) })
+        assertTrue(nHarness.run(maxTicks = 400) { barterWithPiglins(BarterGoals(enderPearls = 12)) })
         val exitRes = nHarness.run(maxTicks = 800) { netherBlindTravel(16, 0, buildExitPortal = true) }
         assertIs<PortalResult.Lit>(exitRes)
         return nHarness.totalTicks

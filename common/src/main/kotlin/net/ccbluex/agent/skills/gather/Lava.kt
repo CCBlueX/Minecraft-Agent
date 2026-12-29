@@ -120,7 +120,7 @@ internal fun Agent.canSeeFluidFromHere(
     return hit.type == HitResult.Type.BLOCK && hit.blockPos == source
 }
 
-private suspend fun Agent.tryScoopLoop(
+internal suspend fun Agent.tryScoopLoop(
     bucketSlot: Int,
     source: BlockPos,
     point: Vec3,
@@ -130,12 +130,16 @@ private suspend fun Agent.tryScoopLoop(
     val inventory = body.player.inventory
     try {
         val hotbar = hold(bucketSlot)
+        var lastUse = -2
         tickUntil { ticks ->
             if (!body.player.isAlive) return@tickUntil true
             takeMovement()
             body.selectHotbarSlot(hotbar)
             body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
-            if (ticks % 2 == 0 && meetsFluidSource(source)) body.useItem(InteractionHand.MAIN_HAND)
+            if (ticks - lastUse >= 2 && meetsFluidSource(source)) {
+                body.useItem(InteractionHand.MAIN_HAND)
+                lastUse = ticks
+            }
             inventory.countItem(filledItem) > before || ticks >= 24
         }
     } finally {

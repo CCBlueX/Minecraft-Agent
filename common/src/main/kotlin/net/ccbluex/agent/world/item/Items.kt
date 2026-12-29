@@ -389,6 +389,9 @@ public object Items {
     public val SWEET_BERRIES: Item = Item.of("sweet_berries")
 
     @JvmField
+    public val TNT: Item = Item.of("tnt")
+
+    @JvmField
     public val TNT_MINECART: Item = Item.of("tnt_minecart")
 
     @JvmField

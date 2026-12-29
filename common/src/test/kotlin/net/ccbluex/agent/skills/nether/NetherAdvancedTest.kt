@@ -30,7 +30,10 @@ import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.MobEffects
 import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.monster.piglin.Piglin
+import net.minecraft.world.entity.monster.piglin.PiglinBrute
 import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import org.slf4j.LoggerFactory
@@ -119,5 +122,37 @@ class NetherAdvancedTest {
         assertTrue(lit.site.isLit(world), "exit portal should be lit")
         assertTrue(hypot(harness.mcPlayer.x - 16.5, harness.mcPlayer.z - 0.5) <= 10.0)
         logger.info("BENCHMARK Nether /8 blind travel + obsidian exit portal: {} ticks", harness.totalTicks)
+    }
+
+    @Test
+    fun `BastionRouting boxes up to block piglin and brute sightlines before mining gold and looting chest`() {
+        val world = TestWorld().fill(-16, 0, -16, 16, 0, 16, Blocks.BLACKSTONE.defaultBlockState())
+            .set(3, 1, 0, Blocks.GOLD_BLOCK.defaultBlockState())
+            .set(3, 2, 0, Blocks.GOLD_BLOCK.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0), startDimension = Level.NETHER)
+        harness.registerChest(
+            BlockPos(3, 1, 2),
+            listOf(ItemStack(Items.GOLD_INGOT, 8), ItemStack(Items.OBSIDIAN, 6)),
+        )
+        val guardPiglin = Piglin(EntityTypes.PIGLIN, harness.mcLevel).apply { setPos(-5.5, 1.0, 0.5) }
+        val guardBrute = PiglinBrute(EntityTypes.PIGLIN_BRUTE, harness.mcLevel).apply { setPos(2.5, 1.0, -5.5) }
+        harness.registerPiglin(guardPiglin)
+        harness.registerPiglinBrute(guardBrute)
+        harness.give(Items.IRON_PICKAXE, 1)
+        harness.give(Items.COBBLESTONE, 32)
+
+        val result = harness.run(maxTicks = 800) { raidBastionForGold(targetGoldIngots = 24, radius = 16) }
+        assertTrue(result.boxedUp, "should box up against watching piglin and brute before looting/mining")
+        assertTrue(result.goldBlocksMined >= 2, "should mine bastion gold blocks (mined=${result.goldBlocksMined})")
+        assertTrue(result.chestsLooted >= 1, "should safely loot bastion chest")
+        assertEquals(0, harness.bastionAggroTriggers, "enclosure walls must block all piglin/brute line of sight")
+        assertTrue(
+            harness.mcPlayer.inventory.countItem(Items.GOLD_INGOT) >= 24,
+            "mined gold blocks + chest ingots should yield >= 24 ingots",
+        )
+        logger.info(
+            "BENCHMARK Bastion safe box-up + gold mining + chest raid (0 aggro): {} ticks",
+            harness.totalTicks,
+        )
     }
 }

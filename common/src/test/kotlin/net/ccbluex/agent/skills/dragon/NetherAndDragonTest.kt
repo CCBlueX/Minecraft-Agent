@@ -26,7 +26,9 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.craft.Step
 import net.ccbluex.agent.skills.gather.Resource
 import net.ccbluex.agent.skills.nether.BarterGoals
+import net.ccbluex.agent.skills.nether.barterInPit
 import net.ccbluex.agent.skills.nether.barterWithPiglins
+import net.ccbluex.agent.skills.nether.corralPiglinsInPit
 import net.ccbluex.agent.skills.nether.huntBlazes
 import net.ccbluex.agent.skills.speedrun.SpeedrunGoal
 import net.ccbluex.agent.skills.speedrun.SpeedrunHarness
@@ -80,6 +82,49 @@ class NetherAndDragonTest {
         assertTrue(harness.mcPlayer.inventory.countItem(Items.ENDER_PEARL) >= 12)
         assertEquals(5, harness.mcPlayer.inventory.countItem(Items.GOLD_INGOT), "should spend only 3 gold")
         logger.info("BENCHMARK barterWithPiglins (12 pearls / 3 trades): {} ticks", harness.totalTicks)
+    }
+
+    @Test
+    fun `parallel multi-piglin pit bartering collects twelve pearls in one admire wave`() {
+        val world = TestWorld().fill(-12, -2, -12, 12, 0, 12, Blocks.NETHERRACK.defaultBlockState())
+            .set(2, 0, 0, Blocks.AIR.defaultBlockState())
+            .set(2, -1, 0, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(1, 1, 0), startDimension = Level.NETHER)
+        repeat(4) { i ->
+            val piglin = Piglin(EntityTypes.PIGLIN, harness.mcLevel)
+            piglin.setPos(2.3 + (i % 2) * 0.4, -1.0, 0.3 + (i / 2) * 0.4)
+            harness.registerPiglin(piglin, dropItem = Items.ENDER_PEARL, dropCount = 4)
+        }
+        harness.give(Items.GOLD_INGOT, 16)
+
+        val met = harness.run(maxTicks = 400) { barterWithPiglins(BarterGoals(enderPearls = 12)) }
+        assertTrue(met, "4 piglins in pit should deliver 12+ ender pearls in 1 parallel wave")
+        assertTrue(harness.mcPlayer.inventory.countItem(Items.ENDER_PEARL) >= 12)
+        assertTrue(
+            harness.totalTicks <= 125,
+            "parallel pit bartering should finish in <= 125t (got ${harness.totalTicks}t)",
+        )
+        logger.info("BENCHMARK parallel 4-piglin pit bartering (12 pearls): {} ticks", harness.totalTicks)
+    }
+
+    @Test
+    fun `corralPiglinsInPit digs 2-deep pit, lures piglins with gold, and barters in parallel`() {
+        val world = TestWorld().fill(-12, -2, -12, 12, 0, 12, Blocks.NETHERRACK.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0), startDimension = Level.NETHER)
+        harness.give(Items.IRON_PICKAXE, 1)
+        harness.give(Items.GOLD_INGOT, 16)
+        repeat(4) { i ->
+            val piglin = Piglin(EntityTypes.PIGLIN, harness.mcLevel)
+            piglin.setPos(4.5 + i * 0.6, 1.0, (i - 1.5) * 0.8)
+            harness.registerPiglin(piglin, dropItem = Items.ENDER_PEARL, dropCount = 4)
+        }
+
+        val pit = assertNotNull(harness.run(maxTicks = 400) { corralPiglinsInPit(targetPiglins = 4) })
+        assertTrue(pit.piglinCount >= 3, "should lure piglins into dug 2-deep pit (got ${pit.piglinCount})")
+        val met = harness.run(maxTicks = 400) { barterInPit(pit, BarterGoals(enderPearls = 12)) }
+        assertTrue(met, "should finish bartering 12 pearls from newly corralled pit")
+        assertTrue(harness.mcPlayer.inventory.countItem(Items.ENDER_PEARL) >= 12)
+        logger.info("BENCHMARK corral 4 piglins + parallel pit barter (12 pearls): {} ticks", harness.totalTicks)
     }
 
     @Test
@@ -191,8 +236,41 @@ class NetherAndDragonTest {
         assertEquals(0, harness.bedsDetonatedDuringIFrames, "no bed should be wasted during hurtTime i-frames")
         assertTrue(harness.blastShieldProtectedBlasts >= 1, "blast shield block should sit between bed and player")
         assertEquals(Level.OVERWORLD, harness.currentDimension, "return portal should exit The End")
+        assertTrue(
+            harness.totalTicks <= 90,
+            "R3 10t-cadence one-cycle should beat <= 90t vs R2 146t (got ${harness.totalTicks}t)",
+        )
         logger.info(
             "BENCHMARK fightEnderDragon one-cycle ({} beds, 0 i-frame wastes): {} ticks",
+            defeated.bedsUsed,
+            harness.totalTicks,
+        )
+    }
+
+    @Test
+    fun `executeZeroCycle kills orbiting Ender Dragon atop obsidian pillar with zero i-frame wastes`() {
+        val world = TestWorld().fill(-24, 0, -24, 24, 0, 24, Blocks.END_STONE.defaultBlockState())
+            .fill(-1, 1, -1, 1, 10, 1, Blocks.OBSIDIAN.defaultBlockState())
+            .fill(0, 1, 2, 0, 9, 2, Blocks.OBSIDIAN.defaultBlockState())
+        val pillarTop = BlockPos(0, 10, 0)
+        val site = assertNotNull(ZeroCycle.findPillarTopSite(world, BlockPos(0, 10, 2), radius = 8))
+        val harness = SpeedrunHarness(world, site.standPos, startDimension = Level.END)
+        val dragon = EnderDragon(EntityTypes.ENDER_DRAGON, harness.mcLevel)
+        dragon.setPos(0.5, 13.0, 0.5)
+        harness.registerZeroCycleDragon(dragon, pillarTop)
+        harness.give(Items.OBSIDIAN, 2)
+        repeat(6) { harness.give(Blocks.BED.white().asItem(), 1) }
+
+        val result = harness.run(maxTicks = 600) { executeZeroCycle(site, timeoutTicks = 400) }
+        val defeated = assertIs<DragonResult.Defeated>(result)
+        assertTrue(
+            defeated.bedsUsed in 5..6,
+            "zero-cycle should kill 200 HP dragon in 5 beds (got ${defeated.bedsUsed})",
+        )
+        assertEquals(0, harness.bedsDetonatedDuringIFrames, "zero-cycle must respect hurtTime == 0")
+        assertTrue(harness.blastShieldProtectedBlasts >= 1, "pillar shield block should protect player")
+        logger.info(
+            "BENCHMARK zero-cycle pillar-top kill ({} beds, 0 i-frame wastes): {} ticks",
             defeated.bedsUsed,
             harness.totalTicks,
         )

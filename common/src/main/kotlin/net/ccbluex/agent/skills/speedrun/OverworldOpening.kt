@@ -106,7 +106,7 @@ public object OverworldStructures {
 
     private val HIGH_PRIORITY_LOOT: Set<Item> = setOf(
         Items.IRON_INGOT, Items.BUCKET, Items.WATER_BUCKET, Items.LAVA_BUCKET,
-        Items.FLINT_AND_STEEL, Items.FIRE_CHARGE, Items.OBSIDIAN, Items.ENDER_PEARL, Items.DIAMOND,
+        Items.FLINT_AND_STEEL, Items.FIRE_CHARGE, Items.OBSIDIAN, Items.ENDER_PEARL, Items.DIAMOND, Items.TNT,
     )
 
     private val MEDIUM_PRIORITY_LOOT: Set<Item> = setOf(

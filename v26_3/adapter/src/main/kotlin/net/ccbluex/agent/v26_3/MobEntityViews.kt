@@ -50,6 +50,7 @@ import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.entity.Monster
 import net.ccbluex.agent.world.entity.Pig
 import net.ccbluex.agent.world.entity.Piglin
+import net.ccbluex.agent.world.entity.PiglinBrute
 import net.ccbluex.agent.world.entity.Projectile
 import net.ccbluex.agent.world.entity.Rabbit
 import net.ccbluex.agent.world.entity.Sheep
@@ -84,6 +85,7 @@ import net.minecraft.world.entity.monster.Monster as McMonster
 import net.minecraft.world.entity.monster.Silverfish as McSilverfish
 import net.minecraft.world.entity.monster.piglin.Piglin as McPiglin
 import net.minecraft.world.entity.monster.piglin.PiglinArmPose as McPiglinArmPose
+import net.minecraft.world.entity.monster.piglin.PiglinBrute as McPiglinBrute
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton as McAbstractSkeleton
 import net.minecraft.world.entity.monster.spider.Spider as McSpider
 import net.minecraft.world.entity.monster.zombie.Zombie as McZombie
@@ -128,6 +130,8 @@ private class PiglinView(override val handle: McPiglin) : MonsterView(handle), P
     override val isBaby: Boolean get() = handle.isBaby
     override val isAdmiring: Boolean get() = handle.armPose == McPiglinArmPose.ADMIRING_ITEM
 }
+
+private class PiglinBruteView(handle: McPiglinBrute) : MonsterView(handle), PiglinBrute
 
 private class IronGolemView(handle: McIronGolem) : MobView(handle), IronGolem
 
@@ -230,6 +234,7 @@ internal fun createEntityView(entity: McEntity): Entity = when {
     entity is McEnderman -> EndermanView(entity)
     entity is McBlaze -> BlazeView(entity)
     entity is McPiglin -> PiglinView(entity)
+    entity is McPiglinBrute -> PiglinBruteView(entity)
     entity is McIronGolem -> IronGolemView(entity)
     entity is McGhast -> GhastView(entity)
     entity is McSilverfish -> SilverfishView(entity)

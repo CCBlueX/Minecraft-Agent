@@ -131,6 +131,13 @@ public interface Piglin : Mob {
 }
 
 /**
+ * A hostile bastion guard piglin that attacks regardless of golden armour.
+ *
+ * @agent gemini-4-neon
+ */
+public interface PiglinBrute : Monster
+
+/**
  * The flight and perch phases of the ender dragon.
  *
  * @agent gemini-4-neon

@@ -2260,7 +2260,8 @@ public final class net/ccbluex/agent/skills/dragon/DragonTactics {
 	public static final fun findFountain (Lnet/ccbluex/agent/world/BlockGetter;)Lnet/ccbluex/agent/skills/dragon/FountainSite;
 	public static final fun findFountain (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/dragon/FountainSite;
 	public static final fun findFountain (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/dragon/FountainSite;
-	public static synthetic fun findFountain$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/dragon/FountainSite;
+	public static final fun findFountain (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;ILnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/dragon/FountainSite;
+	public static synthetic fun findFountain$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;ILnet/ccbluex/agent/math/BlockPos;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/dragon/FountainSite;
 	public static final fun isPerchingOrLanding (Lnet/ccbluex/agent/world/entity/EnderDragon;)Z
 	public static final fun shouldDetonateBed (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;)Z
 	public static final fun shouldDetonateBed (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;D)Z
@@ -2326,6 +2327,47 @@ public final class net/ccbluex/agent/skills/dragon/FountainSite {
 	public final fun getStandPos ()Lnet/ccbluex/agent/math/BlockPos;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/dragon/PillarZeroCycleSite {
+	public fun <init> (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;Lnet/ccbluex/agent/math/BlockPos;)V
+	public final fun component1 ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun component2 ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun component3 ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun component4 ()Lnet/ccbluex/agent/math/Direction;
+	public final fun component5 ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun copy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;Lnet/ccbluex/agent/math/BlockPos;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBedFacing ()Lnet/ccbluex/agent/math/Direction;
+	public final fun getBedFootPos ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun getPillarTop ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun getShieldPos ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun getStandPos ()Lnet/ccbluex/agent/math/BlockPos;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/dragon/ZeroCycle {
+	public static final field INSTANCE Lnet/ccbluex/agent/skills/dragon/ZeroCycle;
+	public static final fun findPillarTopSite (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
+	public static final fun findPillarTopSite (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
+	public static synthetic fun findPillarTopSite$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
+	public static final fun isApproachingPillar (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;)Z
+	public static final fun isApproachingPillar (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;D)Z
+	public static synthetic fun isApproachingPillar$default (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;DILjava/lang/Object;)Z
+	public static final fun predictHeadPosition (Lnet/ccbluex/agent/world/entity/EnderDragon;)Lnet/ccbluex/agent/math/Vec3;
+	public static final fun predictHeadPosition (Lnet/ccbluex/agent/world/entity/EnderDragon;I)Lnet/ccbluex/agent/math/Vec3;
+	public static synthetic fun predictHeadPosition$default (Lnet/ccbluex/agent/world/entity/EnderDragon;IILjava/lang/Object;)Lnet/ccbluex/agent/math/Vec3;
+	public static final fun shouldDetonateZeroCycleBed (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;)Z
+	public static final fun shouldDetonateZeroCycleBed (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;D)Z
+	public static synthetic fun shouldDetonateZeroCycleBed$default (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;DILjava/lang/Object;)Z
+}
+
+public final class net/ccbluex/agent/skills/dragon/ZeroCycleKt {
+	public static final fun executeZeroCycle (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun executeZeroCycle (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun executeZeroCycle$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class net/ccbluex/agent/skills/eat/Eat {
@@ -3438,12 +3480,109 @@ public final class net/ccbluex/agent/skills/nether/BarterGoals {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class net/ccbluex/agent/skills/nether/BarterPit {
+	public fun <init> (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;I)V
+	public final fun component1 ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun component2 ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun component3 ()I
+	public final fun copy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/nether/BarterPit;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/nether/BarterPit;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/nether/BarterPit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPiglinCount ()I
+	public final fun getPitBottom ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun getStandPos ()Lnet/ccbluex/agent/math/BlockPos;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class net/ccbluex/agent/skills/nether/BarteringKt {
+	public static final fun barterInPit (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/nether/BarterPit;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun barterInPit (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/nether/BarterPit;Lnet/ccbluex/agent/skills/nether/BarterGoals;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun barterInPit (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/nether/BarterPit;Lnet/ccbluex/agent/skills/nether/BarterGoals;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun barterInPit$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/nether/BarterPit;Lnet/ccbluex/agent/skills/nether/BarterGoals;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun barterWithPiglins (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun barterWithPiglins (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/nether/BarterGoals;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun barterWithPiglins (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/nether/BarterGoals;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun barterWithPiglins$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/nether/BarterGoals;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun corralPiglinsInPit (Lnet/ccbluex/agent/skills/Agent;IDILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun corralPiglinsInPit (Lnet/ccbluex/agent/skills/Agent;IDLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun corralPiglinsInPit (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun corralPiglinsInPit (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun corralPiglinsInPit$default (Lnet/ccbluex/agent/skills/Agent;IDILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun isWearingGoldArmor (Lnet/ccbluex/agent/skills/Agent;)Z
+}
+
+public final class net/ccbluex/agent/skills/nether/BastionLootResult {
+	public fun <init> (IIIIZ)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()Z
+	public final fun copy (IIIIZ)Lnet/ccbluex/agent/skills/nether/BastionLootResult;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/nether/BastionLootResult;IIIIZILjava/lang/Object;)Lnet/ccbluex/agent/skills/nether/BastionLootResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBoxedUp ()Z
+	public final fun getChestsLooted ()I
+	public final fun getGildedMined ()I
+	public final fun getGoldBlocksMined ()I
+	public final fun getGoldIngotsGained ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/nether/BastionRouting {
+	public static final field INSTANCE Lnet/ccbluex/agent/skills/nether/BastionRouting;
+	public static final fun boxWallCells (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;)Ljava/util/List;
+	public static final fun hasThreatLineOfSight (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/world/entity/Player;)Z
+	public static final fun hasThreatLineOfSight (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/world/entity/Player;D)Z
+	public static synthetic fun hasThreatLineOfSight$default (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/world/entity/Player;DILjava/lang/Object;)Z
+	public static final fun nearbyThreats (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/Vec3;)Ljava/util/List;
+	public static final fun nearbyThreats (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/Vec3;D)Ljava/util/List;
+	public static synthetic fun nearbyThreats$default (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/Vec3;DILjava/lang/Object;)Ljava/util/List;
+	public static final fun scan (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/nether/BastionSite;
+	public static final fun scan (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/nether/BastionSite;
+	public static final fun scan (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;II)Lnet/ccbluex/agent/skills/nether/BastionSite;
+	public static synthetic fun scan$default (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;IIILjava/lang/Object;)Lnet/ccbluex/agent/skills/nether/BastionSite;
+}
+
+public final class net/ccbluex/agent/skills/nether/BastionRoutingKt {
+	public static final fun boxUpForBastionAction (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;DLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun boxUpForBastionAction (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun boxUpForBastionAction$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;DLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun lootBastionChestSafely (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;DLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun lootBastionChestSafely (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun lootBastionChestSafely$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;DLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun mineBastionGold (Lnet/ccbluex/agent/skills/Agent;IIDLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun mineBastionGold (Lnet/ccbluex/agent/skills/Agent;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun mineBastionGold (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun mineBastionGold (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun mineBastionGold$default (Lnet/ccbluex/agent/skills/Agent;IIDLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun raidBastionForGold (Lnet/ccbluex/agent/skills/Agent;IIDLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun raidBastionForGold (Lnet/ccbluex/agent/skills/Agent;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun raidBastionForGold (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun raidBastionForGold (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun raidBastionForGold$default (Lnet/ccbluex/agent/skills/Agent;IIDLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class net/ccbluex/agent/skills/nether/BastionSite {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lnet/ccbluex/agent/skills/nether/BastionSite;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/nether/BastionSite;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/nether/BastionSite;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBrutes ()Ljava/util/List;
+	public final fun getChests ()Ljava/util/List;
+	public final fun getGildedBlackstone ()Ljava/util/List;
+	public final fun getGoldBlocks ()Ljava/util/List;
+	public final fun getPiglins ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun isEmpty ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class net/ccbluex/agent/skills/nether/BlazeHuntKt {
@@ -3559,6 +3698,31 @@ public final class net/ccbluex/agent/skills/portal/InlinePortalCastKt {
 	public static final fun findInlineLavaPoolSite (Lnet/ccbluex/agent/skills/portal/PortalFrames;Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/portal/PortalSite;
 	public static final fun findInlineLavaPoolSite (Lnet/ccbluex/agent/skills/portal/PortalFrames;Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;II)Lnet/ccbluex/agent/skills/portal/PortalSite;
 	public static synthetic fun findInlineLavaPoolSite$default (Lnet/ccbluex/agent/skills/portal/PortalFrames;Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;IIILjava/lang/Object;)Lnet/ccbluex/agent/skills/portal/PortalSite;
+}
+
+public final class net/ccbluex/agent/skills/portal/MagmaRavinePortalKt {
+	public static final fun castMagmaRavinePortal (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun castMagmaRavinePortal (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun castMagmaRavinePortal$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun findMagmaRavineSite (Lnet/ccbluex/agent/skills/portal/PortalFrames;Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;
+	public static final fun findMagmaRavineSite (Lnet/ccbluex/agent/skills/portal/PortalFrames;Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;
+	public static final fun findMagmaRavineSite (Lnet/ccbluex/agent/skills/portal/PortalFrames;Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;II)Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;
+	public static synthetic fun findMagmaRavineSite$default (Lnet/ccbluex/agent/skills/portal/PortalFrames;Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;IIILjava/lang/Object;)Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;
+}
+
+public final class net/ccbluex/agent/skills/portal/MagmaRavineSite {
+	public fun <init> (Lnet/ccbluex/agent/skills/portal/PortalSite;Lnet/ccbluex/agent/math/BlockPos;I)V
+	public final fun component1 ()Lnet/ccbluex/agent/skills/portal/PortalSite;
+	public final fun component2 ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun component3 ()I
+	public final fun copy (Lnet/ccbluex/agent/skills/portal/PortalSite;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;Lnet/ccbluex/agent/skills/portal/PortalSite;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/portal/MagmaRavineSite;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAirPocketPos ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun getLavaFloorY ()I
+	public final fun getSite ()Lnet/ccbluex/agent/skills/portal/PortalSite;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class net/ccbluex/agent/skills/portal/PortalCastingKt {
@@ -3741,6 +3905,50 @@ public final class net/ccbluex/agent/skills/shop/Wish {
 
 public final class net/ccbluex/agent/skills/shop/Wish$Companion {
 	public final fun upgrade (Ljava/lang/String;)Lnet/ccbluex/agent/skills/shop/Wish;
+}
+
+public final class net/ccbluex/agent/skills/speedrun/BuriedTreasure {
+	public static final field INSTANCE Lnet/ccbluex/agent/skills/speedrun/BuriedTreasure;
+	public static final fun findCandidateSite (Lnet/ccbluex/agent/world/BlockGetter;II)Lnet/ccbluex/agent/skills/speedrun/BuriedTreasureSite;
+	public static final fun findCandidateSite (Lnet/ccbluex/agent/world/BlockGetter;III)Lnet/ccbluex/agent/skills/speedrun/BuriedTreasureSite;
+	public static synthetic fun findCandidateSite$default (Lnet/ccbluex/agent/world/BlockGetter;IIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/speedrun/BuriedTreasureSite;
+	public static final fun findNearbySites (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Ljava/util/List;
+	public static final fun findNearbySites (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;I)Ljava/util/List;
+	public static synthetic fun findNearbySites$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Ljava/util/List;
+	public static final fun isTreasureColumn (Lnet/ccbluex/agent/math/BlockPos;)Z
+	public static final fun treasureColumn (II)Lkotlin/Pair;
+}
+
+public final class net/ccbluex/agent/skills/speedrun/BuriedTreasureKt {
+	public static final fun excavateBuriedTreasure (Lnet/ccbluex/agent/skills/Agent;IIILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun excavateBuriedTreasure (Lnet/ccbluex/agent/skills/Agent;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun excavateBuriedTreasure$default (Lnet/ccbluex/agent/skills/Agent;IIILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun excavateNearestBuriedTreasure (Lnet/ccbluex/agent/skills/Agent;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun excavateNearestBuriedTreasure (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun excavateNearestBuriedTreasure (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun excavateNearestBuriedTreasure$default (Lnet/ccbluex/agent/skills/Agent;IILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class net/ccbluex/agent/skills/speedrun/BuriedTreasureSite {
+	public fun <init> (IIIIIZ)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()Z
+	public final fun copy (IIIIIZ)Lnet/ccbluex/agent/skills/speedrun/BuriedTreasureSite;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/speedrun/BuriedTreasureSite;IIIIIZILjava/lang/Object;)Lnet/ccbluex/agent/skills/speedrun/BuriedTreasureSite;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChunkX ()I
+	public final fun getChunkZ ()I
+	public final fun getColumnX ()I
+	public final fun getColumnZ ()I
+	public final fun getSurfacePos ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun getSurfaceY ()I
+	public fun hashCode ()I
+	public final fun isBeachOverburden ()Z
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class net/ccbluex/agent/skills/speedrun/OverworldOpeningKt {
@@ -4131,6 +4339,8 @@ public final class net/ccbluex/agent/skills/stronghold/EyeThrow {
 	public fun equals (Ljava/lang/Object;)Z
 	public static final fun fromPositions (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static final fun fromPositions (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;D)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
+	public static final fun fromSamples (Ljava/util/List;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
+	public static final fun fromSamples (Ljava/util/List;D)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static final fun fromYaw (DDF)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static final fun fromYaw (DDFD)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun getDirX ()D
@@ -4140,6 +4350,7 @@ public final class net/ccbluex/agent/skills/stronghold/EyeThrow {
 	public final fun getWeight ()D
 	public fun hashCode ()I
 	public static final fun isOverhead (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;)Z
+	public static final fun isOverheadFlight (Ljava/util/List;)Z
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -4147,10 +4358,14 @@ public final class net/ccbluex/agent/skills/stronghold/EyeThrow$Companion {
 	public final fun fromPositions (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun fromPositions (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;D)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static synthetic fun fromPositions$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow$Companion;Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;DILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
+	public final fun fromSamples (Ljava/util/List;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
+	public final fun fromSamples (Ljava/util/List;D)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
+	public static synthetic fun fromSamples$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow$Companion;Ljava/util/List;DILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun fromYaw (DDF)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun fromYaw (DDFD)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static synthetic fun fromYaw$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow$Companion;DDFDILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun isOverhead (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;)Z
+	public final fun isOverheadFlight (Ljava/util/List;)Z
 }
 
 public final class net/ccbluex/agent/skills/stronghold/StrongholdBlocks {
@@ -4163,6 +4378,23 @@ public final class net/ccbluex/agent/skills/stronghold/StrongholdBlocks {
 	public static final fun isColumnStepSafe (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;I)Z
 	public static synthetic fun isColumnStepSafe$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Z
 	public static final fun isStrongholdBlock (Lnet/ccbluex/agent/world/block/BlockState;)Z
+}
+
+public final class net/ccbluex/agent/skills/stronghold/StrongholdCandidate {
+	public fun <init> (IID)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()D
+	public final fun copy (IID)Lnet/ccbluex/agent/skills/stronghold/StrongholdCandidate;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/stronghold/StrongholdCandidate;IIDILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/StrongholdCandidate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChunkX ()I
+	public final fun getChunkZ ()I
+	public final fun getProbability ()D
+	public final fun getStaircaseX ()I
+	public final fun getStaircaseZ ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class net/ccbluex/agent/skills/stronghold/StrongholdDescentKt {
@@ -4235,12 +4467,47 @@ public final class net/ccbluex/agent/skills/stronghold/StrongholdKt {
 	public static synthetic fun throwAndTrackEye$default (Lnet/ccbluex/agent/skills/Agent;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class net/ccbluex/agent/skills/stronghold/StrongholdRing {
+	public fun <init> (IIII)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (IIII)Lnet/ccbluex/agent/skills/stronghold/StrongholdRing;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/stronghold/StrongholdRing;IIIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/StrongholdRing;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAreaDensity ()D
+	public final fun getCount ()I
+	public final fun getIndex ()I
+	public final fun getMaxRadius ()I
+	public final fun getMinRadius ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class net/ccbluex/agent/skills/stronghold/StrongholdTriangulation {
 	public static final field INSTANCE Lnet/ccbluex/agent/skills/stronghold/StrongholdTriangulation;
+	public static final field RINGS Ljava/util/List;
+	public static final fun bayesianCandidates (Ljava/util/List;)Ljava/util/List;
+	public static final fun bayesianCandidates (Ljava/util/List;D)Ljava/util/List;
+	public static final fun bayesianCandidates (Ljava/util/List;DI)Ljava/util/List;
+	public static synthetic fun bayesianCandidates$default (Ljava/util/List;DIILjava/lang/Object;)Ljava/util/List;
 	public static final fun estimate (Ljava/util/List;)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
 	public static final fun estimate (Ljava/util/List;D)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
 	public static final fun estimate (Ljava/util/List;DD)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
 	public static synthetic fun estimate$default (Ljava/util/List;DDILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
+	public static final fun estimateBayesian (Ljava/util/List;)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
+	public static final fun estimateBayesian (Ljava/util/List;D)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
+	public static final fun estimateBayesian (Ljava/util/List;DD)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
+	public static synthetic fun estimateBayesian$default (Ljava/util/List;DDILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
+	public static final fun estimateFromSingleThrow (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;)Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
+	public static final fun optimalSecondThrowOffset (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;)D
+	public static final fun optimalSecondThrowOffset (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;D)D
+	public static final fun optimalSecondThrowOffset (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;DD)D
+	public static final fun optimalSecondThrowOffset (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;DDD)D
+	public static synthetic fun optimalSecondThrowOffset$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;DDDILjava/lang/Object;)D
+	public static final fun ringForRadius (D)Lnet/ccbluex/agent/skills/stronghold/StrongholdRing;
+	public static final fun ringPriorDensity (DD)D
 	public static final fun secondThrowCandidates (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;D)Ljava/util/List;
 	public static final fun secondThrowCandidates (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;DD)Ljava/util/List;
 	public static synthetic fun secondThrowCandidates$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;DDILjava/lang/Object;)Ljava/util/List;
@@ -4735,6 +5002,7 @@ public final class net/ccbluex/agent/world/block/Blocks {
 	public static final field DEEPSLATE_GOLD_ORE Lnet/ccbluex/agent/world/block/Block;
 	public static final field DEEPSLATE_IRON_ORE Lnet/ccbluex/agent/world/block/Block;
 	public static final field DIAMOND_ORE Lnet/ccbluex/agent/world/block/Block;
+	public static final field DIRT Lnet/ccbluex/agent/world/block/Block;
 	public static final field DRIPSTONE_BLOCK Lnet/ccbluex/agent/world/block/Block;
 	public static final field END_PORTAL Lnet/ccbluex/agent/world/block/Block;
 	public static final field END_PORTAL_FRAME Lnet/ccbluex/agent/world/block/Block;
@@ -4769,8 +5037,10 @@ public final class net/ccbluex/agent/world/block/Blocks {
 	public static final field POLISHED_BLACKSTONE_BRICKS Lnet/ccbluex/agent/world/block/Block;
 	public static final field POWDER_SNOW Lnet/ccbluex/agent/world/block/Block;
 	public static final field PUMPKIN Lnet/ccbluex/agent/world/block/Block;
+	public static final field RED_SAND Lnet/ccbluex/agent/world/block/Block;
 	public static final field RED_SANDSTONE Lnet/ccbluex/agent/world/block/Block;
 	public static final field RESPAWN_ANCHOR Lnet/ccbluex/agent/world/block/Block;
+	public static final field SAND Lnet/ccbluex/agent/world/block/Block;
 	public static final field SANDSTONE Lnet/ccbluex/agent/world/block/Block;
 	public static final field SLIME_BLOCK Lnet/ccbluex/agent/world/block/Block;
 	public static final field SOUL_CAMPFIRE Lnet/ccbluex/agent/world/block/Block;
@@ -5264,6 +5534,9 @@ public abstract interface class net/ccbluex/agent/world/entity/Piglin : net/ccbl
 	public abstract fun isBaby ()Z
 }
 
+public abstract interface class net/ccbluex/agent/world/entity/PiglinBrute : net/ccbluex/agent/world/entity/Monster {
+}
+
 public abstract interface class net/ccbluex/agent/world/entity/Player : net/ccbluex/agent/world/entity/LivingEntity {
 	public static final field Companion Lnet/ccbluex/agent/world/entity/Player$Companion;
 	public static final field DEFAULT_EYE_HEIGHT F
@@ -5597,6 +5870,7 @@ public final class net/ccbluex/agent/world/item/Items {
 	public static final field SUGAR_CANE Lnet/ccbluex/agent/world/item/Item;
 	public static final field SUSPICIOUS_STEW Lnet/ccbluex/agent/world/item/Item;
 	public static final field SWEET_BERRIES Lnet/ccbluex/agent/world/item/Item;
+	public static final field TNT Lnet/ccbluex/agent/world/item/Item;
 	public static final field TNT_MINECART Lnet/ccbluex/agent/world/item/Item;
 	public static final field TORCH Lnet/ccbluex/agent/world/item/Item;
 	public static final field TOTEM_OF_UNDYING Lnet/ccbluex/agent/world/item/Item;

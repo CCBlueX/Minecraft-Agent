@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import kotlin.math.acos
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -49,6 +50,8 @@ public data class EyeThrow(
         private const val MIN_HORIZONTAL_DISPLACEMENT = 0.5
         private const val OVERHEAD_HORIZONTAL_LIMIT = 3.0
         private const val OVERHEAD_DROP_LIMIT = -0.5
+        private const val FAST_OVERHEAD_HORIZONTAL_LIMIT = 0.8
+        private const val FAST_OVERHEAD_DROP_LIMIT = -0.25
 
         /**
          * Builds a bearing from two positions along an eye's flight; null when the eye moved almost purely vertically.
@@ -61,6 +64,41 @@ public data class EyeThrow(
             val length = hypot(dx, dz)
             if (length < MIN_HORIZONTAL_DISPLACEMENT) return null
             return EyeThrow(start.x, start.z, dx / length, dz / length, weight)
+        }
+
+        /**
+         * Fits a high-precision horizontal bearing from multiple position [samples] along an eye's early flight using
+         * 2D total-least-squares (principal axis) regression; null when horizontal travel is below threshold.
+         */
+        @JvmStatic
+        @JvmOverloads
+        public fun fromSamples(samples: List<Vec3>, weight: Double = 1.0): EyeThrow? {
+            if (samples.size < 2) return null
+            val first = samples.first()
+            val last = samples.last()
+            val netDx = last.x - first.x
+            val netDz = last.z - first.z
+            if (hypot(netDx, netDz) < MIN_HORIZONTAL_DISPLACEMENT) return null
+            val meanX = samples.sumOf { it.x } / samples.size
+            val meanZ = samples.sumOf { it.z } / samples.size
+            var sxx = 0.0
+            var szz = 0.0
+            var sxz = 0.0
+            for (p in samples) {
+                val dx = p.x - meanX
+                val dz = p.z - meanZ
+                sxx += dx * dx
+                szz += dz * dz
+                sxz += dx * dz
+            }
+            val angle = 0.5 * atan2(2.0 * sxz, sxx - szz)
+            var ux = cos(angle)
+            var uz = sin(angle)
+            if (ux * netDx + uz * netDz < 0.0) {
+                ux = -ux
+                uz = -uz
+            }
+            return EyeThrow(meanX, meanZ, ux, uz, weight)
         }
 
         /**
@@ -80,6 +118,18 @@ public data class EyeThrow(
         public fun isOverhead(start: Vec3, end: Vec3): Boolean {
             val horizontal = hypot(end.x - start.x, end.z - start.z)
             return horizontal < OVERHEAD_HORIZONTAL_LIMIT || end.y - start.y < OVERHEAD_DROP_LIMIT
+        }
+
+        /**
+         * Whether an early flight window [samples] (ticks 4..16) shows the eye plunging downward over the stronghold.
+         */
+        @JvmStatic
+        public fun isOverheadFlight(samples: List<Vec3>): Boolean {
+            if (samples.size < 2) return false
+            val first = samples.first()
+            val last = samples.last()
+            val horizontal = hypot(last.x - first.x, last.z - first.z)
+            return horizontal < FAST_OVERHEAD_HORIZONTAL_LIMIT || last.y - first.y < FAST_OVERHEAD_DROP_LIMIT
         }
     }
 }
@@ -101,35 +151,11 @@ public data class StrongholdEstimate(
     public val throwsUsed: Int,
 ) {
 
-    /**
-     * Starter staircase X coordinate where eyes of ender point in modern Java Edition (`chunkX * 16 + 4`).
-     */
-    public val staircaseX: Int
-        get() = (chunkX shl 4) + 4
-
-    /**
-     * Starter staircase Z coordinate where eyes of ender point in modern Java Edition (`chunkZ * 16 + 4`).
-     */
-    public val staircaseZ: Int
-        get() = (chunkZ shl 4) + 4
-
-    /**
-     * Corresponding Nether X coordinate (`floor(x / 8)`) for fast Nether portal travel.
-     */
-    public val netherX: Int
-        get() = Mth.floor(x / 8.0)
-
-    /**
-     * Corresponding Nether Z coordinate (`floor(z / 8)`) for fast Nether portal travel.
-     */
-    public val netherZ: Int
-        get() = Mth.floor(z / 8.0)
-
-    /**
-     * Whether the estimated error radius is within two chunks, ready to travel and descend.
-     */
-    public val isConverged: Boolean
-        get() = errorRadius <= CONVERGED_RADIUS
+    public val staircaseX: Int get() = (chunkX shl 4) + 4
+    public val staircaseZ: Int get() = (chunkZ shl 4) + 4
+    public val netherX: Int get() = Mth.floor(x / 8.0)
+    public val netherZ: Int get() = Mth.floor(z / 8.0)
+    public val isConverged: Boolean get() = errorRadius <= CONVERGED_RADIUS
 
     /**
      * Block position of the starter staircase at height [y].
@@ -142,8 +168,8 @@ public data class StrongholdEstimate(
 }
 
 /**
- * Two-throw ray intersection and multi-throw weighted least-squares triangulation for finding strongholds with minimal
- * eyes of ender.
+ * Two-throw ray intersection, multi-throw weighted least-squares triangulation, and Bayesian stronghold ring-prior
+ * inference for locating strongholds with minimal eyes of ender.
  *
  * @agent gemini-4-neon
  */
@@ -154,6 +180,24 @@ public object StrongholdTriangulation {
     private const val DEFAULT_MIN_PARALLAX_DEGREES = 1.5
     private const val DEFAULT_ANGULAR_SIGMA_DEGREES = 0.02
     private const val MAX_RANGE = 30000.0
+
+    /**
+     * All eight Java Edition stronghold rings (128 strongholds total; first ring 1280..2816 blocks).
+     */
+    @JvmField
+    public val RINGS: List<StrongholdRing> = StrongholdRingPrior.rings
+
+    /**
+     * The stronghold ring containing radial distance [radius] from world origin, or null between rings.
+     */
+    @JvmStatic
+    public fun ringForRadius(radius: Double): StrongholdRing? = StrongholdRingPrior.ringForRadius(radius)
+
+    /**
+     * Prior probability density at Overworld coordinates ([x], [z]) from the eight concentric stronghold rings.
+     */
+    @JvmStatic
+    public fun ringPriorDensity(x: Double, z: Double): Double = StrongholdRingPrior.ringPriorDensity(x, z)
 
     /**
      * Intersects [throws] by weighted least squares to estimate the stronghold coordinates. Returns null when fewer
@@ -170,8 +214,7 @@ public object StrongholdTriangulation {
         if (throws.size < 2) return null
         val parallax = maxParallaxDegrees(throws)
         if (parallax < minParallaxDegrees) return null
-        val point = leastSquaresIntersection(throws) ?: return null
-        val (x, z) = point
+        val (x, z) = leastSquaresIntersection(throws) ?: return null
         if (!isInFrontOfAll(throws, x, z)) return null
         val maxDistance = throws.maxOf { hypot(x - it.originX, z - it.originZ) }
         if (maxDistance > MAX_RANGE) return null
@@ -188,6 +231,61 @@ public object StrongholdTriangulation {
     }
 
     /**
+     * Narrows a single [first] eye throw using the concentric stronghold ring prior and nearest-stronghold distance
+     * weighting, returning a ring-calibrated initial estimate before walking perpendicular for a second throw.
+     */
+    @JvmStatic
+    public fun estimateFromSingleThrow(first: EyeThrow): StrongholdEstimate? =
+        StrongholdRingPrior.estimateFromSingleThrow(first)
+
+    /**
+     * Bayesian posterior stronghold estimate combining the ring prior with [throws]: narrows a single throw along the
+     * stronghold rings, keeps exact WLS coordinates when two or more throws are crisp, and snaps noisy multi-throw
+     * intersections to the highest-posterior stronghold chunk when certainty reaches threshold.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun estimateBayesian(
+        throws: List<EyeThrow>,
+        minParallaxDegrees: Double = DEFAULT_MIN_PARALLAX_DEGREES,
+        angularSigmaDegrees: Double = DEFAULT_ANGULAR_SIGMA_DEGREES,
+    ): StrongholdEstimate? {
+        if (throws.isEmpty()) return null
+        if (throws.size == 1) return StrongholdRingPrior.estimateFromSingleThrow(throws.first())
+        val wls = estimate(throws, minParallaxDegrees, angularSigmaDegrees) ?: return null
+        return StrongholdRingPrior.snapWithPosterior(throws, wls, angularSigmaDegrees)
+    }
+
+    /**
+     * Ranks candidate stronghold chunks around [throws] by combining the concentric ring prior with Gaussian angular
+     * likelihood across every throw.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun bayesianCandidates(
+        throws: List<EyeThrow>,
+        angularSigmaDegrees: Double = 0.08,
+        maxResults: Int = 5,
+    ): List<StrongholdCandidate> {
+        if (throws.size < 2) return emptyList()
+        val (x, z) = leastSquaresIntersection(throws) ?: return emptyList()
+        return StrongholdRingPrior.bayesianCandidates(throws, x, z, angularSigmaDegrees, maxResults)
+    }
+
+    /**
+     * Optimal perpendicular sprint distance for the second throw based on the single-throw ring-prior distance
+     * estimate, guaranteeing [targetParallaxDegrees] without walking farther than necessary.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun optimalSecondThrowOffset(
+        first: EyeThrow,
+        targetParallaxDegrees: Double = 2.0,
+        minOffset: Double = 24.0,
+        maxOffset: Double = 64.0,
+    ): Double = StrongholdRingPrior.optimalSecondThrowOffset(first, targetParallaxDegrees, minOffset, maxOffset)
+
+    /**
      * Optimal position for a second eye throw: [offsetDistance] blocks perpendicular to [first]'s ray, maximising the
      * parallax angle for the distance walked.
      */
@@ -200,9 +298,9 @@ public object StrongholdTriangulation {
         turnRight: Boolean = true,
     ): Vec3 {
         val sign = if (turnRight) 1.0 else -1.0
-        val perpX = -first.dirZ * sign
-        val perpZ = first.dirX * sign
-        return Vec3(first.originX + perpX * offsetDistance, y, first.originZ + perpZ * offsetDistance)
+        val targetX = first.originX - first.dirZ * sign * offsetDistance
+        val targetZ = first.originZ + first.dirX * sign * offsetDistance
+        return Vec3(targetX, y, targetZ)
     }
 
     /**
@@ -234,18 +332,14 @@ public object StrongholdTriangulation {
         }
         val det = a00 * a11 - a01 * a01
         if (det <= MIN_DET) return null
-        val x = (a11 * b0 - a01 * b1) / det
-        val z = (-a01 * b0 + a00 * b1) / det
-        return x to z
+        return ((a11 * b0 - a01 * b1) / det) to ((-a01 * b0 + a00 * b1) / det)
     }
 
     private fun maxParallaxDegrees(throws: List<EyeThrow>): Double {
         var best = 0.0
         for (i in throws.indices) {
             for (j in i + 1 until throws.size) {
-                val a = throws[i]
-                val b = throws[j]
-                val dot = (a.dirX * b.dirX + a.dirZ * b.dirZ).coerceIn(-1.0, 1.0)
+                val dot = (throws[i].dirX * throws[j].dirX + throws[i].dirZ * throws[j].dirZ).coerceIn(-1.0, 1.0)
                 val angle = Math.toDegrees(acos(dot))
                 val acute = if (angle > 90.0) 180.0 - angle else angle
                 if (acute > best) best = acute

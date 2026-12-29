@@ -30,10 +30,14 @@ import net.ccbluex.agent.skills.dragon.destroyEndCrystals
 import net.ccbluex.agent.skills.dragon.fightEnderDragon
 import net.ccbluex.agent.skills.portal.PortalResult
 import net.ccbluex.agent.skills.portal.castAndLightNetherPortal
+import net.ccbluex.agent.skills.stronghold.EyeThrow
 import net.ccbluex.agent.skills.stronghold.fillEndPortal
+import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.entity.EnderDragon as AgentEnderDragon
+import net.ccbluex.agent.world.entity.EyeOfEnder as AgentEyeOfEnder
 import net.ccbluex.agent.math.AABB as AgentAABB
+import net.ccbluex.agent.math.Vec3 as AgentVec3
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.action.awaitAnswer
 import net.ccbluex.gametest.harness.action.awaitServer
@@ -46,24 +50,67 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 import kotlin.math.abs
+import kotlin.math.hypot
 
 private const val END_ARENA_X = 200
 private const val END_ARENA_Y = 80
 private const val END_ARENA_Z = 200
 
 /**
- * Live Minecraft 26.3 Fabric client speedrun verification covering three core splits on real server physics:
+ * Live Minecraft 26.3 Fabric client speedrun verification covering four core splits on real server physics:
  * 1. Casting a real 4x4 lava pool into a lit Nether portal with one water bucket and flint and steel.
- * 2. Filling a 12-frame End portal ring with Eyes of Ender to activate `minecraft:end_portal`.
- * 3. Shooting an End Crystal off an obsidian pillar with ballistic bow aim and setting up a one-cycle bed detonation
+ * 2. Zero-wait `EyeOfEnder` heading regression over ticks 4..16.
+ * 3. Filling a 12-frame End portal ring with Eyes of Ender to activate `minecraft:end_portal`.
+ * 4. Shooting an End Crystal off an obsidian pillar with ballistic bow aim and setting up a one-cycle bed detonation
  *    at an End exit fountain in `minecraft:the_end`.
  *
  * @agent gemini-4-neon
  */
 internal val speedrunSplits: GameTestScope.() -> Unit = {
     verifyLiveLavaPoolPortalCast()
+    verifyLiveZeroWaitEyeTracking()
     verifyLiveEndPortalActivation()
     verifyLiveEndCombatSetup()
+}
+
+private fun GameTestScope.verifyLiveZeroWaitEyeTracking() {
+    moveTo(Vec3(0.5, -60.0, 0.5))
+    run("kill @e[type=minecraft:eye_of_ender]")
+    run("summon minecraft:eye_of_ender 0.5 -58.5 0.5 {Motion:[0.28d,0.04d,-0.16d]}")
+    await(context, 40, "EyeOfEnder did not reach client") {
+        context.fromClient {
+            val player = checkNotNull(it.player).toAgent()
+            checkNotNull(it.level).toAgent()
+                .getEntitiesOfClass(AgentEyeOfEnder::class.java, player.boundingBox.inflate(16.0)) { e -> e.isAlive }
+                .isNotEmpty()
+        }
+    }
+    val agent = context.fromClient { TestAgent(SURVIVAL_OPTIONS) }
+    try {
+        val startTick = context.fromClient { checkNotNull(it.player).tickCount }
+        val bearing = agent.run(context, 120, "Zero-wait EyeOfEnder regression did not fit heading") {
+            val samples = ArrayList<AgentVec3>()
+            tickUntil { ticks ->
+                takeMovement()
+                val eye = body.level.getEntitiesOfClass(
+                    AgentEyeOfEnder::class.java,
+                    body.player.boundingBox.inflate(32.0),
+                ) { e -> e.isAlive }.firstOrNull() ?: return@tickUntil true
+                if (ticks >= 4) samples += eye.position()
+                ticks >= 16
+            }
+            EyeThrow.fromSamples(samples)
+        }
+        val elapsed = context.fromClient { checkNotNull(it.player).tickCount } - startTick
+        check(bearing != null) { "Expected non-null EyeThrow from live 26.3 EyeOfEnder regression" }
+        val expectedLen = hypot(0.28, -0.16)
+        val dot = bearing.dirX * (0.28 / expectedLen) + bearing.dirZ * (-0.16 / expectedLen)
+        check(dot > 0.995) { "Live EyeOfEnder heading regression drifted: dir=(${bearing.dirX}, ${bearing.dirZ})" }
+        check(elapsed <= 24) { "Zero-wait eye tracking should finish in <= 24 ticks (took $elapsed)" }
+        logTicks("speedrun_live_zero_wait_eye_track", elapsed)
+    } finally {
+        run("kill @e[type=minecraft:eye_of_ender]")
+    }
 }
 
 private fun GameTestScope.verifyLiveLavaPoolPortalCast() {

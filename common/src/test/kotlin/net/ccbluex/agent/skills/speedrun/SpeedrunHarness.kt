@@ -58,6 +58,7 @@ import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.monster.Blaze
 import net.minecraft.world.entity.monster.Silverfish
 import net.minecraft.world.entity.monster.piglin.Piglin
+import net.minecraft.world.entity.monster.piglin.PiglinBrute
 import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
@@ -112,6 +113,7 @@ internal class SpeedrunHarness(
     val fireballHitsTaken: Int get() = entities.fireballHitsTaken
     val enderPearlsLanded: Int get() = entities.enderPearlsLanded
     val crystalShieldBlocks: Int get() = entities.crystalShieldBlocks
+    val bastionAggroTriggers: Int get() = entities.bastionAggroTriggers
 
     internal val levelView = object : Level by mcLevel.toAgent() {
         override fun dimension(): String = currentDimension
@@ -178,10 +180,15 @@ internal class SpeedrunHarness(
     fun registerPiglin(piglin: Piglin, dropItem: Item = Items.ENDER_PEARL, dropCount: Int = 4) =
         entities.registerPiglin(piglin, dropItem, dropCount)
 
+    fun registerPiglinBrute(brute: PiglinBrute) = entities.registerPiglinBrute(brute)
+
     fun registerBlaze(blaze: Blaze, rodsOnDeath: Int = 1) = entities.registerBlaze(blaze, rodsOnDeath)
 
     fun registerDragon(dragon: EnderDragon, fountainCenter: BlockPos) =
         entities.registerDragon(dragon, fountainCenter)
+
+    fun registerZeroCycleDragon(dragon: EnderDragon, pillarTop: BlockPos) =
+        entities.registerZeroCycleDragon(dragon, pillarTop)
 
     fun launchPlayerUpward(vy: Double, vx: Double = 0.0, vz: Double = 0.0) {
         mcPlayer.setOnGround(false)
@@ -300,6 +307,18 @@ internal class SpeedrunHarness(
 
     private fun spawnDigDrop(pos: BlockPos, state: AgentBlockState) {
         when {
+            state.`is`(AgentBlocks.GOLD_BLOCK) -> {
+                entities.onBastionRiskAction()
+                mcLevel.add(
+                    ItemEntity(mcLevel, pos.x + 0.5, pos.y + 0.5, pos.z + 0.5, ItemStack(Items.GOLD_BLOCK, 1)),
+                )
+            }
+            state.`is`(AgentBlocks.GILDED_BLACKSTONE) -> {
+                entities.onBastionRiskAction()
+                mcLevel.add(
+                    ItemEntity(mcLevel, pos.x + 0.5, pos.y + 0.5, pos.z + 0.5, ItemStack(Items.GOLD_INGOT, 1)),
+                )
+            }
             state.`is`(AgentBlocks.HAY_BLOCK) -> mcLevel.add(
                 ItemEntity(mcLevel, pos.x + 0.5, pos.y + 0.5, pos.z + 0.5, ItemStack(Items.HAY_BLOCK, 1)),
             )

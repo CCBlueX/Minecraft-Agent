@@ -132,11 +132,60 @@ class StrongholdTriangulationTest {
             hypot(estimate.x - strongholdX, estimate.z - strongholdZ) < 16.0,
             "should land within 1 chunk of ($strongholdX, $strongholdZ), got (${estimate.x}, ${estimate.z})",
         )
+        assertTrue(
+            harness.totalTicks < 240,
+            "zero-wait eye regression should locate stronghold in < 240t (got ${harness.totalTicks}t)",
+        )
         logger.info(
             "BENCHMARK locateStronghold (2 real EyeOfEnder throws): {} ticks, error={} blocks",
             harness.totalTicks,
             "%.2f".format(hypot(estimate.x - strongholdX, estimate.z - strongholdZ)),
         )
+    }
+
+    @Test
+    fun `Bayesian ring prior calibrates single throw and snaps noisy throws to ring chunk`() {
+        assertEquals(8, StrongholdTriangulation.RINGS.size)
+        assertEquals(1, StrongholdTriangulation.ringForRadius(1800.0)?.index)
+        assertNull(StrongholdTriangulation.ringForRadius(900.0))
+
+        val first = rayTowards(0.0, 0.0, 1500.0, -1000.0)
+        val singleEst = assertNotNull(StrongholdTriangulation.estimateFromSingleThrow(first))
+        val singleRadius = hypot(singleEst.x, singleEst.z)
+        assertTrue(singleRadius in 1280.0..2816.0, "single-throw prior should land inside ring 1 (r=$singleRadius)")
+        val offset = StrongholdTriangulation.optimalSecondThrowOffset(first)
+        assertTrue(offset in 24.0..64.0, "optimal perpendicular offset should stay bounded (got $offset)")
+
+        val tx = 1412.5
+        val tz = -1020.5
+        val a1 = atan2(tz, tx) + Math.toRadians(0.008)
+        val a2 = atan2(tz - 64.0, tx) - Math.toRadians(0.008)
+        val noisy = listOf(
+            EyeThrow(0.0, 0.0, cos(a1), sin(a1)),
+            EyeThrow(0.0, 64.0, cos(a2), sin(a2)),
+        )
+        val candidates = StrongholdTriangulation.bayesianCandidates(noisy, angularSigmaDegrees = 0.05, maxResults = 3)
+        assertTrue(candidates.isNotEmpty())
+        assertEquals(Math.floorDiv(1412, 16), candidates.first().chunkX)
+        assertEquals(Math.floorDiv(-1020, 16), candidates.first().chunkZ)
+        val bayes = assertNotNull(StrongholdTriangulation.estimateBayesian(noisy))
+        assertTrue(hypot(bayes.x - tx, bayes.z - tz) < 16.0)
+
+        // When noise pushes a 2-throw intersection inside the < 1280 dead zone, the ring prior pulls it into Ring 1
+        val ringEdgeX = 1300.5
+        val ringEdgeZ = 4.5
+        val d1 = atan2(ringEdgeZ, ringEdgeX) + Math.toRadians(0.18)
+        val d2 = atan2(ringEdgeZ - 64.0, ringEdgeX) - Math.toRadians(0.18)
+        val deadZoneThrows = listOf(
+            EyeThrow(0.0, 0.0, cos(d1), sin(d1)),
+            EyeThrow(0.0, 64.0, cos(d2), sin(d2)),
+        )
+        val rawWls = assertNotNull(StrongholdTriangulation.estimate(deadZoneThrows))
+        assertNull(StrongholdTriangulation.ringForRadius(hypot(rawWls.x, rawWls.z)))
+        val snapped = assertNotNull(
+            StrongholdTriangulation.estimateBayesian(deadZoneThrows, angularSigmaDegrees = 0.25),
+        )
+        assertEquals(1, StrongholdTriangulation.ringForRadius(hypot(snapped.x, snapped.z))?.index)
     }
 
     @Test

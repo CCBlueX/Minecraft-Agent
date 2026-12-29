@@ -24,6 +24,8 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.world.ClipContext
+import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.block.BlockKind as AgentBlockKind
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.world.entity.EquipmentSlot
@@ -35,13 +37,17 @@ import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.monster.Blaze
 import net.minecraft.world.entity.monster.Silverfish
 import net.minecraft.world.entity.monster.piglin.Piglin
+import net.minecraft.world.entity.monster.piglin.PiglinBrute
 import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /**
  * Simulates mobs, bartering, fireballs, combat, and Ender Dragon bed blasts for [SpeedrunHarness].
@@ -61,16 +67,21 @@ internal class HarnessEntities(private val harness: SpeedrunHarness) {
         private set
     var crystalShieldBlocks: Int = 0
         private set
+    var bastionAggroTriggers: Int = 0
+        private set
 
     private val projectiles = HarnessProjectiles(harness, ::damageBlaze)
     val enderPearlsLanded: Int get() = projectiles.enderPearlsLanded
 
     private val activePiglins = ArrayList<ActivePiglin>()
+    private val activeBrutes = ArrayList<PiglinBrute>()
+    private val playerDroppedIds = HashMap<Int, Int>()
     private val activeBlazes = ArrayList<ActiveBlaze>()
     private val activeGolems = ArrayList<ActiveGolem>()
     private val activeFireballs = ArrayList<ActiveFireball>()
     private val activeSilverfish = ArrayList<Silverfish>()
     private var activeDragon: ActiveDragon? = null
+    private var zeroCycleDragon: ZeroCycleDragon? = null
     private var portalBedFountain: BlockPos? = null
 
     fun registerIronGolem(golem: IronGolem, ironDrops: Int = 4) {
@@ -94,6 +105,11 @@ internal class HarnessEntities(private val harness: SpeedrunHarness) {
         activePiglins += ActivePiglin(piglin, dropItem, dropCount)
     }
 
+    fun registerPiglinBrute(brute: PiglinBrute) {
+        harness.mcLevel.add(brute)
+        activeBrutes += brute
+    }
+
     fun registerBlaze(blaze: Blaze, rodsOnDeath: Int = 1) {
         harness.mcLevel.add(blaze)
         activeBlazes += ActiveBlaze(blaze, rodsOnDeath)
@@ -104,6 +120,41 @@ internal class HarnessEntities(private val harness: SpeedrunHarness) {
         portalBedFountain = fountainCenter
         dragon.setFightOrigin(fountainCenter.toMinecraft())
         activeDragon = ActiveDragon(dragon, fountainCenter)
+        zeroCycleDragon = null
+    }
+
+    fun registerZeroCycleDragon(dragon: EnderDragon, pillarTop: BlockPos) {
+        harness.mcLevel.add(dragon)
+        activeDragon = ActiveDragon(dragon, pillarTop)
+        zeroCycleDragon = ZeroCycleDragon(dragon, pillarTop)
+    }
+
+    fun spawnDroppedItem(stack: ItemStack, eye: Vec3, look: Vec3) {
+        val raw = eye.add(look.scale(1.15))
+        var landingY = raw.y
+        val bx = floor(raw.x).toInt()
+        val bz = floor(raw.z).toInt()
+        var by = floor(landingY).toInt()
+        while (by > -60 && harness.world.getBlockState(BlockPos(bx, by - 1, bz)).canBeReplaced()) {
+            by--
+            landingY = by.toDouble()
+        }
+        val entity = ItemEntity(harness.mcLevel, raw.x, landingY + 0.15, raw.z, stack)
+        harness.mcLevel.add(entity)
+        playerDroppedIds[entity.id] = harness.totalTicks + 40
+    }
+
+    fun onBastionRiskAction() {
+        val eye = harness.body.player.eyePosition
+        val watchers = activePiglins.map { it.piglin }.filter { it.isAlive } + activeBrutes.filter { it.isAlive }
+        for (mob in watchers) {
+            if (mob.distanceTo(harness.mcPlayer) > 16.0) continue
+            val mobEye = Vec3(mob.x, mob.eyeY, mob.z)
+            val clip = ClipContext(mobEye, eye, ClipContext.Block.COLLIDER, null)
+            if (harness.levelView.clip(clip).type == HitResult.Type.MISS) {
+                bastionAggroTriggers++
+            }
+        }
     }
 
     fun spawnEnderEye(stack: ItemStack): Boolean = projectiles.spawnEnderEye(stack)
@@ -137,7 +188,7 @@ internal class HarnessEntities(private val harness: SpeedrunHarness) {
         if (!harness.mcPlayer.mainHandItem.`is`(Items.GOLD_INGOT) || piglinState.admireTicks > 0) return false
         harness.mcPlayer.mainHandItem.shrink(1)
         piglinState.piglin.setItemSlot(EquipmentSlot.OFFHAND, ItemStack(Items.GOLD_INGOT, 1))
-        piglinState.admireTicks = 120
+        piglinState.admireTicks = 119
         return true
     }
 
@@ -232,8 +283,11 @@ internal class HarnessEntities(private val harness: SpeedrunHarness) {
         val items = harness.mcLevel.getEntities(player, box) { it is ItemEntity && it.isAlive }
         for (entity in items) {
             val drop = entity as ItemEntity
+            val delayUntil = playerDroppedIds[drop.id]
+            if (delayUntil != null && harness.totalTicks < delayUntil) continue
             player.inventory.add(drop.item.copy())
             drop.discard()
+            playerDroppedIds.remove(drop.id)
         }
     }
 
@@ -280,16 +334,61 @@ internal class HarnessEntities(private val harness: SpeedrunHarness) {
     }
 
     private fun stepPiglins() {
+        val goldDrops = harness.mcLevel.getEntities(
+            harness.mcPlayer,
+            harness.mcPlayer.boundingBox.inflate(18.0),
+        ) { it is ItemEntity && it.isAlive && it.item.`is`(Items.GOLD_INGOT) }.map { it as ItemEntity }
         for (state in activePiglins) {
-            if (!state.piglin.isAlive || state.admireTicks <= 0) continue
-            state.admireTicks--
-            if (state.admireTicks == 0) {
-                state.piglin.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY)
-                val p = state.piglin.position()
-                val drop = ItemStack(state.dropItem, state.dropCount)
-                harness.mcLevel.add(ItemEntity(harness.mcLevel, p.x, p.y + 0.5, p.z, drop))
+            val piglin = state.piglin
+            if (!piglin.isAlive) continue
+            if (state.admireTicks > 0) {
+                state.admireTicks--
+                if (state.admireTicks == 0) finishPiglinBarter(state)
+                continue
             }
+            stepIdlePiglinGold(state, goldDrops)
         }
+    }
+
+    private fun finishPiglinBarter(state: ActivePiglin) {
+        val piglin = state.piglin
+        piglin.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY)
+        val player = harness.mcPlayer
+        val drop = ItemStack(state.dropItem, state.dropCount)
+        if (piglin.distanceTo(player) <= 4.5f) {
+            harness.mcLevel.add(ItemEntity(harness.mcLevel, player.x, player.y + 0.5, player.z, drop))
+        } else {
+            val p = piglin.position()
+            harness.mcLevel.add(ItemEntity(harness.mcLevel, p.x, p.y + 0.5, p.z, drop))
+        }
+    }
+
+    private fun stepIdlePiglinGold(state: ActivePiglin, goldDrops: List<ItemEntity>) {
+        val piglin = state.piglin
+        val target = goldDrops.firstOrNull { it.isAlive && !it.item.isEmpty && piglin.distanceTo(it) <= 9.0f }
+            ?: return
+        val dx = target.x - piglin.x
+        val dz = target.z - piglin.z
+        val hDist = hypot(dx, dz)
+        if (hDist <= 1.0 && abs(target.y - piglin.y) <= 1.1) {
+            target.item.shrink(1)
+            if (target.item.isEmpty) target.discard()
+            piglin.setItemSlot(EquipmentSlot.OFFHAND, ItemStack(Items.GOLD_INGOT, 1))
+            state.admireTicks = 119
+            return
+        }
+        val step = (0.28 / hDist.coerceAtLeast(0.01)).coerceAtMost(1.0)
+        val nx = piglin.x + dx * step
+        val nz = piglin.z + dz * step
+        var ny = piglin.y
+        val bx = floor(nx).toInt()
+        val bz = floor(nz).toInt()
+        var by = floor(ny).toInt()
+        while (by > -60 && harness.world.getBlockState(BlockPos(bx, by - 1, bz)).canBeReplaced()) {
+            by--
+            ny = by.toDouble()
+        }
+        piglin.setPos(nx, ny, nz)
     }
 
     private fun stepBlazes() {
@@ -301,6 +400,24 @@ internal class HarnessEntities(private val harness: SpeedrunHarness) {
     }
 
     private fun stepDragon() {
+        zeroCycleDragon?.let { zc ->
+            val dragon = zc.dragon
+            if (!dragon.isAlive) return
+            if (dragon.hurtTime > 0) dragon.hurtTime--
+            zc.phaseTick++
+            val angle = zc.phaseTick * 0.08
+            val rx = cos(angle) * 4.5
+            val rz = sin(angle) * 3.5
+            val cx = zc.pillarTop.x + 0.5 + rx
+            val cy = zc.pillarTop.y + 2.5
+            val cz = zc.pillarTop.z + 0.5 + rz
+            val vx = -sin(angle) * 4.5 * 0.08
+            val vz = cos(angle) * 3.5 * 0.08
+            dragon.setPos(cx, cy + 1.5, cz)
+            dragon.setDeltaMovement(vx, 0.0, vz)
+            dragon.head.setPos(cx, cy, cz)
+            return
+        }
         val state = activeDragon ?: return
         val dragon = state.dragon
         if (!dragon.isAlive) return
@@ -358,4 +475,5 @@ internal class HarnessEntities(private val harness: SpeedrunHarness) {
         var ticks: Int = 0,
     )
     private class ActiveDragon(val dragon: EnderDragon, val fountainCenter: BlockPos, var phaseTick: Int = 0)
+    private class ZeroCycleDragon(val dragon: EnderDragon, val pillarTop: BlockPos, var phaseTick: Int = 0)
 }

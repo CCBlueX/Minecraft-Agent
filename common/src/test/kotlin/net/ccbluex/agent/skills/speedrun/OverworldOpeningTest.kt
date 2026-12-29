@@ -120,6 +120,36 @@ class OverworldOpeningTest {
     }
 
     @Test
+    fun `excavateBuriedTreasure digs chunk (9, 9) sand column and loots iron, TNT, and food`() {
+        val world = TestWorld()
+            .fill(0, 0, 0, 15, 5, 15, Blocks.SAND.defaultBlockState())
+            .fill(0, 0, 0, 15, 1, 15, Blocks.SANDSTONE.defaultBlockState())
+        val (tx, tz) = BuriedTreasure.treasureColumn(0, 0)
+        assertEquals(9 to 9, tx to tz)
+        assertTrue(BuriedTreasure.isTreasureColumn(BlockPos(tx, 2, tz)))
+
+        val harness = SpeedrunHarness(world, BlockPos(6, 6, 9))
+        harness.give(Items.STONE_SHOVEL, 1)
+        harness.registerChest(
+            BlockPos(tx, 2, tz),
+            listOf(
+                ItemStack(Items.IRON_INGOT, 6),
+                ItemStack(Items.TNT, 2),
+                ItemStack(Items.DIAMOND, 1),
+                ItemStack(Items.BREAD, 4),
+                ItemStack(Items.ROTTEN_FLESH, 5),
+            ),
+        )
+
+        val taken = harness.run(maxTicks = 400) { excavateBuriedTreasure(chunkX = 0, chunkZ = 0) }
+        assertEquals(4, taken, "should excavate 3 sand layers at (9, 9) and loot iron, TNT, diamond, and bread")
+        assertEquals(6, harness.mcPlayer.inventory.countItem(Items.IRON_INGOT))
+        assertEquals(2, harness.mcPlayer.inventory.countItem(Items.TNT))
+        assertEquals(1, harness.mcPlayer.inventory.countItem(Items.DIAMOND))
+        logger.info("BENCHMARK buried-treasure chunk (9, 9) excavation + loot: {} ticks", harness.totalTicks)
+    }
+
+    @Test
     fun `SpeedrunPlanner picks village, chest, ruined portal, fortress, bastion, and blind travel shortcuts`() {
         val village = SpeedrunPlanner.plan(SpeedrunState(villageNear = true))
         assertEquals(SpeedrunGoal.LootVillage, village.goal)

@@ -36,17 +36,20 @@ import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.nether.BarterGoals
+import net.ccbluex.agent.skills.nether.BastionRouting
 import net.ccbluex.agent.skills.nether.NetherStructure
 import net.ccbluex.agent.skills.nether.NetherStructures
 import net.ccbluex.agent.skills.nether.barterWithPiglins
 import net.ccbluex.agent.skills.nether.huntBlazes
 import net.ccbluex.agent.skills.nether.netherBlindTravel
+import net.ccbluex.agent.skills.nether.raidBastionForGold
 import net.ccbluex.agent.skills.nether.searchNetherStructure
 import net.ccbluex.agent.skills.portal.PortalFrames
 import net.ccbluex.agent.skills.portal.PortalResult
 import net.ccbluex.agent.skills.portal.castAndLightNetherPortal
 import net.ccbluex.agent.skills.portal.enterNetherPortal
 import net.ccbluex.agent.skills.portal.findInlineLavaPoolSite
+import net.ccbluex.agent.skills.portal.findMagmaRavineSite
 import net.ccbluex.agent.skills.speedrun.OverworldStructures
 import net.ccbluex.agent.skills.speedrun.SpeedrunGoal
 import net.ccbluex.agent.skills.speedrun.SpeedrunState
@@ -66,6 +69,7 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.EnderDragon
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.Items
 import kotlin.math.hypot
 
 /**
@@ -122,6 +126,7 @@ private fun hasBlockNear(level: Level, feet: BlockPos, block: Block): Boolean =
 @OptIn(ExperimentalAgentApi::class)
 private fun hasLavaPoolNear(level: Level, feet: BlockPos): Boolean =
     PortalFrames.findInlineLavaPoolSite(level, feet, radius = 24) != null ||
+        PortalFrames.findMagmaRavineSite(level, feet, radius = 24) != null ||
         PortalFrames.findLavaPoolSite(level, feet, radius = 24) != null
 
 @OptIn(ExperimentalAgentApi::class)
@@ -159,6 +164,12 @@ internal suspend fun executeSpeedrunGoal(
     SpeedrunGoal.SearchBastion -> GoalOutcome().also { agent.searchNetherStructure(NetherStructure.BASTION) }
     is SpeedrunGoal.HuntBlazes -> GoalOutcome().also { agent.huntBlazes(targetRods = goal.targetRods) }
     is SpeedrunGoal.BarterPiglins -> GoalOutcome().also {
+        val inv = agent.body.player.inventory
+        if (inv.countItem(Items.GOLD_INGOT) < 12 &&
+            BastionRouting.scan(agent.body.level, agent.body.player.blockPosition(), radius = 24) != null
+        ) {
+            agent.raidBastionForGold(targetGoldIngots = 24)
+        }
         agent.barterWithPiglins(BarterGoals(enderPearls = goal.targetPearls))
     }
     is SpeedrunGoal.BlindTravelToStronghold -> executeBlindTravel(agent, goal)

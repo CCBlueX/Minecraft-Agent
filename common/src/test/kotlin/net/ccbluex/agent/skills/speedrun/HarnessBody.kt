@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.speedrun
 
+import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
@@ -30,12 +31,14 @@ import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.CraftingMenu
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
@@ -53,8 +56,10 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.BedBlock
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.DoorBlock
 import net.minecraft.world.level.block.EndPortalFrameBlock
 import net.minecraft.world.level.block.state.properties.BedPart
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
 
 /**
  * Simulated [AgentBody] driving player interactions, buckets, containers, and combat inside [SpeedrunHarness].
@@ -76,6 +81,8 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
     override val minAttackReach: Double = 0.0
     override val maxAttackReach: Double = 3.5
     override val isCombat1_8: Boolean = false
+    private val playerCrafting = FakeInventoryCraftingMenu(harness)
+    override val inventoryMenu: ContainerMenu get() = playerCrafting
     override val containerMenu: ContainerMenu?
         get() = harness.openChestPos?.let { pos -> harness.chests[pos]?.let(::FakeChestMenu) }
     var lastInput: Input = Input.EMPTY
@@ -111,10 +118,15 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
 
     override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
         if (hit.blockPos in harness.chests) {
+            harness.entities.onBastionRiskAction()
             harness.openChestPos = hit.blockPos.immutable()
             return true
         }
         val clicked = harness.world.getBlockState(hit.blockPos)
+        if (clicked.`is`(AgentBlockKind.DOOR)) {
+            toggleDoor(hit.blockPos)
+            return true
+        }
         if (clicked.`is`(AgentBlockKind.BED) && harness.currentDimension != Level.OVERWORLD) {
             harness.entities.handleBedExplosion(hit.blockPos)
             return true
@@ -144,6 +156,18 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
         return true
     }
 
+    private fun toggleDoor(pos: BlockPos) {
+        val state = harness.world.getBlockState(pos).toMinecraft()
+        if (state.block !is DoorBlock) return
+        val open = !state.getValue(DoorBlock.OPEN)
+        val other = if (state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER) pos.above() else pos.below()
+        harness.world.set(pos.x, pos.y, pos.z, state.setValue(DoorBlock.OPEN, open))
+        val otherState = harness.world.getBlockState(other).toMinecraft()
+        if (otherState.block is DoorBlock) {
+            harness.world.set(other.x, other.y, other.z, otherState.setValue(DoorBlock.OPEN, open))
+        }
+    }
+
     private fun placeBlockItem(stack: ItemStack, target: BlockPos): Boolean {
         if (!harness.world.getBlockState(target).canBeReplaced()) return false
         val block = (stack.item as BlockItem).block
@@ -158,6 +182,19 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
                 .setValue(BedBlock.PART, BedPart.HEAD)
             harness.world.set(target.x, target.y, target.z, footState)
             harness.world.set(head.x, head.y, head.z, headState)
+            stack.shrink(1)
+            return true
+        }
+        if (block is DoorBlock) {
+            val facing = Direction.fromYRot(harness.mcPlayer.yRot.toDouble()).toMinecraft()
+            val lower = block.defaultBlockState()
+                .setValue(DoorBlock.FACING, facing)
+                .setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER)
+            val upper = block.defaultBlockState()
+                .setValue(DoorBlock.FACING, facing)
+                .setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER)
+            harness.setWorldBlock(target.x, target.y, target.z, lower)
+            harness.setWorldBlock(target.x, target.y + 1, target.z, upper)
             stack.shrink(1)
             return true
         }
@@ -267,7 +304,9 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
         val stack = harness.mcPlayer.inventory.getItem(inventorySlot)
         if (stack.isEmpty) return
         val count = if (wholeStack) stack.count else 1
+        val dropped = stack.copyWithCount(count)
         stack.shrink(count)
+        harness.entities.spawnDroppedItem(dropped, player.eyePosition, sentRotation.viewVector)
     }
 
     override fun takeFromContainer(containerSlot: Int) {
@@ -281,9 +320,113 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
     }
 
     override fun clickContainer(containerSlot: Int, button: Int, type: ContainerInput) = Unit
-    override fun clickInventory(menuSlot: Int, button: Int, type: ContainerInput) = Unit
+    override fun clickInventory(menuSlot: Int, button: Int, type: ContainerInput) =
+        playerCrafting.click(menuSlot, button, type)
     override fun closeContainer() {
         harness.openChestPos = null
+    }
+}
+
+@OptIn(ExperimentalAgentApi::class)
+private class FakeInventoryCraftingMenu(private val harness: SpeedrunHarness) : CraftingMenu {
+    private val grid = Array(4) { ItemStack.EMPTY }
+    private var cursor: ItemStack = ItemStack.EMPTY
+
+    override val gridWidth: Int = 2
+    override val gridHeight: Int = 2
+    override val carried: AgentItemStack get() = cursor.toAgent()
+    override val resultSlot: Slot get() = slotView(0, matchingResult(), isPlayer = false, container = 0)
+    override val inputGridSlots: List<Slot>
+        get() = (0 until 4).map { i -> slotView(i + 1, grid[i], isPlayer = false, container = i) }
+    override val slots: List<Slot>
+        get() = buildList(41) {
+            add(resultSlot)
+            addAll(inputGridSlots)
+            for (i in 0 until 36) {
+                add(slotView(i + 5, harness.mcPlayer.inventory.getItem(i), isPlayer = true, container = i))
+            }
+        }
+
+    fun click(menuSlot: Int, button: Int, type: ContainerInput) {
+        if (type != ContainerInput.PICKUP) return
+        when {
+            menuSlot == ContainerMenu.SLOT_CLICKED_OUTSIDE -> cursor = ItemStack.EMPTY
+            menuSlot == 0 -> takeResult()
+            button == 1 -> rightClickSlot(menuSlot)
+            button == 0 -> leftClickSlot(menuSlot)
+        }
+    }
+
+    private fun takeResult() {
+        val out = matchingResult()
+        if (out.isEmpty || !cursor.isEmpty) return
+        cursor = out
+        for (i in grid.indices) if (!grid[i].isEmpty) grid[i].shrink(1)
+    }
+
+    private fun rightClickSlot(menuSlot: Int) {
+        if (cursor.isEmpty) return
+        val current = getSlot(menuSlot)
+        if (current.isEmpty) {
+            setSlot(menuSlot, cursor.copyWithCount(1))
+            cursor.shrink(1)
+        } else if (ItemStack.isSameItemSameComponents(current, cursor) && current.count < current.maxStackSize) {
+            current.grow(1)
+            cursor.shrink(1)
+        }
+    }
+
+    private fun leftClickSlot(menuSlot: Int) {
+        val current = getSlot(menuSlot)
+        if (!cursor.isEmpty && !current.isEmpty && ItemStack.isSameItemSameComponents(current, cursor)) {
+            val add = minOf(cursor.count, current.maxStackSize - current.count)
+            current.grow(add)
+            cursor.shrink(add)
+        } else {
+            setSlot(menuSlot, cursor)
+            cursor = current
+        }
+    }
+
+    private fun getSlot(menuSlot: Int): ItemStack = when (menuSlot) {
+        in 1..4 -> grid[menuSlot - 1]
+        in 5..40 -> harness.mcPlayer.inventory.getItem(menuSlot - 5)
+        else -> ItemStack.EMPTY
+    }
+
+    private fun setSlot(menuSlot: Int, stack: ItemStack) {
+        when (menuSlot) {
+            in 1..4 -> grid[menuSlot - 1] = stack
+            in 5..40 -> harness.mcPlayer.inventory.setItem(menuSlot - 5, stack)
+        }
+    }
+
+    private fun matchingResult(): ItemStack {
+        val filled = grid.indices.filter { !grid[it].isEmpty }
+        if (filled.isEmpty()) return ItemStack.EMPTY
+        val minR = filled.minOf { it / 2 }
+        val maxR = filled.maxOf { it / 2 }
+        val minC = filled.minOf { it % 2 }
+        val maxC = filled.maxOf { it % 2 }
+        val w = maxC - minC + 1
+        val h = maxR - minR + 1
+        val recipe = GridRecipes.all.firstOrNull { r ->
+            r.width == w && r.height == h && (0 until h).all { dr ->
+                (0 until w).all { dc ->
+                    val cell = r.cells[dr * w + dc]
+                    val stack = grid[(minR + dr) * 2 + (minC + dc)]
+                    if (cell == null) stack.isEmpty else !stack.isEmpty && stack.toAgent().item in cell
+                }
+            }
+        } ?: return ItemStack.EMPTY
+        return ItemStack(recipe.result.toMinecraft(), recipe.count)
+    }
+
+    private fun slotView(index: Int, stack: ItemStack, isPlayer: Boolean, container: Int): Slot = object : Slot {
+        override val index: Int = index
+        override val item: AgentItemStack get() = stack.toAgent()
+        override val isPlayerInventory: Boolean = isPlayer
+        override val containerSlot: Int = container
     }
 }
 

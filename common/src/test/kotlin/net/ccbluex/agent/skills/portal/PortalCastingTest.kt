@@ -26,6 +26,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.gather.fillWater
 import net.ccbluex.agent.skills.speedrun.SpeedrunHarness
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.Blocks
 import net.minecraft.world.item.Items
 import org.slf4j.LoggerFactory
@@ -79,15 +80,55 @@ class PortalCastingTest {
         assertTrue(entered, "agent should walk into the lit portal and reach the nether")
         assertEquals(Level.NETHER, harness.currentDimension)
         assertTrue(
-            harness.totalTicks <= 850 && castTicks <= 750,
-            "inline L-mold cast+light+enter should beat R1 by >2x " +
+            harness.totalTicks <= 550 && castTicks <= 450,
+            "R3 streamlined inline cast+light+enter should hit <= 450t cast / <= 550t total " +
                 "(was ${harness.totalTicks}t, cast=${castTicks}t)",
         )
         logger.info(
-            "BENCHMARK R2 inline lava-pool cast+light: {} ticks, with enter nether: {} total ticks",
+            "BENCHMARK R3 inline lava-pool cast+light: {} ticks, with enter nether: {} total ticks",
             castTicks,
             harness.totalTicks,
         )
+    }
+
+    @Test
+    fun `castMagmaRavinePortal creates underwater door air pocket and casts lit portal without water bucket`() {
+        val world = TestWorld()
+            .fill(-12, -2, -12, 12, -1, 12, McBlocks.STONE.defaultBlockState())
+            .fill(-12, 0, -12, 12, 0, 12, McBlocks.STONE.defaultBlockState())
+            .fill(-12, 1, -12, 12, 8, 12, McBlocks.WATER.defaultBlockState())
+            // Underwater magma-ravine: lava pool at y = -1 beneath magma floor at y = 0, ocean water above
+            .fill(1, -1, -2, 5, -1, 3, McBlocks.LAVA.defaultBlockState())
+            .fill(1, 0, -2, 5, 0, 3, McBlocks.MAGMA_BLOCK.defaultBlockState())
+            .set(2, 0, 0, McBlocks.OBSIDIAN.defaultBlockState())
+            .set(3, 0, 0, McBlocks.OBSIDIAN.defaultBlockState())
+            .set(1, 0, 0, McBlocks.STONE.defaultBlockState())
+            .set(4, 0, 0, McBlocks.STONE.defaultBlockState())
+            .set(2, 0, 1, McBlocks.STONE.defaultBlockState())
+            .set(3, 0, 1, McBlocks.STONE.defaultBlockState())
+            // Open ravine working ledge beside the underwater magma floor
+            .fill(1, 1, 2, 4, 8, 3, McBlocks.AIR.defaultBlockState())
+            .set(3, 1, 1, McBlocks.AIR.defaultBlockState())
+            .set(3, 2, 1, McBlocks.AIR.defaultBlockState())
+        val site = PortalSite(BlockPos(1, 0, 0), Direction.EAST, Direction.SOUTH)
+        val ravine = MagmaRavineSite(site, airPocketPos = BlockPos(2, 1, 1), lavaFloorY = -1)
+        assertNotNull(PortalFrames.findMagmaRavineSite(world, BlockPos(2, 1, 1), radius = 12))
+        val harness = SpeedrunHarness(world, BlockPos(2, 1, 2))
+        harness.give(Items.BUCKET, 1)
+        harness.give(Items.OAK_DOOR, 2)
+        harness.give(Items.COBBLESTONE, 32)
+        harness.give(Items.FLINT_AND_STEEL, 1)
+        harness.give(Items.STONE_PICKAXE, 1)
+
+        val result = harness.run(maxTicks = 1800) { castMagmaRavinePortal(ravine, lavaRadius = 12) }
+        val lit = assertIs<PortalResult.Lit>(result, "magma ravine portal cast failed: $result")
+        assertTrue(lit.site.isFrameComplete(world), "all 10 underwater obsidian frame blocks should form")
+        assertTrue(lit.site.isLit(world), "underwater magma ravine portal should be dried and lit")
+        assertTrue(
+            world.getBlockState(ravine.airPocketPos).`is`(BlockKind.DOOR),
+            "should place door air pocket on ravine floor",
+        )
+        logger.info("BENCHMARK magma-ravine underwater portal cast+light: {} ticks", harness.totalTicks)
     }
 
     @Test

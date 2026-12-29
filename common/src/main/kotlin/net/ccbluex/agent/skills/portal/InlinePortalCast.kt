@@ -27,8 +27,8 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.gather.canSeeFluidFromHere
 import net.ccbluex.agent.skills.goTo
-import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.BlockGetter
@@ -36,7 +36,7 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.item.Items
 
-private const val INLINE_MOLD_BLOCKS = 21
+private const val INLINE_MOLD_BLOCKS = 19
 private const val MIN_INLINE_LAVA = 10
 private const val MIN_UPPER_LAVA = 8
 private val INLINE_ORIENTATIONS = listOf(
@@ -47,9 +47,8 @@ private val INLINE_ORIENTATIONS = listOf(
 )
 
 /**
- * Finds an inline portal site directly on the edge of a surface lava pool within [radius] of [center], where the
- * bottom two obsidian blocks cast in-place on the pool edge and a compact L-mold casts both pillars and the top bar
- * without building a multi-story staircase.
+ * Finds an inline portal site directly on the edge of a surface lava pool within [radius] of [center], where a single
+ * compact top water curtain casts the bottom obsidian pair, both pillars, and top-right block in one pass.
  *
  * @agent gemini-4-neon
  */
@@ -82,10 +81,10 @@ public fun PortalFrames.findInlineLavaPoolSite(
 }
 
 /**
- * Casts all ten obsidian frame blocks of [site] directly at the lava pool edge using the compact inline L-mold: forms
- * both bottom obsidian blocks in place against the back mold wall with zero digging, casts the left pillar from a
- * single 1-block step, casts the entire right pillar plus the left top bar block from one water pour on a 2-block
- * step, finishes the final top block, recovers the water bucket, and lights the portal when carrying an igniter.
+ * Casts all ten obsidian frame blocks of [site] directly at the lava pool edge using a streamlined 14-block L-mold:
+ * seals the back edge, digs the drain and casts the bottom obsidian pair immediately so lava cannot flow into the
+ * drain, pours compact top water curtains to form both pillars and the top bar while scooping lava from the nearest
+ * adjacent pool edge, recovers the water bucket, and lights the portal when carrying an igniter.
  *
  * @agent gemini-4-neon
  */
@@ -98,7 +97,7 @@ public suspend fun Agent.castInlineLavaPoolPortal(site: PortalSite, lavaRadius: 
         return if (lightNetherPortal(site)) PortalResult.Lit(site) else PortalResult.Built(site)
     }
     val error = validateInlineSupplies()
-        ?: prepareInlineBaseAndSteps(site)
+        ?: prepareInlineMoldAndSteps(site)
         ?: castPillarsAndRightTop(site, lavaRadius)
         ?: castFinalLeftTop(site, lavaRadius)
     if (error != null) return PortalResult.Failed(error)
@@ -169,48 +168,53 @@ private suspend fun Agent.validateInlineSupplies(): String? {
     return null
 }
 
-private suspend fun Agent.prepareInlineBaseAndSteps(site: PortalSite): String? =
-    prepareInlineBase(site) ?: placeInlineSteps(site)
+private suspend fun Agent.prepareInlineMoldAndSteps(site: PortalSite): String? =
+    prepareInlineBaseAndDrain(site) ?: prepareInlineUpperMold(site)
 
-private suspend fun Agent.prepareInlineBase(site: PortalSite): String? {
+private suspend fun Agent.prepareInlineBaseAndDrain(site: PortalSite): String? {
     val level = body.level
     if (goTo(Vec3.atBottomCenterOf(site.at(3, 1, 1)), 0.55) != Ending.ARRIVED) {
         return "could not reach lava pool shore at ${site.at(3, 1, 1)}"
     }
-    val baseDam = buildList {
-        add(site.at(0, 1, -1))
-        add(site.at(1, 1, -1))
-        add(site.at(2, 1, -1))
-        add(site.at(3, 1, -1))
-        add(site.at(3, 0, 0))
-        if (level.getBlockState(site.at(4, 0, 0)).`is`(Blocks.LAVA)) add(site.at(4, 0, 0))
-        if (isDrySturdyFloor(level, site.at(4, 0, 1)) && isClearPortalCell(level, site.at(4, 1, 1))) {
-            add(site.at(4, 1, 1))
-        }
+    val backAndEdge = listOf(
+        site.at(0, 1, -1), site.at(1, 1, -1), site.at(2, 1, -1), site.at(3, 1, -1), site.at(3, 0, 0),
+    ) + listOfNotNull(site.at(4, 0, 0).takeIf { level.getBlockState(it).`is`(Blocks.LAVA) })
+    placeInlineMoldList(site, backAndEdge, "inline base")?.let { return it }
+    if (goTo(Vec3.atBottomCenterOf(site.at(2, 1, 2)), 0.55) != Ending.ARRIVED) {
+        return "could not step to inline shore at ${site.at(2, 1, 2)}"
     }
-    placeInlineMoldList(site, baseDam, "base dam")?.let { return it }
-    goTo(Vec3.atBottomCenterOf(site.at(0, 1, 1)), 0.55)
     val drain = site.at(1, 0, 1)
-    if (!level.getBlockState(drain).canBeReplaced()) {
-        dig(drain, forDrops = false)
-    }
-    if (!site.bottom.all { level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) {
-        castBottomObsidianPair(site)?.let { return it }
-    }
-    return null
+    if (!level.getBlockState(drain).canBeReplaced()) dig(drain, forDrops = false)
+    castBottomObsidianPair(site)?.let { return it }
+    return placeInlineMoldList(site, listOf(site.at(3, 1, 1), site.at(3, 2, 1), site.at(2, 1, 1)), "inline step")
 }
 
-private suspend fun Agent.placeInlineSteps(site: PortalSite): String? = placeInlineMoldList(
-    site,
-    listOf(
-        site.at(1, 2, -1),
-        site.at(0, 2, -1),
-        site.at(3, 1, 1),
-        site.at(3, 2, 1),
-        site.at(2, 1, 1),
-    ),
-    "inline step block",
-)
+private suspend fun Agent.castBottomObsidianPair(site: PortalSite): String? {
+    val level = body.level
+    if (site.bottom.all { level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) return null
+    val waterPos = site.at(1, 1, 0)
+    val poured = pourBucket(Items.WATER_BUCKET, site.at(1, 1, -1), site.front) {
+        level.getFluidState(waterPos).type == Fluid.WATER
+    }
+    if (!poured) return "could not pour bottom water at $waterPos"
+    return try {
+        if (!site.bottom.all { level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) {
+            tickConditional(25) { takeMovement(); site.bottom.all { level.getBlockState(it).`is`(Blocks.OBSIDIAN) } }
+        }
+        if (site.bottom.all { level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) null else "bottom obsidian did not form"
+    } finally {
+        recoverWaterInPlace(waterPos)
+    }
+}
+
+private suspend fun Agent.prepareInlineUpperMold(site: PortalSite): String? {
+    if (!stepToInlinePerch(site, high = false)) return "could not step onto inline step1"
+    val midSpine = listOf(site.at(0, 2, -1), site.at(1, 2, -1), site.at(0, 3, -1), site.at(1, 3, -1))
+    placeInlineMoldList(site, midSpine, "mid spine")?.let { return it }
+    if (!stepToInlinePerch(site, high = true)) return "could not step onto inline step2"
+    val topCap = listOf(site.at(1, 4, -1), site.at(0, 4, -1), site.at(0, 4, 0), site.at(2, 4, -1))
+    return placeInlineMoldList(site, topCap, "top cap")
+}
 
 private suspend fun Agent.placeInlineMoldList(site: PortalSite, cells: List<BlockPos>, label: String): String? {
     for (pos in cells) {
@@ -221,74 +225,63 @@ private suspend fun Agent.placeInlineMoldList(site: PortalSite, cells: List<Bloc
     return null
 }
 
-private suspend fun Agent.castBottomObsidianPair(site: PortalSite): String? {
-    val level = body.level
-    val waterWall = site.at(1, 1, -1)
-    val waterPos = site.at(1, 1, 0)
-    val poured = pourBucket(Items.WATER_BUCKET, waterWall, site.front) {
-        level.getFluidState(waterPos).type == Fluid.WATER
-    }
-    if (!poured) return "could not pour bottom water at $waterPos"
-    return try {
-        tickConditional(25) {
-            takeMovement()
-            site.bottom.all { level.getBlockState(it).`is`(Blocks.OBSIDIAN) }
-        }
-        if (!site.bottom.all { level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) {
-            return "bottom obsidian pair did not form"
-        }
-        null
-    } finally {
-        recoverWaterInPlace(waterPos)
-    }
-}
-
-private suspend fun Agent.placeUpperBackAndLeftCorner(site: PortalSite): String? {
-    if (!stepToInlinePerch(site, high = false)) return "could not step onto inline step1"
-    val midBack = listOf(site.at(0, 3, -1), site.at(1, 3, -1), site.at(2, 3, -1))
-    placeInlineMoldList(site, midBack, "mid L-mold block")?.let { return it }
-    if (!stepToInlinePerch(site, high = true)) return "could not step onto inline step2"
-    val topBack = listOf(site.at(0, 4, -1), site.at(0, 4, 0), site.at(1, 4, -1), site.at(2, 4, -1))
-    return placeInlineMoldList(site, topBack, "top L-mold block")
-}
-
 private suspend fun Agent.castPillarsAndRightTop(site: PortalSite, lavaRadius: Int): String? {
-    placeUpperBackAndLeftCorner(site)?.let { return it }
-    val batch = site.rightPillar + site.leftPillar + listOf(site.at(2, 4, 0))
-    if (batch.all { body.level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) return null
+    val level = body.level
+    val rightCells = site.rightPillar.filter { !level.getBlockState(it).`is`(Blocks.OBSIDIAN) }
+    val leftCells = site.leftPillar.filter { !level.getBlockState(it).`is`(Blocks.OBSIDIAN) }
+    val rightTop = site.at(2, 4, 0)
+    val needRightTop = !level.getBlockState(rightTop).`is`(Blocks.OBSIDIAN)
+    if (rightCells.isEmpty() && leftCells.isEmpty() && !needRightTop) return null
     val waterPos = site.at(1, 4, 0)
     val poured = pourBucket(Items.WATER_BUCKET, site.at(1, 4, -1), site.front) {
-        body.level.getFluidState(waterPos).type == Fluid.WATER
+        level.getFluidState(waterPos).type == Fluid.WATER
     }
     if (!poured) return "could not pour pillar curtain water at $waterPos"
     return try {
-        castPillarAndRightTopCells(site, lavaRadius)
+        castCurtainBatch(
+            site = site,
+            rightCells = rightCells,
+            leftCells = leftCells,
+            rightTop = rightTop,
+            lavaRadius = lavaRadius,
+        )
     } finally {
-        goTo(Vec3.atBottomCenterOf(site.at(2, 1, 2)), 0.55)
-        recoverWaterInPlace(waterPos)
+        recoverInlineCurtainWater(site, waterPos)
     }
 }
 
-private suspend fun Agent.castPillarAndRightTopCells(site: PortalSite, lavaRadius: Int): String? {
-    tickConditional(30) {
-        takeMovement()
-        body.level.getFluidState(site.at(1, 1, 0)).type == Fluid.WATER
+private suspend fun Agent.castCurtainBatch(
+    site: PortalSite,
+    rightCells: List<BlockPos>,
+    leftCells: List<BlockPos>,
+    rightTop: BlockPos,
+    lavaRadius: Int,
+): String? {
+    val level = body.level
+    val firstTarget = rightCells.firstOrNull() ?: leftCells.firstOrNull() ?: rightTop
+    ensureInlineLava(site, site.frame.toSet(), lavaRadius, firstTarget)
+    val curtainDown = {
+        level.getFluidState(site.at(1, 1, 0)).type == Fluid.WATER &&
+            level.getFluidState(site.at(2, 1, 0)).type == Fluid.WATER
     }
-    for (cell in site.leftPillar) {
-        if (body.level.getBlockState(cell).`is`(Blocks.OBSIDIAN)) continue
-        castInlineCell(site, cell, highPerch = false, lavaRadius = lavaRadius)?.let { return "pillar inline: $it" }
+    if (!curtainDown()) tickConditional(35) { takeMovement(); curtainDown() }
+    for (cell in rightCells) {
+        castInlineCell(site, cell, highPerch = false, lavaRadius = lavaRadius)?.let { return "right inline: $it" }
     }
-    tickConditional(25) {
-        takeMovement()
-        body.level.getFluidState(site.at(2, 1, 0)).type == Fluid.WATER
+    for (cell in leftCells) {
+        castInlineCell(site, cell, highPerch = false, lavaRadius = lavaRadius)?.let { return "left inline: $it" }
     }
-    for (cell in site.rightPillar) {
-        if (body.level.getBlockState(cell).`is`(Blocks.OBSIDIAN)) continue
-        castInlineCell(site, cell, highPerch = false, lavaRadius = lavaRadius)?.let { return "pillar inline: $it" }
+    if (!level.getBlockState(rightTop).`is`(Blocks.OBSIDIAN)) {
+        castInlineCell(site, rightTop, highPerch = false, lavaRadius = lavaRadius)?.let { return "top-right: $it" }
     }
-    val rightTop = site.at(2, 4, 0)
-    if (body.level.getBlockState(rightTop).`is`(Blocks.OBSIDIAN)) return null
-    return castInlineCell(site, rightTop, highPerch = false, lavaRadius = lavaRadius)?.let { "top-right inline: $it" }
+    return null
+}
+
+private suspend fun Agent.recoverInlineCurtainWater(site: PortalSite, waterPos: BlockPos) {
+    if (!canSeeFluidFromHere(waterPos)) {
+        goTo(Vec3.atBottomCenterOf(site.at(2, 1, 2)), 0.65)
+    }
+    recoverWaterInPlace(waterPos)
 }
 
 private suspend fun Agent.castFinalLeftTop(site: PortalSite, lavaRadius: Int): String? {
@@ -299,21 +292,23 @@ private suspend fun Agent.castFinalLeftTop(site: PortalSite, lavaRadius: Int): S
     pourFinalLeftTopWater(site, stand, topWater)?.let { return it }
     return try {
         val reserved = site.frame.toSet()
-        if (!ensureInlineLava(site, reserved, lavaRadius)) return "could not scoop lava for $topCell"
-        goTo(Vec3.atBottomCenterOf(stand), 0.55)
+        if (!ensureInlineLava(site, reserved, lavaRadius, topCell)) return "could not scoop lava for $topCell"
+        if (seenPoint(site.at(0, 4, 0), site.right) == null) goTo(Vec3.atBottomCenterOf(stand), 0.75)
         val ok = pourBucket(Items.LAVA_BUCKET, site.at(0, 4, 0), site.right) {
             body.level.getBlockState(topCell).`is`(Blocks.OBSIDIAN)
         }
         if (ok) null else "could not cast obsidian at $topCell"
     } finally {
-        if (body.player.blockPosition().distSqr(stand) > 1.0) goTo(Vec3.atBottomCenterOf(stand), 0.55)
+        if (body.player.eyePosition.distanceTo(Vec3.atCenterOf(topWater)) > 4.0) {
+            goTo(Vec3.atBottomCenterOf(stand), 0.75)
+        }
         recoverWaterInPlace(topWater)
     }
 }
 
 private suspend fun Agent.pourFinalLeftTopWater(site: PortalSite, stand: BlockPos, topWater: BlockPos): String? {
-    if (body.player.blockPosition().distSqr(stand) > 1.0) goTo(Vec3.atBottomCenterOf(stand), 0.55)
     val guards = listOf(site.at(0, 4, 1), site.at(2, 4, 1))
+    if (body.player.blockPosition().distSqr(stand) > 1.0) goTo(Vec3.atBottomCenterOf(stand), 0.55)
     placeInlineMoldList(site, guards, "final top water guard")?.let { return it }
     val poured = pourBucket(Items.WATER_BUCKET, site.at(0, 4, 1), site.right) {
         body.level.getFluidState(topWater).type == Fluid.WATER
@@ -328,20 +323,8 @@ private suspend fun Agent.castInlineCell(
     lavaRadius: Int,
 ): String? {
     val reserved = site.frame.toSet()
-    if (!ensureInlineLava(site, reserved, lavaRadius)) return "could not scoop lava for $cell"
-    var (against, face) = inlineCastFace(site, cell) ?: return "no click face for $cell"
-    if (seenPoint(against, face) == null) {
-        stepToInlinePerch(site, high = highPerch)
-        val refreshed = inlineCastFace(site, cell) ?: return "no click face for $cell"
-        against = refreshed.first
-        face = refreshed.second
-        if (seenPoint(against, face) == null) {
-            stepToInlinePerch(site, high = !highPerch)
-            val alt = inlineCastFace(site, cell) ?: return "no click face for $cell"
-            against = alt.first
-            face = alt.second
-        }
-    }
+    if (!ensureInlineLava(site, reserved, lavaRadius, cell)) return "could not scoop lava for $cell"
+    val (against, face) = positionForInlineCell(site, cell, highPerch) ?: return "no click face for $cell"
     val ok = pourBucket(Items.LAVA_BUCKET, against, face) {
         body.level.getBlockState(cell).`is`(Blocks.OBSIDIAN)
     } || run {
@@ -354,17 +337,41 @@ private suspend fun Agent.castInlineCell(
     return if (ok) null else "could not cast obsidian at $cell via $against/$face"
 }
 
+private suspend fun Agent.positionForInlineCell(
+    site: PortalSite,
+    cell: BlockPos,
+    highPerch: Boolean,
+): Pair<BlockPos, Direction>? {
+    var pair = inlineCastFace(site, cell) ?: return null
+    if (seenPoint(pair.first, pair.second) != null) return pair
+    val leftVantage = site.at(-1, 1, 0)
+    if (cell in site.leftPillar &&
+        isDrySturdyFloor(body.level, leftVantage.below()) &&
+        isClearPortalCell(body.level, leftVantage) &&
+        body.player.blockPosition().distSqr(leftVantage) < body.player.blockPosition().distSqr(site.at(2, 2, 1))
+    ) {
+        goTo(Vec3.atBottomCenterOf(leftVantage), 0.65)
+        pair = inlineCastFace(site, cell) ?: return null
+        if (seenPoint(pair.first, pair.second) != null) return pair
+    }
+    stepToInlinePerch(site, high = highPerch)
+    pair = inlineCastFace(site, cell) ?: return null
+    if (seenPoint(pair.first, pair.second) != null) return pair
+    stepToInlinePerch(site, high = !highPerch)
+    return inlineCastFace(site, cell)
+}
+
 private fun Agent.inlineCastFace(site: PortalSite, cell: BlockPos): Pair<BlockPos, Direction>? {
     val level = body.level
     val preferred = if (cell.y >= site.origin.y + 4) {
-        listOf(site.right.opposite, site.front.opposite, site.right, Direction.DOWN)
+        listOf(site.front.opposite, site.right.opposite, site.right, Direction.DOWN)
     } else {
         listOf(Direction.DOWN, site.front.opposite, site.right.opposite, site.right)
     }
     val candidates = preferred.mapNotNull { offset ->
         val against = cell.relative(offset)
-        val state = level.getBlockState(against)
-        if (!state.getCollisionShape(level, against).isEmpty) against to offset.opposite else null
+        val solid = !level.getBlockState(against).getCollisionShape(level, against).isEmpty
+        if (solid) against to offset.opposite else null
     }
     return candidates.firstOrNull { (against, face) -> seenPoint(against, face) != null }
         ?: candidates.firstOrNull()
@@ -373,8 +380,11 @@ private fun Agent.inlineCastFace(site: PortalSite, cell: BlockPos): Pair<BlockPo
 private suspend fun Agent.placeInlineBlock(site: PortalSite, pos: BlockPos): Boolean {
     val slot = buildingSlot() ?: return false
     if (body.player.boundingBox.intersects(AABB(pos))) {
-        val aside = if (pos.distSqr(site.at(0, 1, 1)) >= 2.0) site.at(0, 1, 1) else site.at(1, 1, 1)
-        goTo(Vec3.atBottomCenterOf(aside), 0.45)
+        val aside = if (pos.distSqr(site.at(2, 1, 2)) >= 2.0) site.at(2, 1, 2) else site.at(0, 1, 1)
+        goTo(Vec3.atBottomCenterOf(aside), 0.25)
+        if (body.player.boundingBox.intersects(AABB(pos))) {
+            goTo(Vec3.atBottomCenterOf(site.at(0, 1, 1)), 0.35)
+        }
     }
-    return placeBlock(slot, pos)
+    return placePortalBlock(slot, pos)
 }

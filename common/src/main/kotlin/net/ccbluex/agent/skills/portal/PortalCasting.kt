@@ -51,17 +51,26 @@ private const val DRAIN_WAIT_TICKS = 80
 @JvmOverloads
 public suspend fun Agent.castAndLightNetherPortal(radius: Int = 24): PortalResult {
     val center = body.player.blockPosition()
-    PortalFrames.findExisting(body.level, center, radius)?.let { existing ->
-        return buildAndLightPortal(existing, radius)
-    }
+    PortalFrames.findExisting(body.level, center, radius)?.let { return buildAndLightPortal(it, radius) }
+    tryFastPortalCast(center, radius)?.let { return it }
+    val fallback = PortalFrames.findLavaPoolSite(body.level, center, radius)
+        ?: return PortalResult.Failed("no portal frame or lava pool within $radius blocks")
+    return buildAndLightPortal(fallback, radius)
+}
+
+@OptIn(ExperimentalAgentApi::class)
+private suspend fun Agent.tryFastPortalCast(center: BlockPos, radius: Int): PortalResult? {
     PortalFrames.findInlineLavaPoolSite(body.level, center, radius)?.let { inlineSite ->
         val inlineResult = castInlineLavaPoolPortal(inlineSite, radius)
         if (inlineResult !is PortalResult.Failed) return inlineResult
         listener.step("inline portal cast fell back: ${inlineResult.reason}")
     }
-    val fallback = PortalFrames.findLavaPoolSite(body.level, center, radius)
-        ?: return PortalResult.Failed("no portal frame or lava pool within $radius blocks")
-    return buildAndLightPortal(fallback, radius)
+    PortalFrames.findMagmaRavineSite(body.level, center, radius)?.let { ravineSite ->
+        val ravineResult = castMagmaRavinePortal(ravineSite, radius)
+        if (ravineResult !is PortalResult.Failed) return ravineResult
+        listener.step("magma ravine portal cast fell back: ${ravineResult.reason}")
+    }
+    return null
 }
 
 /**
@@ -113,8 +122,8 @@ public suspend fun Agent.lightNetherPortal(site: PortalSite): Boolean {
     val level = body.level
     if (site.isLit(level)) return true
     if (!site.isFrameComplete(level)) return false
-    tickConditional(DRAIN_WAIT_TICKS) {
-        site.interior.all { level.getFluidState(it).isEmpty }
+    if (site.interior.any { !level.getFluidState(it).isEmpty }) {
+        tickConditional(DRAIN_WAIT_TICKS) { site.interior.all { level.getFluidState(it).isEmpty } }
     }
     for (cell in site.interior) {
         val state = level.getBlockState(cell)
@@ -139,7 +148,7 @@ public suspend fun Agent.enterNetherPortal(portalPos: BlockPos? = null, timeoutT
     while (body.level.getBlockState(target.below()).`is`(Blocks.NETHER_PORTAL)) {
         target = target.below()
     }
-    if (goTo(Vec3.atBottomCenterOf(target), 0.4) != Ending.ARRIVED) return false
+    if (goTo(Vec3.atBottomCenterOf(target), 0.55) != Ending.ARRIVED) return false
     val timedOut = tickConditional(timeoutTicks) {
         takeMovement()
         !body.player.isAlive || body.level.dimension() != startDimension

@@ -84,6 +84,9 @@ public object Blocks {
     public val DIAMOND_ORE: Block = Block.of("diamond_ore")
 
     @JvmField
+    public val DIRT: Block = Block.of("dirt")
+
+    @JvmField
     public val DRIPSTONE_BLOCK: Block = Block.of("dripstone_block")
 
     @JvmField
@@ -183,10 +186,16 @@ public object Blocks {
     public val PUMPKIN: Block = Block.of("pumpkin")
 
     @JvmField
+    public val RED_SAND: Block = Block.of("red_sand")
+
+    @JvmField
     public val RED_SANDSTONE: Block = Block.of("red_sandstone")
 
     @JvmField
     public val RESPAWN_ANCHOR: Block = Block.of("respawn_anchor")
+
+    @JvmField
+    public val SAND: Block = Block.of("sand")
 
     @JvmField
     public val SANDSTONE: Block = Block.of("sandstone")
