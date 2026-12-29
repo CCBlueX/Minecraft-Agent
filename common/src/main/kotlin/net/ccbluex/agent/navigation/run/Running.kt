@@ -37,6 +37,7 @@ import net.ccbluex.agent.pathfinder.run.Course
 import net.ccbluex.agent.pathfinder.run.RouteSearch
 import net.ccbluex.agent.pathfinder.run.Run
 import net.ccbluex.agent.simulation.MotionTraits
+import net.ccbluex.agent.simulation.PlayerMotion
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
@@ -190,6 +191,9 @@ internal class Running(private val context: NavigationContext) : Progress {
 
     /**
      * Waits for the searches and for the player to end its meal.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     private fun plan(phase: Phase.Planning, goal: Vec3, radius: Double) {
         stand(phase.yRot, goal, radius)
@@ -198,9 +202,31 @@ internal class Running(private val context: NavigationContext) : Progress {
         if (!isMoved && (Outcome.Searching in outcomes || player.isUsingItem) && ++phase.ticks <= MAX_WAIT) {
             return
         }
-        val run = outcomes.filterIsInstance<Outcome.Found<Run>>().map { it.value }.minByOrNull { it.ticks.size }
+        val run = outcomes.filterIsInstance<Outcome.Found<Run>>().map { it.value }
+            .minWithOrNull(compareBy<Run> { outerEntryTick(it, goal, radius) }.thenBy { it.ticks.size })
         enter(if (isMoved || run == null) Phase.Walking else Phase.Playing(run, next = -TURN_TICKS))
         context.logger.debug("Running to {} in {} ticks", goal, run?.ticks?.size)
+    }
+
+    /**
+     * Earliest 1-based tick index where [run] enters the outer goal zone, preferring earliest arrival before
+     * comparing follow-through length.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun outerEntryTick(run: Run, goal: Vec3, radius: Double): Int {
+        val outerRadius = radius + PlayerMotion.HALF_WIDTH
+        val radiusSqr = outerRadius * outerRadius
+        for (i in run.ticks.indices) {
+            val p = run.ticks[i].position
+            val dx = p.x - goal.x
+            val dz = p.z - goal.z
+            val dy = p.y - goal.y
+            if (dx * dx + dz * dz < radiusSqr && dy >= -radius && dy <= radius + PlayerMotion.HEIGHT) {
+                return i + 1
+            }
+        }
+        return run.ticks.size
     }
 
     private fun play(phase: Phase.Playing) {

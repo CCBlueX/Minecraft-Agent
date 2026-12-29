@@ -252,4 +252,37 @@ private val courses = listOf(
             "fill 5 ${y + 3} -1 12 ${y + 3} 1 stone",
         )
     },
+    Course("sprinting into shallow water", sprint = true, ticks = 50) { y ->
+        listOf(
+            "fill 4 ${y - 2} -2 18 ${y - 2} 2 stone",
+            "fill 5 ${y - 1} -1 14 ${y - 1} 1 water",
+        )
+    },
+    Course("swimming and jumping out of deep water", jump = true, sprint = true, ticks = 70) { y ->
+        listOf(
+            "fill 4 ${y - 3} -2 18 ${y - 1} 2 stone",
+            "fill 5 ${y - 2} -1 12 ${y - 1} 1 water",
+        )
+    },
+    Course("sprinting through flowing water", sprint = true, ticks = 60) { y ->
+        listOf(
+            "fill 4 ${y - 2} -2 16 ${y - 2} 2 stone",
+            "fill 5 ${y - 1} -1 11 ${y - 1} 1 air",
+            "fill 5 ${y - 1} -1 5 ${y - 1} 1 water",
+        )
+    },
+    Course("upward bubble column launch", jump = true, sprint = true, ticks = 70) { y ->
+        listOf(
+            "fill 4 ${y - 4} -2 14 ${y - 1} 2 stone",
+            "fill 5 ${y - 3} -1 9 ${y - 3} 1 soul_sand",
+            "fill 5 ${y - 2} -1 9 ${y - 1} 1 bubble_column[drag=false]",
+        )
+    },
+    Course("downward bubble column pull", sprint = true, ticks = 60) { y ->
+        listOf(
+            "fill 4 ${y - 4} -2 14 ${y - 1} 2 stone",
+            "fill 5 ${y - 3} -1 9 ${y - 3} 1 magma_block",
+            "fill 5 ${y - 2} -1 9 ${y - 1} 1 bubble_column[drag=true]",
+        )
+    },
 )

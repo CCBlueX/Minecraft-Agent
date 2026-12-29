@@ -67,30 +67,68 @@ internal fun PlayerMotion.tickModern(
     sprint: Boolean,
     sneak: Boolean,
 ) {
-    if (jumpDelay > 0) {
-        jumpDelay--
+    val pre = surroundings()
+    if (pre.hasFluid || isInWater || eyeInWater || wasEyeInWater || isSwimming) {
+        updateWater()
     }
+    val slow = crouching || (swimmingPose && !isInWater)
+    crouching = !isSwimming && sneak
+    sneaking = sneak
+    updateSprintState(forward, sprint, sneak, slow)
+    if (isInWater && sneak) deltaY -= WATER_VERTICAL_IMPULSE
+    if (jumpDelay > 0) jumpDelay--
+    clampSmallVelocity()
+    applyModernJump(yRot, jump)
+    val inputScale = if (slow) INPUT_FRICTION * SNEAK_SPEED else INPUT_FRICTION
+    if (isSwimming) deltaY -= deltaY * SWIM_VERTICAL_PULL
+    if (isInWater) {
+        travelInWater(yRot, forward, strafe, inputScale)
+    } else {
+        travel(yRot = yRot, forward = forward, strafe = strafe, jump = jump, inputScale = inputScale, pre = pre)
+    }
+    swimmingPose = isSwimming
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun PlayerMotion.updateSprintState(forward: Int, sprint: Boolean, sneak: Boolean, slow: Boolean) {
+    val canStartSprint = sprint && !isSprinting && forward > 0 && !isInShallowWater
+    if (canStartSprint && (isUnderWater || !slow)) isSprinting = true
+    if (!isSprinting) return
+    val stop = if (isSwimming) {
+        !isInWater || (forward <= 0 && !onGround && !sneak)
+    } else {
+        !sprint || isInShallowWater || forward <= 0 || horizontalCollision
+    }
+    if (stop) isSprinting = false
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun PlayerMotion.clampSmallVelocity() {
     if (Mth.lengthSquared(deltaX, deltaZ) < MIN_HORIZONTAL_SQR) {
         deltaX = 0.0
         deltaZ = 0.0
     }
-    if (abs(deltaY) < MIN_MOVEMENT_DISTANCE) {
-        deltaY = 0.0
+    if (abs(deltaY) < MIN_MOVEMENT_DISTANCE) deltaY = 0.0
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun PlayerMotion.applyModernJump(yRot: Float, jump: Boolean) {
+    val swimUp = isInWater && waterHeight > 0.0 && (!onGround || waterHeight > FLUID_JUMP_THRESHOLD)
+    val shallowJump = isInWater && waterHeight > 0.0 && waterHeight <= FLUID_JUMP_THRESHOLD
+    when {
+        !jump -> jumpDelay = 0
+        swimUp -> deltaY += WATER_VERTICAL_IMPULSE
+        (onGround || shallowJump) && jumpDelay == 0 -> {
+            jumpFromGround(yRot)
+            jumpDelay = JUMP_DELAY
+        }
     }
-
-    val slow = crouching
-    crouching = sneak
-    sneaking = sneak
-    isSprinting = sprint && forward > 0 && !horizontalCollision && (isSprinting || !slow)
-
-    if (!jump) {
-        jumpDelay = 0
-    } else if (onGround && jumpDelay == 0) {
-        jumpFromGround(yRot)
-        jumpDelay = JUMP_DELAY
-    }
-
-    travel(yRot, forward, strafe, jump, if (slow) INPUT_FRICTION * SNEAK_SPEED else INPUT_FRICTION)
 }
 
 /**
@@ -109,10 +147,17 @@ private fun PlayerMotion.jumpFromGround(yRot: Float) {
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, jump: Boolean, inputScale: Float) {
+private fun PlayerMotion.travel(
+    yRot: Float,
+    forward: Int,
+    strafe: Int,
+    jump: Boolean,
+    inputScale: Float,
+    pre: Surroundings,
+) {
     val blockFriction = when {
         !onGround -> 1f
-        isAmongPlain -> PLAIN_FRICTION
+        isPlainIn(pre) -> PLAIN_FRICTION
         else -> movementBlock().friction
     }
     val walkingSpeed = if (isSprinting) traits.walkingSpeed * SPRINT_FACTOR else traits.walkingSpeed
@@ -125,9 +170,12 @@ private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, jump: Bo
     accelerate(yRot, forward, strafe, speed, inputScale)
     handleOnClimbable()
     val fromX = x
+    val fromY = y
     val fromZ = z
+    val xFirst = abs(deltaX) >= abs(deltaZ)
     move(deltaX, deltaY, deltaZ)
-    if ((horizontalCollision || jump) && !isAmongPlain && onClimbable()) {
+    val post = surroundings()
+    if ((horizontalCollision || jump) && !post.isPlain && onClimbable()) {
         deltaY = CLIMB_UP_SPEED
     }
     horizontalCollision = horizontalCollision && !isCollisionMinor(yRot, forward, strafe, x - fromX, z - fromZ)
@@ -139,6 +187,42 @@ private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, jump: Bo
     if (onGround) {
         stepOn()
     }
+    if (pre.hasFluid || post.hasFluid || isInWater) {
+        applyBubbleColumn(fromX = fromX, fromY = fromY, fromZ = fromZ, xFirst = xFirst)
+    }
+}
+
+/**
+ * LivingEntity.travelInWater: water acceleration, movement, water drag, subtle gravity, ledge-out boost, and bubble
+ * column effects.
+ *
+ * @agent gemini-4-neon
+ */
+private fun PlayerMotion.travelInWater(yRot: Float, forward: Int, strafe: Int, inputScale: Float) {
+    val isFalling = deltaY <= 0.0
+    val oldY = y
+    val slowDown = (if (isSprinting) WATER_SPRINT_SLOWDOWN else WATER_SLOWDOWN).toDouble()
+    accelerate(yRot, forward, strafe, AIR_SPEED, inputScale)
+    val fromX = x
+    val fromY = y
+    val fromZ = z
+    val xFirst = abs(deltaX) >= abs(deltaZ)
+    move(deltaX, deltaY, deltaZ)
+    if (horizontalCollision && !isAmongPlain && onClimbable()) {
+        deltaY = CLIMB_UP_SPEED
+    }
+    deltaX *= slowDown
+    deltaY *= WATER_SLOWDOWN.toDouble()
+    deltaZ *= slowDown
+    deltaY = fluidFallingDeltaY(deltaY, isFalling, isSprinting)
+    if (horizontalCollision && isFreeForFluidJump(deltaX, deltaY + WATER_OUT_LIFT - y + oldY, deltaZ)) {
+        deltaY = WATER_OUT_JUMP
+    }
+    horizontalCollision = horizontalCollision && !isCollisionMinor(yRot, forward, strafe, x - fromX, z - fromZ)
+    if (onGround) {
+        stepOn()
+    }
+    applyBubbleColumn(fromX = fromX, fromY = fromY, fromZ = fromZ, xFirst = xFirst)
 }
 
 /**
@@ -239,6 +323,9 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double) {
     if (onGround || wasOnGround) {
         updateSupport(movedX, movedZ)
     }
+    if (!isInWater && surroundings().hasFluid) {
+        updateFluidInteraction()
+    }
 
     if (xCollision) {
         deltaX = 0.0
@@ -250,18 +337,23 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double) {
         deltaY = bounce(movedY)
     }
 
-    if (onGround) {
-        if (!wasOnGround) {
-            landingFall = (peakY - y) * fallScale()
-        }
-        peakY = y
-    } else {
-        peakY = maxOf(peakY, y)
-    }
+    updateFallState(wasOnGround)
 
     val speedFactor = speedFactor()
     deltaX *= speedFactor
     deltaZ *= speedFactor
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private fun PlayerMotion.updateFallState(wasOnGround: Boolean) {
+    if (onGround) {
+        if (!wasOnGround) landingFall = if (isInWater) 0.0 else (peakY - y) * fallScale()
+        peakY = y
+    } else {
+        peakY = if (isInWater) y else maxOf(peakY, y)
+    }
 }
 
 /**

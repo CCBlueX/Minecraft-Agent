@@ -152,7 +152,23 @@ internal class Aim(
                 }
             }
             val target = targets[picked]
+            if (from.canIceBoost && motion.horizontalSpeed < ICE_BOOST_TARGET && random.nextInt(4) == 0) {
+                return iceBoostHop(target)
+            }
             return (if (random.nextInt(5) < 3) exact(target) else null) ?: rough(target)
+        }
+
+        private fun iceBoostHop(target: Spot): Hop {
+            val launch = Vec3(target.centerX - motion.x, 0.0, target.centerZ - motion.z).yRot + random.spread(18f)
+            return Hop(
+                run = 0,
+                held = Hop.LONGEST,
+                approach = 0f,
+                launch = launch,
+                curve = Curve(random.spread(8f), random.spread(14f)),
+                side = side(),
+                jumps = true,
+            )
         }
 
         /**
@@ -284,6 +300,7 @@ internal class Aim(
         const val OUT_OF_REACH = 40
         const val TRIES = 3
         const val SLOW = 0.1
+        const val ICE_BOOST_TARGET = 0.62
 
         /**
          * How many ticks more by way of a target make hops to it about a third as likely.

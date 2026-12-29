@@ -22,6 +22,7 @@ package net.ccbluex.agent.simulation
 import it.unimi.dsi.fastutil.floats.FloatArraySet
 import it.unimi.dsi.fastutil.floats.FloatArrays
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.world.block.Shapes.EPSILON
@@ -39,6 +40,8 @@ internal class BlockColliders(private val terrain: BlockGrid) {
 
     private val blocks = BlockMap<DoubleArray>()
     private val surroundings = BlockMap<Surroundings>()
+    private var lastAroundKey = Long.MIN_VALUE
+    private var lastAround: Surroundings? = null
     private var cachedGeneration = terrain.generation
     private var colliders = DoubleArray(BOX * INITIAL_COLLIDERS)
     private var count = 0
@@ -170,10 +173,17 @@ internal class BlockColliders(private val terrain: BlockGrid) {
 
     /**
      * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun around(x: Int, y: Int, z: Int): Surroundings {
         clearOutdated()
-        return surroundings[x, y, z] ?: Surroundings.of(terrain, x, y, z, ::boxes).also { surroundings[x, y, z] = it }
+        val key = BlockPos.asLong(x, y, z)
+        lastAround?.takeIf { key == lastAroundKey }?.let { return it }
+        val result = surroundings[x, y, z]
+            ?: Surroundings.of(terrain, x, y, z, ::boxes).also { surroundings[x, y, z] = it }
+        lastAroundKey = key
+        lastAround = result
+        return result
     }
 
     /**
@@ -350,7 +360,6 @@ internal class BlockColliders(private val terrain: BlockGrid) {
     private fun boxes(x: Int, y: Int, z: Int): DoubleArray {
         clearOutdated()
         blocks[x, y, z]?.let { return it }
-
         val local = terrain.shape(x, y, z).toAabbs()
         val block = DoubleArray(local.size * BOX)
         local.forEachIndexed { index, box ->
@@ -374,6 +383,7 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         if (currentGeneration != cachedGeneration) {
             blocks.clear()
             surroundings.clear()
+            lastAround = null
             cachedGeneration = currentGeneration
         }
     }
@@ -386,5 +396,4 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         const val BOX = 2 * AXES
         const val INITIAL_COLLIDERS = 32
     }
-
 }

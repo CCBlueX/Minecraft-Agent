@@ -19,7 +19,6 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.AABB
-import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.NearDestination
@@ -81,11 +80,14 @@ internal class Course(
      */
     val deepestFall = if (traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.95
     private val canClimb = traits.mechanics != Mechanics.V1_8
+    private val canSwim = traits.mechanics != Mechanics.V1_8
     private val plain = BlockMap<Boolean>()
     private val goalX = goal.center.x
     private val goalY = goal.center.y
     private val goalZ = goal.center.z
+    private val goalRadius = goal.radius
     private val goalRadiusSqr = goal.radius * goal.radius
+    private val outerGoalRadiusSqr = (goal.radius + PlayerMotion.HALF_WIDTH) * (goal.radius + PlayerMotion.HALF_WIDTH)
     private val innerGoalRadiusSqr = computeInnerGoalRadiusSqr(goal.radius)
 
     /**
@@ -98,12 +100,18 @@ internal class Course(
         val gz = Mth.floor(goalZ)
         val standTop = terrain.standHeight(gx, gy, gz).takeIf { !it.isNaN() }
             ?: terrain.standHeight(gx, gy - 1, gz).takeIf { !it.isNaN() }
+            ?: terrain.standHeight(gx, gy - 2, gz).takeIf { !it.isNaN() }
             ?: return radius * radius
-        if (abs(standTop - goalY) > 1.0) return radius * radius
+        if (abs(standTop - goalY) > minOf(radius, MAX_INNER_GOAL_DY)) return radius * radius
         val clear = terrain.isClear(terrain.box(goalX, standTop, goalZ))
         val supported = terrain.isSupported(Vec3(goalX, standTop, goalZ))
-        val dry = terrain.state(gx, Mth.floor(standTop), gz).fluidState.isEmpty && !terrain.isHazard(gx, gy, gz)
-        return if (clear && supported && dry) INNER_GOAL_RADIUS * INNER_GOAL_RADIUS else radius * radius
+        val fluidAt = terrain.state(gx, Mth.floor(standTop), gz).fluidState
+        val safeFluid = fluidAt.isEmpty || (canSwim && fluidAt.type.isSame(Fluids.WATER))
+        return if (clear && supported && safeFluid && !terrain.isHazard(gx, gy, gz)) {
+            INNER_GOAL_RADIUS * INNER_GOAL_RADIUS
+        } else {
+            radius * radius
+        }
     }
 
     /**
@@ -191,14 +199,15 @@ internal class Course(
     private fun isBlockSafe(x: Int, y: Int, z: Int, feet: Int, motion: PlayerMotion): Boolean {
         if (!terrain.isKnown(x, y, z)) return false
         val state = terrain.state(x, y, z)
-        val dry = y < feet || state.fluidState.isEmpty
+        val fluid = state.fluidState
+        val fluidOk = y < feet || fluid.isEmpty || (canSwim && fluid.type.isSame(Fluids.WATER))
         val notHoney = motion.onGround || motion.y >= y + HONEY_TOP || state.block !== HONEY
-        val harmless = if (y < feet && state.fluidState.type.isSame(Fluids.LAVA)) {
+        val harmless = if (y < feet && fluid.type.isSame(Fluids.LAVA)) {
             !motion.onGround || hasSolidSupport(motion, y)
         } else {
             !Terrain.isHazard(state)
         }
-        return harmless && dry && notHoney
+        return harmless && fluidOk && notHoney
     }
 
     /**
@@ -282,6 +291,41 @@ internal class Course(
     }
 
     /**
+     * Whether [motion] lies inside the caller's outer goal zone (horizontal radius [goalRadius] covering standing,
+     * jumping and dropping heights around the goal).
+     *
+     * @agent gemini-4-neon
+     */
+    fun isInOuterGoal(motion: PlayerMotion): Boolean = isInOuterGoal(motion.x, motion.y, motion.z)
+
+    /**
+     * Whether ([x], [y], [z]) lies inside the caller's outer goal zone.
+     *
+     * @agent gemini-4-neon
+     */
+    fun isInOuterGoal(x: Double, y: Double, z: Double): Boolean {
+        val dx = x - goalX
+        val dz = z - goalZ
+        if (dx * dx + dz * dz >= outerGoalRadiusSqr) return false
+        val dy = y - goalY
+        return dy >= -goalRadius && dy <= goalRadius + PlayerMotion.HEIGHT
+    }
+
+    /**
+     * Earliest 1-based tick index where [run] enters the outer goal zone, or [run]'s length if only on the last tick.
+     *
+     * @agent gemini-4-neon
+     */
+    fun outerEntryTick(run: Run): Int {
+        val ticks = run.ticks
+        for (i in ticks.indices) {
+            val p = ticks[i].position
+            if (isInOuterGoal(p.x, p.y, p.z)) return i + 1
+        }
+        return ticks.size
+    }
+
+    /**
      * Whether a player as [motion] comes to rest safely on the ground or a climbable once it lets go of the keys,
      * waiting longer when landing bounces on a slime or bed.
      *
@@ -296,7 +340,10 @@ internal class Course(
             if (!isSafe(resting)) return false
             if (resting.onGround && resting.deltaY > 0.0) bounced = true
         }
-        return resting.onGround || resting.isOnClimbable || (bounced && settleBounce(resting))
+        return resting.onGround ||
+            resting.isOnClimbable ||
+            (resting.isInWater && !resting.eyeInWater) ||
+            (bounced && settleBounce(resting))
     }
 
     /**
@@ -323,6 +370,7 @@ internal class Course(
         const val BOUNCE_REST_TICKS = 80
         const val MAX_CUSHION_FALL = 32.0
         const val INNER_GOAL_RADIUS = 0.52
+        const val MAX_INNER_GOAL_DY = 1.15
         const val HONEY_TOP = 0.9375
         val HONEY = Block.of("honey_block")
     }

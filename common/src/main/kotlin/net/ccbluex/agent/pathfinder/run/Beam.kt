@@ -18,17 +18,12 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
-import it.unimi.dsi.fastutil.ints.IntArrayList
-import it.unimi.dsi.fastutil.ints.IntArrays
-import it.unimi.dsi.fastutil.ints.IntComparator
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import java.util.SplittableRandom
 
 /**
  * Tick-by-tick narrow-tube beam search around a known [guide] run, tightening curves, jump timing, drops and
- * low-ceiling hops within the same movement and turn limits as [Course.start].
+ * low-ceiling hops within the same movement and turn limits as [Course.start]. Supports starting from a local
+ * [window] with widened focus width for fast segment or finish polishing.
  *
  * @agent gemini-4-neon
  */
@@ -39,343 +34,338 @@ internal class Beam(
     private val width: Int = DEFAULT_WIDTH,
     tubeWidth: Double = TUBE_WIDTH,
     tubeHeight: Double = TUBE_HEIGHT,
+    window: Focus = Focus.FULL,
 ) {
 
+    /**
+     * Local start tick and widened focus span inside a [Beam] sweep.
+     */
+    data class Focus(val startTick: Int = 0, val focusEnd: Int = 0, val focusWidth: Int = 0) {
+        companion object {
+            val FULL = Focus()
+        }
+    }
+
     private val lane = Lane(guide, tubeWidth, tubeHeight)
-    private val limit = guide.ticks.size - 1
-    private val prefersStrafe = course.start.prefersStrafe
     private val guideTicks = guide.ticks
+    private val limit = guideTicks.size - 1
+    private val extLimit = limit + FOLLOW_SLACK
+    private val clampedStart = window.startTick.coerceIn(0, maxOf(limit - 1, 0))
+    private val focusEnd = window.focusEnd
+    private val focusWidth = if (window.focusWidth > 0) window.focusWidth else width
+    private val guideOuterEntry = course.outerEntryTick(guide)
+    private val prefersStrafe = course.start.prefersStrafe
     private val scratch = course.start.copy()
 
-    private val frontier = Frontier(width, course.start)
+    private val maxWidth = maxOf(width, focusWidth)
+    private val frontier = Frontier(maxWidth, course.start)
+    private val selector = BeamSelect(maxWidth)
     private val children = frontier.children
     private var currCount = if (limit > 0) 1 else 0
     private var anchorParent = 0
     private var anchorChild = -1
-    private var tick = 0
-
-    private val phases = Long2ObjectOpenHashMap<IntArrayList>()
-    private val phaseLists = ArrayList<IntArrayList>()
-    private val seenFine = LongOpenHashSet(width * 4)
-    private val areaCounts = Long2IntOpenHashMap(width * 2)
-    private val pickedSet = LongOpenHashSet(width * 2)
-    private val selected = IntArray(width)
+    private var tick = clampedStart
+    private var bestFinish = -1
+    private var bestFinishOuter = Int.MAX_VALUE
+    private var bestFinishDistSqr = Double.MAX_VALUE
+    private var simulated = 0
 
     /**
-     * The shorter run found, or null if none beat [guide].
+     * Number of player-motion ticks simulated in this beam so far.
+     */
+    val simulatedTicks: Int
+        get() = simulated
+
+    /**
+     * The quicker (or earlier-outer-entry) run found, or null if none beat [guide].
      */
     var run: Run? = null
         private set
 
     init {
         if (currCount > 0) {
-            frontier.curr.heading[0] = lane.heading(0)
-            frontier.curr.side[0] = if (prefersStrafe) 1 else 0
+            val runner = frontier.curr.runners[0]
+            var outer = 0
+            for (t in 0 until clampedStart) {
+                runner.replay(guideTicks[t])
+                if (outer == 0 && course.isInOuterGoal(runner.motion)) outer = t + 1
+            }
+            frontier.curr.place[0] = clampedStart
+            frontier.curr.firstOuter[0] = outer
+            val firstGuide = guideTicks.getOrNull(clampedStart)
+            frontier.curr.heading[0] = firstGuide?.let { it.yRot - it.strafe * 45f } ?: lane.heading(clampedStart)
+            frontier.curr.side[0] = firstGuide?.strafe?.takeIf { it != 0 } ?: if (prefersStrafe) 1 else 0
         }
     }
 
     /**
-     * Advances by one tick; false once a shorter run is found or no tick remains that could beat [guide].
+     * Advances by one tick; false once a better run is found or no tick remains that could beat [guide].
      */
     fun advance(): Boolean {
-        if (run != null || currCount == 0 || tick >= limit) return false
+        if (run != null || currCount == 0 || tick > extLimit) return false
         children.size = 0
-        val finishIndex = expandTick()
-        if (finishIndex >= 0) {
-            run = buildRun(finishIndex)
+        bestFinish = -1
+        bestFinishOuter = Int.MAX_VALUE
+        bestFinishDistSqr = Double.MAX_VALUE
+        expandTick()
+        if (bestFinish >= 0) {
+            run = buildRun(bestFinish)
             return false
         }
-        val nextCount = select()
+        if (tick >= extLimit) {
+            currCount = 0
+            return false
+        }
+        val activeWidth = if (tick < focusEnd) focusWidth else width
+        val nextCount = selector.select(children, anchorChild, activeWidth)
+        anchorParent = if (anchorChild >= 0) 0 else -1
         if (nextCount == 0) {
             currCount = 0
             return false
         }
-        frontier.advance(selected, nextCount)
+        frontier.advance(selector.selected, nextCount)
         currCount = nextCount
         tick++
-        return tick < limit
+        return tick <= extLimit
     }
 
-    private fun expandTick(): Int {
+    private fun expandTick() {
         anchorChild = -1
+        val extended = tick >= limit
         for (parent in 0 until currCount) {
-            val found = expandParent(parent)
-            if (found >= 0) return found
+            if (extended) {
+                val outer = frontier.curr.firstOuter[parent]
+                if (outer <= 0 || outer >= guideOuterEntry || tick + 1 - outer > MAX_FOLLOW_TICKS) continue
+            }
+            expandParent(parent)
         }
-        return -1
     }
 
-    private fun expandParent(parent: Int): Int {
+    private fun expandParent(parent: Int) {
         val curr = frontier.curr
         val runner = curr.runners[parent]
         val place = curr.place[parent]
         val onGround = runner.motion.onGround
         val ahead = lane.heading(place)
+        val isStart = tick == clampedStart
         val count = when {
-            tick == 0 -> START_CHILDREN
+            isStart -> START_CHILDREN
             onGround -> GROUND_CHILDREN
             else -> AIR_CHILDREN
         }
-        val nearGoal = place >= lane.lastTick - GOAL_WINDOW
+        val nearGoal = tick >= limit || place >= lane.lastTick - GOAL_WINDOW
         val baseSide = curr.side[parent]
-        if (tryGuide(parent, place)) return children.size - 1
+        tryGuide(parent, place)
         val goalHeading = if (nearGoal) course.goalHeading(runner.motion) else ahead
-        val canJump = onGround || runner.motion.isOnClimbable
-        if (!onGround &&
+        val canJump = onGround || runner.motion.isOnClimbable || runner.motion.isInWater
+        if (!onGround) {
             tryStep(parent = parent, heading = curr.heading[parent], isForward = false, side = 0, jump = false)
-        ) {
-            return children.size - 1
         }
         for (i in 0 until count) {
-            val heading = sampleHeading(i, curr.heading[parent], ahead, goalHeading)
-            val side = sampleSide(i, baseSide, onGround)
-            val done = tryStep(parent = parent, heading = heading, isForward = true, side = side, jump = false) ||
-                canJump && tryStep(parent = parent, heading = heading, isForward = true, side = 0, jump = true)
-            if (done) return children.size - 1
+            val heading = sampleHeading(
+                index = i,
+                current = curr.heading[parent],
+                ahead = ahead,
+                goalHeading = goalHeading,
+                isStart = isStart,
+            )
+            val side = sampleSide(i, baseSide, onGround, isStart)
+            tryStep(parent = parent, heading = heading, isForward = true, side = side, jump = false)
+            if (canJump && (!isStart || i % 2 == 0)) {
+                tryStep(parent = parent, heading = heading, isForward = true, side = 0, jump = true)
+            }
         }
-        return -1
     }
 
-    private fun tryGuide(parent: Int, place: Int): Boolean {
+    private fun tryGuide(parent: Int, place: Int) {
         val isAnchor = parent == anchorParent && tick < guideTicks.size
         val index = if (isAnchor) tick else place
-        if (index >= guideTicks.size) return false
+        if (index >= guideTicks.size) return
         val gt = guideTicks[index]
         val heading = gt.yRot - gt.strafe * 45f
-        return if (isAnchor) {
+        if (isAnchor) {
             tryAnchorStep(parent, heading, gt)
         } else {
             tryStep(parent = parent, heading = heading, isForward = gt.isForward, side = gt.strafe, jump = gt.isJumping)
         }
+        if (prefersStrafe && gt.isForward && !gt.isJumping && gt.strafe == 0) {
+            tryStep(parent = parent, heading = heading, isForward = true, side = 1, jump = false)
+            tryStep(parent = parent, heading = heading, isForward = true, side = -1, jump = false)
+        }
     }
 
-    private fun tryAnchorStep(parent: Int, heading: Float, gt: Tick): Boolean {
-        val flags = stepAndFlags(
+    private fun tryAnchorStep(parent: Int, heading: Float, gt: Tick) {
+        val step = simulateStep(
             parent = parent, heading = heading, isForward = gt.isForward, side = gt.strafe, jump = gt.isJumping,
         )
         val motion = scratch.motion
+        val outer = nextOuter(parent)
         if (course.isSafe(motion) && course.isAtGoal(motion) && course.canStop(motion)) {
-            children.record(
-                parent = parent, heading = heading, side = gt.strafe, flags = flags,
-                place = lane.lastTick, left = 0f, motion = motion,
-            )
-            return true
+            recordFinish(parent, heading, step, outer)
         }
-        val nextPlace = minOf(tick + 1, lane.lastTick)
-        children.record(
-            parent = parent, heading = heading, side = gt.strafe, flags = flags,
-            place = nextPlace, left = lane.left(motion, nextPlace), motion = motion,
-        )
-        anchorChild = children.size - 1
-        return false
+        if (tick < limit) {
+            val nextPlace = minOf(tick + 1, lane.lastTick)
+            children.record(
+                parent = parent,
+                heading = heading,
+                step = step,
+                place = nextPlace,
+                firstOuter = outer,
+                left = lane.left(motion, nextPlace),
+                motion = motion,
+            )
+            anchorChild = children.size - 1
+        }
     }
 
-    private fun sampleHeading(index: Int, current: Float, ahead: Float, goalHeading: Float): Float = when {
+    private fun sampleHeading(
+        index: Int,
+        current: Float,
+        ahead: Float,
+        goalHeading: Float,
+        isStart: Boolean,
+    ): Float = when {
+        isStart -> sampleStartHeading(index, current, ahead)
         index == 0 -> current
         index == 1 -> ahead
         index == 2 && goalHeading != ahead -> goalHeading
-        index == 2 -> current
-        tick == 0 -> ahead + random.spread(180f)
-        else -> when (random.nextInt(10)) {
-            0, 1 -> current + random.spread(4f)
-            2, 3 -> current + random.spread(12f)
-            4, 5 -> current + random.spread(28f)
-            6 -> ahead + random.spread(14f)
-            7 -> ahead + random.spread(45f)
-            8 -> current + random.spread(65f)
+        index == 2 -> current + random.spread(FINE_TURN)
+        else -> when (random.nextInt(12)) {
+            0, 1, 2 -> current + random.spread(3.5f)
+            3, 4 -> current + random.spread(12f)
+            5, 6 -> current + random.spread(28f)
+            7 -> ahead + random.spread(14f)
+            8 -> ahead + random.spread(45f)
+            9, 10 -> current + random.spread(65f)
             else -> ahead + random.spread(120f)
         }
     }
 
-    private fun sampleSide(index: Int, baseSide: Int, onGround: Boolean): Int = when {
-        !prefersStrafe -> if (index % 4 == 3) 1 else 0
-        tick == 0 -> if (index % 2 == 0) 1 else -1
-        index == 2 -> -baseSide
-        !onGround && index >= 4 && random.nextInt(8) == 0 -> -baseSide
-        else -> baseSide
+    private fun sampleStartHeading(index: Int, current: Float, ahead: Float): Float {
+        val gridSlots = START_OFFSETS.size * 2
+        if (index < gridSlots) {
+            return ahead + START_OFFSETS[index ushr 1]
+        }
+        val extra = index - gridSlots
+        return when {
+            extra < 12 -> current + START_OFFSETS[extra ushr 1]
+            extra < 26 -> ahead + random.spread(35f)
+            else -> ahead + random.spread(180f)
+        }
     }
 
-    private fun stepAndFlags(parent: Int, heading: Float, isForward: Boolean, side: Int, jump: Boolean): Int {
+    private fun sampleSide(index: Int, baseSide: Int, onGround: Boolean, isStart: Boolean): Int {
+        if (!prefersStrafe) return if (index % 4 == 3) 1 else 0
+        if (isStart) return if ((index and 1) == 0) 1 else -1
+        val eff = if (baseSide != 0) baseSide else 1
+        return when {
+            index == 2 -> -eff
+            !onGround && index >= 4 && random.nextInt(8) == 0 -> -eff
+            else -> eff
+        }
+    }
+
+    private fun simulateStep(parent: Int, heading: Float, isForward: Boolean, side: Int, jump: Boolean): Byte {
         scratch.copyFrom(frontier.curr.runners[parent])
         scratch.step(heading, isForward, side, jump)
-        return (if (isForward) 1 else 0) or (if (jump) 2 else 0)
+        simulated++
+        return Frontier.packStep(isForward, side, jump)
     }
 
-    private fun tryStep(parent: Int, heading: Float, isForward: Boolean, side: Int, jump: Boolean): Boolean {
-        val flags = stepAndFlags(parent = parent, heading = heading, isForward = isForward, side = side, jump = jump)
+    private fun nextOuter(parent: Int): Int {
+        val prev = frontier.curr.firstOuter[parent]
+        return if (prev > 0) prev else if (course.isInOuterGoal(scratch.motion)) tick + 1 else 0
+    }
+
+    private fun tryStep(parent: Int, heading: Float, isForward: Boolean, side: Int, jump: Boolean) {
+        val step = simulateStep(parent = parent, heading = heading, isForward = isForward, side = side, jump = jump)
         val motion = scratch.motion
-        if (!course.isSafe(motion)) return false
-        if (course.isAtGoal(motion) && course.canStop(motion)) {
-            children.record(
-                parent = parent, heading = heading, side = side, flags = flags,
-                place = lane.lastTick, left = 0f, motion = motion,
-            )
-            return true
+        if (!course.isSafe(motion)) return
+        val outer = nextOuter(parent)
+        if (course.isAtGoal(motion) && isFinishCandidate(outer) && course.canStop(motion)) {
+            recordFinish(parent, heading, step, outer)
+            return
         }
-        val place = lane.place(motion, frontier.curr.place[parent], ticks = 1) ?: return false
+        if (tick >= extLimit) return
+        val earlyOuter = outer in 1 until guideOuterEntry && tick + 1 - outer < MAX_FOLLOW_TICKS
+        if (tick >= limit && !earlyOuter) return
+        val place = lane.place(motion, frontier.curr.place[parent], ticks = 1)
+            ?: if (earlyOuter) lane.lastTick else return
         val laneLeft = lane.left(motion, place)
-        val left = if (place >= lane.lastTick - GOAL_SCORE_WINDOW) {
+        val baseLeft = if (earlyOuter || place >= lane.lastTick - GOAL_SCORE_WINDOW) {
             minOf(laneLeft, course.goalLeft(motion))
         } else {
             laneLeft
         }
+        val left = if (earlyOuter) baseLeft - (guideOuterEntry - outer) * EARLY_OUTER_BONUS else baseLeft
         children.record(
-            parent = parent, heading = heading, side = side, flags = flags,
-            place = place, left = left, motion = motion,
+            parent = parent,
+            heading = heading,
+            step = step,
+            place = place,
+            firstOuter = outer,
+            left = left,
+            motion = motion,
         )
-        return false
     }
 
-    private fun select(): Int {
-        val count = children.size
-        if (count == 0) return 0
-        var bestLeft = Float.MAX_VALUE
-        for (i in 0 until count) {
-            val left = children.left[i]
-            if (left < bestLeft) bestLeft = left
-        }
-        val bucketCount = groupPhases(count, bestLeft + WINDOW)
-        var picked = 0
-        if (anchorChild >= 0) {
-            selected[picked++] = anchorChild
-            anchorParent = 0
-        } else {
-            anchorParent = -1
-        }
-        if (bucketCount == 0) return picked
-        val order = IntArray(bucketCount) { it }
-        val sizes = IntArray(bucketCount)
-        val bucketBest = FloatArray(bucketCount)
-        for (b in 0 until bucketCount) {
-            val list = phaseLists[b]
-            thinPhase(list)
-            sizes[b] = list.size
-            bucketBest[b] = if (list.isEmpty) Float.MAX_VALUE else children.left[list.getInt(0)]
-        }
-        IntArrays.quickSort(order, 0, bucketCount, IntComparator { a, b -> bucketBest[a].compareTo(bucketBest[b]) })
-        return pickHybrid(order, sizes, picked)
+    private fun isFinishCandidate(outer: Int): Boolean {
+        val effectiveOuter = if (outer > 0) outer else tick + 1
+        val ticks = tick + 1
+        val beatsGuide = (effectiveOuter < guideOuterEntry && ticks - effectiveOuter <= MAX_FOLLOW_TICKS) ||
+            (effectiveOuter == guideOuterEntry && ticks < guideTicks.size)
+        return beatsGuide && effectiveOuter <= bestFinishOuter
     }
 
-    private fun pickHybrid(order: IntArray, sizes: IntArray, startPicked: Int): Int {
-        pickedSet.clear()
-        var picked = startPicked
-        if (anchorChild >= 0) pickedSet.add(anchorChild.toLong())
-        val topTarget = startPicked + (width - startPicked) * GLOBAL_SHARE_NUM / GLOBAL_SHARE_DEN
-        picked = pickBestGlobal(order, picked, topTarget)
-        val remaining = width - picked
-        if (remaining <= 0) return picked
-        val share = fairShare(sizes, remaining)
-        for (k in order.indices) {
-            val list = phaseLists[order[k]]
-            var taken = 0
-            for (i in 0 until list.size) {
-                val idx = list.getInt(i)
-                if (!pickedSet.add(idx.toLong())) continue
-                selected[picked++] = idx
-                if (picked >= width) return picked
-                if (++taken >= share) break
-            }
-        }
-        return picked
-    }
-
-    private fun pickBestGlobal(order: IntArray, startPicked: Int, target: Int): Int {
-        val pool = IntArrayList(width * 2)
-        for (k in order.indices) {
-            val list = phaseLists[order[k]]
-            val take = minOf(list.size, target - startPicked)
-            for (i in 0 until take) pool.add(list.getInt(i))
-        }
-        val raw = pool.elements()
-        val left = children.left
-        IntArrays.quickSort(raw, 0, pool.size, IntComparator { a, b -> left[a].compareTo(left[b]) })
-        var picked = startPicked
-        for (i in 0 until pool.size) {
-            val idx = raw[i]
-            if (!pickedSet.add(idx.toLong())) continue
-            selected[picked++] = idx
-            if (picked >= target) break
-        }
-        return picked
-    }
-
-    private fun groupPhases(count: Int, ceiling: Float): Int {
-        phases.clear()
-        var used = 0
-        for (i in 0 until count) {
-            if (children.left[i] > ceiling) continue
-            val key = children.phase[i]
-            var list = phases.get(key)
-            if (list == null) {
-                list = if (used < phaseLists.size) {
-                    phaseLists[used].also { it.clear() }
-                } else {
-                    IntArrayList().also { phaseLists.add(it) }
-                }
-                used++
-                phases.put(key, list)
-            }
-            list.add(i)
-        }
-        return used
-    }
-
-    private fun thinPhase(list: IntArrayList) {
-        val n = list.size
-        if (n <= 1) return
-        val raw = list.elements()
-        val left = children.left
-        IntArrays.quickSort(raw, 0, n, IntComparator { a, b -> left[a].compareTo(left[b]) })
-        seenFine.clear()
-        areaCounts.clear()
-        var kept = 0
-        for (i in 0 until n) {
-            val idx = raw[i]
-            if (seenFine.add(children.fine[idx]) && areaCounts.addTo(children.area[idx], 1) < PER_AREA) {
-                raw[kept++] = idx
-            }
-        }
-        list.size(kept)
+    private fun recordFinish(parent: Int, heading: Float, step: Byte, outer: Int) {
+        val effectiveOuter = if (outer > 0) outer else tick + 1
+        if (!isFinishCandidate(effectiveOuter)) return
+        val distSqr = course.goalDistanceSqr(scratch.motion)
+        val better = bestFinish < 0 ||
+            effectiveOuter < bestFinishOuter ||
+            (effectiveOuter == bestFinishOuter && distSqr < bestFinishDistSqr)
+        if (!better) return
+        children.record(
+            parent = parent,
+            heading = heading,
+            step = step,
+            place = lane.lastTick,
+            firstOuter = effectiveOuter,
+            left = 0f,
+            motion = scratch.motion,
+        )
+        bestFinish = children.size - 1
+        bestFinishOuter = effectiveOuter
+        bestFinishDistSqr = distSqr
     }
 
     private fun buildRun(finishIdx: Int): Run {
         val layers = frontier.layers
-        val total = layers.size + 1
-        val headings = FloatArray(total)
-        val sides = ByteArray(total)
-        val stepFlags = ByteArray(total)
-        headings[total - 1] = children.heading[finishIdx]
-        sides[total - 1] = children.side[finishIdx]
-        stepFlags[total - 1] = children.flags[finishIdx]
+        val tailCount = layers.size + 1
+        val headings = FloatArray(tailCount)
+        val steps = ByteArray(tailCount)
+        headings[tailCount - 1] = children.heading[finishIdx]
+        steps[tailCount - 1] = children.step[finishIdx]
         var node = children.parent[finishIdx]
         for (t in layers.lastIndex downTo 0) {
             val layer = layers[t]
             headings[t] = layer.heading[node]
-            sides[t] = layer.side[node]
-            stepFlags[t] = layer.flags[node]
+            steps[t] = layer.step[node]
             node = layer.parent[node]
         }
         scratch.copyFrom(course.start)
-        val list = ArrayList<Tick>(total)
-        for (t in 0 until total) {
-            val flags = stepFlags[t].toInt()
-            val isForward = (flags and 1) != 0
-            val jump = (flags and 2) != 0
-            scratch.step(headings[t], isForward, sides[t].toInt(), jump)
+        val list = ArrayList<Tick>(clampedStart + tailCount)
+        for (t in 0 until clampedStart) {
+            scratch.replay(guideTicks[t])
+            list.add(guideTicks[t])
+        }
+        for (t in 0 until tailCount) {
+            val step = steps[t]
+            val isForward = Frontier.unpackForward(step)
+            scratch.step(headings[t], isForward, Frontier.unpackSide(step), Frontier.unpackJump(step))
             list.add(Tick(scratch.yRot, isForward, scratch.strafe, scratch.isJumping, scratch.motion.position))
         }
         return Run.fromTicks(course.start.motion.position, list)
-    }
-
-    private fun fairShare(sizes: IntArray, total: Int): Int {
-        sizes.sort()
-        var left = total
-        for (i in sizes.indices) {
-            val share = left / (sizes.size - i)
-            if (sizes[i] > share) return maxOf(share, 1)
-            left -= sizes[i]
-        }
-        return Int.MAX_VALUE
     }
 
     private companion object {
@@ -385,11 +375,15 @@ internal class Beam(
         const val GROUND_CHILDREN = 14
         const val TUBE_WIDTH = 3.2
         const val TUBE_HEIGHT = 2.4
-        const val WINDOW = 8f
-        const val PER_AREA = 32
         const val GOAL_WINDOW = 24
         const val GOAL_SCORE_WINDOW = 12
-        const val GLOBAL_SHARE_NUM = 2
-        const val GLOBAL_SHARE_DEN = 5
+        const val FOLLOW_SLACK = 3
+        const val MAX_FOLLOW_TICKS = 10
+        const val EARLY_OUTER_BONUS = 3f
+        const val FINE_TURN = 3.0f
+        val START_OFFSETS = floatArrayOf(
+            0f, 1f, -1f, 2.5f, -2.5f, 5f, -5f, 8f, -8f, 12f, -12f, 18f, -18f, 26f, -26f,
+            36f, -36f, 48f, -48f, 65f, -65f, 85f, -85f, 110f, -110f, 145f, -145f, 180f,
+        )
     }
 }

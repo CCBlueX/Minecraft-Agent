@@ -172,9 +172,24 @@ public class MapPlay(
     }
 
     /**
-     * Walks to [goal] within [radius]; null when it took too long for the way, the player died or took off.
+     * Walks to [goal] within [radius], retrying with risky jumps when a gap makes the goal otherwise unreachable;
+     * null when it took too long for the way, the player died or took off.
+     *
+     * @agent gemini-4-neon
      */
     internal suspend fun walk(agent: Agent, player: Player, goal: Vec3, radius: Double): Ending? {
+        val first = walkOnce(agent, player, goal, radius)
+        if (first != Ending.UNREACHABLE || agent.navigator.options.riskyJumps) return first
+        val prior = agent.navigator.options.riskyJumps
+        agent.navigator.options = agent.navigator.options.copy(riskyJumps = true)
+        return try {
+            walkOnce(agent, player, goal, radius)
+        } finally {
+            agent.navigator.options = agent.navigator.options.copy(riskyJumps = prior)
+        }
+    }
+
+    private suspend fun walkOnce(agent: Agent, player: Player, goal: Vec3, radius: Double): Ending? {
         var ending: Ending? = null
         val limit = WALK_TICKS + (goal.distanceTo(player.position()) * TICKS_PER_BLOCK).toInt()
         agent.navigator.moveTo(goal, radius) { ending = it }

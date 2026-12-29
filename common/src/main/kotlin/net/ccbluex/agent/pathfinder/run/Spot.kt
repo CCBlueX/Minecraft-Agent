@@ -36,6 +36,11 @@ internal class Spot(
     val bounce: Float = 0f,
     val fallScale: Float = 1f,
     val isClimbable: Boolean = false,
+    val isWater: Boolean = false,
+    val isSurfaceWater: Boolean = false,
+    val isBubbleUp: Boolean = false,
+    val launchFriction: Float = friction,
+    val canIceBoost: Boolean = false,
 ) {
     val centerX = x + 0.5
     val centerZ = z + 0.5

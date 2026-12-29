@@ -31,15 +31,20 @@ import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.world.Mechanics
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.BubbleColumnBlock
 import net.minecraft.world.level.block.LadderBlock
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import java.util.concurrent.TimeUnit
 import kotlin.math.hypot
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -72,8 +77,12 @@ internal class RouteSearchTest {
         assertTrue(run.ticks.size < HUMAN_RECORD, "Took ${run.ticks.size} ticks")
     }
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     @ParameterizedTest
-    @ValueSource(strings = ["water", "magma_block", "cobweb", "ladder"])
+    @ValueSource(strings = ["lava", "magma_block", "cobweb", "ladder"])
     fun `a run touches nothing that hurts and climbs nothing`(name: String) {
         val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
         val (bottom, top) = if (block == Blocks.MAGMA_BLOCK) 0 to 0 else 1 to 3
@@ -84,6 +93,26 @@ internal class RouteSearchTest {
         val run = found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(11, 1, 0)))
         val touched = AABB(5 - width, bottom - 0.1, -1 - width, 7 + width, top + 1.001, 2 + width)
         assertNull(run.ticks.map { it.position }.firstOrNull(touched::contains))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a 1_8 run avoids water`() {
+        val world = TestWorld().apply { mechanics = Mechanics.V1_8 }
+            .fill(0, 0, 0, 3, 0, 0).fill(4, 0, -4, 7, 0, 4).fill(8, 0, 0, 11, 0, 0)
+            .fill(5, 1, -1, 6, 3, 1, Blocks.WATER.defaultBlockState())
+        val d = MotionTraits.DEFAULT
+        val traits = MotionTraits(d.walkingSpeed, d.jumpStrength, 0f, Mechanics.V1_8)
+        val course = Course(
+            terrain = world.terrain(), position = TestWorld.feet(0, 1, 0), yRot = 0f,
+            goal = NearDestination(TestWorld.feet(11, 1, 0), 0.6), traits = traits,
+            maxFall = 3, viewStep = 0.15f, maxTurn = 90f,
+        )
+        val run = found(RouteSearch(course, seed = 0, deadline = Long.MAX_VALUE).advanceToEnd())
+        val w = PlayerMotion.HALF_WIDTH
+        assertNull(run.ticks.map { it.position }.firstOrNull(AABB(5 - w, 0.9, -1 - w, 7 + w, 4.001, 2 + w)::contains))
     }
 
     @Test
@@ -279,5 +308,91 @@ internal class RouteSearchTest {
         val run = found(outcome)
         assertTrue(enteredBeam, "Expected RouteSearch to enter Beam polishing before deadline")
         assertTrue(run.ticks.isNotEmpty())
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run clamps a raised goal center inside the standable pad below`() {
+        val world = TestWorld().fill(0, 0, -1, 14, 0, 1)
+        val start = TestWorld.feet(0, 1, 0)
+        val raisedGoal = Vec3(12.5, 2.05, 0.5)
+        val run = found(search(world, start, raisedGoal, radius = 1.4))
+        val end = run.ticks.last().position
+        assertTrue(hypot(end.x - raisedGoal.x, end.z - raisedGoal.z) < 0.52, "Stopped too far horizontally: $end")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run catches twisting vines to survive a deep drop`() {
+        val vine = Blocks.TWISTING_VINES_PLANT.defaultBlockState()
+        val world = TestWorld()
+            .fill(0, 12, -1, 3, 12, 1)
+            .fill(6, 0, -1, 12, 0, 1)
+            .fill(6, 1, 0, 6, 3, 0, vine)
+        val start = TestWorld.feet(0, 13, 0)
+        val goal = TestWorld.feet(11, 1, 0)
+        val run = found(search(world, start, goal))
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(start, PlayerMotion.RESTING, onGround = true)
+        var caughtVine = false
+        for (tick in run.ticks) {
+            val prevPeak = motion.peakY
+            motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, tick.isForward)
+            if (motion.isOnClimbable || (!motion.onGround && prevPeak - motion.peakY > 4.0)) caughtVine = true
+            assertTrue(motion.landingFall <= 3.95, "Unsafe fall ${motion.landingFall}")
+            assertTrue(motion.position.closerThan(tick.position, 1.0E-5))
+        }
+        assertTrue(caughtVine, "Expected mid-air twisting vine catch")
+        assertTrue(motion.position.closerThan(goal, 0.6))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run rides an upward bubble column onto a high platform`() {
+        val upColumn = Blocks.BUBBLE_COLUMN.defaultBlockState().setValue(BubbleColumnBlock.DRAG_DOWN, false)
+        val world = TestWorld()
+            .fill(0, 0, -1, 5, 0, 1)
+            .fill(3, 0, -1, 5, 0, 1, Blocks.SOUL_SAND.defaultBlockState())
+            .fill(4, 1, 0, 4, 5, 0, upColumn)
+            .fill(5, 1, -1, 5, 5, 1)
+            .fill(5, 5, -1, 10, 5, 1)
+            .fill(3, 1, -1, 4, 5, -1)
+            .fill(3, 1, 1, 4, 5, 1)
+        val start = TestWorld.feet(0, 1, 0)
+        val goal = TestWorld.feet(9, 6, 0)
+        val run = found(search(world, start, goal))
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(start, PlayerMotion.RESTING, onGround = true)
+        var usedWater = false
+        for (tick in run.ticks) {
+            motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, tick.isForward)
+            if (motion.isInWater) usedWater = true
+            assertTrue(motion.position.closerThan(tick.position, 1.0E-5))
+        }
+        assertTrue(usedWater, "Expected run to ride upward bubble column")
+        assertTrue(motion.position.closerThan(goal, 0.6))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `solid packed ice wall beside plain ground does not grant ice launch friction`() {
+        val ice = Blocks.PACKED_ICE.defaultBlockState()
+        val world = TestWorld()
+            .fill(0, 0, -1, 4, 0, 1)
+            .fill(2, 0, 1, 2, 2, 1, ice)
+        val terrain = world.terrain()
+        val clearance = Clearance(terrain, 1.25, canClimb = true, canSwim = true)
+        val spots = Spots(terrain, clearance, canClimb = true, canSwim = true)
+        val besideWall = assertNotNull(spots.at(2, 1, 0))
+        assertEquals(PlayerMotion.PLAIN_FRICTION, besideWall.launchFriction)
+        assertFalse(besideWall.canIceBoost)
     }
 }

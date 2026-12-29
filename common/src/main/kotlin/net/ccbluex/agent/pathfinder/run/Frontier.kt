@@ -23,7 +23,7 @@ import net.ccbluex.agent.simulation.PlayerMotion
 
 /**
  * Flat primitive storage for one [Beam] sweep: active parents, candidate children, and per-tick history layers used
- * to reconstruct a winning [Run].
+ * to reconstruct a winning [Run]. Step flags and side are packed together into one byte via [packStep].
  *
  * @agent gemini-4-neon
  */
@@ -32,8 +32,7 @@ internal class Frontier(width: Int, start: Runner) {
     class Layer(
         val parent: IntArray,
         val heading: FloatArray,
-        val side: ByteArray,
-        val flags: ByteArray,
+        val step: ByteArray,
     )
 
     class Slice(width: Int, start: Runner) {
@@ -41,16 +40,18 @@ internal class Frontier(width: Int, start: Runner) {
         val place = IntArray(width)
         val heading = FloatArray(width)
         val side = IntArray(width)
+        val firstOuter = IntArray(width)
     }
 
     class Children(capacity: Int) {
         var size = 0
         var parent = IntArray(capacity)
         var heading = FloatArray(capacity)
-        var side = ByteArray(capacity)
-        var flags = ByteArray(capacity)
+        var step = ByteArray(capacity)
         var place = IntArray(capacity)
+        var firstOuter = IntArray(capacity)
         var left = FloatArray(capacity)
+        var onGround = BooleanArray(capacity)
         var phase = LongArray(capacity)
         var fine = LongArray(capacity)
         var area = LongArray(capacity)
@@ -60,10 +61,11 @@ internal class Frontier(width: Int, start: Runner) {
             val next = parent.size * 2
             parent = parent.copyOf(next)
             heading = heading.copyOf(next)
-            side = side.copyOf(next)
-            flags = flags.copyOf(next)
+            step = step.copyOf(next)
             place = place.copyOf(next)
+            firstOuter = firstOuter.copyOf(next)
             left = left.copyOf(next)
+            onGround = onGround.copyOf(next)
             phase = phase.copyOf(next)
             fine = fine.copyOf(next)
             area = area.copyOf(next)
@@ -72,9 +74,9 @@ internal class Frontier(width: Int, start: Runner) {
         fun record(
             parent: Int,
             heading: Float,
-            side: Int,
-            flags: Int,
+            step: Byte,
             place: Int,
+            firstOuter: Int,
             left: Float,
             motion: PlayerMotion,
         ) {
@@ -82,20 +84,24 @@ internal class Frontier(width: Int, start: Runner) {
             val idx = size++
             this.parent[idx] = parent
             this.heading[idx] = heading
-            this.side[idx] = side.toByte()
-            this.flags[idx] = flags.toByte()
+            this.step[idx] = step
             this.place[idx] = place
+            this.firstOuter[idx] = firstOuter
             this.left[idx] = left
-            phase[idx] = phaseKey(motion)
+            this.onGround[idx] = motion.onGround
+            phase[idx] = phaseKey(motion, firstOuter)
             fine[idx] = fineKey(motion)
             area[idx] = areaKey(motion)
         }
 
-        private fun phaseKey(motion: PlayerMotion): Long {
+        private fun phaseKey(motion: PlayerMotion, firstOuter: Int): Long {
             var h = HASH_SEED
             h = mix(h, Mth.floor(motion.deltaY * 6.0))
             h = mix(h, Mth.floor(motion.y))
-            return mix(h, if (motion.onGround) 1 else 0)
+            val state = (if (motion.onGround) 1 else 0) or
+                (if (motion.isInWater) 2 else 0) or
+                (if (firstOuter > 0) 4 else 0)
+            return mix(h, state)
         }
 
         private fun fineKey(motion: PlayerMotion): Long {
@@ -106,7 +112,9 @@ internal class Frontier(width: Int, start: Runner) {
             h = mix(h, Mth.floor(motion.deltaX * 33.0))
             h = mix(h, Mth.floor(motion.deltaZ * 33.0))
             h = mix(h, Mth.floor(motion.deltaY * 100.0))
-            return mix(h, (if (motion.onGround) 2 else 0) + (if (motion.isSprinting) 1 else 0))
+            val flags = (if (motion.onGround) 4 else 0) + (if (motion.isSprinting) 2 else 0) +
+                (if (motion.isInWater) 1 else 0)
+            return mix(h, flags)
         }
 
         private fun areaKey(motion: PlayerMotion): Long =
@@ -134,32 +142,42 @@ internal class Frontier(width: Int, start: Runner) {
     fun advance(selected: IntArray, nextCount: Int) {
         val parents = IntArray(nextCount)
         val headings = FloatArray(nextCount)
-        val sides = ByteArray(nextCount)
-        val stepFlags = ByteArray(nextCount)
+        val steps = ByteArray(nextCount)
         for (j in 0 until nextCount) {
             val idx = selected[j]
             val parent = children.parent[idx]
             val heading = children.heading[idx]
-            val side = children.side[idx].toInt()
-            val flags = children.flags[idx].toInt()
+            val step = children.step[idx]
+            val side = unpackSide(step)
             val runner = next.runners[j]
             runner.copyFrom(curr.runners[parent])
-            runner.step(heading, isForward = (flags and 1) != 0, side = side, jump = (flags and 2) != 0)
+            runner.step(heading, isForward = unpackForward(step), side = side, jump = unpackJump(step))
             parents[j] = parent
             headings[j] = heading
-            sides[j] = side.toByte()
-            stepFlags[j] = flags.toByte()
+            steps[j] = step
             next.place[j] = children.place[idx]
             next.heading[j] = heading
             next.side[j] = if (side != 0) side else curr.side[parent]
+            next.firstOuter[j] = children.firstOuter[idx]
         }
-        layers.add(Layer(parents, headings, sides, stepFlags))
+        layers.add(Layer(parents, headings, steps))
         swap()
     }
 
-    private companion object {
-        const val INITIAL_CHILDREN_FACTOR = 12
-        const val HASH_SEED = -0x61c8864680b583ebL
-        const val HASH_MULT = -0x40a7b892e31b1a47L
+    companion object {
+        private const val INITIAL_CHILDREN_FACTOR = 12
+        private const val HASH_SEED = -0x61c8864680b583ebL
+        private const val HASH_MULT = -0x40a7b892e31b1a47L
+
+        fun packStep(isForward: Boolean, side: Int, jump: Boolean): Byte {
+            val flags = (if (isForward) 1 else 0) or (if (jump) 2 else 0)
+            return (flags or ((side + 1) shl 2)).toByte()
+        }
+
+        fun unpackForward(step: Byte): Boolean = (step.toInt() and 1) != 0
+
+        fun unpackJump(step: Byte): Boolean = (step.toInt() and 2) != 0
+
+        fun unpackSide(step: Byte): Int = ((step.toInt() ushr 2) and 3) - 1
     }
 }

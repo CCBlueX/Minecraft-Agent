@@ -102,4 +102,17 @@ internal class FlightsTest {
         }
         assertEquals(ticks, Flights(MotionTraits.DEFAULT).bounceTicks(launchSpeed, rise = 3.0, room = Flights.OPEN))
     }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `ice headhitter boost extends jump reach beyond steady packed ice`() {
+        val flights = Flights(MotionTraits.DEFAULT)
+        val friction = Blocks.PACKED_ICE.friction
+        val plain = flights.jump(distance = 8.2, rise = 0.0, room = Flights.OPEN, friction = friction, boosted = false)
+        val boosted = flights.jump(distance = 8.2, rise = 0.0, room = Flights.OPEN, friction = friction, boosted = true)
+        assertTrue(plain.isInfinite(), "Expected unboosted 8.2-block flat ice jump to be out of steady reach")
+        assertTrue(boosted.isFinite(), "Expected boosted ice jump to be reachable, got $boosted")
+    }
 }

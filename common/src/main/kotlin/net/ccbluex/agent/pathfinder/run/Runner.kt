@@ -79,13 +79,27 @@ internal class Runner(
      */
     fun tick(hop: Hop, tick: Int) {
         val isForward = hop.isForward(tick)
-        val wantJump = hop.isJumping(tick) || (hop.jumps && motion.isOnClimbable && !motion.onGround)
-        isJumping = wantJump && (motion.onGround || motion.isOnClimbable)
-        strafe = if (isForward && !isJumping) hop.side else 0
+        val inSpecial = motion.isOnClimbable || motion.isInWater
+        val wantJump = hop.isJumping(tick) || (hop.jumps && inSpecial && (!motion.onGround || motion.isInWater))
+        isJumping = wantJump && (motion.onGround || inSpecial)
+        strafe = if (isForward && (!isJumping || motion.isInWater && motion.waterHeight > 0.4)) hop.side else 0
         val turn = Mth.wrapDegrees(hop.yRot(tick) + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
         nextTurn = maxTurn
         yRot += if (viewStep > 0f) (turn / viewStep).roundToInt() * viewStep else turn
         motion.tick(yRot, if (isForward) 1 else 0, strafe, isJumping, sprint = isForward)
+    }
+
+    /**
+     * Replays one recorded [tick] verbatim so a windowed [Beam] resumes from the exact simulated state.
+     *
+     * @agent gemini-4-neon
+     */
+    fun replay(tick: Tick) {
+        yRot = tick.yRot
+        strafe = tick.strafe
+        isJumping = tick.isJumping
+        nextTurn = maxTurn
+        motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, sprint = tick.isForward)
     }
 
     /**
@@ -94,8 +108,8 @@ internal class Runner(
      * @agent gemini-4-neon
      */
     fun step(heading: Float, isForward: Boolean, side: Int, jump: Boolean) {
-        isJumping = jump && (motion.onGround || motion.isOnClimbable)
-        strafe = if (isForward && !isJumping) side else 0
+        isJumping = jump && (motion.onGround || motion.isOnClimbable || motion.isInWater)
+        strafe = if (isForward && (!isJumping || motion.isInWater && motion.waterHeight > 0.4)) side else 0
         val turn = Mth.wrapDegrees(heading + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
         nextTurn = maxTurn
         yRot += if (viewStep > 0f) (turn / viewStep).roundToInt() * viewStep else turn

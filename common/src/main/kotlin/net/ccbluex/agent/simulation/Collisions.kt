@@ -22,7 +22,6 @@ package net.ccbluex.agent.simulation
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HEIGHT
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
 
 private const val STEP_PROBE = 1.0E-5
@@ -42,7 +41,7 @@ internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double) {
     val minX = x - HALF_WIDTH
     val minZ = z - HALF_WIDTH
     val maxX = x + HALF_WIDTH
-    val maxY = y + HEIGHT
+    val maxY = y + bodyHeight
     val maxZ = z + HALF_WIDTH
     var directX = dx
     var directY = dy

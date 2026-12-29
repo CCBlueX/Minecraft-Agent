@@ -29,7 +29,7 @@ import net.ccbluex.agent.world.block.BlockKind
  * @agent claude-opus-5-6
  * @agent gemini-4-neon
  */
-internal class Surroundings private constructor(val solid: Int, val isPlain: Boolean) {
+internal class Surroundings private constructor(val solid: Int, val isPlain: Boolean, val hasFluid: Boolean) {
 
     /**
      * Goes over the solid blocks up to [lastX] [lastY] [lastZ] from the first one, whose y is 0.
@@ -59,6 +59,7 @@ internal class Surroundings private constructor(val solid: Int, val isPlain: Boo
         fun of(grid: BlockGrid, x: Int, y: Int, z: Int, boxes: (x: Int, y: Int, z: Int) -> DoubleArray): Surroundings {
             var solid = 0
             var isPlain = true
+            var hasFluid = false
             for (index in 0 until WIDTH * WIDTH * LAYERS) {
                 val blockX = x + index / (WIDTH * LAYERS)
                 val blockY = y + index % LAYERS - 1
@@ -68,9 +69,11 @@ internal class Surroundings private constructor(val solid: Int, val isPlain: Boo
                     solid = solid or (1 shl index)
                 }
                 val state = grid.state(blockX, blockY, blockZ)
-                isPlain = isPlain && state.fluidState.isEmpty && isPlain(state.block)
+                val emptyFluid = state.fluidState.isEmpty
+                if (!emptyFluid || isBubbleColumnBlock(state.block)) hasFluid = true
+                isPlain = isPlain && emptyFluid && isPlain(state.block)
             }
-            return Surroundings(solid, isPlain)
+            return Surroundings(solid, isPlain, hasFluid)
         }
 
         private fun isPlain(block: Block) = block.friction == Block.DEFAULT_FRICTION && block.speedFactor == 1f &&

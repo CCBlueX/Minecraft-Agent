@@ -18,10 +18,6 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
-import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.simulation.PlayerMotion
 import java.util.SplittableRandom
@@ -44,19 +40,8 @@ internal class Pass(
     laneHeight: Double = Lane.HEIGHT,
 ) {
 
-    private class Bucket {
-        val list = ArrayList<Landing>()
-        var minTotal = Float.MAX_VALUE
-
-        fun add(landing: Landing) {
-            list.add(landing)
-            val total = landing.total
-            if (total < minTotal) minTotal = total
-        }
-    }
-
     private val lane = best?.let { Lane(it, laneWidth, laneHeight) }
-    private val landings = TreeMap<Int, Bucket>()
+    private val landings = TreeMap<Int, PassSelect.Bucket>()
     private var end: Landing? = null
     private val reached = HashSet<Spot>()
     private var closest = Float.MAX_VALUE
@@ -71,12 +56,20 @@ internal class Pass(
     val simulatedTicks: Int
         get() = simulated
 
-    private val aim = Aim(course.field.flights, course.deepestFall, course.start.motion.traits.jumpHeight, random)
+    private val aim = Aim(
+        flights = course.field.flights,
+        maxDrop = course.deepestFall,
+        maxRise = course.start.motion.traits.jumpHeight,
+        random = random,
+    )
     private val scratch = course.start.copy()
 
     private val width = if (best == null) 40 else 120
-    private val perArea = if (best == null) 12 else width
-    private val perBlock = if (best == null) 4 else 40
+    private val selector = PassSelect(
+        width = width,
+        perArea = if (best == null) 12 else width,
+        perBlock = if (best == null) 4 else 40,
+    )
     private val slack = if (best == null) 10f else 6f
 
     /**
@@ -88,7 +81,7 @@ internal class Pass(
     init {
         val hop = Hop.none(course.start.yRot)
         val index = if (best == null || best.landings.size < 2) -1 else 0
-        val first = Bucket()
+        val first = PassSelect.Bucket()
         first.add(Landing(from = null, hop = hop, runner = course.start, tick = 0, place = 0, left = 0f, index = index))
         landings[0] = first
     }
@@ -121,7 +114,7 @@ internal class Pass(
             if (soon.minTotal < bestSoon) bestSoon = soon.minTotal
         }
         val slowest = maxOf(bestSoon, leastTotal) + slack
-        val expansions = select(bucket.list, slowest).map(::Expansion)
+        val expansions = selector.select(bucket.list, slowest).map(::Expansion)
         expansions.forEach { it.spot?.let { spot -> reach(spot, tick) } }
         when {
             tick == 0 -> expansions.forEach { it.expand(ticks = 56_000) }
@@ -149,58 +142,6 @@ internal class Pass(
             closest = spot.left
             closestTick = tick
         }
-    }
-
-    /**
-     * The best of [landed], the one of the known run always: none much like another, few on the same block, and not
-     * all in the same area, so that other ways stay open.
-     */
-    private fun select(landed: List<Landing>, slowest: Float): List<Landing> {
-        val sorted = landed.sortedWith(compareBy({ it.index < 0 }, Landing::left))
-        val states = LongOpenHashSet(width * 2)
-        val blocks = Long2IntOpenHashMap(width * 2)
-        val areas = Long2IntOpenHashMap(width)
-        val kept = ArrayList<Landing>(minOf(width, sorted.size))
-        for (i in sorted.indices) {
-            val item = sorted[i]
-            val motion = item.runner.motion
-            val accept = (item.index >= 0 || item.total <= slowest) &&
-                states.add(stateKey(motion)) &&
-                blocks.addTo(blockKey(motion), 1) < perBlock &&
-                areas.addTo(areaKey(item), 1) < perArea
-            if (accept) {
-                kept.add(item)
-                if (kept.size >= width) break
-            }
-        }
-        return kept
-    }
-
-    private fun stateKey(motion: PlayerMotion): Long {
-        var h = 0x9E3779B97F4A7C15UL.toLong()
-        h = mix(h, Mth.floor(motion.x * 10))
-        h = mix(h, Mth.floor(motion.y * 16))
-        h = mix(h, Mth.floor(motion.z * 10))
-        h = mix(h, Mth.floor(motion.deltaX * 33))
-        return mix(h, Mth.floor(motion.deltaZ * 33))
-    }
-
-    private fun mix(hash: Long, value: Int): Long {
-        val mixed = (hash xor value.toLong()) * 0xBF58476D1CE4E5B9UL.toLong()
-        return mixed xor (mixed ushr 27)
-    }
-
-    private fun blockKey(motion: PlayerMotion): Long {
-        val fy = Mth.floor(motion.y + 1.0E-3)
-        val fx = if (motion.hasSupport) motion.supportX else Mth.floor(motion.x)
-        val fz = if (motion.hasSupport) motion.supportZ else Mth.floor(motion.z)
-        return BlockPos.asLong(fx, fy, fz)
-    }
-
-    private fun areaKey(landing: Landing): Long {
-        val ax = Mth.floor(landing.position.x / AREA).toLong()
-        val az = Mth.floor(landing.position.z / AREA).toLong()
-        return (ax shl 32) or (az and 0xFFFFFFFFL)
     }
 
     /**
@@ -312,15 +253,17 @@ internal class Pass(
         prevZ: Double,
     ): Boolean {
         val motion = scratch.motion
-        val crashed = index < 0 && !motion.isOnClimbable && isCrash(motion, prevX, prevZ)
-        val stalledDrop = !hop.jumps && !hasFlown && motion.deltaY <= 0.0 && tick > hop.run + MAX_DROP_RUN
+        val crashed = index < 0 && !motion.isOnClimbable && !motion.isInWater && isCrash(motion, prevX, prevZ)
+        val stalledDrop = !hop.jumps && !hasFlown && !motion.isInWater && motion.deltaY <= 0.0 &&
+            tick > hop.run + MAX_DROP_RUN
         return crashed || !course.isSafe(motion) || stalledDrop
     }
 
     private fun shouldLand(motion: PlayerMotion, hop: Hop, hasFlown: Boolean, tick: Int): Boolean {
         val landed = motion.onGround && (hasFlown || hop.jumps && tick >= hop.run)
-        val climbWaypoint = motion.isOnClimbable && !motion.onGround && tick > 0 && tick % CLIMB_WAYPOINT_TICKS == 0
-        return landed || climbWaypoint
+        val specialWaypoint = (motion.isOnClimbable || motion.isInWater) &&
+            !motion.onGround && tick > 0 && tick % CLIMB_WAYPOINT_TICKS == 0
+        return landed || specialWaypoint
     }
 
     private fun isCrash(motion: PlayerMotion, prevX: Double, prevZ: Double): Boolean {
@@ -331,7 +274,14 @@ internal class Pass(
     }
 
     private fun finish(from: Landing, hop: Hop, runner: Runner, tick: Int): Landing? {
-        if (tick >= (end?.tick ?: Int.MAX_VALUE) || !course.canStop(runner.motion)) return null
+        val prev = end
+        if (prev != null && tick > prev.tick) return null
+        if (prev != null && tick == prev.tick &&
+            course.goalDistanceSqr(runner.motion) >= course.goalDistanceSqr(prev.runner.motion)
+        ) {
+            return null
+        }
+        if (!course.canStop(runner.motion)) return null
         val landing = Landing(from, hop, runner.copy(), tick, place = 0, left = 0f, index = -1)
         end = landing
         return landing
@@ -341,8 +291,16 @@ internal class Pass(
         val motion = runner.motion
         val place = if (lane == null) 0 else lane.place(motion, from.place, tick - from.tick) ?: return null
         val left = (if (lane == null) course.field.left(motion) else lane.left(motion, place)) ?: return null
-        val landing = Landing(from, hop, runner.copy(), tick, place = place, left = left, index = index)
-        landings.computeIfAbsent(tick) { Bucket() }.add(landing)
+        val landing = Landing(
+            from = from,
+            hop = hop,
+            runner = runner.copy(),
+            tick = tick,
+            place = place,
+            left = left,
+            index = index,
+        )
+        landings.computeIfAbsent(tick) { PassSelect.Bucket() }.add(landing)
         return landing
     }
 
@@ -398,7 +356,6 @@ internal class Pass(
     )
 
     private companion object {
-        const val AREA = 8.0
         const val HORIZON = 48
         const val CRASH_SPEED_SQR = 0.15 * 0.15
         const val CRASH_KEEP_SQR = 0.6 * 0.6
