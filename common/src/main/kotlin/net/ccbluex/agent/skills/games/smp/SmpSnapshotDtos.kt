@@ -98,6 +98,7 @@ internal class AuctionBookDto(
     val totalSales: Int? = null,
     val totalReprices: Int? = null,
     val totalFloorReclaims: Int? = null,
+    val totalOrdersClaimed: Int? = null,
 )
 
 /**

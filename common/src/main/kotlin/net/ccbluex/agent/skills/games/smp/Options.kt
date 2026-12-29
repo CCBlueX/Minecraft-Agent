@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.market.ExposureLimits
 import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.MenuSpec
 
@@ -95,6 +96,7 @@ public data class LiveMarketOptions @JvmOverloads constructor(
     public val minAuctionPrice: Double = 100.0,
     public val auctionCooldownTicks: Int = 40,
     public val auction: AuctionOptions = AuctionOptions(),
+    public val exposure: ExposureLimits = ExposureLimits(),
 )
 
 /**
@@ -111,6 +113,7 @@ public data class AuctionOptions @JvmOverloads constructor(
     public val maxPostedOrders: Int = 2,
     public val manageButton: MenuButton = MenuButton.ByName("My Auctions"),
     public val expiredButton: MenuButton = MenuButton.ByName("Expired"),
+    public val claimOrdersButton: MenuButton = MenuButton.ByName("Claim"),
 )
 
 /**

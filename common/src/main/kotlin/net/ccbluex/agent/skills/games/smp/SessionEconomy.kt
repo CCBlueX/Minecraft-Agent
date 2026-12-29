@@ -40,6 +40,9 @@ import net.ccbluex.agent.world.item.Items
 private const val TRADE_RETRY_TICKS = 20L
 
 private val IRON_BLOCK: Item = Item.of("iron_block")
+private val QUARTZ: Item = Item.of("quartz")
+private val GOLD_NUGGET: Item = Item.of("gold_nugget")
+private val CHORUS_FLOWER_ITEM: Item = Item.of("chorus_flower")
 
 internal val COMMODITIES: Set<Item> = setOf(
     Items.BAMBOO,
@@ -64,6 +67,11 @@ internal val COMMODITIES: Set<Item> = setOf(
     Items.IRON_INGOT,
     IRON_BLOCK,
     Items.GOLD_INGOT,
+    QUARTZ,
+    GOLD_NUGGET,
+    Items.BLAZE_ROD,
+    Items.CHORUS_FRUIT,
+    CHORUS_FLOWER_ITEM,
 )
 
 /**
@@ -152,6 +160,7 @@ internal suspend fun Session.executeBestFlip() {
         marketCache.markOrderDelivered(flip.order, delivered)
         flipsExecuted++
         itemsSold += delivered
+        checkpointOnSale()
     } else {
         marketCache.blacklistOrder(flip.order.id, ticks)
         tradeRetryAt = ticks + TRADE_RETRY_TICKS
@@ -182,6 +191,7 @@ internal suspend fun Session.listBestAuction() {
         auctionsListed++
         itemsSold += listed
         auctionRetryAt = ticks + options.economy.live.auctionCooldownTicks
+        checkpointOnSale()
     } else {
         auctionRetryAt = ticks + TRADE_RETRY_TICKS
     }
@@ -202,6 +212,7 @@ internal suspend fun Session.sellBestInventory() {
         if (moved > 0) {
             chainsExecuted++
             itemsSold += moved
+            checkpointOnSale()
             return
         }
     }
@@ -214,7 +225,12 @@ internal suspend fun Session.sellBestInventory() {
         is TradePlan.ProcessAndSell -> executeProcessedSale(plan)
         else -> 0
     }
-    if (moved > 0) itemsSold += moved else tradeRetryAt = ticks + TRADE_RETRY_TICKS
+    if (moved > 0) {
+        itemsSold += moved
+        checkpointOnSale()
+    } else {
+        tradeRetryAt = ticks + TRADE_RETRY_TICKS
+    }
 }
 
 /**

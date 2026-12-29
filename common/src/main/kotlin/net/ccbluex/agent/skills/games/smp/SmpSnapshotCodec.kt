@@ -175,6 +175,7 @@ public object SmpSnapshotCodec {
         totalSales = a.totalSales,
         totalReprices = a.totalReprices,
         totalFloorReclaims = a.totalFloorReclaims,
+        totalOrdersClaimed = a.totalOrdersClaimed,
     )
 
     private fun toMarketDto(m: MarketSnapshot): MarketDto = MarketDto(
@@ -255,6 +256,7 @@ public object SmpSnapshotCodec {
             totalSales = (dto.totalSales ?: 0).coerceAtLeast(0),
             totalReprices = (dto.totalReprices ?: 0).coerceAtLeast(0),
             totalFloorReclaims = (dto.totalFloorReclaims ?: 0).coerceAtLeast(0),
+            totalOrdersClaimed = (dto.totalOrdersClaimed ?: 0).coerceAtLeast(0),
         )
     }
 

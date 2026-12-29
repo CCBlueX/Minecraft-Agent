@@ -56,6 +56,7 @@ import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
@@ -148,6 +149,7 @@ internal class MockSmpServer(
     internal val menus = MockSmpMenus(this)
     internal val round3 = MockSmpRound3(this)
     internal val round4 = MockSmpRound4(this)
+    internal val round7 = MockSmpRound7(this)
 
     val economy: Economy = object : Economy {
         override val balance: Double get() = this@MockSmpServer.balance
@@ -172,9 +174,7 @@ internal class MockSmpServer(
         override val isInSpawn: Boolean get() = mcPlayer.position().toAgent().distanceTo(ownSpawn) <= spawnRadius
         override val spawnRadius: Double = 128.0
         override val serverHome: BlockPos? get() = this@MockSmpServer.serverHome
-        override fun onHomeSet(pos: BlockPos) {
-            this@MockSmpServer.serverHome = pos
-        }
+        override fun onHomeSet(pos: BlockPos) { this@MockSmpServer.serverHome = pos }
         override val combatTagTicks: Int get() = this@MockSmpServer.combatTagTicks
         override val teleportCooldownTicks: Int get() = this@MockSmpServer.teleportCooldownTicks
         override val economy: Economy get() = this@MockSmpServer.economy
@@ -211,6 +211,7 @@ internal class MockSmpServer(
                 auctionSell = "/ah sell {price}",
                 auctionManage = "/ah manage",
                 postOrder = "/order create {item} {qty} {price}",
+                claimOrders = "/orders claim",
             ),
             utility = UtilityCommands(
                 enderChest = "/ec",
@@ -230,6 +231,7 @@ internal class MockSmpServer(
     private val fakeBody = FakeAgentBody(testBody).apply {
         instantLook = true
         levelOverride = object : Level by this@MockSmpServer.level.toAgent() {
+            override val mechanics: Mechanics get() = world.mechanics
             override fun dimension(): String = this@MockSmpServer.dimensionId
             override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
                 world
@@ -238,6 +240,7 @@ internal class MockSmpServer(
 
     val body: AgentBody = object : AgentBody by fakeBody {
         override val containerMenu: ContainerMenu? get() = currentMenu
+        override val isCombat1_8: Boolean get() = round7.isCombat1_8
 
         override fun press(input: Input, exact: Boolean) {
             lastInput = input
@@ -302,6 +305,7 @@ internal class MockSmpServer(
         tickPendingTeleport()
         round3.tickConsumable()
         round4.tickAuctions()
+        round7.tick()
         menus.tickSmelting()
         agent.tick()
     }

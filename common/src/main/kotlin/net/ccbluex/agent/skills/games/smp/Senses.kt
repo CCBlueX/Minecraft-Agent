@@ -263,6 +263,7 @@ public data class MarketCommands @JvmOverloads constructor(
     public val auctionSell: String? = null,
     public val auctionManage: String? = null,
     public val postOrder: String? = null,
+    public val claimOrders: String? = null,
 )
 
 /**

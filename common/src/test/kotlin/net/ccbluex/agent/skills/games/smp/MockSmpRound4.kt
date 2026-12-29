@@ -74,6 +74,7 @@ internal class MockSmpRound4(private val server: MockSmpServer) {
 
     var instantAuctionSell: Boolean = true
     var ownAuctionBuyDelayTicks: Int = 8
+    val ownAuctionItemDelays = HashMap<Item, Int>()
     var onTeamChat: ((String) -> Unit)? = null
 
     val ownAuctions = ArrayList<OwnAuction>()
@@ -110,7 +111,8 @@ internal class MockSmpRound4(private val server: MockSmpServer) {
     fun tickAuctions() {
         if (instantAuctionSell || ownAuctions.isEmpty()) return
         for (own in ownAuctions.toList()) {
-            if (own.expired || server.ticksElapsed - own.listedAtTick < ownAuctionBuyDelayTicks) continue
+            val delay = ownAuctionItemDelays[own.item] ?: ownAuctionBuyDelayTicks
+            if (own.expired || server.ticksElapsed - own.listedAtTick < delay) continue
             val ownUnit = own.price / own.quantity.coerceAtLeast(1)
             val cheapestRival = server.listings
                 .asSequence()
@@ -154,6 +156,7 @@ internal class MockSmpRound4(private val server: MockSmpServer) {
 
     fun handlePostOrder(args: String) {
         postedOrdersLog += args.trim()
+        server.round7.recordPostedOrder(args)
     }
 
     fun handleTeamChat(message: String) {
@@ -165,6 +168,7 @@ internal class MockSmpRound4(private val server: MockSmpServer) {
     fun handleAttack(target: Entity) {
         val held = server.mcPlayer.inventory.getItem(server.mcPlayer.inventory.selectedSlot).toAgent()
         attackWeaponsLog += held.item
+        if (server.round7.handleEntityAttack(target)) return
         if (target !is Player) return
         val mcEnemy = server.level.players().firstOrNull { it.scoreboardName == target.scoreboardName } ?: return
         val enemyBlocking = mcEnemy.isBlocking ||
@@ -190,9 +194,14 @@ internal class MockSmpRound4(private val server: MockSmpServer) {
                 val rad = Math.toRadians(player.yRot.toDouble())
                 val nx = player.x - sin(rad) * 0.8
                 val nz = player.z + cos(rad) * 0.8
-                val ny = (player.y - 0.35).coerceAtLeast(10.0)
+                val groundBelow = !server.world.getBlockState(BlockPos.containing(nx, 9.0, nz)).isAir
+                val rawNy = player.y - 0.35
+                val ny = if (groundBelow) rawNy.coerceAtLeast(10.0) else rawNy
                 player.snapTo(nx, ny, nz, player.yRot, player.xRot)
-                if (ny <= 10.05) player.setOnGround(true)
+                if (groundBelow && ny <= 10.05) {
+                    player.setOnGround(true)
+                    player.stopFallFlying()
+                }
                 true
             }
             input.jump && player.onGround() -> {

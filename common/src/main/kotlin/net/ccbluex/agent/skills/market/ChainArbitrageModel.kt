@@ -65,7 +65,7 @@ public data class ArbitrageEconomics(
 }
 
 /**
- * Budget, margin, fee and search-depth parameters for [ChainArbitrage].
+ * Budget, margin, fee, exposure and search-depth parameters for [ChainArbitrage].
  *
  * @agent gemini-4-neon
  */
@@ -78,6 +78,7 @@ public data class ArbitrageOptions @JvmOverloads constructor(
     public val auctionUndercutRatio: Double = 0.05,
     public val maxDepth: Int = 3,
     public val allowAuctionExit: Boolean = true,
+    public val exposure: ExposureLimits = ExposureLimits.UNLIMITED,
 )
 
 /**

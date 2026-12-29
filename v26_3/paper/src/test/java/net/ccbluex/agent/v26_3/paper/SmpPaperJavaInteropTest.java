@@ -30,16 +30,24 @@ import net.ccbluex.agent.skills.games.smp.PortalSafety;
 import net.ccbluex.agent.skills.games.smp.Role;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec;
+import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore;
+import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions;
 import net.ccbluex.agent.skills.games.smp.StashSnapshot;
 import net.ccbluex.agent.skills.games.smp.StashState;
+import net.ccbluex.agent.skills.games.smp.VoidRecoveryAction;
 import net.ccbluex.agent.skills.market.AuctionBookSnapshot;
+import net.ccbluex.agent.skills.market.ExposureLimits;
 import net.ccbluex.agent.skills.market.FairValueOptions;
 import net.ccbluex.agent.skills.market.FairValueTracker;
+import net.ccbluex.agent.skills.market.MarketExposure;
 import net.ccbluex.agent.world.Level;
+import net.ccbluex.agent.world.item.Items;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
@@ -47,6 +55,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Verifies Java interoperability of [SmpSnapshotCodec], [LevelSenses.Profile], [FairValueTracker] and [PortalSafety]
@@ -111,5 +120,47 @@ class SmpPaperJavaInteropTest {
         assertEquals("JavaPaperBot", profile.getOwnName());
         assertEquals(PartyOptions.class, profile.getParty().getClass());
         assertEquals(DimensionResourceKind.END_CHORUS, PortalSafety.recommendedResourceKind(Level.END));
+    }
+
+    @Test
+    void javaCallersUseSnapshotStoreBakRecoveryAndExposureLimits(@TempDir File dir) throws IOException {
+        File file = new File(dir, "java-store.json");
+        SmpSnapshotStore store = new SmpSnapshotStore(file);
+        SmpSnapshot v1 = new SmpSnapshot(
+            new StashSnapshot(new StashState(new BlockPos(50, 12, 50), new BlockPos(51, 12, 50))),
+            new AuctionBookSnapshot(),
+            new MarketSnapshot(),
+            new PartySnapshot(Role.TRADER, Set.of("JavaMate")),
+            120L
+        );
+        SmpSnapshot v2 = new SmpSnapshot(
+            v1.getStash(),
+            v1.getAuctions(),
+            v1.getMarket(),
+            v1.getParty(),
+            240L
+        );
+        assertTrue(store.save(v1));
+        assertTrue(store.save(v2));
+        assertEquals(2, store.getSaveCount());
+
+        Files.writeString(file.toPath(), "{corrupt-truncated");
+        SmpSnapshot recovered = store.load();
+        assertNotNull(recovered);
+        assertEquals(1, store.getBackupRecoveries());
+        assertEquals(120L, recovered.getSavedAtTicks());
+        assertNotNull(SmpSnapshotCodec.load(file));
+
+        ExposureLimits limits = new ExposureLimits(0.35, 0.75, 0.15);
+        double budget = MarketExposure.availableBudgetFor(
+            Items.DIAMOND,
+            2_000.0,
+            200.0,
+            Collections.emptyMap(),
+            limits
+        );
+        assertEquals(700.0, budget, 1e-6);
+        assertEquals(600, new SnapshotCheckpointOptions().getIntervalTicks());
+        assertEquals(VoidRecoveryAction.PEARL_BACK, VoidRecoveryAction.valueOf("PEARL_BACK"));
     }
 }

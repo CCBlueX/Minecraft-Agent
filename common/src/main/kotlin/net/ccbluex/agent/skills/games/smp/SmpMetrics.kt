@@ -113,6 +113,7 @@ public data class AuctionMetrics @JvmOverloads constructor(
     public val auctionsReclaimed: Int = 0,
     public val ordersPosted: Int = 0,
     public val partialOrdersActive: Int = 0,
+    public val ordersClaimed: Int = 0,
 )
 
 /**

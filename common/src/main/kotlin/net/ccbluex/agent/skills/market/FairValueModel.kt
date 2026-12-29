@@ -126,18 +126,40 @@ public data class FairValueSnapshot @JvmOverloads constructor(
 )
 
 /**
+ * Observed auction liquidity and fill-velocity profile for one [item], used to rank fast-moving flips above slow
+ * illiquid inventory.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class LiquidityProfile @JvmOverloads constructor(
+    public val item: Item,
+    public val observationsPerMinute: Double,
+    public val distinctSellers: Int,
+    public val fillsRecorded: Int = 0,
+    public val velocityScore: Double = 1.0,
+)
+
+/**
  * Verified underpriced auction listing passing confidence, tax, liquidity and anti-manipulation checks.
  *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
-public data class SnipeOpportunity(
+public data class SnipeOpportunity @JvmOverloads constructor(
     public val listing: Listing,
     public val estimate: FairValueEstimate,
     public val expectedResalePrice: Double,
     public val expectedNetProfit: Double,
     public val margin: Double,
-)
+    public val velocityScore: Double = 1.0,
+) {
+    /**
+     * Velocity-weighted expected profit (`expectedNetProfit * velocityScore`) for ranking fast-clearing snipes first.
+     */
+    public val velocityAdjustedProfit: Double
+        get() = expectedNetProfit * velocityScore.coerceAtLeast(0.0)
+}
 
 /**
  * @agent gemini-4-neon

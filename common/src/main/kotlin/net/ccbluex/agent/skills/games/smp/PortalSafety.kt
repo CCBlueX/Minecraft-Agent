@@ -28,14 +28,10 @@ import net.ccbluex.agent.skills.diggingSlot
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.tick.waitTicks
-import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
-import kotlin.math.sqrt
 
 /**
  * Multi-dimension SMP portal-trap detection, safe escape routines and dimension-aware `/rtp` and resource-loop hooks:
@@ -134,17 +130,7 @@ public object PortalSafety {
         agent.skills.fight?.disengage()
         Combat.ensureOffhandTotem(agent)
         val action = planStep(agent, senses, trap)
-        when (action) {
-            PortalEscapeAction.PRE_BUFF_FIRE_RESISTANCE -> applyFireResBuff(agent)
-            PortalEscapeAction.WATER_CLEAR -> applyWaterClear(agent, senses, trap)
-            PortalEscapeAction.CHORUS_ESCAPE -> applyChorusEscape(agent, senses, trap)
-            PortalEscapeAction.BREAK_CAGE -> applyBreakEscape(agent, senses, trap)
-            PortalEscapeAction.EVADE_AMBUSH -> applyAmbushEvasion(agent, senses, trap)
-            PortalEscapeAction.EQUIP_TOTEM,
-            PortalEscapeAction.EMERGENCY_TELEPORT,
-            PortalEscapeAction.NONE,
-            -> Unit
-        }
+        VoidRecovery.applyPortalEscapeAction(agent, senses, trap, action)
         return action
     }
 
@@ -212,6 +198,82 @@ public object PortalSafety {
         economy: Economy? = null,
     ): DimensionResourceKind = DimensionLoops.recommendedKind(dimensionId, economy)
 
+    /**
+     * Actively harvests dimension-native resources around [center] within [range] (Nether quartz/gold veins and
+     * blazes, or End chorus flowers/plants with void-edge safe-walk), returning how many items/nodes were gathered.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public suspend fun harvestDimensionResources(
+        agent: Agent,
+        senses: Senses,
+        center: BlockPos = agent.body.player.blockPosition(),
+        range: Double = 16.0,
+        maxTargets: Int = 6,
+        abort: BooleanSupplier = BooleanSupplier { false },
+    ): Int = DimensionHarvester.harvest(agent, senses, center, range, maxTargets, abort)
+
+    /**
+     * Whether the player stands near a Nether or End portal carrying unbanked valuables that can be quick-stashed
+     * into virtual `/ec` before hopping dimensions.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun needsPrePortalStash(
+        agent: Agent,
+        senses: Senses,
+        portalRadius: Int = 6,
+        minValuableItems: Int = 1,
+    ): Boolean {
+        if (senses.isCombatTagged || senses.commands.utility.enderChest == null) return false
+        val portal = findNearbyPortal(agent.body.level, agent.body.player.blockPosition(), portalRadius) ?: return false
+        if (!portal.closerToCenterThan(agent.body.player.position(), portalRadius + 1.0)) return false
+        return Stash.countStashable(agent, senses) >= minValuableItems.coerceAtLeast(1)
+    }
+
+    /**
+     * Quick-stashes carried valuables into virtual `/ec` prior to entering a Nether or End portal so a surprise exit
+     * trap or spawn ambush cannot wipe high-value cargo; returns how many items were banked.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public suspend fun quickStashBeforePortal(
+        agent: Agent,
+        senses: Senses,
+        options: Options = Options(),
+        abort: BooleanSupplier = BooleanSupplier { false },
+    ): Int {
+        if (abort.asBoolean || senses.isCombatTagged || senses.commands.utility.enderChest == null) return 0
+        return Stash.stashValuables(agent, senses, chest = null, options = options, abort = abort)
+    }
+
+    /**
+     * Whether no solid block lies beneath [pos] down to [Level.minY].
+     */
+    @JvmStatic
+    public fun isOverVoid(level: Level, pos: BlockPos): Boolean = VoidRecovery.isOverVoid(level, pos)
+
+    /**
+     * Whether any adjacent column within [radius] blocks of [feet] drops straight into the void.
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun isNearVoidEdge(level: Level, feet: BlockPos, radius: Int = 2): Boolean =
+        VoidRecovery.isNearVoidEdge(level, feet, radius)
+
+    /**
+     * Executes one reactive tick of End void-edge safety and void-fall recovery (safe-walk edge hold, elytra +
+     * firework rocket climb, ender-pearl throwback, chorus blink or [net.ccbluex.agent.skills.voidrescue.VoidRescue]
+     * clutch fallback).
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun voidRecoveryStep(
+        agent: Agent,
+        senses: Senses,
+        safeGround: Vec3? = null,
+    ): VoidRecoveryAction = VoidRecovery.recoveryStep(agent, senses, safeGround)
+
     private fun planAmbushEscape(senses: Senses, trap: PortalTrap): PortalEscapeAction =
         if (trap.shouldEmergencyTeleport && !senses.isCombatTagged) {
             PortalEscapeAction.EMERGENCY_TELEPORT
@@ -269,82 +331,5 @@ public object PortalSafety {
             cancelled = abort,
         )
         return outcome is TeleportOutcome.Arrived
-    }
-
-    private fun applyFireResBuff(agent: Agent) {
-        val fireRes = CombatBuffs.findFireResistanceSlot(agent.body.player) ?: return
-        CombatBuffs.applyBuffStep(agent, fireRes.first, fireRes.second)
-    }
-
-    private fun applyWaterClear(agent: Agent, senses: Senses, trap: PortalTrap) {
-        val kind = if (PortalHazardKind.LAVA_TRAP in trap.hazards) TrapKind.LAVA else TrapKind.COBWEB
-        TrapEscape.escapeStep(agent, senses, TrapSituation(kind, agent.body.player.blockPosition()))
-    }
-
-    private fun applyChorusEscape(agent: Agent, senses: Senses, trap: PortalTrap) {
-        val target = trap.breakTarget ?: agent.body.player.blockPosition().north()
-        TrapEscape.escapeStep(agent, senses, TrapSituation(TrapKind.BOXED_IN, target))
-    }
-
-    private fun applyBreakEscape(agent: Agent, senses: Senses, trap: PortalTrap) {
-        if (PortalHazardKind.COBWEB_TRAP in trap.hazards) {
-            val web = DimensionLoops.findCobwebPos(agent.body.level, agent.body.player.blockPosition())
-                ?: agent.body.player.blockPosition()
-            TrapEscape.escapeStep(agent, senses, TrapSituation(TrapKind.COBWEB, web))
-            return
-        }
-        val target = trap.breakTarget ?: return
-        TrapEscape.escapeStep(agent, senses, TrapSituation(TrapKind.BOXED_IN, target))
-    }
-
-    private fun applyAmbushEvasion(agent: Agent, senses: Senses, trap: PortalTrap) {
-        if (PortalHazardKind.CRYSTAL_AMBUSH in trap.hazards) {
-            PvpHazards.detect(agent, senses, trap.camper)?.let {
-                Combat.evadeStep(agent, it)
-                return
-            }
-        }
-        val camper = trap.camper
-        if (camper != null) {
-            val player = agent.body.player
-            val canPearl = player.inventory.countItem(Items.ENDER_PEARL) > 0 &&
-                !player.cooldowns.isOnCooldown(Items.ENDER_PEARL)
-            Combat.fleeStep(agent, camper, usePearl = canPearl, useElytra = CombatCounterplay.canElytraEscape(agent))
-            return
-        }
-        if (PortalHazardKind.LAVA_TRAP in trap.hazards) {
-            val feet = agent.body.player.blockPosition()
-            val level = agent.body.level
-            val standingInLava = level.getFluidState(feet).type == Fluid.LAVA ||
-                level.getBlockState(feet).`is`(Blocks.LAVA)
-            if (standingInLava) {
-                TrapEscape.escapeStep(agent, senses, TrapSituation(TrapKind.LAVA, feet))
-            } else {
-                stepAwayFromPortal(agent, trap.portalPos)
-            }
-        }
-    }
-
-    private fun stepAwayFromPortal(agent: Agent, portalPos: BlockPos) {
-        val pos = agent.body.player.position()
-        val dx = pos.x - (portalPos.x + 0.5)
-        val dz = pos.z - (portalPos.z + 0.5)
-        val len = sqrt(dx * dx + dz * dz)
-        val dirX = if (len > 0.1) dx / len else 1.0
-        val dirZ = if (len > 0.1) dz / len else 0.0
-        val away = Vec3(pos.x + dirX * 6.0, pos.y, pos.z + dirZ * 6.0)
-        agent.walkTo(away, 1.0)
-        agent.body.press(
-            Input(
-                forward = true,
-                backward = false,
-                left = false,
-                right = false,
-                jump = false,
-                shift = false,
-                sprint = true,
-            ),
-            exact = false,
-        )
     }
 }

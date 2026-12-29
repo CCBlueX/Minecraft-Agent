@@ -38,6 +38,7 @@ public data class EconomyStatusRules @JvmOverloads constructor(
     public val listingUnavailableKeywords: List<String> = DEFAULT_LISTING_UNAVAILABLE,
     public val commandRejectedKeywords: List<String> = DEFAULT_COMMAND_REJECTED,
     public val auctionExpiredKeywords: List<String> = DEFAULT_AUCTION_EXPIRED,
+    public val postedOrderFilledKeywords: List<String> = DEFAULT_POSTED_ORDER_FILLED,
 ) {
     public companion object {
         internal val DEFAULT_BALANCE_PATTERNS: List<Regex> = listOf(
@@ -89,6 +90,12 @@ public data class EconomyStatusRules @JvmOverloads constructor(
             "auction expired",
             "claim expired",
             "returned to expired",
+        )
+        internal val DEFAULT_POSTED_ORDER_FILLED: List<String> = listOf(
+            "your buy order",
+            "claim your order",
+            "items ready to claim",
+            "buy order was filled",
         )
     }
 }
@@ -261,6 +268,10 @@ public object StatusParser {
     ) {
         if (rules.auctionExpiredKeywords.any { it in lower }) {
             out += ServerEvent.AuctionExpired(clean)
+        }
+        if (rules.postedOrderFilledKeywords.any { it in lower }) {
+            val qty = Regex("""\b([0-9]+)\b""").find(clean)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+            out += ServerEvent.PostedOrderFilled(clean, qty)
         }
         if (rules.listingUnavailableKeywords.any { it in lower }) {
             out += ServerEvent.ListingUnavailable(clean)

@@ -65,8 +65,12 @@ internal fun Session.applyServerEvent(event: ServerEvent) {
             if ("combat" in lower) blockedCommandsPrevented++
         }
         is ServerEvent.TpaOffer -> handleLiveTpaOffer(event)
-        is ServerEvent.SaleCompleted ->
-            auctionBook.recordSale(event.amount, event.channel, options.economy.live.auctionTaxRate)
+        is ServerEvent.SaleCompleted -> {
+            val sold = auctionBook.recordSale(event.amount, event.channel, options.economy.live.auctionTaxRate)
+            if (sold != null) marketCache.fairValue.recordFill(sold.item, ticks)
+            checkpointOnSale()
+        }
+        is ServerEvent.PostedOrderFilled -> pendingPostedClaims++
         is ServerEvent.AuctionExpired -> auctionBook.markOldestExpired()
         is ServerEvent.TeamAlert -> triggerTeamEvacuation()
         is ServerEvent.BalanceUpdated,
@@ -84,8 +88,9 @@ private fun Session.handleLiveTpaOffer(offer: ServerEvent.TpaOffer) {
 
 private fun Session.triggerTeamEvacuation() {
     if (evacuating) return
-    val hasVault = stashState.home != null || senses.serverHome != null ||
-        stashState.chest != null || partyOptions.sharedChest != null
+    val active = activeStash()
+    val hasVault = active.home != null || activeDimensionHome() != null ||
+        active.chest != null || partyOptions.sharedChest != null
     if (!hasVault) return
     evacuating = true
     goal = "TEAM_ALERT"
@@ -124,6 +129,7 @@ private const val BUFF_COUNT_COOLDOWN = 20L
  */
 internal fun Session.tickPvpAndCombatTag(): Boolean {
     val live = liveSenses()
+    if (handleVoidRecoveryTick(live)) return true
     if (handlePortalSafetyTick(live)) return true
     val recentAttacker = attacker.takeIf { ticks - attackedAt <= ATTACKER_MEMORY_TICKS }
     val criticalTotems = (totemPoppedInFight || everCarriedMultipleTotems) &&
@@ -137,6 +143,27 @@ internal fun Session.tickPvpAndCombatTag(): Boolean {
         wasInTrap = false
     }
     return applyCombatDecision(decision, live)
+}
+
+private fun Session.handleVoidRecoveryTick(live: Senses): Boolean {
+    val action = PortalSafety.voidRecoveryStep(agent, live, lastSafeGround)
+    if (action == VoidRecoveryAction.NONE || action == VoidRecoveryAction.EDGE_HOLD) {
+        val player = agent.body.player
+        val safe = player.onGround() && !PortalSafety.isOverVoid(agent.body.level, player.blockPosition())
+        if (wasInVoidRecovery && safe) {
+            voidRescuesCompleted++
+            wasInVoidRecovery = false
+            agent.body.releaseHotbarSlot()
+        }
+        return false
+    }
+    dropJob()
+    wasInVoidRecovery = true
+    if (Combat.restockOffhandTotem(agent)) totemsRestocked++
+    if (action == VoidRecoveryAction.ELYTRA_ROCKET_CLIMB && agent.body.player.isFallFlying) elytraEscapes++
+    enterPhase("VoidRescue")
+    goal = action.name
+    return true
 }
 
 private fun Session.handlePortalSafetyTick(live: Senses): Boolean {
@@ -263,7 +290,7 @@ private fun Session.handleFleeDecision(decision: CombatDecision.Flee) {
 private fun Session.handleTagDecision(decision: CombatDecision.HoldOutTag) {
     if (Combat.restockOffhandTotem(agent)) totemsRestocked++
     Combat.holdOutTag(agent)
-    val home = senses.serverHome ?: stashState.home
+    val home = activeDimensionHome()
     if (needsEmergencyHome(home) || senses.isInSpawn) blockedCommandsPrevented++
     enterPhase("CombatTag")
     goal = "${decision.remainingTicks}t"

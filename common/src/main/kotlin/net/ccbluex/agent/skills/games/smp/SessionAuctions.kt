@@ -231,7 +231,7 @@ internal suspend fun Session.pullForPartialOrder() {
     }
 }
 
-private fun Session.orderSourceChest(): BlockPos? = partyOptions.sharedChest ?: stashState.chest
+private fun Session.orderSourceChest(): BlockPos? = partyOptions.sharedChest ?: activeStash().chest
 
 private fun Session.bestRestockableOrder(economy: Economy): BuyOrder? = economy.buyOrders
     .asSequence()
@@ -288,6 +288,8 @@ internal fun Session.canPostProfitOrder(): Boolean {
         reserveBalance = options.economy.reserveBalance,
         minMargin = cfg.minOrderPostMargin,
         maxPostedOrders = cfg.maxPostedOrders,
+        exposure = options.economy.live.exposure,
+        fairValue = marketCache.fairValue,
     ) != null
 }
 
@@ -307,6 +309,8 @@ internal suspend fun Session.postProfitOrder() {
         reserveBalance = options.economy.reserveBalance,
         minMargin = cfg.minOrderPostMargin,
         maxPostedOrders = cfg.maxPostedOrders,
+        exposure = options.economy.live.exposure,
+        fairValue = marketCache.fairValue,
     ) ?: return
     val cmd = senses.commands.postOrder(proposal.inputItem, proposal.quantity, proposal.bidUnitPrice) ?: return
     senses.sendCommand(cmd)

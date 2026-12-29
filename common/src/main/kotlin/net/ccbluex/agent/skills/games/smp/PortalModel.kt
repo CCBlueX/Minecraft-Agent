@@ -111,7 +111,23 @@ public data class DimensionRtpPlan @JvmOverloads constructor(
 )
 
 /**
- * Multi-dimension portal-escape, resource-loop and cross-item arbitrage counters recorded by [Smp].
+ * Reactive void-edge or void-fall recovery action selected by [PortalSafety.voidRecoveryStep].
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public enum class VoidRecoveryAction {
+    NONE,
+    EDGE_HOLD,
+    ELYTRA_ROCKET_CLIMB,
+    PEARL_BACK,
+    CHORUS_BLINK,
+    CLUTCH_BLOCK,
+}
+
+/**
+ * Multi-dimension portal-escape, resource-loop, pre-portal stash, void-rescue and cross-item arbitrage counters
+ * recorded by [Smp].
  *
  * @agent gemini-4-neon
  */
@@ -121,4 +137,6 @@ public data class DimensionMetrics @JvmOverloads constructor(
     public val portalTeleportsExecuted: Int = 0,
     public val dimensionResourcesGathered: Int = 0,
     public val chainArbitragesExecuted: Int = 0,
+    public val prePortalStashes: Int = 0,
+    public val voidRescuesCompleted: Int = 0,
 )

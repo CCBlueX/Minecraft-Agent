@@ -136,21 +136,10 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         populateListingPage(ListingSource.AUCTION, null)
         openMenu()
     }
-    fun openAuctionManageMenu() {
-        openEmptyMenu("ah-manage")
-        server.round4.populateManageMenu(menuSlots)
-    }
-    fun openOrdersMenu() {
-        openMenuKind = "orders-list"
-        openMenuPage = 1
-        populateOrdersPage()
-        openMenu()
-    }
-    fun openEnderChestMenu() {
-        openMenuKind = "ec"
-        menuSlots = server.enderChest
-        openMenu()
-    }
+    fun openAuctionManageMenu() { openEmptyMenu("ah-manage"); server.round4.populateManageMenu(menuSlots) }
+    fun openOrdersMenu() { openMenuKind = "orders-list"; openMenuPage = 1; populateOrdersPage(); openMenu() }
+    fun openOrdersClaimMenu() { openEmptyMenu("orders-claim"); server.round7.populateClaimMenu(menuSlots) }
+    fun openEnderChestMenu() { openMenuKind = "ec"; menuSlots = server.enderChest; openMenu() }
     fun openGravesMenu() {
         openEmptyMenu("graves-list")
         if (server.activeGrave != null) menuSlots[13] = namedStack(Items.CHEST, "§6Grave #1")
@@ -276,6 +265,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
             if (!stack.isEmpty) {
                 server.mcPlayer.inventory.add(stack.copy())
                 menuSlots[slotIndex] = McItemStack.EMPTY
+                if (openMenuKind == "orders-claim") server.round7.consumeClaimedStack(stack)
             }
             return
         }

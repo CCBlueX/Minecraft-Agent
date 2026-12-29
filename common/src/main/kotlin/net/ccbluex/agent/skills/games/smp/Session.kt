@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.games.smp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
 import net.ccbluex.agent.skills.games.RoundState
@@ -58,6 +59,8 @@ internal class Session(
     var partyOptions: PartyOptions = config.partyOptions
         internal set
     val kitRenewalOptions: KitRenewalOptions = config.kitRenewal
+    val snapshotStore: SmpSnapshotStore? = config.snapshotStore
+    val checkpointOptions: SnapshotCheckpointOptions = config.checkpoint
 
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
@@ -84,6 +87,14 @@ internal class Session(
     internal var farmerExpandRetryAt = 0L
     internal var smelterRetryAt = 0L
     internal var kitRenewalRetryAt = 0L
+    internal var dimensionHarvestRetryAt = 0L
+    internal var prePortalStashRetryAt = 0L
+    internal var postedClaimRetryAt = 0L
+    internal var pendingPostedClaims = 0
+    internal var lastCheckpointTick = 0L
+    internal var lastDimensionId: String = agent.body.level.dimension()
+    internal var lastSafeGround: Vec3? = null
+    internal var wasInVoidRecovery = false
     internal var lastRaidCalloutTick = -1000L
     internal var lastUnderKittedFleeTick = -100L
     internal var patrolIndex = 0
@@ -171,6 +182,8 @@ internal class Session(
     internal var portalTeleportsExecuted = 0
     internal var dimensionResourcesGathered = 0
     internal var chainArbitragesExecuted = 0
+    internal var prePortalStashes = 0
+    internal var voidRescuesCompleted = 0
     var hazardsEvaded = 0
         internal set
 
@@ -197,6 +210,10 @@ internal class Session(
             agent.body.respawn()
             return
         }
+        if (player.onGround() && !PortalSafety.isOverVoid(agent.body.level, player.blockPosition())) {
+            lastSafeGround = player.position()
+        }
+        tickCheckpoints()
         maintainTotemState()
         handleIncomingRequests()
         checkWatcherPerimeter()
@@ -206,7 +223,7 @@ internal class Session(
             return
         }
         val sheltered = agent.isShutIn()
-        if (dangers.tick(agent, sheltered)) {
+        if (!shouldPreferBlazeHarvest() && dangers.tick(agent, sheltered)) {
             if (!sheltered) dropJob()
             enterPhase("Dangers")
             scope.tick()
@@ -264,7 +281,7 @@ internal class Session(
 
     private fun launchNextTask() {
         hitSignal = false
-        val home = senses.serverHome ?: stashState.home
+        val home = activeDimensionHome()
         when {
             evacuating -> launch("Evacuating") { evacuateBase() }
             needsEmergencyHome(home) -> launch("RetreatHome") { retreatHome() }
@@ -273,6 +290,7 @@ internal class Session(
             shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
             needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
             needsKitRenewal() -> launch("RenewingKit") { renewCombatKit() }
+            needsPrePortalStashNow() -> launch("PrePortalStash") { quickStashBeforePortal() }
             launchRoleSpecificTask() -> Unit
             else -> launchGeneralTask()
         }
@@ -283,6 +301,7 @@ internal class Session(
             shouldStashNow() -> launch("Stashing") { stashValuables() }
             needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
             needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }
+            needsPostedOrderClaim() -> launch("ClaimingOrder") { claimAndProcessPostedOrder() }
             canChainArbitrageNow() -> launch("ChainArbitrage") { executeChainArbitrage() }
             canFlipNow() -> launch("Flipping") { executeBestFlip() }
             canSnipeNow() -> launch("SnipingAuction") { executeBestSnipe() }
@@ -293,6 +312,7 @@ internal class Session(
             canPostProfitOrder() -> launch("PostingOrder") { postProfitOrder() }
             wantsUpgradePurchase() -> launch("Shopping") { buyNextUpgrade() }
             needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
+            hasDimensionResources() -> launch("DimensionHarvest") { harvestDimensionResources() }
             hasRipeFarm() -> launch("Farming") { farmCrops() }
             hasExpandableFarm() -> launch("ExpandingFarm") { expandFarmCrops() }
             needsSmelterService() -> launch("ServicingSmelter") { serviceSmelterAndHoppers() }
@@ -311,7 +331,7 @@ internal class Session(
 
     internal fun needsEmergencyHome(home: BlockPos?): Boolean {
         if (home == null || senses.commands.teleport.home == null) return false
-        val sameDimension = stashState.dimensionId == currentDimension()
+        val sameDimension = activeStash().home == home || stashState.dimensionId == currentDimension()
         if (sameDimension && home.closerToCenterThan(agent.body.player.position(), HOME_NEAR_DISTANCE)) {
             pendingEmergencyHome = false
             return false
@@ -322,58 +342,21 @@ internal class Session(
         return hearts <= options.lifesteal.criticalHearts
     }
 
-    private fun needsHeartWithdrawal(): Boolean {
-        if (options.mode != Mode.LIFESTEAL) return false
-        val hearts = effectiveHearts ?: return false
-        return hearts > options.lifesteal.safeHeartBuffer && senses.commands.utility.withdrawHeart != null
-    }
+    private fun needsHeartWithdrawal(): Boolean =
+        options.mode == Mode.LIFESTEAL &&
+            (effectiveHearts ?: Int.MIN_VALUE) > options.lifesteal.safeHeartBuffer &&
+            senses.commands.utility.withdrawHeart != null
 
     private fun shouldLeaveSpawn(): Boolean =
         senses.isInSpawn && teleportFailures < options.teleport.maxAttempts
 
-    private fun shouldRecoverGrave(): Boolean {
-        val grave = senses.activeGrave ?: return false
-        return ticks >= graveRetryAt && Graves.skipReason(grave, senses.clockMillis, graveTries, options.grave) == null
-    }
+    private fun shouldRecoverGrave(): Boolean =
+        senses.activeGrave?.let {
+            ticks >= graveRetryAt && Graves.skipReason(it, senses.clockMillis, graveTries, options.grave) == null
+        } == true
 
     private fun needsHiddenBase(home: BlockPos?): Boolean =
         home == null && !senses.isInSpawn && landingPos != null && !baseBuilt
-
-    internal fun shouldStashNow(): Boolean {
-        val count = Stash.countStashable(agent, senses, stashKeepCounts())
-        if (count < options.stash.minStashItems) return false
-        return senses.commands.utility.enderChest != null || activeStash().chest != null
-    }
-
-    internal fun canDryKelpNow(): Boolean {
-        if (!options.farm.dryKelp || ticks < dryRetryAt) return false
-        val economy = effectiveEconomy() ?: return false
-        val kelp = agent.body.player.inventory.countItem(Items.KELP)
-        return kelp >= options.farm.dryBatchSize && SmpFarm.shouldDryKelp(economy, kelp)
-    }
-
-    internal fun needsFarmOverflow(): Boolean {
-        if (!options.farm.overflowToChest || ticks < overflowRetryAt) return false
-        val inv = agent.body.player.inventory
-        val freeSlots = (0 until Inventory.INVENTORY_SIZE).count { inv.getItem(it).isEmpty }
-        if (freeSlots > 6) return false
-        val center = activeHomeCenter()
-        return SmpFarmExpansion.hasOverflowTarget(agent.body.level, center, options.farm.range, activeStash().chest)
-    }
-
-    internal fun hasRipeFarm(): Boolean =
-        SmpFarm.hasRipeCrops(agent.body.level, activeHomeCenter(), options.farm.range)
-
-    internal fun hasExpandableFarm(): Boolean {
-        if (!options.farm.expandFarm) return false
-        val center = activeHomeCenter()
-        val inv = agent.body.player.inventory
-        val reserve = options.farm.expandReserve.coerceAtLeast(0)
-        return listOf(Items.SUGAR_CANE, Items.BAMBOO, Items.CACTUS).any { crop ->
-            inv.countItem(crop) > reserve &&
-                SmpFarm.findExpansionSpots(agent.body.level, center, options.farm.range, crop).isNotEmpty()
-        }
-    }
 
     internal fun dropJob() {
         job?.cancel()

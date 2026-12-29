@@ -106,6 +106,7 @@ internal fun MockSmpServer.breakBlockAt(pos: BlockPos): Boolean {
             giveItem(Items.COBBLESTONE, 1)
         blockId == "minecraft:player_head" ->
             graveLoot.remove(pos)?.forEach { if (!it.isEmpty) mcPlayer.inventory.add(it) }
+        else -> round7.handleExtraBlockDrop(blockId)
     }
     return true
 }
@@ -148,8 +149,9 @@ internal fun MockSmpServer.handleUseItem(): Boolean {
     val rad = Math.toRadians(mcPlayer.yRot.toDouble())
     val nx = mcPlayer.x - sin(rad) * 14.0
     val nz = mcPlayer.z + cos(rad) * 14.0
-    val y = level.toAgent().getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, nx.toInt(), nz.toInt()).toDouble()
-    mcPlayer.snapTo(nx, y, nz, mcPlayer.yRot, mcPlayer.xRot)
+    val rawY = level.toAgent().getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, nx.toInt(), nz.toInt()).toDouble()
+    val (tx, ty, tz) = round7.adjustPearlLanding(nx, nz, rawY)
+    mcPlayer.snapTo(tx, ty, tz, mcPlayer.yRot, mcPlayer.xRot)
     mcPlayer.setOnGround(true)
     return true
 }
@@ -186,6 +188,7 @@ internal fun MockSmpServer.dispatchCommand(raw: String) {
         cmd.startsWith("/ah sell ") -> handleAuctionSell(cmd.removePrefix("/ah sell ").trim())
         cmd == "/ah" -> menus.openAuctionMenu()
         cmd.startsWith("/order create ") -> round4.handlePostOrder(cmd.removePrefix("/order create "))
+        cmd == "/orders claim" -> menus.openOrdersClaimMenu()
         cmd == "/orders" -> menus.openOrdersMenu()
         cmd == "/ec" -> menus.openEnderChestMenu()
         cmd == "/graves" -> menus.openGravesMenu()

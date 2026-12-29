@@ -42,8 +42,8 @@ public object ChainArbitrage {
     private const val DIRECT_FLIP_TICKS = BUY_OVERHEAD_TICKS + ORDER_SELL_TICKS
 
     /**
-     * Finds all profitable cross-item buy -> process -> sell opportunities in [economy], ranked by net `$/min`
-     * descending (tie-broken by total net profit).
+     * Finds all profitable cross-item buy -> process -> sell opportunities in [economy], ranked by velocity-adjusted
+     * net `$/min` descending (tie-broken by total net profit) while respecting [ArbitrageOptions.exposure] caps.
      */
     @JvmStatic
     @JvmOverloads
@@ -53,11 +53,12 @@ public object ChainArbitrage {
         steps: List<ConversionStep> = ProfitChains.catalogFor(economy),
         fairValue: FairValueTracker? = null,
         ownerName: String = "",
+        committedByItem: Map<Item, Double> = emptyMap(),
     ): List<ChainArbitragePlan> {
         val spendable = (economy.balance - options.reserveBalance).coerceAtLeast(0.0)
         if (spendable <= 0.0 || steps.isEmpty()) return emptyList()
         val byInput = steps.groupBy { it.conversion.input }
-        val ctx = SearchContext(economy, options, byInput, fairValue, ownerName)
+        val ctx = SearchContext(economy, options, byInput, fairValue, ownerName, committedByItem)
         return economy.listings
             .mapNotNull { listing -> bestPlanForListing(ctx, listing, spendable) }
             .sortedWith(
@@ -78,17 +79,27 @@ public object ChainArbitrage {
         steps: List<ConversionStep> = ProfitChains.catalogFor(economy),
         fairValue: FairValueTracker? = null,
         ownerName: String = "",
+        committedByItem: Map<Item, Double> = emptyMap(),
     ): ArbitrageChoice? {
         val bestFlip = Trading.bestFlips(
             economy = economy,
             minMargin = options.minMargin,
             minProfit = options.minProfit,
             reserveBalance = options.reserveBalance,
-        ).firstOrNull()?.let { flip ->
+        ).firstOrNull { flip ->
+            val budget = MarketExposure.availableBudgetFor(
+                flip.listing.stack.item,
+                economy.balance,
+                options.reserveBalance,
+                committedByItem,
+                options.exposure,
+            )
+            flip.listing.price <= budget
+        }?.let { flip ->
             val perMin = flip.expectedProfit / (DIRECT_FLIP_TICKS / TICKS_PER_MINUTE)
             ArbitrageChoice.DirectFlip(flip, perMin)
         }
-        val bestChain = bestChainArbitrage(economy, options, steps, fairValue, ownerName)
+        val bestChain = bestChainArbitrage(economy, options, steps, fairValue, ownerName, committedByItem)
             .firstOrNull()
             ?.let(ArbitrageChoice::ChainSpread)
         return when {
@@ -106,7 +117,17 @@ public object ChainArbitrage {
         listing: Listing,
         spendable: Double,
     ): ChainArbitragePlan? {
-        if (!isEligibleListing(listing, spendable, ctx.ownerName, ctx.fairValue)) return null
+        val itemBudget = minOf(
+            spendable,
+            MarketExposure.availableBudgetFor(
+                listing.stack.item,
+                ctx.economy.balance,
+                ctx.options.reserveBalance,
+                ctx.committedByItem,
+                ctx.options.exposure,
+            ),
+        )
+        if (!isEligibleListing(listing, itemBudget, ctx.ownerName, ctx.fairValue)) return null
         val rootItem = listing.stack.item
         val candidates = ArrayList<ChainArbitragePlan>()
         search(
@@ -174,7 +195,7 @@ public object ChainArbitrage {
             if (ctx.options.allowAuctionExit) auctionExit(ctx, cursor.item, cursor.quantity) else null,
         )
         return exits
-            .mapNotNull { exit -> buildPlan(ctx.options, listing, cursor, leftoverRevenue, exit) }
+            .mapNotNull { exit -> buildPlan(ctx, listing, cursor, leftoverRevenue, exit) }
             .maxWithOrNull(
                 compareBy<ChainArbitragePlan> { it.economics.profitPerMinute }
                     .thenBy { it.economics.expectedNetProfit },
@@ -182,12 +203,25 @@ public object ChainArbitrage {
     }
 
     private fun buildPlan(
-        options: ArbitrageOptions,
+        ctx: SearchContext,
         listing: Listing,
         cursor: Cursor,
         leftoverRevenue: Double,
         exit: ExitCandidate,
     ): ChainArbitragePlan? {
+        val options = ctx.options
+        val liquidity = if (exit.channel == SaleChannel.AUCTION_HOUSE) ctx.fairValue?.liquidity(cursor.item) else null
+        if (!MarketExposure.passesVelocityFloor(exit.channel, liquidity, options.exposure)) return null
+        if (exit.channel == SaleChannel.AUCTION_HOUSE) {
+            val outBudget = MarketExposure.availableBudgetFor(
+                cursor.item,
+                ctx.economy.balance,
+                options.reserveBalance,
+                ctx.committedByItem,
+                options.exposure,
+            )
+            if (listing.price + cursor.processingCost > outBudget) return null
+        }
         val gross = exit.grossRevenue + leftoverRevenue
         val costs = ArbitrageCosts(listing.price, cursor.processingCost, exit.auctionFee)
         val net = gross - costs.totalCost
@@ -195,7 +229,8 @@ public object ChainArbitrage {
         val margin = if (capital > 0.0) net / capital else 0.0
         if (net < options.minProfit || margin < options.minMargin) return null
         val totalTicks = (BUY_OVERHEAD_TICKS + cursor.processingTicks + exit.sellTicks).coerceAtLeast(1)
-        val perMin = net / (totalTicks / TICKS_PER_MINUTE)
+        val rawPerMin = net / (totalTicks / TICKS_PER_MINUTE)
+        val perMin = MarketExposure.velocityAdjustedProfitPerMinute(rawPerMin, exit.channel, liquidity)
         return ChainArbitragePlan(
             listing = listing,
             steps = cursor.path,
@@ -269,6 +304,7 @@ public object ChainArbitrage {
         val byInput: Map<Item, List<ConversionStep>>,
         val fairValue: FairValueTracker?,
         val ownerName: String,
+        val committedByItem: Map<Item, Double>,
     )
 
     private data class Cursor(

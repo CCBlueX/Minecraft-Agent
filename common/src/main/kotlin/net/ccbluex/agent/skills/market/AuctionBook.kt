@@ -23,7 +23,6 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.world.item.Item
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.floor
 
 /**
  * Tracks active `/ah` listings against a per-player slot cap, reacts to realized sales, detects undercut or expired
@@ -90,6 +89,12 @@ public class AuctionBook @JvmOverloads constructor(
         private set
 
     /**
+     * Number of self-posted raw-input buy orders claimed after filling.
+     */
+    public var totalOrdersClaimed: Int = 0
+        private set
+
+    /**
      * Snapshot of tracked incomplete partial buy-order deliveries.
      */
     public val activeOrders: List<PartialOrderProgress> get() = orders.values.filter { !it.isComplete }
@@ -113,14 +118,7 @@ public class AuctionBook @JvmOverloads constructor(
     ): TrackedAuction? {
         if (!hasFreeSlot || quantity <= 0 || listPrice <= 0.0) return null
         val id = listingId ?: "own-ah-${nextId++}"
-        val entry = TrackedAuction(
-            listingId = id,
-            item = item,
-            quantity = quantity,
-            listPrice = listPrice,
-            listedAtTick = nowTicks,
-            ttlTicks = ttlTicks.coerceAtLeast(1L),
-        )
+        val entry = TrackedAuction(id, item, quantity, listPrice, nowTicks, ttlTicks.coerceAtLeast(1L))
         listings += entry
         return entry
     }
@@ -221,9 +219,10 @@ public class AuctionBook @JvmOverloads constructor(
         val clampedTax = taxRate.coerceIn(0.0, 0.9)
         val clampedUndercut = undercutRatio.coerceIn(0.0, 0.5)
         return listings.mapNotNull { auction ->
-            evaluateSingleListing(
+            evaluateAuctionReprice(
                 economy = economy,
                 auction = auction,
+                ownerName = ownerName,
                 nowTicks = nowTicks,
                 taxRate = clampedTax,
                 undercutRatio = clampedUndercut,
@@ -292,7 +291,7 @@ public class AuctionBook @JvmOverloads constructor(
 
     /**
      * Evaluates raw [candidates] through [ProfitChains] and proposes a player buy order for the highest-profit raw
-     * processing input whose post-processing margin clears [minMargin] within [reserveBalance].
+     * processing input whose post-processing margin clears [minMargin] within [reserveBalance] and [exposure] caps.
      */
     @JvmOverloads
     public fun proposeInputBuyOrder(
@@ -302,23 +301,34 @@ public class AuctionBook @JvmOverloads constructor(
         minMargin: Double = 0.25,
         maxPostedOrders: Int = 2,
         targetBatches: Int = 4,
+        exposure: ExposureLimits = ExposureLimits.UNLIMITED,
+        fairValue: FairValueTracker? = null,
     ): BuyOrderProposal? {
         if (posted.size >= maxPostedOrders) return null
-        val spendable = (economy.balance - reserveBalance).coerceAtLeast(0.0)
-        if (spendable <= 0.0) return null
+        val committed = MarketExposure.committedByItem(this)
         val steps = ProfitChains.catalogFor(economy)
         val postedItems = posted.map { it.inputItem }.toHashSet()
         return candidates
             .asSequence()
             .filter { it !in postedItems }
             .mapNotNull { input ->
+                val budget = MarketExposure.availableBudgetFor(
+                    input,
+                    economy.balance,
+                    reserveBalance,
+                    committed,
+                    exposure,
+                )
+                if (budget <= 0.0) return@mapNotNull null
                 evaluateInputOrderProposal(
-                    economy = economy,
-                    input = input,
-                    steps = steps,
-                    spendable = spendable,
-                    minMargin = minMargin,
-                    targetBatches = targetBatches,
+                    economy,
+                    input,
+                    steps,
+                    budget,
+                    minMargin,
+                    targetBatches,
+                    fairValue,
+                    exposure,
                 )
             }
             .maxByOrNull { it.expectedNetProfit }
@@ -329,6 +339,17 @@ public class AuctionBook @JvmOverloads constructor(
      */
     public fun recordPostedOrder(proposal: BuyOrderProposal) {
         posted += proposal
+    }
+
+    /**
+     * Marks a filled posted raw-input buy order for [inputItem] as claimed and removes it from [postedOrders] so the
+     * next processing cycle can post fresh orders cleanly.
+     */
+    public fun markPostedOrderClaimed(inputItem: Item): BuyOrderProposal? {
+        val index = posted.indexOfFirst { it.inputItem == inputItem }
+        if (index < 0) return null
+        totalOrdersClaimed++
+        return posted.removeAt(index)
     }
 
     /**
@@ -343,6 +364,7 @@ public class AuctionBook @JvmOverloads constructor(
         totalSales = totalSales,
         totalReprices = totalReprices,
         totalFloorReclaims = totalFloorReclaims,
+        totalOrdersClaimed = totalOrdersClaimed,
     )
 
     /**
@@ -366,51 +388,10 @@ public class AuctionBook @JvmOverloads constructor(
         totalSales = snapshot.totalSales
         totalReprices = snapshot.totalReprices
         totalFloorReclaims = snapshot.totalFloorReclaims
+        totalOrdersClaimed = snapshot.totalOrdersClaimed
         val maxSuffix = listings
             .mapNotNull { it.listingId.removePrefix("own-ah-").toIntOrNull() }
             .maxOrNull() ?: 0
         nextId = maxOf(nextId, maxSuffix + 1, listings.size + 1)
-    }
-
-    private fun evaluateSingleListing(
-        economy: Economy,
-        auction: TrackedAuction,
-        nowTicks: Long,
-        taxRate: Double,
-        undercutRatio: Double,
-        minListPrice: Double,
-    ): AuctionAction? {
-        val expired = auction.isExpired(nowTicks)
-        val competingUnit = cheapestCompetitorUnit(economy, auction)
-        val undercut = competingUnit != null && competingUnit < auction.unitPrice - 1.0E-6
-        if (!expired && !undercut) return null
-        val reason = if (undercut) RepriceReason.UNDERCUT else RepriceReason.EXPIRED
-        val baseTotal = competingUnit?.let { minOf(auction.listPrice, it * auction.quantity) } ?: auction.listPrice
-        val rawTarget = floor(baseTotal * (1.0 - undercutRatio)).coerceAtLeast(1.0)
-        val targetPrice = if (rawTarget >= baseTotal) floor(baseTotal - 1.0).coerceAtLeast(1.0) else rawTarget
-        val floorRevenue = instantFloorRevenue(economy, auction.item, auction.quantity)
-        if (targetPrice < minListPrice || targetPrice * (1.0 - taxRate) <= floorRevenue) {
-            return AuctionAction.ReclaimToFloor(auction, floorRevenue, reason)
-        }
-        return AuctionAction.Reprice(auction, targetPrice, competingUnit ?: auction.unitPrice, reason)
-    }
-
-    private fun cheapestCompetitorUnit(economy: Economy, auction: TrackedAuction): Double? =
-        economy.listings
-            .asSequence()
-            .filter {
-                it.source == ListingSource.AUCTION && !it.secondaryCurrency &&
-                    !it.stack.isEmpty && it.stack.item == auction.item && it.price > 0.0 &&
-                    it.id != auction.listingId &&
-                    (ownerName.isEmpty() || !it.seller.equals(ownerName, ignoreCase = true))
-            }
-            .minOfOrNull { it.price / it.stack.count }
-
-    private fun instantFloorRevenue(economy: Economy, item: Item, quantity: Int): Double {
-        val directUnit = Trading.directUnitPrice(economy, item)
-        val order = Trading.bestOrderFor(economy, item, quantity)
-        if (order == null || order.unitPrice <= directUnit) return directUnit * quantity
-        val filled = minOf(quantity, order.remaining)
-        return filled * order.unitPrice + (quantity - filled) * directUnit
     }
 }

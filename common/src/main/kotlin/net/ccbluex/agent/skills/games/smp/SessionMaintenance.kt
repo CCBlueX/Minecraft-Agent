@@ -24,6 +24,7 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
+import net.ccbluex.agent.skills.market.MarketExposure
 import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.MenuOutcome
 import net.ccbluex.agent.skills.market.buyFromMenu
@@ -44,6 +45,8 @@ internal data class SessionConfig(
     val partyOptions: PartyOptions = PartyOptions(),
     val kitRenewal: KitRenewalOptions = KitRenewalOptions.DISABLED,
     val fairValue: FairValueOptions = FairValueOptions(),
+    val snapshotStore: SmpSnapshotStore? = null,
+    val checkpoint: SnapshotCheckpointOptions = SnapshotCheckpointOptions(),
 )
 
 /**
@@ -87,18 +90,23 @@ internal fun Session.recordStash(state: StashState) {
 }
 
 /**
+ * Saved home coordinate in the current dimension, avoiding cross-dimension fallback when in another dimension.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.activeDimensionHome(): BlockPos? {
+    val active = activeStash()
+    if (active.home != null) return active.home
+    return senses.serverHome?.takeIf { stashState.dimensionId == currentDimension() }
+}
+
+/**
  * Home center in the current dimension, falling back to player position when the saved home is in another dimension.
  *
  * @agent gemini-4-neon
  */
-internal fun Session.activeHomeCenter(): BlockPos {
-    val active = activeStash()
-    if (active.home != null) return active.home
-    if (stashState.dimensionId == currentDimension() && senses.serverHome != null) {
-        return senses.serverHome ?: agent.body.player.blockPosition()
-    }
-    return agent.body.player.blockPosition()
-}
+internal fun Session.activeHomeCenter(): BlockPos =
+    activeDimensionHome() ?: agent.body.player.blockPosition()
 
 /**
  * Captures an immutable reconnect-resilient [SmpSnapshot] of [Session]: base/vault and compromised coordinates,
@@ -193,6 +201,8 @@ internal fun Session.canSnipeNow(): Boolean {
         minProfit = options.economy.minFlipProfit,
         ownerName = auctionBook.ownerName,
         nowTicks = ticks,
+        exposure = live.exposure,
+        committedByItem = MarketExposure.committedByItem(auctionBook),
     ).isNotEmpty()
 }
 
@@ -212,6 +222,8 @@ internal suspend fun Session.executeBestSnipe() {
         minProfit = options.economy.minFlipProfit,
         ownerName = auctionBook.ownerName,
         nowTicks = ticks,
+        exposure = live.exposure,
+        committedByItem = MarketExposure.committedByItem(auctionBook),
     ).firstOrNull() ?: return
     if (isEffectivelyCombatTagged) {
         blockedCommandsPrevented++

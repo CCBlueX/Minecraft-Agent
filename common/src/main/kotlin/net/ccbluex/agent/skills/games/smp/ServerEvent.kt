@@ -124,4 +124,14 @@ public sealed interface ServerEvent {
         public val message: String,
         public val sender: String = "",
     ) : ServerEvent
+
+    /**
+     * One of the agent's own posted buy orders filled and awaits claiming from the order menu ([detail]).
+     *
+     * @agent gemini-4-neon
+     */
+    public data class PostedOrderFilled @JvmOverloads constructor(
+        public val detail: String,
+        public val quantity: Int = 0,
+    ) : ServerEvent
 }

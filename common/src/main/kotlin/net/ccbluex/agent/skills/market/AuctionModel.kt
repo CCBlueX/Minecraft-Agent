@@ -172,6 +172,7 @@ public data class AuctionBookSnapshot @JvmOverloads constructor(
     public val totalSales: Int = 0,
     public val totalReprices: Int = 0,
     public val totalFloorReclaims: Int = 0,
+    public val totalOrdersClaimed: Int = 0,
 )
 
 internal fun evaluateInputOrderProposal(
@@ -181,11 +182,19 @@ internal fun evaluateInputOrderProposal(
     spendable: Double,
     minMargin: Double,
     targetBatches: Int,
+    fairValue: FairValueTracker? = null,
+    exposure: ExposureLimits = ExposureLimits.UNLIMITED,
 ): BuyOrderProposal? {
     val probeQty = maxOf(9 * targetBatches.coerceAtLeast(1), 18)
     val chain = ProfitChains.bestChain(economy, input, probeQty, steps = steps)
         ?.takeIf { it.steps.isNotEmpty() && it.economics.inputConsumed > 0 }
         ?: return null
+    val liquidity = if (chain.economics.channel == SaleChannel.AUCTION_HOUSE) {
+        fairValue?.liquidity(chain.output)
+    } else {
+        null
+    }
+    if (!MarketExposure.passesVelocityFloor(chain.economics.channel, liquidity, exposure)) return null
     val netPerInput = chain.economics.expectedNetProfit / chain.economics.inputConsumed
     val directInput = Trading.directUnitPrice(economy, input)
     val competingOrder = Trading.bestOrderFor(economy, input, probeQty)?.unitPrice ?: 0.0
@@ -204,4 +213,44 @@ internal fun evaluateInputOrderProposal(
         expectedNetProfit = qty * profitPerInput,
         margin = margin,
     )
+}
+
+internal fun evaluateAuctionReprice(
+    economy: Economy,
+    auction: TrackedAuction,
+    ownerName: String,
+    nowTicks: Long,
+    taxRate: Double,
+    undercutRatio: Double,
+    minListPrice: Double,
+): AuctionAction? {
+    val expired = auction.isExpired(nowTicks)
+    val competingUnit = economy.listings
+        .asSequence()
+        .filter {
+            it.source == ListingSource.AUCTION && !it.secondaryCurrency &&
+                !it.stack.isEmpty && it.stack.item == auction.item && it.price > 0.0 &&
+                it.id != auction.listingId &&
+                (ownerName.isEmpty() || !it.seller.equals(ownerName, ignoreCase = true))
+        }
+        .minOfOrNull { it.price / it.stack.count }
+    val undercut = competingUnit != null && competingUnit < auction.unitPrice - 1.0E-6
+    if (!expired && !undercut) return null
+    val reason = if (undercut) RepriceReason.UNDERCUT else RepriceReason.EXPIRED
+    val baseTotal = competingUnit?.let { minOf(auction.listPrice, it * auction.quantity) } ?: auction.listPrice
+    val rawTarget = floor(baseTotal * (1.0 - undercutRatio)).coerceAtLeast(1.0)
+    val targetPrice = if (rawTarget >= baseTotal) floor(baseTotal - 1.0).coerceAtLeast(1.0) else rawTarget
+    val floorRevenue = instantFloorRevenue(economy, auction.item, auction.quantity)
+    if (targetPrice < minListPrice || targetPrice * (1.0 - taxRate) <= floorRevenue) {
+        return AuctionAction.ReclaimToFloor(auction, floorRevenue, reason)
+    }
+    return AuctionAction.Reprice(auction, targetPrice, competingUnit ?: auction.unitPrice, reason)
+}
+
+private fun instantFloorRevenue(economy: Economy, item: Item, quantity: Int): Double {
+    val directUnit = Trading.directUnitPrice(economy, item)
+    val order = Trading.bestOrderFor(economy, item, quantity)
+    if (order == null || order.unitPrice <= directUnit) return directUnit * quantity
+    val filled = minOf(quantity, order.remaining)
+    return filled * order.unitPrice + (quantity - filled) * directUnit
 }

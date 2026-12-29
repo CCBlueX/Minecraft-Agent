@@ -88,6 +88,8 @@ public class Agent @JvmOverloads constructor(
      */
     internal var isLettingGo: Boolean = false
 
+    internal var customVoidRecovery: Boolean = false
+
     /**
      * Walks towards [goal] this tick, within [radius]. The last call in a tick wins; abilities tick after the game
      * mode, so their walks go first.
@@ -114,13 +116,21 @@ public class Agent @JvmOverloads constructor(
         pressedExact = exact
     }
 
+    /**
+     * Runs one game tick: the game mode first, then void rescue and active abilities, then the navigator.
+     *
+     * @agent gemini-4-neon
+     */
     public fun tick() {
         ticks++
         game?.tick(this)
-        if (isLettingGo) skills.voidRescue?.letGo(this) else skills.voidRescue?.tick(this)
+        when {
+            isLettingGo -> skills.voidRescue?.letGo(this)
+            !customVoidRecovery -> skills.voidRescue?.tick(this)
+        }
         // A fall into the void owns the hotbar and the keys: eating or swapping weapons then drops the blocks, and a
         // fight left engaged keeps turning the body to its target
-        if (skills.voidRescue?.isRescuing == true) {
+        if (skills.voidRescue?.isRescuing == true || customVoidRecovery) {
             skills.fight?.disengage()
         } else {
             skills.eat?.tick(this)
@@ -144,6 +154,7 @@ public class Agent @JvmOverloads constructor(
             // Cleared after use, so what a skill on the host's TickScope asked for before this tick counts in it
             walkGoal = null
             movementTaken = false
+            customVoidRecovery = false
             this.pressed = null
         }
         idleKeys(navigator.input, guard)?.let { body.press(it, true) }

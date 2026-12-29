@@ -32,6 +32,7 @@ import net.ccbluex.agent.skills.market.ChainArbitragePlan
 import net.ccbluex.agent.skills.market.ChainPlan
 import net.ccbluex.agent.skills.market.ConversionStep
 import net.ccbluex.agent.skills.market.Economy
+import net.ccbluex.agent.skills.market.MarketExposure
 import net.ccbluex.agent.skills.market.ProcessingKind
 import net.ccbluex.agent.skills.market.ProfitChains
 import net.ccbluex.agent.skills.market.SaleChannel
@@ -122,6 +123,7 @@ internal suspend fun Session.executeChainArbitrage() {
         chainArbitragesExecuted++
         chainsExecuted++
         itemsSold += sold
+        checkpointOnSale()
     } else {
         tradeRetryAt = ticks + CHAIN_ARB_RETRY_TICKS
     }
@@ -161,6 +163,7 @@ private fun Session.bestExecutableChainArbitrage(economy: Economy): ChainArbitra
         auctionTaxRate = live.auctionTaxRate,
         auctionUndercutRatio = live.auctionUndercutRatio,
         allowAuctionExit = allowAh,
+        exposure = live.exposure,
     )
     val choice = ChainArbitrage.bestOpportunity(
         economy = economy,
@@ -168,6 +171,7 @@ private fun Session.bestExecutableChainArbitrage(economy: Economy): ChainArbitra
         steps = executable,
         fairValue = marketCache.fairValue,
         ownerName = auctionBook.ownerName,
+        committedByItem = MarketExposure.committedByItem(auctionBook),
     )
     return (choice as? ArbitrageChoice.ChainSpread)?.plan
 }
@@ -211,7 +215,7 @@ private fun Session.hasExitChannelCommand(channel: SaleChannel): Boolean = when 
     SaleChannel.AUCTION_HOUSE -> senses.commands.sellAuction(1L) != null && auctionBook.hasFreeSlot
 }
 
-private suspend fun Session.executeConversionStep(step: ConversionStep, batches: Int): Int {
+internal suspend fun Session.executeConversionStep(step: ConversionStep, batches: Int): Int {
     val conv = step.conversion
     return when (step.kind) {
         ProcessingKind.SMOKE -> {
@@ -227,7 +231,7 @@ private suspend fun Session.executeConversionStep(step: ConversionStep, batches:
     }
 }
 
-private fun Session.canExecuteStep(step: ConversionStep): Boolean = when (step.kind) {
+internal fun Session.canExecuteStep(step: ConversionStep): Boolean = when (step.kind) {
     ProcessingKind.CRAFT -> GridRecipes.of(step.conversion.output).isNotEmpty()
     ProcessingKind.SMOKE, ProcessingKind.SMELT -> hasCarryFuel() && hasNearbyStation(step.kind)
 }

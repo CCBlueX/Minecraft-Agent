@@ -47,6 +47,8 @@ public class Smp @JvmOverloads constructor(
 
     private var session: Session? = null
     private var fairValueOptions: FairValueOptions = FairValueOptions()
+    private var snapshotStore: SmpSnapshotStore? = null
+    private var checkpointOptions: SnapshotCheckpointOptions = SnapshotCheckpointOptions()
     private var pendingSnapshot: SmpSnapshot? = null
     private val pendingEvents = ArrayDeque<ServerEvent>()
 
@@ -169,6 +171,39 @@ public class Smp @JvmOverloads constructor(
     }
 
     /**
+     * Attaches an atomic [SmpSnapshotStore] with `.bak` fallback for automatic checkpointing on evacuation, sales,
+     * dimension switches, periodic intervals and [stop]; immediately queues any existing valid snapshot for restore.
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmOverloads
+    public fun withSnapshotStore(
+        store: SmpSnapshotStore,
+        checkpoint: SnapshotCheckpointOptions = SnapshotCheckpointOptions(),
+    ): Smp {
+        snapshotStore = store
+        checkpointOptions = checkpoint
+        store.load()?.let(::restore)
+        return this
+    }
+
+    /**
+     * Persists the current session snapshot into the attached [SmpSnapshotStore]; returns false when no store is
+     * attached or writing fails.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun saveSnapshot(): Boolean = snapshotStore?.save(snapshot()) == true
+
+    /**
+     * Loads the latest valid snapshot from the attached [SmpSnapshotStore] (falling back to `.bak` on corruption) and
+     * restores it into this [Smp] instance; returns true when restored.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun restoreSnapshot(): Boolean = snapshotStore?.restoreInto(this) == true
+
+    /**
      * Captures an immutable [SmpSnapshot] of session state (vault coordinates, compromised bases, active `/ah` slots,
      * partial buy orders, learned fair-value baselines and party roster) for reconnect-resilient persistence.
      *
@@ -256,7 +291,15 @@ public class Smp @JvmOverloads constructor(
                 senses = smpSenses,
                 options = options,
                 initialStash = initialStash,
-                config = SessionConfig(statusRules, restock, party, kitRenewal, fairValueOptions),
+                config = SessionConfig(
+                    statusRules = statusRules,
+                    restock = restock,
+                    partyOptions = party,
+                    kitRenewal = kitRenewal,
+                    fairValue = fairValueOptions,
+                    snapshotStore = snapshotStore,
+                    checkpoint = checkpointOptions,
+                ),
             ).also { created ->
                 session = created
                 pendingSnapshot?.let { snap ->
@@ -273,6 +316,7 @@ public class Smp @JvmOverloads constructor(
     }
 
     override fun stop(agent: Agent) {
+        session?.checkpointNow()
         session?.stop()
         session = null
     }

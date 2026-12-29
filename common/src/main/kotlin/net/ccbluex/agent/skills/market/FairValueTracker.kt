@@ -59,6 +59,26 @@ public class FairValueTracker @JvmOverloads constructor(
     }
 
     /**
+     * Records a completed sale or fill for [item] at [nowTicks] to strengthen its fill-velocity score.
+     */
+    @JvmOverloads
+    public fun recordFill(item: Item, nowTicks: Long = -1L) {
+        val tick = if (nowTicks >= 0L) effectiveTick(nowTicks) else clockTick
+        val book = books.computeIfAbsent(item) { FairValueBook(it, options) }
+        book.recordFill(tick)
+    }
+
+    /**
+     * Observed liquidity and fill-velocity profile for [item] at [nowTicks].
+     */
+    @JvmOverloads
+    public fun liquidity(item: Item, nowTicks: Long = -1L): LiquidityProfile {
+        val book = books[item] ?: return LiquidityProfile(item, 0.0, 0, 0, 0.0)
+        val tick = queryTick(nowTicks, book.latestObservedTick)
+        return book.liquidity(tick)
+    }
+
+    /**
      * Records one primary-currency auction [listing] if not already observed; returns true when newly added.
      */
     @JvmOverloads
@@ -131,7 +151,7 @@ public class FairValueTracker @JvmOverloads constructor(
 
     /**
      * Evaluates a single [listing] as a fair-value snipe opportunity; returns null when confidence, liquidity,
-     * shop-ceiling, margin or profit gates are not met.
+     * shop-ceiling, velocity, margin or profit gates are not met.
      */
     @JvmOverloads
     public fun evaluateSnipe(
@@ -142,9 +162,19 @@ public class FairValueTracker @JvmOverloads constructor(
         undercutRatio: Double = 0.05,
         minProfit: Double = 50.0,
         ownerName: String = "",
+        exposure: ExposureLimits = ExposureLimits.UNLIMITED,
+        committedByItem: Map<Item, Double> = emptyMap(),
     ): SnipeOpportunity? {
-        if (!isBasicSnipeCandidate(listing, spendable, ownerName)) return null
         val item = listing.stack.item
+        val itemBudget = if (exposure == ExposureLimits.UNLIMITED && committedByItem.isEmpty()) {
+            spendable
+        } else {
+            minOf(
+                spendable,
+                MarketExposure.availableBudgetFor(item, economy.balance, 0.0, committedByItem, exposure),
+            )
+        }
+        if (!isBasicSnipeCandidate(listing, itemBudget, ownerName)) return null
         val unitPrice = listing.price / listing.stack.count
         val book = books[item]
         val tick = queryTick(-1L, book?.latestObservedTick ?: 0L)
@@ -159,6 +189,8 @@ public class FairValueTracker @JvmOverloads constructor(
             rejectedBaitIds += listing.id
             return null
         }
+        val liq = book.liquidity(tick)
+        if (!MarketExposure.passesVelocityFloor(SaleChannel.AUCTION_HOUSE, liq, exposure)) return null
         val shopUnit = cheapestShopUnit(economy, item)
         if (shopUnit != null && unitPrice >= shopUnit) {
             rejectedBaitIds += listing.id
@@ -178,12 +210,13 @@ public class FairValueTracker @JvmOverloads constructor(
             expectedResalePrice = resaleUnit * listing.stack.count,
             expectedNetProfit = expectedNetProfit,
             margin = margin,
+            velocityScore = liq.velocityScore,
         )
     }
 
     /**
      * Observes [economy]'s current auction listings at [nowTicks] and returns all verified snipe opportunities sorted
-     * by expected net profit descending while keeping [reserveBalance] untouched.
+     * by velocity-weighted expected profit descending while keeping [reserveBalance] and [exposure] caps intact.
      */
     @JvmOverloads
     public fun bestSnipes(
@@ -194,6 +227,8 @@ public class FairValueTracker @JvmOverloads constructor(
         minProfit: Double = 50.0,
         ownerName: String = "",
         nowTicks: Long = -1L,
+        exposure: ExposureLimits = ExposureLimits.UNLIMITED,
+        committedByItem: Map<Item, Double> = emptyMap(),
     ): List<SnipeOpportunity> {
         val observeTick = if (nowTicks >= 0L) nowTicks else 0L
         observeAll(economy.listings, observeTick)
@@ -210,10 +245,13 @@ public class FairValueTracker @JvmOverloads constructor(
                     undercutRatio = undercutRatio,
                     minProfit = minProfit,
                     ownerName = ownerName,
+                    exposure = exposure,
+                    committedByItem = committedByItem,
                 )
             }
             .sortedWith(
-                compareByDescending<SnipeOpportunity> { it.expectedNetProfit }
+                compareByDescending<SnipeOpportunity> { it.velocityAdjustedProfit }
+                    .thenByDescending { it.expectedNetProfit }
                     .thenByDescending { it.margin },
             )
     }

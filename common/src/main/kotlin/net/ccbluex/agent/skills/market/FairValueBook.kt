@@ -33,11 +33,48 @@ internal class FairValueBook(
 ) {
     private val window = ArrayDeque<FairValueSample>()
     private val seenIds = HashSet<String>()
+    private val fillTicks = ArrayDeque<Long>()
     private var ewma: Double = 0.0
     private var ewmaUpdatedTick: Long = 0L
     private var initialized = false
     var latestObservedTick: Long = 0L
         private set
+
+    fun recordFill(nowTicks: Long) {
+        val tick = maxOf(nowTicks, latestObservedTick)
+        latestObservedTick = tick
+        fillTicks.addLast(tick)
+        val cap = options.windowSize.coerceAtLeast(4)
+        while (fillTicks.size > cap) fillTicks.removeFirst()
+    }
+
+    fun liquidity(nowTicks: Long): LiquidityProfile {
+        if (window.isEmpty() && fillTicks.isEmpty()) {
+            return LiquidityProfile(item, 0.0, 0, 0, 0.0)
+        }
+        val now = maxOf(nowTicks, latestObservedTick)
+        val reps = sellerRepresentatives(now)
+        val hasTimestamps = now > 0L || window.any { it.observedAtTick > 0L } || fillTicks.any { it > 0L }
+        if (!hasTimestamps) {
+            return LiquidityProfile(item, 1.0, reps.distinctSellers, fillTicks.size, 1.0)
+        }
+        val halfLife = if (options.halfLifeTicks > 0L) options.halfLifeTicks else DEFAULT_VELOCITY_HALF_LIFE
+        val obsWeight = window.sumOf { decayWeight(now - it.observedAtTick, halfLife) }
+        val fillWeight = fillTicks.sumOf { decayWeight(now - it, halfLife) }
+        val earliest = (window.map { it.observedAtTick } + fillTicks).minOrNull() ?: now
+        val spanMinutes = maxOf(now - earliest, MIN_VELOCITY_SPAN_TICKS) / TICKS_PER_MINUTE
+        val obsPerMin = obsWeight / spanMinutes
+        val minSellers = options.minDistinctSellers.coerceAtLeast(1)
+        val sellerFactor = (reps.freshSellers.toDouble() / minSellers).coerceIn(0.25, 1.25)
+        val velocity = if (fillTicks.isNotEmpty()) {
+            val cadence = (obsWeight / 6.0).coerceIn(0.0, 0.9) * sellerFactor
+            val fillBoost = (fillWeight * 0.45).coerceAtMost(1.1)
+            (cadence + fillBoost).coerceIn(MIN_VELOCITY_SCORE, MAX_VELOCITY_SCORE)
+        } else {
+            (obsWeight * 0.12 * sellerFactor).coerceIn(MIN_VELOCITY_SCORE, 1.25)
+        }
+        return LiquidityProfile(item, obsPerMin, reps.distinctSellers, fillTicks.size, velocity)
+    }
 
     fun add(sample: FairValueSample): Boolean {
         if (sample.listingId.isNotEmpty() && !seenIds.add(sample.listingId)) return false
@@ -194,5 +231,10 @@ internal class FairValueBook(
         const val MIN_SPREAD_RATIO = 0.25
         const val TRAP_SPREAD_RATIO = 2.0
         const val STALE_WEIGHT_FLOOR = 0.05
+        const val DEFAULT_VELOCITY_HALF_LIFE = 1_200L
+        const val MIN_VELOCITY_SPAN_TICKS = 120L
+        const val TICKS_PER_MINUTE = 1_200.0
+        const val MIN_VELOCITY_SCORE = 0.05
+        const val MAX_VELOCITY_SCORE = 2.0
     }
 }

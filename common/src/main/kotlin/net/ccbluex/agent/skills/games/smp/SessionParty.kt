@@ -64,7 +64,8 @@ internal fun Session.processPendingTpaOffers() {
  */
 internal fun Session.checkWatcherPerimeter() {
     if (partyOptions.role != Role.WATCHER) return
-    val home = senses.serverHome ?: stashState.home ?: partyOptions.sharedChest ?: return
+    val active = activeStash()
+    val home = activeDimensionHome() ?: partyOptions.sharedChest ?: return
     val raider = Party.detectEarlyRaider(agent, liveSenses(), home, options, partyOptions) ?: return
     if (ticks - lastRaidCalloutTick >= partyOptions.raidCalloutCooldownTicks) {
         if (Party.emitRaidWarning(senses, raider, home)) {
@@ -72,7 +73,7 @@ internal fun Session.checkWatcherPerimeter() {
             lastRaidCalloutTick = ticks
         }
     }
-    if (!evacuating && (baseBuilt || stashState.chest != null || partyOptions.sharedChest != null)) {
+    if (!evacuating && (baseBuilt || active.chest != null || partyOptions.sharedChest != null)) {
         evacuating = true
         goal = "RAID_ALERT"
         dropJob()
@@ -180,6 +181,7 @@ internal fun Session.launchRoleSpecificTask(): Boolean = when (partyOptions.role
 
 private fun Session.launchFarmerTask(): Boolean {
     when {
+        hasDimensionResources() -> launch("DimensionHarvest") { harvestDimensionResources() }
         hasRipeFarm() -> launch("Farming") { farmCrops() }
         canFarmerExpand() -> launch("ExpandingFarm") {
             expandFarmCrops()
@@ -199,6 +201,7 @@ private fun Session.launchTraderTask(): Boolean {
         shouldStashNow() -> launch("Stashing") { stashValuables() }
         needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
         needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }
+        needsPostedOrderClaim() -> launch("ClaimingOrder") { claimAndProcessPostedOrder() }
         canChainArbitrageNow() -> launch("ChainArbitrage") { executeChainArbitrage() }
         canFlipNow() -> launch("Flipping") { executeBestFlip() }
         canSnipeNow() -> launch("SnipingAuction") { executeBestSnipe() }
@@ -226,7 +229,7 @@ private fun Session.launchWatcherTask(): Boolean {
  * @agent gemini-4-neon
  */
 internal suspend fun Session.patrolPerimeter() {
-    val home = senses.serverHome ?: stashState.home ?: partyOptions.sharedChest
+    val home = activeDimensionHome() ?: partyOptions.sharedChest
     if (home == null) {
         waitTicks(10)
         return
@@ -241,4 +244,4 @@ internal suspend fun Session.patrolPerimeter() {
 /**
  * @agent gemini-4-neon
  */
-internal fun Session.sharedTeamChest(): BlockPos? = partyOptions.sharedChest ?: stashState.chest
+internal fun Session.sharedTeamChest(): BlockPos? = partyOptions.sharedChest ?: activeStash().chest

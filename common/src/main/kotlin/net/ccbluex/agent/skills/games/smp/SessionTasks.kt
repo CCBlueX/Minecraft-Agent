@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.tick.waitTicks
+import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
 
 private const val GRAVE_RETRY_TICKS = 600L
@@ -44,6 +45,7 @@ internal suspend fun Session.evacuateBase() {
             baseBuilt = true
             basesEvacuated++
             evacuating = false
+            if (checkpointOptions.saveOnEvacuation) checkpointNow()
         }
         is EvacuationOutcome.Deferred -> waitTicks(10)
         is EvacuationOutcome.Failed -> {
@@ -77,7 +79,7 @@ internal suspend fun Session.withdrawAndStashHeart() {
     senses.sendCommand(cmd)
     heartsWithdrawn += options.lifesteal.withdrawAmount
     waitTicks(5)
-    itemsStashed += Stash.stashValuables(agent, senses, stashState.chest, options, abortCheck())
+    itemsStashed += Stash.stashValuables(agent, senses, activeStash().chest, options, abortCheck())
 }
 
 /**
@@ -148,6 +150,52 @@ internal suspend fun Session.buildHiddenBase() {
         baseBuilt = true
     } else {
         waitTicks(20)
+    }
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.shouldStashNow(): Boolean =
+    Stash.countStashable(agent, senses, stashKeepCounts()) >= options.stash.minStashItems &&
+        (senses.commands.utility.enderChest != null || activeStash().chest != null)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.canDryKelpNow(): Boolean {
+    if (!options.farm.dryKelp || ticks < dryRetryAt) return false
+    val economy = effectiveEconomy() ?: return false
+    val kelp = agent.body.player.inventory.countItem(Items.KELP)
+    return kelp >= options.farm.dryBatchSize && SmpFarm.shouldDryKelp(economy, kelp)
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.needsFarmOverflow(): Boolean {
+    if (!options.farm.overflowToChest || ticks < overflowRetryAt || freeInventorySlots() > 6) return false
+    val center = activeHomeCenter()
+    return SmpFarmExpansion.hasOverflowTarget(agent.body.level, center, options.farm.range, activeStash().chest)
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.hasRipeFarm(): Boolean =
+    SmpFarm.hasRipeCrops(agent.body.level, activeHomeCenter(), options.farm.range)
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Session.hasExpandableFarm(): Boolean {
+    if (!options.farm.expandFarm) return false
+    val center = activeHomeCenter()
+    val inv = agent.body.player.inventory
+    val reserve = options.farm.expandReserve.coerceAtLeast(0)
+    return listOf(Items.SUGAR_CANE, Items.BAMBOO, Items.CACTUS).any { crop ->
+        inv.countItem(crop) > reserve &&
+            SmpFarm.findExpansionSpots(agent.body.level, center, options.farm.range, crop).isNotEmpty()
     }
 }
 
@@ -295,6 +343,7 @@ internal fun Session.auctionMetrics(): AuctionMetrics = AuctionMetrics(
     auctionsReclaimed = auctionsReclaimed,
     ordersPosted = ordersPosted,
     partialOrdersActive = auctionBook.activeIncompleteOrders().size,
+    ordersClaimed = auctionBook.totalOrdersClaimed,
 )
 
 /**
@@ -339,4 +388,6 @@ internal fun Session.dimensionMetrics(): DimensionMetrics = DimensionMetrics(
     portalTeleportsExecuted = portalTeleportsExecuted,
     dimensionResourcesGathered = dimensionResourcesGathered,
     chainArbitragesExecuted = chainArbitragesExecuted,
+    prePortalStashes = prePortalStashes,
+    voidRescuesCompleted = voidRescuesCompleted,
 )
