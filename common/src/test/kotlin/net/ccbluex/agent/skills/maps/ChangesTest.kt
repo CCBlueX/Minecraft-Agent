@@ -29,6 +29,8 @@ import net.ccbluex.agent.v26_3.toMinecraft
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.Interaction
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.DoorBlock
+import net.minecraft.world.level.block.TrapDoorBlock
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -132,5 +134,30 @@ internal class ChangesTest {
         assertTrue(changes.unvisited(Vec3(40.5, 1.0, 0.5)) > 30.0)
         repeat(20) { changes.tick(player) }
         assertTrue(changes.unvisited(Vec3(0.5, 1.0, 0.5)) < 1.0)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `an opened iron door or trapdoor registers as removed opening while a closed one stays set`() {
+        changes.tick(player)
+        val mark = changes.mark()
+        changes.tick(player)
+        val here = player.position()
+        val closedDoor = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.OPEN, false).toAgent()
+        val openDoor = Blocks.IRON_DOOR.defaultBlockState().setValue(DoorBlock.OPEN, true).toAgent()
+        val openTrap = Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).toAgent()
+
+        changes.blockChanged(BlockPos(3, 1, 0), closedDoor, here)
+        assertTrue(changes.removed.isEmpty())
+
+        changes.blockChanged(BlockPos(3, 1, 0), openDoor, here)
+        changes.blockChanged(BlockPos(4, 0, 0), openTrap, here)
+        assertEquals(
+            setOf(BlockPos(3, 1, 0), BlockPos(4, 0, 0)),
+            changes.removed.map { BlockPos.containing(it.position) }.toSet(),
+        )
+        assertTrue(changes.since(mark).any { it.kind == Changes.Kind.REMOVED })
     }
 }

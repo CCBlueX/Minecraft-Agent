@@ -139,7 +139,8 @@ internal fun Round.engage(): Boolean {
         return true
     }
     val fight = agent.skills.fight
-    if (!isArmed || fight == null) return evade()
+    val finalDuel = phase == Phase.DEATHMATCH && pickChest { true } == null && targets.around().size <= 1
+    if (!isArmed && !finalDuel || fight == null) return evade()
     val equipped = phase == Phase.DEATHMATCH || isEquipped
     val current = targets.around()
         .filter {
