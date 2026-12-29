@@ -45,6 +45,7 @@ public final class net/ccbluex/agent/v26_3/paper/PaperBody : net/ccbluex/agent/b
 	public synthetic fun remove$net_ccbluex_minecraft_agent_common ()V
 	public synthetic fun rotate$net_ccbluex_minecraft_agent_common (FF)V
 	public fun selectHotbarSlot (I)V
+	public fun selectMerchantTrade (I)V
 	public fun setAnchored (Z)V
 	public fun setImmortal (Z)V
 	public fun setKnockback (Z)V

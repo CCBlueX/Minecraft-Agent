@@ -286,14 +286,15 @@ public object PortalSafety {
         val hasChorus = player.inventory.slotOf(ItemMatch.of(Items.CHORUS_FRUIT)) >= 0 &&
             !player.cooldowns.isOnCooldown(Items.CHORUS_FRUIT)
         if (hasChorus) return PortalEscapeAction.CHORUS_ESCAPE
-        if (trap.shouldEmergencyTeleport && !senses.isCombatTagged && !canBreakOutQuickly(agent, trap)) {
+        if (trap.shouldEmergencyTeleport && !senses.isCombatTagged && !canBreakOutQuickly(agent, senses, trap)) {
             return PortalEscapeAction.EMERGENCY_TELEPORT
         }
         return if (trap.breakTarget != null) PortalEscapeAction.BREAK_CAGE else PortalEscapeAction.NONE
     }
 
-    private fun canBreakOutQuickly(agent: Agent, trap: PortalTrap): Boolean {
+    private fun canBreakOutQuickly(agent: Agent, senses: Senses, trap: PortalTrap): Boolean {
         val target = trap.breakTarget ?: return false
+        if (!senses.canModify(target)) return false
         val level = agent.body.level
         val state = level.getBlockState(target)
         val hardness = state.getDestroySpeed(level, target)

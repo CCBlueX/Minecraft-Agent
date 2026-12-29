@@ -187,6 +187,9 @@ private fun Session.launchFarmerTask(): Boolean {
             farmerExpandRetryAt = ticks + FARMER_EXPAND_COOLDOWN_TICKS
         }
         shouldDepositFarmerSurplus() -> launch("DepositingSurplus") { depositFarmerSurplus() }
+        sharedTeamChest() == null && needsShulkerLiquidation() ->
+            launch("UnpackingShulker") { unpackCommodityShulkerForSale() }
+        sharedTeamChest() == null && hasSellableInventory() -> launch("Trading") { sellBestInventory() }
         needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
         else -> launch("Idle") { waitTicks(10) }
     }

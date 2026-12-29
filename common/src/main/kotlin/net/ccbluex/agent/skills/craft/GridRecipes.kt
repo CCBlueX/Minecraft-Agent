@@ -156,6 +156,11 @@ public object GridRecipes {
                 }
             }
         }
+        val glass = item("glass")
+        val glassBottle = item("glass_bottle")
+        if (glass != null && glassBottle != null) {
+            add(shaped(glassBottle, 3, listOf("# #", " # "), '#' to setOf(glass)))
+        }
     }
 
     private fun armor(

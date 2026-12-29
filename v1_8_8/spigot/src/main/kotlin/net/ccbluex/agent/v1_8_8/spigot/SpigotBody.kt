@@ -39,6 +39,7 @@ import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Player
 import net.minecraft.server.v1_8_R3.BlockPosition
+import net.minecraft.server.v1_8_R3.ContainerMerchant
 import net.minecraft.server.v1_8_R3.PlayerInventory
 import org.bukkit.Material
 import org.bukkit.block.Block
@@ -306,6 +307,19 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
      */
     override fun takeFromContainer(containerSlot: Int) {
         if (containerMenu != null) clickContainer(containerSlot, 0, ContainerInput.QUICK_MOVE)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun interact(entity: AgentEntity, hand: InteractionHand): Boolean =
+        hand == InteractionHand.MAIN_HAND && handle.u((entity as EntityView).handle)
+
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun selectMerchantTrade(index: Int) {
+        (handle.activeContainer as? ContainerMerchant)?.d(index)
     }
 
     /**

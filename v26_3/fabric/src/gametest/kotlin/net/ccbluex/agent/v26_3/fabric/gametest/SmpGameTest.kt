@@ -85,6 +85,7 @@ internal val smp: GameTestScope.() -> Unit = {
         verifyLiveRound7CheckpointsHarvestAndVoidSafety(agent)
         verifyLiveRound8MendingSwapAndShulkerBulkPack(agent)
         verifyLiveRound9ShulkerUnpackCraftingAndBrewing(agent)
+        verifyLiveRound10SupplyWartAndAnvil(agent)
         verifyConcealedVaultSetup(agent)
     } finally {
         run("tp $playerName 0.5 -60 0.5")

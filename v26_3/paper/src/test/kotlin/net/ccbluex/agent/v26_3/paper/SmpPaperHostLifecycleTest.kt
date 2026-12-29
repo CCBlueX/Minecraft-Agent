@@ -20,8 +20,13 @@
 package net.ccbluex.agent.v26_3.paper
 
 import net.ccbluex.agent.bukkit.SmpHost
+import net.ccbluex.agent.bukkit.SmpHostConfig
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.games.smp.AnvilOptions
+import net.ccbluex.agent.skills.games.smp.AnvilUpgrade
+import net.ccbluex.agent.skills.games.smp.BrewOptions
+import net.ccbluex.agent.skills.games.smp.BrewSupply
 import net.ccbluex.agent.skills.games.smp.Commands
 import net.ccbluex.agent.skills.games.smp.FarmRanker
 import net.ccbluex.agent.skills.games.smp.FarmSourceKind
@@ -34,9 +39,11 @@ import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
 import net.ccbluex.agent.skills.games.smp.StashState
 import net.ccbluex.agent.skills.games.smp.UtilityCommands
+import net.ccbluex.agent.skills.games.smp.VillagerOptions
 import net.ccbluex.agent.skills.market.AuctionBookSnapshot
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.ExposureLimits
+import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.skills.market.FairValueSample
 import net.ccbluex.agent.skills.market.FairValueSnapshot
 import net.ccbluex.agent.skills.market.PartyMarketLedger
@@ -202,6 +209,43 @@ class SmpPaperHostLifecycleTest {
         }
         assertEquals(1, assertNotNull(restartedHost.get("StressTrader")).store.backupRecoveries)
         restartedHost.close()
+    }
+
+    @Test
+    fun `SmpHost fluent full-stack config attaches brewing, villager hall, anvil, fair value and party`(
+        @TempDir dir: File,
+    ) {
+        val ledger = PartyMarketLedger()
+        val host = SmpHost(dir, SnapshotCheckpointOptions(intervalTicks = 200), ledger)
+            .withFairValue(FairValueOptions(minSamples = 3, minDistinctSellers = 3))
+            .withBrewing(BrewOptions(enabled = true, minPerTarget = 2))
+            .withVillagerHall(VillagerOptions(enabled = true, maxTradesPerPass = 12))
+            .withAnvilUpgrade(AnvilOptions(enabled = true, maxLevelCost = 25))
+            .withParty(PartyOptions(role = Role.FARMER, trustedTeammates = setOf("PaperMate")))
+
+        val config = SmpHostConfig.builder()
+            .withRestock(RestockOptions(enabled = false))
+            .withFairValue(FairValueOptions(minSamples = 3, minDistinctSellers = 3))
+            .withBrewing(BrewOptions(enabled = true, minPerTarget = 3))
+            .withVillagerHall(VillagerOptions(enabled = true, maxEmeraldCost = 20))
+            .withAnvilUpgrade(AnvilOptions(enabled = true, maxLevelCost = 28))
+            .withParty(PartyOptions(role = Role.TRADER, trustedTeammates = setOf("PaperAlly")))
+            .withInitialStash(StashState(BlockPos(90, 64, 90), BlockPos(91, 64, 90), isSealed = true))
+
+        val managed = host.attachSession(
+            name = "FullStackPaperBot",
+            level = StubLevel(Level.OVERWORLD),
+            profile = LevelSenses.Profile("FullStackPaperBot"),
+            commandSink = Consumer {},
+            config = config,
+        )
+        assertEquals(Role.TRADER, managed.smp.snapshot().party.role)
+        assertTrue("PaperAlly" in managed.smp.snapshot().party.trustedTeammates)
+        assertEquals(BlockPos(91, 64, 90), managed.smp.stashIn(Level.OVERWORLD)?.chest)
+        assertEquals("minecraft:glass_bottle", BrewSupply.GLASS_BOTTLE.id)
+        assertTrue(AnvilUpgrade.ANVIL_BLOCKS.isNotEmpty())
+        assertEquals(1, host.saveAll())
+        host.close()
     }
 
     private fun seedMultiBotHost(

@@ -31,6 +31,7 @@ import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffect
@@ -76,9 +77,16 @@ public object SmpBrewing {
     private const val INGREDIENT_SLOT = 3
     private const val FUEL_SLOT = 4
     private const val STAND_SLOTS = 5
+    private const val LEGACY_STAND_SLOTS = 4
     private const val STAGE_TIMEOUT_TICKS = 460
     private const val SCAN_CAP = 16
     private const val SCAN_Y = 4
+
+    /**
+     * Whether [level] runs legacy 1.8 4-slot brewing stands that require no blaze-powder fuel.
+     */
+    @JvmStatic
+    public fun isLegacyBrewing(level: Level): Boolean = level.mechanics == Mechanics.V1_8
 
     /**
      * Locates brewing-stand blocks around [center] within [range], nearest first.
@@ -131,14 +139,17 @@ public object SmpBrewing {
         val hasStand = inv.countItem(BREWING_STAND_ITEM) > 0 ||
             findNearbyBrewingStands(level, center, options.range).isNotEmpty()
         if (!hasStand) return false
-        val hasFuel = inv.countItem(KitCrafting.BLAZE_POWDER) > 0 || inv.countItem(Items.BLAZE_ROD) > 0
-        if (!hasFuel || !hasBaseBottle(inv)) return false
-        return selectBrewableTarget(inv, missingTargets(player, options)) != null
+        val legacy = isLegacyBrewing(level)
+        val hasFuel = legacy || inv.countItem(KitCrafting.BLAZE_POWDER) > 0 || inv.countItem(Items.BLAZE_ROD) > 0
+        val hasBottle = hasBaseBottle(inv) || BrewSupply.canFillWaterBottles(player, level, center, options.range)
+        if (!hasFuel || !hasBottle) return false
+        val hasWartField = BrewSupply.findRipeNetherWart(level, center, options.range).isNotEmpty()
+        return selectBrewableTarget(inv, missingTargets(player, options), legacy, hasWartField) != null
     }
 
     /**
      * Runs one complete multi-stage brewing cycle for the highest-priority missing [BrewTarget] and extracts finished
-     * combat potions into player inventory.
+     * combat potions into player inventory. Supports both modern 5-slot fueled stands and 1.8 4-slot fuel-free stands.
      */
     @JvmStatic
     @JvmOverloads
@@ -150,18 +161,32 @@ public object SmpBrewing {
         abort: BooleanSupplier = BooleanSupplier { false },
     ): BrewResult {
         val player = agent.body.player
+        val level = agent.body.level
+        val legacy = isLegacyBrewing(level)
         val blocked = !options.enabled || abort.asBoolean || senses.isCombatTagged
-        val target = if (blocked) null else selectBrewableTarget(player.inventory, missingTargets(player, options))
+        val hasWartField = !blocked && BrewSupply.findRipeNetherWart(level, center, options.range).isNotEmpty()
+        val target = if (blocked) {
+            null
+        } else {
+            selectBrewableTarget(player.inventory, missingTargets(player, options), legacy, hasWartField)
+        }
         if (target == null) return BrewResult()
-        ensureFuelPowder(agent, target, abort)
+        val supply = BrewSupply.prepareSupplies(agent, senses, center, options, abort)
+        if (!legacy || target == BrewTarget.STRENGTH) ensureFuelPowder(agent, target, legacy, abort)
         val ready = !abort.asBoolean && !senses.isCombatTagged && openBrewingStand(agent, center, options)
-        val menu = if (ready) agent.body.containerMenu?.takeIf(::isBrewingMenu) else null
-        return if (menu == null) BrewResult() else runBrewBatchInMenu(agent, menu, target, options, abort)
+        val menu = if (ready) agent.body.containerMenu?.takeIf { isBrewingMenu(it, level) } else null
+        return menu?.let { runBrewBatchInMenu(agent, it, target, options, legacy, supply, abort) }
+            ?: BrewResult(bottlesFilled = supply.bottlesFilled, wartHarvested = supply.wartHarvested)
     }
 
-    private suspend fun ensureFuelPowder(agent: Agent, target: BrewTarget, abort: BooleanSupplier) {
-        val minPowder = if (target == BrewTarget.STRENGTH) 2 else 1
-        if (agent.body.player.inventory.countItem(KitCrafting.BLAZE_POWDER) < minPowder) {
+    private suspend fun ensureFuelPowder(agent: Agent, target: BrewTarget, legacy: Boolean, abort: BooleanSupplier) {
+        val minPowder = when {
+            legacy && target == BrewTarget.STRENGTH -> 1
+            legacy -> 0
+            target == BrewTarget.STRENGTH -> 2
+            else -> 1
+        }
+        if (minPowder > 0 && agent.body.player.inventory.countItem(KitCrafting.BLAZE_POWDER) < minPowder) {
             if (KitCrafting.craftBlazePowder(agent, minPowder = minPowder, abort = abort) > 0) waitTicks(4)
         }
     }
@@ -171,6 +196,8 @@ public object SmpBrewing {
         menu: ContainerMenu,
         target: BrewTarget,
         options: BrewOptions,
+        legacy: Boolean,
+        supply: BrewSupplyResult,
         abort: BooleanSupplier,
     ): BrewResult {
         agent.standStill()
@@ -179,7 +206,7 @@ public object SmpBrewing {
         var brewed = 0
         try {
             waitTicks(2)
-            fuelLoaded = loadFuelIfEmpty(agent, menu)
+            if (!legacy) fuelLoaded = loadFuelIfEmpty(agent, menu)
             loadBaseBottles(agent, menu)
             if (loadedBottles(menu).isNotEmpty()) {
                 stages = runBrewStages(agent, menu, target, options, abort)
@@ -190,7 +217,7 @@ public object SmpBrewing {
             agent.clearCarried(menu)
             if (agent.body.containerMenu != null) agent.body.closeContainer()
         }
-        return BrewResult(target, brewed, fuelLoaded, stages)
+        return BrewResult(target, brewed, fuelLoaded, stages, supply.bottlesFilled, supply.wartHarvested)
     }
 
     private suspend fun runBrewStages(
@@ -219,26 +246,26 @@ public object SmpBrewing {
             null
         }
         if (modifier != null && runBrewStage(agent, menu, modifier, abort)) stages++
-        val wantsSplash = bottlesHaveEffect(menu, effect) &&
-            options.preferSplash &&
-            inv.countItem(KitCrafting.GUNPOWDER) > 0 &&
-            !abort.asBoolean
+        val wantsSplash = bottlesHaveEffect(menu, effect) && options.preferSplash &&
+            inv.countItem(KitCrafting.GUNPOWDER) > 0 && !abort.asBoolean
         if (wantsSplash && runBrewStage(agent, menu, KitCrafting.GUNPOWDER, abort)) stages++
         return stages
     }
 
     private suspend fun openBrewingStand(agent: Agent, center: BlockPos, options: BrewOptions): Boolean {
-        val near = findNearbyBrewingStands(agent.body.level, center, options.range).firstOrNull()
-        if (near != null) {
-            if (agent.body.containerMenu?.let(::isBrewingMenu) == true) return true
+        val level = agent.body.level
+        val near = findNearbyBrewingStands(level, center, options.range).firstOrNull()
+        return if (near != null) {
+            if (agent.body.containerMenu?.let { isBrewingMenu(it, level) } == true) return true
             if (agent.body.containerMenu != null) agent.body.closeContainer()
-            return agent.useBlock(near) { agent.body.containerMenu?.let(::isBrewingMenu) == true }
+            agent.useBlock(near) { agent.body.containerMenu?.let { isBrewingMenu(it, level) } == true }
+        } else {
+            agent.openStation(BREWING_STAND_BLOCK, BREWING_STAND_ITEM) { isBrewingMenu(it, level) } != null
         }
-        return agent.openStation(BREWING_STAND_BLOCK, BREWING_STAND_ITEM) { isBrewingMenu(it) } != null
     }
 
-    private fun isBrewingMenu(menu: ContainerMenu): Boolean =
-        menu.slots.count { !it.isPlayerInventory } == STAND_SLOTS
+    private fun isBrewingMenu(menu: ContainerMenu, level: Level): Boolean =
+        menu.slots.count { !it.isPlayerInventory } == if (isLegacyBrewing(level)) LEGACY_STAND_SLOTS else STAND_SLOTS
 
     private suspend fun loadFuelIfEmpty(agent: Agent, menu: ContainerMenu): Int {
         val fuelSlot = menu.slots.firstOrNull { it.index == FUEL_SLOT } ?: return 0
@@ -323,15 +350,19 @@ public object SmpBrewing {
                 stack.hoverName?.contains("Awkward", ignoreCase = true) != true
         }
 
-    private fun selectBrewableTarget(inv: Inventory, missing: List<BrewTarget>): BrewTarget? {
-        val hasWart = inv.countItem(Items.NETHER_WART) > 0
-        val hasAwkward = hasAwkwardBottle(inv)
-        if (!hasWart && !hasAwkward) return null
+    private fun selectBrewableTarget(
+        inv: Inventory,
+        missing: List<BrewTarget>,
+        legacy: Boolean,
+        hasWartField: Boolean,
+    ): BrewTarget? {
+        if (inv.countItem(Items.NETHER_WART) <= 0 && !hasWartField && !hasAwkwardBottle(inv)) return null
         val effectivePowder = inv.countItem(KitCrafting.BLAZE_POWDER) + inv.countItem(Items.BLAZE_ROD) * 2
-        return missing.firstOrNull { target ->
-            when (target) {
+        val neededStrengthPowder = if (legacy) 1 else 2
+        return missing.firstOrNull {
+            when (it) {
                 BrewTarget.FIRE_RESISTANCE -> inv.countItem(MAGMA_CREAM) > 0
-                BrewTarget.STRENGTH -> effectivePowder >= 2
+                BrewTarget.STRENGTH -> effectivePowder >= neededStrengthPowder
                 BrewTarget.SPEED -> inv.countItem(SUGAR) > 0
             }
         }
@@ -356,10 +387,8 @@ public object SmpBrewing {
         BrewTarget.SPEED -> MobEffects.SPEED
     }
 
-    private fun countCarriedPotions(inv: Inventory, target: BrewTarget): Int {
-        val effect = effectFor(target)
-        return (0 until Inventory.INVENTORY_SIZE).count { CombatBuffs.isPotionWith(inv.getItem(it), effect) }
-    }
+    private fun countCarriedPotions(inv: Inventory, target: BrewTarget): Int =
+        (0 until Inventory.INVENTORY_SIZE).count { CombatBuffs.isPotionWith(inv.getItem(it), effectFor(target)) }
 
     private fun hasBaseBottle(inv: Inventory): Boolean =
         (0 until Inventory.INVENTORY_SIZE).any { isBaseBottle(inv.getItem(it)) }

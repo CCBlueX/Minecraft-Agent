@@ -52,6 +52,8 @@ public class Smp @JvmOverloads constructor(
     private var checkpointOptions: SnapshotCheckpointOptions = SnapshotCheckpointOptions()
     private var marketLedger: PartyMarketLedger? = null
     private var brewOptions: BrewOptions = BrewOptions.DISABLED
+    private var villagerOptions: VillagerOptions = VillagerOptions.DISABLED
+    private var anvilOptions: AnvilOptions = AnvilOptions.DISABLED
     private var pendingSnapshot: SmpSnapshot? = null
     private val pendingEvents = ArrayDeque<ServerEvent>()
 
@@ -182,6 +184,26 @@ public class Smp @JvmOverloads constructor(
      */
     public fun withBrewing(options: BrewOptions): Smp {
         brewOptions = options
+        return this
+    }
+
+    /**
+     * Enables autonomous villager trading-hall loops for emerald generation and discounted enchanted books/gear.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun withVillagerHall(options: VillagerOptions): Smp {
+        villagerOptions = options
+        return this
+    }
+
+    /**
+     * Enables autonomous anvil book-enchanting and gear-repair loops using carried XP levels.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun withAnvilUpgrade(options: AnvilOptions): Smp {
+        anvilOptions = options
         return this
     }
 
@@ -334,6 +356,8 @@ public class Smp @JvmOverloads constructor(
                     checkpoint = checkpointOptions,
                     marketLedger = marketLedger,
                     brewOptions = brewOptions,
+                    villagerOptions = villagerOptions,
+                    anvilOptions = anvilOptions,
                 ),
             ).also { created ->
                 session = created

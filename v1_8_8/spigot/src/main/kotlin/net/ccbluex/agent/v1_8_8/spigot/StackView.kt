@@ -81,6 +81,25 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     /**
      * @agent gemini-4-neon
      */
+    override val storedEnchantments: Map<Enchantment, Int>
+        get() {
+            val tag = handle.tag ?: return emptyMap()
+            if (!tag.hasKeyOfType("StoredEnchantments", NBT_LIST)) return emptyMap()
+            val list = tag.getList("StoredEnchantments", NBT_COMPOUND)
+            val result = LinkedHashMap<Enchantment, Int>(list.size())
+            for (i in 0 until list.size()) {
+                val entry = list.get(i)
+                val id = entry.getShort("id").toInt()
+                val level = entry.getShort("lvl").toInt()
+                val name = ENCHANTMENT_BY_ID[id]
+                if (name != null && level > 0) result[Enchantment.of(name)] = level
+            }
+            return result
+        }
+
+    /**
+     * @agent gemini-4-neon
+     */
     override val food: FoodProperties?
         get() {
             val food = handle.item as? ItemFood ?: return null
@@ -193,6 +212,8 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             "minecraft:fortune" to 35, "minecraft:power" to 48, "minecraft:punch" to 49, "minecraft:flame" to 50,
             "minecraft:infinity" to 51, "minecraft:luck_of_the_sea" to 61, "minecraft:lure" to 62,
         )
+
+        private val ENCHANTMENT_BY_ID: Map<Int, String> = ENCHANTMENTS.entries.associate { (k, v) -> v to k }
 
         private val EFFECTS = listOf(
             "speed", "slowness", "haste", "mining_fatigue", "strength", "instant_health", "instant_damage",

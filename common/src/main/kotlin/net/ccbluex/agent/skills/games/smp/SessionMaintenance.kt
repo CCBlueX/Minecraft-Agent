@@ -49,6 +49,8 @@ internal data class SessionConfig(
     val checkpoint: SnapshotCheckpointOptions = SnapshotCheckpointOptions(),
     val marketLedger: PartyMarketLedger? = null,
     val brewOptions: BrewOptions = BrewOptions.DISABLED,
+    val villagerOptions: VillagerOptions = VillagerOptions.DISABLED,
+    val anvilOptions: AnvilOptions = AnvilOptions.DISABLED,
 )
 
 /**

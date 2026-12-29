@@ -71,6 +71,14 @@ public abstract class ItemStack {
     public abstract val enchantments: Map<Enchantment, Int>
 
     /**
+     * Enchantments stored on an enchanted book (`DataComponents.STORED_ENCHANTMENTS` / 1.8 `StoredEnchantments`);
+     * empty for non-books or where an adapter does not expose them.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val storedEnchantments: Map<Enchantment, Int> get() = emptyMap()
+
+    /**
      * What eating it gives; null for anything that is no food.
      */
     public abstract val food: FoodProperties?

@@ -20,15 +20,22 @@
 package net.ccbluex.agent.v1_8_8.spigot
 
 import com.google.common.collect.MapMaker
+import net.ccbluex.agent.world.AnvilMenu
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.CraftingMenu
 import net.ccbluex.agent.world.FurnaceMenu
+import net.ccbluex.agent.world.MerchantMenu
+import net.ccbluex.agent.world.MerchantOffer
 import net.ccbluex.agent.world.Slot
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.server.v1_8_R3.Container
+import net.minecraft.server.v1_8_R3.ContainerAnvil
 import net.minecraft.server.v1_8_R3.ContainerFurnace
+import net.minecraft.server.v1_8_R3.ContainerMerchant
 import net.minecraft.server.v1_8_R3.ContainerWorkbench
+import net.minecraft.server.v1_8_R3.IMerchant
 import net.minecraft.server.v1_8_R3.PlayerInventory
+import java.lang.reflect.Field
 import java.util.concurrent.ConcurrentMap
 import net.minecraft.server.v1_8_R3.Slot as McSlot
 
@@ -61,6 +68,45 @@ private class CraftingView(menu: ContainerWorkbench, inventory: PlayerInventory)
 private class FurnaceView(menu: ContainerFurnace, inventory: PlayerInventory) :
     MenuView(menu, inventory), FurnaceMenu
 
+/**
+ * @agent gemini-4-neon
+ */
+private class AnvilView(private val menu: ContainerAnvil, inventory: PlayerInventory) :
+    MenuView(menu, inventory), AnvilMenu {
+    override val cost: Int get() = menu.a
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+private class MerchantView(private val menu: ContainerMerchant, private val inventory: PlayerInventory) :
+    MenuView(menu, inventory), MerchantMenu {
+    override val offers: List<MerchantOffer>
+        get() {
+            val trader = MERCHANT_FIELD.get(menu) as? IMerchant ?: return emptyList()
+            val list = trader.getOffers(inventory.player) ?: return emptyList()
+            return buildList(list.size) {
+                for (recipe in list) {
+                    add(
+                        MerchantOffer(
+                            costA = StackView.of(recipe.buyItem1),
+                            costB = if (recipe.hasSecondItem()) StackView.of(recipe.buyItem2) else ItemStack.EMPTY,
+                            result = StackView.of(recipe.buyItem3),
+                            uses = recipe.e(),
+                            maxUses = recipe.f(),
+                        ),
+                    )
+                }
+            }
+        }
+
+    private companion object {
+        val MERCHANT_FIELD: Field = ContainerMerchant::class.java.getDeclaredField("merchant").apply {
+            isAccessible = true
+        }
+    }
+}
+
 private val menus: ConcurrentMap<Container, ContainerMenu> = MapMaker().weakKeys().weakValues().makeMap()
 
 /**
@@ -72,6 +118,8 @@ internal fun Container.toAgent(inventory: PlayerInventory): ContainerMenu = menu
     when (menu) {
         is ContainerWorkbench -> CraftingView(menu, inventory)
         is ContainerFurnace -> FurnaceView(menu, inventory)
+        is ContainerAnvil -> AnvilView(menu, inventory)
+        is ContainerMerchant -> MerchantView(menu, inventory)
         else -> MenuView(menu, inventory)
     }
 }

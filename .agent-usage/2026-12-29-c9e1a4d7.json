@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-29",
+  "change": "feat(smp): add brewing supplies, 1.8 stand parity, villager hall, anvil upgrades, and fluent host config",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 0,
+        "cachedInput": 0,
+        "cacheWrite": 0,
+        "output": 0
+      },
+      "usd": 0
+    }
+  ]
+}

@@ -66,6 +66,14 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         openMenuKind = "brewing"
         server.currentMenu = brewing.open()
     }
+    fun openMerchantMenu(villagerId: Int) {
+        openMenuKind = "merchant"
+        server.currentMenu = server.round10.openMerchant(villagerId)
+    }
+    fun openAnvilMenu() {
+        openMenuKind = "anvil"
+        server.currentMenu = server.round10.openAnvil()
+    }
 
     fun openFurnaceMenu(isSmoker: Boolean, pos: BlockPos? = null) {
         openMenuKind = "furnace"
@@ -157,6 +165,8 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
         if (openMenuKind == "furnace") return furnace.handleClick(slotIndex, button, type)
         if (openMenuKind == "brewing") return brewing.handleClick(slotIndex, button, type)
+        if (openMenuKind == "merchant") return server.round10.handleMerchantClick(slotIndex, type)
+        if (openMenuKind == "anvil") return server.round10.handleAnvilClick(slotIndex, type)
         if (openMenuKind == "crafting") return server.round3.handleCraftingClick(slotIndex, button, type)
         if (openMenuKind == "ah-manage") {
             menuSlots.getOrNull(slotIndex)?.let(server.round4::reclaimOwnAuction)
@@ -206,6 +216,8 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     fun handleClose() {
         if (openMenuKind == "crafting") server.round3.closeCrafting()
         if (openMenuKind == "brewing") brewing.close()
+        if (openMenuKind == "merchant") server.round10.closeMerchant()
+        if (openMenuKind == "anvil") server.round10.closeAnvil()
         if (openMenuKind == "sell") settleSellMenu()
         if (openMenuKind == "grave-loot") {
             openChestPos?.takeIf { menuSlots.all { s -> s.isEmpty } }?.let { pos ->

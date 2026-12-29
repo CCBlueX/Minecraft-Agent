@@ -65,6 +65,8 @@ public data class BrewResult @JvmOverloads constructor(
     public val potionsBrewed: Int = 0,
     public val fuelLoaded: Int = 0,
     public val stagesCompleted: Int = 0,
+    public val bottlesFilled: Int = 0,
+    public val wartHarvested: Int = 0,
 ) {
     /**
      * Whether at least one combat potion was extracted from the brewing stand.

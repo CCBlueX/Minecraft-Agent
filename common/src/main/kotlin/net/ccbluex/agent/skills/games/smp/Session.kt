@@ -64,6 +64,9 @@ internal class Session(
     val checkpointOptions: SnapshotCheckpointOptions = config.checkpoint
     val marketLedger: PartyMarketLedger? = config.marketLedger
     val brewOptions: BrewOptions = config.brewOptions
+    val villagerOptions: VillagerOptions = config.villagerOptions
+    val anvilOptions: AnvilOptions = config.anvilOptions
+    internal val upgrades = UpgradeStats()
 
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
@@ -315,6 +318,8 @@ internal class Session(
             shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
             needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
             needsKitRenewal() -> launch("RenewingKit") { renewCombatKit() }
+            needsAnvilUpgradeNow() -> launch("AnvilUpgrading") { runAnvilUpgrade() }
+            needsVillagerHallNow() -> launch("VillagerTrading") { tradeAtVillagerHall() }
             needsBrewingNow() -> launch("BrewingPotions") { brewCombatPotions() }
             needsPrePortalStashNow() -> launch("PrePortalStash") { quickStashBeforePortal() }
             launchRoleSpecificTask() -> Unit

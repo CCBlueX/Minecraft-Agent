@@ -23,6 +23,7 @@ import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.Slot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
@@ -50,18 +51,22 @@ internal class MockSmpBrewing(private val server: MockSmpServer) {
     private var progress: Int = 0
     var brewTimeTicks: Int = 4
 
+    private val isLegacy: Boolean get() = server.world.mechanics == Mechanics.V1_8
+    private val standSlotCount: Int get() = if (isLegacy) 4 else 5
+
     fun open(): ContainerMenu {
         progress = 0
         return object : ContainerMenu {
             override val slots: List<Slot>
                 get() = buildList {
-                    for (i in this@MockSmpBrewing.slots.indices) {
+                    val count = standSlotCount
+                    for (i in 0 until count) {
                         add(BrewSlot(i, this@MockSmpBrewing.slots[i].toAgent(), false, i))
                     }
                     for (inv in 0 until Inventory.INVENTORY_SIZE) {
                         add(
                             BrewSlot(
-                                this@MockSmpBrewing.slots.size + inv,
+                                count + inv,
                                 server.mcPlayer.inventory.getItem(inv).toAgent(),
                                 true,
                                 inv,
@@ -74,13 +79,16 @@ internal class MockSmpBrewing(private val server: MockSmpServer) {
     }
 
     fun tick() {
-        val fuel = slots[4]
-        if (fuelCharges <= 0 && !fuel.isEmpty && fuel.item.toAgent() == KitCrafting.BLAZE_POWDER) {
-            fuel.shrink(1)
-            fuelCharges = 20
+        val legacy = isLegacy
+        if (!legacy) {
+            val fuel = slots[4]
+            if (fuelCharges <= 0 && !fuel.isEmpty && fuel.item.toAgent() == KitCrafting.BLAZE_POWDER) {
+                fuel.shrink(1)
+                fuelCharges = 20
+            }
         }
         val reagent = slots[3]
-        if (fuelCharges <= 0 || reagent.isEmpty || !canBrewAny(reagent.item.toAgent())) {
+        if ((!legacy && fuelCharges <= 0) || reagent.isEmpty || !canBrewAny(reagent.item.toAgent())) {
             progress = 0
             return
         }
@@ -93,7 +101,7 @@ internal class MockSmpBrewing(private val server: MockSmpServer) {
             if (next != null) slots[i] = next
         }
         reagent.shrink(1)
-        fuelCharges = (fuelCharges - 1).coerceAtLeast(0)
+        if (!legacy) fuelCharges = (fuelCharges - 1).coerceAtLeast(0)
     }
 
     fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
@@ -105,20 +113,21 @@ internal class MockSmpBrewing(private val server: MockSmpServer) {
             quickMove(slotIndex)
             return
         }
-        if (slotIndex in slots.indices) {
+        if (slotIndex in 0 until standSlotCount) {
             clickStandSlot(slotIndex, button)
             return
         }
-        clickPlayerSlot(slotIndex - slots.size)
+        clickPlayerSlot(slotIndex - standSlotCount)
     }
 
     private fun quickMove(slotIndex: Int) {
-        if (slotIndex in slots.indices && !slots[slotIndex].isEmpty) {
+        val count = standSlotCount
+        if (slotIndex in 0 until count && !slots[slotIndex].isEmpty) {
             server.mcPlayer.inventory.add(slots[slotIndex].copy())
             slots[slotIndex] = McItemStack.EMPTY
             return
         }
-        val invSlot = slotIndex - slots.size
+        val invSlot = slotIndex - count
         if (invSlot !in 0 until Inventory.INVENTORY_SIZE) return
         val stack = server.mcPlayer.inventory.getItem(invSlot)
         val emptyBottle = (0..2).firstOrNull { slots[it].isEmpty } ?: return

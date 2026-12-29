@@ -106,7 +106,7 @@ internal fun MockSmpServer.breakBlockAt(pos: BlockPos): Boolean {
             giveItem(Items.COBBLESTONE, 1)
         blockId == "minecraft:player_head" ->
             graveLoot.remove(pos)?.forEach { if (!it.isEmpty) mcPlayer.inventory.add(it) }
-        else -> round7.handleExtraBlockDrop(blockId)
+        else -> if (!round10.handleNetherWartDrop(blockId)) round7.handleExtraBlockDrop(blockId)
     }
     return true
 }
@@ -123,6 +123,10 @@ internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
     }
     if (state.`is`(SmpBrewing.BREWING_STAND_BLOCK)) {
         menus.openBrewingMenu()
+        return true
+    }
+    if (state.block in AnvilUpgrade.ANVIL_BLOCKS) {
+        menus.openAnvilMenu()
         return true
     }
     if (round3.isShulkerAt(hit.blockPos)) {
@@ -147,6 +151,7 @@ internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
 internal fun MockSmpServer.handleUseItem(): Boolean {
     if (round3.handleUseBucketOrSplash()) return true
     if (round7.handleXpBottleUse()) return true
+    if (round10.handleGlassBottleFill()) return true
     val held = mcPlayer.inventory.getItem(mcPlayer.inventory.selectedSlot)
     if (held.item != Items.ENDER_PEARL.toMinecraft()) return false
     held.shrink(1)

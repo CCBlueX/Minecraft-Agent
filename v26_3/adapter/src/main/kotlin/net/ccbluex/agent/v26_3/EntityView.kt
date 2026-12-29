@@ -226,6 +226,7 @@ internal open class PlayerView(override val handle: McPlayer) : LivingEntityView
     override val fishing: FishingHook? get() = handle.fishing?.toAgent() as FishingHook?
     override val noJumpDelay: Int get() = EntityFields.noJumpDelay(handle)
     override val latency: Int? get() = (handle as? ServerPlayer)?.connection?.latency()
+    override val experienceLevel: Int get() = handle.experienceLevel
 
     override fun getAttackStrengthScale(adjustTicks: Float): Float = handle.getAttackStrengthScale(adjustTicks)
 }

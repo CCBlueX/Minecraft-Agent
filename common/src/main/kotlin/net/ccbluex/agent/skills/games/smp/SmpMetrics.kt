@@ -166,4 +166,8 @@ public data class RenewalMetrics @JvmOverloads constructor(
     public val suppliesCrafted: Int = 0,
     public val potionsBrewed: Int = 0,
     public val kitShulkersUnpacked: Int = 0,
+    public val villagerTrades: Int = 0,
+    public val booksAcquired: Int = 0,
+    public val anvilUpgrades: Int = 0,
+    public val bottlesFilled: Int = 0,
 )

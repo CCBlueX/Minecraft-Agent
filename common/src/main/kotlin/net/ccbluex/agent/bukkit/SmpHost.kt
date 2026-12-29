@@ -20,15 +20,20 @@
 package net.ccbluex.agent.bukkit
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.games.smp.AnvilOptions
+import net.ccbluex.agent.skills.games.smp.BrewOptions
 import net.ccbluex.agent.skills.games.smp.KitRenewalOptions
 import net.ccbluex.agent.skills.games.smp.LevelSenses
+import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.ServerEvent
 import net.ccbluex.agent.skills.games.smp.Smp
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
 import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.VillagerOptions
 import net.ccbluex.agent.skills.market.Economy
+import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.PartyMarketLedgerStore
 import net.ccbluex.agent.world.Level
@@ -60,10 +65,7 @@ public class SmpHost @JvmOverloads constructor(
         public val name: String,
         public val profile: LevelSenses.Profile,
         public val store: SmpSnapshotStore,
-        internal val restock: RestockOptions,
-        internal val kitRenewal: KitRenewalOptions,
-        internal val initialStash: StashState,
-        internal val baseEconomy: Economy?,
+        public val config: SmpHostConfig,
         internal val commandSink: Consumer<String>,
         senses: LevelSenses,
         smp: Smp,
@@ -106,6 +108,52 @@ public class SmpHost @JvmOverloads constructor(
     private var boundBots: Bots? = null
 
     /**
+     * Host-wide default [SmpHostConfig] applied to bots attached via the legacy parameter overloads.
+     */
+    public var defaultConfig: SmpHostConfig = SmpHostConfig.DEFAULT
+        private set
+
+    /**
+     * Sets default [FairValueOptions] for subsequently attached bots on this host.
+     */
+    public fun withFairValue(options: FairValueOptions): SmpHost {
+        defaultConfig = defaultConfig.withFairValue(options)
+        return this
+    }
+
+    /**
+     * Sets default [BrewOptions] for subsequently attached bots on this host.
+     */
+    public fun withBrewing(options: BrewOptions): SmpHost {
+        defaultConfig = defaultConfig.withBrewing(options)
+        return this
+    }
+
+    /**
+     * Sets default [VillagerOptions] for subsequently attached bots on this host.
+     */
+    public fun withVillagerHall(options: VillagerOptions): SmpHost {
+        defaultConfig = defaultConfig.withVillagerHall(options)
+        return this
+    }
+
+    /**
+     * Sets default [AnvilOptions] for subsequently attached bots on this host.
+     */
+    public fun withAnvilUpgrade(options: AnvilOptions): SmpHost {
+        defaultConfig = defaultConfig.withAnvilUpgrade(options)
+        return this
+    }
+
+    /**
+     * Sets default [PartyOptions] override for subsequently attached bots on this host.
+     */
+    public fun withParty(options: PartyOptions): SmpHost {
+        defaultConfig = defaultConfig.withParty(options)
+        return this
+    }
+
+    /**
      * Binds this host to [bots] as a [BotListener] so every spawn, despawn, death and removal is tracked automatically.
      */
     public fun bind(bots: Bots): SmpHost {
@@ -113,6 +161,26 @@ public class SmpHost @JvmOverloads constructor(
         boundBots = bots
         bots.addListener(this)
         return this
+    }
+
+    /**
+     * Attaches an SMP lifecycle session to a live Bukkit [bot] using a full-stack [SmpHostConfig].
+     */
+    @JvmOverloads
+    public fun attach(
+        bot: Bot,
+        profile: LevelSenses.Profile,
+        config: SmpHostConfig,
+        commandSink: Consumer<String>? = null,
+    ): ManagedBot {
+        val sink = commandSink ?: Consumer { raw ->
+            val clean = raw.trim().removePrefix("/")
+            if (clean.isNotEmpty()) bot.player?.performCommand(clean)
+        }
+        val level = checkNotNull(bot.body?.level) { "Bot ${bot.name} has no spawned body" }
+        val entry = attachSession(bot.name, level, profile, sink, config)
+        bot.play(entry.smp)
+        return entry
     }
 
     /**
@@ -128,23 +196,39 @@ public class SmpHost @JvmOverloads constructor(
         initialStash: StashState = StashState(),
         baseEconomy: Economy? = null,
         commandSink: Consumer<String>? = null,
-    ): ManagedBot {
-        val sink = commandSink ?: Consumer { raw ->
-            val clean = raw.trim().removePrefix("/")
-            if (clean.isNotEmpty()) bot.player?.performCommand(clean)
-        }
-        val level = checkNotNull(bot.body?.level) { "Bot ${bot.name} has no spawned body" }
-        val entry = attachSession(
-            name = bot.name,
-            level = level,
-            profile = profile,
-            commandSink = sink,
+    ): ManagedBot = attach(
+        bot = bot,
+        profile = profile,
+        config = defaultConfig.copy(
             restock = restock,
             kitRenewal = kitRenewal,
             initialStash = initialStash,
             baseEconomy = baseEconomy,
-        )
-        bot.play(entry.smp)
+        ),
+        commandSink = commandSink,
+    )
+
+    /**
+     * Attaches an SMP lifecycle session directly over [level] using a full-stack [SmpHostConfig], restoring any
+     * existing `.json` or `.bak` snapshot from [storageDir].
+     */
+    public fun attachSession(
+        name: String,
+        level: Level,
+        profile: LevelSenses.Profile,
+        commandSink: Consumer<String>,
+        config: SmpHostConfig,
+    ): ManagedBot {
+        storageDir.mkdirs()
+        val effectiveProfile = config.party?.let { profile.copy(party = it) } ?: profile
+        val store = SmpSnapshotStore(snapshotFileFor(name))
+        val senses = LevelSenses(level, effectiveProfile, commandSink, baseEconomy = config.baseEconomy)
+        val hasSaved = store.file.isFile || store.backupFile.isFile
+        val smp = buildSmp(senses, store, config)
+        val entry = ManagedBot(name, effectiveProfile, store, config, commandSink, senses, smp)
+        if (hasSaved && store.load() != null) entry.restoreCount++
+        ledger?.registerMember(effectiveProfile.ownName)
+        managed[key(name)] = entry
         return entry
     }
 
@@ -162,29 +246,18 @@ public class SmpHost @JvmOverloads constructor(
         kitRenewal: KitRenewalOptions = KitRenewalOptions.DISABLED,
         initialStash: StashState = StashState(),
         baseEconomy: Economy? = null,
-    ): ManagedBot {
-        storageDir.mkdirs()
-        val store = SmpSnapshotStore(snapshotFileFor(name))
-        val senses = LevelSenses(level, profile, commandSink, baseEconomy = baseEconomy)
-        val hasSaved = store.file.isFile || store.backupFile.isFile
-        val smp = buildSmp(senses, store, restock, kitRenewal, initialStash)
-        val entry = ManagedBot(
-            name = name,
-            profile = profile,
-            store = store,
+    ): ManagedBot = attachSession(
+        name = name,
+        level = level,
+        profile = profile,
+        commandSink = commandSink,
+        config = defaultConfig.copy(
             restock = restock,
             kitRenewal = kitRenewal,
             initialStash = initialStash,
             baseEconomy = baseEconomy,
-            commandSink = commandSink,
-            senses = senses,
-            smp = smp,
-        )
-        if (hasSaved && store.load() != null) entry.restoreCount++
-        ledger?.registerMember(profile.ownName)
-        managed[key(name)] = entry
-        return entry
-    }
+        ),
+    )
 
     /**
      * Managed SMP entry for [name] (case-insensitive), or null when not attached.
@@ -213,8 +286,8 @@ public class SmpHost @JvmOverloads constructor(
      */
     public fun onBodyRespawned(name: String, level: Level): ManagedBot? {
         val entry = managed[key(name)] ?: return null
-        val freshSenses = LevelSenses(level, entry.profile, entry.commandSink, baseEconomy = entry.baseEconomy)
-        val freshSmp = buildSmp(freshSenses, entry.store, entry.restock, entry.kitRenewal, entry.initialStash)
+        val freshSenses = LevelSenses(level, entry.profile, entry.commandSink, baseEconomy = entry.config.baseEconomy)
+        val freshSmp = buildSmp(freshSenses, entry.store, entry.config)
         entry.senses = freshSenses
         entry.smp = freshSmp
         entry.restoreCount++
@@ -299,18 +372,16 @@ public class SmpHost @JvmOverloads constructor(
         return File(storageDir, "$safe-smp.json")
     }
 
-    private fun buildSmp(
-        senses: LevelSenses,
-        store: SmpSnapshotStore,
-        restock: RestockOptions,
-        kitRenewal: KitRenewalOptions,
-        initialStash: StashState,
-    ): Smp {
+    private fun buildSmp(senses: LevelSenses, store: SmpSnapshotStore, config: SmpHostConfig): Smp {
         val smp = senses.createGameMode(
-            restock = restock,
-            kitRenewal = kitRenewal,
-            initialStash = initialStash,
-        ).withSnapshotStore(store, defaultCheckpoint)
+            restock = config.restock,
+            kitRenewal = config.kitRenewal,
+            initialStash = config.initialStash,
+        ).withFairValue(config.fairValue)
+            .withBrewing(config.brewing)
+            .withVillagerHall(config.villagerHall)
+            .withAnvilUpgrade(config.anvilUpgrade)
+            .withSnapshotStore(store, defaultCheckpoint)
         ledger?.let { smp.withMarketLedger(it) }
         return smp
     }

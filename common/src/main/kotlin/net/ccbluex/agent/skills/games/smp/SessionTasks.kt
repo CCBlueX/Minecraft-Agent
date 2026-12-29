@@ -387,6 +387,10 @@ internal fun Session.renewalMetrics(): RenewalMetrics = RenewalMetrics(
     suppliesCrafted = suppliesCrafted,
     potionsBrewed = potionsBrewed,
     kitShulkersUnpacked = kitShulkersUnpacked,
+    villagerTrades = upgrades.villagerTrades,
+    booksAcquired = upgrades.booksAcquired,
+    anvilUpgrades = upgrades.anvilUpgrades,
+    bottlesFilled = upgrades.bottlesFilled,
 )
 
 /**

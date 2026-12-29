@@ -33,6 +33,7 @@ public class net/ccbluex/agent/v26_3/fabric/ClientBody : net/ccbluex/agent/skill
 	public fun releaseHotbarSlot ()V
 	public fun releaseUsingItem ()V
 	public fun selectHotbarSlot (I)V
+	public fun selectMerchantTrade (I)V
 	public fun setSafeWalk (Z)V
 	public final fun setTurning (Lnet/ccbluex/agent/navigation/Turning;)V
 	public fun simulate (Lnet/ccbluex/agent/simulation/SimulatedInput;F)Lnet/ccbluex/agent/simulation/PlayerSimulation$Steered;

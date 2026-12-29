@@ -20,8 +20,11 @@
 package net.ccbluex.agent.v1_8_8.spigot
 
 import net.ccbluex.agent.bukkit.SmpHost
+import net.ccbluex.agent.bukkit.SmpHostConfig
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.games.smp.AnvilOptions
+import net.ccbluex.agent.skills.games.smp.AnvilUpgrade
 import net.ccbluex.agent.skills.games.smp.BrewOptions
 import net.ccbluex.agent.skills.games.smp.FarmGrinder
 import net.ccbluex.agent.skills.games.smp.FarmRanker
@@ -33,12 +36,14 @@ import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.PartySnapshot
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
+import net.ccbluex.agent.skills.games.smp.SmpBrewing
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
 import net.ccbluex.agent.skills.games.smp.StashSnapshot
 import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.VillagerOptions
 import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.ChainArbitrage
 import net.ccbluex.agent.skills.market.Economy
@@ -61,6 +66,7 @@ import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.VoxelShape
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Enchantment as AgentEnchantment
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.server.v1_8_R3.DispenserRegistry
 import net.minecraft.server.v1_8_R3.Enchantment
@@ -246,6 +252,52 @@ class SmpSpigotParityTest {
         assertTrue(BrewOptions(enabled = true).enabled)
         assertEquals("minecraft:gunpowder", KitCrafting.GUNPOWDER.id)
         restarted.close()
+    }
+
+    @Test
+    fun `1_8_8 StackView storedEnchantments, legacy 4-slot brewing and fluent SmpHostConfig work`(@TempDir dir: File) {
+        val rawBook = McItemStack(McItems.ENCHANTED_BOOK, 1).apply {
+            val stored = NBTTagList().apply {
+                add(NBTTagCompound().apply { setShort("id", 0); setShort("lvl", 4) }) // Protection IV
+                add(NBTTagCompound().apply { setShort("id", 16); setShort("lvl", 5) }) // Sharpness V
+            }
+            tag = NBTTagCompound().apply { set("StoredEnchantments", stored) }
+        }
+        val bookView = StackView.of(rawBook)
+        assertEquals(4, bookView.storedEnchantments[AgentEnchantment.of("protection")])
+        assertEquals(5, bookView.storedEnchantments[AgentEnchantment.of("sharpness")])
+
+        val swordView = StackView.of(McItemStack(McItems.DIAMOND_SWORD, 1))
+        val chestView = StackView.of(McItemStack(McItems.DIAMOND_CHESTPLATE, 1))
+        assertTrue(AnvilUpgrade.isBookCompatibleWith(swordView, AgentEnchantment.of("sharpness")))
+        assertFalse(AnvilUpgrade.isBookCompatibleWith(swordView, AgentEnchantment.of("protection")))
+        assertTrue(AnvilUpgrade.isBookCompatibleWith(chestView, AgentEnchantment.of("protection")))
+
+        val legacyLevel = LegacyStubLevel()
+        assertTrue(SmpBrewing.isLegacyBrewing(legacyLevel), "1.8.8 level reports 4-slot fuel-free brewing")
+
+        val host = SmpHost(dir, SnapshotCheckpointOptions(intervalTicks = 200), PartyMarketLedger())
+            .withBrewing(BrewOptions(enabled = true))
+            .withVillagerHall(VillagerOptions(enabled = true))
+            .withAnvilUpgrade(AnvilOptions(enabled = true))
+        val config = SmpHostConfig.builder()
+            .withRestock(RestockOptions(enabled = false))
+            .withBrewing(BrewOptions(enabled = true))
+            .withVillagerHall(VillagerOptions(enabled = true))
+            .withAnvilUpgrade(AnvilOptions(enabled = true))
+            .withParty(PartyOptions(role = Role.TRADER, trustedTeammates = setOf("LegacyMate")))
+            .withInitialStash(StashState(BlockPos(40, 64, 40), BlockPos(41, 64, 40), isSealed = true))
+        val attached = host.attachSession(
+            name = "LegacyFluentBot",
+            level = legacyLevel,
+            profile = LevelSenses.Profile("LegacyFluentBot"),
+            commandSink = Consumer {},
+            config = config,
+        )
+        assertEquals(Role.TRADER, attached.smp.snapshot().party.role)
+        assertEquals(BlockPos(41, 64, 40), attached.smp.stashIn(Level.OVERWORLD)?.chest)
+        assertEquals(1, host.saveAll())
+        host.close()
     }
 
     private class LegacyStubLevel : Level {

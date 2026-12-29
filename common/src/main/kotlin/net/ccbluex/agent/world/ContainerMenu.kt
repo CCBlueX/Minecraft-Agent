@@ -62,6 +62,49 @@ public interface CraftingMenu : ContainerMenu {
 public interface FurnaceMenu : ContainerMenu
 
 /**
+ * An anvil, with target input, sacrifice/book input and combined result at slots 0, 1 and 2.
+ *
+ * @agent gemini-4-neon
+ */
+public interface AnvilMenu : ContainerMenu {
+    /**
+     * Experience level cost to take the result stack, or 0 when no valid output is ready.
+     */
+    public val cost: Int
+}
+
+/**
+ * One villager or wandering-trader offer exposed by a [MerchantMenu].
+ *
+ * @agent gemini-4-neon
+ */
+public data class MerchantOffer @JvmOverloads constructor(
+    public val costA: ItemStack,
+    public val costB: ItemStack = ItemStack.EMPTY,
+    public val result: ItemStack,
+    public val uses: Int = 0,
+    public val maxUses: Int = 12,
+) {
+    /**
+     * Whether this offer has reached [maxUses] and cannot be traded again until the villager restocks.
+     */
+    public val isOutOfStock: Boolean
+        get() = uses >= maxUses
+}
+
+/**
+ * A villager or wandering-trader trade screen, with payment slots at 0 and 1 and the trade result at slot 2.
+ *
+ * @agent gemini-4-neon
+ */
+public interface MerchantMenu : ContainerMenu {
+    /**
+     * All offers currently advertised by the merchant, in selection-index order.
+     */
+    public val offers: List<MerchantOffer>
+}
+
+/**
  * A slot of a [ContainerMenu]: [index] in the menu, [isPlayerInventory] for the player's own slots below the
  * container's.
  *

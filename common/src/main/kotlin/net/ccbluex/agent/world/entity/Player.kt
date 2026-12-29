@@ -128,6 +128,13 @@ public interface Player : LivingEntity {
      */
     public val latency: Int?
 
+    /**
+     * Current experience level of this player; 0 where an adapter or simulation does not track levels.
+     *
+     * @agent gemini-4-neon
+     */
+    public val experienceLevel: Int get() = 0
+
     public companion object {
         public const val DEFAULT_EYE_HEIGHT: Float = 1.62f
     }

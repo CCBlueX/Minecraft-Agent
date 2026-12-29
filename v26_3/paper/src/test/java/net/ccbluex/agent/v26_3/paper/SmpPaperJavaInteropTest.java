@@ -20,9 +20,13 @@
 package net.ccbluex.agent.v26_3.paper;
 
 import net.ccbluex.agent.bukkit.SmpHost;
+import net.ccbluex.agent.bukkit.SmpHostConfig;
 import net.ccbluex.agent.math.BlockPos;
+import net.ccbluex.agent.skills.games.smp.AnvilOptions;
+import net.ccbluex.agent.skills.games.smp.AnvilUpgrade;
 import net.ccbluex.agent.skills.games.smp.ArmorMaintenance;
 import net.ccbluex.agent.skills.games.smp.BrewOptions;
+import net.ccbluex.agent.skills.games.smp.BrewSupply;
 import net.ccbluex.agent.skills.games.smp.BrewTarget;
 import net.ccbluex.agent.skills.games.smp.ChestMode;
 import net.ccbluex.agent.skills.games.smp.Commands;
@@ -36,6 +40,7 @@ import net.ccbluex.agent.skills.games.smp.MarketSnapshot;
 import net.ccbluex.agent.skills.games.smp.PartyOptions;
 import net.ccbluex.agent.skills.games.smp.PartySnapshot;
 import net.ccbluex.agent.skills.games.smp.PortalSafety;
+import net.ccbluex.agent.skills.games.smp.RestockOptions;
 import net.ccbluex.agent.skills.games.smp.Role;
 import net.ccbluex.agent.skills.games.smp.SmpBrewing;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot;
@@ -44,6 +49,8 @@ import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore;
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions;
 import net.ccbluex.agent.skills.games.smp.StashSnapshot;
 import net.ccbluex.agent.skills.games.smp.StashState;
+import net.ccbluex.agent.skills.games.smp.VillagerHall;
+import net.ccbluex.agent.skills.games.smp.VillagerOptions;
 import net.ccbluex.agent.skills.games.smp.VoidRecoveryAction;
 import net.ccbluex.agent.skills.market.AuctionBookSnapshot;
 import net.ccbluex.agent.skills.market.ExposureLimits;
@@ -54,6 +61,8 @@ import net.ccbluex.agent.skills.market.PartyMarketLedger;
 import net.ccbluex.agent.skills.market.PartyMarketLedgerSnapshot;
 import net.ccbluex.agent.skills.market.PartyMarketLedgerStore;
 import net.ccbluex.agent.world.Level;
+import net.ccbluex.agent.world.MerchantOffer;
+import net.ccbluex.agent.world.item.ItemStack;
 import net.ccbluex.agent.world.item.Items;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -244,5 +253,38 @@ class SmpPaperJavaInteropTest {
         assertEquals(BrewTarget.FIRE_RESISTANCE, brew.getTargets().get(0));
         assertEquals("minecraft:brewing_stand", SmpBrewing.BREWING_STAND_BLOCK.getId());
         assertEquals("minecraft:blaze_powder", KitCrafting.BLAZE_POWDER.getId());
+    }
+
+    @Test
+    void javaCallersConfigureFluentSmpHostAndUseRound10Models(@TempDir File dir) {
+        SmpHostConfig config = SmpHostConfig.builder()
+            .withRestock(new RestockOptions(false))
+            .withFairValue(new FairValueOptions())
+            .withBrewing(new BrewOptions(true))
+            .withVillagerHall(new VillagerOptions(true))
+            .withAnvilUpgrade(new AnvilOptions(true))
+            .withParty(new PartyOptions(Role.TRADER, Set.of("JavaPartner")))
+            .withInitialStash(new StashState(new BlockPos(20, 64, 20), new BlockPos(21, 64, 20)));
+
+        assertTrue(config.getBrewing().getEnabled());
+        assertTrue(config.getVillagerHall().getEnabled());
+        assertTrue(config.getAnvilUpgrade().getEnabled());
+        assertNotNull(config.getParty());
+        assertEquals(Role.TRADER, config.getParty().getRole());
+
+        SmpHost host = new SmpHost(dir, new SnapshotCheckpointOptions(), new PartyMarketLedger())
+            .withFairValue(new FairValueOptions())
+            .withBrewing(new BrewOptions(true))
+            .withVillagerHall(new VillagerOptions(true))
+            .withAnvilUpgrade(new AnvilOptions(true))
+            .withParty(new PartyOptions(Role.FARMER));
+        assertEquals(0, host.saveAll());
+        host.close();
+
+        assertEquals("minecraft:glass_bottle", BrewSupply.GLASS_BOTTLE.getId());
+        assertEquals("minecraft:enchanted_book", VillagerHall.ENCHANTED_BOOK.getId());
+        assertEquals("minecraft:anvil", AnvilUpgrade.ANVIL_ITEM.getId());
+        MerchantOffer offer = new MerchantOffer(ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, 0, 12);
+        assertFalse(offer.isOutOfStock());
     }
 }

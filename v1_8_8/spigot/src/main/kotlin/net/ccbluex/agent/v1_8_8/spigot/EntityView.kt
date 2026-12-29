@@ -296,6 +296,7 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     override val fishing: FishingHook? get() = handle.hookedFish?.let { view(it) as? FishingHook }
     override val noJumpDelay: Int get() = JUMP_DELAY.getInt(handle)
     override val latency: Int? get() = (handle as? EntityPlayer)?.ping
+    override val experienceLevel: Int get() = handle.expLevel
 
     override fun getAttackStrengthScale(adjustTicks: Float): Float = 1f
 
