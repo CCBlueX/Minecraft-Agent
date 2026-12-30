@@ -23,6 +23,7 @@ import com.google.common.collect.MapMaker
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.simulation.EntityFields
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
@@ -67,6 +68,13 @@ internal open class EntityView(open val handle: McEntity) : Entity {
     override fun position(): Vec3 = handle.position().toAgent()
 
     override fun oldPosition(): Vec3 = handle.oldPosition().toAgent()
+
+    override val serverPosition: Vec3
+        get() = if (handle.level().isClientSide && !handle.isLocalInstanceAuthoritative) {
+            handle.positionCodec.base.toAgent()
+        } else {
+            position()
+        }
 
     override fun getPosition(partialTick: Float): Vec3 = handle.getPosition(partialTick).toAgent()
 
@@ -159,6 +167,15 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
     override val isSwinging: Boolean get() = handle.isSwinging
 
     override fun getSwingAnimation(partialTick: Float): Float = handle.getSwingAnimation(partialTick)
+
+    override val serverRotation: ViewRotation
+        get() {
+            val isTurning = EntityFields.lerpHeadSteps(handle) > 0
+            return ViewRotation(
+                if (isTurning) EntityFields.lerpYHeadRot(handle).toFloat() else handle.yHeadRot,
+                handle.interpolation.target()?.xRot() ?: handle.xRot,
+            )
+        }
 }
 
 /**

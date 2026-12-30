@@ -3782,6 +3782,7 @@ public final class net/ccbluex/agent/world/block/BlockStateProperties {
 public final class net/ccbluex/agent/world/block/BlockTags {
 	public static final field BASE_STONE_NETHER Lnet/ccbluex/agent/world/TagKey;
 	public static final field BASE_STONE_OVERWORLD Lnet/ccbluex/agent/world/TagKey;
+	public static final field CLIMBABLE Lnet/ccbluex/agent/world/TagKey;
 	public static final field IMPERMEABLE Lnet/ccbluex/agent/world/TagKey;
 	public static final field INSTANCE Lnet/ccbluex/agent/world/block/BlockTags;
 	public static final field LEAVES Lnet/ccbluex/agent/world/TagKey;
@@ -4054,6 +4055,7 @@ public abstract interface class net/ccbluex/agent/world/entity/Entity {
 	public abstract fun getPosition (F)Lnet/ccbluex/agent/math/Vec3;
 	public abstract fun getRootVehicle ()Lnet/ccbluex/agent/world/entity/Entity;
 	public abstract fun getScoreboardName ()Ljava/lang/String;
+	public fun getServerPosition ()Lnet/ccbluex/agent/math/Vec3;
 	public abstract fun getTickCount ()I
 	public abstract fun getTypeId ()Ljava/lang/String;
 	public abstract fun getUuid ()Ljava/util/UUID;
@@ -4191,6 +4193,7 @@ public abstract interface class net/ccbluex/agent/world/entity/LivingEntity : ne
 	public abstract fun getMainHandItem ()Lnet/ccbluex/agent/world/item/ItemStack;
 	public abstract fun getMaxHealth ()F
 	public abstract fun getOffhandItem ()Lnet/ccbluex/agent/world/item/ItemStack;
+	public fun getServerRotation ()Lnet/ccbluex/agent/math/ViewRotation;
 	public abstract fun getSwingAnimation (F)F
 	public abstract fun getUseItem ()Lnet/ccbluex/agent/world/item/ItemStack;
 	public abstract fun hasEffect (Lnet/ccbluex/agent/world/entity/MobEffect;)Z
@@ -4447,6 +4450,7 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public abstract fun getCount ()I
 	public abstract fun getDamageValue ()I
 	public abstract fun getDestroySpeed (Lnet/ccbluex/agent/world/block/BlockState;)F
+	public fun getDyedColor ()Ljava/lang/Integer;
 	public abstract fun getEnchantmentLevel (Lnet/ccbluex/agent/world/item/Enchantment;)I
 	public abstract fun getEnchantments ()Ljava/util/Map;
 	public abstract fun getEquipmentSlot ()Lnet/ccbluex/agent/world/entity/EquipmentSlot;

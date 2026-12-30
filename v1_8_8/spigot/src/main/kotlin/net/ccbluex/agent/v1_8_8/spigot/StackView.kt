@@ -130,6 +130,9 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     override val fireworkFlightDuration: Int? get() = null
 
+    override val dyedColor: Int?
+        get() = (handle.item as? ItemArmor)?.takeIf { it.d_(handle) }?.b(handle)
+
     override fun canGlideUsing(slot: EquipmentSlot): Boolean = false
 
     override fun sameData(other: ItemStack): Boolean {
