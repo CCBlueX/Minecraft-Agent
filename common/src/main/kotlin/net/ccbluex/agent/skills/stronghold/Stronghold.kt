@@ -33,6 +33,7 @@ import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.gather.pickUpItems
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.useItemOn
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.tickUntil
@@ -45,6 +46,9 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.EyeOfEnder
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Items
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -135,9 +139,10 @@ public suspend fun Agent.throwAndTrackEye(recoverDrop: Boolean = true): EyeReadi
 }
 
 /**
- * Locates the stronghold by throwing eyes of ender with zero-wait heading regression over ticks 4..16, overlapping the
- * perpendicular sprint immediately after the first eye launches, and combining throws with the Bayesian stronghold ring
- * prior until the estimate converges.
+ * Locates the stronghold by throwing an eye of ender with zero-wait sub-pixel heading regression over ticks 4..16,
+ * immediately locking onto the starter staircase `(4, 4)` chunk on a single throw when the concentric-ring Bayesian
+ * posterior reaches high certainty, and cleanly falling back to perpendicular two-throw triangulation whenever
+ * single-eye posterior entropy stays high.
  *
  * @agent gemini-4-neon
  */
@@ -147,11 +152,33 @@ public suspend fun Agent.locateStronghold(
     offsetDistance: Double = 48.0,
     maxThrows: Int = 4,
 ): StrongholdEstimate? {
-    val first = throwAndTrackFirstWithSprint(offsetDistance) ?: return null
-    if (first.isOverhead) return overheadEstimate(body.player.position())
-    val firstThrow = first.eyeThrow ?: return null
-    val throws = ArrayList<EyeThrow>()
-    throws += firstThrow
+    val first = throwAndMeasureFirstEye() ?: return null
+    if (first.reading.isOverhead) return overheadEstimate(body.player.position())
+    val firstThrow = first.reading.eyeThrow ?: return null
+    val singlePosterior = StrongholdTriangulation.estimateSingleEyePosterior(
+        first = firstThrow,
+        angularSigmaDegrees = first.scatterDegrees,
+    )
+    if (singlePosterior != null && singlePosterior.isConfident) return singlePosterior.estimate
+    val effectiveOffset = if (offsetDistance > 0.0) {
+        offsetDistance
+    } else {
+        StrongholdTriangulation.optimalSecondThrowOffset(firstThrow)
+    }
+    return continueMultiThrowTriangulation(firstThrow, singlePosterior, effectiveOffset, maxThrows)
+}
+
+@OptIn(ExperimentalAgentApi::class)
+private suspend fun Agent.continueMultiThrowTriangulation(
+    firstThrow: EyeThrow,
+    singlePosterior: SingleEyePosterior?,
+    effectiveOffset: Double,
+    maxThrows: Int,
+): StrongholdEstimate? {
+    val throws = arrayListOf(firstThrow)
+    if (maxThrows > 1 && !walkPerpendicular(firstThrow, effectiveOffset)) {
+        return singlePosterior?.estimate ?: StrongholdTriangulation.estimateBayesian(throws)
+    }
     while (throws.size < maxThrows && body.player.isAlive) {
         val next = throwAndTrackEye(recoverDrop = false) as? EyeReading.Observed ?: break
         if (next.isOverhead) return overheadEstimate(body.player.position())
@@ -159,7 +186,7 @@ public suspend fun Agent.locateStronghold(
         throws += bearing
         val estimate = StrongholdTriangulation.estimateBayesian(throws)
         if (estimate != null && estimate.isConverged) return estimate
-        if (throws.size < maxThrows && !walkPerpendicular(bearing, offsetDistance * 0.75)) break
+        if (throws.size < maxThrows && !walkPerpendicular(bearing, effectiveOffset * 0.75)) break
     }
     return StrongholdTriangulation.estimateBayesian(throws)
 }
@@ -193,18 +220,50 @@ public fun Agent.findEndPortalRoom(radius: Int = 32, depth: Int = 16): EndPortal
 @JvmOverloads
 public suspend fun Agent.fillEndPortal(radius: Int = 32): Boolean {
     val room = findEndPortalRoom(radius) ?: return false
-    val level = body.level
-    if (room.isLit(level)) return true
-    val empty = room.emptyFrames(level).sortedBy { it.distSqr(body.player.blockPosition()) }
-    for (frame in empty) {
-        val slot = eyeSlot() ?: return false
-        val filled = useItemOn(slot, frame, Direction.UP) {
-            level.getBlockState(frame).getOptionalValue(BlockStateProperties.EYE) == true
-        }
-        if (!filled) return false
-        if (room.isLit(level)) return true
+    val startDimension = body.level.dimension()
+    if (room.isLit(body.level)) return true
+    val startAngle = atan2(body.player.z - (room.center.z + 0.5), body.player.x - (room.center.x + 0.5))
+    val empty = room.emptyFrames(body.level).sortedBy { frame ->
+        val angle = atan2(frame.z - room.center.z.toDouble(), frame.x - room.center.x.toDouble())
+        ((angle - startAngle) % (2.0 * PI) + 2.0 * PI) % (2.0 * PI)
     }
-    return room.isLit(level)
+    for (frame in empty) {
+        if (body.level.dimension() != startDimension || room.isLit(body.level)) return true
+        if (!fillSingleFrame(room, frame, startDimension)) return false
+    }
+    return body.level.dimension() != startDimension || room.isLit(body.level)
+}
+
+@OptIn(ExperimentalAgentApi::class)
+private suspend fun Agent.fillSingleFrame(room: EndPortalRoom, frame: BlockPos, startDimension: String): Boolean {
+    val slot = eyeSlot() ?: return false
+    if (seenPoint(frame, Direction.UP) == null || isInsidePortalWell(room, body.player.blockPosition())) {
+        outerFrameRim(room, frame)?.let { goTo(Vec3.atBottomCenterOf(it), 0.6) }
+    }
+    return useItemOn(slot, frame, Direction.UP) {
+        body.level.dimension() != startDimension ||
+            body.level.getBlockState(frame).getOptionalValue(BlockStateProperties.EYE) == true
+    }
+}
+
+@OptIn(ExperimentalAgentApi::class)
+private fun isInsidePortalWell(room: EndPortalRoom, pos: BlockPos): Boolean =
+    abs(pos.x - room.center.x) <= 1 && abs(pos.z - room.center.z) <= 1
+
+@OptIn(ExperimentalAgentApi::class)
+private fun Agent.outerFrameRim(room: EndPortalRoom, frame: BlockPos): BlockPos? {
+    val dx = (frame.x - room.center.x).coerceIn(-1, 1)
+    val dz = (frame.z - room.center.z).coerceIn(-1, 1)
+    val level = body.level
+    val candidates = listOf(
+        BlockPos(frame.x + dx, frame.y, frame.z + dz),
+        BlockPos(frame.x + dx, frame.y, frame.z),
+        BlockPos(frame.x, frame.y, frame.z + dz),
+    )
+    return candidates.firstOrNull { pos ->
+        level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) &&
+            level.getBlockState(pos).canBeReplaced() && level.getBlockState(pos.above()).canBeReplaced()
+    }
 }
 
 /**
@@ -240,76 +299,21 @@ public suspend fun Agent.enterEndPortal(radius: Int = 32, timeoutTicks: Int = 12
     return !timedOut && body.level.dimension() != startDimension
 }
 
-private suspend fun Agent.throwAndTrackFirstWithSprint(offsetDistance: Double): EyeReading.Observed? {
+private data class FirstEyeMeasurement(
+    val reading: EyeReading.Observed,
+    val scatterDegrees: Double,
+)
+
+private suspend fun Agent.throwAndMeasureFirstEye(): FirstEyeMeasurement? {
     val slot = eyeSlot() ?: return null
     val existing = nearbyEyes().mapTo(HashSet()) { it.id }
     val eye = launchEye(slot, existing) ?: return null
-    val earlySamples = ArrayList<Vec3>()
-    val initialPos = collectEarlyEyeSamples(eye, earlySamples)
-    val roughBearing = EyeThrow.fromPositions(initialPos, eye.position())
-        ?: return finishOverheadOrSlowEye(eye, earlySamples)
-    val effectiveOffset = if (offsetDistance > 0.0) {
-        offsetDistance
-    } else {
-        StrongholdTriangulation.optimalSecondThrowOffset(roughBearing)
-    }
-    val finalSamples = walkPerpendicularWhileSampling(roughBearing, effectiveOffset, eye, earlySamples)
-        ?: return null
-    val last = finalSamples.lastOrNull() ?: eye.position()
-    val overhead = EyeThrow.isOverheadFlight(finalSamples)
-    return EyeReading.Observed(if (overhead) null else EyeThrow.fromSamples(finalSamples), overhead, last)
-}
-
-private suspend fun Agent.collectEarlyEyeSamples(eye: EyeOfEnder, samples: MutableList<Vec3>): Vec3 {
-    var initialPos = eye.position()
-    tickUntil { ticks ->
-        takeMovement()
-        if (!eye.isAlive || eye.isRemoved || !body.player.isAlive) return@tickUntil true
-        val pos = eye.position()
-        if (ticks == 0) initialPos = pos
-        if (ticks >= EYE_SAMPLE_START_TICK) samples += pos
-        val movedEnough = ticks >= EYE_SAMPLE_START_TICK + 2 &&
-            hypot(pos.x - initialPos.x, pos.z - initialPos.z) >= 0.55
-        movedEnough || ticks >= EYE_SAMPLE_END_TICK
-    }
-    return initialPos
-}
-
-private suspend fun Agent.finishOverheadOrSlowEye(
-    eye: EyeOfEnder,
-    earlySamples: MutableList<Vec3>,
-): EyeReading.Observed {
-    val full = completeEyeSamples(eye, earlySamples, startTicks = EYE_SAMPLE_START_TICK + 1)
-    val last = full.lastOrNull() ?: eye.position()
-    val overhead = EyeThrow.isOverheadFlight(full)
-    return EyeReading.Observed(if (overhead) null else EyeThrow.fromSamples(full), overhead, last)
-}
-
-private suspend fun Agent.walkPerpendicularWhileSampling(
-    roughBearing: EyeThrow,
-    offsetDistance: Double,
-    eye: EyeOfEnder,
-    samples: MutableList<Vec3>,
-): List<Vec3>? {
-    val candidates = StrongholdTriangulation.secondThrowCandidates(roughBearing, body.player.y, offsetDistance)
-    for (target in candidates) {
-        var ending: Ending? = null
-        var elapsed = EYE_SAMPLE_START_TICK + 2
-        navigator.moveTo(target, 3.0) { ending = it }
-        try {
-            tickUntil {
-                if (eye.isAlive && !eye.isRemoved && elapsed <= EYE_SAMPLE_END_TICK) {
-                    samples += eye.position()
-                }
-                elapsed++
-                ending != null || !body.player.isAlive || elapsed > 400
-            }
-        } finally {
-            if (ending == null) navigator.stop()
-        }
-        if (ending == Ending.ARRIVED) return samples
-    }
-    return null
+    val samples = sampleEyeFlight(eye, waitForDrop = false)
+    val last = samples.lastOrNull() ?: eye.position()
+    val overhead = EyeThrow.isOverheadFlight(samples)
+    val bearing = if (overhead) null else EyeThrow.fromSamples(samples)
+    val scatter = EyeThrow.angularScatterDegrees(samples)
+    return FirstEyeMeasurement(EyeReading.Observed(bearing, overhead, last), scatter)
 }
 
 private suspend fun Agent.launchEye(slot: Int, existingIds: Set<Int>): EyeOfEnder? {
@@ -347,23 +351,6 @@ private suspend fun Agent.sampleEyeFlight(eye: EyeOfEnder, waitForDrop: Boolean)
         if (ticks >= EYE_SAMPLE_START_TICK) samples += pos
         if (!waitForDrop && ticks >= EYE_SAMPLE_END_TICK && hasStableHeadingSpan(samples)) return@tickUntil true
         false
-    }
-    return samples
-}
-
-private suspend fun Agent.completeEyeSamples(
-    eye: EyeOfEnder,
-    samples: MutableList<Vec3>,
-    startTicks: Int,
-): List<Vec3> {
-    tickUntil { delta ->
-        takeMovement()
-        val ticks = startTicks + delta
-        if (!eye.isAlive || eye.isRemoved || !body.player.isAlive || ticks >= EYE_TRACK_FALLBACK_LIMIT) {
-            return@tickUntil true
-        }
-        samples += eye.position()
-        ticks >= EYE_SAMPLE_END_TICK && hasStableHeadingSpan(samples)
     }
     return samples
 }

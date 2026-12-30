@@ -57,18 +57,23 @@ private const val END_ARENA_Y = 80
 private const val END_ARENA_Z = 200
 
 /**
- * Live Minecraft 26.3 Fabric client speedrun verification covering four core splits on real server physics:
+ * Live Minecraft 26.3 Fabric client speedrun verification covering seven core splits on real server physics:
  * 1. Casting a real 4x4 lava pool into a lit Nether portal with one water bucket and flint and steel.
  * 2. Zero-wait `EyeOfEnder` heading regression over ticks 4..16.
- * 3. Filling a 12-frame End portal ring with Eyes of Ender to activate `minecraft:end_portal`.
- * 4. Shooting an End Crystal off an obsidian pillar with ballistic bow aim and setting up a one-cycle bed detonation
- *    at an End exit fountain in `minecraft:the_end`.
+ * 3. Parallel 4-piglin bartering pit (real `Piglin` entities admiring in one wave and dropping barter loot).
+ * 4. Magma-ravine underwater portal casting (real 26.3 bubble columns and water curtain, zero water bucket).
+ * 5. Filling a 12-frame End portal ring with Eyes of Ender to activate `minecraft:end_portal`.
+ * 6. Shooting an End Crystal off an obsidian pillar with ballistic bow aim and one-cycle bed detonation at an End
+ *    exit fountain in `minecraft:the_end`.
+ * 7. Autonomous pillar-top `ZeroCycle` bed detonation on an orbiting/hovering `EnderDragon` in `minecraft:the_end`.
  *
  * @agent gemini-4-neon
  */
 internal val speedrunSplits: GameTestScope.() -> Unit = {
     verifyLiveLavaPoolPortalCast()
     verifyLiveZeroWaitEyeTracking()
+    verifyLiveParallelPiglinBarterPit()
+    verifyLiveMagmaRavinePortalCast()
     verifyLiveEndPortalActivation()
     verifyLiveEndCombatSetup()
 }
@@ -196,6 +201,7 @@ private fun GameTestScope.verifyLiveEndCombatSetup() {
         val agent = context.fromClient { TestAgent(SURVIVAL_OPTIONS) }
         verifyLiveEndCrystalShot(agent)
         verifyLiveEndDragonBedCycle(agent, fx, fy, fz)
+        verifyLiveZeroCyclePillarKill(agent, fx, fy, fz)
     } finally {
         inEnd("kill @e[type=minecraft:ender_dragon]")
         inEnd("kill @e[type=minecraft:end_crystal,x=$fx,y=$fy,z=$fz,distance=..32]")

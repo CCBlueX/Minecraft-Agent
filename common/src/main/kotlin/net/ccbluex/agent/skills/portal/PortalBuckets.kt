@@ -96,52 +96,66 @@ internal suspend fun Agent.placePortalBlock(slot: Int, pos: BlockPos, allowWalk:
 @OptIn(ExperimentalAgentApi::class)
 internal suspend fun Agent.placeCarriedObsidian(site: PortalSite) {
     val missing = site.missingFrame(body.level)
-    if (missing.isEmpty()) return
+    if (missing.isEmpty() || slotOfItem(Items.OBSIDIAN) == null) return
     val fullObsidian = body.player.inventory.countItem(Items.OBSIDIAN) >= missing.size
-    for (cell in missing.filter { it.y <= site.origin.y + 2 }) {
+    val surface = body.level.getBlockState(site.at(0, 0, 1)).canBeReplaced()
+    val groundMaxY = site.origin.y + if (surface) 1 else 2
+    for (corner in listOf(site.at(0, 0, 0), site.at(3, 0, 0))) {
+        if (body.level.getBlockState(corner).canBeReplaced()) buildingSlot()?.let { placePortalBlock(it, corner) }
+    }
+    for (cell in missing.filter { it.y <= groundMaxY }) {
         val slot = slotOfItem(Items.OBSIDIAN) ?: return
         val state = body.level.getBlockState(cell)
         if (!state.canBeReplaced() && !dig(cell, forDrops = false)) continue
         placePortalBlock(slot, cell)
     }
-    val upper = site.missingFrame(body.level).filter { it.y >= site.origin.y + 3 }
+    val upper = site.missingFrame(body.level).filter { it.y > groundMaxY }
     if (upper.isEmpty() || slotOfItem(Items.OBSIDIAN) == null) return
     if (!fullObsidian) {
-        for (cell in upper) {
-            val slot = slotOfItem(Items.OBSIDIAN) ?: return
-            if (body.level.getBlockState(cell).canBeReplaced()) placePortalBlock(slot, cell)
-        }
+        placeObsidianCells(upper)
         return
     }
-    placeUpperObsidianWithStep(site)
+    placeUpperObsidianWithStep(site, surface)
 }
 
 @OptIn(ExperimentalAgentApi::class)
-private suspend fun Agent.placeUpperObsidianWithStep(site: PortalSite) {
-    goTo(Vec3.atBottomCenterOf(site.at(0, 1, 1)), 0.55)
-    for (pos in listOf(site.at(3, 1, 1), site.at(3, 2, 1), site.at(2, 1, 1))) {
+private suspend fun Agent.placeUpperObsidianWithStep(site: PortalSite, surface: Boolean) {
+    val stepStand = site.at(0, if (surface) 0 else 1, 1)
+    goTo(Vec3.atBottomCenterOf(stepStand), 0.55)
+    val steps = if (surface) {
+        listOf(site.at(3, 0, 1), site.at(3, 1, 1), site.at(2, 0, 1), site.at(2, 1, 1), site.at(1, 0, 1))
+    } else {
+        listOf(site.at(3, 1, 1), site.at(3, 2, 1), site.at(2, 1, 1))
+    }
+    for (pos in steps) {
         if (!body.level.getBlockState(pos).canBeReplaced()) continue
-        if (body.player.boundingBox.intersects(AABB(pos))) goTo(Vec3.atBottomCenterOf(site.at(0, 1, 1)), 0.45)
+        if (body.player.boundingBox.intersects(AABB(pos))) goTo(Vec3.atBottomCenterOf(stepStand), 0.45)
         placePortalBlock(buildingSlot() ?: break, pos)
+    }
+    if (surface) {
+        goTo(Vec3.atBottomCenterOf(site.at(1, 1, 1)), 0.55)
+        placeObsidianCells(listOf(site.at(0, 2, 0), site.at(3, 2, 0)))
+        if (body.level.getBlockState(site.at(3, 2, 1)).canBeReplaced()) {
+            buildingSlot()?.let { placePortalBlock(it, site.at(3, 2, 1)) }
+        }
     }
     goTo(Vec3.atBottomCenterOf(site.at(2, 2, 1)), 0.55)
     goTo(Vec3.atBottomCenterOf(site.at(3, 3, 1)), 0.55)
     placeObsidianCells(listOf(site.at(0, 3, 0), site.at(3, 3, 0)))
     if (site.topBar.any { !body.level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) placeTopBarObsidian(site)
+    placeObsidianCells(site.missingFrame(body.level))
 }
 
 @OptIn(ExperimentalAgentApi::class)
 private suspend fun Agent.placeTopBarObsidian(site: PortalSite) {
     val leftCorner = site.at(0, 4, 0)
-    val hasLeftCorner = !body.level.getBlockState(leftCorner).canBeReplaced() ||
-        (buildingSlot()?.let { placePortalBlock(it, leftCorner) } == true)
-    val orderedTop = if (hasLeftCorner) {
+    val hasLeft = !body.level.getBlockState(leftCorner).canBeReplaced() ||
+        buildingSlot()?.let { placePortalBlock(it, leftCorner) } == true
+    val orderedTop = if (hasLeft) {
         listOf(site.at(1, 4, 0), site.at(2, 4, 0))
     } else {
-        val rightCorner = site.at(3, 4, 0)
-        if (body.level.getBlockState(rightCorner).canBeReplaced()) {
-            buildingSlot()?.let { placePortalBlock(it, rightCorner) }
-        }
+        val right = site.at(3, 4, 0)
+        if (body.level.getBlockState(right).canBeReplaced()) buildingSlot()?.let { placePortalBlock(it, right) }
         listOf(site.at(2, 4, 0), site.at(1, 4, 0))
     }
     placeObsidianCells(orderedTop)

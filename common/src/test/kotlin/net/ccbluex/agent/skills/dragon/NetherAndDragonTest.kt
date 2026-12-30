@@ -37,7 +37,9 @@ import net.ccbluex.agent.skills.speedrun.SpeedrunSplit
 import net.ccbluex.agent.skills.speedrun.SpeedrunState
 import net.ccbluex.agent.skills.stronghold.StrongholdEstimate
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.entity.EnderDragon as AgentEnderDragon
 import net.ccbluex.agent.world.item.Items as AgentItems
+import net.minecraft.world.entity.AreaEffectCloud
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
@@ -271,6 +273,57 @@ class NetherAndDragonTest {
         assertTrue(harness.blastShieldProtectedBlasts >= 1, "pillar shield block should protect player")
         logger.info(
             "BENCHMARK zero-cycle pillar-top kill ({} beds, 0 i-frame wastes): {} ticks",
+            defeated.bedsUsed,
+            harness.totalTicks,
+        )
+    }
+
+    @Test
+    fun `DragonOrbit ranks uncaged pillars, predicts 24-node orbit, and autonomousZeroCycle dodges breath cloud`() {
+        assertEquals(24, DragonOrbit.nodes().size)
+        assertTrue(DragonOrbit.neighborsOf(0).isNotEmpty())
+        val world = TestWorld().fill(-24, 0, -24, 24, 0, 24, Blocks.END_STONE.defaultBlockState())
+            // Closer caged pillar at (-6, 1..10, 0) — must be penalized behind uncaged pillar
+            .fill(-7, 1, -1, -5, 10, 1, Blocks.OBSIDIAN.defaultBlockState())
+            .fill(-7, 11, -1, -5, 12, 1, Blocks.IRON_BARS.defaultBlockState())
+            // Uncaged front pillar at (4, 1..10, 0) with standing ledge (4, 10, 2) + dodge ledge (5, 10, 2)
+            .fill(3, 1, -1, 5, 10, 1, Blocks.OBSIDIAN.defaultBlockState())
+            .fill(4, 1, 2, 5, 9, 2, Blocks.OBSIDIAN.defaultBlockState())
+            .fill(4, 1, 3, 5, 9, 3, Blocks.OBSIDIAN.defaultBlockState())
+        val uncagedTop = BlockPos(4, 10, 0)
+        val harness = SpeedrunHarness(world, BlockPos(4, 10, 2), startDimension = Level.END)
+        val dragon = EnderDragon(EntityTypes.ENDER_DRAGON, harness.mcLevel).apply {
+            setPos(4.5, 13.0, 0.5)
+            setDeltaMovement(0.0, 0.0, 0.72)
+        }
+        harness.registerZeroCycleDragon(dragon, uncagedTop)
+        val agentDragon = harness.body.level.getEntitiesOfClass(
+            AgentEnderDragon::class.java,
+            harness.body.player.boundingBox.inflate(64.0),
+        ).first()
+        val ranked = DragonOrbit.rankZeroCyclePillars(world, agentDragon, BlockPos(4, 10, 2), radius = 32)
+        assertTrue(ranked.size >= 2, "should detect both obsidian pillars (got ${ranked.size})")
+        assertFalse(ranked.first().hasCage, "uncaged pillar must outrank caged pillar")
+        assertEquals(uncagedTop, ranked.first().site.pillarTop)
+
+        // Place a dragon-breath AreaEffectCloud right on standPos so zero-cycle must sidestep without aborting
+        val breath = AreaEffectCloud(harness.mcLevel, 4.5, 10.0, 2.5).apply { radius = 1.0f }
+        harness.mcLevel.add(breath)
+        assertTrue(DragonOrbit.isBreathHazard(harness.body.level, Vec3(4.5, 10.0, 2.5)))
+        assertNotNull(DragonOrbit.safeDodgeStand(harness.body.level, ranked.first().site))
+
+        harness.give(Items.OBSIDIAN, 3)
+        repeat(6) { harness.give(Blocks.BED.white().asItem(), 1) }
+
+        val result = harness.run(maxTicks = 600) { autonomousZeroCycle(radius = 32, timeoutTicks = 400) }
+        val defeated = assertIs<DragonResult.Defeated>(result)
+        assertTrue(
+            defeated.bedsUsed in 5..6,
+            "autonomous zero-cycle should kill dragon in 5 beds (got ${defeated.bedsUsed})",
+        )
+        assertEquals(0, harness.bedsDetonatedDuringIFrames, "autonomous zero-cycle must never waste i-frames")
+        logger.info(
+            "BENCHMARK autonomous ZeroCycle (orbit pick + breath dodge, {} beds): {} ticks",
             defeated.bedsUsed,
             harness.totalTicks,
         )

@@ -33,12 +33,14 @@ import net.ccbluex.agent.skills.gather.pickUpItems
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Blaze
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.ItemEntity
 import net.ccbluex.agent.world.item.Items
 
 private const val BLAZE_KILL_LIMIT = 400
@@ -84,6 +86,7 @@ public suspend fun Agent.huntBlazes(
 
 private suspend fun Agent.fightBlaze(blaze: Blaze): Boolean {
     skills.fight?.disengage()
+    val rodsBefore = body.player.inventory.countItem(Items.BLAZE_ROD)
     val weapon = body.player.inventory.bestSlot(GearScore::weaponScore)
     var lastThrow = -SNOWBALL_COOLDOWN
     try {
@@ -99,10 +102,19 @@ private suspend fun Agent.fightBlaze(blaze: Blaze): Boolean {
         body.releaseHotbarSlot()
     }
     if (blaze.isAlive) return false
-    waitTicks(12)
-    pickUpItems(blaze.position())
+    val dropPos = blaze.position()
+    tickConditional(10) {
+        takeMovement()
+        body.player.inventory.countItem(Items.BLAZE_ROD) > rodsBefore || hasBlazeRodDropNear(dropPos)
+    }
+    if (body.player.inventory.countItem(Items.BLAZE_ROD) <= rodsBefore) pickUpItems(dropPos)
     return true
 }
+
+private fun Agent.hasBlazeRodDropNear(center: Vec3): Boolean =
+    body.level.getEntitiesOfClass(ItemEntity::class.java, body.player.boundingBox.inflate(8.0)) {
+        it.isAlive && it.item.`is`(Items.BLAZE_ROD) && it.position().distanceTo(center) <= 4.0
+    }.isNotEmpty()
 
 private fun Agent.tickBlazeCombat(blaze: Blaze, weaponHotbar: Int, elapsed: Int, lastThrow: Int): Int {
     val player = body.player

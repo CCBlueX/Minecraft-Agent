@@ -186,11 +186,7 @@ public suspend fun Agent.boxUpForBastionAction(
 ): Boolean {
     val threats = BastionRouting.nearbyThreats(body.level, body.player.position(), threatRadius)
     if (threats.isEmpty()) return false
-    val walls = BastionRouting.boxWallCells(
-        body.player.blockPosition(),
-        targetPos,
-        threats.map { it.eyePosition },
-    )
+    val walls = BastionRouting.boxWallCells(body.player.blockPosition(), targetPos, threats.map { it.eyePosition })
     var placedAny = false
     for (cell in walls) {
         if (!body.level.getBlockState(cell).canBeReplaced()) continue
@@ -234,29 +230,26 @@ public suspend fun Agent.mineBastionGold(
 ): Int {
     val level = body.level
     val center = body.player.blockPosition()
-    val gold = level.nearestBlocks(center, radius, 12, targetBlocks) { _, state ->
-        state.`is`(Blocks.GOLD_BLOCK) && canHarvest(state)
+    val gold = level.nearestBlocks(center, radius, 12, targetBlocks) { _, s ->
+        s.`is`(Blocks.GOLD_BLOCK) && canHarvest(s)
     }
     val gilded = if (gold.size < targetBlocks) {
-        level.nearestBlocks(center, radius, 12, targetBlocks - gold.size) { _, state ->
-            state.`is`(Blocks.GILDED_BLACKSTONE) && canHarvest(state)
+        level.nearestBlocks(center, radius, 12, targetBlocks - gold.size) { _, s ->
+            s.`is`(Blocks.GILDED_BLACKSTONE) && canHarvest(s)
         }
     } else {
         emptyList()
     }
-    val (mined, _) = mineBastionBatch(
-        targets = gold + gilded,
-        targetGoldIngots = Int.MAX_VALUE,
-        threatRadius = threatRadius,
-        limit = targetBlocks,
-    )
+    val (mined, _) = mineBastionBatch(gold + gilded, Int.MAX_VALUE, threatRadius, targetBlocks)
     craftGoldBlocksToIngots()
     return mined
 }
 
 /**
- * Full Bastion Remnant gold-routing split: safely boxes up against nearby piglins and brutes, mines gold blocks and
- * gilded blackstone, loots bastion chests, and crafts mined gold blocks into gold ingots up to [targetGoldIngots].
+ * Full Bastion Remnant gold-routing split: classifies the Bastion archetype via [BastionRegions.classifyArchetype],
+ * safely boxes up against nearby piglins and brutes, prioritizes gold piles on Treasure/Bridge bastions or chests on
+ * Stables/Housing bastions, mines gilded blackstone if needed, and crafts mined gold blocks into gold ingots up to
+ * [targetGoldIngots].
  *
  * @agent gemini-4-neon
  */
@@ -269,15 +262,23 @@ public suspend fun Agent.raidBastionForGold(
 ): BastionLootResult {
     val inv = body.player.inventory
     val ingotsBefore = totalGoldIngotEquivalent(inv)
-    val site = BastionRouting.scan(body.level, body.player.blockPosition(), radius)
+    val origin = body.player.blockPosition()
+    val site = BastionRouting.scan(body.level, origin, radius)
         ?: return BastionLootResult(0, 0, 0, 0, boxedUp = false)
+    val classification = BastionRegions.classifyArchetype(body.level, origin, radius)
     val harvestableGold = site.goldBlocks.filter { canHarvest(body.level.getBlockState(it)) }
-    val (goldMined, goldBoxed) = mineBastionBatch(harvestableGold, targetGoldIngots, threatRadius)
+    val (goldMined, goldBoxed) = if (classification.prioritizeGoldBlocks) {
+        mineBastionBatch(harvestableGold, targetGoldIngots, threatRadius)
+    } else { 0 to false }
     val (chestsLooted, chestBoxed) = lootBastionChests(site.chests.take(3), targetGoldIngots, threatRadius)
+    val (extraGold, extraGoldBoxed) = if (!classification.prioritizeGoldBlocks) {
+        mineBastionBatch(harvestableGold, targetGoldIngots, threatRadius)
+    } else { 0 to false }
     val (gildedMined, gildedBoxed) = mineBastionBatch(site.gildedBlackstone.take(6), targetGoldIngots, threatRadius)
     craftGoldBlocksToIngots()
     val gained = (inv.countItem(Items.GOLD_INGOT) - ingotsBefore).coerceAtLeast(0)
-    return BastionLootResult(goldMined, gildedMined, chestsLooted, gained, goldBoxed || chestBoxed || gildedBoxed)
+    val boxed = goldBoxed || chestBoxed || extraGoldBoxed || gildedBoxed
+    return BastionLootResult(goldMined + extraGold, gildedMined, chestsLooted, gained, boxed)
 }
 
 private suspend fun Agent.mineBastionBatch(

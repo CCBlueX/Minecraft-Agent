@@ -157,6 +157,22 @@ class OverworldOpeningTest {
         val chest = SpeedrunPlanner.plan(SpeedrunState(lootChestNear = true))
         assertEquals(SpeedrunGoal.LootChest, chest.goal)
 
+        val treasure = SpeedrunPlanner.plan(SpeedrunState(buriedTreasureNear = true))
+        assertEquals(SpeedrunGoal.ExcavateBuriedTreasure, treasure.goal)
+
+        val magmaRavine = SpeedrunPlanner.plan(
+            SpeedrunState(
+                items = mapOf(
+                    AgentItems.STONE_AXE to 1,
+                    AgentItems.BUCKET to 1,
+                    AgentItems.FLINT_AND_STEEL to 1,
+                    AgentItems.COBBLESTONE to 16,
+                ),
+                magmaRavineNear = true,
+            ),
+        )
+        assertEquals(SpeedrunGoal.CastAndLightNetherPortal, magmaRavine.goal)
+
         val ruined = SpeedrunPlanner.plan(
             SpeedrunState(
                 items = mapOf(AgentItems.STONE_AXE to 1, AgentItems.FLINT_AND_STEEL to 1),

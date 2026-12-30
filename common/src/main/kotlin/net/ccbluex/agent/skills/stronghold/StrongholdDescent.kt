@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
@@ -38,11 +39,13 @@ import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Silverfish
+import kotlin.math.abs
 
 private const val MAX_SAFE_DROP = 3
 private const val MIN_STRONGHOLD_SIGNATURE = 2
@@ -164,9 +167,9 @@ private fun Agent.nextSafeDigTarget(safeCol: BlockPos, preferredCol: BlockPos): 
 }
 
 /**
- * Explores stronghold corridors by 3D breadth-first search (preferring stone-brick hallways and clearing blocking
- * doors) until an [EndPortalRoom] is discovered within scan range; null when [maxVisited] rooms or [timeoutTicks]
- * elapse without finding frames.
+ * Explores stronghold corridors using weighted depth-first search following Java Edition `FiveCrossing` branch order
+ * (`forward -> leftLow -> leftHigh -> rightLow -> rightHigh`) with dead-end pruning and live portal-room scanning;
+ * null when [maxVisited] branches or [timeoutTicks] elapse without finding frames.
  *
  * @agent gemini-4-neon
  */
@@ -176,28 +179,7 @@ public suspend fun Agent.searchStrongholdForPortalRoom(
     maxVisited: Int = 24,
     stepSize: Int = 5,
     timeoutTicks: Int = 2400,
-): EndPortalRoom? {
-    findEndPortalRoom(radius = 24, depth = 10)?.let { return it }
-    val startTick = ticks
-    val start = quantize(body.player.blockPosition(), stepSize)
-    val visited = HashSet<BlockPos>().apply { add(start) }
-    val frontier = ArrayDeque<BlockPos>().apply { add(start) }
-    var explored = 0
-    while (frontier.isNotEmpty() && explored < maxVisited && body.player.isAlive &&
-        ticks - startTick < timeoutTicks
-    ) {
-        val current = frontier.removeFirst()
-        explored++
-        if (current.distSqr(body.player.blockPosition()) > 9.0) {
-            goTo(Vec3.atBottomCenterOf(current), 2.5)
-        }
-        findEndPortalRoom(radius = 20, depth = 10)?.let { return it }
-        for (neighbor in corridorNeighbors(current, stepSize)) {
-            if (visited.add(neighbor)) frontier.addLast(neighbor)
-        }
-    }
-    return findEndPortalRoom(radius = 24, depth = 10)
-}
+): EndPortalRoom? = searchStrongholdWeightedDfs(maxVisited, stepSize, timeoutTicks)
 
 /**
  * Neutralizes the silverfish spawner inside stronghold portal [room] so silverfish cannot knock the player into the
@@ -247,17 +229,44 @@ private suspend fun Agent.stepSafeTwoByOne(safeCol: BlockPos, digTarget: BlockPo
         goTo(Vec3.atBottomCenterOf(safeCol), 0.35)
     }
     val level = body.level
-    val toDig = listOf(digTarget.above(2), digTarget.above(), digTarget)
-    for (cell in toDig) {
+    if (!digColumnCells(digTarget) || !StrongholdBlocks.isColumnStepSafe(level, digTarget)) return false
+    val landing = findColumnLanding(digTarget) ?: return false
+    return stepIntoColumnLanding(safeCol, digTarget, landing)
+}
+
+private suspend fun Agent.digColumnCells(digTarget: BlockPos): Boolean {
+    val level = body.level
+    for (cell in listOf(digTarget.above(2), digTarget.above(), digTarget)) {
         val state = level.getBlockState(cell)
-        if (state.isAir || state.canBeReplaced()) continue
-        if (!dig(cell, forDrops = false)) return false
+        if (!state.isAir && !state.canBeReplaced() && !dig(cell, forDrops = false)) return false
     }
-    if (!StrongholdBlocks.isColumnStepSafe(level, digTarget)) return false
-    val landing = (1..MAX_SAFE_DROP)
+    return true
+}
+
+private fun Agent.findColumnLanding(digTarget: BlockPos): BlockPos? {
+    val level = body.level
+    return (1..MAX_SAFE_DROP)
         .map { digTarget.below(it) }
         .firstOrNull { level.getBlockState(it).isFaceSturdy(level, it, Direction.UP) }
-        ?.above() ?: return false
+        ?.above()
+}
+
+private suspend fun Agent.stepIntoColumnLanding(
+    safeCol: BlockPos,
+    digTarget: BlockPos,
+    landing: BlockPos,
+): Boolean {
+    if (landing.y == safeCol.y - 1 && abs(landing.x - safeCol.x) + abs(landing.z - safeCol.z) == 1) {
+        val target = Vec3.atBottomCenterOf(landing)
+        tickConditional(14) {
+            val feet = body.player.blockPosition()
+            if (!body.player.isAlive || (feet == landing && body.player.onGround())) return@tickConditional true
+            body.look(ViewRotation.fromVector(target.subtract(body.player.position())), LookPurpose.STEER)
+            press(Input.EMPTY.copy(forward = true), exact = false)
+            false
+        }
+        if (body.player.blockPosition().y <= digTarget.y) return true
+    }
     return goTo(Vec3.atBottomCenterOf(landing), 0.35) == Ending.ARRIVED ||
         body.player.blockPosition().y <= digTarget.y
 }
@@ -269,38 +278,6 @@ private fun Agent.pickAdjacentDigColumn(safeCol: BlockPos, exclude: BlockPos? = 
         .filter { it != exclude }
         .firstOrNull { col -> StrongholdBlocks.isColumnStepSafe(level, col.below()) }
 }
-
-private fun Agent.corridorNeighbors(center: BlockPos, stepSize: Int): List<BlockPos> {
-    val level = body.level
-    val candidates = ArrayList<Pair<BlockPos, Int>>()
-    for (dir in Direction.Plane.HORIZONTAL) {
-        for (dy in listOf(0, -stepSize, stepSize)) {
-            val probe = center.relative(dir, stepSize).above(dy)
-            val walkable = findWalkableInColumn(probe) ?: continue
-            val strongholdScore = if (StrongholdBlocks.detectStronghold(level, walkable, 3, 2) != null) 0 else 1
-            candidates += walkable to strongholdScore
-        }
-    }
-    return candidates.sortedBy { it.second }.map { it.first }
-}
-
-private fun Agent.findWalkableInColumn(probe: BlockPos): BlockPos? {
-    val level = body.level
-    for (dy in listOf(0, 1, -1, 2, -2)) {
-        val pos = probe.above(dy)
-        val floor = pos.below()
-        val floorOk = level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) &&
-            level.getFluidState(floor).isEmpty
-        val bodyOk = level.getBlockState(pos).getCollisionShape(level, pos).isEmpty &&
-            level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty &&
-            level.getFluidState(pos).isEmpty
-        if (floorOk && bodyOk) return pos
-    }
-    return null
-}
-
-private fun quantize(pos: BlockPos, step: Int): BlockPos =
-    BlockPos((pos.x / step) * step, pos.y, (pos.z / step) * step)
 
 private suspend fun Agent.encaseSpawner(spawner: BlockPos): Boolean {
     val cover = Direction.Plane.HORIZONTAL.map { spawner.relative(it) } + spawner.above()

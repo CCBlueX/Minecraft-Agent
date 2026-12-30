@@ -28,6 +28,7 @@ import net.ccbluex.agent.world.entity.AbstractCow
 import net.ccbluex.agent.world.entity.AbstractHorse
 import net.ccbluex.agent.world.entity.AbstractSkeleton
 import net.ccbluex.agent.world.entity.Animal
+import net.ccbluex.agent.world.entity.AreaEffectCloud
 import net.ccbluex.agent.world.entity.ArmorStand
 import net.ccbluex.agent.world.entity.Blaze
 import net.ccbluex.agent.world.entity.Camel
@@ -60,6 +61,7 @@ import net.ccbluex.agent.world.entity.ThrownEnderpearl
 import net.ccbluex.agent.world.entity.Zombie
 import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.ItemStack
+import net.minecraft.world.entity.AreaEffectCloud as McAreaEffectCloud
 import net.minecraft.world.entity.Entity as McEntity
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
 import net.minecraft.world.entity.Mob as McMob
@@ -121,6 +123,10 @@ private class FishingHookView(override val handle: McFishingHook) : ProjectileVi
 private class EndCrystalView(handle: McEndCrystal) : EntityView(handle), EndCrystal
 
 private class EyeOfEnderView(handle: McEyeOfEnder) : EntityView(handle), EyeOfEnder
+
+private class AreaEffectCloudView(override val handle: McAreaEffectCloud) : EntityView(handle), AreaEffectCloud {
+    override val radius: Float get() = handle.radius
+}
 
 private class BlazeView(override val handle: McBlaze) : MonsterView(handle), Blaze {
     override val isCharged: Boolean get() = handle.isOnFire
@@ -248,6 +254,7 @@ internal fun createEntityView(entity: McEntity): Entity = when {
     entity is McLivingEntity -> LivingEntityView(entity)
     entity is McItemEntity -> ItemEntityView(entity)
     entity is McEyeOfEnder -> EyeOfEnderView(entity)
+    entity is McAreaEffectCloud -> AreaEffectCloudView(entity)
     entity is McThrownEnderpearl -> ThrownEnderpearlView(entity)
     entity is McFishingHook -> FishingHookView(entity)
     entity is McAbstractArrow -> AbstractArrowView(entity)

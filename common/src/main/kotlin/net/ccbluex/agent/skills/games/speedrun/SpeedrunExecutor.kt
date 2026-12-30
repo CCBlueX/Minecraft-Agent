@@ -37,6 +37,8 @@ import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.nether.BarterGoals
 import net.ccbluex.agent.skills.nether.BastionRouting
+import net.ccbluex.agent.skills.nether.NetherRegion
+import net.ccbluex.agent.skills.nether.NetherRegions
 import net.ccbluex.agent.skills.nether.NetherStructure
 import net.ccbluex.agent.skills.nether.NetherStructures
 import net.ccbluex.agent.skills.nether.barterWithPiglins
@@ -50,9 +52,11 @@ import net.ccbluex.agent.skills.portal.castAndLightNetherPortal
 import net.ccbluex.agent.skills.portal.enterNetherPortal
 import net.ccbluex.agent.skills.portal.findInlineLavaPoolSite
 import net.ccbluex.agent.skills.portal.findMagmaRavineSite
+import net.ccbluex.agent.skills.speedrun.BuriedTreasure
 import net.ccbluex.agent.skills.speedrun.OverworldStructures
 import net.ccbluex.agent.skills.speedrun.SpeedrunGoal
 import net.ccbluex.agent.skills.speedrun.SpeedrunState
+import net.ccbluex.agent.skills.speedrun.excavateNearestBuriedTreasure
 import net.ccbluex.agent.skills.speedrun.lootSpeedrunChest
 import net.ccbluex.agent.skills.speedrun.lootVillage
 import net.ccbluex.agent.skills.stronghold.StrongholdBlocks
@@ -83,6 +87,8 @@ internal fun senseSpeedrunState(
     options: SpeedrunOptions,
     estimate: StrongholdEstimate?,
     dragonBeaten: Boolean,
+    excludedFortressRegions: MutableSet<NetherRegion> = HashSet(),
+    excludedBastionRegions: MutableSet<NetherRegion> = HashSet(),
 ): SpeedrunState {
     val level = agent.body.level
     val player = agent.body.player
@@ -90,6 +96,8 @@ internal fun senseSpeedrunState(
     val dim = level.dimension()
     val overworld = dim == Level.OVERWORLD
     val nether = dim == Level.NETHER
+    val shortcuts = senseOverworldShortcuts(level, feet, overworld, options)
+    val netherSense = senseNetherState(level, feet, nether, excludedFortressRegions, excludedBastionRegions)
     val endPortalRoom = if (overworld) agent.findEndPortalRoom(radius = 28) else null
     val blindTarget = if (nether && options.useNetherBlindTravel) {
         NetherStructures.blindTravelTarget(estimate, feet.x, feet.z)
@@ -101,14 +109,15 @@ internal fun senseSpeedrunState(
         items = snapshotItems(player.inventory),
         tableNear = hasBlockNear(level, feet, Blocks.CRAFTING_TABLE),
         furnaceNear = hasBlockNear(level, feet, Blocks.FURNACE),
-        villageNear = overworld && options.enableVillageShortcut &&
-            OverworldStructures.findVillage(level, feet, radius = 40) != null,
-        lootChestNear = overworld && OverworldStructures.findLootChests(level, feet, radius = 24).isNotEmpty(),
-        ruinedPortalNear = overworld && PortalFrames.findExisting(level, feet, radius = 24) != null,
-        lavaPoolNear = overworld && hasLavaPoolNear(level, feet),
+        villageNear = shortcuts.villageNear,
+        buriedTreasureNear = shortcuts.buriedTreasureNear,
+        lootChestNear = shortcuts.lootChestNear,
+        ruinedPortalNear = shortcuts.ruinedPortalNear,
+        lavaPoolNear = shortcuts.surfaceLavaNear,
+        magmaRavineNear = shortcuts.magmaRavineNear,
         netherPortalLit = PortalFrames.findLitPortal(level, feet, radius = 24) != null,
-        fortressNear = !nether || NetherStructures.detectFortress(level, feet, radius = 48) != null,
-        bastionNear = !nether || NetherStructures.detectBastion(level, feet, radius = 48) != null,
+        fortressNear = netherSense.fortressNear,
+        bastionNear = netherSense.bastionNear,
         netherBlindTarget = blindTarget,
         strongholdEstimate = estimate,
         aboveStronghold = isAboveEstimate(overworld, player.x, player.z, estimate),
@@ -120,13 +129,74 @@ internal fun senseSpeedrunState(
     )
 }
 
+private data class OverworldShortcutSense(
+    val villageNear: Boolean,
+    val buriedTreasureNear: Boolean,
+    val lootChestNear: Boolean,
+    val ruinedPortalNear: Boolean,
+    val surfaceLavaNear: Boolean,
+    val magmaRavineNear: Boolean,
+)
+
+private data class NetherStructureSense(
+    val fortressNear: Boolean,
+    val bastionNear: Boolean,
+)
+
+@OptIn(ExperimentalAgentApi::class)
+private fun senseOverworldShortcuts(
+    level: Level,
+    feet: BlockPos,
+    overworld: Boolean,
+    options: SpeedrunOptions,
+): OverworldShortcutSense {
+    if (!overworld) return OverworldShortcutSense(false, false, false, false, false, false)
+    val village = if (options.enableVillageShortcut) OverworldStructures.findVillage(level, feet, radius = 40) else null
+    val treasure = if (options.enableBuriedTreasureShortcut) {
+        BuriedTreasure.findNearbySites(level, feet, chunkRadius = 1).firstOrNull { it.isBeachOverburden }
+    } else {
+        null
+    }
+    val villageDist = village?.let { site ->
+        (site.hayBlocks + site.beds + site.chests).minOfOrNull { it.distSqr(feet) }
+            ?: site.ironGolems.minOfOrNull { it.blockPosition().distSqr(feet) }
+    }
+    val treasureCloser = treasure != null &&
+        (villageDist == null || treasure.surfacePos.distSqr(feet) < villageDist)
+    val surfaceLava = hasSurfaceLavaPoolNear(level, feet)
+    val magmaRavine = !surfaceLava && PortalFrames.findMagmaRavineSite(level, feet, radius = 24) != null
+    return OverworldShortcutSense(
+        villageNear = village != null && !treasureCloser,
+        buriedTreasureNear = treasureCloser,
+        lootChestNear = OverworldStructures.findLootChests(level, feet, radius = 24).isNotEmpty(),
+        ruinedPortalNear = PortalFrames.findExisting(level, feet, radius = 24) != null,
+        surfaceLavaNear = surfaceLava,
+        magmaRavineNear = magmaRavine,
+    )
+}
+
+@OptIn(ExperimentalAgentApi::class)
+private fun senseNetherState(
+    level: Level,
+    feet: BlockPos,
+    nether: Boolean,
+    excludedFortressRegions: MutableSet<NetherRegion>,
+    excludedBastionRegions: MutableSet<NetherRegion>,
+): NetherStructureSense {
+    if (!nether) return NetherStructureSense(fortressNear = true, bastionNear = true)
+    val fortressHit = NetherStructures.detectFortress(level, feet, radius = 48)
+    val bastionHit = NetherStructures.detectBastion(level, feet, radius = 48)
+    fortressHit?.let { excludedBastionRegions += NetherRegions.regionOf(it) }
+    bastionHit?.let { excludedFortressRegions += NetherRegions.regionOf(it) }
+    return NetherStructureSense(fortressNear = fortressHit != null, bastionNear = bastionHit != null)
+}
+
 private fun hasBlockNear(level: Level, feet: BlockPos, block: Block): Boolean =
     level.nearestBlocks(feet, 16, 8, 1) { _, s -> s.`is`(block) }.isNotEmpty()
 
 @OptIn(ExperimentalAgentApi::class)
-private fun hasLavaPoolNear(level: Level, feet: BlockPos): Boolean =
+private fun hasSurfaceLavaPoolNear(level: Level, feet: BlockPos): Boolean =
     PortalFrames.findInlineLavaPoolSite(level, feet, radius = 24) != null ||
-        PortalFrames.findMagmaRavineSite(level, feet, radius = 24) != null ||
         PortalFrames.findLavaPoolSite(level, feet, radius = 24) != null
 
 @OptIn(ExperimentalAgentApi::class)
@@ -152,16 +222,23 @@ internal suspend fun executeSpeedrunGoal(
     goal: SpeedrunGoal,
     options: SpeedrunOptions,
     estimate: StrongholdEstimate?,
+    excludedFortressRegions: Set<NetherRegion> = emptySet(),
+    excludedBastionRegions: Set<NetherRegion> = emptySet(),
 ): GoalOutcome = when (goal) {
     is SpeedrunGoal.Obtain -> GoalOutcome().also { executeObtain(agent, goal.step) }
     SpeedrunGoal.LootVillage -> GoalOutcome().also { agent.lootVillage() }
+    SpeedrunGoal.ExcavateBuriedTreasure -> GoalOutcome().also { agent.excavateNearestBuriedTreasure() }
     SpeedrunGoal.LootChest -> GoalOutcome().also { lootNearestChest(agent) }
     SpeedrunGoal.FillWater -> GoalOutcome().also { agent.fillWater() }
     SpeedrunGoal.FindLavaPool -> GoalOutcome().also { agent.explore() }
     SpeedrunGoal.CastAndLightNetherPortal -> GoalOutcome().also { agent.castAndLightNetherPortal() }
     SpeedrunGoal.EnterNetherPortal, SpeedrunGoal.ReturnToOverworld -> GoalOutcome().also { agent.enterNetherPortal() }
-    SpeedrunGoal.SearchNetherFortress -> GoalOutcome().also { agent.searchNetherStructure(NetherStructure.FORTRESS) }
-    SpeedrunGoal.SearchBastion -> GoalOutcome().also { agent.searchNetherStructure(NetherStructure.BASTION) }
+    SpeedrunGoal.SearchNetherFortress -> GoalOutcome().also {
+        agent.searchNetherStructure(NetherStructure.FORTRESS, excludedRegions = excludedFortressRegions)
+    }
+    SpeedrunGoal.SearchBastion -> GoalOutcome().also {
+        agent.searchNetherStructure(NetherStructure.BASTION, excludedRegions = excludedBastionRegions)
+    }
     is SpeedrunGoal.HuntBlazes -> GoalOutcome().also { agent.huntBlazes(targetRods = goal.targetRods) }
     is SpeedrunGoal.BarterPiglins -> GoalOutcome().also {
         val inv = agent.body.player.inventory
@@ -183,7 +260,10 @@ internal suspend fun executeSpeedrunGoal(
     SpeedrunGoal.SearchStrongholdPortalRoom -> GoalOutcome().also { agent.searchStrongholdForPortalRoom() }
     SpeedrunGoal.FillAndEnterEndPortal -> GoalOutcome().also { agent.prepareAndEnterEndPortal() }
     is SpeedrunGoal.FightDragon -> {
-        val res = agent.fightEnderDragon(options.dragonOptions)
+        val dragonOpts = options.dragonOptions.copy(
+            preferZeroCycle = options.enableZeroCycle || options.dragonOptions.preferZeroCycle,
+        )
+        val res = agent.fightEnderDragon(dragonOpts)
         GoalOutcome(dragonBeaten = res is DragonResult.Defeated && res.enteredReturnPortal)
     }
     SpeedrunGoal.EnterReturnPortal -> GoalOutcome(dragonBeaten = agent.enterEndPortal(radius = 16))
@@ -212,6 +292,7 @@ private suspend fun executeBlindTravel(agent: Agent, goal: SpeedrunGoal.BlindTra
 internal fun describeGoal(goal: SpeedrunGoal): String = when (goal) {
     is SpeedrunGoal.Obtain -> "Obtain ${goal.step}"
     SpeedrunGoal.LootVillage -> "Loot village"
+    SpeedrunGoal.ExcavateBuriedTreasure -> "Excavate buried treasure"
     SpeedrunGoal.LootChest -> "Loot chest"
     SpeedrunGoal.FillWater -> "Fill water bucket"
     SpeedrunGoal.FindLavaPool -> "Search lava pool"

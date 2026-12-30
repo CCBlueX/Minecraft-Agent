@@ -80,7 +80,8 @@ public fun PortalFrames.findMagmaRavineSite(
     val checked = HashSet<PortalSite>()
     var best: Pair<MagmaRavineSite, Double>? = null
     for (source in lava) {
-        val frameY = if (level.getBlockState(source.above()).`is`(Blocks.MAGMA_BLOCK)) source.y + 1 else source.y
+        val above = level.getBlockState(source.above())
+        val frameY = if (above.`is`(Blocks.MAGMA_BLOCK) || above.`is`(Blocks.OBSIDIAN)) source.y + 1 else source.y
         for ((right, front) in RAVINE_ORIENTATIONS) {
             val origin = BlockPos(source.x, frameY, source.z).relative(right.opposite, 1)
             val site = PortalSite(origin, right, front)
@@ -110,10 +111,7 @@ public suspend fun Agent.castMagmaRavinePortal(ravine: MagmaRavineSite, lavaRadi
     }
     createAirPocket(ravine)
     placeCarriedObsidian(site)
-    if (!site.isFrameComplete(body.level)) {
-        val err = castRavineFrame(ravine, lavaRadius)
-        if (err != null) return PortalResult.Failed(err)
-    }
+    if (!site.isFrameComplete(body.level)) castRavineFrame(ravine, lavaRadius)?.let { return PortalResult.Failed(it) }
     if (!site.isFrameComplete(body.level)) return PortalResult.Failed("magma ravine frame incomplete")
     dryRavineInterior(site)
     return if (lightNetherPortal(site)) PortalResult.Lit(site) else PortalResult.Built(site)
@@ -134,10 +132,16 @@ private fun evaluateRavineSite(
 private fun hasSubmergedFrameSpace(level: BlockGetter, site: PortalSite): Boolean {
     val cells = site.leftPillar + site.rightPillar + site.topBar + site.interior
     val floorSupport = listOf(site.at(0, 0, 0), site.at(3, 0, 0), site.at(1, -1, 0), site.at(2, -1, 0))
-    return cells.any { level.getFluidState(it).type == Fluid.WATER } &&
-        floorSupport.none { level.getBlockState(it).isAir } &&
-        cells.all { pos -> level.getBlockState(pos).let { it.`is`(Blocks.OBSIDIAN) || it.canBeReplaced() } }
+    val waterFrame = (site.bottom + site.leftPillar + site.rightPillar + site.topBar).all {
+        level.getBlockState(it).`is`(Blocks.OBSIDIAN) || hasWaterForCast(level, it)
+    }
+    return waterFrame && floorSupport.none { level.getBlockState(it).isAir } &&
+        cells.all { level.getBlockState(it).let { s -> s.`is`(Blocks.OBSIDIAN) || s.canBeReplaced() } }
 }
+
+private fun hasWaterForCast(level: BlockGetter, pos: BlockPos): Boolean =
+    level.getFluidState(pos).type == Fluid.WATER ||
+        Direction.entries.any { it != Direction.DOWN && level.getFluidState(pos.relative(it)).type == Fluid.WATER }
 
 private suspend fun Agent.createAirPocket(ravine: MagmaRavineSite) {
     val pocket = ravine.airPocketPos
@@ -157,10 +161,8 @@ private suspend fun Agent.createAirPocket(ravine: MagmaRavineSite) {
 private suspend fun Agent.castRavineFrame(ravine: MagmaRavineSite, lavaRadius: Int): String? {
     val site = ravine.site
     val ordered = site.bottom + (1..3).flatMap { y -> listOf(site.at(0, y, 0), site.at(3, y, 0)) }
-    for (cell in ordered) {
-        if (!body.level.getBlockState(cell).`is`(Blocks.OBSIDIAN)) {
-            castRavineCell(ravine, cell, lavaRadius)?.let { return it }
-        }
+    for (cell in ordered.filterNot { body.level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) {
+        castRavineCell(ravine, cell, lavaRadius)?.let { return it }
     }
     return castRavineTopBar(ravine, lavaRadius)
 }
@@ -169,13 +171,13 @@ private suspend fun Agent.castRavineTopBar(ravine: MagmaRavineSite, lavaRadius: 
     val site = ravine.site
     val level = body.level
     if (site.topBar.all { level.getBlockState(it).`is`(Blocks.OBSIDIAN) }) return null
-    val corner = site.at(3, 4, 0)
+    val corner = site.at(0, 4, 0)
     if (level.getBlockState(corner).canBeReplaced()) {
         val slot = buildingSlot() ?: return "need 1 corner block for ravine top bar"
-        if (seenPoint(site.at(3, 3, 0), Direction.UP) == null) climbRavineStep(site, high = true)
+        if (seenPoint(site.at(0, 3, 0), Direction.UP) == null) climbRavineStep(site, high = true)
         if (!placePortalBlock(slot, corner)) return "could not place ravine top corner $corner"
     }
-    for (cell in site.topBar.reversed()) {
+    for (cell in site.topBar) {
         if (level.getBlockState(cell).`is`(Blocks.OBSIDIAN)) continue
         castRavineCell(ravine, cell, lavaRadius)?.let { return it }
     }
@@ -205,10 +207,7 @@ private suspend fun Agent.castRavineCell(ravine: MagmaRavineSite, cell: BlockPos
 }
 
 private suspend fun Agent.positionForRavineCell(site: PortalSite, cell: BlockPos) {
-    if (cell.y >= site.origin.y + 3) {
-        climbRavineStep(site, high = cell.y >= site.origin.y + 4)
-        return
-    }
+    if (cell.y >= site.origin.y + 3) return climbRavineStep(site, high = cell.y >= site.origin.y + 4)
     val col = if (cell.distSqr(site.at(0, 1, 0)) <= cell.distSqr(site.at(3, 1, 0))) 0 else 3
     val level = body.level
     val stand = listOf(site.at(col, 1, 2), site.at(2, 1, 1), site.at(1, 1, 2)).firstOrNull { pos ->
@@ -274,8 +273,7 @@ private suspend fun Agent.scoopRavineSource(bucket: Int, source: BlockPos): Bool
             false
         }
     }
-    val before = body.player.inventory.countItem(Items.LAVA_BUCKET)
-    return tryScoopLoop(bucket, source, point, Items.LAVA_BUCKET, before)
+    return tryScoopLoop(bucket, source, point, Items.LAVA_BUCKET, body.player.inventory.countItem(Items.LAVA_BUCKET))
 }
 
 private fun Agent.ravineFloorStands(ravine: MagmaRavineSite): List<BlockPos> {
@@ -324,11 +322,9 @@ private suspend fun Agent.scoopLavaUnderMagma(ravine: MagmaRavineSite, bucket: I
 private fun Agent.sortedRavineMagma(ravine: MagmaRavineSite, sources: List<BlockPos>): List<BlockPos> {
     val level = body.level
     val playerPos = body.player.blockPosition()
-    val stepRow = setOf(
-        ravine.site.at(2, 0, 2), ravine.site.at(3, 0, 2),
-        ravine.site.at(2, 0, 3), ravine.site.at(3, 0, 3),
-    )
-    val outerRow = setOf(ravine.site.at(0, 0, 3), ravine.site.at(1, 0, 3))
+    val site = ravine.site
+    val stepRow = setOf(site.at(2, 0, 2), site.at(3, 0, 2), site.at(2, 0, 3), site.at(3, 0, 3))
+    val outerRow = setOf(site.at(0, 0, 3), site.at(1, 0, 3))
     val floorCenter = playerPos.below()
     return sources.filter {
         val above = it.above()

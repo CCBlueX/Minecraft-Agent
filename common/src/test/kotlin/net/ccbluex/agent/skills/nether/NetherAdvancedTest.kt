@@ -155,4 +155,65 @@ class NetherAdvancedTest {
             harness.totalTicks,
         )
     }
+
+    @Test
+    fun `NetherRegions 27-chunk exclusion skips spent Fortress quadrant and routes to adjacent quadrants`() {
+        assertEquals(NetherRegion(0, 0), NetherRegions.regionOf(0, 0))
+        assertEquals(NetherRegion(0, 0), NetherRegions.regionOf(431, 431))
+        assertEquals(NetherRegion(1, 0), NetherRegions.regionOf(432, 0))
+        assertEquals(NetherRegion(-1, -1), NetherRegions.regionOf(-16, -16))
+
+        val world = TestWorld().fill(-32, 0, -32, 32, 0, 32, Blocks.NETHERRACK.defaultBlockState())
+            .fill(10, 1, 8, 12, 2, 8, Blocks.NETHER_BRICKS.defaultBlockState())
+        val excluded = assertNotNull(
+            NetherRegions.detectExcludedRegion(world, BlockPos(0, 1, 0), NetherStructure.BASTION, radius = 32),
+        )
+        assertEquals(NetherRegion(0, 0), excluded)
+
+        val waypoints = NetherRegions.adjacentSearchWaypoints(
+            origin = BlockPos(360, 64, 180),
+            excludedRegions = setOf(excluded),
+            maxWaypoints = 6,
+            stepDistance = 96,
+        )
+        assertTrue(waypoints.isNotEmpty(), "should compute waypoints into adjacent 27-chunk quadrants")
+        assertTrue(
+            waypoints.any { NetherRegions.regionOf(it) == NetherRegion(1, 0) },
+            "nearest non-excluded quadrant from x=360 should route east into region (1, 0)",
+        )
+        assertTrue(
+            waypoints.none { it.x in 48..320 && it.z in 48..320 },
+            "waypoints must not re-search the interior of the excluded quadrant",
+        )
+    }
+
+    @Test
+    fun `BastionRegions classifies TREASURE, BRIDGE, STABLES, and HOUSING archetypes accurately`() {
+        val treasureWorld = TestWorld().fill(-8, 0, -8, 8, 0, 8, Blocks.BLACKSTONE.defaultBlockState())
+            .fill(2, 1, 2, 4, 1, 4, Blocks.MAGMA_BLOCK.defaultBlockState())
+            .fill(2, 0, 2, 4, 0, 4, Blocks.LAVA.defaultBlockState())
+            .fill(5, 1, 2, 6, 2, 3, Blocks.GOLD_BLOCK.defaultBlockState())
+        val treasure = BastionRegions.classifyArchetype(treasureWorld, BlockPos(3, 1, 3), radius = 10, depth = 4)
+        assertEquals(BastionArchetype.TREASURE, treasure.archetype)
+        assertTrue(treasure.prioritizeGoldBlocks)
+
+        val bridgeWorld = TestWorld().fill(-8, 0, -8, 8, 0, 8, Blocks.BLACKSTONE.defaultBlockState())
+            .fill(1, 1, 1, 3, 1, 2, Blocks.GLOWSTONE.defaultBlockState())
+            .fill(1, 2, 1, 2, 2, 2, Blocks.CRYING_OBSIDIAN.defaultBlockState())
+            .fill(4, 1, 1, 5, 2, 1, Blocks.GOLD_BLOCK.defaultBlockState())
+        val bridge = BastionRegions.classifyArchetype(bridgeWorld, BlockPos(2, 1, 2), radius = 10, depth = 4)
+        assertEquals(BastionArchetype.BRIDGE, bridge.archetype)
+        assertTrue(bridge.prioritizeGoldBlocks)
+
+        val stablesWorld = TestWorld().fill(-8, 0, -8, 8, 0, 8, Blocks.BLACKSTONE.defaultBlockState())
+            .fill(1, 1, 1, 4, 2, 2, Blocks.GILDED_BLACKSTONE.defaultBlockState())
+        val stables = BastionRegions.classifyArchetype(stablesWorld, BlockPos(2, 1, 2), radius = 10, depth = 4)
+        assertEquals(BastionArchetype.STABLES, stables.archetype)
+
+        val housingWorld = TestWorld().fill(-8, 0, -8, 8, 0, 8, Blocks.BLACKSTONE.defaultBlockState())
+            .fill(1, 1, 1, 4, 1, 3, Blocks.SOUL_SAND.defaultBlockState())
+            .fill(1, 2, 1, 4, 2, 2, Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState())
+        val housing = BastionRegions.classifyArchetype(housingWorld, BlockPos(2, 1, 2), radius = 10, depth = 4)
+        assertEquals(BastionArchetype.HOUSING, housing.archetype)
+    }
 }

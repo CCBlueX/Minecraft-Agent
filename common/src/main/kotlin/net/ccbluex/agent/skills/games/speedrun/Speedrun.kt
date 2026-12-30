@@ -27,6 +27,7 @@ import net.ccbluex.agent.skills.dragon.DragonFightOptions
 import net.ccbluex.agent.skills.dragon.EndRecovery
 import net.ccbluex.agent.skills.dragon.recoverFromDragonKnockback
 import net.ccbluex.agent.skills.games.GameMode
+import net.ccbluex.agent.skills.nether.NetherRegion
 import net.ccbluex.agent.skills.nether.tickNetherDefense
 import net.ccbluex.agent.skills.speedrun.SpeedrunGoal
 import net.ccbluex.agent.skills.speedrun.SpeedrunPlanner
@@ -78,6 +79,8 @@ public data class SpeedrunOptions(
     public val useNetherBlindTravel: Boolean = true,
     public val enableVillageShortcut: Boolean = true,
     public val maxRunTicks: Long = 36000L,
+    public val enableBuriedTreasureShortcut: Boolean = true,
+    public val enableZeroCycle: Boolean = true,
 )
 
 /**
@@ -103,6 +106,8 @@ public class Speedrun @JvmOverloads constructor(
     private var activeStartTick = 0L
     private var strongholdEstimate: StrongholdEstimate? = null
     private var dragonBeaten = false
+    private val excludedFortressRegions = HashSet<NetherRegion>()
+    private val excludedBastionRegions = HashSet<NetherRegion>()
 
     override val name: String
         get() = "Speedrun"
@@ -151,7 +156,14 @@ public class Speedrun @JvmOverloads constructor(
                 waitTicks(1)
                 continue
             }
-            val state = senseSpeedrunState(agent, options, strongholdEstimate, dragonBeaten)
+            val state = senseSpeedrunState(
+                agent = agent,
+                options = options,
+                estimate = strongholdEstimate,
+                dragonBeaten = dragonBeaten,
+                excludedFortressRegions = excludedFortressRegions,
+                excludedBastionRegions = excludedBastionRegions,
+            )
             val step = SpeedrunPlanner.plan(state)
             enterSplit(agent, step.split)
             goal = describeGoal(step.goal)
@@ -159,7 +171,14 @@ public class Speedrun @JvmOverloads constructor(
                 completeRun(agent)
                 return
             }
-            val outcome = executeSpeedrunGoal(agent, step.goal, options, strongholdEstimate)
+            val outcome = executeSpeedrunGoal(
+                agent = agent,
+                goal = step.goal,
+                options = options,
+                estimate = strongholdEstimate,
+                excludedFortressRegions = excludedFortressRegions,
+                excludedBastionRegions = excludedBastionRegions,
+            )
             outcome.estimate?.let { strongholdEstimate = it }
             if (outcome.dragonBeaten) {
                 completeRun(agent)

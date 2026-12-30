@@ -144,6 +144,46 @@ class StrongholdTriangulationTest {
     }
 
     @Test
+    fun `one-eye sub-pixel ring triangulation locks onto exact Ring 1 chunk in under 70 ticks`() {
+        val world = TestWorld().fill(-80, 0, -80, 80, 0, 80, Blocks.STONE.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0))
+        // Authentic Ring 1 starter staircase chunk (94, -47) -> block (1508, 40, -748), r = 1683.3
+        val strongholdX = 94 * 16 + 4
+        val strongholdZ = -47 * 16 + 4
+        harness.strongholdTarget = McVec3(strongholdX.toDouble(), 40.0, strongholdZ.toDouble())
+        harness.give(Items.ENDER_EYE, 4)
+
+        val directThrow = rayTowards(0.5, 0.5, strongholdX.toDouble(), strongholdZ.toDouble())
+        val posterior = assertNotNull(StrongholdTriangulation.estimateSingleEyePosterior(directThrow))
+        assertTrue(
+            posterior.isConfident,
+            "crisp Ring 1 ray should exceed 1-eye confidence " +
+                "(p=${posterior.topCandidate.probability}, H=${posterior.entropyBits})",
+        )
+        assertEquals(94, posterior.topCandidate.chunkX)
+        assertEquals(-47, posterior.topCandidate.chunkZ)
+
+        // Ambiguous ray with wide scatter must not lock on 1 eye
+        val noisyPosterior = StrongholdTriangulation.estimateSingleEyePosterior(directThrow, angularSigmaDegrees = 0.05)
+        assertTrue(noisyPosterior == null || !noisyPosterior.isConfident, "noisy 1-eye ray must fall back to 2 eyes")
+
+        val estimate = harness.run(maxTicks = 400) { locateStronghold(offsetDistance = 40.0, maxThrows = 3) }
+        assertNotNull(estimate, "1-eye sub-pixel Ring 1 triangulation should return an estimate")
+        assertEquals(1, estimate.throwsUsed, "should lock onto Ring 1 stronghold in 1 eye throw")
+        assertEquals(94, estimate.chunkX)
+        assertEquals(-47, estimate.chunkZ)
+        assertTrue(
+            harness.totalTicks < 70,
+            "1-eye sub-pixel Ring 1 lock should finish in < 70 ticks (got ${harness.totalTicks}t)",
+        )
+        logger.info(
+            "BENCHMARK locateStronghold (1-eye sub-pixel Ring 1 lock): {} ticks, error={} blocks",
+            harness.totalTicks,
+            "%.2f".format(hypot(estimate.x - strongholdX, estimate.z - strongholdZ)),
+        )
+    }
+
+    @Test
     fun `Bayesian ring prior calibrates single throw and snaps noisy throws to ring chunk`() {
         assertEquals(8, StrongholdTriangulation.RINGS.size)
         assertEquals(1, StrongholdTriangulation.ringForRadius(1800.0)?.index)

@@ -235,7 +235,8 @@ class EndResilienceAndSpeedrunTest {
             .fill(-3, 1, -3, 10, 4, 5, Blocks.STONE_BRICKS.defaultBlockState())
             .fill(-2, 2, -2, 9, 3, 4, Blocks.AIR.defaultBlockState())
         val shHarness = SpeedrunHarness(shWorld, BlockPos(0, 7, 0))
-        shHarness.strongholdTarget = McVec3(836.0, 40.0, -492.0)
+        // Authentic Ring 1 starter staircase chunk (94, -47) -> (1508, 40, -748) for 1-eye sub-pixel lock
+        shHarness.strongholdTarget = McVec3(1508.0, 40.0, -748.0)
         shHarness.give(Items.ENDER_EYE, 16)
         shHarness.give(Items.IRON_PICKAXE, 1)
         assertNotNull(shHarness.run(maxTicks = 900) { locateStronghold(offsetDistance = 36.0, maxThrows = 3) })

@@ -68,12 +68,14 @@ internal suspend fun Agent.driveBedChainLoop(
     bedPos: BlockPos,
     bedFacing: Direction,
     limitTicks: Int,
+    onTick: (suspend () -> Unit)? = null,
     shouldFire: (waitedTicks: Int) -> Boolean,
 ): Int {
     val state = BedChainState(bedPos, bedPos.below(), ViewRotation.fromVector(bedFacing.unitVec3).yRot)
     var elapsed = 0
     try {
         while (!isBedChainDone(dragon, elapsed, limitTicks)) {
+            onTick?.invoke()
             takeMovement()
             if (!stepBedChainTick(dragon, state, shouldFire)) break
             waitTicks(1)

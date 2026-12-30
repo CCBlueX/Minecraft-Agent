@@ -170,8 +170,10 @@ public object NetherStructures {
 
 /**
  * Searches the Nether for [structure] by scanning immediately around the player and then traversing quadrant
- * waypoints while drinking Fire Resistance near fire/lava, covering magma/lava hazards safely, and deflecting or
- * sidestepping incoming ghast fireballs. Returns the first discovered structure position, or null.
+ * waypoints (skipping mutually exclusive 27-chunk `NETHER_COMPLEXES` quadrants in [excludedRegions] or whenever the
+ * opposite structure is detected nearby) while drinking Fire Resistance near fire/lava, covering magma/lava hazards
+ * safely, and deflecting or sidestepping incoming ghast fireballs. Returns the first discovered structure position,
+ * or null.
  *
  * @agent gemini-4-neon
  */
@@ -182,12 +184,22 @@ public suspend fun Agent.searchNetherStructure(
     maxWaypoints: Int = 4,
     stepDistance: Int = 64,
     scanRadius: Int = 48,
+    excludedRegions: Set<NetherRegion> = emptySet(),
 ): BlockPos? {
-    NetherStructures.detect(body.level, body.player.blockPosition(), structure, scanRadius)?.let { return it }
+    val startPos = body.player.blockPosition()
+    NetherStructures.detect(body.level, startPos, structure, scanRadius)?.let { return it }
     if (isNearFireHazard() && !body.player.hasEffect(MobEffects.FIRE_RESISTANCE)) {
         drinkFireResistance()
     }
-    val waypoints = NetherStructures.quadrantWaypoints(body.player.blockPosition(), stepDistance).take(maxWaypoints)
+    val excluded = buildSet {
+        addAll(excludedRegions)
+        NetherRegions.detectExcludedRegion(body.level, startPos, structure, scanRadius)?.let(::add)
+    }
+    val waypoints = if (excluded.isNotEmpty()) {
+        NetherRegions.adjacentSearchWaypoints(startPos, excluded, maxWaypoints, stepDistance)
+    } else {
+        NetherStructures.quadrantWaypoints(startPos, stepDistance).take(maxWaypoints)
+    }
     for (waypoint in waypoints) {
         if (!body.player.isAlive) return null
         val found = walkNetherSafely(Vec3.atBottomCenterOf(waypoint), arrivalRadius = 4.0) {
@@ -329,39 +341,44 @@ private fun findObsidianPortalSite(level: BlockGetter, center: BlockPos): Portal
         Direction.SOUTH to Direction.EAST,
         Direction.SOUTH to Direction.WEST,
     )
+    var best: PortalSite? = null
+    var bestDist = Double.MAX_VALUE
     for (dx in -4..4) {
         for (dz in -4..4) {
-            val origin = BlockPos(center.x + dx, center.y - 1, center.z + dz)
+            val origin = BlockPos(center.x + dx, center.y, center.z + dz)
             for ((right, front) in orientations) {
                 val site = PortalSite(origin, right, front)
-                val baseReady = (0..3).all { col ->
-                    val floorCell = site.at(col, 0, 0)
-                    val shoreCell = site.at(col, 0, 1)
-                    level.getBlockState(floorCell).isFaceSturdy(level, floorCell, Direction.UP) &&
-                        level.getBlockState(shoreCell).isFaceSturdy(level, shoreCell, Direction.UP)
+                val collidesPlayer = (0..3).any { col -> site.at(col, 0, 0) == center }
+                if (collidesPlayer || !isClearSurfaceObsidianSite(level, site)) continue
+                val stand = BlockPos(site.standPos.x, center.y, site.standPos.z)
+                val dist = stand.distSqr(center)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    best = site
                 }
-                val aboveCells = site.leftPillar + site.rightPillar + site.topBar + site.interior + listOf(
-                    site.at(0, 4, 0),
-                    site.at(3, 4, 0),
-                    site.at(0, 1, 1),
-                    site.at(0, 2, 1),
-                    site.standPos,
-                    site.standPos.above(),
-                    site.at(2, 1, 1),
-                    site.at(2, 2, 1),
-                    site.at(2, 3, 1),
-                    site.at(3, 1, 1),
-                    site.at(3, 2, 1),
-                    site.at(3, 3, 1),
-                    site.at(3, 4, 1),
-                )
-                val open = aboveCells.all { pos ->
-                    val state = level.getBlockState(pos)
-                    (state.isAir || state.canBeReplaced() || state.`is`(Blocks.OBSIDIAN)) && state.fluidState.isEmpty
-                }
-                if (baseReady && open) return site
             }
         }
     }
-    return null
+    return best
+}
+
+private fun isClearSurfaceObsidianSite(level: BlockGetter, site: PortalSite): Boolean {
+    val baseReady = (0..3).all { col ->
+        val floorCell = site.at(col, -1, 0)
+        val shoreCell = site.at(col, -1, 1)
+        level.getBlockState(floorCell).isFaceSturdy(level, floorCell, Direction.UP) &&
+            level.getBlockState(shoreCell).isFaceSturdy(level, shoreCell, Direction.UP)
+    }
+    if (!baseReady) return false
+    val aboveCells = site.bottom + site.leftPillar + site.rightPillar + site.topBar + site.interior + listOf(
+        site.at(0, 0, 0), site.at(3, 0, 0), site.at(0, 4, 0), site.at(3, 4, 0),
+        site.at(0, 0, 1), site.at(0, 1, 1), site.at(0, 2, 1),
+        site.at(1, 0, 1), site.at(1, 1, 1), site.at(1, 2, 1),
+        site.at(2, 0, 1), site.at(2, 1, 1), site.at(2, 2, 1), site.at(2, 3, 1),
+        site.at(3, 0, 1), site.at(3, 1, 1), site.at(3, 2, 1), site.at(3, 3, 1), site.at(3, 4, 1),
+    )
+    return aboveCells.all { pos ->
+        val state = level.getBlockState(pos)
+        (state.isAir || state.canBeReplaced() || state.`is`(Blocks.OBSIDIAN)) && state.fluidState.isEmpty
+    }
 }

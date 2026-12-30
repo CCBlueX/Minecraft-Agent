@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.stronghold
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction as AgentDirection
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.speedrun.SpeedrunHarness
@@ -106,7 +107,39 @@ class StrongholdDescentTest {
         assertTrue(entered, "should navigate corridor, break spawner, fill frames, and enter The End")
         assertTrue(world.getBlockState(spawnerPos).`is`(AgentBlocks.AIR), "portal room spawner should be broken")
         assertEquals(Level.END, harness.currentDimension)
-        logger.info("BENCHMARK stronghold corridor BFS + spawner break + End entry: {} ticks", harness.totalTicks)
+        logger.info("BENCHMARK stronghold FiveCrossing DFS + spawner break + End entry: {} ticks", harness.totalTicks)
+    }
+
+    @Test
+    fun `FiveCrossing weighted DFS prunes dead-end alcoves and takes forward priority branch to portal room`() {
+        val world = TestWorld()
+            .fill(-4, 0, -10, 38, 5, 12, Blocks.STONE_BRICKS.defaultBlockState())
+            // Main forward corridor along +X from x = 0..28, z = 0..1
+            .fill(-1, 1, 0, 28, 3, 1, Blocks.AIR.defaultBlockState())
+            // Short dead-end alcoves branching north/south off the corridor (must be pruned)
+            .fill(5, 1, -3, 6, 3, -1, Blocks.AIR.defaultBlockState())
+            .fill(5, 1, 2, 6, 3, 4, Blocks.AIR.defaultBlockState())
+            .fill(14, 1, -3, 15, 3, -1, Blocks.AIR.defaultBlockState())
+            .fill(14, 1, 2, 15, 3, 4, Blocks.AIR.defaultBlockState())
+            // Portal room at x = 28..36, z = -3..5
+            .fill(28, 1, -3, 36, 4, 5, Blocks.AIR.defaultBlockState())
+        buildPortalRing(world, BlockPos(32, 1, 1))
+
+        val order = StrongholdNavigation.branchOrder(AgentDirection.EAST)
+        assertEquals(FiveCrossingBranch.FORWARD, order.first().second)
+        assertEquals(FiveCrossingBranch.LEFT_LOW, order[1].second)
+        assertEquals(FiveCrossingBranch.RIGHT_HIGH, order.last().second)
+        assertTrue(StrongholdNavigation.isDeadEnd(world, BlockPos(5, 1, 0), AgentDirection.NORTH))
+        assertTrue(StrongholdNavigation.isDeadEnd(world, BlockPos(5, 1, 1), AgentDirection.SOUTH))
+
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0))
+        val room = harness.run(maxTicks = 600) { searchStrongholdForPortalRoom(maxVisited = 24, stepSize = 5) }
+        assertNotNull(room, "FiveCrossing weighted DFS should find the portal room down the forward corridor")
+        assertTrue(
+            harness.totalTicks < 160,
+            "FiveCrossing DFS should skip dead ends and spot portal room in < 160t (got ${harness.totalTicks}t)",
+        )
+        logger.info("BENCHMARK FiveCrossing weighted DFS (dead-end pruning): {} ticks", harness.totalTicks)
     }
 
     private fun buildPortalRing(world: TestWorld, center: BlockPos) {

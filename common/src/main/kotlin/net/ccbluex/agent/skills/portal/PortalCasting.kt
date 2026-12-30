@@ -27,6 +27,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.gather.scoopFluidAt
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.placeBlock
@@ -144,7 +145,8 @@ public suspend fun Agent.lightNetherPortal(site: PortalSite): Boolean {
 @JvmOverloads
 public suspend fun Agent.enterNetherPortal(portalPos: BlockPos? = null, timeoutTicks: Int = 200): Boolean {
     val startDimension = body.level.dimension()
-    var target = portalPos ?: PortalFrames.findLitPortal(body.level, body.player.blockPosition()) ?: return false
+    val playerPos = body.player.blockPosition()
+    var target = portalPos ?: nearestPortalEntry(playerPos) ?: return false
     while (body.level.getBlockState(target.below()).`is`(Blocks.NETHER_PORTAL)) {
         target = target.below()
     }
@@ -154,6 +156,22 @@ public suspend fun Agent.enterNetherPortal(portalPos: BlockPos? = null, timeoutT
         !body.player.isAlive || body.level.dimension() != startDimension
     }
     return !timedOut && body.level.dimension() != startDimension
+}
+
+private fun Agent.nearestPortalEntry(playerPos: BlockPos): BlockPos? {
+    val level = body.level
+    val portals = level.nearestBlocks(playerPos, 24, 12, 16) { pos, state ->
+        state.`is`(Blocks.NETHER_PORTAL) && !level.getBlockState(pos.below()).`is`(Blocks.NETHER_PORTAL)
+    }
+    if (portals.isEmpty()) return PortalFrames.findLitPortal(level, playerPos)
+    return portals.minByOrNull { cell ->
+        val dryApproach = Direction.Plane.HORIZONTAL.any { dir ->
+            val shore = cell.relative(dir)
+            level.getBlockState(shore.below()).isFaceSturdy(level, shore.below(), Direction.UP) &&
+                level.getFluidState(shore).isEmpty
+        }
+        cell.distSqr(playerPos) + if (dryApproach) 0.0 else 16.0
+    }
 }
 
 private suspend fun Agent.validateCastSupplies(): String? {

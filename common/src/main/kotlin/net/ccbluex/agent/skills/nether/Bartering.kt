@@ -27,6 +27,7 @@ import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.gather.pickUpItems
+import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.tick.tickConditional
@@ -103,6 +104,9 @@ public suspend fun Agent.barterWithPiglins(
     val piglins = nearbyAdultPiglins(PIGLIN_SEARCH_RANGE)
     if (piglins.isEmpty()) return false
     detectExistingPit(piglins)?.let { return barterInPit(it, goals, maxTrades) }
+    if (piglins.size >= 3 && pickaxeTier() >= 1 && body.player.inventory.countItem(Items.GOLD_INGOT) >= 6) {
+        corralPiglinsInPit(targetPiglins = minOf(5, piglins.size))?.let { return barterInPit(it, goals, maxTrades) }
+    }
     return barterParallelCluster(goals, maxTrades)
 }
 
@@ -169,6 +173,7 @@ private suspend fun Agent.runPitBarterLoop(
     val inventory = body.player.inventory
     var trades = 0
     var idleTicks = 0
+    var feedCooldown = 0
     var hotbar = goldIngotSlot()?.let { ensureHotbarGold(it) } ?: return 0
     while (body.player.isAlive && !goals.isMet(inventory)) {
         takeMovement()
@@ -176,19 +181,27 @@ private suspend fun Agent.runPitBarterLoop(
         if (piglins.isEmpty()) break
         val idle = piglins.filter { !it.isAdmiring }
         hotbar = ensureGoldHeld(hotbar)
-        val fed = tryFeedPitWave(pitCenter, pitMouth, idle, hotbar, maxTrades - trades)
+        val fed = if (feedCooldown == 0) {
+            tryFeedPitWave(pitCenter, pitMouth, idle, hotbar, maxTrades - trades)
+        } else {
+            0
+        }
         if (fed > 0) {
             trades += fed
             idleTicks = 0
+            feedCooldown = 4
         } else {
+            feedCooldown = maxOf(0, feedCooldown - 1)
             val admiring = piglins.size - idle.size
-            idleTicks = if (admiring > 0) 0 else idleTicks + 1
+            idleTicks = nextPitIdleTicks(admiring, idleTicks)
             if (shouldStopPitBarter(admiring, hotbar, trades, maxTrades, idleTicks)) break
         }
         waitTicks(1)
     }
     return trades
 }
+
+private fun nextPitIdleTicks(admiring: Int, idleTicks: Int): Int = if (admiring > 0) 0 else idleTicks + 1
 
 private fun shouldStopPitBarter(
     admiring: Int,

@@ -267,6 +267,15 @@ public interface LargeFireball : Projectile
 public interface EyeOfEnder : Entity
 
 /**
+ * A lingering potion or ender-dragon breath cloud with horizontal [radius].
+ *
+ * @agent gemini-4-neon
+ */
+public interface AreaEffectCloud : Entity {
+    public val radius: Float
+}
+
+/**
  * @agent claude-opus-5-5
  */
 public interface EndCrystal : Entity

@@ -57,9 +57,11 @@ public data class SpeedrunState(
     public val tableNear: Boolean = false,
     public val furnaceNear: Boolean = false,
     public val villageNear: Boolean = false,
+    public val buriedTreasureNear: Boolean = false,
     public val lootChestNear: Boolean = false,
     public val ruinedPortalNear: Boolean = false,
     public val lavaPoolNear: Boolean = false,
+    public val magmaRavineNear: Boolean = false,
     public val netherPortalLit: Boolean = false,
     public val fortressNear: Boolean = true,
     public val bastionNear: Boolean = true,
@@ -87,6 +89,7 @@ public data class SpeedrunState(
 public sealed interface SpeedrunGoal {
     public data class Obtain(public val step: Step) : SpeedrunGoal
     public data object LootVillage : SpeedrunGoal
+    public data object ExcavateBuriedTreasure : SpeedrunGoal
     public data object LootChest : SpeedrunGoal
     public data object FillWater : SpeedrunGoal
     public data object FindLavaPool : SpeedrunGoal
@@ -198,7 +201,8 @@ public object SpeedrunPlanner {
         if (state.netherPortalLit) return SpeedrunStep(SpeedrunSplit.NETHER_PORTAL, SpeedrunGoal.EnterNetherPortal)
         overworldShortcutStep(state)?.let { return SpeedrunStep(SpeedrunSplit.OVERWORLD_GEAR, it) }
         overworldGearStep(state)?.let { return SpeedrunStep(SpeedrunSplit.OVERWORLD_GEAR, it) }
-        val portalReady = state.ruinedPortalNear || state.lavaPoolNear || state.count(Items.OBSIDIAN) >= 10
+        val portalReady = state.ruinedPortalNear || state.lavaPoolNear ||
+            state.magmaRavineNear || state.count(Items.OBSIDIAN) >= 10
         val portalGoal = if (portalReady) SpeedrunGoal.CastAndLightNetherPortal else SpeedrunGoal.FindLavaPool
         return SpeedrunStep(SpeedrunSplit.NETHER_PORTAL, portalGoal)
     }
@@ -210,6 +214,7 @@ public object SpeedrunPlanner {
             state.count(FOODS) == 0
         return when {
             state.villageNear && needsVillageLoot -> SpeedrunGoal.LootVillage
+            state.buriedTreasureNear && needsBasicGear -> SpeedrunGoal.ExcavateBuriedTreasure
             state.lootChestNear && needsBasicGear -> SpeedrunGoal.LootChest
             else -> null
         }
@@ -219,7 +224,8 @@ public object SpeedrunPlanner {
         state.count(WEAPONS) == 0 -> obtain(setOf(Items.STONE_AXE), 1, state)
         state.count(BUCKETS) == 0 && !state.ruinedPortalNear -> obtain(setOf(Items.BUCKET), 1, state)
         state.count(IGNITERS) == 0 -> obtain(setOf(Items.FLINT_AND_STEEL), 1, state)
-        state.count(Items.WATER_BUCKET) == 0 && !state.ruinedPortalNear && state.count(Items.OBSIDIAN) < 10 ->
+        state.count(Items.WATER_BUCKET) == 0 && !state.ruinedPortalNear &&
+            !state.magmaRavineNear && state.count(Items.OBSIDIAN) < 10 ->
             SpeedrunGoal.FillWater
         state.count(MOLD_BLOCKS) < MIN_MOLD_BLOCKS && !state.ruinedPortalNear && state.count(Items.OBSIDIAN) < 10 ->
             obtain(Resource.STONE.drops, MIN_MOLD_BLOCKS, state)

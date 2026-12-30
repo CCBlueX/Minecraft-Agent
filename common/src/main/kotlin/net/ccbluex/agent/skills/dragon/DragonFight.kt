@@ -60,6 +60,8 @@ public data class DragonFightOptions(
     public val skipCrystalsWithBeds: Boolean = true,
     public val minBedsForOneCycle: Int = 5,
     public val maxFightTicks: Int = 6000,
+    public val preferZeroCycle: Boolean = false,
+    public val minBedsForZeroCycle: Int = 6,
 )
 
 /**
@@ -192,19 +194,35 @@ public object DragonTactics {
 @JvmOverloads
 public suspend fun Agent.fightEnderDragon(options: DragonFightOptions = DragonFightOptions()): DragonResult {
     val startTick = ticks
-    var crystalsDestroyed = 0
-    val hasOneCycleBeds = DragonTactics.bedCount(body.player.inventory) >= options.minBedsForOneCycle
-    if (!options.skipCrystalsWithBeds || !hasOneCycleBeds) {
-        crystalsDestroyed = destroyEndCrystals()
-    }
     val playerPos = body.player.blockPosition()
     val initialDragon = findDragon()
+    tryAutonomousZeroCycle(options, initialDragon)?.let { return it }
+    val crystalsDestroyed = if (!options.skipCrystalsWithBeds ||
+        DragonTactics.bedCount(body.player.inventory) < options.minBedsForOneCycle
+    ) {
+        destroyEndCrystals()
+    } else {
+        0
+    }
+    val fountain = findFightFountain(initialDragon, playerPos)
+        ?: return DragonResult.Failed("end exit fountain not found")
+    return runFountainDragonFight(fountain, startTick, crystalsDestroyed, options.maxFightTicks)
+}
+
+private fun Agent.findFightFountain(initialDragon: EnderDragon?, playerPos: BlockPos): FountainSite? {
     val fountainHint = initialDragon?.takeIf { it.isSitting }?.headPosition?.let { BlockPos.containing(it) }
         ?: initialDragon?.fightOrigin?.takeIf { it != BlockPos.ZERO }
-    val fountain = fountainHint?.let { DragonTactics.findFountain(body.level, it, standNear = playerPos) }
+    return fountainHint?.let { DragonTactics.findFountain(body.level, it, standNear = playerPos) }
         ?: DragonTactics.findFountain(body.level, playerPos)
         ?: DragonTactics.findFountain(body.level, BlockPos(0, body.player.blockY, 0), standNear = playerPos)
-        ?: return DragonResult.Failed("end exit fountain not found")
+}
+
+private suspend fun Agent.runFountainDragonFight(
+    fountain: FountainSite,
+    startTick: Long,
+    crystalsDestroyed: Int,
+    maxFightTicks: Int,
+): DragonResult {
     setupBlastShieldAndPreBed(fountain)
     if (body.player.position().distanceTo(Vec3.atBottomCenterOf(fountain.standPos)) > 1.2 &&
         goTo(Vec3.atBottomCenterOf(fountain.standPos), 0.5) != Ending.ARRIVED
@@ -212,14 +230,30 @@ public suspend fun Agent.fightEnderDragon(options: DragonFightOptions = DragonFi
         return DragonResult.Failed("could not reach fountain rim")
     }
     var bedsUsed = 0
-    while (body.player.isAlive && ticks - startTick < options.maxFightTicks) {
+    while (body.player.isAlive && ticks - startTick < maxFightTicks) {
         val dragon = findDragon()
         if (dragon == null || !dragon.isAlive || dragon.isDeadOrDying || dragon.phase == DragonPhase.DYING) {
             return DragonResult.Defeated(bedsUsed, crystalsDestroyed, enterReturnPortal(fountain))
         }
-        bedsUsed += tickDragonPhase(dragon, fountain, (options.maxFightTicks - (ticks - startTick)).toInt())
+        bedsUsed += tickDragonPhase(dragon, fountain, (maxFightTicks - (ticks - startTick)).toInt())
     }
     return DragonResult.Failed("fight timed out or player died")
+}
+
+private suspend fun Agent.tryAutonomousZeroCycle(
+    options: DragonFightOptions,
+    dragon: EnderDragon?,
+): DragonResult? {
+    if (!options.preferZeroCycle || dragon == null || DragonTactics.isPerchingOrLanding(dragon)) return null
+    if (DragonTactics.bedCount(body.player.inventory) < options.minBedsForZeroCycle) return null
+    val ranked = DragonOrbit.rankZeroCyclePillars(body.level, dragon, body.player.blockPosition(), radius = 64)
+    val best = ranked.firstOrNull { !it.hasCage } ?: return null
+    val res = autonomousZeroCycle(radius = 64, timeoutTicks = options.maxFightTicks.coerceAtMost(800))
+    if (res !is DragonResult.Defeated) return null
+    val fountain = DragonTactics.findFountain(body.level, best.site.pillarTop, radius = 64)
+        ?: DragonTactics.findFountain(body.level, BlockPos(0, body.player.blockY, 0), radius = 64)
+    val entered = if (fountain != null) enterReturnPortal(fountain) else enterEndPortal(radius = 32, timeoutTicks = 60)
+    return res.copy(enteredReturnPortal = entered)
 }
 
 private suspend fun Agent.tickDragonPhase(dragon: EnderDragon, fountain: FountainSite, remainingTicks: Int): Int {

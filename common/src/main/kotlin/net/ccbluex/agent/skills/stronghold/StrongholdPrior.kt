@@ -22,8 +22,10 @@ package net.ccbluex.agent.skills.stronghold
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.Mth
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.sqrt
 import kotlin.math.tan
 
@@ -63,6 +65,22 @@ public data class StrongholdCandidate(
 }
 
 /**
+ * Single-eye sub-pixel ring posterior combining a single [EyeThrow] with Java Edition's eight concentric stronghold
+ * rings: holds the snapped starter-staircase [estimate], highest-posterior [topCandidate], ranked [candidates],
+ * Shannon [entropyBits], and whether posterior confidence is high enough ([isConfident]) to skip a second throw.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class SingleEyePosterior(
+    public val estimate: StrongholdEstimate,
+    public val topCandidate: StrongholdCandidate,
+    public val candidates: List<StrongholdCandidate>,
+    public val entropyBits: Double,
+    public val isConfident: Boolean,
+)
+
+/**
  * Concentric Java Edition stronghold ring prior and Bayesian chunk-posterior calculations backing
  * [StrongholdTriangulation].
  *
@@ -74,6 +92,9 @@ internal object StrongholdRingPrior {
     private const val OFF_RING_FLOOR = 1.0E-11
     private const val NEAREST_DECAY_SCALE = 3200.0
     private const val BAYESIAN_SNAP_CERTAINTY = 0.55
+    private const val SINGLE_EYE_STEP = 8.0
+    private const val SINGLE_EYE_MAX_T = 6500.0
+    private const val LN2 = 0.6931471805599453
 
     val rings: List<StrongholdRing> = listOf(3, 6, 10, 15, 21, 28, 36, 9).mapIndexed { i, count ->
         StrongholdRing(index = i + 1, minRadius = 1280 + i * 3072, maxRadius = 2816 + i * 3072, count = count)
@@ -118,6 +139,58 @@ internal object StrongholdRingPrior {
         )
     }
 
+    fun estimateSingleEyePosterior(
+        first: EyeThrow,
+        angularSigmaDegrees: Double,
+        minConfidence: Double,
+        maxEntropyBits: Double,
+        maxResults: Int = 5,
+    ): SingleEyePosterior? {
+        val chunks = singleEyeRayChunks(first)
+        if (chunks.isEmpty()) return null
+        val sigmaRad = Math.toRadians(angularSigmaDegrees.coerceIn(0.0005, 1.0))
+        val scored = ArrayList<Pair<Pair<Int, Int>, Double>>(chunks.size)
+        var total = 0.0
+        for ((cx, cz) in chunks) {
+            val w = scoreSingleEyeChunk(first, cx, cz, sigmaRad)
+            if (w > 0.0) {
+                scored += (cx to cz) to w
+                total += w
+            }
+        }
+        if (total <= 0.0) return null
+        val ranked = scored.sortedByDescending { it.second }
+        val entropyBits = computeEntropyBits(ranked, total)
+        val candidates = ranked.take(maxResults).map { (c, w) -> StrongholdCandidate(c.first, c.second, w / total) }
+        val top = candidates.first()
+        val topZ = angularZScore(first, top.chunkX, top.chunkZ, sigmaRad)
+        val confident = top.probability >= minConfidence && entropyBits <= maxEntropyBits && topZ <= 1.0
+        val radialSpread = weightedRadialSpread(ranked, total, top.staircaseX.toDouble(), top.staircaseZ.toDouble())
+        val error = if (confident) {
+            (radialSpread * (1.0 - top.probability)).coerceIn(4.0, 24.0)
+        } else {
+            radialSpread.coerceAtLeast(64.0)
+        }
+        val estimate = StrongholdEstimate(
+            x = top.staircaseX.toDouble(),
+            z = top.staircaseZ.toDouble(),
+            chunkX = top.chunkX,
+            chunkZ = top.chunkZ,
+            errorRadius = error,
+            parallaxDegrees = 0.0,
+            throwsUsed = 1,
+        )
+        return SingleEyePosterior(estimate, top, candidates, entropyBits, confident)
+    }
+
+    private fun angularZScore(first: EyeThrow, cx: Int, cz: Int, sigmaRad: Double): Double {
+        val dx = (cx shl 4) + 4.0 - first.originX
+        val dz = (cz shl 4) + 4.0 - first.originZ
+        val dist = hypot(dx, dz).coerceAtLeast(1.0)
+        val angleErr = ((dx * first.dirZ - dz * first.dirX) / dist).coerceIn(-1.0, 1.0)
+        return abs(angleErr) / sigmaRad
+    }
+
     fun snapWithPosterior(
         throws: List<EyeThrow>,
         wls: StrongholdEstimate,
@@ -159,6 +232,60 @@ internal object StrongholdRingPrior {
         return scored.sortedByDescending { it.second }
             .take(maxResults)
             .map { (chunk, w) -> StrongholdCandidate(chunk.first, chunk.second, w / total) }
+    }
+
+    private fun singleEyeRayChunks(first: EyeThrow): Set<Pair<Int, Int>> {
+        val chunks = LinkedHashSet<Pair<Int, Int>>()
+        var t = 64.0
+        while (t <= SINGLE_EYE_MAX_T) {
+            val px = first.originX + first.dirX * t
+            val pz = first.originZ + first.dirZ * t
+            if (ringForRadius(hypot(px, pz)) != null) {
+                addChunkPatch(chunks, Mth.floor(px / 16.0), Mth.floor(pz / 16.0), radius = 1)
+            }
+            t += SINGLE_EYE_STEP
+        }
+        return chunks
+    }
+
+    private fun scoreSingleEyeChunk(first: EyeThrow, cx: Int, cz: Int, sigmaRad: Double): Double {
+        val sx = (cx shl 4) + 4.0
+        val sz = (cz shl 4) + 4.0
+        val ring = ringForRadius(hypot(sx, sz)) ?: return 0.0
+        val dx = sx - first.originX
+        val dz = sz - first.originZ
+        val dist = hypot(dx, dz)
+        if (dist < 64.0 || dx * first.dirX + dz * first.dirZ <= 0.0) return 0.0
+        val angleErr = ((dx * first.dirZ - dz * first.dirX) / dist).coerceIn(-1.0, 1.0)
+        val z = angleErr / sigmaRad
+        if (z * z > 36.0) return 0.0
+        val likelihood = exp(-0.5 * z * z)
+        return ring.areaDensity * exp(-dist / NEAREST_DECAY_SCALE) * likelihood
+    }
+
+    private fun computeEntropyBits(ranked: List<Pair<Pair<Int, Int>, Double>>, total: Double): Double {
+        var entropy = 0.0
+        for ((_, w) in ranked) {
+            val p = w / total
+            if (p > 1.0E-12) entropy -= p * (ln(p) / LN2)
+        }
+        return entropy
+    }
+
+    private fun weightedRadialSpread(
+        ranked: List<Pair<Pair<Int, Int>, Double>>,
+        total: Double,
+        refX: Double,
+        refZ: Double,
+    ): Double {
+        var meanSq = 0.0
+        for ((chunk, w) in ranked) {
+            val sx = (chunk.first shl 4) + 4.0
+            val sz = (chunk.second shl 4) + 4.0
+            val d2 = (sx - refX) * (sx - refX) + (sz - refZ) * (sz - refZ)
+            meanSq += (w / total) * d2
+        }
+        return sqrt(meanSq)
     }
 
     private fun candidateChunkGrid(

@@ -102,6 +102,23 @@ public data class EyeThrow(
         }
 
         /**
+         * Measures the RMS angular scatter in degrees of [samples] around their fitted horizontal bearing, clamped
+         * into a practical sub-pixel sigma range (`0.0007..1.0` degrees) for single-eye Bayesian triangulation.
+         */
+        @JvmStatic
+        public fun angularScatterDegrees(samples: List<Vec3>): Double {
+            val bearing = fromSamples(samples) ?: return 1.0
+            val span = hypot(samples.last().x - samples.first().x, samples.last().z - samples.first().z)
+                .coerceAtLeast(MIN_HORIZONTAL_DISPLACEMENT)
+            val meanSqPerp = samples.sumOf { p ->
+                val perp = -bearing.dirZ * (p.x - bearing.originX) + bearing.dirX * (p.z - bearing.originZ)
+                perp * perp
+            } / samples.size
+            val sigmaDeg = Math.toDegrees(sqrt(meanSqPerp) / span)
+            return sigmaDeg.coerceIn(0.0007, 1.0)
+        }
+
+        /**
          * Builds a bearing from a throw origin and Minecraft horizontal yaw [yRot] in degrees (0 south, -90 east).
          */
         @JvmStatic
@@ -219,15 +236,7 @@ public object StrongholdTriangulation {
         val maxDistance = throws.maxOf { hypot(x - it.originX, z - it.originZ) }
         if (maxDistance > MAX_RANGE) return null
         val error = estimateError(throws, x, z, maxDistance, parallax, angularSigmaDegrees)
-        return StrongholdEstimate(
-            x = x,
-            z = z,
-            chunkX = Mth.floor(x / 16.0),
-            chunkZ = Mth.floor(z / 16.0),
-            errorRadius = error,
-            parallaxDegrees = parallax,
-            throwsUsed = throws.size,
-        )
+        return StrongholdEstimate(x, z, Mth.floor(x / 16.0), Mth.floor(z / 16.0), error, parallax, throws.size)
     }
 
     /**
@@ -237,6 +246,22 @@ public object StrongholdTriangulation {
     @JvmStatic
     public fun estimateFromSingleThrow(first: EyeThrow): StrongholdEstimate? =
         StrongholdRingPrior.estimateFromSingleThrow(first)
+
+    /**
+     * Evaluates a sub-pixel single-eye Bayesian posterior over every chunk `(4, 4)` starter staircase inside the eight
+     * concentric stronghold rings along [first]; sets [SingleEyePosterior.isConfident] when the top chunk exceeds
+     * [minConfidence] and Shannon entropy stays at or below [maxEntropyBits].
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun estimateSingleEyePosterior(
+        first: EyeThrow,
+        angularSigmaDegrees: Double = 0.0007,
+        minConfidence: Double = 0.72,
+        maxEntropyBits: Double = 1.15,
+    ): SingleEyePosterior? = StrongholdRingPrior.estimateSingleEyePosterior(
+        first, angularSigmaDegrees, minConfidence, maxEntropyBits,
+    )
 
     /**
      * Bayesian posterior stronghold estimate combining the ring prior with [throws]: narrows a single throw along the
