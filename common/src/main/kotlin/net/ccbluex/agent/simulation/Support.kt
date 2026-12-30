@@ -82,13 +82,26 @@ internal class Support {
         val maxX = minX + 2 * HALF_WIDTH
         val maxZ = minZ + 2 * HALF_WIDTH
         var best = Double.MAX_VALUE
+        var probeSet = false
         exists = false
-        colliders.setProbe(minX, minY, minZ, maxX, feetY, maxZ)
-        colliders.forEachIn(minX, minY, minZ, maxX, feetY, maxZ) { x, y, z ->
+        colliders.forEachIn(minX, minY, minZ, maxX, feetY, maxZ) { x, y, z, fullCube ->
             val distance = Mth.lengthSquared(x + 0.5 - feetX, y + 0.5 - feetY, z + 0.5 - feetZ)
-            if (distance < best && colliders.intersectsProbe(x, y, z)) {
-                best = distance
-                set(x, y, z)
+            if (distance < best) {
+                val hits = if (fullCube) {
+                    x < maxX && x + 1 > minX && y < feetY && y + 1 > minY && z < maxZ && z + 1 > minZ
+                } else {
+                    if (!probeSet) {
+                        colliders.setProbe(
+                            minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = feetY, maxZ = maxZ,
+                        )
+                        probeSet = true
+                    }
+                    colliders.intersectsProbe(x, y, z)
+                }
+                if (hits) {
+                    best = distance
+                    set(x, y, z)
+                }
             }
         }
     }

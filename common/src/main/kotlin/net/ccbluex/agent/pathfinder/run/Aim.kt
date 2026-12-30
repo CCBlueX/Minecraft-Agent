@@ -303,7 +303,7 @@ internal class Aim(
         const val OUT_OF_REACH = 40
         const val TRIES = 3
         const val SLOW = 0.1
-        const val ICE_BOOST_TARGET = 0.72
+        const val ICE_BOOST_TARGET = 0.74
         const val HEADHITTER_ROOM = 0.55
 
         /**

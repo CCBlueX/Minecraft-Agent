@@ -18,9 +18,8 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
-import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.pathfinder.route.NearDestination
+import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Mechanics
@@ -38,10 +37,11 @@ import kotlin.math.ceil
 internal class Field(
     private val terrain: Terrain,
     private val start: PlayerMotion,
-    goal: NearDestination,
+    goal: Destination,
     private val maxFall: Int,
     private val pace: Double = PACE,
     private val waterScale: Double = 1.0,
+    allowWater: Boolean = true,
 ) {
 
     private class Open(val spot: Spot, val total: Float)
@@ -52,7 +52,7 @@ internal class Field(
     private val maxRise = start.traits.jumpHeight
     private val maxDrop = if (start.traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.95
     private val canClimb = start.traits.mechanics != Mechanics.V1_8
-    private val canSwim = start.traits.mechanics != Mechanics.V1_8
+    private val canSwim = allowWater && start.traits.mechanics != Mechanics.V1_8
     private val clearance = Clearance(terrain, maxRise, canClimb, canSwim)
     private val spots = Spots(terrain, clearance, canClimb, canSwim)
 
@@ -68,9 +68,10 @@ internal class Field(
     }
 
     private val origin = spots.around(start.blockPosition.x, start.blockPosition.y, start.blockPosition.z)
-    private val goalCenterX = goal.center.x
-    private val goalCenterZ = goal.center.z
-    private val goals = goalSpots(goal)
+    private val goalCenter = goal.ends.first()
+    private val goalCenterX = goalCenter.x
+    private val goalCenterZ = goalCenter.z
+    private val goals = Finish.goalSpots(goal, spots, goalCenterX, goalCenterZ)
 
     /**
      * Whether the blocks around the way from the start are known, or there is none.
@@ -100,14 +101,6 @@ internal class Field(
             val tie = Mth.length(spot.centerX - goalCenterX, spot.centerZ - goalCenterZ) * GOAL_TIE_PACE
             offer(spot, tie.toFloat(), null)
         }
-    }
-
-    private fun goalSpots(goal: NearDestination): List<Spot> {
-        val radius = ceil(goal.radius)
-        val lowest = BlockPos.containing(goal.center.add(-radius, -radius, -radius))
-        val highest = BlockPos.containing(goal.center.add(radius, radius, radius))
-        return BlockPos.betweenClosed(lowest, highest).asSequence()
-            .filter(goal::isGoal).mapNotNull { spots.at(it.x, it.y, it.z) }.toList()
     }
 
     /**
@@ -147,7 +140,8 @@ internal class Field(
         ((to.x and 1) == 0 && (to.z and 1) == 0) && terrain.state(to.x, to.y + 1, to.z).isAir
 
     private fun isClimbCatchTarget(to: Spot): Boolean =
-        !terrain.isPassable(to.x, to.y - 1, to.z) || !terrain.isPassable(to.x, to.y - 2, to.z)
+        !terrain.isPassable(to.x, to.y - 1, to.z) || !terrain.isPassable(to.x, to.y - 2, to.z) ||
+            ((to.y and 1) == 0 && terrain.isClimbable(to.x, to.y - 1, to.z))
 
     private fun expand(to: Spot) {
         if (to.isWater && !to.isSurfaceWater) {

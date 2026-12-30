@@ -38,7 +38,8 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
 
     private val seedSlot = Math.floorMod(seed, PACES.size)
     private val random = SplittableRandom(seed)
-    private val field by lazy { course.fieldWith(PACES[seedSlot], WATER_SCALES[seedSlot]) }
+    private var field: Field? = null
+    private var waterFallback = false
     private val started = System.nanoTime()
     private val hasDeadline = deadline != Long.MAX_VALUE
     private val beamDeadline = if (hasDeadline) {
@@ -89,12 +90,24 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         }
     }
 
+    private fun activeField(): Field = field ?: course.fieldWith(
+        pace = PACES[seedSlot],
+        waterScale = WATER_SCALES[seedSlot],
+        allowWater = ALLOW_WATER[seedSlot],
+    ).also { field = it }
+
     private fun step(): Outcome<Run> {
-        if (!field.isDone) {
-            field.advance()
+        val f = activeField()
+        if (!f.isDone) {
+            f.advance()
             return Outcome.Searching
         }
-        if (field.ticks == Float.MAX_VALUE) {
+        if (f.ticks == Float.MAX_VALUE) {
+            if (!ALLOW_WATER[seedSlot] && !waterFallback) {
+                waterFallback = true
+                field = course.rebuildField(PACES[seedSlot], WATER_SCALES[seedSlot], allowWater = true)
+                return Outcome.Searching
+            }
             return Outcome.Failed(Failure.NO_PATH)
         }
         return when (phase) {
@@ -136,7 +149,7 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         this.pass = null
         val run = current.run
         if (run == null) {
-            field.avoid(current.stuck)
+            activeField().avoid(current.stuck)
             return if (++stuckPasses < MAX_STUCK_PASSES) Outcome.Searching else Outcome.Failed(Failure.NO_PATH)
         }
         val prevPassBest = passBest
@@ -193,7 +206,7 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         val retryUnguided = guide != null &&
             restarts == 0 &&
             unguidedTries == 1 &&
-            guide.ticks.size > field.ticks * OUTLIER_RATIO + OUTLIER_SLACK
+            guide.ticks.size > activeField().ticks * OUTLIER_RATIO + OUTLIER_SLACK
         if (guide == null || retryUnguided) {
             unguidedTries++
             return Pass(course, best = null, random = random.split())
@@ -353,9 +366,10 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         const val RESTART_PASS_HARD_SIMULATED = 14_000_000L
         const val UNBOUNDED_RESTART_SIMULATED = 40_000_000L
         val RESTART_MARGIN_NANOS = TimeUnit.MILLISECONDS.toNanos(3500)
-        val POLISH_RESERVE_NANOS = TimeUnit.MILLISECONDS.toNanos(600)
+        val POLISH_RESERVE_NANOS = TimeUnit.MILLISECONDS.toNanos(950)
         val PACES = doubleArrayOf(Field.PACE, 2.55, 2.25)
         val WATER_SCALES = doubleArrayOf(1.0, 1.0, 8.0)
+        val ALLOW_WATER = booleanArrayOf(true, true, true)
         val SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(90)
     }
 }

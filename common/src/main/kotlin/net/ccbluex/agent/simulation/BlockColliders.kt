@@ -42,10 +42,12 @@ internal class BlockColliders(private val terrain: BlockGrid) {
     private val surroundings = BlockMap<Surroundings>()
     private var lastAroundKey = Long.MIN_VALUE
     private var lastAround: Surroundings? = null
+    private var prevAroundKey = Long.MIN_VALUE
+    private var prevAround: Surroundings? = null
     private var cachedGeneration = terrain.generation
     private var colliders = DoubleArray(BOX * INITIAL_COLLIDERS)
     private var count = 0
-    private val moving = DoubleArray(BOX)
+    internal val moving = DoubleArray(BOX)
 
     var movedX: Double = 0.0
         internal set
@@ -53,12 +55,10 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         internal set
     var movedZ: Double = 0.0
         internal set
-
-    val isEmpty: Boolean
-        get() = count == 0
+    val isEmpty: Boolean get() = count == 0
 
     fun intersects(x: Int, y: Int, z: Int, box: AABB): Boolean {
-        setProbe(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)
+        setProbe(minX = box.minX, minY = box.minY, minZ = box.minZ, maxX = box.maxX, maxY = box.maxY, maxZ = box.maxZ)
         return intersectsProbe(x, y, z)
     }
 
@@ -138,37 +138,35 @@ internal class BlockColliders(private val terrain: BlockGrid) {
     }
 
     /**
-     * Whether a player with its feet at [x] [y] [z] moves over the blocks around it as over stone.
+     * Collects all boxes indexed by [active] relative to ([firstX], [firstY], [firstZ]).
      *
-     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
-    fun isPlainAround(x: Double, y: Double, z: Double): Boolean =
-        around(Mth.floor(x - HALF_WIDTH), Mth.floor(y), Mth.floor(z - HALF_WIDTH)).isPlain
+    fun collectBits(around: Surroundings, active: Long, firstX: Int, firstY: Int, firstZ: Int) {
+        count = 0
+        around.forEachBit(active) { bx, by, bz -> add(boxes(firstX + bx, firstY + by, firstZ + bz)) }
+    }
 
     /**
-     * Goes over the blocks that may reach into the given bounds, which are not wider than a player.
+     * Goes over the blocks that may reach into the given bounds, which are not wider than a player, passing whether the
+     * whole queried box contains only full unit cubes.
      *
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
     inline fun forEachIn(
-        minX: Double,
-        minY: Double,
-        minZ: Double,
-        maxX: Double,
-        maxY: Double,
-        maxZ: Double,
-        action: (x: Int, y: Int, z: Int) -> Unit,
+        minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double,
+        action: (x: Int, y: Int, z: Int, fullCube: Boolean) -> Unit,
     ) {
         val firstX = Mth.floor(minX)
         val firstY = Mth.floor(minY)
         val firstZ = Mth.floor(minZ)
-        val alongX = Mth.floor(maxX) - firstX
-        val alongY = Mth.floor(maxY) - firstY
-        val alongZ = Mth.floor(maxZ) - firstZ
-        around(firstX, firstY, firstZ).forEachSolid(alongX, alongY, alongZ) { x, y, z ->
-            action(firstX + x, firstY + y, firstZ + z)
-        }
+        val around = around(firstX, firstY, firstZ)
+        val mask = around.subMask(Mth.floor(maxX) - firstX, Mth.floor(maxY) - firstY, Mth.floor(maxZ) - firstZ)
+        val active = around.solid and mask
+        if (active == 0L) return
+        val fullCubes = (around.nonCube and mask) == 0L
+        around.forEachBit(active) { x, y, z -> action(firstX + x, firstY + y, firstZ + z, fullCubes) }
     }
 
     /**
@@ -179,8 +177,17 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         clearOutdated()
         val key = BlockPos.asLong(x, y, z)
         lastAround?.takeIf { key == lastAroundKey }?.let { return it }
+        prevAround?.takeIf { key == prevAroundKey }?.let {
+            prevAroundKey = lastAroundKey
+            prevAround = lastAround
+            lastAroundKey = key
+            lastAround = it
+            return it
+        }
         val result = surroundings[x, y, z]
             ?: Surroundings.of(terrain, x, y, z, ::boxes).also { surroundings[x, y, z] = it }
+        prevAroundKey = lastAroundKey
+        prevAround = lastAround
         lastAroundKey = key
         lastAround = result
         return result
@@ -194,15 +201,9 @@ internal class BlockColliders(private val terrain: BlockGrid) {
      */
     @Suppress("LongParameterList")
     fun collide(
-        dx: Double,
-        dy: Double,
-        dz: Double,
-        minX: Double,
-        minY: Double,
-        minZ: Double,
-        maxX: Double,
-        maxY: Double,
-        maxZ: Double,
+        dx: Double, dy: Double, dz: Double,
+        minX: Double, minY: Double, minZ: Double,
+        maxX: Double, maxY: Double, maxZ: Double,
     ) {
         if (count == 0) {
             movedX = dx
@@ -210,7 +211,6 @@ internal class BlockColliders(private val terrain: BlockGrid) {
             movedZ = dz
             return
         }
-
         setProbe(minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ)
         movedY = clip(Y, dy)
         if (abs(dx) < abs(dz)) {
@@ -278,16 +278,10 @@ internal class BlockColliders(private val terrain: BlockGrid) {
      * @agent gemini-4-neon
      */
     private fun clip(axis: Int, movement: Double): Double {
-        if (abs(movement) < EPSILON) {
-            return 0.0
-        }
+        if (abs(movement) < EPSILON) return 0.0
         val a = (axis + 1) % AXES
         val b = (axis + 2) % AXES
-        val moved = if (movement > 0.0) {
-            clipPositive(axis, a, b, movement)
-        } else {
-            clipNegative(axis, a, b, movement)
-        }
+        val moved = if (movement > 0.0) clipPositive(axis, a, b, movement) else clipNegative(axis, a, b, movement)
         moving[axis] += moved
         moving[AXES + axis] += moved
         return moved
@@ -301,16 +295,16 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         val maxAxis = moving[AXES + axis]
         val end = count * BOX
         var moved = movement
-        var offset = 0
-        while (offset < end) {
-            if (overlaps(offset, a, minA, maxA) && overlaps(offset, b, minB, maxB)) {
-                val gap = colliders[offset + axis] - maxAxis
+        var o = 0
+        while (o < end) {
+            if (overlaps(o, a, minA, maxA) && overlaps(o, b, minB, maxB)) {
+                val gap = colliders[o + axis] - maxAxis
                 if (gap > -EPSILON && gap < moved) {
                     moved = gap
                     if (moved < EPSILON) return 0.0
                 }
             }
-            offset += BOX
+            o += BOX
         }
         return moved
     }
@@ -341,9 +335,7 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         colliders[offset + AXES + axis] - EPSILON > min && colliders[offset + axis] + EPSILON < max
 
     private fun add(block: DoubleArray) {
-        if (block.isEmpty()) {
-            return
-        }
+        if (block.isEmpty()) return
         val used = count * BOX
         if (used + block.size > colliders.size) {
             colliders = colliders.copyOf(maxOf(colliders.size * 2, used + block.size))
@@ -363,13 +355,13 @@ internal class BlockColliders(private val terrain: BlockGrid) {
         val local = terrain.shape(x, y, z).toAabbs()
         val block = DoubleArray(local.size * BOX)
         local.forEachIndexed { index, box ->
-            val offset = index * BOX
-            block[offset + X] = box.minX + x
-            block[offset + Y] = box.minY + y
-            block[offset + Z] = box.minZ + z
-            block[offset + AXES + X] = box.maxX + x
-            block[offset + AXES + Y] = box.maxY + y
-            block[offset + AXES + Z] = box.maxZ + z
+            val o = index * BOX
+            block[o + X] = box.minX + x
+            block[o + Y] = box.minY + y
+            block[o + Z] = box.minZ + z
+            block[o + AXES + X] = box.maxX + x
+            block[o + AXES + Y] = box.maxY + y
+            block[o + AXES + Z] = box.maxZ + z
         }
         blocks[x, y, z] = block
         return block
@@ -384,6 +376,7 @@ internal class BlockColliders(private val terrain: BlockGrid) {
             blocks.clear()
             surroundings.clear()
             lastAround = null
+            prevAround = null
             cachedGeneration = currentGeneration
         }
     }

@@ -232,7 +232,7 @@ internal class Flights(private val traits: MotionTraits) {
         private const val DROP_SPEED = 0.3
         private const val DROP_PACE = 3.56
         private const val MAX_BOUNCE_SPEED = 1.45
-        private const val ICE_LAUNCH_SPEED = 0.68
+        private const val ICE_LAUNCH_SPEED = 0.72
         private const val ICE_BUILDUP_TICKS = 2.0
 
         private const val BASE_FRICTION = 0.6

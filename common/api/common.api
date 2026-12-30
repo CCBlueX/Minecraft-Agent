@@ -1274,6 +1274,20 @@ public final class net/ccbluex/agent/pathfinder/route/BlockDestination : net/ccb
 	public fun isGoal (III)Z
 }
 
+public final class net/ccbluex/agent/pathfinder/route/BoxDestination : net/ccbluex/agent/pathfinder/route/Destination {
+	public fun <init> (Lnet/ccbluex/agent/math/AABB;)V
+	public final fun component1 ()Lnet/ccbluex/agent/math/AABB;
+	public final fun copy (Lnet/ccbluex/agent/math/AABB;)Lnet/ccbluex/agent/pathfinder/route/BoxDestination;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/pathfinder/route/BoxDestination;Lnet/ccbluex/agent/math/AABB;ILjava/lang/Object;)Lnet/ccbluex/agent/pathfinder/route/BoxDestination;
+	public fun distance (III)D
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBox ()Lnet/ccbluex/agent/math/AABB;
+	public fun getEnds ()Ljava/util/Collection;
+	public fun hashCode ()I
+	public fun isGoal (III)Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class net/ccbluex/agent/pathfinder/route/Destination {
 	public abstract fun distance (III)D
 	public fun distance (Lnet/ccbluex/agent/math/BlockPos;)D

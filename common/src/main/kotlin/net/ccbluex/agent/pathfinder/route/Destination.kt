@@ -20,12 +20,14 @@
 package net.ccbluex.agent.pathfinder.route
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.distSqr
 import net.ccbluex.agent.pathfinder.level.BlockRegion
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.LevelBlocks
 import kotlin.math.sqrt
 
@@ -115,6 +117,34 @@ public data class NearDestination(public val center: Vec3, public val radius: Do
         val dx = x + 0.5 - center.x
         val dy = (y - centerY).toDouble()
         val dz = z + 0.5 - center.z
+        return Mth.length(dx, dy, dz)
+    }
+
+}
+
+/**
+ * A player body intersecting [box].
+ *
+ * @agent gemini-4-neon
+ */
+public data class BoxDestination(public val box: AABB) : Destination {
+
+    override val ends: Collection<Vec3> = listOf(box.center)
+
+    override fun isGoal(x: Int, y: Int, z: Int): Boolean {
+        val cx = x + 0.5
+        val cz = z + 0.5
+        return cx + PlayerMotion.HALF_WIDTH > box.minX && cx - PlayerMotion.HALF_WIDTH < box.maxX &&
+            y + PlayerMotion.HEIGHT > box.minY && y < box.maxY &&
+            cz + PlayerMotion.HALF_WIDTH > box.minZ && cz - PlayerMotion.HALF_WIDTH < box.maxZ
+    }
+
+    override fun distance(x: Int, y: Int, z: Int): Double {
+        val cx = x + 0.5
+        val cz = z + 0.5
+        val dx = maxOf(0.0, maxOf(box.minX - (cx + PlayerMotion.HALF_WIDTH), (cx - PlayerMotion.HALF_WIDTH) - box.maxX))
+        val dy = maxOf(0.0, maxOf(box.minY - (y + PlayerMotion.HEIGHT), y - box.maxY))
+        val dz = maxOf(0.0, maxOf(box.minZ - (cz + PlayerMotion.HALF_WIDTH), (cz - PlayerMotion.HALF_WIDTH) - box.maxZ))
         return Mth.length(dx, dy, dz)
     }
 

@@ -42,9 +42,9 @@ internal class Spot(
     val isMagma: Boolean = false,
     val launchFriction: Float = friction,
     val canIceBoost: Boolean = false,
+    val centerX: Double = x + 0.5,
+    val centerZ: Double = z + 0.5,
 ) {
-    val centerX = x + 0.5
-    val centerZ = z + 0.5
     var left = Float.MAX_VALUE
     var next: Spot? = null
     var isDone = false

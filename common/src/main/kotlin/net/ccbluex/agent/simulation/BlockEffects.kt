@@ -96,8 +96,8 @@ private fun PlayerMotion.isTrapdoorLadder(x: Int, y: Int, z: Int, state: BlockSt
  *
  * @agent gemini-4-neon
  */
-internal fun PlayerMotion.handleOnClimbable() {
-    if (isAmongPlain || !onClimbable()) return
+internal fun PlayerMotion.handleOnClimbable(around: Surroundings = surroundings()) {
+    if (isPlainIn(around) || !onClimbable()) return
     peakY = y
     deltaX = deltaX.coerceIn(-CLIMB_MAX_SPEED, CLIMB_MAX_SPEED)
     deltaZ = deltaZ.coerceIn(-CLIMB_MAX_SPEED, CLIMB_MAX_SPEED)
@@ -147,8 +147,8 @@ internal fun PlayerMotion.passedClimbable(dx: Double, dy: Double, dz: Double): B
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal fun PlayerMotion.fallScale(): Double {
-    if (isAmongPlain) {
+internal fun PlayerMotion.fallScale(around: Surroundings = surroundings()): Double {
+    if (isPlainIn(around)) {
         return 1.0
     }
     val block = onPosLegacy()
@@ -161,8 +161,8 @@ internal fun PlayerMotion.fallScale(): Double {
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal fun PlayerMotion.bounce(moved: Double): Double {
-    if (!onGround || sneaking || isAmongPlain) {
+internal fun PlayerMotion.bounce(moved: Double, around: Surroundings = surroundings()): Double {
+    if (!onGround || sneaking || isPlainIn(around)) {
         return 0.0
     }
 
@@ -183,7 +183,7 @@ internal fun PlayerMotion.bounce(moved: Double): Double {
  * @agent gemini-4-neon
  */
 internal fun PlayerMotion.isHurtByMagma(): Boolean =
-    onGround && !sneaking && onPosLegacy() === Blocks.MAGMA_BLOCK
+    onGround && !sneaking && !isAmongPlain && onPosLegacy() === Blocks.MAGMA_BLOCK
 
 /**
  * Whether the player currently stands on or is descending onto a magma block where sneaking avoids damage.
@@ -191,7 +191,7 @@ internal fun PlayerMotion.isHurtByMagma(): Boolean =
  * @agent gemini-4-neon
  */
 internal fun PlayerMotion.isOverMagma(): Boolean {
-    if (onGround) return onPosLegacy() === Blocks.MAGMA_BLOCK
+    if (onGround) return !isAmongPlain && onPosLegacy() === Blocks.MAGMA_BLOCK
     if (deltaY > 0.0) return false
     val nextY = Mth.floor(y + deltaY - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2)
     return terrain.state(Mth.floor(x), nextY, Mth.floor(z)).block === Blocks.MAGMA_BLOCK
@@ -203,8 +203,8 @@ internal fun PlayerMotion.isOverMagma(): Boolean {
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal fun PlayerMotion.stepOn() {
-    if (!sneaking && !isAmongPlain && onPosLegacy().`is`(BlockKind.SLIME) && abs(deltaY) < SLIME_STEP_MOTION) {
+internal fun PlayerMotion.stepOn(around: Surroundings = surroundings()) {
+    if (!sneaking && !isPlainIn(around) && onPosLegacy().`is`(BlockKind.SLIME) && abs(deltaY) < SLIME_STEP_MOTION) {
         val scale = SLIME_STEP_BASE + abs(deltaY) * SLIME_STEP_FACTOR
         deltaX *= scale
         deltaZ *= scale
@@ -257,8 +257,8 @@ internal fun PlayerMotion.movementBlock(): Block {
  * @agent claude-opus-5-5
  * @agent claude-opus-5-6
  */
-internal fun PlayerMotion.jumpFactor(): Float {
-    if (isAmongPlain) {
+internal fun PlayerMotion.jumpFactor(around: Surroundings = surroundings()): Float {
+    if (isPlainIn(around)) {
         return 1f
     }
     val here = terrain.state(Mth.floor(x), Mth.floor(y), Mth.floor(z)).block.jumpFactor
@@ -270,9 +270,10 @@ internal fun PlayerMotion.jumpFactor(): Float {
  *
  * @agent claude-opus-5-5
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
-internal fun PlayerMotion.speedFactor(): Double {
-    if (isAmongPlain) {
+internal fun PlayerMotion.speedFactor(around: Surroundings = surroundings()): Double {
+    if (isPlainIn(around)) {
         return 1.0
     }
     val here = terrain.state(Mth.floor(x), Mth.floor(y), Mth.floor(z))
