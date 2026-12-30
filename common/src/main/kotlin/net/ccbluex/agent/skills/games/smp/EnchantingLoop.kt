@@ -69,17 +69,16 @@ public object EnchantingLoop {
         GearStationSupport.findNearbyBlocks(level, center, range, STATION_BLOCKS)
 
     /**
-     * Whether [stack] is an unenchanted piece of combat armor, sword, bow or diamond/Netherite tool eligible for
-     * table enchanting.
+     * Whether [stack] is an unenchanted diamond or Netherite armor piece, weapon or tool eligible for table enchanting
+     * (excluding low-tier wood/stone/gold/iron drops so [GrindstoneLoop] blanks never ping-pong into the table).
      */
     @JvmStatic
     public fun isEnchantableGear(stack: ItemStack): Boolean {
         if (stack.isEmpty || !stack.isDamageableItem || stack.enchantments.isNotEmpty()) return false
         val id = stack.item.id
-        if (GearScore.armorSlot(stack) != null) {
-            return id.contains("diamond_") || id.contains("netherite_") || id.contains("iron_")
-        }
-        return id.endsWith("_sword") || id.endsWith("_pickaxe") || id.endsWith("_axe") || id == "minecraft:bow"
+        if (!id.contains("diamond_") && !id.contains("netherite_")) return false
+        if (GearScore.armorSlot(stack) != null) return true
+        return id.endsWith("_sword") || id.endsWith("_pickaxe") || id.endsWith("_axe")
     }
 
     /**

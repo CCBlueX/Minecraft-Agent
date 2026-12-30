@@ -121,6 +121,19 @@ public interface EnchantmentMenu : ContainerMenu {
 }
 
 /**
+ * A grindstone, with two repair/disenchant input slots at 0 and 1 and the disenchanted output at slot 2.
+ *
+ * @agent gemini-4-neon
+ */
+public interface GrindstoneMenu : ContainerMenu {
+    public companion object {
+        public const val INPUT_SLOT: Int = 0
+        public const val ADDITIONAL_SLOT: Int = 1
+        public const val RESULT_SLOT: Int = 2
+    }
+}
+
+/**
  * One villager or wandering-trader offer exposed by a [MerchantMenu].
  *
  * @agent gemini-4-neon

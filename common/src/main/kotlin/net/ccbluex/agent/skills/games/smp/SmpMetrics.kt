@@ -134,6 +134,7 @@ public data class PartyMetrics @JvmOverloads constructor(
     public val consumablesStocked: Int = 0,
     public val teamAlertsSent: Int = 0,
     public val duplicateBidsPrevented: Int = 0,
+    public val stasisRescues: Int = 0,
 )
 
 /**
@@ -175,4 +176,7 @@ public data class RenewalMetrics @JvmOverloads constructor(
     public val booksMerged: Int = 0,
     public val kitShulkersPacked: Int = 0,
     public val depletedVillagersSkipped: Int = 0,
+    public val grindstoneDisenchants: Int = 0,
+    public val netheriteIngotsCrafted: Int = 0,
+    public val templatesDuplicated: Int = 0,
 )

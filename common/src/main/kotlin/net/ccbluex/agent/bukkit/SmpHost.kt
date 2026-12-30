@@ -23,8 +23,10 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.games.smp.AnvilOptions
 import net.ccbluex.agent.skills.games.smp.BrewOptions
 import net.ccbluex.agent.skills.games.smp.EnchantingOptions
+import net.ccbluex.agent.skills.games.smp.GrindstoneOptions
 import net.ccbluex.agent.skills.games.smp.KitRenewalOptions
 import net.ccbluex.agent.skills.games.smp.LevelSenses
+import net.ccbluex.agent.skills.games.smp.NetheriteCraftOptions
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
@@ -33,6 +35,7 @@ import net.ccbluex.agent.skills.games.smp.SmithingOptions
 import net.ccbluex.agent.skills.games.smp.Smp
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
+import net.ccbluex.agent.skills.games.smp.StasisOptions
 import net.ccbluex.agent.skills.games.smp.StashState
 import net.ccbluex.agent.skills.games.smp.VillagerOptions
 import net.ccbluex.agent.skills.market.Economy
@@ -119,51 +122,57 @@ public class SmpHost @JvmOverloads constructor(
     /**
      * Sets default [FairValueOptions] for subsequently attached bots on this host.
      */
-    public fun withFairValue(options: FairValueOptions): SmpHost = apply {
-        defaultConfig = defaultConfig.withFairValue(options)
-    }
+    public fun withFairValue(options: FairValueOptions): SmpHost = configure(defaultConfig.withFairValue(options))
 
     /**
      * Sets default [BrewOptions] for subsequently attached bots on this host.
      */
-    public fun withBrewing(options: BrewOptions): SmpHost = apply {
-        defaultConfig = defaultConfig.withBrewing(options)
-    }
+    public fun withBrewing(options: BrewOptions): SmpHost = configure(defaultConfig.withBrewing(options))
 
     /**
      * Sets default [VillagerOptions] for subsequently attached bots on this host.
      */
-    public fun withVillagerHall(options: VillagerOptions): SmpHost = apply {
-        defaultConfig = defaultConfig.withVillagerHall(options)
-    }
+    public fun withVillagerHall(options: VillagerOptions): SmpHost = configure(defaultConfig.withVillagerHall(options))
 
     /**
      * Sets default [AnvilOptions] for subsequently attached bots on this host.
      */
-    public fun withAnvilUpgrade(options: AnvilOptions): SmpHost = apply {
-        defaultConfig = defaultConfig.withAnvilUpgrade(options)
-    }
+    public fun withAnvilUpgrade(options: AnvilOptions): SmpHost = configure(defaultConfig.withAnvilUpgrade(options))
 
     /**
      * Sets default [SmithingOptions] for subsequently attached bots on this host.
      */
-    public fun withSmithingUpgrade(options: SmithingOptions): SmpHost = apply {
-        defaultConfig = defaultConfig.withSmithingUpgrade(options)
-    }
+    public fun withSmithingUpgrade(options: SmithingOptions): SmpHost =
+        configure(defaultConfig.withSmithingUpgrade(options))
 
     /**
      * Sets default [EnchantingOptions] for subsequently attached bots on this host.
      */
-    public fun withEnchantingLoop(options: EnchantingOptions): SmpHost = apply {
-        defaultConfig = defaultConfig.withEnchantingLoop(options)
-    }
+    public fun withEnchantingLoop(options: EnchantingOptions): SmpHost =
+        configure(defaultConfig.withEnchantingLoop(options))
+
+    /**
+     * Sets default [GrindstoneOptions] for subsequently attached bots on this host.
+     */
+    public fun withGrindstone(options: GrindstoneOptions): SmpHost = configure(defaultConfig.withGrindstone(options))
+
+    /**
+     * Sets default [NetheriteCraftOptions] for subsequently attached bots on this host.
+     */
+    public fun withNetheriteCrafting(options: NetheriteCraftOptions): SmpHost =
+        configure(defaultConfig.withNetheriteCrafting(options))
+
+    /**
+     * Sets default [StasisOptions] for subsequently attached bots on this host.
+     */
+    public fun withStasisRescue(options: StasisOptions): SmpHost = configure(defaultConfig.withStasisRescue(options))
 
     /**
      * Sets default [PartyOptions] override for subsequently attached bots on this host.
      */
-    public fun withParty(options: PartyOptions): SmpHost = apply {
-        defaultConfig = defaultConfig.withParty(options)
-    }
+    public fun withParty(options: PartyOptions): SmpHost = configure(defaultConfig.withParty(options))
+
+    private fun configure(updated: SmpHostConfig): SmpHost = apply { defaultConfig = updated }
 
     /**
      * Attaches a live [bot] under [role] using [config] (defaulting to [defaultConfig] with [role] party wiring).
@@ -305,6 +314,16 @@ public class SmpHost @JvmOverloads constructor(
         get() = managed.values.toList()
 
     /**
+     * Live ops telemetry snapshot for managed bot [name], or null when [name] is not running SMP.
+     */
+    public fun statusOf(name: String): SmpBotStatus? = managed[key(name)]?.let(SmpBotStatus::from)
+
+    /**
+     * Live ops telemetry snapshots for every SMP bot managed by this host.
+     */
+    public fun statusAll(): List<SmpBotStatus> = managed.values.map(SmpBotStatus::from)
+
+    /**
      * Persists a checkpoint for [name] when its body despawns or its chunk unloads; returns true when saved.
      */
     public fun onBodyDespawned(name: String): Boolean {
@@ -417,6 +436,9 @@ public class SmpHost @JvmOverloads constructor(
             .withAnvilUpgrade(config.anvilUpgrade)
             .withSmithingUpgrade(config.smithingUpgrade)
             .withEnchantingLoop(config.enchantingLoop)
+            .withGrindstone(config.grindstone)
+            .withNetheriteCrafting(config.netheriteCrafting)
+            .withStasisRescue(config.stasisRescue)
             .withSnapshotStore(store, defaultCheckpoint)
         ledger?.let { smp.withMarketLedger(it) }
         return smp

@@ -88,10 +88,14 @@ internal class AgentCommand(
             sender.sendMessage("SMP host is not configured")
             return
         }
-        if (tail.firstOrNull().equals("stop", ignoreCase = true)) {
-            stopSmp(sender, host, tail.getOrNull(1))
-            return
+        when (tail.firstOrNull()?.lowercase(Locale.ROOT)) {
+            "stop" -> stopSmp(sender, host, tail.getOrNull(1))
+            "status" -> statusSmp(sender, host, tail.getOrNull(1))
+            else -> attachSmp(sender, host, tail)
         }
+    }
+
+    private fun attachSmp(sender: CommandSender, host: SmpHost, tail: List<String>) {
         val target = bot(sender, tail.first()) ?: return
         val roleText = tail.getOrNull(1) ?: Role.GENERAL.name
         val role = SmpHostConfig.parseRole(roleText)
@@ -102,6 +106,20 @@ internal class AgentCommand(
         }
         host.attachRole(target, role)
         sender.sendMessage("${target.name} plays SMP (${role.name.lowercase(Locale.ROOT)})")
+    }
+
+    private fun statusSmp(sender: CommandSender, host: SmpHost, botName: String?) {
+        if (botName != null) {
+            val status = host.statusOf(botName)
+            sender.sendMessage(status?.formatLine() ?: "$botName is not running SMP")
+            return
+        }
+        val all = host.statusAll()
+        if (all.isEmpty()) {
+            sender.sendMessage("No active SMP bots")
+            return
+        }
+        all.forEach { sender.sendMessage(it.formatLine()) }
     }
 
     private fun stopSmp(sender: CommandSender, host: SmpHost, botName: String?) {
@@ -230,7 +248,7 @@ internal class AgentCommand(
         val options = when (args.size) {
             1 -> ACTIONS + "list"
             2 -> when (args[0].lowercase(Locale.ROOT)) {
-                "smp" -> listOf("stop") + bots.all.map { it.name }
+                "smp" -> listOf("status", "stop") + bots.all.map { it.name }
                 in ACTIONS - "spawn" -> bots.all.map { it.name }
                 else -> emptyList()
             }
@@ -239,10 +257,9 @@ internal class AgentCommand(
                 "fight" -> bots.all.map { it.name } + Bukkit.getOnlinePlayers().map { it.name }
                 "give" -> listOf("diamond_sword", "iron_sword", "shield", "bow", "golden_apple")
                 "goto" -> listOf("~")
-                "smp" -> if (args[1].equals("stop", ignoreCase = true)) {
-                    smpHost?.all?.map { it.name } ?: bots.all.map { it.name }
-                } else {
-                    Role.entries.map { it.name.lowercase(Locale.ROOT) }
+                "smp" -> when (args[1].lowercase(Locale.ROOT)) {
+                    "stop", "status" -> smpHost?.all?.map { it.name } ?: bots.all.map { it.name }
+                    else -> Role.entries.map { it.name.lowercase(Locale.ROOT) }
                 }
                 else -> emptyList()
             }
@@ -264,6 +281,7 @@ internal class AgentCommand(
             "fight <name> <bot or player>",
             "give <name> <item> [count]",
             "smp <bot> [general|farmer|trader|watcher]",
+            "smp status [bot]",
             "smp stop <bot>",
             "stop <name>",
         )

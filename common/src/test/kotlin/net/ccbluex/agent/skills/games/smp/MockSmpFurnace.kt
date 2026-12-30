@@ -103,6 +103,7 @@ internal class MockSmpFurnace(private val server: MockSmpServer) {
     private fun smeltedOutput(input: McItemStack) = when (input.item.toAgent()) {
         Items.KELP -> Items.DRIED_KELP
         Items.RAW_IRON -> Items.IRON_INGOT
+        NetheriteCrafting.ANCIENT_DEBRIS -> NetheriteCrafting.NETHERITE_SCRAP
         else -> null
     }
 

@@ -74,7 +74,7 @@ internal fun Session.applyServerEvent(event: ServerEvent) {
         }
         is ServerEvent.PostedOrderFilled -> pendingPostedClaims++
         is ServerEvent.AuctionExpired -> auctionBook.markOldestExpired()
-        is ServerEvent.TeamAlert -> triggerTeamEvacuation()
+        is ServerEvent.TeamAlert -> handleTeamAlert(event)
         is ServerEvent.BalanceUpdated,
         is ServerEvent.SecondaryCurrencyUpdated,
         is ServerEvent.MultiplierUpdated,
@@ -86,6 +86,31 @@ internal fun Session.applyServerEvent(event: ServerEvent) {
 private fun Session.handleLiveTpaOffer(offer: ServerEvent.TpaOffer) {
     if (senses.pendingTeleportRequest != null) return
     pendingTpaOffers.addLast(PendingTpa(offer, ticks))
+}
+
+private const val SOS_RESCUE_TPA_WINDOW_TICKS = 600L
+
+private fun Session.handleTeamAlert(alert: ServerEvent.TeamAlert) {
+    val mate = if (stasisOptions.enabled) {
+        StasisRescue.parseSosTeammate(alert.message, partyOptions.trustedTeammates)
+    } else {
+        null
+    }
+    if (mate != null) {
+        upgrades.activeSosAllies[mate.lowercase(Locale.ROOT)] = ticks + SOS_RESCUE_TPA_WINDOW_TICKS
+        if (partyOptions.role == Role.WATCHER) {
+            val chamber = StasisRescue.chamberFor(mate, currentDimension(), stasisOptions)
+            if (chamber != null) {
+                if (upgrades.pendingStasisRescues.none { it.trapdoorPos == chamber.trapdoorPos }) {
+                    upgrades.pendingStasisRescues.addLast(chamber)
+                }
+                goal = "STASIS_RESCUE"
+                dropJob()
+                return
+            }
+        }
+    }
+    triggerTeamEvacuation()
 }
 
 private fun Session.triggerTeamEvacuation() {
@@ -286,6 +311,7 @@ private fun Session.handleFleeDecision(decision: CombatDecision.Flee) {
     if (decision.reason == "critical totem reserve" || decision.useElytra || decision.reason == "under-kitted") {
         pendingEmergencyHome = true
     }
+    maybeBroadcastSos(decision.threat.scoreboardName)
     if (decision.reason == "under-kitted" && ticks - lastUnderKittedFleeTick >= 20L) {
         underKittedFlees++
         lastUnderKittedFleeTick = ticks

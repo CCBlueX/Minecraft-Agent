@@ -53,6 +53,9 @@ internal data class SessionConfig(
     val anvilOptions: AnvilOptions = AnvilOptions.DISABLED,
     val smithingOptions: SmithingOptions = SmithingOptions.DISABLED,
     val enchantingOptions: EnchantingOptions = EnchantingOptions.DISABLED,
+    val grindstoneOptions: GrindstoneOptions = GrindstoneOptions.DISABLED,
+    val netheriteCraftOptions: NetheriteCraftOptions = NetheriteCraftOptions.DISABLED,
+    val stasisOptions: StasisOptions = StasisOptions.DISABLED,
 )
 
 /**

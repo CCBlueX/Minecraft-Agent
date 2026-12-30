@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v26_3.paper;
 
+import net.ccbluex.agent.bukkit.SmpBotStatus;
 import net.ccbluex.agent.bukkit.SmpHost;
 import net.ccbluex.agent.bukkit.SmpHostConfig;
 import net.ccbluex.agent.math.BlockPos;
@@ -36,9 +37,13 @@ import net.ccbluex.agent.skills.games.smp.EnchantingOptions;
 import net.ccbluex.agent.skills.games.smp.FarmRanker;
 import net.ccbluex.agent.skills.games.smp.FarmSourceKind;
 import net.ccbluex.agent.skills.games.smp.FarmYieldReport;
+import net.ccbluex.agent.skills.games.smp.GrindstoneLoop;
+import net.ccbluex.agent.skills.games.smp.GrindstoneOptions;
 import net.ccbluex.agent.skills.games.smp.KitCrafting;
 import net.ccbluex.agent.skills.games.smp.LevelSenses;
 import net.ccbluex.agent.skills.games.smp.MarketSnapshot;
+import net.ccbluex.agent.skills.games.smp.NetheriteCraftOptions;
+import net.ccbluex.agent.skills.games.smp.NetheriteCrafting;
 import net.ccbluex.agent.skills.games.smp.PartyOptions;
 import net.ccbluex.agent.skills.games.smp.PartySnapshot;
 import net.ccbluex.agent.skills.games.smp.PortalSafety;
@@ -55,6 +60,9 @@ import net.ccbluex.agent.skills.games.smp.SmpSnapshot;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore;
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions;
+import net.ccbluex.agent.skills.games.smp.StasisChamber;
+import net.ccbluex.agent.skills.games.smp.StasisOptions;
+import net.ccbluex.agent.skills.games.smp.StasisRescue;
 import net.ccbluex.agent.skills.games.smp.StashSnapshot;
 import net.ccbluex.agent.skills.games.smp.StashState;
 import net.ccbluex.agent.skills.games.smp.VillagerHall;
@@ -337,5 +345,33 @@ class SmpPaperJavaInteropTest {
         assertFalse(restock.isDepleted(7, 700L));
         assertEquals("minecraft:netherite_ingot", SmithingUpgrade.NETHERITE_INGOT.getId());
         assertEquals("minecraft:lapis_lazuli", EnchantingLoop.LAPIS_LAZULI.getId());
+    }
+
+    @Test
+    void javaCallersUseRound12GrindstoneNetheriteStasisAndStatusTelemetry(@TempDir File dir) {
+        StasisChamber chamber = new StasisChamber("JavaAlly", new BlockPos(10, 64, 10));
+        SmpHostConfig config = SmpHostConfig.builder()
+            .withGrindstone(new GrindstoneOptions(true))
+            .withNetheriteCrafting(new NetheriteCraftOptions(true))
+            .withStasisRescue(new StasisOptions(true, List.of(chamber)));
+        assertTrue(config.getGrindstone().getEnabled());
+        assertTrue(config.getNetheriteCrafting().getEnabled());
+        assertTrue(config.getStasisRescue().getEnabled());
+        assertEquals(
+            "JavaAlly",
+            StasisRescue.parseSosTeammate("SOS RESCUE: JavaAlly ambushed - pull stasis", Set.of("JavaAlly"))
+        );
+        assertEquals("minecraft:grindstone", GrindstoneLoop.GRINDSTONE_ITEM.getId());
+        assertEquals("minecraft:netherite_scrap", NetheriteCrafting.NETHERITE_SCRAP.getId());
+
+        SmpHost host = new SmpHost(dir)
+            .withGrindstone(new GrindstoneOptions(true))
+            .withNetheriteCrafting(new NetheriteCraftOptions(true))
+            .withStasisRescue(new StasisOptions(true));
+        assertTrue(host.statusAll().isEmpty());
+        assertNull(host.statusOf("Missing"));
+        SmpBotStatus sample = new SmpBotStatus("OpsBot", Role.TRADER, "Trading", Level.OVERWORLD, 5000.0, 1200.0);
+        assertTrue(sample.formatLine().contains("OpsBot [trader]"));
+        host.close();
     }
 }

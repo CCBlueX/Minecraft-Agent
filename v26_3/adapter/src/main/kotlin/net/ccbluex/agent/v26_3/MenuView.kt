@@ -25,6 +25,7 @@ import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.CraftingMenu
 import net.ccbluex.agent.world.EnchantmentMenu
 import net.ccbluex.agent.world.FurnaceMenu
+import net.ccbluex.agent.world.GrindstoneMenu
 import net.ccbluex.agent.world.MerchantMenu
 import net.ccbluex.agent.world.MerchantOffer
 import net.ccbluex.agent.world.Slot
@@ -37,6 +38,7 @@ import net.minecraft.world.inventory.AbstractFurnaceMenu
 import java.util.concurrent.ConcurrentMap
 import net.minecraft.world.inventory.AnvilMenu as McAnvilMenu
 import net.minecraft.world.inventory.EnchantmentMenu as McEnchantmentMenu
+import net.minecraft.world.inventory.GrindstoneMenu as McGrindstoneMenu
 import net.minecraft.world.inventory.MerchantMenu as McMerchantMenu
 import net.minecraft.world.inventory.Slot as McSlot
 import net.minecraft.world.inventory.SmithingMenu as McSmithingMenu
@@ -106,6 +108,11 @@ private class EnchantmentView(private val menu: McEnchantmentMenu) : MenuView(me
     override val levelClue: List<Int> get() = menu.levelClue.toList()
 }
 
+/**
+ * @agent gemini-4-neon
+ */
+private class GrindstoneView(menu: McGrindstoneMenu) : MenuView(menu), GrindstoneMenu
+
 private val menus: ConcurrentMap<AbstractContainerMenu, ContainerMenu> = MapMaker().weakKeys().weakValues().makeMap()
 
 /**
@@ -122,6 +129,7 @@ public fun AbstractContainerMenu.toAgent(): ContainerMenu = menus.computeIfAbsen
         is McMerchantMenu -> MerchantView(menu)
         is McSmithingMenu -> SmithingView(menu)
         is McEnchantmentMenu -> EnchantmentView(menu)
+        is McGrindstoneMenu -> GrindstoneView(menu)
         else -> MenuView(menu)
     }
 }

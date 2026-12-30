@@ -25,6 +25,7 @@ import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Items
+import java.util.Locale
 
 private const val SHARED_CHEST_RETRY_TICKS = 30L
 private const val FARMER_EXPAND_COOLDOWN_TICKS = 200L
@@ -39,6 +40,8 @@ private const val FARMER_DEPOSIT_THRESHOLD = 8
 internal fun Session.processPendingTpaOffers() {
     while (pendingTpaOffers.isNotEmpty()) {
         val next = pendingTpaOffers.removeFirst()
+        val sosExpiry = upgrades.activeSosAllies[next.offer.sender.lowercase(Locale.ROOT)]
+        val allowRescue = stasisOptions.enabled && sosExpiry != null && ticks <= sosExpiry
         val verdict = Party.handleTpaOffer(
             pending = next,
             nowTicks = ticks,
@@ -46,6 +49,7 @@ internal fun Session.processPendingTpaOffers() {
             senses = liveSenses(),
             mode = options.mode,
             options = partyOptions,
+            allowRescue = allowRescue,
         )
         when (verdict) {
             TpaVerdict.ACCEPT -> tpaAccepted++

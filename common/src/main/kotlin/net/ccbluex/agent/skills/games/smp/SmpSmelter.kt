@@ -86,6 +86,8 @@ internal object SmpSmelter {
     private val BLAST_FURNACE_BLOCK: Block = Block.of("blast_furnace")
     private val BARREL_BLOCK: Block = Block.of("barrel")
     private val RAW_GOLD: Item = Item.of("raw_gold")
+    private val ANCIENT_DEBRIS: Item = Item.of("ancient_debris")
+    private val NETHERITE_SCRAP: Item = Item.of("netherite_scrap")
     private val STONE_ITEM: Item = Item.of("stone")
 
     private val SMELTER_FUELS: List<Item> = listOf(
@@ -100,14 +102,15 @@ internal object SmpSmelter {
     )
 
     private val SMOKER_INPUTS: Set<Item> = setOf(Items.KELP, Items.POTATO)
-    private val FURNACE_INPUTS: Set<Item> = setOf(Items.KELP, Items.RAW_IRON, RAW_GOLD, Items.POTATO)
-    private val BLAST_INPUTS: Set<Item> = setOf(Items.RAW_IRON, RAW_GOLD)
+    private val FURNACE_INPUTS: Set<Item> = setOf(Items.KELP, Items.RAW_IRON, RAW_GOLD, ANCIENT_DEBRIS, Items.POTATO)
+    private val BLAST_INPUTS: Set<Item> = setOf(Items.RAW_IRON, RAW_GOLD, ANCIENT_DEBRIS)
 
     private val COLLECTIBLE_OUTPUTS: Set<Item> = setOf(
         Items.DRIED_KELP,
         Items.DRIED_KELP_BLOCK,
         Items.IRON_INGOT,
         Items.GOLD_INGOT,
+        NETHERITE_SCRAP,
         Items.CHARCOAL,
         Items.BAMBOO,
         Items.BAMBOO_BLOCK,

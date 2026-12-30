@@ -158,6 +158,9 @@ public data class SurvivalStatusRules @JvmOverloads constructor(
             "raid alert",
             "raider near",
             "evacuate base",
+            "sos rescue",
+            "pull stasis",
+            "ambushed",
             "base compromised",
             "incoming raid",
         )

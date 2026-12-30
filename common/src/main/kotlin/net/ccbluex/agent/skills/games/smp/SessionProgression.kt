@@ -33,6 +33,9 @@ internal class UpgradeStats {
     var smithingRetryAt: Long = 0L
     var enchantingRetryAt: Long = 0L
     var kitPackRetryAt: Long = 0L
+    var grindstoneRetryAt: Long = 0L
+    var netheriteCraftRetryAt: Long = 0L
+    var lastSosAlertTick: Long = -1000L
     var villagerTrades: Int = 0
     var booksAcquired: Int = 0
     var anvilUpgrades: Int = 0
@@ -41,6 +44,12 @@ internal class UpgradeStats {
     var smithingUpgrades: Int = 0
     var tableEnchants: Int = 0
     var kitShulkersPacked: Int = 0
+    var grindstoneDisenchants: Int = 0
+    var netheriteIngotsCrafted: Int = 0
+    var templatesDuplicated: Int = 0
+    var stasisRescues: Int = 0
+    val pendingStasisRescues = ArrayDeque<StasisChamber>()
+    val activeSosAllies = HashMap<String, Long>()
     val villagerRestock = VillagerRestockTracker()
     val shulkerCatalog = ShulkerCatalog()
 }
@@ -158,6 +167,11 @@ internal suspend fun Session.runAnvilUpgrade() {
  */
 internal fun Session.needsSmithingUpgradeNow(): Boolean {
     if (!smithingOptions.enabled || ticks < upgrades.smithingRetryAt || isEffectivelyCombatTagged) return false
+    if (netheriteCraftOptions.enabled && netheriteCraftOptions.preserveLastTemplate &&
+        agent.body.player.inventory.countItem(SmithingUpgrade.NETHERITE_UPGRADE_TEMPLATE) <= 1
+    ) {
+        return false
+    }
     return SmithingUpgrade.canUpgrade(agent.body.player, agent.body.level, activeHomeCenter(), smithingOptions)
 }
 
@@ -244,5 +258,102 @@ internal suspend fun Session.packBackupKitShulker() {
         checkpointNow()
     } else {
         upgrades.kitPackRetryAt = ticks + KIT_PACK_RETRY_TICKS
+    }
+}
+
+/**
+ * Whether a grindstone XP-recycling pass can run right now.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.needsGrindstoneNow(): Boolean {
+    if (!grindstoneOptions.enabled || ticks < upgrades.grindstoneRetryAt || isEffectivelyCombatTagged) return false
+    return GrindstoneLoop.canDisenchant(agent.body.player, agent.body.level, activeHomeCenter(), grindstoneOptions)
+}
+
+/**
+ * Disenchants trash mob-grinder and low-tier enchanted gear at a nearby grindstone to recycle XP levels.
+ *
+ * @agent gemini-4-neon
+ */
+internal suspend fun Session.runGrindstoneLoop() {
+    val result = GrindstoneLoop.disenchantTrash(
+        agent = agent,
+        senses = liveSenses(),
+        center = activeHomeCenter(),
+        options = grindstoneOptions,
+        abort = abortCheck(),
+    )
+    if (result.didDisenchant) {
+        upgrades.grindstoneDisenchants += result.itemsDisenchanted
+        checkpointNow()
+    } else {
+        upgrades.grindstoneRetryAt = ticks + grindstoneOptions.retryCooldownTicks.coerceAtLeast(10)
+    }
+}
+
+/**
+ * Whether Netherite ingot crafting or upgrade template duplication can run right now.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.needsNetheriteCraftingNow(): Boolean {
+    if (!netheriteCraftOptions.enabled || ticks < upgrades.netheriteCraftRetryAt || isEffectivelyCombatTagged) {
+        return false
+    }
+    return NetheriteCrafting.canCraftSupplies(agent.body.player, agent.body.level, netheriteCraftOptions)
+}
+
+/**
+ * Self-crafts Netherite ingots and duplicates Netherite upgrade templates (`1 -> 2`) without consuming the seed.
+ *
+ * @agent gemini-4-neon
+ */
+internal suspend fun Session.runNetheriteCrafting() {
+    val result = NetheriteCrafting.craftNetheriteSupplies(agent, netheriteCraftOptions, abortCheck())
+    if (result.didCraft) {
+        upgrades.netheriteIngotsCrafted += result.ingotsCrafted
+        upgrades.templatesDuplicated += result.templatesDuplicated
+        suppliesCrafted += result.ingotsCrafted + result.templatesDuplicated
+        checkpointNow()
+    } else {
+        upgrades.netheriteCraftRetryAt = ticks + netheriteCraftOptions.retryCooldownTicks.coerceAtLeast(10)
+    }
+}
+
+/**
+ * Whether a queued teammate Ender-Pearl stasis-chamber rescue awaits triggering right now.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.needsStasisTriggerNow(): Boolean =
+    stasisOptions.enabled && upgrades.pendingStasisRescues.isNotEmpty()
+
+/**
+ * Sprints to the queued teammate's stasis trapdoor and closes it so their floating pearl warps them home.
+ *
+ * @agent gemini-4-neon
+ */
+internal suspend fun Session.runStasisTrigger() {
+    val chamber = upgrades.pendingStasisRescues.removeFirstOrNull() ?: return
+    val result = StasisRescue.triggerChamber(agent, chamber, abortCheck())
+    if (result.triggered) {
+        upgrades.stasisRescues++
+        checkpointNow()
+    }
+}
+
+/**
+ * Broadcasts an SOS rescue callout in team chat when retreating under threat so a base watcher triggers stasis.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Session.maybeBroadcastSos(attackerName: String?) {
+    if (!stasisOptions.enabled || partyOptions.trustedTeammates.isEmpty()) return
+    if (ticks - upgrades.lastSosAlertTick < stasisOptions.sosCooldownTicks.coerceAtLeast(20L)) return
+    val selfName = agent.body.player.scoreboardName
+    if (StasisRescue.emitSosAlert(senses, selfName, agent.body.player.blockPosition(), attackerName)) {
+        upgrades.lastSosAlertTick = ticks
+        teamAlertsSent++
     }
 }

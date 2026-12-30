@@ -27,6 +27,8 @@ import net.ccbluex.agent.v26_3.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Input
+import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.world.item.BlockItem
@@ -35,6 +37,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import net.minecraft.world.item.ItemStack as McItemStack
 import net.minecraft.world.level.block.Blocks as McBlocks
+import net.minecraft.world.level.block.TrapDoorBlock as McTrapDoorBlock
 
 /**
  * Movement physics, terrain builder, block breaking/placing and pearl throwing helpers for [MockSmpServer].
@@ -113,28 +116,9 @@ internal fun MockSmpServer.breakBlockAt(pos: BlockPos): Boolean {
 
 internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
     val state = world.getBlockState(hit.blockPos)
-    if (state.`is`(Blocks.CRAFTING_TABLE)) {
-        menus.openCraftingMenu()
-        return true
-    }
-    if (state.`is`(Blocks.SMOKER) || state.`is`(Blocks.FURNACE)) {
-        menus.openFurnaceMenu(isSmoker = state.`is`(Blocks.SMOKER), pos = hit.blockPos)
-        return true
-    }
-    if (state.`is`(SmpBrewing.BREWING_STAND_BLOCK)) {
-        menus.openBrewingMenu()
-        return true
-    }
-    if (state.block in AnvilUpgrade.ANVIL_BLOCKS) {
-        menus.openAnvilMenu()
-        return true
-    }
-    if (state.`is`(SmithingUpgrade.SMITHING_TABLE_BLOCK)) {
-        menus.openSmithingMenu()
-        return true
-    }
-    if (state.`is`(EnchantingLoop.ENCHANTING_TABLE_BLOCK)) {
-        menus.openEnchantingMenu()
+    if (handleUseStation(hit.blockPos, state)) return true
+    if (StasisRescue.isStasisTrapdoor(state)) {
+        toggleStasisTrapdoor(hit.blockPos, state)
         return true
     }
     if (round3.isShulkerAt(hit.blockPos)) {
@@ -154,6 +138,34 @@ internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
     held.shrink(1)
     if (blockItem.block == McBlocks.CHEST) chests[placePos] = Array(27) { McItemStack.EMPTY }
     return true
+}
+
+private fun MockSmpServer.handleUseStation(pos: BlockPos, state: BlockState): Boolean {
+    when {
+        state.`is`(Blocks.CRAFTING_TABLE) -> menus.openCraftingMenu()
+        state.`is`(Blocks.SMOKER) || state.`is`(Blocks.FURNACE) || state.block.id == "minecraft:blast_furnace" -> {
+            val fast = state.`is`(Blocks.SMOKER) || state.block.id == "minecraft:blast_furnace"
+            menus.openFurnaceMenu(isSmoker = fast, pos = pos)
+        }
+        state.`is`(SmpBrewing.BREWING_STAND_BLOCK) -> menus.openBrewingMenu()
+        state.block in AnvilUpgrade.ANVIL_BLOCKS -> menus.openAnvilMenu()
+        state.`is`(SmithingUpgrade.SMITHING_TABLE_BLOCK) -> menus.openSmithingMenu()
+        state.`is`(EnchantingLoop.ENCHANTING_TABLE_BLOCK) -> menus.openEnchantingMenu()
+        state.`is`(GrindstoneLoop.GRINDSTONE_BLOCK) -> menus.openGrindstoneMenu()
+        else -> return false
+    }
+    return true
+}
+
+private fun MockSmpServer.toggleStasisTrapdoor(pos: BlockPos, state: BlockState) {
+    val wasOpen = state.getOptionalValue(BlockStateProperties.OPEN) ?: false
+    world.set(
+        pos.x,
+        pos.y,
+        pos.z,
+        McBlocks.OAK_TRAPDOOR.defaultBlockState().setValue(McTrapDoorBlock.OPEN, !wasOpen),
+    )
+    round12.onTrapdoorToggled(pos, nowOpen = !wasOpen)
 }
 
 internal fun MockSmpServer.handleUseItem(): Boolean {

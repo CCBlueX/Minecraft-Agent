@@ -36,6 +36,8 @@ import net.ccbluex.agent.navigation.Teleporter
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.skills.games.smp.EnchantingOptions
+import net.ccbluex.agent.skills.games.smp.GrindstoneOptions
+import net.ccbluex.agent.skills.games.smp.NetheriteCraftOptions
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry
 import net.ccbluex.agent.skills.games.smp.ShulkerKind
@@ -43,6 +45,7 @@ import net.ccbluex.agent.skills.games.smp.ShulkerLocation
 import net.ccbluex.agent.skills.games.smp.SmithingOptions
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
+import net.ccbluex.agent.skills.games.smp.StasisOptions
 import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.ContainerInput
@@ -99,6 +102,9 @@ class SmpPaperCommandLifecycleTest {
         val host = SmpHost.create(bots, dir, SnapshotCheckpointOptions(intervalTicks = 100), PartyMarketLedger())
             .withSmithingUpgrade(SmithingOptions(enabled = true))
             .withEnchantingLoop(EnchantingOptions(enabled = true))
+            .withGrindstone(GrindstoneOptions(enabled = true))
+            .withNetheriteCrafting(NetheriteCraftOptions(enabled = true))
+            .withStasisRescue(StasisOptions(enabled = true))
         val cmd = AgentCommand(bots, Skins(plugin), host)
         val bukkitCmd = object : Command("agent") {
             override fun execute(sender: CommandSender, commandLabel: String, args: Array<String>): Boolean = true
@@ -118,6 +124,7 @@ class SmpPaperCommandLifecycleTest {
         assertTrue(entry.config.smithingUpgrade.enabled && entry.config.enchantingLoop.enabled)
 
         verifyLifecycleV4Persistence(host, spawnedBot, entry)
+        verifyStatusCommandAndTelemetry(cmd, sender, bukkitCmd, messages, host)
 
         val stopTargets = cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("smp", "stop", ""))
         assertTrue("CmdTrader" in stopTargets)
@@ -138,7 +145,7 @@ class SmpPaperCommandLifecycleTest {
         val topActions = cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("s"))
         assertTrue("smp" in topActions, "tab completion lists smp")
         val arg2 = cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("smp", ""))
-        assertTrue("stop" in arg2 && "CmdTrader" in arg2, "tab completion lists stop and bot name")
+        assertTrue("status" in arg2 && "stop" in arg2 && "CmdTrader" in arg2, "lists status, stop and bot name")
         val roles = cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("smp", "CmdTrader", ""))
         assertTrue(listOf("general", "farmer", "trader", "watcher").all { it in roles }, "lists all SMP roles")
 
@@ -164,6 +171,26 @@ class SmpPaperCommandLifecycleTest {
         val afterRespawn = assertNotNull(host.get("CmdTrader"))
         assertTrue(afterRespawn.restoreCount >= 1, "BotListener.spawned restored persisted session")
         assertEquals(listOf(v4Entry), afterRespawn.smp.shulkerCatalog())
+    }
+
+    private fun verifyStatusCommandAndTelemetry(
+        cmd: AgentCommand,
+        sender: CommandSender,
+        bukkitCmd: Command,
+        messages: List<String>,
+        host: SmpHost,
+    ) {
+        val statusTargets = cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("smp", "status", ""))
+        assertTrue("CmdTrader" in statusTargets, "status tab-completes active SMP bot")
+        cmd.onCommand(sender, bukkitCmd, "agent", arrayOf("smp", "status"))
+        assertTrue(messages.last().contains("CmdTrader [trader]"), "status lists all bots: ${messages.last()}")
+        cmd.onCommand(sender, bukkitCmd, "agent", arrayOf("smp", "status", "CmdTrader"))
+        val line = messages.last()
+        assertTrue("shulkers=1(1k/0c)" in line && "prog=" in line, "detailed ops line: $line")
+        val status = assertNotNull(host.statusOf("CmdTrader"))
+        assertEquals(Role.TRADER, status.role)
+        assertEquals(1, status.kitShulkers)
+        assertEquals(1, host.statusAll().size)
     }
 
     private fun stubPlugin(): Plugin = Proxy.newProxyInstance(

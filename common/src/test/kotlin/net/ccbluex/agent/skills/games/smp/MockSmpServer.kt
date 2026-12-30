@@ -152,6 +152,7 @@ internal class MockSmpServer(
     internal val round7 = MockSmpRound7(this)
     internal val round10 = MockSmpRound10(this)
     internal val round11 = MockSmpRound11(this)
+    internal val round12 = MockSmpRound12(this)
 
     val economy: Economy = object : Economy {
         override val balance: Double get() = this@MockSmpServer.balance

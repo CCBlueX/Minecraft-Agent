@@ -68,6 +68,9 @@ internal class Session(
     val anvilOptions: AnvilOptions = config.anvilOptions
     val smithingOptions: SmithingOptions = config.smithingOptions
     val enchantingOptions: EnchantingOptions = config.enchantingOptions
+    val grindstoneOptions: GrindstoneOptions = config.grindstoneOptions
+    val netheriteCraftOptions: NetheriteCraftOptions = config.netheriteCraftOptions
+    val stasisOptions: StasisOptions = config.stasisOptions
     internal val upgrades = UpgradeStats()
 
     private val scope = TickScope(agent.logger)
@@ -314,12 +317,15 @@ internal class Session(
         val home = activeDimensionHome()
         when {
             evacuating -> launch("Evacuating") { evacuateBase() }
+            needsStasisTriggerNow() -> launch("TriggeringStasis") { runStasisTrigger() }
             needsEmergencyHome(home) -> launch("RetreatHome") { retreatHome() }
             needsHeartWithdrawal() -> launch("BankingHearts") { withdrawAndStashHeart() }
             shouldLeaveSpawn() -> launch("LeavingSpawn") { leaveSpawn() }
             shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
             needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
             needsKitRenewal() -> launch("RenewingKit") { renewCombatKit() }
+            needsGrindstoneNow() -> launch("GrindstoneDisenchanting") { runGrindstoneLoop() }
+            needsNetheriteCraftingNow() -> launch("CraftingNetherite") { runNetheriteCrafting() }
             needsSmithingUpgradeNow() -> launch("SmithingUpgrading") { runSmithingUpgrade() }
             needsEnchantingNow() -> launch("TableEnchanting") { runEnchantingLoop() }
             needsAnvilUpgradeNow() -> launch("AnvilUpgrading") { runAnvilUpgrade() }

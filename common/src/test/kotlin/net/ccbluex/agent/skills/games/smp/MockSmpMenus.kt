@@ -85,6 +85,11 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         server.currentMenu = server.round11.openEnchanting()
     }
 
+    fun openGrindstoneMenu() {
+        openMenuKind = "grindstone"
+        server.currentMenu = server.round12.openGrindstone()
+    }
+
     fun openFurnaceMenu(isSmoker: Boolean, pos: BlockPos? = null) {
         openMenuKind = "furnace"
         server.currentMenu = furnace.open(isSmoker, pos)
@@ -173,17 +178,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
     }
 
     fun handleClick(slotIndex: Int, button: Int, type: ContainerInput) {
-        if (openMenuKind == "furnace") return furnace.handleClick(slotIndex, button, type)
-        if (openMenuKind == "brewing") return brewing.handleClick(slotIndex, button, type)
-        if (openMenuKind == "merchant") return server.round10.handleMerchantClick(slotIndex, type)
-        if (openMenuKind == "anvil") return server.round10.handleAnvilClick(slotIndex, type)
-        if (openMenuKind == "smithing") return server.round11.handleSmithingClick(slotIndex, type)
-        if (openMenuKind == "enchanting") return server.round11.handleEnchantingClick(slotIndex, type)
-        if (openMenuKind == "crafting") return server.round3.handleCraftingClick(slotIndex, button, type)
-        if (openMenuKind == "ah-manage") {
-            menuSlots.getOrNull(slotIndex)?.let(server.round4::reclaimOwnAuction)
-            return
-        }
+        if (handleStationClick(slotIndex, button, type)) return
         if (type == ContainerInput.QUICK_MOVE) return handleQuickMove(slotIndex)
         val clicked = menuSlots.getOrNull(slotIndex) ?: return
         val label = clicked.hoverName.string.let(::stripFormatting)
@@ -200,6 +195,22 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
             "orders-list" -> handleOrderListClick(clicked, label)
             "order-deliver" -> if (label.contains("Confirm")) finishOrderDelivery()
         }
+    }
+
+    private fun handleStationClick(slotIndex: Int, button: Int, type: ContainerInput): Boolean {
+        when (openMenuKind) {
+            "furnace" -> furnace.handleClick(slotIndex, button, type)
+            "brewing" -> brewing.handleClick(slotIndex, button, type)
+            "merchant" -> server.round10.handleMerchantClick(slotIndex, type)
+            "anvil" -> server.round10.handleAnvilClick(slotIndex, type)
+            "smithing" -> server.round11.handleSmithingClick(slotIndex, type)
+            "enchanting" -> server.round11.handleEnchantingClick(slotIndex, type)
+            "grindstone" -> server.round12.handleGrindstoneClick(slotIndex, type)
+            "crafting" -> server.round3.handleCraftingClick(slotIndex, button, type)
+            "ah-manage" -> menuSlots.getOrNull(slotIndex)?.let(server.round4::reclaimOwnAuction)
+            else -> return false
+        }
+        return true
     }
 
     private fun handleRtpClick(label: String) {
@@ -232,6 +243,7 @@ internal class MockSmpMenus(private val server: MockSmpServer) {
         if (openMenuKind == "anvil") server.round10.closeAnvil()
         if (openMenuKind == "smithing") server.round11.closeSmithing()
         if (openMenuKind == "enchanting") server.round11.closeEnchanting()
+        if (openMenuKind == "grindstone") server.round12.closeGrindstone()
         if (openMenuKind == "sell") settleSellMenu()
         if (openMenuKind == "grave-loot") {
             openChestPos?.takeIf { menuSlots.all { s -> s.isEmpty } }?.let { pos ->

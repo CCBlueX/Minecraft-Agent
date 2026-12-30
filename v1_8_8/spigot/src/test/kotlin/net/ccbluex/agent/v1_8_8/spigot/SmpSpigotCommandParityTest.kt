@@ -32,7 +32,11 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.games.smp.EnchantingLoop
 import net.ccbluex.agent.skills.games.smp.EnchantingOptions
+import net.ccbluex.agent.skills.games.smp.GrindstoneLoop
+import net.ccbluex.agent.skills.games.smp.GrindstoneOptions
 import net.ccbluex.agent.skills.games.smp.LevelSenses
+import net.ccbluex.agent.skills.games.smp.NetheriteCraftOptions
+import net.ccbluex.agent.skills.games.smp.NetheriteCrafting
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry
@@ -42,6 +46,7 @@ import net.ccbluex.agent.skills.games.smp.SmithingOptions
 import net.ccbluex.agent.skills.games.smp.SmithingUpgrade
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
+import net.ccbluex.agent.skills.games.smp.StasisOptions
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
@@ -90,6 +95,8 @@ class SmpSpigotCommandParityTest {
     ) {
         val legacyLevel = LegacyStubLevel()
         assertFalse(SmithingUpgrade.isSupported(legacyLevel), "1.8.8 has no Smithing Table")
+        assertFalse(GrindstoneLoop.isSupported(legacyLevel), "1.8.8 has no Grindstone")
+        assertFalse(NetheriteCrafting.isSupported(legacyLevel), "1.8.8 has no Netherite")
         assertTrue(EnchantingLoop.isEnchantableGear(StackView.of(McItemStack(McItems.DIAMOND_SWORD, 1))))
 
         val v4Entry = ShulkerEntry("kit-1", ShulkerKind.PVP_KIT, ShulkerLocation.ENDER_CHEST, itemCount = 10)
@@ -103,6 +110,9 @@ class SmpSpigotCommandParityTest {
         val host = SmpHost.create(bots, dir)
             .withSmithingUpgrade(SmithingOptions(enabled = true))
             .withEnchantingLoop(EnchantingOptions(enabled = true))
+            .withGrindstone(GrindstoneOptions(enabled = true))
+            .withNetheriteCrafting(NetheriteCraftOptions(enabled = true))
+            .withStasisRescue(StasisOptions(enabled = true))
         val cmd = AgentCommand(bots, Skins(plugin), host)
         val bukkitCmd = object : Command("agent") {
             override fun execute(sender: CommandSender, commandLabel: String, args: Array<String>): Boolean = true
@@ -111,7 +121,8 @@ class SmpSpigotCommandParityTest {
         val sender = stubSender(messages)
 
         assertTrue("smp" in cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("s")))
-        assertTrue("stop" in cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("smp", "")))
+        val sub = cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("smp", ""))
+        assertTrue("status" in sub && "stop" in sub)
         val roles = cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("smp", "LegacyCmdBot", ""))
         assertTrue(listOf("general", "farmer", "trader", "watcher").all { it in roles })
         cmd.onCommand(sender, bukkitCmd, "agent", arrayOf("smp", "MissingBot", "farmer"))
@@ -130,6 +141,10 @@ class SmpSpigotCommandParityTest {
         assertTrue(host.onBodyDespawned("LegacyCmdBot"))
         val restored = assertNotNull(host.onBodyRespawned("LegacyCmdBot", legacyLevel))
         assertEquals(listOf(v4Entry), restored.smp.shulkerCatalog())
+        assertTrue("LegacyCmdBot" in cmd.onTabComplete(sender, bukkitCmd, "agent", arrayOf("smp", "status", "")))
+        cmd.onCommand(sender, bukkitCmd, "agent", arrayOf("smp", "status", "LegacyCmdBot"))
+        assertTrue(messages.last().contains("LegacyCmdBot [farmer]"))
+        assertEquals(1, host.statusAll().size)
         assertTrue(host.detach("LegacyCmdBot"))
         assertNull(host.get("LegacyCmdBot"))
         host.close()

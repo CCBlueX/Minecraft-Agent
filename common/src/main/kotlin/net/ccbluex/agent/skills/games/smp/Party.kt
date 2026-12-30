@@ -77,7 +77,8 @@ public object Party {
 
     /**
      * Evaluates an incoming [ServerEvent.TpaOffer] against trusted teammates, expiry, combat tag, unbanked loot and
-     * mode rules without sending commands.
+     * mode rules without sending commands. When [allowRescue] is true (after a verified teammate SOS alert), inbound
+     * non-`isHere` `/tpa` rescue offers from trusted teammates are permitted even while carrying unbanked loot.
      */
     @JvmStatic
     @JvmOverloads
@@ -89,11 +90,12 @@ public object Party {
         senses: Senses,
         mode: Mode = Mode.COOP,
         options: PartyOptions = PartyOptions(),
+        allowRescue: Boolean = false,
     ): TpaVerdict = when {
         nowTicks - receivedAtTick >= options.tpaExpiryTicks.coerceAtLeast(1L) -> TpaVerdict.EXPIRED
         !isTrustedTeammate(offer.sender, agent, senses, options) -> TpaVerdict.DENY_UNTRUSTED
         senses.isCombatTagged -> TpaVerdict.DENY_COMBAT_TAGGED
-        hasHighValueUnbankedLoot(agent, senses) -> TpaVerdict.DENY_UNBANKED_LOOT
+        hasHighValueUnbankedLoot(agent, senses) && (offer.isHere || !allowRescue) -> TpaVerdict.DENY_UNBANKED_LOOT
         offer.isHere && mode != Mode.COOP && options.role == Role.GENERAL -> TpaVerdict.DENY_MODE_DISALLOWS_HERE
         else -> TpaVerdict.ACCEPT
     }
@@ -110,6 +112,7 @@ public object Party {
         senses: Senses,
         mode: Mode = Mode.COOP,
         options: PartyOptions = PartyOptions(),
+        allowRescue: Boolean = false,
     ): TpaVerdict {
         val verdict = evaluateTpaOffer(
             offer = pending.offer,
@@ -119,6 +122,7 @@ public object Party {
             senses = senses,
             mode = mode,
             options = options,
+            allowRescue = allowRescue,
         )
         if (verdict == TpaVerdict.EXPIRED) return verdict
         val utility = senses.commands.utility

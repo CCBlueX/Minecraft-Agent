@@ -23,11 +23,14 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.games.smp.AnvilOptions
 import net.ccbluex.agent.skills.games.smp.BrewOptions
 import net.ccbluex.agent.skills.games.smp.EnchantingOptions
+import net.ccbluex.agent.skills.games.smp.GrindstoneOptions
 import net.ccbluex.agent.skills.games.smp.KitRenewalOptions
+import net.ccbluex.agent.skills.games.smp.NetheriteCraftOptions
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.SmithingOptions
+import net.ccbluex.agent.skills.games.smp.StasisOptions
 import net.ccbluex.agent.skills.games.smp.StashState
 import net.ccbluex.agent.skills.games.smp.VillagerOptions
 import net.ccbluex.agent.skills.market.Economy
@@ -55,6 +58,9 @@ public data class SmpHostConfig @JvmOverloads constructor(
     public val baseEconomy: Economy? = null,
     public val smithingUpgrade: SmithingOptions = SmithingOptions.DISABLED,
     public val enchantingLoop: EnchantingOptions = EnchantingOptions.DISABLED,
+    public val grindstone: GrindstoneOptions = GrindstoneOptions.DISABLED,
+    public val netheriteCrafting: NetheriteCraftOptions = NetheriteCraftOptions.DISABLED,
+    public val stasisRescue: StasisOptions = StasisOptions.DISABLED,
 ) {
     /**
      * Returns a copy with [options] for consumable restocking.
@@ -95,6 +101,21 @@ public data class SmpHostConfig @JvmOverloads constructor(
      * Returns a copy with [options] for Enchanting Table lapis bootstrapping.
      */
     public fun withEnchantingLoop(options: EnchantingOptions): SmpHostConfig = copy(enchantingLoop = options)
+
+    /**
+     * Returns a copy with [options] for Grindstone trash-gear XP recycling.
+     */
+    public fun withGrindstone(options: GrindstoneOptions): SmpHostConfig = copy(grindstone = options)
+
+    /**
+     * Returns a copy with [options] for Netherite ingot crafting and template duplication.
+     */
+    public fun withNetheriteCrafting(options: NetheriteCraftOptions): SmpHostConfig = copy(netheriteCrafting = options)
+
+    /**
+     * Returns a copy with [options] for Ender-Pearl stasis-chamber rescues and SOS callouts.
+     */
+    public fun withStasisRescue(options: StasisOptions): SmpHostConfig = copy(stasisRescue = options)
 
     /**
      * Returns a copy with [options] overriding the profile's [PartyOptions].

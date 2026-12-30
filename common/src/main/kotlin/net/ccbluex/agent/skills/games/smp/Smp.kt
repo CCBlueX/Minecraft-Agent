@@ -56,6 +56,9 @@ public class Smp @JvmOverloads constructor(
     private var anvilOptions: AnvilOptions = AnvilOptions.DISABLED
     private var smithingOptions: SmithingOptions = SmithingOptions.DISABLED
     private var enchantingOptions: EnchantingOptions = EnchantingOptions.DISABLED
+    private var grindstoneOptions: GrindstoneOptions = GrindstoneOptions.DISABLED
+    private var netheriteCraftOptions: NetheriteCraftOptions = NetheriteCraftOptions.DISABLED
+    private var stasisOptions: StasisOptions = StasisOptions.DISABLED
     private var pendingSnapshot: SmpSnapshot? = null
     private val pendingEvents = ArrayDeque<ServerEvent>()
 
@@ -97,56 +100,42 @@ public class Smp @JvmOverloads constructor(
 
     /**
      * Snapshot of modern PvP hazard-evasion, trap-escape, buffing and shulker-evacuation counters.
-     *
-     * @agent gemini-4-neon
      */
     public val defenseMetrics: DefenseMetrics
         get() = session?.defenseMetrics() ?: DefenseMetrics()
 
     /**
      * Snapshot of farm-expansion, overflow-stashing, profit-chain and status-parser counters.
-     *
-     * @agent gemini-4-neon
      */
     public val growthMetrics: GrowthMetrics
         get() = session?.growthMetrics() ?: GrowthMetrics()
 
     /**
      * Snapshot of active auction-slot tracking, repricing, floor-reclaim and buy-order counters.
-     *
-     * @agent gemini-4-neon
      */
     public val auctionMetrics: AuctionMetrics
         get() = session?.auctionMetrics() ?: AuctionMetrics()
 
     /**
      * Snapshot of co-op party TPA filtering, shared-chest handoff and raid-callout counters.
-     *
-     * @agent gemini-4-neon
      */
     public val partyMetrics: PartyMetrics
         get() = session?.partyMetrics() ?: PartyMetrics()
 
     /**
      * Snapshot of fair-value `/ah` sniping and spoof-bait rejection counters.
-     *
-     * @agent gemini-4-neon
      */
     public val snipeMetrics: SnipeMetrics
         get() = session?.snipeMetrics() ?: SnipeMetrics()
 
     /**
      * Snapshot of auto-smelter collection, refueling, kit renewal and under-kitted disengagement counters.
-     *
-     * @agent gemini-4-neon
      */
     public val renewalMetrics: RenewalMetrics
         get() = session?.renewalMetrics() ?: RenewalMetrics()
 
     /**
      * Snapshot of multi-dimension portal-escape, resource-loop and cross-item arbitrage counters.
-     *
-     * @agent gemini-4-neon
      */
     public val dimensionMetrics: DimensionMetrics
         get() = session?.dimensionMetrics() ?: DimensionMetrics()
@@ -159,8 +148,6 @@ public class Smp @JvmOverloads constructor(
 
     /**
      * Saved concealed base and stash state for [dimensionId], or null when none is recorded in that dimension.
-     *
-     * @agent gemini-4-neon
      */
     public fun stashIn(dimensionId: String): StashState? =
         session?.stashIn(dimensionId)
@@ -170,96 +157,91 @@ public class Smp @JvmOverloads constructor(
     /**
      * Attaches a shared [PartyMarketLedger] so co-op teammates share fair-value baselines, raced-listing blacklists,
      * listing reservations and team-wide bankroll exposure caps.
-     *
-     * @agent gemini-4-neon
      */
-    public fun withMarketLedger(ledger: PartyMarketLedger): Smp {
-        marketLedger = ledger
-        return this
-    }
+    public fun withMarketLedger(ledger: PartyMarketLedger): Smp = apply { marketLedger = ledger }
 
     /**
      * Enables autonomous potion-brewing stand cycles (Fire Resistance, Strength, Speed + splash/modifiers) using
      * farmed and Nether-gathered reagents.
-     *
-     * @agent gemini-4-neon
      */
-    public fun withBrewing(options: BrewOptions): Smp {
-        brewOptions = options
-        return this
-    }
+    public fun withBrewing(options: BrewOptions): Smp = apply { brewOptions = options }
 
     /**
      * Enables autonomous villager trading-hall loops for emerald generation and discounted enchanted books/gear.
-     *
-     * @agent gemini-4-neon
      */
-    public fun withVillagerHall(options: VillagerOptions): Smp {
-        villagerOptions = options
-        return this
-    }
+    public fun withVillagerHall(options: VillagerOptions): Smp = apply { villagerOptions = options }
 
     /**
      * Enables autonomous anvil book-enchanting and gear-repair loops using carried XP levels.
-     *
-     * @agent gemini-4-neon
      */
-    public fun withAnvilUpgrade(options: AnvilOptions): Smp {
-        anvilOptions = options
-        return this
-    }
+    public fun withAnvilUpgrade(options: AnvilOptions): Smp = apply { anvilOptions = options }
 
     /**
      * Enables autonomous Smithing Table diamond-to-Netherite gear upgrades.
-     *
-     * @agent gemini-4-neon
      */
-    public fun withSmithingUpgrade(options: SmithingOptions): Smp {
-        smithingOptions = options
-        return this
-    }
+    public fun withSmithingUpgrade(options: SmithingOptions): Smp = apply { smithingOptions = options }
 
     /**
      * Enables autonomous Enchanting Table lapis bootstrapping for unenchanted gear.
-     *
-     * @agent gemini-4-neon
      */
-    public fun withEnchantingLoop(options: EnchantingOptions): Smp {
-        enchantingOptions = options
-        return this
-    }
+    public fun withEnchantingLoop(options: EnchantingOptions): Smp = apply { enchantingOptions = options }
+
+    /**
+     * Enables autonomous Grindstone disenchanting of trash gear to recycle XP levels.
+     */
+    public fun withGrindstone(options: GrindstoneOptions): Smp = apply { grindstoneOptions = options }
+
+    /**
+     * Enables autonomous Netherite ingot crafting and upgrade template duplication (`1 -> 2`).
+     */
+    public fun withNetheriteCrafting(options: NetheriteCraftOptions): Smp = apply { netheriteCraftOptions = options }
+
+    /**
+     * Enables Ender-Pearl stasis-chamber rescue triggering and team SOS alerts.
+     */
+    public fun withStasisRescue(options: StasisOptions): Smp = apply { stasisOptions = options }
+
+    /**
+     * Ticks elapsed in the active session (0 before first tick).
+     */
+    public val ticksElapsed: Long
+        get() = session?.ticks ?: pendingSnapshot?.savedAtTicks ?: 0L
+
+    /**
+     * Current observed primary currency balance from live feedback or economy senses.
+     */
+    public val currentBalance: Double
+        get() = session?.effectiveEconomy()?.balance
+            ?: pendingSnapshot?.market?.liveBalance
+            ?: smpSenses.economy?.balance
+            ?: 0.0
+
+    /**
+     * Active dimension identifier of this SMP session.
+     */
+    public val activeDimension: String
+        get() = session?.currentDimension() ?: pendingSnapshot?.stash?.dimensionId ?: initialStash.dimensionId
 
     /**
      * Current catalog of tracked backup PvP kit, commodity and valuables shulker boxes.
-     *
-     * @agent gemini-4-neon
      */
     public fun shulkerCatalog(): List<ShulkerEntry> =
         session?.upgrades?.shulkerCatalog?.snapshot() ?: pendingSnapshot?.shulkerCatalog.orEmpty()
 
     /**
      * Realized `$/min` throughput report recorded for [kind] in the active session, or null if not yet run.
-     *
-     * @agent gemini-4-neon
      */
     public fun farmYieldReport(kind: FarmSourceKind): FarmYieldReport? =
         session?.farmRanker?.report(kind) ?: pendingSnapshot?.farmYields?.firstOrNull { it.kind == kind }
 
     /**
      * Configures rolling fair-value and spoof-protection parameters for this [Smp] instance before ticking.
-     *
-     * @agent gemini-4-neon
      */
-    public fun withFairValue(options: FairValueOptions): Smp {
-        fairValueOptions = options
-        return this
-    }
+    public fun withFairValue(options: FairValueOptions): Smp = apply { fairValueOptions = options }
 
     /**
      * Attaches an atomic [SmpSnapshotStore] with `.bak` fallback for automatic checkpointing on evacuation, sales,
      * dimension switches, periodic intervals and [stop]; immediately queues any existing valid snapshot for restore.
-     *
-     * @agent gemini-4-neon
      */
     @JvmOverloads
     public fun withSnapshotStore(
@@ -275,24 +257,18 @@ public class Smp @JvmOverloads constructor(
     /**
      * Persists the current session snapshot into the attached [SmpSnapshotStore]; returns false when no store is
      * attached or writing fails.
-     *
-     * @agent gemini-4-neon
      */
     public fun saveSnapshot(): Boolean = snapshotStore?.save(snapshot()) == true
 
     /**
      * Loads the latest valid snapshot from the attached [SmpSnapshotStore] (falling back to `.bak` on corruption) and
      * restores it into this [Smp] instance; returns true when restored.
-     *
-     * @agent gemini-4-neon
      */
     public fun restoreSnapshot(): Boolean = snapshotStore?.restoreInto(this) == true
 
     /**
      * Captures an immutable [SmpSnapshot] of session state (vault coordinates, compromised bases, active `/ah` slots,
      * partial buy orders, learned fair-value baselines and party roster) for reconnect-resilient persistence.
-     *
-     * @agent gemini-4-neon
      */
     public fun snapshot(): SmpSnapshot = session?.snapshot()
         ?: pendingSnapshot
@@ -317,8 +293,6 @@ public class Smp @JvmOverloads constructor(
     /**
      * Restores [snapshot] into the active session (or queues it to apply before the first [tick]), resuming active
      * `/ah` slots, partial buy-order remainders, vault coordinates, fair-value baselines and party roster cleanly.
-     *
-     * @agent gemini-4-neon
      */
     public fun restore(snapshot: SmpSnapshot) {
         val current = session
@@ -328,24 +302,18 @@ public class Smp @JvmOverloads constructor(
     /**
      * Parses a raw server chat message using [statusRules], feeds every extracted [ServerEvent] into the live
      * session immediately, and returns the parsed events.
-     *
-     * @agent gemini-4-neon
      */
     public fun onServerMessage(text: String): List<ServerEvent> = ingestLine(text)
 
     /**
      * Parses a raw actionbar update using [statusRules], feeds every extracted [ServerEvent] into the live session,
      * and returns the parsed events.
-     *
-     * @agent gemini-4-neon
      */
     public fun onActionBar(text: String): List<ServerEvent> = ingestLine(text)
 
     /**
      * Parses scoreboard sidebar [lines] using [statusRules], feeds extracted [ServerEvent]s into the live session,
      * and returns the parsed events.
-     *
-     * @agent gemini-4-neon
      */
     public fun onScoreboard(lines: Collection<String>): List<ServerEvent> {
         val events = StatusParser.parseAll(lines, statusRules)
@@ -355,8 +323,6 @@ public class Smp @JvmOverloads constructor(
 
     /**
      * Feeds a pre-parsed [event] directly into the live session (or queues it until the first [tick]).
-     *
-     * @agent gemini-4-neon
      */
     public fun onServerEvent(event: ServerEvent) {
         val current = session
@@ -390,6 +356,9 @@ public class Smp @JvmOverloads constructor(
                     anvilOptions = anvilOptions,
                     smithingOptions = smithingOptions,
                     enchantingOptions = enchantingOptions,
+                    grindstoneOptions = grindstoneOptions,
+                    netheriteCraftOptions = netheriteCraftOptions,
+                    stasisOptions = stasisOptions,
                 ),
             ).also { created ->
                 session = created

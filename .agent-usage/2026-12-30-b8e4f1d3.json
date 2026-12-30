@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-30",
+  "change": "feat(smp): add grindstone xp recycling, netherite crafting, stasis rescue, and /agent smp status",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 0,
+        "cachedInput": 0,
+        "cacheWrite": 0,
+        "output": 0
+      },
+      "usd": 0
+    }
+  ]
+}

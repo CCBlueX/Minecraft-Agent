@@ -161,6 +161,37 @@ public object GridRecipes {
         if (glass != null && glassBottle != null) {
             add(shaped(glassBottle, 3, listOf("# #", " # "), '#' to setOf(glass)))
         }
+        addAll(netheriteRecipes())
+    }
+
+    private fun netheriteRecipes(): List<GridRecipe> = buildList {
+        val scrap = item("netherite_scrap")
+        val netheriteIngot = item("netherite_ingot")
+        if (scrap != null && netheriteIngot != null) {
+            add(
+                shaped(
+                    netheriteIngot,
+                    1,
+                    listOf("SSS", "SGG", "GG "),
+                    'S' to setOf(scrap),
+                    'G' to setOf(Items.GOLD_INGOT),
+                ),
+            )
+        }
+        val template = item("netherite_upgrade_smithing_template")
+        val netherrack = item("netherrack")
+        if (template != null && netherrack != null) {
+            add(
+                shaped(
+                    template,
+                    2,
+                    listOf("DTD", "DND", "DDD"),
+                    'D' to setOf(Items.DIAMOND),
+                    'T' to setOf(template),
+                    'N' to setOf(netherrack),
+                ),
+            )
+        }
     }
 
     private fun armor(

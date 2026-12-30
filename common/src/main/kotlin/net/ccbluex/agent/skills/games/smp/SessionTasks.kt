@@ -361,6 +361,7 @@ internal fun Session.partyMetrics(): PartyMetrics = PartyMetrics(
     consumablesStocked = consumablesStocked,
     teamAlertsSent = teamAlertsSent,
     duplicateBidsPrevented = maxOf(duplicateBidsPrevented, marketLedger?.duplicateBidsPrevented ?: 0),
+    stasisRescues = upgrades.stasisRescues,
 )
 
 /**
@@ -396,6 +397,9 @@ internal fun Session.renewalMetrics(): RenewalMetrics = RenewalMetrics(
     booksMerged = upgrades.booksMerged,
     kitShulkersPacked = upgrades.kitShulkersPacked,
     depletedVillagersSkipped = upgrades.villagerRestock.skippedCount,
+    grindstoneDisenchants = upgrades.grindstoneDisenchants,
+    netheriteIngotsCrafted = upgrades.netheriteIngotsCrafted,
+    templatesDuplicated = upgrades.templatesDuplicated,
 )
 
 /**
