@@ -18,19 +18,23 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
-import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.pathfinder.terrain.intersects
 import net.ccbluex.agent.simulation.BlockCache
+import net.ccbluex.agent.simulation.BlockGrid
 import net.ccbluex.agent.simulation.BlockMap
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.simulation.isHurtByMagma
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Block
+import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Fluids
+import net.ccbluex.agent.world.block.VoxelShape
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -52,8 +56,28 @@ internal class Course(
     maxTurn: Float,
 ) {
 
+    /**
+     * Exposes [terrain] to [PlayerMotion] with vanilla collision shapes for known hazards instead of the solid
+     * blocking placeholder [Terrain.shape] uses for coarse pathfinding.
+     *
+     * @agent gemini-4-neon
+     */
+    private class MotionGrid(private val terrain: Terrain) : BlockGrid {
+        override fun state(x: Int, y: Int, z: Int): BlockState = terrain.state(x, y, z)
+        override fun shape(x: Int, y: Int, z: Int): VoxelShape {
+            val s = terrain.state(x, y, z)
+            return if (terrain.isKnown(x, y, z) && Terrain.isHazard(s)) {
+                s.getCollisionShape(terrain.level, BlockPos(x, y, z))
+            } else {
+                terrain.shape(x, y, z)
+            }
+        }
+    }
+
     val start = Runner(
-        PlayerMotion(BlockCache(terrain), traits).also { it.reset(position, PlayerMotion.RESTING, onGround = true) },
+        PlayerMotion(BlockCache(MotionGrid(terrain)), traits).also {
+            it.reset(position, PlayerMotion.RESTING, onGround = true)
+        },
         yRot,
         viewStep,
         maxTurn,
@@ -65,12 +89,12 @@ internal class Course(
         get() = fieldWith(Field.PACE)
 
     /**
-     * Builds the course [Field] once with heuristic [pace], returning it thereafter.
+     * Builds the course [Field] once with heuristic [pace] and [waterScale], returning it thereafter.
      *
      * @agent gemini-4-neon
      */
-    fun fieldWith(pace: Double): Field =
-        cachedField ?: Field(terrain, start.motion, goal, maxFall, pace).also { cachedField = it }
+    fun fieldWith(pace: Double, waterScale: Double = 1.0): Field =
+        cachedField ?: Field(terrain, start.motion, goal, maxFall, pace, waterScale).also { cachedField = it }
 
     /**
      * The deepest fall taken. 1.8 rounds the damage of a fall up, later versions down, so nearly a block more is free.
@@ -87,10 +111,13 @@ internal class Course(
     private val goalZ = goal.center.z
     private val goalRadius = goal.radius
     private val goalRadiusSqr = goal.radius * goal.radius
-    private val outerGoalRadiusSqr = (goal.radius + PlayerMotion.HALF_WIDTH) * (goal.radius + PlayerMotion.HALF_WIDTH)
+    private val outerGoalReach = goal.radius + PlayerMotion.HALF_WIDTH
     private val innerGoalRadiusSqr = computeInnerGoalRadiusSqr(goal.radius)
 
     /**
+     * When the caller passes a wide [NearDestination] around a standable goal block, require the run to reach its inner
+     * center so it never stops short on an outer fringe.
+     *
      * @agent gemini-4-neon
      */
     private fun computeInnerGoalRadiusSqr(radius: Double): Double {
@@ -98,20 +125,14 @@ internal class Course(
         val gx = Mth.floor(goalX)
         val gy = Mth.floor(goalY)
         val gz = Mth.floor(goalZ)
-        val standTop = terrain.standHeight(gx, gy, gz).takeIf { !it.isNaN() }
-            ?: terrain.standHeight(gx, gy - 1, gz).takeIf { !it.isNaN() }
-            ?: terrain.standHeight(gx, gy - 2, gz).takeIf { !it.isNaN() }
+        val top = (0..2).firstNotNullOfOrNull { d -> terrain.standHeight(gx, gy - d, gz).takeIf { !it.isNaN() } }
             ?: return radius * radius
-        if (abs(standTop - goalY) > minOf(radius, MAX_INNER_GOAL_DY)) return radius * radius
-        val clear = terrain.isClear(terrain.box(goalX, standTop, goalZ))
-        val supported = terrain.isSupported(Vec3(goalX, standTop, goalZ))
-        val fluidAt = terrain.state(gx, Mth.floor(standTop), gz).fluidState
-        val safeFluid = fluidAt.isEmpty || (canSwim && fluidAt.type.isSame(Fluids.WATER))
-        return if (clear && supported && safeFluid && !terrain.isHazard(gx, gy, gz)) {
-            INNER_GOAL_RADIUS * INNER_GOAL_RADIUS
-        } else {
-            radius * radius
-        }
+        if (abs(top - goalY) > minOf(radius, MAX_INNER_GOAL_DY)) return radius * radius
+        val clear = terrain.isClear(terrain.box(goalX, top, goalZ)) && terrain.isSupported(Vec3(goalX, top, goalZ))
+        val fluid = terrain.state(gx, Mth.floor(top), gz).fluidState
+        val safe = clear && (fluid.isEmpty || (canSwim && fluid.type.isSame(Fluids.WATER))) &&
+            !terrain.isHazard(gx, gy, gz)
+        return if (safe) INNER_GOAL_RADIUS * INNER_GOAL_RADIUS else radius * radius
     }
 
     /**
@@ -122,7 +143,7 @@ internal class Course(
      * @agent gemini-4-neon
      */
     fun isSafe(motion: PlayerMotion): Boolean {
-        if (motion.landingFall > deepestFall) return false
+        if (motion.landingFall > deepestFall || motion.isHurtByMagma()) return false
         val fallen = motion.peakY - motion.y
         if (fallen > deepestFall) {
             val nearCushion = cachedField?.isNearCushion(motion.x, motion.z) == true
@@ -202,39 +223,12 @@ internal class Course(
         val fluid = state.fluidState
         val fluidOk = y < feet || fluid.isEmpty || (canSwim && fluid.type.isSame(Fluids.WATER))
         val notHoney = motion.onGround || motion.y >= y + HONEY_TOP || state.block !== HONEY
-        val harmless = if (y < feet && fluid.type.isSame(Fluids.LAVA)) {
-            !motion.onGround || hasSolidSupport(motion, y)
-        } else {
-            !Terrain.isHazard(state)
+        val harmless = when {
+            state.block === Blocks.MAGMA_BLOCK -> true
+            y < feet && fluid.type.isSame(Fluids.LAVA) -> true
+            else -> !Terrain.isHazard(state)
         }
         return harmless && fluidOk && notHoney
-    }
-
-    /**
-     * Whether a real non-hazard block under [motion]'s footprint supports it at [motion.y] on layer [y], ensuring the
-     * player is not standing on the solid placeholder shape [Terrain] gives lava.
-     *
-     * @agent gemini-4-neon
-     */
-    private fun hasSolidSupport(motion: PlayerMotion, y: Int): Boolean {
-        val hw = PlayerMotion.HALF_WIDTH - INSIDE
-        val probe = AABB(
-            minX = motion.x - hw, minY = motion.y - TOUCH, minZ = motion.z - hw,
-            maxX = motion.x + hw, maxY = motion.y, maxZ = motion.z + hw,
-        )
-        for (sx in Mth.floor(probe.minX)..Mth.floor(probe.maxX)) {
-            for (sz in Mth.floor(probe.minZ)..Mth.floor(probe.maxZ)) {
-                val s = terrain.state(sx, y, sz)
-                if (Terrain.isHazard(s) || !s.fluidState.isEmpty) continue
-                val shape = terrain.shape(sx, y, sz)
-                if (!shape.isEmpty && shape.intersects(sx, y, sz, probe) &&
-                    s.block.friction == PlayerMotion.PLAIN_FRICTION && s.block.speedFactor == 1f
-                ) {
-                    return true
-                }
-            }
-        }
-        return false
     }
 
     private fun isPlain(x: Int, y: Int, z: Int): Boolean =
@@ -253,6 +247,20 @@ internal class Course(
         (atan2(-(goalX - motion.x), goalZ - motion.z) * Mth.RAD_TO_DEG).toFloat()
 
     /**
+     * Horizontal yaw from [motion] towards the nearest point on the outer goal zone, falling back to [goalHeading].
+     *
+     * @agent gemini-4-neon
+     */
+    fun goalEdgeHeading(motion: PlayerMotion): Float {
+        val tx = motion.x.coerceIn(goalX - goalRadius, goalX + goalRadius)
+        val tz = motion.z.coerceIn(goalZ - goalRadius, goalZ + goalRadius)
+        val dx = tx - motion.x
+        val dz = tz - motion.z
+        if (dx * dx + dz * dz < 0.04) return goalHeading(motion)
+        return (atan2(-dx, dz) * Mth.RAD_TO_DEG).toFloat()
+    }
+
+    /**
      * Squared distance from [motion] to the goal center.
      *
      * @agent gemini-4-neon
@@ -265,16 +273,35 @@ internal class Course(
     }
 
     /**
-     * Estimated ticks remaining to reach the goal center directly, accounting for velocity towards it.
+     * Estimated ticks remaining to reach the nearest point on the outer goal zone, accounting for velocity towards it.
      *
      * @agent gemini-4-neon
      */
     fun goalLeft(motion: PlayerMotion): Float {
-        val dx = goalX - motion.x
-        val dz = goalZ - motion.z
+        val tx = motion.x.coerceIn(goalX - goalRadius, goalX + goalRadius)
+        val tz = motion.z.coerceIn(goalZ - goalRadius, goalZ + goalRadius)
+        val dx = tx - motion.x
+        val dz = tz - motion.z
         val dist = sqrt(dx * dx + dz * dz)
         val toward = if (dist > 1.0E-4) (motion.deltaX * dx + motion.deltaZ * dz) / dist else 0.0
         return ((dist - toward * Lane.SPEED_WORTH) * Field.PACE).toFloat()
+    }
+
+    /**
+     * Euclidean distance from ([x], [y], [z]) to the outer goal zone (0 inside it).
+     *
+     * @agent gemini-4-neon
+     */
+    fun outerGoalDistance(x: Double, y: Double, z: Double): Double {
+        val ex = maxOf(0.0, abs(x - goalX) - outerGoalReach)
+        val ez = maxOf(0.0, abs(z - goalZ) - outerGoalReach)
+        val maxY = goalY + goalRadius + PlayerMotion.HEIGHT
+        val ey = when {
+            y < goalY - goalRadius -> goalY - goalRadius - y
+            y > maxY -> y - maxY
+            else -> 0.0
+        }
+        return sqrt(ex * ex + ey * ey + ez * ez)
     }
 
     /**
@@ -290,40 +317,12 @@ internal class Course(
         return horizSqr + dy * dy < goalRadiusSqr
     }
 
-    /**
-     * Whether [motion] lies inside the caller's outer goal zone (horizontal radius [goalRadius] covering standing,
-     * jumping and dropping heights around the goal).
-     *
-     * @agent gemini-4-neon
-     */
     fun isInOuterGoal(motion: PlayerMotion): Boolean = isInOuterGoal(motion.x, motion.y, motion.z)
 
-    /**
-     * Whether ([x], [y], [z]) lies inside the caller's outer goal zone.
-     *
-     * @agent gemini-4-neon
-     */
-    fun isInOuterGoal(x: Double, y: Double, z: Double): Boolean {
-        val dx = x - goalX
-        val dz = z - goalZ
-        if (dx * dx + dz * dz >= outerGoalRadiusSqr) return false
-        val dy = y - goalY
-        return dy >= -goalRadius && dy <= goalRadius + PlayerMotion.HEIGHT
-    }
+    fun isInOuterGoal(x: Double, y: Double, z: Double): Boolean =
+        isInOuterGoal(x = x, y = y, z = z, center = goal.center, radius = goalRadius)
 
-    /**
-     * Earliest 1-based tick index where [run] enters the outer goal zone, or [run]'s length if only on the last tick.
-     *
-     * @agent gemini-4-neon
-     */
-    fun outerEntryTick(run: Run): Int {
-        val ticks = run.ticks
-        for (i in ticks.indices) {
-            val p = ticks[i].position
-            if (isInOuterGoal(p.x, p.y, p.z)) return i + 1
-        }
-        return ticks.size
-    }
+    fun outerEntryTick(run: Run): Int = outerEntryTick(run, goal.center, goalRadius)
 
     /**
      * Whether a player as [motion] comes to rest safely on the ground or a climbable once it lets go of the keys,
@@ -340,10 +339,8 @@ internal class Course(
             if (!isSafe(resting)) return false
             if (resting.onGround && resting.deltaY > 0.0) bounced = true
         }
-        return resting.onGround ||
-            resting.isOnClimbable ||
-            (resting.isInWater && !resting.eyeInWater) ||
-            (bounced && settleBounce(resting))
+        return resting.onGround || resting.isOnClimbable ||
+            (resting.isInWater && !resting.eyeInWater) || (bounced && settleBounce(resting))
     }
 
     /**
@@ -358,20 +355,37 @@ internal class Course(
         return resting.onGround
     }
 
-    private companion object {
-        const val TOUCH = 1.0E-3
-        const val REACH = PlayerMotion.HALF_WIDTH + TOUCH
+    companion object {
+        private const val TOUCH = 1.0E-3
+        private const val REACH = PlayerMotion.HALF_WIDTH + TOUCH
+        private const val INSIDE = 1.0E-5
+        private const val REST_TICKS = 40
+        private const val BOUNCE_REST_TICKS = 80
+        private const val MAX_CUSHION_FALL = 32.0
+        private const val INNER_GOAL_RADIUS = 0.52
+        private const val MAX_INNER_GOAL_DY = 1.5
+        private const val HONEY_TOP = 0.9375
+        private val HONEY = Block.of("honey_block")
 
         /**
-         * How deep a player has to be in a block for the game to notice.
+         * Earliest 1-based tick index where [run] enters the outer goal zone around [center] with [radius].
+         *
+         * @agent gemini-4-neon
          */
-        const val INSIDE = 1.0E-5
-        const val REST_TICKS = 40
-        const val BOUNCE_REST_TICKS = 80
-        const val MAX_CUSHION_FALL = 32.0
-        const val INNER_GOAL_RADIUS = 0.52
-        const val MAX_INNER_GOAL_DY = 1.15
-        const val HONEY_TOP = 0.9375
-        val HONEY = Block.of("honey_block")
+        fun outerEntryTick(run: Run, center: Vec3, radius: Double): Int {
+            val ticks = run.ticks
+            for (i in ticks.indices) {
+                val p = ticks[i].position
+                if (isInOuterGoal(p.x, p.y, p.z, center, radius)) return i + 1
+            }
+            return ticks.size
+        }
+
+        private fun isInOuterGoal(x: Double, y: Double, z: Double, center: Vec3, radius: Double): Boolean {
+            val reach = radius + PlayerMotion.HALF_WIDTH
+            val dy = y - center.y
+            return abs(x - center.x) < reach && abs(z - center.z) < reach &&
+                dy >= -radius && dy <= radius + PlayerMotion.HEIGHT
+        }
     }
 }

@@ -22,10 +22,11 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion
 
 /**
- * One tick of a run: the yaw, whether the player sprints forward, its side key, 1 for left, whether it jumps, and
- * where it is after it.
+ * One tick of a run: the yaw, whether the player sprints forward, its side key, 1 for left, whether it jumps or
+ * sneaks, and where it is after it.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal class Tick(
     val yRot: Float,
@@ -33,6 +34,7 @@ internal class Tick(
     val strafe: Int,
     val isJumping: Boolean,
     val position: Vec3,
+    val isSneaking: Boolean = false,
 ) {
 
     val forward: Int
@@ -61,7 +63,14 @@ internal class Run private constructor(
             val runner = from.runner.copy()
             List(to.tick - from.tick) { tick ->
                 runner.tick(to.hop, tick)
-                Tick(runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.motion.position)
+                Tick(
+                    yRot = runner.yRot,
+                    isForward = to.hop.isForward(tick),
+                    strafe = runner.strafe,
+                    isJumping = runner.isJumping,
+                    position = runner.motion.position,
+                    isSneaking = runner.isSneaking,
+                )
             }
         },
         markTicks = IntArray(chain.size) { chain[it].tick },
@@ -80,10 +89,13 @@ internal class Run private constructor(
 
     /**
      * Whether the keys from tick [next] on still take [motion] along this run.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun canFollow(motion: PlayerMotion, next: Int): Boolean {
         val ahead = ticks.subList(next, minOf(next + AHEAD, ticks.size))
-        ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward) }
+        ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward, it.isSneaking) }
         return motion.position.closerThan(ahead.last().position, MAX_DRIFT)
     }
 

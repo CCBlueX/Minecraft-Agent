@@ -39,6 +39,7 @@ internal class Spot(
     val isWater: Boolean = false,
     val isSurfaceWater: Boolean = false,
     val isBubbleUp: Boolean = false,
+    val isMagma: Boolean = false,
     val launchFriction: Float = friction,
     val canIceBoost: Boolean = false,
 ) {

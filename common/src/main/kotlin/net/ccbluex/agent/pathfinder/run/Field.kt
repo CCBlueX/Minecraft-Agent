@@ -41,6 +41,7 @@ internal class Field(
     goal: NearDestination,
     private val maxFall: Int,
     private val pace: Double = PACE,
+    private val waterScale: Double = 1.0,
 ) {
 
     private class Open(val spot: Spot, val total: Float)
@@ -190,13 +191,13 @@ internal class Field(
     }
 
     private fun expandWater(to: Spot) {
-        val upStep = if (to.isBubbleUp) BUBBLE_UP_TICKS else SWIM_UP_TICKS
+        val upStep = if (to.isBubbleUp) BUBBLE_UP_TICKS else (SWIM_UP_TICKS * waterScale).toFloat()
         spots.at(to.x, to.y - 1, to.z)?.takeIf { !it.isDone && it.isWater }?.let { below ->
             val step = if (below.isBubbleUp) BUBBLE_UP_TICKS else upStep
             val left = to.left + below.delay + step
             if (left < below.left) offer(below, left, to)
         }
-        offerVertical(to, to.y + 1, SWIM_DOWN_TICKS, waterOnly = true)
+        offerVertical(to, to.y + 1, (SWIM_DOWN_TICKS * waterScale).toFloat(), waterOnly = true)
         expandWaterSides(to)
     }
 
@@ -209,10 +210,10 @@ internal class Field(
                 ?: continue
             if (from.isDone) continue
             val step = when {
-                from.isWater -> SWIM_SIDE_TICKS
-                !to.isSurfaceWater && to.top - from.top in -maxDrop..maxRise -> WATER_ENTRY_TICKS.toFloat()
+                from.isWater -> SWIM_SIDE_TICKS * waterScale
+                !to.isSurfaceWater && to.top - from.top in -maxDrop..maxRise -> WATER_ENTRY_TICKS * waterScale
                 else -> continue
-            }
+            }.toFloat()
             val left = to.left + from.delay + step
             if (left < from.left) offer(from, left, to)
         }
@@ -286,8 +287,8 @@ internal class Field(
         val slow = from.speedFactor
         val scaled = if (slow < 1f) base / maxOf(slow.toDouble(), MIN_SPEED_FACTOR) else base
         val extra = when {
-            from.isWater && !to.isWater && rise > 0.5 -> WATER_EXIT_RISE_TICKS
-            !from.isWater && to.isWater -> WATER_ENTRY_TICKS
+            from.isWater && !to.isWater && rise > 0.5 -> WATER_EXIT_RISE_TICKS * waterScale
+            !from.isWater && to.isWater -> WATER_ENTRY_TICKS * waterScale
             else -> 0.0
         }
         return (scaled + extra).toFloat()
@@ -327,7 +328,7 @@ internal class Field(
         val offsets = Clearance.OFFSETS
         for (i in offsets.indices) {
             val offset = offsets[i]
-            if (offset.distance < SHORTEST_HOP && !(from.canIceBoost && rise == 0)) continue
+            if (offset.distance < SHORTEST_HOP && !(rise == 0 && (from.canIceBoost || from.room < 0.55))) continue
             if (offset.distance > reach) break
             val to = spots.at(from.x + offset.x, from.y + rise, from.z + offset.z) ?: continue
             val dropLimit = maxDropTo(to)

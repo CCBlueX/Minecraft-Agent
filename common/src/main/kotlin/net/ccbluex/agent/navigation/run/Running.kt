@@ -203,32 +203,15 @@ internal class Running(private val context: NavigationContext) : Progress {
             return
         }
         val run = outcomes.filterIsInstance<Outcome.Found<Run>>().map { it.value }
-            .minWithOrNull(compareBy<Run> { outerEntryTick(it, goal, radius) }.thenBy { it.ticks.size })
+            .minWithOrNull(compareBy<Run> { Course.outerEntryTick(it, goal, radius) }.thenBy { it.ticks.size })
         enter(if (isMoved || run == null) Phase.Walking else Phase.Playing(run, next = -TURN_TICKS))
         context.logger.debug("Running to {} in {} ticks", goal, run?.ticks?.size)
     }
 
     /**
-     * Earliest 1-based tick index where [run] enters the outer goal zone, preferring earliest arrival before
-     * comparing follow-through length.
-     *
+     * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    private fun outerEntryTick(run: Run, goal: Vec3, radius: Double): Int {
-        val outerRadius = radius + PlayerMotion.HALF_WIDTH
-        val radiusSqr = outerRadius * outerRadius
-        for (i in run.ticks.indices) {
-            val p = run.ticks[i].position
-            val dx = p.x - goal.x
-            val dz = p.z - goal.z
-            val dy = p.y - goal.y
-            if (dx * dx + dz * dz < radiusSqr && dy >= -radius && dy <= radius + PlayerMotion.HEIGHT) {
-                return i + 1
-            }
-        }
-        return run.ticks.size
-    }
-
     private fun play(phase: Phase.Playing) {
         val ticks = phase.run.ticks
         if (phase.next == ticks.size || !isOnRun(phase.run, phase.next)) {
@@ -240,7 +223,7 @@ internal class Running(private val context: NavigationContext) : Progress {
         body.look(ViewRotation(view.yRot, player.xRot), LookPurpose.STEER)
         ticks.getOrNull(phase.next++)?.let { tick ->
             val keys = getDirectionalInputForYRot(tick.forward, tick.strafe, body.inputYRot, tick.yRot)
-            body.press(keys.withKeys(tick.isJumping, sneak = false, sprint = tick.isForward), exact = true)
+            body.press(keys.withKeys(tick.isJumping, sneak = tick.isSneaking, sprint = tick.isForward), exact = true)
         }
         context.route.following(phase.run.points, this)
     }

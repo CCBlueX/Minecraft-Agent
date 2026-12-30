@@ -285,4 +285,5 @@ private val courses = listOf(
             "fill 5 ${y - 2} -1 9 ${y - 1} 1 bubble_column[drag=true]",
         )
     },
+    Course("sneaking over magma blocks", sneak = true, ticks = 40, build = floor("magma_block")),
 )

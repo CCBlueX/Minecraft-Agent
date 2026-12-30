@@ -178,6 +178,26 @@ internal fun PlayerMotion.bounce(moved: Double): Double {
 }
 
 /**
+ * Whether stepping on the current support block deals magma floor damage, matching MagmaBlock.stepOn.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun PlayerMotion.isHurtByMagma(): Boolean =
+    onGround && !sneaking && onPosLegacy() === Blocks.MAGMA_BLOCK
+
+/**
+ * Whether the player currently stands on or is descending onto a magma block where sneaking avoids damage.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun PlayerMotion.isOverMagma(): Boolean {
+    if (onGround) return onPosLegacy() === Blocks.MAGMA_BLOCK
+    if (deltaY > 0.0) return false
+    val nextY = Mth.floor(y + deltaY - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2)
+    return terrain.state(Mth.floor(x), nextY, Mth.floor(z)).block === Blocks.MAGMA_BLOCK
+}
+
+/**
  * SlimeBlock.stepOn, which Entity.applyEffectsFromBlocks runs after the whole move.
  *
  * @agent gemini-4-neon

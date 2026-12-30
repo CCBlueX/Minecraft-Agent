@@ -18,6 +18,8 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
+import net.ccbluex.agent.simulation.isOverMagma
+import net.ccbluex.agent.world.Mechanics
 import java.util.SplittableRandom
 
 /**
@@ -156,24 +158,39 @@ internal class Beam(
         val nearGoal = tick >= limit || place >= lane.lastTick - GOAL_WINDOW
         val baseSide = curr.side[parent]
         tryGuide(parent, place)
-        val goalHeading = if (nearGoal) course.goalHeading(runner.motion) else ahead
+        val goalEdge = if (nearGoal) course.goalEdgeHeading(runner.motion) else ahead
         val canJump = onGround || runner.motion.isOnClimbable || runner.motion.isInWater
+        val overMagma = runner.motion.traits.mechanics != Mechanics.V1_8 && runner.motion.isOverMagma()
         if (!onGround) {
             tryStep(parent = parent, heading = curr.heading[parent], isForward = false, side = 0, jump = false)
         }
+        if (nearGoal && curr.firstOuter[parent] == 0) {
+            tryGoalDive(
+                parent = parent, edge = goalEdge, center = course.goalHeading(runner.motion),
+                baseSide = baseSide, canJump = canJump,
+            )
+        }
         for (i in 0 until count) {
             val heading = sampleHeading(
-                index = i,
-                current = curr.heading[parent],
-                ahead = ahead,
-                goalHeading = goalHeading,
-                isStart = isStart,
+                index = i, current = curr.heading[parent], ahead = ahead, goal = goalEdge, isStart = isStart,
             )
             val side = sampleSide(i, baseSide, onGround, isStart)
             tryStep(parent = parent, heading = heading, isForward = true, side = side, jump = false)
+            if (overMagma) {
+                tryStep(parent = parent, heading = heading, isForward = true, side = side, jump = false, sneak = true)
+            }
             if (canJump && (!isStart || i % 2 == 0)) {
                 tryStep(parent = parent, heading = heading, isForward = true, side = 0, jump = true)
             }
+        }
+    }
+
+    private fun tryGoalDive(parent: Int, edge: Float, center: Float, baseSide: Int, canJump: Boolean) {
+        tryStep(parent = parent, heading = edge, isForward = true, side = baseSide, jump = false)
+        if (canJump) tryStep(parent = parent, heading = edge, isForward = true, side = 0, jump = true)
+        if (edge != center) {
+            tryStep(parent = parent, heading = center, isForward = true, side = baseSide, jump = false)
+            if (canJump) tryStep(parent = parent, heading = center, isForward = true, side = 0, jump = true)
         }
     }
 
@@ -186,17 +203,23 @@ internal class Beam(
         if (isAnchor) {
             tryAnchorStep(parent, heading, gt)
         } else {
-            tryStep(parent = parent, heading = heading, isForward = gt.isForward, side = gt.strafe, jump = gt.isJumping)
+            tryStep(
+                parent = parent, heading = heading, isForward = gt.isForward,
+                side = gt.strafe, jump = gt.isJumping, sneak = gt.isSneaking,
+            )
         }
         if (prefersStrafe && gt.isForward && !gt.isJumping && gt.strafe == 0) {
-            tryStep(parent = parent, heading = heading, isForward = true, side = 1, jump = false)
-            tryStep(parent = parent, heading = heading, isForward = true, side = -1, jump = false)
+            tryStep(parent = parent, heading = heading, isForward = true, side = 1, jump = false, sneak = gt.isSneaking)
+            tryStep(
+                parent = parent, heading = heading, isForward = true, side = -1, jump = false, sneak = gt.isSneaking,
+            )
         }
     }
 
     private fun tryAnchorStep(parent: Int, heading: Float, gt: Tick) {
         val step = simulateStep(
-            parent = parent, heading = heading, isForward = gt.isForward, side = gt.strafe, jump = gt.isJumping,
+            parent = parent, heading = heading, isForward = gt.isForward,
+            side = gt.strafe, jump = gt.isJumping, sneak = gt.isSneaking,
         )
         val motion = scratch.motion
         val outer = nextOuter(parent)
@@ -206,32 +229,21 @@ internal class Beam(
         if (tick < limit) {
             val nextPlace = minOf(tick + 1, lane.lastTick)
             children.record(
-                parent = parent,
-                heading = heading,
-                step = step,
-                place = nextPlace,
-                firstOuter = outer,
-                left = lane.left(motion, nextPlace),
-                motion = motion,
+                parent = parent, heading = heading, step = step, place = nextPlace,
+                firstOuter = outer, left = lane.left(motion, nextPlace), motion = motion,
             )
             anchorChild = children.size - 1
         }
     }
 
-    private fun sampleHeading(
-        index: Int,
-        current: Float,
-        ahead: Float,
-        goalHeading: Float,
-        isStart: Boolean,
-    ): Float = when {
+    private fun sampleHeading(index: Int, current: Float, ahead: Float, goal: Float, isStart: Boolean): Float = when {
         isStart -> sampleStartHeading(index, current, ahead)
         index == 0 -> current
         index == 1 -> ahead
-        index == 2 && goalHeading != ahead -> goalHeading
-        index == 2 -> current + random.spread(FINE_TURN)
+        index == 2 && goal != ahead -> goal
         else -> when (random.nextInt(12)) {
-            0, 1, 2 -> current + random.spread(3.5f)
+            0 -> current + random.spread(1.8f)
+            1, 2 -> current + random.spread(4f)
             3, 4 -> current + random.spread(12f)
             5, 6 -> current + random.spread(28f)
             7 -> ahead + random.spread(14f)
@@ -243,9 +255,7 @@ internal class Beam(
 
     private fun sampleStartHeading(index: Int, current: Float, ahead: Float): Float {
         val gridSlots = START_OFFSETS.size * 2
-        if (index < gridSlots) {
-            return ahead + START_OFFSETS[index ushr 1]
-        }
+        if (index < gridSlots) return ahead + START_OFFSETS[index ushr 1]
         val extra = index - gridSlots
         return when {
             extra < 12 -> current + START_OFFSETS[extra ushr 1]
@@ -259,17 +269,24 @@ internal class Beam(
         if (isStart) return if ((index and 1) == 0) 1 else -1
         val eff = if (baseSide != 0) baseSide else 1
         return when {
-            index == 2 -> -eff
-            !onGround && index >= 4 && random.nextInt(8) == 0 -> -eff
+            onGround && index == 4 -> -eff
+            !onGround && index >= 5 && random.nextInt(14) == 0 -> -eff
             else -> eff
         }
     }
 
-    private fun simulateStep(parent: Int, heading: Float, isForward: Boolean, side: Int, jump: Boolean): Byte {
+    private fun simulateStep(
+        parent: Int,
+        heading: Float,
+        isForward: Boolean,
+        side: Int,
+        jump: Boolean,
+        sneak: Boolean = false,
+    ): Byte {
         scratch.copyFrom(frontier.curr.runners[parent])
-        scratch.step(heading, isForward, side, jump)
+        scratch.step(heading = heading, isForward = isForward, side = side, jump = jump, sneak = sneak)
         simulated++
-        return Frontier.packStep(isForward, side, jump)
+        return Frontier.packStep(isForward, side, jump, sneak)
     }
 
     private fun nextOuter(parent: Int): Int {
@@ -277,8 +294,15 @@ internal class Beam(
         return if (prev > 0) prev else if (course.isInOuterGoal(scratch.motion)) tick + 1 else 0
     }
 
-    private fun tryStep(parent: Int, heading: Float, isForward: Boolean, side: Int, jump: Boolean) {
-        val step = simulateStep(parent = parent, heading = heading, isForward = isForward, side = side, jump = jump)
+    private fun tryStep(
+        parent: Int,
+        heading: Float,
+        isForward: Boolean,
+        side: Int,
+        jump: Boolean,
+        sneak: Boolean = false,
+    ) {
+        val step = simulateStep(parent, heading, isForward, side, jump, sneak)
         val motion = scratch.motion
         if (!course.isSafe(motion)) return
         val outer = nextOuter(parent)
@@ -298,15 +322,7 @@ internal class Beam(
             laneLeft
         }
         val left = if (earlyOuter) baseLeft - (guideOuterEntry - outer) * EARLY_OUTER_BONUS else baseLeft
-        children.record(
-            parent = parent,
-            heading = heading,
-            step = step,
-            place = place,
-            firstOuter = outer,
-            left = left,
-            motion = motion,
-        )
+        children.record(parent, heading, step, place, outer, left, motion)
     }
 
     private fun isFinishCandidate(outer: Int): Boolean {
@@ -325,15 +341,7 @@ internal class Beam(
             effectiveOuter < bestFinishOuter ||
             (effectiveOuter == bestFinishOuter && distSqr < bestFinishDistSqr)
         if (!better) return
-        children.record(
-            parent = parent,
-            heading = heading,
-            step = step,
-            place = lane.lastTick,
-            firstOuter = effectiveOuter,
-            left = 0f,
-            motion = scratch.motion,
-        )
+        children.record(parent, heading, step, lane.lastTick, effectiveOuter, 0f, scratch.motion)
         bestFinish = children.size - 1
         bestFinishOuter = effectiveOuter
         bestFinishDistSqr = distSqr
@@ -362,8 +370,9 @@ internal class Beam(
         for (t in 0 until tailCount) {
             val step = steps[t]
             val isForward = Frontier.unpackForward(step)
-            scratch.step(headings[t], isForward, Frontier.unpackSide(step), Frontier.unpackJump(step))
-            list.add(Tick(scratch.yRot, isForward, scratch.strafe, scratch.isJumping, scratch.motion.position))
+            val sneak = Frontier.unpackSneak(step)
+            scratch.step(headings[t], isForward, Frontier.unpackSide(step), Frontier.unpackJump(step), sneak)
+            list.add(Tick(scratch.yRot, isForward, scratch.strafe, scratch.isJumping, scratch.motion.position, sneak))
         }
         return Run.fromTicks(course.start.motion.position, list)
     }
@@ -371,16 +380,15 @@ internal class Beam(
     private companion object {
         const val DEFAULT_WIDTH = 500
         const val START_CHILDREN = 96
-        const val AIR_CHILDREN = 6
-        const val GROUND_CHILDREN = 14
+        const val AIR_CHILDREN = 7
+        const val GROUND_CHILDREN = 15
         const val TUBE_WIDTH = 3.2
         const val TUBE_HEIGHT = 2.4
         const val GOAL_WINDOW = 24
-        const val GOAL_SCORE_WINDOW = 12
-        const val FOLLOW_SLACK = 3
+        const val GOAL_SCORE_WINDOW = 16
+        const val FOLLOW_SLACK = 7
         const val MAX_FOLLOW_TICKS = 10
-        const val EARLY_OUTER_BONUS = 3f
-        const val FINE_TURN = 3.0f
+        const val EARLY_OUTER_BONUS = 5f
         val START_OFFSETS = floatArrayOf(
             0f, 1f, -1f, 2.5f, -2.5f, 5f, -5f, 8f, -8f, 12f, -12f, 18f, -18f, 26f, -26f,
             36f, -36f, 48f, -48f, 65f, -65f, 85f, -85f, 110f, -110f, 145f, -145f, 180f,

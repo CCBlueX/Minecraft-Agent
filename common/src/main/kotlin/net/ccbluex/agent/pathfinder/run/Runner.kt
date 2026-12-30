@@ -20,6 +20,8 @@ package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.simulation.isOverMagma
+import net.ccbluex.agent.world.Mechanics
 import kotlin.math.roundToInt
 
 /**
@@ -53,10 +55,22 @@ internal class Runner(
     var isJumping = false
         private set
 
+    /**
+     * Whether sneak was held in the last tick.
+     *
+     * @agent gemini-4-neon
+     */
+    var isSneaking = false
+        private set
+
     val prefersStrafe: Boolean
         get() = maxTurn >= 45f
 
-    fun copy(): Runner = Runner(motion.copy(), yRot, viewStep, maxTurn, nextTurn)
+    fun copy(): Runner = Runner(motion.copy(), yRot, viewStep, maxTurn, nextTurn).also {
+        it.strafe = strafe
+        it.isJumping = isJumping
+        it.isSneaking = isSneaking
+    }
 
     /**
      * Copies state from [other] without allocating.
@@ -68,6 +82,7 @@ internal class Runner(
         yRot = other.yRot
         strafe = other.strafe
         isJumping = other.isJumping
+        isSneaking = other.isSneaking
         nextTurn = other.nextTurn
     }
 
@@ -80,13 +95,27 @@ internal class Runner(
     fun tick(hop: Hop, tick: Int) {
         val isForward = hop.isForward(tick)
         val inSpecial = motion.isOnClimbable || motion.isInWater
-        val wantJump = hop.isJumping(tick) || (hop.jumps && inSpecial && (!motion.onGround || motion.isInWater))
+        val wantJump = hop.isJumping(tick) || shouldSpecialJump(hop, inSpecial)
         isJumping = wantJump && (motion.onGround || inSpecial)
-        strafe = if (isForward && (!isJumping || motion.isInWater && motion.waterHeight > 0.4)) hop.side else 0
-        val turn = Mth.wrapDegrees(hop.yRot(tick) + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
+        isSneaking = shouldSneakOnMagma()
+        strafe = if (canStrafe(isForward, isJumping)) hop.side else 0
+        advanceMotion(hop.yRot(tick), isForward, isSneaking)
+    }
+
+    private fun shouldSpecialJump(hop: Hop, inSpecial: Boolean): Boolean =
+        hop.jumps && inSpecial && (!motion.onGround || motion.isInWater)
+
+    private fun shouldSneakOnMagma(): Boolean =
+        !isJumping && motion.traits.mechanics != Mechanics.V1_8 && motion.isOverMagma()
+
+    private fun canStrafe(isForward: Boolean, jump: Boolean): Boolean =
+        isForward && (!jump || motion.isInWater && motion.waterHeight > 0.4)
+
+    private fun advanceMotion(heading: Float, isForward: Boolean, sneak: Boolean) {
+        val turn = Mth.wrapDegrees(heading + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
         nextTurn = maxTurn
         yRot += if (viewStep > 0f) (turn / viewStep).roundToInt() * viewStep else turn
-        motion.tick(yRot, if (isForward) 1 else 0, strafe, isJumping, sprint = isForward)
+        motion.tick(yRot, if (isForward) 1 else 0, strafe, isJumping, sprint = isForward, sneak = sneak)
     }
 
     /**
@@ -98,8 +127,16 @@ internal class Runner(
         yRot = tick.yRot
         strafe = tick.strafe
         isJumping = tick.isJumping
+        isSneaking = tick.isSneaking
         nextTurn = maxTurn
-        motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, sprint = tick.isForward)
+        motion.tick(
+            yRot = tick.yRot,
+            forward = tick.forward,
+            strafe = tick.strafe,
+            jump = tick.isJumping,
+            sprint = tick.isForward,
+            sneak = tick.isSneaking,
+        )
     }
 
     /**
@@ -107,12 +144,13 @@ internal class Runner(
      *
      * @agent gemini-4-neon
      */
-    fun step(heading: Float, isForward: Boolean, side: Int, jump: Boolean) {
+    fun step(heading: Float, isForward: Boolean, side: Int, jump: Boolean, sneak: Boolean = false) {
         isJumping = jump && (motion.onGround || motion.isOnClimbable || motion.isInWater)
+        isSneaking = sneak
         strafe = if (isForward && (!isJumping || motion.isInWater && motion.waterHeight > 0.4)) side else 0
         val turn = Mth.wrapDegrees(heading + strafe * 45f - yRot).coerceIn(-nextTurn, nextTurn)
         nextTurn = maxTurn
         yRot += if (viewStep > 0f) (turn / viewStep).roundToInt() * viewStep else turn
-        motion.tick(yRot, if (isForward) 1 else 0, strafe, isJumping, sprint = isForward)
+        motion.tick(yRot, if (isForward) 1 else 0, strafe, isJumping, sprint = isForward, sneak = sneak)
     }
 }

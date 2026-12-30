@@ -151,7 +151,13 @@ internal class Frontier(width: Int, start: Runner) {
             val side = unpackSide(step)
             val runner = next.runners[j]
             runner.copyFrom(curr.runners[parent])
-            runner.step(heading, isForward = unpackForward(step), side = side, jump = unpackJump(step))
+            runner.step(
+                heading = heading,
+                isForward = unpackForward(step),
+                side = side,
+                jump = unpackJump(step),
+                sneak = unpackSneak(step),
+            )
             parents[j] = parent
             headings[j] = heading
             steps[j] = step
@@ -169,8 +175,8 @@ internal class Frontier(width: Int, start: Runner) {
         private const val HASH_SEED = -0x61c8864680b583ebL
         private const val HASH_MULT = -0x40a7b892e31b1a47L
 
-        fun packStep(isForward: Boolean, side: Int, jump: Boolean): Byte {
-            val flags = (if (isForward) 1 else 0) or (if (jump) 2 else 0)
+        fun packStep(isForward: Boolean, side: Int, jump: Boolean, sneak: Boolean = false): Byte {
+            val flags = (if (isForward) 1 else 0) or (if (jump) 2 else 0) or (if (sneak) 16 else 0)
             return (flags or ((side + 1) shl 2)).toByte()
         }
 
@@ -179,5 +185,7 @@ internal class Frontier(width: Int, start: Runner) {
         fun unpackJump(step: Byte): Boolean = (step.toInt() and 2) != 0
 
         fun unpackSide(step: Byte): Int = ((step.toInt() ushr 2) and 3) - 1
+
+        fun unpackSneak(step: Byte): Boolean = (step.toInt() and 16) != 0
     }
 }

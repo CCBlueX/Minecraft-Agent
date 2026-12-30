@@ -149,8 +149,12 @@ internal class RouteSearchTest {
         assertNull(run.ticks.map { it.position }.firstOrNull(AABB(7.0, 0.9, 0.0, 8.0, 3.0, 1.0)::contains))
     }
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     @ParameterizedTest
-    @ValueSource(strings = ["lava", "magma_block", "cactus"])
+    @ValueSource(strings = ["lava", "cactus", "sweet_berry_bush"])
     fun `no run lands on what hurts to get further`(name: String) {
         val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
         val world = TestWorld().fill(0, 0, 0, 1, 0, 0).fill(7, 0, 0, 9, 0, 0)
@@ -298,12 +302,11 @@ internal class RouteSearchTest {
         )
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1200)
         val routeSearch = RouteSearch(course, seed = 0, deadline = deadline)
-        val polishingField = RouteSearch::class.java.getDeclaredField("polishing").apply { isAccessible = true }
         var enteredBeam = false
         var outcome: Outcome<Run> = Outcome.Searching
         while (outcome == Outcome.Searching) {
             outcome = routeSearch.advance()
-            if (polishingField.getBoolean(routeSearch)) enteredBeam = true
+            if (routeSearch.isPolishing) enteredBeam = true
         }
         val run = found(outcome)
         assertTrue(enteredBeam, "Expected RouteSearch to enter Beam polishing before deadline")
@@ -384,13 +387,9 @@ internal class RouteSearchTest {
      */
     @Test
     fun `solid packed ice wall beside plain ground does not grant ice launch friction`() {
-        val ice = Blocks.PACKED_ICE.defaultBlockState()
-        val world = TestWorld()
-            .fill(0, 0, -1, 4, 0, 1)
-            .fill(2, 0, 1, 2, 2, 1, ice)
+        val world = TestWorld().fill(0, 0, -1, 4, 0, 1).fill(2, 0, 1, 2, 2, 1, Blocks.PACKED_ICE.defaultBlockState())
         val terrain = world.terrain()
-        val clearance = Clearance(terrain, 1.25, canClimb = true, canSwim = true)
-        val spots = Spots(terrain, clearance, canClimb = true, canSwim = true)
+        val spots = Spots(terrain, Clearance(terrain, 1.25, canClimb = true, canSwim = true), true, true)
         val besideWall = assertNotNull(spots.at(2, 1, 0))
         assertEquals(PlayerMotion.PLAIN_FRICTION, besideWall.launchFriction)
         assertFalse(besideWall.canIceBoost)

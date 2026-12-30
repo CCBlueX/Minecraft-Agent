@@ -71,9 +71,12 @@ internal class Flights(private val traits: MotionTraits) {
 
     /**
      * How far any jump gets that lands [rise] blocks higher.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun reach(rise: Int, friction: Float = HIGHEST_FRICTION): Double =
-        EDGES + distances(friction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)]
+        minOf(EDGES + boostedDistances(friction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)], Clearance.LONGEST_HOP)
 
     /**
      * How far a non-jumping drop gets that lands [fall] blocks lower.
@@ -229,8 +232,8 @@ internal class Flights(private val traits: MotionTraits) {
         private const val DROP_SPEED = 0.3
         private const val DROP_PACE = 3.56
         private const val MAX_BOUNCE_SPEED = 1.45
-        private const val ICE_LAUNCH_SPEED = 0.58
-        private const val ICE_BUILDUP_TICKS = 4.0
+        private const val ICE_LAUNCH_SPEED = 0.68
+        private const val ICE_BUILDUP_TICKS = 2.0
 
         private const val BASE_FRICTION = 0.6
         private const val HIGHEST_FRICTION = 0.989f

@@ -26,6 +26,7 @@ import net.ccbluex.agent.simulation.isBubbleColumnBlock
 import net.ccbluex.agent.simulation.isBubbleColumnDragDown
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
@@ -99,19 +100,36 @@ internal class Spots(
         val bubbleUp = water && isBubbleColumnBlock(at.block) && !terrain.isBubbleColumnDragDown(x, y, z, at)
         val surfaceWater = water && terrain.state(x, y + 1, z).fluidState.isEmpty
         val allowedWater = water && (surfaceWater || bubbleUp || hasWaterCeiling(x, y, z))
-        val top = standTop(x, y, z, at, climbable, allowedWater)
+        val magma = canSwim && !water && at.fluidState.isEmpty &&
+            terrain.state(x, y - 1, z).block === Blocks.MAGMA_BLOCK
+        val top = standTop(
+            x = x, y = y, z = z, at = at, climbable = climbable, allowedWater = allowedWater, magma = magma,
+        )
         if (top.isNaN()) return NONE
-        return buildSpot(x, y, z, at, top, packFlags(climbable, water, surfaceWater, bubbleUp))
+        val flags = packFlags(
+            climbable = climbable, water = water, surfaceWater = surfaceWater, bubbleUp = bubbleUp, magma = magma,
+        )
+        return buildSpot(x = x, y = y, z = z, at = at, top = top, flags = flags)
     }
 
-    private fun packFlags(climbable: Boolean, water: Boolean, surfaceWater: Boolean, bubbleUp: Boolean): Int =
-        (if (climbable) 1 else 0) or (if (water) 2 else 0) or (if (surfaceWater) 4 else 0) or (if (bubbleUp) 8 else 0)
+    private fun packFlags(
+        climbable: Boolean,
+        water: Boolean,
+        surfaceWater: Boolean,
+        bubbleUp: Boolean,
+        magma: Boolean,
+    ): Int = (if (climbable) 1 else 0) or
+        (if (water) 2 else 0) or
+        (if (surfaceWater) 4 else 0) or
+        (if (bubbleUp) 8 else 0) or
+        (if (magma) 16 else 0)
 
     private fun buildSpot(x: Int, y: Int, z: Int, at: BlockState, top: Double, flags: Int): Spot {
         val climbable = (flags and 1) != 0
         val water = (flags and 2) != 0
         val surfaceWater = (flags and 4) != 0
         val bubbleUp = (flags and 8) != 0
+        val magma = (flags and 16) != 0
         val belowY = Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5)
         val below = terrain.state(x, belowY, z).block
         val legacy = terrain.state(x, Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2), z).block
@@ -119,6 +137,7 @@ internal class Spots(
             at.block.speedFactor,
             if (water) WATER_SPEED_FACTOR else below.speedFactor,
             if (climbable) CLIMB_SPEED_FACTOR else 1f,
+            if (magma) MAGMA_SNEAK_SPEED else 1f,
         )
         val fallScale = if (climbable || water || legacy.`is`(BlockKind.SLIME)) {
             0f
@@ -131,7 +150,7 @@ internal class Spots(
         val spot = Spot(
             x = x, y = y, z = z, top = top, room = room, friction = below.friction, speedFactor = speed,
             bounce = legacy.bounceRestitution, fallScale = fallScale, isClimbable = climbable,
-            isWater = water, isSurfaceWater = surfaceWater, isBubbleUp = bubbleUp,
+            isWater = water, isSurfaceWater = surfaceWater, isBubbleUp = bubbleUp, isMagma = magma,
             launchFriction = launchFriction, canIceBoost = canIceBoost,
         )
         if (fallScale < 1f && (!water || surfaceWater)) cushions.register(spot)
@@ -150,11 +169,12 @@ internal class Spots(
         at: BlockState,
         climbable: Boolean,
         allowedWater: Boolean,
+        magma: Boolean,
     ): Double {
         if (!allowedWater && !at.fluidState.isEmpty) return Double.NaN
         val top = terrain.standHeight(x, y, z)
         if (!top.isNaN()) return top
-        val clearSpecial = (climbable || allowedWater) &&
+        val clearSpecial = (climbable || allowedWater || magma) &&
             terrain.isClear(terrain.box(x + 0.5, y.toDouble(), z + 0.5))
         return if (clearSpecial) y.toDouble() else Double.NaN
     }
@@ -196,6 +216,7 @@ internal class Spots(
     private companion object {
         const val CLIMB_SPEED_FACTOR = 0.42f
         const val WATER_SPEED_FACTOR = 0.30f
+        const val MAGMA_SNEAK_SPEED = 0.30f
         const val HEADHITTER_ROOM = 0.55
         const val TOLERANCE = 1.0E-4
         const val FEET_PROBE = 1.0E-3

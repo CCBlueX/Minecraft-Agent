@@ -38,32 +38,42 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
 
     private val seedSlot = Math.floorMod(seed, PACES.size)
     private val random = SplittableRandom(seed)
-    private val field by lazy { course.fieldWith(PACES[seedSlot]) }
+    private val field by lazy { course.fieldWith(PACES[seedSlot], WATER_SCALES[seedSlot]) }
     private val started = System.nanoTime()
     private val hasDeadline = deadline != Long.MAX_VALUE
+    private val beamDeadline = if (hasDeadline) {
+        maxOf(started + 1L, deadline - POLISH_RESERVE_NANOS)
+    } else {
+        Long.MAX_VALUE
+    }
     private var beamSoftStart = if (hasDeadline) {
-        started + ((deadline - started) * PASS_SOFT_FRACTION).toLong()
+        started + ((beamDeadline - started) * PASS_SOFT_FRACTION).toLong()
     } else {
         Long.MAX_VALUE
     }
     private var beamHardStart = if (hasDeadline) {
-        started + ((deadline - started) * PASS_HARD_FRACTION).toLong()
+        started + ((beamDeadline - started) * PASS_HARD_FRACTION).toLong()
     } else {
         Long.MAX_VALUE
     }
     private var pass: Pass? = null
     private var beam: Beam? = null
+    private var polish: Polish? = null
     private var stuckPasses = 0
     private var idlePasses = 0
     private var unguidedTries = 0
     private var restarts = 0
     private var passSimulated = 0L
     private var totalSimulated = 0L
-    private var polishing = false
+    private var phase = Phase.PASS
+    internal val isPolishing: Boolean
+        get() = phase != Phase.PASS
     private var passBest: Run? = null
     private var best: Run? = null
     private var bestOuter = Int.MAX_VALUE
     private var segments: List<Windows.Segment> = emptyList()
+
+    private enum class Phase { PASS, BEAM, POLISH }
 
     override fun advance(): Outcome<Run> {
         val resumed = System.nanoTime()
@@ -87,7 +97,11 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         if (field.ticks == Float.MAX_VALUE) {
             return Outcome.Failed(Failure.NO_PATH)
         }
-        return if (polishing) stepBeam() else stepPass()
+        return when (phase) {
+            Phase.PASS -> stepPass()
+            Phase.BEAM -> stepBeam()
+            Phase.POLISH -> stepPolish()
+        }
     }
 
     private fun shouldStartBeam(midPass: Boolean): Boolean {
@@ -138,9 +152,27 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
     }
 
     private fun enterBeam() {
-        polishing = true
+        phase = Phase.BEAM
         idlePasses = 0
         segments = best?.let(Windows::slowest) ?: emptyList()
+    }
+
+    private fun enterPolish(): Outcome<Run> {
+        val guide = best ?: return Outcome.Failed(Failure.NO_PATH)
+        beam = null
+        phase = Phase.POLISH
+        polish = Polish(course, guide, random.split(), deadline)
+        return Outcome.Searching
+    }
+
+    private fun stepPolish(): Outcome<Run> {
+        val current = polish ?: return best?.let { Outcome.Found(it) } ?: Outcome.Failed(Failure.NO_PATH)
+        val more = current.advance()
+        recordBest(current.best)
+        if (more) return Outcome.Searching
+        totalSimulated += current.simulatedTicks
+        polish = null
+        return Outcome.Found(best ?: current.best)
     }
 
     private fun recordBest(candidate: Run): Boolean {
@@ -180,6 +212,10 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
 
     private fun stepBeam(): Outcome<Run> {
         val guide = best ?: return Outcome.Failed(Failure.NO_PATH)
+        if (hasDeadline && System.nanoTime() >= beamDeadline) {
+            totalSimulated += beam?.simulatedTicks ?: 0
+            return enterPolish()
+        }
         val current = beam ?: nextBeam(guide, idlePasses).also { beam = it }
         if (current.advance()) return Outcome.Searching
         totalSimulated += current.simulatedTicks
@@ -203,14 +239,14 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         }
         if (idlePasses < maxStages) return Outcome.Searching
         if (tryRestart(guide)) return Outcome.Searching
-        return Outcome.Found(best ?: guide)
+        return enterPolish()
     }
 
     private fun tryRestart(guide: Run): Boolean {
         if (guide.ticks.size < MIN_RESTART_TICKS || restarts >= MAX_RESTARTS) return false
         if (hasDeadline) {
             val now = System.nanoTime()
-            val remaining = deadline - now
+            val remaining = beamDeadline - now
             if (remaining < RESTART_MARGIN_NANOS) return false
             beamSoftStart = now + (remaining * RESTART_PASS_SOFT).toLong()
             beamHardStart = now + (remaining * RESTART_PASS_HARD).toLong()
@@ -218,7 +254,7 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
             if (totalSimulated >= UNBOUNDED_RESTART_SIMULATED) return false
         }
         restarts++
-        polishing = false
+        phase = Phase.PASS
         passBest = null
         idlePasses = 0
         passSimulated = 0L
@@ -231,58 +267,35 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         }
         if (altGuide != null) {
             beamGuide = altGuide
-            return Beam(
-                course = course,
-                guide = altGuide,
-                random = random.split(),
-                width = 560,
-                tubeWidth = 3.8,
-                tubeHeight = 2.8,
-            )
+            return fullBeam(altGuide, width = 560, tubeWidth = 3.8, tubeHeight = 2.8)
         }
         beamGuide = guide
-        val n = guide.ticks.size
         return when (stage) {
-            0 -> Beam(
-                course = course, guide = guide, random = random.split(),
-                width = 480, tubeWidth = 3.2, tubeHeight = 2.4,
-            )
-            1 -> Beam(
-                course = course,
-                guide = guide,
-                random = random.split(),
-                width = 1600,
-                tubeWidth = 4.2,
-                tubeHeight = 2.8,
-                window = Beam.Focus(startTick = maxOf(0, n - SUFFIX_SHORT)),
-            )
-            2 -> Beam(
-                course = course, guide = guide, random = random.split(),
-                width = 840, tubeWidth = 4.0, tubeHeight = 2.8,
-            )
+            0 -> fullBeam(guide, width = 480, tubeWidth = 3.2, tubeHeight = 2.4)
+            1 -> suffixBeam(guide = guide, width = 1600, tubeWidth = 4.2, tubeHeight = 2.8, suffix = SUFFIX_SHORT)
+            2 -> fullBeam(guide, width = 840, tubeWidth = 4.0, tubeHeight = 2.8)
             3 -> segmentBeam(
-                guide = guide,
-                segIndex = 0,
-                width = 480,
-                focusWidth = 1500,
-                tubeWidth = 4.2,
-                tubeHeight = 2.8,
+                guide = guide, segIndex = 0, width = 480, focusWidth = 1500, tubeWidth = 4.2, tubeHeight = 2.8,
             )
-            4 -> Beam(
-                course = course,
-                guide = guide,
-                random = random.split(),
-                width = 2000,
-                tubeWidth = 5.0,
-                tubeHeight = 3.4,
-                window = Beam.Focus(startTick = maxOf(0, n - SUFFIX_LONG)),
-            )
-            else -> Beam(
-                course = course, guide = guide, random = random.split(),
-                width = 1120, tubeWidth = 5.0, tubeHeight = 3.4,
-            )
+            4 -> suffixBeam(guide = guide, width = 2000, tubeWidth = 5.0, tubeHeight = 3.4, suffix = SUFFIX_LONG)
+            else -> fullBeam(guide, width = 1120, tubeWidth = 5.0, tubeHeight = 3.4)
         }
     }
+
+    private fun fullBeam(guide: Run, width: Int, tubeWidth: Double, tubeHeight: Double): Beam = Beam(
+        course = course, guide = guide, random = random.split(),
+        width = width, tubeWidth = tubeWidth, tubeHeight = tubeHeight,
+    )
+
+    private fun suffixBeam(guide: Run, width: Int, tubeWidth: Double, tubeHeight: Double, suffix: Int): Beam = Beam(
+        course = course,
+        guide = guide,
+        random = random.split(),
+        width = width,
+        tubeWidth = tubeWidth,
+        tubeHeight = tubeHeight,
+        window = Beam.Focus(startTick = maxOf(0, guide.ticks.size - suffix)),
+    )
 
     private fun segmentBeam(
         guide: Run,
@@ -323,7 +336,7 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         const val FULL_BEAM_STAGES = 6
         const val RESTART_BEAM_STAGES = 3
         const val SHORT_BEAM_STAGES = 3
-        const val MAX_RESTARTS = 1
+        const val MAX_RESTARTS = 2
         const val MIN_RESTART_TICKS = 80
         const val ALT_GUIDE_SLACK = 4
         const val OUTLIER_RATIO = 1.35f
@@ -339,8 +352,10 @@ internal class RouteSearch(private val course: Course, seed: Long, private val d
         const val RESTART_PASS_SIMULATED = 10_000_000L
         const val RESTART_PASS_HARD_SIMULATED = 14_000_000L
         const val UNBOUNDED_RESTART_SIMULATED = 40_000_000L
-        val RESTART_MARGIN_NANOS = TimeUnit.SECONDS.toNanos(4)
+        val RESTART_MARGIN_NANOS = TimeUnit.MILLISECONDS.toNanos(3500)
+        val POLISH_RESERVE_NANOS = TimeUnit.MILLISECONDS.toNanos(600)
         val PACES = doubleArrayOf(Field.PACE, 2.55, 2.25)
+        val WATER_SCALES = doubleArrayOf(1.0, 1.0, 8.0)
         val SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(90)
     }
 }

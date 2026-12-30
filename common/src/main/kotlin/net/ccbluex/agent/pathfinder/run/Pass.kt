@@ -200,7 +200,8 @@ internal class Pass(
 
     private fun goalDive(motion: PlayerMotion): Hop {
         val tight = random.nextBoolean()
-        val launch = course.goalHeading(motion) + random.spread(if (tight) 5f else 14f)
+        val aimHeading = if (tight) course.goalEdgeHeading(motion) else course.goalHeading(motion)
+        val launch = aimHeading + random.spread(if (tight) 5f else 14f)
         val run = if (random.nextInt(3) == 0) random.nextInt(1, 3) else 0
         val jumps = random.nextInt(4) != 0
         val curve = if (tight) {
@@ -213,6 +214,9 @@ internal class Pass(
 
     /**
      * Where [hop] lands, null where it does harm, ends nowhere or, but for one of the known run, crashes into a wall.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     private fun fly(from: Landing, hop: Hop, index: Int): Landing? {
         scratch.copyFrom(from.runner)
