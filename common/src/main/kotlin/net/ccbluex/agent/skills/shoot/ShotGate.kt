@@ -1,0 +1,129 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.ccbluex.agent.skills.shoot
+
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.angleTo
+import java.util.UUID
+
+/**
+ * Holds a drawn bow until the view hits likely enough and the aim is steady: one that keeps changing is a guess.
+ *
+ * From LiquidBounce: [AutoBowShotGate.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowShotGate.kt#L31-L208), [AutoBowAiShotGate.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiShotGate.kt#L31-L203)
+ */
+internal class ShotGate {
+
+    /**
+     * The [rotation] found [ahead] ticks earlier for an arrow that leaves at [tick].
+     */
+    private class Expected(val target: UUID, val tick: Int, val ahead: Int, val rotation: ViewRotation)
+
+    private val expected = ArrayDeque<Expected>()
+
+    /**
+     * Remembers the [rotation] an arrow at the player [target] needs [ahead] ticks after [tick].
+     */
+    fun expect(target: UUID, tick: Int, ahead: Int, rotation: ViewRotation) {
+        expected.removeAll { it.tick < tick || it.target == target && it.ahead == ahead && it.tick == tick + ahead }
+        expected.addLast(Expected(target, tick + ahead, ahead, rotation))
+    }
+
+    fun clear() {
+        expected.clear()
+    }
+
+    /**
+     * Whether an arrow along [view] may leave at [tick] when the player [target] needs [solution]. The bow is
+     * [overheld] ticks longer drawn than wanted, and each makes this less strict.
+     */
+    fun isOpen(target: UUID, tick: Int, solution: Solution, view: ViewRotation, overheld: Int): Boolean {
+        val launch = solution.launch
+        val outlook = solution.outlook
+        val flight = Flight(view, solution.flight.ticks)
+        val distance = launch.eye.distanceTo(outlook.pos)
+        val hitChance = outlook.hitChance(launch, flight)
+        val limit = angleLimit(distance, overheld, hitChance)
+        val patience = when {
+            distance >= 14.0 -> 2
+            outlook.isLearned && hitChance >= 0.72 -> 0
+            else -> 1
+        }
+        return hitChance >= requiredHitChance(distance, overheld) &&
+            degreesBetween(view, solution.rotation) <= limit &&
+            (expected(target, tick, ahead = 2)?.let { degreesBetween(it, solution.rotation) <= limit }
+                ?: (overheld >= patience)) &&
+            isLastAimClose(expected(target, tick, ahead = 1), solution.rotation, distance, overheld) &&
+            launch.clearance(flight, below = 0.08) >= Launch.WIDE &&
+            (outlook.isStanding || overheld >= 6 || outlook.visibleShare(launch, solution.flight) >= 0.35)
+    }
+
+    private fun expected(target: UUID, tick: Int, ahead: Int): ViewRotation? =
+        expected.firstOrNull { it.target == target && it.tick == tick && it.ahead == ahead }?.rotation
+
+    private fun isLastAimClose(last: ViewRotation?, aim: ViewRotation, distance: Double, overheld: Int): Boolean {
+        if (last == null || overheld >= 3 || distance < 12.0) {
+            return true
+        }
+        return degreesBetween(last, aim) <=
+            maxOf(0.42, Math.toDegrees(0.36 / maxOf(distance, 6.0)) + 0.20 * overheld)
+    }
+
+    /**
+     * How many degrees the view may be off.
+     */
+    private fun angleLimit(distance: Double, overheld: Int, hitChance: Double): Double {
+        val limit = maxOf(0.26, Math.toDegrees(0.21 / maxOf(distance, 5.0))) * (if (hitChance >= 0.74) 1.30 else 1.0)
+        val highest = minOf(
+            if (distance < 15.0) 0.88 else 0.92,
+            maxOf(0.40, Math.toDegrees(0.42 / maxOf(distance, 5.0))),
+        )
+        return minOf(highest, limit + 0.095 * minOf(overheld, 12))
+    }
+
+    private fun degreesBetween(first: ViewRotation, second: ViewRotation): Double = Math.toDegrees(
+        Vec3.directionFromRotation(first.xRot, first.yRot)
+            .angleTo(Vec3.directionFromRotation(second.xRot, second.yRot))
+    )
+
+    companion object {
+        /**
+         * How likely an arrow has to hit a player [distance] blocks away to be worth it, with the bow [overheld] ticks
+         * longer drawn than wanted.
+         *
+         * From LiquidBounce: [AutoBowMotionBayes.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionBayes.kt#L212-L231)
+         */
+        fun requiredHitChance(distance: Double, overheld: Int): Double {
+            val wanted = when {
+                distance >= 45.0 -> 0.72
+                distance >= 38.0 -> 0.56
+                distance >= 25.0 -> 0.46
+                distance >= 16.0 -> 0.38
+                distance >= 8.0 -> 0.42
+                else -> return 0.0
+            }
+            val lowest = when {
+                distance >= 45.0 -> 0.62
+                distance >= 38.0 -> 0.44
+                else -> 0.30
+            }
+            return if (overheld < 10) maxOf(lowest, wanted - 0.020 * overheld) else lowest
+        }
+    }
+}
