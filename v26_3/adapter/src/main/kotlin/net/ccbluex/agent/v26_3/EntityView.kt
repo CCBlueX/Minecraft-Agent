@@ -69,12 +69,13 @@ internal open class EntityView(open val handle: McEntity) : Entity {
 
     override fun oldPosition(): Vec3 = handle.oldPosition().toAgent()
 
-    override val serverPosition: Vec3
-        get() = if (handle.level().isClientSide && !handle.isLocalInstanceAuthoritative) {
-            handle.positionCodec.base.toAgent()
-        } else {
-            position()
-        }
+    /**
+     * Whether a client moves it towards what the server last sent, a little each tick.
+     */
+    protected val isInterpolated: Boolean
+        get() = handle.level().isClientSide && !handle.isLocalInstanceAuthoritative
+
+    override val serverPosition: Vec3 get() = if (isInterpolated) handle.positionCodec.base.toAgent() else position()
 
     override fun getPosition(partialTick: Float): Vec3 = handle.getPosition(partialTick).toAgent()
 
@@ -170,6 +171,9 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
 
     override val serverRotation: ViewRotation
         get() {
+            if (!isInterpolated) {
+                return super<LivingEntity>.serverRotation
+            }
             val isTurning = EntityFields.lerpHeadSteps(handle) > 0
             return ViewRotation(
                 if (isTurning) EntityFields.lerpYHeadRot(handle).toFloat() else handle.yHeadRot,
