@@ -233,22 +233,26 @@ internal object EdgeGuard {
     }
 
     /**
-     * Shortest distance from [point] to any void drop across eight horizontal directions, capped at [maxDistance].
+     * Shortest distance from [point] to an unblocked void drop across eight directions, capped at [maxDistance].
      *
      * @agent gemini-4-neon
      */
-    fun nearestVoidDistance(level: Level, point: Vec3, maxDistance: Double): Double =
-        nearestVoidDistance(point, maxDistance) { hasFloor(level, it, VOID_DEPTH) }
+    fun nearestVoidDistance(level: Level, point: Vec3, maxDistance: Double): Double = nearestVoidDistance(
+        point, maxDistance, { hasFloor(level, it, VOID_DEPTH) }, { isWallAt(level, it) },
+    )
 
-    fun nearestVoidDistance(point: Vec3, maxDistance: Double, hasGround: (Vec3) -> Boolean): Double {
+    fun nearestVoidDistance(
+        point: Vec3, maxDistance: Double, hasGround: (Vec3) -> Boolean, isWall: (Vec3) -> Boolean = { false },
+    ): Double {
         var nearest = maxDistance
         for (i in 0 until INLAND_DIRS) {
             val angle = i * (2.0 * PI / INLAND_DIRS)
-            val dx = cos(angle)
-            val dz = sin(angle)
+            val dx = cos(angle); val dz = sin(angle)
             var step = 1.0
             while (step <= nearest) {
-                if (!hasGround(point.add(dx * step, 0.0, dz * step))) {
+                val sample = point.add(dx * step, 0.0, dz * step)
+                if (isWall(sample)) break
+                if (!hasGround(sample)) {
                     nearest = minOf(nearest, step - 0.5)
                     break
                 }

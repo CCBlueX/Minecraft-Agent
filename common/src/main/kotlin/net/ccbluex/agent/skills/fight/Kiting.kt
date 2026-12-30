@@ -123,7 +123,7 @@ internal class Kiting(private val fight: BuiltInFight) {
         prevFocusDist = focusDist
         val nearestOther = closeThreats.minOf { Aiming.horizontal(here, it.position()) }
         val hereEdge = if (fight.rules.guardsEdges) {
-            EdgeGuard.nearestVoidDistance(here, Spacing.SAFE_CORE_SCAN, ::hasGround)
+            EdgeGuard.nearestVoidDistance(here, Spacing.SAFE_CORE_SCAN, ::hasGround) { cellKind(it) == CELL_WALL }
         } else {
             Spacing.SAFE_CORE_SCAN
         }
@@ -194,7 +194,8 @@ internal class Kiting(private val fight: BuiltInFight) {
         val peelNow = state.focusDist <= fight.swingReach() + 0.35 && isVulnerable(state.focus) && isAlmostReady()
         val mustSprintEscape = state.hereEdge < Spacing.URGENT_EDGE_MARGIN && minOpp > fight.swingReach() + 0.5 ||
             flags.pincered && minOpp > fight.swingReach() + 0.4 && !isAlmostReady()
-        return peelNow || !mustSprintEscape && (flags.commitTurn || flags.armed && minOpp <= 4.9)
+        val unarmedCounter = !flags.armed && minOpp <= 3.6 && isAlmostReady() && state.hereEdge >= 4.8
+        return peelNow || !mustSprintEscape && (flags.commitTurn || flags.armed && minOpp <= 4.9 || unarmedCounter)
     }
 
     private fun minSprintJumpOpp(state: State, armed: Boolean): Double = when {

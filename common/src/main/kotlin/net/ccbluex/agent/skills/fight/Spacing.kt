@@ -101,13 +101,14 @@ internal object Spacing {
     private fun scoreDirection(query: Query, mode: Mode, dir: Vec3, field: Field): Double? {
         val clearance = EdgeGuard.voidEdgeDistance(query.here, dir, 9.0, mode.isPassable)
         if (clearance < 2.0) return null
-        val oppScale = opponentScale(query.hereSpace, mode.armed)
+        val oppScale = opponentScale(query.hereSpace, mode.armed, query.closeThreats.size)
+        val groupNorm = (field.opponents.size / 2.0).coerceAtLeast(1.0)
         var score = clearance - terrainPenalty(query, mode.isPassable, dir) + inlandBonus(query, mode, dir, field)
         for (opponent in field.opponents) {
             score -= opponentPenalty(
                 here = query.here, dir = dir, opponent = opponent,
                 oppScale = oppScale, armed = mode.armed, recharging = mode.recharging,
-            )
+            ) / groupNorm
         }
         val wantLineUp = mode.armed || query.closeThreats.size >= 2 && query.hereEdge >= 7.2
         if (wantLineUp) score += lineUpBonus(query.here, dir, query.focus, query.closeThreats) * oppScale
@@ -115,8 +116,8 @@ internal object Spacing {
         return score
     }
 
-    private fun opponentScale(hereSpace: Double, armed: Boolean): Double {
-        val urgentEdge = if (armed) URGENT_EDGE_MARGIN else 4.8
+    private fun opponentScale(hereSpace: Double, armed: Boolean, threats: Int): Double {
+        val urgentEdge = urgentEdgeMargin(armed, threats)
         return when {
             hereSpace >= SAFE_CORE_MARGIN -> 1.0
             hereSpace < urgentEdge -> if (armed) 0.45 else 0.4
@@ -124,10 +125,16 @@ internal object Spacing {
         }
     }
 
+    private fun urgentEdgeMargin(armed: Boolean, threats: Int): Double = when {
+        armed -> URGENT_EDGE_MARGIN
+        threats >= 2 -> 5.6
+        else -> 4.8
+    }
+
     private fun inlandBonus(query: Query, mode: Mode, dir: Vec3, field: Field): Double {
         val inland = field.inland ?: return 0.0
-        val urgentEdge = if (mode.armed) URGENT_EDGE_MARGIN else 4.8
-        val useTangent = mode.armed && field.inlandBlocked
+        val urgentEdge = urgentEdgeMargin(mode.armed, query.closeThreats.size)
+        val useTangent = field.inlandBlocked && (mode.armed || query.hereSpace < urgentEdge)
         val basePull = when {
             query.hereSpace < urgentEdge -> if (mode.armed) 9.5 else 8.5
             mode.armed -> 3.8
@@ -135,7 +142,7 @@ internal object Spacing {
         }
         val pull = if (useTangent) basePull * 0.45 else basePull
         var bonus = dir.dot(inland) * (SAFE_CORE_MARGIN - query.hereSpace) * pull
-        if (useTangent) bonus += abs(dir.x * -inland.z + dir.z * inland.x) * 28.0
+        if (useTangent) bonus += abs(dir.x * -inland.z + dir.z * inland.x) * if (mode.armed) 28.0 else 22.0
         return bonus
     }
 
@@ -173,20 +180,24 @@ internal object Spacing {
     }
 
     private fun terrainPenalty(query: Query, isPassable: (Vec3) -> Boolean, dir: Vec3): Double {
-        var penalty = 0.0
         val ahead = query.here.add(dir.scale(2.5))
         val aheadSpace = EdgeGuard.nearestVoidDistance(ahead, SAFE_CORE_SCAN, isPassable)
         val farSpace = EdgeGuard.nearestVoidDistance(query.here.add(dir.scale(4.5)), SAFE_CORE_SCAN, isPassable)
-        val worst = minOf(aheadSpace, farSpace)
         val voidMode = query.guardsEdges && query.hereEdge < SAFE_CORE_SCAN
-        if (worst < 4.0 && worst <= query.hereSpace) {
-            penalty += if (voidMode) 75.0 else 42.0
-        } else if (worst < SAFE_CORE_MARGIN) {
-            val deficit = SAFE_CORE_MARGIN - worst
-            penalty += deficit * deficit * if (voidMode) 3.8 else 2.2
-        }
+        var penalty = spaceDeficitPenalty(minOf(aheadSpace, farSpace), query.hereSpace, voidMode)
+        val edgeVeto = if (query.closeThreats.size >= 2) 5.0 else 4.2
+        if (voidMode && query.hereEdge < edgeVeto && aheadSpace < query.hereEdge - 0.2) penalty += 60.0
         if (EdgeGuard.isCornerNear(ahead, 5.5, isPassable)) penalty += if (voidMode) 38.0 else 28.0
         return penalty
+    }
+
+    private fun spaceDeficitPenalty(worst: Double, hereSpace: Double, voidMode: Boolean): Double = when {
+        worst < 4.0 && worst <= hereSpace -> if (voidMode) 75.0 else 42.0
+        worst < SAFE_CORE_MARGIN -> {
+            val deficit = SAFE_CORE_MARGIN - worst
+            deficit * deficit * if (voidMode) 3.8 else 2.2
+        }
+        else -> 0.0
     }
 
     private fun opponentPenalty(

@@ -121,7 +121,7 @@ internal class Footwork(private val fight: BuiltInFight) {
             EdgeGuard.cornerCentre(it, here, target.position(), reachDistance, fight.flankers, fight.rules.ringCentre)
         }
         isCornered = centre != null && here.horizontalDistanceTo(centre) > 1.5
-        if (avoidCrystal(here, target) || handleRemoteOrAirborne(here, distance, keep, gap)) return
+        if (avoidBlast(here, target) || handleRemoteOrAirborne(here, distance, keep, gap)) return
         if (fight.style == FightingStyle.TRICKSTER) feint(reachDistance)
         fight.forward = computeForward(here, target, reachDistance, keep)
         if (distance < 6.0) strafe(here)
@@ -130,17 +130,20 @@ internal class Footwork(private val fight: BuiltInFight) {
         blockHit()
     }
 
-    private fun avoidCrystal(here: Vec3, target: LivingEntity): Boolean {
+    private fun avoidBlast(here: Vec3, target: LivingEntity): Boolean {
         if (fight.skillLevel.technique < 0.5 || !player.onGround()) return false
-        val danger = level.getEntitiesOfClass(EndCrystal::class.java, player.boundingBox.inflate(4.2)).firstOrNull {
-            val selfDist = it.position().distanceTo(here)
-            selfDist < 4.0 && here.y >= it.y - 0.25 && selfDist <= it.position().distanceTo(target.position()) + 0.4
-        } ?: return false
-        val away = Vec3(here.x - danger.x, 0.0, here.z - danger.z)
+        val origin = blastThreat(here, target) ?: return false
+        val away = Vec3(here.x - origin.x, 0.0, here.z - origin.z)
         if (away.lengthSqr() < 1e-4) return false
         stepTowardsDirection(away.normalize(), weave = false)
         return true
     }
+
+    private fun blastThreat(here: Vec3, target: LivingEntity): Vec3? =
+        level.getEntitiesOfClass(EndCrystal::class.java, player.boundingBox.inflate(4.2)).firstOrNull {
+            val selfDist = it.position().distanceTo(here)
+            selfDist < 4.0 && here.y >= it.y - 0.25 && selfDist <= it.position().distanceTo(target.position()) + 0.4
+        }?.position() ?: Anchor.nearbyThreat(fight, here, target)
 
     private fun handleRemoteOrAirborne(here: Vec3, distance: Double, keep: Double, gap: Boolean): Boolean {
         val edgeNear = fight.rules.guardsEdges && EdgeGuard.nearestVoidDistance(level, here, 5.5) < 5.0
