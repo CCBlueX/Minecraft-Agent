@@ -64,8 +64,9 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
             Striking.life(fight.player) > SELF_BLAST_MIN_HP
         if (!safeHp) return false
         if (existing(fight) != null) return true
-        val lethalMelee = (fight.hands.mainHand.isSword || fight.hands.mainHand.isAxe) &&
-            Striking.life(target) <= LETHAL_MELEE_HP && dist <= fight.swingReach() + 0.8
+        if (!fight.player.onGround()) return false
+        val lethalMelee = (fight.hands.mainHand.isSword || fight.hands.mainHand.isAxe ||
+            fight.hands.has { it.isSword || it.isAxe }) && Striking.life(target) <= LETHAL_MELEE_HP
         if (lethalMelee) return false
         if (dist < PLACE_MIN_DIST && target.hurtTime == 0 && fight.body.attackStrength >= 0.8f) return false
         return fight.hands.has { it.isOf(Items.END_CRYSTAL) } && spot(fight) != null
@@ -184,12 +185,14 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
 
     private fun tickObsidian(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.OBSIDIAN) }) return false
+        if (Building.top(base.below()).distanceTo(fight.player.eyePosition) > PLACE_REACH + 0.7) return false
         if (place(fight, base.below())) next(fight, Phase.PLACE)
         return true
     }
 
     private fun tickPlace(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.END_CRYSTAL) }) return false
+        if (Building.top(base).distanceTo(fight.player.eyePosition) > PLACE_REACH + 0.7) return false
         if (place(fight, base)) next(fight, Phase.HIT)
         return true
     }

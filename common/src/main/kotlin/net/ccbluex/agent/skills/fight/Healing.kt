@@ -28,6 +28,7 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffects
+import net.ccbluex.agent.world.item.Items
 
 /**
  * Eats a golden apple when low, backing off; walls itself in first when it carries blocks and the target is close. A
@@ -47,6 +48,10 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
     /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
         if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has { it.isGoldenApple }) return false
+        val target = fight.target
+        val finishNow = target != null && Striking.life(target) <= 6.0 && fight.distance() < 9.0 &&
+            (fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) || fight.player.health > 6f)
+        if (finishNow) return false
         val popped = fight.carriesTotems() && fight.tick - fight.poppedAt <= POP_TICKS
         val flankerNear = hasCloseFlanker(fight)
         if (!canStartEatingSafely(fight, popped, flankerNear)) return false
@@ -111,8 +116,9 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         val target = fight.target ?: return false
         if (!fight.hasLineOfSight(target)) return false
         val dist = fight.distance()
+        val critical = fight.player.health <= 4f && elapsed >= 14
         return fight.player.health >= ABORT_HP && dist < ABORT_DISTANCE ||
-            dist < URGENT_ABORT_DISTANCE && elapsed < EAT_FINISH_COMMIT
+            !critical && dist < URGENT_ABORT_DISTANCE && elapsed < EAT_FINISH_COMMIT
     }
 
     override fun end(fight: BuiltInFight) {

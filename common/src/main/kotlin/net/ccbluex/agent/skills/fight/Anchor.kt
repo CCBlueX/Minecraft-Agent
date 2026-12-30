@@ -49,8 +49,18 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     private var coverFace: Direction? = null
     private var coverAt = 0L
 
+    /** @agent gemini-4-neon */
     override fun can(fight: BuiltInFight): Boolean {
-        if (fight.distance() > RANGE || fight.body.level.dimension() == Level.NETHER) return false
+        val target = fight.target ?: return false
+        val dist = fight.distance()
+        if (dist > RANGE || fight.body.level.dimension() == Level.NETHER || !fight.player.onGround()) return false
+        val safeHp = Striking.life(fight.player) > SELF_BLAST_MIN_HP ||
+            fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && (dist >= 4.5 || Striking.life(fight.player) > 8.0)
+        val hasMelee = fight.hands.mainHand.isSword || fight.hands.mainHand.isAxe ||
+            fight.hands.has { it.isSword || it.isAxe }
+        val lethalMelee = hasMelee && Striking.life(target) <= LETHAL_MELEE_HP
+        val closeReady = dist < PLACE_MIN_DIST && target.hurtTime == 0 && fight.body.attackStrength >= 0.8f
+        if (!safeHp || lethalMelee || closeReady) return false
         return fight.hands.has { it.isOf(Items.GLOWSTONE) } && spot(fight) != null
     }
 
@@ -96,8 +106,10 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         if (!usable || !fight.mayPlace(cell)) return null
         val centre = Vec3.atCenterOf(cell)
         if (centre.distanceTo(eye) > PLACE_REACH) return null
-        return centre.distanceTo(target.position()) - 0.3 * centre.distanceTo(fight.player.position()) +
-            fight.placementNoise()
+        val selfDist = centre.distanceTo(fight.player.position())
+        val targetDist = centre.distanceTo(target.position())
+        if (selfDist < SAFE_SELF_DIST || targetDist > selfDist - 0.3) return null
+        return targetDist - 0.5 * selfDist + fight.placementNoise()
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -117,6 +129,11 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         if (fight.tick - since > MAX_TICKS || !placing && !isAnchor(fight, anchor)) return false
+        if (Vec3.atCenterOf(anchor).distanceTo(fight.player.eyePosition) > PLACE_REACH + 0.8) return false
+        if (fight.distance() < KEEP_BLAST_DIST) {
+            fight.moveControlled = true
+            fight.backOff()
+        }
         if (placing) return place(fight)
         val item: (ItemStack) -> Boolean =
             if (charged) { stack -> !stack.isOf(Items.GLOWSTONE) } else { stack -> stack.isOf(Items.GLOWSTONE) }
@@ -195,7 +212,12 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
 
     private companion object {
         const val RANGE = 5.5
+        const val PLACE_MIN_DIST = 2.7
         const val PLACE_REACH = 4.5
+        const val SAFE_SELF_DIST = 2.5
+        const val KEEP_BLAST_DIST = 3.6
+        const val SELF_BLAST_MIN_HP = 10.0
+        const val LETHAL_MELEE_HP = 8.0
         const val MAX_TICKS = 40
 
         /**

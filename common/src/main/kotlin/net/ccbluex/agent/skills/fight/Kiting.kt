@@ -181,7 +181,8 @@ internal class Kiting(private val fight: BuiltInFight) {
                 steerUnarmedFacing(state, flags, dir, aim.yRot)
             }
         } else {
-            val sprintJump = minOpp >= minSprintJumpOpp(state) && canSprintJump(state.here, dir, state.hereEdge)
+            val sprintJump = minOpp >= minSprintJumpOpp(state, flags.armed) &&
+                canSprintJump(state.here, dir, state.hereEdge)
             steerFlee(dir, sprintJump)
         }
         if (fight.player.onGround() && fight.forward > 0f && EdgeGuard.hasStepUp(fight.body.level, state.here, dir)) {
@@ -196,7 +197,10 @@ internal class Kiting(private val fight: BuiltInFight) {
         return peelNow || !mustSprintEscape && (flags.commitTurn || flags.armed && minOpp <= 4.9)
     }
 
-    private fun minSprintJumpOpp(state: State): Double = when {
+    private fun minSprintJumpOpp(state: State, armed: Boolean): Double = when {
+        armed && state.closeThreats.size >= 2 -> 5.5
+        armed && state.hereEdge >= Spacing.SAFE_CORE_SCAN -> 5.0
+        armed -> 5.2
         state.hereEdge >= Spacing.SAFE_CORE_SCAN -> 3.2
         state.closeThreats.size >= 2 -> 3.8
         else -> 3.3
@@ -251,7 +255,11 @@ internal class Kiting(private val fight: BuiltInFight) {
 
     private fun isRiskyEdge(here: Vec3, focus: LivingEntity, hereEdge: Double): Boolean =
         fight.rules.guardsEdges && hereEdge < 5.8 && EdgeGuard.canKnockOff(
-            focus.position(), here, { EdgeGuard.hasFloor(fight.body.level, it, EdgeGuard.VOID_DEPTH) }, 6.8,
+            attacker = focus.position(),
+            here = here,
+            hasGround = { EdgeGuard.hasFloor(fight.body.level, it, EdgeGuard.VOID_DEPTH) },
+            isWall = { EdgeGuard.isWallAt(fight.body.level, it) },
+            carry = 6.8,
         )
 
     private fun shouldFinishEdge(state: State): Boolean = fight.rules.guardsEdges &&
@@ -305,9 +313,21 @@ internal class Kiting(private val fight: BuiltInFight) {
             )
         val knockOff = fight.rules.guardsEdges && state.hereEdge >= SAFE_KNOCKOFF_EDGE &&
             EdgeGuard.canKnockOffTarget(fight.body.level, state.here, state.focus.position())
+        val modernStrike = !fight.cpsMode &&
+            fight.body.attackStrength >= fight.striking.threshold - 0.12 &&
+            state.focus.hurtTime <= 1 &&
+            state.focusDist <= fight.swingReach() + 1.05 &&
+            (state.nearestOther >= state.focusDist + 0.6 || state.nearestOther >= 4.4)
+        val cpsIntercept = fight.cpsMode &&
+            state.focusDist in (fight.swingReach() + 0.15)..(fight.swingReach() + 1.05) &&
+            state.nearestOther >= state.focusDist + 0.6
+        val intercept = aligned && safeAhead && !flags.riskyEdge && (modernStrike || cpsIntercept)
         when {
             aligned && safeAhead && knockOff && state.focusDist <= fight.swingReach() + 1.6 &&
                 state.nearestOther > KNOCKOFF_OTHER_RANGE -> {
+                fight.forward = 1f; fight.strafe = 0f; fight.sprint = true
+            }
+            intercept -> {
                 fight.forward = 1f; fight.strafe = 0f; fight.sprint = true
             }
             state.focusDist <= fight.swingReach() + 0.85 -> {

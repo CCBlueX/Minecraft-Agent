@@ -109,7 +109,8 @@ internal object Spacing {
                 oppScale = oppScale, armed = mode.armed, recharging = mode.recharging,
             )
         }
-        if (mode.armed) score += lineUpBonus(query.here, dir, query.focus, query.closeThreats) * oppScale
+        val wantLineUp = mode.armed || query.closeThreats.size >= 2 && query.hereEdge >= 7.2
+        if (wantLineUp) score += lineUpBonus(query.here, dir, query.focus, query.closeThreats) * oppScale
         query.lastDir?.let { score += dir.dot(it) * 2.8 }
         return score
     }
@@ -161,6 +162,7 @@ internal object Spacing {
             val align = toFocus.dot(toOther)
             val depthGap = otherNext - focusNext
             bonus += when {
+                align > 0.65 && depthGap > 0.5 -> align * minOf(3.5, depthGap) * 7.5
                 align > 0.3 && depthGap > 0.4 -> align * minOf(3.0, depthGap) * 4.5
                 align < PINCER_DOT -> align * 18.0
                 else -> 0.0

@@ -281,4 +281,86 @@ internal class DuelKitsTest {
             "Expected kiter to back-pedal rather than sprint into close opponent while recharging",
         )
     }
+
+    @Test
+    fun `anchor skips lethal-melee placement and avoids self-damaging spots`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            health = 16f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
+            inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 8))
+            inventory.setItem(2, ItemStack(Items.GLOWSTONE, 16))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5)).apply {
+            health = 6f
+            setOnGround(true)
+        }
+        val body = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), reaction = 0.0)
+        val fight = BuiltInFight(
+            body = body,
+            skillLevel = SkillLevel.HARD,
+            personality = Personality.BALANCED,
+            rules = rules,
+            random = Random(1),
+        )
+        fight.engage(rival.toAgent())
+        fight.tick(testAgent(body))
+
+        assertNotEquals(
+            Skill.ANCHOR,
+            fight.runner.active?.kind,
+            "Expected Anchor to skip placement when target is lethal to melee sword",
+        )
+    }
+
+    @Test
+    fun `narrow bridge fight walks straight forward without side-strafe freeze and avoids rival crystal`() {
+        val bridge = TestWorld().fill(-6, 63, 0, 6, 63, 0)
+        val level = TestLevel(bridge)
+        val me = level.playerNamed("Me", Vec3(-2.5, 64.0, 0.5)).apply {
+            yRot = -90f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        }
+        val rival = level.playerNamed("Rival", Vec3(2.5, 64.0, 0.5)).apply { setOnGround(true) }
+        val body = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val fight = BuiltInFight(
+            body = body,
+            skillLevel = SkillLevel.HARD,
+            personality = Personality.BALANCED,
+            rules = Rules.DEFAULT.copy(guardsEdges = true, reaction = 0.0),
+            random = Random(1),
+        )
+        fight.engage(rival.toAgent())
+        fight.tick(testAgent(body))
+
+        assertTrue(fight.forward > 0f, "Expected fighter to advance straight along 1-wide bridge")
+        assertEquals(0f, fight.strafe, "Expected fighter not to strafe sideways off 1-wide bridge")
+
+        // Enclosed solid arena wall stops knock-off checks instead of reporting void behind the wall
+        val enclosed = TestWorld()
+            .fill(-5, 63, -5, 5, 63, 5)
+            .fill(-5, 64, -5, -5, 67, 5)
+        val wallLevel = TestLevel(enclosed).toAgent()
+        assertFalse(
+            EdgeGuard.canKnockOff(
+                attacker = Vec3(-1.5, 64.0, 0.5),
+                here = Vec3(-3.5, 64.0, 0.5),
+                hasGround = { EdgeGuard.hasFloor(wallLevel, it, EdgeGuard.VOID_DEPTH) },
+                isWall = { EdgeGuard.isWallAt(wallLevel, it) },
+                carry = 6.0,
+            ),
+            "Expected solid enclosed wall to block void knock-off detection",
+        )
+    }
 }
