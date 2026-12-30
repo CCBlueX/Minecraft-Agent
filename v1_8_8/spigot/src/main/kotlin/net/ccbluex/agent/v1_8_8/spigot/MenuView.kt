@@ -23,6 +23,7 @@ import com.google.common.collect.MapMaker
 import net.ccbluex.agent.world.AnvilMenu
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.CraftingMenu
+import net.ccbluex.agent.world.EnchantmentMenu
 import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.MerchantMenu
 import net.ccbluex.agent.world.MerchantOffer
@@ -30,6 +31,7 @@ import net.ccbluex.agent.world.Slot
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.server.v1_8_R3.Container
 import net.minecraft.server.v1_8_R3.ContainerAnvil
+import net.minecraft.server.v1_8_R3.ContainerEnchantTable
 import net.minecraft.server.v1_8_R3.ContainerFurnace
 import net.minecraft.server.v1_8_R3.ContainerMerchant
 import net.minecraft.server.v1_8_R3.ContainerWorkbench
@@ -107,6 +109,21 @@ private class MerchantView(private val menu: ContainerMerchant, private val inve
     }
 }
 
+/**
+ * @agent gemini-4-neon
+ */
+private class EnchantmentView(private val menu: ContainerEnchantTable, inventory: PlayerInventory) :
+    MenuView(menu, inventory), EnchantmentMenu {
+    override val costs: List<Int> get() = menu.costs.toList()
+    override val enchantClue: List<Int> get() = menu.h.map { if (it < 0) -1 else it and BYTE_MASK }
+    override val levelClue: List<Int> get() = menu.h.map { if (it < 0) -1 else (it ushr LEVEL_SHIFT) and BYTE_MASK }
+
+    private companion object {
+        const val BYTE_MASK = 0xFF
+        const val LEVEL_SHIFT = 8
+    }
+}
+
 private val menus: ConcurrentMap<Container, ContainerMenu> = MapMaker().weakKeys().weakValues().makeMap()
 
 /**
@@ -120,6 +137,7 @@ internal fun Container.toAgent(inventory: PlayerInventory): ContainerMenu = menu
         is ContainerFurnace -> FurnaceView(menu, inventory)
         is ContainerAnvil -> AnvilView(menu, inventory)
         is ContainerMerchant -> MerchantView(menu, inventory)
+        is ContainerEnchantTable -> EnchantmentView(menu, inventory)
         else -> MenuView(menu, inventory)
     }
 }

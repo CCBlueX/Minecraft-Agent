@@ -206,6 +206,7 @@ class SmpRound9ScenariosTest {
         val v3 = SmpSnapshot(
             stash = StashSnapshot(StashState(BlockPos(300, 10, 300), BlockPos(301, 10, 300), isSealed = true)),
             savedAtTicks = 400L,
+            version = 3,
             farmYields = ranker.snapshot(),
         )
         assertEquals(3, v3.version)

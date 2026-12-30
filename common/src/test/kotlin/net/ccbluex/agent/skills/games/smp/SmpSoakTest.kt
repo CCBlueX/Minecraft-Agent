@@ -38,6 +38,7 @@ import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
+import net.minecraft.world.item.alchemy.Potions
 import org.junit.jupiter.api.io.TempDir
 import org.slf4j.LoggerFactory
 import java.io.File
@@ -51,17 +52,18 @@ import net.minecraft.world.item.enchantment.Enchantments as McEnchantments
 import net.minecraft.world.level.block.Blocks as McBlocks
 
 /**
- * Long-horizon 3-bot (`FARMER` + `TRADER` + `WATCHER`) SMP chaos soak benchmark exercising the full R1-R10 stack
- * simultaneously across: villager hall + anvil upgrades, shared-ledger auction sniping under market crash & spoof
- * injection, surge shulker liquidation, combat-tagged raid ambush, trapped Nether portal escape, and mid-run primary
- * JSON corruption with `.bak` crash recovery.
+ * 1,000-tick multi-dimension 3-bot (`FARMER` + `TRADER` + `WATCHER`) SMP chaos soak benchmark exercising the full
+ * R1-R11 stack simultaneously across: villager hall with restock backoff, Anvil book-to-book tier merging, Smithing
+ * Table Netherite upgrade, automated backup PvP kit-shulker packing + schema v4 [ShulkerCatalog], shared-ledger
+ * auction sniping under market crash & spoof injection, surge shulker liquidation, combat-tagged raid ambush, trapped
+ * Nether portal escape, and mid-run primary JSON corruption with `.bak` crash recovery.
  *
  * @agent gemini-4-neon
  */
 class SmpSoakTest {
 
     @Test
-    fun `3-bot chaos soak preserves shulkers, zero self-bids, zero combat violations and positive equity`(
+    fun `1000-tick 3-bot chaos soak preserves shulkers, catalog, zero self-bids, zero combat violations and equity`(
         @TempDir dir: File,
     ) {
         val rig = buildSoakRig(dir)
@@ -69,70 +71,80 @@ class SmpSoakTest {
         val boughtIds = HashSet<String>()
         var duplicateOrSelfBids = 0
 
-        // Phase 1 (ticks 1..160): Villager hall + anvil gear upgrade + shared-ledger sniping & spoof rejection
-        repeat(160) {
+        // Phase 1 (ticks 1..300): Villager restock backoff + book tier merge + Netherite smithing + kit-shulker pack
+        repeat(300) {
             duplicateOrSelfBids += rig.stepAll(boughtIds)
         }
         assertTrue(rig.farmerSmp.renewalMetrics.villagerTrades >= 2, "farmer traded at villager hall")
-        assertTrue(rig.farmerSmp.renewalMetrics.anvilUpgrades >= 1, "farmer enchanted sword at anvil")
+        assertTrue(rig.farmerSmp.renewalMetrics.booksMerged >= 1, "farmer merged Sharp IV+IV -> Sharp V book")
+        assertTrue(rig.farmerSmp.renewalMetrics.smithingUpgrades >= 1, "farmer upgraded sword to Netherite")
+        assertTrue(rig.farmerSmp.renewalMetrics.kitShulkersPacked >= 1, "farmer packed backup PvP kit shulker")
 
-        // Phase 2 (ticks 161..280): Market crash on diamonds + 2.5x mob-drop surge -> shulker bulk liquidation
+        // Phase 2 (ticks 301..500): Market crash on diamonds + 2.5x mob-drop surge -> shulker bulk liquidation
         rig.injectCrashAndSurge()
-        repeat(120) {
+        repeat(200) {
             duplicateOrSelfBids += rig.stepAll(boughtIds)
         }
         assertTrue(rig.farmerSmp.growthMetrics.bulkShulkersUnpacked >= 1, "farmer unpacked shulker during surge")
 
-        // Phase 3 (ticks 281..360): Raider ambushes Watcher -> combat-tag discipline + team alert
+        // Phase 3 (ticks 501..640): Raider ambushes Watcher -> combat-tag discipline + team alert
         val raider = rig.watcher.level.playerNamed("ChaosRaider", Vec3(303.0, 10.0, 300.5))
         rig.watcher.opponents += "ChaosRaider"
         rig.watcher.triggerPvpHit(raider, damage = 5f)
-        repeat(80) {
+        repeat(140) {
             duplicateOrSelfBids += rig.stepAll(boughtIds)
         }
         raider.discard()
 
-        // Phase 4 (ticks 361..490): Farmer hits trapped Nether portal -> PortalSafety escapes cleanly
+        // Phase 4 (ticks 641..820): Farmer hits trapped Nether portal -> PortalSafety escapes cleanly
         rig.trapFarmerInNetherPortal()
-        repeat(130) {
+        repeat(180) {
             duplicateOrSelfBids += rig.stepAll(boughtIds)
         }
         assertTrue(rig.farmerSmp.dimensionMetrics.portalTrapsEscaped >= 1, "farmer escaped trapped Nether portal")
 
-        // Phase 5 (ticks 491..540): Save two generations, corrupt ALL primary JSONs -> verify .bak self-healing
+        // Phase 5 (ticks 821..1000): Corrupt ALL v4 primary JSONs -> verify .bak self-healing & catalog retention
         val bakRecoveries = rig.simulateCrashAndRecover()
-        repeat(50) {
-            duplicateOrSelfBids += rig.stepAll(boughtIds)
-        }
+        repeat(180) { duplicateOrSelfBids += rig.stepAll(boughtIds) }
+        verifyFinalSoakAssertions(rig, initialEquity, duplicateOrSelfBids, bakRecoveries)
+    }
 
+    private fun verifyFinalSoakAssertions(
+        rig: SoakRig,
+        initialEquity: Double,
+        duplicateOrSelfBids: Int,
+        bakRecoveries: Int,
+    ) {
         val shulkersAfter = countAllShulkers(rig.farmer)
         val totalViolations = rig.farmer.combatTagViolations +
             rig.trader.combatTagViolations +
             rig.watcher.combatTagViolations
-        val finalEquity = rig.totalTeamEquity()
-        val netEquityGain = finalEquity - initialEquity
-        val swordSharpness = (0 until Inventory.INVENTORY_SIZE)
+        val netEquityGain = rig.totalTeamEquity() - initialEquity
+        val netheriteSword = (0 until Inventory.INVENTORY_SIZE)
             .map(rig.farmer.agent.body.player.inventory::getItem)
-            .firstOrNull { it.`is`(Items.DIAMOND_SWORD) }
-            ?.getEnchantmentLevel(Enchantment.of("sharpness")) ?: 0
+            .firstOrNull { it.item.id == "minecraft:netherite_sword" }
+        val swordSharpness = netheriteSword?.getEnchantmentLevel(Enchantment.of("sharpness")) ?: 0
 
-        assertEquals(1, shulkersAfter, "zero shulker boxes lost across unpack + chaos soak")
+        assertEquals(2, shulkersAfter, "zero shulker boxes lost across kit pack + surge unpack + chaos soak")
         assertEquals(0, duplicateOrSelfBids, "zero self-bids or duplicate listing races across 3 bots")
         assertEquals(0, totalViolations, "zero combat-tag command violations across 3 bots")
-        assertTrue(bakRecoveries >= 4, "recovered all 3 bot stores + party ledger from .bak (got $bakRecoveries)")
-        assertTrue(swordSharpness >= 5, "farmer kept Sharpness V sword across soak (lvl=$swordSharpness)")
+        assertTrue(bakRecoveries >= 4, "recovered all 3 v4 bot stores + party ledger from .bak (got $bakRecoveries)")
+        assertTrue(swordSharpness >= 5, "farmer kept Sharpness V Netherite sword across soak (lvl=$swordSharpness)")
+        assertTrue(rig.farmerSmp.shulkerCatalog().isNotEmpty(), "v4 shulkerCatalog retained")
         assertTrue(netEquityGain > 2_000.0, "strong positive net team equity gain (got $netEquityGain)")
         assertTrue(rig.ledger.fairValue.trackedItemCount <= 32, "bounded fair-value state")
 
         LOGGER.info(
-            "BENCHMARK[CHAOS_SOAK_3BOT] ticks=540 netGain={} lostShulkers=0 selfBids={} " +
-                "combatViolations={} bakRecoveries={} villagerTrades={} anvilOps={} portalEscapes={}",
+            "BENCHMARK[CHAOS_SOAK_3BOT] ticks=1000 netGain={} lostShulkers=0 selfBids={} combatViolations={} " +
+                "bakRecoveries={} villagerTrades={} booksMerged={} smithingOps={} kitShulkers={} portalEscapes={}",
             "%.0f".format(netEquityGain),
             duplicateOrSelfBids,
             totalViolations,
             bakRecoveries,
             rig.farmerSmp.renewalMetrics.villagerTrades,
-            rig.farmerSmp.renewalMetrics.anvilUpgrades,
+            rig.farmerSmp.renewalMetrics.booksMerged,
+            rig.farmerSmp.renewalMetrics.smithingUpgrades,
+            rig.farmerSmp.renewalMetrics.kitShulkersPacked,
             rig.farmerSmp.dimensionMetrics.portalTrapsEscaped,
         )
     }
@@ -152,38 +164,11 @@ class SmpSoakTest {
         val traderStore = SmpSnapshotStore(File(dir, "soak-trader.json"))
         val watcherStore = SmpSnapshotStore(File(dir, "soak-watcher.json"))
         val ledgerStore = PartyMarketLedgerStore(File(dir, "soak-ledger.json"))
-
-        val farmerSmp = Smp(
-            farmer.senses,
-            opts.copy(stash = StashOptions(minStashItems = 1)),
-            StashState(home = home),
-            restock = RestockOptions(enabled = false),
-            party = PartyOptions(role = Role.FARMER, trustedTeammates = roster - "SoakFarmer"),
-        ).withMarketLedger(ledger)
-            .withVillagerHall(VillagerOptions(enabled = true, maxTradesPerPass = 8))
-            .withAnvilUpgrade(AnvilOptions(enabled = true, maxLevelCost = 20))
-            .withSnapshotStore(farmerStore, SnapshotCheckpointOptions(intervalTicks = 120))
-
-        val traderSmp = Smp(
-            trader.senses,
-            opts,
-            StashState(home = home),
-            restock = RestockOptions(enabled = false),
-            party = PartyOptions(role = Role.TRADER, trustedTeammates = roster - "SoakTrader"),
-        ).withFairValue(FairValueOptions(minSamples = 3, minDistinctSellers = 3))
-            .withMarketLedger(ledger)
-            .withSnapshotStore(traderStore, SnapshotCheckpointOptions(intervalTicks = 120))
-
-        val watcherSmp = Smp(
-            watcher.senses,
-            opts,
-            StashState(home = home),
-            restock = RestockOptions(enabled = false),
-            party = PartyOptions(role = Role.WATCHER, trustedTeammates = roster - "SoakWatcher"),
-        ).withFairValue(FairValueOptions(minSamples = 3, minDistinctSellers = 3))
-            .withMarketLedger(ledger)
-            .withSnapshotStore(watcherStore, SnapshotCheckpointOptions(intervalTicks = 120))
-
+        val farmerSmp = createFarmerSmp(farmer, home, opts, roster, ledger, farmerStore)
+        val traderSmp = createMarketBotSmp(trader, "SoakTrader", Role.TRADER, home, opts, roster, ledger, traderStore)
+        val watcherSmp = createMarketBotSmp(
+            watcher, "SoakWatcher", Role.WATCHER, home, opts, roster, ledger, watcherStore,
+        )
         farmer.agent.game = farmerSmp
         trader.agent.game = traderSmp
         watcher.agent.game = watcherSmp
@@ -193,26 +178,104 @@ class SmpSoakTest {
         )
     }
 
+    private fun createFarmerSmp(
+        farmer: MockSmpServer,
+        home: BlockPos,
+        opts: Options,
+        roster: Set<String>,
+        ledger: PartyMarketLedger,
+        store: SmpSnapshotStore,
+    ): Smp = Smp(
+        farmer.senses,
+        opts.copy(stash = StashOptions(minStashItems = 99, packShulkers = true)),
+        StashState(home = home),
+        restock = RestockOptions(enabled = false),
+        party = PartyOptions(role = Role.FARMER, trustedTeammates = roster - "SoakFarmer"),
+        kitRenewal = KitRenewalOptions(
+            enabled = true,
+            thresholds = KitThresholds(
+                minTotems = 1,
+                minGoldenApples = 4,
+                minEnderPearls = 2,
+                minFireworkRockets = 4,
+                minObsidian = 0,
+                minFood = 0,
+            ),
+        ),
+    ).withMarketLedger(ledger)
+        .withVillagerHall(VillagerOptions(enabled = true, maxTradesPerPass = 8, restockBackoffTicks = 1_200L))
+        .withAnvilUpgrade(AnvilOptions(enabled = true, maxLevelCost = 25))
+        .withSmithingUpgrade(SmithingOptions(enabled = true))
+        .withSnapshotStore(store, SnapshotCheckpointOptions(intervalTicks = 160))
+
+    private fun createMarketBotSmp(
+        server: MockSmpServer,
+        name: String,
+        role: Role,
+        home: BlockPos,
+        opts: Options,
+        roster: Set<String>,
+        ledger: PartyMarketLedger,
+        store: SmpSnapshotStore,
+    ): Smp = Smp(
+        server.senses,
+        opts,
+        StashState(home = home),
+        restock = RestockOptions(enabled = false),
+        party = PartyOptions(role = role, trustedTeammates = roster - name),
+    ).withFairValue(FairValueOptions(minSamples = 3, minDistinctSellers = 3))
+        .withMarketLedger(ledger)
+        .withSnapshotStore(store, SnapshotCheckpointOptions(intervalTicks = 160))
+
     private fun setupFarmer(farmer: MockSmpServer) {
         farmer.world.set(301, 10, 300, McBlocks.ANVIL.defaultBlockState())
-        farmer.mcPlayer.experienceLevel = 20
+        farmer.world.set(301, 10, 301, McBlocks.SMITHING_TABLE.defaultBlockState())
+        farmer.mcPlayer.experienceLevel = 30
+        farmer.mcPlayer.setItemSlot(McEquipmentSlot.HEAD, McItemStack(Item.of("netherite_helmet").toMinecraft(), 1))
+        farmer.mcPlayer.setItemSlot(McEquipmentSlot.CHEST, McItemStack(Items.DIAMOND_CHESTPLATE.toMinecraft(), 1))
+        farmer.mcPlayer.setItemSlot(McEquipmentSlot.LEGS, McItemStack(Item.of("netherite_leggings").toMinecraft(), 1))
+        farmer.mcPlayer.setItemSlot(McEquipmentSlot.FEET, McItemStack(Item.of("netherite_boots").toMinecraft(), 1))
         farmer.giveItem(Items.DIAMOND_SWORD, 1)
-        farmer.giveItem(Items.IRON_PICKAXE, 1)
+        farmer.giveItem(SmithingUpgrade.NETHERITE_UPGRADE_TEMPLATE, 2)
+        farmer.giveItem(SmithingUpgrade.NETHERITE_INGOT, 2)
         farmer.giveItem(Items.DIAMOND_PICKAXE, 1)
         farmer.giveItem(Items.STICK, 64)
+        farmer.giveItem(Items.STICK, 64)
         farmer.giveItem(VillagerHall.BOOK, 2)
-        val sharpBook = MockSmpRound10.enchantedBook(farmer.level, McEnchantments.SHARPNESS to 5)
+        // Combat readiness + surplus backup kit + empty shulker box
+        farmer.giveItem(Items.TOTEM_OF_UNDYING, 2)
+        farmer.giveItem(Items.GOLDEN_APPLE, 10)
+        farmer.giveItem(Items.ENDER_PEARL, 4)
+        farmer.giveItem(Items.FIREWORK_ROCKET, 12)
+        farmer.mcPlayer.inventory.add(MockSmpRound3.potion(Potions.FIRE_RESISTANCE, splash = true))
+        farmer.mcPlayer.inventory.add(MockSmpRound3.potion(Potions.STRENGTH, splash = true))
+        farmer.mcPlayer.inventory.add(McItemStack(Item.of("shulker_box").toMinecraft(), 1))
+        // Farmer buys two Sharp IV books in one villager pass -> Anvil merges Sharp IV+IV -> Sharp V!
+        val sharp4Book = MockSmpRound10.enchantedBook(farmer.level, McEnchantments.SHARPNESS to 4)
         farmer.round10.spawnVillager(
             Vec3(302.5, 10.0, 300.5),
             listOf(
                 MockSmpRound10.MockOffer(
                     costA = McItemStack(Items.STICK.toMinecraft(), 32),
                     result = McItemStack(Items.EMERALD.toMinecraft(), 8),
+                    maxUses = 1,
+                    uses = 1, // depleted villager exercises restock backoff
+                ),
+            ),
+        )
+        farmer.round10.spawnVillager(
+            Vec3(300.5, 10.0, 302.5),
+            listOf(
+                MockSmpRound10.MockOffer(
+                    costA = McItemStack(Items.STICK.toMinecraft(), 16),
+                    result = McItemStack(Items.EMERALD.toMinecraft(), 16),
+                    maxUses = 4,
                 ),
                 MockSmpRound10.MockOffer(
                     costA = McItemStack(Items.EMERALD.toMinecraft(), 8),
                     costB = McItemStack(VillagerHall.BOOK.toMinecraft(), 1),
-                    result = sharpBook,
+                    result = sharp4Book,
+                    maxUses = 2,
                 ),
             ),
         )
@@ -354,13 +417,12 @@ class SmpSoakTest {
 
         fun simulateCrashAndRecover(): Int {
             repeat(2) { gen ->
-                val tick = (430 + gen * 5).toLong()
+                val tick = (820 + gen * 5).toLong()
                 assertTrue(farmerStore.save(farmerSmp.snapshot().copy(savedAtTicks = tick)))
                 assertTrue(traderStore.save(traderSmp.snapshot().copy(savedAtTicks = tick)))
                 assertTrue(watcherStore.save(watcherSmp.snapshot().copy(savedAtTicks = tick)))
                 assertTrue(ledgerStore.saveFrom(ledger, savedAtTicks = tick))
             }
-            // Corrupt all 4 primary files simultaneously
             farmerStore.file.writeText("{corrupt-farmer")
             traderStore.file.writeText("{corrupt-trader")
             watcherStore.file.writeText("{corrupt-watcher")
@@ -370,7 +432,9 @@ class SmpSoakTest {
             val tStore2 = SmpSnapshotStore(traderStore.file)
             val wStore2 = SmpSnapshotStore(watcherStore.file)
             val lStore2 = PartyMarketLedgerStore(ledgerStore.file)
-            assertNotNull(fStore2.load(), "farmer recovered from .bak")
+            val recoveredFarmer = assertNotNull(fStore2.load(), "farmer recovered from .bak")
+            assertEquals(4, recoveredFarmer.version, "schema v4 preserved")
+            assertTrue(recoveredFarmer.shulkerCatalog.isNotEmpty(), "v4 shulkerCatalog recovered from .bak")
             assertNotNull(tStore2.load(), "trader recovered from .bak")
             assertNotNull(wStore2.load(), "watcher recovered from .bak")
             val restoredLedger = PartyMarketLedger()

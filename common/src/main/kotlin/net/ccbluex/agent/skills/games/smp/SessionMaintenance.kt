@@ -51,6 +51,8 @@ internal data class SessionConfig(
     val brewOptions: BrewOptions = BrewOptions.DISABLED,
     val villagerOptions: VillagerOptions = VillagerOptions.DISABLED,
     val anvilOptions: AnvilOptions = AnvilOptions.DISABLED,
+    val smithingOptions: SmithingOptions = SmithingOptions.DISABLED,
+    val enchantingOptions: EnchantingOptions = EnchantingOptions.DISABLED,
 )
 
 /**
@@ -145,6 +147,7 @@ internal fun Session.snapshot(): SmpSnapshot {
         ),
         savedAtTicks = ticks,
         farmYields = farmRanker.snapshot(),
+        shulkerCatalog = upgrades.shulkerCatalog.snapshot(),
     )
 }
 
@@ -186,6 +189,7 @@ internal fun Session.restore(snapshot: SmpSnapshot) {
     pendingTpaOffers.clear()
     pendingTpaOffers.addAll(snapshot.party.pendingTpaOffers)
     if (snapshot.farmYields.isNotEmpty()) farmRanker.restore(snapshot.farmYields)
+    if (snapshot.shulkerCatalog.isNotEmpty()) upgrades.shulkerCatalog.restore(snapshot.shulkerCatalog)
 }
 
 /**

@@ -125,5 +125,13 @@ public interface AgentBody : Body {
      */
     public fun selectMerchantTrade(index: Int) {}
 
+    /**
+     * Clicks menu button [buttonId] on the open [containerMenu] (such as enchanting-table rows `0..2`); no-op when no
+     * container menu is open or unsupported.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun clickMenuButton(buttonId: Int) {}
+
     public fun closeContainer()
 }

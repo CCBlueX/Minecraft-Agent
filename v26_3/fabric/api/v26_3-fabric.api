@@ -5,6 +5,7 @@ public class net/ccbluex/agent/v26_3/fabric/ClientBody : net/ccbluex/agent/skill
 	public fun attack (Lnet/ccbluex/agent/world/entity/Entity;)V
 	public fun clickContainer (IILnet/ccbluex/agent/world/ContainerInput;)V
 	public fun clickInventory (IILnet/ccbluex/agent/world/ContainerInput;)V
+	public fun clickMenuButton (I)V
 	public fun closeContainer ()V
 	public fun continueDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
 	public fun drop (IZ)V

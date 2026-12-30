@@ -54,6 +54,8 @@ public class Smp @JvmOverloads constructor(
     private var brewOptions: BrewOptions = BrewOptions.DISABLED
     private var villagerOptions: VillagerOptions = VillagerOptions.DISABLED
     private var anvilOptions: AnvilOptions = AnvilOptions.DISABLED
+    private var smithingOptions: SmithingOptions = SmithingOptions.DISABLED
+    private var enchantingOptions: EnchantingOptions = EnchantingOptions.DISABLED
     private var pendingSnapshot: SmpSnapshot? = null
     private val pendingEvents = ArrayDeque<ServerEvent>()
 
@@ -208,6 +210,34 @@ public class Smp @JvmOverloads constructor(
     }
 
     /**
+     * Enables autonomous Smithing Table diamond-to-Netherite gear upgrades.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun withSmithingUpgrade(options: SmithingOptions): Smp {
+        smithingOptions = options
+        return this
+    }
+
+    /**
+     * Enables autonomous Enchanting Table lapis bootstrapping for unenchanted gear.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun withEnchantingLoop(options: EnchantingOptions): Smp {
+        enchantingOptions = options
+        return this
+    }
+
+    /**
+     * Current catalog of tracked backup PvP kit, commodity and valuables shulker boxes.
+     *
+     * @agent gemini-4-neon
+     */
+    public fun shulkerCatalog(): List<ShulkerEntry> =
+        session?.upgrades?.shulkerCatalog?.snapshot() ?: pendingSnapshot?.shulkerCatalog.orEmpty()
+
+    /**
      * Realized `$/min` throughput report recorded for [kind] in the active session, or null if not yet run.
      *
      * @agent gemini-4-neon
@@ -358,6 +388,8 @@ public class Smp @JvmOverloads constructor(
                     brewOptions = brewOptions,
                     villagerOptions = villagerOptions,
                     anvilOptions = anvilOptions,
+                    smithingOptions = smithingOptions,
+                    enchantingOptions = enchantingOptions,
                 ),
             ).also { created ->
                 session = created

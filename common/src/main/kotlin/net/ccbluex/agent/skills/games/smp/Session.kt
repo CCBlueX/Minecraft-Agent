@@ -66,6 +66,8 @@ internal class Session(
     val brewOptions: BrewOptions = config.brewOptions
     val villagerOptions: VillagerOptions = config.villagerOptions
     val anvilOptions: AnvilOptions = config.anvilOptions
+    val smithingOptions: SmithingOptions = config.smithingOptions
+    val enchantingOptions: EnchantingOptions = config.enchantingOptions
     internal val upgrades = UpgradeStats()
 
     private val scope = TickScope(agent.logger)
@@ -318,9 +320,12 @@ internal class Session(
             shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
             needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
             needsKitRenewal() -> launch("RenewingKit") { renewCombatKit() }
+            needsSmithingUpgradeNow() -> launch("SmithingUpgrading") { runSmithingUpgrade() }
+            needsEnchantingNow() -> launch("TableEnchanting") { runEnchantingLoop() }
             needsAnvilUpgradeNow() -> launch("AnvilUpgrading") { runAnvilUpgrade() }
             needsVillagerHallNow() -> launch("VillagerTrading") { tradeAtVillagerHall() }
             needsBrewingNow() -> launch("BrewingPotions") { brewCombatPotions() }
+            needsBackupKitPackNow() -> launch("PackingKitShulker") { packBackupKitShulker() }
             needsPrePortalStashNow() -> launch("PrePortalStash") { quickStashBeforePortal() }
             launchRoleSpecificTask() -> Unit
             else -> launchGeneralTask()

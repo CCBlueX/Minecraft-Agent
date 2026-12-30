@@ -126,6 +126,17 @@ public object SmpSnapshotCodec {
         market = toMarketDto(snapshot.market),
         party = toPartyDto(snapshot.party),
         farmYields = snapshot.farmYields.map { FarmYieldDto(it.kind.name, it.realizedValue, it.activeTicks) },
+        shulkerCatalog = snapshot.shulkerCatalog.map {
+            ShulkerEntryDto(
+                label = it.label,
+                kind = it.kind.name,
+                location = it.location.name,
+                dimensionId = it.dimensionId,
+                pos = it.pos?.let(::toPosDto),
+                itemCount = it.itemCount,
+                updatedAtTick = it.updatedAtTick,
+            )
+        },
     )
 
     private fun toStashSnapshotDto(s: StashSnapshot): StashSnapshotDto = StashSnapshotDto(
@@ -214,7 +225,24 @@ public object SmpSnapshotCodec {
         savedAtTicks = (dto.savedAtTicks ?: 0L).coerceAtLeast(0L),
         version = schemaVersion,
         farmYields = dto.farmYields.orEmpty().mapNotNull(::fromFarmYieldDto),
+        shulkerCatalog = dto.shulkerCatalog.orEmpty().mapNotNull(::fromShulkerEntryDto),
     )
+
+    private fun fromShulkerEntryDto(entry: ShulkerEntryDto?): ShulkerEntry? {
+        val label = entry?.label?.takeIf { it.isNotBlank() } ?: return null
+        val kind = parseEnum(entry.kind, ShulkerKind.COMMODITY)
+        val loc = parseEnum(entry.location, ShulkerLocation.INVENTORY)
+        val dim = entry.dimensionId?.takeIf { it.isNotBlank() } ?: Level.OVERWORLD
+        return ShulkerEntry(
+            label = label,
+            kind = kind,
+            location = loc,
+            dimensionId = dim,
+            pos = fromPosDto(entry.pos),
+            itemCount = (entry.itemCount ?: 0).coerceAtLeast(0),
+            updatedAtTick = (entry.updatedAtTick ?: 0L).coerceAtLeast(0L),
+        )
+    }
 
     private fun fromFarmYieldDto(entry: FarmYieldDto?): FarmYieldReport? {
         val kind = entry?.kind?.let { runCatching { FarmSourceKind.valueOf(it) }.getOrNull() } ?: return null

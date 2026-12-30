@@ -193,6 +193,10 @@ public final class net/ccbluex/agent/bukkit/SmpHost : net/ccbluex/agent/bukkit/B
 	public final fun attach (Lnet/ccbluex/agent/bukkit/Bot;Lnet/ccbluex/agent/skills/games/smp/LevelSenses$Profile;Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;Ljava/util/function/Consumer;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
 	public static synthetic fun attach$default (Lnet/ccbluex/agent/bukkit/SmpHost;Lnet/ccbluex/agent/bukkit/Bot;Lnet/ccbluex/agent/skills/games/smp/LevelSenses$Profile;Lnet/ccbluex/agent/bukkit/SmpHostConfig;Ljava/util/function/Consumer;ILjava/lang/Object;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
 	public static synthetic fun attach$default (Lnet/ccbluex/agent/bukkit/SmpHost;Lnet/ccbluex/agent/bukkit/Bot;Lnet/ccbluex/agent/skills/games/smp/LevelSenses$Profile;Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;Ljava/util/function/Consumer;ILjava/lang/Object;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
+	public final fun attachRole (Lnet/ccbluex/agent/bukkit/Bot;Lnet/ccbluex/agent/skills/games/smp/Role;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
+	public final fun attachRole (Lnet/ccbluex/agent/bukkit/Bot;Lnet/ccbluex/agent/skills/games/smp/Role;Lnet/ccbluex/agent/bukkit/SmpHostConfig;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
+	public final fun attachRole (Lnet/ccbluex/agent/bukkit/Bot;Lnet/ccbluex/agent/skills/games/smp/Role;Lnet/ccbluex/agent/bukkit/SmpHostConfig;Ljava/util/function/Consumer;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
+	public static synthetic fun attachRole$default (Lnet/ccbluex/agent/bukkit/SmpHost;Lnet/ccbluex/agent/bukkit/Bot;Lnet/ccbluex/agent/skills/games/smp/Role;Lnet/ccbluex/agent/bukkit/SmpHostConfig;Ljava/util/function/Consumer;ILjava/lang/Object;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
 	public final fun attachSession (Ljava/lang/String;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/skills/games/smp/LevelSenses$Profile;Ljava/util/function/Consumer;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
 	public final fun attachSession (Ljava/lang/String;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/skills/games/smp/LevelSenses$Profile;Ljava/util/function/Consumer;Lnet/ccbluex/agent/bukkit/SmpHostConfig;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
 	public final fun attachSession (Ljava/lang/String;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/skills/games/smp/LevelSenses$Profile;Ljava/util/function/Consumer;Lnet/ccbluex/agent/skills/games/smp/RestockOptions;)Lnet/ccbluex/agent/bukkit/SmpHost$ManagedBot;
@@ -224,10 +228,13 @@ public final class net/ccbluex/agent/bukkit/SmpHost : net/ccbluex/agent/bukkit/B
 	public final fun saveAll ()I
 	public final fun snapshotFileFor (Ljava/lang/String;)Ljava/io/File;
 	public fun spawned (Lnet/ccbluex/agent/bukkit/Bot;)V
+	public final fun stopBot (Lnet/ccbluex/agent/bukkit/Bot;)Z
 	public final fun withAnvilUpgrade (Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;)Lnet/ccbluex/agent/bukkit/SmpHost;
 	public final fun withBrewing (Lnet/ccbluex/agent/skills/games/smp/BrewOptions;)Lnet/ccbluex/agent/bukkit/SmpHost;
+	public final fun withEnchantingLoop (Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;)Lnet/ccbluex/agent/bukkit/SmpHost;
 	public final fun withFairValue (Lnet/ccbluex/agent/skills/market/FairValueOptions;)Lnet/ccbluex/agent/bukkit/SmpHost;
 	public final fun withParty (Lnet/ccbluex/agent/skills/games/smp/PartyOptions;)Lnet/ccbluex/agent/bukkit/SmpHost;
+	public final fun withSmithingUpgrade (Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;)Lnet/ccbluex/agent/bukkit/SmpHost;
 	public final fun withVillagerHall (Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;)Lnet/ccbluex/agent/bukkit/SmpHost;
 }
 
@@ -261,9 +268,13 @@ public final class net/ccbluex/agent/bukkit/SmpHostConfig {
 	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;)V
 	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;)V
 	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;)V
-	public synthetic fun <init> (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;)V
+	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;)V
+	public synthetic fun <init> (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public static final fun builder ()Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun component1 ()Lnet/ccbluex/agent/skills/games/smp/RestockOptions;
+	public final fun component10 ()Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;
+	public final fun component11 ()Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;
 	public final fun component2 ()Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;
 	public final fun component3 ()Lnet/ccbluex/agent/skills/market/FairValueOptions;
 	public final fun component4 ()Lnet/ccbluex/agent/skills/games/smp/BrewOptions;
@@ -272,33 +283,39 @@ public final class net/ccbluex/agent/bukkit/SmpHostConfig {
 	public final fun component7 ()Lnet/ccbluex/agent/skills/games/smp/PartyOptions;
 	public final fun component8 ()Lnet/ccbluex/agent/skills/games/smp/StashState;
 	public final fun component9 ()Lnet/ccbluex/agent/skills/market/Economy;
-	public final fun copy (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/bukkit/SmpHostConfig;Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;ILjava/lang/Object;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
+	public final fun copy (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/bukkit/SmpHostConfig;Lnet/ccbluex/agent/skills/games/smp/RestockOptions;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/market/FairValueOptions;Lnet/ccbluex/agent/skills/games/smp/BrewOptions;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;Lnet/ccbluex/agent/skills/games/smp/PartyOptions;Lnet/ccbluex/agent/skills/games/smp/StashState;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;ILjava/lang/Object;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnvilUpgrade ()Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;
 	public final fun getBaseEconomy ()Lnet/ccbluex/agent/skills/market/Economy;
 	public final fun getBrewing ()Lnet/ccbluex/agent/skills/games/smp/BrewOptions;
+	public final fun getEnchantingLoop ()Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;
 	public final fun getFairValue ()Lnet/ccbluex/agent/skills/market/FairValueOptions;
 	public final fun getInitialStash ()Lnet/ccbluex/agent/skills/games/smp/StashState;
 	public final fun getKitRenewal ()Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;
 	public final fun getParty ()Lnet/ccbluex/agent/skills/games/smp/PartyOptions;
 	public final fun getRestock ()Lnet/ccbluex/agent/skills/games/smp/RestockOptions;
+	public final fun getSmithingUpgrade ()Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;
 	public final fun getVillagerHall ()Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;
 	public fun hashCode ()I
+	public static final fun parseRole (Ljava/lang/String;)Lnet/ccbluex/agent/skills/games/smp/Role;
 	public fun toString ()Ljava/lang/String;
 	public final fun withAnvilUpgrade (Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun withBaseEconomy (Lnet/ccbluex/agent/skills/market/Economy;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun withBrewing (Lnet/ccbluex/agent/skills/games/smp/BrewOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
+	public final fun withEnchantingLoop (Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun withFairValue (Lnet/ccbluex/agent/skills/market/FairValueOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun withInitialStash (Lnet/ccbluex/agent/skills/games/smp/StashState;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun withKitRenewal (Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun withParty (Lnet/ccbluex/agent/skills/games/smp/PartyOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun withRestock (Lnet/ccbluex/agent/skills/games/smp/RestockOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
+	public final fun withSmithingUpgrade (Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 	public final fun withVillagerHall (Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;)Lnet/ccbluex/agent/bukkit/SmpHostConfig;
 }
 
 public final class net/ccbluex/agent/bukkit/SmpHostConfig$Companion {
 	public final fun builder ()Lnet/ccbluex/agent/bukkit/SmpHostConfig;
+	public final fun parseRole (Ljava/lang/String;)Lnet/ccbluex/agent/skills/games/smp/Role;
 }
 
 public final class net/ccbluex/agent/math/AABB {
@@ -1962,6 +1979,7 @@ public final class net/ccbluex/agent/skills/Agent {
 public abstract interface class net/ccbluex/agent/skills/AgentBody : net/ccbluex/agent/navigation/Body {
 	public abstract fun clickContainer (IILnet/ccbluex/agent/world/ContainerInput;)V
 	public abstract fun clickInventory (IILnet/ccbluex/agent/world/ContainerInput;)V
+	public fun clickMenuButton (I)V
 	public abstract fun closeContainer ()V
 	public abstract fun drop (IZ)V
 	public abstract fun getAttackStrength ()F
@@ -3067,6 +3085,7 @@ public final class net/ccbluex/agent/skills/games/smp/AbortReason : java/lang/En
 
 public final class net/ccbluex/agent/skills/games/smp/AnvilActionKind : java/lang/Enum {
 	public static final field APPLY_BOOK Lnet/ccbluex/agent/skills/games/smp/AnvilActionKind;
+	public static final field COMBINE_BOOKS Lnet/ccbluex/agent/skills/games/smp/AnvilActionKind;
 	public static final field COMBINE_GEAR Lnet/ccbluex/agent/skills/games/smp/AnvilActionKind;
 	public static final field REPAIR_MATERIAL Lnet/ccbluex/agent/skills/games/smp/AnvilActionKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
@@ -3135,6 +3154,7 @@ public final class net/ccbluex/agent/skills/games/smp/AnvilUpgrade {
 	public static final fun findNearbyAnvils (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;D)Ljava/util/List;
 	public static synthetic fun findNearbyAnvils$default (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;DILjava/lang/Object;)Ljava/util/List;
 	public static final fun isBookCompatibleWith (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/item/Enchantment;)Z
+	public static final fun maxLevelOf (Lnet/ccbluex/agent/world/item/Enchantment;)I
 	public static final fun planNextUpgrade (Lnet/ccbluex/agent/world/entity/Player;)Lnet/ccbluex/agent/skills/games/smp/AnvilPlan;
 	public static final fun planNextUpgrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;)Lnet/ccbluex/agent/skills/games/smp/AnvilPlan;
 	public static synthetic fun planNextUpgrade$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/AnvilPlan;
@@ -3150,14 +3170,17 @@ public final class net/ccbluex/agent/skills/games/smp/AnvilUpgradeResult {
 	public fun <init> (I)V
 	public fun <init> (II)V
 	public fun <init> (III)V
-	public synthetic fun <init> (IIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IIII)V
+	public synthetic fun <init> (IIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component2 ()I
 	public final fun component3 ()I
-	public final fun copy (III)Lnet/ccbluex/agent/skills/games/smp/AnvilUpgradeResult;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/AnvilUpgradeResult;IIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/AnvilUpgradeResult;
+	public final fun component4 ()I
+	public final fun copy (IIII)Lnet/ccbluex/agent/skills/games/smp/AnvilUpgradeResult;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/AnvilUpgradeResult;IIIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/AnvilUpgradeResult;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBooksApplied ()I
+	public final fun getBooksMerged ()I
 	public final fun getDidUpgrade ()Z
 	public final fun getItemsRepaired ()I
 	public final fun getLevelsSpent ()I
@@ -3858,6 +3881,95 @@ public final class net/ccbluex/agent/skills/games/smp/EconomyStatusRules {
 public final class net/ccbluex/agent/skills/games/smp/EconomyStatusRules$Companion {
 }
 
+public final class net/ccbluex/agent/skills/games/smp/EnchantingLoop {
+	public static final field ENCHANTING_TABLE_BLOCK Lnet/ccbluex/agent/world/block/Block;
+	public static final field ENCHANTING_TABLE_ITEM Lnet/ccbluex/agent/world/item/Item;
+	public static final field INSTANCE Lnet/ccbluex/agent/skills/games/smp/EnchantingLoop;
+	public static final field LAPIS_LAZULI Lnet/ccbluex/agent/world/item/Item;
+	public static final fun canEnchant (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;)Z
+	public static final fun canEnchant (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;)Z
+	public static final fun canEnchant (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;)Z
+	public static synthetic fun canEnchant$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;ILjava/lang/Object;)Z
+	public static final fun enchantAtTable (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun enchantAtTable (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun enchantAtTable (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;Ljava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun enchantAtTable (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun enchantAtTable$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;Ljava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun findNearbyEnchantingTables (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;)Ljava/util/List;
+	public static final fun findNearbyEnchantingTables (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;D)Ljava/util/List;
+	public static synthetic fun findNearbyEnchantingTables$default (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;DILjava/lang/Object;)Ljava/util/List;
+	public static final fun isEnchantableGear (Lnet/ccbluex/agent/world/item/ItemStack;)Z
+	public static final fun planNextEnchant (Lnet/ccbluex/agent/world/entity/Player;)Lnet/ccbluex/agent/skills/games/smp/EnchantingPlan;
+	public static final fun planNextEnchant (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;)Lnet/ccbluex/agent/skills/games/smp/EnchantingPlan;
+	public static synthetic fun planNextEnchant$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/EnchantingPlan;
+	public static final fun selectBestRow (Lnet/ccbluex/agent/world/EnchantmentMenu;Lnet/ccbluex/agent/world/entity/Player;I)Ljava/lang/Integer;
+	public static final fun selectBestRow (Lnet/ccbluex/agent/world/EnchantmentMenu;Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/games/smp/EnchantingOptions;)Ljava/lang/Integer;
+	public static synthetic fun selectBestRow$default (Lnet/ccbluex/agent/world/EnchantmentMenu;Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/games/smp/EnchantingOptions;ILjava/lang/Object;)Ljava/lang/Integer;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/EnchantingOptions {
+	public static final field Companion Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions$Companion;
+	public static final field DISABLED Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public fun <init> (ZD)V
+	public fun <init> (ZDI)V
+	public fun <init> (ZDIZ)V
+	public fun <init> (ZDIZI)V
+	public synthetic fun <init> (ZDIZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()D
+	public final fun component3 ()I
+	public final fun component4 ()Z
+	public final fun component5 ()I
+	public final fun copy (ZDIZI)Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;ZDIZIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnabled ()Z
+	public final fun getMinLevel ()I
+	public final fun getPreferTopRow ()Z
+	public final fun getRange ()D
+	public final fun getRetryCooldownTicks ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/EnchantingOptions$Companion {
+}
+
+public final class net/ccbluex/agent/skills/games/smp/EnchantingPlan {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lnet/ccbluex/agent/skills/games/smp/EnchantingPlan;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/EnchantingPlan;IIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/EnchantingPlan;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLapisSlot ()I
+	public final fun getTargetSlot ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/EnchantingResult {
+	public fun <init> ()V
+	public fun <init> (I)V
+	public fun <init> (II)V
+	public fun <init> (III)V
+	public synthetic fun <init> (IIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Lnet/ccbluex/agent/skills/games/smp/EnchantingResult;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/EnchantingResult;IIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/EnchantingResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDidEnchant ()Z
+	public final fun getItemsEnchanted ()I
+	public final fun getLapisSpent ()I
+	public final fun getLevelsSpent ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class net/ccbluex/agent/skills/games/smp/EntityScan {
 	public fun <init> ()V
 	public fun <init> (Ljava/util/List;)V
@@ -4257,6 +4369,26 @@ public final class net/ccbluex/agent/skills/games/smp/KitNeedKind : java/lang/En
 	public static fun values ()[Lnet/ccbluex/agent/skills/games/smp/KitNeedKind;
 }
 
+public final class net/ccbluex/agent/skills/games/smp/KitPackResult {
+	public fun <init> ()V
+	public fun <init> (I)V
+	public fun <init> (II)V
+	public fun <init> (IIZ)V
+	public synthetic fun <init> (IIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Z
+	public final fun copy (IIZ)Lnet/ccbluex/agent/skills/games/smp/KitPackResult;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/KitPackResult;IIZILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/KitPackResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDidPack ()Z
+	public final fun getItemsPacked ()I
+	public final fun getShulkersPacked ()I
+	public final fun getStoredInEnderChest ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class net/ccbluex/agent/skills/games/smp/KitReadiness {
 	public fun <init> (ZLjava/util/List;Ljava/util/Set;)V
 	public final fun component1 ()Z
@@ -4364,6 +4496,22 @@ public final class net/ccbluex/agent/skills/games/smp/KitRenewalOutcome {
 	public final fun getXpBottlesThrown ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/KitShulkerPacker {
+	public static final field INSTANCE Lnet/ccbluex/agent/skills/games/smp/KitShulkerPacker;
+	public static final fun canPackBackupKitShulker (Lnet/ccbluex/agent/world/entity/Player;)Z
+	public static final fun canPackBackupKitShulker (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;)Z
+	public static synthetic fun canPackBackupKitShulker$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;ILjava/lang/Object;)Z
+	public static final fun packAndStoreBackupKit (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun packAndStoreBackupKit (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun packAndStoreBackupKit (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/games/smp/ShulkerCatalog;JLjava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun packAndStoreBackupKit (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/games/smp/ShulkerCatalog;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun packAndStoreBackupKit (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/games/smp/ShulkerCatalog;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun packAndStoreBackupKit$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;Lnet/ccbluex/agent/skills/games/smp/ShulkerCatalog;JLjava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun surplusKitSlots (Lnet/ccbluex/agent/world/entity/Player;)Ljava/util/List;
+	public static final fun surplusKitSlots (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;)Ljava/util/List;
+	public static synthetic fun surplusKitSlots$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/KitRenewalOptions;ILjava/lang/Object;)Ljava/util/List;
 }
 
 public final class net/ccbluex/agent/skills/games/smp/KitThresholds {
@@ -4956,13 +5104,23 @@ public final class net/ccbluex/agent/skills/games/smp/RenewalMetrics {
 	public fun <init> (IIIIIIIIIIII)V
 	public fun <init> (IIIIIIIIIIIII)V
 	public fun <init> (IIIIIIIIIIIIII)V
-	public synthetic fun <init> (IIIIIIIIIIIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IIIIIIIIIIIIIII)V
+	public fun <init> (IIIIIIIIIIIIIIII)V
+	public fun <init> (IIIIIIIIIIIIIIIII)V
+	public fun <init> (IIIIIIIIIIIIIIIIII)V
+	public fun <init> (IIIIIIIIIIIIIIIIIII)V
+	public synthetic fun <init> (IIIIIIIIIIIIIIIIIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component10 ()I
 	public final fun component11 ()I
 	public final fun component12 ()I
 	public final fun component13 ()I
 	public final fun component14 ()I
+	public final fun component15 ()I
+	public final fun component16 ()I
+	public final fun component17 ()I
+	public final fun component18 ()I
+	public final fun component19 ()I
 	public final fun component2 ()I
 	public final fun component3 ()I
 	public final fun component4 ()I
@@ -4971,20 +5129,25 @@ public final class net/ccbluex/agent/skills/games/smp/RenewalMetrics {
 	public final fun component7 ()I
 	public final fun component8 ()I
 	public final fun component9 ()I
-	public final fun copy (IIIIIIIIIIIIII)Lnet/ccbluex/agent/skills/games/smp/RenewalMetrics;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/RenewalMetrics;IIIIIIIIIIIIIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/RenewalMetrics;
+	public final fun copy (IIIIIIIIIIIIIIIIIII)Lnet/ccbluex/agent/skills/games/smp/RenewalMetrics;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/RenewalMetrics;IIIIIIIIIIIIIIIIIIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/RenewalMetrics;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnvilUpgrades ()I
 	public final fun getBooksAcquired ()I
+	public final fun getBooksMerged ()I
 	public final fun getBottlesFilled ()I
 	public final fun getChestSwaps ()I
+	public final fun getDepletedVillagersSkipped ()I
 	public final fun getKitItemsBought ()I
 	public final fun getKitRestoredFromStorage ()I
+	public final fun getKitShulkersPacked ()I
 	public final fun getKitShulkersUnpacked ()I
 	public final fun getPotionsBrewed ()I
 	public final fun getSmelterItemsCollected ()I
 	public final fun getSmeltersRefueled ()I
+	public final fun getSmithingUpgrades ()I
 	public final fun getSuppliesCrafted ()I
+	public final fun getTableEnchants ()I
 	public final fun getUnderKittedFlees ()I
 	public final fun getVillagerTrades ()I
 	public final fun getXpBottlesThrown ()I
@@ -5236,6 +5399,65 @@ public final class net/ccbluex/agent/skills/games/smp/SharedConsumableTargets {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class net/ccbluex/agent/skills/games/smp/ShulkerCatalog {
+	public fun <init> ()V
+	public final fun byKind (Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;)Ljava/util/List;
+	public final fun commodityShulkers ()Ljava/util/List;
+	public final fun getSize ()I
+	public final fun kitShulkers ()Ljava/util/List;
+	public final fun record (Lnet/ccbluex/agent/skills/games/smp/ShulkerEntry;)V
+	public final fun remove (Ljava/lang/String;)Z
+	public final fun restore (Ljava/util/List;)V
+	public final fun snapshot ()Ljava/util/List;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/ShulkerEntry {
+	public fun <init> (Ljava/lang/String;Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;)V
+	public fun <init> (Ljava/lang/String;Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;Ljava/lang/String;Lnet/ccbluex/agent/math/BlockPos;)V
+	public fun <init> (Ljava/lang/String;Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;Ljava/lang/String;Lnet/ccbluex/agent/math/BlockPos;I)V
+	public fun <init> (Ljava/lang/String;Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;Ljava/lang/String;Lnet/ccbluex/agent/math/BlockPos;IJ)V
+	public synthetic fun <init> (Ljava/lang/String;Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;Ljava/lang/String;Lnet/ccbluex/agent/math/BlockPos;IJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;
+	public final fun component3 ()Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun component6 ()I
+	public final fun component7 ()J
+	public final fun copy (Ljava/lang/String;Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;Ljava/lang/String;Lnet/ccbluex/agent/math/BlockPos;IJ)Lnet/ccbluex/agent/skills/games/smp/ShulkerEntry;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/ShulkerEntry;Ljava/lang/String;Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;Ljava/lang/String;Lnet/ccbluex/agent/math/BlockPos;IJILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/ShulkerEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDimensionId ()Ljava/lang/String;
+	public final fun getItemCount ()I
+	public final fun getKind ()Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getLocation ()Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;
+	public final fun getPos ()Lnet/ccbluex/agent/math/BlockPos;
+	public final fun getUpdatedAtTick ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/ShulkerKind : java/lang/Enum {
+	public static final field COMMODITY Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;
+	public static final field PVP_KIT Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;
+	public static final field VALUABLES Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;
+	public static fun values ()[Lnet/ccbluex/agent/skills/games/smp/ShulkerKind;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/ShulkerLocation : java/lang/Enum {
+	public static final field ENDER_CHEST Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;
+	public static final field INVENTORY Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;
+	public static final field VAULT_CHEST Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;
+	public static final field WORLD_BLOCK Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;
+	public static fun values ()[Lnet/ccbluex/agent/skills/games/smp/ShulkerLocation;
+}
+
 public final class net/ccbluex/agent/skills/games/smp/ShulkerLogistics {
 	public static final field INSTANCE Lnet/ccbluex/agent/skills/games/smp/ShulkerLogistics;
 	public static final fun hasLiquidableCommodityShulker (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/skills/market/Economy;)Z
@@ -5298,6 +5520,89 @@ public final class net/ccbluex/agent/skills/games/smp/SmelterServiceResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class net/ccbluex/agent/skills/games/smp/SmithingOptions {
+	public static final field Companion Lnet/ccbluex/agent/skills/games/smp/SmithingOptions$Companion;
+	public static final field DISABLED Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;
+	public fun <init> ()V
+	public fun <init> (Z)V
+	public fun <init> (ZD)V
+	public fun <init> (ZDI)V
+	public synthetic fun <init> (ZDIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()D
+	public final fun component3 ()I
+	public final fun copy (ZDI)Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;ZDIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnabled ()Z
+	public final fun getRange ()D
+	public final fun getRetryCooldownTicks ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/SmithingOptions$Companion {
+}
+
+public final class net/ccbluex/agent/skills/games/smp/SmithingPlan {
+	public fun <init> (IIILnet/ccbluex/agent/world/item/Item;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Lnet/ccbluex/agent/world/item/Item;
+	public final fun copy (IIILnet/ccbluex/agent/world/item/Item;)Lnet/ccbluex/agent/skills/games/smp/SmithingPlan;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/SmithingPlan;IIILnet/ccbluex/agent/world/item/Item;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/SmithingPlan;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIngotSlot ()I
+	public final fun getOutputItem ()Lnet/ccbluex/agent/world/item/Item;
+	public final fun getTargetSlot ()I
+	public final fun getTemplateSlot ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/SmithingUpgrade {
+	public static final field DIAMOND_TO_NETHERITE Ljava/util/Map;
+	public static final field INSTANCE Lnet/ccbluex/agent/skills/games/smp/SmithingUpgrade;
+	public static final field NETHERITE_INGOT Lnet/ccbluex/agent/world/item/Item;
+	public static final field NETHERITE_UPGRADE_TEMPLATE Lnet/ccbluex/agent/world/item/Item;
+	public static final field SMITHING_TABLE_BLOCK Lnet/ccbluex/agent/world/block/Block;
+	public static final field SMITHING_TABLE_ITEM Lnet/ccbluex/agent/world/item/Item;
+	public static final fun canUpgrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;)Z
+	public static final fun canUpgrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;)Z
+	public static final fun canUpgrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;)Z
+	public static synthetic fun canUpgrade$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;ILjava/lang/Object;)Z
+	public static final fun findNearbySmithingTables (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;)Ljava/util/List;
+	public static final fun findNearbySmithingTables (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;D)Ljava/util/List;
+	public static synthetic fun findNearbySmithingTables$default (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;DILjava/lang/Object;)Ljava/util/List;
+	public static final fun isSupported (Lnet/ccbluex/agent/world/Level;)Z
+	public static final fun planNextUpgrade (Lnet/ccbluex/agent/world/entity/Player;)Lnet/ccbluex/agent/skills/games/smp/SmithingPlan;
+	public static final fun planNextUpgrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;)Lnet/ccbluex/agent/skills/games/smp/SmithingPlan;
+	public static synthetic fun planNextUpgrade$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/SmithingPlan;
+	public static final fun upgradeAtSmithingTable (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun upgradeAtSmithingTable (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun upgradeAtSmithingTable (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;Ljava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun upgradeAtSmithingTable (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun upgradeAtSmithingTable$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;Ljava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class net/ccbluex/agent/skills/games/smp/SmithingUpgradeResult {
+	public fun <init> ()V
+	public fun <init> (I)V
+	public fun <init> (ILjava/util/List;)V
+	public synthetic fun <init> (ILjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (ILjava/util/List;)Lnet/ccbluex/agent/skills/games/smp/SmithingUpgradeResult;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/SmithingUpgradeResult;ILjava/util/List;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/SmithingUpgradeResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDidUpgrade ()Z
+	public final fun getItemsUpgraded ()I
+	public final fun getUpgradedItems ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class net/ccbluex/agent/skills/games/smp/Smp : net/ccbluex/agent/skills/games/GameMode {
 	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/Senses;)V
 	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/skills/games/smp/Options;)V
@@ -5332,14 +5637,17 @@ public final class net/ccbluex/agent/skills/games/smp/Smp : net/ccbluex/agent/sk
 	public final fun restore (Lnet/ccbluex/agent/skills/games/smp/SmpSnapshot;)V
 	public final fun restoreSnapshot ()Z
 	public final fun saveSnapshot ()Z
+	public final fun shulkerCatalog ()Ljava/util/List;
 	public final fun snapshot ()Lnet/ccbluex/agent/skills/games/smp/SmpSnapshot;
 	public final fun stashIn (Ljava/lang/String;)Lnet/ccbluex/agent/skills/games/smp/StashState;
 	public fun stop (Lnet/ccbluex/agent/skills/Agent;)V
 	public fun tick (Lnet/ccbluex/agent/skills/Agent;)V
 	public final fun withAnvilUpgrade (Lnet/ccbluex/agent/skills/games/smp/AnvilOptions;)Lnet/ccbluex/agent/skills/games/smp/Smp;
 	public final fun withBrewing (Lnet/ccbluex/agent/skills/games/smp/BrewOptions;)Lnet/ccbluex/agent/skills/games/smp/Smp;
+	public final fun withEnchantingLoop (Lnet/ccbluex/agent/skills/games/smp/EnchantingOptions;)Lnet/ccbluex/agent/skills/games/smp/Smp;
 	public final fun withFairValue (Lnet/ccbluex/agent/skills/market/FairValueOptions;)Lnet/ccbluex/agent/skills/games/smp/Smp;
 	public final fun withMarketLedger (Lnet/ccbluex/agent/skills/market/PartyMarketLedger;)Lnet/ccbluex/agent/skills/games/smp/Smp;
+	public final fun withSmithingUpgrade (Lnet/ccbluex/agent/skills/games/smp/SmithingOptions;)Lnet/ccbluex/agent/skills/games/smp/Smp;
 	public final fun withSnapshotStore (Lnet/ccbluex/agent/skills/games/smp/SmpSnapshotStore;)Lnet/ccbluex/agent/skills/games/smp/Smp;
 	public final fun withSnapshotStore (Lnet/ccbluex/agent/skills/games/smp/SmpSnapshotStore;Lnet/ccbluex/agent/skills/games/smp/SnapshotCheckpointOptions;)Lnet/ccbluex/agent/skills/games/smp/Smp;
 	public static synthetic fun withSnapshotStore$default (Lnet/ccbluex/agent/skills/games/smp/Smp;Lnet/ccbluex/agent/skills/games/smp/SmpSnapshotStore;Lnet/ccbluex/agent/skills/games/smp/SnapshotCheckpointOptions;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/Smp;
@@ -5418,7 +5726,8 @@ public final class net/ccbluex/agent/skills/games/smp/SmpSnapshot {
 	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;J)V
 	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JI)V
 	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JILjava/util/List;)V
-	public synthetic fun <init> (Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JILjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JILjava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JILjava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;
 	public final fun component2 ()Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;
 	public final fun component3 ()Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;
@@ -5426,14 +5735,16 @@ public final class net/ccbluex/agent/skills/games/smp/SmpSnapshot {
 	public final fun component5 ()J
 	public final fun component6 ()I
 	public final fun component7 ()Ljava/util/List;
-	public final fun copy (Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JILjava/util/List;)Lnet/ccbluex/agent/skills/games/smp/SmpSnapshot;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/SmpSnapshot;Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JILjava/util/List;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/SmpSnapshot;
+	public final fun component8 ()Ljava/util/List;
+	public final fun copy (Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JILjava/util/List;Ljava/util/List;)Lnet/ccbluex/agent/skills/games/smp/SmpSnapshot;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/SmpSnapshot;Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;JILjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/SmpSnapshot;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAuctions ()Lnet/ccbluex/agent/skills/market/AuctionBookSnapshot;
 	public final fun getFarmYields ()Ljava/util/List;
 	public final fun getMarket ()Lnet/ccbluex/agent/skills/games/smp/MarketSnapshot;
 	public final fun getParty ()Lnet/ccbluex/agent/skills/games/smp/PartySnapshot;
 	public final fun getSavedAtTicks ()J
+	public final fun getShulkerCatalog ()Ljava/util/List;
 	public final fun getStash ()Lnet/ccbluex/agent/skills/games/smp/StashSnapshot;
 	public final fun getVersion ()I
 	public fun hashCode ()I
@@ -5933,7 +6244,9 @@ public final class net/ccbluex/agent/skills/games/smp/VillagerHall {
 	public static final fun canTrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;)Z
 	public static final fun canTrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;)Z
 	public static final fun canTrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;)Z
-	public static synthetic fun canTrade$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;ILjava/lang/Object;)Z
+	public static final fun canTrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;J)Z
+	public static final fun canTrade (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;JLnet/ccbluex/agent/skills/games/smp/VillagerRestockTracker;)Z
+	public static synthetic fun canTrade$default (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;JLnet/ccbluex/agent/skills/games/smp/VillagerRestockTracker;ILjava/lang/Object;)Z
 	public static final fun findNearbyVillagers (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;)Ljava/util/List;
 	public static final fun findNearbyVillagers (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;D)Ljava/util/List;
 	public static synthetic fun findNearbyVillagers$default (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;DILjava/lang/Object;)Ljava/util/List;
@@ -5944,9 +6257,11 @@ public final class net/ccbluex/agent/skills/games/smp/VillagerHall {
 	public static final fun tradeWithHall (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun tradeWithHall (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun tradeWithHall (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/market/Economy;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun tradeWithHall (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Ljava/util/function/BooleanSupplier;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun tradeWithHall (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Ljava/util/function/BooleanSupplier;JLnet/ccbluex/agent/skills/games/smp/VillagerRestockTracker;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun tradeWithHall (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Ljava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun tradeWithHall (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun tradeWithHall$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Ljava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun tradeWithHall$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/games/smp/Senses;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/skills/market/Economy;Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;Ljava/util/function/BooleanSupplier;JLnet/ccbluex/agent/skills/games/smp/VillagerRestockTracker;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class net/ccbluex/agent/skills/games/smp/VillagerHallResult {
@@ -5956,14 +6271,16 @@ public final class net/ccbluex/agent/skills/games/smp/VillagerHallResult {
 	public fun <init> (III)V
 	public fun <init> (IIII)V
 	public fun <init> (IIIID)V
-	public synthetic fun <init> (IIIIDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IIIIDI)V
+	public synthetic fun <init> (IIIIDIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
 	public final fun component2 ()I
 	public final fun component3 ()I
 	public final fun component4 ()I
 	public final fun component5 ()D
-	public final fun copy (IIIID)Lnet/ccbluex/agent/skills/games/smp/VillagerHallResult;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/VillagerHallResult;IIIIDILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/VillagerHallResult;
+	public final fun component6 ()I
+	public final fun copy (IIIIDI)Lnet/ccbluex/agent/skills/games/smp/VillagerHallResult;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/VillagerHallResult;IIIIDIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/VillagerHallResult;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBooksBought ()I
 	public final fun getDidTrade ()Z
@@ -5971,6 +6288,7 @@ public final class net/ccbluex/agent/skills/games/smp/VillagerHallResult {
 	public final fun getEstimatedMarketSavings ()D
 	public final fun getGearBought ()I
 	public final fun getTradesExecuted ()I
+	public final fun getVillagersSkippedDepleted ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -5987,7 +6305,8 @@ public final class net/ccbluex/agent/skills/games/smp/VillagerOptions {
 	public fun <init> (ZDILjava/util/Set;Z)V
 	public fun <init> (ZDILjava/util/Set;ZI)V
 	public fun <init> (ZDILjava/util/Set;ZII)V
-	public synthetic fun <init> (ZDILjava/util/Set;ZIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZDILjava/util/Set;ZIIJ)V
+	public synthetic fun <init> (ZDILjava/util/Set;ZIIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component2 ()D
 	public final fun component3 ()I
@@ -5995,14 +6314,16 @@ public final class net/ccbluex/agent/skills/games/smp/VillagerOptions {
 	public final fun component5 ()Z
 	public final fun component6 ()I
 	public final fun component7 ()I
-	public final fun copy (ZDILjava/util/Set;ZII)Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;ZDILjava/util/Set;ZIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;
+	public final fun component8 ()J
+	public final fun copy (ZDILjava/util/Set;ZIIJ)Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;ZDILjava/util/Set;ZIIJILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/VillagerOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBuyDiamondGear ()Z
 	public final fun getEnabled ()Z
 	public final fun getMaxEmeraldCost ()I
 	public final fun getMaxTradesPerPass ()I
 	public final fun getRange ()D
+	public final fun getRestockBackoffTicks ()J
 	public final fun getRetryCooldownTicks ()I
 	public final fun getTargetEnchantments ()Ljava/util/Set;
 	public fun hashCode ()I
@@ -6010,6 +6331,17 @@ public final class net/ccbluex/agent/skills/games/smp/VillagerOptions {
 }
 
 public final class net/ccbluex/agent/skills/games/smp/VillagerOptions$Companion {
+}
+
+public final class net/ccbluex/agent/skills/games/smp/VillagerRestockTracker {
+	public fun <init> ()V
+	public final fun clear ()V
+	public final fun clearExpired (J)V
+	public final fun getSkippedCount ()I
+	public final fun getTrackedCount ()I
+	public final fun isDepleted (IJ)Z
+	public final fun markDepleted (IJJ)V
+	public final fun recordSkipped ()V
 }
 
 public final class net/ccbluex/agent/skills/games/smp/VillagerTradeChoice {
@@ -8144,6 +8476,20 @@ public final class net/ccbluex/agent/world/EmptyBlockGetter : net/ccbluex/agent/
 	public fun getMinY ()I
 }
 
+public abstract interface class net/ccbluex/agent/world/EnchantmentMenu : net/ccbluex/agent/world/ContainerMenu {
+	public static final field Companion Lnet/ccbluex/agent/world/EnchantmentMenu$Companion;
+	public static final field ITEM_SLOT I
+	public static final field LAPIS_SLOT I
+	public abstract fun getCosts ()Ljava/util/List;
+	public abstract fun getEnchantClue ()Ljava/util/List;
+	public abstract fun getLevelClue ()Ljava/util/List;
+}
+
+public final class net/ccbluex/agent/world/EnchantmentMenu$Companion {
+	public static final field ITEM_SLOT I
+	public static final field LAPIS_SLOT I
+}
+
 public final class net/ccbluex/agent/world/EntityHitResult : net/ccbluex/agent/world/HitResult {
 	public fun <init> (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/Vec3;)V
 	public final fun getEntity ()Lnet/ccbluex/agent/world/entity/Entity;
@@ -8312,6 +8658,22 @@ public abstract interface class net/ccbluex/agent/world/Slot {
 	public abstract fun getIndex ()I
 	public abstract fun getItem ()Lnet/ccbluex/agent/world/item/ItemStack;
 	public abstract fun isPlayerInventory ()Z
+}
+
+public abstract interface class net/ccbluex/agent/world/SmithingMenu : net/ccbluex/agent/world/ContainerMenu {
+	public static final field ADDITIONAL_SLOT I
+	public static final field BASE_SLOT I
+	public static final field Companion Lnet/ccbluex/agent/world/SmithingMenu$Companion;
+	public static final field RESULT_SLOT I
+	public static final field TEMPLATE_SLOT I
+	public fun getHasRecipeError ()Z
+}
+
+public final class net/ccbluex/agent/world/SmithingMenu$Companion {
+	public static final field ADDITIONAL_SLOT I
+	public static final field BASE_SLOT I
+	public static final field RESULT_SLOT I
+	public static final field TEMPLATE_SLOT I
 }
 
 public final class net/ccbluex/agent/world/TagKey {

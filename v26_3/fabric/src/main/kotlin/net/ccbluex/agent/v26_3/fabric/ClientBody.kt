@@ -311,6 +311,14 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
         minecraft.connection?.send(ServerboundSelectTradePacket(index))
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun clickMenuButton(buttonId: Int) {
+        val menu = localPlayer.containerMenu.takeIf { it !is InventoryMenu } ?: return
+        minecraft.gameMode?.handleInventoryButtonClick(menu.containerId, buttonId)
+    }
+
     override fun closeContainer() {
         localPlayer.closeContainer()
     }

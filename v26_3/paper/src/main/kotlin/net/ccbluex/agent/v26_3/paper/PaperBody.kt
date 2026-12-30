@@ -323,6 +323,14 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
         menu.tryMoveItems(index)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
+    override fun clickMenuButton(buttonId: Int) {
+        val menu = handle.containerMenu.takeIf { it !== handle.inventoryMenu } ?: return
+        if (menu.clickMenuButton(handle, buttonId)) menu.broadcastChanges()
+    }
+
     override fun closeContainer() {
         if (handle.containerMenu !== handle.inventoryMenu) handle.closeContainer()
     }

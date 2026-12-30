@@ -129,6 +129,14 @@ internal fun MockSmpServer.handleUseBlock(hit: BlockHitResult): Boolean {
         menus.openAnvilMenu()
         return true
     }
+    if (state.`is`(SmithingUpgrade.SMITHING_TABLE_BLOCK)) {
+        menus.openSmithingMenu()
+        return true
+    }
+    if (state.`is`(EnchantingLoop.ENCHANTING_TABLE_BLOCK)) {
+        menus.openEnchantingMenu()
+        return true
+    }
     if (round3.isShulkerAt(hit.blockPos)) {
         menus.openShulkerContainer(hit.blockPos)
         return true

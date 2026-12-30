@@ -22,18 +22,23 @@ package net.ccbluex.agent.bukkit
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.games.smp.AnvilOptions
 import net.ccbluex.agent.skills.games.smp.BrewOptions
+import net.ccbluex.agent.skills.games.smp.EnchantingOptions
 import net.ccbluex.agent.skills.games.smp.KitRenewalOptions
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
+import net.ccbluex.agent.skills.games.smp.Role
+import net.ccbluex.agent.skills.games.smp.SmithingOptions
 import net.ccbluex.agent.skills.games.smp.StashState
 import net.ccbluex.agent.skills.games.smp.VillagerOptions
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.FairValueOptions
+import java.util.Locale
 
 /**
  * Fluent full-stack SMP attachment configuration for [SmpHost] on Paper 26.3 and Spigot 1.8.8: bundles restock,
  * combat-kit renewal, rolling fair-value sniping, autonomous brewing, villager hall trading, anvil enchanting,
- * optional party override, initial stash and base economy into one Java-callable value.
+ * Smithing Table Netherite upgrades, Enchanting Table bootstrapping, optional party override, initial stash and base
+ * economy into one Java-callable value.
  *
  * @agent gemini-4-neon
  */
@@ -48,6 +53,8 @@ public data class SmpHostConfig @JvmOverloads constructor(
     public val party: PartyOptions? = null,
     public val initialStash: StashState = StashState(),
     public val baseEconomy: Economy? = null,
+    public val smithingUpgrade: SmithingOptions = SmithingOptions.DISABLED,
+    public val enchantingLoop: EnchantingOptions = EnchantingOptions.DISABLED,
 ) {
     /**
      * Returns a copy with [options] for consumable restocking.
@@ -80,6 +87,16 @@ public data class SmpHostConfig @JvmOverloads constructor(
     public fun withAnvilUpgrade(options: AnvilOptions): SmpHostConfig = copy(anvilUpgrade = options)
 
     /**
+     * Returns a copy with [options] for Smithing Table diamond-to-Netherite upgrades.
+     */
+    public fun withSmithingUpgrade(options: SmithingOptions): SmpHostConfig = copy(smithingUpgrade = options)
+
+    /**
+     * Returns a copy with [options] for Enchanting Table lapis bootstrapping.
+     */
+    public fun withEnchantingLoop(options: EnchantingOptions): SmpHostConfig = copy(enchantingLoop = options)
+
+    /**
      * Returns a copy with [options] overriding the profile's [PartyOptions].
      */
     public fun withParty(options: PartyOptions): SmpHostConfig = copy(party = options)
@@ -103,5 +120,13 @@ public data class SmpHostConfig @JvmOverloads constructor(
          */
         @JvmStatic
         public fun builder(): SmpHostConfig = DEFAULT
+
+        /**
+         * Parses a case-insensitive SMP party [Role] name (`general`, `farmer`, `trader`, `watcher`), or null when
+         * unrecognized.
+         */
+        @JvmStatic
+        public fun parseRole(raw: String?): Role? =
+            raw?.trim()?.uppercase(Locale.ROOT)?.let { name -> Role.entries.firstOrNull { it.name == name } }
     }
 }

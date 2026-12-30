@@ -29,22 +29,7 @@ import net.ccbluex.agent.world.item.Item
 private const val GRINDER_RETRY_TICKS = 30L
 private const val SHULKER_UNPACK_RETRY_TICKS = 40L
 private const val SHULKER_PACK_HOLD_TICKS = 200L
-private const val BREW_RETRY_TICKS = 60L
 private const val GRINDER_SAFE_HEALTH = 10f
-
-/**
- * Per-session retry timers and counters for Round 10 villager trading, anvil upgrading and brewing supplies.
- *
- * @agent gemini-4-neon
- */
-internal class UpgradeStats {
-    var villagerRetryAt: Long = 0L
-    var anvilRetryAt: Long = 0L
-    var villagerTrades: Int = 0
-    var booksAcquired: Int = 0
-    var anvilUpgrades: Int = 0
-    var bottlesFilled: Int = 0
-}
 
 /**
  * Whether a carried commodity shulker box should be unpacked for boosted `/sell`, `/orders` or `/ah` liquidation.
@@ -79,102 +64,6 @@ internal suspend fun Session.unpackCommodityShulkerForSale() {
         bulkShulkersUnpacked += result.shulkersUnpacked
     } else {
         shulkerUnpackRetryAt = ticks + SHULKER_UNPACK_RETRY_TICKS
-    }
-}
-
-/**
- * Whether an autonomous combat potion brewing batch can run right now.
- *
- * @agent gemini-4-neon
- */
-internal fun Session.needsBrewingNow(): Boolean {
-    if (!brewOptions.enabled || ticks < brewRetryAt || isEffectivelyCombatTagged) return false
-    return SmpBrewing.canBrew(agent.body.player, agent.body.level, activeHomeCenter(), brewOptions)
-}
-
-/**
- * Runs one autonomous brewing-stand batch for missing Fire Resistance, Strength or Speed potions.
- *
- * @agent gemini-4-neon
- */
-internal suspend fun Session.brewCombatPotions() {
-    val result = SmpBrewing.brewNextBatch(
-        agent = agent,
-        senses = liveSenses(),
-        center = activeHomeCenter(),
-        options = brewOptions,
-        abort = abortCheck(),
-    )
-    upgrades.bottlesFilled += result.bottlesFilled
-    if (result.didBrew) {
-        potionsBrewed += result.potionsBrewed
-        checkpointNow()
-    } else {
-        brewRetryAt = ticks + BREW_RETRY_TICKS
-    }
-}
-
-/**
- * Whether an autonomous villager trading-hall pass can run right now.
- *
- * @agent gemini-4-neon
- */
-internal fun Session.needsVillagerHallNow(): Boolean {
-    if (!villagerOptions.enabled || ticks < upgrades.villagerRetryAt || isEffectivelyCombatTagged) return false
-    return VillagerHall.canTrade(agent.body.player, agent.body.level, activeHomeCenter(), villagerOptions)
-}
-
-/**
- * Executes one villager trading-hall pass converting farmed goods into emeralds and discounted books/gear.
- *
- * @agent gemini-4-neon
- */
-internal suspend fun Session.tradeAtVillagerHall() {
-    val result = VillagerHall.tradeWithHall(
-        agent = agent,
-        senses = liveSenses(),
-        center = activeHomeCenter(),
-        economy = effectiveEconomy(),
-        options = villagerOptions,
-        abort = abortCheck(),
-    )
-    upgrades.villagerTrades += result.tradesExecuted
-    upgrades.booksAcquired += result.booksBought
-    if (result.didTrade) {
-        checkpointNow()
-    } else {
-        upgrades.villagerRetryAt = ticks + villagerOptions.retryCooldownTicks.coerceAtLeast(10)
-    }
-}
-
-/**
- * Whether an autonomous anvil book-enchant or gear-repair pass can run right now.
- *
- * @agent gemini-4-neon
- */
-internal fun Session.needsAnvilUpgradeNow(): Boolean {
-    if (!anvilOptions.enabled || ticks < upgrades.anvilRetryAt || isEffectivelyCombatTagged) return false
-    return AnvilUpgrade.canUpgrade(agent.body.player, agent.body.level, activeHomeCenter(), anvilOptions)
-}
-
-/**
- * Applies a carried enchanted book or repairs damaged gear at a nearby anvil.
- *
- * @agent gemini-4-neon
- */
-internal suspend fun Session.runAnvilUpgrade() {
-    val result = AnvilUpgrade.upgradeAtAnvil(
-        agent = agent,
-        senses = liveSenses(),
-        center = activeHomeCenter(),
-        options = anvilOptions,
-        abort = abortCheck(),
-    )
-    if (result.didUpgrade) {
-        upgrades.anvilUpgrades += result.booksApplied + result.itemsRepaired
-        checkpointNow()
-    } else {
-        upgrades.anvilRetryAt = ticks + anvilOptions.retryCooldownTicks.coerceAtLeast(10)
     }
 }
 

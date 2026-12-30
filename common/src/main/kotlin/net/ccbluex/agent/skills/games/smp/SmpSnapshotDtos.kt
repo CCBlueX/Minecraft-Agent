@@ -164,6 +164,19 @@ internal class FarmYieldDto(
 /**
  * @agent gemini-4-neon
  */
+internal class ShulkerEntryDto(
+    val label: String? = null,
+    val kind: String? = null,
+    val location: String? = null,
+    val dimensionId: String? = null,
+    val pos: BlockPosDto? = null,
+    val itemCount: Int? = null,
+    val updatedAtTick: Long? = null,
+)
+
+/**
+ * @agent gemini-4-neon
+ */
 internal class SnapshotDto(
     val schemaVersion: Int? = null,
     val savedAtTicks: Long? = null,
@@ -172,4 +185,5 @@ internal class SnapshotDto(
     val market: MarketDto? = null,
     val party: PartyDto? = null,
     val farmYields: List<FarmYieldDto?>? = null,
+    val shulkerCatalog: List<ShulkerEntryDto?>? = null,
 )

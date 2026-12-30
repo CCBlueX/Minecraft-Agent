@@ -151,6 +151,7 @@ internal class MockSmpServer(
     internal val round4 = MockSmpRound4(this)
     internal val round7 = MockSmpRound7(this)
     internal val round10 = MockSmpRound10(this)
+    internal val round11 = MockSmpRound11(this)
 
     val economy: Economy = object : Economy {
         override val balance: Double get() = this@MockSmpServer.balance
@@ -258,6 +259,7 @@ internal class MockSmpServer(
         override fun useItem(hand: InteractionHand): Boolean = round4.handleFireworkRocket(hand) || handleUseItem()
         override fun interact(entity: Entity, hand: InteractionHand): Boolean = round10.handleInteract(entity)
         override fun selectMerchantTrade(index: Int) = round10.selectMerchantTrade(index)
+        override fun clickMenuButton(buttonId: Int) = round11.handleEnchantButton(buttonId)
         override fun attack(target: Entity) = round4.handleAttack(target)
         override fun startUsingItem(hand: InteractionHand): Boolean {
             val slot = if (hand == InteractionHand.OFF_HAND) Inventory.SLOT_OFFHAND else mcPlayer.inventory.selectedSlot

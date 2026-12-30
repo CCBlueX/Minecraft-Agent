@@ -91,8 +91,9 @@ public data class SmpSnapshot @JvmOverloads constructor(
     public val savedAtTicks: Long = 0L,
     public val version: Int = CURRENT_VERSION,
     public val farmYields: List<FarmYieldReport> = emptyList(),
+    public val shulkerCatalog: List<ShulkerEntry> = emptyList(),
 ) {
     public companion object {
-        public const val CURRENT_VERSION: Int = 3
+        public const val CURRENT_VERSION: Int = 4
     }
 }

@@ -71,6 +71,7 @@ internal class MockSmpRound10(private val server: MockSmpServer) {
     }
 
     val villagerOffers = HashMap<Int, MutableList<MockOffer>>()
+    var villagerOpens: Int = 0
     var villagerTradesCompleted: Int = 0
     var anvilOpsCompleted: Int = 0
     var waterBottlesFilled: Int = 0
@@ -101,6 +102,7 @@ internal class MockSmpRound10(private val server: MockSmpServer) {
     }
 
     fun openMerchant(villagerId: Int): MerchantMenu {
+        villagerOpens++
         activeVillagerId = villagerId
         selectedOfferIndex = -1
         merchantSlots.fill(McItemStack.EMPTY)
@@ -293,16 +295,43 @@ internal class MockSmpRound10(private val server: MockSmpServer) {
         val sac = anvilSlots[1]
         anvilSlots[2] = McItemStack.EMPTY
         anvilCost = 0
-        if (input.isEmpty || sac.isEmpty || !input.isDamageableItem) return
-        val result = if (sac.item.toAgent() == VillagerHall.ENCHANTED_BOOK) {
-            computeBookResult(input, sac)
-        } else {
-            computeRepairResult(input, sac)
+        if (input.isEmpty || sac.isEmpty) return
+        val result = when {
+            input.item.toAgent() == VillagerHall.ENCHANTED_BOOK && sac.item.toAgent() == VillagerHall.ENCHANTED_BOOK ->
+                computeBookMerge(input, sac)
+            !input.isDamageableItem -> null
+            sac.item.toAgent() == VillagerHall.ENCHANTED_BOOK -> computeBookResult(input, sac)
+            else -> computeRepairResult(input, sac)
         }
         if (result != null) {
             anvilSlots[2] = result.first
             anvilCost = result.second
         }
+    }
+
+    private fun computeBookMerge(bookA: McItemStack, bookB: McItemStack): Pair<McItemStack, Int>? {
+        val storedA = bookA.get(DataComponents.STORED_ENCHANTMENTS) ?: return null
+        val storedB = bookB.get(DataComponents.STORED_ENCHANTMENTS) ?: return null
+        if (storedA.isEmpty || storedB.isEmpty) return null
+        val merged = ItemEnchantments.Mutable(storedA)
+        var improved = false
+        for (entry in storedB.entrySet()) {
+            val curLvl = storedA.getLevel(entry.key)
+            val bLvl = entry.intValue
+            val nextLvl = if (curLvl == bLvl) {
+                (curLvl + 1).coerceAtMost(entry.key.value().maxLevel)
+            } else {
+                maxOf(curLvl, bLvl)
+            }
+            if (nextLvl > curLvl) {
+                merged.set(entry.key, nextLvl)
+                improved = true
+            }
+        }
+        if (!improved) return null
+        val out = McItemStack(VillagerHall.ENCHANTED_BOOK.toMinecraft(), 1)
+        out.set(DataComponents.STORED_ENCHANTMENTS, merged.toImmutable())
+        return out to 3
     }
 
     private fun computeBookResult(input: McItemStack, book: McItemStack): Pair<McItemStack, Int>? {

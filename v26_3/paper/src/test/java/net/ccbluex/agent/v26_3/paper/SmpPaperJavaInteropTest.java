@@ -31,6 +31,8 @@ import net.ccbluex.agent.skills.games.smp.BrewTarget;
 import net.ccbluex.agent.skills.games.smp.ChestMode;
 import net.ccbluex.agent.skills.games.smp.Commands;
 import net.ccbluex.agent.skills.games.smp.DimensionResourceKind;
+import net.ccbluex.agent.skills.games.smp.EnchantingLoop;
+import net.ccbluex.agent.skills.games.smp.EnchantingOptions;
 import net.ccbluex.agent.skills.games.smp.FarmRanker;
 import net.ccbluex.agent.skills.games.smp.FarmSourceKind;
 import net.ccbluex.agent.skills.games.smp.FarmYieldReport;
@@ -42,6 +44,12 @@ import net.ccbluex.agent.skills.games.smp.PartySnapshot;
 import net.ccbluex.agent.skills.games.smp.PortalSafety;
 import net.ccbluex.agent.skills.games.smp.RestockOptions;
 import net.ccbluex.agent.skills.games.smp.Role;
+import net.ccbluex.agent.skills.games.smp.ShulkerCatalog;
+import net.ccbluex.agent.skills.games.smp.ShulkerEntry;
+import net.ccbluex.agent.skills.games.smp.ShulkerKind;
+import net.ccbluex.agent.skills.games.smp.ShulkerLocation;
+import net.ccbluex.agent.skills.games.smp.SmithingOptions;
+import net.ccbluex.agent.skills.games.smp.SmithingUpgrade;
 import net.ccbluex.agent.skills.games.smp.SmpBrewing;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot;
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec;
@@ -51,6 +59,7 @@ import net.ccbluex.agent.skills.games.smp.StashSnapshot;
 import net.ccbluex.agent.skills.games.smp.StashState;
 import net.ccbluex.agent.skills.games.smp.VillagerHall;
 import net.ccbluex.agent.skills.games.smp.VillagerOptions;
+import net.ccbluex.agent.skills.games.smp.VillagerRestockTracker;
 import net.ccbluex.agent.skills.games.smp.VoidRecoveryAction;
 import net.ccbluex.agent.skills.market.AuctionBookSnapshot;
 import net.ccbluex.agent.skills.market.ExposureLimits;
@@ -240,7 +249,7 @@ class SmpPaperJavaInteropTest {
             new MarketSnapshot(),
             new PartySnapshot(),
             300L,
-            SmpSnapshot.CURRENT_VERSION,
+            3,
             List.of(new FarmYieldReport(FarmSourceKind.SPAWNER_GRINDER, 1200.0, 200L, 7200.0))
         );
         SmpSnapshot decoded = SmpSnapshotCodec.decode(SmpSnapshotCodec.encode(v3));
@@ -286,5 +295,47 @@ class SmpPaperJavaInteropTest {
         assertEquals("minecraft:anvil", AnvilUpgrade.ANVIL_ITEM.getId());
         MerchantOffer offer = new MerchantOffer(ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, 0, 12);
         assertFalse(offer.isOutOfStock());
+    }
+
+    @Test
+    void javaCallersUseRound11SmithingEnchantingV4CatalogAndRoleParsing(@TempDir File dir) {
+        SmpHostConfig config = SmpHostConfig.builder()
+            .withSmithingUpgrade(new SmithingOptions(true))
+            .withEnchantingLoop(new EnchantingOptions(true))
+            .withParty(new PartyOptions(SmpHostConfig.parseRole("trader")));
+        assertTrue(config.getSmithingUpgrade().getEnabled());
+        assertTrue(config.getEnchantingLoop().getEnabled());
+        assertEquals(Role.FARMER, SmpHostConfig.parseRole("farmer"));
+        assertNull(SmpHostConfig.parseRole("invalid"));
+
+        SmpHost host = new SmpHost(dir)
+            .withSmithingUpgrade(new SmithingOptions(true))
+            .withEnchantingLoop(new EnchantingOptions(true));
+        assertTrue(host.getDefaultConfig().getSmithingUpgrade().getEnabled());
+        host.close();
+
+        ShulkerCatalog catalog = new ShulkerCatalog();
+        catalog.record(new ShulkerEntry("pvp-kit-1", ShulkerKind.PVP_KIT, ShulkerLocation.ENDER_CHEST, Level.OVERWORLD, null, 12, 50L));
+        SmpSnapshot v4 = new SmpSnapshot(
+            new StashSnapshot(),
+            new AuctionBookSnapshot(),
+            new MarketSnapshot(),
+            new PartySnapshot(),
+            400L,
+            SmpSnapshot.CURRENT_VERSION,
+            Collections.emptyList(),
+            catalog.snapshot()
+        );
+        SmpSnapshot decoded = SmpSnapshotCodec.decode(SmpSnapshotCodec.encode(v4));
+        assertNotNull(decoded);
+        assertEquals(4, decoded.getVersion());
+        assertEquals(1, decoded.getShulkerCatalog().size());
+
+        VillagerRestockTracker restock = new VillagerRestockTracker();
+        restock.markDepleted(7, 100L, 600L);
+        assertTrue(restock.isDepleted(7, 200L));
+        assertFalse(restock.isDepleted(7, 700L));
+        assertEquals("minecraft:netherite_ingot", SmithingUpgrade.NETHERITE_INGOT.getId());
+        assertEquals("minecraft:lapis_lazuli", EnchantingLoop.LAPIS_LAZULI.getId());
     }
 }

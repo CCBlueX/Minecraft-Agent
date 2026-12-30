@@ -325,6 +325,14 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
     /**
      * @agent gemini-4-neon
      */
+    override fun clickMenuButton(buttonId: Int) {
+        val container = handle.activeContainer.takeIf { it !== handle.defaultContainer } ?: return
+        if (container.a(handle, buttonId)) container.b()
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
     override fun clickContainer(containerSlot: Int, button: Int, type: ContainerInput) {
         val container = handle.activeContainer.takeIf { it !== handle.defaultContainer } ?: return
         if (containerSlot != ContainerMenu.SLOT_CLICKED_OUTSIDE && containerSlot !in container.c.indices) return

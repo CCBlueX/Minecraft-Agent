@@ -3,6 +3,7 @@ public final class net/ccbluex/agent/v26_3/paper/PaperBody : net/ccbluex/agent/b
 	public fun attack (Lorg/bukkit/entity/Entity;)Z
 	public fun clickContainer (IILnet/ccbluex/agent/world/ContainerInput;)V
 	public fun clickInventory (IILnet/ccbluex/agent/world/ContainerInput;)V
+	public fun clickMenuButton (I)V
 	public fun closeContainer ()V
 	public fun continueDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
 	public fun destroyBlock (Lorg/bukkit/block/Block;)Z

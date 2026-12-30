@@ -391,6 +391,11 @@ internal fun Session.renewalMetrics(): RenewalMetrics = RenewalMetrics(
     booksAcquired = upgrades.booksAcquired,
     anvilUpgrades = upgrades.anvilUpgrades,
     bottlesFilled = upgrades.bottlesFilled,
+    smithingUpgrades = upgrades.smithingUpgrades,
+    tableEnchants = upgrades.tableEnchants,
+    booksMerged = upgrades.booksMerged,
+    kitShulkersPacked = upgrades.kitShulkersPacked,
+    depletedVillagersSkipped = upgrades.villagerRestock.skippedCount,
 )
 
 /**

@@ -17,8 +17,12 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+@file:OptIn(ExperimentalAgentApi::class)
+
 package net.ccbluex.agent.bukkit
 
+import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.games.smp.Role
 import org.bukkit.Bukkit
 import org.bukkit.Location
 import org.bukkit.Material
@@ -30,14 +34,16 @@ import org.bukkit.inventory.ItemStack
 import java.util.Locale
 
 /**
- * `/agent`: spawns, lists, moves, arms and removes bots, and sets them on each other.
+ * `/agent`: spawns, lists, moves, arms, runs SMP roles on and removes bots, and sets them on each other.
  *
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
+ * @agent gemini-4-neon
  */
 internal class AgentCommand(
     private val bots: Bots,
     private val skins: Skins,
+    private val smpHost: SmpHost? = null,
 ) : TabExecutor {
 
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<String>): Boolean {
@@ -62,7 +68,11 @@ internal class AgentCommand(
                 "follow" -> follow(sender, name, args.getOrNull(2))
                 "fight" -> fight(sender, name, args.getOrNull(2))
                 "give" -> give(sender, name, args.getOrNull(2), args.getOrNull(3))
-                "stop" -> bot(sender, name)?.stop()
+                "smp" -> smp(sender, args.drop(1))
+                "stop" -> bot(sender, name)?.let {
+                    smpHost?.detach(it.name)
+                    it.stop()
+                }
             }
         } catch (e: IllegalArgumentException) {
             sender.sendMessage(e.message ?: e.toString())
@@ -70,6 +80,38 @@ internal class AgentCommand(
             sender.sendMessage(e.message ?: e.toString())
         }
         return true
+    }
+
+    private fun smp(sender: CommandSender, tail: List<String>) {
+        val host = smpHost
+        if (host == null) {
+            sender.sendMessage("SMP host is not configured")
+            return
+        }
+        if (tail.firstOrNull().equals("stop", ignoreCase = true)) {
+            stopSmp(sender, host, tail.getOrNull(1))
+            return
+        }
+        val target = bot(sender, tail.first()) ?: return
+        val roleText = tail.getOrNull(1) ?: Role.GENERAL.name
+        val role = SmpHostConfig.parseRole(roleText)
+        if (role == null) {
+            val choices = Role.entries.joinToString(", ") { it.name.lowercase(Locale.ROOT) }
+            sender.sendMessage("Unknown SMP role $roleText (expected: $choices)")
+            return
+        }
+        host.attachRole(target, role)
+        sender.sendMessage("${target.name} plays SMP (${role.name.lowercase(Locale.ROOT)})")
+    }
+
+    private fun stopSmp(sender: CommandSender, host: SmpHost, botName: String?) {
+        if (botName == null) {
+            sender.sendMessage("Usage: /agent smp stop <bot>")
+            return
+        }
+        val target = bot(sender, botName) ?: return
+        val stopped = host.stopBot(target)
+        sender.sendMessage(if (stopped) "Stopped SMP for ${target.name}" else "${target.name} was not running SMP")
     }
 
     private fun spawn(sender: CommandSender, name: String, skinName: String?) {
@@ -187,12 +229,21 @@ internal class AgentCommand(
     ): List<String> {
         val options = when (args.size) {
             1 -> ACTIONS + "list"
-            2 -> if (args[0].lowercase(Locale.ROOT) in ACTIONS - "spawn") bots.all.map { it.name } else emptyList()
+            2 -> when (args[0].lowercase(Locale.ROOT)) {
+                "smp" -> listOf("stop") + bots.all.map { it.name }
+                in ACTIONS - "spawn" -> bots.all.map { it.name }
+                else -> emptyList()
+            }
             3 -> when (args[0].lowercase(Locale.ROOT)) {
                 "follow" -> Bukkit.getOnlinePlayers().map { it.name }
                 "fight" -> bots.all.map { it.name } + Bukkit.getOnlinePlayers().map { it.name }
                 "give" -> listOf("diamond_sword", "iron_sword", "shield", "bow", "golden_apple")
                 "goto" -> listOf("~")
+                "smp" -> if (args[1].equals("stop", ignoreCase = true)) {
+                    smpHost?.all?.map { it.name } ?: bots.all.map { it.name }
+                } else {
+                    Role.entries.map { it.name.lowercase(Locale.ROOT) }
+                }
                 else -> emptyList()
             }
             4, 5 -> if (args[0].lowercase(Locale.ROOT) == "goto") listOf("~") else emptyList()
@@ -203,7 +254,7 @@ internal class AgentCommand(
     }
 
     private companion object {
-        val ACTIONS = listOf("spawn", "remove", "goto", "follow", "fight", "give", "stop")
+        val ACTIONS = listOf("spawn", "remove", "goto", "follow", "fight", "give", "smp", "stop")
         val USAGE = listOf(
             "spawn <name> [skin]",
             "remove <name>",
@@ -212,6 +263,8 @@ internal class AgentCommand(
             "follow <name> <player>",
             "fight <name> <bot or player>",
             "give <name> <item> [count]",
+            "smp <bot> [general|farmer|trader|watcher]",
+            "smp stop <bot>",
             "stop <name>",
         )
         const val GOTO_RADIUS = 1.0

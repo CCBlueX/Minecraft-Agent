@@ -22,11 +22,14 @@ package net.ccbluex.agent.bukkit
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.games.smp.AnvilOptions
 import net.ccbluex.agent.skills.games.smp.BrewOptions
+import net.ccbluex.agent.skills.games.smp.EnchantingOptions
 import net.ccbluex.agent.skills.games.smp.KitRenewalOptions
 import net.ccbluex.agent.skills.games.smp.LevelSenses
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
+import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ServerEvent
+import net.ccbluex.agent.skills.games.smp.SmithingOptions
 import net.ccbluex.agent.skills.games.smp.Smp
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore
 import net.ccbluex.agent.skills.games.smp.SnapshotCheckpointOptions
@@ -116,51 +119,82 @@ public class SmpHost @JvmOverloads constructor(
     /**
      * Sets default [FairValueOptions] for subsequently attached bots on this host.
      */
-    public fun withFairValue(options: FairValueOptions): SmpHost {
+    public fun withFairValue(options: FairValueOptions): SmpHost = apply {
         defaultConfig = defaultConfig.withFairValue(options)
-        return this
     }
 
     /**
      * Sets default [BrewOptions] for subsequently attached bots on this host.
      */
-    public fun withBrewing(options: BrewOptions): SmpHost {
+    public fun withBrewing(options: BrewOptions): SmpHost = apply {
         defaultConfig = defaultConfig.withBrewing(options)
-        return this
     }
 
     /**
      * Sets default [VillagerOptions] for subsequently attached bots on this host.
      */
-    public fun withVillagerHall(options: VillagerOptions): SmpHost {
+    public fun withVillagerHall(options: VillagerOptions): SmpHost = apply {
         defaultConfig = defaultConfig.withVillagerHall(options)
-        return this
     }
 
     /**
      * Sets default [AnvilOptions] for subsequently attached bots on this host.
      */
-    public fun withAnvilUpgrade(options: AnvilOptions): SmpHost {
+    public fun withAnvilUpgrade(options: AnvilOptions): SmpHost = apply {
         defaultConfig = defaultConfig.withAnvilUpgrade(options)
-        return this
+    }
+
+    /**
+     * Sets default [SmithingOptions] for subsequently attached bots on this host.
+     */
+    public fun withSmithingUpgrade(options: SmithingOptions): SmpHost = apply {
+        defaultConfig = defaultConfig.withSmithingUpgrade(options)
+    }
+
+    /**
+     * Sets default [EnchantingOptions] for subsequently attached bots on this host.
+     */
+    public fun withEnchantingLoop(options: EnchantingOptions): SmpHost = apply {
+        defaultConfig = defaultConfig.withEnchantingLoop(options)
     }
 
     /**
      * Sets default [PartyOptions] override for subsequently attached bots on this host.
      */
-    public fun withParty(options: PartyOptions): SmpHost {
+    public fun withParty(options: PartyOptions): SmpHost = apply {
         defaultConfig = defaultConfig.withParty(options)
-        return this
+    }
+
+    /**
+     * Attaches a live [bot] under [role] using [config] (defaulting to [defaultConfig] with [role] party wiring).
+     */
+    @JvmOverloads
+    public fun attachRole(
+        bot: Bot,
+        role: Role,
+        config: SmpHostConfig = defaultConfig,
+        commandSink: Consumer<String>? = null,
+    ): ManagedBot {
+        val party = (config.party ?: PartyOptions()).copy(role = role)
+        return attach(bot, LevelSenses.Profile(bot.name, party = party), config.withParty(party), commandSink)
+    }
+
+    /**
+     * Saves, detaches and stops SMP execution for [bot]; returns true when [bot] was managed by this host.
+     */
+    public fun stopBot(bot: Bot): Boolean {
+        val detached = detach(bot.name)
+        bot.stop()
+        return detached
     }
 
     /**
      * Binds this host to [bots] as a [BotListener] so every spawn, despawn, death and removal is tracked automatically.
      */
-    public fun bind(bots: Bots): SmpHost {
+    public fun bind(bots: Bots): SmpHost = apply {
         boundBots?.removeListener(this)
         boundBots = bots
         bots.addListener(this)
-        return this
     }
 
     /**
@@ -381,6 +415,8 @@ public class SmpHost @JvmOverloads constructor(
             .withBrewing(config.brewing)
             .withVillagerHall(config.villagerHall)
             .withAnvilUpgrade(config.anvilUpgrade)
+            .withSmithingUpgrade(config.smithingUpgrade)
+            .withEnchantingLoop(config.enchantingLoop)
             .withSnapshotStore(store, defaultCheckpoint)
         ledger?.let { smp.withMarketLedger(it) }
         return smp

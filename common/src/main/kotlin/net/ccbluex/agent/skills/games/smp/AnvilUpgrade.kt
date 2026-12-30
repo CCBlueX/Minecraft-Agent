@@ -22,7 +22,6 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.SCRATCH_SLOT
 import net.ccbluex.agent.skills.craft.clearCarried
 import net.ccbluex.agent.skills.craft.openStation
 import net.ccbluex.agent.skills.gear.GearScore
@@ -97,34 +96,44 @@ public object AnvilUpgrade {
         "minecraft:unbreaking",
     )
 
+    private val MAX_ENCHANT_LEVELS: Map<String, Int> = mapOf(
+        "minecraft:protection" to 4,
+        "minecraft:fire_protection" to 4,
+        "minecraft:blast_protection" to 4,
+        "minecraft:projectile_protection" to 4,
+        "minecraft:thorns" to 3,
+        "minecraft:feather_falling" to 4,
+        "minecraft:depth_strider" to 3,
+        "minecraft:soul_speed" to 3,
+        "minecraft:sharpness" to 5,
+        "minecraft:smite" to 5,
+        "minecraft:looting" to 3,
+        "minecraft:fire_aspect" to 2,
+        "minecraft:knockback" to 2,
+        "minecraft:sweeping_edge" to 3,
+        "minecraft:efficiency" to 5,
+        "minecraft:fortune" to 3,
+        "minecraft:unbreaking" to 3,
+        "minecraft:power" to 5,
+    )
+
     private const val INPUT_SLOT = 0
     private const val SACRIFICE_SLOT = 1
     private const val RESULT_SLOT = 2
-    private const val SCAN_CAP = 16
-    private const val SCAN_Y = 4
 
     /**
      * Locates anvil blocks around [center] within [range], nearest first.
      */
     @JvmStatic
     @JvmOverloads
-    public fun findNearbyAnvils(level: Level, center: BlockPos, range: Double = 16.0): List<BlockPos> {
-        val r = range.toInt().coerceIn(1, SCAN_CAP)
-        val maxSqr = range * range
-        val found = ArrayList<BlockPos>()
-        for (dy in -SCAN_Y..SCAN_Y) {
-            for (dx in -r..r) {
-                for (dz in -r..r) {
-                    val pos = center.offset(dx, dy, dz)
-                    if (pos.distSqr(center) <= maxSqr && level.getBlockState(pos).block in ANVIL_BLOCKS) {
-                        found += pos
-                    }
-                }
-            }
-        }
-        found.sortBy { it.distSqr(center) }
-        return found
-    }
+    public fun findNearbyAnvils(level: Level, center: BlockPos, range: Double = 16.0): List<BlockPos> =
+        GearStationSupport.findNearbyBlocks(level, center, range, ANVIL_BLOCKS)
+
+    /**
+     * Maximum vanilla anvil tier for [enchantment], or 1 when single-level (such as Mending or Silk Touch).
+     */
+    @JvmStatic
+    public fun maxLevelOf(enchantment: Enchantment): Int = MAX_ENCHANT_LEVELS[enchantment.id] ?: 1
 
     /**
      * Whether [enchantment] from an enchanted book can meaningfully apply to [gear].
@@ -157,6 +166,7 @@ public object AnvilUpgrade {
         if (!options.enabled) return null
         if (!player.isCreative && player.experienceLevel <= 0) return null
         val inv = player.inventory
+        planBookCombine(inv)?.let { return it }
         planBookApplication(inv)?.let { return it }
         planGearRepair(inv, options.repairDurabilityThreshold)?.let { return it }
         return null
@@ -178,8 +188,8 @@ public object AnvilUpgrade {
     }
 
     /**
-     * Executes the next planned anvil book-enchant or gear-repair operation, temporarily unequipping and re-equipping
-     * worn armor cleanly around the anvil session.
+     * Executes the next planned anvil book-merge, book-enchant or gear-repair operation, temporarily unequipping and
+     * re-equipping worn armor cleanly around the anvil session.
      */
     @JvmStatic
     @JvmOverloads
@@ -192,15 +202,20 @@ public object AnvilUpgrade {
     ): AnvilUpgradeResult {
         if (!options.enabled || abort.asBoolean || senses.isCombatTagged) return AnvilUpgradeResult()
         val plan = planNextUpgrade(agent.body.player, options) ?: return AnvilUpgradeResult()
-        val prepared = prepareTargetInInventory(agent, plan) ?: return AnvilUpgradeResult()
+        val prepared = GearStationSupport.prepareTargetInInventory(agent, plan.targetSlot)
+            ?: return AnvilUpgradeResult()
         if (prepared.second != null) waitTicks(2)
         val menu = openAnvil(agent, center, options)
         return try {
-            if (menu == null) AnvilUpgradeResult() else executeInAnvilMenu(agent, menu, prepared.first, options, abort)
+            if (menu == null) {
+                AnvilUpgradeResult()
+            } else {
+                executeInAnvilMenu(agent, menu, plan.copy(targetSlot = prepared.first), options, abort)
+            }
         } finally {
             prepared.second?.let { equipSlot ->
                 waitTicks(4)
-                restoreArmorSlot(agent, prepared.first.targetSlot, equipSlot)
+                GearStationSupport.restoreArmorSlot(agent, prepared.first, equipSlot)
             }
         }
     }
@@ -215,14 +230,15 @@ public object AnvilUpgrade {
         agent.standStill()
         var books = 0
         var repaired = 0
+        var merged = 0
         var spent = 0
         try {
             waitTicks(2)
-            val targetMenuSlot = menuSlotFor(menu, plan.targetSlot) ?: return AnvilUpgradeResult()
-            val sacMenuSlot = menuSlotFor(menu, plan.sacrificeSlot) ?: return AnvilUpgradeResult()
-            placeIntoAnvilSlot(agent, menu, targetMenuSlot, INPUT_SLOT)
+            val targetMenuSlot = GearStationSupport.menuSlotFor(menu, plan.targetSlot) ?: return AnvilUpgradeResult()
+            val sacMenuSlot = GearStationSupport.menuSlotFor(menu, plan.sacrificeSlot) ?: return AnvilUpgradeResult()
+            GearStationSupport.placeIntoSlot(agent, menu, targetMenuSlot, INPUT_SLOT)
             waitTicks(2)
-            placeIntoAnvilSlot(agent, menu, sacMenuSlot, SACRIFICE_SLOT)
+            GearStationSupport.placeIntoSlot(agent, menu, sacMenuSlot, SACRIFICE_SLOT)
             val player = agent.body.player
             tickConditional(12) {
                 abort.asBoolean ||
@@ -236,17 +252,26 @@ public object AnvilUpgrade {
                 agent.body.clickContainer(RESULT_SLOT, 0, ContainerInput.QUICK_MOVE)
                 waitTicks(3)
                 if (menu.slots.getOrNull(RESULT_SLOT)?.item?.isEmpty == true) {
-                    if (plan.kind == AnvilActionKind.APPLY_BOOK) books++ else repaired++
+                    when (plan.kind) {
+                        AnvilActionKind.APPLY_BOOK -> books++
+                        AnvilActionKind.COMBINE_BOOKS -> merged++
+                        AnvilActionKind.COMBINE_GEAR, AnvilActionKind.REPAIR_MATERIAL -> repaired++
+                    }
                     spent = (levelsBefore - player.experienceLevel).coerceAtLeast(cost.coerceAtLeast(0))
                 }
             }
         } finally {
-            returnLeftoverInput(agent, menu, INPUT_SLOT)
-            returnLeftoverInput(agent, menu, SACRIFICE_SLOT)
+            GearStationSupport.returnLeftoverInput(agent, menu, INPUT_SLOT)
+            GearStationSupport.returnLeftoverInput(agent, menu, SACRIFICE_SLOT)
             agent.clearCarried(menu)
             if (agent.body.containerMenu != null) agent.body.closeContainer()
         }
-        return AnvilUpgradeResult(booksApplied = books, itemsRepaired = repaired, levelsSpent = spent)
+        return AnvilUpgradeResult(
+            booksApplied = books,
+            itemsRepaired = repaired,
+            levelsSpent = spent,
+            booksMerged = merged,
+        )
     }
 
     private suspend fun openAnvil(agent: Agent, center: BlockPos, options: AnvilOptions): AnvilMenu? {
@@ -260,72 +285,29 @@ public object AnvilUpgrade {
         return agent.openStation(ANVIL_BLOCKS.first(), ANVIL_ITEM) { it is AnvilMenu } as? AnvilMenu
     }
 
-    private fun prepareTargetInInventory(agent: Agent, plan: AnvilPlan): Pair<AnvilPlan, EquipmentSlot?>? {
-        if (plan.targetSlot < Inventory.INVENTORY_SIZE) return plan to null
-        val equipSlot = equipmentSlotFor(plan.targetSlot) ?: return null
-        val inv = agent.body.player.inventory
-        val emptyHotbar = (0 until Inventory.SELECTION_SIZE).firstOrNull { inv.getItem(it).isEmpty }
-        if (emptyHotbar != null) {
-            agent.body.swapWithHotbar(GearScore.wornIndex(equipSlot), emptyHotbar)
-            return plan.copy(targetSlot = emptyHotbar) to equipSlot
+    private fun planBookCombine(inv: Inventory): AnvilPlan? {
+        val books = (0 until Inventory.INVENTORY_SIZE)
+            .map { it to inv.getItem(it) }
+            .filter { (_, stack) -> stack.`is`(VillagerHall.ENCHANTED_BOOK) && stack.storedEnchantments.isNotEmpty() }
+        for (i in books.indices) {
+            val (slotA, bookA) = books[i]
+            for (j in i + 1 until books.size) {
+                val (slotB, bookB) = books[j]
+                val shared = bookA.storedEnchantments.entries.firstOrNull { (ench, lvl) ->
+                    bookB.storedEnchantments[ench] == lvl && lvl < maxLevelOf(ench)
+                } ?: continue
+                return AnvilPlan(AnvilActionKind.COMBINE_BOOKS, slotA, slotB, shared.key.id)
+            }
         }
-        val emptyMain = (Inventory.SELECTION_SIZE until Inventory.INVENTORY_SIZE)
-            .firstOrNull { inv.getItem(it).isEmpty }
-            ?: return null
-        agent.body.swapWithHotbar(emptyMain, SCRATCH_SLOT)
-        agent.body.swapWithHotbar(GearScore.wornIndex(equipSlot), SCRATCH_SLOT)
-        agent.body.swapWithHotbar(emptyMain, SCRATCH_SLOT)
-        return plan.copy(targetSlot = emptyMain) to equipSlot
+        return null
     }
-
-    private fun restoreArmorSlot(agent: Agent, expectedSlot: Int, target: EquipmentSlot) {
-        val inv = agent.body.player.inventory
-        val slot = if (GearScore.armorSlot(inv.getItem(expectedSlot)) == target) {
-            expectedSlot
-        } else {
-            (0 until Inventory.INVENTORY_SIZE)
-                .filter { GearScore.armorSlot(inv.getItem(it)) == target }
-                .maxByOrNull { GearScore.armorScore(inv.getItem(it)) }
-                ?: return
-        }
-        val hotbar = if (slot < Inventory.SELECTION_SIZE) {
-            slot
-        } else {
-            val spare = (0 until Inventory.SELECTION_SIZE).firstOrNull { inv.getItem(it).isEmpty } ?: SCRATCH_SLOT
-            agent.body.swapWithHotbar(slot, spare)
-            spare
-        }
-        agent.body.swapWithHotbar(GearScore.wornIndex(target), hotbar)
-    }
-
-    private fun placeIntoAnvilSlot(agent: Agent, menu: AnvilMenu, fromMenuSlot: Int, anvilSlot: Int) {
-        agent.body.clickContainer(fromMenuSlot, 0, ContainerInput.PICKUP)
-        agent.body.clickContainer(anvilSlot, 0, ContainerInput.PICKUP)
-        if (!menu.carried.isEmpty) agent.body.clickContainer(fromMenuSlot, 0, ContainerInput.PICKUP)
-    }
-
-    private fun returnLeftoverInput(agent: Agent, menu: AnvilMenu, anvilSlot: Int) {
-        if (menu.slots.getOrNull(anvilSlot)?.item?.isEmpty == false) {
-            agent.body.clickContainer(anvilSlot, 0, ContainerInput.QUICK_MOVE)
-        }
-    }
-
-    private fun menuSlotFor(menu: AnvilMenu, invSlot: Int): Int? = menu.slots.firstOrNull {
-        it.isPlayerInventory && it.containerSlot == invSlot
-    }?.index
 
     private fun planBookApplication(inv: Inventory): AnvilPlan? {
         val books = (0 until Inventory.INVENTORY_SIZE)
             .map { it to inv.getItem(it) }
             .filter { (_, stack) -> stack.`is`(VillagerHall.ENCHANTED_BOOK) && stack.storedEnchantments.isNotEmpty() }
         if (books.isEmpty()) return null
-        val wornPriority = listOf(
-            EquipmentSlot.CHEST,
-            EquipmentSlot.LEGS,
-            EquipmentSlot.HEAD,
-            EquipmentSlot.FEET,
-        ).map(GearScore::wornIndex)
-        val gearSlots = wornPriority + (0 until Inventory.INVENTORY_SIZE).toList()
+        val gearSlots = GearStationSupport.orderedGearSlots()
         for ((bookSlot, book) in books) {
             for ((ench, bookLevel) in book.storedEnchantments) {
                 val targetSlot = gearSlots.firstOrNull { slot ->
@@ -339,16 +321,8 @@ public object AnvilUpgrade {
         return null
     }
 
-    private fun planGearRepair(inv: Inventory, threshold: Double): AnvilPlan? {
-        val wornPriority = listOf(
-            EquipmentSlot.CHEST,
-            EquipmentSlot.LEGS,
-            EquipmentSlot.HEAD,
-            EquipmentSlot.FEET,
-        ).map(GearScore::wornIndex)
-        val gearSlots = wornPriority + (0 until Inventory.INVENTORY_SIZE).toList()
-        return gearSlots.firstNotNullOfOrNull { repairPlanForSlot(inv, it, threshold) }
-    }
+    private fun planGearRepair(inv: Inventory, threshold: Double): AnvilPlan? =
+        GearStationSupport.orderedGearSlots().firstNotNullOfOrNull { repairPlanForSlot(inv, it, threshold) }
 
     private fun repairPlanForSlot(inv: Inventory, slot: Int, threshold: Double): AnvilPlan? {
         val gear = inv.getItem(slot)
@@ -365,15 +339,7 @@ public object AnvilUpgrade {
     private fun repairMaterialFor(item: Item): Item? = when {
         item.id.startsWith("minecraft:diamond_") -> Items.DIAMOND
         item.id.startsWith("minecraft:iron_") -> Items.IRON_INGOT
-        item.id.startsWith("minecraft:netherite_") -> Item.of("netherite_ingot")
-        else -> null
-    }
-
-    private fun equipmentSlotFor(invSlot: Int): EquipmentSlot? = when (invSlot - Inventory.INVENTORY_SIZE) {
-        0 -> EquipmentSlot.FEET
-        1 -> EquipmentSlot.LEGS
-        2 -> EquipmentSlot.CHEST
-        3 -> EquipmentSlot.HEAD
+        item.id.startsWith("minecraft:netherite_") -> SmithingUpgrade.NETHERITE_INGOT
         else -> null
     }
 }
