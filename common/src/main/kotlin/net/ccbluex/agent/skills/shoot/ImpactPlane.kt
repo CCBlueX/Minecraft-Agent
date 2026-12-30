@@ -32,7 +32,7 @@ import kotlin.math.abs
 internal class ImpactPlane(val direction: Vec3) {
 
     val across: Vec3 = direction.right()
-    val up: Vec3 = direction.cross(across)
+    val up: Vec3 = across.cross(direction)
 
     /**
      * How level and how steep the arrow comes in, as the cosine and the sine of its angle.
