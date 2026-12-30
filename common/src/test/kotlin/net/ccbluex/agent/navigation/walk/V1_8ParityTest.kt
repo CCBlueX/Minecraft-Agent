@@ -21,10 +21,12 @@ package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.navigation.BodyTraits
 import net.ccbluex.agent.navigation.Bridging
 import net.ccbluex.agent.navigation.Listener
+import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Navigator
@@ -43,12 +45,19 @@ import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.fight.BuiltInFight
+import net.ccbluex.agent.skills.fight.Kits
 import net.ccbluex.agent.skills.fight.Rules
+import net.ccbluex.agent.skills.fight.Skill
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
+import net.ccbluex.agent.skills.voidrescue.VoidSafety
 import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.world.BlockHitResult
+import net.ccbluex.agent.world.Input
+import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Entity
+import net.minecraft.world.entity.projectile.FishingHook
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
@@ -231,5 +240,157 @@ internal class V1_8ParityTest {
         repeat(20) { fight.tick(agent) }
 
         assertTrue(attacks >= 5, "Expected 1.8 CPS combat to land repeated hits at low attackStrength, got $attacks")
+    }
+
+    @Test
+    fun `V1_8 sword block-hits after landing a strike and releases automatically`() {
+        val world = TestWorld.flat().apply { mechanics = Mechanics.V1_8 }
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 2.8)).apply { setOnGround(true) }
+        var blockStarts = 0
+        var blockReleases = 0
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            isCombat1_8 = true
+        }
+        val body = object : AgentBody by base {
+            override fun startUsingItem(hand: InteractionHand): Boolean {
+                if (hand == InteractionHand.MAIN_HAND) blockStarts++
+                return true
+            }
+
+            override fun releaseUsingItem() {
+                blockReleases++
+            }
+        }
+        val fight = BuiltInFight(
+            body = body,
+            skillLevel = SkillLevel.HARD,
+            personality = Personality.BALANCED,
+            rules = Rules.DEFAULT.copy(oldCombat = true, reaction = 0.0),
+            random = Random(3),
+        )
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rival.toAgent())
+
+        repeat(40) { fight.tick(agent) }
+
+        assertTrue(blockStarts > 0, "Expected 1.8 sword combat to block-hit after strikes")
+        assertTrue(blockReleases > 0, "Expected 1.8 sword block-hit to release cleanly after its short window")
+    }
+
+    @Test
+    fun `V1_8 rod hook switches straight back to sword and holds combo window`() {
+        val world = TestWorld.flat().apply { mechanics = Mechanics.V1_8 }
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.FISHING_ROD))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 6.2)).apply { setOnGround(true) }
+        var rodCasts = 0
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            isCombat1_8 = true
+        }
+        val body = object : AgentBody by base {
+            override fun useItem(hand: InteractionHand): Boolean {
+                if (me.inventory.selectedSlot == 1) {
+                    rodCasts++
+                    val hook = FishingHook(me, level, 0, 0).apply { setPos(0.5, 1.6, 6.1) }
+                    me.fishing = hook
+                    rival.hurtTime = 10
+                    return true
+                }
+                return false
+            }
+        }
+        val rules = Kits.CLASSIC.rules.copy(skills = setOf(Skill.ROD), oldCombat = true, reaction = 0.0)
+        val fight = BuiltInFight(
+            body = body,
+            skillLevel = SkillLevel.HARD,
+            personality = Personality.BALANCED,
+            rules = rules,
+            random = Random(1),
+        )
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rival.toAgent())
+
+        repeat(6) { fight.tick(agent) }
+        assertEquals(1, rodCasts, "Expected initial 1.8 rod cast at mid range")
+        assertEquals(0, me.inventory.selectedSlot, "Expected immediate swap back to sword after rod hook")
+
+        // Next 20 ticks inside comboUntil window should keep sword held instead of re-casting rod
+        rival.hurtTime = 0
+        me.fishing = null
+        repeat(20) { fight.tick(agent) }
+        assertEquals(1, rodCasts, "Expected rod combo window to commit to melee instead of re-rodding")
+    }
+
+    @Test
+    fun `V1_8 void clutch catches lateral knockback off 1-thick bridge under 3-tick latency`() {
+        val world = TestWorld().apply {
+            mechanics = Mechanics.V1_8
+            fill(-4, 63, 0, 4, 63, 0)
+        }
+        val level = TestLevel(world)
+        val bridge = Vec3(0.5, 64.0, 0.5)
+        val player = level.playerNamed("Me", bridge).apply {
+            yRot = 180f
+            xRot = 25f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.COBBLESTONE, 32))
+        }
+        val base = V1_8TestBody(world = world, mcPlayer = player, latencyMillis = 150, confirmDelayTicks = 3)
+        var placed = 0
+        val fake = FakeAgentBody(player).apply { isCombat1_8 = true }
+        val agentBody = object : AgentBody by fake {
+            override val level = base.level
+            override val traits = base.traits
+            override val latencyMillis = 150
+            override val sentRotation get() = base.sentRotation
+            override val movementYRot get() = base.movementYRot
+            override var safeWalk: Boolean
+                get() = base.safeWalk
+                set(value) {
+                    base.safeWalk = value
+                }
+            override fun look(rotation: ViewRotation, purpose: LookPurpose) = base.look(rotation, purpose)
+            override fun press(input: Input, exact: Boolean) = base.press(input, exact)
+            override fun selectHotbarSlot(slot: Int) = base.selectHotbarSlot(slot)
+            override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
+                val ok = base.useItemOn(hand, hit)
+                if (ok) placed++
+                return ok
+            }
+        }
+        val rescue = VoidSafety()
+        val navigator = Navigator(agentBody)
+        val agent = Agent(agentBody, navigator, Skills(voidRescue = rescue))
+        // Stand one tick on the bridge so VoidSafety records safeGround before melee knockback
+        agent.tick()
+        base.step()
+
+        val start = Vec3(0.5, 64.0, 0.9)
+        val knockback = Vec3(0.0, 0.35, 0.32)
+        base.motion.reset(start, knockback, onGround = false)
+        player.setPos(start.x, start.y, start.z)
+        player.setDeltaMovement(knockback.x, knockback.y, knockback.z)
+        player.setOnGround(false)
+
+        repeat(25) {
+            agent.tick()
+            base.step()
+        }
+
+        assertTrue(placed > 0, "Expected V1_8 void clutch to attach catch block(s) under 3t latency")
+        assertTrue(player.y >= 63.5, "Expected clutch block to save player on bridge level, got y=${player.y}")
     }
 }

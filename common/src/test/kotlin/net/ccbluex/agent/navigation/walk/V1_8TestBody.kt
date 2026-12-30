@@ -187,7 +187,8 @@ internal class V1_8TestBody(
 
     fun step() {
         while (answers.isNotEmpty() && answers.first().dueTick <= mcPlayer.tickCount) {
-            onAnswer?.invoke(answers.removeFirst().pos)
+            val pos = answers.removeFirst().pos
+            onAnswer?.invoke(pos)
         }
         nextRotation?.let {
             mcPlayer.yRot = it.yRot
