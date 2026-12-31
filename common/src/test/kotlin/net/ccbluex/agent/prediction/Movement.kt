@@ -29,36 +29,53 @@ import net.ccbluex.agent.math.Vec3
 internal class Movement {
     var pos = Vec3(0.5, 0.0, 0.5)
     var velocity = Velocity(0.0, 0.0, 0.0)
+    var averageVelocity: Vec3? = null
     var yRot = 0f
+    var xRot = 0f
     var flags = Sample.ON_GROUND
     var turnRate = 0.0
+    var recentTurn = 0.0
     var straightness = 1.0
     var reversals = 0
     var stillTicks = 0
     var confinement = 10.0
     var center: Vec3? = null
     var airShare = 0.0
+    var jumps = 0
+    var recentRise = 0.0
+    var isBuilding = false
     var nearestOther: OtherPlayer? = null
 
     fun kinematics() = Kinematics(
-        sample = Sample(tick = 40, pos = pos, yRot = yRot, xRot = 0f, flags = flags),
+        sample = Sample(tick = 40, pos = pos, yRot = yRot, xRot = xRot, flags = flags),
         velocity = velocity,
         turnRate = turnRate,
-        recentTurn = 0.0,
+        recentTurn = recentTurn,
         habits = Habits(
             ticks = 40,
-            averageVelocity = Vec3(velocity.x, 0.0, velocity.z),
+            averageVelocity = averageVelocity ?: Vec3(velocity.x, 0.0, velocity.z),
             center = center ?: pos,
             confinement = confinement,
             airShare = airShare,
             straightness = straightness,
             persistence = Persistence.UNKNOWN,
-            jumps = 0,
+            jumps = jumps,
             reversals = reversals,
             stillTicks = stillTicks,
-            recentRise = 0.0,
+            recentRise = recentRise,
         ),
-        isBuilding = false,
+        isBuilding = isBuilding,
         nearestOther = nearestOther,
     )
+
+    companion object {
+        /**
+         * Someone who runs to the east.
+         */
+        fun runner() = Movement().apply {
+            velocity = Velocity(0.28, 0.0, 0.0)
+            yRot = -90f
+            flags = Sample.ON_GROUND or Sample.SPRINTING
+        }
+    }
 }
