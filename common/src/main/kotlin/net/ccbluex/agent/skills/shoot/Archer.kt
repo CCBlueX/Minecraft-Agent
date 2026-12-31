@@ -94,8 +94,7 @@ public class Archer(private val body: AgentBody) {
     /**
      * The view that brings an arrow to [target] from a bow drawn for [drawTicks] when it leaves, which is in [delay]
      * ticks: 1 is for a view that is on its way to the server first. [mixture] is weighed against what this expects of
-     * [target]. Null when the arrow does not get there, not with this [clearance], or when nothing is known about where
-     * [target] goes.
+     * [target]. Null when no arrow gets there with this [clearance], or when nobody knows where [target] goes.
      */
     @JvmOverloads
     public fun aimAt(
@@ -119,7 +118,7 @@ public class Archer(private val body: AgentBody) {
     /**
      * Whether an arrow let go now, along the view the server knows, is worth it. That compares this moment with what
      * the last two calls of [aimAt] with a delay of 1 expected of it, so ask for such an aim on every tick. The bow is
-     * drawn for [drawTicks], [overdrawnTicks] of them more than wanted, and each of those makes this less strict.
+     * drawn for [drawTicks], [overdrawnTicks] more than wanted: each makes this less strict, below 0 it is never true.
      */
     @JvmOverloads
     public fun shouldShoot(
@@ -128,6 +127,9 @@ public class Archer(private val body: AgentBody) {
         overdrawnTicks: Int,
         mixture: Mixture? = null,
     ): Boolean {
+        if (overdrawnTicks < 0) {
+            return false
+        }
         val aim = find(target, drawTicks, Clearance.ANY, delay = 0, mixture) ?: return false
         return release.isDue(target.uuid, tick, aim, view = body.sentRotation, overdrawnTicks = overdrawnTicks)
     }

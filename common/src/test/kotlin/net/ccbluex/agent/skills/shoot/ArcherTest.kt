@@ -112,6 +112,15 @@ class ArcherTest {
             archer.aimAt(target, DRAWN, clearance, mixture = mixture)
 
         /**
+         * Aims for some ticks as a player does: the server knows each view a tick later.
+         */
+        fun aimFor(ticks: Int, step: Vec3 = SPRINT) = repeat(ticks) {
+            val aim = assertNotNull(aim())
+            watch(ticks = 1, step)
+            look(aim.rotation)
+        }
+
+        /**
          * Where the target is expected ten ticks from now.
          */
         fun expected(): Vec3 = assertNotNull(archer.positionInTicks(target, 10.0))
@@ -181,7 +190,7 @@ class ArcherTest {
             range.drift = Vec3(0.28, 0.0, 0.0)
             range.watch(ticks = 20, step = Vec3.ZERO)
             val aim = assertNotNull(range.aim(), "$mechanics").rotation
-            val ahead = assertNotNull(range.body.eyePositionInTicks(1))
+            val ahead = range.body.eyePositionInTicks(1)
             val straight = ViewRotation.fromVector(range.target.position().subtract(ahead)).yRot
             assertTrue(range.hits(aim, step = Vec3.ZERO), "$mechanics")
             aim.yRot - straight
@@ -312,14 +321,23 @@ class ArcherTest {
         val range = Range()
         range.watch(ticks = 40)
         assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0), "nobody aimed yet")
-        repeat(4) {
-            val aim = assertNotNull(range.aim())
-            range.watch(ticks = 1)
-            range.look(aim.rotation)
-        }
+        range.aimFor(ticks = 4)
         assertTrue(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
         range.look(range.viewOfTarget())
         assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
+    }
+
+    @Test
+    fun `the bow is not let go before it is drawn as long as wanted`() {
+        for ((distance, missingTicks) in listOf(6 to 17, 12 to 10)) {
+            val range = Range(feet = TestWorld.feet(0, 1, distance))
+            range.watch(ticks = 40, step = Vec3.ZERO)
+            range.aimFor(ticks = 4, step = Vec3.ZERO)
+            for (overdrawnTicks in listOf(-missingTicks, -1, 0)) {
+                val isLetGo = range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks)
+                assertEquals(overdrawnTicks == 0, isLetGo, "$distance blocks away, $overdrawnTicks ticks")
+            }
+        }
     }
 
     @Test
