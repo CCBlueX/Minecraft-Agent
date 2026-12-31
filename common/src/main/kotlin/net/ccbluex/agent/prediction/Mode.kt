@@ -57,12 +57,12 @@ internal class Mode(
 
         /**
          * The modes to follow in [scene]. The first [GROUND_MODES] are always the same: it goes on as expected, it
-         * slows down, it keeps its speed. [posterior] is how likely the player took each of them lately, when known.
+         * slows down, it keeps its speed. [trust] is how likely the player took each of them lately, when known.
          *
          * From LiquidBounce: [AutoBowMotionPredictor.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionPredictor.kt#L227-L296)
          */
-        fun of(scene: Scene, posterior: DoubleArray?): List<Mode> {
-            val (expected, slowing, keeping) = groundWeights(scene, posterior)
+        fun of(scene: Scene, trust: DoubleArray?): List<Mode> {
+            val (expected, slowing, keeping) = groundWeights(scene, trust)
             val hop = if (scene.hopWeight > 0.05) scene.hopWeight * 0.60 else 0.0
             val flat = 1.0 - hop
             val modes = ArrayList<Mode>(5)
@@ -97,9 +97,9 @@ internal class Mode(
         )
 
         /**
-         * The geometric mean of what the scene speaks for and of the [posterior].
+         * The geometric mean of what the scene speaks for and of the [trust].
          */
-        private fun groundWeights(scene: Scene, posterior: DoubleArray?): DoubleArray {
+        private fun groundWeights(scene: Scene, trust: DoubleArray?): DoubleArray {
             val slowing = when {
                 scene.isConfined -> 0.30
                 scene.isOnIsland -> 0.26
@@ -115,10 +115,10 @@ internal class Mode(
                 else -> 0.28
             }
             val prior = doubleArrayOf(1.0 - slowing - keeping, slowing, keeping)
-            if (posterior == null) {
+            if (trust == null) {
                 return prior
             }
-            val fused = DoubleArray(GROUND_MODES) { sqrt(prior[it] * maxOf(posterior[it], 0.05)) }
+            val fused = DoubleArray(GROUND_MODES) { sqrt(prior[it] * maxOf(trust[it], 0.05)) }
             val sum = fused.sum()
             return DoubleArray(GROUND_MODES) { fused[it] / sum }
         }

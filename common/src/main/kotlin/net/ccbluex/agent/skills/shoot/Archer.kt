@@ -159,7 +159,7 @@ public class Archer(private val body: AgentBody) {
             mixture = mixture,
             pos = target.serverPosition,
             height = target.bbHeight.toDouble(),
-            lead = (own?.lead ?: (mixture.staleTicks + latency + delay)) + 0.5,
+            lead = (own?.lead ?: (mixture.staleTicks + latencyTicks + delay)) + 0.5,
             own = own,
             ownTrust = sources[target.uuid]?.first() ?: 0.5,
         )
@@ -210,7 +210,7 @@ public class Archer(private val body: AgentBody) {
             level = body.level,
             player = target,
             kinematics = kinematics,
-            watcher = eye,
+            eye = eye,
             trust = modes[target.uuid],
         )
         val height = target.bbHeight.toDouble()
@@ -220,7 +220,7 @@ public class Archer(private val body: AgentBody) {
     /**
      * Ticks between the last known position of the player and what the server does with an arrow that leaves now.
      */
-    private fun lead(points: AimPoints): Double = points.prediction.kinematics.velocity.age + latency
+    private fun lead(points: AimPoints): Double = points.prediction.kinematics.velocity.age + latencyTicks
 
-    private val latency: Double get() = body.latencyMillis / 50.0
+    private val latencyTicks: Double get() = body.latencyMillis / 50.0
 }

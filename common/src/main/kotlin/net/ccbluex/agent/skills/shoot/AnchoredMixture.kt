@@ -67,9 +67,9 @@ internal class AnchoredMixture(
      */
     fun feetAt(mode: Int, ticks: Double): Vec3 = anchors[mode].add(mixture.offsetAt(mode, age + lead + ticks))
 
-    fun spreadAt(mode: Int, ticks: Double): Spread {
+    fun covarianceAt(mode: Int, ticks: Double): Covariance {
         val ahead = (lead + ticks).coerceAtLeast(1.0)
-        return Spread(mixture.deviationAt(mode, ahead), mixture.correlationAt(mode, ahead))
+        return Covariance(mixture.deviationAt(mode, ahead), mixture.correlationAt(mode, ahead))
     }
 
     /**
@@ -151,7 +151,7 @@ internal class AnchoredMixture(
  * How far off the player may be from where a mode has it: the [deviation] along each axis, and how much x and z go
  * together, from -1 to 1.
  */
-internal class Spread(private val deviation: Vec3, private val correlation: Double) {
+internal class Covariance(private val deviation: Vec3, private val correlation: Double) {
 
     /**
      * How far it spreads along the unit vector [direction], as a variance.

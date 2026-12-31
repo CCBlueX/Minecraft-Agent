@@ -57,7 +57,7 @@ internal sealed interface PlayerPrediction {
 
     companion object {
         /**
-         * What [player] with [kinematics] does next in [level], seen from [watcher], the eyes of the one aiming at it.
+         * What [player] with [kinematics] does next in [level], for someone aiming at it whose eyes are at [eye].
          * Nobody knows the keys it presses, so this follows a few ways to go on and weighs them; [trust] is how likely
          * it took each of the ground modes lately, when known.
          *
@@ -67,14 +67,14 @@ internal sealed interface PlayerPrediction {
             level: Level,
             player: Entity?,
             kinematics: Kinematics,
-            watcher: Vec3,
+            eye: Vec3,
             trust: DoubleArray? = null,
         ): PlayerPrediction {
             if (isStanding(kinematics)) {
                 return Standing(kinematics)
             }
             val ground = Ground(level, player)
-            val scene = Scene.of(kinematics, Gait.of(kinematics, watcher), ground)
+            val scene = Scene.of(kinematics, Gait.of(kinematics, eye), ground)
             val modes = Mode.of(scene, trust)
             return Moving(
                 kinematics = kinematics,

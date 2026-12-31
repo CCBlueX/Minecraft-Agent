@@ -199,10 +199,10 @@ internal class MixedOdds(private val mixture: AnchoredMixture, private val launc
         return HitMap(
             plane,
             weights.indices.map { mode ->
-                val spread = mixture.spreadAt(mode, ticks)
+                val covariance = mixture.covarianceAt(mode, ticks)
                 val deviation = Deviation(
-                    across = sqrt(spread.varianceAlong(plane.across) * doubt * doubt + variance),
-                    up = sqrt(spread.varianceAlong(plane.up) * doubt * doubt + variance),
+                    across = sqrt(covariance.varianceAlong(plane.across) * doubt * doubt + variance),
+                    up = sqrt(covariance.varianceAlong(plane.up) * doubt * doubt + variance),
                 )
                 place(
                     plane = plane,

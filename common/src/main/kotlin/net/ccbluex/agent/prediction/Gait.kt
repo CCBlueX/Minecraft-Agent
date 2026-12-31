@@ -52,7 +52,7 @@ internal class Gait(
     val speed: Double = hypot(velocity.x, velocity.z)
 
     companion object {
-        fun of(kinematics: Kinematics, watcher: Vec3): Gait {
+        fun of(kinematics: Kinematics, eye: Vec3): Gait {
             val sample = kinematics.sample
             val velocity = kinematics.velocity
             val look = look(sample)
@@ -66,7 +66,7 @@ internal class Gait(
                 isSpeedBridging = isSpeedBridging,
                 isBridging = (sample.isSneaking || kinematics.isBuilding || isSpeedBridging) && alignment < -0.25,
                 isInMelee = kinematics.nearestOtherDistance < 6.0,
-                isDuelStrafing = isDuelStrafing(kinematics, watcher, look, hypot(steady.x, steady.z)),
+                isDuelStrafing = isDuelStrafing(kinematics, eye, look, hypot(steady.x, steady.z)),
             )
         }
 
@@ -90,14 +90,14 @@ internal class Gait(
             return Vec3(0.45 * velocity.x + 0.55 * average.x, 0.0, 0.45 * velocity.z + 0.55 * average.z)
         }
 
-        private fun isDuelStrafing(kinematics: Kinematics, watcher: Vec3, look: Vec3, speed: Double): Boolean {
+        private fun isDuelStrafing(kinematics: Kinematics, eye: Vec3, look: Vec3, speed: Double): Boolean {
             if (!kinematics.sample.onGround || kinematics.isHurt || kinematics.nearestOtherDistance < 6.0 ||
                 speed > 0.22 || kinematics.habits.reversals > 0
             ) {
                 return false
             }
-            val dx = watcher.x - kinematics.pos.x
-            val dz = watcher.z - kinematics.pos.z
+            val dx = eye.x - kinematics.pos.x
+            val dz = eye.z - kinematics.pos.z
             val distance = hypot(dx, dz)
             return distance >= 18.0 && (dx * look.x + dz * look.z) / distance > 0.70
         }

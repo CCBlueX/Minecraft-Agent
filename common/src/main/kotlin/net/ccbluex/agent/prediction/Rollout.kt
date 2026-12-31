@@ -175,7 +175,7 @@ internal class Rollout(
 
     private fun slowDown(tick: Int) {
         if (!onGround) {
-            glide()
+            slowDownInAir()
             return
         }
         val speed = speed
@@ -210,7 +210,7 @@ internal class Rollout(
     /**
      * Air keeps nine tenths of the velocity a tick, and the keys add a little to it.
      */
-    private fun glide() {
+    private fun slowDownInAir() {
         val speed = speed
         var gainX = 0.0
         var gainZ = 0.0
