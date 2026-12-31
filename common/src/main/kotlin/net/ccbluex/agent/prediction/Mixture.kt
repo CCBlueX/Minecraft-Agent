@@ -45,7 +45,7 @@ public interface Mixture {
     public val staleTicks: Int
 
     /**
-     * How many modes there are.
+     * Modes are numbered from 0 to one below this.
      */
     public val modeCount: Int
 

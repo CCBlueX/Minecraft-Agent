@@ -42,7 +42,7 @@ internal class Mode(
     /**
      * What it keeps of its speed each tick from the seventh on.
      */
-    val lateDecay: Double = 1.0,
+    val lateDrag: Double = 1.0,
 
     /**
      * Ticks until it jumps, null when it does not.
@@ -70,7 +70,7 @@ internal class Mode(
             modes += if (scene.isSteadyRunner) {
                 Mode(weight = slowing * flat, steering = 0.35, decay = 1.45)
             } else {
-                Mode(weight = slowing * flat, steering = 0.35, decay = 1.60, lateDecay = 0.88)
+                Mode(weight = slowing * flat, steering = 0.35, decay = 1.60, lateDrag = 0.88)
             }
             modes += Mode(weight = keeping * flat, steering = 1.50, decay = 0.65)
             if (hop > 0.0) {

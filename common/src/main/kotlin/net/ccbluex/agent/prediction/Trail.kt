@@ -21,6 +21,7 @@ package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.horizontalDistanceTo
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -154,7 +155,7 @@ internal class Trail {
             return Vec3.ZERO
         }
         val velocity = Vec3((last.pos.x - first.pos.x) / ticks, 0.0, (last.pos.z - first.pos.z) / ticks)
-        return if (hypot(velocity.x, velocity.z) < 0.7) velocity else Vec3.ZERO
+        return if (velocity.horizontalDistance() < 0.7) velocity else Vec3.ZERO
     }
 
     /**
@@ -198,8 +199,7 @@ internal class Trail {
         val center = center(count)
         var farthest = 0.0
         for (i in size - count until size) {
-            val pos = samples[i].pos
-            farthest = maxOf(farthest, hypot(pos.x - center.x, pos.z - center.z))
+            farthest = maxOf(farthest, samples[i].pos.horizontalDistanceTo(center))
         }
         return farthest
     }
@@ -228,16 +228,12 @@ internal class Trail {
         val start = size - 11
         var way = 0.0
         for (i in start + 1 until size) {
-            val from = samples[i - 1].pos
-            val to = samples[i].pos
-            way += hypot(to.x - from.x, to.z - from.z)
+            way += samples[i].pos.horizontalDistanceTo(samples[i - 1].pos)
         }
         if (way <= 0.3) {
             return 1.0
         }
-        val from = samples[start].pos
-        val to = last.pos
-        return (hypot(to.x - from.x, to.z - from.z) / way).coerceIn(0.0, 1.0)
+        return (last.pos.horizontalDistanceTo(samples[start].pos) / way).coerceIn(0.0, 1.0)
     }
 
     fun persistence(): Persistence {
@@ -274,8 +270,7 @@ internal class Trail {
         var still = 0
         for (i in size - 2 downTo maxOf(0, size - 45)) {
             val sample = samples[i]
-            val moved = hypot(sample.pos.x - last.pos.x, sample.pos.z - last.pos.z)
-            if (moved > 0.03 || abs(sample.pos.y - last.pos.y) > 0.05) {
+            if (sample.pos.horizontalDistanceTo(last.pos) > 0.03 || abs(sample.pos.y - last.pos.y) > 0.05) {
                 break
             }
             still = last.tick - sample.tick
@@ -302,7 +297,7 @@ internal class Trail {
     }
 
     companion object {
-        const val UNCONFINED = 99.0
+        private const val UNCONFINED = 99.0
         private const val MAX_TICKS = 140
         private const val HOVER_TICKS = 15
         private const val TELEPORT_DISTANCE_SQR = 9.0

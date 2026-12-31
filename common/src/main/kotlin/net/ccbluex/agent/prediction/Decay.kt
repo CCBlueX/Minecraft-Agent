@@ -22,7 +22,6 @@ package net.ccbluex.agent.prediction
 import net.ccbluex.agent.math.Vec3
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.pow
 
 /**
@@ -56,7 +55,7 @@ internal class Decay(
             val kept = keptOverTicks(kinematics, gait)
             val perTick = decayPerTick(kept)
             val isEven = gait.alignment > 0.65 && straightness > 0.75 &&
-                hypot(average.x, average.z) > 0.04 && !gait.isInMelee
+                average.horizontalDistance() > 0.04 && !gait.isInMelee
             val slow = maxOf(exp(-1.0 / 36.0), perTick)
             val keptFast = meanOverTicks(FAST)
             val keptSlow = meanOverTicks(slow)
@@ -111,11 +110,10 @@ internal class Decay(
             } else if (habits.reversals == 1) {
                 ticks *= 0.72
             }
-            val isInMelee = kinematics.nearestOtherDistance < 5.5
-            if (isInMelee) {
+            if (kinematics.isOtherClose) {
                 ticks = minOf(ticks, 9.0)
             }
-            if (isRunningStraight(kinematics, gait, isInMelee)) {
+            if (isRunningStraight(kinematics, gait)) {
                 ticks = maxOf(ticks, 55.0)
             } else if (habits.straightness < 0.70) {
                 ticks = minOf(ticks, 7.5)
@@ -137,12 +135,12 @@ internal class Decay(
             else -> 16.0
         }
 
-        private fun isRunningStraight(kinematics: Kinematics, gait: Gait, isInMelee: Boolean): Boolean =
+        private fun isRunningStraight(kinematics: Kinematics, gait: Gait): Boolean =
             kinematics.habits.straightness > 0.94 &&
                 gait.alignment > 0.80 &&
                 kinematics.habits.reversals == 0 &&
                 kinematics.recentTurn < 14.0 &&
-                !isInMelee &&
+                !kinematics.isOtherClose &&
                 !kinematics.sample.isSlowed
 
         /**

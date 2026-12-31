@@ -24,8 +24,8 @@ import java.util.UUID
 import kotlin.math.exp
 
 /**
- * How likely each of a few guesses at where a player goes is the right one, by how close the earlier ones came. Without
- * any news each goes back to its [prior].
+ * How likely each of a few guesses at where a player goes is the right one, by how close the earlier ones came. Every
+ * check also pulls each a little back to its [prior].
  *
  * From LiquidBounce: [AutoBowImmTracker.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowImmTracker.kt#L28-L122), [AutoBowAiSkillTracker.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiSkillTracker.kt#L31-L122)
  */

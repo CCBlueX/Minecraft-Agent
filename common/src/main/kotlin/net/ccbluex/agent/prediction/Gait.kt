@@ -49,7 +49,7 @@ internal class Gait(
      */
     val isDuelStrafing: Boolean,
 ) {
-    val speed: Double = hypot(velocity.x, velocity.z)
+    val speed: Double = velocity.horizontalDistance()
 
     companion object {
         fun of(kinematics: Kinematics, eye: Vec3): Gait {
@@ -66,7 +66,7 @@ internal class Gait(
                 isSpeedBridging = isSpeedBridging,
                 isBridging = (sample.isSneaking || kinematics.isBuilding || isSpeedBridging) && alignment < -0.25,
                 isInMelee = kinematics.nearestOtherDistance < 6.0,
-                isDuelStrafing = isDuelStrafing(kinematics, eye, look, hypot(steady.x, steady.z)),
+                isDuelStrafing = isDuelStrafing(kinematics, eye, look, steady.horizontalDistance()),
             )
         }
 
@@ -84,7 +84,7 @@ internal class Gait(
         private fun steadyVelocity(kinematics: Kinematics): Vec3 {
             val velocity = kinematics.velocity
             val average = kinematics.habits.averageVelocity
-            if (hypot(average.x, average.z) <= 0.04) {
+            if (average.horizontalDistance() <= 0.04) {
                 return Vec3(velocity.x, 0.0, velocity.z)
             }
             return Vec3(0.45 * velocity.x + 0.55 * average.x, 0.0, 0.45 * velocity.z + 0.55 * average.z)

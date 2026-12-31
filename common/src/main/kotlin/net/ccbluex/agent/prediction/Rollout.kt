@@ -21,6 +21,7 @@ package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -33,19 +34,19 @@ import kotlin.math.sin
  * Follows a player tick by tick as it goes on in one [mode]. Its velocity is split into a slow and a fast part, which
  * fade as [Decay] says.
  *
- * From LiquidBounce: [AutoBowMotionSteering.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionSteering.kt#L33-L306)
+ * From LiquidBounce: [AutoBowMotionSteering.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionSteering.kt#L33-L309)
  */
 internal class Rollout(
     val ground: Ground,
     val kinematics: Kinematics,
     val scene: Scene,
-    val mode: Mode,
+    private val mode: Mode,
 ) {
     private val decay = scene.decay
     private val slowShare = decay.slowShare.pow(mode.decay).coerceIn(0.0, 0.99)
     private val slowDecay = decay.slow.pow(0.65 + 0.35 * mode.decay).coerceIn(0.75, 0.998)
     private val fastDecay = decay.fast.pow(mode.decay).coerceIn(0.55, 0.96)
-    private val airAcceleration = (if (kinematics.sample.isSprinting) 0.0255 else 0.020) *
+    private val airAcceleration = (if (kinematics.sample.isSprinting) 0.0255 else PlayerMotion.AIR_SPEED.toDouble()) *
         decay.perTick.pow(mode.decay).coerceIn(0.58, 0.998).pow(3)
 
     var x = kinematics.pos.x
@@ -180,7 +181,8 @@ internal class Rollout(
         }
         val speed = speed
         if (tick <= 4 && speed > 0.03 && speed < scene.topSpeed) {
-            val gain = (0.546 * speed + 0.454 * scene.topSpeed) / speed
+            val drag = PlayerMotion.PLAIN_FRICTION * LivingEntity.BASE_HORIZONTAL_AIR_DRAG
+            val gain = drag + (1.0 - drag) * scene.topSpeed / speed
             vx *= gain
             vz *= gain
             slowX *= gain
@@ -192,8 +194,8 @@ internal class Rollout(
         slowX *= slowDecay
         slowZ *= slowDecay
         if (tick >= 7) {
-            slowX *= mode.lateDecay
-            slowZ *= mode.lateDecay
+            slowX *= mode.lateDrag
+            slowZ *= mode.lateDrag
         }
         if (hasReachedIsland && tick >= 6) {
             slowX *= 0.94

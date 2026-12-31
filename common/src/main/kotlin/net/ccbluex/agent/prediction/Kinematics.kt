@@ -51,6 +51,8 @@ internal class Kinematics(
 
     val nearestOtherDistance: Double get() = nearestOther?.distance ?: 99.0
 
+    val isOtherClose: Boolean get() = nearestOtherDistance < 5.5
+
     val isHurt: Boolean get() = sample.hurtTime >= 7
 }
 
