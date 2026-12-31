@@ -201,6 +201,7 @@ class ArcherTest {
     fun `nothing is known about who was not seen moving`() {
         val range = Range()
         range.watch(ticks = 1)
+        assertTrue(range.archer.canPredict(range.target))
         assertNull(range.archer.positionInTicks(range.target, 5.0))
         assertNull(range.aim())
         assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 20))
@@ -237,12 +238,14 @@ class ArcherTest {
         val gliding = Range()
         gliding.watch(ticks = 20)
         gliding.runner.startFallFlying()
+        assertFalse(gliding.archer.canPredict(gliding.target))
         assertNull(gliding.archer.positionInTicks(gliding.target, 5.0))
         assertNull(gliding.aim())
 
         val hovering = Range()
         hovering.runner.setOnGround(false)
         hovering.watch(ticks = 20)
+        assertFalse(hovering.archer.canPredict(hovering.target))
         assertNull(hovering.archer.positionInTicks(hovering.target, 5.0))
         assertNull(hovering.aim())
     }

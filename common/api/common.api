@@ -3280,6 +3280,7 @@ public final class net/ccbluex/agent/skills/shoot/Archer {
 	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;)Lnet/ccbluex/agent/skills/shoot/Aim;
 	public static synthetic fun aimAt$default (Lnet/ccbluex/agent/skills/shoot/Archer;Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/shoot/Aim;
 	public final fun blockPlaced (Lnet/ccbluex/agent/math/BlockPos;)V
+	public final fun canPredict (Lnet/ccbluex/agent/world/entity/Player;)Z
 	public final fun clear ()V
 	public final fun positionInTicks (Lnet/ccbluex/agent/world/entity/Player;D)Lnet/ccbluex/agent/math/Vec3;
 	public final fun shouldShoot (Lnet/ccbluex/agent/world/entity/Player;II)Z

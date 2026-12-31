@@ -42,7 +42,7 @@ internal class Kinematics(
     val habits: Habits,
 
     /**
-     * Building its way: it sneaks or placed a block close by, and holds blocks.
+     * Building its way: a block was placed close by, or it sneaks with one in its hand.
      */
     val isBuilding: Boolean,
     val nearestOther: OtherPlayer?,

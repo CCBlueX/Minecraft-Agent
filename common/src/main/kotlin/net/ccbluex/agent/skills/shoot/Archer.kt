@@ -77,8 +77,14 @@ public class Archer(private val body: AgentBody) {
     }
 
     /**
-     * Where to expect the feet of [target] when something that leaves now gets there after [ticks]. Null while it
-     * rides, glides or hovers, and before it was seen twice.
+     * Whether this can tell where [target] goes once it was seen twice: not while it rides, glides or hovers.
+     */
+    public fun canPredict(target: Player): Boolean =
+        !target.isPassenger && !target.isFallFlying && trails[target.uuid]?.isHovering != true
+
+    /**
+     * Where to expect the feet of [target] when something that leaves now gets there after [ticks]. Null when this
+     * cannot predict it ([canPredict]) or saw it less than twice.
      */
     public fun positionInTicks(target: Player, ticks: Double): Vec3? {
         val points = points(target) ?: return null
@@ -194,7 +200,7 @@ public class Archer(private val body: AgentBody) {
     }
 
     private fun points(target: Player): AimPoints? {
-        if (target.isPassenger || target.isFallFlying || trails[target.uuid]?.isHovering == true) {
+        if (!canPredict(target)) {
             return null
         }
         points[target.uuid]?.let { return it }
