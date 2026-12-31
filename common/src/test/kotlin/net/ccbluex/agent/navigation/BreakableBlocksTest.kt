@@ -20,7 +20,7 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.server.RegistryLayer
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.repository.ServerPacksSource

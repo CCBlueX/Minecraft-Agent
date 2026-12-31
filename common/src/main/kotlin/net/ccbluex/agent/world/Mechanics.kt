@@ -36,7 +36,7 @@ private val V1_8_AXIS_ORDER = listOf(Direction.Axis.Y, Direction.Axis.X, Directi
  */
 public enum class Mechanics(public val maxPacketsPerTick: Int, public val isMoveJudgedPerTick: Boolean) {
     /**
-     * Minecraft 26.3.
+     * Minecraft 26.4.1.
      */
     MODERN(5, true),
 
@@ -47,7 +47,7 @@ public enum class Mechanics(public val maxPacketsPerTick: Int, public val isMove
     V1_8(Int.MAX_VALUE, false);
 
     /**
-     * The order the server moves a player along the axes of [movement]: 26.3 moves y, then the longer of x and z
+     * The order the server moves a player along the axes of [movement]: 26.4.1 moves y, then the longer of x and z
      * first; 1.8 moves y, x, z.
      *
      * @agent gemini-4-neon

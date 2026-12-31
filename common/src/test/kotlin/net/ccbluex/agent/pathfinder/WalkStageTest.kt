@@ -31,7 +31,7 @@ import net.ccbluex.agent.pathfinder.route.Replanner
 import net.ccbluex.agent.pathfinder.route.StageDestination
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.RouteSearch
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
 import kotlin.math.abs
 import kotlin.test.Test

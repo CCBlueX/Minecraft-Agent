@@ -31,7 +31,7 @@ import net.ccbluex.agent.pathfinder.route.Outcome;
 import net.ccbluex.agent.pathfinder.teleport.Route;
 import net.ccbluex.agent.pathfinder.terrain.ReachKt;
 import net.ccbluex.agent.pathfinder.terrain.Terrain;
-import net.ccbluex.agent.v26_3.Conversions;
+import net.ccbluex.agent.v26_4_1.Conversions;
 import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeAll;
