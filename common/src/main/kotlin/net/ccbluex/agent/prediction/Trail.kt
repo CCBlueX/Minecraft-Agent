@@ -248,10 +248,10 @@ internal class Trail {
         }
         var kept = 0.0
         var expected = 0.0
-        for (i in 1 until count - 6) {
+        for (i in 1 until count - Persistence.TICKS / 2) {
             val previous = samples[start + (i - 1) * 2].pos
             val current = samples[start + i * 2].pos
-            val later = samples[start + (i + 6) * 2].pos
+            val later = samples[start + i * 2 + Persistence.TICKS].pos
             val vx = (current.x - previous.x) * 0.5
             val vz = (current.z - previous.z) * 0.5
             val dx = later.x - current.x
