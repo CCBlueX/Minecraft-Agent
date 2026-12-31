@@ -136,6 +136,21 @@ class BowTest {
         return duel
     }
 
+    /**
+     * Which way the arrow goes when the fight turns to someone in the west after [ticks] of a draw; null when none took
+     * that long.
+     */
+    private fun shotAtNewTarget(seed: Long, ticks: Int): Float? {
+        var shotsBefore: Int? = null
+        val duel = duelWithJumper(seed) {
+            if (shotsBefore == null && it.drawnFor == ticks) {
+                shotsBefore = it.draws.size
+                it.fight.engage(it.level.player(TestWorld.feet(-20, 1, 0)).toAgent())
+            }
+        }
+        return shotsBefore?.let(duel.views::getOrNull)
+    }
+
     @Test
     fun `who runs and jumps around is hit about every other time`() {
         val duels = (1L..8L).map(::duelWithJumper)
@@ -146,22 +161,20 @@ class BowTest {
 
     @Test
     fun `a drawn bow waits for a good moment, but not forever`() {
-        val draws = duelWithJumper(1).draws
+        val duels = (1L..8L).map(::duelWithJumper)
+        val draws = duels.flatMap { it.draws }
         assertTrue(draws.any { it > 21 }, "$draws")
+        assertTrue(draws.average() < 29, "$draws")
         assertTrue(draws.all { it in 20..41 }, "$draws")
+        assertTrue(duels.all { it.drawnFor <= 41 })
     }
 
     @Test
     fun `a drawn bow turns to a new target before it shoots`() {
-        for (seed in 1L..8L) {
-            var shotsBefore = -1
-            val duel = duelWithJumper(seed) {
-                if (shotsBefore < 0 && it.drawnFor == 22) {
-                    shotsBefore = it.draws.size
-                    it.fight.engage(it.level.player(TestWorld.feet(-20, 1, 0)).toAgent())
-                }
-            }
-            assertEquals(90f, duel.views[shotsBefore], 5f)
+        for (ticks in listOf(22, 38)) {
+            val views = (1L..20L).mapNotNull { shotAtNewTarget(it, ticks) }
+            assertTrue(views.size > 5, "only ${views.size} bows were drawn for $ticks ticks")
+            assertTrue(views.all { it in 85f..95f }, "after $ticks ticks: $views")
         }
     }
 
