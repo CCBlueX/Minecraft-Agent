@@ -52,23 +52,17 @@ class AimPointsTest {
         private const val RUNNING = Sample.ON_GROUND or Sample.SPRINTING
     }
 
-    private fun floor(maxZ: Int = 20) = TestWorld().fill(-20, -1, -20, 20, -1, maxZ)
-
     private fun points(
         world: TestWorld,
         eye: Vec3,
         mechanics: Mechanics = Mechanics.MODERN,
         configure: Movement.() -> Unit,
-    ): AimPoints {
-        val kinematics = Movement().apply(configure).kinematics()
-        val prediction = PlayerPrediction.of(TestLevel(world).toAgent(), null, kinematics, eye)
-        return AimPoints.of(prediction, height = 1.8, eye, mechanics)
-    }
+    ): AimPoints = Movement().apply(configure).aimPoints(world, eye, mechanics)
 
     @Test
     fun `who stands is aimed at where it stands`() {
         val feet = Vec3(3.5, 0.0, 4.5)
-        val points = points(floor(), eye = Vec3(3.5, 1.62, -12.0)) { pos = feet }
+        val points = points(ground(), eye = Vec3(3.5, 1.62, -12.0)) { pos = feet }
         assertTrue(points.positionAt(15.0).distanceTo(feet) < 1.0E-6)
         assertTrue(points.hitChanceAt(15.0) > 0.85)
     }
@@ -76,32 +70,56 @@ class AimPointsTest {
     @Test
     fun `who has stood for long is likelier to stay`() {
         val eye = Vec3(0.5, 1.62, -12.0)
-        val settled = points(floor(), eye) { stillTicks = 30 }
-        val paused = points(floor(), eye) { stillTicks = 4 }
+        val settled = points(ground(), eye) { stillTicks = 30 }
+        val paused = points(ground(), eye) { stillTicks = 4 }
         val feet = settled.positionAt(20.0)
         assertTrue(settled.hitChanceAt(feet, 20.0) > paused.hitChanceAt(feet, 20.0) + 0.08)
     }
 
     @Test
+    fun `who stands next to an enemy is likely to move`() {
+        val eye = Vec3(0.5, 1.62, -20.0)
+        val alone = points(ground(), eye) {}
+        val fighting = points(ground(), eye) {
+            nearestOther = OtherPlayer(Vec3(3.5, 0.0, 0.5), distance = 3.0, velocity = Vec3.ZERO)
+        }
+        assertTrue(fighting.hitChanceAt(12.0) < alone.hitChanceAt(12.0) - 0.2)
+    }
+
+    @Test
+    fun `who comes closer or is slow is easier to hit, who turns around harder`() {
+        fun hitChance(eye: Vec3 = Vec3(0.5, 1.62, -20.0), configure: Movement.() -> Unit = {}) =
+            Movement.runner().apply(configure).aimPoints(ground(), eye).hitChanceAt(12.0)
+        val across = hitChance()
+        assertTrue(hitChance(eye = Vec3(-20.0, 1.62, 0.5)) > across + 0.1)
+        assertTrue(hitChance { velocity = Velocity(0.12, 0.0, 0.0) } > across + 0.1)
+        val turning = hitChance {
+            recentTurn = 60.0
+            reversals = 1
+        }
+        assertTrue(turning < across - 0.05)
+    }
+
+    @Test
+    fun `an arrow over the head misses`() {
+        val points = Movement.runner().aimPoints(ground(), eye = Vec3(0.5, 1.62, -20.0))
+        val feet = points.positionAt(10.0)
+        assertTrue(points.hitChanceAt(feet, 10.0) > 0.3)
+        assertTrue(points.hitChanceAt(feet.add(0.0, 1.6, 0.0), 10.0) < 0.1)
+    }
+
+    @Test
     fun `old versions make a player easier to hit up close`() {
         val eye = Vec3(0.5, 1.62, -4.0)
-        fun hitChance(mechanics: Mechanics, ticks: Double) = points(floor(), eye, mechanics) {
-            velocity = Velocity(0.28, 0.0, 0.0)
-            yRot = -90f
-            flags = RUNNING
-        }.hitChanceAt(ticks)
+        fun hitChance(mechanics: Mechanics, ticks: Double) =
+            Movement.runner().aimPoints(ground(), eye, mechanics).hitChanceAt(ticks)
         assertTrue(hitChance(Mechanics.V1_8, 2.0) > hitChance(Mechanics.MODERN, 2.0) + 0.05)
         assertEquals(hitChance(Mechanics.V1_8, 12.0), hitChance(Mechanics.MODERN, 12.0))
     }
 
     @Test
     fun `a runner goes on the way it runs`() {
-        val points = points(floor(), eye = Vec3(0.5, 1.62, -20.0)) {
-            velocity = Velocity(0.28, 0.0, 0.0)
-            yRot = -90f
-            flags = RUNNING
-        }
-        val later = points.positionAt(10.0)
+        val later = Movement.runner().aimPoints(ground(), eye = Vec3(0.5, 1.62, -20.0)).positionAt(10.0)
         assertTrue(later.x in 2.6..3.7, "runs to $later")
         assertTrue(abs(later.z - 0.5) < 0.2, "runs to $later")
         assertTrue(later.y in -0.05..0.45, "runs to $later")
@@ -109,7 +127,7 @@ class AimPointsTest {
 
     @Test
     fun `a jump rises and lands`() {
-        val points = points(floor(), eye = Vec3(0.5, 1.62, -18.0)) {
+        val points = points(ground(), eye = Vec3(0.5, 1.62, -18.0)) {
             pos = Vec3(0.5, 0.42, 0.5)
             velocity = Velocity(0.26, Velocity.fall(LivingEntity.BASE_JUMP_POWER.toDouble()), 0.0)
             yRot = -90f
@@ -121,7 +139,7 @@ class AimPointsTest {
 
     @Test
     fun `a wall is slid along, not run through`() {
-        val points = points(floor().fill(2, 0, -10, 2, 1, 10), eye = Vec3(-12.0, 1.62, 0.5)) {
+        val points = points(ground().fill(2, 0, -10, 2, 1, 10), eye = Vec3(-12.0, 1.62, 0.5)) {
             velocity = Velocity(0.2, 0.0, 0.2)
             yRot = -45f
             flags = RUNNING
@@ -133,7 +151,7 @@ class AimPointsTest {
 
     @Test
     fun `slabs are stepped up`() {
-        val slabs = floor().fill(2, 0, -5, 12, 0, 5, Blocks.SMOOTH_STONE_SLAB.defaultBlockState())
+        val slabs = ground().fill(2, 0, -5, 12, 0, 5, Blocks.SMOOTH_STONE_SLAB.defaultBlockState())
         val points = points(slabs, eye = Vec3(0.5, 1.62, -18.0)) {
             velocity = Velocity(0.25, 0.0, 0.0)
             yRot = -90f
@@ -160,7 +178,7 @@ class AimPointsTest {
 
     @Test
     fun `a runner turns to where it looks`() {
-        val points = points(floor(), eye = Vec3(-15.0, 1.62, -15.0)) {
+        val points = points(ground(), eye = Vec3(-15.0, 1.62, -15.0)) {
             velocity = Velocity(0.26, 0.0, 0.0)
             yRot = -45f
             turnRate = 2.0
@@ -171,7 +189,7 @@ class AimPointsTest {
 
     @Test
     fun `who strafes to and fro comes back to the middle`() {
-        val points = points(floor(), eye = Vec3(0.5, 1.62, -16.0)) {
+        val points = points(ground(), eye = Vec3(0.5, 1.62, -16.0)) {
             pos = Vec3(1.5, 0.0, 0.5)
             velocity = Velocity(0.24, 0.0, 0.0)
             straightness = 0.35
@@ -184,7 +202,7 @@ class AimPointsTest {
 
     @Test
     fun `a fighter knocked back returns to its opponent`() {
-        val points = points(floor(), eye = Vec3(15.0, 1.62, 3.0)) {
+        val points = points(ground(), eye = Vec3(15.0, 1.62, 3.0)) {
             velocity = Velocity(0.0, 0.0, -0.10)
             nearestOther = OtherPlayer(Vec3(0.5, 0.0, 5.0), distance = 4.5, velocity = Vec3.ZERO)
             airShare = 0.30
@@ -194,7 +212,7 @@ class AimPointsTest {
 
     @Test
     fun `knockback ends soon`() {
-        val points = points(floor(), eye = Vec3(15.0, 1.62, 0.5)) {
+        val points = points(ground(), eye = Vec3(15.0, 1.62, 0.5)) {
             velocity = Velocity(0.0, 0.0, -0.32)
         }
         assertTrue(points.positionAt(12.0).z > -1.0)
@@ -202,7 +220,7 @@ class AimPointsTest {
 
     @Test
     fun `who strafes in a duel with bows keeps going, unlike up close`() {
-        fun strafing(eye: Vec3) = points(floor(maxZ = 34), eye) {
+        fun strafing(eye: Vec3) = points(ground(maxZ = 34), eye) {
             pos = Vec3(0.5, 0.0, 28.5)
             velocity = Velocity(0.14, 0.0, 0.12)
             yRot = 180f
@@ -214,7 +232,7 @@ class AimPointsTest {
 
     @Test
     fun `a prediction takes less than a millisecond`() {
-        val level = TestLevel(floor()).toAgent()
+        val level = TestLevel(ground()).toAgent()
         val runner = Movement().apply {
             velocity = Velocity(0.26, 0.0, 0.10)
             yRot = -80f

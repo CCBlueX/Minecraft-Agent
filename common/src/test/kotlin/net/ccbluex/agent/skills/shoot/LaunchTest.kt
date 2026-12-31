@@ -22,10 +22,8 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
-import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.simulation.SimulatedArrow
-import net.ccbluex.agent.v26_3.toAgent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -42,17 +40,6 @@ class LaunchTest {
         init {
             MinecraftBootstrap.ensureInitialized()
         }
-    }
-
-    private val eye = Vec3(0.5, 2.62, 0.5)
-
-    private fun launch(
-        world: TestWorld = TestWorld.flat(),
-        speed: Double = 3.0,
-        movement: Vec3 = Vec3.ZERO,
-    ): Launch {
-        val shooter = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
-        return Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), speed, movement)
     }
 
     /**
@@ -98,9 +85,10 @@ class LaunchTest {
     @Test
     fun `arrows spread more the longer they fly`() {
         val launch = launch()
-        val spreads = listOf(4.0, 12.0, 25.0).map(launch::spreadAt)
-        assertEquals(spreads.sorted(), spreads)
-        assertTrue(spreads.first() > 0.0)
+        val (soon, later, last) = listOf(4.0, 12.0, 25.0).map(launch::spreadAt)
+        assertTrue(soon > 0.0)
+        assertTrue(later > soon)
+        assertTrue(last > later)
     }
 
     @Test
@@ -115,5 +103,16 @@ class LaunchTest {
         assertEquals(1.0, clearance(TestWorld.flat()), 1.0E-9)
         assertEquals(0.0, clearance(wall))
         assertTrue(clearance(gap) > 0.0, "the arrow fits through")
+    }
+
+    @Test
+    fun `a gap wide enough close by is not so far away, nor at its edge`() {
+        fun clearance(z: Int, x: Double = 0.08, y: Double = 2.5): Double {
+            val launch = launch(TestWorld.flat().fill(-3, 1, z, 3, 6, z).set(0, 2, z, TestWorld.AIR))
+            return launch.clearance(assertNotNull(launch.flightTo { Vec3(x, y, z + 0.5) }), below = 0.12)
+        }
+        assertEquals(1.0, clearance(z = 8), 1.0E-9)
+        assertEquals(0.84, clearance(z = 26), 1.0E-9)
+        assertEquals(0.84, clearance(z = 8, x = 0.5, y = 2.1), 1.0E-9)
     }
 }

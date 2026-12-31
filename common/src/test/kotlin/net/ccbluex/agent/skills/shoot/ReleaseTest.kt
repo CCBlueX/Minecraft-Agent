@@ -21,12 +21,9 @@ package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
-import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Movement
-import net.ccbluex.agent.prediction.PlayerPrediction
-import net.ccbluex.agent.v26_3.toAgent
-import net.ccbluex.agent.world.Mechanics
+import net.ccbluex.agent.prediction.Velocity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -35,7 +32,7 @@ import java.util.UUID
 import kotlin.test.assertNotNull
 
 /**
- * When a drawn bow is let go at a player who stands 20 blocks away.
+ * When a drawn bow is let go at a player, who stands 20 blocks away unless told otherwise.
  */
 class ReleaseTest {
 
@@ -49,16 +46,17 @@ class ReleaseTest {
 
     private val target = UUID.randomUUID()
     private val release = Release()
-    private val aim = aim(TestWorld.flat())
+    private val aim = aim()
 
-    private fun aim(world: TestWorld): Aim {
-        val shooter = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
-        val eye = shooter.eyePosition
-        val standing = Movement().apply { pos = TestWorld.feet(0, 1, 20) }.kinematics()
-        val prediction = PlayerPrediction.of(shooter.level(), null, standing, eye)
-        val points = AimPoints.of(prediction, height = 1.8, eye, Mechanics.MODERN)
-        val launch = Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), speed = 3.0)
-        return assertNotNull(OwnOdds(points, lead = 0.0).aim(launch, Clearance.ANY))
+    private fun aim(
+        world: TestWorld = TestWorld.flat(),
+        distance: Int = 20,
+        movement: Movement = Movement(),
+    ): Aim {
+        val launch = launch(world)
+        movement.pos = TestWorld.feet(0, 1, distance)
+        val odds = OwnOdds(movement.aimPoints(world, launch.eye), lead = 0.0)
+        return assertNotNull(odds.aim(launch, Clearance.ANY))
     }
 
     private fun turned(degrees: Float) = ViewRotation(aim.rotation.yRot + degrees, aim.rotation.xRot)
@@ -71,11 +69,30 @@ class ReleaseTest {
         overdrawnTicks: Int = 0,
     ) = release.isDue(target, TICK, aim, view, overdrawnTicks)
 
-    @Test
-    fun `an aim that stayed the same is shot at once`() {
+    /**
+     * Whether it is let go once [aim] stayed the same for two ticks.
+     */
+    private fun isDueWhenSteady(aim: Aim): Boolean {
         expect(ahead = 2, aim.rotation)
         expect(ahead = 1, aim.rotation)
-        assertTrue(isDue())
+        return isDue(aim)
+    }
+
+    @Test
+    fun `an aim that stayed the same is shot at once`() {
+        assertTrue(isDueWhenSteady(aim))
+    }
+
+    @Test
+    fun `an unlikely hit is waited for`() {
+        val jumper = Movement.runner().apply {
+            jumps = 3
+            airShare = 0.5
+        }
+        val jumping = aim(distance = 28, movement = jumper)
+        val slow = aim(distance = 12, movement = Movement.runner().apply { velocity = Velocity(0.12, 0.0, 0.0) })
+        assertFalse(isDueWhenSteady(jumping), "hits with ${jumping.hitChance}")
+        assertTrue(isDueWhenSteady(slow), "hits with ${slow.hitChance}")
     }
 
     @Test
@@ -109,6 +126,14 @@ class ReleaseTest {
     }
 
     @Test
+    fun `a view may be further off the longer the bow is drawn`() {
+        expect(ahead = 2, aim.rotation)
+        assertTrue(isDue(view = turned(degrees = 0.7f)))
+        assertFalse(isDue(view = turned(degrees = 0.86f)))
+        assertTrue(isDue(view = turned(degrees = 0.86f), overdrawnTicks = 3))
+    }
+
+    @Test
     fun `nothing is shot into a wall`() {
         expect(ahead = 2, aim.rotation)
         assertFalse(isDue(aim(TestWorld.flat().fill(-3, 1, 10, 3, 9, 10)), overdrawnTicks = 20))
@@ -119,6 +144,7 @@ class ReleaseTest {
         fun required(distance: Double) = listOf(0, 5, 12).map { Release.requiredHitChance(distance, it) }
         for (distance in listOf(10.0, 20.0, 30.0, 40.0, 48.0)) {
             assertEquals(required(distance).sortedDescending(), required(distance))
+            assertTrue(required(distance)[1] < required(distance)[0])
         }
         assertTrue(required(48.0).last() > required(20.0).last() + 0.25)
         assertEquals(0.0, Release.requiredHitChance(5.0, overdrawnTicks = 0))
