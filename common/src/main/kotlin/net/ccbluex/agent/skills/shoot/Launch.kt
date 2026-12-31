@@ -53,8 +53,7 @@ internal class Launch(
      */
     fun spreadAt(ticks: Double): Double = SimulatedArrow.reach(ticks) * speed * 0.0070331
 
-    private fun velocity(flight: Flight): Vec3 =
-        Vec3.directionFromRotation(flight.rotation.xRot, flight.rotation.yRot).scale(speed).add(movement)
+    private fun velocity(flight: Flight): Vec3 = flight.rotation.viewVector.scale(speed).add(movement)
 
     /**
      * Where the arrow is at the end of its [flight].

@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.skills.shoot
 
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.angleTo
 import java.util.UUID
@@ -99,10 +98,8 @@ internal class Release {
         return minOf(highest, limit + 0.095 * minOf(overdrawnTicks, 12))
     }
 
-    private fun degreesBetween(first: ViewRotation, second: ViewRotation): Double = Math.toDegrees(
-        Vec3.directionFromRotation(first.xRot, first.yRot)
-            .angleTo(Vec3.directionFromRotation(second.xRot, second.yRot))
-    )
+    private fun degreesBetween(first: ViewRotation, second: ViewRotation): Double =
+        Math.toDegrees(first.viewVector.angleTo(second.viewVector))
 
     companion object {
         /**
