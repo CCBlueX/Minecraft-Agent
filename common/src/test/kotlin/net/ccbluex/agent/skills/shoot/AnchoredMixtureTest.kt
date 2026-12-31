@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Movement
 import net.ccbluex.agent.prediction.Velocity
 import net.ccbluex.agent.prediction.Way
@@ -74,6 +75,15 @@ class AnchoredMixtureTest {
         assertTrue(share(ticks = 4.0) > share(ticks = 12.0) + 0.2)
         assertTrue(share(ticks = 12.0, age = 4) > share(ticks = 12.0) + 0.2)
         assertTrue(share(ticks = 12.0, movement = Movement()) > share(ticks = 12.0) + 0.2)
+    }
+
+    @Test
+    fun `a mixture spreads as far as it does once the arrow arrives`() {
+        val growing = object : Mixture by Ways(START, Way(1.0, EAST)) {
+            override fun deviationAt(mode: Int, ticks: Double) = Vec3(0.1 * ticks, 0.2, 0.2)
+        }
+        val mixture = AnchoredMixture(growing, START, height = 1.8, lead = 2.0, own = null, ownTrust = 0.5)
+        assertEquals(1.44, mixture.covarianceAt(0, 10.0).varianceAlong(Vec3(1.0, 0.0, 0.0)), 1.0E-9)
     }
 
     @Test
