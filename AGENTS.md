@@ -11,11 +11,12 @@ Minecraft 26.3 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `net.
 | `v1_8_8/spigot/` | `minecraft-agent-spigot`, plugin jar (classifier `plugin`) | `agent.spigot` (Spigot 1.8.8 jar) | common |
 | `gradle/build-logic/` | - | convention plugins and checks | - |
 
-- `common/` holds everything that runs on every game version: the `world` game types, `simulation`, `pathfinder`,
-  `navigation`, `skills` and the Bukkit layer (`net.ccbluex.agent.bukkit`: `Bots`, `Bot`, `BotBody`, `/agent`). It
-  compiles against spigot-api 1.8.8, the oldest API a supported server runs, so it links on every one. A platform
-  implements the internal `Platform` and names it in `META-INF/services/net.ccbluex.agent.bukkit.Platform`; `paper`
-  and `spigot` are friends of `common` and use its internals.
+- `common/` holds everything that runs on every game version: the `world` game types, `simulation` (a player whose keys
+  are known), `prediction` (one whose keys are not), `pathfinder`, `navigation`, `skills` and the Bukkit layer
+  (`net.ccbluex.agent.bukkit`: `Bots`, `Bot`, `BotBody`, `/agent`). It compiles against spigot-api 1.8.8, the oldest
+  API a supported server runs, so it links on every one. A platform implements the internal `Platform` and names it in
+  `META-INF/services/net.ccbluex.agent.bukkit.Platform`; `paper` and `spigot` are friends of `common` and use its
+  internals.
 - `common` sees only the game types of `world` (Mojang names); `checkGameClasses` fails on `net.minecraft`,
   `com.mojang` or `org.bukkit.craftbukkit` in its main sources or classes. An adapter converts at the boundary with
   `toAgent()`/`toMinecraft()`; hosts call `defineGameTypes()` once the registries are frozen.

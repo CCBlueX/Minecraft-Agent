@@ -10,7 +10,7 @@ Kotlin library for Minecraft 26.3 (Mojang names, Java 25). Group `net.ccbluex`, 
 
 | Artifact | Use it for |
 |---|---|
-| `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; predicting player movement (`PlayerMotion`, `SimulatedPlayer`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
+| `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; predicting player movement (`PlayerMotion`, `SimulatedPlayer`); aiming a bow at players who move (`Archer`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
 | `minecraft-agent-adapter` | The libraries on Minecraft 26.3: `toAgent()`/`toMinecraft()`, `defineGameTypes()` |
 | `minecraft-agent-fabric` | The local player as a body (Fabric mod) |
 | `minecraft-agent-paper` | Server bots on Paper 26.3 (plugin `MinecraftAgent`) |
@@ -137,6 +137,20 @@ val agent = Agent(body, navigator, skills)
 agent.game = SkyWars(senses)       // null: only the abilities run
 agent.tick()                       // once per tick, instead of navigator.navigate
 ```
+
+`skills.shoot.Archer` aims a bow at players who move, by how they moved so far and the blocks around them. The built-in
+fight shoots with it; a host with a bow of its own asks it on every tick:
+
+```kotlin
+val archer = Archer(body)
+archer.tick()                                  // first, also while no bow is drawn
+val aim = archer.aimAt(target, drawTicks)      // rotation and hitChance; null: no arrow gets there
+if (archer.shouldShoot(target, drawTicks, overdrawnTicks)) body.releaseUsingItem()
+```
+
+`Clearance` is how free of blocks the way has to be, `positionInTicks(target, ticks)` where to expect a player, and
+`blockPlaced(pos)` tells of blocks others place. A host that predicts players itself, as with a neural network, hands
+that in as a `prediction.Mixture`; it is weighed against what the archer expects.
 
 Game modes take senses the host supplies (round state, teams, chests, beds): `SkyWars(skywars.Senses)`,
 `Blitz(blitz.Senses)`, `BedWars(bedwars.Senses)`, `Duels(duels.Senses)`. They are `@ExperimentalAgentApi`: game modes
