@@ -29,6 +29,7 @@ import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.Skills
@@ -37,6 +38,7 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.entity.Player
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -48,8 +50,8 @@ import kotlin.math.atan2
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
 
 /**
- * A hard bot at (0, 1, 0) that has nothing but a [Bow] against someone about 20 blocks away, the arrows flown by
- * [SimulatedArrow] with the spread of the game.
+ * A bot at (0, 1, 0) that has nothing but a [Bow], hard and against someone about 20 blocks away unless told otherwise,
+ * the arrows flown by [SimulatedArrow] with the spread of the game.
  */
 class BowTest {
 
@@ -61,22 +63,27 @@ class BowTest {
         private const val SPREAD = 0.0172275
     }
 
-    private class Duel(seed: Long, personality: Personality = Personality.BALANCED) {
+    private class Duel(
+        seed: Long,
+        personality: Personality = Personality.BALANCED,
+        skillLevel: SkillLevel = SkillLevel.HARD,
+        asHosted: (AgentBody) -> AgentBody = { it },
+    ) {
         val level = TestLevel(TestWorld().fill(-60, 0, -60, 60, 0, 60))
         val random = Random(seed)
         val shooter = level.player(TestWorld.feet(0, 1, 0)).apply {
             inventory.setItem(0, ItemStack(Items.BOW))
             inventory.setItem(1, ItemStack(Items.ARROW, 64))
         }
-        val body = TestAgentBody(shooter, SkillLevel.HARD.turning())
+        val body = TestAgentBody(shooter, skillLevel.turning())
         val fight = BuiltInFight(
-            body = body,
-            skillLevel = SkillLevel.HARD,
+            body = asHosted(body),
+            skillLevel = skillLevel,
             personality = personality,
             rules = Rules(skills = setOf(Skill.BOW)),
             random = random,
         )
-        val agent = Agent(body, Navigator(body), Skills(), personality, SkillLevel.HARD)
+        val agent = Agent(body, Navigator(body), Skills(), personality, skillLevel)
         val arrows = ArrayList<SimulatedArrow>()
         val draws = ArrayList<Int>()
         val views = ArrayList<Float>()
@@ -111,15 +118,23 @@ class BowTest {
     }
 
     /**
+     * On a server that takes whoever is fought out of its list of players, as it may do with players of its own.
+     */
+    private class UnlistingBody(body: AgentBody) : AgentBody by body {
+        override fun players(): List<Player> = emptyList()
+    }
+
+    /**
      * Runs and jumps around the bot, the other way round every two seconds or so.
      */
     private fun duelWithJumper(
         seed: Long,
         distance: Int = 20,
         personality: Personality = Personality.BALANCED,
+        asHosted: (AgentBody) -> AgentBody = { it },
         beforeTick: (Duel) -> Unit = {},
     ): Duel {
-        val duel = Duel(seed, personality)
+        val duel = Duel(seed, personality, asHosted = asHosted)
         val runner = duel.level.player(TestWorld.feet(distance, 1, 0))
         val target = runner.toAgent()
         val keys = SimulatedInput(Input(true, false, false, false, true, false, true))
@@ -142,14 +157,28 @@ class BowTest {
     }
 
     /**
-     * Which way the first arrow goes when the fight turns to someone in the west in the tick the bow is drawn.
+     * Shoots at [target], who stands still, for five seconds.
      */
-    private fun shotAtNewTarget(seed: Long, patience: Double): Float {
+    private fun Duel.shootAt(target: LivingEntity) = apply {
+        fight.engage(target)
+        repeat(100) { tick(target) }
+    }
+
+    private fun Duel.armorStand(feet: Vec3): LivingEntity {
+        val stand: McLivingEntity = ArmorStand(level, feet.x, feet.y, feet.z)
+        level.add(stand)
+        return stand.toAgent()
+    }
+
+    /**
+     * Which way the first arrow goes when the fight turns to [newTarget] in the tick the bow is drawn.
+     */
+    private fun shotAtNewTarget(seed: Long, patience: Double, newTarget: Duel.() -> LivingEntity): Float {
         var isTurned = false
         val duel = duelWithJumper(seed, personality = Personality.BALANCED.copy(patience = patience)) {
             if (!isTurned && it.drawnFor == 19) {
                 isTurned = true
-                it.fight.engage(it.level.player(TestWorld.feet(-20, 1, 0)).toAgent())
+                it.fight.engage(it.newTarget())
             }
         }
         return duel.views.first()
@@ -181,20 +210,50 @@ class BowTest {
 
     @Test
     fun `a drawn bow turns to a new target before it shoots, however impatient`() {
-        for (patience in listOf(0.0, 0.5)) {
-            val views = (1L..20L).map { shotAtNewTarget(it, patience) }
-            assertTrue(views.all { it in 85f..95f }, "with a patience of $patience: $views")
+        val west = TestWorld.feet(-20, 1, 0)
+        val newTargets = mapOf<String, Duel.() -> LivingEntity>(
+            "someone standing" to { level.player(west).toAgent() },
+            "someone gliding" to { level.player(west).apply { startFallFlying() }.toAgent() },
+            "an armour stand" to { armorStand(west) },
+        )
+        for ((name, newTarget) in newTargets) {
+            for (patience in listOf(0.0, 0.5)) {
+                val views = (1L..20L).map { shotAtNewTarget(it, patience, newTarget) }
+                assertTrue(views.all { it in 85f..95f }, "$name, with a patience of $patience: $views")
+            }
         }
+    }
+
+    @Test
+    fun `a shaky hand does not hold the bow up`() {
+        for ((skillLevel, draw) in mapOf(SkillLevel.NORMAL to 26, SkillLevel.EASY to 32)) {
+            val draws = (1L..8L).flatMap {
+                val duel = Duel(it, skillLevel = skillLevel)
+                duel.shootAt(duel.level.player(TestWorld.feet(20, 1, 0)).toAgent()).draws
+            }
+            assertTrue(draws.isNotEmpty() && draws.all { it in draw..draw + 2 }, "$draw: $draws")
+        }
+    }
+
+    @Test
+    fun `who is missing from the list of players is led as well`() {
+        val duels = (1L..8L).map { duelWithJumper(it, asHosted = ::UnlistingBody) }
+        val draws = duels.flatMap { it.draws }
+        assertTrue(duels.sumOf { it.hits } > 0.45 * draws.size, "${duels.map { it.hits }} of ${draws.size}")
+        assertTrue(draws.average() < 29, "$draws")
+    }
+
+    @Test
+    fun `an impatient fighter does not wait for an aim that is not there`() {
+        val duel = Duel(1, Personality.BALANCED.copy(patience = 0.0))
+        duel.shootAt(duel.level.player(TestWorld.feet(20, 71, 0)).toAgent())
+        assertEquals(setOf(20), duel.draws.toSet())
     }
 
     @Test
     fun `whatever is no player is shot at as soon as the bow is drawn`() {
         val duel = Duel(1)
-        val stand: McLivingEntity = ArmorStand(duel.level, 0.5, 1.0, 20.5)
-        duel.level.add(stand)
-        val target = stand.toAgent()
-        duel.fight.engage(target)
-        repeat(100) { duel.tick(target) }
+        duel.shootAt(duel.armorStand(TestWorld.feet(0, 1, 20)))
         assertTrue(duel.hits > 0)
         assertEquals(setOf(20), duel.draws.toSet())
     }

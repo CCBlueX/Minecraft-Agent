@@ -245,7 +245,8 @@ internal class BuiltInFight(
 
     private fun watch(target: LivingEntity, archer: Archer) {
         if (Ranged.bowLoaded(this)) {
-            archer.tick(body.players().filter { it.distanceToSqr(target) < NEARBY * NEARBY })
+            val players = body.players().filter { it.distanceToSqr(target) < NEARBY * NEARBY }
+            archer.tick(if (target is Player && target !in players) players + target else players)
         } else {
             archer.clear()
         }

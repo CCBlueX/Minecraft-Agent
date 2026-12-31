@@ -50,9 +50,9 @@ internal object Ranged {
 }
 
 /**
- * Draws the bow on a target out of melee range and shoots where it will be. A shot at a player waits until the
- * [Archer] of the fight is sure where to aim, as long as the fighter has the patience. It does not wait for a likely
- * hit, which would cost more hits than it brings.
+ * Draws the bow on a target out of melee range and shoots where it will be, once the body has turned that way. A shot
+ * at a player also waits until the [Archer] of the fight is sure where to aim, as long as the fighter has the patience.
+ * It does not wait for a likely hit, which would cost more hits than it brings.
  *
  * @agent claude-opus-5-5
  */
@@ -63,10 +63,9 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     private var shot = false
 
     /**
-     * Where to look for an arrow at [aimedAt] that leaves next tick, without the noise of the hand; null when only a
-     * parabola does.
+     * Where to look for an arrow at [aimedAt] that leaves next tick, without the noise of the hand.
      */
-    private var aim: ViewRotation? = null
+    private var view: ViewRotation? = null
     private var aimedAt: LivingEntity? = null
 
     override fun can(fight: BuiltInFight): Boolean {
@@ -87,13 +86,15 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         fight.attackHeld = true
         val target = fight.target ?: return false
         if (fight.horizontalDistance() < ABORT_RANGE) return false
-        if (target !== aimedAt) aim = null
+        if (target !== aimedAt) view = null
         aimedAt = target
         val overdrawnTicks = (fight.tick - since).toInt() - draw
         val isWaiting = overdrawnTicks < 0 || isWorthWaiting(fight, target, overdrawnTicks)
-        aim = (target as? Player)?.takeIf { overdrawnTicks >= -AIM_TICKS }
-            ?.let { fight.archer?.aimAt(it, draw, Clearance.ANY)?.rotation }
-        fight.lookAt(aim ?: fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), SPEED, GRAVITY), 2.0)
+        val aim = (target as? Player)?.takeIf { overdrawnTicks >= -AIM_TICKS }
+            ?.let { fight.archer?.aimAt(it, draw, Clearance.ANY) }
+        val wanted = aim?.rotation ?: fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), SPEED, GRAVITY)
+        view = wanted
+        fight.lookAt(wanted, 2.0)
         if (isWaiting) return true
         fight.body.releaseUsingItem()
         shot = true
@@ -101,10 +102,11 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     }
 
     private fun isWorthWaiting(fight: BuiltInFight, target: LivingEntity, overdrawnTicks: Int): Boolean {
+        if (overdrawnTicks >= PATIENCE) return false
+        val view = view
+        if (view == null || !fight.aimed(view, tolerance = 1.0 + 3.0 * fight.skillLevel.noise)) return true
         val archer = fight.archer
-        if (archer == null || target !is Player || overdrawnTicks >= PATIENCE) return false
-        val view = aim ?: return archer.canPredict(target)
-        return !fight.aimed(view, tolerance = 1.0 + 3.0 * fight.skillLevel.noise) ||
+        return archer != null && target is Player && archer.canPredict(target) &&
             overdrawnTicks < PATIENCE * fight.personality.patience &&
             !archer.isSteady(target, draw, overdrawnTicks, view)
     }
@@ -127,7 +129,8 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val AIM_TICKS = 3
 
         /**
-         * How many ticks the most patient fighter holds a drawn bow for a steady aim.
+         * How many ticks a drawn bow waits at most: for the body to turn, and in the hands of the most patient fighter
+         * for a steady aim.
          */
         const val PATIENCE = 40
 

@@ -59,7 +59,7 @@ internal class Release {
             isSteady(target, tick, aim, view, overdrawnTicks)
 
     /**
-     * As [isDue], however unlikely the hit.
+     * As [isDue], however unlikely the hit; still not while a block is in or close to its way.
      */
     fun isSteady(target: UUID, tick: Int, aim: Aim, view: ViewRotation, overdrawnTicks: Int): Boolean {
         val shot = aim.along(view)
