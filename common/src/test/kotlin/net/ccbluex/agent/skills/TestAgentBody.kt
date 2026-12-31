@@ -19,24 +19,22 @@
 
 package net.ccbluex.agent.skills
 
-import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.TestBody
 import net.ccbluex.agent.navigation.Turning
-import net.ccbluex.agent.world.ContainerInput
-import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.world.InteractionHand
 import net.minecraft.world.entity.player.Player as McPlayer
 
 /**
- * An [AgentBody] over a [handle] the test moves itself: it holds an item in use until told otherwise and [turn]s
- * towards the rotation looked for last when the test says so. Containers it has none.
+ * A [FakeAgentBody] over a [handle] the test moves itself: it holds an item in use until told otherwise and [turn]s
+ * towards the rotation looked for last when the test says so.
  */
 internal class TestAgentBody private constructor(
     val handle: McPlayer,
     private val body: TestBody,
     private val turning: Turning,
-) : AgentBody, Body by body {
+) : AgentBody by FakeAgentBody(body) {
 
     @JvmOverloads
     constructor(handle: McPlayer, turning: Turning = Turning.instant()) : this(handle, TestBody(handle), turning)
@@ -45,12 +43,6 @@ internal class TestAgentBody private constructor(
 
     override var isUsingItem = false
         private set
-
-    override val attackStrength = 1f
-    override val minAttackReach = 0.0
-    override val maxAttackReach = 3.0
-    override val isCombat1_8 = false
-    override val containerMenu: ContainerMenu? = null
 
     fun turn() {
         val turned = turning.turn(sentRotation, body.looked ?: return, LookPurpose.AIM)
@@ -66,13 +58,4 @@ internal class TestAgentBody private constructor(
     override fun releaseUsingItem() {
         isUsingItem = false
     }
-
-    override fun swing(hand: InteractionHand) = Unit
-    override fun stab() = Unit
-    override fun swapWithOffhand(inventorySlot: Int) = Unit
-    override fun drop(inventorySlot: Int, wholeStack: Boolean) = Unit
-    override fun takeFromContainer(containerSlot: Int) = Unit
-    override fun clickContainer(containerSlot: Int, button: Int, type: ContainerInput) = Unit
-    override fun clickInventory(menuSlot: Int, button: Int, type: ContainerInput) = Unit
-    override fun closeContainer() = Unit
 }
