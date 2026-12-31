@@ -117,9 +117,9 @@ public class Archer(private val body: AgentBody) {
     }
 
     /**
-     * Whether an arrow let go now, along the view the server knows, is worth it. That compares the last two aims with
-     * this moment, so aim on every tick. The bow is drawn for [drawTicks], [overdrawnTicks] of them more than wanted,
-     * and each of those makes this less strict.
+     * Whether an arrow let go now, along the view the server knows, is worth it. That compares this moment with what
+     * the last two calls of [aimAt] with a delay of 1 expected of it, so ask for such an aim on every tick. The bow is
+     * drawn for [drawTicks], [overdrawnTicks] of them more than wanted, and each of those makes this less strict.
      */
     @JvmOverloads
     public fun shouldShoot(

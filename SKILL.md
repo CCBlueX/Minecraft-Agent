@@ -144,7 +144,8 @@ fight shoots with it; a host with a bow of its own asks it on every tick:
 ```kotlin
 val archer = Archer(body)
 archer.tick()                                  // first, also while no bow is drawn
-val aim = archer.aimAt(target, drawTicks)      // rotation and hitChance; null: no arrow gets there
+val aim = archer.aimAt(target, drawTicks)      // null: no arrow gets there, or nobody knows where it goes
+aim?.let { body.look(it.rotation, LookPurpose.AIM) }
 if (archer.shouldShoot(target, drawTicks, overdrawnTicks)) body.releaseUsingItem()
 ```
 

@@ -92,7 +92,7 @@ public interface Player : LivingEntity {
     public val blockPosBelowThatAffectsMyMovement: BlockPos
 
     /**
-     * The movement of the last tick as the server knows it, which is what the client last sent.
+     * The movement of the last tick as the server knows it: what the client last sent, [deltaMovement] on 1.8.
      */
     public val knownMovement: Vec3
 
