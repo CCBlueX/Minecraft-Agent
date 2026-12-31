@@ -52,7 +52,8 @@ public interface Entity {
     public fun oldPosition(): Vec3
 
     /**
-     * Where the server last sent it to; a client moves everyone else there over a few ticks. [position] elsewhere.
+     * Where the server last sent it to; a client moves everyone else there over a few ticks. [position] elsewhere, and
+     * for a passenger, which the server sends nowhere.
      */
     public val serverPosition: Vec3 get() = position()
 

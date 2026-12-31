@@ -24,8 +24,12 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.vehicle.boat.Boat
+import net.minecraft.world.item.Items
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Where a player is and looks by what the server knows of it.
@@ -52,6 +56,22 @@ class EntityViewTest {
         assertEquals(feet, view.position())
         assertEquals(sent, view.serverPosition)
         assertEquals(ViewRotation(90f, 12f), view.serverRotation)
+    }
+
+    @Test
+    fun `a client has who rides where the vehicle is`() {
+        val level = TestLevel(TestWorld.flat(), isClientSide = true)
+        val rider = level.player(feet)
+        rider.syncPacketPositionCodec(feet.x, feet.y, feet.z)
+        val boat = Boat(EntityTypes.OAK_BOAT, level) { Items.OAK_BOAT }
+        boat.setPos(feet.toMinecraft())
+        assertTrue(rider.startRiding(boat, true, false))
+        boat.setPos(TestWorld.feet(10, 1, 0).toMinecraft())
+        boat.positionRider(rider)
+
+        val view = rider.toAgent()
+        assertEquals(10.5, view.serverPosition.x)
+        assertEquals(view.position(), view.serverPosition)
     }
 
     @Test

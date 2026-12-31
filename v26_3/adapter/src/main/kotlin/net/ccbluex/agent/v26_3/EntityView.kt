@@ -75,7 +75,8 @@ internal open class EntityView(open val handle: McEntity) : Entity {
     protected val isInterpolated: Boolean
         get() = handle.level().isClientSide && !handle.isLocalInstanceAuthoritative
 
-    override val serverPosition: Vec3 get() = if (isInterpolated) handle.positionCodec.base.toAgent() else position()
+    override val serverPosition: Vec3
+        get() = if (isInterpolated && !isPassenger) handle.positionCodec.base.toAgent() else position()
 
     override fun getPosition(partialTick: Float): Vec3 = handle.getPosition(partialTick).toAgent()
 
