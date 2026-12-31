@@ -42,13 +42,11 @@ internal class Ground(private val level: Level, private val player: Entity?) {
     /**
      * Whether a player with the feet at [x] [y] [z] would be inside a block.
      */
-    fun collides(x: Double, y: Double, z: Double): Boolean = !level.noBlockCollision(
-        player,
+    fun collides(x: Double, y: Double, z: Double): Boolean = isInBlock(
         AABB(x - HALF_WIDTH, y + 0.01, z - HALF_WIDTH, x + HALF_WIDTH, y + 1.78, z + HALF_WIDTH),
     )
 
-    fun isGrounded(pos: Vec3): Boolean = !level.noBlockCollision(
-        player,
+    fun isGrounded(pos: Vec3): Boolean = isInBlock(
         AABB(pos.x - 0.305, pos.y - 0.05, pos.z - 0.305, pos.x + 0.305, pos.y + 0.01, pos.z + 0.305),
     )
 
@@ -125,6 +123,20 @@ internal class Ground(private val level: Level, private val player: Entity?) {
         }
         return Double.NEGATIVE_INFINITY
     }
+
+    /**
+     * Whether a block reaches into [box]. The game has the last word, for a scaffolding lets a player through from
+     * below, but the shapes read already rule out most places in far less time.
+     */
+    private fun isInBlock(box: AABB): Boolean = hasShapeIn(box) && !level.noBlockCollision(player, box)
+
+    /**
+     * Looks one block lower too, where a fence is taller than that.
+     */
+    private fun hasShapeIn(box: AABB): Boolean = BlockPos.betweenClosed(
+        BlockPos.containing(box.minX, box.minY - 1.0, box.minZ),
+        BlockPos.containing(box.maxX, box.maxY, box.maxZ),
+    ).any { pos -> shape(pos.x, pos.y, pos.z).toAabbs().any { it.move(pos).intersects(box) } }
 
     private fun shape(x: Int, y: Int, z: Int): VoxelShape {
         val key = BlockPos.asLong(x, y, z)
