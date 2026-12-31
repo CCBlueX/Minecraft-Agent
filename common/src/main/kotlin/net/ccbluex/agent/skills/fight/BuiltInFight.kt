@@ -208,7 +208,7 @@ internal class BuiltInFight(
         }
         seen++
         recordTrail(target.position())
-        archer?.tick(body.players().filter { it.distanceToSqr(target) < NEARBY * NEARBY })
+        archer?.let { watch(target, it) }
 
         val reacted = seen > reaction
         if (hit) footwork.reactToHit()
@@ -241,6 +241,14 @@ internal class BuiltInFight(
             fighting = true
         }
         return found
+    }
+
+    private fun watch(target: LivingEntity, archer: Archer) {
+        if (Ranged.bowLoaded(this)) {
+            archer.tick(body.players().filter { it.distanceToSqr(target) < NEARBY * NEARBY })
+        } else {
+            archer.clear()
+        }
     }
 
     private fun recordTrail(position: Vec3) {
