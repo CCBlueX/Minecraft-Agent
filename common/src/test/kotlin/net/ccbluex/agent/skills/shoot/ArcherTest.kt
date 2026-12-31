@@ -25,6 +25,8 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Mixture
+import net.ccbluex.agent.prediction.Way
+import net.ccbluex.agent.prediction.Ways
 import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.TestAgentBody
@@ -110,12 +112,16 @@ class ArcherTest {
             archer.aimAt(target, DRAWN, clearance, mixture = mixture)
 
         /**
+         * Where the target is expected ten ticks from now.
+         */
+        fun expected(): Vec3 = assertNotNull(archer.positionInTicks(target, 10.0))
+
+        /**
          * The view that hits the target when it stops now.
          */
         fun viewOfTarget(): ViewRotation {
-            val eye = body.player.eyePosition
-            val launch = Launch(target.level(), body.player, eye, source = eye.subtract(0.0, 0.1, 0.0), speed = 3.0)
-            return assertNotNull(launch.flightTo { target.position().add(0.0, 0.9, 0.0) }).rotation
+            val flight = launch(eye = body.player.eyePosition).flightTo { target.position().add(0.0, 0.9, 0.0) }
+            return assertNotNull(flight).rotation
         }
 
         /**
@@ -139,21 +145,6 @@ class ArcherTest {
                 target.boundingBox.clip(pos, arrow.pos) != null
             }
         }
-    }
-
-    /**
-     * A player who goes on by [step] a tick for sure.
-     */
-    private class Straight(override val origin: Vec3, private val step: Vec3) : Mixture {
-        override val age = 0
-        override val staleTicks = 0
-        override val modeCount = 1
-
-        override fun weight(mode: Int) = 1.0
-        override fun offsetAt(ticks: Double): Vec3 = step.scale(ticks)
-        override fun offsetAt(mode: Int, ticks: Double): Vec3 = offsetAt(ticks)
-        override fun deviationAt(mode: Int, ticks: Double) = Vec3(0.2, 0.2, 0.2)
-        override fun correlationAt(mode: Int, ticks: Double) = 0.0
     }
 
     @Test
@@ -207,6 +198,41 @@ class ArcherTest {
         range.handle.latencyMillis = 200
         val late = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
         assertEquals(4 * SPRINT.x, late.x - soon.x, 0.2)
+    }
+
+    @Test
+    fun `a packet that comes late is no step back`() {
+        val range = Range()
+        range.watch(ticks = 40)
+        val before = assertNotNull(range.archer.positionInTicks(range.target, 6.0))
+        range.watch(ticks = 1, step = Vec3.ZERO)
+        val after = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
+        assertEquals(before.x, after.x, 0.1)
+    }
+
+    @Test
+    fun `who went on before is trusted to go on`() {
+        val (asked, quiet) = List(2) { Range(feet = TestWorld.feet(-20, 1, 22)) }
+        for (range in listOf(asked, quiet)) {
+            range.runner.yRot = 180f
+            repeat(24) {
+                range.watch(ticks = 1)
+                if (range === asked) range.aim(Clearance.ANY)
+            }
+        }
+        assertTrue(asked.expected().x > quiet.expected().x + 0.1, "${asked.expected()} against ${quiet.expected()}")
+    }
+
+    @Test
+    fun `asking for an aim that there is not changes nothing`() {
+        val (asked, quiet) = List(2) { Range() }
+        for (range in listOf(asked, quiet)) {
+            repeat(30) {
+                range.watch(ticks = 1, step = if (it % 9 < 5) SPRINT else SPRINT.reverse())
+                if (range === asked) assertNull(range.archer.aimAt(range.target, drawTicks = 5, Clearance.ANY))
+            }
+        }
+        assertEquals(quiet.expected(), asked.expected())
     }
 
     @Test
@@ -282,7 +308,7 @@ class ArcherTest {
         val range = Range()
         range.watch(ticks = 40)
         val own = assertNotNull(range.aim()).rotation.yRot
-        val turning = Straight(range.target.position(), SPRINT.reverse())
+        val turning = Ways(range.target.position(), Way(1.0, SPRINT.reverse()))
         val both = assertNotNull(range.aim(mixture = turning)).rotation.yRot
         val here = range.viewOfTarget().yRot
         assertTrue(own < here, "leads to the left, $own of $here")
@@ -290,11 +316,28 @@ class ArcherTest {
     }
 
     @Test
-    fun `a mixture does for who was not seen moving`() {
-        val range = Range()
-        range.watch(ticks = 1)
-        val running = Straight(range.target.position(), SPRINT)
-        val aim = assertNotNull(range.aim(mixture = running))
-        assertTrue(range.hits(aim.rotation))
+    fun `an arrow meets who goes as its mixture says, seen moving before or not`() {
+        for (ticks in listOf(1, 40)) {
+            val range = Range()
+            range.watch(ticks)
+            val pos = range.target.position()
+            val aim = assertNotNull(range.aim(mixture = Ways(pos, Way(1.0, SPRINT))))
+            assertEquals(pos.x + SPRINT.x * (1.5 + aim.flight.ticks), aim.launch.arrivalOf(aim.flight).x, 0.1)
+            assertTrue(range.hits(aim.rotation))
+        }
+    }
+
+    @Test
+    fun `a mixture that keeps being wrong counts less`() {
+        val range = Range(feet = TestWorld.feet(-20, 1, 22))
+        range.watch(ticks = 40)
+        val asides = List(20) {
+            range.watch(ticks = 1)
+            val turning = Ways(range.target.position(), Way(1.0, SPRINT.reverse(), deviation = 0.6))
+            val both = assertNotNull(range.aim(Clearance.ANY, turning)).rotation.yRot
+            both - assertNotNull(range.aim(Clearance.ANY)).rotation.yRot
+        }
+        assertTrue(asides.first() > 10f, "$asides")
+        assertEquals(0f, asides.last(), 1f, "$asides")
     }
 }

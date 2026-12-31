@@ -21,10 +21,9 @@ package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
-import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.prediction.Mixture
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.prediction.Way
+import net.ccbluex.agent.prediction.Ways
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
@@ -47,40 +46,14 @@ class AimSearchTest {
         private val WEST = EAST.reverse()
     }
 
-    private class Way(val weight: Double, val step: Vec3, val deviation: Double = 0.2)
-
-    private class Ways(override val age: Int, private val ways: List<Way>) : Mixture {
-        override val origin = FEET
-        override val staleTicks = 0
-        override val modeCount = ways.size
-
-        override fun weight(mode: Int) = ways[mode].weight
-        override fun offsetAt(ticks: Double): Vec3 = ways.maxBy { it.weight }.step.scale(ticks)
-        override fun offsetAt(mode: Int, ticks: Double): Vec3 = ways[mode].step.scale(ticks)
-        override fun deviationAt(mode: Int, ticks: Double) = ways[mode].deviation.let { Vec3(it, it, it) }
-        override fun correlationAt(mode: Int, ticks: Double) = 0.0
-    }
-
     private fun aim(
         vararg ways: Way,
         world: TestWorld = TestWorld.flat(),
         age: Int = 0,
         moved: Vec3 = Vec3.ZERO,
         clearance: Clearance = Clearance.WIDE,
-    ): Aim? {
-        val shooter = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
-        val eye = shooter.eyePosition
-        val launch = Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), speed = 3.0)
-        val mixture = AnchoredMixture(
-            mixture = Ways(age, ways.toList()),
-            pos = FEET.add(moved),
-            height = 1.8,
-            lead = 0.0,
-            own = null,
-            ownTrust = 0.5,
-        )
-        return AimSearch(mixture, launch).find(clearance)
-    }
+        feet: Vec3 = FEET,
+    ): Aim? = AimSearch(Ways(feet, *ways, age = age).anchored(feet.add(moved)), launch(world)).find(clearance)
 
     /**
      * How far the arrow gets to the east of where the player was.
@@ -98,6 +71,15 @@ class AimSearchTest {
         val aim = assertNotNull(aim(Way(1.0, EAST)))
         assertEquals(EAST.x * aim.flight.ticks, aim.aside(), 0.05)
         assertTrue(aim.hitChance > 0.75, "hits with ${aim.hitChance}")
+    }
+
+    @Test
+    fun `an arrow meets a way however far off it is`() {
+        for (distance in 12..44 step 2) {
+            val feet = TestWorld.feet(0, 1, distance)
+            val aim = assertNotNull(aim(Way(1.0, EAST), clearance = Clearance.ANY, feet = feet))
+            assertEquals(EAST.x * aim.flight.ticks, aim.aside(), 0.08, "$distance blocks away")
+        }
     }
 
     @Test
@@ -120,6 +102,15 @@ class AimSearchTest {
         val level = assertNotNull(aim(Way(1.0, EAST)))
         val raised = assertNotNull(aim(Way(1.0, EAST), world = slabs))
         assertEquals(0.5, raised.launch.arrivalOf(raised.flight).y - level.launch.arrivalOf(level.flight).y, 0.1)
+    }
+
+    @Test
+    fun `who hides up to the chest is aimed at above that`() {
+        val fence = TestWorld.flat().fill(-20, 1, 23, 20, 1, 23)
+        val open = assertNotNull(aim(Way(1.0, Vec3.ZERO)))
+        val hidden = assertNotNull(aim(Way(1.0, Vec3.ZERO), world = fence, clearance = Clearance.CLEAR))
+        assertTrue(open.launch.arrivalOf(open.flight).y < FEET.y + 1.0)
+        assertTrue(hidden.launch.arrivalOf(hidden.flight).y > FEET.y + 1.0)
     }
 
     @Test
