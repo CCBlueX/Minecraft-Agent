@@ -28,7 +28,7 @@ import net.ccbluex.agent.skills.games.FakeRoundFacts
 import net.ccbluex.agent.skills.games.RoundState
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.loot.Chests
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks

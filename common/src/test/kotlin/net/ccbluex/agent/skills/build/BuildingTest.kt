@@ -21,7 +21,7 @@ package net.ccbluex.agent.skills.build
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.core.Direction
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.ChestBlock

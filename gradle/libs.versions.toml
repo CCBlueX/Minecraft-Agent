@@ -1,22 +1,22 @@
 [versions]
 jdk = "25"
-minecraft = "26.3"
+minecraft = "26.4.1"
 
-kotlin = "2.4.20"
+kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
 dokka = "2.3.0"
 detekt = "2.0.0-alpha.6"
 junit = "6.1.3"
 
-fabric-loom = "1.19-SNAPSHOT"
-fabric-loader = "0.19.5"
-fabric-api = "0.165.0+26.3"
-fabric-kotlin = "1.14.1+kotlin.2.4.20"
-gametest-harness = "2.0.0+26.3"
-litematica = "0.29.1"
-malilib = "0.30.2"
+fabric-loom = "1.20-SNAPSHOT"
+fabric-loader = "0.20.1"
+fabric-api = "0.170.1+26.4.1"
+fabric-kotlin = "1.14.4+kotlin.2.5.0"
+gametest-harness = "2.0.1+26.4.1"
+litematica = "0.30.3"
+malilib = "0.31.2"
 
-paper = "26.3.build.249-stable"
+paper = "26.4.1.build.94-beta"
 paperweight = "2.0.0-beta.24"
 run-paper = "3.1.0"
 
