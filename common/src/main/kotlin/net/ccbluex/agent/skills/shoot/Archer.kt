@@ -204,7 +204,7 @@ public class Archer(private val body: AgentBody) {
             return null
         }
         points[target.uuid]?.let { return it }
-        val kinematics = trails.kinematics(target.uuid, body.player.uuid, tick) ?: return null
+        val kinematics = trails.kinematics(target.uuid, body.player.uuid) ?: return null
         val eye = body.player.eyePosition
         val prediction = PlayerPrediction.of(
             level = body.level,

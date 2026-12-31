@@ -84,13 +84,14 @@ internal class Decay(
          */
         private fun keptOverTicks(kinematics: Kinematics, gait: Gait): Double {
             val ticks = lifetime(kinematics, gait)
-            val expected = (ticks / 12.0) * (1.0 - exp(-12.0 / ticks))
+            val expected = (ticks / Persistence.TICKS) * (1.0 - exp(-Persistence.TICKS / ticks))
             val isTurningBack = gait.alignment < -0.35 && !gait.isBridging &&
                 !kinematics.sample.isSneaking && !gait.isDuelStrafing
             if (isTurningBack) {
                 return expected.coerceIn(0.18, 1.04)
             }
-            val weight = 16.0 * (0.25 * 12.0) * (0.25 * 12.0)
+            val straight = 0.25 * Persistence.TICKS
+            val weight = 16.0 * straight * straight
             val persistence = kinematics.habits.persistence
             return ((persistence.kept + expected * weight) / (persistence.expected + weight)).coerceIn(0.18, 1.04)
         }
@@ -165,6 +166,6 @@ internal class Decay(
         }
 
         private fun meanOverTicks(decay: Double): Double =
-            (1.0 - decay.pow(Persistence.TICKS)) / (12.0 * (1.0 - decay))
+            (1.0 - decay.pow(Persistence.TICKS)) / (Persistence.TICKS * (1.0 - decay))
     }
 }

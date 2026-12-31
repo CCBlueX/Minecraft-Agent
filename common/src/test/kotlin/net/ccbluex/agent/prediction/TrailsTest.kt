@@ -66,7 +66,7 @@ class TrailsTest {
         trails.record(level.players().map { it.toAgent() }, ++tick)
     }
 
-    private fun kinematics() = trails.kinematics(runner.uuid, shooter.uuid, tick)
+    private fun kinematics() = trails.kinematics(runner.uuid, shooter.uuid)
 
     private fun player(x: Int, color: Int? = null): Player =
         level.player(TestWorld.feet(x, 1, 20)).apply { if (color != null) wear(color) }

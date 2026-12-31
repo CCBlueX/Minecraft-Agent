@@ -63,15 +63,15 @@ internal class Trails {
     }
 
     /**
-     * How the player [id] moves at [tick], for the one [shooterId] who aims at it; null until it was seen twice.
+     * How the player [id] moves, for the one [shooterId] who aims at it; null until it was seen twice.
      */
-    fun kinematics(id: UUID, shooterId: UUID, tick: Int): Kinematics? {
+    fun kinematics(id: UUID, shooterId: UUID): Kinematics? {
         val trail = trails[id]?.takeIf { it.size >= 2 } ?: return null
         val sample = trail.last
         val changes = trail.changes()
         val velocity = Velocity.of(changes, sample)
         val average = trail.averageVelocity() ?: Vec3(velocity.x, 0.0, velocity.z)
-        val hasPlaced = hasPlacedNear(sample.pos, tick)
+        val hasPlaced = hasPlacedNear(sample.pos)
         return Kinematics(
             sample = sample,
             velocity = velocity,
@@ -120,14 +120,14 @@ internal class Trails {
         return nearest?.let { OtherPlayer(it.last.pos, sqrt(nearestSqr), it.recentVelocity()) }
     }
 
-    private fun hasPlacedNear(pos: Vec3, tick: Int): Boolean = placements.any {
+    private fun hasPlacedNear(pos: Vec3): Boolean = placements.any {
         val dx = it.pos.x + 0.5 - pos.x
         val dy = it.pos.y - pos.y
         val dz = it.pos.z + 0.5 - pos.z
-        tick - it.tick <= 16 && dx * dx + dz * dz <= 20.25 && dy in -2.5..1.5
+        dx * dx + dz * dz <= 20.25 && dy in -2.5..1.5
     }
 
     private companion object {
-        const val PLACEMENT_TICKS = 40
+        const val PLACEMENT_TICKS = 16
     }
 }
