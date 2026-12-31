@@ -16,13 +16,15 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
-import net.ccbluex.agent.prediction.Prediction
+import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.prediction.Trajectory
 import net.ccbluex.agent.simulation.SimulatedArrow
+import net.ccbluex.agent.world.Mechanics
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -33,7 +35,11 @@ import kotlin.math.sqrt
  *
  * From LiquidBounce: [AutoBowMotionBayes.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionBayes.kt#L30-L301)
  */
-internal class MovingPath(override val prediction: Prediction.Moving, eye: Vec3) : AimPath() {
+internal class MovingAimPoints(
+    override val prediction: PlayerPrediction.Moving,
+    eye: Vec3,
+    mechanics: Mechanics,
+) : AimPoints(mechanics) {
 
     private val scene = prediction.scene
     private val sample = prediction.kinematics.sample
@@ -91,8 +97,8 @@ internal class MovingPath(override val prediction: Prediction.Moving, eye: Vec3)
         val tick = ticks.roundToInt().coerceIn(0, Trajectory.TICKS)
         val silhouette = silhouetteAt(tick)
         var chance = 0.0
-        prediction.courses.forEachIndexed { i, course ->
-            val offset = feet.subtract(course.positionAt(tick))
+        prediction.trajectories.forEachIndexed { i, trajectory ->
+            val offset = feet.subtract(trajectory.positionAt(tick))
             chance += prediction.weights[i] * silhouette.hitChance(offset.dot(plane.across), offset.dot(plane.up))
         }
         return chance
@@ -111,9 +117,9 @@ internal class MovingPath(override val prediction: Prediction.Moving, eye: Vec3)
     override fun visibleShare(ticks: Double, isVisible: (Vec3) -> Boolean): Double {
         val tick = ticks.roundToInt().coerceIn(0, Trajectory.TICKS)
         var share = 0.0
-        prediction.courses.forEachIndexed { i, course ->
+        prediction.trajectories.forEachIndexed { i, trajectory ->
             val weight = prediction.weights[i]
-            if (weight >= 0.05 && isVisible(course.positionAt(tick).add(0.0, 1.15, 0.0))) {
+            if (weight >= 0.05 && isVisible(trajectory.positionAt(tick).add(0.0, 1.15, 0.0))) {
                 share += weight
             }
         }
@@ -140,8 +146,8 @@ internal class MovingPath(override val prediction: Prediction.Moving, eye: Vec3)
         val silhouette = silhouetteAt(tick)
         val across = DoubleArray(weights.size)
         val up = DoubleArray(weights.size)
-        prediction.courses.forEachIndexed { i, course ->
-            val offset = course.positionAt(tick).subtract(middle)
+        prediction.trajectories.forEachIndexed { i, trajectory ->
+            val offset = trajectory.positionAt(tick).subtract(middle)
             across[i] = offset.dot(plane.across)
             up[i] = offset.dot(plane.up)
         }
@@ -172,10 +178,10 @@ internal class MovingPath(override val prediction: Prediction.Moving, eye: Vec3)
         var x = 0.0
         var y = 0.0
         var z = 0.0
-        prediction.courses.forEachIndexed { i, course ->
-            x += prediction.weights[i] * course.xs[tick]
-            y += prediction.weights[i] * course.ys[tick]
-            z += prediction.weights[i] * course.zs[tick]
+        prediction.trajectories.forEachIndexed { i, trajectory ->
+            x += prediction.weights[i] * trajectory.xs[tick]
+            y += prediction.weights[i] * trajectory.ys[tick]
+            z += prediction.weights[i] * trajectory.zs[tick]
         }
         return Vec3(x, y, z)
     }
@@ -195,7 +201,7 @@ internal class MovingPath(override val prediction: Prediction.Moving, eye: Vec3)
         /**
          * How much less or more than usual the player keeps to what is expected of it.
          */
-        fun uncertainty(prediction: Prediction.Moving): Double {
+        fun uncertainty(prediction: PlayerPrediction.Moving): Double {
             val kinematics = prediction.kinematics
             val habits = kinematics.habits
             val scene = prediction.scene

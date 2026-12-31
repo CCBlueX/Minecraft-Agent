@@ -16,7 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
-package net.ccbluex.agent.skills.shoot.learned
+
+package net.ccbluex.agent.skills.shoot.mixture
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
@@ -31,7 +32,7 @@ import net.ccbluex.agent.skills.shoot.Silhouette
  *
  * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L54-L173)
  */
-internal class Projection(private val plane: ImpactPlane, private val places: List<Place>) {
+internal class ModeProjection(private val plane: ImpactPlane, private val places: List<Place>) {
 
     /**
      * The middle of the player [across], [up] and [deep] along the axes of the plane, as likely as [weight] says.
@@ -52,8 +53,8 @@ internal class Projection(private val plane: ImpactPlane, private val places: Li
     /**
      * This and [other] on the same plane, which gets a [share] of all weight.
      */
-    fun mixedWith(other: Projection, share: Double): Projection =
-        Projection(plane, places.map { it.weighed(1.0 - share) } + other.places.map { it.weighed(share) })
+    fun mixedWith(other: ModeProjection, share: Double): ModeProjection =
+        ModeProjection(plane, places.map { it.weighed(1.0 - share) } + other.places.map { it.weighed(share) })
 
     /**
      * How likely an arrow through [point] hits.

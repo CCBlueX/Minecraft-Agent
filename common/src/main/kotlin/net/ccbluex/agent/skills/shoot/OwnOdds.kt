@@ -16,40 +16,42 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.right
 
 /**
- * Goes by an [AimPath] alone, for an arrow that leaves [lead] ticks after the positions it starts with.
+ * Goes by this library's own prediction alone: the [points] to aim at when an arrow leaves [lead] ticks after the
+ * positions they start with.
  *
  * From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L48-L178)
  */
-internal class PathOutlook(val path: AimPath, val lead: Double) : Outlook {
+internal class OwnOdds(val points: AimPoints, val lead: Double) : Odds {
 
     /**
      * Where to aim at a body: how high above the feet, and how far to its side.
      */
     private class Spot(val height: Double, val aside: Double = 0.0)
 
-    override val pos: Vec3 get() = path.prediction.kinematics.pos
-    override val isStanding: Boolean get() = path is StandingPath
-    override val isLearned: Boolean get() = false
+    override val pos: Vec3 get() = points.prediction.kinematics.pos
+    override val isStanding: Boolean get() = points is StandingAimPoints
+    override val hasMixture: Boolean get() = false
 
     /**
      * The flight of [launch] to the middle of the body when it gets there with room on all sides, else to what it hits
      * most likely of the spots around that are free; null when [clearance] rules all of them out.
      */
     fun solve(launch: Launch, clearance: Clearance): Solution? {
-        val aside = path.positionAt(lead).subtract(launch.source).right()
+        val aside = points.positionAt(lead).subtract(launch.source).right()
         var wide: Flight? = null
         var wideChance = -1.0
         var clear: Flight? = null
         var any: Flight? = null
         for ((i, spot) in spots().withIndex()) {
             val offset = aside.scale(spot.aside).add(0.0, spot.height, 0.0)
-            val flight = launch.flightTo { path.positionAt(lead + it).add(offset) } ?: continue
+            val flight = launch.flightTo { points.positionAt(lead + it).add(offset) } ?: continue
             any = any ?: flight
             val free = launch.clearance(flight, below = 0.12)
             if (free >= Launch.WIDE) {
@@ -74,11 +76,11 @@ internal class PathOutlook(val path: AimPath, val lead: Double) : Outlook {
     }
 
     private fun solution(launch: Launch, flight: Flight): Solution =
-        Solution(launch, this, flight, path.hitChanceAt(lead + flight.ticks))
+        Solution(launch, this, flight, points.hitChanceAt(lead + flight.ticks))
 
     private fun spots(): List<Spot> {
-        val isSneaking = path.prediction.kinematics.sample.isSneaking
-        val height = if (path.isUpright) path.middle + 0.10 else path.middle
+        val isSneaking = points.prediction.kinematics.sample.isSneaking
+        val height = if (points.isUpright) points.middle + 0.10 else points.middle
         val heightAside = maxOf(if (isSneaking) 0.80 else 0.95, height)
         return if (isSneaking) {
             listOf(
@@ -104,10 +106,10 @@ internal class PathOutlook(val path: AimPath, val lead: Double) : Outlook {
     }
 
     override fun hitChance(launch: Launch, flight: Flight): Double {
-        val feet = launch.arrivalOf(flight).subtract(0.0, path.middle, 0.0)
-        return path.hitChanceAt(feet, lead + flight.ticks)
+        val feet = launch.arrivalOf(flight).subtract(0.0, points.middle, 0.0)
+        return points.hitChanceAt(feet, lead + flight.ticks)
     }
 
     override fun visibleShare(launch: Launch, flight: Flight): Double =
-        path.visibleShare(lead + flight.ticks) { launch.isVisible(it) }
+        points.visibleShare(lead + flight.ticks) { launch.isVisible(it) }
 }

@@ -16,12 +16,13 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
 
 /**
- * How a player moves now and moved lately, all a [Prediction] goes by.
+ * How a player moves now and moved lately, all a [PlayerPrediction] goes by.
  *
  * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L111-L130)
  */

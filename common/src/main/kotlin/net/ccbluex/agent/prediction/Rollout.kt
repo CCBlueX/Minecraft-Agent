@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
@@ -45,7 +46,7 @@ internal class Rollout(
     private val slowDecay = decay.slow.pow(0.65 + 0.35 * mode.decay).coerceIn(0.75, 0.998)
     private val fastDecay = decay.fast.pow(mode.decay).coerceIn(0.55, 0.96)
     private val airAcceleration = (if (kinematics.sample.isSprinting) 0.0255 else 0.020) *
-        decay.tick.pow(mode.decay).coerceIn(0.58, 0.998).pow(3)
+        decay.perTick.pow(mode.decay).coerceIn(0.58, 0.998).pow(3)
 
     var x = kinematics.pos.x
     var y = kinematics.pos.y

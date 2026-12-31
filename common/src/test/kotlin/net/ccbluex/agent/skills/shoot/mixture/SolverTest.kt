@@ -16,16 +16,16 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
-package net.ccbluex.agent.skills.shoot.learned
+
+package net.ccbluex.agent.skills.shoot.mixture
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.skills.shoot.Clearance
 import net.ccbluex.agent.skills.shoot.Launch
-import net.ccbluex.agent.skills.shoot.LearnedMotion
-import net.ccbluex.agent.skills.shoot.Shot
 import net.ccbluex.agent.skills.shoot.Solution
 import net.ccbluex.agent.v26_3.toAgent
 import net.minecraft.world.level.block.Blocks
@@ -38,7 +38,7 @@ import kotlin.test.assertNotNull
 /**
  * Where arrows go when a player 24 blocks away may go one of several ways, without a prediction of our own.
  */
-class LearnedSolverTest {
+class SolverTest {
 
     companion object {
         init {
@@ -50,15 +50,18 @@ class LearnedSolverTest {
         private val WEST = EAST.reverse()
     }
 
-    private class Way(override val weight: Double, val step: Vec3, val deviation: Double = 0.2) : LearnedMotion.Way {
-        override fun offsetAt(ticks: Double): Vec3 = step.scale(ticks)
-        override fun spreadAt(ticks: Double) = LearnedMotion.Spread(deviation, deviation, deviation, 0.0)
-    }
+    private class Way(val weight: Double, val step: Vec3, val deviation: Double = 0.2)
 
-    private class Motion(override val age: Int, override val ways: List<Way>) : LearnedMotion {
+    private class Ways(override val age: Int, private val ways: List<Way>) : Mixture {
         override val origin = FEET
         override val packetAge = 0
-        override fun offsetAt(ticks: Double): Vec3 = ways.maxBy { it.weight }.offsetAt(ticks)
+        override val modes = ways.size
+
+        override fun weight(mode: Int) = ways[mode].weight
+        override fun offsetAt(ticks: Double): Vec3 = ways.maxBy { it.weight }.step.scale(ticks)
+        override fun offsetAt(mode: Int, ticks: Double): Vec3 = ways[mode].step.scale(ticks)
+        override fun deviationAt(mode: Int, ticks: Double) = ways[mode].deviation.let { Vec3(it, it, it) }
+        override fun correlationAt(mode: Int, ticks: Double) = 0.0
     }
 
     private fun solve(
@@ -69,16 +72,17 @@ class LearnedSolverTest {
         clearance: Clearance = Clearance.WIDE,
     ): Solution? {
         val shooter = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
-        val launch = Launch(shooter.level(), shooter, shooter.eyePosition, Shot(3.0))
-        val seen = Ways(
-            motion = Motion(age, ways.toList()),
+        val eye = shooter.eyePosition
+        val launch = Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), speed = 3.0)
+        val modes = Modes(
+            mixture = Ways(age, ways.toList()),
             pos = FEET.add(moved),
             height = 1.8,
             lead = 0.0,
             own = null,
             ownTrust = 0.5,
         )
-        return LearnedSolver(seen, launch).solve(clearance)
+        return Solver(modes, launch).solve(clearance)
     }
 
     /**

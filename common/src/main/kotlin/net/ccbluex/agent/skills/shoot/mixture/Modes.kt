@@ -16,22 +16,23 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
-package net.ccbluex.agent.skills.shoot.learned
+
+package net.ccbluex.agent.skills.shoot.mixture
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Trust
-import net.ccbluex.agent.skills.shoot.LearnedMotion
-import net.ccbluex.agent.skills.shoot.PathOutlook
+import net.ccbluex.agent.skills.shoot.OwnOdds
 import kotlin.math.exp
 
 /**
- * The ways of a [motion], each moved so that it leads through [pos], where the player is now, and as likely as it told
- * what the player did since.
+ * The modes of a [mixture], each moved so that it leads through [pos], where the player is now, and as likely as it
+ * told what the player did since.
  *
  * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L485-L524)
  */
-internal class Ways(
-    private val motion: LearnedMotion,
+internal class Modes(
+    private val mixture: Mixture,
     val pos: Vec3,
 
     /**
@@ -42,42 +43,44 @@ internal class Ways(
     /**
      * Ticks from [pos] until the arrow leaves.
      */
-    val lead: Double,
+    private val lead: Double,
 
     /**
      * What the player does by this library's own prediction, when it has one.
      */
-    val own: PathOutlook?,
+    val own: OwnOdds?,
 
     /**
-     * How well that did lately against [motion]: 1 much better, 0 much worse.
+     * How well that did lately against [mixture]: 1 much better, 0 much worse.
      */
-    val ownTrust: Double,
+    private val ownTrust: Double,
 ) {
-    val size: Int get() = motion.ways.size
-    val age: Double get() = motion.age.toDouble()
+    val size: Int get() = mixture.modes
+    val age: Double get() = mixture.age.toDouble()
 
-    private val anchors = motion.ways.map { pos.subtract(it.offsetAt(age)) }
+    private val anchors = List(size) { pos.subtract(mixture.offsetAt(it, age)) }
     private val weights = weights()
 
-    fun weight(way: Int): Double = weights[way]
+    fun weight(mode: Int): Double = weights[mode]
 
     /**
-     * Where the player stands on [way] once the arrow has flown for [ticks].
+     * Where the player stands in [mode] once the arrow has flown for [ticks].
      */
-    fun feetAt(way: Int, ticks: Double): Vec3 = anchors[way].add(motion.ways[way].offsetAt(age + lead + ticks))
+    fun feetAt(mode: Int, ticks: Double): Vec3 = anchors[mode].add(mixture.offsetAt(mode, age + lead + ticks))
 
-    fun spreadAt(way: Int, ticks: Double): LearnedMotion.Spread =
-        motion.ways[way].spreadAt((lead + ticks).coerceAtLeast(1.0))
+    fun spreadAt(mode: Int, ticks: Double): Spread {
+        val ahead = (lead + ticks).coerceAtLeast(1.0)
+        return Spread(mixture.deviationAt(mode, ahead), mixture.correlationAt(mode, ahead))
+    }
 
     /**
-     * How likely [own] is right about an arrow that flies for [ticks], against [motion]. It is good at the next few
+     * How likely [own] is right about an arrow that flies for [ticks], against [mixture]. It is good at the next few
      * ticks, at players who stand and at those who wade.
      *
      * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L526-L564)
      */
     fun ownShare(ticks: Double): Double {
-        val kinematics = own?.path?.prediction?.kinematics ?: return 0.0
+        val kinematics = own?.points?.prediction?.kinematics ?: return 0.0
         var share = when {
             ticks <= 4.5 -> 0.58
             ticks <= 10.0 -> 0.58 - 0.30 * (ticks - 4.5) / 5.5
@@ -105,31 +108,33 @@ internal class Ways(
     }
 
     private fun weights(): DoubleArray {
-        val weights = DoubleArray(size) { motion.ways[it].weight }
-        val moved = pos.subtract(motion.origin)
-        if (motion.age == 0 || moved.lengthSqr() <= 1.0E-6 && !isAtRest()) {
-            return weights
-        }
-        for ((i, way) in motion.ways.withIndex()) {
-            val off = moved.subtract(way.offsetAt(age))
-            val spread = way.spreadAt(age)
-            val misfit = off.x * off.x / (spread.x * spread.x + 0.09) +
-                off.y * off.y / (spread.y * spread.y + 0.09) +
-                off.z * off.z / (spread.z * spread.z + 0.09)
-            weights[i] *= exp((-0.5 * misfit).coerceAtLeast(-3.0))
-        }
+        val moved = pos.subtract(mixture.origin)
+        val hasNews = mixture.age > 0 && (moved.lengthSqr() > 1.0E-6 || isAtRest())
+        val weights = DoubleArray(size) { mixture.weight(it) * if (hasNews) fit(it, moved) else 1.0 }
         val sum = weights.sum()
         return DoubleArray(size) { weights[it] / sum }
     }
 
     /**
+     * How well [mode] told that the player has [moved] so far since.
+     */
+    private fun fit(mode: Int, moved: Vec3): Double {
+        val off = moved.subtract(mixture.offsetAt(mode, age))
+        val deviation = mixture.deviationAt(mode, age)
+        val misfit = off.x * off.x / (deviation.x * deviation.x + 0.09) +
+            off.y * off.y / (deviation.y * deviation.y + 0.09) +
+            off.z * off.z / (deviation.z * deviation.z + 0.09)
+        return exp((-0.5 * misfit).coerceAtLeast(-3.0))
+    }
+
+    /**
      * Whether it did not move for so long that the server would have told.
      */
-    private fun isAtRest(): Boolean = own != null && own.path.prediction.kinematics.velocity.stale >= 4
+    private fun isAtRest(): Boolean = own != null && own.points.prediction.kinematics.velocity.staleTicks >= 4
 
     companion object {
         /**
-         * How far to trust the own prediction of a player, first, and a [LearnedMotion], second.
+         * How far to trust the own prediction of a player, first, and a [Mixture], second.
          */
         fun trust() = Trust(
             prior = doubleArrayOf(0.5, 0.5),
@@ -140,5 +145,25 @@ internal class Ways(
             benefitOfDoubt = 0.28,
             limits = 0.18..0.82,
         )
+    }
+}
+
+/**
+ * How far off the player may be from where a mode has it: the [deviation] along each axis, and how much x and z go
+ * together, from -1 to 1.
+ */
+internal class Spread(private val deviation: Vec3, private val correlation: Double) {
+
+    /**
+     * How far it spreads along the unit vector [direction], as a variance.
+     *
+     * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L427-L443)
+     */
+    fun varianceAlong(direction: Vec3): Double {
+        val alongX = direction.x * deviation.x.coerceAtLeast(0.05)
+        val alongY = direction.y * deviation.y.coerceAtLeast(0.05)
+        val alongZ = direction.z * deviation.z.coerceAtLeast(0.05)
+        return alongX * alongX + alongY * alongY + alongZ * alongZ +
+            2.0 * alongX * alongZ * correlation.coerceIn(-0.98, 0.98)
     }
 }

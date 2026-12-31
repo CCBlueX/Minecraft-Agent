@@ -16,23 +16,26 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
-import net.ccbluex.agent.prediction.Prediction
+import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.prediction.Trajectory
+import net.ccbluex.agent.simulation.SimulatedArrow
+import net.ccbluex.agent.world.Mechanics
 import kotlin.math.abs
 
 /**
  * Where an arrow most likely hits a player, for every tick it may arrive in, by what the player is expected to do. All
- * points are at the feet.
+ * points are at the feet. Arrows hit as [mechanics] says.
  *
  * From LiquidBounce: [AutoBowPredictedPath.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPredictedPath.kt#L57-L182)
  */
-internal sealed class AimPath {
+internal sealed class AimPoints(private val mechanics: Mechanics) {
 
-    abstract val prediction: Prediction
+    abstract val prediction: PlayerPrediction
 
     /**
      * It stands or hardly moves, upright and with free hands.
@@ -66,13 +69,19 @@ internal sealed class AimPath {
      */
     abstract fun visibleShare(ticks: Double, isVisible: (Vec3) -> Boolean): Double
 
+    /**
+     * How much bigger than its box the player is to an arrow that arrives after [ticks], counted a tick late to be on
+     * the safe side.
+     */
+    protected fun margin(ticks: Double): Double = SimulatedArrow.margin(ticks - 1.0, mechanics)
+
     companion object {
         /**
          * Points on [prediction] for a shooter whose eyes are at [eye].
          */
-        fun of(prediction: Prediction, eye: Vec3): AimPath = when (prediction) {
-            is Prediction.Standing -> StandingPath(prediction)
-            is Prediction.Moving -> MovingPath(prediction, eye)
+        fun of(prediction: PlayerPrediction, eye: Vec3, mechanics: Mechanics): AimPoints = when (prediction) {
+            is PlayerPrediction.Standing -> StandingAimPoints(prediction, mechanics)
+            is PlayerPrediction.Moving -> MovingAimPoints(prediction, eye, mechanics)
         }
     }
 }
@@ -85,7 +94,10 @@ internal class Deviation(val across: Double, val up: Double)
 /**
  * From LiquidBounce: [AutoBowMotionBayes.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionBayes.kt#L190-L210)
  */
-internal class StandingPath(override val prediction: Prediction.Standing) : AimPath() {
+internal class StandingAimPoints(
+    override val prediction: PlayerPrediction.Standing,
+    mechanics: Mechanics,
+) : AimPoints(mechanics) {
 
     private val pos = prediction.kinematics.pos
 
@@ -118,8 +130,3 @@ internal class StandingPath(override val prediction: Prediction.Standing) : AimP
 
     override fun visibleShare(ticks: Double, isVisible: (Vec3) -> Boolean): Double = 1.0
 }
-
-/**
- * How much bigger than its box a player still counts as hit, more the later the arrow arrives.
- */
-internal fun margin(ticks: Double): Double = ((ticks - 3.0) / 20.0).coerceIn(0.0, 0.30)

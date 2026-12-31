@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.ViewRotation
@@ -23,4 +24,4 @@ import net.ccbluex.agent.math.ViewRotation
 /**
  * The view to shoot a player along, and how likely that hits, from 0 to 1.
  */
-public data class Aim(public val rotation: ViewRotation, public val hitChance: Double)
+public class Aim internal constructor(public val rotation: ViewRotation, public val hitChance: Double)

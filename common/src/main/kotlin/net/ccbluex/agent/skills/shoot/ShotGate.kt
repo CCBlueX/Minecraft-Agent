@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
@@ -50,51 +51,51 @@ internal class ShotGate {
     }
 
     /**
-     * Whether an arrow along [view] may leave at [tick] when the player [target] needs [solution]. The bow is
-     * [overheld] ticks longer drawn than wanted, and each makes this less strict.
+     * Whether an arrow along [view] may leave at [tick] when the player [target] needs [solution]. The bow is drawn
+     * [overdrawnTicks] longer than wanted, and each makes this less strict.
      */
-    fun isOpen(target: UUID, tick: Int, solution: Solution, view: ViewRotation, overheld: Int): Boolean {
+    fun isOpen(target: UUID, tick: Int, solution: Solution, view: ViewRotation, overdrawnTicks: Int): Boolean {
         val launch = solution.launch
-        val outlook = solution.outlook
+        val odds = solution.odds
         val flight = Flight(view, solution.flight.ticks)
-        val distance = launch.eye.distanceTo(outlook.pos)
-        val hitChance = outlook.hitChance(launch, flight)
-        val limit = angleLimit(distance, overheld, hitChance)
+        val distance = launch.eye.distanceTo(odds.pos)
+        val hitChance = odds.hitChance(launch, flight)
+        val limit = angleLimit(distance, overdrawnTicks, hitChance)
         val patience = when {
             distance >= 14.0 -> 2
-            outlook.isLearned && hitChance >= 0.72 -> 0
+            odds.hasMixture && hitChance >= 0.72 -> 0
             else -> 1
         }
-        return hitChance >= requiredHitChance(distance, overheld) &&
+        return hitChance >= requiredHitChance(distance, overdrawnTicks) &&
             degreesBetween(view, solution.rotation) <= limit &&
             (expected(target, tick, ahead = 2)?.let { degreesBetween(it, solution.rotation) <= limit }
-                ?: (overheld >= patience)) &&
-            isLastAimClose(expected(target, tick, ahead = 1), solution.rotation, distance, overheld) &&
+                ?: (overdrawnTicks >= patience)) &&
+            isLastAimClose(expected(target, tick, ahead = 1), solution.rotation, distance, overdrawnTicks) &&
             launch.clearance(flight, below = 0.08) >= Launch.WIDE &&
-            (outlook.isStanding || overheld >= 6 || outlook.visibleShare(launch, solution.flight) >= 0.35)
+            (odds.isStanding || overdrawnTicks >= 6 || odds.visibleShare(launch, solution.flight) >= 0.35)
     }
 
     private fun expected(target: UUID, tick: Int, ahead: Int): ViewRotation? =
         expected.firstOrNull { it.target == target && it.tick == tick && it.ahead == ahead }?.rotation
 
-    private fun isLastAimClose(last: ViewRotation?, aim: ViewRotation, distance: Double, overheld: Int): Boolean {
-        if (last == null || overheld >= 3 || distance < 12.0) {
+    private fun isLastAimClose(last: ViewRotation?, aim: ViewRotation, distance: Double, overdrawnTicks: Int): Boolean {
+        if (last == null || overdrawnTicks >= 3 || distance < 12.0) {
             return true
         }
         return degreesBetween(last, aim) <=
-            maxOf(0.42, Math.toDegrees(0.36 / maxOf(distance, 6.0)) + 0.20 * overheld)
+            maxOf(0.42, Math.toDegrees(0.36 / maxOf(distance, 6.0)) + 0.20 * overdrawnTicks)
     }
 
     /**
      * How many degrees the view may be off.
      */
-    private fun angleLimit(distance: Double, overheld: Int, hitChance: Double): Double {
+    private fun angleLimit(distance: Double, overdrawnTicks: Int, hitChance: Double): Double {
         val limit = maxOf(0.26, Math.toDegrees(0.21 / maxOf(distance, 5.0))) * (if (hitChance >= 0.74) 1.30 else 1.0)
         val highest = minOf(
             if (distance < 15.0) 0.88 else 0.92,
             maxOf(0.40, Math.toDegrees(0.42 / maxOf(distance, 5.0))),
         )
-        return minOf(highest, limit + 0.095 * minOf(overheld, 12))
+        return minOf(highest, limit + 0.095 * minOf(overdrawnTicks, 12))
     }
 
     private fun degreesBetween(first: ViewRotation, second: ViewRotation): Double = Math.toDegrees(
@@ -104,12 +105,12 @@ internal class ShotGate {
 
     companion object {
         /**
-         * How likely an arrow has to hit a player [distance] blocks away to be worth it, with the bow [overheld] ticks
-         * longer drawn than wanted.
+         * How likely an arrow has to hit a player [distance] blocks away to be worth it, with the bow drawn
+         * [overdrawnTicks] longer than wanted.
          *
          * From LiquidBounce: [AutoBowMotionBayes.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionBayes.kt#L212-L231)
          */
-        fun requiredHitChance(distance: Double, overheld: Int): Double {
+        fun requiredHitChance(distance: Double, overdrawnTicks: Int): Double {
             val wanted = when {
                 distance >= 45.0 -> 0.72
                 distance >= 38.0 -> 0.56
@@ -123,7 +124,7 @@ internal class ShotGate {
                 distance >= 38.0 -> 0.44
                 else -> 0.30
             }
-            return if (overheld < 10) maxOf(lowest, wanted - 0.020 * overheld) else lowest
+            return if (overdrawnTicks < 10) maxOf(lowest, wanted - 0.020 * overdrawnTicks) else lowest
         }
     }
 }

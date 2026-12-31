@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.world.entity.LivingEntity
@@ -45,7 +46,7 @@ internal class Velocity(
     /**
      * Ticks without a new position.
      */
-    val stale: Int = 0,
+    val staleTicks: Int = 0,
 ) {
     val horizontal: Double get() = hypot(x, z)
 
@@ -57,15 +58,15 @@ internal class Velocity(
          * The velocity of a player whose position last changed in [changes], [now] being its last sample.
          */
         fun of(changes: List<Sample>, now: Sample): Velocity {
-            val stale = now.tick - changes.last().tick
-            if (changes.size < 2 || stale >= 4) {
-                return Velocity(0.0, 0.0, 0.0, stale = stale)
+            val staleTicks = now.tick - changes.last().tick
+            if (changes.size < 2 || staleTicks >= 4) {
+                return Velocity(0.0, 0.0, 0.0, staleTicks = staleTicks)
             }
             val latest = changes[changes.lastIndex]
             val before = changes[changes.lastIndex - 1]
             val ticks = maxOf(1, latest.tick - before.tick)
             if (ticks > 6) {
-                return Velocity(0.0, 0.0, 0.0, stale = stale)
+                return Velocity(0.0, 0.0, 0.0, staleTicks = staleTicks)
             }
             val vx = (latest.pos.x - before.pos.x) / ticks
             val vz = (latest.pos.z - before.pos.z) / ticks
@@ -74,7 +75,7 @@ internal class Velocity(
             val previousSpeed = hypot(previousX, previousZ)
             val isSteady = speed > 0.03 && previousSpeed > 0.03 &&
                 (vx * previousX + vz * previousZ) / (speed * previousSpeed) > 0.90
-            val kept = when (stale) {
+            val kept = when (staleTicks) {
                 0, 1 -> 1.0
                 2 -> 0.55
                 else -> 0.18
@@ -83,13 +84,13 @@ internal class Velocity(
                 x = (if (isSteady) 0.72 * vx + 0.28 * previousX else vx) * kept,
                 y = vertical(changes, now.onGround),
                 z = (if (isSteady) 0.72 * vz + 0.28 * previousZ else vz) * kept,
-                age = when (stale) {
+                age = when (staleTicks) {
                     0 -> 0.0
                     1, 2 -> 1.0
                     else -> 0.5
                 },
                 acceleration = if (previousSpeed > 0.04) speed / previousSpeed else 1.0,
-                stale = stale,
+                staleTicks = staleTicks,
             )
         }
 

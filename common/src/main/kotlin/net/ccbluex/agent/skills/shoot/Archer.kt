@@ -16,45 +16,45 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.navigation.Body
+import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Mode
-import net.ccbluex.agent.prediction.Prediction
+import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.prediction.Tracks
-import net.ccbluex.agent.prediction.Trust
-import net.ccbluex.agent.skills.shoot.learned.LearnedSolver
-import net.ccbluex.agent.skills.shoot.learned.Ways
-import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.simulation.SimulatedArrow
+import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.shoot.mixture.Modes
+import net.ccbluex.agent.skills.shoot.mixture.Solver
 import net.ccbluex.agent.world.entity.Player
 import java.util.UUID
 
 /**
  * Aims the bow of [body] at players and tells when to let go. Where a player is once the arrow gets there follows from
- * how it moved so far and from the blocks around it, so this has to see every player on every [tick].
+ * how it moved so far and from the blocks around it, so this has to see it on every [tick].
  */
-public class Archer(private val body: Body) {
-
-    private class Zeroed(val target: UUID, val speed: Double, val solution: Solution)
+public class Archer(private val body: AgentBody) {
 
     private val tracks = Tracks()
     private val modes = Mode.trust()
-    private val sources = Ways.trust()
+    private val sources = Modes.trust()
     private val gate = ShotGate()
 
-    private val paths = HashMap<UUID, AimPath>()
-    private var zeroed: Zeroed? = null
+    private val points = HashMap<UUID, AimPoints>()
     private var tick = 0
 
     /**
-     * Looks at [players], all the shooter can see, itself included; once a tick, before anything else is asked.
+     * Looks at [players], the shooter and all who may be shot at or are close to them; once a tick, before anything
+     * else is asked. Nobody else is aimed at without a [Mixture].
      */
-    public fun tick(players: List<Player>) {
+    @JvmOverloads
+    public fun tick(players: List<Player> = body.players()) {
         tick++
-        paths.clear()
-        zeroed = null
+        points.clear()
         tracks.record(players, tick)
         modes.update(tracks, tick)
         sources.update(tracks, tick)
@@ -71,8 +71,7 @@ public class Archer(private val body: Body) {
      * Forgets everything, for another level or a break.
      */
     public fun clear() {
-        paths.clear()
-        zeroed = null
+        points.clear()
         tracks.clear()
         modes.clear()
         sources.clear()
@@ -80,40 +79,33 @@ public class Archer(private val body: Body) {
     }
 
     /**
-     * Whether [target] is a player that moves on its own feet.
+     * Where to expect the feet of [target] when something that leaves now gets there after [ticks]. Null while it
+     * rides, glides or hovers, and before it was seen twice.
      */
-    public fun canPredict(target: Entity): Boolean =
-        target is Player && !target.isPassenger && !target.isFallFlying && tracks[target.uuid]?.isHovering != true
-
-    /**
-     * Where to expect the feet of [target] when something that leaves now gets there after [ticks]; null when that is
-     * unknown.
-     */
-    public fun positionIn(target: Entity, ticks: Double): Vec3? {
-        val path = path(target) ?: return null
-        return path.positionAt(lead(path) + ticks)
+    public fun positionIn(target: Player, ticks: Double): Vec3? {
+        val points = points(target) ?: return null
+        return points.positionAt(lead(points) + ticks)
     }
 
     /**
-     * The view that brings [shot] to [target] when it leaves in [delay] ticks, 1 for a view that is on its way to the
-     * server first. Null when [target] is out of reach, unknown, or not to be hit with this [clearance]. [learned] is
-     * weighed against what this expects of [target].
+     * The view that brings an arrow to [target] when it leaves in [delay] ticks from a bow drawn for [drawTicks] by
+     * then; 1 is for a view that is on its way to the server first. [mixture] is weighed against what this expects of
+     * [target]. Null when the arrow does not get there, not with this [clearance], or when nothing is known about where
+     * [target] goes.
      */
     @JvmOverloads
     public fun aim(
-        target: Entity,
-        shot: Shot,
-        delay: Int,
-        clearance: Clearance,
-        learned: LearnedMotion? = null,
+        target: Player,
+        drawTicks: Int,
+        delay: Int = 1,
+        clearance: Clearance = Clearance.CLEAR,
+        mixture: Mixture? = null,
     ): Aim? {
-        val solution = solve(target, launch(shot, delay), clearance, learned) ?: return null
-        if (delay == 0) {
-            zeroed = Zeroed(target.uuid, shot.speed, solution)
-        } else if (delay == 1) {
-            remember(target, learned)
+        remember(target, mixture)
+        val solution = solve(target, drawTicks, delay, clearance, mixture) ?: return null
+        if (delay == 1) {
             gate.expect(target.uuid, tick, ahead = 1, solution.rotation)
-            solve(target, launch(shot, 2), Clearance.ANY, learned)?.let {
+            solve(target, drawTicks, delay = 2, Clearance.ANY, mixture)?.let {
                 gate.expect(target.uuid, tick, ahead = 2, it.rotation)
             }
         }
@@ -121,92 +113,115 @@ public class Archer(private val body: Body) {
     }
 
     /**
-     * Whether to let go of the bow now, with the view the server knows ([Body.sentRotation]) and the bow drawn
-     * [overheld] ticks longer than wanted, which makes this less strict. True as well when nothing is known about
-     * [target] that speaks against it.
+     * Whether an arrow let go now, along the view the server knows, is worth it. That compares the last two [aim]s with
+     * this moment, so aim on every tick. The bow is drawn for [drawTicks], [overdrawnTicks] of them more than wanted,
+     * and each of those makes this less strict.
      */
     @JvmOverloads
-    public fun shouldShoot(target: Entity, shot: Shot, overheld: Int, learned: LearnedMotion? = null): Boolean {
-        if (learned == null && path(target) == null) {
-            return true
-        }
-        val solution = zeroed?.takeIf { it.target == target.uuid && it.speed == shot.speed }?.solution
-            ?: solve(target, launch(shot, 0), Clearance.ANY, learned)
-            ?: return false
+    public fun shouldShoot(
+        target: Player,
+        drawTicks: Int,
+        overdrawnTicks: Int,
+        mixture: Mixture? = null,
+    ): Boolean = shouldShoot(target, drawTicks, overdrawnTicks, mixture, body.sentRotation)
+
+    /**
+     * As above for an arrow along [view].
+     */
+    internal fun shouldShoot(
+        target: Player,
+        drawTicks: Int,
+        overdrawnTicks: Int,
+        mixture: Mixture?,
+        view: ViewRotation,
+    ): Boolean {
+        val solution = solve(target, drawTicks, delay = 0, Clearance.ANY, mixture) ?: return false
         return gate.isOpen(
             target = target.uuid,
             tick = tick,
             solution = solution,
-            view = body.sentRotation,
-            overheld = overheld,
+            view = view,
+            overdrawnTicks = overdrawnTicks,
         )
     }
 
-    private fun launch(shot: Shot, delay: Int): Launch = Launch(
-        level = body.level,
-        shooter = body.player,
-        eye = body.eyePositionIn(delay),
-        shot = shot,
-        delay = delay,
-    )
-
-    private fun solve(target: Entity, launch: Launch, clearance: Clearance, learned: LearnedMotion?): Solution? {
-        val own = path(target)?.let { PathOutlook(it, lead(it) + launch.delay) }
-        if (learned == null) {
+    private fun solve(
+        target: Player,
+        drawTicks: Int,
+        delay: Int,
+        clearance: Clearance,
+        mixture: Mixture?,
+    ): Solution? {
+        val launch = launch(target, drawTicks, delay) ?: return null
+        val own = points(target)?.let { OwnOdds(it, lead(it) + delay) }
+        if (mixture == null) {
             return own?.solve(launch, clearance)
         }
-        val ways = Ways(
-            motion = learned,
+        val modes = Modes(
+            mixture = mixture,
             pos = target.serverPosition,
             height = target.bbHeight.toDouble(),
-            lead = (own?.lead ?: (learned.packetAge + latency + launch.delay)) + 0.5,
+            lead = (own?.lead ?: (mixture.packetAge + latency + delay)) + 0.5,
             own = own,
             ownTrust = sources[target.uuid]?.first() ?: 0.5,
         )
-        return LearnedSolver(ways, launch).solve(clearance)
+        return Solver(modes, launch).solve(clearance)
+    }
+
+    private fun launch(target: Player, drawTicks: Int, delay: Int): Launch? {
+        val speed = SimulatedArrow.speedAfterDraw(drawTicks) ?: return null
+        val eye = body.eyePositionIn(delay)
+        return Launch(
+            level = body.level,
+            shooter = body.player,
+            eye = eye,
+            source = SimulatedArrow.startOf(eye, target.position().subtract(eye), body.level.mechanics),
+            speed = speed,
+            movement = body.launchMovement,
+        )
     }
 
     /**
      * Keeps what is expected of [target], to see later how much of it came true.
      */
-    private fun remember(target: Entity, learned: LearnedMotion?) {
-        val path = path(target) ?: return
-        val prediction = path.prediction
-        if (prediction is Prediction.Moving) {
+    private fun remember(target: Player, mixture: Mixture?) {
+        val points = points(target) ?: return
+        val prediction = points.prediction
+        if (prediction is PlayerPrediction.Moving) {
             modes.record(target.uuid, tick) { ticks ->
-                Array(Mode.GROUND_MODES) { prediction.courses[it].positionAt(ticks) }
+                Array(Mode.GROUND_MODES) { prediction.trajectories[it].positionAt(ticks) }
             }
         }
-        if (learned != null) {
-            val origin = target.serverPosition.subtract(learned.offsetAt(learned.age.toDouble()))
+        if (mixture != null) {
+            val origin = target.serverPosition.subtract(mixture.offsetAt(mixture.age.toDouble()))
             sources.record(target.uuid, tick) { ticks ->
                 val ahead = ticks.toDouble()
-                arrayOf(path.positionAt(ahead), origin.add(learned.offsetAt(learned.age + ahead)))
+                arrayOf(points.positionAt(ahead), origin.add(mixture.offsetAt(mixture.age + ahead)))
             }
         }
     }
 
-    private fun path(target: Entity): AimPath? {
-        if (!canPredict(target)) {
+    private fun points(target: Player): AimPoints? {
+        if (target.isPassenger || target.isFallFlying || tracks[target.uuid]?.isHovering == true) {
             return null
         }
-        paths[target.uuid]?.let { return it }
+        points[target.uuid]?.let { return it }
         val kinematics = tracks.kinematics(target.uuid, body.player.uuid, tick) ?: return null
         val eye = body.player.eyePosition
-        val prediction = Prediction.of(
+        val prediction = PlayerPrediction.of(
             level = body.level,
             player = target,
             kinematics = kinematics,
             watcher = eye,
             trust = modes[target.uuid],
         )
-        return AimPath.of(prediction, eye).also { paths[target.uuid] = it }
+        return AimPoints.of(prediction, eye, body.level.mechanics).also { points[target.uuid] = it }
     }
 
     /**
      * Ticks between the last known position of the player and what the server does with an arrow that leaves now.
      */
-    private fun lead(path: AimPath): Double = path.prediction.kinematics.velocity.age + latency
+    private fun lead(points: AimPoints): Double = points.prediction.kinematics.velocity.age + latency
 
     private val latency: Double get() = body.latencyMillis / 50.0
 }

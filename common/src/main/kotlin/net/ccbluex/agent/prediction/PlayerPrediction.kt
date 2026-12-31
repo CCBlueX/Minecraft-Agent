@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
@@ -26,21 +27,21 @@ import kotlin.math.abs
 /**
  * What a player with these [kinematics] does next.
  */
-internal sealed interface Prediction {
+internal sealed interface PlayerPrediction {
 
     val kinematics: Kinematics
 
     /**
      * The ways it may go, each as likely as [weights] says at the same place.
      */
-    val courses: List<Trajectory>
+    val trajectories: List<Trajectory>
     val weights: DoubleArray
 
     /**
      * It stays where it is.
      */
-    class Standing(override val kinematics: Kinematics) : Prediction {
-        override val courses: List<Trajectory> = listOf(Trajectory.of { kinematics.pos })
+    class Standing(override val kinematics: Kinematics) : PlayerPrediction {
+        override val trajectories: List<Trajectory> = listOf(Trajectory.of { kinematics.pos })
         override val weights: DoubleArray = doubleArrayOf(1.0)
     }
 
@@ -50,9 +51,9 @@ internal sealed interface Prediction {
     class Moving(
         override val kinematics: Kinematics,
         val scene: Scene,
-        override val courses: List<Trajectory>,
+        override val trajectories: List<Trajectory>,
         override val weights: DoubleArray,
-    ) : Prediction
+    ) : PlayerPrediction
 
     companion object {
         /**
@@ -68,7 +69,7 @@ internal sealed interface Prediction {
             kinematics: Kinematics,
             watcher: Vec3,
             trust: DoubleArray? = null,
-        ): Prediction {
+        ): PlayerPrediction {
             if (isStanding(kinematics)) {
                 return Standing(kinematics)
             }
@@ -78,7 +79,7 @@ internal sealed interface Prediction {
             return Moving(
                 kinematics = kinematics,
                 scene = scene,
-                courses = modes.map { Rollout(ground, kinematics, scene, it).run() },
+                trajectories = modes.map { Rollout(ground, kinematics, scene, it).run() },
                 weights = DoubleArray(modes.size) { modes[it].weight },
             )
         }
@@ -87,7 +88,7 @@ internal sealed interface Prediction {
             val velocity = kinematics.velocity
             val isOnFeet = kinematics.sample.onGround ||
                 kinematics.habits.recentRise < 0.12 && kinematics.habits.ticks >= 6
-            return velocity.horizontal < (if (velocity.stale == 2) 0.015 else 0.028) &&
+            return velocity.horizontal < (if (velocity.staleTicks == 2) 0.015 else 0.028) &&
                 isOnFeet &&
                 abs(velocity.y) < 0.04 &&
                 kinematics.nearestOtherDistance >= 4.5

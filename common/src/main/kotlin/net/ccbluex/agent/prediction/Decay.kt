@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
@@ -34,7 +35,7 @@ internal class Decay(
     /**
      * What is left of all of it a tick, on average.
      */
-    val tick: Double,
+    val perTick: Double,
     val slow: Double,
     val slowShare: Double,
 
@@ -53,10 +54,10 @@ internal class Decay(
             val average = habits.averageVelocity
             val straightness = habits.straightness
             val kept = keptOverTicks(kinematics, gait)
-            val tick = decayPerTick(kept)
+            val perTick = decayPerTick(kept)
             val isEven = gait.alignment > 0.65 && straightness > 0.75 &&
                 hypot(average.x, average.z) > 0.04 && !gait.isInMelee
-            val slow = maxOf(exp(-1.0 / 36.0), tick)
+            val slow = maxOf(exp(-1.0 / 36.0), perTick)
             val keptFast = meanOverTicks(FAST)
             val keptSlow = meanOverTicks(slow)
             var slowShare = ((kept - keptFast) / maxOf(1.0E-6, keptSlow - keptFast)).coerceIn(0.0, 1.0)
@@ -66,7 +67,7 @@ internal class Decay(
                 slowShare *= 0.45
             }
             return Decay(
-                tick = tick,
+                perTick = perTick,
                 slow = slow,
                 slowShare = slowShare,
                 velocity = Vec3(

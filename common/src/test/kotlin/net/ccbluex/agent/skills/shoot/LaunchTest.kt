@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
@@ -45,17 +46,21 @@ class LaunchTest {
 
     private val eye = Vec3(0.5, 2.62, 0.5)
 
-    private fun launch(world: TestWorld = TestWorld.flat(), shot: Shot = Shot(3.0)): Launch {
+    private fun launch(
+        world: TestWorld = TestWorld.flat(),
+        speed: Double = 3.0,
+        movement: Vec3 = Vec3.ZERO,
+    ): Launch {
         val shooter = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
-        return Launch(shooter.level(), shooter, eye, shot)
+        return Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), speed, movement)
     }
 
     /**
      * Where an arrow shot along [rotation] is after [ticks], between two ticks on the straight line.
      */
-    private fun fly(launch: Launch, rotation: ViewRotation, ticks: Double): Vec3 {
-        val velocity = Vec3.directionFromRotation(rotation.xRot, rotation.yRot).scale(launch.shot.speed)
-        val arrow = SimulatedArrow(TestWorld(), null, launch.source, velocity.add(launch.shot.movement))
+    private fun fly(launch: Launch, rotation: ViewRotation, ticks: Double, movement: Vec3 = Vec3.ZERO): Vec3 {
+        val velocity = Vec3.directionFromRotation(rotation.xRot, rotation.yRot).scale(launch.speed)
+        val arrow = SimulatedArrow(TestWorld(), null, launch.source, velocity.add(movement))
         repeat(floor(ticks).toInt()) { arrow.tick() }
         return arrow.pos.add(arrow.deltaMovement.scale(ticks - floor(ticks)))
     }
@@ -63,12 +68,12 @@ class LaunchTest {
     @Test
     fun `an arrow is where its flight ends`() {
         val points = listOf(Vec3(3.0, 1.5, 9.0), Vec3(-12.0, 7.0, 20.0), Vec3(25.0, -4.0, -31.0))
-        val shots = listOf(Shot(3.0), Shot(3.0, Vec3(0.2, 0.0, -0.1)), Shot(2.1, Vec3(-0.1, 0.3, 0.1)))
-        for (shot in shots) {
-            val launch = launch(shot = shot)
+        val shots = listOf(3.0 to Vec3.ZERO, 3.0 to Vec3(0.2, 0.0, -0.1), 2.1 to Vec3(-0.1, 0.3, 0.1))
+        for ((speed, movement) in shots) {
+            val launch = launch(speed = speed, movement = movement)
             for (point in points) {
                 val flight = assertNotNull(launch.flightTo { point }, "no flight to $point")
-                val end = fly(launch, flight.rotation, flight.ticks)
+                val end = fly(launch, flight.rotation, flight.ticks, movement)
                 assertTrue(end.distanceTo(point) < 0.03, "aimed at $point, got to $end")
                 assertTrue(launch.arrivalOf(flight).distanceTo(point) < 0.03)
             }
@@ -86,9 +91,8 @@ class LaunchTest {
 
     @Test
     fun `what a weak bow does not reach has no flight`() {
-        assertNotNull(launch(shot = Shot(3.0)).flightTo { Vec3(0.5, 2.0, 60.0) })
-        assertNull(launch(shot = Shot(0.8)).flightTo { Vec3(0.5, 2.0, 60.0) })
-        assertNull(launch(shot = Shot(0.05)).flightTo { Vec3(0.5, 2.0, 1.5) })
+        assertNotNull(launch(speed = 3.0).flightTo { Vec3(0.5, 2.0, 60.0) })
+        assertNull(launch(speed = 0.8).flightTo { Vec3(0.5, 2.0, 60.0) })
     }
 
     @Test

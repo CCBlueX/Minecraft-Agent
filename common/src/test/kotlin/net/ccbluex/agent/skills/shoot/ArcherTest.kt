@@ -16,18 +16,24 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.navigation.Body
-import net.ccbluex.agent.navigation.TestBody
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.simulation.SimulatedArrow
+import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.TestAgentBody
 import net.ccbluex.agent.v26_3.toAgent
-import net.minecraft.world.entity.decoration.ArmorStand
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.Mechanics
+import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.launchMovement
+import net.minecraft.world.phys.Vec3 as McVec3
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -36,7 +42,8 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertNotNull
 
 /**
- * An [Archer] at (0, 1, 0) who watches a player and shoots at it, the arrows flown by [SimulatedArrow].
+ * An [Archer] at (0, 1, 0) who watches a player and shoots at it with a drawn bow, the arrows flown by
+ * [SimulatedArrow].
  */
 class ArcherTest {
 
@@ -46,53 +53,84 @@ class ArcherTest {
         }
 
         private val SPRINT = Vec3(0.2806, 0.0, 0.0)
-        private val BOW = Shot(3.0)
+        private const val DRAWN = 20
     }
 
-    private class Range(world: TestWorld = TestWorld.flat(), feet: Vec3 = TestWorld.feet(-10, 1, 22)) {
-        val level = TestLevel(world)
+    /**
+     * [handle] in a level with 1.8 rules.
+     */
+    private class OldBody(handle: AgentBody) : AgentBody by handle {
+        override val level = object : Level by handle.level {
+            override val mechanics = Mechanics.V1_8
+        }
+        private val playerThere = object : Player by handle.player {
+            override fun level() = this@OldBody.level
+        }
+        override val launchMovement get() = playerThere.launchMovement
+    }
+
+    private class Range(
+        world: TestWorld = TestWorld.flat(),
+        feet: Vec3 = TestWorld.feet(-10, 1, 22),
+        private val mechanics: Mechanics = Mechanics.MODERN,
+    ) {
+        private val level = TestLevel(world)
         private val shooter = level.player(TestWorld.feet(0, 1, 0))
-        private val runner = level.player(feet, yRot = -90f).apply { isSprinting = true }
-        private val own = TestBody(shooter)
-        var latency = 0
-        val archer = Archer(object : Body by own {
-            override val latencyMillis get() = latency
-        })
+        val runner = level.player(feet, yRot = -90f).apply { isSprinting = true }
+        val handle = TestAgentBody(shooter)
+        val body = if (mechanics == Mechanics.V1_8) OldBody(handle) else handle
+        val archer = Archer(body)
         val target = runner.toAgent()
 
-        fun move(step: Vec3) {
+        /**
+         * What the shooter moves a tick.
+         */
+        var drift = Vec3.ZERO
+
+        private fun move(step: Vec3) {
             val pos = target.position().add(step)
             runner.setPos(pos.x, pos.y, pos.z)
+            shooter.setOldPosAndRot()
+            shooter.setDeltaMovement(drift.x, drift.y, drift.z)
+            shooter.setPos(shooter.position().add(McVec3(drift.x, drift.y, drift.z)))
         }
 
         fun watch(ticks: Int, step: Vec3 = SPRINT) = repeat(ticks) {
             move(step)
-            archer.tick(listOf(own.player, target))
+            archer.tick(listOf(body.player, target))
         }
-
-        fun hover() = runner.setOnGround(false)
 
         fun look(rotation: ViewRotation) {
             shooter.yRot = rotation.yRot
             shooter.xRot = rotation.xRot
         }
 
+        fun aim(clearance: Clearance = Clearance.WIDE, mixture: Mixture? = null) =
+            archer.aim(target, DRAWN, clearance = clearance, mixture = mixture)
+
         /**
          * The view that hits the target when it stops now.
          */
         fun viewOfTarget(): ViewRotation {
-            val launch = Launch(target.level(), own.player, own.player.eyePosition, BOW)
+            val eye = body.player.eyePosition
+            val launch = Launch(target.level(), body.player, eye, source = eye.subtract(0.0, 0.1, 0.0), speed = 3.0)
             return assertNotNull(launch.flightTo { target.position().add(0.0, 0.9, 0.0) }).rotation
         }
 
         /**
-         * Whether an arrow along [rotation] that leaves next tick hits the target, who goes on by [step] a tick.
+         * Whether an arrow along [rotation] that leaves next tick hits the target, who goes on by [step] a tick. It
+         * leaves as the game has it: 26.3 adds the movement of the shooter, 1.8 starts 0.16 to its right.
          */
         fun hits(rotation: ViewRotation, step: Vec3 = SPRINT): Boolean {
-            val from = own.player.eyePosition.subtract(0.0, 0.1, 0.0)
-            val velocity = Vec3.directionFromRotation(rotation.xRot, rotation.yRot).scale(BOW.speed)
-            val arrow = SimulatedArrow(target.level(), from, velocity, collideEntities = false)
             move(step)
+            val direction = Vec3.directionFromRotation(rotation.xRot, rotation.yRot)
+            val right = Vec3.directionFromRotation(0f, rotation.yRot + 90f)
+            val eye = body.player.eyePosition.subtract(0.0, 0.1, 0.0)
+            val arrow = if (mechanics == Mechanics.V1_8) {
+                SimulatedArrow(target.level(), eye.add(right.scale(0.16)), direction.scale(3.0), false)
+            } else {
+                SimulatedArrow(target.level(), eye, direction.scale(3.0).add(drift), false)
+            }
             return (1..40).any {
                 move(step)
                 val pos = arrow.pos
@@ -102,18 +140,20 @@ class ArcherTest {
         }
     }
 
-    private class Straight(override val origin: Vec3, private val step: Vec3) : LearnedMotion, LearnedMotion.Way {
+    /**
+     * A player who goes on by [step] a tick for sure.
+     */
+    private class Straight(override val origin: Vec3, private val step: Vec3) : Mixture {
         override val age = 0
         override val packetAge = 0
-        override val ways = listOf<LearnedMotion.Way>(this)
-        override val weight = 1.0
+        override val modes = 1
 
+        override fun weight(mode: Int) = 1.0
         override fun offsetAt(ticks: Double): Vec3 = step.scale(ticks)
-        override fun spreadAt(ticks: Double) = LearnedMotion.Spread(0.2, 0.2, 0.2, 0.0)
+        override fun offsetAt(mode: Int, ticks: Double): Vec3 = offsetAt(ticks)
+        override fun deviationAt(mode: Int, ticks: Double) = Vec3(0.2, 0.2, 0.2)
+        override fun correlationAt(mode: Int, ticks: Double) = 0.0
     }
-
-    private fun Range.aim(clearance: Clearance = Clearance.WIDE, learned: LearnedMotion? = null) =
-        archer.aim(target, BOW, delay = 1, clearance, learned)
 
     @Test
     fun `an arrow meets a runner who is somewhere else by then`() {
@@ -132,11 +172,27 @@ class ArcherTest {
     }
 
     @Test
+    fun `an arrow keeps the movement of who shoots it, but not on old versions`() {
+        val aims = Mechanics.entries.associateWith { mechanics ->
+            val range = Range(feet = TestWorld.feet(0, 1, 30), mechanics = mechanics)
+            range.drift = Vec3(0.28, 0.0, 0.0)
+            range.watch(ticks = 20, step = Vec3.ZERO)
+            val aim = assertNotNull(range.aim(), "$mechanics").rotation
+            val ahead = assertNotNull(range.body.eyePositionIn(1))
+            val straight = ViewRotation.fromVector(range.target.position().subtract(ahead)).yRot
+            assertTrue(range.hits(aim, step = Vec3.ZERO), "$mechanics")
+            aim.yRot - straight
+        }
+        assertTrue(aims.getValue(Mechanics.MODERN) > 4f, "aims against its own movement, $aims")
+        assertTrue(aims.getValue(Mechanics.V1_8) in -0.5f..0f, "aims from its right hand, $aims")
+    }
+
+    @Test
     fun `a slow connection makes it aim further ahead`() {
         val range = Range()
         range.watch(ticks = 40)
         val soon = assertNotNull(range.archer.positionIn(range.target, 5.0))
-        range.latency = 200
+        range.handle.latencyMillis = 200
         val late = assertNotNull(range.archer.positionIn(range.target, 5.0))
         assertEquals(4 * SPRINT.x, late.x - soon.x, 0.2)
     }
@@ -147,7 +203,7 @@ class ArcherTest {
         range.watch(ticks = 1)
         assertNull(range.archer.positionIn(range.target, 5.0))
         assertNull(range.aim())
-        assertTrue(range.archer.shouldShoot(range.target, BOW, overheld = 0))
+        assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 20))
     }
 
     @Test
@@ -163,7 +219,8 @@ class ArcherTest {
     fun `a bow hardly drawn does not reach`() {
         val range = Range()
         range.watch(ticks = 10)
-        assertNull(range.archer.aim(range.target, Shot(0.6), delay = 1, Clearance.ANY))
+        assertNull(range.archer.aim(range.target, drawTicks = 5, clearance = Clearance.ANY))
+        assertNull(range.archer.aim(range.target, drawTicks = 1, clearance = Clearance.ANY))
     }
 
     @Test
@@ -176,50 +233,53 @@ class ArcherTest {
     }
 
     @Test
-    fun `only players on their own feet are predicted`() {
-        val range = Range()
-        val stand = ArmorStand(range.level, 0.5, 1.0, 9.5)
-        range.watch(ticks = 20)
-        assertTrue(range.archer.canPredict(range.target))
-        assertFalse(range.archer.canPredict(stand.toAgent()))
-        range.hover()
-        range.watch(ticks = 20)
-        assertFalse(range.archer.canPredict(range.target))
+    fun `nothing is expected of who does not walk`() {
+        val gliding = Range()
+        gliding.watch(ticks = 20)
+        gliding.runner.startFallFlying()
+        assertNull(gliding.archer.positionIn(gliding.target, 5.0))
+        assertNull(gliding.aim())
+
+        val hovering = Range()
+        hovering.runner.setOnGround(false)
+        hovering.watch(ticks = 20)
+        assertNull(hovering.archer.positionIn(hovering.target, 5.0))
+        assertNull(hovering.aim())
     }
 
     @Test
     fun `the bow is let go once the view on the server hits`() {
         val range = Range()
         range.watch(ticks = 40)
-        assertFalse(range.archer.shouldShoot(range.target, BOW, overheld = 0), "nobody aimed yet")
+        assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0), "nobody aimed yet")
         repeat(4) {
             val aim = assertNotNull(range.aim())
             range.watch(ticks = 1)
             range.look(aim.rotation)
         }
-        assertTrue(range.archer.shouldShoot(range.target, BOW, overheld = 0))
+        assertTrue(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
         range.look(range.viewOfTarget())
-        assertFalse(range.archer.shouldShoot(range.target, BOW, overheld = 0))
+        assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
     }
 
     @Test
-    fun `a learned motion is weighed against the own prediction`() {
+    fun `a mixture is weighed against what the archer saw`() {
         val range = Range()
         range.watch(ticks = 40)
         val own = assertNotNull(range.aim()).rotation.yRot
         val turning = Straight(range.target.position(), SPRINT.reverse())
-        val both = assertNotNull(range.aim(learned = turning)).rotation.yRot
+        val both = assertNotNull(range.aim(mixture = turning)).rotation.yRot
         val here = range.viewOfTarget().yRot
         assertTrue(own < here, "leads to the left, $own of $here")
         assertTrue(both > own + 1f, "expects it to turn, $both instead of $own")
     }
 
     @Test
-    fun `a learned motion does for who was not seen moving`() {
+    fun `a mixture does for who was not seen moving`() {
         val range = Range()
         range.watch(ticks = 1)
         val running = Straight(range.target.position(), SPRINT)
-        val aim = assertNotNull(range.aim(learned = running))
+        val aim = assertNotNull(range.aim(mixture = running))
         assertTrue(range.hits(aim.rotation))
     }
 }

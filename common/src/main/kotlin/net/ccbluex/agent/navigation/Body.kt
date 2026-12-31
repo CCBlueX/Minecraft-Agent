@@ -91,11 +91,6 @@ public interface Body {
         get() = false
 
     /**
-     * Where the eyes are in [ticks] when the player goes on as it does now.
-     */
-    public fun eyePositionIn(ticks: Int): Vec3 = player.eyePosition.add(player.deltaMovement.scale(ticks.toDouble()))
-
-    /**
      * The smallest view turn, such as one mouse count; view turns are made in whole steps. 0 turns freely.
      */
     public val viewStep: Float

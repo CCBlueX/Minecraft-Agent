@@ -16,7 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
-package net.ccbluex.agent.skills.shoot.learned
+
+package net.ccbluex.agent.skills.shoot.mixture
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
@@ -28,25 +29,25 @@ import net.ccbluex.agent.skills.shoot.Solution
 import kotlin.math.abs
 
 /**
- * Finds the flight of [launch] that most likely hits a player who goes one of [ways].
+ * Finds the flight of [launch] that most likely hits a player who moves as one of [modes] has it.
  *
  * From LiquidBounce: [AutoBowAiAimSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiAimSolver.kt#L59-L340)
  */
-internal class LearnedSolver(private val ways: Ways, private val launch: Launch) {
+internal class Solver(private val modes: Modes, private val launch: Launch) {
 
     /**
      * The best flight with this [clearance], null when there is none.
      */
     fun solve(clearance: Clearance): Solution? {
-        val ticks = flightTicks() ?: return null
-        var arrival = Arrival(ways, launch, ticks)
+        val ticks = flightTicks()
+        var arrival = Arrival(modes, launch, ticks)
         val median = arrival.median
         var impact = launch.flightTo { median }?.let { launch.impactOf(it) }
             ?: median.subtract(launch.source).normalize()
         var best = arrival.bestPoint(impact)
         val flight = launch.flightTo { best }
         if (flight != null && abs(flight.ticks - ticks) > 0.25) {
-            arrival = Arrival(ways, launch, flight.ticks)
+            arrival = Arrival(modes, launch, flight.ticks)
             impact = launch.impactOf(flight)
             best = arrival.bestPoint(impact)
         }
@@ -54,29 +55,25 @@ internal class LearnedSolver(private val ways: Ways, private val launch: Launch)
     }
 
     /**
-     * How long an arrow flies to where the ways lead on average.
+     * How long an arrow flies to where the modes lead on average.
      */
-    private fun flightTicks(): Double? {
-        val speed = launch.shot.speed
-        if (speed < 0.1) {
-            return null
-        }
+    private fun flightTicks(): Double {
         val distance = averageAt(0.0).distanceTo(launch.source)
-        val longest = (distance / speed * 1.85).coerceIn(2.0, 75.0)
+        val longest = (distance / launch.speed * 1.85).coerceIn(2.0, 75.0)
         return (0..20).map { 0.5 + (longest - 0.5) * it / 20.0 }.minBy { ticks ->
-            abs(launch.neededSpeed(averageAt(ticks).add(0.0, ways.height * 0.5, 0.0), ticks) - speed)
+            abs(launch.neededSpeed(averageAt(ticks).add(0.0, modes.height * 0.5, 0.0), ticks) - launch.speed)
         }
     }
 
-    private fun averageAt(ticks: Double): Vec3 = (0 until ways.size).fold(Vec3.ZERO) { sum, way ->
-        sum.add(ways.feetAt(way, ticks).scale(ways.weight(way)))
+    private fun averageAt(ticks: Double): Vec3 = (0 until modes.size).fold(Vec3.ZERO) { sum, mode ->
+        sum.add(modes.feetAt(mode, ticks).scale(modes.weight(mode)))
     }
 
     /**
-     * What to aim at: [best], and around it and on the most likely ways what may be free when that is not.
+     * What to aim at: [best], and around it and in the most likely modes what may be free when that is not.
      */
     private fun points(arrival: Arrival, best: Vec3, right: Vec3): List<Vec3> {
-        val height = ways.height
+        val height = modes.height
         val points = arrayListOf(
             best,
             best.add(0.0, height * 0.10, 0.0),
@@ -99,7 +96,7 @@ internal class LearnedSolver(private val ways: Ways, private val launch: Launch)
             points += arrival.mean
         }
         arrival.mostLikely.asSequence()
-            .map { middleOn(arrival, it) }
+            .map { middleIn(it, arrival) }
             .filter { it.distanceToSqr(best) > 0.09 }
             .take(2)
             .forEach {
@@ -110,12 +107,12 @@ internal class LearnedSolver(private val ways: Ways, private val launch: Launch)
     }
 
     /**
-     * Where an arrow meets the player if it goes just that [way].
+     * Where an arrow meets the player if it moves just as [mode] has it.
      */
-    private fun middleOn(arrival: Arrival, way: Int): Vec3 {
-        val middle = arrival.middles[way]
+    private fun middleIn(mode: Int, arrival: Arrival): Vec3 {
+        val middle = arrival.middles[mode]
         val flight = launch.flightTo { middle } ?: return middle
-        return arrival.middleAt(way, flight.ticks)
+        return arrival.middleAt(mode, flight.ticks)
     }
 
     private fun pick(arrival: Arrival, points: List<Vec3>, clearance: Clearance): Solution? {

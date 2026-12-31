@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
@@ -24,8 +25,9 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Movement
-import net.ccbluex.agent.prediction.Prediction
+import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.world.Mechanics
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -54,17 +56,21 @@ class ShotGateTest {
         val shooter = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
         val eye = shooter.eyePosition
         val standing = Movement().apply { pos = TestWorld.feet(0, 1, 20) }.kinematics()
-        val path = AimPath.of(Prediction.of(shooter.level(), null, standing, eye), eye)
-        val launch = Launch(shooter.level(), shooter, eye, Shot(3.0))
-        return assertNotNull(PathOutlook(path, lead = 0.0).solve(launch, Clearance.ANY))
+        val prediction = PlayerPrediction.of(shooter.level(), null, standing, eye)
+        val points = AimPoints.of(prediction, eye, Mechanics.MODERN)
+        val launch = Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), speed = 3.0)
+        return assertNotNull(OwnOdds(points, lead = 0.0).solve(launch, Clearance.ANY))
     }
 
     private fun turned(degrees: Float) = ViewRotation(solution.rotation.yRot + degrees, solution.rotation.xRot)
 
     private fun expect(ahead: Int, rotation: ViewRotation) = gate.expect(target, TICK - ahead, ahead, rotation)
 
-    private fun isOpen(solution: Solution = this.solution, view: ViewRotation = solution.rotation, overheld: Int = 0) =
-        gate.isOpen(target, TICK, solution, view, overheld)
+    private fun isOpen(
+        solution: Solution = this.solution,
+        view: ViewRotation = solution.rotation,
+        overdrawnTicks: Int = 0,
+    ) = gate.isOpen(target, TICK, solution, view, overdrawnTicks)
 
     @Test
     fun `an aim that stayed the same is shot at once`() {
@@ -85,7 +91,7 @@ class ShotGateTest {
 
     @Test
     fun `without an earlier aim it waits two ticks`() {
-        assertEquals(listOf(false, false, true), (0..2).map { isOpen(overheld = it) })
+        assertEquals(listOf(false, false, true), (0..2).map { isOpen(overdrawnTicks = it) })
     }
 
     @Test
@@ -100,13 +106,13 @@ class ShotGateTest {
         expect(ahead = 2, solution.rotation)
         assertTrue(isOpen(view = turned(degrees = 0.2f)))
         assertFalse(isOpen(view = turned(degrees = 2f)))
-        assertFalse(isOpen(view = turned(degrees = 2f), overheld = 20))
+        assertFalse(isOpen(view = turned(degrees = 2f), overdrawnTicks = 20))
     }
 
     @Test
     fun `nothing is shot into a wall`() {
         expect(ahead = 2, solution.rotation)
-        assertFalse(isOpen(solution(TestWorld.flat().fill(-3, 1, 10, 3, 9, 10)), overheld = 20))
+        assertFalse(isOpen(solution(TestWorld.flat().fill(-3, 1, 10, 3, 9, 10)), overdrawnTicks = 20))
     }
 
     @Test
@@ -116,6 +122,6 @@ class ShotGateTest {
             assertEquals(required(distance).sortedDescending(), required(distance))
         }
         assertTrue(required(48.0).last() > required(20.0).last() + 0.25)
-        assertEquals(0.0, ShotGate.requiredHitChance(5.0, overheld = 0))
+        assertEquals(0.0, ShotGate.requiredHitChance(5.0, overdrawnTicks = 0))
     }
 }

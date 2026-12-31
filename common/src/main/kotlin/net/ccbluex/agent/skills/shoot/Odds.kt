@@ -16,15 +16,17 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.prediction.Mixture
 
 /**
- * What is known about where a player is once an arrow gets there.
+ * How likely an arrow hits a player, by what is known about where it is once the arrow gets there.
  */
-internal interface Outlook {
+internal interface Odds {
 
     /**
      * Where the player is now, as the server sent it.
@@ -37,9 +39,9 @@ internal interface Outlook {
     val isStanding: Boolean
 
     /**
-     * It takes a [LearnedMotion] into account.
+     * It takes a [Mixture] into account.
      */
-    val isLearned: Boolean
+    val hasMixture: Boolean
 
     /**
      * How likely [launch] hits on any [flight].
@@ -53,11 +55,11 @@ internal interface Outlook {
 }
 
 /**
- * The [flight] of [launch] that hits best by an [outlook], with its [hitChance].
+ * The [flight] of [launch] that hits best by its [odds], with its [hitChance].
  */
 internal class Solution(
     val launch: Launch,
-    val outlook: Outlook,
+    val odds: Odds,
     val flight: Flight,
     val hitChance: Double,
 ) {

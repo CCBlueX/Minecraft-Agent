@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
@@ -31,7 +32,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
- * A [shot] that leaves a [shooter] in [delay] ticks, its eyes at [eye] then, along a view still to be found.
+ * An arrow that leaves a [shooter], its eyes at [eye] then, along a view still to be found. It starts at [source] with
+ * [speed] in blocks a tick, and the server adds the [movement] of the shooter.
  *
  * From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L33-L152)
  */
@@ -39,24 +41,20 @@ internal class Launch(
     val level: Level,
     val shooter: Entity,
     val eye: Vec3,
-    val shot: Shot,
-    val delay: Int = 0,
+    val source: Vec3,
+    val speed: Double,
+    private val movement: Vec3 = Vec3.ZERO,
 ) {
-
-    /**
-     * Arrows start a little below the eyes.
-     */
-    val source: Vec3 = eye.subtract(0.0, 0.1, 0.0)
 
     /**
      * How far arrows spread to each side after [ticks], as the deviation the game's randomness gives them.
      *
      * From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L161-L164)
      */
-    fun spreadAt(ticks: Double): Double = SimulatedArrow.reach(ticks) * shot.speed * 0.0070331
+    fun spreadAt(ticks: Double): Double = SimulatedArrow.reach(ticks) * speed * 0.0070331
 
     private fun velocity(flight: Flight): Vec3 =
-        Vec3.directionFromRotation(flight.rotation.xRot, flight.rotation.yRot).scale(shot.speed).add(shot.movement)
+        Vec3.directionFromRotation(flight.rotation.xRot, flight.rotation.yRot).scale(speed).add(movement)
 
     /**
      * Where the arrow is at the end of its [flight].
@@ -74,12 +72,9 @@ internal class Launch(
      * From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L180-L262)
      */
     inline fun flightTo(pointAt: (ticks: Double) -> Vec3): Flight? {
-        if (shot.speed < 0.1) {
-            return null
-        }
         var early = 0.1
         var late = 0.5
-        while (neededSpeed(pointAt(late), late) > shot.speed) {
+        while (neededSpeed(pointAt(late), late) > speed) {
             early = late
             late = if (late < 1.0) 2.0 else late + 1.0
             if (late > MAX_TICKS) {
@@ -88,7 +83,7 @@ internal class Launch(
         }
         repeat(18) {
             val middle = 0.5 * (early + late)
-            if (neededSpeed(pointAt(middle), middle) > shot.speed) {
+            if (neededSpeed(pointAt(middle), middle) > speed) {
                 early = middle
             } else {
                 late = middle
@@ -96,7 +91,7 @@ internal class Launch(
         }
         val ticks = 0.5 * (early + late)
         val velocity = neededVelocity(pointAt(ticks), ticks)
-        if (abs(velocity.length() / shot.speed - 1.0) > 0.05) {
+        if (abs(velocity.length() / speed - 1.0) > 0.05) {
             return null
         }
         return Flight(ViewRotation.fromVector(velocity), ticks)
@@ -108,7 +103,7 @@ internal class Launch(
      * The velocity the bow has to give an arrow that is at [point] after [ticks].
      */
     private fun neededVelocity(point: Vec3, ticks: Double): Vec3 =
-        SimulatedArrow.velocityFor(point.subtract(source), ticks).subtract(shot.movement)
+        SimulatedArrow.velocityFor(point.subtract(source), ticks).subtract(movement)
 
     /**
      * Whether an arrow on this [flight] gets through: 0 when a block is in its way, else more the more sides are free

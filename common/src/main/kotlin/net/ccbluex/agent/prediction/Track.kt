@@ -16,6 +16,7 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Mth
@@ -82,14 +83,14 @@ internal class Track {
         if (size < 2 || !isSamePlace(size - 2)) {
             return true
         }
-        var stale = 0
+        var staleTicks = 0
         for (i in size - 2 downTo maxOf(0, size - 6)) {
             if (!isSamePlace(i)) {
                 break
             }
-            stale = tick - samples[i].tick
+            staleTicks = tick - samples[i].tick
         }
-        return stale >= 4
+        return staleTicks >= 4
     }
 
     private fun isSamePlace(index: Int) = last.pos.distanceToSqr(samples[index].pos) <= SAME_PLACE_SQR
