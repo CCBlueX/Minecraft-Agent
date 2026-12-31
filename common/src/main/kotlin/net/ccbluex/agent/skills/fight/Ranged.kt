@@ -86,7 +86,8 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         if (fight.horizontalDistance() < ABORT_RANGE) return false
         val overdrawnTicks = (fight.tick - since).toInt() - draw
         val isWaiting = overdrawnTicks < 0 || isWorthWaiting(fight, target, overdrawnTicks)
-        aim = (target as? Player)?.let { fight.archer?.aimAt(it, draw, Clearance.ANY)?.rotation }
+        aim = (target as? Player)?.takeIf { overdrawnTicks >= -AIM_TICKS }
+            ?.let { fight.archer?.aimAt(it, draw, Clearance.ANY)?.rotation }
         fight.lookAt(aim ?: fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), SPEED, GRAVITY), 2.0)
         if (isWaiting) return true
         fight.body.releaseUsingItem()
@@ -96,9 +97,9 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
 
     private fun isWorthWaiting(fight: BuiltInFight, target: LivingEntity, overdrawnTicks: Int): Boolean {
         val archer = fight.archer
-        val view = aim
-        if (archer == null || view == null || target !is Player) return false
-        return overdrawnTicks < PATIENCE * fight.personality.patience &&
+        if (archer == null || target !is Player || overdrawnTicks >= PATIENCE * fight.personality.patience) return false
+        val view = aim ?: return archer.canPredict(target)
+        return !fight.aimed(view, tolerance = 1.0 + 3.0 * fight.skillLevel.noise) ||
             !archer.shouldShoot(target, draw, overdrawnTicks, mixture = null, view = view)
     }
 
@@ -112,6 +113,12 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val MAX_RANGE = 45.0
         const val ABORT_RANGE = 5.0
         const val AIM_HEIGHT = 1.2
+
+        /**
+         * How many ticks before the bow is drawn the [Archer] is asked where to aim, which takes it far longer than a
+         * parabola.
+         */
+        const val AIM_TICKS = 3
 
         /**
          * How many ticks the most patient fighter holds a drawn bow for a better moment.

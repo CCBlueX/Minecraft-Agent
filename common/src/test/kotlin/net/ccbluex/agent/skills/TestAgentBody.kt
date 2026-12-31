@@ -20,20 +20,26 @@
 package net.ccbluex.agent.skills
 
 import net.ccbluex.agent.navigation.Body
+import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.TestBody
+import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.InteractionHand
 import net.minecraft.world.entity.player.Player as McPlayer
 
 /**
- * An [AgentBody] over a [handle] the test moves itself: it holds an item in use until told otherwise and [turn]s to
- * the rotation looked for last when the test says so. Containers it has none.
+ * An [AgentBody] over a [handle] the test moves itself: it holds an item in use until told otherwise and [turn]s
+ * towards the rotation looked for last when the test says so. Containers it has none.
  */
-internal class TestAgentBody private constructor(val handle: McPlayer, private val body: TestBody) :
-    AgentBody, Body by body {
+internal class TestAgentBody private constructor(
+    val handle: McPlayer,
+    private val body: TestBody,
+    private val turning: Turning,
+) : AgentBody, Body by body {
 
-    constructor(handle: McPlayer) : this(handle, TestBody(handle))
+    @JvmOverloads
+    constructor(handle: McPlayer, turning: Turning = Turning.instant()) : this(handle, TestBody(handle), turning)
 
     override var latencyMillis = 0
 
@@ -47,9 +53,9 @@ internal class TestAgentBody private constructor(val handle: McPlayer, private v
     override val containerMenu: ContainerMenu? = null
 
     fun turn() {
-        val look = body.looked ?: return
-        handle.yRot = look.yRot
-        handle.xRot = look.xRot
+        val turned = turning.turn(sentRotation, body.looked ?: return, LookPurpose.AIM)
+        handle.yRot = turned.yRot
+        handle.xRot = turned.xRot
     }
 
     override fun startUsingItem(hand: InteractionHand): Boolean {

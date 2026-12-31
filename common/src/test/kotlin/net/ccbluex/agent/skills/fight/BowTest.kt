@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
@@ -67,7 +68,7 @@ class BowTest {
             inventory.setItem(0, ItemStack(Items.BOW))
             inventory.setItem(1, ItemStack(Items.ARROW, 64))
         }
-        val body = TestAgentBody(shooter)
+        val body = TestAgentBody(shooter, SkillLevel.HARD.turning())
         val fight = BuiltInFight(
             body = body,
             skillLevel = SkillLevel.HARD,
@@ -78,8 +79,10 @@ class BowTest {
         val agent = Agent(body, Navigator(body), Skills(), Personality.BALANCED, SkillLevel.HARD)
         val arrows = ArrayList<SimulatedArrow>()
         val draws = ArrayList<Int>()
+        val views = ArrayList<Float>()
         var hits = 0
-        private var drawnFor = 0
+        var drawnFor = 0
+            private set
 
         fun tick(target: LivingEntity) {
             val box = target.boundingBox.inflate(SimulatedArrow.margin(8.0, Mechanics.MODERN))
@@ -98,6 +101,7 @@ class BowTest {
 
         private fun shoot() {
             draws += drawnFor
+            views += Mth.wrapDegrees(shooter.yRot)
             val speed = SimulatedArrow.speedAfterDraw(drawnFor) ?: return
             val spread = List(3) { SPREAD * (random.nextDouble() - random.nextDouble()) }
             val way = Vec3.directionFromRotation(shooter.xRot, shooter.yRot).add(spread[0], spread[1], spread[2])
@@ -109,7 +113,7 @@ class BowTest {
     /**
      * Runs and jumps around the bot, the other way round every two seconds or so.
      */
-    private fun duelWithJumper(seed: Long): Duel {
+    private fun duelWithJumper(seed: Long, beforeTick: (Duel) -> Unit = {}): Duel {
         val duel = Duel(seed)
         val runner = duel.level.player(TestWorld.feet(20, 1, 0))
         val target = runner.toAgent()
@@ -126,6 +130,7 @@ class BowTest {
             runner.yRot = simulation.yRot
             runner.setOnGround(simulation.onGround())
             runner.isSprinting = simulation.isSprinting
+            beforeTick(duel)
             duel.tick(target)
         }
         return duel
@@ -144,6 +149,20 @@ class BowTest {
         val draws = duelWithJumper(1).draws
         assertTrue(draws.any { it > 21 }, "$draws")
         assertTrue(draws.all { it in 20..41 }, "$draws")
+    }
+
+    @Test
+    fun `a drawn bow turns to a new target before it shoots`() {
+        for (seed in 1L..8L) {
+            var shotsBefore = -1
+            val duel = duelWithJumper(seed) {
+                if (shotsBefore < 0 && it.drawnFor == 22) {
+                    shotsBefore = it.draws.size
+                    it.fight.engage(it.level.player(TestWorld.feet(-20, 1, 0)).toAgent())
+                }
+            }
+            assertEquals(90f, duel.views[shotsBefore], 5f)
+        }
     }
 
     @Test
