@@ -105,9 +105,9 @@ public class Archer(private val body: AgentBody) {
         delay: Int = 1,
         mixture: Mixture? = null,
     ): Aim? {
-        remember(target, mixture)
         val aim = find(target, drawTicks, clearance, delay, mixture) ?: return null
         if (delay == 1) {
+            remember(target, mixture)
             release.expect(target.uuid, tick, ahead = 1, aim.rotation)
             find(target, drawTicks, Clearance.ANY, delay = 2, mixture)?.let {
                 release.expect(target.uuid, tick, ahead = 2, it.rotation)
