@@ -20,7 +20,6 @@
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.prediction.Mixture
 
 /**
@@ -52,16 +51,4 @@ internal interface Odds {
      * How likely the player goes where the shooter of [launch] could see it by the end of [flight].
      */
     fun visibleShare(launch: Launch, flight: Flight): Double
-}
-
-/**
- * The [flight] of [launch] that hits best by its [odds], with its [hitChance].
- */
-internal class Solution(
-    val launch: Launch,
-    val odds: Odds,
-    val flight: Flight,
-    val hitChance: Double,
-) {
-    val rotation: ViewRotation get() = flight.rotation
 }

@@ -44,7 +44,7 @@ internal class Kinematics(
     /**
      * Building its way: it sneaks or placed a block close by, and holds blocks.
      */
-    val isBridging: Boolean,
+    val isBuilding: Boolean,
     val nearestOther: OtherPlayer?,
 ) {
     val pos: Vec3 get() = sample.pos

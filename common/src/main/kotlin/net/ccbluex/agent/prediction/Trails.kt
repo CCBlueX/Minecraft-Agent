@@ -31,14 +31,14 @@ import kotlin.math.sqrt
  *
  * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L132-L338)
  */
-internal class Tracks {
+internal class Trails {
 
     private class Placement(val tick: Int, val pos: BlockPos)
 
-    private val tracks = HashMap<UUID, Track>()
+    private val trails = HashMap<UUID, Trail>()
     private val placements = ArrayDeque<Placement>()
 
-    operator fun get(id: UUID): Track? = tracks[id]
+    operator fun get(id: UUID): Trail? = trails[id]
 
     /**
      * Adds what [players] do at [tick] and forgets everyone else.
@@ -47,9 +47,9 @@ internal class Tracks {
         val present = HashSet<UUID>()
         for (player in players) {
             present.add(player.uuid)
-            tracks.getOrPut(player.uuid) { Track() }.add(Sample.of(player, tick))
+            trails.getOrPut(player.uuid) { Trail() }.add(Sample.of(player, tick))
         }
-        tracks.keys.retainAll(present)
+        trails.keys.retainAll(present)
         while (placements.isNotEmpty() && tick - placements.first().tick > PLACEMENT_TICKS) {
             placements.removeFirst()
         }
@@ -63,44 +63,44 @@ internal class Tracks {
      * How the player [id] moves at [tick], for the one [shooterId] who aims at it; null until it was seen twice.
      */
     fun kinematics(id: UUID, shooterId: UUID, tick: Int): Kinematics? {
-        val track = tracks[id]?.takeIf { it.size >= 2 } ?: return null
-        val sample = track.last
-        val changes = track.changes()
+        val trail = trails[id]?.takeIf { it.size >= 2 } ?: return null
+        val sample = trail.last
+        val changes = trail.changes()
         val velocity = Velocity.of(changes, sample)
-        val average = track.averageVelocity() ?: Vec3(velocity.x, 0.0, velocity.z)
+        val average = trail.averageVelocity() ?: Vec3(velocity.x, 0.0, velocity.z)
         val hasPlaced = hasPlacedNear(sample.pos, tick)
         return Kinematics(
             sample = sample,
             velocity = velocity,
-            turnRate = track.turnRate,
-            recentTurn = track.recentTurn,
+            turnRate = trail.turnRate,
+            recentTurn = trail.recentTurn,
             habits = Habits(
-                ticks = track.size,
-                averageVelocity = Vec3(average.x, track.climbRate(), average.z),
-                center = track.center(24),
-                confinement = track.confinement(),
-                airShare = track.airShare(),
-                straightness = track.straightness(),
-                persistence = track.persistence(),
-                jumps = track.jumps(),
-                reversals = Track.reversals(changes),
-                stillTicks = track.stillTicks(),
-                recentRise = track.recentRise(),
+                ticks = trail.size,
+                averageVelocity = Vec3(average.x, trail.climbRate(), average.z),
+                center = trail.center(24),
+                confinement = trail.confinement(),
+                airShare = trail.airShare(),
+                straightness = trail.straightness(),
+                persistence = trail.persistence(),
+                jumps = trail.jumps(),
+                reversals = Trail.reversals(changes),
+                stillTicks = trail.stillTicks(),
+                recentRise = trail.recentRise(),
             ),
-            isBridging = hasPlaced || sample.isSneaking && sample.isHoldingBlock,
+            isBuilding = hasPlaced || sample.isSneaking && sample.isHoldingBlock,
             nearestOther = nearestOther(id, shooterId, sample),
         )
     }
 
     fun clear() {
-        tracks.clear()
+        trails.clear()
         placements.clear()
     }
 
     private fun nearestOther(id: UUID, shooterId: UUID, sample: Sample): OtherPlayer? {
-        var nearest: Track? = null
+        var nearest: Trail? = null
         var nearestSqr = Double.POSITIVE_INFINITY
-        for ((otherId, other) in tracks) {
+        for ((otherId, other) in trails) {
             if (otherId == id || otherId == shooterId) {
                 continue
             }

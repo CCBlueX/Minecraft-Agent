@@ -70,17 +70,17 @@ internal class Trust(
     }
 
     /**
-     * Compares the guesses that are due at [tick] with where the players of [tracks] are.
+     * Compares the guesses that are due at [tick] with where the players of [trails] are.
      */
-    fun update(tracks: Tracks, tick: Int) {
-        guesses.keys.removeIf { tracks[it] == null }
-        shares.keys.removeIf { tracks[it] == null }
+    fun update(trails: Trails, tick: Int) {
+        guesses.keys.removeIf { trails[it] == null }
+        shares.keys.removeIf { trails[it] == null }
         for ((id, recorded) in guesses) {
-            val track = tracks[id]?.takeIf { it.isFresh(tick) } ?: continue
+            val trail = trails[id]?.takeIf { it.isFresh(tick) } ?: continue
             for (guess in recorded) {
                 val due = checks.indexOfFirst { tick - guess.tick == it.ticks }
                 if (due >= 0) {
-                    shares[id] = weigh(shares[id] ?: prior, guess.positions[due], track.last.pos, checks[due])
+                    shares[id] = weigh(shares[id] ?: prior, guess.positions[due], trail.last.pos, checks[due])
                 }
             }
         }

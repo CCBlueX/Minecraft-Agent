@@ -24,4 +24,11 @@ import net.ccbluex.agent.math.ViewRotation
 /**
  * The view to shoot a player along, and how likely that hits, from 0 to 1.
  */
-public class Aim internal constructor(public val rotation: ViewRotation, public val hitChance: Double)
+public class Aim internal constructor(
+    internal val launch: Launch,
+    internal val odds: Odds,
+    internal val flight: Flight,
+    public val hitChance: Double,
+) {
+    public val rotation: ViewRotation get() = flight.rotation
+}

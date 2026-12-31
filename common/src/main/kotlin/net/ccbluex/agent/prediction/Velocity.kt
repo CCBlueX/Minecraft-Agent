@@ -41,7 +41,7 @@ internal class Velocity(
     /**
      * The speed now against the speed before.
      */
-    val acceleration: Double = 1.0,
+    val speedRatio: Double = 1.0,
 
     /**
      * Ticks without a new position.
@@ -89,7 +89,7 @@ internal class Velocity(
                     1, 2 -> 1.0
                     else -> 0.5
                 },
-                acceleration = if (previousSpeed > 0.04) speed / previousSpeed else 1.0,
+                speedRatio = if (previousSpeed > 0.04) speed / previousSpeed else 1.0,
                 staleTicks = staleTicks,
             )
         }

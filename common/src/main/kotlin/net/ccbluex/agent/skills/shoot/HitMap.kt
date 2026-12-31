@@ -17,22 +17,20 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.shoot.mixture
+package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
 import net.ccbluex.agent.math.gaussianBend
 import net.ccbluex.agent.math.gaussianShare
 import net.ccbluex.agent.math.gaussianSlope
-import net.ccbluex.agent.skills.shoot.ImpactPlane
-import net.ccbluex.agent.skills.shoot.Silhouette
 
 /**
- * All places a player may be at, as an arrow sees them on the [plane] it crosses.
+ * How likely an arrow hits at each point of the [plane] it crosses, by all [places] the player may be at.
  *
  * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L54-L173)
  */
-internal class ModeProjection(private val plane: ImpactPlane, private val places: List<Place>) {
+internal class HitMap(private val plane: ImpactPlane, private val places: List<Place>) {
 
     /**
      * The middle of the player [across], [up] and [deep] along the axes of the plane, as likely as [weight] says.
@@ -53,8 +51,8 @@ internal class ModeProjection(private val plane: ImpactPlane, private val places
     /**
      * This and [other] on the same plane, which gets a [share] of all weight.
      */
-    fun mixedWith(other: ModeProjection, share: Double): ModeProjection =
-        ModeProjection(plane, places.map { it.weighed(1.0 - share) } + other.places.map { it.weighed(share) })
+    fun mixedWith(other: HitMap, share: Double): HitMap =
+        HitMap(plane, places.map { it.weighed(1.0 - share) } + other.places.map { it.weighed(share) })
 
     /**
      * How likely an arrow through [point] hits.

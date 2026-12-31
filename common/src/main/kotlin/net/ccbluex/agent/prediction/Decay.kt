@@ -119,7 +119,7 @@ internal class Decay(
             } else if (habits.straightness < 0.70) {
                 ticks = minOf(ticks, 7.5)
             }
-            if (kinematics.sample.onGround && kinematics.velocity.acceleration < 0.62 && !gait.isSpeedBridging) {
+            if (kinematics.sample.onGround && kinematics.velocity.speedRatio < 0.62 && !gait.isSpeedBridging) {
                 ticks = minOf(ticks, 6.5)
             }
             return ticks

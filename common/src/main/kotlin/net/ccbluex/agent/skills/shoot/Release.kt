@@ -25,11 +25,12 @@ import net.ccbluex.agent.math.angleTo
 import java.util.UUID
 
 /**
- * Holds a drawn bow until the view hits likely enough and the aim is steady: one that keeps changing is a guess.
+ * When to let go of a drawn bow: once the view hits likely enough and the aim is steady, for one that keeps changing is
+ * a guess.
  *
  * From LiquidBounce: [AutoBowShotGate.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowShotGate.kt#L31-L208), [AutoBowAiShotGate.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiShotGate.kt#L31-L203)
  */
-internal class ShotGate {
+internal class Release {
 
     /**
      * The [rotation] found [ahead] ticks earlier for an arrow that leaves at [tick].
@@ -51,13 +52,13 @@ internal class ShotGate {
     }
 
     /**
-     * Whether an arrow along [view] may leave at [tick] when the player [target] needs [solution]. The bow is drawn
+     * Whether an arrow along [view] may leave at [tick] when the player [target] needs [aim]. The bow is drawn
      * [overdrawnTicks] longer than wanted, and each makes this less strict.
      */
-    fun isOpen(target: UUID, tick: Int, solution: Solution, view: ViewRotation, overdrawnTicks: Int): Boolean {
-        val launch = solution.launch
-        val odds = solution.odds
-        val flight = Flight(view, solution.flight.ticks)
+    fun isDue(target: UUID, tick: Int, aim: Aim, view: ViewRotation, overdrawnTicks: Int): Boolean {
+        val launch = aim.launch
+        val odds = aim.odds
+        val flight = Flight(view, aim.flight.ticks)
         val distance = launch.eye.distanceTo(odds.pos)
         val hitChance = odds.hitChance(launch, flight)
         val limit = angleLimit(distance, overdrawnTicks, hitChance)
@@ -67,12 +68,12 @@ internal class ShotGate {
             else -> 1
         }
         return hitChance >= requiredHitChance(distance, overdrawnTicks) &&
-            degreesBetween(view, solution.rotation) <= limit &&
-            (expected(target, tick, ahead = 2)?.let { degreesBetween(it, solution.rotation) <= limit }
+            degreesBetween(view, aim.rotation) <= limit &&
+            (expected(target, tick, ahead = 2)?.let { degreesBetween(it, aim.rotation) <= limit }
                 ?: (overdrawnTicks >= patience)) &&
-            isLastAimClose(expected(target, tick, ahead = 1), solution.rotation, distance, overdrawnTicks) &&
+            isLastAimClose(expected(target, tick, ahead = 1), aim.rotation, distance, overdrawnTicks) &&
             launch.clearance(flight, below = 0.08) >= Launch.WIDE &&
-            (odds.isStanding || overdrawnTicks >= 6 || odds.visibleShare(launch, solution.flight) >= 0.35)
+            (odds.isStanding || overdrawnTicks >= 6 || odds.visibleShare(launch, aim.flight) >= 0.35)
     }
 
     private fun expected(target: UUID, tick: Int, ahead: Int): ViewRotation? =

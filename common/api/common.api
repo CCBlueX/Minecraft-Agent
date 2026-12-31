@@ -1675,9 +1675,9 @@ public abstract interface class net/ccbluex/agent/prediction/Mixture {
 	public abstract fun correlationAt (ID)D
 	public abstract fun deviationAt (ID)Lnet/ccbluex/agent/math/Vec3;
 	public abstract fun getAge ()I
-	public abstract fun getModes ()I
+	public abstract fun getModeCount ()I
 	public abstract fun getOrigin ()Lnet/ccbluex/agent/math/Vec3;
-	public abstract fun getPacketAge ()I
+	public abstract fun getStaleTicks ()I
 	public abstract fun offsetAt (D)Lnet/ccbluex/agent/math/Vec3;
 	public abstract fun offsetAt (ID)Lnet/ccbluex/agent/math/Vec3;
 	public abstract fun weight (I)D
@@ -1852,7 +1852,7 @@ public abstract interface class net/ccbluex/agent/skills/AgentBody : net/ccbluex
 	public abstract fun clickInventory (IILnet/ccbluex/agent/world/ContainerInput;)V
 	public abstract fun closeContainer ()V
 	public abstract fun drop (IZ)V
-	public fun eyePositionIn (I)Lnet/ccbluex/agent/math/Vec3;
+	public fun eyePositionInTicks (I)Lnet/ccbluex/agent/math/Vec3;
 	public abstract fun getAttackStrength ()F
 	public abstract fun getContainerMenu ()Lnet/ccbluex/agent/world/ContainerMenu;
 	public fun getInventoryMenu ()Lnet/ccbluex/agent/world/ContainerMenu;
@@ -3274,14 +3274,14 @@ public final class net/ccbluex/agent/skills/shoot/Aim {
 
 public final class net/ccbluex/agent/skills/shoot/Archer {
 	public fun <init> (Lnet/ccbluex/agent/skills/AgentBody;)V
-	public final fun aim (Lnet/ccbluex/agent/world/entity/Player;I)Lnet/ccbluex/agent/skills/shoot/Aim;
-	public final fun aim (Lnet/ccbluex/agent/world/entity/Player;II)Lnet/ccbluex/agent/skills/shoot/Aim;
-	public final fun aim (Lnet/ccbluex/agent/world/entity/Player;IILnet/ccbluex/agent/skills/shoot/Clearance;)Lnet/ccbluex/agent/skills/shoot/Aim;
-	public final fun aim (Lnet/ccbluex/agent/world/entity/Player;IILnet/ccbluex/agent/skills/shoot/Clearance;Lnet/ccbluex/agent/prediction/Mixture;)Lnet/ccbluex/agent/skills/shoot/Aim;
-	public static synthetic fun aim$default (Lnet/ccbluex/agent/skills/shoot/Archer;Lnet/ccbluex/agent/world/entity/Player;IILnet/ccbluex/agent/skills/shoot/Clearance;Lnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/shoot/Aim;
+	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;I)Lnet/ccbluex/agent/skills/shoot/Aim;
+	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;)Lnet/ccbluex/agent/skills/shoot/Aim;
+	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;I)Lnet/ccbluex/agent/skills/shoot/Aim;
+	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;)Lnet/ccbluex/agent/skills/shoot/Aim;
+	public static synthetic fun aimAt$default (Lnet/ccbluex/agent/skills/shoot/Archer;Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/shoot/Aim;
 	public final fun blockPlaced (Lnet/ccbluex/agent/math/BlockPos;)V
 	public final fun clear ()V
-	public final fun positionIn (Lnet/ccbluex/agent/world/entity/Player;D)Lnet/ccbluex/agent/math/Vec3;
+	public final fun positionInTicks (Lnet/ccbluex/agent/world/entity/Player;D)Lnet/ccbluex/agent/math/Vec3;
 	public final fun shouldShoot (Lnet/ccbluex/agent/world/entity/Player;II)Z
 	public final fun shouldShoot (Lnet/ccbluex/agent/world/entity/Player;IILnet/ccbluex/agent/prediction/Mixture;)Z
 	public static synthetic fun shouldShoot$default (Lnet/ccbluex/agent/skills/shoot/Archer;Lnet/ccbluex/agent/world/entity/Player;IILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Z

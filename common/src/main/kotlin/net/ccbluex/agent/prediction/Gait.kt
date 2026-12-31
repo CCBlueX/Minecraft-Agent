@@ -64,7 +64,7 @@ internal class Gait(
                 velocity = steady,
                 alignment = alignment,
                 isSpeedBridging = isSpeedBridging,
-                isBridging = (sample.isSneaking || kinematics.isBridging || isSpeedBridging) && alignment < -0.25,
+                isBridging = (sample.isSneaking || kinematics.isBuilding || isSpeedBridging) && alignment < -0.25,
                 isInMelee = kinematics.nearestOtherDistance < 6.0,
                 isDuelStrafing = isDuelStrafing(kinematics, watcher, look, hypot(steady.x, steady.z)),
             )

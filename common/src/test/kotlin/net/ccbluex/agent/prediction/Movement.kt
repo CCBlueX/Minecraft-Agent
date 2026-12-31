@@ -58,7 +58,7 @@ internal class Movement {
             stillTicks = stillTicks,
             recentRise = 0.0,
         ),
-        isBridging = false,
+        isBuilding = false,
         nearestOther = nearestOther,
     )
 }

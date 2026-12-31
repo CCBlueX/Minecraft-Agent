@@ -44,7 +44,7 @@ class TrustTest {
     }
 
     private val runner = TestLevel(TestWorld.flat()).player(TestWorld.feet(0, 1, 20))
-    private val tracks = Tracks()
+    private val trails = Trails()
     private val trust = Trust(
         prior = doubleArrayOf(0.4, 0.6),
         checks = listOf(Trust.Check(ticks = 4, deviation = 0.4, memory = 0.8)),
@@ -58,8 +58,8 @@ class TrustTest {
      */
     private fun run(ticks: Int, first: Double, second: Double) = repeat(ticks) {
         runner.setPos(runner.position().add(STEP, 0.0, 0.0))
-        tracks.record(listOf(runner.toAgent()), ++tick)
-        trust.update(tracks, tick)
+        trails.record(listOf(runner.toAgent()), ++tick)
+        trust.update(trails, tick)
         val pos = runner.toAgent().position()
         trust.record(runner.uuid, tick) { ahead ->
             arrayOf(pos.add(Vec3(first * ahead, 0.0, 0.0)), pos.add(Vec3(second * ahead, 0.0, 0.0)))
@@ -95,8 +95,8 @@ class TrustTest {
     fun `who is gone is forgotten`() {
         run(ticks = 10, first = STEP, second = -STEP)
         assertTrue(shares()[0] > 0.4)
-        tracks.record(emptyList(), ++tick)
-        trust.update(tracks, tick)
+        trails.record(emptyList(), ++tick)
+        trust.update(trails, tick)
         assertNull(trust[runner.uuid])
     }
 }

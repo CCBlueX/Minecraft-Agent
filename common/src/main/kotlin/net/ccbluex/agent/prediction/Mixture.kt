@@ -42,12 +42,12 @@ public interface Mixture {
      * Ticks the server has not sent a new position of the player for. Asked for only when this library does not see the
      * player itself.
      */
-    public val packetAge: Int
+    public val staleTicks: Int
 
     /**
      * How many modes there are.
      */
-    public val modes: Int
+    public val modeCount: Int
 
     /**
      * How likely [mode] is against the others.

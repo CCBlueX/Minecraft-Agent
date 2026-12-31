@@ -29,7 +29,7 @@ import kotlin.math.hypot
  *
  * From LiquidBounce: [AutoBowMotionMetrics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionMetrics.kt#L27-L194), [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L38-L154)
  */
-internal class Track {
+internal class Trail {
 
     private val samples = ArrayDeque<Sample>(MAX_TICKS)
 
@@ -133,7 +133,7 @@ internal class Track {
     private fun back(ticks: Int): Sample = samples[maxOf(0, size - 1 - ticks)]
 
     /**
-     * The movement a tick over the last ten ticks, null in a shorter track.
+     * The movement a tick over the last ten ticks, null in a shorter trail.
      */
     fun averageVelocity(): Vec3? {
         if (size < 11) {
@@ -188,7 +188,7 @@ internal class Track {
     }
 
     /**
-     * The radius of the area it stayed in for the last 40 ticks, [UNCONFINED] in a short track.
+     * The radius of the area it stayed in for the last 40 ticks, [UNCONFINED] in a short trail.
      */
     fun confinement(): Double {
         if (size < 25) {
@@ -335,7 +335,7 @@ internal class Track {
 }
 
 /**
- * How far a player keeps going the way it goes: over all [TICKS] ticks of its track, the way it [kept] against the way
+ * How far a player keeps going the way it goes: over all [TICKS] ticks of its trail, the way it [kept] against the way
  * [expected] had it gone on straight, as the two sums of a least squares fit.
  *
  * From LiquidBounce: [AutoBowMotionMetrics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionMetrics.kt#L103-L134)

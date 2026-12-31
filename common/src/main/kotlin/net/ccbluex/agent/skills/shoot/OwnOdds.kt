@@ -43,7 +43,7 @@ internal class OwnOdds(val points: AimPoints, val lead: Double) : Odds {
      * The flight of [launch] to the middle of the body when it gets there with room on all sides, else to what it hits
      * most likely of the spots around that are free; null when [clearance] rules all of them out.
      */
-    fun solve(launch: Launch, clearance: Clearance): Solution? {
+    fun aim(launch: Launch, clearance: Clearance): Aim? {
         val aside = points.positionAt(lead).subtract(launch.source).right()
         var wide: Flight? = null
         var wideChance = -1.0
@@ -56,7 +56,7 @@ internal class OwnOdds(val points: AimPoints, val lead: Double) : Odds {
             val free = launch.clearance(flight, below = 0.12)
             if (free >= Launch.WIDE) {
                 if (i == 0) {
-                    return solution(launch, flight)
+                    return aim(launch, flight)
                 }
                 val chance = hitChance(launch, flight)
                 if (chance > wideChance) {
@@ -72,11 +72,11 @@ internal class OwnOdds(val points: AimPoints, val lead: Double) : Odds {
             Clearance.CLEAR -> clear
             Clearance.ANY -> clear ?: any
         }
-        return flight?.let { solution(launch, it) }
+        return flight?.let { aim(launch, it) }
     }
 
-    private fun solution(launch: Launch, flight: Flight): Solution =
-        Solution(launch, this, flight, points.hitChanceAt(lead + flight.ticks))
+    private fun aim(launch: Launch, flight: Flight): Aim =
+        Aim(launch, this, flight, points.hitChanceAt(lead + flight.ticks))
 
     private fun spots(): List<Spot> {
         val isSneaking = points.prediction.kinematics.sample.isSneaking

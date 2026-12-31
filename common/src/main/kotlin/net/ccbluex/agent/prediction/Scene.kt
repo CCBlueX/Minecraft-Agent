@@ -134,7 +134,7 @@ internal class Scene(
                 !sample.isUsingItem &&
                 !sample.isSlowed &&
                 gait.alignment > 0.75 &&
-                kinematics.velocity.acceleration > 1.15 &&
+                kinematics.velocity.speedRatio > 1.15 &&
                 gait.speed in 0.06..0.25
             return when {
                 !isAccelerating -> 0.0

@@ -17,35 +17,29 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.shoot.mixture
+package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.SimulatedArrow
-import net.ccbluex.agent.skills.shoot.Deviation
-import net.ccbluex.agent.skills.shoot.Flight
-import net.ccbluex.agent.skills.shoot.ImpactPlane
-import net.ccbluex.agent.skills.shoot.Launch
-import net.ccbluex.agent.skills.shoot.Odds
-import net.ccbluex.agent.skills.shoot.Silhouette
 import kotlin.math.sqrt
 
 /**
- * Where the player is once the arrow of [launch] has flown for [ticks]: where one of [modes] leads, as far as the
- * blocks there allow, or where this library's own prediction has it.
+ * Goes by a [mixture] and by this library's own prediction alike: the player is where a mode or that one leads, as far
+ * as the blocks there allow, once the arrow of [launch] has flown for [ticks].
  *
  * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L175-L614)
  */
-internal class Arrival(private val modes: Modes, private val launch: Launch, val ticks: Double) : Odds {
+internal class MixedOdds(private val mixture: AnchoredMixture, private val launch: Launch, val ticks: Double) : Odds {
 
-    private val weights = DoubleArray(modes.size) { modes.weight(it) }
+    private val weights = DoubleArray(mixture.modeCount) { mixture.weight(it) }
 
     /**
      * How much higher than each mode has it the player is, because it stands on a block there.
      */
-    private val rises = DoubleArray(modes.size)
-    private val ownShare = modes.ownShare(ticks)
+    private val rises = DoubleArray(mixture.modeCount)
+    private val ownShare = mixture.ownShare(ticks)
 
     init {
         for (mode in weights.indices) {
@@ -57,8 +51,8 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
         }
     }
 
-    override val pos: Vec3 get() = modes.pos
-    override val isStanding: Boolean get() = modes.own?.isStanding == true
+    override val pos: Vec3 get() = mixture.pos
+    override val isStanding: Boolean get() = mixture.own?.isStanding == true
     override val hasMixture: Boolean get() = true
 
     /**
@@ -79,7 +73,7 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
     /**
      * Where the own prediction has the middle of the body, null without one.
      */
-    val own: Vec3? = modes.own?.let { it.points.positionAt(it.lead + ticks).add(0.0, ownMiddle, 0.0) }
+    val own: Vec3? = mixture.own?.let { it.points.positionAt(it.lead + ticks).add(0.0, ownMiddle, 0.0) }
 
     /**
      * The modes from the most likely to the least.
@@ -90,21 +84,21 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
      * An upright player is aimed at a little above the middle.
      */
     private val ownMiddle: Double
-        get() = modes.height * 0.5 + if (isStanding && modes.own?.points?.isUpright == true) 0.08 else 0.0
+        get() = mixture.height * 0.5 + if (isStanding && mixture.own?.points?.isUpright == true) 0.08 else 0.0
 
     /**
      * The middle of the body in [mode] once the arrow has flown for [ticks].
      */
     fun middleAt(mode: Int, ticks: Double): Vec3 =
-        modes.feetAt(mode, ticks).add(0.0, rises[mode] + modes.height * 0.5, 0.0)
+        mixture.feetAt(mode, ticks).add(0.0, rises[mode] + mixture.height * 0.5, 0.0)
 
     /**
      * The point that an arrow which comes in along [impact] hits most likely through.
      */
     fun bestPoint(impact: Vec3): Vec3 {
         val plane = ImpactPlane(impact)
-        return mixture(plane, ticks, doubt = 1.18, extraVariance = 0.015 * modes.age * modes.age)
-            .mixedWith(own(plane, ticks), ownShare)
+        return hitMap(plane, ticks, doubt = 1.18, extraVariance = 0.015 * mixture.age * mixture.age)
+            .mixedWith(ownHitMap(plane, ticks), ownShare)
             .bestPoint(listOfNotNull(median, mean, own) + mostLikely.take(4).map { middles[it] })
     }
 
@@ -113,7 +107,7 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
      */
     fun hitChance(point: Vec3, impact: Vec3, ticks: Double): Double {
         val plane = ImpactPlane(impact)
-        return mixture(plane, ticks, doubt = 1.18).mixedWith(own(plane, ticks), ownShare).hitChance(point)
+        return hitMap(plane, ticks, doubt = 1.18).mixedWith(ownHitMap(plane, ticks), ownShare).hitChance(point)
     }
 
     /**
@@ -121,11 +115,11 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
      */
     fun cautiousHitChance(point: Vec3, impact: Vec3, ticks: Double, distance: Double): Double {
         val plane = ImpactPlane(impact)
-        val mixture = mixture(plane, ticks, doubt = 1.25)
-        val own = own(plane, ticks)
-        val chance = mixture.mixedWith(own, ownShare).hitChance(point)
-        return if (modes.own != null && distance >= 35.0) {
-            minOf(chance, mixture.mixedWith(own, 0.45).hitChance(point))
+        val hitMap = hitMap(plane, ticks, doubt = 1.25)
+        val ownHitMap = ownHitMap(plane, ticks)
+        val chance = hitMap.mixedWith(ownHitMap, ownShare).hitChance(point)
+        return if (mixture.own != null && distance >= 35.0) {
+            minOf(chance, hitMap.mixedWith(ownHitMap, 0.45).hitChance(point))
         } else {
             chance
         }
@@ -139,23 +133,23 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
     )
 
     override fun visibleShare(launch: Launch, flight: Flight): Double {
-        val chest = 1.15 - modes.height * 0.5
-        val mixture = weights.indices.sumOf { mode ->
+        val chest = 1.15 - mixture.height * 0.5
+        val visible = weights.indices.sumOf { mode ->
             weights[mode].takeIf { it >= 0.05 && launch.isVisible(middles[mode].add(0.0, chest, 0.0)) } ?: 0.0
         }
-        val own = modes.own ?: return mixture
+        val own = mixture.own ?: return visible
         val ownVisible = own.points.visibleShare(own.lead + ticks) { launch.isVisible(it) }
-        return (1.0 - ownShare) * mixture + ownShare * ownVisible
+        return (1.0 - ownShare) * visible + ownShare * ownVisible
     }
 
     /**
      * Where a block is in the way of [mode], the player stands on it when it is low, else it rarely gets there.
      */
     private fun meetBlocks(mode: Int) {
-        val feet = modes.feetAt(mode, ticks)
+        val feet = mixture.feetAt(mode, ticks)
         val body = body(feet, bottom = 0.05, width = 0.52)
         if (isFree(body)) {
-            if (ticks >= 6.0 && !isFree(body(modes.feetAt(mode, ticks * 0.5), bottom = 0.65, width = 0.52))) {
+            if (ticks >= 6.0 && !isFree(body(mixture.feetAt(mode, ticks * 0.5), bottom = 0.65, width = 0.52))) {
                 weights[mode] *= 0.40
             }
             return
@@ -172,7 +166,7 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
     }
 
     private fun body(feet: Vec3, bottom: Double, width: Double): AABB {
-        val top = modes.height - 0.05
+        val top = mixture.height - 0.05
         return AABB.ofSize(feet.add(0.0, (bottom + top) * 0.5, 0.0), width, top - bottom, width)
     }
 
@@ -194,18 +188,18 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
         return median
     }
 
-    private fun mixture(
+    private fun hitMap(
         plane: ImpactPlane,
         ticks: Double,
         doubt: Double,
         extraVariance: Double = 0.0,
-    ): ModeProjection {
+    ): HitMap {
         val arrowSpread = launch.spreadAt(ticks)
         val variance = arrowSpread * arrowSpread + extraVariance
-        return ModeProjection(
+        return HitMap(
             plane,
             weights.indices.map { mode ->
-                val spread = modes.spreadAt(mode, ticks)
+                val spread = mixture.spreadAt(mode, ticks)
                 val deviation = Deviation(
                     across = sqrt(spread.varianceAlong(plane.across) * doubt * doubt + variance),
                     up = sqrt(spread.varianceAlong(plane.up) * doubt * doubt + variance),
@@ -221,11 +215,11 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
         )
     }
 
-    private fun own(plane: ImpactPlane, ticks: Double): ModeProjection {
-        val own = modes.own ?: return ModeProjection(plane, emptyList())
+    private fun ownHitMap(plane: ImpactPlane, ticks: Double): HitMap {
+        val own = mixture.own ?: return HitMap(plane, emptyList())
         val prediction = own.points.prediction
         val deviation = own.points.deviationAt(own.lead + ticks)
-        return ModeProjection(
+        return HitMap(
             plane,
             prediction.trajectories.mapIndexed { i, trajectory ->
                 place(
@@ -245,17 +239,17 @@ internal class Arrival(private val modes: Modes, private val launch: Launch, val
         weight: Double,
         middle: Vec3,
         deviation: Deviation,
-    ): ModeProjection.Place {
+    ): HitMap.Place {
         val margin = SimulatedArrow.margin(ticks, launch.level.mechanics)
         val halfWidth = 0.30 + 0.85 * margin
-        return ModeProjection.Place(
+        return HitMap.Place(
             weight = weight,
             across = middle.dot(plane.across),
             up = middle.dot(plane.up),
             deep = middle.dot(plane.direction),
             silhouette = Silhouette(
                 halfWidth = halfWidth,
-                halfHeight = (modes.height * 0.48 + 0.55 * margin) * plane.level + halfWidth * plane.steep,
+                halfHeight = (mixture.height * 0.48 + 0.55 * margin) * plane.level + halfWidth * plane.steep,
                 deviationAcross = deviation.across.coerceAtLeast(0.05),
                 deviationUp = deviation.up.coerceAtLeast(0.05),
             ),

@@ -254,7 +254,7 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     /**
      * Asked in the player's own tick, when it has not moved from its old position yet.
      */
-    override fun eyePositionIn(ticks: Int): Vec3 =
+    override fun eyePositionInTicks(ticks: Int): Vec3 =
         player.eyePosition.add(player.knownMovement.scale(ticks.toDouble()))
 
     override val attackStrength: Float

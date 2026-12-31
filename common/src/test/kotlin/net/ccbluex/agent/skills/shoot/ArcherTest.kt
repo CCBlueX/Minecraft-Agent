@@ -33,13 +33,13 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.launchMovement
-import net.minecraft.world.phys.Vec3 as McVec3
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.test.assertNotNull
+import net.minecraft.world.phys.Vec3 as McVec3
 
 /**
  * An [Archer] at (0, 1, 0) who watches a player and shoots at it with a drawn bow, the arrows flown by
@@ -106,7 +106,7 @@ class ArcherTest {
         }
 
         fun aim(clearance: Clearance = Clearance.WIDE, mixture: Mixture? = null) =
-            archer.aim(target, DRAWN, clearance = clearance, mixture = mixture)
+            archer.aimAt(target, DRAWN, clearance, mixture = mixture)
 
         /**
          * The view that hits the target when it stops now.
@@ -145,8 +145,8 @@ class ArcherTest {
      */
     private class Straight(override val origin: Vec3, private val step: Vec3) : Mixture {
         override val age = 0
-        override val packetAge = 0
-        override val modes = 1
+        override val staleTicks = 0
+        override val modeCount = 1
 
         override fun weight(mode: Int) = 1.0
         override fun offsetAt(ticks: Double): Vec3 = step.scale(ticks)
@@ -178,7 +178,7 @@ class ArcherTest {
             range.drift = Vec3(0.28, 0.0, 0.0)
             range.watch(ticks = 20, step = Vec3.ZERO)
             val aim = assertNotNull(range.aim(), "$mechanics").rotation
-            val ahead = assertNotNull(range.body.eyePositionIn(1))
+            val ahead = assertNotNull(range.body.eyePositionInTicks(1))
             val straight = ViewRotation.fromVector(range.target.position().subtract(ahead)).yRot
             assertTrue(range.hits(aim, step = Vec3.ZERO), "$mechanics")
             aim.yRot - straight
@@ -191,9 +191,9 @@ class ArcherTest {
     fun `a slow connection makes it aim further ahead`() {
         val range = Range()
         range.watch(ticks = 40)
-        val soon = assertNotNull(range.archer.positionIn(range.target, 5.0))
+        val soon = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
         range.handle.latencyMillis = 200
-        val late = assertNotNull(range.archer.positionIn(range.target, 5.0))
+        val late = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
         assertEquals(4 * SPRINT.x, late.x - soon.x, 0.2)
     }
 
@@ -201,7 +201,7 @@ class ArcherTest {
     fun `nothing is known about who was not seen moving`() {
         val range = Range()
         range.watch(ticks = 1)
-        assertNull(range.archer.positionIn(range.target, 5.0))
+        assertNull(range.archer.positionInTicks(range.target, 5.0))
         assertNull(range.aim())
         assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 20))
     }
@@ -210,17 +210,17 @@ class ArcherTest {
     fun `what was seen is forgotten when cleared`() {
         val range = Range()
         range.watch(ticks = 10)
-        assertNotNull(range.archer.positionIn(range.target, 5.0))
+        assertNotNull(range.archer.positionInTicks(range.target, 5.0))
         range.archer.clear()
-        assertNull(range.archer.positionIn(range.target, 5.0))
+        assertNull(range.archer.positionInTicks(range.target, 5.0))
     }
 
     @Test
     fun `a bow hardly drawn does not reach`() {
         val range = Range()
         range.watch(ticks = 10)
-        assertNull(range.archer.aim(range.target, drawTicks = 5, clearance = Clearance.ANY))
-        assertNull(range.archer.aim(range.target, drawTicks = 1, clearance = Clearance.ANY))
+        assertNull(range.archer.aimAt(range.target, drawTicks = 5, Clearance.ANY))
+        assertNull(range.archer.aimAt(range.target, drawTicks = 1, Clearance.ANY))
     }
 
     @Test
@@ -237,13 +237,13 @@ class ArcherTest {
         val gliding = Range()
         gliding.watch(ticks = 20)
         gliding.runner.startFallFlying()
-        assertNull(gliding.archer.positionIn(gliding.target, 5.0))
+        assertNull(gliding.archer.positionInTicks(gliding.target, 5.0))
         assertNull(gliding.aim())
 
         val hovering = Range()
         hovering.runner.setOnGround(false)
         hovering.watch(ticks = 20)
-        assertNull(hovering.archer.positionIn(hovering.target, 5.0))
+        assertNull(hovering.archer.positionInTicks(hovering.target, 5.0))
         assertNull(hovering.aim())
     }
 

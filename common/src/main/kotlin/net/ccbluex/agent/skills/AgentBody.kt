@@ -73,7 +73,7 @@ public interface AgentBody : Body {
     /**
      * Where the eyes are in [ticks] when the player goes on as in the last tick.
      */
-    public fun eyePositionIn(ticks: Int): Vec3 =
+    public fun eyePositionInTicks(ticks: Int): Vec3 =
         player.eyePosition.add(player.position().subtract(player.oldPosition()).scale(ticks.toDouble()))
 
     /**

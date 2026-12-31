@@ -86,7 +86,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         if (fight.horizontalDistance() < ABORT_RANGE) return false
         val overdrawnTicks = (fight.tick - since).toInt() - draw
         val isWaiting = overdrawnTicks < 0 || isWorthWaiting(fight, target, overdrawnTicks)
-        aim = (target as? Player)?.let { fight.archer?.aim(it, draw, clearance = Clearance.ANY)?.rotation }
+        aim = (target as? Player)?.let { fight.archer?.aimAt(it, draw, Clearance.ANY)?.rotation }
         fight.lookAt(aim ?: fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), SPEED, GRAVITY), 2.0)
         if (isWaiting) return true
         fight.body.releaseUsingItem()

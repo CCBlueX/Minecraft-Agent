@@ -19,8 +19,8 @@
 
 package net.ccbluex.agent.prediction
 
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
 import kotlin.math.atan2

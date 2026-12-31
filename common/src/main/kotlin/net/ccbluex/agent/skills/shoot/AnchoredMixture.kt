@@ -17,21 +17,20 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.shoot.mixture
+package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Trust
-import net.ccbluex.agent.skills.shoot.OwnOdds
 import kotlin.math.exp
 
 /**
- * The modes of a [mixture], each moved so that it leads through [pos], where the player is now, and as likely as it
- * told what the player did since.
+ * A [mixture] with each mode moved so that it leads through [pos], where the player is now, and as likely as it told
+ * what the player did since.
  *
  * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L485-L524)
  */
-internal class Modes(
+internal class AnchoredMixture(
     private val mixture: Mixture,
     val pos: Vec3,
 
@@ -55,10 +54,10 @@ internal class Modes(
      */
     private val ownTrust: Double,
 ) {
-    val size: Int get() = mixture.modes
+    val modeCount: Int get() = mixture.modeCount
     val age: Double get() = mixture.age.toDouble()
 
-    private val anchors = List(size) { pos.subtract(mixture.offsetAt(it, age)) }
+    private val anchors = List(modeCount) { pos.subtract(mixture.offsetAt(it, age)) }
     private val weights = weights()
 
     fun weight(mode: Int): Double = weights[mode]
@@ -110,9 +109,9 @@ internal class Modes(
     private fun weights(): DoubleArray {
         val moved = pos.subtract(mixture.origin)
         val hasNews = mixture.age > 0 && (moved.lengthSqr() > 1.0E-6 || isAtRest())
-        val weights = DoubleArray(size) { mixture.weight(it) * if (hasNews) fit(it, moved) else 1.0 }
+        val weights = DoubleArray(modeCount) { mixture.weight(it) * if (hasNews) fit(it, moved) else 1.0 }
         val sum = weights.sum()
-        return DoubleArray(size) { weights[it] / sum }
+        return DoubleArray(modeCount) { weights[it] / sum }
     }
 
     /**

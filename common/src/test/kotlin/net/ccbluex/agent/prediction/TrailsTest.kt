@@ -41,7 +41,7 @@ import kotlin.test.assertNotNull
 /**
  * What is known about players who are watched tick by tick.
  */
-class TracksTest {
+class TrailsTest {
 
     companion object {
         init {
@@ -55,15 +55,15 @@ class TracksTest {
     private val level = TestLevel(TestWorld.flat())
     private val shooter = level.player(TestWorld.feet(0, 1, 0))
     private val runner = level.player(TestWorld.feet(0, 1, 20))
-    private val tracks = Tracks()
+    private val trails = Trails()
     private var tick = 0
 
     private fun watch(ticks: Int, step: Double = 0.0) = repeat(ticks) {
         runner.setPos(runner.position().add(step, 0.0, 0.0))
-        tracks.record(level.players().map { it.toAgent() }, ++tick)
+        trails.record(level.players().map { it.toAgent() }, ++tick)
     }
 
-    private fun kinematics() = tracks.kinematics(runner.uuid, shooter.uuid, tick)
+    private fun kinematics() = trails.kinematics(runner.uuid, shooter.uuid, tick)
 
     private fun player(x: Int, color: Int? = null): Player =
         level.player(TestWorld.feet(x, 1, 20)).apply { if (color != null) wear(color) }
@@ -85,8 +85,8 @@ class TracksTest {
     @Test
     fun `who is gone is forgotten`() {
         watch(ticks = 5)
-        tracks.record(listOf(shooter.toAgent()), ++tick)
-        assertNull(tracks[runner.uuid])
+        trails.record(listOf(shooter.toAgent()), ++tick)
+        assertNull(trails[runner.uuid])
     }
 
     @Test
@@ -94,7 +94,7 @@ class TracksTest {
         watch(ticks = 30, step = 0.2)
         watch(ticks = 1, step = 8.0)
         assertNull(kinematics())
-        assertEquals(1, assertNotNull(tracks[runner.uuid]).size)
+        assertEquals(1, assertNotNull(trails[runner.uuid]).size)
     }
 
     @Test
@@ -113,36 +113,36 @@ class TracksTest {
     fun `who stays in the air at one height hovers`() {
         runner.setOnGround(false)
         watch(ticks = 14, step = 0.2)
-        assertFalse(assertNotNull(tracks[runner.uuid]).isHovering)
+        assertFalse(assertNotNull(trails[runner.uuid]).isHovering)
         watch(ticks = 1, step = 0.2)
-        assertTrue(assertNotNull(tracks[runner.uuid]).isHovering)
+        assertTrue(assertNotNull(trails[runner.uuid]).isHovering)
         runner.setOnGround(true)
         watch(ticks = 1, step = 0.2)
-        assertFalse(assertNotNull(tracks[runner.uuid]).isHovering)
+        assertFalse(assertNotNull(trails[runner.uuid]).isHovering)
     }
 
     @Test
     fun `a missing packet is no news, standing still for four ticks is`() {
         watch(ticks = 10, step = 0.2)
-        val track = assertNotNull(tracks[runner.uuid])
+        val trail = assertNotNull(trails[runner.uuid])
         val fresh = (1..5).map {
             watch(ticks = 1)
-            track.isFresh(tick)
+            trail.isFresh(tick)
         }
         assertEquals(listOf(false, false, false, true, true), fresh)
-        assertEquals(5, track.stillTicks())
+        assertEquals(5, trail.stillTicks())
     }
 
     @Test
     fun `a block placed close by is a bridge in the making`() {
         watch(ticks = 5, step = 0.1)
-        assertFalse(assertNotNull(kinematics()).isBridging)
-        tracks.blockPlaced(BlockPos(30, 0, 20), tick)
-        assertFalse(assertNotNull(kinematics()).isBridging)
-        tracks.blockPlaced(BlockPos(2, 0, 20), tick)
-        assertTrue(assertNotNull(kinematics()).isBridging)
+        assertFalse(assertNotNull(kinematics()).isBuilding)
+        trails.blockPlaced(BlockPos(30, 0, 20), tick)
+        assertFalse(assertNotNull(kinematics()).isBuilding)
+        trails.blockPlaced(BlockPos(2, 0, 20), tick)
+        assertTrue(assertNotNull(kinematics()).isBuilding)
         watch(ticks = 17, step = 0.1)
-        assertFalse(assertNotNull(kinematics()).isBridging)
+        assertFalse(assertNotNull(kinematics()).isBuilding)
     }
 
     @Test
