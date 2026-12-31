@@ -62,9 +62,11 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     private var shot = false
 
     /**
-     * Where to look for an arrow that leaves next tick, without the noise of the hand; null when only a parabola does.
+     * Where to look for an arrow at [aimedAt] that leaves next tick, without the noise of the hand; null when only a
+     * parabola does.
      */
     private var aim: ViewRotation? = null
+    private var aimedAt: LivingEntity? = null
 
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
@@ -77,13 +79,15 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         if (fight.hands.hold { it.isOf(Items.BOW) }) fight.body.startUsingItem(InteractionHand.MAIN_HAND)
         since = fight.tick
         draw = fight.slow(20, 40)
-        aim = null
+        aimedAt = null
     }
 
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
         if (fight.horizontalDistance() < ABORT_RANGE) return false
+        if (target !== aimedAt) aim = null
+        aimedAt = target
         val overdrawnTicks = (fight.tick - since).toInt() - draw
         val isWaiting = overdrawnTicks < 0 || isWorthWaiting(fight, target, overdrawnTicks)
         aim = (target as? Player)?.takeIf { overdrawnTicks >= -AIM_TICKS }
