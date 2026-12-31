@@ -33,6 +33,7 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.launchMovement
+import net.minecraft.world.entity.Pose
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -169,6 +170,17 @@ class ArcherTest {
         val range = Range()
         range.watch(ticks = 40)
         assertFalse(range.hits(range.viewOfTarget()))
+    }
+
+    @Test
+    fun `who swims or sleeps is aimed at as low as it lies`() {
+        for ((pose, step) in listOf(Pose.SWIMMING to SPRINT.scale(0.3), Pose.SLEEPING to Vec3.ZERO)) {
+            val range = Range()
+            range.runner.pose = pose
+            range.runner.refreshDimensions()
+            range.watch(ticks = 40, step = step)
+            assertTrue(range.hits(assertNotNull(range.aim()).rotation, step), "$pose")
+        }
     }
 
     @Test

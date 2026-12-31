@@ -56,7 +56,7 @@ class ReleaseTest {
         val eye = shooter.eyePosition
         val standing = Movement().apply { pos = TestWorld.feet(0, 1, 20) }.kinematics()
         val prediction = PlayerPrediction.of(shooter.level(), null, standing, eye)
-        val points = AimPoints.of(prediction, eye, Mechanics.MODERN)
+        val points = AimPoints.of(prediction, height = 1.8, eye, Mechanics.MODERN)
         val launch = Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), speed = 3.0)
         return assertNotNull(OwnOdds(points, lead = 0.0).aim(launch, Clearance.ANY))
     }

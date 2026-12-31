@@ -37,9 +37,10 @@ import kotlin.math.sqrt
  */
 internal class MovingAimPoints(
     override val prediction: PlayerPrediction.Moving,
+    height: Double,
     eye: Vec3,
     mechanics: Mechanics,
-) : AimPoints(mechanics) {
+) : AimPoints(height, mechanics) {
 
     private val scene = prediction.scene
     private val sample = prediction.kinematics.sample
@@ -119,7 +120,7 @@ internal class MovingAimPoints(
         var share = 0.0
         prediction.trajectories.forEachIndexed { i, trajectory ->
             val weight = prediction.weights[i]
-            if (weight >= 0.05 && isVisible(trajectory.positionAt(tick).add(0.0, 1.15, 0.0))) {
+            if (weight >= 0.05 && isVisible(trajectory.positionAt(tick).add(0.0, minOf(1.15, height), 0.0))) {
                 share += weight
             }
         }
@@ -131,7 +132,7 @@ internal class MovingAimPoints(
         val deviation = deviationAt(tick.toDouble())
         return Silhouette(
             halfWidth = 0.30 + margin,
-            halfHeight = 0.90 * plane.level + 0.30 * plane.steep + margin,
+            halfHeight = middle * plane.level + 0.30 * plane.steep + margin,
             deviationAcross = deviation.across,
             deviationUp = deviation.up,
         )

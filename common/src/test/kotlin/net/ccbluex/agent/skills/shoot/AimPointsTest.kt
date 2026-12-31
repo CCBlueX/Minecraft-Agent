@@ -62,7 +62,7 @@ class AimPointsTest {
     ): AimPoints {
         val kinematics = Movement().apply(configure).kinematics()
         val prediction = PlayerPrediction.of(TestLevel(world).toAgent(), null, kinematics, eye)
-        return AimPoints.of(prediction, eye, mechanics)
+        return AimPoints.of(prediction, height = 1.8, eye, mechanics)
     }
 
     @Test
@@ -225,7 +225,7 @@ class AimPointsTest {
             val start = System.nanoTime()
             repeat(100) {
                 val prediction = PlayerPrediction.of(level, null, runner.kinematics(), eye)
-                AimPoints.of(prediction, eye, Mechanics.MODERN).positionAt(12.0)
+                AimPoints.of(prediction, height = 1.8, eye, Mechanics.MODERN).positionAt(12.0)
             }
             (System.nanoTime() - start) / 100
         }

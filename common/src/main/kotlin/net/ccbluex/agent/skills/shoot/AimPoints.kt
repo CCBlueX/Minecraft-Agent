@@ -28,12 +28,12 @@ import net.ccbluex.agent.world.Mechanics
 import kotlin.math.abs
 
 /**
- * Where an arrow most likely hits a player, for every tick it may arrive in, by what the player is expected to do. All
- * points are at the feet. Arrows hit as [mechanics] says.
+ * Where an arrow most likely hits a player of this [height], for every tick it may arrive in, by what the player is
+ * expected to do. All points are at the feet. Arrows hit as [mechanics] says.
  *
  * From LiquidBounce: [AutoBowPredictedPath.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPredictedPath.kt#L57-L182)
  */
-internal sealed class AimPoints(private val mechanics: Mechanics) {
+internal sealed class AimPoints(val height: Double, private val mechanics: Mechanics) {
 
     abstract val prediction: PlayerPrediction
 
@@ -45,7 +45,7 @@ internal sealed class AimPoints(private val mechanics: Mechanics) {
     /**
      * The height of the middle of its body.
      */
-    val middle: Double get() = if (prediction.kinematics.sample.isSneaking) 0.75 else 0.90
+    val middle: Double get() = height / 2.0
 
     abstract fun positionAt(ticks: Double): Vec3
 
@@ -77,12 +77,13 @@ internal sealed class AimPoints(private val mechanics: Mechanics) {
 
     companion object {
         /**
-         * Points on [prediction] for a shooter whose eyes are at [eye].
+         * Points on [prediction] of a player [height] blocks tall, for a shooter whose eyes are at [eye].
          */
-        fun of(prediction: PlayerPrediction, eye: Vec3, mechanics: Mechanics): AimPoints = when (prediction) {
-            is PlayerPrediction.Standing -> StandingAimPoints(prediction, mechanics)
-            is PlayerPrediction.Moving -> MovingAimPoints(prediction, eye, mechanics)
-        }
+        fun of(prediction: PlayerPrediction, height: Double, eye: Vec3, mechanics: Mechanics): AimPoints =
+            when (prediction) {
+                is PlayerPrediction.Standing -> StandingAimPoints(prediction, height, mechanics)
+                is PlayerPrediction.Moving -> MovingAimPoints(prediction, height, eye, mechanics)
+            }
     }
 }
 
@@ -96,8 +97,9 @@ internal class Deviation(val across: Double, val up: Double)
  */
 internal class StandingAimPoints(
     override val prediction: PlayerPrediction.Standing,
+    height: Double,
     mechanics: Mechanics,
-) : AimPoints(mechanics) {
+) : AimPoints(height, mechanics) {
 
     private val pos = prediction.kinematics.pos
 
@@ -119,7 +121,7 @@ internal class StandingAimPoints(
     override fun hitChanceAt(feet: Vec3, ticks: Double): Double {
         val deviation = deviationAt(ticks)
         val margin = margin(ticks)
-        return Silhouette(0.30 + margin, 0.90 + margin, deviation.across, deviation.up)
+        return Silhouette(0.30 + margin, middle + margin, deviation.across, deviation.up)
             .hitChance(across = feet.horizontalDistanceTo(pos), up = abs(feet.y - pos.y))
     }
 

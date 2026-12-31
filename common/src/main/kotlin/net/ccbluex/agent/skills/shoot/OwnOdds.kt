@@ -35,6 +35,13 @@ internal class OwnOdds(val points: AimPoints, val lead: Double) : Odds {
      */
     private class Spot(val height: Double, val aside: Double = 0.0)
 
+    private val isSneaking = points.prediction.kinematics.sample.isSneaking
+
+    /**
+     * How tall the body is against the one the [spots] are on: less when it swims, sleeps or is scaled down.
+     */
+    private val scale = points.height / if (isSneaking) 1.5 else 1.8
+
     override val pos: Vec3 get() = points.prediction.kinematics.pos
     override val isStanding: Boolean get() = points is StandingAimPoints
     override val hasMixture: Boolean get() = false
@@ -50,7 +57,7 @@ internal class OwnOdds(val points: AimPoints, val lead: Double) : Odds {
         var clear: Flight? = null
         var any: Flight? = null
         for ((i, spot) in spots().withIndex()) {
-            val offset = aside.scale(spot.aside).add(0.0, spot.height, 0.0)
+            val offset = aside.scale(spot.aside).add(0.0, spot.height * scale, 0.0)
             val flight = launch.flightTo { points.positionAt(lead + it).add(offset) } ?: continue
             any = any ?: flight
             val free = launch.clearance(flight, below = 0.12)
@@ -79,30 +86,21 @@ internal class OwnOdds(val points: AimPoints, val lead: Double) : Odds {
         Aim(launch, this, flight, points.hitChanceAt(lead + flight.ticks))
 
     private fun spots(): List<Spot> {
-        val isSneaking = points.prediction.kinematics.sample.isSneaking
-        val height = if (points.isUpright) points.middle + 0.10 else points.middle
-        val heightAside = maxOf(if (isSneaking) 0.80 else 0.95, height)
-        return if (isSneaking) {
-            listOf(
-                Spot(height),
-                Spot(1.02),
-                Spot(1.22),
-                Spot(heightAside, 0.20),
-                Spot(heightAside, -0.20),
-                Spot(0.55),
-            )
-        } else {
-            listOf(
-                Spot(height),
-                Spot(maxOf(1.18, height + 0.16)),
-                Spot(1.38),
-                Spot(heightAside, 0.20),
-                Spot(heightAside, -0.20),
-                Spot(1.22, 0.22),
-                Spot(1.22, -0.22),
-                Spot(0.62),
-            )
+        if (isSneaking) {
+            return listOf(Spot(0.75), Spot(1.02), Spot(1.22), Spot(0.80, 0.20), Spot(0.80, -0.20), Spot(0.55))
         }
+        val height = if (points.isUpright) 1.00 else 0.90
+        val heightAside = maxOf(0.95, height)
+        return listOf(
+            Spot(height),
+            Spot(1.18),
+            Spot(1.38),
+            Spot(heightAside, 0.20),
+            Spot(heightAside, -0.20),
+            Spot(1.22, 0.22),
+            Spot(1.22, -0.22),
+            Spot(0.62),
+        )
     }
 
     override fun hitChance(launch: Launch, flight: Flight): Double {

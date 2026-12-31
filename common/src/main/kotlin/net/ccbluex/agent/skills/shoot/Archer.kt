@@ -213,7 +213,8 @@ public class Archer(private val body: AgentBody) {
             watcher = eye,
             trust = modes[target.uuid],
         )
-        return AimPoints.of(prediction, eye, body.level.mechanics).also { points[target.uuid] = it }
+        val height = target.bbHeight.toDouble()
+        return AimPoints.of(prediction, height, eye, body.level.mechanics).also { points[target.uuid] = it }
     }
 
     /**

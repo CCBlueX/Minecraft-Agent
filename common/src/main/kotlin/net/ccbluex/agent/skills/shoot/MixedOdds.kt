@@ -133,7 +133,7 @@ internal class MixedOdds(private val mixture: AnchoredMixture, private val launc
     )
 
     override fun visibleShare(launch: Launch, flight: Flight): Double {
-        val chest = 1.15 - mixture.height * 0.5
+        val chest = minOf(1.15, mixture.height) - mixture.height * 0.5
         val visible = weights.indices.sumOf { mode ->
             weights[mode].takeIf { it >= 0.05 && launch.isVisible(middles[mode].add(0.0, chest, 0.0)) } ?: 0.0
         }
