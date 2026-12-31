@@ -127,20 +127,17 @@ public class Archer(private val body: AgentBody) {
         drawTicks: Int,
         overdrawnTicks: Int,
         mixture: Mixture? = null,
-    ): Boolean = shouldShoot(target, drawTicks, overdrawnTicks, mixture, body.sentRotation)
-
-    /**
-     * As above for an arrow along [view].
-     */
-    internal fun shouldShoot(
-        target: Player,
-        drawTicks: Int,
-        overdrawnTicks: Int,
-        mixture: Mixture?,
-        view: ViewRotation,
     ): Boolean {
         val aim = find(target, drawTicks, Clearance.ANY, delay = 0, mixture) ?: return false
-        return release.isDue(target.uuid, tick, aim, view = view, overdrawnTicks = overdrawnTicks)
+        return release.isDue(target.uuid, tick, aim, view = body.sentRotation, overdrawnTicks = overdrawnTicks)
+    }
+
+    /**
+     * As [shouldShoot] for an arrow along [view], however unlikely it hits.
+     */
+    internal fun isSteady(target: Player, drawTicks: Int, overdrawnTicks: Int, view: ViewRotation): Boolean {
+        val aim = find(target, drawTicks, Clearance.ANY, delay = 0, mixture = null) ?: return false
+        return release.isSteady(target.uuid, tick, aim, view = view, overdrawnTicks = overdrawnTicks)
     }
 
     private fun find(

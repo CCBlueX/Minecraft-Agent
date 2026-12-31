@@ -54,25 +54,29 @@ internal class Release {
      * Whether an arrow along [view] may leave at [tick] when the player [target] needs [aim]. The bow is drawn
      * [overdrawnTicks] longer than wanted, and each makes this less strict.
      */
-    fun isDue(target: UUID, tick: Int, aim: Aim, view: ViewRotation, overdrawnTicks: Int): Boolean {
-        val launch = aim.launch
+    fun isDue(target: UUID, tick: Int, aim: Aim, view: ViewRotation, overdrawnTicks: Int): Boolean =
+        aim.along(view).hitChance >= requiredHitChance(aim.distance, overdrawnTicks) &&
+            isSteady(target, tick, aim, view, overdrawnTicks)
+
+    /**
+     * As [isDue], however unlikely the hit.
+     */
+    fun isSteady(target: UUID, tick: Int, aim: Aim, view: ViewRotation, overdrawnTicks: Int): Boolean {
+        val shot = aim.along(view)
         val odds = aim.odds
-        val flight = Flight(view, aim.flight.ticks)
-        val distance = launch.eye.distanceTo(odds.pos)
-        val hitChance = odds.hitChance(launch, flight)
-        val limit = angleLimit(distance, overdrawnTicks, hitChance)
+        val distance = aim.distance
+        val limit = angleLimit(distance, overdrawnTicks, shot.hitChance)
         val patience = when {
             distance >= 14.0 -> 2
-            odds.hasMixture && hitChance >= 0.72 -> 0
+            odds.hasMixture && shot.hitChance >= 0.72 -> 0
             else -> 1
         }
-        return hitChance >= requiredHitChance(distance, overdrawnTicks) &&
-            degreesBetween(view, aim.rotation) <= limit &&
+        return degreesBetween(view, aim.rotation) <= limit &&
             (expected(target, tick, ahead = 2)?.let { degreesBetween(it, aim.rotation) <= limit }
                 ?: (overdrawnTicks >= patience)) &&
             isLastAimClose(expected(target, tick, ahead = 1), aim.rotation, distance, overdrawnTicks) &&
-            launch.clearance(flight, below = 0.08) >= Launch.WIDE &&
-            (odds.isStanding || overdrawnTicks >= 6 || odds.visibleShare(launch, aim.flight) >= 0.35)
+            aim.launch.clearance(shot.flight, below = 0.08) >= Launch.WIDE &&
+            (odds.isStanding || overdrawnTicks >= 6 || odds.visibleShare(aim.launch, aim.flight) >= 0.35)
     }
 
     private fun expected(target: UUID, tick: Int, ahead: Int): ViewRotation? =

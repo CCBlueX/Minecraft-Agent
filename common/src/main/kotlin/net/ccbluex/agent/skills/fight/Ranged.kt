@@ -50,8 +50,9 @@ internal object Ranged {
 }
 
 /**
- * Draws the bow on a target out of melee range and shoots where it will be. A shot at a player waits for a moment the
- * [Archer] of the fight finds worth it, as long as the fighter has the patience.
+ * Draws the bow on a target out of melee range and shoots where it will be. A shot at a player waits until the
+ * [Archer] of the fight is sure where to aim, as long as the fighter has the patience. It does not wait for a likely
+ * hit, which would cost more hits than it brings.
  *
  * @agent claude-opus-5-5
  */
@@ -105,7 +106,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         val view = aim ?: return archer.canPredict(target)
         return !fight.aimed(view, tolerance = 1.0 + 3.0 * fight.skillLevel.noise) ||
             overdrawnTicks < PATIENCE * fight.personality.patience &&
-            !archer.shouldShoot(target, draw, overdrawnTicks, mixture = null, view = view)
+            !archer.isSteady(target, draw, overdrawnTicks, view)
     }
 
     override fun end(fight: BuiltInFight) {
@@ -126,7 +127,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val AIM_TICKS = 3
 
         /**
-         * How many ticks the most patient fighter holds a drawn bow for a better moment.
+         * How many ticks the most patient fighter holds a drawn bow for a steady aim.
          */
         const val PATIENCE = 40
 

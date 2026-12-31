@@ -61,8 +61,8 @@ class BowTest {
         private const val SPREAD = 0.0172275
     }
 
-    private class Duel(seed: Long) {
-        val level = TestLevel(TestWorld.flat())
+    private class Duel(seed: Long, personality: Personality = Personality.BALANCED) {
+        val level = TestLevel(TestWorld().fill(-60, 0, -60, 60, 0, 60))
         val random = Random(seed)
         val shooter = level.player(TestWorld.feet(0, 1, 0)).apply {
             inventory.setItem(0, ItemStack(Items.BOW))
@@ -72,11 +72,11 @@ class BowTest {
         val fight = BuiltInFight(
             body = body,
             skillLevel = SkillLevel.HARD,
-            personality = Personality.BALANCED,
+            personality = personality,
             rules = Rules(skills = setOf(Skill.BOW)),
             random = random,
         )
-        val agent = Agent(body, Navigator(body), Skills(), Personality.BALANCED, SkillLevel.HARD)
+        val agent = Agent(body, Navigator(body), Skills(), personality, SkillLevel.HARD)
         val arrows = ArrayList<SimulatedArrow>()
         val draws = ArrayList<Int>()
         val views = ArrayList<Float>()
@@ -113,9 +113,14 @@ class BowTest {
     /**
      * Runs and jumps around the bot, the other way round every two seconds or so.
      */
-    private fun duelWithJumper(seed: Long, beforeTick: (Duel) -> Unit = {}): Duel {
-        val duel = Duel(seed)
-        val runner = duel.level.player(TestWorld.feet(20, 1, 0))
+    private fun duelWithJumper(
+        seed: Long,
+        distance: Int = 20,
+        personality: Personality = Personality.BALANCED,
+        beforeTick: (Duel) -> Unit = {},
+    ): Duel {
+        val duel = Duel(seed, personality)
+        val runner = duel.level.player(TestWorld.feet(distance, 1, 0))
         val target = runner.toAgent()
         val keys = SimulatedInput(Input(true, false, false, false, true, false, true))
         val simulation = SimulatedPlayer.fromPlayer(runner, keys, continuesTick = false)
@@ -137,31 +142,30 @@ class BowTest {
     }
 
     /**
-     * Which way the arrow goes when the fight turns to someone in the west after [ticks] of a draw; null when none took
-     * that long.
+     * Which way the first arrow goes when the fight turns to someone in the west in the tick the bow is drawn.
      */
-    private fun shotAtNewTarget(seed: Long, ticks: Int): Float? {
-        var shotsBefore: Int? = null
-        val duel = duelWithJumper(seed) {
-            if (shotsBefore == null && it.drawnFor == ticks) {
-                shotsBefore = it.draws.size
+    private fun shotAtNewTarget(seed: Long, patience: Double): Float {
+        var isTurned = false
+        val duel = duelWithJumper(seed, personality = Personality.BALANCED.copy(patience = patience)) {
+            if (!isTurned && it.drawnFor == 19) {
+                isTurned = true
                 it.fight.engage(it.level.player(TestWorld.feet(-20, 1, 0)).toAgent())
             }
         }
-        return shotsBefore?.let(duel.views::getOrNull)
+        return duel.views.first()
     }
 
     @Test
     fun `who runs and jumps around is hit about every other time`() {
-        val duels = (1L..8L).map(::duelWithJumper)
+        val duels = (1L..8L).map { duelWithJumper(it) }
         val hits = duels.sumOf { it.hits }
         val shots = duels.sumOf { it.draws.size }
         assertTrue(hits > 0.45 * shots, "$hits of $shots")
     }
 
     @Test
-    fun `a drawn bow waits for a good moment, but not forever`() {
-        val duels = (1L..8L).map(::duelWithJumper)
+    fun `a drawn bow waits for a steady aim, but not forever`() {
+        val duels = (1L..8L).map { duelWithJumper(it) }
         val draws = duels.flatMap { it.draws }
         assertTrue(draws.any { it > 21 }, "$draws")
         assertTrue(draws.average() < 29, "$draws")
@@ -170,11 +174,16 @@ class BowTest {
     }
 
     @Test
-    fun `a drawn bow turns to a new target before it shoots`() {
-        for (ticks in listOf(22, 38)) {
-            val views = (1L..20L).mapNotNull { shotAtNewTarget(it, ticks) }
-            assertTrue(views.size > 5, "only ${views.size} bows were drawn for $ticks ticks")
-            assertTrue(views.all { it in 85f..95f }, "after $ticks ticks: $views")
+    fun `a drawn bow does not wait for a likely hit`() {
+        val draws = (1L..8L).flatMap { duelWithJumper(it, distance = 34).draws }
+        assertTrue(draws.average() < 26, "$draws")
+    }
+
+    @Test
+    fun `a drawn bow turns to a new target before it shoots, however impatient`() {
+        for (patience in listOf(0.0, 0.5)) {
+            val views = (1L..20L).map { shotAtNewTarget(it, patience) }
+            assertTrue(views.all { it in 85f..95f }, "with a patience of $patience: $views")
         }
     }
 

@@ -31,4 +31,14 @@ public class Aim internal constructor(
     public val hitChance: Double,
 ) {
     public val rotation: ViewRotation get() = flight.rotation
+
+    internal val distance: Double get() = launch.eye.distanceTo(odds.pos)
+
+    /**
+     * The same arrow along [view] instead.
+     */
+    internal fun along(view: ViewRotation): Aim {
+        val flight = Flight(view, flight.ticks)
+        return Aim(launch, odds, flight, odds.hitChance(launch, flight))
+    }
 }

@@ -93,6 +93,7 @@ class ReleaseTest {
         val jumping = aim(distance = 28, movement = jumper)
         val slow = aim(distance = 12, movement = Movement.runner().apply { velocity = Velocity(0.12, 0.0, 0.0) })
         assertFalse(isDueWhenSteady(jumping), "hits with ${jumping.hitChance}")
+        assertTrue(release.isSteady(target, TICK, jumping, jumping.rotation, overdrawnTicks = 0))
         assertTrue(isDueWhenSteady(slow), "hits with ${slow.hitChance}")
     }
 
