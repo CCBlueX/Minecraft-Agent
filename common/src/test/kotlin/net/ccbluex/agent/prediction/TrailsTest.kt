@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.prediction
 
+import com.mojang.authlib.GameProfile
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
@@ -31,11 +32,13 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.DyedItemColor
+import net.minecraft.world.level.GameType
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.util.UUID
 import kotlin.test.assertNotNull
 
 /**
@@ -87,6 +90,18 @@ class TrailsTest {
         watch(ticks = 5)
         trails.record(listOf(shooter.toAgent()), ++tick)
         assertNull(trails[runner.uuid])
+    }
+
+    @Test
+    fun `a spectator is not seen`() {
+        val spectator = object : Player(level, GameProfile(UUID.randomUUID(), "Spectator")) {
+            override fun gameMode() = GameType.SPECTATOR
+        }
+        spectator.setPos(runner.position())
+        level.add(spectator)
+        watch(ticks = 5)
+        assertNull(trails[spectator.uuid])
+        assertNull(assertNotNull(kinematics()).nearestOther)
     }
 
     @Test

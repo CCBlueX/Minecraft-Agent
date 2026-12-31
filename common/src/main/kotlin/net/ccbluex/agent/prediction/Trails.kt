@@ -41,11 +41,14 @@ internal class Trails {
     operator fun get(id: UUID): Trail? = trails[id]
 
     /**
-     * Adds what [players] do at [tick] and forgets everyone else.
+     * Adds what [players] do at [tick] and forgets everyone else, spectators too.
      */
     fun record(players: List<Player>, tick: Int) {
         val present = HashSet<UUID>()
         for (player in players) {
+            if (player.isSpectator) {
+                continue
+            }
             present.add(player.uuid)
             trails.getOrPut(player.uuid) { Trail() }.add(Sample.of(player, tick))
         }
