@@ -26,6 +26,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Movement
 import net.ccbluex.agent.prediction.Way
 import net.ccbluex.agent.prediction.Ways
+import net.ccbluex.agent.prediction.ground
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test

@@ -24,6 +24,7 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Movement
 import net.ccbluex.agent.prediction.Velocity
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -131,6 +132,18 @@ class ReleaseTest {
         assertTrue(isDue(view = turned(degrees = 0.7f)))
         assertFalse(isDue(view = turned(degrees = 0.86f)))
         assertTrue(isDue(view = turned(degrees = 0.86f), overdrawnTicks = 3))
+    }
+
+    @Test
+    fun `who is about to go out of sight is only shot at after a while`() {
+        val wall = TestWorld.flat().fill(-20, 1, 12, 20, 1, 12)
+            .fill(-20, 2, 12, 20, 2, 12, Blocks.STONE_SLAB.defaultBlockState())
+        fun slow() = Movement.runner().apply { velocity = Velocity(0.12, 0.0, 0.0) }
+        assertTrue(isDueWhenSteady(aim(distance = 24, movement = slow())))
+        val hidden = aim(wall, distance = 24, movement = slow())
+        assertFalse(isDueWhenSteady(hidden))
+        assertFalse(isDue(hidden, overdrawnTicks = 5))
+        assertTrue(isDue(hidden, overdrawnTicks = 6))
     }
 
     @Test

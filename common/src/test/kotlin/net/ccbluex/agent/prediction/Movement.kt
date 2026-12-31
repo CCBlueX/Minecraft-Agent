@@ -20,6 +20,12 @@
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.TestWorld
+
+/**
+ * Open ground whose top is at y 0, which is where a [Movement] starts.
+ */
+internal fun ground(maxZ: Int = 20) = TestWorld().fill(-20, -1, -20, 20, -1, maxZ)
 
 /**
  * How a player moves in a test: it stands on open ground unless told otherwise.

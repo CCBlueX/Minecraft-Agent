@@ -22,24 +22,28 @@ package net.ccbluex.agent.prediction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.entity.LivingEntity
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * How fast a player rises or falls by the last positions the server sent.
+ * How fast a player moves by the last positions the server sent.
  */
 class VelocityTest {
 
-    private fun sample(tick: Int, height: Double) = Sample(
+    private fun sample(tick: Int, x: Double = 0.28 * tick, height: Double = 0.0) = Sample(
         tick = tick,
-        pos = Vec3(0.28 * tick, height, 0.0),
+        pos = Vec3(x, height, 0.0),
         yRot = -90f,
         xRot = 0f,
         flags = if (height > 0.0) 0 else Sample.ON_GROUND,
     )
 
-    private fun velocity(vararg heights: Pair<Int, Double>): Double {
-        val samples = heights.map { (tick, height) -> sample(tick, height) }
-        return Velocity.of(samples, samples.last()).y
+    /**
+     * The velocity [staleTicks] after the last of [changes].
+     */
+    private fun velocity(vararg changes: Sample, staleTicks: Int = 0): Velocity {
+        val last = changes.last()
+        return Velocity.of(changes.asList(), sample(last.tick + staleTicks, last.pos.x, last.pos.y))
     }
 
     @Test
@@ -51,9 +55,36 @@ class VelocityTest {
             speeds += Velocity.fall(speeds.last())
         }
         for (gap in 1..3) {
-            assertEquals(speeds[gap], velocity(8 to 0.0, 9 to 0.0, 9 + gap to heights[gap]), 1.0E-6)
-            val falling = velocity(8 to heights[8], 9 to heights[9], 9 + gap to heights[9 + gap])
-            assertEquals(speeds[9 + gap], falling, 1.0E-6)
+            val jumping = velocity(sample(8), sample(9), sample(9 + gap, height = heights[gap]))
+            assertEquals(speeds[gap], jumping.y, 1.0E-6)
+            val falling = velocity(
+                sample(8, height = heights[8]),
+                sample(9, height = heights[9]),
+                sample(9 + gap, height = heights[9 + gap]),
+            )
+            assertEquals(speeds[9 + gap], falling.y, 1.0E-6)
+        }
+    }
+
+    @Test
+    fun `who runs down a small step does not fall`() {
+        assertEquals(0.0, velocity(sample(8, height = 0.03), sample(9)).y)
+        assertTrue(velocity(sample(8, height = 0.53), sample(9, height = 0.5)).y < -0.05)
+    }
+
+    @Test
+    fun `a velocity is evened out with the one before, unless it turned`() {
+        val faster = velocity(sample(7, x = 0.0), sample(8, x = 0.2), sample(9, x = 0.5))
+        assertEquals(0.272, faster.x, 1.0E-9)
+        assertEquals(1.5, faster.speedRatio, 1.0E-9)
+        assertEquals(-0.3, velocity(sample(7, x = 0.0), sample(8, x = 0.2), sample(9, x = -0.1)).x, 1.0E-9)
+    }
+
+    @Test
+    fun `the longer nothing is heard the less is left`() {
+        for ((staleTicks, kept) in listOf(1.0, 1.0, 0.55, 0.18, 0.0).withIndex()) {
+            val velocity = velocity(sample(7), sample(8), sample(9), staleTicks = staleTicks)
+            assertEquals(0.28 * kept, velocity.x, 1.0E-9, "$staleTicks ticks later")
         }
     }
 }

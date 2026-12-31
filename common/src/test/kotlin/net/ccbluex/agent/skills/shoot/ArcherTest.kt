@@ -255,6 +255,19 @@ class ArcherTest {
     }
 
     @Test
+    fun `nothing is let go by what was expected before a break`() {
+        for (isBreak in listOf(false, true)) {
+            val range = Range()
+            range.watch(ticks = 40)
+            assertNotNull(range.aim())
+            if (isBreak) range.archer.clear()
+            range.watch(ticks = 2)
+            range.look(assertNotNull(range.archer.aimAt(range.target, DRAWN, delay = 0)).rotation)
+            assertEquals(!isBreak, range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
+        }
+    }
+
+    @Test
     fun `a bow hardly drawn does not reach`() {
         val range = Range()
         range.watch(ticks = 10)
@@ -279,6 +292,12 @@ class ArcherTest {
         assertFalse(gliding.archer.canPredict(gliding.target))
         assertNull(gliding.archer.positionInTicks(gliding.target, 5.0))
         assertNull(gliding.aim())
+
+        val riding = object : Player by gliding.target {
+            override val isFallFlying = false
+            override val isPassenger = true
+        }
+        assertFalse(gliding.archer.canPredict(riding))
 
         val hovering = Range()
         hovering.runner.setOnGround(false)
@@ -324,6 +343,19 @@ class ArcherTest {
             val aim = assertNotNull(range.aim(mixture = Ways(pos, Way(1.0, SPRINT))))
             assertEquals(pos.x + SPRINT.x * (1.5 + aim.flight.ticks), aim.launch.arrivalOf(aim.flight).x, 0.1)
             assertTrue(range.hits(aim.rotation))
+        }
+    }
+
+    @Test
+    fun `up close a sure mixture needs no aim before the shot`() {
+        for ((distance, isClose) in listOf(10 to true, 22 to false)) {
+            val range = Range(feet = TestWorld.feet(0, 1, distance))
+            range.watch(ticks = 40, step = Vec3.ZERO)
+            val staying = Ways(range.target.position(), Way(1.0, Vec3.ZERO))
+            val aim = assertNotNull(range.archer.aimAt(range.target, DRAWN, delay = 0, mixture = staying))
+            range.look(aim.rotation)
+            assertEquals(isClose, range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0, staying))
+            assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
         }
     }
 

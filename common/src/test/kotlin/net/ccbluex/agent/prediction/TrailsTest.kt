@@ -61,15 +61,15 @@ class TrailsTest {
     private val trails = Trails()
     private var tick = 0
 
-    private fun watch(ticks: Int, step: Double = 0.0) = repeat(ticks) {
-        runner.setPos(runner.position().add(step, 0.0, 0.0))
+    private fun watch(ticks: Int, step: Double = 0.0, rise: Double = 0.0) = repeat(ticks) {
+        runner.setPos(runner.position().add(step, rise, 0.0))
         trails.record(level.players().map { it.toAgent() }, ++tick)
     }
 
     private fun kinematics() = trails.kinematics(runner.uuid, shooter.uuid)
 
-    private fun player(x: Int, color: Int? = null): Player =
-        level.player(TestWorld.feet(x, 1, 20)).apply { if (color != null) wear(color) }
+    private fun player(x: Int, y: Int = 1, color: Int? = null): Player =
+        level.player(TestWorld.feet(x, y, 20)).apply { if (color != null) wear(color) }
 
     private fun Player.wear(color: Int) {
         val boots = ItemStack(Items.LEATHER_BOOTS)
@@ -161,17 +161,25 @@ class TrailsTest {
     }
 
     @Test
-    fun `the nearest other is neither the shooter nor a teammate`() {
+    fun `who builds itself up is known to rise`() {
+        watch(ticks = 12, step = 0.1, rise = 0.05)
+        val velocity = assertNotNull(kinematics()).habits.averageVelocity
+        assertEquals(0.0, velocity.distanceTo(Vec3(0.1, 0.05, 0.0)), 1.0E-9)
+    }
+
+    @Test
+    fun `the nearest other is neither the shooter nor a teammate, nor far above`() {
         watch(ticks = 5)
         assertNull(assertNotNull(kinematics()).nearestOther)
         runner.wear(RED)
         player(x = 2, color = RED)
-        val rival = player(x = -4, color = BLUE)
+        player(x = 1, y = 6, color = BLUE)
+        val rival = player(x = -6, color = BLUE)
         player(x = 9)
         watch(ticks = 1)
         val nearest = assertNotNull(assertNotNull(kinematics()).nearestOther)
         assertEquals(rival.toAgent().position(), nearest.pos)
-        assertEquals(4.0, nearest.distance, 1.0E-9)
+        assertEquals(6.0, nearest.distance, 1.0E-9)
         assertEquals(Vec3.ZERO, nearest.velocity)
     }
 }

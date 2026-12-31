@@ -29,11 +29,6 @@ import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.Mechanics
 
 /**
- * Open ground whose top is at y 0, which is where a [Movement] starts.
- */
-internal fun ground(maxZ: Int = 20) = TestWorld().fill(-20, -1, -20, 20, -1, maxZ)
-
-/**
  * An arrow that leaves [eye] in [world], by a bow drawn to the end unless its [speed] says otherwise.
  */
 internal fun launch(
@@ -49,9 +44,14 @@ internal fun launch(
 /**
  * Where to aim at who moves like this in [world], for a shooter whose eyes are at [eye].
  */
-internal fun Movement.aimPoints(world: TestWorld, eye: Vec3, mechanics: Mechanics = Mechanics.MODERN): AimPoints {
+internal fun Movement.aimPoints(
+    world: TestWorld,
+    eye: Vec3,
+    mechanics: Mechanics = Mechanics.MODERN,
+    height: Double = 1.8,
+): AimPoints {
     val prediction = PlayerPrediction.of(TestLevel(world).toAgent(), null, kinematics(), eye)
-    return AimPoints.of(prediction, height = 1.8, eye, mechanics)
+    return AimPoints.of(prediction, height, eye, mechanics)
 }
 
 /**

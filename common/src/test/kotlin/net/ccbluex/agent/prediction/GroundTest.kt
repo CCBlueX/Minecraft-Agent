@@ -29,8 +29,10 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.test.assertNotNull
 
 /**
  * What a player predicted by [Rollout] stands on and runs into.
@@ -73,5 +75,22 @@ class GroundTest {
         assertTrue(ground.collides(0.5, 2.4, 0.5))
         assertFalse(ground.collides(0.5, 2.5, 0.5))
         assertEquals(2.5, ground.floorBelow(x = 0.5, y = 2.6, z = 0.5, maxDrop = 1.0, maxRise = 0.0))
+    }
+
+    @Test
+    fun `the way is as open as there are columns to walk on around`() {
+        fun openness(world: TestWorld) = Ground(TestLevel(world).toAgent(), null).openness(0.5, 0.0, 0.5)
+        assertEquals(24, openness(ground()))
+        assertEquals(4, openness(TestWorld().fill(-20, -1, 0, 20, -1, 0)))
+        assertEquals(14, openness(ground().fill(-20, 0, 1, 20, 2, 20)))
+        assertEquals(0, openness(TestWorld()))
+    }
+
+    @Test
+    fun `the way back to an island is a quarter of a step`() {
+        val ground = Ground(TestLevel(TestWorld().fill(-3, -1, -3, 1, -1, 3)).toAgent(), null)
+        val floor = assertNotNull(ground.floorAround(x = 2.4, y = 0.3, z = 0.5, maxDrop = 0.9, maxRise = 0.25))
+        assertEquals(0.0, floor.distanceTo(Vec3(2.4 - 0.25 * 0.55, 0.0, 0.5)), 1.0E-9)
+        assertNull(ground.floorAround(x = 3.4, y = 0.3, z = 0.5, maxDrop = 0.9, maxRise = 0.25))
     }
 }

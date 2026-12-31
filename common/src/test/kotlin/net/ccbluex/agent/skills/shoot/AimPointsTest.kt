@@ -28,6 +28,7 @@ import net.ccbluex.agent.prediction.OtherPlayer
 import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.prediction.Sample
 import net.ccbluex.agent.prediction.Velocity
+import net.ccbluex.agent.prediction.ground
 import net.ccbluex.agent.v26_3.toAgent
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
@@ -102,10 +103,25 @@ class AimPointsTest {
 
     @Test
     fun `an arrow over the head misses`() {
-        val points = Movement.runner().aimPoints(ground(), eye = Vec3(0.5, 1.62, -20.0))
-        val feet = points.positionAt(10.0)
-        assertTrue(points.hitChanceAt(feet, 10.0) > 0.3)
-        assertTrue(points.hitChanceAt(feet.add(0.0, 1.6, 0.0), 10.0) < 0.1)
+        for ((movement, height) in listOf(Movement() to 1.8, Movement.runner() to 1.8, Movement() to 0.6)) {
+            val points = movement.aimPoints(ground(), eye = Vec3(0.5, 1.62, -20.0), height = height)
+            val feet = points.positionAt(10.0)
+            assertTrue(points.hitChanceAt(feet, 10.0) > 0.3)
+            assertTrue(points.hitChanceAt(feet.add(0.0, 1.0 + height / 2.0, 0.0), 10.0) < 0.1)
+        }
+    }
+
+    @Test
+    fun `who does not move stands, on the ground or not, unless it falls`() {
+        val eye = Vec3(0.5, 1.62, -12.0)
+        val there = Vec3(0.5, 0.4, 0.5)
+        fun later(fall: Double) = points(ground(), eye) {
+            pos = there
+            velocity = Velocity(0.0, fall, 0.0)
+            flags = 0
+        }.positionAt(6.0)
+        assertEquals(there, later(fall = 0.0))
+        assertEquals(0.0, later(fall = -0.1).y, 0.01)
     }
 
     @Test

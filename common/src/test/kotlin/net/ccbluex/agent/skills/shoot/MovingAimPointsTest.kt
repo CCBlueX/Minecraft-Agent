@@ -25,6 +25,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Movement
 import net.ccbluex.agent.prediction.Sample
 import net.ccbluex.agent.prediction.Velocity
+import net.ccbluex.agent.prediction.ground
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -44,9 +45,14 @@ class MovingAimPointsTest {
         Movement.runner().apply(configure).aimPoints(world, eye = Vec3(0.5, 1.62, -20.0))
 
     @Test
-    fun `a block is jumped on`() {
-        val later = points(ground().fill(3, 0, -5, 12, 0, 5)).positionAt(10.5)
-        assertTrue(later.y > 0.8, "gets to $later")
+    fun `a block is jumped on, by who walks slowly too`() {
+        for ((x, speed) in listOf(0.5 to 0.28, 1.2 to 0.1)) {
+            val later = points(ground().fill(2, 0, -5, 12, 0, 5)) {
+                pos = Vec3(x, 0.0, 0.5)
+                velocity = Velocity(speed, 0.0, 0.0)
+            }.positionAt(12.0)
+            assertTrue(later.y > 0.8, "gets to $later")
+        }
     }
 
     @Test
@@ -59,6 +65,16 @@ class MovingAimPointsTest {
     fun `an edge two blocks high is run off`() {
         val later = points(TestWorld().fill(-20, -1, -20, 2, -1, 20).fill(3, -3, -20, 20, -3, 20)).positionAt(22.0)
         assertTrue(later.y < -1.5, "gets to $later")
+    }
+
+    @Test
+    fun `who gets to an edge goes on along it`() {
+        val later = points(TestWorld().fill(-20, -1, 0, 20, -1, 20)) {
+            pos = Vec3(0.5, 0.0, -0.2)
+            velocity = Velocity(0.14, 0.0, -0.1)
+        }.positionAt(22.0)
+        assertTrue(later.x > 2.5, "gets to $later")
+        assertEquals(0.0, later.y, 0.2)
     }
 
     @Test
@@ -127,6 +143,36 @@ class MovingAimPointsTest {
         }.positionAt(22.0)
         assertTrue(jumping.x > 0.5 + 22 * 0.28, "gets to $jumping")
         assertTrue(jumping.x > running.x + 0.5, "gets to $jumping, $running without")
+    }
+
+    @Test
+    fun `who sinks in water is soon slow`() {
+        val later = points {
+            pos = Vec3(0.5, 5.0, 0.5)
+            velocity = Velocity(0.1, -0.2, 0.0)
+            flags = Sample.SLOWED
+        }.positionAt(25.0)
+        assertEquals(1.1, later.x, 0.1)
+        assertEquals(3.8, later.y, 0.2)
+    }
+
+    @Test
+    fun `who jumps against a wall slides along it`() {
+        val later = points(ground().fill(2, 0, -20, 2, 4, 20)) {
+            pos = Vec3(1.2, 0.42, 0.5)
+            velocity = Velocity(0.2, 0.33, 0.2)
+            yRot = -45f
+            flags = Sample.SPRINTING
+            airShare = 0.3
+        }.positionAt(8.0)
+        assertTrue(later.x < 1.75, "gets to $later")
+        assertTrue(later.z > 1.5, "gets to $later")
+    }
+
+    @Test
+    fun `an arrow from above hits the whole depth of a body`() {
+        val points = Movement.runner().aimPoints(ground(), eye = Vec3(0.5, 40.0, 0.0))
+        assertTrue(points.hitChanceAt(points.positionAt(6.0), 6.0) > 0.35)
     }
 
     @Test
