@@ -36,6 +36,7 @@ import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestAgentBody
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Input
+import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -122,6 +123,19 @@ class BowTest {
      */
     private class UnlistingBody(body: AgentBody) : AgentBody by body {
         override fun players(): List<Player> = emptyList()
+    }
+
+    /**
+     * Cannot draw the bow, as while a plugin has put it on a cooldown.
+     */
+    private class RefusingBody(body: AgentBody) : AgentBody by body {
+        var draws = 0
+            private set
+
+        override fun startUsingItem(hand: InteractionHand): Boolean {
+            draws++
+            return false
+        }
     }
 
     /**
@@ -248,6 +262,13 @@ class BowTest {
         val duel = Duel(1, Personality.BALANCED.copy(patience = 0.0))
         duel.shootAt(duel.level.player(TestWorld.feet(20, 71, 0)).toAgent())
         assertEquals(setOf(20), duel.draws.toSet())
+    }
+
+    @Test
+    fun `a bow that cannot be drawn is not held`() {
+        val bodies = ArrayList<RefusingBody>()
+        repeat(8) { seed -> duelWithJumper(seed.toLong(), asHosted = { RefusingBody(it).also(bodies::add) }) }
+        assertEquals(setOf(24), bodies.map { it.draws }.toSet(), "one every 21 ticks")
     }
 
     @Test

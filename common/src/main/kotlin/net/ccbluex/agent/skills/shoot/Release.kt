@@ -65,14 +65,14 @@ internal class Release {
         val odds = aim.odds
         val distance = aim.distance
         val limit = angleLimit(distance, overdrawnTicks, shot.hitChance)
-        val patience = when {
+        val ticksWithoutAim = when {
             distance >= 14.0 -> 2
             odds.hasMixture && shot.hitChance >= 0.72 -> 0
             else -> 1
         }
         return view.degreesTo(aim.rotation) <= limit &&
             (expected(target, tick, ahead = 2)?.let { it.degreesTo(aim.rotation) <= limit }
-                ?: (overdrawnTicks >= patience)) &&
+                ?: (overdrawnTicks >= ticksWithoutAim)) &&
             isLastAimClose(expected(target, tick, ahead = 1), aim.rotation, distance, overdrawnTicks) &&
             aim.launch.clearance(shot.flight, below = 0.08) >= Launch.WIDE &&
             (odds.isStanding || overdrawnTicks >= 6 || odds.visibleShare(aim.launch, aim.flight) >= 0.35)

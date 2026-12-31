@@ -102,7 +102,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     }
 
     private fun isWorthWaiting(fight: BuiltInFight, target: LivingEntity, overdrawnTicks: Int): Boolean {
-        if (overdrawnTicks >= PATIENCE) return false
+        if (overdrawnTicks >= PATIENCE || !fight.body.isUsingItem) return false
         val view = view
         if (view == null || !fight.aimed(view, tolerance = 1.0 + 3.0 * fight.skillLevel.noise)) return true
         val archer = fight.archer
