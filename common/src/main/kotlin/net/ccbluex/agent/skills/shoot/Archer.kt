@@ -48,8 +48,8 @@ public class Archer(private val body: AgentBody) {
     private var tick = 0
 
     /**
-     * Looks at [players], the shooter and all who may be shot at or are close to them; once a tick, before anything
-     * else is asked. Nobody else is aimed at without a [Mixture].
+     * Looks at [players], all who may be shot at or are close to them; once a tick, before anything else is asked.
+     * Nobody else is aimed at without a [Mixture].
      */
     @JvmOverloads
     public fun tick(players: List<Player> = body.players()) {
