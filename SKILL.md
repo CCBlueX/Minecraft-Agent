@@ -10,15 +10,15 @@ Kotlin library for Minecraft 26.4.1 (Mojang names, Java 25). Group `net.ccbluex`
 
 | Artifact | Use it for |
 |---|---|
-| `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; predicting player movement (`PlayerMotion`, `SimulatedPlayer`); aiming a bow at players who move (`Archer`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
+| `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; simulating player movement (`PlayerMotion`, `SimulatedPlayer`); aiming a bow at players who move (`Archer`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
 | `minecraft-agent-adapter` | The libraries on Minecraft 26.4.1: `toAgent()`/`toMinecraft()`, `defineGameTypes()` |
 | `minecraft-agent-fabric` | The local player as a body (Fabric mod) |
 | `minecraft-agent-paper` | Server bots on Paper 26.4.1 (plugin `MinecraftAgent`) |
 | `minecraft-agent-spigot` | Server bots on Spigot 1.8.8 (plugin `MinecraftAgent`) |
 
 Each one brings what it builds on: in `common`, `simulation` brings `world`, `navigation` brings `pathfinder` and
-`simulation`, `skills` brings `navigation`; `adapter` brings `common`; `fabric` and `paper` bring `common` and
-`adapter`; `spigot` brings `common`.
+`simulation`, `prediction` brings `simulation`, `skills` brings `navigation` and `prediction`; `adapter` brings
+`common`; `fabric` and `paper` bring `common` and `adapter`; `spigot` brings `common`.
 Everything public is callable from Java.
 
 ## Fabric mod
@@ -139,19 +139,25 @@ agent.tick()                       // once per tick, instead of navigator.naviga
 ```
 
 `skills.shoot.Archer` aims a bow at players who move, by how they moved so far and the blocks around them. The built-in
-fight shoots with it; a host with a bow of its own asks it on every tick:
+fight shoots with it. A host with a bow of its own keeps one for each body and asks it on every tick, here for a bow
+that is drawn all the way, `drawnTicks` so far:
 
 ```kotlin
-val archer = Archer(body)
-archer.tick()                                  // first, also while no bow is drawn
-val aim = archer.aimAt(target, drawTicks)      // null: no arrow gets there, or nobody knows where it goes
+val archer = Archer(body)                        // keep it: it remembers how everyone moved
+
+archer.tick()                                    // first, also while no bow is drawn
+val aim = archer.aimAt(target, drawTicks = 20)   // null: no arrow gets there, or nobody knows where it goes
 aim?.let { body.look(it.rotation, LookPurpose.AIM) }
-if (archer.shouldShoot(target, drawTicks, overdrawnTicks)) body.releaseUsingItem()
+if (archer.shouldShoot(target, drawnTicks, overdrawnTicks = drawnTicks - 20)) body.releaseUsingItem()
 ```
 
-`Clearance` is how free of blocks the way has to be, `positionInTicks(target, ticks)` where to expect a player, and
-`blockPlaced(pos)` tells of blocks others place. A host that predicts players itself, as with a neural network, hands
-that in as a `prediction.Mixture`; it is weighed against what the archer expects.
+A plugin finds its target with `body.players().first { it.uuid == enemy.uniqueId }`. `ClientBody` turns the player only
+while its `ClientNavigation` walks or has an agent; a mod without either turns it itself.
+
+`Clearance` is how free of blocks the way has to be, `positionInTicks(target, ticks)` where to expect a player,
+`blockPlaced(pos)` tells of blocks others place, and `clear()` forgets everyone, as for another level. A host that
+predicts players itself, as with a neural network, hands that in as a `prediction.Mixture`; it is weighed against what
+the archer expects.
 
 Game modes take senses the host supplies (round state, teams, chests, beds): `SkyWars(skywars.Senses)`,
 `Blitz(blitz.Senses)`, `BedWars(bedwars.Senses)`, `Duels(duels.Senses)`. They are `@ExperimentalAgentApi`: game modes

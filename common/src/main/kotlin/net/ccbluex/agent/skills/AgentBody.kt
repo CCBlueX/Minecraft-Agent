@@ -66,12 +66,13 @@ public interface AgentBody : Body {
     public val isUsingItem: Boolean
 
     /**
-     * The movement of the player that the server adds to what it shoots or throws now.
+     * The movement of the player that the server adds to an arrow it shoots now.
      */
     public val launchMovement: Vec3 get() = player.launchMovement
 
     /**
-     * Where the eyes are in [ticks] when the player goes on as in the last tick.
+     * Where the eyes are in [ticks] when the player goes on as in the last tick. Override it when this is asked within
+     * the tick of the player, before it moves: until then it seems to stand still.
      */
     public fun eyePositionInTicks(ticks: Int): Vec3 =
         player.eyePosition.add(player.position().subtract(player.oldPosition()).scale(ticks.toDouble()))

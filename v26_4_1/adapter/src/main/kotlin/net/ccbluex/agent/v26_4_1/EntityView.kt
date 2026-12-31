@@ -75,6 +75,9 @@ internal open class EntityView(open val handle: McEntity) : Entity {
     protected val isInterpolated: Boolean
         get() = handle.level().isClientSide && !handle.isLocalInstanceAuthoritative
 
+    /**
+     * From LiquidBounce: [EntityExtensions.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/EntityExtensions.kt#L798-L803)
+     */
     override val serverPosition: Vec3
         get() = if (isInterpolated && !isPassenger) handle.positionCodec.base.toAgent() else position()
 
@@ -170,6 +173,9 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
 
     override fun getSwingAnimation(partialTick: Float): Float = handle.getSwingAnimation(partialTick)
 
+    /**
+     * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L262-L263)
+     */
     override val serverRotation: ViewRotation
         get() {
             if (!isInterpolated) {
