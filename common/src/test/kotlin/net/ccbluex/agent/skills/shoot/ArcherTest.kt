@@ -30,7 +30,7 @@ import net.ccbluex.agent.prediction.Ways
 import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.TestAgentBody
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Player
@@ -126,7 +126,7 @@ class ArcherTest {
 
         /**
          * Whether an arrow along [rotation] that leaves next tick hits the target, who goes on by [step] a tick. It
-         * leaves as the game has it: 26.3 adds the movement of the shooter, 1.8 starts 0.16 to its right.
+         * leaves as the game has it: 26.4.1 adds the movement of the shooter, 1.8 starts 0.16 to its right.
          */
         fun hits(rotation: ViewRotation, step: Vec3 = SPRINT): Boolean {
             move(step)

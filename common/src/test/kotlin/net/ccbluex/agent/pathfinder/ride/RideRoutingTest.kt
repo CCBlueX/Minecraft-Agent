@@ -33,7 +33,7 @@ import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.walkAbilities
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.block.BlockState
 import net.minecraft.world.level.block.Blocks
 import kotlin.test.Test

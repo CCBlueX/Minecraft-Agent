@@ -33,7 +33,7 @@ import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.terrain.DestinationCheck
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Mechanics
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.CropBlock

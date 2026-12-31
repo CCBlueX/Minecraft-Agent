@@ -22,7 +22,7 @@ package net.ccbluex.agent.prediction
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.entity.Player
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack

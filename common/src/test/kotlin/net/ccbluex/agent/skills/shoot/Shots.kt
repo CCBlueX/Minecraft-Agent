@@ -25,7 +25,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Movement
 import net.ccbluex.agent.prediction.PlayerPrediction
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Mechanics
 
 /**

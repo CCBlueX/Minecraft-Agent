@@ -1,13 +1,13 @@
 # Minecraft Agent
 
-Minecraft 26.3 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `net.ccbluex.agent`.
+Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `net.ccbluex.agent`.
 
 | Module | Artifact (`net.ccbluex`) | Builds with | Needs |
 |---|---|---|---|
 | `common/` | `minecraft-agent-common` | `agent.neutral` | - |
-| `v26_3/adapter/` | `minecraft-agent-adapter` | `agent.shared` (Loom, server jar) | common |
-| `v26_3/fabric/` | `minecraft-agent-fabric` | `agent.fabric` (Loom, client) | common, adapter |
-| `v26_3/paper/` | `minecraft-agent-paper`, plugin jar (classifier `plugin`) | `agent.paper` (paperweight) | common, adapter |
+| `v26_4_1/adapter/` | `minecraft-agent-adapter` | `agent.shared` (Loom, server jar) | common |
+| `v26_4_1/fabric/` | `minecraft-agent-fabric` | `agent.fabric` (Loom, client) | common, adapter |
+| `v26_4_1/paper/` | `minecraft-agent-paper`, plugin jar (classifier `plugin`) | `agent.paper` (paperweight) | common, adapter |
 | `v1_8_8/spigot/` | `minecraft-agent-spigot`, plugin jar (classifier `plugin`) | `agent.spigot` (Spigot 1.8.8 jar) | common |
 | `gradle/build-logic/` | - | convention plugins and checks | - |
 
@@ -20,9 +20,9 @@ Minecraft 26.3 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `net.
 - `common` sees only the game types of `world` (Mojang names); `checkGameClasses` fails on `net.minecraft`,
   `com.mojang` or `org.bukkit.craftbukkit` in its main sources or classes. An adapter converts at the boundary with
   `toAgent()`/`toMinecraft()`; hosts call `defineGameTypes()` once the registries are frozen.
-- `v26_3/adapter` compiles against the vanilla server jar only (`serverOnlyMinecraftJar()`), so its classes link on
+- `v26_4_1/adapter` compiles against the vanilla server jar only (`serverOnlyMinecraftJar()`), so its classes link on
   the Fabric client and on Paper. `checkClientClasses` fails on `net.minecraft.client` or `com.mojang.blaze3d` there.
-- Unit tests of `common` build worlds with Minecraft's blocks and items through `testFixtures(":v26_3-adapter")`
+- Unit tests of `common` build worlds with Minecraft's blocks and items through `testFixtures(":v26_4_1-adapter")`
   (`MinecraftBootstrap`, `TestWorld`, `TestLevel`), which brings the game's jar onto their test classpath. The
   fixtures are not published. A `TestWorld` takes another `mechanics` to test a game version's rules.
 - The Paper plugin jar bundles the library modules; Kotlin and coroutines come from `libraries` in `plugin.yml`
@@ -44,8 +44,8 @@ The container is shared and capped at 20G. Always serialize Gradle and cap memor
 ```sh
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g build
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g updateKotlinAbi   # after an intended API change
-timeout 900 flock /tmp/minecraft-agent-gradle.lock xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_3-fabric:runClientGameTest
-timeout 600 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_3-paper:runServer
+timeout 900 flock /tmp/minecraft-agent-gradle.lock xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-fabric:runClientGameTest
+timeout 600 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-paper:runServer
 timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v1_8_8-spigot:runSmoke -PserverJar=<jar>
 ```
 
@@ -58,7 +58,7 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
   check `/proc/<pid>/cwd`).
 - Never start a client while another `runClientGameTest`/`fabric.client.gametest` process from another directory
   runs; wait for it.
-- Game tests: register each in `v26_3/fabric/src/gametest/resources/fabric.mod.json`, with
+- Game tests: register each in `v26_4_1/fabric/src/gametest/resources/fabric.mod.json`, with
   `net.ccbluex.gametest.harness.ResultsGameTest` last. `-PgameTestOnly=WalkSneak,WalkSwim` runs only those. Server
   tests run with `GAMETEST_SERVER_ADDRESS` and `GAMETEST_SERVER_ANTICHEAT`. Count the `✓`/`✗` lines or read the
   `N passed, M failed` summary (`ResultsGameTest` prints them); the exit status alone proves nothing.

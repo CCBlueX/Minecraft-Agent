@@ -29,7 +29,7 @@ import net.ccbluex.agent.skills.games.RoundState
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.scanNow
 import net.ccbluex.agent.skills.loot.Chests
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals

@@ -29,7 +29,7 @@ import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.prediction.Sample
 import net.ccbluex.agent.prediction.Velocity
 import net.ccbluex.agent.prediction.ground
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.minecraft.world.level.block.Blocks

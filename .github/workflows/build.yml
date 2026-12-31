@@ -43,7 +43,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: minecraft-agent-plugin
-          path: v26_3/paper/build/libs/minecraft-agent-paper-*-plugin.jar
+          path: v26_4_1/paper/build/libs/minecraft-agent-paper-*-plugin.jar
           if-no-files-found: error
 
   publish:
@@ -113,15 +113,15 @@ jobs:
           # Bots join with a LiquidBounce account token; forks get none and skip the server tests
           GAMETEST_API_TOKEN: ${{ matrix.run != 'local' && secrets.GAMETEST_API_TOKEN || '' }}
           GAMETEST_SERVER_ANTICHEAT: ${{ matrix.run != 'local' && matrix.run || '' }}
-        run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :v26_3-fabric:runClientGameTest -PgameTestTimeoutMinutes=30
+        run: xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :v26_4_1-fabric:runClientGameTest -PgameTestTimeoutMinutes=30
       - name: Upload game test results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: gametest-${{ matrix.run }}
           path: |
-            v26_3/fabric/build/run/clientGameTest/logs/latest.log
-            v26_3/fabric/build/run/clientGameTest/crash-reports/
-            v26_3/fabric/build/run/clientGameTest/screenshots/
-            v26_3/fabric/build/run/clientGameTest/gametest/
+            v26_4_1/fabric/build/run/clientGameTest/logs/latest.log
+            v26_4_1/fabric/build/run/clientGameTest/crash-reports/
+            v26_4_1/fabric/build/run/clientGameTest/screenshots/
+            v26_4_1/fabric/build/run/clientGameTest/gametest/
           if-no-files-found: ignore

@@ -24,7 +24,7 @@ import net.ccbluex.agent.pathfinder.TestLevel;
 import net.ccbluex.agent.pathfinder.TestWorld;
 import net.ccbluex.agent.prediction.Mixture;
 import net.ccbluex.agent.skills.TestAgentBody;
-import net.ccbluex.agent.v26_3.EntityViewKt;
+import net.ccbluex.agent.v26_4_1.EntityViewKt;
 import net.ccbluex.agent.world.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeAll;

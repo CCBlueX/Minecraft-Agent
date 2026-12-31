@@ -42,7 +42,7 @@ private const val SNEAK_SPEED = 0.3f
 private const val MIN_HORIZONTAL_SQR = 9.0E-6
 
 /**
- * One modern 26.3 tick: crouch slowdown lags by one tick, then sprint, jump, and travel apply.
+ * One modern 26.4.1 tick: crouch slowdown lags by one tick, then sprint, jump, and travel apply.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon

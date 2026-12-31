@@ -22,7 +22,7 @@ package net.ccbluex.agent.simulation
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockState
