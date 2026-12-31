@@ -16,8 +16,10 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
+
 package net.ccbluex.agent.v26_3
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
@@ -50,6 +52,17 @@ class EntityViewTest {
         assertEquals(feet, view.position())
         assertEquals(sent, view.serverPosition)
         assertEquals(ViewRotation(90f, 12f), view.serverRotation)
+    }
+
+    @Test
+    fun `a client knows by the way it went what the server saw it move`() {
+        val player = TestLevel(TestWorld.flat(), isClientSide = true).player(feet)
+        player.baseTick()
+        player.setPos(player.position().add(0.28, 0.0, 0.0))
+        player.setDeltaMovement(0.15, -0.0784, 0.0)
+        player.baseTick()
+
+        assertEquals(0.0, player.toAgent().knownMovement.distanceTo(Vec3(0.28, 0.0, 0.0)), 1.0E-9)
     }
 
     @Test

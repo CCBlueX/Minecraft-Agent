@@ -21,6 +21,7 @@ package net.ccbluex.agent.world.entity
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.namespaced
@@ -91,7 +92,7 @@ public interface Player : LivingEntity {
     public val blockPosBelowThatAffectsMyMovement: BlockPos
 
     /**
-     * The movement of the last tick as the game knows it; on a server what the client last sent.
+     * The movement of the last tick as the server knows it, which is what the client last sent.
      */
     public val knownMovement: Vec3
 
@@ -132,6 +133,19 @@ public interface Player : LivingEntity {
         public const val DEFAULT_EYE_HEIGHT: Float = 1.62f
     }
 }
+
+/**
+ * What the server adds to everything the player throws or shoots: its movement, without the fall while on the ground.
+ * 1.8 adds nothing.
+ */
+internal val Player.launchMovement: Vec3
+    get() {
+        if (level().mechanics == Mechanics.V1_8) {
+            return Vec3.ZERO
+        }
+        val known = knownMovement
+        return Vec3(known.x, if (onGround()) 0.0 else known.y, known.z)
+    }
 
 /**
  * @agent claude-opus-5-5

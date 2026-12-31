@@ -29,6 +29,7 @@ import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.launchMovement
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -81,8 +82,10 @@ internal object Throws {
      * [entities] is in the way of; of those that do, the one with the shortest flight. Null when no throw lands within
      * [LANDING_SLACK] of it. Aimed from where the eyes are next tick, once a turn to it has gone through.
      */
-    fun pearlRotation(world: BlockGetter, player: Player, to: Vec3, entities: List<Entity>): ViewRotation? =
-        pearlRotation(world, player.eyePosition.add(player.deltaMovement), motion(player), to, boxes(player, entities))
+    fun pearlRotation(world: BlockGetter, player: Player, to: Vec3, entities: List<Entity>): ViewRotation? {
+        val eye = player.eyePosition.add(player.deltaMovement)
+        return pearlRotation(world, eye, player.launchMovement, to, boxes(player, entities))
+    }
 
     fun pearlRotation(
         world: BlockGetter,
@@ -115,8 +118,9 @@ internal object Throws {
         to: Vec3,
         entities: List<Entity>,
     ): Boolean {
+        val motion = player.launchMovement
         val obstacles = boxes(player, entities)
-        val landing = pearlLanding(world, player.eyePosition, motion(player), rotation, to.y, obstacles) ?: return false
+        val landing = pearlLanding(world, player.eyePosition, motion, rotation, to.y, obstacles) ?: return false
         return landsAt(landing, to)
     }
 
@@ -129,7 +133,7 @@ internal object Throws {
      */
     fun pearlToGround(world: BlockGetter, player: Player, towards: Vec3, entities: List<Entity>): ViewRotation? {
         val eye = player.eyePosition.add(player.deltaMovement)
-        val motion = motion(player)
+        val motion = player.launchMovement
         val obstacles = boxes(player, entities)
         val lowest = minOf(player.y, towards.y)
         val yRot = ViewRotation.fromVector(towards.subtract(eye)).yRot
@@ -154,7 +158,7 @@ internal object Throws {
      */
     fun pearlAway(world: BlockGetter, player: Player, from: Vec3, min: Double, entities: List<Entity>): ViewRotation? {
         val eye = player.eyePosition.add(player.deltaMovement)
-        return pearlAway(world, eye, motion(player), player.y, from, min, boxes(player, entities))
+        return pearlAway(world, eye, player.launchMovement, player.y, from, min, boxes(player, entities))
     }
 
     fun pearlAway(
@@ -192,8 +196,11 @@ internal object Throws {
     /**
      * Whether a pearl thrown along [rotation] now brings [player] onto any ground.
      */
-    fun pearlLands(world: BlockGetter, player: Player, rotation: ViewRotation, entities: List<Entity>): Boolean =
-        pearlLanding(world, player.eyePosition, motion(player), rotation, player.y, boxes(player, entities)) != null
+    fun pearlLands(world: BlockGetter, player: Player, rotation: ViewRotation, entities: List<Entity>): Boolean {
+        val motion = player.launchMovement
+        val obstacles = boxes(player, entities)
+        return pearlLanding(world, player.eyePosition, motion, rotation, player.y, obstacles) != null
+    }
 
     /**
      * Follows the pearl as the game moves it, tick by tick into the first block or one of the [obstacles] it hits. The
@@ -226,14 +233,6 @@ internal object Throws {
             if (velocity.y < 0 && position.y < lowest - GROUND_DEPTH || position.y < world.minY) return null
         }
         return null
-    }
-
-    /**
-     * The movement the server adds to a throw: the thrower's, without the fall while on the ground.
-     */
-    private fun motion(player: Player): Vec3 {
-        val known = player.knownMovement
-        return Vec3(known.x, if (player.onGround()) 0.0 else known.y, known.z)
     }
 
     private fun boxes(player: Player, entities: List<Entity>): List<AABB> =

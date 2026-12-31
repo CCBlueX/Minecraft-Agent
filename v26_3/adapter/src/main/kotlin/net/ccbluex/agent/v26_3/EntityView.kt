@@ -237,7 +237,8 @@ internal open class PlayerView(override val handle: McPlayer) : LivingEntityView
     override val mainSupportingBlockPos: BlockPos? get() = handle.mainSupportingBlockPos.orElse(null)?.toAgent()
     override val blockPosBelowThatAffectsMyMovement: BlockPos
         get() = handle.blockPosBelowThatAffectsMyMovement.toAgent()
-    override val knownMovement: Vec3 get() = handle.knownMovement.toAgent()
+    override val knownMovement: Vec3
+        get() = (if (handle.level().isClientSide) handle.knownSpeed else handle.knownMovement).toAgent()
     override val xo: Double get() = handle.xo
     override val yo: Double get() = handle.yo
     override val zo: Double get() = handle.zo
