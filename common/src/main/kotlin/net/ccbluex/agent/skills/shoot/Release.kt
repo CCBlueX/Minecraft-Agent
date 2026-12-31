@@ -20,7 +20,6 @@
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.math.angleTo
 import java.util.UUID
 
 /**
@@ -71,8 +70,8 @@ internal class Release {
             odds.hasMixture && shot.hitChance >= 0.72 -> 0
             else -> 1
         }
-        return degreesBetween(view, aim.rotation) <= limit &&
-            (expected(target, tick, ahead = 2)?.let { degreesBetween(it, aim.rotation) <= limit }
+        return view.degreesTo(aim.rotation) <= limit &&
+            (expected(target, tick, ahead = 2)?.let { it.degreesTo(aim.rotation) <= limit }
                 ?: (overdrawnTicks >= patience)) &&
             isLastAimClose(expected(target, tick, ahead = 1), aim.rotation, distance, overdrawnTicks) &&
             aim.launch.clearance(shot.flight, below = 0.08) >= Launch.WIDE &&
@@ -86,7 +85,7 @@ internal class Release {
         if (last == null || overdrawnTicks >= 3 || distance < 12.0) {
             return true
         }
-        return degreesBetween(last, aim) <=
+        return last.degreesTo(aim) <=
             maxOf(0.42, Math.toDegrees(0.36 / maxOf(distance, 6.0)) + 0.20 * overdrawnTicks)
     }
 
@@ -101,9 +100,6 @@ internal class Release {
         )
         return minOf(highest, limit + 0.095 * minOf(overdrawnTicks, 12))
     }
-
-    private fun degreesBetween(first: ViewRotation, second: ViewRotation): Double =
-        Math.toDegrees(first.viewVector.angleTo(second.viewVector))
 
     companion object {
         /**

@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.fma
 import net.ccbluex.agent.math.right
+import net.ccbluex.agent.prediction.Trajectory
 import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
@@ -30,6 +31,7 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Entity
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.sqrt
 
 /**
  * An arrow that leaves a [shooter], its eyes at [eye] then, along a view still to be found. It starts at [source] with
@@ -47,11 +49,11 @@ internal class Launch(
 ) {
 
     /**
-     * How far arrows spread to each side after [ticks], as the deviation the game's randomness gives them.
+     * How far arrows spread to each side after [ticks], as the deviation of the triangle the game draws it from.
      *
      * From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L161-L164)
      */
-    fun spreadAt(ticks: Double): Double = SimulatedArrow.reach(ticks) * speed * 0.0070331
+    fun spreadAt(ticks: Double): Double = SimulatedArrow.reach(ticks) * speed * 0.0172275 / sqrt(6.0)
 
     private fun velocity(flight: Flight): Vec3 = flight.rotation.viewVector.scale(speed).add(movement)
 
@@ -76,7 +78,7 @@ internal class Launch(
         while (neededSpeed(pointAt(late), late) > speed) {
             early = late
             late = if (late < 1.0) 2.0 else late + 1.0
-            if (late > MAX_TICKS) {
+            if (late > Trajectory.TICKS) {
                 return null
             }
         }
@@ -106,14 +108,14 @@ internal class Launch(
 
     /**
      * Whether an arrow on this [flight] gets through: 0 when a block is in its way, else more the more sides are free
-     * as far as arrows spread, up to 1. [below] is how much room it needs under it from the start.
+     * as far as arrows spread, up to 1. [below] is how much room it needs under it from the second tick on.
      *
      * From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L70-L164)
      */
     fun clearance(flight: Flight, below: Double): Double {
         var velocity = velocity(flight)
         val right = velocity.right()
-        val ticks = ceil(flight.ticks).toInt().coerceIn(1, MAX_TICKS)
+        val ticks = ceil(flight.ticks).toInt().coerceIn(1, Trajectory.TICKS)
         val sides = BooleanArray(4) { true }
         var from = source
         for (tick in 1..ticks) {
@@ -140,9 +142,6 @@ internal class Launch(
     private fun isClear(from: Vec3, to: Vec3): Boolean =
         level.clip(ClipContext(from, to, ClipContext.Block.COLLIDER, shooter)).type == HitResult.Type.MISS
 
-    /**
-     * Whether the shooter could see [point].
-     */
     fun isVisible(point: Vec3): Boolean = isClear(eye, point)
 
     companion object {
@@ -150,7 +149,6 @@ internal class Launch(
          * The [clearance] of a flight with all sides free.
          */
         const val WIDE = 0.99
-        private const val MAX_TICKS = 42
     }
 }
 

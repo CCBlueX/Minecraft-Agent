@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.right
+import net.ccbluex.agent.pathfinder.terrain.Terrain
 
 /**
  * Goes by this library's own prediction alone: the [points] to aim at when an arrow leaves [lead] ticks after the
@@ -40,7 +41,7 @@ internal class OwnOdds(val points: AimPoints, val lead: Double) : Odds {
     /**
      * How tall the body is against the one the [spots] are on: less when it swims, sleeps or is scaled down.
      */
-    private val scale = points.height / if (isSneaking) 1.5 else 1.8
+    private val scale = points.height / if (isSneaking) Terrain.CROUCH_HEIGHT else Terrain.PLAYER_HEIGHT
 
     override val pos: Vec3 get() = points.prediction.kinematics.pos
     override val isStanding: Boolean get() = points is StandingAimPoints

@@ -27,6 +27,7 @@ import net.ccbluex.agent.prediction.Velocity
 import net.ccbluex.agent.prediction.Way
 import net.ccbluex.agent.prediction.Ways
 import net.ccbluex.agent.prediction.ground
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -82,7 +83,15 @@ class AnchoredMixtureTest {
         val growing = object : Mixture by Ways(START, Way(1.0, EAST)) {
             override fun deviationAt(mode: Int, ticks: Double) = Vec3(0.1 * ticks, 0.2, 0.2)
         }
-        val mixture = AnchoredMixture(growing, START, height = 1.8, lead = 2.0, own = null, ownTrust = 0.5)
+        val mixture = AnchoredMixture(
+            mixture = growing,
+            pos = START,
+            height = 1.8,
+            halfWidth = HALF_WIDTH,
+            lead = 2.0,
+            own = null,
+            ownTrust = 0.5,
+        )
         assertEquals(1.44, mixture.covarianceAt(0, 10.0).varianceAlong(Vec3(1.0, 0.0, 0.0)), 1.0E-9)
     }
 

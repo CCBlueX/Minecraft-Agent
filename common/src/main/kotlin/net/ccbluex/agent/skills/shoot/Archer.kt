@@ -34,6 +34,8 @@ import java.util.UUID
 /**
  * Aims the bow of [body] at players and tells when to let go. Where a player is once the arrow gets there follows from
  * how it moved so far and from the blocks around it, so this has to see it on every [tick].
+ *
+ * From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L57-L231)
  */
 public class Archer(private val body: AgentBody) {
 
@@ -59,7 +61,8 @@ public class Archer(private val body: AgentBody) {
     }
 
     /**
-     * Someone placed a block at [pos]: whoever is close by may be building its way.
+     * Someone placed a block at [pos]: whoever is close by may be building its way. Unless told, as in the built-in
+     * fight, this goes by who sneaks or looks down.
      */
     public fun blockPlaced(pos: BlockPos) {
         trails.blockPlaced(pos, tick)
@@ -158,6 +161,7 @@ public class Archer(private val body: AgentBody) {
             mixture = mixture,
             pos = target.serverPosition,
             height = target.bbHeight.toDouble(),
+            halfWidth = target.bbWidth / 2.0,
             lead = (own?.lead ?: (mixture.staleTicks + latencyTicks + delay)) + 0.5,
             own = own,
             ownTrust = sources[target.uuid]?.first() ?: 0.5,
@@ -212,8 +216,13 @@ public class Archer(private val body: AgentBody) {
             eye = eye,
             trust = modes[target.uuid],
         )
-        val height = target.bbHeight.toDouble()
-        return AimPoints.of(prediction, height, eye, body.level.mechanics).also { points[target.uuid] = it }
+        return AimPoints.of(
+            prediction = prediction,
+            height = target.bbHeight.toDouble(),
+            halfWidth = target.bbWidth / 2.0,
+            eye = eye,
+            mechanics = body.level.mechanics,
+        ).also { points[target.uuid] = it }
     }
 
     /**

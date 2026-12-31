@@ -38,13 +38,14 @@ import kotlin.math.sqrt
 internal class MovingAimPoints(
     override val prediction: PlayerPrediction.Moving,
     height: Double,
+    halfWidth: Double,
     eye: Vec3,
     mechanics: Mechanics,
-) : AimPoints(height, mechanics) {
+) : AimPoints(height, halfWidth, mechanics) {
 
     private val scene = prediction.scene
     private val sample = prediction.kinematics.sample
-    private val plane = plane(eye, prediction.kinematics.pos)
+    private val plane = plane(eye, prediction.kinematics.pos.add(0.0, middle, 0.0), mechanics)
 
     /**
      * How far the player goes across the way of the arrow, against along it.
@@ -131,24 +132,24 @@ internal class MovingAimPoints(
         val margin = margin(tick.toDouble())
         val deviation = deviationAt(tick.toDouble())
         return Silhouette(
-            halfWidth = 0.30 + margin,
-            halfHeight = middle * plane.level + 0.30 * plane.steep + margin,
+            halfWidth = halfWidth + margin,
+            halfHeight = middle * plane.cosine + halfWidth * plane.sine + margin,
             deviationAcross = deviation.across,
             deviationUp = deviation.up,
         )
     }
 
     /**
-     * Starts in the middle of all ways and moves twice to where an arrow from there would hit most of them.
+     * Starts at the mean of all ways and moves twice to where an arrow from there would hit most of them.
      */
     private fun bestPoint(tick: Int): Vec3 {
         val weights = prediction.weights
-        val middle = middleAt(tick)
+        val mean = meanAt(tick)
         val silhouette = silhouetteAt(tick)
         val across = DoubleArray(weights.size)
         val up = DoubleArray(weights.size)
         prediction.trajectories.forEachIndexed { i, trajectory ->
-            val offset = trajectory.positionAt(tick).subtract(middle)
+            val offset = trajectory.positionAt(tick).subtract(mean)
             across[i] = offset.dot(plane.across)
             up[i] = offset.dot(plane.up)
         }
@@ -172,10 +173,10 @@ internal class MovingAimPoints(
         chances[tick] = weights.indices.sumOf {
             weights[it] * silhouette.hitChance(bestAcross - across[it], bestUp - up[it])
         }
-        return middle.fma(bestAcross, plane.across).fma(bestUp, plane.up)
+        return mean.fma(bestAcross, plane.across).fma(bestUp, plane.up)
     }
 
-    private fun middleAt(tick: Int): Vec3 {
+    private fun meanAt(tick: Int): Vec3 {
         var x = 0.0
         var y = 0.0
         var z = 0.0
@@ -190,10 +191,10 @@ internal class MovingAimPoints(
     private companion object {
 
         /**
-         * The plane an arrow from [eye] at full draw crosses at a player at [pos].
+         * The plane an arrow from [eye] at full draw crosses at [point].
          */
-        fun plane(eye: Vec3, pos: Vec3): ImpactPlane {
-            val offset = pos.add(0.0, 0.9, 0.0).subtract(eye.subtract(0.0, 0.1, 0.0))
+        fun plane(eye: Vec3, point: Vec3, mechanics: Mechanics): ImpactPlane {
+            val offset = point.subtract(SimulatedArrow.startOf(eye, point.subtract(eye), mechanics))
             val ticks = (offset.length() / 2.75).coerceIn(1.0, Trajectory.TICKS.toDouble())
             val velocity = SimulatedArrow.velocityFor(offset, ticks)
             return ImpactPlane(SimulatedArrow.velocityAfter(ticks, velocity).normalize())
@@ -219,7 +220,7 @@ internal class MovingAimPoints(
             } else if (habits.reversals == 1) {
                 uncertainty *= 1.20
             }
-            if (kinematics.nearestOtherDistance < 5.5) {
+            if (kinematics.isOtherClose) {
                 uncertainty *= 1.25
             }
             if (kinematics.sample.isUsingItem && kinematics.sample.onGround) {

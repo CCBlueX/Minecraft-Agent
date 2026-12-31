@@ -23,6 +23,8 @@ import net.ccbluex.agent.math.ViewRotation
 
 /**
  * The view to shoot a player along, and how likely that hits, from 0 to 1.
+ *
+ * From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L46-L49)
  */
 public class Aim internal constructor(
     internal val launch: Launch,

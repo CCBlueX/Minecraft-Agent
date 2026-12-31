@@ -36,10 +36,10 @@ internal class ImpactPlane(val direction: Vec3) {
     val up: Vec3 = across.cross(direction)
 
     /**
-     * How level and how steep the arrow comes in, as the cosine and the sine of its angle.
+     * Of the angle the arrow comes in at: 0 degrees is level.
      */
-    val level: Double = direction.horizontalDistance()
-    val steep: Double = abs(direction.y)
+    val cosine: Double = direction.horizontalDistance()
+    val sine: Double = abs(direction.y)
 }
 
 /**

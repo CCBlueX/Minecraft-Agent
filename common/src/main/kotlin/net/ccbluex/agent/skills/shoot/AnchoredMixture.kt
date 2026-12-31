@@ -33,11 +33,8 @@ import kotlin.math.exp
 internal class AnchoredMixture(
     private val mixture: Mixture,
     val pos: Vec3,
-
-    /**
-     * How tall the player is.
-     */
     val height: Double,
+    val halfWidth: Double,
 
     /**
      * Ticks from [pos] until the arrow leaves.

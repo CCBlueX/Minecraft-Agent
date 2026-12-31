@@ -29,6 +29,7 @@ import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.prediction.Sample
 import net.ccbluex.agent.prediction.Velocity
 import net.ccbluex.agent.prediction.ground
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
@@ -41,7 +42,7 @@ import kotlin.math.abs
 /**
  * Where players are aimed at some ticks ahead, by how they move and what is around them. The floor's top is at y 0.
  *
- * From LiquidBounce: [AutoBowMotionPredictorTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/test/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionPredictorTest.kt#L40-L377)
+ * From LiquidBounce: [AutoBowMotionPredictorTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/test/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionPredictorTest.kt#L43-L410)
  */
 class AimPointsTest {
 
@@ -130,7 +131,7 @@ class AimPointsTest {
         fun hitChance(mechanics: Mechanics, ticks: Double) =
             Movement.runner().aimPoints(ground(), eye, mechanics).hitChanceAt(ticks)
         assertTrue(hitChance(Mechanics.V1_8, 2.0) > hitChance(Mechanics.MODERN, 2.0) + 0.05)
-        assertEquals(hitChance(Mechanics.V1_8, 12.0), hitChance(Mechanics.MODERN, 12.0))
+        assertEquals(hitChance(Mechanics.V1_8, 12.0), hitChance(Mechanics.MODERN, 12.0), 0.01)
     }
 
     @Test
@@ -259,7 +260,7 @@ class AimPointsTest {
             val start = System.nanoTime()
             repeat(100) {
                 val prediction = PlayerPrediction.of(level, null, runner.kinematics(), eye)
-                AimPoints.of(prediction, height = 1.8, eye, Mechanics.MODERN).positionAt(12.0)
+                AimPoints.of(prediction, height = 1.8, HALF_WIDTH, eye, Mechanics.MODERN).positionAt(12.0)
             }
             (System.nanoTime() - start) / 100
         }

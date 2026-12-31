@@ -241,7 +241,7 @@ internal class MixedOdds(private val mixture: AnchoredMixture, private val launc
         deviation: Deviation,
     ): HitMap.Place {
         val margin = SimulatedArrow.margin(ticks, launch.level.mechanics)
-        val halfWidth = 0.30 + 0.85 * margin
+        val halfWidth = mixture.halfWidth + 0.85 * margin
         return HitMap.Place(
             weight = weight,
             across = middle.dot(plane.across),
@@ -249,7 +249,7 @@ internal class MixedOdds(private val mixture: AnchoredMixture, private val launc
             deep = middle.dot(plane.direction),
             silhouette = Silhouette(
                 halfWidth = halfWidth,
-                halfHeight = (mixture.height * 0.48 + 0.55 * margin) * plane.level + halfWidth * plane.steep,
+                halfHeight = (mixture.height * 0.48 + 0.55 * margin) * plane.cosine + halfWidth * plane.sine,
                 deviationAcross = deviation.across.coerceAtLeast(0.05),
                 deviationUp = deviation.up.coerceAtLeast(0.05),
             ),

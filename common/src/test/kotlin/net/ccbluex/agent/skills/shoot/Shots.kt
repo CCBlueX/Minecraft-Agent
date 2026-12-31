@@ -25,6 +25,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Movement
 import net.ccbluex.agent.prediction.PlayerPrediction
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Mechanics
 
@@ -51,7 +52,7 @@ internal fun Movement.aimPoints(
     height: Double = 1.8,
 ): AimPoints {
     val prediction = PlayerPrediction.of(TestLevel(world).toAgent(), null, kinematics(), eye)
-    return AimPoints.of(prediction, height, eye, mechanics)
+    return AimPoints.of(prediction, height, HALF_WIDTH, eye, mechanics)
 }
 
 /**
@@ -61,6 +62,7 @@ internal fun Mixture.anchored(pos: Vec3 = origin, own: AimPoints? = null, ownTru
     mixture = this,
     pos = pos,
     height = 1.8,
+    halfWidth = HALF_WIDTH,
     lead = 0.0,
     own = own?.let { OwnOdds(it, lead = 0.0) },
     ownTrust = ownTrust,

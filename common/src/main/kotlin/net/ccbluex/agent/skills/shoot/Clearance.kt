@@ -21,6 +21,8 @@ package net.ccbluex.agent.skills.shoot
 
 /**
  * How free of blocks the way of an arrow has to be.
+ *
+ * From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L34-L38)
  */
 public enum class Clearance {
     /**
