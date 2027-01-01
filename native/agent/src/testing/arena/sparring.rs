@@ -38,6 +38,7 @@ pub struct Sparring {
     is_opponent: IsOpponent,
     target: Option<i32>,
     seen: VecDeque<DVec3>,
+    look: Option<Rotation>,
     strafe: i8,
     strafe_until: u64,
     release_until: u64,
@@ -70,6 +71,7 @@ impl Sparring {
             is_opponent: Box::new(is_opponent),
             target: None,
             seen: VecDeque::new(),
+            look: None,
             strafe: 0,
             strafe_until: 0,
             release_until: 0,
@@ -86,7 +88,8 @@ impl Sparring {
         let noise = self.skill_level.noise * 0.5;
         look.y_rot += (gaussian(&mut self.random) * noise) as f32;
         look.x_rot += (gaussian(&mut self.random) * noise) as f32;
-        self.skill_level.turn(body.rotation(), look, Pace::Aim)
+        let (from, last) = (body.rotation(), self.look.replace(look));
+        last.map_or(from, |last| self.skill_level.turn(from, last, Pace::Aim))
     }
 
     fn keys(
@@ -253,6 +256,7 @@ impl Task for Sparring {
         self.walk_goal = None;
         let keys = agent.act(|body| {
             let keys = self.keys(body, region, aim, distance, now);
+            body.press(&keys);
             self.attack(body, region, &foe, now);
             keys
         });
