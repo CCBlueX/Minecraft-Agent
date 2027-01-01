@@ -64,7 +64,7 @@ pub(super) fn add_state(
 /// @agent claude-opus-5-6
 #[derive(QueryData)]
 #[query_data(mutable)]
-pub(super) struct Bot {
+pub(crate) struct Bot {
     state: &'static mut PlayerState,
     world: &'static SharedWorld,
     position: &'static mut Position,
@@ -85,6 +85,13 @@ pub(super) struct Bot {
         &'static PlayerAbilities,
     ),
     is_dead: Has<Dead>,
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn adopt_state(mut bots: Query<Bot, (With<HasClientLoaded>, With<LocalEntity>)>) {
+    for mut bot in &mut bots {
+        bot.adopt();
+    }
 }
 
 /// @agent claude-opus-5-6

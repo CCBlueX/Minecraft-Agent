@@ -18,19 +18,28 @@
  */
 
 mod blocks;
+mod client;
 mod motion;
+mod navigation;
+mod rules;
 mod vec;
 mod world;
 
+pub use client::AgentClientExt;
+pub use minecraft_agent as agent;
 pub use motion::PlayerState;
+pub use navigation::{NavigationEvent, Options};
+pub use rules::{RuleTable, Rules};
 pub use world::SharedWorld;
 
 use azalea::DefaultPlugins;
 use azalea::app::{PluginGroup, PluginGroupBuilder};
 use azalea::bot::DefaultBotPlugins;
 use azalea::movement::MovementPlugin;
+use azalea::pathfinder::PathfinderPlugin;
 use azalea::physics::PhysicsPlugin;
 use motion::MotionPlugin;
+use navigation::NavigationPlugin;
 use world::WorldPlugin;
 
 #[cfg(test)]
@@ -46,7 +55,9 @@ impl PluginGroup for AgentPlugins {
             .add_group(DefaultBotPlugins)
             .disable::<PhysicsPlugin>()
             .disable::<MovementPlugin>()
+            .disable::<PathfinderPlugin>()
             .add(WorldPlugin)
             .add(MotionPlugin)
+            .add(NavigationPlugin)
     }
 }

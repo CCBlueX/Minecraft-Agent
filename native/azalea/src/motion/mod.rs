@@ -36,6 +36,7 @@ use azalea::physics::collision_impl::entity_collisions::update_last_bounding_box
 use tick::{add_state, tick_players};
 
 pub use tick::PlayerState;
+pub(crate) use tick::adopt_state;
 
 /// @agent claude-opus-5-6
 pub(crate) struct MotionPlugin;

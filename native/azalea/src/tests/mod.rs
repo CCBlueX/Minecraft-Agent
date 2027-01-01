@@ -18,5 +18,6 @@
  */
 
 mod blocks;
+mod courses;
 mod motion;
 mod server;

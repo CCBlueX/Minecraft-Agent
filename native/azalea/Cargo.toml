@@ -8,9 +8,11 @@ repository = "https://github.com/CCBlueX/Minecraft-Agent"
 [dependencies]
 azalea = { git = "https://github.com/azalea-rs/azalea", rev = "b707eea66a79a2808b9bde3b781317799667cd25" }
 bevy_ecs = { version = "0.20.1", default-features = false }
+bevy_tasks = { version = "0.20.1", default-features = false }
 minecraft-agent = { path = "../agent" }
 parking_lot = "0.13"
 rustc-hash = "2"
+tokio = { version = "1", features = ["sync"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]

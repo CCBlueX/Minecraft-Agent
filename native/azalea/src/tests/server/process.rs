@@ -46,11 +46,37 @@ sync-chunk-writes=false
 ";
 
 /// @agent claude-opus-5-6
+#[derive(Clone)]
+pub struct Console {
+    input: Arc<Mutex<ChildStdin>>,
+    lines: Arc<Mutex<Vec<String>>>,
+}
+
+impl Console {
+    pub fn run(&self, command: &str) {
+        let _ = writeln!(self.input.lock(), "{command}");
+    }
+
+    pub fn lines(&self) -> Vec<String> {
+        self.lines.lock().clone()
+    }
+
+    pub fn complaints(&self) -> Vec<String> {
+        self.lines()
+            .into_iter()
+            .skip_while(|line| !line.contains("Teleported"))
+            .filter(|line| {
+                line.contains("moved ") || line.contains("ERROR") || line.contains("<--[HERE]")
+            })
+            .collect()
+    }
+}
+
+/// @agent claude-opus-5-6
 pub struct Server {
     process: Child,
-    input: Mutex<ChildStdin>,
-    lines: Arc<Mutex<Vec<String>>>,
     folder: PathBuf,
+    pub console: Console,
     pub port: u16,
 }
 
@@ -95,13 +121,15 @@ impl Server {
         });
         let server = Self {
             process,
-            input: Mutex::new(input),
-            lines,
             folder,
+            console: Console {
+                input: Arc::new(Mutex::new(input)),
+                lines,
+            },
             port,
         };
         if done.recv_timeout(Duration::from_secs(120)).is_err() {
-            panic!("the server did not start: {:#?}", server.lines());
+            panic!("the server did not start: {:#?}", server.console.lines());
         }
         for rule in [
             "advance_time false",
@@ -110,7 +138,7 @@ impl Server {
             "random_tick_speed 0",
             "fall_damage false",
         ] {
-            server.run(&format!("gamerule {rule}"));
+            server.console.run(&format!("gamerule {rule}"));
         }
         server
     }
@@ -118,19 +146,11 @@ impl Server {
     pub fn address(&self) -> String {
         format!("127.0.0.1:{}", self.port)
     }
-
-    pub fn run(&self, command: &str) {
-        writeln!(self.input.lock(), "{command}").expect("the server runs");
-    }
-
-    pub fn lines(&self) -> Vec<String> {
-        self.lines.lock().clone()
-    }
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let _ = writeln!(self.input.lock(), "stop");
+        self.console.run("stop");
         let since = Instant::now();
         while since.elapsed() < Duration::from_secs(20) {
             if let Ok(Some(_)) = self.process.try_wait() {

@@ -18,8 +18,10 @@
  */
 
 mod process;
+mod swarm;
 
-pub use process::Server;
+pub use process::{Console, Server};
+pub use swarm::{bot_name, join};
 
 use azalea::ClientInformation;
 use azalea::app::{App, Plugin, Update};
@@ -27,6 +29,23 @@ use azalea::ecs::prelude::*;
 use azalea::entity::LocalEntity;
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
+
+pub const GROUND: i32 = -60;
+
+/// @agent claude-opus-5-6
+pub fn shifted(command: &str, x: i32) -> String {
+    let mut words: Vec<String> = command.split(' ').map(str::to_owned).collect();
+    let (first, count) = match words[0].as_str() {
+        "fill" => (1, 6),
+        "summon" => (2, 3),
+        _ => (1, 3),
+    };
+    for (index, word) in words[first..first + count].iter_mut().enumerate() {
+        let at: i32 = word.parse().expect("a coordinate");
+        *word = (at + [x, GROUND, 0][index % 3]).to_string();
+    }
+    words.join(" ")
+}
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Copy, Debug, Default)]

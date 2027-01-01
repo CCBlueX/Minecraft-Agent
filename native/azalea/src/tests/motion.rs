@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::server::{CorrectionPlugin, Corrections, Server};
+use super::server::{
+    Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join, shifted,
+};
 use crate::{AgentPlugins, PlayerState};
 use azalea::app::{App, Plugin};
 use azalea::core::tick::GameTick;
@@ -25,17 +27,12 @@ use azalea::ecs::prelude::*;
 use azalea::entity::{Jumping, LookDirection};
 use azalea::interact::handle_start_use_item_queued;
 use azalea::physics::PhysicsSystems;
-use azalea::prelude::*;
-use azalea::swarm::{DefaultSwarmPlugins, SwarmBuilder};
-use azalea::{Client, ClientMovementState, Event, WalkDirection};
+use azalea::swarm::DefaultSwarmPlugins;
+use azalea::{Client, ClientMovementState, WalkDirection};
 use minecraft_agent::math::DVec3;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
-use tokio::time::timeout;
 
-const GROUND: i32 = -60;
 const TICKS: u32 = 160;
 
 /// @agent claude-opus-5-6
@@ -205,121 +202,63 @@ fn press_keys(
 }
 
 /// @agent claude-opus-5-6
-struct Run {
-    server: Arc<Server>,
-    done: UnboundedSender<(usize, usize, DVec3)>,
-    lane: usize,
-    has_started: AtomicBool,
-}
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Component, Default)]
-struct Job(Option<Arc<Run>>);
-
-/// @agent claude-opus-5-6
-async fn handle(bot: Client, event: Event, job: Job) -> eyre::Result<()> {
-    let (Some(run), Event::Spawn) = (job.0, event) else {
-        return Ok(());
-    };
-    if run.has_started.swap(true, Ordering::Relaxed) {
-        return Ok(());
-    }
-    let name = format!("lane{}", run.lane);
-    let x = run.lane as i32 * 16;
-    run.server.run(&format!(
+async fn walk(bot: Client, lane: usize, console: Console) -> (usize, DVec3) {
+    let (name, x) = (bot_name(lane), lane as i32 * 16);
+    console.run(&format!(
         "effect give {name} instant_health infinite 3 true"
     ));
-    run.server
-        .run(&format!("tp {name} {}.5 {GROUND} 0.5 0 0", x + 1));
+    console.run(&format!("tp {name} {}.5 {GROUND} 0.5 0 0", x + 1));
     bot.wait_ticks(60).await;
-    let before = bot.component::<Corrections>()?.0;
+    let corrections = || bot.component::<Corrections>().expect("the bot is there").0;
+    let before = corrections();
     bot.ecs.write().entity_mut(bot.entity).insert(Keys {
-        lane: run.lane,
+        lane,
         ticks: Some(0),
     });
     bot.wait_ticks(TICKS as usize + 20).await;
-    let corrections = bot.component::<Corrections>()?.0 - before;
-    let pos = bot.component::<PlayerState>()?.player.pos;
-    run.done.send((run.lane, corrections, pos))?;
-    Ok(())
+    let state = bot.component::<PlayerState>().expect("the bot is there");
+    (corrections() - before, state.player.pos)
 }
 
 /// @agent claude-opus-5-6
 #[tokio::test]
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
 async fn the_server_corrects_no_move() {
-    let server = Arc::new(Server::start("motion"));
+    let server = Server::start("motion");
     for (index, lane) in LANES.iter().enumerate() {
         let x = index as i32 * 16;
-        server.run(&format!("forceload add {x} 0 {} 48", x + 4));
-        server.run(&format!("fill {x} {GROUND} 0 {} {GROUND} 0 air", x + 2));
+        server
+            .console
+            .run(&format!("forceload add {x} 0 {} 48", x + 4));
+        server
+            .console
+            .run(&format!("fill {x} {GROUND} 0 {} {GROUND} 0 air", x + 2));
         for block in lane.blocks {
-            server.run(&shifted(block, x));
+            server.console.run(&shifted(block, x));
         }
     }
-    let (done, mut results) = unbounded_channel();
-    let mut swarm = SwarmBuilder::new_without_plugins()
-        .add_plugins((
-            AgentPlugins,
-            DefaultSwarmPlugins,
-            CorrectionPlugin,
-            KeysPlugin,
-        ))
-        .set_handler(handle);
-    for lane in 0..LANES.len() {
-        let run = Run {
-            server: Arc::clone(&server),
-            done: done.clone(),
-            lane,
-            has_started: AtomicBool::default(),
-        };
-        swarm = swarm.add_account_with_state(
-            Account::offline(&format!("lane{lane}")),
-            Job(Some(Arc::new(run))),
-        );
-    }
-    let collect = async {
-        let mut lanes = Vec::new();
-        while lanes.len() < LANES.len() {
-            lanes.extend(results.recv().await);
-        }
-        lanes
-    };
-    let address = server.address();
-    let mut lanes = tokio::select! {
-        lanes = timeout(Duration::from_secs(40), collect) => lanes.unwrap_or_default(),
-        _ = swarm.start(address.as_str()) => Vec::new(),
-    };
-    lanes.sort_by_key(|(lane, ..)| *lane);
-    for (lane, corrections, pos) in &lanes {
+    let plugins = (
+        AgentPlugins,
+        DefaultSwarmPlugins,
+        CorrectionPlugin,
+        KeysPlugin,
+    );
+    let host = server.console.clone();
+    let work = move |bot, lane| Box::pin(walk(bot, lane, host.clone())) as _;
+    let limit = Duration::from_secs(40);
+    let lanes = join(&server, LANES.len(), plugins, limit, Arc::new(work)).await;
+    for (lane, (corrections, pos)) in LANES.iter().zip(&lanes) {
         println!(
             "{:<12} {corrections} corrections, ended at {pos}",
-            LANES[*lane].name
+            lane.name
         );
     }
-    let complaints: Vec<String> = server
-        .lines()
-        .into_iter()
-        .skip_while(|line| !line.contains("Teleported"))
-        .filter(|line| {
-            line.contains("moved ") || line.contains("ERROR") || line.contains("<--[HERE]")
-        })
-        .collect();
-    assert_eq!(lanes.len(), LANES.len(), "{:#?}", server.lines());
+    let complaints = server.console.complaints();
     assert!(
-        lanes.iter().all(|(_, corrections, _)| *corrections == 0),
+        lanes
+            .iter()
+            .all(|(corrections, _): &(usize, DVec3)| *corrections == 0),
         "{complaints:#?}"
     );
     assert!(complaints.is_empty(), "{complaints:#?}");
-}
-
-/// @agent claude-opus-5-6
-fn shifted(command: &str, x: i32) -> String {
-    let mut words: Vec<String> = command.split(' ').map(str::to_owned).collect();
-    let count = if words[0] == "fill" { 6 } else { 3 };
-    for (index, word) in words[1..=count].iter_mut().enumerate() {
-        let at: i32 = word.parse().expect("a coordinate");
-        *word = (at + [x, GROUND, 0][index % 3]).to_string();
-    }
-    words.join(" ")
 }

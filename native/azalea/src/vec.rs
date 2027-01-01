@@ -18,7 +18,8 @@
  */
 
 use azalea::Vec3;
-use minecraft_agent::math::{BlockPos, DVec3};
+use azalea::core::direction;
+use minecraft_agent::math::{BlockPos, DVec3, Direction};
 
 /// @agent claude-opus-5-6
 pub fn dvec3(vec: Vec3) -> DVec3 {
@@ -33,4 +34,21 @@ pub fn vec3(vec: DVec3) -> Vec3 {
 /// @agent claude-opus-5-6
 pub fn block_pos(pos: azalea::BlockPos) -> BlockPos {
     BlockPos::new(pos.x, pos.y, pos.z)
+}
+
+/// @agent claude-opus-5-6
+pub fn azalea_pos(pos: BlockPos) -> azalea::BlockPos {
+    azalea::BlockPos::new(pos.x, pos.y, pos.z)
+}
+
+/// @agent claude-opus-5-6
+pub fn azalea_direction(direction: Direction) -> direction::Direction {
+    match direction {
+        Direction::Down => direction::Direction::Down,
+        Direction::Up => direction::Direction::Up,
+        Direction::North => direction::Direction::North,
+        Direction::South => direction::Direction::South,
+        Direction::West => direction::Direction::West,
+        Direction::East => direction::Direction::East,
+    }
 }

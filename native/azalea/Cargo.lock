@@ -2084,6 +2084,7 @@ version = "0.1.0"
 dependencies = [
  "azalea",
  "bevy_ecs",
+ "bevy_tasks",
  "eyre",
  "minecraft-agent",
  "parking_lot 0.13.0",
