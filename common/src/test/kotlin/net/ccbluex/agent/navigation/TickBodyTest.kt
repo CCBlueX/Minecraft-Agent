@@ -26,7 +26,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.minecraft.world.level.block.Blocks

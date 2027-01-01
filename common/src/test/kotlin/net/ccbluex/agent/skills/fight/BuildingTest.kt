@@ -30,7 +30,7 @@ import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.TestInventories
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.BlockHitResult
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items

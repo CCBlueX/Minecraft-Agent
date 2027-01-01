@@ -32,7 +32,7 @@ import net.ccbluex.agent.pathfinder.found
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.simulation.PlayerMotion
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.Input
 import net.minecraft.world.entity.player.Player
 import org.junit.jupiter.api.Test

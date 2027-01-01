@@ -23,6 +23,7 @@ package net.ccbluex.agent.math
  * The game's number helpers, with the same results: [sin] and [cos] read the same 65536-entry table the game reads.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 public object Mth {
 
@@ -32,25 +33,30 @@ public object Mth {
     public val SQRT_OF_TWO: Float = kotlin.math.sqrt(2f)
 
     private const val SIN_SCALE = 10430.378350470453
-    private val SIN = FloatArray(65536) { Math.sin(it / SIN_SCALE).toFloat() }
+    private val SIN1_8 = FloatArray(65536) { Math.sin(it / SIN_SCALE).toFloat() }
+    private val SIN = SIN1_8.copyOf().also { it[32768] = 0f }
 
     @JvmStatic
-    public fun sin(value: Double): Float = SIN[((value * SIN_SCALE).toLong() and 0xFFFF).toInt()]
+    public fun sin(value: Double): Float {
+        val sin = SIN[((Math.abs(value) * SIN_SCALE + 0.5).toLong() and 0xFFFF).toInt()]
+        return if (value >= 0.0) sin else -sin
+    }
 
     @JvmStatic
-    public fun cos(value: Double): Float = SIN[((value * SIN_SCALE + 16384.0).toLong() and 0xFFFF).toInt()]
+    public fun cos(value: Double): Float =
+        SIN[((Math.abs(value) * SIN_SCALE + 16384.0 + 0.5).toLong() and 0xFFFF).toInt()]
 
     /**
      * 1.8's MathHelper.sin: the same table, indexed in float arithmetic.
      */
     @JvmStatic
-    public fun sin1_8(value: Float): Float = SIN[(value * 10430.378f).toInt() and 0xFFFF]
+    public fun sin1_8(value: Float): Float = SIN1_8[(value * 10430.378f).toInt() and 0xFFFF]
 
     /**
      * 1.8's MathHelper.cos: the same table, indexed in float arithmetic.
      */
     @JvmStatic
-    public fun cos1_8(value: Float): Float = SIN[(value * 10430.378f + 16384f).toInt() and 0xFFFF]
+    public fun cos1_8(value: Float): Float = SIN1_8[(value * 10430.378f + 16384f).toInt() and 0xFFFF]
 
     @JvmStatic
     public fun sqrt(value: Float): Float = Math.sqrt(value.toDouble()).toFloat()

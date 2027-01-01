@@ -61,7 +61,7 @@ private class CraftingView(menu: ContainerWorkbench, inventory: PlayerInventory)
 private class FurnaceView(menu: ContainerFurnace, inventory: PlayerInventory) :
     MenuView(menu, inventory), FurnaceMenu
 
-private val menus: ConcurrentMap<Container, ContainerMenu> = MapMaker().weakKeys().makeMap()
+private val menus: ConcurrentMap<Container, ContainerMenu> = MapMaker().weakKeys().weakValues().makeMap()
 
 /**
  * The library's view of this 1.8 container, cached per container instance so menus compare by identity.

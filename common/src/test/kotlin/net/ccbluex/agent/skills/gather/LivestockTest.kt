@@ -21,7 +21,7 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.TestInventories
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.Blocks

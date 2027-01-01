@@ -45,7 +45,7 @@ private const val MIN_COLLISION_SQR = 1.0E-5f
 private const val MINOR_COLLISION_ANGLE = 0.13962634f
 
 /**
- * One modern 26.3 tick: crouch slowdown lags by one tick, then sprint, jump, and travel apply.
+ * One modern 26.4.1 tick: crouch slowdown lags by one tick, then sprint, jump, and travel apply.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon

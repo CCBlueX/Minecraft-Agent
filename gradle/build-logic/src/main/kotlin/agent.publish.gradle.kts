@@ -11,7 +11,7 @@ kotlin {
     compilerOptions.optIn.add("net.ccbluex.agent.InternalAgentApi")
 }
 
-// Modules of one game version live in v<version>/ (v26_3/fabric) and name it in their version: 1.0.0+26.3
+// Modules of one game version live in v<version>/ (v26_4_1/fabric) and name it in their version: 1.0.0+26.4.1
 val gameVersion = Regex("v(\\d+(?:_\\d+)+)").matchEntire(projectDir.parentFile.name)?.groupValues?.get(1)
     ?.replace('_', '.')
 val snapshot = version.toString().endsWith("-SNAPSHOT")

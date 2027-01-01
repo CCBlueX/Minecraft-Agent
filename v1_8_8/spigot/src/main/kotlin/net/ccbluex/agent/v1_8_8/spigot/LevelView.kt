@@ -232,7 +232,7 @@ internal class LevelView private constructor(val handle: World) : Level {
         private const val NIGHT_END = 23000L
         private const val END_ID = 1
 
-        private val levels: ConcurrentMap<World, LevelView> = MapMaker().weakKeys().makeMap()
+        private val levels: ConcurrentMap<World, LevelView> = MapMaker().weakKeys().weakValues().makeMap()
 
         /**
          * @agent claude-opus-5-5
