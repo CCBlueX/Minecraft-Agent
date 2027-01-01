@@ -100,13 +100,12 @@ internal suspend fun Agent.findLava(digs: Boolean, isNear: (BlockPos) -> Boolean
     val start = body.player.blockPosition()
     val isLeaving = isNear(start)
     fun goesOn(pos: BlockPos) = !isNear(pos) || isLeaving && pos.closerThan(start, 24.0)
-    if (walkToSurface("lava", 8.0) { it.`is`(Blocks.LAVA) }) return true
+    if (walkToSurface("lava", 8.0) { it.`is`(Blocks.LAVA) } || digToPool(isNear, ::goesOn)) return true
     if (!digs || pickaxeTier() == 0) return explore()
     val depth = body.player.blockY - LAVA_HEIGHT
     if (depth > 0) {
         listener.step("digging down for lava from y=${body.player.blockY}")
-        val dug = digShaft(depth, { mayBreak(it) && !isHaunted(body.level, it) }, ::goesOn)
-        if (dug > 0) return true
+        if (digShaft(depth, { mayBreak(it) && !isHaunted(body.level, it) }, ::goesOn) > 0) return true
     }
     val facing = Direction.fromYRot(body.player.yRot.toDouble())
     return Direction.Plane.HORIZONTAL.filter { it != facing.opposite }.sortedBy { it != facing }.any { direction ->
@@ -114,6 +113,41 @@ internal suspend fun Agent.findLava(digs: Boolean, isNear: (BlockPos) -> Boolean
         digTunnel(direction, 48, ::goesOn) > 0
     } || explore()
 }
+
+/**
+ * Digs to one of the nearest pools it has not been to, until it no longer [goesOn]; whether it got there.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.digToPool(isNear: (BlockPos) -> Boolean, goesOn: (BlockPos) -> Boolean): Boolean {
+    if (pickaxeTier() == 0) return false
+    val pools = findPools { pool -> walkedTo.none { it.closerThan(pool, 16.0) } && isNear(pool) && !goesOn(pool) }
+    return pools.take(MAX_POOLS).any { pool ->
+        walkedTo += pool
+        listener.step("digging to lava at ${pool.toShortString()}")
+        digTowards(pool) { !goesOn(it) }
+    }
+}
+
+/**
+ * The lava that shows in the caves around, soonest dug to first, where no monsters are and [isGood] takes it.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun Agent.findPools(isGood: (BlockPos) -> Boolean): Sequence<BlockPos> {
+    val level = body.level
+    val feet = body.player.blockPosition()
+    return level.nearestBlocks(feet, POOL_RADIUS, feet.y - level.minY, Int.MAX_VALUE) { pos, state ->
+        state.`is`(Blocks.LAVA) && level.getFluidState(pos).isSource && level.getBlockState(pos.above()).isAir
+    }.distinctBy { Triple(it.x shr 3, it.y shr 3, it.z shr 3) }.map { it to ticksToDig(it) }
+        .filter { it.second < MAX_POOL_TICKS }.sortedBy { it.second }.take(POOLS).map { it.first }.asSequence()
+        .filter { !isHaunted(level, it.above()) && isGood(it) }
+}
+
+private const val POOL_RADIUS = 64
+private const val MAX_POOL_TICKS = 4_000.0
+private const val POOLS = 24
+private const val MAX_POOLS = 2
 
 /**
  * Just over the height below which caves hold lava in place of air.

@@ -189,6 +189,7 @@ public object Items {
 
     @JvmField
     public val FLINT: Item = Item.of("flint")
+    public val GRAVEL: Item = Item.of("gravel")
 
     @JvmField
     public val FLINT_AND_STEEL: Item = Item.of("flint_and_steel")

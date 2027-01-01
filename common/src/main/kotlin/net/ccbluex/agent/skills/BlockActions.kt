@@ -285,10 +285,12 @@ private suspend fun Agent.placeAgainst(slot: Int, pos: BlockPos, against: BlockP
 public suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean = true): Boolean = dig(pos, forDrops, ::diggingSlot)
 
 /**
- * [dig] with the carried slot [slotFor] picks for the block, -1 for none in particular.
+ * [dig] with the carried slot [slotFor] picks for the block, -1 for none in particular; from nearer once more when it
+ * lost sight of the block on the way.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (BlockState) -> Int): Boolean {
     val state = body.level.getBlockState(pos)
@@ -302,7 +304,8 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
         return false
     }
     val current = body.level.getBlockState(pos)
-    return current.isAir || digWithSlot(pos, current, slotFor(current))
+    if (current.isAir || digWithSlot(pos, current, slotFor(current))) return true
+    return seenPoint(pos, null) == null && reach(pos) && digWithSlot(pos, current, slotFor(current))
 }
 
 private suspend fun Agent.digWithSlot(pos: BlockPos, state: BlockState, slot: Int): Boolean {

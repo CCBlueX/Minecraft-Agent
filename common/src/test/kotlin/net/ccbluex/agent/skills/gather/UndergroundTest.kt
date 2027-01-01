@@ -68,6 +68,28 @@ class UndergroundTest {
     }
 
     @Test
+    fun `digs to ore far below and off from the surface beside a cave`() {
+        val world = TestWorld().fill(-40, -60, -40, 40, 0, 40, Blocks.STONE.defaultBlockState())
+            .fill(20, -16, -4, 32, -12, 8, Blocks.AIR.defaultBlockState())
+            .fill(28, -40, 0, 30, -38, 2, Blocks.AIR.defaultBlockState())
+        val harness = miner(world)
+        val ore = BlockPos(28, -41, 1)
+        val isNear = harness.run(maxTicks = 9_000) { digTowards(ore) { it.closerThan(ore, 6.0) } }
+        assertTrue(isNear, "ended at ${harness.mcPlayer.position()}")
+        assertTrue(harness.run { isWayClosed(body.level, BlockPos(32, 1, 5), BlockPos(28, -10, 1)) })
+        assertFalse(harness.run { isWayClosed(body.level, BlockPos(24, 1, 1), ore) })
+    }
+
+    @Test
+    fun `may break a table it placed itself, but none it found`() {
+        val harness = miner(rock().set(4, 1, 0, Blocks.CRAFTING_TABLE.defaultBlockState()))
+        harness.give(Items.CRAFTING_TABLE)
+        val own = assertNotNull(harness.run { placeNearby(AgentItems.CRAFTING_TABLE) })
+        assertTrue(harness.run { mayBreak(own) })
+        assertFalse(harness.run { mayBreak(BlockPos(4, 1, 0)) })
+    }
+
+    @Test
     fun `a shaft goes down and the climb comes back up`() {
         val harness = miner(rock())
         assertEquals(20, harness.run { digShaft(20) { true } })

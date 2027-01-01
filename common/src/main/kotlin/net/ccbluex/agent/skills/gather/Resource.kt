@@ -39,7 +39,7 @@ import net.ccbluex.agent.world.block.BlockState
 @ExperimentalAgentApi
 public enum class Resource(public val tier: Int, public val depth: Int?, public val batch: Int) {
     LOGS(0, null, 6),
-    GRAVEL(0, null, 8),
+    GRAVEL(0, null, 3),
     STONE(1, null, 16),
     COAL(1, 40, 8),
     IRON(2, 16, 3),

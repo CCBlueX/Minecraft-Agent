@@ -23,19 +23,22 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.item.Items
 import java.util.Locale
 import java.util.function.Predicate
 
 /**
  * Mines [count] blocks of [resource] in sight that [allows] lets it, nearest first, and picks up what they drop; with
- * none in sight it looks further, see [search]. Stops once it no longer carries a pickaxe that mines it, as one that
- * broke on the way. Whether it mined any, or got somewhere new to look.
+ * none in sight it digs to one that shows in a cave around or looks further, see [search]. Stops once it no longer
+ * carries a pickaxe that mines it, as one that broke on the way. Whether it mined any, or got somewhere new to look.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
@@ -48,18 +51,47 @@ public suspend fun Agent.gather(
     var mined = 0
     while (body.player.isAlive && mined < count && skipped.size < MAX_SKIPPED) {
         if (pickaxeTier() < resource.tier) return mined > 0
-        val target = findBlock(resource, skipped, allows) ?: break
-        if (!mine(target)) {
+        val target = findBlock(resource, skipped, allows) ?: findFarBlock(resource, skipped, allows) ?: break
+        if (!approach(target) || !mine(target)) {
             skipped += target
             continue
         }
         mined++
     }
+    if (resource == Resource.GRAVEL) siftGravel()
     if (mined > 0) {
         listener.step("gathered ${resource.name.lowercase(Locale.ROOT)} x$mined")
         return true
     }
     return body.player.isAlive && pickaxeTier() >= resource.tier && search(resource, allows)
+}
+
+/**
+ * Digs to where an underground [target] is in reach, as a way through the caves meets what lives there.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.approach(target: BlockPos): Boolean =
+    pickaxeTier() == 0 || depth() <= 0 && body.player.blockY - target.y < SHALLOW ||
+        digTowards(target) { it.closerThan(target, NEAR) }
+
+/**
+ * Places carried gravel and digs it again until it drops flint or runs out.
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.siftGravel() {
+    val inventory = body.player.inventory
+    repeat(MAX_SIFTS) {
+        val slot = slotOfItem(Items.GRAVEL)
+        if (slot == null || inventory.countItem(Items.FLINT) > 0 || !body.player.isAlive) return
+        val feet = body.player.blockPosition()
+        val cell = Direction.Plane.HORIZONTAL.map(feet::relative).firstOrNull {
+            body.level.getBlockState(it).isAir &&
+                body.level.getBlockState(it.below()).isFaceSturdy(body.level, it.below(), Direction.UP)
+        } ?: return
+        if (!placeBlock(slot, cell) || !mine(cell)) return
+    }
 }
 
 /**
@@ -81,14 +113,30 @@ internal fun Agent.pickaxeTier(): Int =
  * @agent claude-opus-5-6
  */
 internal fun Agent.findBlock(resource: Resource, skipped: Set<BlockPos>, allows: Predicate<BlockPos>): BlockPos? {
-    val level = body.level
     val (radius, depth) = if (resource == Resource.STONE) 8 to 3 else 24 to 12
-    return level.nearestBlocks(body.player.blockPosition(), radius, depth, 16) { pos, state ->
-        val dry = BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2))
-            .none { !level.getFluidState(it).isEmpty }
+    return findBlocks(resource, radius, depth, skipped)
+        .firstOrNull { allows.test(it) && (resource != Resource.LOGS || isTree(it)) }
+}
+
+/**
+ * The ore or gravel in the caves farther off that it digs to soonest; null for logs and stone.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun Agent.findFarBlock(resource: Resource, skipped: Set<BlockPos>, allows: Predicate<BlockPos>): BlockPos? {
+    if (resource == Resource.LOGS || resource == Resource.STONE) return null
+    return findBlocks(resource, FAR, FAR_DEPTH, skipped).map { it to ticksToDig(it) }
+        .filter { it.second < MAX_DIG_TICKS }.sortedBy { it.second }.take(CANDIDATES)
+        .firstOrNull { allows.test(it.first) }?.first
+}
+
+private fun Agent.findBlocks(resource: Resource, radius: Int, depth: Int, skipped: Set<BlockPos>): List<BlockPos> {
+    val level = body.level
+    return level.nearestBlocks(body.player.blockPosition(), radius, depth, Int.MAX_VALUE) { pos, state ->
         resource.matches(state) && skipped.none { it.distChessboard(pos) <= SKIPPED_AROUND } &&
-            level.isExposed(pos) && allows.test(pos) && dry
-    }.firstOrNull { resource != Resource.LOGS || isTree(it) }
+            level.isExposed(pos) && BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2))
+                .all { level.getFluidState(it).isEmpty }
+    }
 }
 
 /**
@@ -142,6 +190,25 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
  * Less deep than this, new ground above shows more than a tunnel.
  */
 private const val SHALLOW = 8
+
+private const val FAR = 40
+private const val FAR_DEPTH = 80
+private const val MAX_DIG_TICKS = 2_500.0
+
+/**
+ * How many blocks farther off, the soonest dug to first, it thinks about.
+ */
+private const val CANDIDATES = 48
+
+/**
+ * From this near, the way to a block is part of mining it.
+ */
+private const val NEAR = 6.0
+
+/**
+ * One gravel in ten drops flint, so this many nearly always do.
+ */
+private const val MAX_SIFTS = 40
 
 /**
  * How many blocks out of reach it tries before it looks elsewhere.

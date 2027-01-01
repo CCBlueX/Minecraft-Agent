@@ -21,13 +21,11 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Mob
-import kotlin.math.ceil
 
 /**
  * Whether the way from [from] to [to] goes into a cave, deeper into one or to where monsters are in one.
@@ -40,18 +38,22 @@ internal fun leadsIntoCave(level: Level, from: BlockPos, to: BlockPos): Boolean 
 }
 
 /**
- * Whether the straight way from [from] to [to] passes a cave, see [leadsIntoCave].
+ * Whether the way dug from [from] to [to] passes a cave, see [isWayClosed], or ends where monsters are. The last
+ * blocks may open one: what shows in a wall is mined from behind it.
  *
  * @agent claude-opus-5-6
  */
-internal fun passesCave(level: Level, from: BlockPos, to: BlockPos): Boolean {
-    val start = Vec3.atCenterOf(from)
-    val way = Vec3.atCenterOf(to).subtract(start)
-    val steps = ceil(way.length() / 2).toInt().coerceAtLeast(1)
-    return (1..steps).any { step ->
-        leadsIntoCave(level, from, BlockPos.containing(start.add(way.scale(step.toDouble() / steps))))
-    }
-}
+internal fun passesCave(level: Level, from: BlockPos, to: BlockPos): Boolean =
+    isHaunted(level, to) || !isWayClosed(level, from, to)
+
+/**
+ * Whether the way dug from [from] to [to] stays in the rock, but for its first and last blocks.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun isWayClosed(level: Level, from: BlockPos, to: BlockPos): Boolean = digWay(from, to)
+    .filter { !it.closerThan(from, WALL) && !it.closerThan(to, WALL) }
+    .none { openCells(level, it) > CAVE || isHaunted(level, it) }
 
 /**
  * Whether [pos] lies in the open or at its edge with monsters around, seen or not.
@@ -72,3 +74,5 @@ private fun openCells(level: BlockGetter, pos: BlockPos): Int =
 private const val TUNNELS = 30
 
 private const val CAVE = 55
+
+private const val WALL = 5.0
