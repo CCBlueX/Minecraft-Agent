@@ -31,6 +31,7 @@ import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import net.ccbluex.agent.world.block.Blocks as AgentBlocks
 import net.ccbluex.agent.world.item.Items as AgentItems
+import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -58,6 +59,27 @@ class UndergroundTest {
         assertTrue(harness.run { climbToSurface() })
         assertEquals(1, harness.mcPlayer.blockY)
         assertEquals(0f, harness.fallDamageTaken)
+    }
+
+    @Test
+    fun `takes as many ticks on a busy machine`() {
+        fun ticks(): Int {
+            val harness = miner(rock().fill(-5, -14, -5, 5, -8, 5, Blocks.AIR.defaultBlockState()))
+            harness.run(maxTicks = 4_000) {
+                digShaft(20) { true }
+                climbToSurface()
+            }
+            return harness.totalTicks
+        }
+        val calm = ticks()
+        val load = List(Runtime.getRuntime().availableProcessors() * 2) {
+            thread(isDaemon = true) { while (!Thread.currentThread().isInterrupted) Thread.onSpinWait() }
+        }
+        try {
+            assertEquals(calm, ticks())
+        } finally {
+            load.forEach(Thread::interrupt)
+        }
     }
 
     @Test
