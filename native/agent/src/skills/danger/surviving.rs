@@ -268,8 +268,8 @@ impl Agent {
                     let health = self.read(|body| body.vitals().health);
                     !has_creeper && (health > HURT * 0.75 || health <= 0.0)
                 };
-                let is_won = requires(is_bearable, within(300, self.chase(id))).await;
-                if is_won.flatten().is_none() {
+                let is_won = requires(is_bearable, within(300, self.fight(id))).await;
+                if is_won.flatten() != Some(Ok(())) && self.is_alive() {
                     memory.note_escape(id);
                     self.stop_walking();
                     self.escape(memory).await;
@@ -291,7 +291,7 @@ impl Agent {
                 let is_close = nearest.distance < 3.5 && nearest.menace != Menace::Creeper;
                 if is_close {
                     self.hold_weapon();
-                    within(40, self.chase(nearest.id)).await;
+                    let _ = within(40, self.fight(nearest.id)).await;
                 } else {
                     self.step(format!("shut in from {}", self.show(&near)));
                     self.shut_in(&dangers).await;
@@ -312,7 +312,7 @@ impl Agent {
         wait_ticks(1).await;
     }
 
-    fn hold_weapon(&self) {
+    pub(in crate::skills) fn hold_weapon(&self) {
         let weapon = self.read(|body| {
             let inventory = body.inventory();
             let best = inventory.best_slot(|stack| weapon_score(stack, body.catalog()));

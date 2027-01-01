@@ -19,22 +19,23 @@
 
 use super::Fight;
 use crate::skills::void_rescue::VoidRescue;
-use crate::skills::{Agent, Obstacle, SkillLevel};
+use crate::skills::{Agent, Obstacle, SkillLevel, Tasks};
 use crate::tick::next_tick;
 
 /// @agent claude-opus-5-6
 struct Bout<'a> {
     agent: &'a Agent,
     target: i32,
+    defends: bool,
 }
 
 impl Drop for Bout<'_> {
     fn drop(&mut self) {
-        self.agent.tasks(|tasks| {
-            if let Some(fight) = tasks.get_mut::<Fight>() {
-                fight.leave(self.target);
-            }
-        });
+        if self.defends {
+            self.agent.with_fight(|fight| fight.leave(self.target));
+        } else if let Some(mut fight) = self.agent.tasks(Tasks::remove::<Fight>) {
+            fight.stand(self.agent);
+        }
     }
 }
 
@@ -57,11 +58,15 @@ impl Agent {
     }
 
     pub async fn fight(&self, target: i32) -> Result<(), Obstacle> {
-        self.with_fight(|fight| fight.attack(target));
         let _bout = Bout {
             agent: self,
             target,
+            defends: self.tasks(|tasks| tasks.position::<Fight>().is_some()),
         };
+        self.with_fight(|fight| {
+            fight.attack(target);
+            fight.is_awaited = true;
+        });
         loop {
             next_tick().await;
             if !self.is_alive() {

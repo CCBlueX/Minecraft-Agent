@@ -97,6 +97,7 @@ pub struct Fight {
     popped_at: Option<u64>,
     chased: Option<(DVec3, Walk)>,
     failed_walks: u32,
+    is_awaited: bool,
 }
 
 impl Fight {
@@ -121,6 +122,7 @@ impl Fight {
             popped_at: None,
             chased: None,
             failed_walks: 0,
+            is_awaited: false,
             skill_level,
         }
     }
@@ -129,11 +131,13 @@ impl Fight {
         self.targets.engaged = Some(entity);
         self.targets.ended = None;
         self.failed_walks = 0;
+        self.is_awaited = false;
     }
 
     pub fn leave(&mut self, entity: i32) {
         if self.targets.engaged == Some(entity) {
             self.targets.engaged = None;
+            self.is_awaited = false;
         }
     }
 
@@ -382,7 +386,9 @@ impl Task for Fight {
             }
             Step::Chase(pos) => self.chase(agent, pos),
         }
-        agent.pause_runs();
+        if !self.is_awaited {
+            agent.pause_runs();
+        }
     }
 }
 
