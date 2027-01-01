@@ -25,10 +25,8 @@ import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.natives.NativeRegion
 import net.ccbluex.agent.natives.NativeRegistry
 import net.ccbluex.agent.natives.NativeSnapshot
-import net.ccbluex.agent.natives.NativeWorld
 import net.ccbluex.agent.v26_4_1.GameBlocks
 import net.ccbluex.agent.v26_4_1.NativeBlocks
-import net.ccbluex.agent.v26_4_1.putStates
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.block.BlockState
@@ -38,7 +36,6 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.chunk.PalettedContainer
-import net.minecraft.world.level.levelgen.structure.BoundingBox
 import net.minecraft.world.level.material.FluidState
 import net.minecraft.core.BlockPos as McBlockPos
 import net.minecraft.world.level.block.state.BlockState as McBlockState
@@ -58,6 +55,7 @@ public class LevelSnapshot internal constructor(
     private val borderMaxX: Double,
     private val borderMinZ: Double,
     private val borderMaxZ: Double,
+    private val copies: NativeCopies = NativeCopies(minY, height),
 ) : LevelBlocks, GameBlocks, NativeSnapshot {
 
     override val blocks: BlockGetter = object : BlockGetter {
@@ -107,18 +105,10 @@ public class LevelSnapshot internal constructor(
      * @agent claude-opus-5-6
      */
     @InternalAgentApi
-    override fun toNative(): NativeRegion = NativeWorld(registry, minY, height).use { world ->
-        world.setBorder(borderMinX, borderMinZ, borderMaxX, borderMaxZ)
-        val box = BoundingBox.encapsulatingPositions(sections.keys.map { SectionPos.of(it).origin() }).orElse(EMPTY)
-        for ((key, states) in sections.long2ObjectEntrySet().map { it.longKey to it.value }) {
-            val (x, y, z) = Triple(SectionPos.x(key), SectionPos.y(key), SectionPos.z(key))
-            if (states == null) world.putAir(x, y, z) else world.putStates(x, y, z, states)
-        }
-        world.region(BlockPos(box.minX(), box.minY(), box.minZ()), BlockPos(box.maxX(), box.maxY(), box.maxZ()))
-    }
+    override fun toNative(): NativeRegion =
+        copies.region(sections) { it.setBorder(borderMinX, borderMinZ, borderMaxX, borderMaxZ) }
 
     private companion object {
-        val EMPTY = BoundingBox(McBlockPos.ZERO)
         val AIR: McBlockState = Blocks.AIR.defaultBlockState()
         val VOID_AIR: McBlockState = Blocks.VOID_AIR.defaultBlockState()
 

@@ -35,9 +35,12 @@ import java.lang.foreign.ValueLayout.JAVA_SHORT
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeWorld(registry: NativeRegistry, minY: Int, height: Int) : AutoCloseable {
-
-    private val arena = Arena.ofShared()
+public class NativeWorld(
+    registry: NativeRegistry,
+    minY: Int,
+    height: Int,
+    private val arena: Arena = Arena.ofShared(),
+) : AutoCloseable {
 
     internal val segment: MemorySegment =
         create(arena, FREE) { out -> NEW.invoke(registry.segment, minY, height, out) }
