@@ -19,4 +19,7 @@ dependencies {
         "gametestRuntimeOnly"(libs.litematica)
         "gametestRuntimeOnly"(libs.malilib)
     }
+    if (providers.gradleProperty("gameTestNative").isPresent) {
+        "gametestRuntimeOnly"(project(":native"))
+    }
 }

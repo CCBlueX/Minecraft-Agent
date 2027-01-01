@@ -73,6 +73,7 @@ public class BlockDestination(positions: Collection<BlockPos>) : Destination {
     }
 
     private val set = positions.toSet()
+    internal val positions: Collection<BlockPos> get() = this.set
     private val packed = LongOpenHashSet(set.size).apply {
         set.forEach { add(it.asLong()) }
     }
@@ -130,8 +131,8 @@ public data class NearDestination(public val center: Vec3, public val radius: Do
  */
 public class StageDestination(
     public val goal: Destination,
-    private val start: Vec3,
-    private val range: Double,
+    internal val start: Vec3,
+    internal val range: Double,
     private val terrain: Terrain,
 ) : Destination {
 

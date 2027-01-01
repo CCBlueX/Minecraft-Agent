@@ -36,7 +36,7 @@ public class NativeRegion internal constructor(world: NativeWorld, min: BlockPos
 
     private val arena = Arena.ofShared()
 
-    private val segment: MemorySegment = Arena.ofConfined().use { local ->
+    internal val segment: MemorySegment = Arena.ofConfined().use { local ->
         val low = local.allocateFrom(JAVA_INT, min.x, min.y, min.z)
         val high = local.allocateFrom(JAVA_INT, max.x, max.y, max.z)
         create(arena, FREE) { out -> NEW.invoke(world.segment, low, high, out) }
