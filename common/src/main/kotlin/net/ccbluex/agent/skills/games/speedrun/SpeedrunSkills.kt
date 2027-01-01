@@ -37,7 +37,7 @@ import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.fillWater
 import net.ccbluex.agent.skills.gather.findLava
 import net.ccbluex.agent.skills.gather.gather
-import net.ccbluex.agent.skills.gather.leadsIntoCave
+import net.ccbluex.agent.skills.gather.passesCave
 import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.nether.BarterGoals
@@ -117,7 +117,7 @@ internal class SpeedrunSkills(
     private suspend fun gather(step: Step.Gather): Boolean {
         if (step.resource == Resource.LOGS && agent.depth() > TREE_DEPTH) agent.climbToSurface()
         return agent.gather(step.resource, step.count) { cell ->
-            step.resource.depth == null || !leadsIntoCave(agent.body.level, agent.body.player.blockPosition(), cell)
+            step.resource.depth == null || !passesCave(agent.body.level, agent.body.player.blockPosition(), cell)
         }
     }
 

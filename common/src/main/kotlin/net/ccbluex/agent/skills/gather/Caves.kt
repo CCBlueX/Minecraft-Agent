@@ -21,11 +21,13 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Mob
+import kotlin.math.ceil
 
 /**
  * Whether the way from [from] to [to] goes into a cave, deeper into one or to where monsters are in one.
@@ -35,6 +37,20 @@ import net.ccbluex.agent.world.entity.Mob
 internal fun leadsIntoCave(level: Level, from: BlockPos, to: BlockPos): Boolean {
     if (to.y >= level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, to.x, to.z) - 2) return false
     return openCells(level, to).let { it > CAVE && it > openCells(level, from) } || isHaunted(level, to)
+}
+
+/**
+ * Whether the straight way from [from] to [to] passes a cave, see [leadsIntoCave].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun passesCave(level: Level, from: BlockPos, to: BlockPos): Boolean {
+    val start = Vec3.atCenterOf(from)
+    val way = Vec3.atCenterOf(to).subtract(start)
+    val steps = ceil(way.length() / 2).toInt().coerceAtLeast(1)
+    return (1..steps).any { step ->
+        leadsIntoCave(level, from, BlockPos.containing(start.add(way.scale(step.toDouble() / steps))))
+    }
 }
 
 /**
