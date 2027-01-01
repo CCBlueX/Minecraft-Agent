@@ -40,9 +40,9 @@ use std::{ptr, slice, str};
 
 /// @agent claude-opus-5-6
 #[derive(Default)]
-struct Seen {
+pub(super) struct Seen {
     attacks: Vec<i32>,
-    selected: Option<u32>,
+    pub(super) selected: Option<u32>,
     reasons: Vec<String>,
 }
 
@@ -159,8 +159,8 @@ const STANCE: Stance = Stance {
 };
 
 /// @agent claude-opus-5-6
-fn new(seen: &mut Seen, rules: &Rules) -> Result<*mut Fight, String> {
-    let actions = Actions {
+pub(super) fn actions(seen: &mut Seen) -> Actions {
+    Actions {
         context: ptr::from_mut(seen).cast(),
         is_opponent,
         is_cooling,
@@ -173,7 +173,12 @@ fn new(seen: &mut Seen, rules: &Rules) -> Result<*mut Fight, String> {
         release_item: nothing,
         score: backwards,
         decide,
-    };
+    }
+}
+
+/// @agent claude-opus-5-6
+fn new(seen: &mut Seen, rules: &Rules) -> Result<*mut Fight, String> {
+    let actions = actions(seen);
     let (senses, mut fight) = (senses(), ptr::null_mut());
     let status =
         unsafe { ma_fight_new(senses, &raw const actions, &LEVEL, rules, 1, &raw mut fight) };
@@ -186,7 +191,7 @@ fn new(seen: &mut Seen, rules: &Rules) -> Result<*mut Fight, String> {
 }
 
 /// @agent claude-opus-5-6
-fn opponent() -> Entity {
+pub(super) fn opponent() -> Entity {
     Entity {
         id: 7,
         kind: 0,

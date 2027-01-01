@@ -61,14 +61,14 @@ internal class VoidSafety : VoidRescue {
         val body = agent.body
         val player = body.player
         freeFall.tick(player.y)
-        if (isFlying(agent)) {
+        if (freeFall.isFlying(body)) {
             endFall(agent)
             return
         }
         val position = player.position()
         if (player.onGround()) {
             val slipping = safeGround != null &&
-                player.deltaMovement.horizontalDistanceSqr() >= AT_REST &&
+                !isAtRest(player.deltaMovement) &&
                 EdgeHold.fallsIntoVoid(body, Input.EMPTY, safeWalk = false)
             if (!EdgeHold.isOverVoid(player, position) && !slipping) safeGround = position
             endFall(agent)
@@ -100,12 +100,12 @@ internal class VoidSafety : VoidRescue {
     override fun guard(agent: Agent, input: Input): Input {
         val body = agent.body
         val player = body.player
-        if (falling || isFlying(agent) || agent.navigator.isBuilding) return input
+        if (falling || freeFall.isFlying(body) || agent.navigator.isBuilding) return input
         if (!player.onGround()) return guardAir(body, player.position(), input)
-        if (input == Input.EMPTY && player.deltaMovement.horizontalDistanceSqr() < AT_REST) return input
+        if (input == Input.EMPTY && isAtRest(player.deltaMovement)) return input
         val hold = EdgeHold.of(body, input)
         if (hold == EdgeHold.NONE) return input
-        val driftingOff = player.deltaMovement.horizontalDistanceSqr() >= AT_REST &&
+        val driftingOff = !isAtRest(player.deltaMovement) &&
             EdgeHold.fallsIntoVoid(body, Input.EMPTY, safeWalk = false)
         if (hold == EdgeHold.STOP || driftingOff) {
             inwardRecovery(body, player.position())?.let { return it }
@@ -122,7 +122,7 @@ internal class VoidSafety : VoidRescue {
     private fun inwardRecovery(body: AgentBody, position: Vec3): Input? {
         val vel = body.player.deltaMovement
         val target = safeGround?.takeIf { it.horizontalDistanceTo(position) > RECOVERY_MIN_DIST }
-            ?: vel.takeIf { it.horizontalDistanceSqr() >= AT_REST }
+            ?: vel.takeIf { !isAtRest(it) }
                 ?.let { position.subtract(it.x * RECOVERY_BRAKE_SCALE, 0.0, it.z * RECOVERY_BRAKE_SCALE) }
             ?: return null
         val rescue = steering(position, target, body.inputYRot)
@@ -194,6 +194,8 @@ internal class VoidSafety : VoidRescue {
          */
         private const val AT_REST = 1.0E-6
 
+        fun isAtRest(motion: Vec3): Boolean = motion.horizontalDistanceSqr() < AT_REST
+
         private const val PEARL_RANGE = 36.0
         private const val PEARL_TICKS = 40L
 
@@ -224,15 +226,5 @@ internal class VoidSafety : VoidRescue {
                 keys.forward && !keys.shift,
             )
         }
-    }
-
-    /**
-     * Creative flight, an elytra glide, or the host's flight such as a fly module while it holds the player up: one
-     * that is on while the player falls freely does not count, so the fall is caught as any other.
-     */
-    private fun isFlying(agent: Agent): Boolean {
-        val player = agent.body.player
-        val hostFlies = agent.body.isFlying && !freeFall.isFalling
-        return player.abilities.flying || player.isFallFlying || hostFlies
     }
 }

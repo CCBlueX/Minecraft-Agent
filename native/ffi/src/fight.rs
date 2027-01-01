@@ -20,18 +20,14 @@
 use crate::error::{Error, guard};
 use crate::follower::{Pressed, View};
 use crate::memory::{array, free, get, get_mut};
-use crate::numbers::position;
 use crate::player::{MotionTraits, Player};
 use crate::puppet::{Actions, Puppet};
 use crate::rules::{Rules, SkillLevel};
 use crate::score::{Change, change};
 use crate::senses::Senses;
-use minecraft_agent::item::{Inventory, Menu};
 use minecraft_agent::pathfinder::terrain::Terrain;
-use minecraft_agent::simulation::{self, Motion, MotionTraits as Traits};
 use minecraft_agent::skills;
 use minecraft_agent::skills::fight::{self, Area, Decision, Step};
-use minecraft_agent::world::Mechanics;
 use std::mem;
 use std::str;
 use std::sync::Arc;
@@ -69,7 +65,6 @@ pub struct Bout {
 pub struct Fight {
     fight: fight::Fight,
     puppet: Puppet,
-    traits: Option<MotionTraits>,
     area: Option<Area>,
     engaged: Option<i32>,
     tick: u64,
@@ -176,25 +171,7 @@ pub unsafe extern "C" fn ma_fight_new(
         *out = Box::into_raw(Box::new(Fight {
             area: fight.rules.area,
             fight,
-            puppet: Puppet {
-                actions,
-                player: simulation::Player::default(),
-                motion: Motion::new(Mechanics::V26_4_1, Traits::default()),
-                view: View::default(),
-                attack_reach: 3.0,
-                attack_strength: 1.0,
-                is_using_item: false,
-                id: 0,
-                senses: Senses {
-                    catalog,
-                    vitals: skills::Vitals::default(),
-                    inventory: Inventory::default(),
-                    entities: Vec::new(),
-                },
-                menu: Menu::default(),
-                pressed: Pressed::default(),
-            },
-            traits: None,
+            puppet: Puppet::new(actions, catalog),
             engaged: None,
             tick: 0,
         }));
@@ -251,20 +228,11 @@ pub unsafe extern "C" fn ma_fight_tick(
         let fight = get_mut(fight, "the fight")?;
         let senses = get_mut(senses, "the senses")?;
         let terrain = Arc::clone(get(terrain, "the terrain")?);
-        let traits = get(traits, "the traits")?;
         let stance = get(stance, "the stance")?;
         let (pressed, out) = (get_mut(pressed, "the keys")?, get_mut(out, "the bout")?);
-        let player = simulation::Player::try_from(get(player, "the player")?)?;
-        fight.puppet.player = simulation::Player {
-            pos: position(player.pos.to_array()),
-            ..player
-        };
-        fight.puppet.view = *get(view, "the view")?;
-        fight.puppet.pressed = Pressed::default();
-        if fight.traits.as_ref() != Some(traits) {
-            fight.traits = Some(*traits);
-            fight.puppet.motion = Motion::new(terrain.region().mechanics(), traits.into());
-        }
+        fight
+            .puppet
+            .place(terrain.region().mechanics(), traits, player, view)?;
         fight.engage((stance.has_engaged != 0).then_some(stance.engaged));
         mem::swap(&mut fight.puppet.senses, senses);
         fight.take(stance);

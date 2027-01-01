@@ -38,12 +38,12 @@ import java.lang.invoke.MethodHandles
  * @agent claude-opus-5-6
  */
 internal interface NativeActions {
-    fun isOpponent(entity: Int): Boolean
-    fun isCooling(item: Int): Boolean
+    fun isOpponent(entity: Int): Boolean = false
+    fun isCooling(item: Int): Boolean = false
     fun select(slot: Int)
     fun swap(slot: Int, hotbar: Int)
-    fun attack(entity: Int)
-    fun swing()
+    fun attack(entity: Int) {}
+    fun swing() {}
     fun useItem(hand: InteractionHand): NativeUse
     fun useItemOn(hit: BlockHitResult): Boolean
     fun releaseItem()
@@ -51,12 +51,12 @@ internal interface NativeActions {
     /**
      * What the host's score at [index] of the list [kind] gives [candidate].
      */
-    fun score(kind: Int, index: Int, candidate: NativeCandidate): Double
+    fun score(kind: Int, index: Int, candidate: NativeCandidate): Double = 0.0
 
     /**
      * It hits [entity] first from now on, or moves another way if that is null, mostly for [reason].
      */
-    fun decided(entity: Int?, score: Double, reason: String)
+    fun decided(entity: Int?, score: Double, reason: String) {}
 }
 
 /**

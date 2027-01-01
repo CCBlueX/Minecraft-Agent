@@ -27,7 +27,7 @@ use super::shoot::Pearl;
 use super::{Agent, Body, Hand, Task};
 use crate::item::ItemKind;
 use crate::math::{DVec3, block_pos};
-use crate::navigation::Rotation;
+use crate::navigation::{LookPurpose, Rotation, Turning};
 use crate::pathfinder::terrain::Terrain;
 use crate::simulation::{Input, LedgeStop};
 use crate::world::Region;
@@ -38,6 +38,7 @@ use hold::falls_into_void;
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct VoidRescue {
+    pub spawn: Option<DVec3>,
     safe_ground: Option<DVec3>,
     is_falling: bool,
     pearl_at: u64,
@@ -72,6 +73,11 @@ fn is_moving(motion: DVec3) -> bool {
 }
 
 impl VoidRescue {
+    pub fn step(&mut self, body: &mut dyn Body, region: &Region, tick: u64) -> Option<Input> {
+        self.watch(body, region);
+        self.is_falling.then(|| self.rescue(body, region, tick))
+    }
+
     fn watch(&mut self, body: &dyn Body, region: &Region) {
         let (player, still) = (body.player(), body.rotation().still());
         if player.on_ground {
@@ -104,21 +110,31 @@ impl VoidRescue {
             Support::Place(aim) => Some(aim),
             Support::None => self.throw_pearl(body, region, tick),
         };
-        let aim = aim.unwrap_or_else(|| body.rotation());
-        let keys = self.safe_ground.map(|ground| steer(pos, ground, aim));
-        keys.unwrap_or_else(|| aim.still())
+        let heading = match body.turning() {
+            Turning::Instant => aim.unwrap_or_else(|| body.rotation()),
+            Turning::Paced(_) => {
+                if let Some(aim) = aim {
+                    body.look(aim, LookPurpose::Steer);
+                }
+                body.view()
+            }
+        };
+        let keys = self.safe_ground.map(|ground| steer(pos, ground, heading));
+        keys.unwrap_or_else(|| heading.still())
     }
 
     fn throw_pearl(&mut self, body: &mut dyn Body, region: &Region, tick: u64) -> Option<Rotation> {
         let (pos, ground) = (body.player().pos, self.safe_ground?);
-        let is_low = pos.y <= ground.y - 1.0;
-        let is_near = (ground.x - pos.x).hypot(ground.z - pos.z) <= 36.0;
-        if tick < self.pearl_at || !is_low || !is_near {
+        if tick < self.pearl_at || pos.y > ground.y - 1.0 {
             return None;
         }
+        let distance = |place: &DVec3| (place.x - pos.x).hypot(place.z - pos.z);
+        let places = [Some(ground), self.spawn].into_iter().flatten();
+        let places = places.filter(|place| distance(place) <= 36.0);
+        let place = places.min_by(|one, other| distance(one).total_cmp(&distance(other)))?;
         let slot = clutch::slot_of(body, ItemKind::EnderPearl)?;
         let pearl = Pearl::new(body, region);
-        let aim = pearl.to_ground(ground)?;
+        let aim = pearl.to_ground(place)?;
         clutch::hold(body, slot);
         if pearl.landing(body.rotation(), pos.y).is_some() && body.use_item(Hand::Main) {
             self.pearl_at = tick + 40;
@@ -126,14 +142,14 @@ impl VoidRescue {
         Some(aim)
     }
 
-    fn way_in(&self, body: &dyn Body, region: &Region) -> Option<Input> {
+    fn way_in(&self, body: &dyn Body, region: &Region, rotation: Rotation) -> Option<Input> {
         let player = body.player();
         let motion = player.delta_movement;
         let ground = self
             .safe_ground
             .filter(|ground| (ground.x - player.pos.x).hypot(ground.z - player.pos.z) > 0.4);
         let brake = || is_moving(motion).then(|| player.pos - motion.with_y(0.0) * 8.0);
-        let keys = steer(player.pos, ground.or_else(brake)?, body.rotation());
+        let keys = steer(player.pos, ground.or_else(brake)?, rotation);
         let held = Input {
             ledge_stop: LedgeStop::Always,
             ..keys
@@ -147,9 +163,7 @@ impl Task for VoidRescue {
     fn tick(&mut self, agent: &Agent) {
         let (terrain, tick) = (agent.terrain(), agent.ticks());
         let region = terrain.region();
-        agent.act(|body| self.watch(body, region));
-        if self.is_falling {
-            let keys = agent.act(|body| self.rescue(body, region, tick));
+        if let Some(keys) = agent.act(|body| self.step(body, region, tick)) {
             agent.pause_runs();
             agent.press(keys);
         }
@@ -168,11 +182,7 @@ impl Task for VoidRescue {
                 return input;
             };
             return match falls_into_void(body, region, &input, true) {
-                true => Input {
-                    y_rot: input.y_rot,
-                    x_rot: input.x_rot,
-                    ..steer(player.pos, ground, Rotation::of(&input))
-                },
+                true => steer(player.pos, ground, Rotation::of(&input)),
                 false => input,
             };
         }
@@ -187,13 +197,9 @@ impl Task for VoidRescue {
         let drifts =
             is_moving(player.delta_movement) && falls_into_void(body, region, &still, false);
         if (hold == EdgeHold::Stop || drifts)
-            && let Some(way_in) = self.way_in(body, region)
+            && let Some(way_in) = self.way_in(body, region, Rotation::of(&input))
         {
-            return Input {
-                y_rot: input.y_rot,
-                x_rot: input.x_rot,
-                ..way_in
-            };
+            return way_in;
         }
         let keys = match hold {
             EdgeHold::Stop => still,

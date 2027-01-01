@@ -23,10 +23,12 @@ use crate::navigation::{Rotation, clip};
 use crate::prediction::{MAX_TICKS, Place};
 use crate::simulation::{Flight, Shot};
 use crate::world::{Mechanics, Region};
+use strum::FromRepr;
 
 /// From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L34-L38)
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, FromRepr)]
+#[repr(u8)]
 pub enum Clearance {
     Any,
     Clear,

@@ -122,14 +122,14 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         cells.mapNotNull { pos -> world.getBlock(pos.x, pos.y, pos.z)?.let { pos to it } }
 
     /**
-     * What a walker near [pos] asks about these blocks, as they are now.
+     * What a walker near [pos] asks about these blocks, as they are now. Null for [canSprint] takes what is there.
      */
-    internal fun terrainAt(pos: BlockPos, canSprint: Boolean): MemorySegment {
+    internal fun terrainAt(pos: BlockPos, canSprint: Boolean? = null): MemorySegment {
         tick++
         copyChanged()
         followBorder()
-        val area = areas.firstOrNull { it.canSprint == canSprint && it.isAround(pos) }
-            ?: Area(pos, canSprint).also(areas::add)
+        val area = areas.firstOrNull { (canSprint ?: it.canSprint) == it.canSprint && it.isAround(pos) }
+            ?: Area(pos, canSprint ?: true).also(areas::add)
         area.usedAt = tick
         if (areas.size > 1 && areas.removeIf { tick - it.usedAt > KEPT_CALLS }) dropColumns()
         return area.terrain()

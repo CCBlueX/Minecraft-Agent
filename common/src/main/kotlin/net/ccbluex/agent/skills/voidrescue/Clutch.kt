@@ -56,7 +56,7 @@ internal object Clutch {
      * of a normal bot (15 degrees of yaw, 10.5 of pitch a tick) it takes seven ticks to look down from level.
      */
     val LOOK = LookPurpose.STEER
-    private const val PLACE_REACH = 4.5
+    const val PLACE_REACH = 4.5
 
     /**
      * How many cells out from where the body comes down the chain of blocks may start.

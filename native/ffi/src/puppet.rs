@@ -17,13 +17,18 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::error::Error;
 use crate::follower::{Hit, Pressed, View};
+use crate::memory::get;
+use crate::numbers::{movement, position};
+use crate::player::{self, MotionTraits};
 use crate::senses::Senses;
 use minecraft_agent::item::{Catalog, Click, Inventory, Item, Menu, OFFHAND};
 use minecraft_agent::math::{BlockPos, DVec3};
 use minecraft_agent::navigation::{self, LookPurpose, Pace, Rotation, Turning};
-use minecraft_agent::simulation::{Input, Motion, Player};
+use minecraft_agent::simulation::{Input, Motion, MotionTraits as Traits, Player};
 use minecraft_agent::skills::{Body, Entity, Hand, Vitals};
+use minecraft_agent::world::Mechanics;
 use std::ffi::c_void;
 use std::sync::Arc;
 
@@ -96,6 +101,54 @@ pub struct Puppet {
     pub senses: Senses,
     pub menu: Menu,
     pub pressed: Pressed,
+    traits: Option<MotionTraits>,
+}
+
+impl Puppet {
+    pub fn new(actions: Actions, catalog: Arc<Catalog>) -> Self {
+        Self {
+            actions,
+            player: Player::default(),
+            motion: Motion::new(Mechanics::V26_4_1, Traits::default()),
+            view: View::default(),
+            attack_reach: 3.0,
+            attack_strength: 1.0,
+            is_using_item: false,
+            id: 0,
+            senses: Senses {
+                catalog,
+                vitals: Vitals::default(),
+                inventory: Inventory::default(),
+                entities: Vec::new(),
+            },
+            menu: Menu::default(),
+            pressed: Pressed::default(),
+            traits: None,
+        }
+    }
+
+    pub unsafe fn place(
+        &mut self,
+        mechanics: Mechanics,
+        traits: *const MotionTraits,
+        player: *const player::Player,
+        view: *const View,
+    ) -> Result<(), Error> {
+        let (traits, view) = unsafe { (get(traits, "the traits")?, get(view, "the view")?) };
+        let player = Player::try_from(unsafe { get(player, "the player") }?)?;
+        self.player = Player {
+            pos: position(player.pos.to_array()),
+            delta_movement: movement(player.delta_movement.to_array()),
+            ..player
+        };
+        self.view = *view;
+        self.pressed = Pressed::default();
+        if self.traits.as_ref() != Some(traits) {
+            self.traits = Some(*traits);
+            self.motion = Motion::new(mechanics, traits.into());
+        }
+        Ok(())
+    }
 }
 
 impl navigation::Body for Puppet {
