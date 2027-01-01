@@ -20,8 +20,10 @@
 package net.ccbluex.agent.pathfinder.walk
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
 
 /**
  * From LiquidBounce: [Moves.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Moves.kt#L52-L54)
@@ -40,7 +42,7 @@ internal fun interface JumpFilter {
  *
  * @agent claude-opus-5-5
  */
-internal class Parkour(terrain: Terrain, abilities: WalkAbilities, private val sink: Sink) {
+internal class Parkour(private val terrain: Terrain, abilities: WalkAbilities, private val sink: Sink) {
 
     private val maxJumpDrop = abilities.safeFall + if (abilities.riskyJumps) RISKY_JUMP_DROP else 1
     private val jumpPenalty = if (abilities.riskyJumps) 0.0 else Costs.JUMP_PENALTY
@@ -49,6 +51,8 @@ internal class Parkour(terrain: Terrain, abilities: WalkAbilities, private val s
 
     /**
      * Passes the jumps from [from], standing at [fromHeight], to spots [isJumpWorth] to [sink].
+     *
+     * @agent claude-opus-5-6
      */
     fun forEach(from: BlockPos, fromHeight: Double, isJumpWorth: JumpFilter) {
         val feet = Vec3(from.x + 0.5, fromHeight, from.z + 0.5)
@@ -62,7 +66,8 @@ internal class Parkour(terrain: Terrain, abilities: WalkAbilities, private val s
             }
             val plan = jumps.plan(from, fromHeight, BlockPos(tx, ty, tz), top)
             if (plan != null) {
-                sink.accept(tx, ty, tz, plan.ticks(feet) + jumpPenalty, plan)
+                val floor = terrain.state(tx, Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5), tz).block
+                sink.accept(tx, ty, tz, plan.ticks(feet) + jumpPenalty + Costs.trample(floor), plan)
                 if (drop) drops++ else planned++
             }
             planned < MAX_JUMPS

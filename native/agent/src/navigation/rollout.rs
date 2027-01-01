@@ -19,9 +19,9 @@
 
 use super::pilot::{Gait, Pilot};
 use super::track::{Progress, Track};
-use crate::math::{DVec3, IVec3, block_pos};
+use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::pathfinder::terrain::Terrain;
-use crate::pathfinder::walk::Abilities;
+use crate::pathfinder::walk::{Abilities, costs};
 use crate::simulation::{Input, Motion, Player};
 
 /// @agent claude-opus-5-6
@@ -103,17 +103,23 @@ impl Course<'_> {
         let (mut player, mut inputs) = (*player, Vec::with_capacity(32));
         let was_hurt = self.is_hurt(&player);
         let first = progress.index;
+        let mut trampled = 0.0;
         while inputs.len() < 14 || !self.is_supported(&player) {
             if inputs.len() >= 70 {
                 return None;
             }
             let input = pilot.input(&player, progress);
-            let fallen = player.fall_distance;
+            let (fallen, from) = (player.fall_distance, player.pos.y);
             player.tick(self.terrain.region(), self.motion, &input);
             inputs.push(input);
             let has_landed = player.on_ground && fallen > self.max_fall(first, progress.index);
             if has_landed || !was_hurt && self.is_hurt(&player) {
                 return None;
+            }
+            if player.on_ground && fallen + (from - player.pos.y).max(0.0) > 0.5 {
+                let BlockPos { x, z, .. } = block_pos(player.pos);
+                let floor = self.terrain.floor_block(x, z, player.pos.y);
+                trampled += costs::trample(self.terrain.block(floor));
             }
             progress = self.track.locate(player.pos, progress.index, self.limit);
             if progress.off > 1.5 {
@@ -125,7 +131,7 @@ impl Course<'_> {
         }
         let is_off = progress.off > 0.8 && !self.terrain.is_standable(block_pos(player.pos));
         (!is_off).then(|| Rollout {
-            score: inputs.len() as f64 + self.track.left(progress),
+            score: inputs.len() as f64 + self.track.left(progress) + trampled,
             inputs,
             end: player,
         })

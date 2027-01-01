@@ -353,7 +353,7 @@ impl<'a> Moves<'a> {
             .floor_block(to.x, to.z, self.height - landing.drop);
         let cost = self.walk * self.floor_factor
             + costs::fall(blocks)
-            + costs::bounce(self.terrain.block(floor), blocks)
+            + costs::landing(self.terrain.block(floor), landing.drop)
             + f64::from(landing.damage) * costs::HURT
             + changes.break_cost;
         self.emit(side, landing.up, Move::Fall, cost, changes, offer);

@@ -21,7 +21,9 @@ use super::puppet::Puppet;
 use crate::math::BlockPos;
 use crate::navigation::Ending;
 use crate::pathfinder::walk::Abilities;
-use crate::testing::{AIR, HONEY, ICE, LADDER, LAVA, SLAB, SLIME, SOUL_SAND, STAIRS, STONE, WATER};
+use crate::testing::{
+    AIR, FARMLAND, HONEY, ICE, LADDER, LAVA, SLAB, SLIME, SOUL_SAND, STAIRS, STONE, WATER,
+};
 use rstest::rstest;
 use std::sync::Arc;
 
@@ -187,6 +189,35 @@ fn reaches_the_goal(
     assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+}
+
+/// @agent claude-opus-5-6
+fn field([_, y, z]: [i32; 3]) -> u16 {
+    match (y, z) {
+        (9, 2..) => FARMLAND,
+        _ => floor(y),
+    }
+}
+
+/// @agent claude-opus-5-6
+fn sunken_field([x, y, z]: [i32; 3]) -> u16 {
+    match (x, y, z) {
+        (3, 9, 4) => SLAB,
+        (_, 9, 4..=16) => AIR,
+        (3, 8, 5) => STONE,
+        (_, 8, 4..=16) => FARMLAND,
+        _ => floor(y),
+    }
+}
+
+#[rstest]
+#[case::field(field, [0, 9, 40])]
+#[case::sunken_field(sunken_field, [0, 8, 12])]
+fn spares_farmland(#[case] state_at: fn([i32; 3]) -> u16, #[case] goal: [i32; 3]) {
+    let mut puppet = Puppet::new(START, able(), |pos| state_at(pos.to_array()));
+    let walked = puppet.walk(goal.into(), 1000);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert_eq!(walked.trampled, 0, "{walked:?}");
 }
 
 /// @agent claude-opus-5-6
