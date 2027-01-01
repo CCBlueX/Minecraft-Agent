@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.gather.isSafeToOpen
+import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
 
 /**
@@ -72,9 +73,15 @@ internal class RockCast(agent: Agent, site: PortalSite, lavaRadius: Int) : Pilla
         return null
     }
 
-    override suspend fun climb(column: Int): Boolean = feet == topStep || walk(topStep, 0.3)
+    private suspend fun step(pos: BlockPos): Boolean {
+        if (walk(pos, 0.3)) return true
+        waitTicks(20)
+        return walk(pos, 0.3)
+    }
 
-    override suspend fun standLow(): Boolean = climb(1) && walk(lowStep, 0.3)
+    override suspend fun climb(column: Int): Boolean = feet == topStep || step(topStep)
+
+    override suspend fun standLow(): Boolean = climb(1) && step(lowStep)
 
     override suspend fun leave(towards: BlockPos) {
         if (feet == lowStep) walk(topStep, 0.3)

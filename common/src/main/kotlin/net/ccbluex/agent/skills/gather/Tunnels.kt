@@ -66,22 +66,17 @@ internal suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: 
     val floor = next.below()
     val block = body.player.inventory.buildingBlockSlot()
     val bridges = level.getBlockState(floor).canBeReplaced() && level.getFluidState(floor).isEmpty && block != null
-    cells.firstOrNull { !mayBreak(it) }?.let {
-        listener.step("stopped the $what before ${next.toShortString()}: may not break ${level.getBlockState(it)}")
-        return false
+    val kept = cells.firstOrNull { !mayBreak(it) }
+    val danger = when {
+        kept != null -> "may not break ${level.getBlockState(kept)}"
+        isInCave(level, next) && !isInCave(level, body.player.blockPosition()) -> "a cave"
+        hasFallingAbove(level, cells) -> "it would fall in"
+        !isSafeToOpen(level, cells) -> "a fluid near"
+        !bridges && !isSafeToDig(level, cells, floor) -> "no floor"
+        else -> null
     }
-    if (isInCave(level, next) && !isInCave(level, body.player.blockPosition())) {
-        listener.step("stopped the $what before ${next.toShortString()}: a cave")
-        return false
-    }
-    val safe = if (bridges) isSafeToOpen(level, cells) else isSafeToDig(level, cells, floor)
-    if (!safe) {
-        val why = when {
-            hasFallingAbove(level, cells) -> "it would fall in"
-            !isSafeToOpen(level, cells) -> "a fluid near"
-            else -> "no floor"
-        }
-        listener.step("stopped the $what before ${next.toShortString()}: $why")
+    if (danger != null) {
+        listener.step("stopped the $what before ${next.toShortString()}: $danger")
         return false
     }
     for (cell in cells) {

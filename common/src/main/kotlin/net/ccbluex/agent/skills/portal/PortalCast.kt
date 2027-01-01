@@ -73,11 +73,7 @@ internal abstract class PortalCast(
         val reserved = LongOpenHashSet(mold.size).apply { mold.forEach { add(it.asLong()) } }
         agent.navigator.options = options.copy(reserved = reserved)
         val ending = try {
-            agent.goTo(Vec3.atBottomCenterOf(pos), radius).let { first ->
-                if (first != Ending.UNREACHABLE) return@let first
-                waitTicks(20)
-                agent.goTo(Vec3.atBottomCenterOf(pos), radius)
-            }
+            agent.goTo(Vec3.atBottomCenterOf(pos), radius)
         } finally {
             agent.navigator.options = options
         }
