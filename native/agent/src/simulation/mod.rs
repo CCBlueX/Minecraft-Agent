@@ -36,4 +36,4 @@ pub use input::{Input, LedgeStop};
 pub use motion::Motion;
 pub use player::Player;
 pub use pose::{Pose, Stuck};
-pub use traits::MotionTraits;
+pub use traits::{ItemUse, MotionTraits};

@@ -25,7 +25,7 @@ use azalea::ClientMovementState;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::inventory::Inventory;
-use azalea::entity::metadata::{SleepingPos, Sprinting, Swimming};
+use azalea::entity::metadata::{AbstractLivingUsingItem, SleepingPos, Sprinting, Swimming};
 use azalea::entity::{
     self, ActiveEffects, Crouching, Dead, HasClientLoaded, Jumping, LocalEntity, LookDirection,
     OnClimbable, Physics, PlayerAbilities, Position,
@@ -84,6 +84,7 @@ pub(crate) struct Bot {
         &'static Inventory,
         &'static Hunger,
         &'static PlayerAbilities,
+        &'static AbstractLivingUsingItem,
     ),
     is_dead: Has<Dead>,
 }
@@ -130,8 +131,8 @@ impl BotItem<'_, '_> {
     }
 
     fn adopt(&mut self) {
-        let (attributes, effects, inventory, hunger, abilities) = self.traits;
-        let traits = traits(attributes, effects, inventory, hunger, abilities);
+        let (attributes, effects, inventory, hunger, abilities, using) = self.traits;
+        let traits = traits(attributes, effects, inventory, hunger, abilities, **using);
         if *self.state.motion.traits() != traits {
             self.state.motion = Motion::new(Mechanics::V26_4_1, traits);
         }

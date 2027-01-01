@@ -1,0 +1,166 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::server::{Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join};
+use crate::AgentPlugins;
+use crate::agent::item::{EquipmentSlot, Item};
+use crate::agent::skills::{Agent, Eat, Gear, Obstacle, Wanted};
+use crate::client::AgentClientExt;
+use azalea::Client;
+use azalea::swarm::DefaultSwarmPlugins;
+use minecraft_agent::math::BlockPos;
+use std::sync::Arc;
+use std::time::Duration;
+
+const CHEST: BlockPos = BlockPos::new(4, GROUND, 6);
+
+const LOOT: &str = r#"{Items:[
+{Slot:0b,id:"iron_chestplate",count:1},
+{Slot:4b,id:"diamond_sword",count:1},
+{Slot:5b,id:"wooden_sword",count:1},
+{Slot:9b,id:"cobblestone",count:64},
+{Slot:10b,id:"cobblestone",count:64},
+{Slot:11b,id:"cobblestone",count:64},
+{Slot:20b,id:"bread",count:12},
+{Slot:26b,id:"stick",count:5}]}"#;
+
+/// @agent claude-opus-5-6
+async fn play<T, F>(name: &str, commands: &[String], work: fn(Client, Console) -> F) -> T
+where
+    T: Clone + Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+{
+    let server = Server::start(name);
+    for command in commands {
+        server.console.run(command);
+    }
+    let console = server.console.clone();
+    let play = move |bot: Client, index| {
+        let console = console.clone();
+        Box::pin(async move {
+            console.run(&format!("tp {} 0.5 {GROUND} 0.5", bot_name(index)));
+            bot.wait_ticks(40).await;
+            let corrections = || bot.component::<Corrections>().map_or(0, |count| count.0);
+            let before = corrections();
+            let report = work(bot.clone(), console).await;
+            (report, corrections() - before)
+        }) as _
+    };
+    let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin);
+    let limit = Duration::from_secs(60);
+    let mut reports = join(&server, 1, plugins, limit, Arc::new(play)).await;
+    let (report, corrections): (T, usize) = reports.remove(0);
+    let complaints = server.console.complaints_after("Teleported");
+    assert!(complaints.is_empty(), "{complaints:#?}");
+    assert_eq!(corrections, 0);
+    report
+}
+
+/// @agent claude-opus-5-6
+fn count(agent: &Agent, name: &str) -> u32 {
+    agent.read(|body| {
+        let item = body.catalog().item(name).expect("an item");
+        body.inventory().count(&[item])
+    })
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Debug)]
+struct Loot {
+    looted: Result<u32, Obstacle>,
+    chestplate: u32,
+    counts: [u32; 4],
+    stored: Result<u32, Obstacle>,
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_loots_a_chest() {
+    let BlockPos { x, y, z } = CHEST;
+    let chest = format!("setblock {x} {y} {z} chest{}", LOOT.replace('\n', ""));
+    let commands = ["forceload add 0 0 15 15".to_owned(), chest];
+    let loot = play("loot", &commands, |bot, console| async move {
+        let agent = bot.agent();
+        agent.tasks(|tasks| tasks.push(Gear::default()));
+        let run = bot.run(|agent| async move { agent.loot(CHEST, Wanted::default()).await });
+        let looted = run.await.expect("the run ends");
+        console.run(&format!("give {} cobblestone 128", bot_name(0)));
+        bot.wait_ticks(40).await;
+        let run = bot.run(|agent| async move {
+            let cobblestone = agent.read(|body| body.catalog().item("cobblestone"));
+            let items: Vec<Item> = cobblestone.into_iter().collect();
+            agent.store(CHEST, &items).await
+        });
+        let stored = run.await.expect("the run ends");
+        bot.wait_ticks(20).await;
+        let names = ["diamond_sword", "wooden_sword", "bread", "stick"];
+        Loot {
+            looted,
+            chestplate: agent.read(|body| {
+                let slot = EquipmentSlot::Chest.index();
+                body.inventory().get(slot).count
+            }),
+            counts: names.map(|name| count(&agent, name)),
+            stored,
+        }
+    });
+    let loot = loot.await;
+    println!("{loot:?}");
+    assert!(loot.looted.is_ok_and(|stacks| stacks >= 4));
+    assert_eq!(loot.chestplate, 1);
+    assert_eq!(loot.counts, [1, 0, 12, 0]);
+    assert_eq!(loot.stored, Ok(2));
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Debug)]
+struct Meal {
+    hungry: u8,
+    fed: u8,
+    bread: u32,
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_eats_when_it_is_hungry() {
+    let commands = ["difficulty easy".to_owned()];
+    let meal = play("meal", &commands, |bot, console| async move {
+        let agent = bot.agent();
+        let food = || agent.read(|body| body.vitals().food_level);
+        let name = bot_name(0);
+        console.run(&format!("effect give {name} hunger 5 200"));
+        bot.wait_ticks(120).await;
+        let hungry = food();
+        console.run(&format!("give {name} bread 8"));
+        bot.wait_ticks(10).await;
+        agent.tasks(|tasks| tasks.push(Eat::default()));
+        bot.wait_ticks(200).await;
+        Meal {
+            hungry,
+            fed: food(),
+            bread: count(&agent, "bread"),
+        }
+    });
+    let meal = meal.await;
+    println!("{meal:?}");
+    assert!(meal.hungry < 14 && meal.fed >= 14);
+    assert!(meal.bread < 8);
+}

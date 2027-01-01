@@ -195,6 +195,7 @@ impl From<&MotionTraits> for simulation::MotionTraits {
             walks_on_powder_snow: traits.walks_on_powder_snow != 0,
             can_sprint: traits.can_sprint != 0,
             sprint_window: traits.sprint_window,
+            item_use: None,
         }
     }
 }

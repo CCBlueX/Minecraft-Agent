@@ -18,6 +18,22 @@
  */
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ItemUse {
+    pub speed: f32,
+    pub can_sprint: bool,
+}
+
+impl Default for ItemUse {
+    fn default() -> Self {
+        Self {
+            speed: 0.2,
+            can_sprint: false,
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
 #[derive(Clone, Debug, PartialEq)]
 pub struct MotionTraits {
     pub walking_speed: f32,
@@ -40,6 +56,7 @@ pub struct MotionTraits {
     pub walks_on_powder_snow: bool,
     pub can_sprint: bool,
     pub sprint_window: u8,
+    pub item_use: Option<ItemUse>,
 }
 
 impl MotionTraits {
@@ -49,6 +66,14 @@ impl MotionTraits {
             sprinting_speed: (speed * (1.0 + f64::from(0.3f32))) as f32,
             ..self
         }
+    }
+
+    pub(super) fn is_slowed_by_item(&self) -> bool {
+        self.item_use.is_some_and(|item| !item.can_sprint)
+    }
+
+    pub(super) fn item_speed(&self) -> f32 {
+        self.item_use.map_or(1.0, |item| item.speed)
     }
 }
 
@@ -75,6 +100,7 @@ impl Default for MotionTraits {
             walks_on_powder_snow: false,
             can_sprint: true,
             sprint_window: 7,
+            item_use: None,
         }
         .with_speed(f64::from(0.1f32))
     }

@@ -19,10 +19,10 @@
 
 mod blocks;
 mod body;
-mod chests;
 mod courses;
 mod motion;
 mod navigation;
 mod server;
+mod skills;
 mod survival;
 mod swarm;
