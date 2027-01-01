@@ -71,8 +71,8 @@ bot.moveTo(target, 1.0)
 
 Bots in Rust on [azalea](https://github.com/azalea-rs/azalea), on the nightly toolchain that
 [`native/azalea`](native/azalea) pins. `AgentPlugins` replaces azalea's pathfinder and physics: `bot.goto(goal)` and its
-goals stay, `AgentClientExt` adds `walk_to`, `follow`, `obtain`, rules and options; `bot.run` starts skills such as
-`agent.sleep()`. The
+goals stay, `AgentClientExt` adds `walk_to`, `follow`, `obtain`, `fight`, `shoot_at`, `defend`, rules and options;
+`bot.run` starts skills such as `agent.sleep()`. The
 [examples](native/azalea/examples) run with `cargo run --release --example goto 127.0.0.1`.
 
 ```toml
