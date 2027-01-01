@@ -147,7 +147,7 @@ public class Speedrun @JvmOverloads constructor(
 
     private fun isBeaten(agent: Agent): Boolean {
         val player = agent.body.player
-        val isLosing = dangers.inSight >= GROUP || player.health <= DYING_HEALTH ||
+        val isLosing = dangers.inSight >= GROUP || dangers.isShotAt || player.health <= DYING_HEALTH ||
             player.health <= BEATEN_HEALTH && dangers.inSight != 1
         return isLosing && player.onGround() && !player.isInWater &&
             (player.hurtTime > 0 || dangers.threat != null) && agent.ticks >= nextRecovery &&

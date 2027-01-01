@@ -26,6 +26,8 @@ import net.ccbluex.agent.skills.gather.Resource
 import net.minecraft.core.Direction
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.animal.golem.IronGolem
+import net.minecraft.world.entity.monster.skeleton.Skeleton
+import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.BedBlock
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.properties.BedPart
@@ -138,6 +140,20 @@ class SpeedrunTest {
         assertTrue(golem.isAlive)
         assertEquals(1, started.count { it is SpeedrunGoal.LootVillage })
         assertTrue(started.any { it !is SpeedrunGoal.Place })
+    }
+
+    @Test
+    fun `shuts itself in from a skeleton that shoots from afar`() {
+        val world = TestWorld().fill(-12, -6, -12, 12, 0, 12, Blocks.STONE.defaultBlockState())
+        for ((distance, shelters) in listOf(11.0 to 1, 4.0 to 0)) {
+            val harness = SpeedrunHarness(world, BlockPos(0, 1, 0))
+            harness.give(Items.STONE_PICKAXE)
+            harness.give(Items.STONE_SWORD)
+            harness.give(Items.COBBLESTONE, 32)
+            harness.mcLevel.add(Skeleton(EntityTypes.SKELETON, harness.mcLevel).apply { setPos(distance, 1.0, 0.5) })
+            harness.play(SpeedrunOptions(), 60) { harness.mcPlayer.hurtTime = 10 }
+            assertEquals(shelters, harness.steps.count { it == "shutting itself in to heal" }, "$distance blocks off")
+        }
     }
 
     @Test

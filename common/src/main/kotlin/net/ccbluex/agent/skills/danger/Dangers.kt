@@ -70,6 +70,14 @@ public class Dangers {
     internal var inSight: Int = 0
         private set
 
+    /**
+     * Whether a skeleton hits the player from farther off than it fights.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal var isShotAt: Boolean = false
+        private set
+
     private var isGuarding = false
     private var calmTicks = 0
     private var engagedAt = 0L
@@ -112,6 +120,10 @@ public class Dangers {
             it is Enemy && it.isAlive && !isPeaceful(it, player)
         }
         inSight = hostiles.count(player::hasLineOfSight)
+        isShotAt = player.hurtTime > 0 &&
+            player.level().getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(ARCHER_RANGE)) {
+                it.typeId in ARCHERS && it !in hostiles && it.isAlive && player.hasLineOfSight(it)
+            }.isNotEmpty()
         if (isGuarding) {
             isGuarding = false
             if (hostiles.none { it is Creeper && it.distanceTo(player) < CREEPER_RANGE }) agent.body.releaseUsingItem()
@@ -318,6 +330,8 @@ public class Dangers {
         const val PATROL_RANGE = 24.0
         const val RAIDER_DY = 8.0
         val RAIDERS = setOf("minecraft:pillager", "minecraft:vindicator", "minecraft:evoker", "minecraft:ravager")
+        const val ARCHER_RANGE = 20.0
+        val ARCHERS = setOf("minecraft:skeleton", "minecraft:stray", "minecraft:bogged", "minecraft:parched")
         const val SPIDER_RANGE = 3.0
         const val CALM_TICKS = 40
         const val RETREAT_HEALTH = 8f
