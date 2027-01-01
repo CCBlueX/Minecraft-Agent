@@ -38,6 +38,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.route.BoxDestination
 import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.NearDestination
+import net.ccbluex.agent.pathfinder.terrain.MotionGrid
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockState
@@ -79,7 +80,9 @@ internal class RunningTest {
     private inner class Host(private val isClient: Boolean = true, speedrun: Speedrun? = Speedrun()) {
         val player = TestLevel(world).player(START, 90f)
         private val terrain = world.terrain()
-        private val motion = PlayerMotion(terrain).also { it.reset(START, PlayerMotion.RESTING, onGround = true) }
+        private val motion = PlayerMotion(MotionGrid(terrain)).also {
+            it.reset(START, PlayerMotion.RESTING, onGround = true)
+        }
         private var view = player.yRot
         private val base = TestBody(player)
         val navigator = Navigator(object : Body by base {

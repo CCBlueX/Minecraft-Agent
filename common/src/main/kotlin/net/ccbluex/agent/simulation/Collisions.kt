@@ -111,6 +111,9 @@ private fun PlayerMotion.collideDirect(dx: Double, dy: Double, dz: Double) {
     )
 }
 
+/**
+ * @agent gemini-4-neon
+ */
 private fun PlayerMotion.collideInAround(
     dx: Double,
     dy: Double,

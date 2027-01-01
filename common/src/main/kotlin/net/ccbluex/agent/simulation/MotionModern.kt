@@ -240,6 +240,9 @@ private fun PlayerMotion.accelerate(yRot: Float, forward: Int, strafe: Int, spee
 private val PUSHES = pushes(1f)
 private val SNEAKING_PUSHES = pushes(SNEAK_SPEED)
 
+/**
+ * @agent claude-opus-5-6
+ */
 private fun pushes(scale: Float) = List(9) { push(it / 3 - 1, it % 3 - 1, scale) }
 
 /**
