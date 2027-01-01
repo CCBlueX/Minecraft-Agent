@@ -22,7 +22,6 @@ package net.ccbluex.agent.v26_4_1.paper.speedrun
 import net.ccbluex.agent.bukkit.Bot
 import net.ccbluex.agent.bukkit.BotSettings
 import net.ccbluex.agent.bukkit.MinecraftAgent
-import net.ccbluex.agent.navigation.BreakableBlocks
 import net.ccbluex.agent.navigation.NavigationRuntime
 import net.ccbluex.agent.navigation.Options
 import net.ccbluex.agent.skills.AgentListener
@@ -88,7 +87,6 @@ internal class SeedRun : JavaPlugin() {
                     canPlace = true,
                     canBoat = true,
                     canEat = true,
-                    breakableBlocks = BreakableBlocks.NATURAL,
                 ),
             ),
         )
