@@ -25,7 +25,9 @@ import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.craft.placeNearby
+import net.ccbluex.agent.skills.danger.digHeadFree
 import net.ccbluex.agent.skills.danger.escapeLava
+import net.ccbluex.agent.skills.danger.isBuried
 import net.ccbluex.agent.skills.danger.isInLava
 import net.ccbluex.agent.skills.danger.recover
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
@@ -218,6 +220,16 @@ class UndergroundTest {
         assertTrue(harness.run { isInLava(body.player) })
         assertTrue(harness.run(maxTicks = 200) { escapeLava() })
         assertFalse(harness.run { isInLava(body.player) })
+    }
+
+    @Test
+    fun `digs its head out of gravel that fell on it`() {
+        val world = rock().fill(0, -4, 0, 0, -3, 0, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -4, 0))
+        harness.give(Items.STONE_PICKAXE)
+        world.set(0, -3, 0, Blocks.GRAVEL.defaultBlockState())
+        assertTrue(harness.run { isBuried(body.player) })
+        assertTrue(harness.run(maxTicks = 200) { digHeadFree() })
     }
 
     @Test

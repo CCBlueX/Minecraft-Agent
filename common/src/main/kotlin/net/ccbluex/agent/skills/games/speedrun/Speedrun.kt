@@ -27,7 +27,9 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
+import net.ccbluex.agent.skills.danger.digHeadFree
 import net.ccbluex.agent.skills.danger.escapeLava
+import net.ccbluex.agent.skills.danger.isBuried
 import net.ccbluex.agent.skills.danger.isInLava
 import net.ccbluex.agent.skills.danger.recover
 import net.ccbluex.agent.skills.games.GameMode
@@ -125,7 +127,12 @@ public class Speedrun @JvmOverloads constructor(
         when {
             !agent.body.player.isAlive -> end(agent, false, "died")
             agent.ticks - startedAt >= options.maxRunTicks -> end(agent, false, "out of time")
-            isInLava(agent.body.player) && !isEscaping -> recovery = interrupt(agent) { agent.escapeLava() }
+            isInLava(agent.body.player) && !isEscaping -> {
+                recovery = interrupt(agent, isEscape = true) { agent.escapeLava() }
+            }
+            isBuried(agent.body.player) && !isEscaping -> {
+                recovery = interrupt(agent, isEscape = true) { agent.digHeadFree() }
+            }
             recovery?.isActive == true -> if (!dangers.tick(agent, sheltered = true)) scope.tick()
             isBeaten(agent) -> {
                 recovery = interrupt(agent) {
@@ -140,18 +147,19 @@ public class Speedrun @JvmOverloads constructor(
 
     private fun isBeaten(agent: Agent): Boolean {
         val player = agent.body.player
-        val isLosing = dangers.inSight >= GROUP || player.health <= BEATEN_HEALTH && dangers.inSight != 1
+        val isLosing = dangers.inSight >= GROUP || player.health <= DYING_HEALTH ||
+            player.health <= BEATEN_HEALTH && dangers.inSight != 1
         return isLosing && player.onGround() && !player.isInWater &&
             (player.hurtTime > 0 || dangers.threat != null) && agent.ticks >= nextRecovery &&
             agent.body.level.dimension() != Level.END
     }
 
-    private fun interrupt(agent: Agent, rescue: suspend () -> Unit): Job {
+    private fun interrupt(agent: Agent, isEscape: Boolean = false, rescue: suspend () -> Unit): Job {
         agent.skills.fight?.disengage()
         agent.navigator.stop()
         playing?.cancel()
         recovery?.cancel()
-        isEscaping = isInLava(agent.body.player)
+        isEscaping = isEscape
         return scope.launch {
             rescue()
             isEscaping = false
@@ -250,6 +258,7 @@ public class Speedrun @JvmOverloads constructor(
     private companion object {
         const val NOT_STARTED = -1L
         const val BEATEN_HEALTH = 12f
+        const val DYING_HEALTH = 6f
         const val GROUP = 3
         const val RECOVERY_PAUSE = 300
         const val RECOVERY_RETRY = 20
