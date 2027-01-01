@@ -185,7 +185,7 @@ impl Hop {
                 return flight(End::Landed);
             }
             if player.fall_distance > max_fall {
-                if !field.is_above_cushion(player.pos) {
+                if !(course.is_above_finish(player.pos) || field.is_above_cushion(player.pos)) {
                     return flight(End::Lost);
                 }
                 longest = LONGEST_FALL;

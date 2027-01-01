@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 const SAFE_FALL: f64 = 3.0;
 const STALAGMITE_FALL: f64 = 0.5;
+const DIVE: f64 = 4.0;
 const RESTING: usize = 40;
 const SETTLING: usize = 120;
 
@@ -208,6 +209,12 @@ impl Course {
             let BlockPos { x, y, z } = block_pos(runner.player.pos);
             self.region().bits(x, y, z) & wanted != 0
         }
+    }
+
+    pub(crate) fn is_above_finish(&self, pos: DVec3) -> bool {
+        let bounds = self.finish.bounds();
+        let away = |axis: usize| (bounds.min[axis] - pos[axis]).max(pos[axis] - bounds.max[axis]);
+        !self.must_stop && pos.y >= bounds.min.y && away(0).max(away(2)) < DIVE
     }
 
     pub(crate) fn max_fall(&self) -> f64 {
