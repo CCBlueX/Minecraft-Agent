@@ -1,0 +1,5 @@
+name: AgentBenchmark
+version: "${version}"
+main: net.ccbluex.agent.v26_4_1.paper.benchmark.Benchmark
+api-version: "26.4"
+libraries: ${libraries}
