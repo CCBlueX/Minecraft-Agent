@@ -160,6 +160,8 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         val ticks = with(fluids) { listOf(ticksInWater, ticksInLava, ticksClimbing) }
         reportDifferences("native movement in fluids", differences, "ticks in water, in lava and climbing: $ticks")
         report("native movement in fluids: was in all", ticks.all { it > MIN_COURSE_TICKS }, "$ticks")
+        val unseen = unseenBy(body)
+        report("native library sees items and mobs", unseen.isEmpty(), "unseen: $unseen")
     }
 
     private fun reportDifferences(check: String, differences: List<String>, where: String) {

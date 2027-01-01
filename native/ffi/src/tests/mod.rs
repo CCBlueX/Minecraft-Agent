@@ -21,6 +21,7 @@ mod flight;
 mod player;
 mod run;
 mod search;
+mod senses;
 mod world;
 
 use crate::error::ma_last_error;

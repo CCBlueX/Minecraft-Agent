@@ -67,7 +67,7 @@ pub struct Living {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entity {
     pub id: i32,
     pub kind: u16,

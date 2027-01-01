@@ -17,9 +17,12 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use strum::FromRepr;
+
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, FromRepr)]
 #[non_exhaustive]
+#[repr(u8)]
 pub enum EffectKind {
     Speed,
     Slowness,

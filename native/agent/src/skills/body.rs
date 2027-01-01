@@ -23,9 +23,11 @@ use crate::math::DVec3;
 use crate::navigation;
 use std::any::Any;
 use std::sync::Arc;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, FromRepr)]
+#[repr(u8)]
 pub enum Hand {
     Main,
     Off,

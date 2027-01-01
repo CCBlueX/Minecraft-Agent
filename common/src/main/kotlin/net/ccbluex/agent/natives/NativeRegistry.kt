@@ -97,6 +97,7 @@ public class NativeBlock(
     public val jumpFactor: Float,
     public val bounceRestitution: Float,
     public val fallDistanceReduction: Float,
+    public val id: String,
 )
 
 /**
@@ -118,12 +119,18 @@ public class NativeState(
 )
 
 /**
- * Every block state of a game version by its id, pushed to the library once. State 0 is air.
+ * Every block state of a game version by its id, pushed to the library once. State 0 is air. [entityTypes] are the ids
+ * [net.ccbluex.agent.world.entity.Entity.typeId] gives.
  *
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock>, states: List<NativeState>) {
+public class NativeRegistry(
+    mechanics: NativeMechanics,
+    blocks: List<NativeBlock>,
+    states: List<NativeState>,
+    entityTypes: List<String>,
+) {
 
     internal val stateCount: Int = states.size
 
@@ -147,6 +154,13 @@ public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock
      * What the game itself lets a player enter, break and place into.
      */
     internal val rules: NativeRules by lazy { NativeRules(this) }
+
+    private val blockNames = blocks.map { it.id }
+
+    /**
+     * The items, blocks and entity types of the game, whose items have to be defined by then.
+     */
+    internal val catalog: NativeCatalog by lazy { NativeCatalog(blockNames, entityTypes) }
 
     internal companion object {
         private const val BLOCK = 32L

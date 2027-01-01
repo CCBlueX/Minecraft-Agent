@@ -19,6 +19,7 @@
 
 use super::{Effect, EffectKind};
 use std::sync::Arc;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -29,7 +30,8 @@ impl Item {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, FromRepr)]
+#[repr(u8)]
 pub enum Enchantment {
     Breach,
     Density,

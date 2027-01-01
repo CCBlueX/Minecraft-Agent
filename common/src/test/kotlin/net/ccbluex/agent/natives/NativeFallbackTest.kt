@@ -155,8 +155,10 @@ class NativeFallbackTest {
                 destroySpeed = 1f,
             )
         }
-        val block = NativeBlock(emptySet(), emptySet(), 0.6f, 1f, 1f, 0f, 0f)
-        assertFailsWith<IllegalArgumentException> { NativeRegistry(NativeMechanics.V26_4_1, listOf(block), states) }
+        val block = NativeBlock(emptySet(), emptySet(), 0.6f, 1f, 1f, 0f, 0f, "stone")
+        assertFailsWith<IllegalArgumentException> {
+            NativeRegistry(NativeMechanics.V26_4_1, listOf(block), states, emptyList())
+        }
     }
 
     @Test
