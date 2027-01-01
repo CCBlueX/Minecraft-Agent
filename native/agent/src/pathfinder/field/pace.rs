@@ -114,4 +114,12 @@ impl Pace {
             self.gpu_start = took.as_secs_f64() / 2.0;
         }
     }
+
+    pub fn learn_late(&mut self) {
+        self.gpu_tile *= 4.0;
+    }
+
+    pub fn forget(&mut self) {
+        self.gpu_tile *= 0.99;
+    }
 }

@@ -118,7 +118,10 @@ impl Fields {
         let reason = match self.settings.choice {
             Choice::Cpu => Reason::Asked,
             Choice::Auto if cpu_time < Duration::from_millis(5) => Reason::Small,
-            Choice::Auto if cpu_time < gpu_time * 2 => Reason::Slower,
+            Choice::Auto if cpu_time < gpu_time * 2 => {
+                lock(&self.pace).forget();
+                Reason::Slower
+            }
             choice => {
                 let is_asked = choice == Choice::Gpu;
                 let limit = if is_asked {
@@ -137,7 +140,12 @@ impl Fields {
                         return Some(self.filled(flood, Backend::Gpu, reason, levels, times));
                     }
                     Err(None) => return None,
-                    Err(Some(reason)) => reason,
+                    Err(Some(reason)) => {
+                        if reason == Reason::Late {
+                            lock(&self.pace).learn_late();
+                        }
+                        reason
+                    }
                 }
             }
         };
