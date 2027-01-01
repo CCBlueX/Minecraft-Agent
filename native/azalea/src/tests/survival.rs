@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::server::{CorrectionPlugin, Corrections, HastePlugin, Server, join};
+use super::server::{Console, CorrectionPlugin, Corrections, HastePlugin, Server, bot_name, join};
 use crate::AgentPlugins;
 use crate::agent::skills::{Agent, Obstacle};
 use crate::client::AgentClientExt;
@@ -51,7 +51,6 @@ async fn survive(bot: Client, goal: Goal) -> Report {
     let corrections = || bot.component::<Corrections>().map_or(0, |count| count.0);
     let before = corrections();
     let mut run = bot.run(goal);
-    let mut deaths = 0;
     let result = loop {
         for step in agent.take_steps() {
             let pos = agent.player().pos.as_ivec3();
@@ -62,7 +61,6 @@ async fn survive(bot: Client, goal: Goal) -> Report {
                 if result != Some(Err(Obstacle::Died)) {
                     break result;
                 }
-                deaths += 1;
                 println!("{:>6} died", agent.ticks());
                 while !agent.is_alive() {
                     bot.wait_ticks(20).await;
@@ -76,7 +74,25 @@ async fn survive(bot: Client, goal: Goal) -> Report {
         result: result.unwrap_or(Err(Obstacle::Died)),
         ticks: agent.ticks(),
         corrections: corrections() - before,
-        deaths,
+        deaths: 0,
+    }
+}
+
+/// @agent claude-opus-5-6
+async fn count_deaths(console: &Console) -> u32 {
+    let name = bot_name(0);
+    console.run(&format!("scoreboard players get {name} deaths"));
+    let (start, end) = (format!("]: {name} has "), " [deaths]");
+    loop {
+        let lines = console.lines();
+        let mut counts = lines.iter().filter_map(|line| {
+            let (_, count) = line.split_once(&start)?;
+            count.split_once(end)?.0.parse().ok()
+        });
+        if let Some(deaths) = counts.next_back() {
+            return deaths;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -101,15 +117,29 @@ impl Trial {
             .console
             .run(&format!("difficulty {}", self.difficulty));
         server.console.run(&format!("tick rate {rate}"));
+        let scores = format!("scoreboard players set {} deaths 0", bot_name(0));
+        server
+            .console
+            .run("scoreboard objectives add deaths deathCount");
+        server.console.run(&scores);
         for command in self.commands {
             server.console.run(command);
         }
         let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin, haste);
         let work = move |bot, _| Box::pin(survive(bot, self.goal)) as _;
         let limit = Duration::from_millis(self.max_ticks * 1000 / u64::from(rate) + 20_000);
-        let reports = join(&server, 1, plugins, limit, Arc::new(work)).await;
-        let report: &Report = &reports[0];
+        let reports: Vec<Report> = join(&server, 1, plugins, limit, Arc::new(work)).await;
+        let report = Report {
+            deaths: count_deaths(&server.console).await,
+            ..reports[0].clone()
+        };
         println!("{}: {report:?}", self.name);
+        let about = format!("]: {} ", bot_name(0));
+        for line in server.console.lines() {
+            if line.contains(&about) {
+                println!("{line}");
+            }
+        }
         let complaints = server.console.complaints_after("joined the game");
         assert_eq!(report.result, Ok(()), "{complaints:#?}");
         assert!(report.ticks <= self.max_ticks);
