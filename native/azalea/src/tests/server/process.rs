@@ -31,20 +31,31 @@ use std::time::{Duration, Instant};
 
 const PROPERTIES: &str = "online-mode=false
 white-list=false
-level-type=minecraft:flat
-generate-structures=false
 spawn-protection=0
 difficulty=peaceful
 gamemode=survival
 max-players=500
-view-distance=5
-simulation-distance=5
 entity-broadcast-range-percentage=10
 allow-flight=true
 enforce-secure-profile=false
 pause-when-empty-seconds=-1
 sync-chunk-writes=false
 ";
+
+const FLAT: &str = "level-type=minecraft:flat
+generate-structures=false
+view-distance=5
+simulation-distance=5
+";
+
+const STILL: [&str; 6] = [
+    "advance_time false",
+    "advance_weather false",
+    "spawn_mobs false",
+    "random_tick_speed 0",
+    "fall_damage false",
+    "locator_bar false",
+];
 
 /// @agent claude-opus-5-6
 #[derive(Clone)]
@@ -83,6 +94,19 @@ pub struct Server {
 
 impl Server {
     pub fn start(name: &str) -> Self {
+        let server = Self::start_with(name, FLAT);
+        for rule in STILL {
+            server.console.run(&format!("gamerule {rule}"));
+        }
+        server
+    }
+
+    pub fn start_natural(name: &str, seed: i64) -> Self {
+        let world = format!("level-seed={seed}\nview-distance=8\nsimulation-distance=8\n");
+        Self::start_with(name, &world)
+    }
+
+    fn start_with(name: &str, world: &str) -> Self {
         let jar = env::var("MINECRAFT_SERVER").expect("MINECRAFT_SERVER names the server's jar");
         let jar = fs::canonicalize(jar).expect("the server's jar exists");
         let port = TcpListener::bind("127.0.0.1:0")
@@ -92,7 +116,7 @@ impl Server {
         let folder = env::temp_dir().join(format!("minecraft-agent-{name}-{port}"));
         fs::create_dir_all(&folder).expect("a folder for the server");
         fs::write(folder.join("eula.txt"), "eula=true\n").expect("a folder for the server");
-        let properties = format!("{PROPERTIES}server-port={port}\n");
+        let properties = format!("{PROPERTIES}{world}server-port={port}\n");
         fs::write(folder.join("server.properties"), properties).expect("a folder for the server");
         let libraries = jar.with_file_name("bundle");
         let mut process = Command::new("java")
@@ -131,16 +155,6 @@ impl Server {
         };
         if done.recv_timeout(Duration::from_secs(120)).is_err() {
             panic!("the server did not start: {:#?}", server.console.lines());
-        }
-        for rule in [
-            "advance_time false",
-            "advance_weather false",
-            "spawn_mobs false",
-            "random_tick_speed 0",
-            "fall_damage false",
-            "locator_bar false",
-        ] {
-            server.console.run(&format!("gamerule {rule}"));
         }
         server
     }

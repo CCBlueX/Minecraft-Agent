@@ -25,13 +25,13 @@ use azalea::ClientMovementState;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::inventory::Inventory;
-use azalea::entity::metadata::{Sprinting, Swimming};
+use azalea::entity::metadata::{SleepingPos, Sprinting, Swimming};
 use azalea::entity::{
     self, ActiveEffects, Crouching, Dead, HasClientLoaded, Jumping, LocalEntity, LookDirection,
     OnClimbable, Physics, PlayerAbilities, Position,
 };
 use azalea::local_player::Hunger;
-use minecraft_agent::math::{IVec3, block_pos};
+use minecraft_agent::math::{BlockPos, DVec3, IVec3, block_pos};
 use minecraft_agent::simulation::{Input, LedgeStop, Motion, MotionTraits, Player, Pose};
 use minecraft_agent::world::{BlockKind, Fluid, Mechanics, Region, World};
 
@@ -77,6 +77,7 @@ pub(crate) struct Bot {
     look: &'static LookDirection,
     jumping: &'static Jumping,
     movement: &'static ClientMovementState,
+    sleeping: &'static SleepingPos,
     traits: (
         &'static AttributeValues,
         &'static ActiveEffects,
@@ -97,6 +98,7 @@ pub(crate) fn adopt_state(mut bots: Query<Bot, (With<HasClientLoaded>, With<Loca
 /// @agent claude-opus-5-6
 pub(super) fn tick_players(mut bots: Query<Bot, (With<HasClientLoaded>, With<LocalEntity>)>) {
     for mut bot in &mut bots {
+        bot.lie_down();
         bot.adopt();
         let player = bot.state.player;
         let Some(region) = around(&bot.world.0.read(), &player) else {
@@ -119,6 +121,14 @@ fn around(world: &World, player: &Player) -> Option<Region> {
 }
 
 impl BotItem<'_, '_> {
+    fn lie_down(&mut self) {
+        if let Some(bed) = **self.sleeping {
+            let bed = BlockPos::new(bed.x, bed.y, bed.z).as_dvec3();
+            **self.position = vec3(bed + DVec3::new(0.5, 0.6875, 0.5));
+            self.physics.velocity = vec3(DVec3::ZERO);
+        }
+    }
+
     fn adopt(&mut self) {
         let (attributes, effects, inventory, hunger, abilities) = self.traits;
         let traits = traits(attributes, effects, inventory, hunger, abilities);
@@ -136,7 +146,7 @@ impl BotItem<'_, '_> {
     }
 
     fn input(&self) -> Input {
-        if self.is_dead {
+        if self.is_dead || self.sleeping.is_some() {
             return Input::default();
         }
         let direction = self.movement.move_direction;

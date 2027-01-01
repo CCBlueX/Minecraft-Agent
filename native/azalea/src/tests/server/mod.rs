@@ -71,7 +71,7 @@ fn add_corrections(
         commands.entity(bot).insert((
             Corrections::default(),
             ClientInformation {
-                view_distance: 5,
+                view_distance: 8,
                 ..ClientInformation::default()
             },
         ));

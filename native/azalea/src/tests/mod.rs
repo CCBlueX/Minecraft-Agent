@@ -23,4 +23,5 @@ mod courses;
 mod motion;
 mod navigation;
 mod server;
+mod survival;
 mod swarm;

@@ -21,9 +21,11 @@ use crate::navigation::Navigation;
 use crate::rules::SharedRules;
 use azalea::Client;
 use azalea::ecs::prelude::*;
+use azalea::registry::builtin::ItemKind;
+use minecraft_agent::item::Item;
 use minecraft_agent::navigation::{Ending, Options};
 use minecraft_agent::pathfinder::route::Goal;
-use minecraft_agent::skills::Agent;
+use minecraft_agent::skills::{Agent, Obstacle};
 use minecraft_agent::tick::Run;
 use std::future::Future;
 use std::sync::Arc;
@@ -38,6 +40,7 @@ pub trait AgentClientExt {
         T: Send + 'static,
         F: Future<Output = T> + Send + 'static;
 
+    fn obtain(&self, item: ItemKind, count: u32) -> Run<Result<(), Obstacle>>;
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send;
 
     fn start_walk_to(&self, goal: impl Goal + 'static);
@@ -64,6 +67,11 @@ impl AgentClientExt for Client {
         F: Future<Output = T> + Send + 'static,
     {
         self.agent().start(run)
+    }
+
+    fn obtain(&self, item: ItemKind, count: u32) -> Run<Result<(), Obstacle>> {
+        let item = Item(item as u16);
+        self.run(|agent| async move { agent.obtain_any(&[item], count).await })
     }
 
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send {
