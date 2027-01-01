@@ -182,7 +182,7 @@ impl Limbs {
         self.cooldowns.clone_from(bot.cooldowns);
         self.offers.clone_from(&bot.offers.0);
         self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
-        let (health, absorption, hunger, active, bed, using, attributes) = &bot.vitals;
+        let (health, absorption, hunger, air, active, bed, using, attributes) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
         let deaths = bot.looks.map_or(0, |looks| looks.deaths);
         self.dead_ticks = match mem::replace(&mut self.deaths, deaths) < deaths {
@@ -194,6 +194,7 @@ impl Limbs {
             max_health: max_health.unwrap_or(20.0) as f32,
             absorption: ***absorption,
             food_level: hunger.food.min(20) as u8,
+            air_supply: ***air,
             effects: effects(active),
             is_sleeping: bed.is_some(),
             hurt_time: bot.looks.map_or(0, |looks| looks.hurt_time),

@@ -21,6 +21,7 @@ mod flying;
 mod gliding;
 mod landing;
 mod replanner;
+mod swerving;
 
 pub use flying::Flying;
 pub use gliding::Gliding;

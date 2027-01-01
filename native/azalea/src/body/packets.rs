@@ -19,6 +19,7 @@
 
 use super::catalog;
 use super::stacks::stack;
+use azalea::client_inventory::LastSentSelectedHotbarSlot;
 use azalea::ecs::prelude::*;
 use azalea::entity::EntityDataValue;
 use azalea::entity::indexing::EntityIdIndex;
@@ -259,6 +260,20 @@ pub(crate) fn update_senses(
                 .entry::<Looks>()
                 .or_default()
                 .and_modify(move |mut looks| change(&mut looks));
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn forget_slots(
+    mut packets: MessageReader<ReceiveGamePacketEvent>,
+    mut slots: Query<&mut LastSentSelectedHotbarSlot>,
+) {
+    for event in packets.read() {
+        if matches!(&*event.packet, ClientboundGamePacket::Respawn(_))
+            && let Ok(mut sent) = slots.get_mut(event.entity)
+        {
+            sent.slot = u8::MAX;
         }
     }
 }

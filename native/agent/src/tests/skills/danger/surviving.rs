@@ -17,9 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::math::DVec3;
+use crate::math::{BlockPos, DVec3};
+use crate::testing::{AIR, STONE, WATER};
 use crate::tests::skills::puppet::{CREEPER, Theater, ZOMBIE};
-use crate::tick::wait_ticks;
+use crate::tick::{tick_within, wait_ticks};
 
 /// @agent claude-opus-5-6
 #[test]
@@ -50,6 +51,29 @@ fn an_armed_bot_fights_one_zombie() {
     }
     let attacks = theater.puppet(|puppet| puppet.actions.len());
     assert!(attacks > 0, "{:?}", theater.agent.take_steps());
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_bot_comes_up_for_air() {
+    let feet = BlockPos::new(0, 11, 0);
+    let mut theater = Theater::new(feet, |pos| match (pos.x, pos.y, pos.z) {
+        (0..=6, 11..=12, 0) | (6, 11..=18, 0) => WATER,
+        (_, 0..=18, _) => STONE,
+        _ => AIR,
+    });
+    let least = theater.play(1200, |agent| async move {
+        let mut least = 300;
+        let work = tick_within(700, || {
+            agent.stand();
+            least = least.min(agent.read(|body| body.vitals().air_supply));
+            false
+        });
+        agent.survive(work).await;
+        least
+    });
+    let air = theater.puppet(|puppet| puppet.vitals.air_supply);
+    assert!(least > 0 && air > 0, "{least} {air}");
 }
 
 /// @agent claude-opus-5-6

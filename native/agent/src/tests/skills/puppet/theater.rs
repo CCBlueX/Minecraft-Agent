@@ -49,6 +49,7 @@ impl Theater {
                 health: 20.0,
                 max_health: 20.0,
                 food_level: 20,
+                air_supply: 300,
                 ..Vitals::default()
             },
             entities: Vec::new(),
