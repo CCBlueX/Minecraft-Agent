@@ -236,6 +236,7 @@ internal class Follower(
             progress.watch.stalls(player.position().distanceTo(step.feet)) ||
                 progress.isDueToPredict && !context.getsAhead(keys, frameYRot, step, movement)
         }
+        if (step.jump == null) keys.keepFromLava(player, step, frameYRot)
         return if (stuck) giveUp(step) else FollowState.WALKING
     }
 
