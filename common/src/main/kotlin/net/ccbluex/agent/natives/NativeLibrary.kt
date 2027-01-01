@@ -28,6 +28,7 @@ import java.lang.foreign.MemorySegment
 import java.lang.foreign.SymbolLookup
 import java.lang.foreign.ValueLayout
 import java.lang.invoke.MethodHandle
+import java.lang.invoke.MethodHandles
 import java.nio.file.Path
 
 /**
@@ -42,8 +43,7 @@ public object NativeLibrary {
     private val file: Path? by lazy { listOf(NamedFile, Bundled).firstNotNullOfOrNull(NativeSource::find) }
 
     private val symbols: SymbolLookup by lazy {
-        val file = checkNotNull(file) { "No native library for this system on the class path" }
-        SymbolLookup.libraryLookup(file, Arena.global())
+        SymbolLookup.libraryLookup(checkNotNull(file), Arena.global())
     }
 
     /**
@@ -51,8 +51,18 @@ public object NativeLibrary {
      */
     public val isAvailable: Boolean get() = file != null
 
-    private fun link(name: String, descriptor: FunctionDescriptor, vararg options: Linker.Option): MethodHandle =
-        Linker.nativeLinker().downcallHandle(symbols.findOrThrow(name), descriptor, *options)
+    /**
+     * Without the library the handle fails once it is called, so classes that hold one still load.
+     */
+    private fun link(name: String, descriptor: FunctionDescriptor, vararg options: Linker.Option): MethodHandle {
+        if (isAvailable) {
+            return Linker.nativeLinker().downcallHandle(symbols.findOrThrow(name), descriptor, *options)
+        }
+        val type = descriptor.toMethodType()
+        val missing = MethodHandles.throwException(type.returnType(), IllegalStateException::class.java)
+            .bindTo(IllegalStateException("No native library for this system on the class path"))
+        return MethodHandles.dropArguments(missing, 0, type.parameterList())
+    }
 
     /**
      * A function that returns a status and takes native memory only.
