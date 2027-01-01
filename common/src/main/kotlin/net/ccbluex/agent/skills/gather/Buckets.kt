@@ -75,26 +75,7 @@ internal suspend fun Agent.pourBucket(
 @OptIn(ExperimentalAgentApi::class)
 internal suspend fun Agent.recoverWaterInPlace(waterPos: BlockPos) {
     if (body.level.getFluidState(waterPos).type != Fluid.WATER) return
-    val bucket = slotOfItem(Items.BUCKET) ?: return
-    val point = Vec3.atCenterOf(waterPos)
-    if (body.player.eyePosition.distanceTo(point) > 4.0) goTo(point, 3.2)
-    try {
-        val hotbar = hold(bucket)
-        var lastUse = -2
-        tickUntil { ticks ->
-            if (!body.player.isAlive) return@tickUntil true
-            takeMovement()
-            body.selectHotbarSlot(hotbar)
-            body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
-            if (ticks - lastUse >= 2 && meetsFluidSource(waterPos)) {
-                body.useItem(InteractionHand.MAIN_HAND)
-                lastUse = ticks
-            }
-            body.player.inventory.countItem(Items.WATER_BUCKET) > 0 || ticks >= 28
-        }
-    } finally {
-        body.releaseHotbarSlot()
-    }
+    scoopFluidAt(slotOfItem(Items.BUCKET) ?: return, waterPos, Items.WATER_BUCKET)
 }
 
 internal fun Agent.slotOfItem(item: Item): Int? =

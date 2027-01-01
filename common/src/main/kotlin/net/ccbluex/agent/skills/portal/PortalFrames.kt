@@ -57,7 +57,6 @@ public object PortalFrames {
         val lava = lavaSources(level, center, radius)
         return listOfNotNull(
             findExisting(level, center, radius),
-            findPoolSite(level, center, lava),
             findPillarSite(level, center, lava),
             findRockSite(level, center, lava),
             findRavineSite(level, center, radius),

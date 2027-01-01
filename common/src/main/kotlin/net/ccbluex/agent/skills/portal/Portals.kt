@@ -72,7 +72,6 @@ public suspend fun Agent.castNetherPortal(site: PortalSite, lavaRadius: Int = 24
     placeCarriedObsidian(site)
     if (!site.isFrameComplete(body.level)) {
         val cast = when (site.kind) {
-            PortalKind.LAVA_POOL -> PoolCast(this, site, lavaRadius)
             PortalKind.RAVINE -> RavineCast(this, site, lavaRadius)
             PortalKind.ROCK -> RockCast(this, site, lavaRadius)
             PortalKind.PILLAR -> PillarCast(this, site, lavaRadius)
@@ -84,18 +83,18 @@ public suspend fun Agent.castNetherPortal(site: PortalSite, lavaRadius: Int = 24
 }
 
 /**
- * Clears stray blocks inside [site]'s 2 by 3 opening and ignites it with flint and steel or a fire charge.
+ * Lets water drain from [site]'s 2 by 3 opening, clears stray blocks out of it and ignites it with flint and steel or a
+ * fire charge.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.lightNetherPortal(site: PortalSite): Boolean {
     val level = body.level
     if (site.isLit(level)) return true
     if (!site.isFrameComplete(level)) return false
-    if (site.interior.any { !level.getFluidState(it).isEmpty }) {
-        tickConditional(80) { site.interior.all { level.getFluidState(it).isEmpty } }
-    }
+    tickConditional(DRAIN_TICKS) { site.interior.all { level.getFluidState(it).isEmpty } }
     for (cell in site.interior) {
         val state = level.getBlockState(cell)
         if (state.isAir || state.`is`(Blocks.NETHER_PORTAL) || dig(cell, forDrops = false)) continue
@@ -148,3 +147,8 @@ private fun Agent.nearestPortalEntry(playerPos: BlockPos): BlockPos? {
         cell.distSqr(playerPos) + if (dryApproach) 0.0 else 16.0
     }
 }
+
+/**
+ * Two columns of flowing water feed each other for a while after their source is gone.
+ */
+private const val DRAIN_TICKS = 200

@@ -159,12 +159,12 @@ internal abstract class PortalCast(
         val start = feet
         val shores = sources.mapNotNull { source -> shoreOf(source, start, cell)?.let { source to it } }
             .sortedBy { (_, shore) -> shore.distSqr(start) + shore.distSqr(cell) * CELL_WEIGHT }
-            .take(6)
+            .distinctBy { (_, shore) -> shore }.take(6)
         for ((source, shore) in shores) {
             leave(shore)
             agent.listener.step("fetching lava at ${source.toShortString()} from ${shore.toShortString()}")
             walk(shore, 0.3)
-            if (agent.canSeeFluidFromHere(source) && agent.scoopFluidAt(bucket, source, Items.LAVA_BUCKET)) return true
+            if (scoopInSight(bucket, sources)) return true
         }
         return false
     }

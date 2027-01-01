@@ -34,11 +34,6 @@ import net.ccbluex.agent.world.block.Blocks
 public enum class PortalKind {
 
     /**
-     * At the edge of a lava pool, whose lava becomes the bottom of the frame.
-     */
-    LAVA_POOL,
-
-    /**
      * Under water over a magma ravine: the sea cools the lava, so it needs no water bucket.
      */
     RAVINE,

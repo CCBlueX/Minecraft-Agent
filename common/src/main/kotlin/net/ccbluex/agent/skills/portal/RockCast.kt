@@ -68,7 +68,7 @@ internal class RockCast(agent: Agent, site: PortalSite, lavaRadius: Int) : Pilla
         mold = carvedCells(site) + site.frame + walls(site)
         for (cell in carvedCells(site) + (site.frame - site.bottom.toSet())) {
             if (isCast(cell) || level.getBlockState(cell).isAir || !level.getFluidState(cell).isEmpty) continue
-            if (!agent.dig(cell, forDrops = false)) return "could not carve ${cell.toShortString()}"
+            if ((1..2).none { agent.dig(cell, forDrops = false) }) return "could not carve ${cell.toShortString()}"
         }
         return null
     }
