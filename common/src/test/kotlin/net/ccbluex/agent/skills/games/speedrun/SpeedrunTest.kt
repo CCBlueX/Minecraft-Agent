@@ -55,7 +55,7 @@ class SpeedrunTest {
             dropped[goal] = reason
         }
     }
-    private val logs = SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 10))
+    private val logs = SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 11))
 
     private fun meadow() = TestWorld().fill(-12, 0, -12, 12, 0, 12, Blocks.GRASS_BLOCK.defaultBlockState())
 

@@ -95,10 +95,12 @@ internal fun Agent.depth(): Int {
 
 private suspend fun Agent.digUp(feet: BlockPos): Boolean {
     if (body.player.inventory.buildingBlockSlot() == null) return false
-    val above = feet.above(2)
-    val isOpen = body.level.getBlockState(above).canBeReplaced() && body.level.getFluidState(above).isEmpty
-    val isSafe = isOpen || mayBreak(above) && isSafeToOpen(body.level, listOf(above))
-    return isSafe && (isOpen || dig(above, forDrops = false)) && pillarUp(1)
+    val opened = (2..minOf(DIG_REACH, depth() + 1)).map(feet::above).takeWhile { cell ->
+        val state = body.level.getBlockState(cell)
+        state.canBeReplaced() && state.fluidState.isEmpty ||
+            mayBreak(cell) && isSafeToOpen(body.level, listOf(cell)) && dig(cell, forDrops = false)
+    }
+    return opened.isNotEmpty() && pillarUp(opened.size)
 }
 
 private suspend fun Agent.pillarOneBlock(): Boolean {
@@ -138,5 +140,10 @@ private fun Agent.placeUnderFeet(placePos: BlockPos, support: BlockPos) {
     navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
     body.swing(InteractionHand.MAIN_HAND)
 }
+
+/**
+ * The highest cell over the feet a player digs without a step up.
+ */
+private const val DIG_REACH = 5
 
 private const val STEP_TICKS = 35

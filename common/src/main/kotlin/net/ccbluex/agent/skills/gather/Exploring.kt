@@ -93,14 +93,14 @@ internal fun wayToExplore(kept: Double, attempt: Int, random: Random): Double =
     if (kept.isNaN()) random.nextDouble(PI * 2) else kept + random.nextGaussian() * (0.3 + attempt * 0.5)
 
 /**
- * Walks within [radius] of the nearest block on the surface from 16 to 80 blocks away that [match] takes, which [what]
+ * Walks within [radius] of the nearest block on the surface from 16 to 96 blocks away that [match] takes, which [what]
  * names in the log; false without any or when the way was blocked. It goes to no place twice.
  *
  * @agent claude-opus-5-6
  */
 internal suspend fun Agent.walkToSurface(what: String, radius: Double, match: (BlockState) -> Boolean): Boolean {
     val feet = body.player.blockPosition()
-    val found = body.level.nearestOnSurface(feet, 80) { pos, state ->
+    val found = body.level.nearestOnSurface(feet, 96) { pos, state ->
         match(state) && (abs(pos.x - feet.x) > 16 || abs(pos.z - feet.z) > 16) &&
             walkedTo.none { it.distSqr(pos) < 256.0 }
     } ?: return false

@@ -53,6 +53,7 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
 
     var stronghold: StrongholdEstimate? = null
     var dragonBeaten = false
+    var lavaSearches = 0
     val regionsWithoutFortress = HashSet<NetherRegion>()
     val regionsWithoutBastion = HashSet<NetherRegion>()
 

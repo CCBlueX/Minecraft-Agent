@@ -90,14 +90,14 @@ private suspend fun Agent.pourLavaAway(): Boolean {
 }
 
 /**
- * Goes where [isNear] finds lava: to a pool on the surface in sight, else down a shaft to the height where caves are
- * full of it and along a tunnel there. Whether it got anywhere.
+ * Goes where [isNear] finds lava: to a pool on the surface in sight, else on to new ground, or when it [digs] down a
+ * shaft to the height where caves are full of it and along a tunnel there. Whether it got anywhere.
  *
  * @agent claude-opus-5-6
  */
-internal suspend fun Agent.findLava(isNear: (BlockPos) -> Boolean): Boolean {
+internal suspend fun Agent.findLava(digs: Boolean, isNear: (BlockPos) -> Boolean): Boolean {
     if (walkToSurface("lava", 8.0) { it.`is`(Blocks.LAVA) }) return true
-    if (pickaxeTier() == 0) return explore()
+    if (!digs || pickaxeTier() == 0) return explore()
     val depth = body.player.blockY - LAVA_HEIGHT
     if (depth > 0) {
         listener.step("digging down for lava from y=${body.player.blockY}")

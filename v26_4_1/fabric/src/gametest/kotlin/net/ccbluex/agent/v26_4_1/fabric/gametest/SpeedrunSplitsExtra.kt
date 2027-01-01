@@ -89,7 +89,7 @@ internal fun GameTestScope.verifyLiveParallelPiglinBarterPit() {
         check(goldLeft <= 4) { "Expected >= 4 gold ingots traded in parallel wave, still holding $goldLeft" }
         check(elapsed <= 220) { "Parallel 4-piglin pit barter should complete in <= 220t (took $elapsed)" }
         val lootSeen = countNonGoldLootOrDrops()
-        check(lootSeen >= 1) { "Expected real Minecraft 26.3 piglin barter loot dropped or collected" }
+        check(lootSeen >= 1) { "Expected real Minecraft piglin barter loot dropped or collected" }
         logTicks("speedrun_live_parallel_piglin_barter", elapsed)
     } finally {
         run("kill @e[type=minecraft:piglin]")
@@ -204,7 +204,7 @@ private fun GameTestScope.buildLiveMagmaRavineArena() {
     // Ravine lava bed at y = -61 beneath magma floor & bottom obsidian at y = -60
     fill(BlockPos(1, -61, 0), BlockPos(5, -61, 3), "minecraft:lava")
     fill(BlockPos(1, -60, 1), BlockPos(5, -60, 3), "minecraft:magma_block")
-    // Rear ocean basin with magma blocks generating real 26.3 bubble columns + chasm drain at z = -1
+    // Rear ocean basin with magma blocks generating real bubble columns + chasm drain at z = -1
     fill(BlockPos(0, -61, -4), BlockPos(5, -54, -4), "minecraft:stone")
     fill(BlockPos(0, -61, -3), BlockPos(0, -54, 0), "minecraft:stone")
     fill(BlockPos(5, -61, -3), BlockPos(5, -54, 0), "minecraft:stone")

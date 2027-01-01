@@ -133,7 +133,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
     private fun food(): SpeedrunGoal? = when {
         state.food >= MEALS -> null
         state.count(Items.HAY_BLOCK) > 0 -> obtain(setOf(Items.BREAD), BREAD_PER_HAY)
-        state.preyNear || state.food == 0 && state.foodLevel <= Eat.HUNGRY ->
+        state.foodLevel < HEALS && state.preyNear || state.food == 0 && state.foodLevel <= Eat.HUNGRY ->
             SpeedrunGoal.Obtain(CraftStep.Hunt(Prey.FOOD))
         else -> null
     }
@@ -152,7 +152,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
     private fun gear(): SpeedrunGoal? = when {
         state.count(PICKAXES) == 0 && wood() < WOOD ->
             SpeedrunGoal.Obtain(CraftStep.Gather(Resource.LOGS, WOOD - wood()))
-        state.count(WEAPONS) == 0 -> obtain(setOf(Items.STONE_AXE), 1)
+        state.count(WEAPONS) == 0 -> obtain(setOf(Items.STONE_SWORD), 1)
         ironMissing() > 0 -> obtain(setOf(Items.IRON_INGOT), ironMissing())
         !hasBucket && !hasPortalObsidian -> obtain(setOf(Items.BUCKET), 1)
         state.count(Items.SHIELD) == 0 -> obtain(setOf(Items.SHIELD), 1)
@@ -204,8 +204,13 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         const val MOLD_BLOCK_COUNT = 12
         const val BARTER_GOLD = 12
         const val BREAD_PER_HAY = 3
-        const val MEALS = 4
-        const val WOOD = 10
+        const val MEALS = 2
+
+        /**
+         * Below this food level health does not come back.
+         */
+        const val HEALS = 18
+        const val WOOD = 11
         const val TABLE_PLANKS = 4
         val PICKAXES = setOf(Items.WOODEN_PICKAXE, Items.STONE_PICKAXE, Items.IRON_PICKAXE)
         val WEAPONS = setOf(

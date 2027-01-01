@@ -23,11 +23,9 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.Blocks
-import kotlin.math.abs
-import kotlin.math.hypot
 
 /**
- * One `27 x 27`-chunk (`432 x 432`-block) Minecraft 26.3 `NETHER_COMPLEXES` structure region (`spacing=27`,
+ * One `27 x 27`-chunk (`432 x 432`-block) Minecraft `NETHER_COMPLEXES` structure region (`spacing=27`,
  * `separation=4`). Each region contains at most one structure (either a Nether Fortress or a Bastion Remnant,
  * mutually exclusive) inside local chunks `0..22`.
  *
@@ -83,7 +81,6 @@ public object NetherRegions {
     public const val SEPARATION_CHUNKS: Int = 4
     public const val REGION_BLOCKS: Int = SPACING_CHUNKS * 16
     public const val SPAWNABLE_BAND_BLOCKS: Int = (SPACING_CHUNKS - SEPARATION_CHUNKS) * 16
-    private const val ENTRY_MARGIN = 48
 
     /**
      * Maps world coordinates ([blockX], [blockZ]) to their containing 27-chunk `NETHER_COMPLEXES` [NetherRegion].
@@ -119,58 +116,27 @@ public object NetherRegions {
     }
 
     /**
-     * Computes search waypoints stepping toward the nearest non-excluded 27-chunk regions around [origin], completely
-     * skipping every region in [excludedRegions] and routing directly into the spawnable `0..22`-chunk band of the
-     * closest adjacent quadrants.
+     * The middle of the grid cell of [stepDistance] blocks nearest to [origin] that is not yet [searched] and lies
+     * outside the [excluded] regions.
+     *
+     * @agent claude-opus-5-6
      */
-    @JvmStatic
-    @JvmOverloads
-    public fun adjacentSearchWaypoints(
+    internal fun nextSearchPoint(
         origin: BlockPos,
-        excludedRegions: Set<NetherRegion> = emptySet(),
-        maxWaypoints: Int = 8,
-        stepDistance: Int = 96,
-    ): List<BlockPos> {
-        val home = regionOf(origin)
-        val candidates = ArrayList<NetherRegion>()
-        for (drx in -1..1) {
-            for (drz in -1..1) {
-                val region = NetherRegion(home.regionX + drx, home.regionZ + drz)
-                if (region !in excludedRegions) candidates += region
-            }
-        }
-        val ranked = candidates.sortedBy { entryDistance(origin, it) }
-        val waypoints = ArrayList<BlockPos>(maxWaypoints)
-        for (region in ranked) {
-            if (waypoints.size >= maxWaypoints) break
-            val entry = entryPoint(origin, region)
-            val dx = entry.x - origin.x
-            val dz = entry.z - origin.z
-            val dist = hypot(dx.toDouble(), dz.toDouble())
-            if (dist <= stepDistance * 1.25) {
-                waypoints += entry
-            } else {
-                val scale = stepDistance / dist
-                waypoints += BlockPos(origin.x + (dx * scale).toInt(), origin.y, origin.z + (dz * scale).toInt())
-                if (waypoints.size < maxWaypoints) waypoints += entry
-            }
-        }
-        return waypoints
+        searched: Collection<BlockPos>,
+        excluded: Set<NetherRegion>,
+        stepDistance: Int,
+    ): BlockPos? {
+        fun middle(block: Int, cell: Int) = (Math.floorDiv(block, stepDistance) + cell) * stepDistance + stepDistance / 2
+        val reach = stepDistance * stepDistance / 4.0
+        return (-CELLS..CELLS).flatMap { dx ->
+            (-CELLS..CELLS).map { dz -> BlockPos(middle(origin.x, dx), origin.y, middle(origin.z, dz)) }
+        }.filter { point ->
+            regionOf(point) !in excluded && searched.none { BlockPos(it.x, origin.y, it.z).distSqr(point) < reach }
+        }.minByOrNull { it.distSqr(origin) }
     }
 
-    private fun entryPoint(origin: BlockPos, region: NetherRegion): BlockPos {
-        val tx = origin.x.coerceIn(region.minBlockX + ENTRY_MARGIN, region.maxSpawnBlockX - ENTRY_MARGIN)
-        val tz = origin.z.coerceIn(region.minBlockZ + ENTRY_MARGIN, region.maxSpawnBlockZ - ENTRY_MARGIN)
-        return BlockPos(tx, origin.y, tz)
-    }
-
-    private fun entryDistance(origin: BlockPos, region: NetherRegion): Double {
-        val entry = entryPoint(origin, region)
-        val d = hypot((entry.x - origin.x).toDouble(), (entry.z - origin.z).toDouble())
-        val diagonalPenalty = abs(region.regionX - regionOf(origin).regionX) +
-            abs(region.regionZ - regionOf(origin).regionZ)
-        return d + diagonalPenalty * 16.0
-    }
+    private const val CELLS = 6
 }
 
 /**

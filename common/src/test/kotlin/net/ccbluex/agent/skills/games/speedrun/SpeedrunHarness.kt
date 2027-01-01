@@ -75,7 +75,7 @@ import net.minecraft.world.level.block.state.BlockState as McBlockState
 import net.minecraft.world.phys.Vec3 as McVec3
 
 /**
- * Interactive Minecraft 26.3 [TestWorld] + [TestLevel] simulation harness stepping player movement, digging,
+ * Interactive Minecraft [TestWorld] + [TestLevel] simulation harness stepping player movement, digging,
  * portals, mob combat, fluid casting, and Ender Dragon bed blasts tick by tick.
  *
  * @agent gemini-4-neon

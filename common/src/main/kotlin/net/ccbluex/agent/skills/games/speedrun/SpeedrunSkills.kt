@@ -24,10 +24,13 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.craft.Step
+import net.ccbluex.agent.skills.craft.countOf
 import net.ccbluex.agent.skills.craft.craft
 import net.ccbluex.agent.skills.craft.smelt
 import net.ccbluex.agent.skills.dragon.DragonResult
 import net.ccbluex.agent.skills.dragon.fightEnderDragon
+import net.ccbluex.agent.skills.gather.Resource
+import net.ccbluex.agent.skills.gather.digShaft
 import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.fillWater
 import net.ccbluex.agent.skills.gather.findLava
@@ -74,8 +77,7 @@ internal class SpeedrunSkills(
         is SpeedrunGoal.ExcavateBuriedTreasure -> excavate(goal.at)
         is SpeedrunGoal.VisitStructure -> travelTo(goal.at.x, goal.at.z, 12.0)
         SpeedrunGoal.Explore -> agent.explore().orFailed("no way on")
-        SpeedrunGoal.FindLava ->
-            agent.findLava { PortalFrames.findSites(agent.body.level, it).isNotEmpty() }.orFailed("no way on")
+        SpeedrunGoal.FindLava -> findLava().orFailed("no way on")
         SpeedrunGoal.FillWater -> agent.fillWater().orFailed("no water reached")
         SpeedrunGoal.CastNetherPortal -> agent.castNetherPortal().toGoalResult()
         SpeedrunGoal.EnterNetherPortal, SpeedrunGoal.ReturnToOverworld ->
@@ -96,14 +98,29 @@ internal class SpeedrunSkills(
         SpeedrunGoal.Done -> GoalResult.Reached
     }
 
+    private suspend fun findLava(): Boolean =
+        agent.findLava(digs = ++senses.lavaSearches > SURFACE_SEARCHES) {
+            PortalFrames.findSites(agent.body.level, it).isNotEmpty()
+        }
+
     private suspend fun obtain(step: Step): GoalResult = when (step) {
-        is Step.Gather -> agent.gather(step.resource, step.count) { cell ->
+        is Step.Gather -> (step.resource == Resource.STONE && digForStone(step.count) || agent.gather(step.resource, step.count) { cell ->
             step.resource.depth == null || !isInCave(agent.body.level, cell)
-        }.orFailed("none in reach")
+        }).orFailed("none in reach")
         is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
         is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
-        is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels) > 0).orFailed("could not smelt")
+        is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels, stays = true) > 0).orFailed("could not smelt")
         is Step.Stuck -> GoalResult.Failed(step.reason)
+    }
+
+    /**
+     * Digs straight down for stone, which is on the way to iron and lava anyway and drops at its feet.
+     */
+    private suspend fun digForStone(count: Int): Boolean {
+        fun carried() = agent.countOf(Resource.STONE.drops)
+        val before = carried()
+        agent.digShaft(count * 2) { carried() < before + count }
+        return carried() > before
     }
 
     private suspend fun excavate(at: BlockPos): GoalResult {
@@ -170,5 +187,12 @@ internal class SpeedrunSkills(
         is PortalResult.Lit -> GoalResult.Reached
         is PortalResult.Built -> GoalResult.Failed("the frame did not light")
         is PortalResult.Failed -> GoalResult.Failed(reason)
+    }
+
+    private companion object {
+        /**
+         * How often it looks for a lava pool on new ground before it digs: a shaft down to the lava costs as much.
+         */
+        const val SURFACE_SEARCHES = 6
     }
 }

@@ -79,7 +79,10 @@ public class Agent @JvmOverloads constructor(
     /**
      * What it walked to from afar so far, as trees or a pool.
      */
-    internal val walkedTo: MutableList<BlockPos> = ArrayList()
+    internal val walkedTo: MutableList<BlockPos>
+        get() = walks.getOrPut(body.level.dimension()) { ArrayList() }
+
+    private val walks = HashMap<String, MutableList<BlockPos>>()
 
     private var walkGoal: Vec3? = null
     private var walkRadius = 0.0

@@ -45,7 +45,7 @@ class SpeedrunPlannerTest {
 
     private val place = BlockPos(20, 64, -7)
     private val castGear = mapOf(
-        Items.STONE_PICKAXE to 1, Items.STONE_AXE to 1, Items.SHIELD to 1, Items.WATER_BUCKET to 1,
+        Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.SHIELD to 1, Items.WATER_BUCKET to 1,
         Items.FLINT_AND_STEEL to 1, Items.COBBLESTONE to 16,
     )
 
@@ -58,7 +58,7 @@ class SpeedrunPlannerTest {
     @Test
     fun `starts with logs and ends every Overworld list by exploring`() {
         assertEquals(
-            listOf(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 10)), SpeedrunGoal.Explore),
+            listOf(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 11)), SpeedrunGoal.Explore),
             goals(SpeedrunState()),
         )
     }
@@ -66,7 +66,7 @@ class SpeedrunPlannerTest {
     @Test
     fun `gears up for the portal one item after the other`() {
         val needFlint = carrying(
-            Items.STONE_PICKAXE to 1, Items.STONE_AXE to 1, Items.SHIELD to 1, Items.BUCKET to 1, Items.IRON_INGOT to 1,
+            Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.SHIELD to 1, Items.BUCKET to 1, Items.IRON_INGOT to 1,
         )
         assertEquals(SpeedrunGoal.Obtain(Step.Gather(Resource.GRAVEL, 8)), first(needFlint).goal)
 

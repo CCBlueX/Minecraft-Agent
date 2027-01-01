@@ -98,7 +98,12 @@ public suspend fun Agent.lightNetherPortal(site: PortalSite): Boolean {
     }
     for (cell in site.interior) {
         val state = level.getBlockState(cell)
-        if (!state.isAir && !state.`is`(Blocks.NETHER_PORTAL) && !dig(cell, forDrops = false)) return false
+        if (state.isAir || state.`is`(Blocks.NETHER_PORTAL) || dig(cell, forDrops = false)) continue
+        goTo(Vec3.atBottomCenterOf(site.standPos), 1.0)
+        if (!dig(cell, forDrops = false)) {
+            listener.step("could not clear $state out of the frame at ${cell.toShortString()}")
+            return false
+        }
     }
     val igniter = slotOfItem(Items.FLINT_AND_STEEL) ?: slotOfItem(Items.FIRE_CHARGE) ?: return false
     val targets = site.bottom.sortedByDescending { if (seenPoint(it, Direction.UP) != null) 1 else 0 }

@@ -38,12 +38,14 @@ import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.MobEffects
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 
 private const val STRUCTURE_MIN_SIGNATURE = 3
 private const val DEFAULT_BLIND_RING_RADIUS = 200
-private const val WAYPOINT_TICK_LIMIT = 400
+private const val WAYPOINT_TICK_LIMIT = 1_200
+private const val DETECT_TICKS = 20
 
 /**
  * Major Nether structures targeted during an Any% speedrun.
@@ -119,23 +121,6 @@ public object NetherStructures {
     }
 
     /**
-     * Directional quadrant waypoints spaced [stepDistance] blocks from [origin] across the four Nether structure
-     * quadrants (`+,+`, `-,+`, `-,-`, `+,-`).
-     */
-    @JvmStatic
-    @JvmOverloads
-    public fun quadrantWaypoints(origin: BlockPos, stepDistance: Int = 96): List<BlockPos> = listOf(
-        origin.offset(stepDistance, 0, stepDistance),
-        origin.offset(-stepDistance, 0, stepDistance),
-        origin.offset(-stepDistance, 0, -stepDistance),
-        origin.offset(stepDistance, 0, -stepDistance),
-        origin.offset(stepDistance * 2, 0, 0),
-        origin.offset(0, 0, stepDistance * 2),
-        origin.offset(-stepDistance * 2, 0, 0),
-        origin.offset(0, 0, -stepDistance * 2),
-    )
-
-    /**
      * Optimal Nether `/8` blind-travel coordinates on the first stronghold ring (Nether radius ~180..220 -> Overworld
      * ~1440..1760), projecting along the ray from world origin through ([originX], [originZ]).
      */
@@ -168,45 +153,38 @@ public object NetherStructures {
 }
 
 /**
- * Searches the Nether for [structure] by scanning immediately around the player and then traversing quadrant
- * waypoints (skipping mutually exclusive 27-chunk `NETHER_COMPLEXES` quadrants in [excludedRegions] or whenever the
- * opposite structure is detected nearby) while drinking Fire Resistance near fire/lava, covering magma/lava hazards
- * safely, and deflecting or sidestepping incoming ghast fireballs. Returns the first discovered structure position,
- * or null.
+ * Walks the Nether along a grid until [structure] shows within [scanRadius] blocks, skipping what an earlier search
+ * covered and every region that holds the other structure, as a region has only one. It drinks fire resistance near
+ * lava and sends ghast fireballs back. Where the structure is, or null after [maxWaypoints] points.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.searchNetherStructure(
     structure: NetherStructure,
-    maxWaypoints: Int = 4,
-    stepDistance: Int = 64,
-    scanRadius: Int = 48,
+    maxWaypoints: Int = 8,
+    stepDistance: Int = 112,
+    scanRadius: Int = 72,
     excludedRegions: Set<NetherRegion> = emptySet(),
 ): BlockPos? {
-    val startPos = body.player.blockPosition()
-    NetherStructures.detect(body.level, startPos, structure, scanRadius)?.let { return it }
-    if (isNearFireHazard() && !body.player.hasEffect(MobEffects.FIRE_RESISTANCE)) {
-        drinkFireResistance()
-    }
-    val excluded = buildSet {
-        addAll(excludedRegions)
-        NetherRegions.detectExcludedRegion(body.level, startPos, structure, scanRadius)?.let(::add)
-    }
-    val waypoints = if (excluded.isNotEmpty()) {
-        NetherRegions.adjacentSearchWaypoints(startPos, excluded, maxWaypoints, stepDistance)
-    } else {
-        NetherStructures.quadrantWaypoints(startPos, stepDistance).take(maxWaypoints)
-    }
-    for (waypoint in waypoints) {
+    fun detect(): BlockPos? =
+        NetherStructures.detect(body.level, body.player.blockPosition(), structure, scanRadius)
+    val excluded = excludedRegions.toMutableSet()
+    repeat(maxWaypoints) {
+        detect()?.let { return it }
+        if (isNearFireHazard() && !body.player.hasEffect(MobEffects.FIRE_RESISTANCE)) drinkFireResistance()
+        val feet = body.player.blockPosition()
+        NetherRegions.detectExcludedRegion(body.level, feet, structure, scanRadius)?.let(excluded::add)
+        walkedTo += feet
+        val next = NetherRegions.nextSearchPoint(feet, walkedTo, excluded, stepDistance) ?: return null
+        listener.step("searching ${structure.name.lowercase(Locale.ROOT)} towards ${next.toShortString()}")
+        walkNetherSafely(Vec3.atBottomCenterOf(next), arrivalRadius = 12.0, ::detect)?.let { return it }
         if (!body.player.isAlive) return null
-        val found = walkNetherSafely(Vec3.atBottomCenterOf(waypoint), arrivalRadius = 4.0) {
-            NetherStructures.detect(body.level, body.player.blockPosition(), structure, scanRadius)
-        }
-        if (found != null) return found
+        walkedTo += next
     }
-    return NetherStructures.detect(body.level, body.player.blockPosition(), structure, scanRadius)
+    return detect()
 }
 
 /**
@@ -311,7 +289,7 @@ private suspend fun <T> Agent.walkNetherSafely(
     try {
         tickUntil { elapsed ->
             if (!body.player.isAlive || elapsed >= WAYPOINT_TICK_LIMIT) return@tickUntil true
-            found = detect()
+            if (elapsed % DETECT_TICKS == 0) found = detect()
             if (found != null) return@tickUntil true
             if (tickNetherDefense()) {
                 navigator.stop()

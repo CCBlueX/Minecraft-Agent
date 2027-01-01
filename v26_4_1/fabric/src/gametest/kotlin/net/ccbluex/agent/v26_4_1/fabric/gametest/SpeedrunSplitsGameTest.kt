@@ -57,11 +57,11 @@ private const val END_ARENA_Y = 80
 private const val END_ARENA_Z = 200
 
 /**
- * Live Minecraft 26.3 Fabric client speedrun verification covering seven core splits on real server physics:
+ * Live Minecraft Fabric client speedrun verification covering seven core splits on real server physics:
  * 1. Casting a real 4x4 lava pool into a lit Nether portal with one water bucket and flint and steel.
  * 2. Zero-wait `EyeOfEnder` heading regression over ticks 4..16.
  * 3. Parallel 4-piglin bartering pit (real `Piglin` entities admiring in one wave and dropping barter loot).
- * 4. Magma-ravine underwater portal casting (real 26.3 bubble columns and water curtain, zero water bucket).
+ * 4. Magma-ravine underwater portal casting (real bubble columns and water curtain, zero water bucket).
  * 5. Filling a 12-frame End portal ring with Eyes of Ender to activate `minecraft:end_portal`.
  * 6. Shooting an End Crystal off an obsidian pillar with ballistic bow aim and one-cycle bed detonation at an End
  *    exit fountain in `minecraft:the_end`.
@@ -107,7 +107,7 @@ private fun GameTestScope.verifyLiveZeroWaitEyeTracking() {
             EyeThrow.fromSamples(samples)
         }
         val elapsed = context.fromClient { checkNotNull(it.player).tickCount } - startTick
-        check(bearing != null) { "Expected non-null EyeThrow from live 26.3 EyeOfEnder regression" }
+        check(bearing != null) { "Expected non-null EyeThrow from live EyeOfEnder regression" }
         val expectedLen = hypot(0.28, -0.16)
         val dot = bearing.dirX * (0.28 / expectedLen) + bearing.dirZ * (-0.16 / expectedLen)
         check(dot > 0.995) { "Live EyeOfEnder heading regression drifted: dir=(${bearing.dirX}, ${bearing.dirZ})" }
@@ -138,7 +138,7 @@ private fun GameTestScope.verifyLiveLavaPoolPortalCast() {
         }
         val elapsed = context.fromClient { checkNotNull(it.player).tickCount } - startTick
         val lit = result as? PortalResult.Lit
-            ?: error("Expected PortalResult.Lit on live 26.3 lava pool, got $result")
+            ?: error("Expected PortalResult.Lit on live lava pool, got $result")
         val interior = lit.site.interior.first()
         awaitServer("block ${interior.x} ${interior.y} ${interior.z} minecraft:nether_portal")
         check(carried(Items.WATER_BUCKET) >= 1) { "Water bucket was not recovered after lava-pool cast" }
@@ -182,7 +182,7 @@ private fun GameTestScope.verifyLiveEndPortalActivation() {
         val startTick = context.fromClient { checkNotNull(it.player).tickCount }
         val lit = agent.run(context, 1200, "Did not fill End portal ring") { fillEndPortal(radius = 16) }
         val elapsed = context.fromClient { checkNotNull(it.player).tickCount } - startTick
-        check(lit) { "fillEndPortal returned false on live 26.3 ring" }
+        check(lit) { "fillEndPortal returned false on live ring" }
         awaitServer("block $cx $cy $cz minecraft:end_portal")
         check(carried(Items.ENDER_EYE) == 2) { "Expected 2 ender eyes remaining, got ${carried(Items.ENDER_EYE)}" }
         logTicks("speedrun_live_end_portal_fill", elapsed)

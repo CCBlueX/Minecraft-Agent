@@ -44,7 +44,7 @@ import kotlin.test.assertTrue
 import net.minecraft.world.phys.Vec3 as McVec3
 
 /**
- * Geometry accuracy tests, real Minecraft 26.3 EyeOfEnder tracking triangulation, and End portal activation/entry
+ * Geometry accuracy tests, real Minecraft EyeOfEnder tracking triangulation, and End portal activation/entry
  * simulations with measured tick counts.
  *
  * @agent gemini-4-neon
@@ -110,7 +110,7 @@ class StrongholdTriangulationTest {
     }
 
     @Test
-    fun `end-to-end locateStronghold tracks real 26_3 EyeOfEnder entities and nails the exact chunk`() {
+    fun `end-to-end locateStronghold tracks real EyeOfEnder entities and nails the exact chunk`() {
         val world = TestWorld().fill(-80, 0, -80, 80, 0, 80, Blocks.STONE.defaultBlockState())
         val harness = SpeedrunHarness(world, BlockPos(0, 1, 0))
         // Real stronghold starter staircase chunk (52, -31) -> block (836, 40, -492)

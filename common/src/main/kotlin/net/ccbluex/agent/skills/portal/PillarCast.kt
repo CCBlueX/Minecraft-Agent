@@ -25,9 +25,11 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.gather.recoverWaterInPlace
+import net.ccbluex.agent.skills.gather.slotOfItem
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.Fluid
+import net.ccbluex.agent.world.item.Items
 
 /**
  * The best dry ground beside [lava], the sources around [center], for a [PillarCast].
@@ -122,8 +124,11 @@ internal open class PillarCast(
         (climbed(column) ?: pourWater(water, site.at(column, 5, -1), site.front))?.let { return it }
         tickConditional(30) { level.getFluidState(site.at(column, 1)).type == Fluid.WATER }
         val error = cells.firstNotNullOfOrNull { castCell(it) }
-        if (level.getFluidState(water).type == Fluid.WATER) climb(column)
-        agent.recoverWaterInPlace(water)
+        repeat(3) {
+            if (level.getFluidState(water).type != Fluid.WATER || agent.slotOfItem(Items.WATER_BUCKET) != null) return@repeat
+            climb(column)
+            agent.recoverWaterInPlace(water)
+        }
         return error
     }
 

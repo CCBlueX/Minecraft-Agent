@@ -74,7 +74,7 @@ internal abstract class PortalCast(
         agent.navigator.options = options.copy(reserved = reserved)
         val ending = try {
             agent.goTo(Vec3.atBottomCenterOf(pos), radius).let { first ->
-                if (first == Ending.ARRIVED) return@let first
+                if (first != Ending.UNREACHABLE) return@let first
                 waitTicks(20)
                 agent.goTo(Vec3.atBottomCenterOf(pos), radius)
             }

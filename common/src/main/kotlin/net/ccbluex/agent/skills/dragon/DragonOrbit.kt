@@ -48,7 +48,7 @@ private const val DEFAULT_ORBIT_Y = 73
 private const val DRAGON_CRUISE_SPEED = 0.72
 
 /**
- * One waypoint in Minecraft 26.3's 24-node Ender Dragon flight graph: [index] in `0..23`, world [pos], and [ring]
+ * One waypoint in Minecraft's 24-node Ender Dragon flight graph: [index] in `0..23`, world [pos], and [ring]
  * (`0` = outer 60-block circle, `1` = middle 40-block obsidian pillar ring, `2` = inner 20-block circle).
  *
  * @agent gemini-4-neon
@@ -78,7 +78,7 @@ public data class PillarCandidate(
 )
 
 /**
- * Models Minecraft 26.3's 24-node `EnderDragon` holding-pattern path graph, orbit direction, pillar arrival ETAs,
+ * Models Minecraft's 24-node `EnderDragon` holding-pattern path graph, orbit direction, pillar arrival ETAs,
  * `EndSpike` zero-cycle pillar selection, and `AreaEffectCloud` dragon-breath hazard avoidance.
  *
  * @agent gemini-4-neon
@@ -87,7 +87,7 @@ public data class PillarCandidate(
 public object DragonOrbit {
 
     /**
-     * Exact 24-node adjacency bitmasks from Minecraft 26.3 `EnderDragon.findClosestNode()`.
+     * Exact 24-node adjacency bitmasks from Minecraft `EnderDragon.findClosestNode()`.
      */
     @JvmField
     public val NODE_ADJACENCY: IntArray = intArrayOf(
@@ -126,7 +126,7 @@ public object DragonOrbit {
     }
 
     /**
-     * Returns adjacent node indices of [nodeIndex] in Minecraft 26.3's 24-node dragon flight graph.
+     * Returns adjacent node indices of [nodeIndex] in Minecraft's 24-node dragon flight graph.
      */
     @JvmStatic
     public fun neighborsOf(nodeIndex: Int): List<Int> {

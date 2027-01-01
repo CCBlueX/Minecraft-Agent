@@ -157,7 +157,7 @@ class NetherAdvancedTest {
     }
 
     @Test
-    fun `NetherRegions 27-chunk exclusion skips spent Fortress quadrant and routes to adjacent quadrants`() {
+    fun `the search skips a region with a fortress and never looks twice`() {
         assertEquals(NetherRegion(0, 0), NetherRegions.regionOf(0, 0))
         assertEquals(NetherRegion(0, 0), NetherRegions.regionOf(431, 431))
         assertEquals(NetherRegion(1, 0), NetherRegions.regionOf(432, 0))
@@ -170,21 +170,12 @@ class NetherAdvancedTest {
         )
         assertEquals(NetherRegion(0, 0), excluded)
 
-        val waypoints = NetherRegions.adjacentSearchWaypoints(
-            origin = BlockPos(360, 64, 180),
-            excludedRegions = setOf(excluded),
-            maxWaypoints = 6,
-            stepDistance = 96,
-        )
-        assertTrue(waypoints.isNotEmpty(), "should compute waypoints into adjacent 27-chunk quadrants")
-        assertTrue(
-            waypoints.any { NetherRegions.regionOf(it) == NetherRegion(1, 0) },
-            "nearest non-excluded quadrant from x=360 should route east into region (1, 0)",
-        )
-        assertTrue(
-            waypoints.none { it.x in 48..320 && it.z in 48..320 },
-            "waypoints must not re-search the interior of the excluded quadrant",
-        )
+        val searched = arrayListOf(BlockPos(360, 64, 180))
+        repeat(8) {
+            searched += assertNotNull(NetherRegions.nextSearchPoint(searched.last(), searched, setOf(excluded), 112))
+        }
+        assertEquals(searched.size, searched.distinct().size)
+        assertTrue(searched.drop(1).none { NetherRegions.regionOf(it) == excluded })
     }
 
     @Test
