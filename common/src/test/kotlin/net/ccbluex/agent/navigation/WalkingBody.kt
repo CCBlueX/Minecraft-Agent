@@ -42,7 +42,10 @@ import net.minecraft.world.level.block.Blocks
  *
  * @agent claude-opus-5-6
  */
-internal class WalkingBody private constructor(private val world: TestWorld, private val base: TestBody) : Body by base {
+internal class WalkingBody private constructor(
+    private val world: TestWorld,
+    private val base: TestBody,
+) : Body by base {
 
     constructor(world: TestWorld, feet: Vec3) : this(world, TestBody(TestLevel(world).player(feet)))
 
