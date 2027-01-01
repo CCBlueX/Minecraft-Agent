@@ -90,7 +90,12 @@ impl Course {
 
     fn is_supported(&self, terrain: &Terrain, feet: DVec3) -> bool {
         let below = body_at(feet.x, feet.y - PROBE, feet.z, PROBE);
-        !terrain.is_clear(&below) && (!self.is_careful || terrain.is_harmless_in(&below))
+        let carrier = block_pos(feet - DVec3::Y * PROBE);
+        let is_harmless = || {
+            terrain.is_harmless(carrier)
+                && (!terrain.is_passable(carrier) || terrain.is_harmless_in(&below))
+        };
+        !terrain.is_clear(&below) && (!self.is_careful || is_harmless())
     }
 
     pub fn is_near_hazard(&self, terrain: &Terrain, run_up: DVec3, height: f64) -> bool {

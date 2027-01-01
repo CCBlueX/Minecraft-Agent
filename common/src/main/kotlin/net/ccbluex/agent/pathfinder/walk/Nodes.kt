@@ -51,7 +51,7 @@ internal class Nodes(private val terrain: Terrain, private val abilities: WalkAb
     /**
      * Most fall damage one fall may deal: it must leave more than half a full health bar.
      */
-    private val maxDamage = max(0, Mth.ceil(abilities.health - HALF_HEALTH) - 1)
+    private val maxDamage = max(0, Mth.ceil(abilities.health - HALF_HEALTH) - 1).coerceAtMost(MAX_FALL)
     private val maxDrop = max(abilities.safeFall + maxDamage, abilities.waterFall) + 1
     private val halfWidth = terrain.width / 2.0
 
@@ -65,8 +65,12 @@ internal class Nodes(private val terrain: Terrain, private val abilities: WalkAb
 
     fun climbs(x: Int, y: Int, z: Int) = terrain.isClimbable(x, y, z) && terrain.hasRoom(x, y, z)
 
-    fun crouches(x: Int, y: Int, z: Int) = !stands(x, y, z) && !terrain.crouchHeight(x, y, z).isNaN() &&
-        !terrain.isWater(x, y, z) && !terrain.isClimbable(x, y, z)
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    fun crouches(x: Int, y: Int, z: Int) = terrain.level.mechanics.hasLowPoses && !stands(x, y, z) &&
+        !terrain.crouchHeight(x, y, z).isNaN() && !terrain.isWater(x, y, z) && !terrain.isClimbable(x, y, z)
 
     /**
      * Feet height in [x] [y] [z]; a node the terrain does not have yet stands on its floor or a placed block.
