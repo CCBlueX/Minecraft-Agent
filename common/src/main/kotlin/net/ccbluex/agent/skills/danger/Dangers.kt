@@ -59,11 +59,11 @@ public class Dangers {
         private set
 
     /**
-     * Whether more mobs are at the player than it can fight.
+     * How many hostile mobs had the player in sight when it last looked.
      *
      * @agent claude-opus-5-6
      */
-    internal var isOutnumbered: Boolean = false
+    internal var inSight: Int = 0
         private set
 
     private var calmTicks = 0
@@ -106,7 +106,7 @@ public class Dangers {
         val hostiles = player.level().getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(ENGAGE_RANGE)) {
             it is Enemy && it.isAlive && !isPeaceful(it, player)
         }
-        isOutnumbered = hostiles.count(player::hasLineOfSight) >= GROUP
+        inSight = hostiles.count(player::hasLineOfSight)
         val creeper = hostiles.filterIsInstance<Creeper>()
             .filter { it.distanceTo(player) < CREEPER_RANGE && player.hasLineOfSight(it) }
             .minByOrNull { it.distanceTo(player) }
@@ -147,7 +147,7 @@ public class Dangers {
         if (target == null) return threat != null && calm(agent)
         val outmatched = isOutmatched(agent, player, near, target)
         if (outmatched && near.isEmpty()) return threat != null && calm(agent)
-        if (outmatched && !sheltered && !isCornered(player, target)) {
+        if (outmatched && !sheltered && !isCornered(player, near, target)) {
             val centre = near.fold(Vec3.ZERO) { sum, mob -> sum.add(mob.position()) }.scale(1.0 / near.size)
             agent.walkTo(player.position().add(away(player, centre)), 1.0)
             engage(agent, target, fight = false)
@@ -163,11 +163,13 @@ public class Dangers {
             threat === target && agent.ticks - engagedAt > FIGHT_TICKS
 
     /**
+     * Underground there is no outrunning them: it fights the only one and any that is at it.
+     *
      * @agent claude-opus-5-6
      */
-    private fun isCornered(player: Player, target: Mob): Boolean {
+    private fun isCornered(player: Player, near: List<Mob>, target: Mob): Boolean {
         val feet = player.blockPosition()
-        return target.distanceTo(player) < CORNERED_RANGE &&
+        return (near.size == 1 || target.distanceTo(player) < CORNERED_RANGE) &&
             feet.y < player.level().getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, feet.x, feet.z) - 2
     }
 
@@ -199,8 +201,8 @@ public class Dangers {
     }
 
     private fun engage(agent: Agent, mob: Mob, fight: Boolean) {
+        calmTicks = 0
         if (threat !== mob) {
-            calmTicks = 0
             engagedAt = agent.ticks
         }
         threat = mob
@@ -274,7 +276,7 @@ public class Dangers {
         const val SURFACE_RISE = 4.0
         const val ENGAGE_RANGE = 10.0
         const val GUARD_RANGE = 16f
-        const val SHELTERED_RANGE = 2.5
+        const val SHELTERED_RANGE = 4.0
         const val CREEPER_RANGE = 5.0
         const val FLEE_DISTANCE = 8.0
         const val PATROL_RANGE = 24.0
@@ -285,7 +287,6 @@ public class Dangers {
         const val RETREAT_HEALTH = 8f
         const val OUTNUMBERED_HEALTH = 16f
         const val FIGHT_TICKS = 600
-        const val GROUP = 3
         const val CORNERED_RANGE = 3.5
         const val SNOW_RANGE = 5
         const val AIR_RANGE = 8

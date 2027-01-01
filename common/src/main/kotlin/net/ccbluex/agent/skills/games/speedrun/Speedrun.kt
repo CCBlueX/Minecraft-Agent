@@ -136,7 +136,8 @@ public class Speedrun @JvmOverloads constructor(
 
     private fun isBeaten(agent: Agent): Boolean {
         val player = agent.body.player
-        return (player.health <= BEATEN_HEALTH || dangers.isOutnumbered) && player.onGround() && !player.isInWater &&
+        val isLosing = dangers.inSight >= GROUP || player.health <= BEATEN_HEALTH && dangers.inSight != 1
+        return isLosing && player.onGround() && !player.isInWater &&
             (player.hurtTime > 0 || dangers.threat != null) && agent.ticks >= nextRecovery &&
             agent.body.level.dimension() != Level.END
     }
@@ -244,6 +245,7 @@ public class Speedrun @JvmOverloads constructor(
     private companion object {
         const val NOT_STARTED = -1L
         const val BEATEN_HEALTH = 12f
+        const val GROUP = 3
         const val RECOVERY_PAUSE = 300
         const val RECOVERY_RETRY = 20
     }

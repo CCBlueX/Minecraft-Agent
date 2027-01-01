@@ -30,6 +30,7 @@ import net.ccbluex.agent.skills.craft.smelt
 import net.ccbluex.agent.skills.dragon.DragonResult
 import net.ccbluex.agent.skills.dragon.fightEnderDragon
 import net.ccbluex.agent.skills.gather.Resource
+import net.ccbluex.agent.skills.gather.depth
 import net.ccbluex.agent.skills.gather.digShaft
 import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.fillWater
@@ -106,7 +107,7 @@ internal class SpeedrunSkills(
 
     private suspend fun obtain(step: Step): GoalResult = when (step) {
         is Step.Gather ->
-            (step.resource == Resource.STONE && digForStone(step.count) || gather(step)).orFailed("none in reach")
+            (step.resource == Resource.STONE && agent.depth() <= STONE_DEPTH && digForStone(step.count) || gather(step)).orFailed("none in reach")
         is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
         is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
         is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels, stays = true) > 0).orFailed("could not smelt")
@@ -198,6 +199,7 @@ internal class SpeedrunSkills(
         /**
          * How often it looks for a lava pool on new ground before it digs: a shaft down to the lava costs as much.
          */
+        const val STONE_DEPTH = 32
         const val SURFACE_SEARCHES = 6
     }
 }
