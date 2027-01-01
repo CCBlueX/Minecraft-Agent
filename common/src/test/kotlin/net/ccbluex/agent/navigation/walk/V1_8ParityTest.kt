@@ -51,7 +51,7 @@ import net.ccbluex.agent.skills.fight.Skill
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.voidrescue.VoidSafety
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand

@@ -28,7 +28,7 @@ import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.FlightSwitch
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.testAgent
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue

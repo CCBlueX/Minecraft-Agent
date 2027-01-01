@@ -29,7 +29,7 @@ import net.ccbluex.agent.pathfinder.walk.Jumps
 import net.ccbluex.agent.pathfinder.walk.LeapInput
 import net.ccbluex.agent.pathfinder.walkAbilities
 import net.ccbluex.agent.simulation.PlayerMotion
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.EndRodBlock
 

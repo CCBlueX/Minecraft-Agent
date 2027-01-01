@@ -35,7 +35,7 @@ import net.ccbluex.agent.skills.TestInventories.stack
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.testAgent
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player

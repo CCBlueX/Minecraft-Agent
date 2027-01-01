@@ -35,7 +35,7 @@ import net.ccbluex.agent.skills.AgentListener
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.Skills
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
@@ -180,6 +180,7 @@ internal fun TestLevel.playerNamed(name: String, feet: Vec3, mode: GameType = Ga
         override fun gameMode(): GameType = mode
     }
     player.snapTo(feet.toMinecraft(), 0f, 0f)
+    player.yHeadRot = 0f
     player.setOnGround(true)
     add(player)
     return player

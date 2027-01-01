@@ -29,7 +29,7 @@ import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.Skills
-import net.ccbluex.agent.v26_3.toAgent
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.entity.Player as AgentPlayer
 import net.minecraft.world.entity.player.Player as McPlayer
