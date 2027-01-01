@@ -115,7 +115,7 @@ internal class Defense(private val session: Session) {
             if (!isFalling) landed()
             return false
         }
-        if (!isFalling) return false
+        if (!isFalling) return isOverVoid && safeGround?.let(flight::glideTo) ?: false
         session.dropJob()
         isOverVoid = true
         val recovery = flight.leaveVoid(safeGround)

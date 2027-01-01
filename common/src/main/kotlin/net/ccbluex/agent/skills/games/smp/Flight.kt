@@ -113,13 +113,14 @@ internal class Flight(private val session: Session) {
             else -> -6f
         }
         body.look(ViewRotation(yRotAwayFrom(threat.position()), xRot), LookPurpose.STEER)
-        if (player.isFallFlying) {
-            isJumping = false
-            return fireRocket()
-        }
-        isJumping = player.onGround() || !isJumping
-        body.press(runForward(jump = isJumping), exact = true)
-        return false
+        if (!takeOff()) return false
+        return fireRocket()
+    }
+
+    private fun takeOff(): Boolean {
+        isJumping = !player.isFallFlying && (player.onGround() || !isJumping)
+        agent.press(runForward(jump = isJumping), exact = true)
+        return player.isFallFlying
     }
 
     private fun fireRocket(): Boolean {
@@ -153,19 +154,22 @@ internal class Flight(private val session: Session) {
     }
 
     private fun climbTowards(target: Vec3?): Boolean {
-        val rocket = player.usableSlot(Items.FIREWORK_ROCKET)
-        if (rocket < 0) return false
+        if (player.inventory.countItem(Items.FIREWORK_ROCKET) == 0) return false
         val wearsElytra = player.getItemBySlot(EquipmentSlot.CHEST).`is`(Items.ELYTRA)
         if (!wearsElytra && !session.swapChestTo(ChestMode.ELYTRA)) return false
         val yRot = target?.let { player.position().rotationTo(it).yRot } ?: player.yRot
         body.look(ViewRotation(yRot, -30f), LookPurpose.STEER)
-        if (player.isFallFlying) {
-            body.hold(rocket)
-            body.useItem(InteractionHand.MAIN_HAND)
-            agent.press(runForward(), exact = true)
-        } else {
-            agent.press(runForward(jump = true, sprint = false), exact = true)
-        }
+        if (takeOff()) fireRocket()
+        return true
+    }
+
+    /**
+     * One tick of gliding down around [ground]; false when the bot does not fly.
+     */
+    fun glideTo(ground: Vec3): Boolean {
+        if (!player.isFallFlying) return false
+        body.look(ViewRotation(player.position().rotationTo(ground).yRot, 15f), LookPurpose.STEER)
+        agent.press(runForward(), exact = true)
         return true
     }
 
