@@ -60,8 +60,8 @@ public fun interface SpeedrunPlanner {
 @OptIn(ExperimentalAgentApi::class)
 private class AnyPercentPlan(private val state: SpeedrunState) {
 
-    private val sparePickaxe = obtain(setOf(Items.STONE_PICKAXE), 2)
-        .takeIf { state.count(GOOD_PICKAXES) < 2 && (it as? SpeedrunGoal.Obtain)?.step is CraftStep.Craft }
+    private val sparePickaxe = obtain(setOf(Items.STONE_PICKAXE), PICKAXE_COUNT)
+        .takeIf { state.count(GOOD_PICKAXES) < PICKAXE_COUNT && (it as? SpeedrunGoal.Obtain)?.step is CraftStep.Craft }
     private val eyes = state.count(Items.ENDER_EYE)
     private val powder = state.count(Items.BLAZE_POWDER) + state.count(Items.BLAZE_ROD) * 2
     private val pearls = state.count(Items.ENDER_PEARL)
@@ -222,7 +222,8 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         const val BARTER_GOLD = 12
         const val BREAD_PER_HAY = 3
         const val MEALS = 4
-        const val WOOD = 16
+        const val WOOD = 12
+        const val PICKAXE_COUNT = 3
         const val TABLE_PLANKS = 4
         val GOOD_PICKAXES = setOf(Items.STONE_PICKAXE, Items.IRON_PICKAXE)
         val PICKAXES = GOOD_PICKAXES + Items.WOODEN_PICKAXE

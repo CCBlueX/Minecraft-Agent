@@ -23,6 +23,7 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.craft.countOf
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
@@ -32,7 +33,7 @@ import java.util.Locale
 import java.util.function.Predicate
 
 /**
- * Mines [count] blocks of [resource] in sight that [allows] lets it, nearest first, and picks up what they drop; with
+ * Mines blocks of [resource] in sight that [allows] lets it, nearest first, until it has [count] more; with
  * none in sight it digs to one that shows in a cave around or looks further, see [search]. Stops once it no longer
  * carries a pickaxe that mines it, as one that broke on the way. Whether it mined any, or got somewhere new to look.
  *
@@ -48,8 +49,11 @@ public suspend fun Agent.gather(
     allows: Predicate<BlockPos> = Predicate { true },
 ): Boolean {
     val skipped = HashSet<BlockPos>()
+    val carried = countOf(resource.drops)
     var mined = 0
-    while (body.player.isAlive && mined < count && skipped.size < MAX_SKIPPED) {
+    fun hasEnough() = mined >= count && (countOf(resource.drops) - carried >= count || mined >= count * 2) ||
+        resource == Resource.GRAVEL && (mined >= count || countOf(resource.drops) > carried)
+    while (body.player.isAlive && !hasEnough() && skipped.size < MAX_SKIPPED) {
         if (pickaxeTier() < resource.tier) return mined > 0
         val target = findBlock(resource, skipped, allows) ?: findFarBlock(resource, skipped, allows) ?: break
         if (!approach(target) || !mine(target)) {
@@ -123,7 +127,11 @@ internal fun Agent.findBlock(resource: Resource, skipped: Set<BlockPos>, allows:
  *
  * @agent claude-opus-5-6
  */
-private fun Agent.findFarBlock(resource: Resource, skipped: Set<BlockPos>, allows: Predicate<BlockPos>): BlockPos? {
+internal fun Agent.findFarBlock(
+    resource: Resource,
+    skipped: Set<BlockPos>,
+    allows: Predicate<BlockPos>,
+): BlockPos? {
     if (resource == Resource.LOGS || resource == Resource.STONE) return null
     return findBlocks(resource, FAR, FAR_DEPTH, skipped).map { it to ticksToDig(it) }
         .filter { it.second < MAX_DIG_TICKS }.sortedBy { it.second }.take(CANDIDATES)

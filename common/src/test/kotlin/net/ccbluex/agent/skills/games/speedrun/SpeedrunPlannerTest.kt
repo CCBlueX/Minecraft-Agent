@@ -59,7 +59,7 @@ class SpeedrunPlannerTest {
     @Test
     fun `starts with logs and ends every Overworld list by exploring`() {
         assertEquals(
-            listOf(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 16)), SpeedrunGoal.Explore),
+            listOf(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 12)), SpeedrunGoal.Explore),
             goals(SpeedrunState()),
         )
     }

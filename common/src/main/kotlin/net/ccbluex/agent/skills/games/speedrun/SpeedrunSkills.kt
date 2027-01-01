@@ -34,11 +34,13 @@ import net.ccbluex.agent.skills.gather.climbToSurface
 import net.ccbluex.agent.skills.gather.depth
 import net.ccbluex.agent.skills.gather.digShaft
 import net.ccbluex.agent.skills.gather.digStart
+import net.ccbluex.agent.skills.gather.findFarBlock
 import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.fillWater
 import net.ccbluex.agent.skills.gather.findLava
 import net.ccbluex.agent.skills.gather.gather
 import net.ccbluex.agent.skills.gather.passesCave
+import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.nether.BarterGoals
@@ -110,7 +112,8 @@ internal class SpeedrunSkills(
         is Step.Gather ->
             (step.resource == Resource.STONE && digForStone(step.count) || gather(step)).orFailed("none in reach")
         is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
-        is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
+        is Step.Craft -> (agent.craft(step.recipe, step.times) > 0 || step.recipe.needsTable && senses.forgetTable())
+            .orFailed("could not craft")
         is Step.Smelt ->
             (agent.smeltSideBySide(step.input, step.count, step.fuels) > 0).orFailed("could not smelt")
         is Step.Stuck -> GoalResult.Failed(step.reason)
@@ -119,15 +122,32 @@ internal class SpeedrunSkills(
     private suspend fun gather(step: Step.Gather): Boolean {
         if (step.resource == Resource.LOGS && agent.depth() > TREE_DEPTH) agent.climbToSurface()
         return agent.gather(step.resource, step.count) { cell ->
-            step.resource == Resource.LOGS || !passesCave(agent.body.level, agent.digStart(cell), cell)
+            step.resource == Resource.LOGS || staysClear(cell)
         }
     }
 
     /**
-     * Digs straight down for stone, which is on the way to iron and lava anyway and drops at its feet.
+     * Walks to where iron shows in a cave below; over the surface more of them come into view than along a tunnel.
+     */
+    private suspend fun goOverIron() {
+        repeat(IRON_SEARCHES) {
+            val iron = agent.findFarBlock(Resource.IRON, emptySet(), ::staysClear)
+            if (iron != null) {
+                agent.goTo(Vec3.atBottomCenterOf(agent.digStart(iron)), 1.0)
+                return
+            }
+            if (!agent.explore()) return
+        }
+    }
+
+    private fun staysClear(cell: BlockPos) = !passesCave(agent.body.level, agent.digStart(cell), cell)
+
+    /**
+     * Digs straight down for stone where iron shows below, as both are on the way then, and lava as well.
      */
     private suspend fun digForStone(count: Int): Boolean {
         if (agent.depth() > STONE_DEPTH) return false
+        if (agent.pickaxeTier() < Resource.IRON.tier) goOverIron()
         fun carried() = agent.countOf(Resource.STONE.drops)
         val before = carried()
         agent.digShaft(count * 2) { carried() < before + count }
@@ -206,6 +226,7 @@ internal class SpeedrunSkills(
          * How often it looks for a lava pool on new ground before it digs: a shaft down to the lava costs as much.
          */
         const val SURFACE_SEARCHES = 6
+        const val IRON_SEARCHES = 4
         const val STONE_DEPTH = 32
         const val TREE_DEPTH = 8
     }

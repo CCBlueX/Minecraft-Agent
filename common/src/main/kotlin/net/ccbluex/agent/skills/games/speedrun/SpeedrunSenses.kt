@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gather.Prey
+import net.ccbluex.agent.skills.gather.depth
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.nether.NetherRegion
 import net.ccbluex.agent.skills.nether.NetherRegions
@@ -54,6 +55,7 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
     var stronghold: StrongholdEstimate? = null
     var dragonBeaten = false
     var lavaSearches = 0
+    private val lostTables = HashSet<BlockPos>()
     val regionsWithoutFortress = HashSet<NetherRegion>()
     val regionsWithoutBastion = HashSet<NetherRegion>()
 
@@ -72,7 +74,7 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
             items = items,
             food = stacks.filter(Eat::isFood).sumOf { it.count },
             foodLevel = player.foodData.foodLevel,
-            tableNear = hasNear(feet, Blocks.CRAFTING_TABLE),
+            tableNear = findTable(feet) != null,
             furnaceNear = hasNear(feet, Blocks.FURNACE),
             netherPortalLit = PortalFrames.findLitPortal(level, feet, radius = 24) != null,
             strongholdEstimate = stronghold,
@@ -97,9 +99,10 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
         val estimate = stronghold
         val portalRoom = agent.findEndPortalRoom(radius = 28)
         return state.copy(
-            preyNear = level.getEntitiesOfClass(Animal::class.java, player.boundingBox.inflate(PREY_RANGE)) {
-                it.isAlive && !it.isBaby && Prey.FOOD.matches(it)
-            }.isNotEmpty(),
+            preyNear = agent.depth() <= SHALLOW && level.isBrightOutside &&
+                level.getEntitiesOfClass(Animal::class.java, player.boundingBox.inflate(PREY_RANGE)) {
+                    it.isAlive && !it.isBaby && Prey.FOOD.matches(it)
+                }.isNotEmpty(),
             village = OverworldStructures.findVillage(level, feet, radius = 40)?.center
                 ?.takeIf { isOpen(SpeedrunGoal.LootVillage(it)) },
             buriedTreasure = options.structures.locate(StructureKind.BURIED_TREASURE, feet)
@@ -157,6 +160,15 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
         throwsUsed = 0,
     )
 
+    /**
+     * Forgets the crafting table near that it could not use, as one behind other blocks; whether there was one.
+     */
+    fun forgetTable(): Boolean = findTable(player.blockPosition())?.let(lostTables::add) == true
+
+    private fun findTable(feet: BlockPos): BlockPos? = level.nearestBlocks(feet, 16, 8, 1) { pos, state ->
+        state.`is`(Blocks.CRAFTING_TABLE) && pos !in lostTables
+    }.firstOrNull()
+
     private fun hasNear(feet: BlockPos, block: Block): Boolean =
         level.nearestBlocks(feet, 16, 8, 1) { _, state -> state.`is`(block) }.isNotEmpty()
 
@@ -173,5 +185,6 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
     private companion object {
         const val PREY_RANGE = 24.0
         const val CHEST_DEPTH = 10
+        const val SHALLOW = 8
     }
 }
