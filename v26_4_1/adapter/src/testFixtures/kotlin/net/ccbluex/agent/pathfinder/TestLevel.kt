@@ -156,7 +156,7 @@ public class TestLevel(private val world: TestWorld) : Level(
     override fun isLoaded(pos: BlockPos): Boolean = true
 
     override fun getEntities(except: Entity?, box: AABB, predicate: Predicate<in Entity>): List<Entity> =
-        members.filter { it !== except && it.boundingBox.intersects(box) && predicate.test(it) }
+        members.filter { it !== except && !it.isRemoved && it.boundingBox.intersects(box) && predicate.test(it) }
 
     override fun setBlock(pos: BlockPos, state: BlockState, flags: Int, maxUpdateDepth: Int): Boolean = false
 
@@ -222,6 +222,8 @@ public class TestLevel(private val world: TestWorld) : Level(
 
     override fun getEntity(id: Int): Entity? = members.firstOrNull { it.id == id }
 
+    override fun getEntity(id: UUID): Entity? = members.firstOrNull { it.uuid == id }
+
     override fun dragonParts(): Collection<EnderDragonPart> = emptyList()
 
     override fun tickRateManager(): TickRateManager = tickRates
@@ -244,7 +246,7 @@ public class TestLevel(private val world: TestWorld) : Level(
 
     override fun getFluidTicks(): LevelTickAccess<Fluid> = BlackholeTickAccess.emptyLevelList()
 
-    override fun players(): List<Player> = members.filterIsInstance<Player>()
+    override fun players(): List<Player> = members.filterIsInstance<Player>().filterNot(Entity::isRemoved)
 
     override fun getWorldBorder(): WorldBorder = border
 
