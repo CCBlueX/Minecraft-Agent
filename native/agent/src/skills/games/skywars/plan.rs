@@ -120,6 +120,7 @@ pub(crate) struct Foe {
     pub on_ground: bool,
     pub way: WayCost,
     pub is_busy: bool,
+    pub is_person: bool,
     pub allies_near: u32,
 }
 

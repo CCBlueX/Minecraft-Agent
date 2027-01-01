@@ -17,12 +17,13 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::bridge::{bridge_end, waits_at_bridge_end};
 use super::campaign::{Campaign, Target};
 use super::plan::Activity;
 use crate::math::DVec3;
 use crate::navigation::has_line_of_sight;
 use crate::skills::Entity;
+use crate::skills::games::bridge::{bridge_end, waits_at_bridge_end};
+use crate::skills::games::odds::WayOut;
 use crate::skills::games::way::{WayCost, across};
 use crate::tick::next_tick;
 
@@ -31,6 +32,7 @@ use crate::tick::next_tick;
 pub(super) enum Threat {
     Fight(i32),
     Guard(i32, DVec3),
+    Retreat(DVec3),
 }
 
 impl Threat {
@@ -38,6 +40,7 @@ impl Threat {
         match (self, other) {
             (Self::Fight(one), Self::Fight(other)) => one == other,
             (Self::Guard(one, _), Self::Guard(other, _)) => one == other,
+            (Self::Retreat(one), Self::Retreat(other)) => one.distance(*other) < 4.0,
             _ => false,
         }
     }
@@ -50,6 +53,9 @@ pub(crate) fn corners(distance: f64, is_fighting: bool, reach: f64) -> bool {
 
 impl Campaign<'_> {
     pub fn threat(&self) -> Option<Threat> {
+        if let Some(WayOut::Retreat(point)) = self.game.way_out() {
+            return Some(Threat::Retreat(point));
+        }
         let foes = self.game.opponents();
         let fighting = self.memory().fighting;
         let found = self.foe_to_fight(&foes, fighting);
@@ -119,7 +125,7 @@ impl Campaign<'_> {
         }
         let allies = self.game.allies();
         let is_using_skill = self.agent.with_fight(|fight| fight.skill().is_some());
-        foes.iter().find(|foe| {
+        let wanted = foes.iter().filter(|foe| {
             if self.is_avoided(Target::Entity(foe.id)) {
                 return false;
             }
@@ -131,7 +137,8 @@ impl Campaign<'_> {
                 && self.is_reachable(foe);
             let shoots = can_shoot && self.can_take_shot(foe, distance(foe));
             is_close || helps || shoots || is_fighting && is_using_skill
-        })
+        });
+        self.game.focus(wanted, fighting)
     }
 
     fn can_take_shot(&self, foe: &Entity, distance: f64) -> bool {
@@ -200,13 +207,17 @@ impl Campaign<'_> {
 
     pub async fn face(&self, threat: &Threat) {
         match *threat {
+            Threat::Retreat(point) => {
+                self.game.phase("Backing off to heal");
+                self.game.stay(point, 1.0).await;
+            }
             Threat::Fight(id) => {
                 let _ = self.agent.fight(id).await;
             }
             Threat::Guard(id, end) => {
                 self.game.phase("Guarding its bridge");
                 self.agent.hold_weapon();
-                self.go(end, 1.0).await;
+                self.game.go(end, 1.0).await;
                 while let Some(foe) = self.agent.entity(id) {
                     self.agent.look_at(foe.pos + DVec3::Y * 1.6);
                     next_tick().await;

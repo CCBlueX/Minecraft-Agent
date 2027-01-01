@@ -27,6 +27,11 @@ use crate::tick::{next_tick, requires};
 pub trait GameMode: Send + 'static {
     fn rules(&self, _rules: &mut Rules) {}
 
+    /// @agent claude-opus-5-6
+    fn respawns(&self) -> bool {
+        false
+    }
+
     fn ready(&mut self, game: &Game) -> impl Future<Output = ()> + Send;
 
     fn play(&mut self, game: &Game) -> impl Future<Output = ()> + Send;
@@ -55,7 +60,7 @@ impl Drop for Seat<'_> {
 
 impl Agent {
     pub async fn play(&self, mut mode: impl GameMode, host: Host) -> Outcome {
-        let game = Game::new(self, host);
+        let game = Game::new(self, host, mode.respawns());
         let rules = self.with_fight(|fight| {
             let rules = fight.rules.clone();
             game.meet(fight);

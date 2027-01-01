@@ -17,15 +17,14 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::ISLAND_RADIUS;
+use super::way::{across, ground_under};
 use crate::math::{DVec3, IVec3, block_pos};
 use crate::pathfinder::terrain::Terrain;
-use crate::skills::games::way::{across, ground_under};
 use rustc_hash::FxHashMap;
 
 /// @agent claude-opus-5-6
 pub(crate) fn waits_at_bridge_end(own: DVec3, island: DVec3, foe: DVec3) -> bool {
-    across(own - island) <= ISLAND_RADIUS + 2.0
+    across(own - island) <= 8.0
         && across(foe - island) <= 16.0
         && (foe.y - own.y).abs() <= 6.0
         && own.distance(foe) > 4.8

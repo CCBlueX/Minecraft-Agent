@@ -18,7 +18,7 @@
  */
 
 use crate::math::DVec3;
-use crate::skills::games::skywars::{Approaches, bridge_end, waits_at_bridge_end};
+use crate::skills::games::{Approaches, bridge_end, waits_at_bridge_end};
 use crate::tests::skills::games::way::terrain;
 
 const ISLAND: DVec3 = DVec3::new(0.5, 67.0, 0.5);

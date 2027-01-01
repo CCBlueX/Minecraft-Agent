@@ -17,7 +17,6 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-mod bridge;
 mod cage;
 mod scores;
 

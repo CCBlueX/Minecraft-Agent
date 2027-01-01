@@ -18,7 +18,6 @@
  */
 
 mod acting;
-mod bridge;
 mod cage;
 mod campaign;
 mod holding;
@@ -32,8 +31,6 @@ mod threat;
 pub(crate) use cage::Cage;
 pub use plan::{Activity, Plan};
 
-#[cfg(test)]
-pub(crate) use bridge::{Approaches, bridge_end, waits_at_bridge_end};
 #[cfg(test)]
 pub(crate) use looting::sharing_ground;
 #[cfg(test)]

@@ -17,11 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::bridge::Approaches;
 use super::plan::Plan;
 use super::scores::{pick, score};
 use super::threat::Threat;
 use crate::math::{BlockPos, DVec3};
+use crate::skills::games::bridge::Approaches;
 use crate::skills::games::way::{across, ground_under};
 use crate::skills::games::{Event, Game};
 use crate::skills::{Agent, Chests, Personality, Scan};

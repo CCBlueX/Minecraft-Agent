@@ -30,7 +30,7 @@ impl Campaign<'_> {
         let here = agent.player().pos;
         let base = if across(here - self.island) <= ISLAND_RADIUS {
             self.island
-        } else if self.is_on_island(here) || !self.go(self.island, 1.5).await {
+        } else if self.is_on_island(here) || !self.game.go(self.island, 1.5).await {
             here
         } else {
             self.island
@@ -52,7 +52,7 @@ impl Campaign<'_> {
             let side = DVec3::new(-way.z, 0.0, way.x) * along;
             let stand = (base + way * 1.2 + side).floor() + DVec3::new(0.5, 0.0, 0.5);
             if across(agent.player().pos - stand) > 0.8 {
-                within(60, self.go(stand, 0.5)).await;
+                within(60, self.game.go(stand, 0.5)).await;
             }
             let least = if counts { 24 } else { 1 };
             let blocks = agent.read(|body| body.placeable_blocks());
@@ -63,7 +63,7 @@ impl Campaign<'_> {
                     skipped.insert(cell);
                 }
             }
-            self.look_out();
+            self.game.look_out();
             next_tick().await;
         }
         true

@@ -17,13 +17,16 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod bridge;
 mod duels;
 mod game;
+mod odds;
 mod playing;
 mod ratings;
 mod round;
 mod sign;
 pub mod skywars;
+mod travel;
 mod way;
 
 pub use duels::{Duels, Mode};
@@ -34,6 +37,10 @@ pub use round::{Outcome, Referee, Round, RoundState};
 pub use sign::{Meaning, Place, Signs};
 pub use way::WayCost;
 
+#[cfg(test)]
+pub(crate) use bridge::{Approaches, bridge_end, waits_at_bridge_end};
+#[cfg(test)]
+pub(crate) use odds::{Odds, WayOut, retreat};
 #[cfg(test)]
 pub(crate) use sign::captured;
 #[cfg(test)]

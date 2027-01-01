@@ -58,7 +58,7 @@ impl Campaign<'_> {
             self.memory().is_at_chest = true;
             let center = chest.as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
             let is_near = || self.agent.player().pos.distance(center) <= 8.0;
-            if !is_near() && !self.go(center, 4.0).await && !is_near() {
+            if !is_near() && !self.game.go(center, 4.0).await && !is_near() {
                 let given_up = sharing_ground(chest, chests);
                 self.memory().unreachable.extend(given_up);
                 continue;

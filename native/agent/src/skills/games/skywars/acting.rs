@@ -21,21 +21,11 @@ use super::campaign::{Campaign, Target};
 use super::plan::{Activity, Plan};
 use crate::item::ItemKind;
 use crate::math::{DVec3, block_pos};
-use crate::navigation::{Ending, Options};
-use crate::pathfinder::route::{Goal, Near};
 use crate::skills::Hand;
-use crate::skills::games::way::across;
 use crate::skills::shoot::Pearl;
-use crate::tick::{next_tick, requires, tick_within, within};
+use crate::tick::{next_tick, tick_within, within};
 
 impl Campaign<'_> {
-    fn bridging(&self) -> Options {
-        Options {
-            can_place: true,
-            ..self.agent.options()
-        }
-    }
-
     pub async fn act(&self, plan: &Plan) -> Option<Target> {
         let pos = plan.pos.unwrap_or(self.island);
         let place = Target::Block(block_pos(pos));
@@ -45,11 +35,11 @@ impl Campaign<'_> {
                 return None;
             }
             Activity::Loot | Activity::Raid => return Some(place),
-            Activity::Middle => self.stay(pos, 4.0).await,
-            Activity::Doom => self.stay(pos, 6.0).await,
+            Activity::Middle => self.game.stay(pos, 4.0).await,
+            Activity::Doom => self.game.stay(pos, 6.0).await,
             Activity::Hunt if plan.needs_pearl => self.pearl_to(plan.target?).await,
-            Activity::Hunt => self.follow(plan.target?, 1.8).await,
-            Activity::Regroup => self.follow(plan.target?, 3.0).await,
+            Activity::Hunt => self.game.follow(plan.target?, 1.8).await,
+            Activity::Regroup => self.game.follow(plan.target?, 3.0).await,
             Activity::Pickup => self.fetch(plan.target?).await,
             Activity::Gather => self.dig(pos).await,
             Activity::Hold => self.hold_ground(true).await,
@@ -58,76 +48,12 @@ impl Campaign<'_> {
         (!arrived).then(|| plan.target.map_or(place, Target::Entity))
     }
 
-    pub async fn go(&self, to: DVec3, radius: f64) -> bool {
-        let near = Near { center: to, radius };
-        for _ in 0..3 {
-            if near.is_goal(self.agent.feet()) {
-                return true;
-            }
-            let (mut best, mut since) = (f64::INFINITY, 0);
-            let gets_closer = || {
-                let distance = self.agent.player().pos.distance(to);
-                since += 1;
-                if distance < best - 1.0 {
-                    (best, since) = (distance, 0);
-                }
-                since <= 200
-            };
-            let walk = self.agent.walk_with(near, self.bridging());
-            match requires(gets_closer, walk).await {
-                Some(Ending::Arrived) => return true,
-                Some(Ending::Stuck) => {}
-                _ => return false,
-            }
-        }
-        false
-    }
-
-    async fn stay(&self, pos: DVec3, radius: f64) -> bool {
-        loop {
-            if !self.go(pos, radius).await {
-                return false;
-            }
-            self.look_out();
-            next_tick().await;
-        }
-    }
-
-    pub fn look_out(&self) {
-        let foes = self.game.opponents();
-        match foes.first() {
-            Some(foe) => self.agent.look_at(foe.pos + DVec3::Y * 1.6),
-            None => self.agent.stand(),
-        }
-    }
-
-    async fn follow(&self, id: i32, radius: f64) -> bool {
-        while let Some(target) = self.agent.entity(id) {
-            let pos = target.pos;
-            let is_kept = || {
-                let own = self.agent.player().pos;
-                let target = self.agent.entity(id);
-                target.is_some_and(|target| {
-                    let slack = if across(own - pos) > 10.0 { 4.0 } else { 1.0 };
-                    target.pos.distance(pos) <= slack
-                })
-            };
-            match requires(is_kept, self.go(pos, radius)).await {
-                Some(false) => return false,
-                Some(true) => self.look_out(),
-                None => {}
-            }
-            next_tick().await;
-        }
-        true
-    }
-
     async fn fetch(&self, id: i32) -> bool {
         let Some(drop) = self.agent.entity(id) else {
             return true;
         };
         let is_gone = || self.agent.entity(id).is_none();
-        self.go(drop.pos, 0.9).await && tick_within(30, is_gone).await
+        self.game.go(drop.pos, 0.9).await && tick_within(30, is_gone).await
     }
 
     async fn dig(&self, center: DVec3) -> bool {

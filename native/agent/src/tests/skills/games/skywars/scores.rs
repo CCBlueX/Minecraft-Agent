@@ -62,6 +62,7 @@ fn foe(distance: f64) -> Foe {
         on_ground: true,
         way: way(distance, 0),
         is_busy: false,
+        is_person: false,
         allies_near: 0,
     }
 }

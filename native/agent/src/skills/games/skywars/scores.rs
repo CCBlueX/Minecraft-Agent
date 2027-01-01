@@ -179,6 +179,7 @@ pub(crate) fn hunt(s: &Situation, p: &Personality, foe: &Foe) -> Option<Plan> {
         + few
         + busy
         + 15.0 * f64::from(foe.allies_near)
+        + if foe.is_person { 20.0 } else { 0.0 }
         - if needs_pearl { 10.0 } else { 0.0 };
     let mut reason = format!("edge={edge:.1}");
     if foe.is_busy {

@@ -65,6 +65,7 @@ impl Campaign<'_> {
             gear: self.gear_of(living),
             on_ground: entity.on_ground,
             way: WayCost::of(&self.agent.terrain(), pos, entity.pos),
+            is_person: self.game.is_person(entity.id),
             is_busy: near(4.5, others) + near(4.5, allies) > 0,
             allies_near: near(8.0, allies),
         })
