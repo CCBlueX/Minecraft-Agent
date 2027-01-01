@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "change": "feat(native): go on where a way got stuck",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 60, "cachedInput": 9663185, "cacheWrite": 71608, "output": 33025 },
+      "usd": 3.17
+    }
+  ]
+}
