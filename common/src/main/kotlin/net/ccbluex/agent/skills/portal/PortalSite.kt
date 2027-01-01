@@ -34,11 +34,6 @@ import net.ccbluex.agent.world.block.Blocks
 public enum class PortalKind {
 
     /**
-     * Under water over a magma ravine: the sea cools the lava, so it needs no water bucket.
-     */
-    RAVINE,
-
-    /**
      * In solid rock near lava, as beside a cave: the rock around the frame it carves out is the mold.
      */
     ROCK,

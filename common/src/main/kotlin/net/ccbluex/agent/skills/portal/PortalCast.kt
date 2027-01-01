@@ -148,7 +148,7 @@ internal abstract class PortalCast(
         return scoopInSight(bucket, sources) || scoopFromShore(bucket, sources, cell)
     }
 
-    protected open suspend fun scoopInSight(bucket: Int, sources: List<BlockPos>): Boolean {
+    private suspend fun scoopInSight(bucket: Int, sources: List<BlockPos>): Boolean {
         val near = sources.filter { agent.canSeeFluidFromHere(it) }.minByOrNull { it.distSqr(feet) } ?: return false
         return agent.scoopFluidAt(bucket, near, Items.LAVA_BUCKET)
     }

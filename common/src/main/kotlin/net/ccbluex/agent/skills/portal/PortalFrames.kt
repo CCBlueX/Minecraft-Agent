@@ -59,7 +59,6 @@ public object PortalFrames {
             findExisting(level, center, radius),
             findPillarSite(level, center, lava),
             findRockSite(level, center, lava),
-            findRavineSite(level, center, radius),
         )
     }
 

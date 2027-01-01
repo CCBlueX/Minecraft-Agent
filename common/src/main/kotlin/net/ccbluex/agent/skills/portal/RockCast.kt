@@ -29,15 +29,17 @@ import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
 
 /**
- * Solid rock for a [RockCast] beside the lava nearest to [center], its upper step level with the shore so that every
- * trip for lava is short; enough of [lava] has to be around.
+ * Solid rock for a [RockCast] beside the pool nearest to [center] that has enough [lava], its upper step level with the
+ * shore so that every trip for lava is short.
  *
  * @agent claude-opus-5-6
  */
 @OptIn(ExperimentalAgentApi::class)
 internal fun findRockSite(level: BlockGetter, center: BlockPos, lava: List<BlockPos>): PortalSite? {
-    if (lava.size < LAVA_NEEDED) return null
-    val shore = lava.minBy { it.distSqr(center) }.above()
+    val pool = lava.sortedBy { it.distSqr(center) }.firstOrNull { source ->
+        lava.count { it.closerThan(source, POOL_SIZE) } >= LAVA_NEEDED
+    } ?: return null
+    val shore = pool.above()
     return BlockPos.betweenClosed(
         shore.offset(-SEARCH_RANGE, -SEARCH_DEPTH, -SEARCH_RANGE),
         shore.offset(SEARCH_RANGE, SEARCH_DEPTH, SEARCH_RANGE),
@@ -92,7 +94,8 @@ internal class RockCast(agent: Agent, site: PortalSite, lavaRadius: Int) : Pilla
 
 private const val SEARCH_RANGE = 9
 private const val SEARCH_DEPTH = 5
-private const val LAVA_NEEDED = 10
+private const val LAVA_NEEDED = 12
+private const val POOL_SIZE = 7.0
 
 /**
  * The cells to dig, from the steps on down.

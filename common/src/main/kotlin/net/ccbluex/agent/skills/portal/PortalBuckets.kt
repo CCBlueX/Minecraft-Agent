@@ -44,14 +44,14 @@ import net.ccbluex.agent.world.item.Items
  * @agent gemini-4-neon
  */
 @OptIn(ExperimentalAgentApi::class)
-internal suspend fun Agent.placePortalBlock(slot: Int, pos: BlockPos, allowWalk: Boolean = true): Boolean {
+internal suspend fun Agent.placePortalBlock(slot: Int, pos: BlockPos): Boolean {
     val level = body.level
     if (!level.getBlockState(pos).canBeReplaced() || body.player.boundingBox.intersects(AABB(pos))) return false
     val supports = (listOf(Direction.DOWN) + Direction.Plane.HORIZONTAL + Direction.UP)
         .filter { !level.getBlockState(pos.relative(it)).getCollisionShape(level, pos.relative(it)).isEmpty }
     fun seen() = supports.firstOrNull { seenPoint(pos.relative(it), it.opposite) != null }
     val support = seen()
-        ?: (if (allowWalk) supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seen() } else null)
+        ?: supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seen() }
         ?: return false
     val against = pos.relative(support)
     val face = support.opposite

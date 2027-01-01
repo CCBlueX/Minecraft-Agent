@@ -72,7 +72,6 @@ public suspend fun Agent.castNetherPortal(site: PortalSite, lavaRadius: Int = 24
     placeCarriedObsidian(site)
     if (!site.isFrameComplete(body.level)) {
         val cast = when (site.kind) {
-            PortalKind.RAVINE -> RavineCast(this, site, lavaRadius)
             PortalKind.ROCK -> RockCast(this, site, lavaRadius)
             PortalKind.PILLAR -> PillarCast(this, site, lavaRadius)
         }

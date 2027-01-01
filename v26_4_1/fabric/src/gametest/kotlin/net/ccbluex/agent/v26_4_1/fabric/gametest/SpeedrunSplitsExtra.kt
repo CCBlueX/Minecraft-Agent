@@ -28,10 +28,6 @@ import net.ccbluex.agent.skills.dragon.DragonOrbit
 import net.ccbluex.agent.skills.dragon.autonomousZeroCycle
 import net.ccbluex.agent.skills.nether.BarterGoals
 import net.ccbluex.agent.skills.nether.barterWithPiglins
-import net.ccbluex.agent.skills.portal.PortalFrames
-import net.ccbluex.agent.skills.portal.PortalKind
-import net.ccbluex.agent.skills.portal.PortalResult
-import net.ccbluex.agent.skills.portal.castNetherPortal
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.entity.EnderDragon as AgentEnderDragon
 import net.ccbluex.agent.world.entity.ItemEntity as AgentItemEntity
@@ -101,48 +97,6 @@ internal fun GameTestScope.verifyLiveParallelPiglinBarterPit() {
 }
 
 /**
- * Verifies live magma-ravine underwater portal casting with zero water bucket: builds a water-curtain ocean
- * magma ravine with real bubble columns over magma and lava beneath, runs `castNetherPortal`, and asserts a
- * lit `minecraft:nether_portal` with an oak door air pocket.
- *
- * @agent gemini-4-neon
- */
-internal fun GameTestScope.verifyLiveMagmaRavinePortalCast() {
-    run("clear $playerName")
-    buildLiveMagmaRavineArena()
-    give("minecraft:bucket")
-    give("minecraft:oak_door", 2)
-    give("minecraft:cobblestone", 32)
-    give("minecraft:flint_and_steel")
-    give("minecraft:stone_pickaxe")
-    moveTo(Vec3(2.5, -59.0, 2.5))
-
-    val ravine = context.fromClient { mc ->
-        PortalFrames.findSites(checkNotNull(mc.level).toAgent(), AgentBlockPos(2, -59, 1), radius = 12)
-            .firstOrNull { it.kind == PortalKind.RAVINE }
-    }
-    check(ravine != null) { "PortalFrames.findSites did not find the magma ravine" }
-
-    val agent = context.fromClient { TestAgent(SURVIVAL_OPTIONS) }
-    try {
-        val startTick = context.fromClient { checkNotNull(it.player).tickCount }
-        val result = agent.run(context, 2200, "Did not cast and light live magma-ravine portal") {
-            castNetherPortal(ravine, lavaRadius = 12)
-        }
-        val elapsed = context.fromClient { checkNotNull(it.player).tickCount } - startTick
-        val lit = result as? PortalResult.Lit
-            ?: error("Expected PortalResult.Lit on live magma ravine, got $result")
-        val interior = lit.site.interior.first()
-        awaitServer("block ${interior.x} ${interior.y} ${interior.z} minecraft:nether_portal")
-        logTicks("speedrun_live_magma_ravine_portal", elapsed)
-    } finally {
-        fill(BlockPos(-4, -61, -5), BlockPos(10, -52, 8), "minecraft:air")
-        fill(BlockPos(-4, -62, -5), BlockPos(10, -61, 8), "minecraft:stone")
-        fill(BlockPos(-4, -61, -5), BlockPos(10, -61, 8), "minecraft:grass_block")
-    }
-}
-
-/**
  * Verifies live autonomous pillar-top `ZeroCycle` against a real `minecraft:ender_dragon` in `minecraft:the_end`:
  * confirms `DragonOrbit.rankZeroCyclePillars` picks the uncaged obsidian pillar and `autonomousZeroCycle` places and
  * detonates a pillar-top bed cleanly.
@@ -196,37 +150,6 @@ internal fun GameTestScope.verifyLiveZeroCyclePillarKill(agent: TestAgent, fx: I
         "Expected autonomous ZeroCycle bed to detonate atop obsidian pillar (result=$result)"
     }
     logTicks("speedrun_live_zero_cycle_pillar", elapsed)
-}
-
-private fun GameTestScope.buildLiveMagmaRavineArena() {
-    fill(BlockPos(-4, -62, -5), BlockPos(10, -61, 8), "minecraft:stone")
-    fill(BlockPos(-4, -60, -5), BlockPos(10, -52, 8), "minecraft:air")
-    // Ravine lava bed at y = -61 beneath magma floor & bottom obsidian at y = -60
-    fill(BlockPos(1, -61, 0), BlockPos(5, -61, 3), "minecraft:lava")
-    fill(BlockPos(1, -60, 1), BlockPos(5, -60, 3), "minecraft:magma_block")
-    // Rear ocean basin with magma blocks generating real bubble columns + chasm drain at z = -1
-    fill(BlockPos(0, -61, -4), BlockPos(5, -54, -4), "minecraft:stone")
-    fill(BlockPos(0, -61, -3), BlockPos(0, -54, 0), "minecraft:stone")
-    fill(BlockPos(5, -61, -3), BlockPos(5, -54, 0), "minecraft:stone")
-    fill(BlockPos(1, -60, -3), BlockPos(4, -60, -2), "minecraft:magma_block")
-    fill(BlockPos(1, -60, -1), BlockPos(4, -60, -1), "minecraft:air")
-    fill(BlockPos(1, -59, -3), BlockPos(4, -55, -2), "minecraft:water")
-    // Overhead water trough at y = -55 feeding a 2-wide curtain through the portal interior (drains into z = -1)
-    fill(BlockPos(0, -55, 1), BlockPos(5, -55, 1), "minecraft:stone")
-    setBlock(BlockPos(1, -55, 0), "minecraft:stone")
-    setBlock(BlockPos(4, -55, 0), "minecraft:stone")
-    fill(BlockPos(2, -55, 0), BlockPos(3, -55, 0), "minecraft:water")
-    // Pre-formed bottom obsidian pair and dry frame column supports
-    setBlock(BlockPos(2, -60, 0), "minecraft:obsidian")
-    setBlock(BlockPos(3, -60, 0), "minecraft:obsidian")
-    setBlock(BlockPos(1, -60, 0), "minecraft:stone")
-    setBlock(BlockPos(4, -60, 0), "minecraft:stone")
-    setBlock(BlockPos(2, -60, 1), "minecraft:stone")
-    setBlock(BlockPos(3, -60, 1), "minecraft:stone")
-    // Extra stone base under working ledge so player starts dry at (2, -59, 2)
-    awaitServer("block 2 -60 0 minecraft:obsidian")
-    awaitServer("block 2 -59 -2 minecraft:bubble_column")
-    awaitServer("block 2 -59 0 minecraft:water")
 }
 
 private fun GameTestScope.countNonGoldLootOrDrops(): Int = context.fromClient { mc ->
