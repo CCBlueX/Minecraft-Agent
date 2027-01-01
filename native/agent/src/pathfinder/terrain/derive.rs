@@ -100,6 +100,7 @@ pub(super) fn classify(
             continue;
         }
         let states = section.column_states(at.x, at.z);
+        let (mut run, mut cells) = (0, 0);
         for (y, state) in states.iter().enumerate() {
             let mut class = rules.class(*state);
             if !section.placed().is_empty() {
@@ -120,8 +121,13 @@ pub(super) fn classify(
                     class &= !class::CLOSED;
                 }
             }
-            word.add(class, 1 << (shift + y));
+            if class != run {
+                word.add(run, cells);
+                (run, cells) = (class, 0);
+            }
+            cells |= 1 << (shift + y);
         }
+        word.add(run, cells);
     }
     for area in rules.areas() {
         let here = at - terrain.min;
