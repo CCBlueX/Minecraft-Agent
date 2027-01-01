@@ -33,6 +33,7 @@ import net.minecraft.world.entity.monster.piglin.Piglin
 import net.minecraft.world.entity.monster.skeleton.Skeleton
 import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin
+import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
@@ -102,5 +103,23 @@ class DangersTest {
         assertEquals(true, fights(3.0) { Piglin(EntityTypes.PIGLIN, it) })
         assertEquals(false, fights(7.0) { Piglin(EntityTypes.PIGLIN, it) })
         assertEquals(false, fights(3.0) { ZombifiedPiglin(EntityTypes.ZOMBIFIED_PIGLIN, it) })
+    }
+
+    @Test
+    fun `gives up a monster it cannot get at`() {
+        val world = TestWorld().fill(-2, 0, -2, 2, 0, 2, Blocks.STONE.defaultBlockState())
+            .fill(7, 0, -2, 9, 0, 2, Blocks.STONE.defaultBlockState())
+            .fill(-9, 6, -9, 9, 6, 9, Blocks.STONE.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0))
+        harness.give(Items.STONE_SWORD)
+        harness.mcLevel.add(Zombie(EntityTypes.ZOMBIE, harness.mcLevel).apply { setPos(7.5, 1.0, 0.5) })
+        val dangers = Dangers()
+        val busy = harness.run {
+            (0 until 400).count {
+                waitTicks(1)
+                dangers.tick(this, sheltered = false)
+            }
+        }
+        assertEquals(true, busy in 1..210, "busy for $busy ticks")
     }
 }

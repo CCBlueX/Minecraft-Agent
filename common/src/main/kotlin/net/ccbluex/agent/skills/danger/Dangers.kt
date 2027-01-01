@@ -201,6 +201,10 @@ public class Dangers {
         val near = hostiles.filter { it !is Creeper && it.distanceTo(player) < reach && player.hasLineOfSight(it) }
         val target = near.minByOrNull { it.distanceTo(player) } ?: if (sheltered) null else guarded(agent, player)
         if (target == null) return threat != null && calm(agent)
+        if (isOutOfReach(agent, player, target)) {
+            agent.skills.fight?.disengage()
+            return false
+        }
         val outmatched = isOutmatched(agent, player, near, target)
         if (outmatched && near.isEmpty()) return threat != null && calm(agent)
         if (outmatched && !sheltered && !isCornered(player, near, target)) {
@@ -212,6 +216,14 @@ public class Dangers {
         }
         return true
     }
+
+    /**
+     * Whether [target] stays away however long the player tries to get at it, such as across a gap.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isOutOfReach(agent: Agent, player: Player, target: Mob): Boolean =
+        threat === target && agent.ticks - engagedAt > REACH_TICKS && target.distanceTo(player) > CORNERED_RANGE
 
     private fun isOutmatched(agent: Agent, player: Player, near: List<Mob>, target: Mob): Boolean =
         !isArmed(player) && !isLoneArcher(near, target) || player.health <= RETREAT_HEALTH ||
@@ -359,6 +371,7 @@ public class Dangers {
         const val RETREAT_HEALTH = 8f
         const val OUTNUMBERED_HEALTH = 16f
         const val FIGHT_TICKS = 600
+        const val REACH_TICKS = 200
         const val CORNERED_RANGE = 3.5
         const val SNOW_RANGE = 5
         const val AIR_RANGE = 8
