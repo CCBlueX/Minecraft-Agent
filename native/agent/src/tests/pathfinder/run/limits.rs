@@ -22,8 +22,8 @@ use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::route::{Failure, Outcome};
 use crate::pathfinder::run::{Effort, Progress, search};
 use crate::pathfinder::terrain::{Area, BlockRule, Host};
-use crate::simulation::Player;
-use crate::testing::{AIR, STONE, WATER};
+use crate::simulation::{Input, Player};
+use crate::testing::{AIR, HONEY, STONE, WATER};
 use crate::world::Mechanics;
 use rstest::rstest;
 
@@ -169,6 +169,29 @@ fn adds_up_the_damage(#[case] max_damage: u32, #[case] is_found: bool) {
     course.max_damage = max_damage;
     let outcome = search(&course, &effort(2_000_000), &Progress::default());
     assert_eq!(matches!(outcome, Outcome::Found(_)), is_found);
+}
+
+#[test]
+fn hurts_beside_low_water() {
+    let blocks = |pos: BlockPos| match (pos.y, pos.x, pos.z) {
+        (14, _, ..=1) | (8, _, 2..) => STONE,
+        (9, 0, 2..) => HONEY,
+        (9, _, 2..) => WATER,
+        _ => AIR,
+    };
+    let course = course(Mechanics::V26_4_1, blocks, DVec3::new(0.5, 9.9375, 26.5));
+    let fallen = |x: f64| {
+        let mut runner = course.runner();
+        runner.player = Player {
+            fall_distance: 4.5,
+            on_ground: false,
+            delta_movement: DVec3::NEG_Y * 0.5,
+            ..Player::standing_at(DVec3::new(x, 10.0, 8.5))
+        };
+        course.hurts(&mut runner, &Input::default())
+    };
+    assert!(fallen(0.9));
+    assert!(!fallen(1.5));
 }
 
 #[rstest]

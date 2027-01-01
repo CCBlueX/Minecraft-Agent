@@ -46,7 +46,7 @@ impl Course {
         }
     }
 
-    pub(super) fn hurts(&self, runner: &mut Runner, input: &Input) -> bool {
+    pub(crate) fn hurts(&self, runner: &mut Runner, input: &Input) -> bool {
         let (region, motion) = (self.region(), &self.motion);
         let before = runner.player;
         runner.player.tick(region, motion, input);
@@ -135,12 +135,25 @@ impl Course {
             0
         } else if region.block_state(below).is(BlockFlag::Stalagmite) {
             ((fallen + 1.0E-6 - STALAGMITE_FALL) * 2.0).floor().max(0.0) as u32
-        } else if fallen <= SAFE_FALL || block.is(BlockKind::Slime) || touched & bits::FLUID != 0 {
+        } else if fallen <= SAFE_FALL || block.is(BlockKind::Slime) || self.is_wet(bounds, touched)
+        {
             0
         } else {
             self.fall_damage(fallen, block.fall_distance_reduction)
         };
         (damage > 0).then_some(Harm::Hurt(damage))
+    }
+
+    fn is_wet(&self, bounds: &Aabb, touched: u8) -> bool {
+        let region = self.region();
+        let y = floor(bounds.min.y);
+        let wets = |x: i32, z: i32| {
+            let height = region.fluid_height(BlockPos::new(x, y, z));
+            f64::from(y) + f64::from(height) > bounds.min.y
+        };
+        touched & bits::FLUID != 0
+            && (floor(bounds.min.x)..=floor(bounds.max.x))
+                .any(|x| (floor(bounds.min.z)..=floor(bounds.max.z)).any(|z| wets(x, z)))
     }
 
     fn is_deadly(&self, drift: &Drift, can_burn: bool) -> bool {
