@@ -34,10 +34,10 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in
-  `run`), `navigation` (follows a route
-  through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and guards as futures), `item`
-  (inventory, menus, recipes), `skills` (`Agent` runs them on a `Body`, `obtain` plans through them), `testing` (small worlds for tests and benches).
+  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in `run`),
+  `navigation` (follows a route through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and
+  guards as futures), `item` (inventory, menus, recipes), `skills` (`Agent` runs them on a `Body`, `obtain` plans
+  through them), `testing` (small worlds for tests and benches).
   A skill is a pure choice plus an async run as an `Agent` method; what it does each tick is a `Task`.
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
@@ -49,6 +49,10 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
+- `NativeWalk` lets `native/agent/src/navigation/follower.rs` walk a route tick by tick where the library can, and leaves
+  any tick to Kotlin's `Follower`: breaking, placing, opening, bridging, key timing, a platform without `NativeLevel` and
+  `NativeMover`. A cut route stays with Kotlin until there is a new one. `LiveBlocks` keeps the blocks around the players
+  in the library: sections are copied in slices of a tick, later only what the host reports as changed.
 - `SlicedSearch` is what walking, flying and parkour searches of the library share: slices of time, and Kotlin going on
   when the library fails. A parkour search (`nativeRun`) works on threads of its own, its slices only wait for them. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
 - Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
@@ -112,7 +116,7 @@ Rust, in `native/` (and in `native/azalea/`, a workspace of its own):
 ```sh
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
 PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
-cargo bench
+cargo bench   # `--bench follow` is the cost of one walked tick
 cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
 cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea
