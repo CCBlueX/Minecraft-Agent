@@ -50,7 +50,8 @@ pub(super) fn next_cell<'a>(
         allows(*pos, design) && (is_there || has_support(region, *pos, design))
     });
     open.min_by(|one, other| {
-        let key = |(pos, design): &(BlockPos, &Arc<Design>)| (design.is_fixed, pos.y);
+        let key =
+            |(pos, design): &(BlockPos, &Arc<Design>)| (pos.y + i32::from(design.is_fixed), pos.y);
         let distance = |pos: BlockPos| pos.as_dvec3().distance_squared(from);
         key(one)
             .cmp(&key(other))

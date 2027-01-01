@@ -18,6 +18,7 @@
  */
 
 use azalea::block::BlockState;
+use azalea::registry::builtin::BlockKind;
 use minecraft_agent::skills::{Palette, StateText};
 use std::sync::LazyLock;
 
@@ -32,7 +33,9 @@ pub fn palette() -> &'static Palette {
                 values.sort_unstable();
                 StateText::new(block.id(), &values)
             });
-        Palette::new(states.collect())
+        let kinds = (0..=BlockKind::MAX_ID).filter_map(BlockKind::from_u32);
+        let defaults = kinds.map(|kind| BlockState::from(kind).id());
+        Palette::new(states.collect()).with_defaults(defaults)
     });
     &PALETTE
 }

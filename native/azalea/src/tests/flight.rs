@@ -19,7 +19,7 @@
 
 use super::server::{Console, CorrectionPlugin, Corrections, Server, bot_name, join};
 use crate::AgentPlugins;
-use crate::agent::skills::Obstacle;
+use crate::agent::skills::{Eat, Obstacle};
 use crate::client::AgentClientExt;
 use azalea::Client;
 use azalea::swarm::DefaultSwarmPlugins;
@@ -44,6 +44,7 @@ struct Report {
 /// @agent claude-opus-5-6
 async fn fly(bot: Client, console: Console, gear: Arc<[&'static str]>) -> Report {
     let agent = bot.agent();
+    agent.tasks(|tasks| tasks.push(Eat::default()));
     while !agent.is_alive() {
         bot.wait_ticks(20).await;
     }

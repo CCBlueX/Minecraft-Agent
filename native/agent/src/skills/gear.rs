@@ -34,6 +34,8 @@ const ARMOR: [(&str, [u8; 4]); 7] = [
     ("netherite", [3, 6, 8, 3]),
 ];
 
+pub(super) const SPARES: [&str; 4] = ["dirt", "cobblestone", "cobbled_deepslate", "netherrack"];
+
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct Gear {
@@ -103,10 +105,7 @@ fn tool_score(kind: &str, stack: &ItemStack, catalog: &Catalog) -> f64 {
     let name = catalog.name(stack.item);
     let (material, tool) = name.split_once('_').unwrap_or(("", name));
     if kind == "block" {
-        return match name {
-            "dirt" | "cobblestone" | "cobbled_deepslate" | "netherrack" => 1.0,
-            _ => 0.0,
-        };
+        return if SPARES.contains(&name) { 1.0 } else { 0.0 };
     }
     let materials = [
         "golden",

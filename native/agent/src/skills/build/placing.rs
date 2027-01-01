@@ -17,10 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::scaffold::Site;
 use super::spot::gives;
 use super::{Design, Spot, Way, find_spot};
 use crate::math::{Aabb, BlockPos, DVec3, IVec3};
-use crate::navigation::{Ending, Hit, Options, pick};
+use crate::navigation::{Ending, Hit, pick};
 use crate::pathfinder::route::Goal;
 use crate::pathfinder::terrain::Terrain;
 use crate::skills::Agent;
@@ -32,12 +33,24 @@ const EYE: f64 = 1.62;
 const REACH: f64 = 4.3;
 
 /// @agent claude-opus-5-6
-struct PlaceFrom {
+pub(super) struct PlaceFrom {
     pos: BlockPos,
     ways: Vec<Way>,
     skipped: FxHashSet<Spot>,
     refused: Vec<BlockPos>,
     terrain: Arc<Terrain>,
+}
+
+impl PlaceFrom {
+    pub fn any(pos: BlockPos, terrain: Arc<Terrain>) -> Self {
+        Self {
+            pos,
+            ways: vec![Way::ANY],
+            skipped: FxHashSet::default(),
+            refused: Vec::new(),
+            terrain,
+        }
+    }
 }
 
 impl Goal for PlaceFrom {
@@ -87,7 +100,8 @@ impl Agent {
         pos: BlockPos,
         design: &Design,
         skipped: &FxHashSet<Spot>,
-        options: Options,
+        site: &Site,
+        can_break: bool,
     ) -> Placed {
         let ways = design.ways_on(self.terrain().region().state_id(pos));
         let mut refused = Vec::new();
@@ -102,10 +116,12 @@ impl Agent {
                 refused: refused.clone(),
                 terrain: self.terrain(),
             };
-            if !goal.is_goal(self.feet())
-                && self.walk_with(goal, options.clone()).await != Ending::Arrived
-            {
-                return Placed::Unreached;
+            if !goal.is_goal(self.feet()) {
+                self.hold_spare(site).await;
+                let options = self.scaffolding(can_break, site);
+                if self.walk_with(goal, options).await != Ending::Arrived {
+                    return Placed::Unreached;
+                }
             }
             self.center().await;
             refused.push(self.feet());

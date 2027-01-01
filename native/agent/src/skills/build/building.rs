@@ -18,7 +18,7 @@
  */
 
 use super::blueprint::count;
-use super::order::next_cell;
+use super::order::{has_support, next_cell};
 use super::placing::Placed;
 use super::scaffold::Site;
 use super::{Blueprint, Design, Spot};
@@ -70,20 +70,20 @@ impl Agent {
         blueprint: &Blueprint,
         supplies: &[BlockPos],
     ) -> Result<Built, Obstacle> {
-        let site = Site::new(blueprint, self.terrain().region());
+        let site = Site::new(blueprint, self.terrain().region(), &self.catalog());
         let count_left = || blueprint.left(self.terrain().region()).count();
         let mut left = usize::MAX;
         while (1..left).contains(&count_left()) {
             left = count_left();
             self.build_cells(blueprint, supplies, &site).await?;
-            self.clear_strays(blueprint, &site).await;
+            self.clear_strays(&site).await;
         }
         let terrain = self.terrain();
         let region = terrain.region();
         Ok(Built {
             left: blueprint.left(region).map(|(pos, _)| pos).collect(),
             missing: self.missing(blueprint),
-            strays: site.strays(blueprint, region),
+            strays: site.strays(region),
         })
     }
 
@@ -94,6 +94,7 @@ impl Agent {
         site: &Site,
     ) -> Result<(), Obstacle> {
         let mut attempts = Attempts::default();
+        let mut propped = FxHashSet::default();
         let mut has_restocked = false;
         loop {
             if !self.is_alive() {
@@ -113,6 +114,17 @@ impl Agent {
                 self.step(format!("build {item} at {pos}"));
                 let is_done = self.build_cell(pos, design, site, &mut attempts).await;
                 attempts.end(pos, is_done);
+                continue;
+            }
+            let hanging = blueprint.left(region).find(|(pos, design)| {
+                let is_free = is_open(region, *pos) && is_carried(design.item);
+                is_free && !propped.contains(pos) && !has_support(region, *pos, design)
+            });
+            if let Some((pos, _)) = hanging {
+                propped.insert(pos);
+                if self.prop(pos, blueprint, site).await {
+                    attempts.done += 1;
+                }
                 continue;
             }
             let missing = self.missing(blueprint);
@@ -160,8 +172,9 @@ impl Agent {
         let skipped = attempts.skipped.entry(pos).or_default();
         let mut placed = Placed::Unreached;
         for can_break in [false, true] {
-            let options = self.scaffolding(can_break, site);
-            placed = self.place_design(pos, design, skipped, options).await;
+            placed = self
+                .place_design(pos, design, skipped, site, can_break)
+                .await;
             if placed != Placed::Unreached {
                 break;
             }
