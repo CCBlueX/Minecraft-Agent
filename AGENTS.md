@@ -59,6 +59,8 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `skills::games` plays rounds: `Agent::play(mode, host)` takes a `GameMode` (`Duels`, `skywars::SkyWars`) and a `Host`,
   whose `Signs` say what the titles, chat and sidebar of `Body::screen` mean. Nothing of a server is in the library.
   SkyWars scores its next `Plan` from a `Situation`, both plain data. `skills::shop` picks and buys from a `Catalogue`.
+  `BedWars` lives through deaths (`GameMode::respawns`); the bots of a team share a `Match`, whose plan hands out cells of
+  the bed's cover and errands. `SkillLevel::place_pause` sets how fast they bridge, measured against people.
 - `NativeArcher` has the library aim for `Archer`; a host's own `Mixture` is asked through `NativeActions`.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
