@@ -21,7 +21,7 @@ use super::derive::{Cells, classify, derive};
 use super::{Terrain, rules::class};
 use crate::math::{BlockPos, IVec3};
 use crate::world::Section;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 pub(crate) const WIDTH: usize = 18;
 const COLUMNS: usize = WIDTH * WIDTH;
@@ -66,6 +66,44 @@ pub(crate) struct Specials {
 pub(crate) struct Page {
     columns: [Column; COLUMNS],
     specials: Option<Box<Specials>>,
+    edges: OnceLock<Option<Box<Edges>>>,
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Debug)]
+struct Edges {
+    columns: [u64; 256],
+    any: u64,
+}
+
+/// @agent claude-opus-5-6
+pub(crate) struct NearEdges<'a> {
+    pages: [Option<&'a Edges>; 2],
+    shift: u32,
+}
+
+impl<'a> NearEdges<'a> {
+    pub fn new(pages: [&'a Page; 2], shift: u32) -> Self {
+        Self {
+            pages: pages.map(Page::edges),
+            shift,
+        }
+    }
+
+    #[inline(always)]
+    fn rows_of(&self, rows: impl Fn(&Edges) -> u64) -> u64 {
+        let [low, high] = self.pages.map(|page| page.map_or(0, &rows));
+        low >> self.shift | high << 1 << (63 - self.shift)
+    }
+
+    pub fn has(&self, wanted: u64) -> bool {
+        self.rows_of(|edges| edges.any) & wanted != 0
+    }
+
+    #[inline(always)]
+    pub fn rows(&self, x: i32, z: i32) -> u64 {
+        self.rows_of(|edges| edges.columns[((x & 15) << 4 | z & 15) as usize])
+    }
 }
 
 static NOTHING: Page = Page {
@@ -76,6 +114,7 @@ static NOTHING: Page = Page {
         node: 0,
     }; COLUMNS],
     specials: None,
+    edges: OnceLock::new(),
 };
 
 static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
@@ -85,6 +124,7 @@ static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
             ..Column::default()
         }; COLUMNS],
         specials: None,
+        edges: OnceLock::new(),
     })
 });
 
@@ -123,6 +163,34 @@ impl Page {
         specials.raises[usize::from(specials.firsts[index]) + rank as usize]
     }
 
+    fn edges(&self) -> Option<&Edges> {
+        let edges = self.edges.get_or_init(|| {
+            let mut edges = Box::new(Edges {
+                columns: [0; 256],
+                any: 0,
+            });
+            for (place, rows) in edges.columns.iter_mut().enumerate() {
+                *rows = self.edges_at(column_index((place >> 4) as i32, (place & 15) as i32));
+            }
+            edges.any = edges.columns.iter().fold(0, |any, rows| any | rows);
+            (edges.any != 0).then_some(edges)
+        });
+        edges.as_deref()
+    }
+
+    fn edges_at(&self, index: usize) -> u64 {
+        let water = self.special(index, |special| special.water);
+        let raised = self.special(index, |special| special.raised);
+        let stands = self.columns[index].stand & !water;
+        let first = index - WIDTH - 1;
+        let beside = (0..9).map(|side| &self.columns[first + side / 3 * WIDTH + side % 3]);
+        let dips = beside.fold(0, |dips, beside| {
+            let open = beside.clear & (beside.clear >> 1 | 1 << 63);
+            dips | open & (!beside.stand | raised)
+        });
+        stands & dips
+    }
+
     fn raises(&self, index: usize) -> &[f32] {
         self.specials.as_ref().map_or(&[], |specials| {
             let first = usize::from(specials.firsts[index]);
@@ -135,7 +203,8 @@ impl Page {
         let specials = self.specials.as_ref().map_or(0, |specials| {
             size_of::<Specials>() + specials.raises.capacity() * size_of::<f32>()
         });
-        size_of::<Self>() + specials
+        let edges = self.edges.get().and_then(Option::as_ref);
+        size_of::<Self>() + specials + edges.map_or(0, |_| size_of::<Edges>())
     }
 }
 

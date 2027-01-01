@@ -27,7 +27,7 @@ pub use rules::{Area, BlockRule, Host, Link, Rules};
 
 use crate::math::{Aabb, BlockPos, DVec3, Direction, IVec3, floor};
 use crate::world::{Block, BlockFlag, BlockKind, Region, VoxelShape};
-use chunk::Chunk;
+use chunk::{Chunk, NearEdges};
 use heights::{Body, Fill};
 use rules::class;
 use smallvec::SmallVec;
@@ -142,6 +142,26 @@ impl Terrain {
     pub(crate) fn page(&self, x: i32, z: i32, word: i32) -> &Page {
         self.chunk(x, z)
             .map_or(Page::nothing(), |chunk| chunk.page(word))
+    }
+
+    pub(crate) fn edges(&self, x: i32, z: i32, lowest: i32) -> NearEdges<'_> {
+        let y = lowest - self.min.y;
+        let pages = [0, 1].map(|next| self.page(x, z, (y >> 6) + next));
+        NearEdges::new(pages, (y & 63) as u32)
+    }
+
+    #[inline(always)]
+    pub(crate) fn rows(
+        &self,
+        x: i32,
+        z: i32,
+        lowest: i32,
+        class: impl Fn(&Page, usize) -> u64,
+    ) -> u64 {
+        let (y, index) = (lowest - self.min.y, column_index(x, z));
+        let rows = |word: i32| class(self.page(x, z, word), index);
+        let (word, shift) = (y >> 6, (y & 63) as u32);
+        rows(word) >> shift | rows(word + 1) << 1 << (63 - shift)
     }
 
     #[inline(always)]

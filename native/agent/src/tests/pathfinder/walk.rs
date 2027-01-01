@@ -58,9 +58,7 @@ fn check(record: &Record) {
 #[case::random(include_str!("../../../testdata/walk-random.txt"))]
 fn is_never_dearer_than_kotlin(#[case] text: &str) {
     for record in read_records(text) {
-        if !record.abilities.can_parkour {
-            check(&record);
-        }
+        check(&record);
     }
 }
 

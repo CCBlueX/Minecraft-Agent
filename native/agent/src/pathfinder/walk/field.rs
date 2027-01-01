@@ -18,6 +18,7 @@
  */
 
 use super::around::{Around, CARDINAL, DIAGONAL, HERE, offset};
+use super::jumps::Targets;
 use super::{Abilities, costs};
 use crate::math::{BlockPos, IVec3};
 use crate::pathfinder::route::{Buckets, Distances, Goal, UNSETTLED};
@@ -96,6 +97,8 @@ pub(super) struct Flood {
     buckets: Buckets,
     ticks: Ticks,
     starts: Vec<BlockPos>,
+    targets: Option<Targets>,
+    takeoffs: Vec<(BlockPos, u32)>,
     links: Vec<Link>,
 }
 
@@ -147,6 +150,8 @@ impl Flood {
                 falls: (0..64).map(|blocks| units(costs::fall(blocks))).collect(),
             },
             starts: starts.to_vec(),
+            targets: abilities.can_parkour.then(|| Targets::new(abilities)),
+            takeoffs: Vec::new(),
             links: terrain.rules().links().to_vec(),
         };
         flood.links.sort_by_key(|link| link.to.to_array());
@@ -185,6 +190,7 @@ impl Flood {
             let is_entered = abilities.avoid.is_empty() || !abilities.avoid.contains(&pos);
             if is_entered {
                 self.relax(terrain, abilities, pos, distance);
+                self.relax_jumps(terrain, pos, distance);
             }
         }
         false
@@ -300,6 +306,23 @@ impl Flood {
                 self.lower(to + offset(side) + IVec3::Y * drop, distance + step);
             }
         }
+    }
+
+    fn relax_jumps(&mut self, terrain: &Terrain, to: BlockPos, distance: u32) {
+        let Some(targets) = &self.targets else {
+            return;
+        };
+        let (distances, unit) = (&self.field.distances, self.field.unit);
+        let arrived = |cost: f64| distance + ((cost / unit) as u32).min(Buckets::MAX_STEP);
+        let is_worth = |from: BlockPos, cost: f64| u32::from(distances.get(from)) > arrived(cost);
+        let mut takeoffs = std::mem::take(&mut self.takeoffs);
+        targets.for_each_takeoff(terrain, to, is_worth, &mut |from, cost| {
+            takeoffs.push((from, arrived(cost)));
+        });
+        for (from, distance) in takeoffs.drain(..) {
+            self.lower(from, distance);
+        }
+        self.takeoffs = takeoffs;
     }
 
     fn relax_links(&mut self, terrain: &Terrain, to: BlockPos, distance: u32) {
