@@ -73,12 +73,14 @@ impl Console {
         self.lines.lock().clone()
     }
 
-    pub fn complaints(&self) -> Vec<String> {
+    pub fn complaints_after(&self, start: &str) -> Vec<String> {
         self.lines()
             .into_iter()
-            .skip_while(|line| !line.contains("Teleported"))
+            .skip_while(|line| !line.contains(start))
             .filter(|line| {
-                line.contains("moved ") || line.contains("ERROR") || line.contains("<--[HERE]")
+                ["moved ", "was kicked", "ERROR", "<--[HERE]"]
+                    .iter()
+                    .any(|complaint| line.contains(complaint))
             })
             .collect()
     }

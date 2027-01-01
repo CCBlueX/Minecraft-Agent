@@ -253,7 +253,7 @@ async fn the_server_corrects_no_move() {
             lane.name
         );
     }
-    let complaints = server.console.complaints();
+    let complaints = server.console.complaints_after("Teleported");
     assert!(
         lanes
             .iter()
