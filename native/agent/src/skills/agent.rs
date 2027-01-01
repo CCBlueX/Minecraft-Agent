@@ -48,6 +48,7 @@ struct State {
     steps: Vec<String>,
     way: f64,
     ticks: u64,
+    rests: u32,
 }
 
 /// @agent claude-opus-5-6
@@ -64,6 +65,22 @@ pub struct Agent(Arc<Shared>);
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Walk(u64);
+
+/// @agent claude-opus-5-6
+pub(super) struct Resting(Agent);
+
+impl Resting {
+    pub fn start(agent: &Agent) -> Self {
+        agent.state().rests += 1;
+        Self(agent.clone())
+    }
+}
+
+impl Drop for Resting {
+    fn drop(&mut self) {
+        self.0.state().rests -= 1;
+    }
+}
 
 /// @agent claude-opus-5-6
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -88,6 +105,7 @@ impl Agent {
                 steps: Vec::new(),
                 way: 0.0,
                 ticks: 0,
+                rests: 0,
             }),
             tasks: Mutex::default(),
             scope: TickScope::default(),
@@ -178,6 +196,10 @@ impl Agent {
 
     pub fn press(&self, input: Input) {
         self.state().input = Some(input);
+    }
+
+    pub(super) fn is_resting(&self) -> bool {
+        self.state().rests > 0
     }
 
     pub fn stand(&self) {

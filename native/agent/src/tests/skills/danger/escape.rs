@@ -17,33 +17,29 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::puppet::Theater;
-use crate::math::{BlockPos, Direction};
-use crate::skills::bed_places;
+use crate::math::{BlockPos, DVec3};
+use crate::skills::way_out;
 use crate::testing::{AIR, STONE};
+use crate::tests::skills::puppet::Theater;
 
 /// @agent claude-opus-5-6
 #[test]
-fn a_bed_needs_two_cells_in_a_row() {
+fn the_way_out_leads_away() {
+    let theater = Theater::on_stone();
     let feet = BlockPos::new(0, 11, 0);
-    let theater = Theater::new(feet, |pos| match (pos.x, pos.y, pos.z) {
-        (-1..=3, 11, 0) => AIR,
-        (_, 0..=11, _) => STONE,
-        _ => AIR,
-    });
-    let places = bed_places(theater.terrain.region(), feet);
-    let east = |x| (BlockPos::new(x, 11, 0), Direction::East);
-    assert_eq!(places, [east(2), east(1)]);
+    let danger = DVec3::new(4.5, 11.0, 0.5);
+    let to = way_out(&theater.terrain, feet, &[danger]).expect("open ground");
+    assert!(to.x <= -12, "{to}");
 }
 
 /// @agent claude-opus-5-6
 #[test]
-fn nobody_sleeps_without_a_bed() {
-    let mut theater = Theater::on_stone();
-    theater.puppet(|puppet| puppet.day_time = 14_000);
-    let result = theater.play(10, |agent| async move {
-        assert!(agent.is_night());
-        agent.sleep().await.map_err(|obstacle| obstacle.to_string())
+fn a_dead_end_has_no_way_out() {
+    let feet = BlockPos::new(0, 11, 0);
+    let theater = Theater::new(feet, |pos| match (pos.x, pos.y, pos.z) {
+        (-1..=10, 11..=13, 0) => AIR,
+        _ => STONE,
     });
-    assert_eq!(result, Err("bed is missing".into()));
+    let danger = DVec3::new(4.5, 11.0, 0.5);
+    assert_eq!(way_out(&theater.terrain, feet, &[danger]), None);
 }

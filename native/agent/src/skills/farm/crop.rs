@@ -110,7 +110,7 @@ pub(super) fn is_tillable(region: &Region, catalog: &Catalog, soil: BlockPos) ->
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn can_see_sky(region: &Region, pos: BlockPos) -> bool {
+pub(in crate::skills) fn can_see_sky(region: &Region, pos: BlockPos) -> bool {
     let mut above = (pos.y..region.max_y()).map(|y| pos.with_y(y));
     !above.any(|pos| region.block_state(pos).is_face_sturdy(Direction::Down))
 }

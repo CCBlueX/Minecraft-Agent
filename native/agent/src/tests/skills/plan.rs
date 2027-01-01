@@ -39,6 +39,7 @@ fn next(wanted: &str, items: &[(&str, u32)], has_stations: bool) -> String {
         inventory: &inventory(items),
         has_table: has_stations,
         has_furnace: has_stations,
+        is_below: true,
     };
     match stock.next_step(&[item(wanted)], 1) {
         Ok(Some(step)) => step.show(catalog()).to_string(),

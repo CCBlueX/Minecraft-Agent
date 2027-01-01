@@ -71,7 +71,7 @@ impl AgentClientExt for Client {
 
     fn obtain(&self, item: ItemKind, count: u32) -> Run<Result<(), Obstacle>> {
         let item = Item(item as u16);
-        self.run(|agent| async move { agent.obtain_any(&[item], count).await })
+        self.run(|agent| async move { agent.survive(agent.obtain_any(&[item], count)).await })
     }
 
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send {

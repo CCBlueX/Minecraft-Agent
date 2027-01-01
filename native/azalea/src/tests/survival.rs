@@ -17,9 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::server::{CorrectionPlugin, Corrections, Server, join};
+use super::server::{CorrectionPlugin, Corrections, HastePlugin, Server, join};
 use crate::AgentPlugins;
-use crate::agent::skills::{Agent, Eat, Gear, Obstacle};
+use crate::agent::skills::{Agent, Obstacle};
 use crate::client::AgentClientExt;
 use azalea::Client;
 use azalea::swarm::DefaultSwarmPlugins;
@@ -40,26 +40,34 @@ struct Report {
     result: Result<(), Obstacle>,
     ticks: u64,
     corrections: usize,
+    deaths: u32,
 }
 
 /// @agent claude-opus-5-6
 async fn survive(bot: Client, goal: Goal) -> Report {
     bot.wait_ticks(40).await;
     let agent = bot.agent();
-    agent.tasks(|tasks| {
-        tasks.push(Eat::default());
-        tasks.push(Gear::default());
-    });
     let corrections = || bot.component::<Corrections>().map_or(0, |count| count.0);
     let before = corrections();
     let mut run = bot.run(goal);
+    let mut deaths = 0;
     let result = loop {
         for step in agent.take_steps() {
             let pos = agent.player().pos.as_ivec3();
             println!("{:>6} {pos} {step}", agent.ticks());
         }
         tokio::select! {
-            result = &mut run => break result,
+            result = &mut run => {
+                if result != Some(Err(Obstacle::Died)) {
+                    break result;
+                }
+                deaths += 1;
+                println!("{:>6} died", agent.ticks());
+                while !agent.is_alive() {
+                    bot.wait_ticks(20).await;
+                }
+                run = bot.run(goal);
+            }
             () = bot.wait_ticks(20) => {}
         }
     };
@@ -67,6 +75,7 @@ async fn survive(bot: Client, goal: Goal) -> Report {
         result: result.unwrap_or(Err(Obstacle::Died)),
         ticks: agent.ticks(),
         corrections: corrections() - before,
+        deaths,
     }
 }
 
@@ -75,6 +84,7 @@ struct Trial {
     name: &'static str,
     max_ticks: u64,
     teleports: RangeInclusive<usize>,
+    difficulty: &'static str,
     commands: &'static [&'static str],
     goal: Goal,
 }
@@ -84,12 +94,22 @@ impl Trial {
     async fn run(self) {
         let seed = env::var("SURVIVAL_SEED").map_or(SEED, |seed| seed.parse().expect("a number"));
         let server = Server::start_natural(self.name, seed);
+        let rate = env::var("TICK_RATE").map_or(20, |rate| rate.parse().expect("a number"));
+        server
+            .console
+            .run(&format!("difficulty {}", self.difficulty));
+        server.console.run(&format!("tick rate {rate}"));
         for command in self.commands {
             server.console.run(command);
         }
-        let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin);
+        let plugins = (
+            AgentPlugins,
+            DefaultSwarmPlugins,
+            CorrectionPlugin,
+            HastePlugin { rate },
+        );
         let work = move |bot, _| Box::pin(survive(bot, self.goal)) as _;
-        let limit = Duration::from_millis(self.max_ticks * 50 + 20_000);
+        let limit = Duration::from_millis(self.max_ticks * 1000 / u64::from(rate) + 20_000);
         let reports = join(&server, 1, plugins, limit, Arc::new(work)).await;
         let report: &Report = &reports[0];
         println!("{}: {report:?}", self.name);
@@ -97,9 +117,11 @@ impl Trial {
         assert_eq!(report.result, Ok(()), "{complaints:#?}");
         assert!(report.ticks <= self.max_ticks);
         assert!(
-            self.teleports.contains(&report.corrections),
+            self.teleports
+                .contains(&(report.corrections - report.deaths as usize)),
             "{complaints:#?}"
         );
+        assert!(report.deaths == 0 || self.difficulty != "peaceful");
         assert!(complaints.is_empty(), "{complaints:#?}");
     }
 }
@@ -112,8 +134,11 @@ async fn a_bot_makes_a_wooden_pickaxe() {
         name: "wooden",
         max_ticks: 3000,
         teleports: 0..=0,
+        difficulty: "peaceful",
         commands: &[],
-        goal: |agent| Box::pin(async move { agent.obtain("wooden_pickaxe", 1).await }),
+        goal: |agent| {
+            Box::pin(async move { agent.survive(agent.obtain("wooden_pickaxe", 1)).await })
+        },
     };
     trial.run().await;
 }
@@ -126,8 +151,11 @@ async fn a_bot_makes_a_stone_pickaxe() {
         name: "stone",
         max_ticks: 5000,
         teleports: 0..=0,
+        difficulty: "peaceful",
         commands: &[],
-        goal: |agent| Box::pin(async move { agent.obtain("stone_pickaxe", 1).await }),
+        goal: |agent| {
+            Box::pin(async move { agent.survive(agent.obtain("stone_pickaxe", 1)).await })
+        },
     };
     trial.run().await;
 }
@@ -140,8 +168,9 @@ async fn a_bot_makes_an_iron_pickaxe() {
         name: "iron",
         max_ticks: 20_000,
         teleports: 0..=0,
+        difficulty: "peaceful",
         commands: &[],
-        goal: |agent| Box::pin(async move { agent.obtain("iron_pickaxe", 1).await }),
+        goal: |agent| Box::pin(async move { agent.survive(agent.obtain("iron_pickaxe", 1)).await }),
     };
     trial.run().await;
 }
@@ -154,8 +183,9 @@ async fn a_bot_bakes_bread() {
         name: "bread",
         max_ticks: 20_000,
         teleports: 0..=0,
+        difficulty: "peaceful",
         commands: &["gamerule random_tick_speed 100"],
-        goal: |agent| Box::pin(async move { agent.obtain("bread", 1).await }),
+        goal: |agent| Box::pin(async move { agent.survive(agent.obtain("bread", 1)).await }),
     };
     trial.run().await;
 }
@@ -168,6 +198,7 @@ async fn a_bot_sleeps_through_the_night() {
         name: "night",
         max_ticks: 24_000,
         teleports: 2..=3,
+        difficulty: "peaceful",
         commands: &["time set 11000"],
         goal: |agent| {
             Box::pin(async move {
@@ -177,4 +208,55 @@ async fn a_bot_sleeps_through_the_night() {
         },
     };
     trial.run().await;
+}
+
+/// @agent claude-opus-5-6
+async fn dangerous(
+    name: &'static str,
+    max_ticks: u64,
+    teleports: RangeInclusive<usize>,
+    goal: Goal,
+) {
+    let trial = Trial {
+        name,
+        max_ticks,
+        teleports,
+        difficulty: "normal",
+        commands: &[],
+        goal,
+    };
+    trial.run().await;
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn monsters_do_not_keep_a_bot_from_iron() {
+    let goal: Goal =
+        |agent| Box::pin(async move { agent.survive(agent.obtain("iron_pickaxe", 1)).await });
+    dangerous("danger_iron", 60_000, 0..=0, goal).await;
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn monsters_do_not_keep_a_bot_from_bread() {
+    let goal: Goal = |agent| Box::pin(async move { agent.survive(agent.obtain("bread", 1)).await });
+    dangerous("danger_bread", 100_000, 0..=0, goal).await;
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_sleeps_among_monsters() {
+    let goal: Goal = |agent| {
+        Box::pin(async move {
+            let night = async {
+                agent.obtain_any(&agent.beds(), 1).await?;
+                agent.sleep().await
+            };
+            agent.survive(night).await
+        })
+    };
+    dangerous("danger_night", 40_000, 2..=3, goal).await;
 }

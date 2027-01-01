@@ -17,9 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod haste;
 mod process;
 mod swarm;
 
+pub use haste::HastePlugin;
 pub use process::{Console, Server};
 pub use swarm::{bot_name, join};
 

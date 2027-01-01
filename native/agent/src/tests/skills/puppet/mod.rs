@@ -22,15 +22,17 @@ mod theater;
 pub use theater::Theater;
 
 use crate::item::{Catalog, Click, Inventory, Item, ItemStack, MAIN, Menu, MenuKind, OFFHAND};
-use crate::math::{BlockPos, DVec3, block_pos};
+use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
-use crate::skills::{Body, Entity, Hand, Vitals};
+use crate::skills::{Body, Entity, Hand, Living, Vitals};
 use crate::testing::{AIR, BLUE_ICE, HONEY, ICE, SLIME, STONE, world};
 use crate::tests::item::{catalog_with, item, stack};
 use crate::world::{Mechanics, World};
 use std::sync::{Arc, LazyLock};
 
+pub const ZOMBIE: u16 = 3;
+pub const CREEPER: u16 = 4;
 pub const LOG: u16 = ICE;
 pub const IRON_ORE: u16 = BLUE_ICE;
 pub const TABLE: u16 = SLIME;
@@ -71,7 +73,7 @@ fn catalog() -> &'static Arc<Catalog> {
         for (state, name, _) in DROPS {
             names[usize::from(world.registry().state(state).block)] = name.into();
         }
-        catalog_with(names, &["item", "cow", "sheep"])
+        catalog_with(names, &["item", "cow", "sheep", "zombie", "creeper"])
     });
     &CATALOG
 }
@@ -92,6 +94,25 @@ impl Puppet {
     pub fn set_block(&mut self, pos: BlockPos, state: u16) {
         let block = self.world.set_block(pos, state, None);
         block.expect("the block is inside the world");
+    }
+
+    pub fn meet(&mut self, kind: u16, pos: DVec3) {
+        self.entities.push(Entity {
+            id: self.entities.len() as i32 + 1,
+            kind,
+            pos,
+            delta_movement: DVec3::ZERO,
+            bounds: Aabb::new(
+                pos - DVec3::new(0.3, 0.0, 0.3),
+                pos + DVec3::new(0.3, 1.9, 0.3),
+            ),
+            has_custom_name: false,
+            item: None,
+            living: Some(Box::new(Living {
+                health: 20.0,
+                ..Living::default()
+            })),
+        });
     }
 
     fn add(&mut self, name: &str) {
@@ -176,6 +197,7 @@ impl Puppet {
     fn tick(&mut self) {
         let region = self.world.region(MIN, MAX);
         self.player.tick(&region, &self.motion, &self.input);
+        self.day_time += 1;
         if let Some(ticks) = &mut self.using {
             *ticks += 1;
             if *ticks == 32 {

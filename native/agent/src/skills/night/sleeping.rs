@@ -17,12 +17,13 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::agent::Agent;
-use super::blocks::is_open;
-use super::obstacle::Obstacle;
+use super::Hole;
 use crate::item::Item;
 use crate::math::{BlockPos, Direction, IVec3};
 use crate::pathfinder::route::Near;
+use crate::skills::agent::Resting;
+use crate::skills::blocks::is_open;
+use crate::skills::{Agent, Obstacle};
 use crate::tick::{tick_until, tick_within, wait_ticks};
 use crate::world::Region;
 use std::ops::Range;
@@ -64,6 +65,7 @@ impl Agent {
     }
 
     pub async fn sleep(&self) -> Result<(), Obstacle> {
+        let _resting = Resting::start(self);
         let (bed, is_own) = match self.find_bed() {
             Some(bed) => (bed, false),
             None => (self.place_bed().await?, true),
@@ -77,7 +79,54 @@ impl Agent {
             wait_ticks(5).await;
             self.take_back(bed, &self.beds()).await;
         }
+        if slept.is_err() && is_own && self.is_night() && self.is_alive() {
+            return self.sleep_below().await;
+        }
         slept
+    }
+
+    async fn sleep_below(&self) -> Result<(), Obstacle> {
+        let refused = || Obstacle::Refused("sleep".into());
+        self.step("sleep below the ground");
+        let top = self.feet();
+        if !self.shelter().await {
+            return Err(refused());
+        }
+        let hole = Hole {
+            top: self.feet() + IVec3::Y * 3,
+        };
+        let ticks = self.read(|body| body.break_ticks());
+        let niche = hole.niche(&self.terrain(), f32::INFINITY, &ticks);
+        if let Some((side, cells)) = niche {
+            for cell in cells {
+                if !self.break_block(cell).await {
+                    return Err(refused());
+                }
+            }
+            let bed = self.feet() + side.step();
+            if self.place_block(bed, &self.beds()).await {
+                let slept = self.wait_to_sleep(bed).await;
+                self.take_back(bed, &self.beds()).await;
+                return slept;
+            }
+        }
+        self.step(format!("no room for a bed below {top}"));
+        Err(refused())
+    }
+
+    async fn wait_to_sleep(&self, bed: BlockPos) -> Result<(), Obstacle> {
+        let is_sleeping = || self.read(|body| body.vitals().is_sleeping);
+        while self.is_night() && self.is_alive() {
+            if self.use_block(bed, &Direction::ALL).await && tick_within(20, is_sleeping).await {
+                tick_until(|| !is_sleeping()).await;
+            } else {
+                wait_ticks(40).await;
+            }
+        }
+        match self.is_alive() {
+            true => Ok(()),
+            false => Err(Obstacle::Died),
+        }
     }
 
     async fn sleep_in(&self, bed: BlockPos) -> Result<(), Obstacle> {

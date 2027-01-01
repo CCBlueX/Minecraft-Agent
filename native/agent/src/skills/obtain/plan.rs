@@ -25,6 +25,7 @@ use strum::IntoEnumIterator;
 
 const MAX_DEPTH: u32 = 10;
 const SMELT_TICKS: u32 = 200;
+const SPARE_LOGS: u32 = 3;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +44,7 @@ pub struct Stock<'a> {
     pub inventory: &'a Inventory,
     pub has_table: bool,
     pub has_furnace: bool,
+    pub is_below: bool,
 }
 
 impl Step {
@@ -138,6 +140,7 @@ impl Stock<'_> {
         if let Some(resource) = Resource::iter().find(is_drop) {
             let step = Step::Gather(resource, missing.max(resource.batch()));
             let tool = self.pickaxe(resource.tier(), depth)?;
+            let tool = tool.or_else(|| self.spare_wood(resource));
             return Ok(Some(tool.unwrap_or(step)));
         }
         if let Some(crop) = names().find_map(|(_, name)| Crop::of_produce(name)) {
@@ -175,6 +178,17 @@ impl Stock<'_> {
             _ => "iron_pickaxe",
         };
         self.obtain(&self.named(|other| other == name), 1, depth + 1)
+    }
+
+    fn spare_wood(&self, resource: Resource) -> Option<Step> {
+        let is_far = resource.depth().is_some_and(|depth| depth < 32);
+        if !is_far || self.is_below {
+            return None;
+        }
+        let logs = self.count(&Resource::Logs.drops(self.catalog));
+        let planks = self.count(&self.named(|name| name.ends_with("_planks")));
+        let missing = SPARE_LOGS.saturating_sub(logs + planks / 4);
+        (missing > 0).then_some(Step::Gather(Resource::Logs, missing))
     }
 
     fn grow(&self, crop: Crop, count: u32, depth: u32) -> Next {
