@@ -50,6 +50,23 @@ impl Chests {
         self.0.values_mut().for_each(|is_done| *is_done = false);
     }
 
+    pub fn all(&self) -> impl Iterator<Item = (BlockPos, bool)> {
+        self.0.iter().map(|(pos, is_done)| (*pos, *is_done))
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.0.values().all(|is_done| *is_done)
+    }
+
+    pub fn has_near(&self, pos: BlockPos, radius: i32) -> bool {
+        let is_near = |chest: &BlockPos| (*chest - pos).abs().max_element() <= radius;
+        self.0.keys().any(is_near)
+    }
+
     pub fn nearest(&self, feet: BlockPos) -> Option<BlockPos> {
         let left = self.0.iter().filter(|(_, is_done)| !**is_done);
         left.map(|(pos, _)| *pos)

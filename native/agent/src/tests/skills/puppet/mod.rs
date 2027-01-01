@@ -25,7 +25,7 @@ use crate::item::{Catalog, Click, Inventory, Item, ItemStack, MAIN, Menu, MenuKi
 use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
-use crate::skills::{Body, Entity, Hand, Living, Vitals};
+use crate::skills::{Body, Entity, Hand, Living, Screen, Vitals};
 use crate::testing::{AIR, BLUE_ICE, HONEY, ICE, SLIME, STONE, world};
 use crate::tests::item::{catalog_with, item, stack};
 use crate::world::{Mechanics, World};
@@ -56,8 +56,9 @@ pub struct Puppet {
     pub entities: Vec<Entity>,
     pub day_time: u64,
     pub actions: Vec<String>,
+    pub screen: Screen,
     world: World,
-    player: Player,
+    pub player: Player,
     pub motion: Motion,
     input: Input,
     using: Option<u32>,
@@ -287,6 +288,10 @@ impl navigation::Body for Puppet {
 }
 
 impl Body for Puppet {
+    fn screen(&self) -> &Screen {
+        &self.screen
+    }
+
     fn id(&self) -> i32 {
         0
     }

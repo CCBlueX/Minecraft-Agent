@@ -103,6 +103,10 @@ impl Agent {
         self.ending_of(walk).unwrap_or(Ending::Stopped)
     }
 
+    pub(super) async fn walk_near(&self, center: DVec3, radius: f64) -> bool {
+        self.walk_to(Near { center, radius }).await == Ending::Arrived
+    }
+
     fn reach(&self, pos: BlockPos, sides: &[Direction]) -> Reach {
         Reach {
             pos,

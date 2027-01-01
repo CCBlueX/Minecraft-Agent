@@ -18,6 +18,7 @@
  */
 
 use super::entity::{Entity, Vitals};
+use super::screen::Screen;
 use crate::item::{Catalog, Click, Inventory, Item, Menu, Offer};
 use crate::math::DVec3;
 use crate::navigation;
@@ -50,6 +51,10 @@ pub trait Body: navigation::Body + Any + Send {
     }
 
     fn entities(&self) -> &[Entity];
+
+    fn screen(&self) -> &Screen {
+        Screen::empty()
+    }
 
     fn day_time(&self) -> u64;
 
