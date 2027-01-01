@@ -20,34 +20,61 @@
 package net.ccbluex.agent.skills.shoot
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.prediction.Place
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * The point an arrow that flies level hits most likely through.
+ * The point an arrow that flies level to the south hits most likely through.
  */
 class HitMapTest {
 
-    private val plane = ImpactPlane(Vec3(0.0, 0.0, 1.0))
-    private val silhouette = Silhouette(halfWidth = 0.4, halfHeight = 0.9, deviationAcross = 0.3, deviationUp = 0.3)
+    private companion object {
+        val SOUTH = Vec3(0.0, 0.0, 1.0)
+    }
 
-    private fun place(weight: Double, across: Double, deep: Double) =
-        HitMap.Place(weight = weight, across = across, up = 1.0, deep = deep, silhouette = silhouette)
+    private fun place(weight: Double, x: Double, z: Double = 20.0) =
+        Place(weight, feet = Vec3(x, 0.0, z), deviation = Vec3(0.3, 0.3, 0.3))
+
+    private fun hitMap(vararg places: Place, height: Double = 1.8) =
+        HitMap(SOUTH, places.asList(), height, halfWidth = 0.3, margin = 0.1, spread = 0.0)
 
     @Test
     fun `the best point is in the middle of the likeliest place`() {
-        val start = plane.across.scale(0.4).add(plane.up.scale(0.7))
-        val best = HitMap(plane, listOf(place(0.6, across = 0.0, deep = 20.0), place(0.4, across = 6.0, deep = 30.0)))
-            .bestPoint(listOf(start))
-        assertEquals(0.0, best.dot(plane.across), 0.03)
-        assertEquals(1.0, best.dot(plane.up), 0.03)
-        assertEquals(20.0, best.dot(plane.direction), 0.1)
+        val best = hitMap(place(0.6, x = 0.0), place(0.4, x = 6.0, z = 30.0)).bestPoint()
+        assertEquals(0.0, best.distanceTo(Vec3(0.0, 0.9, 20.0)), 0.1, "$best")
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     @Test
-    fun `an arrow goes between two places that overlap`() {
-        val best = HitMap(plane, listOf(place(0.5, across = 0.0, deep = 20.0), place(0.5, across = 0.4, deep = 20.0)))
-            .bestPoint(listOf(plane.up))
-        assertEquals(0.2, best.dot(plane.across), 0.03)
+    fun `places that overlap are likelier than a lone one that is likelier by itself`() {
+        val best = hitMap(place(0.4, x = 6.0), place(0.3, x = 0.0), place(0.3, x = 0.3)).bestPoint()
+        assertEquals(0.15, best.x, 0.03)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `an arrow over the head misses`() {
+        for (height in listOf(1.8, 0.6)) {
+            val hitMap = hitMap(place(1.0, x = 0.0), height = height)
+            val best = hitMap.bestPoint()
+            assertTrue(hitMap.hitChance(best) > 0.5)
+            assertTrue(hitMap.hitChance(best.add(0.0, 1.0 + height / 2.0, 0.0)) < 0.1)
+        }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `x and z that go together spread along their diagonal`() {
+        val place = Place(1.0, Vec3.ZERO, deviation = Vec3(0.5, 0.5, 0.5), correlation = 0.8)
+        val along = place.varianceAlong(Vec3(1.0, 0.0, 1.0).normalize())
+        assertTrue(along > 2 * place.varianceAlong(Vec3(1.0, 0.0, -1.0).normalize()))
     }
 }

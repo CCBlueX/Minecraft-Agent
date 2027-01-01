@@ -159,6 +159,19 @@ while its `ClientNavigation` walks or has an agent; a mod without either turns i
 predicts players itself, as with a neural network, hands that in as a `prediction.Mixture`; it is weighed against what
 the archer expects.
 
+`ArcherOptions` is what a host decides itself, and a `simulation.Shot` is how anything else flies:
+
+```kotlin
+val archer = Archer(
+    body,
+    ArcherOptions.DEFAULT
+        .withTeams { first, second -> teamOf(first) == teamOf(second) }  // not told: by the colour of the armour
+        .withAimHeight(0.9)                                              // not told: where a hit is likeliest
+        .withRequiredHitChance { distance, overdrawnTicks -> 0.5 },      // what shouldShoot waits for
+)
+archer.aimAt(target, Shot.CROSSBOW)                                      // or TRIDENT, PEARL, Shot(speed, gravity)
+```
+
 Game modes take senses the host supplies (round state, teams, chests, beds): `SkyWars(skywars.Senses)`,
 `Blitz(blitz.Senses)`, `BedWars(bedwars.Senses)`, `Duels(duels.Senses)`. They are `@ExperimentalAgentApi`: game modes
 change while the bots get better; hosts opt in. A null ability in `Skills` leaves it to the host. Kits are never

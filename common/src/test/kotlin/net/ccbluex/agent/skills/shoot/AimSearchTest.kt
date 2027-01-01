@@ -22,17 +22,20 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.prediction.Movement
 import net.ccbluex.agent.prediction.Way
 import net.ccbluex.agent.prediction.Ways
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.math.abs
 import kotlin.test.assertNotNull
 
 /**
- * Where arrows go when a player 24 blocks away may go one of several ways, without a prediction of our own.
+ * Where arrows go when a player 24 blocks away may go one of several ways.
  */
 class AimSearchTest {
 
@@ -53,7 +56,26 @@ class AimSearchTest {
         moved: Vec3 = Vec3.ZERO,
         clearance: Clearance = Clearance.WIDE,
         feet: Vec3 = FEET,
-    ): Aim? = AimSearch(Ways(feet, *ways, age = age).anchored(feet.add(moved)), launch(world)).find(clearance)
+    ): Aim? {
+        val mixture = Ways(feet, *ways, age = age).anchored(feet.add(moved), world)
+        val target = Target(feet.add(moved), height = 1.8, HALF_WIDTH, lead = 0.0, prediction = null, mixture)
+        return AimSearch(target, launch(world), aimHeight = null).find(clearance)
+    }
+
+    /**
+     * Who stands 20 blocks away, seen from its feet.
+     */
+    private fun arrival(
+        movement: Movement = Movement(),
+        height: Double = 1.8,
+        world: TestWorld = TestWorld.flat(),
+        aimHeight: Double? = null,
+    ): Vec3 {
+        val feet = TestWorld.feet(0, 1, 20)
+        val target = movement.apply { pos = feet }.target(world, height)
+        val aim = assertNotNull(AimSearch(target, launch(world), aimHeight).find(Clearance.CLEAR))
+        return aim.launch.arrivalOf(aim.flight).subtract(feet)
+    }
 
     /**
      * How far the arrow gets to the east of where the player was.
@@ -118,6 +140,21 @@ class AimSearchTest {
         val chances = listOf(0.1, 0.4, 1.0).map { assertNotNull(aim(Way(1.0, EAST, deviation = it))).hitChance }
         assertEquals(chances.sortedDescending(), chances)
         assertTrue(chances.last() < 0.5 * chances.first())
+    }
+
+    @Test
+    fun `the middle of the body is aimed at, unless the host wants another height`() {
+        assertEquals(0.9, arrival().y, 0.01)
+        assertEquals(0.3, arrival(height = 0.6).y, 0.01)
+        assertEquals(1.62, arrival(aimHeight = 0.9).y, 0.01)
+        assertEquals(0.18, arrival(aimHeight = 0.1).y, 0.01)
+    }
+
+    @Test
+    fun `an arrow goes past a post in front of the body`() {
+        val post = TestWorld.flat().fill(0, 1, 19, 0, 3, 19, Blocks.OAK_FENCE.defaultBlockState())
+        assertEquals(0.0, arrival().x, 0.01)
+        assertEquals(0.2, abs(arrival(world = post).x), 0.03)
     }
 
     @Test

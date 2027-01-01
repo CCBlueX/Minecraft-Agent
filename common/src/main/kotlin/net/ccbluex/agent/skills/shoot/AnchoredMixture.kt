@@ -19,64 +19,79 @@
 
 package net.ccbluex.agent.skills.shoot
 
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.prediction.Mixture
+import net.ccbluex.agent.prediction.Place
+import net.ccbluex.agent.prediction.PlayerPrediction
+import net.ccbluex.agent.prediction.Trail
 import net.ccbluex.agent.prediction.Trust
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.entity.Player
 import kotlin.math.exp
 
 /**
- * A [mixture] with each mode moved so that it leads through [pos], where the player is now, and as likely as it told
- * what the player did since.
+ * A [mixture] of the host with each mode moved so that it leads through [pos], where [player] is now, and as likely as
+ * it told what the player did since. [ownTrust] is how well this library did lately against it, from 0 to 1.
  *
- * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L485-L524)
+ * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L175-L614)
+ *
+ * @agent claude-opus-5-6
  */
 internal class AnchoredMixture(
     private val mixture: Mixture,
-    val pos: Vec3,
-    val height: Double,
-    val halfWidth: Double,
-
-    /**
-     * Ticks from [pos] until the arrow leaves.
-     */
-    private val lead: Double,
-
-    /**
-     * What the player does by this library's own prediction, when it has one.
-     */
-    val own: OwnOdds?,
-
-    /**
-     * How well that did lately against [mixture]: 1 much better, 0 much worse.
-     */
+    private val level: Level,
+    private val player: Player,
+    private val pos: Vec3,
     private val ownTrust: Double,
+    private val isAtRest: Boolean,
 ) {
-    val modeCount: Int get() = mixture.modeCount
-    val age: Double get() = mixture.age.toDouble()
-
-    private val anchors = List(modeCount) { pos.subtract(mixture.offsetAt(it, age)) }
+    private val height = player.bbHeight.toDouble()
+    private val age = mixture.age.toDouble()
+    private val anchors = List(mixture.modeCount) { pos.subtract(mixture.offsetAt(it, age)) }
     private val weights = weights()
 
-    fun weight(mode: Int): Double = weights[mode]
-
-    /**
-     * Where the player stands in [mode] once the arrow has flown for [ticks].
-     */
-    fun feetAt(mode: Int, ticks: Double): Vec3 = anchors[mode].add(mixture.offsetAt(mode, age + lead + ticks))
-
-    fun covarianceAt(mode: Int, ticks: Double): Covariance {
-        val ahead = (lead + ticks).coerceAtLeast(1.0)
-        return Covariance(mixture.deviationAt(mode, ahead), mixture.correlationAt(mode, ahead))
+    fun placesAfter(ticks: Double): List<Place> {
+        val places = anchors.indices.map { mode ->
+            Place(
+                weight = weights[mode],
+                feet = feetAt(mode, ticks),
+                deviation = mixture.deviationAt(mode, ticks.coerceAtLeast(1.0)).scale(DOUBT),
+                correlation = mixture.correlationAt(mode, ticks.coerceAtLeast(1.0)),
+            ).amongBlocks()
+        }
+        val sum = places.sumOf { it.weight }
+        return places.map { it.weighed(1.0 / sum) }
     }
 
+    private fun feetAt(mode: Int, ticks: Double): Vec3 = anchors[mode].add(mixture.offsetAt(mode, age + ticks))
+
     /**
-     * How likely [own] is right about an arrow that flies for [ticks], against [mixture]. It is good at the next few
-     * ticks, at players who stand and at those who wade.
-     *
-     * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L526-L564)
+     * Where a block is in the way the player stands on it when it is low, else it rarely gets there.
      */
-    fun ownShare(ticks: Double): Double {
-        val kinematics = own?.points?.prediction?.kinematics ?: return 0.0
+    private fun Place.amongBlocks(): Place {
+        val body = AABB.ofSize(feet.add(0.0, 0.5 * height, 0.0), 0.52, height - 0.1, 0.52)
+        if (isFree(body)) {
+            return this
+        }
+        val step = AABB.ofSize(feet.add(0.0, 0.33, 0.0), 0.32, 0.62, 0.32)
+        val rise = level.getBlockCollisions(player, step).maxOfOrNull { it.max(Direction.Axis.Y) }?.minus(feet.y)
+        return when {
+            rise != null && rise in 0.0..0.62 && isFree(body.move(0.0, rise, 0.0)) -> risen(rise)
+            isFree(body.move(0.0, 0.55, 0.0)) -> this
+            else -> weighed(0.25)
+        }
+    }
+
+    private fun isFree(box: AABB): Boolean = level.noBlockCollision(player, box)
+
+    /**
+     * How likely the [own] prediction is right about an arrow that flies for [ticks], against the mixture. It is good
+     * at the next few ticks, at players who stand and at those who wade.
+     */
+    fun ownShare(ticks: Double, own: PlayerPrediction): Double {
+        val kinematics = own.kinematics
         var share = when {
             ticks <= 4.5 -> 0.58
             ticks <= 10.0 -> 0.58 - 0.30 * (ticks - 4.5) / 5.5
@@ -84,16 +99,13 @@ internal class AnchoredMixture(
             else -> 0.20 - 0.04 * ((ticks - 16.0) / 8.0).coerceIn(0.0, 1.0)
         }
         if (own.isStanding) {
-            share = maxOf(share, if (kinematics.habits.stillTicks >= 10) 0.76 else 0.58)
+            share = maxOf(share, if (kinematics.stillTicks >= 10) 0.76 else 0.58)
         }
         if (kinematics.sample.isSlowed) {
             share = maxOf(share, 0.78)
         }
-        if (ticks <= 7.0 && kinematics.nearestOtherDistance < 4.5) {
+        if (ticks <= 7.0 && kinematics.opponentDistance < 4.5) {
             share = maxOf(share, 0.64)
-        }
-        if (ticks <= 7.0 && kinematics.habits.reversals >= 2) {
-            share = maxOf(share, 0.65)
         }
         if (age >= 2.0) {
             share = minOf(0.88, share + 0.12 * (age - 1.0))
@@ -105,10 +117,10 @@ internal class AnchoredMixture(
 
     private fun weights(): DoubleArray {
         val moved = pos.subtract(mixture.origin)
-        val hasNews = mixture.age > 0 && (moved.lengthSqr() > 1.0E-6 || isAtRest())
-        val weights = DoubleArray(modeCount) { mixture.weight(it) * if (hasNews) fit(it, moved) else 1.0 }
+        val hasNews = mixture.age > 0 && (moved.lengthSqr() > 1.0E-6 || isAtRest)
+        val weights = DoubleArray(mixture.modeCount) { mixture.weight(it) * if (hasNews) fit(it, moved) else 1.0 }
         val sum = weights.sum()
-        return DoubleArray(modeCount) { weights[it] / sum }
+        return DoubleArray(weights.size) { weights[it] / sum }
     }
 
     /**
@@ -123,12 +135,12 @@ internal class AnchoredMixture(
         return exp((-0.5 * misfit).coerceAtLeast(-3.0))
     }
 
-    /**
-     * Whether it did not move for so long that the server would have told.
-     */
-    private fun isAtRest(): Boolean = own != null && own.points.prediction.kinematics.velocity.staleTicks >= 4
-
     companion object {
+        /**
+         * How much further off than it says a mode may be.
+         */
+        private const val DOUBT = 1.18
+
         /**
          * How far to trust the own prediction of a player, first, and a [Mixture], second.
          */
@@ -141,25 +153,5 @@ internal class AnchoredMixture(
             benefitOfDoubt = 0.28,
             limits = 0.18..0.82,
         )
-    }
-}
-
-/**
- * How far off the player may be from where a mode has it: the [deviation] along each axis, and how much x and z go
- * together, from -1 to 1.
- */
-internal class Covariance(private val deviation: Vec3, private val correlation: Double) {
-
-    /**
-     * How far it spreads along the unit vector [direction], as a variance.
-     *
-     * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L427-L443)
-     */
-    fun varianceAlong(direction: Vec3): Double {
-        val alongX = direction.x * deviation.x.coerceAtLeast(0.05)
-        val alongY = direction.y * deviation.y.coerceAtLeast(0.05)
-        val alongZ = direction.z * deviation.z.coerceAtLeast(0.05)
-        return alongX * alongX + alongY * alongY + alongZ * alongZ +
-            2.0 * alongX * alongZ * correlation.coerceIn(-0.98, 0.98)
     }
 }

@@ -51,6 +51,8 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
 
 - `build` runs the unit tests, the ABI check (`api/*.api`), `checkLicenseHeaders`, `checkGameClasses` and
   `checkClientClasses`.
+- `:common:test --tests '*HitRateTest' -i` prints how many arrows hit players who run, strafe, jump and bridge, by
+  distance and with fixed seeds.
 - `runSmoke` builds a course on a flat 1.8.8 world, logs one `SMOKE PASS`/`SMOKE FAIL` line per check and stops the
   server; count those lines.
 - Game clients and servers run with `-Xmx2g` (set by the build) and a hard timeout; `runClientGameTest` has a

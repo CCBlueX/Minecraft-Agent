@@ -23,20 +23,17 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.pow
 import kotlin.math.sin
 
 private val DEAD_END_TURNS = doubleArrayOf(-30.0, 30.0, -55.0, 55.0, -85.0, 85.0)
 private val EDGE_TURNS = doubleArrayOf(-25.0, 25.0, -50.0, 50.0, -85.0, 85.0)
 
 /**
- * Turns a little aside when the way ahead ends at a wall or a drop, as a player does who sees it coming.
- *
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L32-L77)
  */
 internal fun Rollout.avoidDeadEnd() {
     val speed = speed
-    if (!onGround || scene.gait.isBridging || speed <= 0.10 || scene.gait.alignment <= 0.35) {
+    if (!onGround || kinematics.isBridging || speed <= 0.10 || kinematics.alignment <= 0.35) {
         return
     }
     val headingX = vx / speed
@@ -48,27 +45,22 @@ internal fun Rollout.avoidDeadEnd() {
         isOpen(x + dx * 1.6, z + dz * 1.6, maxDrop = 2.0, maxRise = 1.0)
     }
     if (way != null) {
-        vx = (0.74 * headingX + 0.26 * way.x) * speed
-        vz = (0.74 * headingZ + 0.26 * way.z) * speed
+        turnTo(Vec3(headingX, 0.0, headingZ).lerp(way, 0.26), share = 1.0)
     } else {
-        vx *= 0.72
-        vz *= 0.72
-        splitVelocity()
+        brake(0.72)
     }
 }
 
 /**
- * One tick over the ground, along walls, up steps and over edges.
- *
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L79-L116)
  */
-internal fun Rollout.moveAcross(tick: Int) {
+internal fun Rollout.moveAcross() {
     val speed = speed
-    val isWalking = onGround && !scene.gait.isBridging
-    val drift = if (isWalking && speed > 0.08) driftToMiddle(speed, tick) else Vec3.ZERO
+    val isWalking = onGround && !kinematics.isBridging
+    val drift = if (isWalking && speed > 0.08) driftToMiddle(speed) else Vec3.ZERO
     val nextX = x + vx + drift.x
     val nextZ = z + vz + drift.z
-    if (isWalking && speed > 0.14 && scene.gait.alignment > 0.45) {
+    if (isWalking && speed > 0.14 && kinematics.alignment > 0.45) {
         jumpUpAhead(speed)
     }
     when {
@@ -77,18 +69,15 @@ internal fun Rollout.moveAcross(tick: Int) {
         else -> {
             x = nextX
             z = nextZ
-            if (scene.gait.isBridging) {
+            if (kinematics.isBridging) {
                 onGround = true
                 vy = 0.0
-                y += scene.climbRate * 0.93.pow(tick)
             }
         }
     }
 }
 
 /**
- * One tick through the air, back to the ground it came from when it would fall next to it.
- *
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L118-L176)
  */
 internal fun Rollout.moveInAir() {
@@ -101,7 +90,7 @@ internal fun Rollout.moveInAir() {
         return
     }
     y = nextY
-    vy = Velocity.fall(vy)
+    vy = Momentum.fall(vy)
 }
 
 private fun Rollout.tryLand(nextY: Double): Boolean {
@@ -118,7 +107,8 @@ private fun Rollout.tryLand(nextY: Double): Boolean {
  */
 private fun Rollout.tryStayOnGround(nextY: Double): Boolean {
     val height = kinematics.pos.y
-    val isOverVoid = !scene.isFallingDeep && nextY <= height + 0.05 &&
+    val isFallingDeep = !kinematics.sample.onGround && kinematics.momentum.delta.y < -0.32
+    val isOverVoid = !isFallingDeep && nextY <= height + 0.05 &&
         ground.floorBelow(x = x, y = y, z = z, maxDrop = 4.5, maxRise = 0.1) == null
     if (!isOverVoid) {
         return false
@@ -131,11 +121,9 @@ private fun Rollout.tryStayOnGround(nextY: Double): Boolean {
 }
 
 /**
- * How far it moves to the middle of a bridge one block wide. Also notes once such a bridge has widened again.
- *
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L178-L223)
  */
-private fun Rollout.driftToMiddle(speed: Double, tick: Int): Vec3 {
+private fun Rollout.driftToMiddle(speed: Double): Vec3 {
     val nextX = x + vx
     val nextZ = z + vz
     val leftX = -vz / speed
@@ -148,9 +136,6 @@ private fun Rollout.driftToMiddle(speed: Double, tick: Int): Vec3 {
     if (!hasLeft && !hasRight && hasFloor(nextX, nextZ, maxDrop = 1.5, maxRise = 0.6)) {
         val offset = (Mth.floor(nextX) + 0.5 - nextX) * leftX + (Mth.floor(nextZ) + 0.5 - nextZ) * leftZ
         return Vec3(leftX * offset * 0.35, 0.0, leftZ * offset * 0.35)
-    }
-    if (scene.isOnBridge && !hasReachedIsland && hasLeft && hasRight && tick >= 4) {
-        hasReachedIsland = hasFloorAside(2.0) && hasFloorAside(-2.0)
     }
     return Vec3.ZERO
 }
@@ -190,8 +175,6 @@ private fun Rollout.walk(nextX: Double, nextZ: Double) {
 }
 
 /**
- * Up what is no higher than a jump, else along the wall.
- *
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L261-L306)
  */
 private fun Rollout.climbOrSlide(nextX: Double, nextZ: Double) {
@@ -203,7 +186,7 @@ private fun Rollout.climbOrSlide(nextX: Double, nextZ: Double) {
         z = nextZ
         vy = 0.0
         onGround = true
-    } else if (top != null && top - y <= 1.25 && scene.gait.alignment > 0.25) {
+    } else if (top != null && top - y <= 1.25 && kinematics.alignment > 0.25) {
         x = nextX
         z = nextZ
         if (onGround) {
@@ -219,8 +202,7 @@ private fun Rollout.slide(nextX: Double, nextZ: Double) {
     val isFreeAlongX = !ground.collides(nextX, y, z)
     val isFreeAlongZ = !ground.collides(x, y, nextZ)
     if (isFreeAlongX == isFreeAlongZ) {
-        vx *= 0.2
-        vz *= 0.2
+        brake(0.2)
     } else if (isFreeAlongX) {
         x = nextX
         vx *= 0.75
@@ -230,17 +212,14 @@ private fun Rollout.slide(nextX: Double, nextZ: Double) {
         vx = 0.0
         vz *= 0.75
     }
-    splitVelocity()
 }
 
 /**
- * Over a gap it can jump, else along the edge.
- *
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L308-L345)
  */
 private fun Rollout.leapOrTurn(nextX: Double, nextZ: Double) {
     val speed = speed
-    if (speed > 0.16 && scene.gait.alignment > 0.4 && hasLandingAhead(speed)) {
+    if (speed > 0.16 && kinematics.alignment > 0.4 && hasLandingAhead(speed)) {
         x = nextX
         z = nextZ
         jump()
@@ -252,15 +231,12 @@ private fun Rollout.leapOrTurn(nextX: Double, nextZ: Double) {
             hasFloor(x + dx * 0.9, z + dz * 0.9, maxDrop = 1.5, maxRise = 0.6)
     }
     if (way != null) {
-        vx = way.x * speed * 0.85
-        vz = way.z * speed * 0.85
+        turnTo(way, share = 0.85)
         x += vx
         z += vz
     } else {
-        vx *= 0.15
-        vz *= 0.15
+        brake(0.15)
     }
-    splitVelocity()
 }
 
 private fun Rollout.hasLandingAhead(speed: Double): Boolean = (2..4).any { blocks ->
@@ -274,15 +250,13 @@ private fun Rollout.hasLandingAhead(speed: Double): Boolean = (2..4).any { block
 }
 
 private fun Rollout.isOpen(x: Double, z: Double, maxDrop: Double, maxRise: Double): Boolean =
-    !ground.collides(x, y, z) && hasFloor(x, z, maxDrop, maxRise)
+    ground.floorBelow(x = x, y = y, z = z, maxDrop = maxDrop, maxRise = maxRise)
+        ?.let { !ground.collides(x, maxOf(y, it), z) } == true
 
 private fun Rollout.hasFloor(x: Double, z: Double, maxDrop: Double, maxRise: Double): Boolean =
     ground.floorBelow(x = x, y = y, z = z, maxDrop = maxDrop, maxRise = maxRise) != null
 
 /**
- * The way of those [turns] degrees off the present one that [isOpen] and that is closest to where the player looks and
- * goes, null when none is open.
- *
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L347-L379)
  */
 private inline fun Rollout.bestWay(
@@ -292,7 +266,7 @@ private inline fun Rollout.bestWay(
     isOpen: (dx: Double, dz: Double) -> Boolean,
 ): Vec3? {
     val heading = atan2(-vx, vz)
-    val look = Math.toRadians(yRot)
+    val look = atan2(-kinematics.look.x, kinematics.look.z)
     var bestScore = Double.NEGATIVE_INFINITY
     var best: Vec3? = null
     for (turn in turns) {

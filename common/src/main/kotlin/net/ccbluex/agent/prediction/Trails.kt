@@ -24,11 +24,8 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.entity.Player
 import java.util.UUID
 import kotlin.math.abs
-import kotlin.math.sqrt
 
 /**
- * What the players around did lately and where blocks were placed, fed once a tick.
- *
  * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L132-L338)
  */
 internal class Trails {
@@ -40,9 +37,6 @@ internal class Trails {
 
     operator fun get(id: UUID): Trail? = trails[id]
 
-    /**
-     * Adds what [players] do at [tick] and forgets everyone else, spectators too.
-     */
     fun record(players: List<Player>, tick: Int) {
         val present = HashSet<UUID>()
         for (player in players) {
@@ -50,7 +44,7 @@ internal class Trails {
                 continue
             }
             present.add(player.uuid)
-            trails.getOrPut(player.uuid) { Trail() }.add(Sample.of(player, tick))
+            trails.getOrPut(player.uuid) { Trail() }.add(player, Sample.of(player, tick))
         }
         trails.keys.retainAll(present)
         while (placements.isNotEmpty() && tick - placements.first().tick > PLACEMENT_TICKS) {
@@ -63,35 +57,29 @@ internal class Trails {
     }
 
     /**
-     * How the player [id] moves, for the one [shooterId] who aims at it; null until it was seen twice.
+     * @agent claude-opus-5-6
      */
-    fun kinematics(id: UUID, shooterId: UUID): Kinematics? {
-        val trail = trails[id]?.takeIf { it.size >= 2 } ?: return null
+    fun kinematics(target: Player, shooter: Player, teams: Teams): Kinematics? {
+        val trail = trails[target.uuid]?.takeIf { it.size >= 2 } ?: return null
         val sample = trail.last
-        val changes = trail.changes()
-        val velocity = Velocity.of(changes, sample)
-        val average = trail.averageVelocity() ?: Vec3(velocity.x, 0.0, velocity.z)
-        val hasPlaced = hasPlacedNear(sample.pos)
+        val staleTicks = trail.staleTicks
+        val present = when {
+            staleTicks <= 1 -> 1.0
+            staleTicks == 2 -> 0.55
+            staleTicks < Trail.REST_TICKS -> 0.18
+            else -> 0.0
+        }
         return Kinematics(
             sample = sample,
-            velocity = velocity,
-            turnRate = trail.turnRate,
-            recentTurn = trail.recentTurn,
-            habits = Habits(
-                ticks = trail.size,
-                averageVelocity = Vec3(average.x, trail.climbRate(), average.z),
-                center = trail.center(24),
-                confinement = trail.confinement(),
-                airShare = trail.airShare(),
-                straightness = trail.straightness(),
-                persistence = trail.persistence(),
-                jumps = trail.jumps(),
-                reversals = Trail.reversals(changes),
-                stillTicks = trail.stillTicks(),
-                recentRise = trail.recentRise(),
-            ),
-            isBuilding = hasPlaced || sample.isSneaking && sample.isHoldingBlock,
-            nearestOther = nearestOther(id, shooterId, sample),
+            momentum = trail.momentum.fading(present),
+            staleTicks = staleTicks,
+            jumps = trail.jumps,
+            average = trail.average,
+            turn = trail.turn,
+            stillTicks = trail.stillTicks,
+            isSettled = trail.size >= 6 && trail.recentRise < 0.12,
+            isBuilding = hasPlacedNear(sample.pos) || sample.isSneaking && sample.isHoldingBlock,
+            opponentDistance = opponentDistance(target, shooter, teams),
         )
     }
 
@@ -100,24 +88,17 @@ internal class Trails {
         placements.clear()
     }
 
-    private fun nearestOther(id: UUID, shooterId: UUID, sample: Sample): OtherPlayer? {
-        var nearest: Trail? = null
-        var nearestSqr = Double.POSITIVE_INFINITY
-        for ((otherId, other) in trails) {
-            if (otherId == id || otherId == shooterId) {
-                continue
-            }
-            val isTeammate = sample.armorColor != null && other.last.armorColor == sample.armorColor
-            if (isTeammate || abs(other.last.pos.y - sample.pos.y) > 4.0) {
-                continue
-            }
-            val distanceSqr = other.last.pos.distanceToSqr(sample.pos)
-            if (distanceSqr < nearestSqr) {
-                nearestSqr = distanceSqr
-                nearest = other
-            }
-        }
-        return nearest?.let { OtherPlayer(it.last.pos, sqrt(nearestSqr), it.recentVelocity()) }
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun opponentDistance(target: Player, shooter: Player, teams: Teams): Double {
+        val pos = target.serverPosition
+        return trails.values.asSequence().map { it.player }
+            .filter { it.uuid != target.uuid && it.uuid != shooter.uuid && !teams.areAllies(target, it) }
+            .plus(shooter)
+            .map { it.serverPosition }
+            .filter { abs(it.y - pos.y) <= 4.0 }
+            .minOfOrNull { it.distanceTo(pos) } ?: Double.POSITIVE_INFINITY
     }
 
     private fun hasPlacedNear(pos: Vec3): Boolean = placements.any {

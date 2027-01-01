@@ -17,38 +17,29 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.shoot
+package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.prediction.Mixture
 
 /**
- * How likely an arrow hits a player, by what is known about where it is once the arrow gets there.
+ * How likely the [feet] of a player are about there, off by [deviation] along each axis.
+ *
+ * @agent claude-opus-5-6
  */
-internal interface Odds {
+internal class Place(
+    val weight: Double,
+    val feet: Vec3,
+    private val deviation: Vec3,
+    private val correlation: Double = 0.0,
+) {
+    fun weighed(share: Double) = Place(weight * share, feet, deviation, correlation)
 
-    /**
-     * Where the player is now, as the server sent it.
-     */
-    val pos: Vec3
+    fun risen(blocks: Double) = Place(weight, feet.add(0.0, blocks, 0.0), deviation, correlation)
 
-    /**
-     * It stays there, so no block can come between.
-     */
-    val isStanding: Boolean
-
-    /**
-     * It takes a [Mixture] into account.
-     */
-    val hasMixture: Boolean
-
-    /**
-     * How likely [launch] hits on any [flight].
-     */
-    fun hitChance(launch: Launch, flight: Flight): Double
-
-    /**
-     * How likely the player goes where the shooter of [launch] could see it by the end of [flight].
-     */
-    fun visibleShare(launch: Launch, flight: Flight): Double
+    fun varianceAlong(direction: Vec3): Double {
+        val x = direction.x * deviation.x
+        val y = direction.y * deviation.y
+        val z = direction.z * deviation.z
+        return x * x + y * y + z * z + 2.0 * x * z * correlation.coerceIn(-0.98, 0.98)
+    }
 }

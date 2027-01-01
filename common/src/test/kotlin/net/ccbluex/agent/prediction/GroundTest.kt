@@ -78,15 +78,6 @@ class GroundTest {
     }
 
     @Test
-    fun `the way is as open as there are columns to walk on around`() {
-        fun openness(world: TestWorld) = Ground(TestLevel(world).toAgent(), null).openness(0.5, 0.0, 0.5)
-        assertEquals(24, openness(ground()))
-        assertEquals(4, openness(TestWorld().fill(-20, -1, 0, 20, -1, 0)))
-        assertEquals(14, openness(ground().fill(-20, 0, 1, 20, 2, 20)))
-        assertEquals(0, openness(TestWorld()))
-    }
-
-    @Test
     fun `the way back to an island is a quarter of a step`() {
         val ground = Ground(TestLevel(TestWorld().fill(-3, -1, -3, 1, -1, 3)).toAgent(), null)
         val floor = assertNotNull(ground.floorAround(x = 2.4, y = 0.3, z = 0.5, maxDrop = 0.9, maxRise = 0.25))

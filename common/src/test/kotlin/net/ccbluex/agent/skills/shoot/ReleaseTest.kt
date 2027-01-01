@@ -19,11 +19,11 @@
 
 package net.ccbluex.agent.skills.shoot
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Movement
-import net.ccbluex.agent.prediction.Velocity
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -46,7 +46,7 @@ class ReleaseTest {
     }
 
     private val target = UUID.randomUUID()
-    private val release = Release()
+    private val release = Release(RequiredHitChance.BY_DISTANCE)
     private val aim = aim()
 
     private fun aim(
@@ -56,8 +56,7 @@ class ReleaseTest {
     ): Aim {
         val launch = launch(world)
         movement.pos = TestWorld.feet(0, 1, distance)
-        val odds = OwnOdds(movement.aimPoints(world, launch.eye), lead = 0.0)
-        return assertNotNull(odds.aim(launch, Clearance.ANY))
+        return assertNotNull(AimSearch(movement.target(world), launch, aimHeight = null).find(Clearance.ANY))
     }
 
     private fun turned(degrees: Float) = ViewRotation(aim.rotation.yRot + degrees, aim.rotation.xRot)
@@ -86,12 +85,8 @@ class ReleaseTest {
 
     @Test
     fun `an unlikely hit is waited for`() {
-        val jumper = Movement.runner().apply {
-            jumps = 3
-            airShare = 0.5
-        }
-        val jumping = aim(distance = 28, movement = jumper)
-        val slow = aim(distance = 12, movement = Movement.runner().apply { velocity = Velocity(0.12, 0.0, 0.0) })
+        val jumping = aim(distance = 28, movement = Movement.runner().apply { jumps = 3 })
+        val slow = aim(distance = 12, movement = Movement.runner().apply { delta = Vec3(0.12, 0.0, 0.0) })
         assertFalse(isDueWhenSteady(jumping), "hits with ${jumping.hitChance}")
         assertTrue(release.isSteady(target, TICK, jumping, jumping.rotation, overdrawnTicks = 0))
         assertTrue(isDueWhenSteady(slow), "hits with ${slow.hitChance}")
@@ -139,7 +134,7 @@ class ReleaseTest {
     fun `who is about to go out of sight is only shot at after a while`() {
         val wall = TestWorld.flat().fill(-20, 1, 12, 20, 1, 12)
             .fill(-20, 2, 12, 20, 2, 12, Blocks.STONE_SLAB.defaultBlockState())
-        fun slow() = Movement.runner().apply { velocity = Velocity(0.12, 0.0, 0.0) }
+        fun slow() = Movement.runner().apply { delta = Vec3(0.12, 0.0, 0.0) }
         assertTrue(isDueWhenSteady(aim(distance = 24, movement = slow())))
         val hidden = aim(wall, distance = 24, movement = slow())
         assertFalse(isDueWhenSteady(hidden))
@@ -155,12 +150,12 @@ class ReleaseTest {
 
     @Test
     fun `a bow held for longer is content with less, one far away with little less`() {
-        fun required(distance: Double) = listOf(0, 5, 12).map { Release.requiredHitChance(distance, it) }
+        fun required(distance: Double) = listOf(0, 5, 12).map { RequiredHitChance.BY_DISTANCE.at(distance, it) }
         for (distance in listOf(10.0, 20.0, 30.0, 40.0, 48.0)) {
             assertEquals(required(distance).sortedDescending(), required(distance))
             assertTrue(required(distance)[1] < required(distance)[0])
         }
         assertTrue(required(48.0).last() > required(20.0).last() + 0.25)
-        assertEquals(0.0, Release.requiredHitChance(5.0, overdrawnTicks = 0))
+        assertEquals(0.0, RequiredHitChance.BY_DISTANCE.at(5.0, 0))
     }
 }

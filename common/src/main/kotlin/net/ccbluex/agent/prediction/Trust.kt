@@ -24,25 +24,15 @@ import java.util.UUID
 import kotlin.math.exp
 
 /**
- * How likely each of a few guesses at where a player goes is the right one, by how close the earlier ones came. Every
- * check also pulls each a little back to its [prior].
- *
  * From LiquidBounce: [AutoBowImmTracker.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowImmTracker.kt#L28-L122), [AutoBowAiSkillTracker.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiSkillTracker.kt#L31-L122)
  */
 internal class Trust(
     private val prior: DoubleArray,
     private val checks: List<Check>,
 
-    /**
-     * How likely a guess stays when it was all wrong, against the best one.
-     */
     private val benefitOfDoubt: Double,
     private val limits: ClosedFloatingPointRange<Double> = 0.0..1.0,
 ) {
-    /**
-     * Looks at a guess [ticks] after it was made. [deviation] is how many blocks it may be off, and [memory] the share
-     * of the trust before that stays.
-     */
     class Check(val ticks: Int, val deviation: Double, val memory: Double)
 
     private class Guesses(val tick: Int, val positions: List<Array<Vec3>>)
@@ -50,14 +40,8 @@ internal class Trust(
     private val guesses = HashMap<UUID, ArrayDeque<Guesses>>()
     private val shares = HashMap<UUID, DoubleArray>()
 
-    /**
-     * The share of each guess for the player [id], null as long as none of them could be checked.
-     */
     operator fun get(id: UUID): DoubleArray? = shares[id]
 
-    /**
-     * Remembers where the player [id] would be [Check.ticks] after [tick] by each of the guesses.
-     */
     fun record(id: UUID, tick: Int, positionsIn: (ticks: Int) -> Array<Vec3>) {
         val recorded = guesses.getOrPut(id) { ArrayDeque() }
         if (recorded.lastOrNull()?.tick == tick) {
@@ -69,14 +53,11 @@ internal class Trust(
         }
     }
 
-    /**
-     * Compares the guesses that are due at [tick] with where the players of [trails] are.
-     */
     fun update(trails: Trails, tick: Int) {
         guesses.keys.removeIf { trails[it] == null }
         shares.keys.removeIf { trails[it] == null }
         for ((id, recorded) in guesses) {
-            val trail = trails[id]?.takeIf { it.isFresh(tick) } ?: continue
+            val trail = trails[id]?.takeIf { it.isFresh } ?: continue
             for (guess in recorded) {
                 val due = checks.indexOfFirst { tick - guess.tick == it.ticks }
                 if (due >= 0) {

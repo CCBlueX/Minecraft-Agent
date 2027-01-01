@@ -30,7 +30,7 @@ class TrajectoryTest {
 
     @Test
     fun `between two ticks it is between the two places`() {
-        val trajectory = Trajectory.of { Vec3(it.toDouble(), it * it.toDouble(), -2.0 * it) }
+        val trajectory = Trajectory { Vec3(it.toDouble(), it * it.toDouble(), -2.0 * it) }
         assertEquals(Vec3(3.0, 9.0, -6.0), trajectory.positionAt(3.0))
         assertEquals(Vec3(3.5, 12.5, -7.0), trajectory.positionAt(3.5))
     }

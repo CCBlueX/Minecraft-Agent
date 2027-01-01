@@ -24,10 +24,11 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.fma
 import net.ccbluex.agent.math.right
 import net.ccbluex.agent.prediction.Trajectory
-import net.ccbluex.agent.simulation.SimulatedArrow
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Entity
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -35,7 +36,7 @@ import kotlin.math.sqrt
 
 /**
  * An arrow that leaves a [shooter], its eyes at [eye] then, along a view still to be found. It starts at [source] with
- * [speed] in blocks a tick, and the server adds the [movement] of the shooter.
+ * the speed of [shot], and the server adds the [movement] of the shooter.
  *
  * From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L33-L152)
  */
@@ -44,38 +45,36 @@ internal class Launch(
     val shooter: Entity,
     val eye: Vec3,
     val source: Vec3,
-    val speed: Double,
+    private val shot: Shot,
     private val movement: Vec3 = Vec3.ZERO,
 ) {
 
-    /**
-     * How far arrows spread to each side after [ticks], as the deviation of the triangle the game draws it from.
-     *
-     * From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L161-L164)
-     */
-    fun spreadAt(ticks: Double): Double = SimulatedArrow.reach(ticks) * speed * 0.0172275 / sqrt(6.0)
+    private fun spreadAt(ticks: Double): Double = shot.reach(ticks) * shot.speed * 0.0172275 / sqrt(6.0)
 
-    private fun velocity(flight: Flight): Vec3 = flight.rotation.viewVector.scale(speed).add(movement)
+    private fun velocity(flight: Flight): Vec3 = flight.rotation.viewVector.scale(shot.speed).add(movement)
 
-    /**
-     * Where the arrow is at the end of its [flight].
-     */
-    fun arrivalOf(flight: Flight): Vec3 = source.add(SimulatedArrow.offsetAfter(flight.ticks, velocity(flight)))
+    fun arrivalOf(flight: Flight): Vec3 = source.add(shot.offsetAfter(flight.ticks, velocity(flight)))
 
-    /**
-     * The way the arrow flies at the end of its [flight], as a unit vector.
-     */
-    fun impactOf(flight: Flight): Vec3 = SimulatedArrow.velocityAfter(flight.ticks, velocity(flight)).normalize()
+    fun hitMap(target: Target, flight: Flight) = HitMap(
+        direction = shot.velocityAfter(flight.ticks, velocity(flight)).normalize(),
+        places = target.placesAfter(flight.ticks),
+        height = target.height,
+        halfWidth = target.halfWidth,
+        margin = marginAfter(flight.ticks, level.mechanics),
+        spread = spreadAt(flight.ticks),
+    )
 
     /**
-     * The flattest flight to something that is at [pointAt] after as many ticks, null when it is out of reach.
+     * The flattest flight to [point], null when it is out of reach.
      *
      * From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L180-L262)
+     *
+     * @agent claude-opus-5-6
      */
-    inline fun flightTo(pointAt: (ticks: Double) -> Vec3): Flight? {
+    fun flightTo(point: Vec3): Flight? {
         var early = 0.1
         var late = 0.5
-        while (neededSpeed(pointAt(late), late) > speed) {
+        while (neededVelocity(point, late).length() > shot.speed) {
             early = late
             late = if (late < 1.0) 2.0 else late + 1.0
             if (late > Trajectory.TICKS) {
@@ -84,27 +83,22 @@ internal class Launch(
         }
         repeat(18) {
             val middle = 0.5 * (early + late)
-            if (neededSpeed(pointAt(middle), middle) > speed) {
+            if (neededVelocity(point, middle).length() > shot.speed) {
                 early = middle
             } else {
                 late = middle
             }
         }
         val ticks = 0.5 * (early + late)
-        val velocity = neededVelocity(pointAt(ticks), ticks)
-        if (abs(velocity.length() / speed - 1.0) > 0.05) {
+        val velocity = neededVelocity(point, ticks)
+        if (abs(velocity.length() / shot.speed - 1.0) > 0.05) {
             return null
         }
         return Flight(ViewRotation.fromVector(velocity), ticks)
     }
 
-    fun neededSpeed(point: Vec3, ticks: Double): Double = neededVelocity(point, ticks).length()
-
-    /**
-     * The velocity the bow has to give an arrow that is at [point] after [ticks].
-     */
     private fun neededVelocity(point: Vec3, ticks: Double): Vec3 =
-        SimulatedArrow.velocityFor(point.subtract(source), ticks).subtract(movement)
+        shot.velocityFor(point.subtract(source), ticks).subtract(movement)
 
     /**
      * Whether an arrow on this [flight] gets through: 0 when a block is in its way, else more the more sides are free
@@ -113,7 +107,7 @@ internal class Launch(
      * From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L70-L164)
      */
     fun clearance(flight: Flight, below: Double): Double {
-        var velocity = velocity(flight)
+        var velocity = shot.start(velocity(flight))
         val right = velocity.right()
         val ticks = ceil(flight.ticks).toInt().coerceIn(1, Trajectory.TICKS)
         val sides = BooleanArray(4) { true }
@@ -132,7 +126,7 @@ internal class Launch(
                 sides[3] = sides[3] && isClear(from, to, beside.reverse())
             }
             from = to
-            velocity = SimulatedArrow.slow(velocity)
+            velocity = shot.slow(velocity)
         }
         return 0.36 + 0.16 * sides.count { it }
     }
@@ -149,6 +143,20 @@ internal class Launch(
          * The [clearance] of a flight with all sides free.
          */
         const val WIDE = 0.99
+
+        /**
+         * Where something shot from [eye] along [direction] starts: a little below, on 1.8 to the right as well.
+         */
+        fun sourceOf(eye: Vec3, direction: Vec3, mechanics: Mechanics): Vec3 {
+            val below = eye.subtract(0.0, 0.1, 0.0)
+            return if (mechanics == Mechanics.V1_8) below.fma(0.16, direction.right()) else below
+        }
+
+        /**
+         * How much bigger than its box something is to an arrow after [ticks].
+         */
+        fun marginAfter(ticks: Double, mechanics: Mechanics): Double =
+            if (mechanics == Mechanics.V1_8) 0.3 else ((ticks - 2.0) / 20.0).coerceIn(0.0, 0.3)
     }
 }
 

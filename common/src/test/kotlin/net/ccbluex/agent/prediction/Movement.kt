@@ -20,7 +20,11 @@
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
+import net.ccbluex.agent.skills.shoot.HitMap
+import net.ccbluex.agent.v26_4_1.toAgent
 
 /**
  * Open ground whose top is at y 0, which is where a [Movement] starts.
@@ -28,58 +32,57 @@ import net.ccbluex.agent.pathfinder.TestWorld
 internal fun ground(maxZ: Int = 20) = TestWorld().fill(-20, -1, -20, 20, -1, maxZ)
 
 /**
- * How a player moves in a test: it stands on open ground unless told otherwise.
+ * How a player moves in a test: it stands on open ground unless told otherwise, and presses the [keys] that keep it as
+ * fast as it is.
  *
  * From LiquidBounce: [AutoBowMotionPredictorTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/test/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionPredictorTest.kt#L83-L140)
+ *
+ * @agent claude-opus-5-6
  */
 internal class Movement {
     var pos = Vec3(0.5, 0.0, 0.5)
-    var velocity = Velocity(0.0, 0.0, 0.0)
-    var averageVelocity: Vec3? = null
+    var delta = Vec3.ZERO
+    var keys: Vec3? = null
     var yRot = 0f
     var xRot = 0f
     var flags = Sample.ON_GROUND
-    var turnRate = 0.0
-    var recentTurn = 0.0
-    var straightness = 1.0
-    var reversals = 0
-    var stillTicks = 0
-    var confinement = 10.0
-    var center: Vec3? = null
-    var airShare = 0.0
     var jumps = 0
-    var recentRise = 0.0
+    var average: Vec3? = null
+    var turn = 0f
+    var staleTicks = 0
+    var stillTicks = 0
+    var isSettled = true
     var isBuilding = false
-    var nearestOther: OtherPlayer? = null
+    var opponentDistance = Double.POSITIVE_INFINITY
 
-    fun kinematics() = Kinematics(
-        sample = Sample(tick = 40, pos = pos, yRot = yRot, xRot = xRot, flags = flags),
-        velocity = velocity,
-        turnRate = turnRate,
-        recentTurn = recentTurn,
-        habits = Habits(
-            ticks = 40,
-            averageVelocity = averageVelocity ?: Vec3(velocity.x, 0.0, velocity.z),
-            center = center ?: pos,
-            confinement = confinement,
-            airShare = airShare,
-            straightness = straightness,
-            persistence = Persistence.UNKNOWN,
+    fun kinematics(): Kinematics {
+        val isOnGround = flags and Sample.ON_GROUND != 0
+        val held = delta.horizontal().scale((1.0 - Momentum.drag(isOnGround)) / Momentum.push(isOnGround))
+        return Kinematics(
+            sample = Sample(tick = 40, pos = pos, yRot = yRot, xRot = xRot, flags = flags),
+            momentum = Momentum(delta, keys ?: held, wasOnGround = isOnGround),
+            staleTicks = staleTicks,
             jumps = jumps,
-            reversals = reversals,
+            average = average ?: delta.horizontal(),
+            turn = turn,
             stillTicks = stillTicks,
-            recentRise = recentRise,
-        ),
-        isBuilding = isBuilding,
-        nearestOther = nearestOther,
-    )
+            isSettled = isSettled,
+            isBuilding = isBuilding,
+            opponentDistance = opponentDistance,
+        )
+    }
+
+    fun prediction(world: TestWorld) = PlayerPrediction.of(TestLevel(world).toAgent(), null, kinematics())
+
+    fun positionAfter(ticks: Double, world: TestWorld = ground()): Vec3 =
+        HitMap.likeliestFeet(prediction(world).placesAfter(ticks), height = 1.8, HALF_WIDTH)
 
     companion object {
         /**
          * Someone who runs to the east.
          */
         fun runner() = Movement().apply {
-            velocity = Velocity(0.28, 0.0, 0.0)
+            delta = Vec3(0.28, 0.0, 0.0)
             yRot = -90f
             flags = Sample.ON_GROUND or Sample.SPRINTING
         }

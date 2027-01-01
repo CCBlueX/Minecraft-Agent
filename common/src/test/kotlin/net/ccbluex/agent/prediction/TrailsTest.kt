@@ -21,7 +21,6 @@ package net.ccbluex.agent.prediction
 
 import com.mojang.authlib.GameProfile
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
@@ -66,7 +65,8 @@ class TrailsTest {
         trails.record(level.players().map { it.toAgent() }, ++tick)
     }
 
-    private fun kinematics() = trails.kinematics(runner.uuid, shooter.uuid)
+    private fun kinematics(teams: Teams = Teams.BY_ARMOR_COLOR) =
+        trails.kinematics(runner.toAgent(), shooter.toAgent(), teams)
 
     private fun player(x: Int, y: Int = 1, color: Int? = null): Player =
         level.player(TestWorld.feet(x, y, 20)).apply { if (color != null) wear(color) }
@@ -82,7 +82,7 @@ class TrailsTest {
         watch(ticks = 1)
         assertNull(kinematics())
         watch(ticks = 1, step = 0.2)
-        assertEquals(0.2, assertNotNull(kinematics()).velocity.x, 1.0E-6)
+        assertNotNull(kinematics())
     }
 
     @Test
@@ -101,7 +101,7 @@ class TrailsTest {
         level.add(spectator)
         watch(ticks = 5)
         assertNull(trails[spectator.uuid])
-        assertNull(assertNotNull(kinematics()).nearestOther)
+        assertEquals(20.0, assertNotNull(kinematics()).opponentDistance, 1.0E-9)
     }
 
     @Test
@@ -110,18 +110,6 @@ class TrailsTest {
         watch(ticks = 1, step = 8.0)
         assertNull(kinematics())
         assertEquals(1, assertNotNull(trails[runner.uuid]).size)
-    }
-
-    @Test
-    fun `who runs back and forth stays around the middle`() {
-        repeat(5) {
-            watch(ticks = 4, step = 0.25)
-            watch(ticks = 4, step = -0.25)
-        }
-        val habits = assertNotNull(kinematics()).habits
-        assertEquals(2, habits.reversals)
-        assertTrue(habits.confinement < 1.0)
-        assertTrue(habits.straightness < 0.5)
     }
 
     @Test
@@ -142,10 +130,10 @@ class TrailsTest {
         val trail = assertNotNull(trails[runner.uuid])
         val fresh = (1..5).map {
             watch(ticks = 1)
-            trail.isFresh(tick)
+            trail.isFresh
         }
         assertEquals(listOf(false, false, false, true, true), fresh)
-        assertEquals(5, trail.stillTicks())
+        assertEquals(5, trail.stillTicks)
     }
 
     @Test
@@ -161,25 +149,28 @@ class TrailsTest {
     }
 
     @Test
-    fun `who builds itself up is known to rise`() {
-        watch(ticks = 12, step = 0.1, rise = 0.05)
-        val velocity = assertNotNull(kinematics()).habits.averageVelocity
-        assertEquals(0.0, velocity.distanceTo(Vec3(0.1, 0.05, 0.0)), 1.0E-9)
+    fun `the longer nothing is heard the less is left`() {
+        watch(ticks = 30, step = 0.2)
+        val steps = List(4) {
+            watch(ticks = 1)
+            assertNotNull(kinematics()).momentum.delta.x
+        }
+        for ((step, share) in steps.zip(listOf(1.0, 0.55, 0.18, 0.0))) assertEquals(0.2 * share, step, 1.0E-3)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     @Test
-    fun `the nearest other is neither the shooter nor a teammate, nor far above`() {
-        watch(ticks = 5)
-        assertNull(assertNotNull(kinematics()).nearestOther)
+    fun `an opponent is neither a teammate nor far above`() {
         runner.wear(RED)
         player(x = 2, color = RED)
         player(x = 1, y = 6, color = BLUE)
-        val rival = player(x = -6, color = BLUE)
+        player(x = -6, color = BLUE)
         player(x = 9)
-        watch(ticks = 1)
-        val nearest = assertNotNull(assertNotNull(kinematics()).nearestOther)
-        assertEquals(rival.toAgent().position(), nearest.pos)
-        assertEquals(6.0, nearest.distance, 1.0E-9)
-        assertEquals(Vec3.ZERO, nearest.velocity)
+        watch(ticks = 2)
+        assertEquals(6.0, assertNotNull(kinematics()).opponentDistance, 1.0E-9)
+        assertEquals(2.0, assertNotNull(kinematics { _, _ -> false }).opponentDistance, 1.0E-9)
+        assertEquals(20.0, assertNotNull(kinematics { _, _ -> true }).opponentDistance, 1.0E-9)
     }
 }

@@ -19,108 +19,72 @@
 
 package net.ccbluex.agent.prediction
 
-import kotlin.math.sqrt
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.fma
 
 /**
- * One way a player may go on, how likely it is and how it differs from what it did so far.
+ * One way a player may go on: each tick it holds on to a share [memory] of the keys it pressed so far, and the rest
+ * goes [forward] to where it looks. It is off by [deviation] blocks at first, and by [spread] more each tick.
  *
- * From LiquidBounce: [AutoBowMotionPredictor.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionPredictor.kt#L52-L59)
+ * @agent claude-opus-5-6
  */
 internal class Mode(
     val weight: Double,
-
-    /**
-     * How much it turns to where it looks.
-     */
-    val steering: Double,
-
-    /**
-     * How fast it slows down.
-     */
-    val decay: Double,
-
-    /**
-     * What it keeps of its speed each tick from the seventh on.
-     */
-    val lateDrag: Double = 1.0,
-
-    /**
-     * Ticks until it jumps, null when it does not.
-     */
-    val hopDelay: Int? = null,
+    private val memory: Double = 1.0,
+    private val forward: Double = 0.0,
+    private val deviation: Double = 0.05,
+    private val spread: Double = 0.056,
+    private val upDeviation: Double = 0.2,
+    private val upSpread: Double = 0.026,
+    val hops: Boolean = false,
 ) {
-    companion object {
-        /**
-         * How many of the modes stay on the ground.
-         */
-        const val GROUND_MODES = 3
+    fun keysAfter(keys: Vec3, look: Vec3): Vec3 = keys.scale(memory).fma((1.0 - memory) * forward, look)
 
-        /**
-         * The modes to follow in [scene]. The first [GROUND_MODES] are always the same: it goes on as expected, it
-         * slows down, it keeps its speed. [trust] is how likely the player took each of them lately, when known.
-         *
-         * From LiquidBounce: [AutoBowMotionPredictor.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionPredictor.kt#L227-L296)
-         */
-        fun of(scene: Scene, trust: DoubleArray?): List<Mode> {
-            val (expected, slowing, keeping) = groundWeights(scene, trust)
-            val hop = if (scene.hopWeight > 0.05) scene.hopWeight * 0.60 else 0.0
-            val flat = 1.0 - hop
-            val modes = ArrayList<Mode>(5)
-            modes += Mode(weight = expected * flat, steering = 1.0, decay = 1.0)
-            modes += if (scene.isSteadyRunner) {
-                Mode(weight = slowing * flat, steering = 0.35, decay = 1.45)
-            } else {
-                Mode(weight = slowing * flat, steering = 0.35, decay = 1.60, lateDrag = 0.88)
+    fun deviationAfter(ticks: Double): Vec3 {
+        val ahead = ticks.coerceIn(0.0, Trajectory.TICKS.toDouble())
+        val aside = deviation + spread * ahead
+        return Vec3(aside, upDeviation + upSpread * ahead, aside)
+    }
+
+    private fun weighed(weight: Double, hops: Boolean = false) =
+        Mode(weight, memory, forward, deviation, spread, upDeviation, upSpread, hops)
+
+    companion object {
+        private val KEEPS = Mode(weight = 1.0)
+        private val GOES_ON = Mode(weight = 1.0, memory = 0.77, forward = 0.7)
+        private val STAYS = Mode(weight = 1.0, memory = 0.6, deviation = 0.45, spread = 0.027)
+
+        fun of(kinematics: Kinematics): List<Mode> {
+            if (kinematics.isStanding) {
+                return listOf(standing(kinematics))
             }
-            modes += Mode(weight = keeping * flat, steering = 1.50, decay = 0.65)
-            if (hop > 0.0) {
-                if (scene.gait.isInMelee) {
-                    modes += Mode(weight = hop * 0.55, steering = 1.0, decay = 0.95, hopDelay = 0)
-                    modes += Mode(weight = hop * 0.45, steering = 1.0, decay = 0.98, hopDelay = 4)
-                } else {
-                    modes += Mode(weight = hop, steering = 1.0, decay = 0.90, hopDelay = 0)
-                }
-            }
-            return modes
+            val steadiness = kinematics.steadiness
+            val keeping = if (kinematics.isBridging) 0.7 else 0.05 + 0.25 * steadiness * steadiness
+            val staying = (1.0 - keeping) * (0.7 - 0.3 * steadiness)
+            val goingOn = 1.0 - keeping - staying
+            val hopping = hopChance(kinematics)
+            return listOf(
+                KEEPS.weighed(keeping * (1.0 - hopping)),
+                KEEPS.weighed(keeping * hopping, hops = true),
+                GOES_ON.weighed(goingOn * (1.0 - hopping)),
+                GOES_ON.weighed(goingOn * hopping, hops = true),
+                STAYS.weighed(staying),
+            ).filter { it.weight > 0.02 }
         }
 
-        /**
-         * How far to trust each of the ground modes for a player.
-         */
-        fun trust() = Trust(
-            prior = doubleArrayOf(0.46, 0.24, 0.30),
-            checks = listOf(
-                Trust.Check(ticks = 4, deviation = 0.38, memory = 0.85),
-                Trust.Check(ticks = 8, deviation = 0.72, memory = 0.88),
-            ),
-            benefitOfDoubt = 0.25,
-        )
+        private fun standing(kinematics: Kinematics): Mode {
+            val drift = when {
+                kinematics.stillTicks >= 24 -> 0.013
+                kinematics.stillTicks >= 10 -> 0.017
+                else -> 0.023
+            }
+            return Mode(weight = 1.0, deviation = 0.13, spread = drift, upDeviation = 0.18, upSpread = 0.018)
+        }
 
-        /**
-         * The geometric mean of what the scene speaks for and of the [trust].
-         */
-        private fun groundWeights(scene: Scene, trust: DoubleArray?): DoubleArray {
-            val slowing = when {
-                scene.isConfined -> 0.30
-                scene.isOnIsland -> 0.26
-                scene.isOnBridge -> 0.16
-                scene.isSteadyRunner -> 0.14
-                else -> 0.22
-            }
-            val keeping = when {
-                scene.isConfined -> 0.22
-                scene.isOnIsland -> 0.24
-                scene.isOnBridge -> 0.36
-                scene.isSteadyRunner -> 0.34
-                else -> 0.28
-            }
-            val prior = doubleArrayOf(1.0 - slowing - keeping, slowing, keeping)
-            if (trust == null) {
-                return prior
-            }
-            val fused = DoubleArray(GROUND_MODES) { sqrt(prior[it] * maxOf(trust[it], 0.05)) }
-            val sum = fused.sum()
-            return DoubleArray(GROUND_MODES) { fused[it] / sum }
+        private fun hopChance(kinematics: Kinematics): Double {
+            val sample = kinematics.sample
+            val isHeldBack = kinematics.isBridging || sample.isSneaking || sample.isSlowed || sample.isUsingItem
+            return if (isHeldBack) 0.0 else 0.16 + 0.17 * minOf(3, kinematics.jumps)
         }
     }
 }

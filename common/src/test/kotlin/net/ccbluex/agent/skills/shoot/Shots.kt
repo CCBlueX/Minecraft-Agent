@@ -24,10 +24,9 @@ import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Movement
-import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.v26_4_1.toAgent
-import net.ccbluex.agent.world.Mechanics
 
 /**
  * An arrow that leaves [eye] in [world], by a bow drawn to the end unless its [speed] says otherwise.
@@ -39,31 +38,26 @@ internal fun launch(
     movement: Vec3 = Vec3.ZERO,
 ): Launch {
     val shooter = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
-    return Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), speed, movement)
+    return Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), Shot(speed), movement)
 }
 
 /**
- * Where to aim at who moves like this in [world], for a shooter whose eyes are at [eye].
+ * Who moves like this in [world], for an arrow that leaves [lead] ticks later.
+ *
+ * @agent claude-opus-5-6
  */
-internal fun Movement.aimPoints(
-    world: TestWorld,
-    eye: Vec3,
-    mechanics: Mechanics = Mechanics.MODERN,
-    height: Double = 1.8,
-): AimPoints {
-    val prediction = PlayerPrediction.of(TestLevel(world).toAgent(), null, kinematics(), eye)
-    return AimPoints.of(prediction, height, HALF_WIDTH, eye, mechanics)
-}
+internal fun Movement.target(world: TestWorld, height: Double = 1.8, lead: Double = 0.0) =
+    Target(pos, height, HALF_WIDTH, lead, prediction(world))
 
 /**
- * This for a player at [pos] now and an arrow that leaves at once, weighed against [own] by [ownTrust].
+ * This for a player in [world] at [pos] now, weighed against its own prediction by [ownTrust].
  */
-internal fun Mixture.anchored(pos: Vec3 = origin, own: AimPoints? = null, ownTrust: Double = 0.5) = AnchoredMixture(
-    mixture = this,
-    pos = pos,
-    height = 1.8,
-    halfWidth = HALF_WIDTH,
-    lead = 0.0,
-    own = own?.let { OwnOdds(it, lead = 0.0) },
-    ownTrust = ownTrust,
-)
+internal fun Mixture.anchored(
+    pos: Vec3 = origin,
+    world: TestWorld = TestWorld.flat(),
+    ownTrust: Double = 0.5,
+    isAtRest: Boolean = false,
+): AnchoredMixture {
+    val player = TestLevel(world).player(pos).toAgent()
+    return AnchoredMixture(this, player.level(), player, pos, ownTrust, isAtRest)
+}

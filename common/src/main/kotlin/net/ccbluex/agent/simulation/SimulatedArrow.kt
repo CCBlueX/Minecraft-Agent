@@ -21,16 +21,12 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.math.fma
-import net.ccbluex.agent.math.right
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.EntityHitResult
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Entity
-import kotlin.math.pow
 
 /**
  * An arrow flying from [pos] at [deltaMovement] as AbstractArrow moves it, until it hits a block of [blocks] or one of
@@ -75,7 +71,7 @@ public class SimulatedArrow(
         }
 
         val next = pos.add(deltaMovement)
-        deltaMovement = slow(deltaMovement)
+        deltaMovement = Vec3(deltaMovement.x * DRAG, deltaMovement.y * DRAG - GRAVITY, deltaMovement.z * DRAG)
 
         val hit = hitBetween(pos, next)
         if (hit != null) {
@@ -114,76 +110,9 @@ public class SimulatedArrow(
 
     private fun canHit(entity: Entity): Boolean = !entity.isSpectator && entity.isAlive && entity.isPickable
 
-    /**
-     * Where an arrow that hits nothing gets to, without flying it tick by tick. The ticks may end within one.
-     *
-     * From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L211-L262), [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L103-L112)
-     */
-    internal companion object {
-        private const val DRAG = 0.99
-        private const val GRAVITY = 0.05000000074505806
-        private const val SEARCH_SIZE = 0.45
-
-        /**
-         * How fast an arrow leaves a bow that was drawn for [ticks], null when that is too short to shoot.
-         */
-        fun speedAfterDraw(ticks: Int): Double? {
-            val drawn = ticks / 20.0f
-            val power = minOf((drawn * drawn + drawn * 2.0f) / 3.0f, 1.0f)
-            return if (power < 0.1f) null else power * 3.0
-        }
-
-        /**
-         * Where an arrow starts that is shot from [eye] along [direction]: a little below, on 1.8 to the right as well.
-         */
-        fun startOf(eye: Vec3, direction: Vec3, mechanics: Mechanics): Vec3 {
-            val below = eye.subtract(0.0, 0.1, 0.0)
-            return if (mechanics == Mechanics.V1_8) below.fma(0.16, direction.right()) else below
-        }
-
-        /**
-         * How much bigger than its box something is to an arrow after [ticks].
-         */
-        fun margin(ticks: Double, mechanics: Mechanics): Double =
-            if (mechanics == Mechanics.V1_8) 0.3 else ((ticks - 2.0) / 20.0).coerceIn(0.0, 0.3)
-
-        /**
-         * What a tick leaves of the [velocity] of an arrow.
-         */
-        fun slow(velocity: Vec3): Vec3 = Vec3(velocity.x * DRAG, velocity.y * DRAG - GRAVITY, velocity.z * DRAG)
-
-        /**
-         * How far an arrow gets in [ticks] for each block a tick it starts with.
-         */
-        fun reach(ticks: Double): Double = (1.0 - DRAG.pow(ticks)) / (1.0 - DRAG)
-
-        /**
-         * How far gravity takes an arrow down in [ticks].
-         */
-        private fun drop(ticks: Double): Double = GRAVITY * (ticks - reach(ticks)) / (1.0 - DRAG)
-
-        /**
-         * How far from its start an arrow is that started with [velocity] and flew for [ticks].
-         */
-        fun offsetAfter(ticks: Double, velocity: Vec3): Vec3 {
-            val reach = reach(ticks)
-            return Vec3(velocity.x * reach, velocity.y * reach - drop(ticks), velocity.z * reach)
-        }
-
-        /**
-         * How fast an arrow still flies after [ticks] that started with [velocity].
-         */
-        fun velocityAfter(ticks: Double, velocity: Vec3): Vec3 {
-            val kept = DRAG.pow(ticks)
-            return Vec3(velocity.x * kept, velocity.y * kept - GRAVITY * reach(ticks), velocity.z * kept)
-        }
-
-        /**
-         * The velocity to start with that brings an arrow [offset] away in [ticks].
-         */
-        fun velocityFor(offset: Vec3, ticks: Double): Vec3 {
-            val reach = reach(ticks)
-            return Vec3(offset.x / reach, (offset.y + drop(ticks)) / reach, offset.z / reach)
-        }
+    private companion object {
+        const val DRAG = 0.99
+        const val GRAVITY = 0.05000000074505806
+        const val SEARCH_SIZE = 0.45
     }
 }

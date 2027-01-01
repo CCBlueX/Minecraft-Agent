@@ -25,22 +25,30 @@ import net.ccbluex.agent.math.ViewRotation
  * The view to shoot a player along, and how likely that hits, from 0 to 1.
  *
  * From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L46-L49)
+ *
+ * @agent claude-opus-5-6
  */
 public class Aim internal constructor(
     internal val launch: Launch,
-    internal val odds: Odds,
+    internal val target: Target,
+    private val hitMap: HitMap,
     internal val flight: Flight,
-    public val hitChance: Double,
 ) {
     public val rotation: ViewRotation get() = flight.rotation
 
-    internal val distance: Double get() = launch.eye.distanceTo(odds.pos)
+    public val hitChance: Double = hitMap.hitChance(launch.arrivalOf(flight))
+
+    /**
+     * Ticks the arrow flies until it gets there.
+     */
+    public val flightTicks: Double get() = flight.ticks
+
+    internal val distance: Double get() = launch.eye.distanceTo(target.pos)
+
+    internal val visibleShare: Double get() = hitMap.visibleShare(launch::isVisible)
 
     /**
      * The same arrow along [view] instead.
      */
-    internal fun along(view: ViewRotation): Aim {
-        val flight = Flight(view, flight.ticks)
-        return Aim(launch, odds, flight, odds.hitChance(launch, flight))
-    }
+    internal fun along(view: ViewRotation): Aim = Aim(launch, target, hitMap, Flight(view, flight.ticks))
 }

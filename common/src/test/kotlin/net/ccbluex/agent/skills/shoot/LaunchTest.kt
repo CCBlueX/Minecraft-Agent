@@ -22,8 +22,11 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.simulation.SimulatedArrow
+import net.ccbluex.agent.world.Mechanics
+import net.minecraft.world.entity.projectile.ProjectileUtil
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -45,8 +48,8 @@ class LaunchTest {
     /**
      * Where an arrow shot along [rotation] is after [ticks], between two ticks on the straight line.
      */
-    private fun fly(launch: Launch, rotation: ViewRotation, ticks: Double, movement: Vec3 = Vec3.ZERO): Vec3 {
-        val velocity = Vec3.directionFromRotation(rotation.xRot, rotation.yRot).scale(launch.speed)
+    private fun fly(launch: Launch, rotation: ViewRotation, ticks: Double, speed: Double, movement: Vec3): Vec3 {
+        val velocity = Vec3.directionFromRotation(rotation.xRot, rotation.yRot).scale(speed)
         val arrow = SimulatedArrow(TestWorld(), null, launch.source, velocity.add(movement))
         repeat(floor(ticks).toInt()) { arrow.tick() }
         return arrow.pos.add(arrow.deltaMovement.scale(ticks - floor(ticks)))
@@ -59,8 +62,8 @@ class LaunchTest {
         for ((speed, movement) in shots) {
             val launch = launch(speed = speed, movement = movement)
             for (point in points) {
-                val flight = assertNotNull(launch.flightTo { point }, "no flight to $point")
-                val end = fly(launch, flight.rotation, flight.ticks, movement)
+                val flight = assertNotNull(launch.flightTo(point), "no flight to $point")
+                val end = fly(launch, flight.rotation, flight.ticks, speed, movement)
                 assertTrue(end.distanceTo(point) < 0.03, "aimed at $point, got to $end")
                 assertTrue(launch.arrivalOf(flight).distanceTo(point) < 0.03)
             }
@@ -68,27 +71,9 @@ class LaunchTest {
     }
 
     @Test
-    fun `a moving point is met where it is by then`() {
-        val launch = launch()
-        val pointAt = { ticks: Double -> Vec3(-5.0 + 0.28 * ticks, 1.9, 30.0) }
-        val flight = assertNotNull(launch.flightTo { pointAt(it) })
-        val end = fly(launch, flight.rotation, flight.ticks)
-        assertTrue(end.distanceTo(pointAt(flight.ticks)) < 0.03, "got to $end")
-    }
-
-    @Test
     fun `what a weak bow does not reach has no flight`() {
-        assertNotNull(launch(speed = 3.0).flightTo { Vec3(0.5, 2.0, 60.0) })
-        assertNull(launch(speed = 0.8).flightTo { Vec3(0.5, 2.0, 60.0) })
-    }
-
-    @Test
-    fun `arrows spread more the longer they fly`() {
-        val launch = launch()
-        val (soon, later, last) = listOf(4.0, 12.0, 25.0).map(launch::spreadAt)
-        assertTrue(soon > 0.0)
-        assertTrue(later > soon)
-        assertTrue(last > later)
+        assertNotNull(launch(speed = 3.0).flightTo(Vec3(0.5, 2.0, 60.0)))
+        assertNull(launch(speed = 0.8).flightTo(Vec3(0.5, 2.0, 60.0)))
     }
 
     @Test
@@ -96,7 +81,7 @@ class LaunchTest {
         val point = Vec3(0.5, 2.5, 20.5)
         fun clearance(world: TestWorld): Double {
             val launch = launch(world)
-            return launch.clearance(assertNotNull(launch.flightTo { point }), below = 0.12)
+            return launch.clearance(assertNotNull(launch.flightTo(point)), below = 0.12)
         }
         val wall = TestWorld.flat().fill(-3, 1, 10, 3, 6, 10)
         val gap = TestWorld.flat().fill(-3, 1, 10, 3, 6, 10).set(0, 2, 10, TestWorld.AIR)
@@ -109,10 +94,31 @@ class LaunchTest {
     fun `a gap wide enough close by is not so far away, nor at its edge`() {
         fun clearance(z: Int, x: Double = 0.08, y: Double = 2.5): Double {
             val launch = launch(TestWorld.flat().fill(-3, 1, z, 3, 6, z).set(0, 2, z, TestWorld.AIR))
-            return launch.clearance(assertNotNull(launch.flightTo { Vec3(x, y, z + 0.5) }), below = 0.12)
+            return launch.clearance(assertNotNull(launch.flightTo(Vec3(x, y, z + 0.5))), below = 0.12)
         }
         assertEquals(1.0, clearance(z = 8), 1.0E-9)
         assertEquals(0.84, clearance(z = 26), 1.0E-9)
         assertEquals(0.84, clearance(z = 8, x = 0.5, y = 2.1), 1.0E-9)
+    }
+
+    @Test
+    fun `an arrow starts below the eyes, on old versions at the right hand`() {
+        val eye = Vec3(0.5, 2.5, 0.5)
+        val expected = mapOf(Mechanics.MODERN to Vec3(0.5, 2.4, 0.5), Mechanics.V1_8 to Vec3(0.34, 2.4, 0.5))
+        for ((mechanics, from) in expected) {
+            val south = Vec3(0.0, -0.3, 1.0)
+            assertEquals(0.0, Launch.sourceOf(eye, south, mechanics).distanceTo(from), 1.0E-9, "$mechanics")
+        }
+    }
+
+    @Test
+    fun `it hits further beside a box the longer it has flown, on old versions at once`() {
+        val entity = TestLevel(TestWorld.flat()).player(TestWorld.feet(6, 1, 0))
+        for (ticks in 0..12) {
+            entity.tickCount = ticks
+            val margin = ProjectileUtil.computeMargin(entity).toDouble()
+            assertEquals(margin, Launch.marginAfter(ticks.toDouble(), Mechanics.MODERN), 1.0E-6, "after $ticks")
+            assertEquals(0.3, Launch.marginAfter(ticks.toDouble(), Mechanics.V1_8))
+        }
     }
 }

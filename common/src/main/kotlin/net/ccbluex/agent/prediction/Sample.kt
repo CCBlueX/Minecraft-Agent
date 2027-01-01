@@ -28,8 +28,6 @@ import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Player
 
 /**
- * A player in one tick, as the server last sent it.
- *
  * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L41-L65)
  */
 internal class Sample(
@@ -39,7 +37,6 @@ internal class Sample(
     val xRot: Float,
     private val flags: Int,
     val hurtTime: Int = 0,
-    val armorColor: Int? = null,
 ) {
     val onGround: Boolean get() = flags and ON_GROUND != 0
     val isSneaking: Boolean get() = flags and SNEAKING != 0
@@ -47,9 +44,6 @@ internal class Sample(
     val isUsingItem: Boolean get() = flags and USING_ITEM != 0
     val isHoldingBlock: Boolean get() = flags and HOLDING_BLOCK != 0
 
-    /**
-     * In a fluid, on a ladder or in a cobweb, where it neither runs nor falls as elsewhere.
-     */
     val isSlowed: Boolean get() = flags and SLOWED != 0
 
     companion object {
@@ -73,7 +67,6 @@ internal class Sample(
                 xRot = rotation.xRot,
                 flags = flags(player, pos),
                 hurtTime = player.hurtTime,
-                armorColor = armorColor(player),
             )
         }
 
@@ -94,15 +87,5 @@ internal class Sample(
             if (isSlowed) flags = flags or SLOWED
             return flags
         }
-
-        /**
-         * The colour of the topmost dyed armour, which team games dye in the colour of the team.
-         *
-         * From LiquidBounce: [AutoBowMotionMetrics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionMetrics.kt#L136-L141)
-         */
-        private fun armorColor(player: Player): Int? =
-            ARMOR.firstNotNullOfOrNull { player.getItemBySlot(it).dyedColor }
-
-        private val ARMOR = listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
     }
 }

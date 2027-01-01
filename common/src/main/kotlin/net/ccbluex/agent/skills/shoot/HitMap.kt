@@ -24,109 +24,131 @@ import net.ccbluex.agent.math.fma
 import net.ccbluex.agent.math.gaussianBend
 import net.ccbluex.agent.math.gaussianShare
 import net.ccbluex.agent.math.gaussianSlope
+import net.ccbluex.agent.math.right
+import net.ccbluex.agent.prediction.Place
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
- * How likely an arrow hits at each point of the [plane] it crosses, by all [places] the player may be at.
+ * How likely something that comes in along [direction], and is off by [spread], hits a player at one of [places], who
+ * is [height] tall and as good as [margin] bigger than its box.
  *
  * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L54-L173)
+ *
+ * @agent claude-opus-5-6
  */
-internal class HitMap(private val plane: ImpactPlane, private val places: List<Place>) {
+internal class HitMap(
+    private val direction: Vec3,
+    private val places: List<Place>,
+    private val height: Double,
+    halfWidth: Double,
+    margin: Double,
+    spread: Double,
+) {
+    private val across = direction.right()
+    private val up = across.cross(direction)
+    private val width = halfWidth + margin
+    private val rise = (0.5 * height + margin) * direction.horizontalDistance() + width * abs(direction.y)
 
-    /**
-     * The middle of the player [across], [up] and [deep] along the axes of the plane, as likely as [weight] says.
-     */
-    class Place(
-        val weight: Double,
-        val across: Double,
-        val up: Double,
-        val deep: Double,
-        val silhouette: Silhouette,
-    ) {
-        fun weighed(share: Double) =
-            Place(weight = weight * share, across = across, up = up, deep = deep, silhouette = silhouette)
+    private val sum = places.sumOf { it.weight }
+    private val weights = DoubleArray(places.size) { places[it].weight / sum }
+    private val middles = places.map { it.feet.add(0.0, 0.5 * height, 0.0) }
+    private val xs = DoubleArray(places.size) { middles[it].dot(across) }
+    private val ys = DoubleArray(places.size) { middles[it].dot(up) }
+    private val xDeviations = DoubleArray(places.size) { deviation(places[it], across, spread) }
+    private val yDeviations = DoubleArray(places.size) { deviation(places[it], up, spread) }
+
+    private fun deviation(place: Place, axis: Vec3, spread: Double): Double =
+        sqrt(place.varianceAlong(axis) + spread * spread).coerceAtLeast(0.05)
+
+    private inner class Point(val x: Double, val y: Double) {
+        val hitChance = weights.indices.sumOf { chanceAt(it) }
+
+        fun chanceAt(place: Int): Double = weights[place] *
+            gaussianShare(x - xs[place], width, xDeviations[place]) *
+            gaussianShare(y - ys[place], rise, yDeviations[place])
     }
 
-    private class Point(val across: Double, val up: Double, val hitChance: Double)
+    fun hitChance(point: Vec3): Double = Point(point.dot(across), point.dot(up)).hitChance
 
     /**
-     * This and [other] on the same plane, which gets a [share] of all weight.
+     * The share of them that goes where it [isVisible].
      */
-    fun mixedWith(other: HitMap, share: Double): HitMap =
-        HitMap(plane, places.map { it.weighed(1.0 - share) } + other.places.map { it.weighed(share) })
-
-    /**
-     * How likely an arrow through [point] hits.
-     */
-    fun hitChance(point: Vec3): Double = hitChance(point.dot(plane.across), point.dot(plane.up))
-
-    private fun hitChance(across: Double, up: Double): Double =
-        places.sumOf { it.weight * it.silhouette.hitChance(across - it.across, up - it.up) }
-
-    /**
-     * The point an arrow hits most likely through, searched for from each of [starts].
-     */
-    fun bestPoint(starts: List<Vec3>): Vec3 {
-        val best = starts.map { climb(pointAt(it.dot(plane.across), it.dot(plane.up))) }.maxBy { it.hitChance }
-        return plane.across.scale(best.across).fma(best.up, plane.up).fma(deepAt(best), plane.direction)
+    fun visibleShare(isVisible: (Vec3) -> Boolean): Double = weights.indices.sumOf {
+        if (weights[it] >= 0.05 && isVisible(places[it].feet.add(0.0, minOf(1.15, height), 0.0))) weights[it] else 0.0
     }
 
-    private fun pointAt(across: Double, up: Double) = Point(across, up, hitChance(across, up))
+    /**
+     * The middle of the player in the likeliest places, from the likeliest on.
+     */
+    fun likeliest(count: Int): List<Vec3> =
+        weights.indices.sortedByDescending { weights[it] }.take(count).map { middles[it] }
 
     /**
-     * Goes uphill from [start] in steps after Newton, and half the way back from each that went too far.
+     * The point that is hit most likely, searched for from the best two of all places and their mean.
      */
+    fun bestPoint(): Vec3 {
+        val mean = Point(weights.indices.sumOf { weights[it] * xs[it] }, weights.indices.sumOf { weights[it] * ys[it] })
+        val starts = weights.indices.map { Point(xs[it], ys[it]) } + mean
+        val best = starts.sortedByDescending { it.hitChance }.take(2).map(::climb).maxBy { it.hitChance }
+        return across.scale(best.x).fma(best.y, up).fma(depthAt(best), direction)
+    }
+
     private fun climb(start: Point): Point {
         var best = start
-        var across = start.across
-        var up = start.up
+        var x = start.x
+        var y = start.y
         repeat(6) {
-            val next = step(across, up)
+            val next = step(x, y)
             if (next.hitChance > best.hitChance) {
                 best = next
-                across = next.across
-                up = next.up
+                x = next.x
+                y = next.y
             } else {
-                across = 0.5 * (across + next.across)
-                up = 0.5 * (up + next.up)
+                x = 0.5 * (x + next.x)
+                y = 0.5 * (y + next.y)
             }
         }
         return best
     }
 
-    private fun step(across: Double, up: Double): Point {
-        var slopeAcross = 0.0
-        var slopeUp = 0.0
-        var bendAcross = 0.0
-        var bendUp = 0.0
-        for (place in places) {
-            val shape = place.silhouette
-            val dx = across - place.across
-            val dy = up - place.up
-            val shareAcross = place.weight * gaussianShare(dy, shape.halfHeight, shape.deviationUp)
-            val shareUp = place.weight * gaussianShare(dx, shape.halfWidth, shape.deviationAcross)
-            slopeAcross += shareAcross * gaussianSlope(dx, shape.halfWidth, shape.deviationAcross)
-            slopeUp += shareUp * gaussianSlope(dy, shape.halfHeight, shape.deviationUp)
-            bendAcross += shareAcross * gaussianBend(dx, shape.halfWidth, shape.deviationAcross)
-            bendUp += shareUp * gaussianBend(dy, shape.halfHeight, shape.deviationUp)
+    private fun step(x: Double, y: Double): Point {
+        var xSlope = 0.0
+        var ySlope = 0.0
+        var xBend = 0.0
+        var yBend = 0.0
+        for (i in weights.indices) {
+            val dx = x - xs[i]
+            val dy = y - ys[i]
+            val xShare = weights[i] * gaussianShare(dy, rise, yDeviations[i])
+            val yShare = weights[i] * gaussianShare(dx, width, xDeviations[i])
+            xSlope += xShare * gaussianSlope(dx, width, xDeviations[i])
+            ySlope += yShare * gaussianSlope(dy, rise, yDeviations[i])
+            xBend += xShare * gaussianBend(dx, width, xDeviations[i])
+            yBend += yShare * gaussianBend(dy, rise, yDeviations[i])
         }
-        return pointAt(
-            across + 0.75 * (slopeAcross / maxOf(bendAcross, 0.25)).coerceIn(-0.45, 0.45),
-            up + 0.75 * (slopeUp / maxOf(bendUp, 0.25)).coerceIn(-0.45, 0.45),
+        return Point(
+            x + 0.75 * (xSlope / maxOf(xBend, 0.25)).coerceIn(-0.45, 0.45),
+            y + 0.75 * (ySlope / maxOf(yBend, 0.25)).coerceIn(-0.45, 0.45),
         )
     }
 
-    /**
-     * How deep the player is where an arrow through [point] hits it.
-     */
-    private fun deepAt(point: Point): Double {
-        val shares = places.map {
-            it.weight * it.silhouette.hitChance(point.across - it.across, point.up - it.up)
-        }
-        val sum = shares.sum()
-        return if (sum > 1.0E-9) {
-            places.indices.sumOf { shares[it] * places[it].deep } / sum
+    private fun depthAt(point: Point): Double {
+        val chance = point.hitChance
+        return if (chance > 1.0E-9) {
+            weights.indices.sumOf { point.chanceAt(it) * middles[it].dot(direction) } / chance
         } else {
-            places.sumOf { it.weight * it.deep }
+            weights.indices.sumOf { weights[it] * middles[it].dot(direction) }
+        }
+    }
+
+    companion object {
+        /**
+         * Where the feet of who is at one of [places] are likeliest, as something that falls on it from above hits it.
+         */
+        fun likeliestFeet(places: List<Place>, height: Double, halfWidth: Double): Vec3 {
+            val hitMap = HitMap(Vec3(0.0, -1.0, 0.0), places, height, halfWidth, margin = 0.3, spread = 0.0)
+            return hitMap.bestPoint().subtract(0.0, height / 2.0, 0.0)
         }
     }
 }

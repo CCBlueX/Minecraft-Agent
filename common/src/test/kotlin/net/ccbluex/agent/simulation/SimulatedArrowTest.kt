@@ -27,9 +27,6 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.EntityHitResult
 import net.ccbluex.agent.world.HitResult
-import net.ccbluex.agent.world.Mechanics
-import net.minecraft.world.entity.projectile.ProjectileUtil
-import net.minecraft.world.item.BowItem
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
@@ -106,34 +103,6 @@ class SimulatedArrowTest {
         level.player(TestWorld.feet(11, 1, 0))
 
         assertIs<BlockHitResult>(flyUntilHit(SimulatedArrow(level.toAgent(), start, east)))
-    }
-
-    @Test
-    fun `it leaves a bow as fast as the game has it`() {
-        for (ticks in 0..30) {
-            val power = BowItem.getPowerForTime(ticks)
-            assertEquals(if (power < 0.1f) null else power * 3.0, SimulatedArrow.speedAfterDraw(ticks), "after $ticks")
-        }
-    }
-
-    @Test
-    fun `it starts below the eyes, on old versions at the right hand`() {
-        val expected = mapOf(Mechanics.MODERN to Vec3(0.5, 2.4, 0.5), Mechanics.V1_8 to Vec3(0.34, 2.4, 0.5))
-        for ((mechanics, from) in expected) {
-            val south = Vec3(0.0, -0.3, 1.0)
-            assertEquals(0.0, SimulatedArrow.startOf(start, south, mechanics).distanceTo(from), 1.0E-9, "$mechanics")
-        }
-    }
-
-    @Test
-    fun `it hits further beside a box the longer it has flown, on old versions at once`() {
-        val entity = TestLevel(walled()).player(TestWorld.feet(6, 1, 0))
-        for (ticks in 0..12) {
-            entity.tickCount = ticks
-            val margin = ProjectileUtil.computeMargin(entity).toDouble()
-            assertEquals(margin, SimulatedArrow.margin(ticks.toDouble(), Mechanics.MODERN), 1.0E-6, "after $ticks")
-            assertEquals(0.3, SimulatedArrow.margin(ticks.toDouble(), Mechanics.V1_8))
-        }
     }
 
     private companion object {

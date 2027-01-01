@@ -25,6 +25,7 @@ import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
@@ -34,6 +35,7 @@ import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestAgentBody
+import net.ccbluex.agent.skills.shoot.Launch
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
@@ -93,7 +95,7 @@ class BowTest {
             private set
 
         fun tick(target: LivingEntity) {
-            val box = target.boundingBox.inflate(SimulatedArrow.margin(8.0, Mechanics.MODERN))
+            val box = target.boundingBox.inflate(Launch.marginAfter(8.0, Mechanics.MODERN))
             arrows.removeIf { arrow ->
                 val from = arrow.pos
                 val isOver = arrow.tick() != null || arrow.pos.y < 0.0
@@ -110,7 +112,7 @@ class BowTest {
         private fun shoot() {
             draws += drawnFor
             views += Mth.wrapDegrees(shooter.yRot)
-            val speed = SimulatedArrow.speedAfterDraw(drawnFor) ?: return
+            val speed = Shot.bow(drawnFor)?.speed ?: return
             val spread = List(3) { SPREAD * (random.nextDouble() - random.nextDouble()) }
             val way = Vec3.directionFromRotation(shooter.xRot, shooter.yRot).add(spread[0], spread[1], spread[2])
             val start = body.player.eyePosition.subtract(0.0, 0.1, 0.0)

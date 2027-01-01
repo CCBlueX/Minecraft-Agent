@@ -19,6 +19,8 @@
 
 package net.ccbluex.agent.skills.shoot
 
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
@@ -27,12 +29,15 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Way
 import net.ccbluex.agent.prediction.Ways
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.TestAgentBody
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
+import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.launchMovement
 import net.minecraft.world.entity.Pose
@@ -72,17 +77,33 @@ class ArcherTest {
         override val launchMovement get() = playerThere.launchMovement
     }
 
+    /**
+     * [handle] in a level that counts how often it is asked for a block or a way.
+     *
+     * @agent claude-opus-5-6
+     */
+    private class CountingBody(handle: AgentBody) : AgentBody by handle {
+        var looks = 0
+        override val level = object : Level by handle.level {
+            override fun getBlockState(pos: BlockPos) = handle.level.getBlockState(pos).also { looks++ }
+            override fun clip(context: ClipContext) = handle.level.clip(context).also { looks++ }
+            override fun noBlockCollision(entity: Entity?, box: AABB) =
+                handle.level.noBlockCollision(entity, box).also { looks++ }
+        }
+    }
+
     private class Range(
         world: TestWorld = TestWorld.flat(),
         feet: Vec3 = TestWorld.feet(-10, 1, 22),
         private val mechanics: Mechanics = Mechanics.MODERN,
+        options: ArcherOptions = ArcherOptions.DEFAULT,
     ) {
         private val level = TestLevel(world)
         private val shooter = level.player(TestWorld.feet(0, 1, 0))
         val runner = level.player(feet, yRot = -90f).apply { isSprinting = true }
         val handle = TestAgentBody(shooter)
         val body = if (mechanics == Mechanics.V1_8) OldBody(handle) else handle
-        val archer = Archer(body)
+        val archer = Archer(body, options)
         val target = runner.toAgent()
 
         /**
@@ -129,7 +150,7 @@ class ArcherTest {
          * The view that hits the target when it stops now.
          */
         fun viewOfTarget(): ViewRotation {
-            val flight = launch(eye = body.player.eyePosition).flightTo { target.position().add(0.0, 0.9, 0.0) }
+            val flight = launch(eye = body.player.eyePosition).flightTo(target.position().add(0.0, 0.9, 0.0))
             return assertNotNull(flight).rotation
         }
 
@@ -217,19 +238,6 @@ class ArcherTest {
         range.watch(ticks = 1, step = Vec3.ZERO)
         val after = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
         assertEquals(before.x, after.x, 0.1)
-    }
-
-    @Test
-    fun `who went on before is trusted to go on`() {
-        val (asked, quiet) = List(2) { Range(feet = TestWorld.feet(-20, 1, 22)) }
-        for (range in listOf(asked, quiet)) {
-            range.runner.yRot = 180f
-            repeat(24) {
-                range.watch(ticks = 1)
-                if (range === asked) range.aim(Clearance.ANY)
-            }
-        }
-        assertTrue(asked.expected().x > quiet.expected().x + 0.1, "${asked.expected()} against ${quiet.expected()}")
     }
 
     @Test
@@ -338,6 +346,52 @@ class ArcherTest {
                 assertEquals(overdrawnTicks == 0, isLetGo, "$distance blocks away, $overdrawnTicks ticks")
             }
         }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `the host says how likely a hit has to be`() {
+        for (isStrict in listOf(false, true)) {
+            val options = ArcherOptions.DEFAULT.withRequiredHitChance { _, _ -> if (isStrict) 1.0 else 0.1 }
+            val range = Range(options = options)
+            range.watch(ticks = 40)
+            range.aimFor(ticks = 4)
+            assertEquals(!isStrict, range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
+        }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `what flies slower is aimed higher and further ahead`() {
+        val range = Range()
+        range.watch(ticks = 40)
+        val aims = listOf(Shot.CROSSBOW, Shot.TRIDENT, Shot.PEARL).map {
+            assertNotNull(range.archer.aimAt(range.target, it, Clearance.ANY))
+        }
+        assertEquals(aims.sortedBy { it.flightTicks }, aims)
+        assertEquals(aims.sortedByDescending { it.rotation.xRot }, aims)
+        val drawn = range.archer.aimAt(range.target, Shot(speed = 3.0), Clearance.WIDE)
+        assertEquals(range.aim()?.rotation, drawn?.rotation)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `an aim looks at less than a thousand blocks`() {
+        val range = Range()
+        val body = CountingBody(range.body)
+        val archer = Archer(body)
+        repeat(40) {
+            range.watch(ticks = 1)
+            archer.tick(listOf(body.player, range.target))
+        }
+        assertNotNull(archer.aimAt(range.target, DRAWN))
+        assertTrue(body.looks in 1..<1_000, "${body.looks}")
     }
 
     @Test
