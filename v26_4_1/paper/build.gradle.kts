@@ -2,6 +2,7 @@ plugins {
     id("agent.kotlin")
     id("agent.paper")
     id("agent.publish")
+    id("agent.platform")
 }
 
 description = "Server bots as a Paper plugin"

@@ -37,11 +37,30 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.invoke.MethodHandle
 
 /**
+ * A native search for the same route as [net.ccbluex.agent.pathfinder.walk.RouteSearch]; null while the library is not
+ * loaded, or where only the JVM knows the blocks or the goal. [NativeSearch] itself needs the library to load.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun nativeSearch(
+    terrain: Terrain,
+    start: Vec3,
+    goal: Destination,
+    abilities: WalkAbilities,
+    limits: Limits,
+): Search<Route>? {
+    if (!NativeLibrary.isAvailable) return null
+    val blocks = terrain.level as? NativeSnapshot ?: return null
+    val native = NativeGoal.of(goal, start) ?: return null
+    return NativeSearch(blocks, native, terrain, start, abilities, limits)
+}
+
+/**
  * A walking route search of the native library over the blocks [terrain] copied.
  *
  * @agent claude-opus-5-6
  */
-internal class NativeSearch private constructor(
+internal class NativeSearch(
     private val blocks: NativeSnapshot,
     private val goal: NativeGoal,
     private val terrain: Terrain,
@@ -105,48 +124,31 @@ internal class NativeSearch private constructor(
         else -> Outcome.Failed(Failure.NO_PATH)
     }
 
-    companion object {
-        private const val SEARCHING = 0
-        private const val FOUND = 1
-        private const val CLOSEST = 2
-        private const val ALREADY_THERE = 3
-        private const val TOO_COMPLEX = 5
+    private companion object {
+        const val SEARCHING = 0
+        const val FOUND = 1
+        const val CLOSEST = 2
+        const val ALREADY_THERE = 3
+        const val TOO_COMPLEX = 5
 
-        /**
-         * A native search for the same route as [net.ccbluex.agent.pathfinder.walk.RouteSearch]; null without the
-         * library, or where only the JVM knows the blocks or the goal.
-         */
-        fun orNull(
-            terrain: Terrain,
-            start: Vec3,
-            goal: Destination,
-            abilities: WalkAbilities,
-            limits: Limits,
-        ): Search<Route>? {
-            val blocks = terrain.level as? NativeSnapshot ?: return null
-            if (!NativeLibrary.isAvailable) return null
-            val native = NativeGoal.of(goal, start) ?: return null
-            return NativeSearch(blocks, native, terrain, start, abilities, limits)
-        }
-
-        private fun call(function: MethodHandle, segment: MemorySegment): Int =
+        fun call(function: MethodHandle, segment: MemorySegment): Int =
             NativeLibrary.check(function.invoke(segment) as Int)
 
-        private fun call(function: MethodHandle, segment: MemorySegment, nodes: Int): Int =
+        fun call(function: MethodHandle, segment: MemorySegment, nodes: Int): Int =
             NativeLibrary.check(function.invoke(segment, nodes) as Int)
 
-        private fun call(function: MethodHandle, segment: MemorySegment, cells: MemorySegment, count: Int): Int =
+        fun call(function: MethodHandle, segment: MemorySegment, cells: MemorySegment, count: Int): Int =
             NativeLibrary.check(function.invoke(segment, cells, count) as Int)
 
-        private val NEW = NativeLibrary.function(
+        val NEW = NativeLibrary.function(
             "ma_search_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT,
             JAVA_DOUBLE, JAVA_INT, ADDRESS,
         )
-        private val FREE = NativeLibrary.function("ma_search_free", ADDRESS)
-        private val ADVANCE = NativeLibrary.function("ma_search_advance", ADDRESS, JAVA_INT)
-        private val STOP = NativeLibrary.function("ma_search_stop", ADDRESS)
-        private val CANCEL = NativeLibrary.function("ma_search_cancel", ADDRESS)
-        private val PREVIEW = NativeLibrary.function("ma_search_preview", ADDRESS, ADDRESS, JAVA_INT)
+        val FREE = NativeLibrary.function("ma_search_free", ADDRESS)
+        val ADVANCE = NativeLibrary.function("ma_search_advance", ADDRESS, JAVA_INT)
+        val STOP = NativeLibrary.function("ma_search_stop", ADDRESS)
+        val CANCEL = NativeLibrary.function("ma_search_cancel", ADDRESS)
+        val PREVIEW = NativeLibrary.function("ma_search_preview", ADDRESS, ADDRESS, JAVA_INT)
     }
 }
 

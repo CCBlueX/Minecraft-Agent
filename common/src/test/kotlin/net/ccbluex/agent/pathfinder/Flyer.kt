@@ -20,10 +20,12 @@
 package net.ccbluex.agent.pathfinder
 
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.natives.NativeFlight
 import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.natives.NativePassage
 import net.ccbluex.agent.natives.NativeSnapshot
+import net.ccbluex.agent.natives.nativeFlight
+import net.ccbluex.agent.natives.nativeAirway
+import net.ccbluex.agent.natives.nativeGlide
 import net.ccbluex.agent.pathfinder.flight.FlyAbilities
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.flight.RouteSearch
@@ -37,6 +39,7 @@ import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import org.junit.jupiter.api.Assumptions.assumeTrue
+import kotlin.io.path.Path
 import kotlin.test.assertNotNull
 import net.ccbluex.agent.pathfinder.glide.Route as GlideRoute
 import net.ccbluex.agent.pathfinder.glide.RouteSearch as GlideRouteSearch
@@ -74,18 +77,18 @@ enum class Flyer {
     },
     NATIVE {
         override fun terrain(world: TestWorld): Terrain {
-            assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
+            assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
             return Terrain(world.snapshot())
         }
 
         override fun flight(terrain: Terrain, start: Vec3, goal: Destination, abilities: FlyAbilities, limits: Limits) =
-            assertNotNull(NativeFlight.flightOrNull(terrain, start, goal, abilities, limits))
+            assertNotNull(nativeFlight(terrain, start, goal, abilities, limits))
 
         override fun airway(terrain: Terrain, start: Vec3, goal: Destination, clearance: Double, limits: Limits) =
-            assertNotNull(NativeFlight.airwayOrNull(terrain, start, goal, clearance, limits))
+            assertNotNull(nativeAirway(terrain, start, goal, clearance, limits))
 
         override fun glide(terrain: Terrain, start: Vec3, goal: Vec3, radius: Double, abilities: GlideAbilities) =
-            assertNotNull(NativeFlight.glideOrNull(terrain, start, goal, radius, abilities))
+            assertNotNull(nativeGlide(terrain, start, goal, radius, abilities))
 
         override fun passage(terrain: Terrain, goal: Vec3, clearance: Double, landsAtTarget: Boolean): Pilot {
             val passage = NativePassage(goal, Rockets(0, 0), clearance, landsAtTarget)

@@ -83,22 +83,27 @@ public data class FieldReport(
 }
 
 /**
- * The distance fields of flight searches, which learn how fast this machine computes them.
+ * The distance fields of flight searches, which learn how fast this machine computes them. A host may choose them before
+ * the library is loaded.
  *
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
 public class NativeFields(choice: FieldChoice, withSoftware: Boolean = false, withIntegrated: Boolean = false) {
 
-    internal val segment: MemorySegment = create(Arena.ofAuto(), FREE) { out ->
-        NEW.invoke(choice.ordinal.toByte(), byte(withSoftware), byte(withIntegrated), out)
+    internal val segment: MemorySegment by lazy {
+        create(Arena.ofAuto(), Functions.FREE) { out ->
+            Functions.NEW.invoke(choice.ordinal.toByte(), byte(withSoftware), byte(withIntegrated), out)
+        }
+    }
+
+    private object Functions {
+        val NEW = NativeLibrary.function("ma_fields_new", JAVA_BYTE, JAVA_BYTE, JAVA_BYTE, ADDRESS)
+        val FREE = NativeLibrary.function("ma_fields_free", ADDRESS)
     }
 
     @InternalAgentApi
     public companion object {
-        private val NEW = NativeLibrary.function("ma_fields_new", JAVA_BYTE, JAVA_BYTE, JAVA_BYTE, ADDRESS)
-        private val FREE = NativeLibrary.function("ma_fields_free", ADDRESS)
-
         /**
          * The fields of every search; `-Dnet.ccbluex.agent.fields=cpu|gpu|auto` or the host sets the backend.
          */

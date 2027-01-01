@@ -9,8 +9,99 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      native: ${{ steps.native.outputs.changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Look for changes of the native code
+        id: native
+        run: |
+          changed=true
+          if [[ -n "$GITHUB_BASE_REF" ]] &&
+            git diff --quiet "origin/$GITHUB_BASE_REF...HEAD" -- native .github/workflows/build.yml; then
+            changed=false
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  natives:
+    name: natives (${{ matrix.target }})
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, os: windows-latest, rust: x86_64-pc-windows-msvc, features: '' }
+          - { target: windows-arm64, os: windows-latest, rust: aarch64-pc-windows-msvc, features: '' }
+          - { target: linux-x64, os: ubuntu-latest, rust: x86_64-unknown-linux-gnu, glibc: .2.17, features: '' }
+          - { target: linux-arm64, os: ubuntu-latest, rust: aarch64-unknown-linux-gnu, glibc: .2.17, features: '' }
+          - { target: linux-x64-musl, os: ubuntu-latest, rust: x86_64-unknown-linux-musl, features: '' }
+          - { target: linux-arm64-musl, os: ubuntu-latest, rust: aarch64-unknown-linux-musl, features: '' }
+          - { target: macos-x64, os: macos-latest, rust: x86_64-apple-darwin, features: '' }
+          - { target: macos-arm64, os: macos-latest, rust: aarch64-apple-darwin, features: '' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: native
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Install the Rust target
+        run: rustup target add ${{ matrix.rust }}
+      - name: Cache the build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: natives-${{ matrix.target }}-${{ hashFiles('native/Cargo.lock') }}
+      - name: Install cargo-zigbuild
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/zig"
+          "$RUNNER_TEMP/zig/bin/pip" install cargo-zigbuild==0.25.1 ziglang==0.17.1
+          echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
+      - name: Build
+        env:
+          TARGET: ${{ matrix.rust }}${{ matrix.glibc }}
+          FEATURES: ${{ matrix.features }}
+          FILE: ${{ fromJSON('{"Windows":"minecraft_agent_ffi.dll","Linux":"libminecraft_agent_ffi.so","macOS":"libminecraft_agent_ffi.dylib"}')[runner.os] }}
+        run: |
+          cargo ${{ runner.os == 'Linux' && 'zigbuild' || 'build' }} --release --locked --package minecraft-agent-ffi \
+            --target "$TARGET" --features "$FEATURES"
+          mkdir -p "$RUNNER_TEMP/natives/${{ matrix.target }}"
+          cp "target/${{ matrix.rust }}/release/$FILE" "$RUNNER_TEMP/natives/${{ matrix.target }}"
+      - name: Collect the licenses
+        if: matrix.target == 'linux-x64'
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/cargo-about.tar.gz" https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.2/cargo-about-0.9.2-x86_64-unknown-linux-musl.tar.gz
+          echo "9099a59e820c38a68b9d65f300662a567d56562f9a10f6aa4c7e86c17c2566af  $RUNNER_TEMP/cargo-about.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/cargo-about.tar.gz" -C "$RUNNER_TEMP" --strip-components=1
+          "$RUNNER_TEMP/cargo-about" generate --locked --fail about.hbs -o "$RUNNER_TEMP/natives/THIRD-PARTY-LICENSES.txt"
+      - name: Upload the library
+        uses: actions/upload-artifact@v7
+        with:
+          name: natives-${{ matrix.target }}
+          path: ${{ runner.temp }}/natives/
+          if-no-files-found: error
+
   build:
+    needs: [changes, natives]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     # Loom and paperweight set up Minecraft on a cold cache, which takes a few minutes
     timeout-minutes: 30
@@ -32,21 +123,81 @@ jobs:
           java-version: '25'
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
+      - name: Download the native libraries
+        if: needs.changes.outputs.native == 'true'
+        uses: actions/download-artifact@v7
+        with:
+          pattern: natives-*
+          path: natives
+          merge-multiple: true
       - name: Build
         # A tag v1.2.3 builds version 1.2.3
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             VERSION="-Pversion=${GITHUB_REF_NAME#v}"
           fi
-          ./gradlew build ${VERSION:-}
+          if [[ -d natives ]]; then
+            NATIVES="-Pnatives=natives :natives:checkNatives"
+          fi
+          ./gradlew build :common:smokeJars ${VERSION:-} ${NATIVES:-}
       - name: Upload the plugin
         uses: actions/upload-artifact@v7
         with:
           name: minecraft-agent-plugin
           path: v26_4_1/paper/build/libs/minecraft-agent-paper-*-plugin.jar
           if-no-files-found: error
+      - name: Upload the smoke program
+        if: needs.changes.outputs.native == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke
+          path: common/build/smoke/
+          if-no-files-found: error
+
+  smoke:
+    name: smoke (${{ matrix.target }})
+    needs: [changes, build]
+    if: ${{ !failure() && !cancelled() && needs.changes.outputs.native == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: windows-x64, os: windows-latest }
+          - { target: windows-arm64, os: windows-11-arm, java: microsoft }
+          - { target: linux-x64, os: ubuntu-latest }
+          - { target: linux-arm64, os: ubuntu-24.04-arm }
+          - { target: linux-x64-musl, os: ubuntu-latest, image: 'eclipse-temurin:25-jre-alpine' }
+          - { target: linux-arm64-musl, os: ubuntu-24.04-arm, image: 'eclipse-temurin:25-jre-alpine' }
+          - { target: macos-x64, os: macos-26-intel }
+          - { target: macos-arm64, os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download the smoke program
+        uses: actions/download-artifact@v7
+        with:
+          name: smoke
+          path: smoke
+      - name: Set up JDK
+        if: ${{ !matrix.image }}
+        uses: actions/setup-java@v6
+        with:
+          distribution: ${{ matrix.java || 'temurin' }}
+          java-version: '25'
+      - name: Simulate a tick
+        run: >-
+          ${{ matrix.image && format('docker run --rm -v "$PWD:/work" -w /work {0}', matrix.image) || '' }}
+          java --illegal-native-access=deny --enable-native-access=ALL-UNNAMED -cp 'smoke/*'
+          net.ccbluex.agent.natives.smoke.SmokeKt run
+      - name: Look for the library
+        run: ls -lR run/natives
 
   native:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -78,8 +229,8 @@ jobs:
         run: cargo test --workspace --all-features --locked field
 
   publish:
-    needs: [build, native]
-    if: github.event_name == 'push'
+    needs: [build, native, natives, smoke]
+    if: ${{ !failure() && !cancelled() && github.event_name == 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -94,6 +245,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: true
+      - name: Download the native libraries
+        uses: actions/download-artifact@v7
+        with:
+          pattern: natives-*
+          path: natives
+          merge-multiple: true
       - name: Publish to maven.ccbluex.net
         # -SNAPSHOT versions go to snapshots, the rest to releases; a tag v1.2.3 publishes 1.2.3
         env:
@@ -110,7 +267,7 @@ jobs:
             VERSION=$(sed -n 's/^version=//p' gradle.properties)
           fi
           [[ "$VERSION" == *-SNAPSHOT ]] && CHANNEL=snapshots || CHANNEL=releases
-          ./gradlew publish -Pversion="$VERSION" -PmavenUrl="https://maven.ccbluex.net/$CHANNEL"
+          ./gradlew publish -Pnatives=natives -Pversion="$VERSION" -PmavenUrl="https://maven.ccbluex.net/$CHANNEL"
 
   gametest:
     name: gametest (${{ matrix.run }})

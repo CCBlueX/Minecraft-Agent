@@ -9,7 +9,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 | `v26_4_1/fabric/` | `minecraft-agent-fabric` | `agent.fabric` (Loom, client) | common, adapter |
 | `v26_4_1/paper/` | `minecraft-agent-paper`, plugin jar (classifier `plugin`) | `agent.paper` (paperweight) | common, adapter |
 | `v1_8_8/spigot/` | `minecraft-agent-spigot`, plugin jar (classifier `plugin`) | `agent.spigot` (Spigot 1.8.8 jar) | common |
-| `native/` | - | Cargo (`agent`, `ffi`), run by Gradle when installed | Rust |
+| `native/` | `minecraft-agent-natives`, one classifier per target | `agent.natives`: Cargo (`agent`, `ffi`) when installed | Rust |
 | `gradle/build-logic/` | - | convention plugins and checks | - |
 
 - `common/` holds everything that runs on every game version: the `world` game types, `simulation`, `pathfinder`,
@@ -42,7 +42,16 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
   field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
   faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
-  (`testdata/floods.txt`: region, bricks, open cells, steps, ms on CPU and GPU, cells reached every 8 steps). `-PnativeGpu` builds the library with it.
+  (`testdata/floods.txt`: region, bricks, open cells, steps, ms on CPU and GPU, cells reached every 8 steps).
+  `-PnativeFeatures=gpu` builds the library with it.
+- Gradle builds the library for this machine only; `-Pnatives=<dir>` takes `<target>/<file>` of all eight targets as the
+  `natives` jobs of `build.yml` build them, and publishing to a repository fails without all of them. A new target goes
+  into `agent.natives`, both matrices of `build.yml`, `about.toml` and `NativeTarget`.
+- `natives.properties` in `common` lists size and SHA-256 per target; `NativeCache` lets nothing else onto the disk.
+- `nativeSource` in `gradle.properties` is the default of every host: `bundled`, or `download` for releases
+  (snapshots always bundle). Cargo features per target: `features` in the `natives` matrix, locally `-PnativeFeatures`.
+- `agent.platform` modules load the library in the background; code checks `NativeLibrary.isAvailable` first and has a
+  Kotlin fallback. `common/src/smoke` runs on every target in CI, with the packaged jars.
 - The 1.8.8 server jar is not published: pass a local one as `-PserverJar=<jar>` to `runServer`/`runSmoke`
   and never commit or name it.
 - Dependency repositories are in `agent.kotlin`, not in settings: Loom and paperweight add project repositories,
@@ -73,8 +82,8 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
   `net.ccbluex.gametest.harness.ResultsGameTest` last. `-PgameTestOnly=WalkSneak,WalkSwim` runs only those. Server
   tests run with `GAMETEST_SERVER_ADDRESS` and `GAMETEST_SERVER_ANTICHEAT`. Count the `✓`/`✗` lines or read the
   `N passed, M failed` summary (`ResultsGameTest` prints them); the exit status alone proves nothing.
-  `-PgameTestNative` runs them with the native library, `-PgameTestLitematica` with Litematica installed (it is
-  `compileOnly` otherwise, loaded only when present).
+  They walk with the native library; `JAVA_TOOL_OPTIONS=-Dnet.ccbluex.agent.native=none` runs them on Kotlin alone.
+  `-PgameTestLitematica` runs them with Litematica installed (it is `compileOnly` otherwise, loaded only when present).
 - Kotlin and Fabric Language Kotlin follow LiquidBounce's `gradle/libs.versions.toml`; LiquidBounce consumes the
   published modules. `publish` takes `-PmavenUrl`, `-PmavenUsername`, `-PmavenPassword`; `publishToMavenLocal`
   serves local builds of projects using the library.

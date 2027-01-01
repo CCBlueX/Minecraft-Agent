@@ -33,6 +33,7 @@ import net.minecraft.world.level.chunk.PalettedContainer
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import kotlin.io.path.Path
 import kotlin.test.assertEquals
 
 /**
@@ -53,7 +54,7 @@ class NativeCopiesTest {
 
     @BeforeEach
     fun `needs the library`() {
-        assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
+        assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
     }
 
     @Test

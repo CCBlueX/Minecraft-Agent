@@ -40,11 +40,111 @@ import net.ccbluex.agent.pathfinder.flight.Route as FlightRoute
 import net.ccbluex.agent.pathfinder.glide.Route as GlideRoute
 
 /**
+ * A native search for the same route as [net.ccbluex.agent.pathfinder.flight.RouteSearch]; null while the
+ * library is not loaded, or where only the JVM knows the blocks or the goal. [NativeFlight] itself needs the library to
+ * load.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun nativeFlight(
+    terrain: Terrain,
+    start: Vec3,
+    goal: Destination,
+    abilities: FlyAbilities,
+    limits: Limits,
+    fields: NativeFields? = null,
+): NativeFlight<FlightRoute>? = lines(terrain, start, goal, limits) { blocks, query, goals, out ->
+    val with = allocate(NativeFlight.ABILITIES, NativePlayer.ALIGNMENT)
+    with.set(JAVA_DOUBLE, 0, abilities.horizontalSpeed)
+    with.set(JAVA_DOUBLE, 8, abilities.verticalSpeed)
+    with.set(JAVA_BYTE, 16, byte(abilities.control == Acceleration.DIRECT))
+    NativeFlight.NEW_FLIGHT.invoke(blocks, (fields ?: NativeFields.shared).segment, with, query, goals, out) as Int
+}
+
+/**
+ * A native search for the same route as [net.ccbluex.agent.pathfinder.glide.AirwaySearch]; null where
+ * [nativeFlight] is.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun nativeAirway(
+    terrain: Terrain,
+    start: Vec3,
+    goal: Destination,
+    clearance: Double,
+    limits: Limits,
+    fields: NativeFields? = null,
+): NativeFlight<FlightRoute>? = lines(terrain, start, goal, limits) { blocks, query, goals, out ->
+    NativeFlight.NEW_AIRWAY.invoke(blocks, (fields ?: NativeFields.shared).segment, clearance, query, goals, out) as Int
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+private fun lines(
+    terrain: Terrain,
+    start: Vec3,
+    goal: Destination,
+    limits: Limits,
+    new: Arena.(MemorySegment, MemorySegment, MemorySegment, MemorySegment) -> Int,
+): NativeFlight<FlightRoute>? {
+    val blocks = blocks(terrain) ?: return null
+    val native = NativeGoal.of(goal, start) ?: return null
+    val begin = { arena: Arena ->
+        val query = arena.allocate(NativeFlight.QUERY, NativePlayer.ALIGNMENT)
+        query.setVector(0, start)
+        query.set(JAVA_DOUBLE, 24, native.stageRange)
+        query.set(JAVA_INT, 32, limits.maxVisitedNodes)
+        query.set(JAVA_INT, 36, native.count)
+        val copy = blocks.toTerrain(arena)
+        create(Arena.ofAuto(), NativeFlight.FREE) { out -> arena.new(copy, query, native.write(arena), out) }
+    }
+    return NativeFlight(limits, begin) { _, points, canReach -> FlightRoute(start, points, canReach) }
+}
+
+/**
+ * A native search for the same route as [net.ccbluex.agent.pathfinder.glide.RouteSearch]; null where
+ * [nativeFlight] is.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun nativeGlide(
+    terrain: Terrain,
+    start: Vec3,
+    goal: Vec3,
+    radius: Double,
+    abilities: GlideAbilities,
+): NativeFlight<GlideRoute>? {
+    val blocks = blocks(terrain) ?: return null
+    val limits = Limits(
+        Double.MAX_VALUE, visitedNodesPerSlice = NativeFlight.GLIDE_TICKS, maxComputeNanos = Long.MAX_VALUE,
+    )
+    val begin = { arena: Arena ->
+        val glide = arena.allocate(NativeFlight.GLIDE, NativePlayer.ALIGNMENT)
+        glide.setVector(0, start)
+        glide.setVector(24, goal)
+        glide.set(JAVA_DOUBLE, 48, radius)
+        glide.set(JAVA_INT, 56, abilities.rockets)
+        glide.set(JAVA_INT, 60, abilities.rocketTicks)
+        glide.set(JAVA_INT, 64, abilities.glideTicks)
+        val copy = blocks.toTerrain(arena)
+        create(Arena.ofAuto(), NativeFlight.FREE) { out -> NativeFlight.NEW_GLIDE.invoke(copy, glide, out) }
+    }
+    return NativeFlight(limits, begin) { flight, points, _ -> NativeFlight.landed(flight, start, points) }
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+private fun blocks(terrain: Terrain): NativeSnapshot? =
+    (terrain.level as? NativeSnapshot)?.takeIf { NativeLibrary.isAvailable }
+
+/**
  * A search of the native library for lines through the air; [begin] starts it and [route] reads what it found.
  *
  * @agent claude-opus-5-6
  */
-internal class NativeFlight<T> private constructor(
+internal class NativeFlight<T>(
     private val limits: Limits,
     private val begin: (arena: Arena) -> MemorySegment,
     private val route: (flight: MemorySegment, points: List<Vec3>, canReach: Boolean) -> T,
@@ -108,93 +208,9 @@ internal class NativeFlight<T> private constructor(
         private const val CLOSEST = 2
         private const val ALREADY_THERE = 3
         private const val TOO_COMPLEX = 5
-        private const val GLIDE_TICKS = 200
+        const val GLIDE_TICKS = 200
 
-        /**
-         * A native search for the same route as [net.ccbluex.agent.pathfinder.flight.RouteSearch]; null without the
-         * library, or where only the JVM knows the blocks or the goal.
-         */
-        fun flightOrNull(
-            terrain: Terrain,
-            start: Vec3,
-            goal: Destination,
-            abilities: FlyAbilities,
-            limits: Limits,
-            fields: NativeFields? = null,
-        ): NativeFlight<FlightRoute>? = lines(terrain, start, goal, limits) { blocks, query, goals, out ->
-            val with = allocate(ABILITIES, NativePlayer.ALIGNMENT)
-            with.set(JAVA_DOUBLE, 0, abilities.horizontalSpeed)
-            with.set(JAVA_DOUBLE, 8, abilities.verticalSpeed)
-            with.set(JAVA_BYTE, 16, byte(abilities.control == Acceleration.DIRECT))
-            NEW_FLIGHT.invoke(blocks, (fields ?: NativeFields.shared).segment, with, query, goals, out) as Int
-        }
-
-        /**
-         * A native search for the same route as [net.ccbluex.agent.pathfinder.glide.AirwaySearch]; null where
-         * [flightOrNull] is.
-         */
-        fun airwayOrNull(
-            terrain: Terrain,
-            start: Vec3,
-            goal: Destination,
-            clearance: Double,
-            limits: Limits,
-            fields: NativeFields? = null,
-        ): NativeFlight<FlightRoute>? = lines(terrain, start, goal, limits) { blocks, query, goals, out ->
-            NEW_AIRWAY.invoke(blocks, (fields ?: NativeFields.shared).segment, clearance, query, goals, out) as Int
-        }
-
-        private fun lines(
-            terrain: Terrain,
-            start: Vec3,
-            goal: Destination,
-            limits: Limits,
-            new: Arena.(MemorySegment, MemorySegment, MemorySegment, MemorySegment) -> Int,
-        ): NativeFlight<FlightRoute>? {
-            val blocks = blocks(terrain) ?: return null
-            val native = NativeGoal.of(goal, start) ?: return null
-            val begin = { arena: Arena ->
-                val query = arena.allocate(QUERY, NativePlayer.ALIGNMENT)
-                query.setVector(0, start)
-                query.set(JAVA_DOUBLE, 24, native.stageRange)
-                query.set(JAVA_INT, 32, limits.maxVisitedNodes)
-                query.set(JAVA_INT, 36, native.count)
-                val copy = blocks.toTerrain(arena)
-                create(Arena.ofAuto(), FREE) { out -> arena.new(copy, query, native.write(arena), out) }
-            }
-            return NativeFlight(limits, begin) { _, points, canReach -> FlightRoute(start, points, canReach) }
-        }
-
-        /**
-         * A native search for the same route as [net.ccbluex.agent.pathfinder.glide.RouteSearch]; null where
-         * [flightOrNull] is.
-         */
-        fun glideOrNull(
-            terrain: Terrain,
-            start: Vec3,
-            goal: Vec3,
-            radius: Double,
-            abilities: GlideAbilities,
-        ): NativeFlight<GlideRoute>? {
-            val blocks = blocks(terrain) ?: return null
-            val limits = Limits(
-                Double.MAX_VALUE, visitedNodesPerSlice = GLIDE_TICKS, maxComputeNanos = Long.MAX_VALUE,
-            )
-            val begin = { arena: Arena ->
-                val glide = arena.allocate(GLIDE, NativePlayer.ALIGNMENT)
-                glide.setVector(0, start)
-                glide.setVector(24, goal)
-                glide.set(JAVA_DOUBLE, 48, radius)
-                glide.set(JAVA_INT, 56, abilities.rockets)
-                glide.set(JAVA_INT, 60, abilities.rocketTicks)
-                glide.set(JAVA_INT, 64, abilities.glideTicks)
-                val copy = blocks.toTerrain(arena)
-                create(Arena.ofAuto(), FREE) { out -> NEW_GLIDE.invoke(copy, glide, out) }
-            }
-            return NativeFlight(limits, begin) { flight, points, _ -> landed(flight, start, points) }
-        }
-
-        private fun landed(flight: MemorySegment, start: Vec3, points: List<Vec3>): GlideRoute =
+        fun landed(flight: MemorySegment, start: Vec3, points: List<Vec3>): GlideRoute =
             Arena.ofConfined().use { arena ->
                 val landing = arena.allocate(LANDING, NativePlayer.ALIGNMENT)
                 NativeLibrary.check(READ_LANDING.invoke(flight, landing) as Int)
@@ -203,20 +219,17 @@ internal class NativeFlight<T> private constructor(
                 )
             }
 
-        private fun blocks(terrain: Terrain): NativeSnapshot? =
-            (terrain.level as? NativeSnapshot)?.takeIf { NativeLibrary.isAvailable }
-
-        private const val ABILITIES = 24L
-        private const val QUERY = 40L
-        private const val GLIDE = 72L
+        const val ABILITIES = 24L
+        const val QUERY = 40L
+        const val GLIDE = 72L
         private const val LANDING = 40L
 
-        private val NEW_FLIGHT =
+        val NEW_FLIGHT =
             NativeLibrary.function("ma_flight_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
-        private val NEW_AIRWAY =
+        val NEW_AIRWAY =
             NativeLibrary.function("ma_airway_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS, ADDRESS, ADDRESS)
-        private val NEW_GLIDE = NativeLibrary.function("ma_glide_new", ADDRESS, ADDRESS, ADDRESS)
-        private val FREE: MethodHandle = NativeLibrary.function("ma_flight_free", ADDRESS)
+        val NEW_GLIDE = NativeLibrary.function("ma_glide_new", ADDRESS, ADDRESS, ADDRESS)
+        val FREE: MethodHandle = NativeLibrary.function("ma_flight_free", ADDRESS)
         private val ADVANCE = NativeLibrary.function("ma_flight_advance", ADDRESS, JAVA_INT)
         private val STOP = NativeLibrary.function("ma_flight_stop", ADDRESS)
         private val CANCEL = NativeLibrary.function("ma_flight_cancel", ADDRESS)

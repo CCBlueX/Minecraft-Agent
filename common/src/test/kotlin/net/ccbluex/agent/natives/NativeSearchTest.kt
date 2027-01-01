@@ -42,6 +42,7 @@ import net.ccbluex.agent.pathfinder.walkAbilities
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import kotlin.io.path.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -70,7 +71,7 @@ class NativeSearchTest {
 
     @BeforeEach
     fun `needs the library`() {
-        assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
+        assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
     }
 
     @Test
@@ -125,10 +126,10 @@ class NativeSearchTest {
     fun `leaves to Kotlin what it cannot know`() {
         val goal = BlockDestination(listOf(BlockPos(10, 1, 0)))
         val limits = Limits(64.0)
-        assertNull(NativeSearch.orNull(walled.terrain(), feet(0, 1, 0), goal, walkAbilities(), limits))
+        assertNull(nativeSearch(walled.terrain(), feet(0, 1, 0), goal, walkAbilities(), limits))
 
         val own = object : Destination by goal {}
         val terrain = Searcher.NATIVE.terrain(walled)
-        assertNull(NativeSearch.orNull(terrain, feet(0, 1, 0), own, walkAbilities(), limits))
+        assertNull(nativeSearch(terrain, feet(0, 1, 0), own, walkAbilities(), limits))
     }
 }

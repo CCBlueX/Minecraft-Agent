@@ -26,7 +26,7 @@ import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.yRot
-import net.ccbluex.agent.natives.NativeFlight
+import net.ccbluex.agent.natives.nativeGlide
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.TargetProgress
@@ -221,7 +221,7 @@ internal class Gliding(private val context: NavigationContext) {
         }
 
         search.request(BlockPos.containing(start) to goal, RouteSearch.region(start, goal)) { terrain ->
-            NativeFlight.glideOrNull(terrain, start, goal, radius, abilities)
+            nativeGlide(terrain, start, goal, radius, abilities)
                 ?: RouteSearch(terrain, start, goal, radius, abilities)
         }
     }

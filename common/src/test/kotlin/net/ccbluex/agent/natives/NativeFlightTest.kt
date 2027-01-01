@@ -42,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import kotlin.io.path.Path
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -74,7 +75,7 @@ class NativeFlightTest {
 
     @BeforeEach
     fun `needs the library`() {
-        assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
+        assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
     }
 
     /**
@@ -209,7 +210,7 @@ class NativeFlightTest {
         world.fill(8, 8, 8, 8, 9, 8, AIR).fill(36, 16, 16, 44, 24, 24).fill(38, 18, 18, 42, 22, 22, AIR)
         val goal = NearDestination(feet(40, 20, 20), 1.0)
         return assertNotNull(
-            NativeFlight.flightOrNull(
+            nativeFlight(
                 Flyer.NATIVE.terrain(world), feet(8, 8, 8), goal, CREATIVE, limits, fields,
             ),
         )

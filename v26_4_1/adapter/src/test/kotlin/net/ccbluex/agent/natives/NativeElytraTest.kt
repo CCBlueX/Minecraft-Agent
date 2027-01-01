@@ -29,6 +29,7 @@ import net.minecraft.world.entity.projectile.FireworkRocketEntity
 import net.minecraft.world.item.ItemStack
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import kotlin.io.path.Path
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.assertTrue
@@ -59,7 +60,7 @@ class NativeElytraTest {
     fun `glides on rockets as the game does`() = compare(isBoosted = true)
 
     private fun compare(isBoosted: Boolean) {
-        assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
+        assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
         val random = Random(1)
         val level = TestLevel(TestWorld.flat())
         val player = level.player(Vec3(0.5, 200.0, 0.5))
