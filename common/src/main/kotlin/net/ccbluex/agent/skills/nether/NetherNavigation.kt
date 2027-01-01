@@ -273,7 +273,7 @@ private suspend fun <T> Agent.walkNetherSafely(target: Vec3, arrivalRadius: Doub
         tickUntil { elapsed ->
             if (elapsed % DETECT_TICKS == 0) found = detect()
             found != null || !body.player.isAlive || body.level.dimension() != Level.NETHER ||
-                elapsed >= WAYPOINT_TICK_LIMIT || isOver()
+                elapsed >= WAYPOINT_TICK_LIMIT && !body.player.isShiftKeyDown || isOver()
         }
     } finally {
         navigator.stop()

@@ -81,6 +81,7 @@ public class Dangers {
     internal var isShotAt: Boolean = false
         private set
 
+    private var isInNether = false
     private var isGuarding = false
     private var calmTicks = 0
     private var engagedAt = 0L
@@ -94,6 +95,7 @@ public class Dangers {
      */
     public fun tick(agent: Agent, sheltered: Boolean): Boolean {
         val player = agent.body.player
+        isInNether = agent.body.level.dimension() == Level.NETHER
         if (!player.isUnderWater) lastAir = player.position()
         if (handleHazard(agent, player)) return true
         return handleMobs(agent, player, sheltered)
@@ -123,7 +125,7 @@ public class Dangers {
             it is Enemy && it.isAlive && !isPeaceful(it, player)
         }
         inSight = hostiles.count(player::hasLineOfSight)
-        isShotAt = player.hurtTime > 0 &&
+        isShotAt = player.hurtTime > 0 && !isInNether &&
             player.level().getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(ARCHER_RANGE)) {
                 it is AbstractSkeleton && it !in hostiles && it.isAlive && player.hasLineOfSight(it)
             }.isNotEmpty()
@@ -324,18 +326,24 @@ public class Dangers {
             !level.getBlockState(below).`is`(Blocks.POWDER_SNOW)
     }
 
+    /**
+     * Whether [mob] is best left alone. In the Nether that is everything out of reach: there is always more of it
+     * farther on, and piglins call others.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     private fun isPeaceful(mob: Mob, player: Player): Boolean = when (mob) {
         is Enderman -> !mob.isCreepy
         is Blaze, is Ghast -> true
         is Spider -> player.level().isBrightOutside && mob.distanceTo(player) > SPIDER_RANGE
-        else -> mob.typeId == MAGMA_CUBE && mob.distanceTo(player) > CUBE_RANGE ||
+        else -> isInNether && mob.distanceTo(player) > NETHER_RANGE ||
             mob.typeId == ZOMBIFIED_PIGLIN && player.lastHurtByMob != mob
     }
 
     private companion object {
-        const val MAGMA_CUBE = "minecraft:magma_cube"
         const val ZOMBIFIED_PIGLIN = "minecraft:zombified_piglin"
-        const val CUBE_RANGE = 5f
+        const val NETHER_RANGE = 5f
         const val SURFACE_RISE = 4.0
         const val ENGAGE_RANGE = 10.0
         const val GUARD_RANGE = 16f
