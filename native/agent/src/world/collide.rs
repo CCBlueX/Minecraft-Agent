@@ -104,15 +104,18 @@ impl Region {
         context: &CollisionContext,
         mut visit: impl FnMut(BlockPos, Option<&'a VoxelShape>),
     ) {
-        if cell & bits::FULL != 0 {
-            if bounds.intersects(&Aabb::BLOCK.moved(pos.as_dvec3())) {
-                visit(pos, None);
-            }
-            return;
-        }
-        let shape = self.shape_for(pos, context);
-        if shape.overlaps(pos.as_dvec3(), bounds) {
-            visit(pos, Some(shape));
+        let shape = if cell & bits::FULL != 0 {
+            None
+        } else {
+            Some(self.shape_for(pos, context)).filter(|shape| !shape.is_block())
+        };
+        let corner = pos.as_dvec3();
+        let is_touched = match shape {
+            Some(shape) => shape.overlaps(corner, bounds),
+            None => bounds.intersects(&Aabb::BLOCK.moved(corner)),
+        };
+        if is_touched {
+            visit(pos, shape);
         }
     }
 

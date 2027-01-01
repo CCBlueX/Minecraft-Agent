@@ -116,7 +116,7 @@ pub fn registry(mechanics: Mechanics) -> Registry {
     add(
         Block {
             speed_factor: 0.4,
-            ..Block::default()
+            ..kind(BlockKind::SoulSand)
         },
         boxes(&[[0.0, 0.0, 0.0, 1.0, 0.875, 1.0]]),
     );

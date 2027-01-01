@@ -33,7 +33,7 @@ pub struct Player {
     pub fall_distance: f64,
     pub support: [i32; 3],
     pub moved_distance: f32,
-    pub next_step: i32,
+    pub steps: i32,
     pub has_support: u8,
     pub jump_delay: u8,
     pub sprint_window: u8,
@@ -103,7 +103,7 @@ impl From<&simulation::Player> for Player {
             fall_distance: player.fall_distance,
             support: player.support.unwrap_or_default().to_array(),
             moved_distance: player.moved_distance,
-            next_step: player.next_step,
+            steps: player.steps,
             has_support: player.support.is_some().into(),
             jump_delay: player.jump_delay,
             sprint_window: player.sprint_window,
@@ -149,7 +149,7 @@ impl TryFrom<&Player> for simulation::Player {
             is_eye_in_water: player.is_eye_in_water != 0,
             is_in_powder_snow: player.is_in_powder_snow != 0,
             moved_distance: player.moved_distance,
-            next_step: player.next_step,
+            steps: player.steps,
         })
     }
 }

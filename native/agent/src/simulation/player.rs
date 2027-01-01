@@ -43,7 +43,7 @@ pub struct Player {
     pub is_eye_in_water: bool,
     pub is_in_powder_snow: bool,
     pub moved_distance: f32,
-    pub next_step: i32,
+    pub steps: i32,
 }
 
 /// @agent claude-opus-5-6

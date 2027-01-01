@@ -104,13 +104,15 @@ impl Player {
             tick.motion.traits().bounciness
         };
         let speed = self.delta_movement;
+        let mut bounced = speed;
         if x_collision {
-            self.delta_movement.x = -speed.x * restitution;
+            bounced.x = -speed.x * restitution;
         }
         if z_collision {
-            self.delta_movement.z = -speed.z * restitution;
+            bounced.z = -speed.z * restitution;
         }
         if !vertical_collision {
+            self.delta_movement = bounced;
             return;
         }
         let gravity = self.effective_gravity(tick, speed.y);
@@ -124,13 +126,16 @@ impl Player {
                 0.0
             };
         }
-        self.delta_movement.y = if restitution > 0.0 {
+        bounced.y = if restitution > 0.0 {
             let portion = movement.y / speed.y;
             let drag = f64::from(self.vertical_drag(tick));
             (portion * gravity - speed.y) * (1.0 + portion * (drag - 1.0)) * restitution
         } else {
-            0.0
+            (0.0 - speed.y) * 0.0
         };
+        if bounced.is_finite() {
+            self.delta_movement = bounced;
+        }
     }
 
     pub(super) fn set_on_ground(&mut self, tick: &Tick, on_ground: bool, movement: DVec3) {

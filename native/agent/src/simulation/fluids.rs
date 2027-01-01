@@ -169,9 +169,9 @@ impl Player {
 /// @agent claude-opus-5-6
 fn has_any_fluid(tick: &Tick, bounds: &Aabb) -> bool {
     let low = bounds.min.to_array().map(floor);
-    let high = bounds.max.to_array().map(ceil);
-    (low[0]..high[0]).any(|x| {
-        (low[1]..high[1])
-            .any(|y| (low[2]..high[2]).any(|z| tick.region.bits(x, y, z) & bits::FLUID != 0))
+    let high = bounds.max.to_array().map(floor);
+    (low[0]..=high[0]).any(|x| {
+        (low[1]..=high[1])
+            .any(|y| (low[2]..=high[2]).any(|z| tick.region.bits(x, y, z) & bits::FLUID != 0))
     })
 }

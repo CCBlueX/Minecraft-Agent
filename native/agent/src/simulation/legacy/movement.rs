@@ -31,18 +31,15 @@ impl Player {
         let start = self.bounds(tick.motion);
         let speed = self.delta_movement;
         let is_in_web = self.touch_blocks_legacy(tick, &start);
+        if speed == DVec3::ZERO {
+            return;
+        }
         let mut wanted = speed;
         if is_in_web {
             wanted *= DVec3::new(0.25, f64::from(0.05f32), 0.25);
             self.delta_movement = DVec3::ZERO;
             self.fall_distance = 0.0;
         }
-        if wanted == DVec3::ZERO {
-            self.horizontal_collision = false;
-            self.on_ground = false;
-            return;
-        }
-
         let from = self.pos;
         let stops_at_ledges = self.on_ground && tick.input.stops_at_ledges();
         if stops_at_ledges {
@@ -79,9 +76,9 @@ impl Player {
                 for z in low[2]..=high[2] {
                     let block = tick.region.block(BlockPos::new(x, y, z));
                     is_in_web |= block.is(BlockKind::Cobweb);
-                    if block.speed_factor != 1.0 {
-                        self.delta_movement.x *= f64::from(block.speed_factor);
-                        self.delta_movement.z *= f64::from(block.speed_factor);
+                    if block.is(BlockKind::SoulSand) {
+                        self.delta_movement.x *= 0.4;
+                        self.delta_movement.z *= 0.4;
                     }
                 }
             }
@@ -140,12 +137,12 @@ impl Player {
         let distance = horizontal_squared(moved).sqrt() as f32;
         self.moved_distance = (f64::from(self.moved_distance) + f64::from(distance) * 0.6) as f32;
         let pos = self.landed_on(tick);
-        if self.moved_distance <= self.next_step as f32
+        if self.moved_distance <= (self.steps + 1) as f32
             || tick.region.block_state(pos).is(BlockFlag::Air)
         {
             return;
         }
-        self.next_step = self.moved_distance as i32 + 1;
+        self.steps = self.moved_distance as i32;
         let dy = self.delta_movement.y.abs();
         if dy < 0.1 && !tick.input.sneak && tick.region.block(pos).is(BlockKind::Slime) {
             self.slow_on_slime(dy);
