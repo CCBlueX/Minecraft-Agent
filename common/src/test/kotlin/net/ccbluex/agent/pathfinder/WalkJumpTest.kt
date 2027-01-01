@@ -182,8 +182,18 @@ open class WalkJumpTest {
 
     @Test
     fun `jumps down reach further`() {
-        assertTrue(canJump(6, -2, 0))
+        assertTrue(canJump(6, -3, 0))
         assertTrue(!canJump(6, 0, 0))
+    }
+
+    /**
+     * From the best of all starts, this one comes down 0.06 blocks past the edge; from most others, beside it.
+     *
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a jump that hardly lands is refused`() {
+        assertTrue(!canJump(6, -2, 0))
     }
 
     @Test
