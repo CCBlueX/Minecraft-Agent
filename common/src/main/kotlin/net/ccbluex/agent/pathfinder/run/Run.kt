@@ -22,38 +22,38 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion
 
 /**
- * One tick of a run: the yaw, whether the player sprints forward, its side key, 1 for left, whether it jumps, and
- * where it is after it.
+ * One tick of a run: the yaw, whether the player sprints forward, its side key, 1 for left and -1 for right, whether
+ * it jumps, and where it is after it.
  *
  * @agent claude-opus-5-6
  */
-internal class Tick(
-    val yRot: Float,
-    val isForward: Boolean,
-    val strafe: Int,
-    val isJumping: Boolean,
-    val position: Vec3,
+public class Tick internal constructor(
+    public val yRot: Float,
+    public val isForward: Boolean,
+    public val strafe: Int,
+    public val isJumping: Boolean,
+    public val position: Vec3,
 ) {
 
-    val forward: Int
+    internal val forward: Int
         get() = if (isForward) 1 else 0
 }
 
 /**
- * A way to the goal worked out to the tick, from the first landing to [end].
+ * A way to the goal worked out to the tick.
  *
  * @agent claude-opus-5-6
  */
-internal class Run(end: Landing) {
+public class Run internal constructor(end: Landing) {
+
+    internal val landings: List<Landing> = generateSequence(end) { it.from }.toList().asReversed()
 
     /**
      * The start and where each hop ends.
      */
-    val landings: List<Landing> = generateSequence(end) { it.from }.toList().asReversed()
+    public val points: List<Vec3> = landings.map { it.position }
 
-    val points: List<Vec3> = landings.map { it.position }
-
-    val ticks: List<Tick> = landings.zipWithNext().flatMap { (from, to) ->
+    public val ticks: List<Tick> = landings.zipWithNext().flatMap { (from, to) ->
         val runner = from.runner.copy()
         List(to.tick - from.tick) { tick ->
             val isJumping = runner.motion.onGround && to.hop.isJumping(tick)
@@ -65,7 +65,7 @@ internal class Run(end: Landing) {
     /**
      * Whether the keys from tick [next] on still take [motion] along this run.
      */
-    fun canFollow(motion: PlayerMotion, next: Int): Boolean {
+    internal fun canFollow(motion: PlayerMotion, next: Int): Boolean {
         val ahead = ticks.subList(next, minOf(next + AHEAD, ticks.size))
         ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward) }
         return motion.position.closerThan(ahead.last().position, MAX_DRIFT)

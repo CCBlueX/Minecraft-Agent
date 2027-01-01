@@ -166,7 +166,15 @@ public class PlayerMotion internal constructor(
         player.mainSupportingBlockPos?.let { support.set(it.x, it.y, it.z) }
     }
 
-    public fun copy(): PlayerMotion = PlayerMotion(terrain, traits, colliders).also { it.copyFrom(this) }
+    public fun copy(): PlayerMotion = copy(this)
+
+    /**
+     * A copy that looks at the blocks the way [other] does, so it runs on the thread of that one.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun copy(other: PlayerMotion): PlayerMotion =
+        PlayerMotion(other.terrain, traits, other.colliders).also { it.copyFrom(this) }
 
     /**
      * @agent gemini-4-neon

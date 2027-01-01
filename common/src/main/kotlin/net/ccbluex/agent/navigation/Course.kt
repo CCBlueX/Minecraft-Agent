@@ -52,7 +52,7 @@ internal class Course(
     private val body = context.body
     private val route = context.route
     private val player get() = body.player
-    private val travel = Travel(context, ::stopWalking, ::resetWalk)
+    val travel = Travel(context, ::stopWalking, ::resetWalk)
     private val hops = Hops(context, follower.stride)
     private val boating = Boating(context)
 

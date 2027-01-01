@@ -50,7 +50,7 @@ internal class Travel(
     private val glide = Gliding(context)
     private val bounce = RoofBounce(context)
     private val ride = Riding(context) { context.options().maxLength }
-    private val run = Running(context)
+    val run = Running(context)
 
     /**
      * Where the way taken this tick steers to, null where it turns the player itself.
@@ -188,6 +188,6 @@ internal class Travel(
         flight.levelChanged()
         glide.levelChanged()
         ride.levelChanged()
-        haltRun()
+        run.levelChanged()
     }
 }

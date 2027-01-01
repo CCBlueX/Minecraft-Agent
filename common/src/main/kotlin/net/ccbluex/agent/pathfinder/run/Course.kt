@@ -32,20 +32,25 @@ import net.ccbluex.agent.world.block.Block
 
 /**
  * What a run goes over: from a player at rest at [position] to [goal]. It faces [yRot] and turns by up to [maxTurn] a
- * tick, but any way before it starts.
+ * tick, but any way before it starts. Without [riskyJumps] it only flies over ground a player may fall on. Not
+ * thread-safe, a [copy] is for another thread; they share the [field], which has to be done before.
  *
  * @agent claude-opus-5-6
  */
 internal class Course(
     private val terrain: Terrain,
-    position: Vec3,
-    yRot: Float,
+    private val position: Vec3,
+    private val yRot: Float,
     private val goal: NearDestination,
-    traits: MotionTraits,
-    maxFall: Int,
-    viewStep: Float,
-    maxTurn: Float,
+    private val traits: MotionTraits,
+    private val maxFall: Int,
+    private val viewStep: Float,
+    private val maxTurn: Float,
+    private val riskyJumps: Boolean = true,
+    field: Field? = null,
 ) {
+
+    private val ground = if (riskyJumps) null else Ground(terrain, maxFall)
 
     val start = Runner(
         PlayerMotion(BlockCache(terrain), traits).also { it.reset(position, PlayerMotion.RESTING, onGround = true) },
@@ -54,7 +59,7 @@ internal class Course(
         maxTurn,
         nextTurn = 180f,
     )
-    val field by lazy { Field(terrain, start.motion, goal, maxFall) }
+    val field: Field = field ?: Field(terrain, start.motion, goal, maxFall, ground)
 
     /**
      * The deepest fall taken. 1.8 rounds the damage of a fall up, later versions down, so half a block more is free.
@@ -68,8 +73,13 @@ internal class Course(
      */
     fun isSafe(motion: PlayerMotion): Boolean {
         val fall = maxOf(motion.landingFall, motion.peakY - motion.y)
-        return fall <= deepestFall && (isAmongPlain(motion) || isUnharmed(motion))
+        return fall <= deepestFall && (isAmongPlain(motion) || isUnharmed(motion)) &&
+            (motion.onGround || ground == null || ground.isBelow(motion.x, motion.y, motion.z))
     }
+
+    fun copy(): Course = Course(
+        Terrain(terrain.level), position, yRot, goal, traits, maxFall, viewStep, maxTurn, riskyJumps, field,
+    )
 
     /**
      * Whether nothing near could harm or hold a player, wherever in these blocks it is.

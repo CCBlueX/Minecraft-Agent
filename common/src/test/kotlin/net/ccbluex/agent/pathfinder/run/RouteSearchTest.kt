@@ -34,6 +34,7 @@ import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -49,15 +50,23 @@ internal class RouteSearchTest {
         }
 
         private const val HUMAN_RECORD = 409
+        private const val BUDGET = 30_000_000L
     }
 
-    private fun search(world: TestWorld, start: Vec3, goal: Vec3, radius: Double = 0.6): Outcome<Run> {
+    private fun search(
+        world: TestWorld,
+        start: Vec3,
+        goal: Vec3,
+        radius: Double = 0.6,
+        riskyJumps: Boolean = true,
+        threads: Int = 3,
+    ): Outcome<Run> {
         val destination = NearDestination(goal, radius)
         val course = Course(
             terrain = world.terrain(), position = start, yRot = 0f, goal = destination,
-            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f, maxTurn = 90f,
+            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f, maxTurn = 90f, riskyJumps = riskyJumps,
         )
-        return RouteSearch(course, seed = 0, deadline = Long.MAX_VALUE).advanceToEnd()
+        return RouteSearch(course, threads, budget = BUDGET, seed = 0, deadline = Long.MAX_VALUE).advanceToEnd()
     }
 
     @Test
@@ -122,6 +131,27 @@ internal class RouteSearchTest {
         val world = TestWorld().fill(0, 0, 0, 1, 0, 0).fill(7, 0, 0, 9, 0, 0)
             .fill(2, 0, 0, 6, 0, 0, block.defaultBlockState())
         assertIs<Outcome.Failed>(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(9, 1, 0)))
+    }
+
+    @Test
+    fun `a run that takes no risk goes around a drop`() {
+        val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(7, 0, 0, 10, 0, 0).fill(2, -2, 1, 8, -2, 4)
+        fun run(riskyJumps: Boolean) = found(
+            search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(10, 1, 0), riskyJumps = riskyJumps),
+        ).ticks.map { it.position }.count { it.x > 4.3 && it.x < 6.7 && it.z < 0.99 }
+
+        assertTrue(run(riskyJumps = true) > 0)
+        assertEquals(0, run(riskyJumps = false))
+    }
+
+    @Test
+    fun `the same seed finds the same run with any number of threads`() {
+        val world = TestWorld().fill(0, 0, 0, 2, 0, 1).fill(6, 0, 2, 8, 0, 3).fill(12, 1, 0, 14, 1, 1)
+        val (alone, together) = listOf(1, 4).map { threads ->
+            found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(14, 2, 0), threads = threads))
+                .ticks.map { it.position to it.yRot }
+        }
+        assertEquals(alone, together)
     }
 
     @Test

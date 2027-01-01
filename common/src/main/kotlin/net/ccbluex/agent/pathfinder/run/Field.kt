@@ -52,6 +52,8 @@ internal class Spot(
     var left = Float.MAX_VALUE
     var next: Spot? = null
     var isDone = false
+
+    @Volatile
     var targets: List<Spot>? = null
 
     /**
@@ -69,7 +71,8 @@ internal class Spot(
 
 /**
  * How many ticks each block a run may land on is away from [goal], searched backwards from there to [start] over all
- * jumps that might be possible. It tells where to try first; which jumps are possible, the simulation shows.
+ * jumps that might be possible. It tells where to try first; which jumps are possible, the simulation shows. Once it
+ * [isDone], any thread may ask it.
  *
  * @agent claude-opus-5-6
  */
@@ -78,6 +81,7 @@ internal class Field(
     private val start: PlayerMotion,
     goal: NearDestination,
     private val maxFall: Int,
+    private val ground: Ground?,
 ) {
 
     private class Open(val spot: Spot, val total: Float)
@@ -92,7 +96,7 @@ internal class Field(
      * How many blocks higher a hop may land, each with how far it may get.
      */
     private val rises = (-minOf(maxFall, DEEPEST_HOP)..ceil(maxRise).toInt()).associateWith(flights::reach)
-    private val origin = spotAround(start.blockPosition)
+    private val origin = spotAround(start.blockPosition, ::spotAt)
     private val goals = goalSpots(goal)
 
     /**
@@ -169,6 +173,9 @@ internal class Field(
         return spot.takeUnless { it === NONE }
     }
 
+    private fun knownAt(x: Int, y: Int, z: Int): Spot? =
+        spots.get(BlockPos.asLong(x, y, z)).takeUnless { it === NONE }
+
     private fun newSpot(x: Int, y: Int, z: Int): Spot {
         val top = if (terrain.state(x, y, z).fluidState.isEmpty) terrain.standHeight(x, y, z) else Double.NaN
         if (top.isNaN()) {
@@ -243,7 +250,8 @@ internal class Field(
     private fun isOpen(x: Double, y: Double, z: Double): Boolean {
         val feet = BlockPos.containing(x, y, z)
         return isAirLike(feet.x, feet.y, feet.z) && terrain.isPassable(feet.x, feet.y + 1, feet.z) &&
-            feet.y + terrain.shape(feet.x, feet.y, feet.z).max(Direction.Axis.Y) <= y
+            feet.y + terrain.shape(feet.x, feet.y, feet.z).max(Direction.Axis.Y) <= y &&
+            ground?.isBelow(x, y, z) != false
     }
 
     /**
@@ -256,7 +264,7 @@ internal class Field(
      * The spot a run landed on as [motion] tells, null where no way goes on.
      */
     fun spotOf(motion: PlayerMotion): Spot? =
-        (spotUnder(motion) ?: spotAround(motion.blockPosition))?.takeIf { it.left < Float.MAX_VALUE }
+        (spotUnder(motion) ?: spotAround(motion.blockPosition, ::knownAt))?.takeIf { it.left < Float.MAX_VALUE }
 
     /**
      * The spot [motion] stands on top of, of several the one whose middle is nearest.
@@ -268,7 +276,7 @@ internal class Field(
         var distance = Double.MAX_VALUE
         for (x in Mth.floor(motion.x - reach)..Mth.floor(motion.x + reach)) {
             for (z in Mth.floor(motion.z - reach)..Mth.floor(motion.z + reach)) {
-                val spot = spotAt(x, y, z)?.takeIf { abs(it.top - motion.y) < TOLERANCE } ?: continue
+                val spot = knownAt(x, y, z)?.takeIf { abs(it.top - motion.y) < TOLERANCE } ?: continue
                 val away = Mth.length(spot.centerX - motion.x, spot.centerZ - motion.z)
                 if (away < distance) {
                     nearest = spot
@@ -282,19 +290,20 @@ internal class Field(
     /**
      * The spot at [feet], or the one a step up or down of it, as on the lower half of a stair.
      */
-    private fun spotAround(feet: BlockPos): Spot? =
+    private inline fun spotAround(feet: BlockPos, spotAt: (x: Int, y: Int, z: Int) -> Spot?): Spot? =
         spotAt(feet.x, feet.y, feet.z) ?: spotAt(feet.x, feet.y + 1, feet.z) ?: spotAt(feet.x, feet.y - 1, feet.z)
 
     /**
      * The blocks worth a hop from [from]: the next one on the way, on the last its own, and those far enough for a
      * whole hop that are not much of a detour.
      */
-    fun targets(from: Spot): List<Spot> =
+    fun targets(from: Spot): List<Spot> = from.targets ?: synchronized(this) {
         from.targets ?: (hops(from) + (from.next ?: from)).distinct().also { from.targets = it }
+    }
 
     private fun hops(from: Spot) = rises.flatMap { (rise, reach) ->
         OFFSETS.filter { it.distance in SHORTEST_HOP..reach }.mapNotNull { offset ->
-            spotAt(from.x + offset.x, from.y + rise, from.z + offset.z)?.takeIf {
+            knownAt(from.x + offset.x, from.y + rise, from.z + offset.z)?.takeIf {
                 it.left + ticks(from, it, offset.distance) <= from.left + LOSS && canReach(from, it, offset)
             }
         }

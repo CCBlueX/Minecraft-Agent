@@ -79,9 +79,11 @@ Swift Sneak in Swift Sneak III leggings) or one fixed method (`NINJA`, `GODBRIDG
 onto blocks before the server keeps them. Clicks reach no block through another: `Navigator.canClick` and `useItemOn`
 refuse a click whose face the rotation the server has does not hit first, unless `Options.canClickThroughBlocks`.
 
-`Options.canSpeedrun` sprint jumps without a stop to a goal the player cannot walk straight to: it stands for up to 20
-seconds while the whole run is simulated, then plays it, over any drop. It walks where no run is found, to goals that
-move and while an `Agent` moves it.
+`Options.speedrun` sprint jumps without a stop to a goal the player cannot walk straight to: it stands while the whole
+run is simulated, then plays it. `Speedrun` sets for how long (`withThinkTicks`, `withBudget`), on how many threads, how
+fast the view turns and whether it jumps over drops (`withRiskyJumps`); `Navigator.runSearch` tells the progress and
+`cancel()` starts with the best run so far. `Navigator.searchRun` works out a `Run` without playing it. The player walks
+where no run is found, to goals that move and while an `Agent` moves it.
 
 ## Server plugin
 

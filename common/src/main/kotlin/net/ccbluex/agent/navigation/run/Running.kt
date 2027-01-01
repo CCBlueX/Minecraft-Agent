@@ -28,22 +28,14 @@ import net.ccbluex.agent.navigation.MIN_SPRINT_FOOD
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Progress
 import net.ccbluex.agent.navigation.motionState
-import net.ccbluex.agent.navigation.safeFall
 import net.ccbluex.agent.navigation.withKeys
-import net.ccbluex.agent.pathfinder.route.BackgroundSearch
-import net.ccbluex.agent.pathfinder.route.NearDestination
-import net.ccbluex.agent.pathfinder.route.Outcome
-import net.ccbluex.agent.pathfinder.run.Course
-import net.ccbluex.agent.pathfinder.run.RouteSearch
 import net.ccbluex.agent.pathfinder.run.Run
-import net.ccbluex.agent.simulation.MotionTraits
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
- * Runs to goals for a walking navigator that [net.ccbluex.agent.navigation.Options.canSpeedrun]: the player stands
- * while [RouteSearch]es work out the way, then plays the quickest [Run] tick for tick. The walk goes on to a goal no
- * run is found to, one that moves, and where the player leaves the run or is moved before it.
+ * Runs to goals for a walking navigator with a [net.ccbluex.agent.navigation.Options.speedrun]: the player stands
+ * while a [RunSearch] works out the way, then plays the [Run] tick for tick. The walk goes on to a goal no run is found
+ * to, one that moves, and where the player leaves the run or is moved before it.
  *
  * @agent claude-opus-5-6
  */
@@ -51,7 +43,7 @@ internal class Running(private val context: NavigationContext) : Progress {
 
     private val body = context.body
     private val player get() = body.player
-    private val searches = List(SEARCHES) { BackgroundSearch<Run>({ body.level }) }
+    private val searches = ArrayList<RunSearch>()
 
     private var goal: Vec3? = null
     private var phase: Phase = Phase.Walking
@@ -81,10 +73,10 @@ internal class Running(private val context: NavigationContext) : Progress {
         get() = if (body.traits.navigatesInMovementTick) 0 else 1
 
     /**
-     * How far the view turns in a tick: on a client as far as quick players turn it, a bot on a server turns slower.
+     * The search the player stands for.
      */
-    private val maxTurn: Float
-        get() = if (body.traits.navigatesInMovementTick) 90f else 40f
+    val search: RunSearch?
+        get() = (phase as? Phase.Planning)?.search
 
     override fun head(partialTicks: Float): Vec3 = player.getPosition(partialTicks)
 
@@ -111,6 +103,20 @@ internal class Running(private val context: NavigationContext) : Progress {
         enter(Phase.Walking, goal = null)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    fun search(goal: Vec3, radius: Double, speedrun: Speedrun): RunSearch {
+        searches.removeIf { it.isDone }
+        return RunSearch(context, goal, radius, speedrun).also { searches += it }
+    }
+
+    fun levelChanged() {
+        halt()
+        searches.forEach { it.cancel() }
+        searches.clear()
+    }
+
     fun blockChanged(pos: BlockPos) {
         searches.forEach { it.blockChanged(pos) }
     }
@@ -122,7 +128,7 @@ internal class Running(private val context: NavigationContext) : Progress {
     private fun choose(goal: Vec3, straight: Boolean) {
         val chosen = this.goal
         when {
-            !context.options().canSpeedrun || context.guard != null -> halt()
+            context.options().speedrun == null || context.guard != null -> halt()
             chosen != null && chosen.closerThan(goal, GOAL_MOVED) -> Unit
             chosen != null && chosen.closerThan(goal, OTHER_GOAL) -> enter(Phase.Walking, goal)
             !straight && canRun(goal) -> enter(Phase.Stopping(), goal)
@@ -148,7 +154,7 @@ internal class Running(private val context: NavigationContext) : Progress {
     }
 
     private fun enter(phase: Phase, goal: Vec3? = this.goal) {
-        searches.forEach { it.cancel() }
+        search?.cancel()
         this.goal = goal
         this.phase = phase
     }
@@ -156,9 +162,8 @@ internal class Running(private val context: NavigationContext) : Progress {
     private fun stop(phase: Phase.Stopping, goal: Vec3, radius: Double) {
         stand(body.movementYRot, goal, radius)
         if (player.deltaMovement.horizontalDistanceSqr() == 0.0) {
-            val planning = Phase.Planning(player.position(), body.movementYRot)
-            enter(planning)
-            search(planning, goal, radius)
+            val search = search(goal, radius, context.options().speedrun ?: return enter(Phase.Walking))
+            enter(Phase.Planning(player.position(), body.movementYRot, search))
         } else if (++phase.ticks > MAX_SLIDE) {
             enter(Phase.Walking)
         }
@@ -169,36 +174,17 @@ internal class Running(private val context: NavigationContext) : Progress {
         context.route.searching(player.position(), goal, radius)
     }
 
-    private fun search(from: Phase.Planning, goal: Vec3, radius: Double) {
-        val traits = MotionTraits.capture(player)
-        val maxFall = context.safeFall()
-        val viewStep = body.viewStep
-        val maxTurn = this.maxTurn
-        val destination = NearDestination(goal, radius)
-        val region = destination.region(from.start, context.options().maxLength, VERTICAL_MARGIN)
-        val deadline = System.nanoTime() + SEARCH_NANOS
-        searches.forEachIndexed { index, search ->
-            search.request(goal, region) { terrain ->
-                val course = Course(
-                    terrain = terrain, position = from.start, yRot = from.yRot, goal = destination,
-                    traits = traits, maxFall = maxFall, viewStep = viewStep, maxTurn = maxTurn,
-                )
-                RouteSearch(course, seed = index.toLong(), deadline)
-            }
-        }
-    }
-
     /**
-     * Waits for the searches and for the player to end its meal.
+     * Waits for the search and for the player to end its meal.
      */
     private fun plan(phase: Phase.Planning, goal: Vec3, radius: Double) {
         stand(phase.yRot, goal, radius)
-        val outcomes = searches.map { it.poll() }
+        val isDone = phase.search.tick()
         val isMoved = !player.position().closerThan(phase.start, MAX_PUSH)
-        if (!isMoved && (Outcome.Searching in outcomes || player.isUsingItem) && ++phase.ticks <= MAX_WAIT) {
+        if (!isMoved && (!isDone || player.isUsingItem && ++phase.ticks <= MAX_MEAL)) {
             return
         }
-        val run = outcomes.filterIsInstance<Outcome.Found<Run>>().map { it.value }.minByOrNull { it.ticks.size }
+        val run = phase.search.run
         enter(if (isMoved || run == null) Phase.Walking else Phase.Playing(run, next = -TURN_TICKS))
         context.logger.debug("Running to {} in {} ticks", goal, run?.ticks?.size)
     }
@@ -247,9 +233,9 @@ internal class Running(private val context: NavigationContext) : Progress {
         class Stopping(var ticks: Int = 0) : Phase
 
         /**
-         * Standing at [start], facing [yRot], for [ticks] so far, while the run is worked out.
+         * Standing at [start], facing [yRot], for the [search] and then for [ticks] so far to end a meal.
          */
-        class Planning(val start: Vec3, val yRot: Float, var ticks: Int = 0) : Phase
+        class Planning(val start: Vec3, val yRot: Float, val search: RunSearch, var ticks: Int = 0) : Phase
 
         /**
          * On [run], tick [next] of which comes next. Below 0 the player still turns to where it starts.
@@ -258,7 +244,6 @@ internal class Running(private val context: NavigationContext) : Progress {
     }
 
     private companion object {
-        const val SEARCHES = 3
         const val GOAL_MOVED = 1.5
 
         /**
@@ -266,12 +251,10 @@ internal class Running(private val context: NavigationContext) : Progress {
          */
         const val OTHER_GOAL = 4.0
         const val MAX_SLIDE = 40
-        const val MAX_WAIT = 400
+        const val MAX_MEAL = 40
         const val TURN_TICKS = 5
-        val SEARCH_NANOS = TimeUnit.SECONDS.toNanos(18)
         const val MAX_PUSH = 0.1
         const val MAX_DRIFT = 1.0
         const val MAX_TURN_LEFT = 5f
-        const val VERTICAL_MARGIN = 16
     }
 }

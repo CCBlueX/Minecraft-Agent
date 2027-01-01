@@ -235,7 +235,7 @@ internal class NavigatorEngine(
         val options = context.options()
         val timed = keystrokes.press(input, exact, options.minPressTicks, options.minReleaseTicks)
         val path = follower.path
-        val isStopping = options.canSpeedrun && path == null && !input.isMoving && !course.isRunning
+        val isStopping = options.speedrun != null && path == null && !input.isMoving && !course.isRunning
         body.safeWalk = course.isHoldingShore || isStopping || path != null && follower.safeWalk
         val guarded = context.guard?.invoke(timed) ?: timed
         lastInput = guarded

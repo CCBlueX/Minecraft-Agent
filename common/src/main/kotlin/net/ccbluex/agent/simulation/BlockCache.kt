@@ -28,6 +28,7 @@ import net.ccbluex.agent.world.block.BlockState
 internal class BlockCache(private val grid: BlockGrid) : BlockGrid by grid {
 
     private val states = BlockMap<BlockState>()
+    override val generation = 0L
 
     override fun state(x: Int, y: Int, z: Int): BlockState =
         states[x, y, z] ?: grid.state(x, y, z).also { states[x, y, z] = it }

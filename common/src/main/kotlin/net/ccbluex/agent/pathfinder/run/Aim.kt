@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.simulation.PlayerMotion
 import java.util.SplittableRandom
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.asin
 import kotlin.math.exp
 import kotlin.math.sqrt
@@ -39,30 +40,6 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
      * How far a jump gets by the speed before its run-up, [glide] times that, and by the [push] up to its first tick.
      */
     private class TakeOff(val glide: Double, val push: Double)
-
-    /**
-     * By friction, by the ticks in the air and by those of the run-up.
-     */
-    private val takeOffs = HashMap<Float, List<List<TakeOff>>>()
-
-    private fun takeOffs(friction: Float, air: Int): List<TakeOff> = takeOffs.getOrPut(friction) {
-        List(Bend.LONGEST_AIR + 1) { ticks -> List(LONGEST_RUN + 1) { run -> takeOff(friction, run, ticks) } }
-    }[air]
-
-    private fun takeOff(friction: Float, run: Int, air: Int): TakeOff {
-        var glide = 0.0
-        var kept = 1.0
-        var push = 0.0
-        var gained = 0.0
-        for (tick in 0..run) {
-            gained += Flights.groundPush(friction) + if (tick == run) Flights.JUMP_PUSH else 0.0
-            glide += kept
-            push += gained
-            kept *= friction * Flights.AIR_DRAG
-            gained *= friction * Flights.AIR_DRAG
-        }
-        return TakeOff(glide + kept * Flights.carry(air), push + gained * Flights.carry(air))
-    }
 
     /**
      * The ticks after the one of the jump until a player has to be over [to] to land there; below 0 where it does not
@@ -195,6 +172,30 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
     }
 
     private companion object {
+        /**
+         * By friction, by the ticks in the air and by those of the run-up.
+         */
+        val TAKE_OFFS = ConcurrentHashMap<Float, List<List<TakeOff>>>()
+
+        fun takeOffs(friction: Float, air: Int): List<TakeOff> = TAKE_OFFS.getOrPut(friction) {
+            List(Bend.LONGEST_AIR + 1) { ticks -> List(LONGEST_RUN + 1) { run -> takeOff(friction, run, ticks) } }
+        }[air]
+
+        fun takeOff(friction: Float, run: Int, air: Int): TakeOff {
+            var glide = 0.0
+            var kept = 1.0
+            var push = 0.0
+            var gained = 0.0
+            for (tick in 0..run) {
+                gained += Flights.groundPush(friction) + if (tick == run) Flights.JUMP_PUSH else 0.0
+                glide += kept
+                push += gained
+                kept *= friction * Flights.AIR_DRAG
+                gained *= friction * Flights.AIR_DRAG
+            }
+            return TakeOff(glide + kept * Flights.carry(air), push + gained * Flights.carry(air))
+        }
+
         const val LONGEST_RUN = 12
         const val OUT_OF_REACH = 40
         const val TRIES = 3

@@ -45,7 +45,7 @@ internal class Runner(
     var strafe = 0
         private set
 
-    fun copy(): Runner = Runner(motion.copy(), yRot, viewStep, maxTurn, nextTurn)
+    fun copy(other: Runner = this): Runner = Runner(motion.copy(other.motion), yRot, viewStep, maxTurn, nextTurn)
 
     /**
      * Makes tick [tick] of [hop].

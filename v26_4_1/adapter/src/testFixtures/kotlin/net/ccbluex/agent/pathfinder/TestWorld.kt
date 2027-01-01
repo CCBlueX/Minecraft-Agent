@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.pathfinder
 
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import it.unimi.dsi.fastutil.longs.LongSet
 import net.ccbluex.agent.math.BlockPos
@@ -58,7 +59,8 @@ public class TestWorld(
 
     override var mechanics: Mechanics = Mechanics.MODERN
 
-    private val states = HashMap<BlockPos, BlockState>()
+    private val sections = Long2ObjectOpenHashMap<Array<BlockState?>>()
+    private val unknown = LongOpenHashSet()
 
     override val blocks: BlockGetter = object : BlockGetter {
         override fun getBlockEntity(pos: McBlockPos): BlockEntity? = null
@@ -77,7 +79,8 @@ public class TestWorld(
         for (x in minOf(x1, x2)..maxOf(x1, x2)) {
             for (y in minOf(y1, y2)..maxOf(y1, y2)) {
                 for (z in minOf(z1, z2)..maxOf(z1, z2)) {
-                    states[BlockPos(x, y, z)] = state
+                    val section = BlockPos.asLong(x shr 4, y shr 4, z shr 4)
+                    sections.getOrPut(section) { arrayOfNulls(4096) }[index(x, y, z)] = state
                 }
             }
         }
@@ -90,13 +93,26 @@ public class TestWorld(
 
     public fun set(x: Int, y: Int, z: Int, state: BlockState): TestWorld = fill(x, y, z, x, y, z, state)
 
+    /**
+     * Makes the row of [length] blocks along x one nothing is known about.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun forget(x: Int, y: Int, z: Int, length: Int): TestWorld = apply {
+        for (i in 0 until length) unknown.add(BlockPos.asLong(x + i, y, z))
+    }
+
+    private fun index(x: Int, y: Int, z: Int): Int = (x and 15 shl 8) or (z and 15 shl 4) or (y and 15)
+
     public fun terrain(canOpenDoors: Boolean = false): Terrain = Terrain(this, canOpenDoors = canOpenDoors)
 
-    override fun isKnown(x: Int, y: Int, z: Int): Boolean = y >= minY && y <= maxY && known(x, z)
+    override fun isKnown(x: Int, y: Int, z: Int): Boolean = y >= minY && y <= maxY && known(x, z) &&
+        !unknown.contains(BlockPos.asLong(x, y, z))
 
     override fun isInsideBorder(x: Double, z: Double): Boolean = true
 
-    override fun getBlockState(pos: BlockPos): BlockState = states[pos] ?: AIR
+    override fun getBlockState(pos: BlockPos): BlockState =
+        sections.get(BlockPos.asLong(pos.x shr 4, pos.y shr 4, pos.z shr 4))?.get(index(pos.x, pos.y, pos.z)) ?: AIR
 
     override val height: Int get() = 384
 

@@ -46,7 +46,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * A player on an island course, told to [Options.canSpeedrun], moved by the keys and the view the navigator asks for.
+ * A player on an island course, with a [Options.speedrun], moved by the keys and the view the navigator asks for.
  *
  * @agent claude-opus-5-6
  */
@@ -70,7 +70,7 @@ internal class RunningTest {
      * A client turns the player before it moves, a server with the view asked for a tick ago. While the player stands,
      * its ticks last as long as the game's, so the searches get their time.
      */
-    private inner class Host(private val isClient: Boolean = true) {
+    private inner class Host(private val isClient: Boolean = true, speedrun: Speedrun? = Speedrun()) {
         val player = TestLevel(world).player(START, 90f)
         private val terrain = world.terrain()
         private val motion = PlayerMotion(terrain).also { it.reset(START, PlayerMotion.RESTING, onGround = true) }
@@ -85,7 +85,7 @@ internal class RunningTest {
             override fun look(rotation: ViewRotation, purpose: LookPurpose) {
                 view = rotation.yRot
             }
-        }, Options(riskyJumps = true, canSpeedrun = true))
+        }, Options(riskyJumps = true, speedrun = speedrun))
 
         val position: Vec3
             get() = motion.position
@@ -158,6 +158,36 @@ internal class RunningTest {
         host.tickUntil("jumped off") { host.position.x > 2 && host.position.y > 1 }
         val other = TestWorld.feet(8, 1, 0)
         host.tickUntil("arrived", other) { host.position.closerThan(other, RADIUS) }
+    }
+
+    @Test
+    fun `a host gets a run without playing it`() {
+        val host = Host()
+        val search = host.navigator.searchRun(GOAL, RADIUS)
+        while (!search.tick()) Thread.sleep(50)
+        assertFalse(host.hasStarted)
+        assertTrue(checkNotNull(search.run).ticks.last().position.closerThan(GOAL, RADIUS))
+    }
+
+    @Test
+    fun `a player whose search is cancelled starts with the best run so far`() {
+        val host = Host(speedrun = Speedrun().withThinkTicks(MAX_TICKS).withBudget(Long.MAX_VALUE))
+        host.tickUntil("found a run") { host.navigator.runSearch?.run != null }
+        host.navigator.runSearch?.cancel()
+        assertTrue(host.tickUntil("started") { host.hasStarted } < 20)
+        host.tickUntil("arrived") { host.position.closerThan(GOAL, RADIUS) }
+    }
+
+    @Test
+    fun `a player finds its way while twenty others work out runs`() {
+        val others = List(20) { Host() }
+        others.forEach { it.tickUntil("searched") { it.navigator.runSearch != null } }
+        val host = Host(speedrun = null)
+        val ticks = host.tickUntil("started") {
+            others.forEach { it.tick() }
+            host.hasStarted
+        }
+        assertTrue(ticks < 20, "Stood for $ticks ticks")
     }
 
     @Test

@@ -18,11 +18,11 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
-import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -37,13 +37,13 @@ internal class Flights(private val traits: MotionTraits) {
     /**
      * The air times by the heights that decide them, in sixteenths of a block.
      */
-    private val jumps = Int2IntOpenHashMap()
-    private val drops = Int2IntOpenHashMap()
+    private val jumps = ConcurrentHashMap<Int, Int>()
+    private val drops = ConcurrentHashMap<Int, Int>()
 
     /**
      * How far hops of so many ticks get off ground of some friction once each is as fast as the one before.
      */
-    private val distances = HashMap<Float, DoubleArray>()
+    private val distances = ConcurrentHashMap<Float, DoubleArray>()
 
     private fun distances(friction: Float): DoubleArray =
         distances.getOrPut(friction) { DoubleArray(LONGEST + 1) { steadyDistance(it, friction) } }

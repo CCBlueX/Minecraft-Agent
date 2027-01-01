@@ -20,3 +20,20 @@ dependencies {
     testImplementation(libs.fastutil)
     testImplementation(testFixtures(project(":v26_4_1-adapter")))
 }
+
+tasks.register<JavaExec>("benchmarkRuns") {
+    group = "verification"
+    description = "Runs the courses of a folder (-Pcourses) and compares the ticks with the record and the last time"
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "net.ccbluex.agent.navigation.run.RunBenchmark"
+    workingDir = temporaryDir
+    maxHeapSize = "4g"
+    jvmArgs("-XX:ActiveProcessorCount=${Runtime.getRuntime().availableProcessors() * 2}")
+    args(
+        file(providers.gradleProperty("courses").getOrElse("src/test/resources/courses")).path,
+        layout.buildDirectory.file("runs.tsv").get().asFile.path,
+        providers.gradleProperty("budget").getOrElse("20000000"),
+        providers.gradleProperty("seed").getOrElse("0"),
+        providers.gradleProperty("every").getOrElse("1"),
+    )
+}
