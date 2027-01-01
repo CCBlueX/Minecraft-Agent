@@ -19,10 +19,12 @@
 
 use super::Blueprint;
 use crate::math::{BlockPos, Direction, IVec3};
+use crate::navigation::Options;
 use crate::skills::Agent;
 use crate::skills::blocks::is_open;
 use crate::world::Region;
 use rustc_hash::FxHashSet;
+use std::sync::Arc;
 
 const MARGIN: i32 = 5;
 
@@ -31,6 +33,7 @@ pub(super) struct Site {
     min: BlockPos,
     max: BlockPos,
     before: FxHashSet<BlockPos>,
+    reserved: Arc<FxHashSet<BlockPos>>,
 }
 
 impl Site {
@@ -41,6 +44,7 @@ impl Site {
             min: min - margin,
             max: max + margin,
             before: FxHashSet::default(),
+            reserved: Arc::new(blueprint.reserved().collect()),
         };
         site.before = site.blocks(region).collect();
         site
@@ -78,19 +82,33 @@ impl Agent {
                 return;
             };
             let sides = Direction::ALL;
-            let is_gone = self.walk_to_work(pos, &sides).await && self.break_block(pos).await;
+            let is_gone = self.walk_to_work(pos, &sides, site).await && self.break_block(pos).await;
             if !is_gone {
                 skipped.insert(pos);
             }
         }
     }
 
-    pub(super) async fn walk_to_work(&self, pos: BlockPos, sides: &[Direction]) -> bool {
+    pub(super) fn scaffolding(&self, can_break: bool, site: &Site) -> Options {
+        Options {
+            can_break,
+            can_place: true,
+            reserved: Arc::clone(&site.reserved),
+            ..self.options()
+        }
+    }
+
+    pub(super) async fn walk_to_work(
+        &self,
+        pos: BlockPos,
+        sides: &[Direction],
+        site: &Site,
+    ) -> bool {
         if self.can_reach(pos, sides) {
             return true;
         }
         for can_break in [false, true] {
-            let options = self.scaffolding(can_break);
+            let options = self.scaffolding(can_break, site);
             if self.walk_into_reach_with(pos, sides, options).await {
                 return true;
             }

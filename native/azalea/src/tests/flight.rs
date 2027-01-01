@@ -44,7 +44,7 @@ struct Report {
 /// @agent claude-opus-5-6
 async fn fly(bot: Client, console: Console, gear: Arc<[&'static str]>) -> Report {
     let agent = bot.agent();
-    while !agent.is_alive() || !agent.player().on_ground {
+    while !agent.is_alive() {
         bot.wait_ticks(20).await;
     }
     let name = bot_name(0);
