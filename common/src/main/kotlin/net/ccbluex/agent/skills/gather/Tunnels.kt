@@ -63,13 +63,14 @@ public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
  */
 internal suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: String): Boolean {
     val level = body.level
+    val feet = body.player.blockPosition()
     val floor = next.below()
     val block = body.player.inventory.buildingBlockSlot()
     val bridges = level.getBlockState(floor).canBeReplaced() && level.getFluidState(floor).isEmpty && block != null
     val kept = cells.firstOrNull { !mayBreak(it) }
     val danger = when {
         kept != null -> "may not break ${level.getBlockState(kept)}"
-        leadsIntoCave(level, body.player.blockPosition(), next) -> "a cave"
+        next.y <= feet.y && leadsIntoCave(level, feet, next) -> "a cave"
         hasFallingAbove(level, cells) -> "it would fall in"
         !isSafeToOpen(level, cells) -> "a fluid near"
         !bridges && !isSafeToDig(level, cells, floor) -> "no floor"
