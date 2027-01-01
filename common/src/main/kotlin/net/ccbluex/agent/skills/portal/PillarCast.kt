@@ -115,10 +115,12 @@ internal open class PillarCast(
             .filterNot(::isCast)
         if (cells.isEmpty()) return null
         for (cell in listOfNotNull(drain(column), site.at(column, 0))) {
-            if (!isCast(cell) && !level.getBlockState(cell).isAir) standLow()
-            if (!isCast(cell) && !level.getBlockState(cell).isAir && !agent.dig(cell, forDrops = false)) {
-                return "could not dig ${cell.toShortString()}"
+            if (isCast(cell) || level.getBlockState(cell).isAir) continue
+            val isOpen = (1..2).any {
+                standLow()
+                agent.dig(cell, forDrops = false)
             }
+            if (!isOpen) return "could not dig ${cell.toShortString()}"
         }
         val water = site.at(column, 5)
         (climbed(column) ?: pourWater(water, site.at(column, 5, -1), site.front))?.let { return it }
