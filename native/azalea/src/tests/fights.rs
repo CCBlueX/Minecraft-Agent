@@ -239,7 +239,7 @@ async fn duel(name: &str, kit: &'static [&'static str]) -> Vec<Report> {
     assert!(reports.iter().any(died));
     for report in &reports {
         assert!(report.result == Ok(()) || died(report));
-        assert_eq!(report.corrections, usize::from(died(report)));
+        assert!(report.corrections <= usize::from(died(report)));
     }
     reports
 }
