@@ -817,12 +817,14 @@ public final class net/ccbluex/agent/navigation/Options {
 public abstract interface class net/ccbluex/agent/navigation/PlaceableBlocks {
 	public static final field Companion Lnet/ccbluex/agent/navigation/PlaceableBlocks$Companion;
 	public static fun getDEFAULT ()Lnet/ccbluex/agent/navigation/PlaceableBlocks;
+	public static fun getWITHOUT_WOOD ()Lnet/ccbluex/agent/navigation/PlaceableBlocks;
 	public abstract fun isPlaceable (Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	public fun isUnfavourable (Lnet/ccbluex/agent/world/item/ItemStack;)Z
 }
 
 public final class net/ccbluex/agent/navigation/PlaceableBlocks$Companion {
 	public final fun getDEFAULT ()Lnet/ccbluex/agent/navigation/PlaceableBlocks;
+	public final fun getWITHOUT_WOOD ()Lnet/ccbluex/agent/navigation/PlaceableBlocks;
 }
 
 public abstract interface class net/ccbluex/agent/navigation/Progress {
@@ -2293,11 +2295,6 @@ public final class net/ccbluex/agent/skills/dragon/DragonOrbit {
 	public static final fun nodes (Lnet/ccbluex/agent/math/BlockPos;)Ljava/util/List;
 	public static final fun nodes (Lnet/ccbluex/agent/math/BlockPos;I)Ljava/util/List;
 	public static synthetic fun nodes$default (Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Ljava/util/List;
-	public static final fun predictNextNodes (Lnet/ccbluex/agent/world/entity/EnderDragon;)Ljava/util/List;
-	public static final fun predictNextNodes (Lnet/ccbluex/agent/world/entity/EnderDragon;I)Ljava/util/List;
-	public static final fun predictNextNodes (Lnet/ccbluex/agent/world/entity/EnderDragon;ILnet/ccbluex/agent/math/BlockPos;)Ljava/util/List;
-	public static final fun predictNextNodes (Lnet/ccbluex/agent/world/entity/EnderDragon;ILnet/ccbluex/agent/math/BlockPos;I)Ljava/util/List;
-	public static synthetic fun predictNextNodes$default (Lnet/ccbluex/agent/world/entity/EnderDragon;ILnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Ljava/util/List;
 	public static final fun predictPillarEtaTicks (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/BlockPos;)I
 	public static final fun predictPillarEtaTicks (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;)I
 	public static synthetic fun predictPillarEtaTicks$default (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;ILjava/lang/Object;)I
@@ -2450,9 +2447,6 @@ public final class net/ccbluex/agent/skills/dragon/ZeroCycle {
 	public static final fun findPillarTopSite (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
 	public static final fun findPillarTopSite (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
 	public static synthetic fun findPillarTopSite$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
-	public static final fun isApproachingPillar (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;)Z
-	public static final fun isApproachingPillar (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;D)Z
-	public static synthetic fun isApproachingPillar$default (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/Vec3;DILjava/lang/Object;)Z
 	public static final fun predictHeadPosition (Lnet/ccbluex/agent/world/entity/EnderDragon;)Lnet/ccbluex/agent/math/Vec3;
 	public static final fun predictHeadPosition (Lnet/ccbluex/agent/world/entity/EnderDragon;I)Lnet/ccbluex/agent/math/Vec3;
 	public static synthetic fun predictHeadPosition$default (Lnet/ccbluex/agent/world/entity/EnderDragon;IILjava/lang/Object;)Lnet/ccbluex/agent/math/Vec3;
@@ -3812,10 +3806,6 @@ public final class net/ccbluex/agent/skills/gather/BlockScanKt {
 	public static final fun nearestOnSurface (Lnet/ccbluex/agent/world/Level;Lnet/ccbluex/agent/math/BlockPos;ILjava/util/function/BiPredicate;)Lnet/ccbluex/agent/math/BlockPos;
 }
 
-public final class net/ccbluex/agent/skills/gather/CavesKt {
-	public static final fun isInCave (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Z
-}
-
 public final class net/ccbluex/agent/skills/gather/DropsKt {
 	public static final fun mine (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun mine (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -4171,7 +4161,6 @@ public final class net/ccbluex/agent/skills/nether/BarteringKt {
 	public static final fun corralPiglinsInPit (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun corralPiglinsInPit (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun corralPiglinsInPit$default (Lnet/ccbluex/agent/skills/Agent;IDILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun isWearingGoldArmor (Lnet/ccbluex/agent/skills/Agent;)Z
 }
 
 public final class net/ccbluex/agent/skills/nether/BastionArchetype : java/lang/Enum {
@@ -4309,9 +4298,6 @@ public final class net/ccbluex/agent/skills/nether/GhastDefenseKt {
 }
 
 public final class net/ccbluex/agent/skills/nether/NetherNavigationKt {
-	public static final fun bridgeNetherGap (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/Vec3;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun bridgeNetherGap (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/Vec3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun bridgeNetherGap$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/Vec3;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun netherBlindTravel (Lnet/ccbluex/agent/skills/Agent;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun netherBlindTravel (Lnet/ccbluex/agent/skills/Agent;IIZDLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun netherBlindTravel (Lnet/ccbluex/agent/skills/Agent;IIZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -4401,6 +4387,8 @@ public final class net/ccbluex/agent/skills/night/NightActionsKt {
 
 public final class net/ccbluex/agent/skills/night/ShelterKt {
 	public static final fun canDigIn (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Z
+	public static final fun canDigIn (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;F)Z
+	public static synthetic fun canDigIn$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;FILjava/lang/Object;)Z
 	public static final fun climbOut (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun climbOut (Lnet/ccbluex/agent/skills/Agent;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun climbOut$default (Lnet/ccbluex/agent/skills/Agent;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
