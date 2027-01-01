@@ -19,6 +19,7 @@
 
 use super::bot::BotItem;
 use super::catalog;
+use super::packets::Cooldowns;
 use super::stacks;
 use super::tools;
 use crate::blocks::registry;
@@ -71,6 +72,7 @@ pub(crate) struct Limbs {
     menu: item::Menu,
     vitals: Vitals,
     day_time: u64,
+    cooldowns: Cooldowns,
     attack_strength: f32,
     is_using_item: bool,
     is_sneaking: bool,
@@ -109,6 +111,7 @@ impl Default for Limbs {
             menu: item::Menu::default(),
             vitals: Vitals::default(),
             day_time: 0,
+            cooldowns: Cooldowns::default(),
             attack_strength: 1.0,
             is_using_item: false,
             is_sneaking: false,
@@ -164,6 +167,7 @@ impl Limbs {
         self.predictions = mem::take(&mut *bot.predictions);
         self.sent_slot = bot.sent_slot.as_ref().map(|sent| sent.slot);
         self.mining = bot.mining.map(|mining| mining.pos);
+        self.cooldowns.clone_from(bot.cooldowns);
         self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
         let (health, absorption, hunger, active, bed, using, attributes) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
@@ -403,6 +407,10 @@ impl Body for Limbs {
 
     fn day_time(&self) -> u64 {
         self.day_time
+    }
+
+    fn cooldown(&self, item: item::Item) -> u32 {
+        self.cooldowns.of(item)
     }
 
     fn attack_strength(&self) -> f32 {

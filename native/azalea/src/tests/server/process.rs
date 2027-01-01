@@ -35,7 +35,6 @@ spawn-protection=0
 difficulty=peaceful
 gamemode=survival
 max-players=500
-entity-broadcast-range-percentage=10
 allow-flight=true
 enforce-secure-profile=false
 pause-when-empty-seconds=-1
@@ -44,6 +43,7 @@ sync-chunk-writes=false
 
 const FLAT: &str = "level-type=minecraft:flat
 generate-structures=false
+entity-broadcast-range-percentage=10
 view-distance=5
 simulation-distance=5
 ";

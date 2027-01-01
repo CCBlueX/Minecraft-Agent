@@ -18,4 +18,5 @@
  */
 
 mod catalog;
+mod hud;
 mod tools;

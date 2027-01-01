@@ -28,7 +28,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-const SEED: i64 = 1;
+const SEED: i64 = 3;
 
 /// @agent claude-opus-5-6
 type Goal = fn(Agent) -> Pin<Box<dyn Future<Output = Result<(), Obstacle>> + Send>>;

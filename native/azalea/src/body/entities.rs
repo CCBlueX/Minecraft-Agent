@@ -57,6 +57,7 @@ impl SeenItem<'_, '_> {
         Living {
             health: self.health.map_or(0.0, |health| **health),
             hurt_time: looks.hurt_time,
+            swing_time: looks.swing_time,
             is_baby: self.is_baby.is_some_and(|is_baby| **is_baby),
             is_sheared: self.is_sheared.is_some_and(|is_sheared| **is_sheared),
             wool_color: looks.wool_color,

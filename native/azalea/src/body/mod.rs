@@ -20,6 +20,7 @@
 mod bot;
 mod catalog;
 mod entities;
+mod hud;
 mod limbs;
 mod packets;
 mod stacks;
@@ -28,5 +29,8 @@ pub(crate) mod tools;
 pub(crate) use bot::Bot;
 pub(crate) use catalog::catalog;
 pub(crate) use entities::look_around;
+pub(crate) use hud::update_hud;
 pub(crate) use limbs::Limbs;
-pub(crate) use packets::{tick_senses, update_senses};
+pub(crate) use packets::{Cooldowns, tick_senses, update_senses};
+
+pub use hud::{Hud, Sidebar};

@@ -26,7 +26,7 @@ pub(crate) use walk::Navigation;
 
 pub use walk::NavigationEvent;
 
-use crate::body::{look_around, tick_senses, update_senses};
+use crate::body::{look_around, tick_senses, update_hud, update_senses};
 use crate::motion::adopt_state;
 use azalea::app::{App, Plugin, PreUpdate, Update};
 use azalea::client_inventory::InventorySystems;
@@ -70,7 +70,7 @@ impl Plugin for NavigationPlugin {
                     .before(InventorySystems)
                     .in_set(PathfinderSystems),
             )
-            .add_systems(Update, update_senses)
+            .add_systems(Update, (update_senses, update_hud))
             .add_systems(
                 GameTick,
                 (

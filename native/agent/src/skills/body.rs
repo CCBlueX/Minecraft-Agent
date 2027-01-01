@@ -18,7 +18,7 @@
  */
 
 use super::entity::{Entity, Vitals};
-use crate::item::{Catalog, Click, Inventory, Menu};
+use crate::item::{Catalog, Click, Inventory, Item, Menu};
 use crate::math::DVec3;
 use crate::navigation;
 use std::any::Any;
@@ -46,6 +46,8 @@ pub trait Body: navigation::Body + Any + Send {
     fn day_time(&self) -> u64;
 
     fn attack_strength(&self) -> f32;
+
+    fn cooldown(&self, item: Item) -> u32;
 
     fn is_using_item(&self) -> bool;
 

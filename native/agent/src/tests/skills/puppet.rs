@@ -378,6 +378,10 @@ impl Body for Puppet {
         self.day_time
     }
 
+    fn cooldown(&self, _: Item) -> u32 {
+        0
+    }
+
     fn attack_strength(&self) -> f32 {
         1.0
     }

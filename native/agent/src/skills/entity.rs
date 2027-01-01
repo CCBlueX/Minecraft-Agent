@@ -69,6 +69,7 @@ impl Vitals {
 pub struct Living {
     pub health: f32,
     pub hurt_time: u8,
+    pub swing_time: u8,
     pub is_baby: bool,
     pub is_sheared: bool,
     pub wool_color: Option<u8>,

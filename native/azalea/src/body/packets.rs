@@ -17,16 +17,22 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::catalog;
 use super::stacks::stack;
 use azalea::ecs::prelude::*;
 use azalea::entity::EntityDataValue;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::metadata::Sheep;
 use azalea::packet::game::ReceiveGamePacketEvent;
-use azalea::protocol::packets::game::{ClientboundGamePacket, ClientboundSetEquipment};
+use azalea::protocol::packets::game::c_animate::AnimationAction;
+use azalea::protocol::packets::game::{
+    ClientboundCooldown, ClientboundGamePacket, ClientboundSetEquipment,
+};
 use azalea::registry::data::WorldClock;
 use azalea::registry::item::components::EquipmentSlot;
-use minecraft_agent::item::ItemStack;
+use minecraft_agent::item::{Item, ItemStack};
+
+const SWING_TICKS: u8 = 6;
 
 /// @agent claude-opus-5-6
 #[derive(Component, Debug, Default)]
@@ -43,11 +49,38 @@ impl Clock {
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
+pub(crate) struct Cooldowns(Vec<(Item, u32)>);
+
+impl Cooldowns {
+    pub fn of(&self, item: Item) -> u32 {
+        let cooldown = self.0.iter().find(|(other, _)| *other == item);
+        cooldown.map_or(0, |(_, ticks)| *ticks)
+    }
+
+    fn start(&mut self, packet: &ClientboundCooldown) {
+        let group = packet.cooldown_group.to_string();
+        if let Some(item) = catalog().item(group.trim_start_matches("minecraft:")) {
+            self.0.retain(|(other, _)| *other != item);
+            self.0.push((item, packet.duration));
+        }
+    }
+
+    fn tick(&mut self) {
+        self.0.retain_mut(|(_, ticks)| {
+            *ticks = ticks.saturating_sub(1);
+            *ticks > 0
+        });
+    }
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Component, Debug, Default)]
 pub(crate) struct Looks {
     pub armor: [ItemStack; 4],
     pub main_hand: ItemStack,
     pub off_hand: ItemStack,
     pub hurt_time: u8,
+    pub swing_time: u8,
     pub wool_color: Option<u8>,
 }
 
@@ -72,6 +105,7 @@ impl Looks {
 pub(crate) fn update_senses(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
     mut bots: Query<(&EntityIdIndex, Option<&mut Clock>)>,
+    mut cooldowns: Query<&mut Cooldowns>,
     mut looks: Query<&mut Looks>,
     sheep: Query<(), With<Sheep>>,
     mut commands: Commands,
@@ -96,6 +130,18 @@ pub(crate) fn update_senses(
                 }
                 continue;
             }
+            ClientboundGamePacket::Cooldown(packet) => {
+                if let Ok(mut cooldowns) = cooldowns.get_mut(event.entity) {
+                    cooldowns.start(packet);
+                }
+                continue;
+            }
+            ClientboundGamePacket::Animate(packet) => match packet.action {
+                AnimationAction::SwingMainHand | AnimationAction::SwingOffHand => {
+                    (packet.id, Box::new(|looks| looks.swing_time = SWING_TICKS))
+                }
+                _ => continue,
+            },
             ClientboundGamePacket::SetEquipment(packet) => {
                 let packet = packet.clone();
                 (packet.entity_id, Box::new(move |looks| looks.wear(&packet)))
@@ -137,13 +183,21 @@ pub(crate) fn update_senses(
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn tick_senses(mut clocks: Query<&mut Clock>, mut looks: Query<&mut Looks>) {
+pub(crate) fn tick_senses(
+    mut clocks: Query<&mut Clock>,
+    mut cooldowns: Query<&mut Cooldowns>,
+    mut looks: Query<&mut Looks>,
+) {
+    for mut cooldowns in &mut cooldowns {
+        cooldowns.tick();
+    }
     for mut clock in &mut clocks {
         clock.ticks += f64::from(clock.rate);
     }
     for mut looks in &mut looks {
-        if looks.hurt_time > 0 {
-            looks.hurt_time -= 1;
+        if looks.hurt_time > 0 || looks.swing_time > 0 {
+            looks.hurt_time = looks.hurt_time.saturating_sub(1);
+            looks.swing_time = looks.swing_time.saturating_sub(1);
         }
     }
 }
