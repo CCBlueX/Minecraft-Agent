@@ -18,5 +18,6 @@
  */
 
 mod math;
+mod pathfinder;
 mod simulation;
 mod world;

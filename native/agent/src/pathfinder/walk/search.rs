@@ -1,0 +1,288 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::line::Line;
+use super::moves::Moves;
+use super::{Abilities, Route, costs};
+use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
+use crate::pathfinder::route::{Failure, Goal, Limits, Node, Nodes, Outcome, START};
+use crate::pathfinder::terrain::Terrain;
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug)]
+struct Open {
+    estimate: f64,
+    cost: f32,
+    node: u32,
+}
+
+impl Ord for Open {
+    #[inline]
+    fn cmp(&self, other: &Self) -> Ordering {
+        other
+            .estimate
+            .total_cmp(&self.estimate)
+            .then_with(|| self.cost.total_cmp(&other.cost))
+            .then_with(|| other.node.cmp(&self.node))
+    }
+}
+
+impl PartialOrd for Open {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for Open {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for Open {}
+
+/// @agent claude-opus-5-6
+pub struct Search {
+    terrain: Arc<Terrain>,
+    abilities: Arc<Abilities>,
+    goal: Arc<dyn Goal>,
+    start: DVec3,
+    limits: Limits,
+    line: Line,
+    nodes: Nodes,
+    open: BinaryHeap<Open>,
+    nearest: (f64, u32),
+    visited: u32,
+    outcome: Option<Outcome<Route>>,
+}
+
+impl Search {
+    pub fn new(
+        terrain: Arc<Terrain>,
+        abilities: Arc<Abilities>,
+        start: DVec3,
+        goal: Arc<dyn Goal>,
+        limits: Limits,
+    ) -> Self {
+        let mut search = Self {
+            line: Line::new(terrain.rules(), &abilities, &*goal),
+            terrain,
+            abilities,
+            goal,
+            start,
+            limits,
+            nodes: Nodes::default(),
+            open: BinaryHeap::new(),
+            nearest: (f64::INFINITY, START),
+            visited: 0,
+            outcome: None,
+        };
+        search.begin();
+        search
+    }
+
+    fn begin(&mut self) {
+        let pos = start_node(&self.terrain, self.start);
+        if self.goal.is_goal(pos) {
+            self.outcome = Some(Outcome::AlreadyThere);
+            return;
+        }
+        self.nodes.clear(&self.terrain);
+        if !self.nodes.contains(pos) {
+            self.outcome = Some(Outcome::Failed(Failure::NoPath));
+            return;
+        }
+        if let Some(index) = self.nodes.offer(pos, START, 0.0) {
+            if self.terrain.is_underwater(pos) {
+                let left = moves_underwater(300) - moves_underwater(self.abilities.air);
+                self.nodes.get_mut(index).dive = left.clamp(0, 300) as u16;
+            }
+            self.open.push(Open {
+                estimate: self.line.estimate(pos, &*self.goal),
+                cost: 0.0,
+                node: index,
+            });
+        }
+    }
+
+    pub fn outcome(&self) -> Option<&Outcome<Route>> {
+        self.outcome.as_ref()
+    }
+
+    pub fn into_outcome(self) -> Option<Outcome<Route>> {
+        self.outcome
+    }
+
+    pub fn visited(&self) -> u32 {
+        self.visited
+    }
+
+    pub fn run(mut self) -> Outcome<Route> {
+        loop {
+            self.advance(u32::MAX);
+            if let Some(outcome) = self.outcome.take() {
+                return outcome;
+            }
+        }
+    }
+
+    pub fn preview(&self) -> Option<Vec<BlockPos>> {
+        (self.nearest.1 != START).then(|| self.nodes.path(self.nearest.1))
+    }
+
+    pub fn advance(&mut self, nodes: u32) -> Option<&Outcome<Route>> {
+        let terrain = Arc::clone(&self.terrain);
+        let abilities = Arc::clone(&self.abilities);
+        let mut left = nodes;
+        while self.outcome.is_none() && left > 0 {
+            let is_cancelled = self.visited.is_multiple_of(64) && {
+                let cancel = self.limits.cancel.as_ref();
+                cancel.is_some_and(|cancel| cancel.load(Relaxed))
+            };
+            if is_cancelled {
+                self.outcome = Some(Outcome::Failed(Failure::Cancelled));
+                break;
+            }
+            let Some(open) = self.open.pop() else {
+                self.outcome = Some(self.closest_or(Failure::NoPath));
+                break;
+            };
+            if self.nodes.get(open.node).is_closed {
+                continue;
+            }
+            if self.visited >= self.limits.max_nodes {
+                self.outcome = Some(self.closest_or(Failure::TooComplex));
+                break;
+            }
+            self.visited += 1;
+            left -= 1;
+            self.visit(&terrain, &abilities, open.node);
+        }
+        self.outcome.as_ref()
+    }
+
+    fn visit(&mut self, terrain: &Terrain, abilities: &Abilities, index: u32) {
+        let node = self.nodes.get_mut(index);
+        node.is_closed = true;
+        let node = *node;
+        let pos = self.nodes.pos(index);
+        let goal = &*self.goal;
+        let distance = goal.distance(pos);
+        if distance < self.nearest.0 {
+            self.nearest = (distance, index);
+        }
+        if goal.is_goal(pos) {
+            let path = self.nodes.path(index);
+            self.outcome = Some(self.route(&path, true));
+            return;
+        }
+        let max_dive = moves_underwater(300) as u16;
+        let (nodes, open, line) = (&mut self.nodes, &mut self.open, &self.line);
+        Moves::new(terrain, abilities, pos).for_each(&mut |edge, changes| {
+            let to = edge.to;
+            let is_under = terrain.is_underwater(to);
+            let is_up = (to.x, to.z) == (pos.x, pos.z) && to.y > pos.y;
+            let placed = node.placed + changes.places.len() as u32;
+            if node.dive >= max_dive && is_under && !is_up
+                || placed > abilities.placeable_blocks
+                || !abilities.avoid.is_empty() && abilities.avoid.contains(&to)
+                || !nodes.contains(to)
+            {
+                return;
+            }
+            let cost = node.cost + edge.cost;
+            if let Some(reached) = nodes.offer(to, index, cost) {
+                let next: &mut Node = nodes.get_mut(reached);
+                next.placed = placed;
+                next.dive = if is_under { node.dive + 1 } else { 0 };
+                let left = if goal.is_goal(to) {
+                    goal.remaining(to) * abilities.walk()
+                } else {
+                    line.estimate(to, goal)
+                };
+                open.push(Open {
+                    estimate: cost + left,
+                    cost: cost as f32,
+                    node: reached,
+                });
+            }
+        });
+    }
+
+    fn closest_or(&self, failure: Failure) -> Outcome<Route> {
+        let mut path = self.nodes.path(self.nearest.1);
+        let ends = (path[0], path[path.len() - 1]);
+        let has_spent_all = self.abilities.placeable_blocks > 0
+            && self.nodes.get(self.nearest.1).placed >= self.abilities.placeable_blocks;
+        if has_spent_all {
+            let grounded = path.iter().rposition(|pos| self.terrain.is_node(*pos));
+            path.truncate(grounded.map_or(0, |last| last + 1));
+        }
+        if path.len() < 2 || self.goal.distance(ends.0) - self.goal.distance(ends.1) < 1.0 {
+            return Outcome::Failed(failure);
+        }
+        self.route(&path, false)
+    }
+
+    fn route(&self, path: &[BlockPos], can_reach: bool) -> Outcome<Route> {
+        let steps = path
+            .windows(2)
+            .map(|ends| Moves::new(&self.terrain, &self.abilities, ends[0]).step(ends[1], None))
+            .collect::<Option<Vec<_>>>();
+        match steps {
+            Some(steps) => Outcome::Found(Route {
+                start: self.start,
+                steps,
+                can_reach,
+            }),
+            None => Outcome::Failed(Failure::NoPath),
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
+fn moves_underwater(air: i32) -> i32 {
+    (f64::from(air / 2) / costs::SWIM) as i32
+}
+
+/// @agent claude-opus-5-6
+fn start_node(terrain: &Terrain, start: DVec3) -> BlockPos {
+    let node = block_pos(start);
+    let here = [node, node + IVec3::Y, node - IVec3::Y];
+    if let Some(found) = here.into_iter().find(|pos| terrain.is_node(*pos)) {
+        return found;
+    }
+    let half = f64::from(0.6f32) / 2.0;
+    let mut best = (f64::MAX, node);
+    for x in floor(start.x - half)..=floor(start.x + half) {
+        for z in floor(start.z - half)..=floor(start.z + half) {
+            let pos = BlockPos::new(x, node.y, z);
+            let (along_x, along_z) = (f64::from(x) + 0.5 - start.x, f64::from(z) + 0.5 - start.z);
+            let distance = along_x * along_x + along_z * along_z;
+            if pos != node && distance < best.0 && terrain.is_node(pos) {
+                best = (distance, pos);
+            }
+        }
+    }
+    best.1
+}

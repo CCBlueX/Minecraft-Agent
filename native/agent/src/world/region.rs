@@ -97,6 +97,10 @@ impl Region {
         self.min_y
     }
 
+    pub fn max_y(&self) -> i32 {
+        self.max_y
+    }
+
     pub fn has_fast_lava(&self) -> bool {
         self.has_fast_lava
     }
