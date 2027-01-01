@@ -350,7 +350,7 @@ public class Passage(
             )
         }
 
-        private const val HORIZON_TICKS = 30
+        internal const val HORIZON_TICKS = 30
         private const val TURN_TICKS = 6
         private const val SAMPLE_TICKS = 5
         private const val WINDOW = 24

@@ -45,9 +45,9 @@ public class NativePassage(
     private val rockets: Rockets,
     clearance: Double,
     landsAtTarget: Boolean,
-) : Steering, AutoCloseable {
+) : Steering {
 
-    private val arena = Arena.ofShared()
+    private val arena = Arena.ofAuto()
     private val passage = Arena.ofConfined().use { local ->
         create(arena, FREE) { out ->
             NEW.invoke(local.allocate(VECTOR, NativePlayer.ALIGNMENT).also { it.setVector(0, target) }, clearance,
@@ -55,6 +55,16 @@ public class NativePassage(
         }
     }
     private val steering = arena.allocate(SIZE, NativePlayer.ALIGNMENT)
+        .also { it.set(JAVA_DOUBLE, 56, Double.POSITIVE_INFINITY) }
+
+    /**
+     * Whether touching down unhurt next to the target ends the glide.
+     */
+    public var landsAtTarget: Boolean = landsAtTarget
+        set(value) {
+            if (value != field) NativeLibrary.check(LAND.invoke(passage, byte(value)) as Int)
+            field = value
+        }
     private var terrain: MemorySegment? = null
 
     /**
@@ -71,14 +81,15 @@ public class NativePassage(
      * Copies [blocks] for the ticks from here on.
      */
     public fun show(blocks: NativeSnapshot) {
-        terrain = blocks.toTerrain(Arena.ofAuto())
+        terrain?.let { blocks.updateTerrain(it) } ?: run { terrain = blocks.toTerrain(Arena.ofAuto()) }
     }
 
     public fun follow(route: Route, reachesTarget: Boolean = route.canReach) {
+        val corners = route.points.toList()
         Arena.ofConfined().use { local ->
-            val points = local.allocate(JAVA_DOUBLE, route.points.size * 3L)
-            route.points.forEachIndexed { index, point -> points.setVector(index * VECTOR, point) }
-            NativeLibrary.check(FOLLOW.invoke(passage, points, route.points.size, byte(reachesTarget)) as Int)
+            val points = local.allocate(JAVA_DOUBLE, corners.size * 3L)
+            corners.forEachIndexed { index, point -> points.setVector(index * VECTOR, point) }
+            NativeLibrary.check(FOLLOW.invoke(passage, points, corners.size, byte(reachesTarget)) as Int)
         }
     }
 
@@ -97,16 +108,13 @@ public class NativePassage(
         )
     }
 
-    override fun close() {
-        arena.close()
-    }
-
     private companion object {
         const val SIZE = 88L
 
         val NEW = NativeLibrary.function("ma_passage_new", ADDRESS, JAVA_DOUBLE, JAVA_BYTE, ADDRESS)
         val FREE = NativeLibrary.function("ma_passage_free", ADDRESS)
         val FOLLOW = NativeLibrary.function("ma_passage_follow", ADDRESS, ADDRESS, JAVA_INT, JAVA_BYTE)
+        val LAND = NativeLibrary.function("ma_passage_land", ADDRESS, JAVA_BYTE)
         val STEER = NativeLibrary.function("ma_passage_steer", ADDRESS, ADDRESS, ADDRESS)
     }
 }

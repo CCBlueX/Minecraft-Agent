@@ -193,6 +193,15 @@ pub unsafe extern "C" fn ma_passage_steer(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn ma_passage_land(passage: *mut Passage, lands: u8) -> i32 {
+    guard(|| unsafe {
+        get_mut(passage, "the passage")?.lands = lands != 0;
+        Ok(0)
+    })
+}
+
+/// @agent claude-opus-5-6
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ma_passage_free(passage: *mut Passage) -> i32 {
     unsafe { free(passage) }
 }

@@ -158,6 +158,20 @@ pub unsafe extern "C" fn ma_terrain_new(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn ma_terrain_update(
+    terrain: *mut Arc<Terrain>,
+    region: *const Region,
+) -> i32 {
+    guard(|| unsafe {
+        let terrain = get_mut(terrain, "the terrain")?;
+        let region = get(region, "the region")?.clone();
+        *terrain = Arc::new(terrain.update(region));
+        Ok(0)
+    })
+}
+
+/// @agent claude-opus-5-6
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ma_terrain_free(terrain: *mut Arc<Terrain>) -> i32 {
     unsafe { free(terrain) }
 }

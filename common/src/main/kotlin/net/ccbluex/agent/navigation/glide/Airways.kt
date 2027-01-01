@@ -23,7 +23,6 @@ import net.ccbluex.agent.natives.nativeAirway
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.glide.AirwaySearch
-import net.ccbluex.agent.pathfinder.glide.Passage
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
@@ -33,7 +32,7 @@ import net.ccbluex.agent.math.Vec3
 import java.util.concurrent.TimeUnit
 
 /**
- * Searches the routes a [Passage] follows: from where the glide is, again when it drifts off, nears the end of a
+ * Searches the routes a [LivePassage] follows: from where the glide is, again when it drifts off, nears the end of a
  * route that stops where the loaded blocks end, the goal moves, or a while has passed and more blocks are known.
  *
  * @agent claude-opus-5-5
@@ -48,7 +47,7 @@ internal class Airways(private val context: NavigationContext) {
     /**
      * Hands [passage] the routes found for it so far and searches the next one when due.
      */
-    fun tick(passage: Passage, goal: Vec3, radius: Double) {
+    fun tick(passage: LivePassage, goal: Vec3, radius: Double) {
         routes.tick()
         when (val result = routes.poll()) {
             is Outcome.Found -> {
@@ -84,7 +83,7 @@ internal class Airways(private val context: NavigationContext) {
         }
     }
 
-    private fun accept(passage: Passage, route: Route) {
+    private fun accept(passage: LivePassage, route: Route) {
         passage.follow(route, reachesGoal)
         hasRoute = true
         foundAt = routes.ticks

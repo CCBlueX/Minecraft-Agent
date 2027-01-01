@@ -25,11 +25,13 @@ use crate::flight::{
 };
 use crate::glide::{
     Glide, Steering, ma_airway_new, ma_elytra_tick, ma_glide_new, ma_passage_follow,
-    ma_passage_free, ma_passage_new, ma_passage_steer,
+    ma_passage_free, ma_passage_land, ma_passage_new, ma_passage_steer,
 };
 use crate::search::Goal;
+use crate::terrain::ma_terrain_update;
 use minecraft_agent::math::{DVec3, IVec3};
 use minecraft_agent::pathfinder::field::Fields;
+use minecraft_agent::pathfinder::glide;
 use minecraft_agent::pathfinder::terrain::{Passage, Rules, Terrain};
 use minecraft_agent::simulation::Pitch;
 use minecraft_agent::testing::{AIR, STONE, world};
@@ -280,4 +282,38 @@ fn bears_any_number() {
         }
     }
     unsafe { ma_fields_free(fields) };
+}
+
+#[test]
+fn steers_around_what_appears() {
+    let mut terrain = terrain();
+    let size = IVec3::new(96, 64, 48);
+    let wall = |pos: IVec3| pos.x == 24 && (pos.z < 36 || pos.y < 30);
+    let walled = world(Mechanics::V26_4_1, IVec3::ZERO, size - 1, |pos| {
+        if pos.y < 4 || wall(pos) { STONE } else { AIR }
+    });
+    let region = walled.region(IVec3::ZERO, size - 1);
+    let mut passage = null_mut();
+    let steer = |passage: *mut glide::Passage, terrain: &Arc<Terrain>| {
+        let mut steering = Steering {
+            position: START,
+            delta: [1.2, 0.0, 0.0],
+            ..Steering::default()
+        };
+        assert_eq!(
+            unsafe { ma_passage_steer(passage, terrain, &raw mut steering) },
+            0
+        );
+        steering.y_rot
+    };
+    unsafe {
+        ma_passage_new(&GOAL.center, 1.0, 1, &raw mut passage);
+        assert_eq!(ma_passage_land(passage, 0), 0);
+        ma_passage_follow(passage, [START, [60.5, 36.0, 24.5]].as_ptr(), 2, 0);
+        let free = steer(passage, &terrain);
+        assert_eq!(ma_terrain_update(&raw mut terrain, &raw const region), 0);
+        assert!((steer(passage, &terrain) - free).abs() > 10.0);
+        assert_eq!(ma_terrain_update(&raw mut terrain, null_mut()), -1);
+        ma_passage_free(passage);
+    }
 }

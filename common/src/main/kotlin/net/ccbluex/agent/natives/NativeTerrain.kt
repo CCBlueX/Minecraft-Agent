@@ -25,6 +25,7 @@ import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BYTE
 
 private val NEW = NativeLibrary.function("ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, ADDRESS)
+private val UPDATE = NativeLibrary.function("ma_terrain_update", ADDRESS, ADDRESS)
 private val FREE = NativeLibrary.function("ma_terrain_free", ADDRESS)
 
 /**
@@ -40,4 +41,13 @@ internal fun NativeSnapshot.toTerrain(
     create(arena, FREE) { out ->
         NEW.invoke(region.segment, registry.rules, byte(canOpenDoors), byte(canSprint), out)
     }
+}
+
+/**
+ * Makes [terrain] answer for these blocks, which costs only what changed.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun NativeSnapshot.updateTerrain(terrain: MemorySegment) {
+    toNative().use { region -> NativeLibrary.check(UPDATE.invoke(terrain, region.segment) as Int) }
 }
