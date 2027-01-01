@@ -312,6 +312,12 @@ public class PlayerMotion internal constructor(
     public fun footing(blockX: Int, blockY: Int, blockZ: Int): Double =
         colliders.footing(blockX, blockY, blockZ, x, z, HALF_WIDTH)
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    internal fun footingAt(x: Double, z: Double, blockX: Int, blockY: Int, blockZ: Int): Double =
+        colliders.footing(blockX, blockY, blockZ, x, z, HALF_WIDTH)
+
     public companion object {
         public const val HALF_WIDTH: Double = DEFAULT_BB_WIDTH.toDouble() / 2.0
         public const val AIR_SPEED: Float = 0.02f

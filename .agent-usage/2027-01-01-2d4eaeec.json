@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "change": "fix(navigation): plan jumps with room to land",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 344, "cachedInput": 47918068, "cacheWrite": 893321, "output": 173654 },
+      "usd": 20.20
+    }
+  ]
+}
