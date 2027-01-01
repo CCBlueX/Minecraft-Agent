@@ -19,8 +19,9 @@
 
 use super::puppet::{FURNACE, IRON_ORE, LOG, TABLE, Theater};
 use crate::math::BlockPos;
-use crate::skills::{Agent, Resource};
-use crate::testing::{AIR, STONE};
+use crate::skills::{Agent, Depth, Resource};
+use crate::testing::{AIR, STONE, WATER};
+use crate::tick::requires;
 
 /// @agent claude-opus-5-6
 fn with_ore() -> Theater {
@@ -48,6 +49,32 @@ fn a_block_is_broken_and_placed() {
     theater.puppet(|puppet| {
         assert_eq!([puppet.state(wall), puppet.state(hole)], [STONE, AIR]);
     });
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn the_way_down_avoids_deep_water() {
+    let mut theater = Theater::new(BlockPos::new(0, 11, 0), |pos| match (pos.x, pos.y) {
+        (_, 0) | (..=1, ..=10) => STONE,
+        (2.., ..=10) => WATER,
+        _ => AIR,
+    });
+    theater.give(&[(0, "stone_pickaxe", 1)]);
+    let (feet, least) = theater.play(3000, |agent| async move {
+        let mut least = 300;
+        let way = agent.walk_with(Depth(4), agent.digging());
+        let _ = requires(
+            || {
+                least = least.min(agent.read(|body| body.vitals().air_supply));
+                true
+            },
+            way,
+        )
+        .await;
+        (agent.feet(), least)
+    });
+    assert_eq!(feet.y, 4);
+    assert!(least > 240, "{least}");
 }
 
 /// @agent claude-opus-5-6

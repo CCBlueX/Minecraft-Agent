@@ -331,6 +331,7 @@ fn record<'a>(
         safe_fall: next(words),
         water_fall: next(words),
         air: next(words),
+        max_dive: 300,
         jump_climbs: is_set(words),
         bridge_ticks: next(words),
         health: next(words),

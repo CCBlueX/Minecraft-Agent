@@ -27,12 +27,14 @@ use crate::tick::{requires, wait_ticks, within};
 use rustc_hash::FxHashMap;
 use std::future::poll_fn;
 use std::pin::{Pin, pin};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::task::Poll;
 
 const HURT: f32 = 8.0;
 const HUNGRY: u8 = 8;
 const ESCAPES: u32 = 4;
+const FORGINGS: u32 = 8;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, PartialEq)]
@@ -50,6 +52,7 @@ enum Need {
 #[derive(Default)]
 struct Memory {
     escapes: Mutex<FxHashMap<i32, u32>>,
+    forgings: AtomicU32,
 }
 
 impl Memory {
@@ -89,7 +92,7 @@ impl Agent {
         let memory = Memory::default();
         let mut work = pin!(work);
         loop {
-            let need = || self.danger(&memory).or_else(|| self.want());
+            let need = || self.danger(&memory).or_else(|| self.want(&memory));
             match interrupted(&mut work, need).await {
                 Ok(result) => return result,
                 Err(need) => self.meet(need, &memory).await,
@@ -140,7 +143,8 @@ impl Agent {
         let has_creeper = near.iter().any(|hostile| hostile.menace == Menace::Creeper);
         let is_tired = memory.escapes_from(nearest.id) >= ESCAPES;
         let is_even = near.len() <= if health > 16.0 { 2 } else { 1 };
-        let can_win = self.is_armed() && is_even && health > HURT || is_tired;
+        let is_near = nearest.menace != Menace::Archer || nearest.distance < 5.0;
+        let can_win = self.is_armed() && is_even && is_near && health > HURT || is_tired;
         if can_win && !has_creeper {
             return Some(Need::Fight(nearest.id));
         }
@@ -155,7 +159,7 @@ impl Agent {
         ))
     }
 
-    fn want(&self) -> Option<Need> {
+    fn want(&self, memory: &Memory) -> Option<Need> {
         let (health, food_level, is_up, has_food) = self.read(|body| {
             let vitals = body.vitals();
             let catalog = body.catalog();
@@ -176,7 +180,8 @@ impl Agent {
         if self.is_night() {
             return self.is_under_sky().then_some(Need::Rest);
         }
-        if self.can_craft_weapon() {
+        let can_forge = memory.forgings.load(Ordering::Relaxed) < FORGINGS;
+        if can_forge && self.can_craft_weapon() {
             return Some(Need::Weapon);
         }
         if food_level > HUNGRY || has_food {
@@ -194,9 +199,12 @@ impl Agent {
                     .map_or(0, |item| inventory.count(&[item]))
             };
             let has_parts = count("stick") > 0 && count("cobblestone") > 1;
-            has_parts && count("stone_pickaxe") > 0 && !body.menu().is_open()
+            let is_ready = has_parts && count("stone_pickaxe") > 0 && !body.menu().is_open();
+            is_ready.then(|| count("crafting_table") > 0)
         });
-        has_parts && !self.is_armed() && self.find_station("crafting_table").is_some()
+        has_parts.is_some_and(|has_table| {
+            !self.is_armed() && (has_table || self.find_station("crafting_table").is_some())
+        })
     }
 
     async fn craft_weapon(&self) {
@@ -243,7 +251,10 @@ impl Agent {
                 self.step("spend the night");
                 self.on_guard(self.spend_night(), memory).await;
             }
-            Need::Weapon => self.on_guard(self.craft_weapon(), memory).await,
+            Need::Weapon => {
+                memory.forgings.fetch_add(1, Ordering::Relaxed);
+                self.on_guard(self.craft_weapon(), memory).await;
+            }
             Need::Food(prey, drop) => {
                 self.step(format!("hungry, hunt {}", prey.name));
                 let hunt = within(900, self.hunt(prey, drop, 3));

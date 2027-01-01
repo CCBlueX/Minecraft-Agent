@@ -102,6 +102,22 @@ fn a_bot_comes_up_for_air() {
 
 /// @agent claude-opus-5-6
 #[test]
+fn a_bot_makes_a_sword_at_its_own_table() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[
+        (0, "stone_pickaxe", 1),
+        (1, "stick", 4),
+        (2, "cobblestone", 5),
+        (3, "crafting_table", 1),
+    ]);
+    theater.play(600, |agent| async move {
+        agent.survive(wait_ticks(5)).await;
+    });
+    assert_eq!(theater.count("stone_sword"), 1);
+}
+
+/// @agent claude-opus-5-6
+#[test]
 fn work_goes_on_undisturbed() {
     let mut theater = Theater::on_stone();
     let result = theater.play(20, |agent| async move {

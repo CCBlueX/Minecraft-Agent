@@ -197,6 +197,7 @@ fn abilities(
         water_fall: abilities.water_fall,
         health: abilities.health,
         air: abilities.air,
+        max_dive: 300,
         traits: traits.into(),
         avoid: cells.by_ref().take(abilities.avoid as usize).collect(),
         unbreakable: cells
