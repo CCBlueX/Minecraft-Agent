@@ -44,7 +44,7 @@ val cargoBuild = tasks.register<Exec>("cargoBuild") {
     inputs.property("features", features)
     inputs.files(fileTree(".") {
         include("**/*.rs", "**/*.wgsl", "**/Cargo.toml", "Cargo.lock", ".cargo/config.toml")
-        exclude("target", "build")
+        exclude("target", "build", "azalea")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file("target/release/${system.getSharedLibraryName("minecraft_agent_ffi")}")
     commandLine(
@@ -119,7 +119,7 @@ val checkLicenseHeaders = tasks.register<LicenseHeaderCheck>("checkLicenseHeader
     description = "Fails when a source file does not start with the Minecraft Agent license header."
     sources.from(fileTree(".") {
         include("**/*.rs")
-        exclude("target", "build")
+        exclude("**/target", "build")
     })
 }
 

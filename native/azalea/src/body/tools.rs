@@ -1,0 +1,185 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use crate::blocks::registry;
+use azalea::block::BlockState;
+use azalea::entity::inventory::Inventory;
+use azalea::registry::builtin::{BlockKind, ItemKind};
+use azalea::registry::data::Enchantment;
+use azalea::registry::holder::default::VANILLA_TAGS;
+use azalea::registry::item::components::{Enchantments, MaxDamage, Tool};
+use azalea::registry::item::{ItemComponentsExt, ItemStack};
+use minecraft_agent::world;
+use minecraft_agent::world::BlockFlag;
+use parking_lot::Mutex;
+use rustc_hash::FxHashMap;
+use std::collections::HashMap;
+use std::str::FromStr;
+use std::sync::{Arc, LazyLock};
+
+const KEPT_TABLES: usize = 16;
+
+/// @agent claude-opus-5-6
+type Key = Vec<(ItemKind, i32)>;
+
+static TABLES: Mutex<Vec<(Key, Arc<[f32]>)>> = Mutex::new(Vec::new());
+
+/// @agent claude-opus-5-6
+fn efficiency(item: &ItemStack) -> i32 {
+    let enchantments = item.get_component::<Enchantments>();
+    let level = enchantments.and_then(|all| all.levels.get(&Enchantment::Efficiency).copied());
+    level.unwrap_or(0)
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn destroy_ticks(item: &ItemStack, state: u16) -> f32 {
+    let destroy_speed = registry().state(state).destroy_speed;
+    let block = BlockState::try_from(u32::from(state)).unwrap_or_default();
+    let kind = block.as_block_kind();
+    if destroy_speed < 0.0 || matches!(kind, BlockKind::Water | BlockKind::Lava) {
+        return f32::INFINITY;
+    }
+    let tool = item.get_component::<Tool>();
+    let rules = || tool.iter().flat_map(|tool| &tool.rules);
+    let mut of_block = rules().filter(|rule| rule.blocks.contains(kind, &VANILLA_TAGS));
+    let speed = of_block.find_map(|rule| rule.speed);
+    let speed = speed.unwrap_or_else(|| tool.map_or(1.0, |tool| tool.default_mining_speed));
+    let level = efficiency(item) as f32;
+    let speed = match speed > 1.0 && level > 0.0 {
+        true => speed + level * level + 1.0,
+        false => speed,
+    };
+    let needs_tool = block.to_trait().behavior().requires_correct_tool_for_drops;
+    let mut of_block = rules().filter(|rule| rule.blocks.contains(kind, &VANILLA_TAGS));
+    let is_correct = !needs_tool
+        || of_block
+            .find_map(|rule| rule.correct_for_drops)
+            .unwrap_or(false);
+    let divisor = if is_correct { 30.0 } else { 100.0 };
+    (destroy_speed * divisor / speed).ceil()
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn best_slot(hotbar: &[ItemStack], held: usize, state: u16) -> usize {
+    let cost = |slot: &usize| {
+        let item = &hotbar[*slot];
+        let is_damaged = item.get_component::<MaxDamage>().is_some();
+        (destroy_ticks(item, state), is_damaged, *slot != held)
+    };
+    let best = (0..hotbar.len()).min_by(|one, other| {
+        let (one, other) = (cost(one), cost(other));
+        one.0
+            .total_cmp(&other.0)
+            .then((one.1, one.2).cmp(&(other.1, other.2)))
+    });
+    best.unwrap_or(held)
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn break_ticks(hotbar: &[ItemStack]) -> Arc<[f32]> {
+    let key: Key = hotbar
+        .iter()
+        .map(|item| (item.kind(), efficiency(item)))
+        .collect();
+    let mut tables = TABLES.lock();
+    if let Some((_, table)) = tables.iter().find(|(items, _)| *items == key) {
+        return Arc::clone(table);
+    }
+    let mut kinds = FxHashMap::default();
+    let count = registry().states().len() as u16;
+    let states = (0..count).map(|state| {
+        *kinds
+            .entry(registry().state(state).block)
+            .or_insert_with(|| {
+                let slot = best_slot(hotbar, 0, state);
+                destroy_ticks(&hotbar[slot], state)
+            })
+    });
+    let table: Arc<[f32]> = states.collect();
+    if tables.len() == KEPT_TABLES {
+        tables.remove(0);
+    }
+    tables.push((key, Arc::clone(&table)));
+    table
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn hotbar(inventory: &Inventory) -> Vec<ItemStack> {
+    let menu = inventory.menu();
+    menu.slots()[menu.hotbar_slots_range()].to_vec()
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn placed_state(item: &ItemStack) -> Option<BlockState> {
+    static PLACEABLE: LazyLock<HashMap<ItemKind, BlockState>> = LazyLock::new(|| {
+        let count = registry().states().len() as u32;
+        let states = (0..count).filter_map(|id| BlockState::try_from(id).ok());
+        let mut placeable = HashMap::new();
+        for state in states {
+            let kind = state.as_block_kind();
+            let id = u32::from(state) as u16;
+            if state == BlockState::from(kind)
+                && is_plain(id)
+                && let Some(item) = item_of(kind)
+            {
+                placeable.insert(item, state);
+            }
+        }
+        placeable
+    });
+    item.is_present()
+        .then(|| PLACEABLE.get(&item.kind()).copied())
+        .flatten()
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn is_spare(item: &ItemStack) -> bool {
+    let name = item.kind().to_string();
+    let is_material = [
+        "_log", "_wood", "_stem", "_planks", "_ore", "_wool", "_block",
+    ];
+    let is_kept = is_material.iter().any(|end| name.ends_with(end));
+    (!is_kept || name.ends_with("grass_block")) && placed_state(item).is_some()
+}
+
+/// @agent claude-opus-5-6
+fn item_of(kind: BlockKind) -> Option<ItemKind> {
+    ItemKind::from_str(&kind.to_string()).ok()
+}
+
+/// @agent claude-opus-5-6
+fn is_plain(state: u16) -> bool {
+    let (block, facts) = (registry().block(state), registry().state(state));
+    let odd = [
+        world::BlockKind::Falling,
+        world::BlockKind::Interactive,
+        world::BlockKind::EntityBlock,
+        world::BlockKind::Magma,
+    ];
+    registry().collision_shape(state).is_block()
+        && !odd.iter().any(|kind| block.is(*kind))
+        && !facts.is(BlockFlag::Unstable)
+        && facts.destroy_speed >= 0.0
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn count_placeable(items: &[ItemStack]) -> u32 {
+    let counts = items.iter().filter(|item| is_spare(item));
+    counts.map(|item| item.count() as u32).sum()
+}

@@ -47,7 +47,8 @@ impl Player {
             && input.forward > 0
             && !input.sneak
             && !self.horizontal_collision
-            && tick.motion.traits().can_sprint;
+            && tick.motion.traits().can_sprint
+            && tick.motion.traits().item_use.is_none();
 
         let heading = input.heading(tick.motion.trig());
         if !input.jump {
@@ -173,6 +174,7 @@ impl Player {
 
     fn accelerate_legacy(&mut self, tick: &Tick, speed: f32) {
         let slow = if tick.input.sneak { 0.3 } else { 1.0 };
+        let slow = slow * tick.motion.traits().item_speed();
         let strafe = f32::from(tick.input.left.signum()) * slow * 0.98;
         let forward = f32::from(tick.input.forward.signum()) * slow * 0.98;
         let length = strafe * strafe + forward * forward;

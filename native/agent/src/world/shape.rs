@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::math::{Aabb, DVec3};
+use crate::math::{Aabb, DVec3, Direction};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -123,6 +123,28 @@ impl VoxelShape {
 
     pub fn full(&self) -> &[bool] {
         &self.full
+    }
+
+    pub fn is_face_full(&self, direction: Direction) -> bool {
+        let axis = direction.axis() as usize;
+        let sizes = [0, 1, 2].map(|axis| self.coords[axis].len().saturating_sub(1));
+        let (side, slice) = if direction.is_positive() {
+            (1.0, sizes[axis].wrapping_sub(1))
+        } else {
+            (0.0, 0)
+        };
+        let reaches = |axis: usize, at: f64| self.coords[axis].contains(&at);
+        let is_wide =
+            (0..3).all(|other| other == axis || reaches(other, 0.0) && reaches(other, 1.0));
+        let cell = |index: usize| {
+            let (layer, z) = (index / sizes[2], index % sizes[2]);
+            [layer / sizes[1], layer % sizes[1], z]
+        };
+        is_wide
+            && reaches(axis, side)
+            && (0..self.full.len())
+                .filter(|index| cell(*index)[axis] == slice)
+                .all(|index| self.full[index])
     }
 
     pub fn max_y(&self) -> f64 {

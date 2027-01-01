@@ -24,6 +24,7 @@ import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
+import kotlin.math.ceil
 
 /**
  * Durations in ticks, after Baritone's action costs.
@@ -67,6 +68,8 @@ public object Costs {
      */
     public const val HURT: Double = 100.0
 
+    private const val TRAMPLE = 60.0
+    private const val TRAMPLE_DROP = 0.5
     private const val SLIME_BOUNCES = 2
     private const val SLIME_SLOWDOWN = 0.4
     private const val GROUND_ACCELERATION = 0.216
@@ -101,6 +104,21 @@ public object Costs {
 
     public fun bounce(block: Block, blocks: Int): Double =
         if (block.`is`(BlockKind.SLIME)) 2 * SLIME_BOUNCES * fall(blocks) else 0.0
+
+    /**
+     * Farmland turns to dirt and loses its crop when someone lands on it.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun trample(block: Block): Double = if (block.`is`(BlockKind.FARMLAND)) TRAMPLE else 0.0
+
+    /**
+     * What landing on [block] after [drop] blocks costs besides the fall.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun landing(block: Block, drop: Double): Double =
+        bounce(block, ceil(drop).toInt()) + if (drop > TRAMPLE_DROP) trample(block) else 0.0
 
     /**
      * Top ground speed, relative to the movement speed, on a floor that scales the speed by [slowdown] every tick.

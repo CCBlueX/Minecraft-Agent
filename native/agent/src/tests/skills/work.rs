@@ -1,0 +1,95 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::puppet::{FURNACE, IRON_ORE, LOG, TABLE, Theater};
+use crate::math::BlockPos;
+use crate::skills::{Agent, Resource};
+use crate::testing::{AIR, STONE};
+
+/// @agent claude-opus-5-6
+fn with_ore() -> Theater {
+    let ores = [(6, 9, 0), (7, 9, 0), (6, 9, 1)].map(|(x, y, z)| BlockPos::new(x, y, z));
+    Theater::new(BlockPos::new(0, 11, 0), move |pos| match pos {
+        pos if ores.contains(&pos) => IRON_ORE,
+        pos if pos == BlockPos::new(6, 10, 0) => AIR,
+        pos if pos.y <= 10 => STONE,
+        _ => AIR,
+    })
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_block_is_broken_and_placed() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(13, "cobblestone", 2)]);
+    let (wall, hole) = (BlockPos::new(2, 11, 0), BlockPos::new(1, 10, 1));
+    let done = theater.play(200, move |agent| async move {
+        let stone = [agent.catalog().item("cobblestone").expect("an item")];
+        let is_placed = agent.place_block(wall, &stone).await;
+        (is_placed, agent.break_block(hole).await)
+    });
+    assert_eq!(done, (true, true));
+    theater.puppet(|puppet| {
+        assert_eq!([puppet.state(wall), puppet.state(hole)], [STONE, AIR]);
+    });
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn iron_is_gathered_with_a_pickaxe() {
+    let mut theater = with_ore();
+    let gather = |agent: Agent| async move { agent.gather(Resource::Iron, 3).await };
+    assert!(theater.play(50, gather).is_err());
+    theater.give(&[(20, "stone_pickaxe", 1)]);
+    assert_eq!(theater.play(2000, gather), Ok(()));
+    assert_eq!(theater.count("raw_iron"), 3);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_pickaxe_is_crafted_at_a_table_of_its_own() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(0, "oak_log", 6)]);
+    let done = theater.play(1500, |agent| async move {
+        agent.obtain("wooden_pickaxe", 1).await
+    });
+    assert_eq!(done, Ok(()));
+    assert_eq!(theater.count("wooden_pickaxe"), 1);
+    assert_eq!(theater.count("crafting_table"), 1);
+    assert!(theater.puppet(|puppet| !puppet.menu.is_open()));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_table_near_by_stays() {
+    let table = BlockPos::new(5, 11, 3);
+    let mut theater = Theater::new(BlockPos::new(0, 11, 0), |pos| match pos {
+        pos if pos == table => TABLE,
+        pos if pos == BlockPos::new(-3, 11, 0) => FURNACE,
+        pos if pos == BlockPos::new(-3, 11, 5) => LOG,
+        pos if pos.y <= 10 => STONE,
+        _ => AIR,
+    });
+    theater.give(&[(0, "oak_planks", 3), (1, "stick", 2)]);
+    let done = theater.play(600, |agent| async move {
+        agent.obtain("wooden_pickaxe", 1).await
+    });
+    assert_eq!(done, Ok(()));
+    assert_eq!(theater.puppet(|puppet| puppet.state(table)), TABLE);
+}

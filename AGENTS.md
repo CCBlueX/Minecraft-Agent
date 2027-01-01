@@ -10,6 +10,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 | `v26_4_1/paper/` | `minecraft-agent-paper`, plugin jar (classifier `plugin`) | `agent.paper` (paperweight) | common, adapter |
 | `v1_8_8/spigot/` | `minecraft-agent-spigot`, plugin jar (classifier `plugin`) | `agent.spigot` (Spigot 1.8.8 jar) | common |
 | `native/` | `minecraft-agent-natives`, one classifier per target | `agent.natives`: Cargo (`agent`, `ffi`) when installed | Rust |
+| `native/azalea/` | - | Cargo, own workspace, pinned nightly | `native/agent` |
 | `gradle/build-logic/` | - | convention plugins and checks | - |
 
 - `common/` holds everything that runs on every game version: the `world` game types, `simulation`, `pathfinder`,
@@ -33,10 +34,17 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in `run`), `testing`
-  (small worlds for tests and benches).
+  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in `run`),
+  `navigation` (follows a route through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and
+  guards as futures), `item` (inventory, menus, recipes),
+  `skills` (`Agent` runs them on a `Body`, `obtain` plans through them), `testing` (small worlds for tests and benches).
+  A skill is a pure choice plus an async run as an `Agent` method; what it does each tick is a `Task`.
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
+- `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
+  registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
+  `skills::Body`. Its server tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` plays
+  a natural world (`SURVIVAL_SEED`).
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
@@ -93,7 +101,7 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
   published modules. `publish` takes `-PmavenUrl`, `-PmavenUsername`, `-PmavenPassword`; `publishToMavenLocal`
   serves local builds of projects using the library.
 
-Rust, in `native/`:
+Rust, in `native/` (and in `native/azalea/`, a workspace of its own):
 
 ```sh
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
@@ -101,6 +109,8 @@ PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
 cargo bench
 cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
 cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
+MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea
+SWARM_SIZE=200 SWARM_OF=azalea   # for a_swarm_walks: more bots, or azalea's own pathfinder
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'
 ```

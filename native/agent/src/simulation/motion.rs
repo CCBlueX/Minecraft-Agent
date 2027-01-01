@@ -54,7 +54,8 @@ impl Motion {
             half_width: f64::from(0.6 * traits.scale / 2.0),
             heights: poses.map(|pose| f64::from(pose.height() * traits.scale)),
             eye_heights: poses.map(|pose| pose.eye_height() * traits.scale),
-            impulses: [1.0, traits.sneaking_speed].map(Impulses::new),
+            impulses: [1.0, traits.sneaking_speed]
+                .map(|slow| Impulses::new(traits.item_speed(), slow)),
             plain: Plain {
                 is_possible: mechanics != Mechanics::V1_8
                     && traits.levitation.is_none()

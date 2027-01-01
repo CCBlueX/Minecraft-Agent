@@ -1,0 +1,291 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+mod acting;
+mod moving;
+
+use super::bot::BotItem;
+use super::packets::Cooldowns;
+use super::stacks;
+use super::tools;
+use crate::blocks::registry;
+use crate::vec::{azalea_pos, vec3};
+use crate::world::SharedWorld;
+use azalea::client_chat::SendChatEvent;
+use azalea::client_inventory::LastSentSelectedHotbarSlot;
+use azalea::core::entity_id::MinecraftEntityId;
+use azalea::ecs::change_detection::Tick;
+use azalea::ecs::prelude::*;
+use azalea::entity::inventory::Inventory;
+use azalea::entity::{ActiveEffects, LookDirection};
+use azalea::interact::BlockStatePredictionHandler;
+use azalea::local_player::WorldHolder;
+use azalea::mining::{MiningQueued, StopMiningBlockEvent};
+use azalea::packet::game::SendGamePacketEvent;
+use azalea::protocol::packets::Packet;
+use azalea::protocol::packets::game::{ServerboundGamePacket, ServerboundSetCarriedItem};
+use azalea::registry::builtin::{Attribute, MobEffect};
+use azalea::{BlockPos, WalkDirection};
+use minecraft_agent::item::{self};
+use minecraft_agent::math::{self};
+use minecraft_agent::navigation::{Hit, Rotation};
+use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
+use minecraft_agent::skills::{Effect, EffectKind, Entity as Seen, Vitals};
+use minecraft_agent::world::{BlockFlag, BlockKind, Mechanics};
+use std::mem;
+
+/// @agent claude-opus-5-6
+pub(crate) struct Limbs {
+    pub entities: Vec<Seen>,
+    id: MinecraftEntityId,
+    player: Player,
+    motion: Motion,
+    rotation: Rotation,
+    world: Option<SharedWorld>,
+    holder: Option<WorldHolder>,
+    inventory: Inventory,
+    inventory_tick: Option<Tick>,
+    items: item::Inventory,
+    menu: item::Menu,
+    vitals: Vitals,
+    day_time: u64,
+    cooldowns: Cooldowns,
+    attack_strength: f32,
+    is_using_item: bool,
+    is_sneaking: bool,
+    predictions: BlockStatePredictionHandler,
+    sent_slot: Option<u8>,
+    mining: Option<BlockPos>,
+    orders: Orders,
+}
+
+/// @agent claude-opus-5-6
+#[derive(Default)]
+struct Orders {
+    input: Option<Input>,
+    packets: Vec<ServerboundGamePacket>,
+    messages: Vec<String>,
+    dig: Option<MiningQueued>,
+    stops_mining: bool,
+    has_attacked: bool,
+    is_slowed: bool,
+    changes_inventory: bool,
+}
+
+impl Default for Limbs {
+    fn default() -> Self {
+        Self {
+            entities: Vec::new(),
+            id: MinecraftEntityId::default(),
+            player: Player::default(),
+            motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
+            rotation: Rotation::default(),
+            world: None,
+            holder: None,
+            inventory: Inventory::default(),
+            inventory_tick: None,
+            items: item::Inventory::default(),
+            menu: item::Menu::default(),
+            vitals: Vitals::default(),
+            day_time: 0,
+            cooldowns: Cooldowns::default(),
+            attack_strength: 1.0,
+            is_using_item: false,
+            is_sneaking: false,
+            predictions: BlockStatePredictionHandler::default(),
+            sent_slot: None,
+            mining: None,
+            orders: Orders::default(),
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn effects(effects: &ActiveEffects) -> Vec<Effect> {
+    let kinds = [
+        (MobEffect::Speed, EffectKind::Speed),
+        (MobEffect::Slowness, EffectKind::Slowness),
+        (MobEffect::Strength, EffectKind::Strength),
+        (MobEffect::Weakness, EffectKind::Weakness),
+        (MobEffect::Regeneration, EffectKind::Regeneration),
+        (MobEffect::Poison, EffectKind::Poison),
+        (MobEffect::Resistance, EffectKind::Resistance),
+        (MobEffect::FireResistance, EffectKind::FireResistance),
+        (MobEffect::Hunger, EffectKind::Hunger),
+        (MobEffect::Absorption, EffectKind::Absorption),
+    ];
+    let active = kinds.into_iter().filter_map(|(effect, kind)| {
+        let amplifier = effects.get_level(effect)?.clamp(0, 255) as u8;
+        Some(Effect { kind, amplifier })
+    });
+    active.collect()
+}
+
+impl Limbs {
+    pub fn begin(&mut self, bot: &mut BotItem) {
+        let changed = bot.inventory.last_changed();
+        if self.orders.changes_inventory || self.inventory_tick != Some(changed) {
+            self.inventory = bot.inventory.clone();
+            self.inventory_tick = Some(changed);
+            self.show_inventory();
+        }
+        self.orders = Orders::default();
+        self.id = *bot.id;
+        self.player = bot.state.player;
+        if self.motion.traits() != bot.state.motion.traits() {
+            self.motion = bot.state.motion.clone();
+        }
+        self.rotation = Rotation {
+            y_rot: bot.look.y_rot(),
+            x_rot: bot.look.x_rot(),
+        };
+        self.world = Some(bot.world.clone());
+        self.holder = Some(bot.holder.clone());
+        self.predictions = mem::take(&mut *bot.predictions);
+        self.sent_slot = bot.sent_slot.as_ref().map(|sent| sent.slot);
+        self.mining = bot.mining.map(|mining| mining.pos);
+        self.cooldowns.clone_from(bot.cooldowns);
+        self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
+        let (health, absorption, hunger, active, bed, using, attributes) = &bot.vitals;
+        let max_health = attributes.get(Attribute::MaxHealth);
+        self.vitals = Vitals {
+            health: ***health,
+            max_health: max_health.unwrap_or(20.0) as f32,
+            absorption: ***absorption,
+            food_level: hunger.food.min(20) as u8,
+            effects: effects(active),
+            is_sleeping: bed.is_some(),
+        };
+        self.is_using_item = ***using;
+        self.is_sneaking = bot.movement.trying_to_crouch;
+        let speed = attributes.get(Attribute::AttackSpeed).unwrap_or(4.0);
+        let ticks = f64::from(**bot.attacked) + 0.5;
+        self.attack_strength = (ticks * speed / 20.0).clamp(0.0, 1.0) as f32;
+    }
+
+    pub fn finish(&mut self, bot: &mut BotItem, commands: &mut Commands) {
+        let entity = bot.entity;
+        *bot.predictions = mem::take(&mut self.predictions);
+        let orders = mem::take(&mut self.orders);
+        if orders.changes_inventory {
+            *bot.inventory = self.inventory.clone();
+            self.inventory_tick = None;
+        }
+        match (&mut bot.sent_slot, self.sent_slot) {
+            (Some(sent), Some(slot)) if sent.slot != slot => sent.slot = slot,
+            (None, Some(slot)) => {
+                let sent = LastSentSelectedHotbarSlot { slot };
+                commands.entity(entity).insert(sent);
+            }
+            _ => {}
+        }
+        if orders.stops_mining {
+            commands.write_message(StopMiningBlockEvent { entity });
+        }
+        if let Some(dig) = orders.dig {
+            commands.entity(entity).insert(dig);
+        }
+        for packet in orders.packets {
+            commands.trigger(SendGamePacketEvent::new(entity, packet));
+        }
+        for content in orders.messages {
+            commands.write_message(SendChatEvent { entity, content });
+        }
+        if orders.has_attacked {
+            **bot.attacked = 0;
+        }
+        if orders.is_slowed {
+            bot.physics.velocity = bot.physics.velocity.multiply(0.6, 1.0, 0.6);
+            **bot.sprinting = false;
+        }
+        if let Some(input) = orders.input {
+            *bot.look = LookDirection::new(input.y_rot, input.x_rot);
+            **bot.jumping = input.jump;
+            bot.movement.trying_to_sprint = input.sprint;
+            bot.movement.trying_to_crouch = input.sneak;
+            bot.movement.move_direction = direction(&input);
+        }
+    }
+
+    fn show_inventory(&mut self) {
+        self.menu = stacks::menu(&self.inventory);
+        self.items = stacks::slots(&self.inventory, &self.menu);
+    }
+
+    fn send<P>(&mut self, packet: impl Packet<P>)
+    where
+        P: Into<ServerboundGamePacket>,
+    {
+        self.orders.packets.push(packet.into_variant().into());
+    }
+
+    fn send_slot(&mut self) {
+        let slot = self.inventory.selected_hotbar_slot;
+        if self.sent_slot.unwrap_or(0) != slot {
+            self.send(ServerboundSetCarriedItem {
+                slot: u16::from(slot),
+            });
+        }
+        self.sent_slot = Some(slot);
+    }
+
+    fn state_at(&self, pos: math::BlockPos) -> u16 {
+        let world = self.world.as_ref();
+        world.map_or(0, |world| world.0.read().state_id(pos))
+    }
+
+    fn predict_placed(&mut self, hit: &Hit) {
+        let clicked = self.state_at(hit.pos);
+        let is_used = registry().block(clicked).is(BlockKind::Interactive) && !self.is_sneaking;
+        let held = self.inventory.held_item();
+        let Some(placed) = tools::placed_state(held).filter(|_| !is_used) else {
+            return;
+        };
+        let is_replaced = registry().state(clicked).is(BlockFlag::Replaceable);
+        let pos = if is_replaced {
+            hit.pos
+        } else {
+            hit.pos + hit.side.step()
+        };
+        let Some(holder) = &self.holder else {
+            return;
+        };
+        let world = holder.shared.read();
+        let pos = azalea_pos(pos);
+        if let Some(old) = world.set_block_state(pos, placed) {
+            let player = vec3(self.player.pos);
+            self.predictions.retain_known_server_state(pos, old, player);
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
+fn direction(input: &Input) -> WalkDirection {
+    match (input.forward, input.left) {
+        (1, 0) => WalkDirection::Forward,
+        (1, 1) => WalkDirection::ForwardLeft,
+        (1, -1) => WalkDirection::ForwardRight,
+        (-1, 0) => WalkDirection::Backward,
+        (-1, 1) => WalkDirection::BackwardLeft,
+        (-1, -1) => WalkDirection::BackwardRight,
+        (0, 1) => WalkDirection::Left,
+        (0, -1) => WalkDirection::Right,
+        _ => WalkDirection::None,
+    }
+}
