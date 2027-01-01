@@ -18,6 +18,7 @@
  */
 
 use crate::math::{BlockPos, IVec3};
+use crate::navigation::Options;
 use crate::pathfinder::route::Goal;
 use crate::pathfinder::terrain::Terrain;
 use crate::simulation::Input;
@@ -51,7 +52,11 @@ impl Agent {
 
     pub async fn breathe(&self) {
         self.step("come up for air");
-        within(300, self.walk_with(Breath(self.terrain()), self.digging())).await;
+        let options = Options {
+            max_dive: i32::MAX,
+            ..self.digging()
+        };
+        within(300, self.walk_with(Breath(self.terrain()), options)).await;
         tick_within(100, || {
             let (is_wet, air) = self.read(|body| {
                 let is_wet = !body.player().on_ground || body.player().is_eye_in_water;

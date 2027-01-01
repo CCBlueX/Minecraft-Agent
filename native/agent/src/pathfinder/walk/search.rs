@@ -97,12 +97,11 @@ impl Search {
             return;
         }
         let is_under = self.terrain.is_underwater(pos);
-        let max_dive = if is_under {
-            300
-        } else {
-            self.abilities.max_dive
+        let max_dive = match is_under {
+            true => self.abilities.max_dive.max(300),
+            false => self.abilities.max_dive.max(0),
         };
-        self.max_dive = moves_underwater(max_dive.clamp(0, 300)) as u16;
+        self.max_dive = moves_underwater(max_dive).min(i32::from(u16::MAX)) as u16;
         self.nodes.clear(&self.terrain);
         if !self.nodes.contains(pos) {
             self.outcome = Some(Outcome::Failed(Failure::NoPath));
