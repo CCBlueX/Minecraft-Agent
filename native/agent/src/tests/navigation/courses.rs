@@ -24,6 +24,7 @@ use crate::pathfinder::walk::Abilities;
 use crate::testing::{
     AIR, FARMLAND, HONEY, ICE, LADDER, LAVA, SLAB, SLIME, SOUL_SAND, STAIRS, STONE, WATER,
 };
+use crate::world::Mechanics;
 use rstest::rstest;
 use std::sync::Arc;
 
@@ -214,6 +215,23 @@ fn reaches_the_goal(
     assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+fn climbs_a_ladder_as_1_8_does(
+    #[values(Turning::Instant, Turning::Paced(Pace::linear(20.0)))] turning: Turning,
+) {
+    let abilities = Abilities {
+        jump_climbs: false,
+        ..able()
+    };
+    let state_at = |pos: BlockPos| ladder(pos.to_array());
+    let mut puppet = Puppet::playing(Mechanics::V1_8, START, abilities, state_at);
+    puppet.turning = turning;
+    let walked = puppet.walk(BlockPos::new(0, 18, 8), 1000);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert!(walked.ticks <= 150, "{} ticks", walked.ticks);
 }
 
 /// @agent claude-opus-5-6

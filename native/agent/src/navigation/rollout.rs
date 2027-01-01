@@ -94,6 +94,7 @@ impl Course<'_> {
                     distance,
                     jumps_early,
                     turning: self.turning,
+                    jump_climbs: self.abilities.jump_climbs,
                 };
                 self.simulate(player, progress, &pilot)
             })

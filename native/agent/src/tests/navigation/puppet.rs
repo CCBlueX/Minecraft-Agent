@@ -56,7 +56,16 @@ const MAX: BlockPos = BlockPos::new(95, 63, 95);
 
 impl Puppet {
     pub fn new(feet: BlockPos, abilities: Abilities, state_at: impl Fn(BlockPos) -> u16) -> Self {
-        let world = world(Mechanics::V26_3, MIN, MAX, state_at);
+        Self::playing(Mechanics::V26_3, feet, abilities, state_at)
+    }
+
+    pub fn playing(
+        mechanics: Mechanics,
+        feet: BlockPos,
+        abilities: Abilities,
+        state_at: impl Fn(BlockPos) -> u16,
+    ) -> Self {
+        let world = world(mechanics, MIN, MAX, state_at);
         let terrain = Terrain::new(
             world.region(MIN, MAX),
             Arc::new(Rules::vanilla(world.registry())),
@@ -66,7 +75,7 @@ impl Puppet {
             world,
             terrain: Arc::new(terrain),
             player: Player::standing_at(feet.as_dvec3() + DVec3::new(0.5, 0.0, 0.5)),
-            motion: Motion::new(Mechanics::V26_3, abilities.traits.clone()),
+            motion: Motion::new(mechanics, abilities.traits.clone()),
             abilities,
             input: Input::default(),
             turning: Turning::Instant,

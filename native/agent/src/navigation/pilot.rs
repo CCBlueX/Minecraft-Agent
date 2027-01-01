@@ -20,7 +20,7 @@
 use super::body::Rotation;
 use super::track::{Progress, Track};
 use super::turning::{Turning, press_towards};
-use crate::math::{DVec3, block_pos};
+use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
 use crate::pathfinder::walk::Move;
 use crate::simulation::{Input, Player};
@@ -45,6 +45,7 @@ pub(super) struct Pilot<'a> {
     pub distance: f64,
     pub jumps_early: bool,
     pub turning: Turning,
+    pub jump_climbs: bool,
 }
 
 impl Pilot<'_> {
@@ -86,11 +87,27 @@ impl Pilot<'_> {
             let goes_down = height < player.pos.y - 0.1;
             input.sneak = self.gait == Gait::Sneak && goes_down;
             input.sprint = false;
+            if input.jump && !self.jump_climbs {
+                self.press_to_wall(&mut input, feet);
+            }
         } else if player.on_ground {
             input.jump = self.gait == Gait::Hop && distance > 1.0 || self.rises(player, progress);
             input.y_rot += self.turning.stray();
         }
         input
+    }
+
+    fn press_to_wall(&self, input: &mut Input, feet: BlockPos) {
+        let Some(side) = self.terrain.climb_side(feet) else {
+            return;
+        };
+        let way = side.step().as_dvec3();
+        if !self.turning.is_paced() {
+            input.y_rot = Rotation::towards(DVec3::ZERO, way).y_rot;
+            input.forward = 1;
+        } else {
+            press_towards(input, way);
+        }
     }
 
     fn is_low(&self, pos: DVec3, progress: Progress) -> bool {

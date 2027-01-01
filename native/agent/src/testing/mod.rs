@@ -166,6 +166,7 @@ pub fn registry(mechanics: Mechanics) -> Registry {
             [0.875, 0.0, 0.875, 1.0, 1.0, 1.0],
         ]),
     );
+    states[usize::from(LADDER)].facing = Some(Direction::North);
     for drag in [&[][..], &[BlockFlag::DragsDown]] {
         states.push(BlockState {
             block: blocks.len() as u16,
