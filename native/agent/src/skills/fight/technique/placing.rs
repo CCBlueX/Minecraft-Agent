@@ -26,15 +26,6 @@ use crate::world::BlockFlag;
 
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
-pub struct Pillar {
-    column: BlockPos,
-    base: f64,
-    placed: i32,
-    since: u64,
-}
-
-/// @agent claude-opus-5-6
-#[derive(Debug, Default)]
 pub struct BlockPearl {
     pearl: Option<i32>,
     level: i32,
@@ -72,46 +63,6 @@ pub(super) fn wall(scene: &mut Scene, point: DVec3, level: i32) -> Option<bool> 
         return Some(false);
     }
     scene.place_on(below).then_some(true)
-}
-
-impl Technique for Pillar {
-    fn profile(&self) -> Profile {
-        Profile::new(Skill::Pillar, 65, 300)
-    }
-
-    fn can_use(&mut self, scene: &mut Scene) -> bool {
-        let feet = block_pos(scene.player.pos);
-        scene.is_low(0.3)
-            && scene.target.distance < 3.5
-            && scene.player.on_ground
-            && scene.has(ItemKind::BuildingBlock)
-            && (2..=4).all(|up| !is_solid(scene.region(), feet + IVec3::Y * up))
-            && (0..3).all(|up| scene.may_place(feet + IVec3::Y * up))
-    }
-
-    fn start(&mut self, scene: &mut Scene) {
-        self.column = block_pos(scene.player.pos);
-        self.base = scene.player.pos.y;
-        self.placed = 0;
-        self.since = scene.tick;
-    }
-
-    fn tick(&mut self, scene: &mut Scene) -> bool {
-        scene.holds_attack = true;
-        scene.holds_keys = true;
-        scene.look_down();
-        if !scene.hold(ItemKind::BuildingBlock) {
-            return false;
-        }
-        scene.keys.jump = scene.player.on_ground;
-        let cell = self.column + IVec3::Y * self.placed;
-        let has_risen = scene.player.pos.y >= self.base + f64::from(self.placed) + 1.1;
-        if has_risen && !is_solid(scene.region(), cell) {
-            let hit = scene.top_hit(cell - IVec3::Y);
-            self.placed += i32::from(hit.is_some_and(|hit| scene.body.use_item_on(&hit)));
-        }
-        self.placed < 3 && scene.tick - self.since < 60
-    }
 }
 
 impl BlockPearl {

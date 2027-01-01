@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::chaser::play;
 use super::ground::is_solid;
 use super::opponent::{Foe, Opponent, flat_distance};
 use super::rules::Strafe;
@@ -40,6 +41,8 @@ pub struct Move {
     pub is_ready: bool,
     pub is_weaving: bool,
     pub threat: Option<DVec3>,
+    pub danger: f64,
+    pub room: f64,
 }
 
 /// @agent claude-opus-5-6
@@ -87,16 +90,21 @@ impl Scores<Move> {
                 let others = scene.others.iter().map(|other| step.distance_to(other));
                 (others.fold(f64::INFINITY, f64::min) - 3.8).min(0.0)
             }),
-            Score::new("edge", 2.0, |scene, step: &Move| {
-                let opponents = scene.others.iter().chain([&scene.target]);
-                let drops = opponents.map(|other| drop_behind(scene, other.pos, step.player.pos));
+            Score::new("danger", 6.0, |_, step: &Move| -step.danger * step.room),
+            Score::new("edge", 1.0, |scene, step: &Move| {
+                let drops = scene.opponents();
+                let drops = drops.map(|other| drop_behind(scene, other.pos, step.player.pos));
                 -drops.sum::<f64>()
             }),
             Score::new("void", 1.0, |scene, step: &Move| {
-                match scene.rules.guards_edges {
-                    true => scene.ground.nearest_void(step.player.pos, 2.0) - 2.0,
-                    false => 0.0,
+                if !scene.rules.guards_edges {
+                    return 0.0;
                 }
+                let (near, weight) = match scene.rules.ring_center {
+                    Some(_) => (2.0, 1.0),
+                    None => (6.0, 0.5),
+                };
+                weight * (scene.ground.nearest_void(step.player.pos, near) - near)
             }),
             Score::new("push", 0.5, |scene, step: &Move| {
                 drop_behind(scene, step.player.pos, scene.target.pos)
@@ -176,7 +184,7 @@ impl Footwork {
         if scene.style == FightingStyle::Trickster {
             self.feint(scene);
         }
-        let options = self.moves(scene, aim, -1..=1);
+        let options = self.moves(scene, aim);
         if scene.tick >= self.strafe_until {
             self.switch_strafe(scene, &options);
         }
@@ -216,12 +224,7 @@ impl Footwork {
         is_step && !above && !over
     }
 
-    fn moves(
-        &self,
-        scene: &Scene,
-        aim: Rotation,
-        forwards: std::ops::RangeInclusive<i8>,
-    ) -> SmallVec<[Move; 9]> {
+    fn moves(&self, scene: &Scene, aim: Rotation) -> SmallVec<[Move; 9]> {
         let lefts = match scene.rules.strafe {
             Strafe::Free => -1..=1,
             Strafe::Left => 1..=1,
@@ -229,8 +232,15 @@ impl Footwork {
         };
         let (range, threat) = (self.range(scene), self.threat(scene));
         let is_ready = range < 3.5 && !scene.is_charging();
+        let room = match scene.rules.guards_edges {
+            true => {
+                let room = scene.ground.room(scene.player.pos, 12.0);
+                ((room - 7.0) / 4.0).clamp(0.0, 1.0)
+            }
+            false => 1.0,
+        };
         let mut moves = SmallVec::new();
-        for forward in forwards {
+        for forward in -1..=1 {
             for left in lefts.clone() {
                 let input = Input {
                     forward,
@@ -238,10 +248,7 @@ impl Footwork {
                     sprint: forward > 0,
                     ..aim.still()
                 };
-                let mut player = scene.player;
-                for _ in 0..5 {
-                    player.tick(scene.region(), scene.body.motion(), &input);
-                }
+                let (player, danger) = play(scene, input);
                 moves.push(Move {
                     forward,
                     left,
@@ -250,6 +257,8 @@ impl Footwork {
                     is_ready,
                     is_weaving: false,
                     threat,
+                    danger,
+                    room,
                 });
             }
         }

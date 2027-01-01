@@ -28,7 +28,7 @@ mod throwing;
 pub use blasting::{Anchor, Crystal};
 pub use buckets::{Drain, LavaTap, WaterClutch, WebEscape};
 pub use healing::{GoldenApple, Soup, Splash};
-pub use placing::{BlockPearl, Cobweb, Pillar};
+pub use placing::{BlockPearl, Cobweb};
 pub use shielding::{Guard, ShieldBreak, Totem};
 pub use smash::MaceSmash;
 pub use throwing::{Bow, EscapePearl, Pearl, Rod, Throw};
@@ -43,7 +43,6 @@ pub enum Skill {
     Guard,
     ShieldBreak,
     GoldenApple,
-    Pillar,
     BlockPearl,
     WaterClutch,
     MaceSmash,
@@ -142,7 +141,6 @@ impl Techniques {
         techniques.push(Splash::heal());
         techniques.push(Soup::default());
         techniques.push(GoldenApple::default());
-        techniques.push(Pillar::default());
         techniques.push(Splash::buff());
         techniques.push(BlockPearl::default());
         techniques.push(Drain::default());

@@ -93,12 +93,25 @@ impl<'a> Ground<'a> {
     pub fn distance_to_void(&self, from: DVec3, way: DVec3, max: f64) -> f64 {
         let mut step = 0.5;
         while step <= max {
-            if !self.has_floor(from + way * step) {
+            let point = from + way * step;
+            if self.is_wall(point) {
+                return max;
+            }
+            if !self.has_floor(point) {
                 return step - 0.5;
             }
             step += 0.5;
         }
         max
+    }
+
+    pub fn room(&self, pos: DVec3, max: f64) -> f64 {
+        let ways = (0..8).map(|turn| f64::from(turn) / 8.0 * TAU);
+        let free = ways.map(|turn| {
+            let way = DVec3::new(turn.cos(), 0.0, turn.sin());
+            self.distance_to_void(pos, way, max)
+        });
+        free.sum::<f64>() / 8.0
     }
 
     pub fn nearest_void(&self, pos: DVec3, max: f64) -> f64 {

@@ -18,6 +18,7 @@
  */
 
 mod blast;
+mod chaser;
 mod footwork;
 mod ground;
 mod opponent;
