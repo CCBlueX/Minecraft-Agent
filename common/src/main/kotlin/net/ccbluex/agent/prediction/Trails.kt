@@ -76,6 +76,7 @@ internal class Trails {
             jumps = trail.jumps,
             average = trail.average,
             turn = trail.turn,
+            isViewFrozen = trail.isViewFrozen,
             stillTicks = trail.stillTicks,
             isSettled = trail.size >= 6 && trail.recentRise < 0.12,
             isBuilding = hasPlacedNear(sample.pos) || sample.isSneaking && sample.isHoldingBlock,

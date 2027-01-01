@@ -49,6 +49,12 @@ internal class Mode(
     private fun weighed(weight: Double, hops: Boolean = false) =
         Mode(weight, memory, forward, deviation, spread, upDeviation, upSpread, hops)
 
+    /**
+     * Who sprints holds the key, so only a fight slows it down.
+     */
+    private fun sprinting(closeness: Double) =
+        Mode(weight, memory, 1.0 - 0.3 * closeness, deviation, spread, upDeviation, upSpread, hops)
+
     companion object {
         private val KEEPS = Mode(weight = 1.0)
         private val GOES_ON = Mode(weight = 1.0, memory = 0.77, forward = 0.7)
@@ -62,12 +68,13 @@ internal class Mode(
             val keeping = if (kinematics.isBridging) 0.7 else 0.05 + 0.25 * steadiness * steadiness
             val staying = (1.0 - keeping) * (0.7 - 0.3 * steadiness)
             val goingOn = 1.0 - keeping - staying
+            val goesOn = if (kinematics.sample.isSprinting) GOES_ON.sprinting(kinematics.closeness) else GOES_ON
             val hopping = hopChance(kinematics)
             return listOf(
                 KEEPS.weighed(keeping * (1.0 - hopping)),
                 KEEPS.weighed(keeping * hopping, hops = true),
-                GOES_ON.weighed(goingOn * (1.0 - hopping)),
-                GOES_ON.weighed(goingOn * hopping, hops = true),
+                goesOn.weighed(goingOn * (1.0 - hopping)),
+                goesOn.weighed(goingOn * hopping, hops = true),
                 STAYS.weighed(staying),
             ).filter { it.weight > 0.02 }
         }

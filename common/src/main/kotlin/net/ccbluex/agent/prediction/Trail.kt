@@ -91,6 +91,11 @@ internal class Trail {
      */
     val turn: Float get() = Mth.wrapDegrees(last.yRot - back(4).yRot)
 
+    /**
+     * Its view never turned, as that of some NPCs or one that was never sent.
+     */
+    val isViewFrozen: Boolean get() = samples.all { it.yRot == last.yRot && it.xRot == last.xRot }
+
     val stillTicks: Int
         get() = last.tick - samples.subList(maxOf(0, size - 45), size).asReversed()
             .takeWhile { it.pos.horizontalDistanceTo(last.pos) <= 0.03 && abs(it.pos.y - last.pos.y) <= 0.05 }

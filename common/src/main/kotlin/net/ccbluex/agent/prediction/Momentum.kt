@@ -36,38 +36,85 @@ internal class Momentum(
     val keys: Vec3 = Vec3.ZERO,
     val wasOnGround: Boolean = true,
     private val rise: Double = 0.0,
+    private val lateTicks: Int = 0,
+    private val lastGap: Int = 0,
 ) {
 
-    fun fading(share: Double) = Momentum(delta.multiply(share, 1.0, share), keys.scale(share), wasOnGround, rise)
+    /**
+     * What some ticks make of a velocity: the share that is left, the blocks a tick and the blocks of both it and keys.
+     */
+    private class Steps(
+        val kept: Double,
+        val carried: Double,
+        val gained: Double,
+        val pushed: Double,
+        val onGround: Boolean,
+    )
+
+    fun fading(share: Double) =
+        Momentum(delta.multiply(share, 1.0, share), keys.scale(share), wasOnGround, rise, lateTicks, lastGap)
 
     fun after(from: Sample, to: Sample): Momentum {
         val way = to.pos.subtract(from.pos)
-        val isLate = to.tick - from.tick > MAX_TICKS
-        val ticks = if (isLate) 1 else to.tick - from.tick
+        val gap = to.tick - from.tick
+        val isLate = gap > MAX_TICKS
+        val isRounded = isRounded(from.pos) && isRounded(to.pos)
+        val isEven = gap == lastGap && lateTicks == 0
+        val moved = if (isRounded && !isLate && !isEven && speed > 0.08) ticksMoved(from, to) else gap
+        val ticks = when {
+            !isLate -> moved
+            isRounded -> SERVER_INTERVAL
+            else -> 1
+        }
         val start = if (isLate) Vec3.ZERO else delta.horizontal()
-        var wasOnGround = wasOnGround
+        val steps = steps(ticks, from, to)
+        val pushes = way.horizontal().fma(-steps.carried, start).scale(1.0 / steps.pushed)
+        val keys = keys(pushes, steps.pushed, isRounded)
+        val rest = way.horizontal().fma(-steps.carried, start).fma(-steps.pushed, keys)
+        val velocity = start.scale(steps.kept).fma(steps.gained, keys).fma(1.0 / ticks, rest)
+        return Momentum(
+            delta = velocity.add(0.0, fallAfter(way.y, moved, to.onGround), 0.0),
+            keys = keys,
+            wasOnGround = steps.onGround,
+            rise = way.y,
+            lateTicks = lateTicks + gap - moved,
+            lastGap = gap,
+        )
+    }
+
+    private val speed: Double get() = delta.horizontalDistance()
+
+    private fun steps(ticks: Int, from: Sample, to: Sample): Steps {
+        var onGround = wasOnGround
         var kept = 1.0
         var carried = 0.0
         var gained = 0.0
         var pushed = 0.0
         repeat(ticks) { tick ->
-            val drag = drag(wasOnGround)
-            wasOnGround = from.onGround && (tick == 0 || to.onGround)
+            val drag = drag(onGround)
+            onGround = from.onGround && (tick == 0 || to.onGround)
             kept *= drag
             carried += kept
-            gained = gained * drag + push(wasOnGround)
+            gained = gained * drag + push(onGround)
             pushed += gained
         }
-        val pushes = way.horizontal().fma(-carried, start).scale(1.0 / pushed)
-        val keys = keys(pushes, pushed, isRounded = isRounded(from.pos) && isRounded(to.pos))
-        val rest = way.horizontal().fma(-carried, start).fma(-pushed, keys)
-        val velocity = start.scale(kept).fma(gained, keys).fma(1.0 / ticks, rest)
-        return Momentum(
-            delta = velocity.add(0.0, fallAfter(way.y, to.tick - from.tick, to.onGround), 0.0),
-            keys = keys,
-            wasOnGround = wasOnGround,
-            rise = way.y,
-        )
+        return Steps(kept, carried, gained, pushed, onGround)
+    }
+
+    /**
+     * How many ticks it moved between two positions. The network holds some back and sends the next ones sooner, so it
+     * is one more or less than passed when that fits the way better.
+     */
+    private fun ticksMoved(from: Sample, to: Sample): Int {
+        val way = to.pos.subtract(from.pos)
+        val gap = to.tick - from.tick
+        val isInAir = !from.onGround && !to.onGround
+        return listOf(gap, gap - 1, gap + 1).filter { it >= 1 && abs(lateTicks + gap - it) <= 1 }.minBy { ticks ->
+            val steps = steps(ticks, from, to)
+            val rise = if (isInAir) generateSequence(delta.y, ::fall).take(ticks).sum() else way.y
+            val expected = delta.horizontal().scale(steps.carried).fma(steps.pushed, keys).add(0.0, rise, 0.0)
+            expected.distanceToSqr(way) + if (ticks == gap) 0.0 else 0.01
+        }
     }
 
     private fun keys(pushes: Vec3, pushed: Double, isRounded: Boolean): Vec3 {
@@ -90,6 +137,11 @@ internal class Momentum(
         private const val VERTICAL_DRAG = LivingEntity.BASE_VERTICAL_AIR_DRAG.toDouble()
         private const val GRAVITY = LivingEntity.DEFAULT_BASE_GRAVITY
         private const val MAX_TICKS = 3
+
+        /**
+         * The server sends where a player is every second tick.
+         */
+        private const val SERVER_INTERVAL = 2
         private const val MAX_PUSH = 1.8
         private const val KEYS_VARIANCE = 0.3
         private const val ROUNDING_VARIANCE = 1.6E-3

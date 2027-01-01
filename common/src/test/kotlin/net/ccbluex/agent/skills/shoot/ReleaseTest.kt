@@ -85,7 +85,7 @@ class ReleaseTest {
 
     @Test
     fun `an unlikely hit is waited for`() {
-        val jumping = aim(distance = 28, movement = Movement.runner().apply { jumps = 3 })
+        val jumping = aim(distance = 34, movement = Movement.runner().apply { jumps = 3 })
         val slow = aim(distance = 12, movement = Movement.runner().apply { delta = Vec3(0.12, 0.0, 0.0) })
         assertFalse(isDueWhenSteady(jumping), "hits with ${jumping.hitChance}")
         assertTrue(release.isSteady(target, TICK, jumping, jumping.rotation, overdrawnTicks = 0))

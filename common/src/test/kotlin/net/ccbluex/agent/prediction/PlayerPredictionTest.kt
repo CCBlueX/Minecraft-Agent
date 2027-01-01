@@ -95,6 +95,16 @@ class PlayerPredictionTest {
     }
 
     @Test
+    fun `a view that never turns says nothing about the way`() {
+        fun running(isFrozen: Boolean) = Movement.runner().apply {
+            yRot = 90f
+            isViewFrozen = isFrozen
+        }.positionAfter(12.0)
+        assertEquals(Movement.runner().positionAfter(12.0).x, running(isFrozen = true).x, 0.1)
+        assertTrue(running(isFrozen = false).x < running(isFrozen = true).x - 0.3)
+    }
+
+    @Test
     fun `who turns goes on turning that way`() {
         fun turning(degrees: Float) = Movement.runner().apply { turn = degrees }.positionAfter(6.0)
         assertTrue(turning(degrees = 30f).z > 0.65, "gets to ${turning(degrees = 30f)}")

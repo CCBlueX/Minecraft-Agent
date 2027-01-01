@@ -24,6 +24,7 @@ import net.ccbluex.agent.world.entity.LivingEntity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.math.floor
 
 /**
  * How fast a player goes on and which keys it holds, from nothing but where it was.
@@ -65,6 +66,24 @@ class MomentumTest {
             assertEquals(0.0, momentum.keys.distanceTo(FORWARD), 1.0E-3, "every $every ticks")
             assertEquals(0.2806, momentum.delta.x, 1.0E-3, "every $every ticks")
         }
+    }
+
+    private fun rounded(sample: Sample) =
+        sample(sample.tick, Vec3(floor(sample.pos.x * 32.0) / 32.0, 0.0, 0.0))
+
+    @Test
+    fun `what the server sends after a rest took two ticks`() {
+        val momentum = momentum(rounded(sample(-10, Vec3.ZERO)), rounded(walk(ticks = 2) { FORWARD }.last()))
+        assertEquals(0.19, momentum.delta.x, 0.02)
+    }
+
+    @Test
+    fun `a position the network held back does not slow a player down`() {
+        val samples = walk(ticks = 30, every = 2) { FORWARD }.map { rounded(it) }
+        val late = samples.last().let { sample(it.tick + 1, it.pos) }
+        val next = rounded(walk(ticks = 32) { FORWARD }.last())
+        assertEquals(0.28, momentum(*(samples.dropLast(1) + late).toTypedArray()).delta.x, 0.02)
+        assertEquals(0.28, momentum(*(samples.dropLast(1) + late + next).toTypedArray()).delta.x, 0.02)
     }
 
     @Test

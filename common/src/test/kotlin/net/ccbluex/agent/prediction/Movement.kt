@@ -49,6 +49,7 @@ internal class Movement {
     var jumps = 0
     var average: Vec3? = null
     var turn = 0f
+    var isViewFrozen = false
     var staleTicks = 0
     var stillTicks = 0
     var isSettled = true
@@ -65,6 +66,7 @@ internal class Movement {
             jumps = jumps,
             average = average ?: delta.horizontal(),
             turn = turn,
+            isViewFrozen = isViewFrozen,
             stillTicks = stillTicks,
             isSettled = isSettled,
             isBuilding = isBuilding,

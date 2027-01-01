@@ -36,6 +36,7 @@ internal class Kinematics(
     val jumps: Int = 0,
     val average: Vec3 = Vec3.ZERO,
     val turn: Float = 0f,
+    private val isViewFrozen: Boolean = false,
     val stillTicks: Int = 0,
     val isSettled: Boolean = true,
     val isBuilding: Boolean = false,
@@ -50,18 +51,33 @@ internal class Kinematics(
             else -> 0.5
         }
 
-    val look: Vec3 = Math.toRadians(sample.yRot.toDouble()).let { Vec3(-sin(it), 0.0, cos(it)) }
+    private val view: Vec3 = Math.toRadians(sample.yRot.toDouble()).let { Vec3(-sin(it), 0.0, cos(it)) }
     val speed: Double = momentum.delta.horizontalDistance()
 
     /**
      * 1 for who goes where it looks, -1 for who goes backwards.
      */
-    val alignment: Double = if (speed > 0.02) momentum.delta.dot(look) / speed else 1.0
+    val alignment: Double = if (speed > 0.02) momentum.delta.dot(view) / speed else 1.0
+
+    /**
+     * Where it looks, or where it goes when nobody knows.
+     */
+    val look: Vec3
+        get() = if (isViewFrozen && speed > 0.02) {
+            momentum.delta.horizontal().scale(1.0 / speed)
+        } else {
+            view
+        }
 
     /**
      * 1 for who ran straight on for a second, 0 for who is back where it was.
      */
     val steadiness: Double get() = minOf(1.0, average.length() / 0.25)
+
+    /**
+     * 1 for who is being hit, 0 for who is too far from everyone to fight.
+     */
+    val closeness: Double get() = ((7.0 - opponentDistance) / 4.5).coerceIn(0.0, 1.0)
 
     val isBridging: Boolean
         get() = alignment < -0.25 &&
