@@ -39,7 +39,7 @@ const YOUNG: u16 = 4;
 const RIPE: u16 = 5;
 
 /// @agent claude-opus-5-6
-fn field(crop: u16, soil: u16, water: u16) -> Region {
+fn field(crop: u16, soil: u16, water: u16, roof: u16) -> Region {
     let state = |block: u16, shape: u16| BlockState {
         block,
         collision_shape: shape,
@@ -51,7 +51,10 @@ fn field(crop: u16, soil: u16, water: u16) -> Region {
             flags: BlockFlags::of(&[BlockFlag::Air, BlockFlag::Replaceable]),
             ..state(0, 0)
         },
-        state(1, 1),
+        BlockState {
+            sturdy_faces: 63,
+            ..state(1, 1)
+        },
         state(2, 1),
         BlockState {
             fluid: FluidState {
@@ -74,7 +77,7 @@ fn field(crop: u16, soil: u16, water: u16) -> Region {
     let empty = Palette::Cells(Box::new([AIR; CELLS]));
     let put = world.put_section(BlockPos::ZERO, &empty, Vec::new());
     put.expect("the section is inside the world");
-    for (x, y, state) in [(4, 1, crop), (4, 0, soil), (6, 0, water)] {
+    for (x, y, state) in [(4, 1, crop), (4, 0, soil), (6, 0, water), (4, 9, roof)] {
         let set = world.set_block(BlockPos::new(x, y, 4), state, None);
         set.expect("the block is inside the world");
     }
@@ -88,21 +91,23 @@ fn catalog() -> Arc<Catalog> {
 
 /// @agent claude-opus-5-6
 #[rstest]
-#[case(RIPE, FARMLAND, WATER, &[], Some(Work::Harvest(BlockPos::new(4, 1, 4))))]
-#[case(YOUNG, FARMLAND, WATER, &["wheat_seeds", "wooden_hoe"], None)]
-#[case(YOUNG, FARMLAND, WATER, &["bone_meal"], Some(Work::Fertilize(BlockPos::new(4, 1, 4))))]
-#[case(AIR, FARMLAND, WATER, &["wheat_seeds"], Some(Work::Sow {
+#[case(RIPE, FARMLAND, WATER, AIR, &[], Some(Work::Harvest(BlockPos::new(4, 1, 4))))]
+#[case(YOUNG, FARMLAND, WATER, AIR, &["wheat_seeds", "wooden_hoe"], None)]
+#[case(YOUNG, FARMLAND, WATER, AIR, &["bone_meal"], Some(Work::Fertilize(BlockPos::new(4, 1, 4))))]
+#[case(AIR, FARMLAND, WATER, AIR, &["wheat_seeds"], Some(Work::Sow {
     soil: BlockPos::new(4, 0, 4),
     seed: item("wheat_seeds"),
 }))]
-#[case(AIR, FARMLAND, WATER, &[], None)]
-#[case(AIR, DIRT, WATER, &["wheat_seeds", "wooden_hoe"], Some(Work::Till(BlockPos::new(4, 0, 4))))]
-#[case(AIR, DIRT, WATER, &["wooden_hoe"], None)]
-#[case(AIR, DIRT, AIR, &["wheat_seeds", "wooden_hoe"], None)]
+#[case(AIR, FARMLAND, WATER, AIR, &[], None)]
+#[case(AIR, DIRT, WATER, AIR, &["wheat_seeds", "wooden_hoe"], Some(Work::Till(BlockPos::new(4, 0, 4))))]
+#[case(AIR, DIRT, WATER, AIR, &["wooden_hoe"], None)]
+#[case(AIR, DIRT, AIR, AIR, &["wheat_seeds", "wooden_hoe"], None)]
+#[case(AIR, DIRT, WATER, DIRT, &["wheat_seeds", "wooden_hoe"], None)]
 fn the_work(
     #[case] crop: u16,
     #[case] soil: u16,
     #[case] water: u16,
+    #[case] roof: u16,
     #[case] items: &[&str],
     #[case] work: Option<Work>,
 ) {
@@ -114,7 +119,7 @@ fn the_work(
         min: BlockPos::ZERO,
         max: BlockPos::splat(8),
     });
-    let region = field(crop, soil, water);
+    let region = field(crop, soil, water, roof);
     let next = |skipped: &FxHashSet<Work>| {
         let feet = BlockPos::new(4, 1, 2);
         next_work(&farm, &region, &catalog(), &inventory, feet, skipped)

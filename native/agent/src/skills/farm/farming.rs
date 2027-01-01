@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::crop::{Crop, is_tillable};
+use super::crop::{Crop, can_see_sky, is_tillable};
 use super::work::{Farm, Work, hoes, next_work};
 use crate::item::Item;
 use crate::math::{BlockPos, Direction, IVec3};
@@ -161,7 +161,8 @@ impl Agent {
                     .flat_map(|x| (min.z..=max.z).map(move |z| BlockPos::new(x, water.y, z)));
                 let is_soil = |pos: &BlockPos| {
                     let name = catalog.block_name(region.block_state(*pos));
-                    name == "farmland" || is_tillable(region, &catalog, *pos)
+                    let is_lit = || can_see_sky(region, *pos + IVec3::Y);
+                    name == "farmland" && is_lit() || is_tillable(region, &catalog, *pos)
                 };
                 let max = max + IVec3::Y;
                 let has_room = cells.filter(is_soil).count() >= plants;
