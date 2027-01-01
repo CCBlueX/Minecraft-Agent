@@ -98,7 +98,8 @@ private class NetherComplexes(private val seed: Long) : StructureLocator {
         val home = NetherRegions.regionOf(near)
         return (-REGIONS..REGIONS).flatMap { dx ->
             (-REGIONS..REGIONS).map { dz -> complex(NetherRegion(home.regionX + dx, home.regionZ + dz)) }
-        }.mapNotNull { (found, x, z) -> BlockPos(x, near.y, z).takeIf { found == wanted } }.sortedBy { it.distSqr(near) }
+        }.mapNotNull { (found, x, z) -> BlockPos(x, near.y, z).takeIf { found == wanted } }
+            .sortedBy { it.distSqr(near) }
     }
 
     private fun complex(region: NetherRegion): Triple<NetherStructure, Int, Int> {

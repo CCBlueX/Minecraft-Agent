@@ -135,7 +135,8 @@ public class Speedrun @JvmOverloads constructor(
     private fun isBeaten(agent: Agent): Boolean {
         val player = agent.body.player
         return player.health <= BEATEN_HEALTH && player.onGround() && !player.isInWater &&
-            (player.hurtTime > 0 || dangers.threat != null) && agent.ticks >= nextRecovery && agent.body.level.dimension() != Level.END
+            (player.hurtTime > 0 || dangers.threat != null) && agent.ticks >= nextRecovery &&
+            agent.body.level.dimension() != Level.END
     }
 
     private fun interrupt(agent: Agent, rescue: suspend () -> Unit): Job {
@@ -209,7 +210,8 @@ public class Speedrun @JvmOverloads constructor(
 
     private suspend fun handleReflexes(agent: Agent): Boolean = when (agent.body.level.dimension()) {
         Level.NETHER -> agent.tickNetherDefense()
-        Level.END -> agent.skills.voidRescue?.isRescuing == true || isFallingFar(agent.body.player) && agent.landInWater()
+        Level.END -> agent.skills.voidRescue?.isRescuing == true ||
+            isFallingFar(agent.body.player) && agent.landInWater()
         else -> false
     }
 

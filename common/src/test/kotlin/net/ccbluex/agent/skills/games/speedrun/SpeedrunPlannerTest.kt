@@ -66,7 +66,8 @@ class SpeedrunPlannerTest {
     @Test
     fun `gears up for the portal one item after the other`() {
         val needFlint = carrying(
-            Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.SHIELD to 1, Items.BUCKET to 1, Items.IRON_INGOT to 1,
+            Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.SHIELD to 1,
+            Items.BUCKET to 1, Items.IRON_INGOT to 1,
         )
         assertEquals(SpeedrunGoal.Obtain(Step.Gather(Resource.GRAVEL, 8)), first(needFlint).goal)
 

@@ -96,5 +96,6 @@ internal fun isFallingFar(player: Player): Boolean {
 }
 
 private fun groundBelow(level: BlockGetter, pos: BlockPos): BlockPos? =
-    (1..64).map { pos.below(it) }
-        .firstOrNull { level.getBlockState(it).isFaceSturdy(level, it, Direction.UP) && level.getFluidState(it).isEmpty }
+    (1..64).map { pos.below(it) }.firstOrNull {
+        level.getBlockState(it).isFaceSturdy(level, it, Direction.UP) && level.getFluidState(it).isEmpty
+    }

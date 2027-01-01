@@ -127,7 +127,8 @@ public object NetherRegions {
         excluded: Set<NetherRegion>,
         stepDistance: Int,
     ): BlockPos? {
-        fun middle(block: Int, cell: Int) = (Math.floorDiv(block, stepDistance) + cell) * stepDistance + stepDistance / 2
+        fun middle(block: Int, cell: Int) =
+            (Math.floorDiv(block, stepDistance) + cell) * stepDistance + stepDistance / 2
         val reach = stepDistance * stepDistance / 4.0
         return (-CELLS..CELLS).flatMap { dx ->
             (-CELLS..CELLS).map { dz -> BlockPos(middle(origin.x, dx), origin.y, middle(origin.z, dz)) }

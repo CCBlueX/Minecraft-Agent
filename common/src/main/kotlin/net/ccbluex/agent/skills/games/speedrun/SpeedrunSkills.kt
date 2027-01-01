@@ -104,13 +104,16 @@ internal class SpeedrunSkills(
         }
 
     private suspend fun obtain(step: Step): GoalResult = when (step) {
-        is Step.Gather -> (step.resource == Resource.STONE && digForStone(step.count) || agent.gather(step.resource, step.count) { cell ->
-            step.resource.depth == null || !isInCave(agent.body.level, cell)
-        }).orFailed("none in reach")
+        is Step.Gather ->
+            (step.resource == Resource.STONE && digForStone(step.count) || gather(step)).orFailed("none in reach")
         is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
         is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
         is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels, stays = true) > 0).orFailed("could not smelt")
         is Step.Stuck -> GoalResult.Failed(step.reason)
+    }
+
+    private suspend fun gather(step: Step.Gather): Boolean = agent.gather(step.resource, step.count) { cell ->
+        step.resource.depth == null || !isInCave(agent.body.level, cell)
     }
 
     /**

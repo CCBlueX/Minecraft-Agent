@@ -125,7 +125,8 @@ internal open class PillarCast(
         tickConditional(30) { level.getFluidState(site.at(column, 1)).type == Fluid.WATER }
         val error = cells.firstNotNullOfOrNull { castCell(it) }
         repeat(3) {
-            if (level.getFluidState(water).type != Fluid.WATER || agent.slotOfItem(Items.WATER_BUCKET) != null) return@repeat
+            val isBack = agent.slotOfItem(Items.WATER_BUCKET) != null
+            if (isBack || level.getFluidState(water).type != Fluid.WATER) return@repeat
             climb(column)
             agent.recoverWaterInPlace(water)
         }

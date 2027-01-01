@@ -172,16 +172,16 @@ public suspend fun Agent.searchNetherStructure(
     fun detect(): BlockPos? =
         NetherStructures.detect(body.level, body.player.blockPosition(), structure, scanRadius)
     val excluded = excludedRegions.toMutableSet()
-    repeat(maxWaypoints) {
+    for (waypoint in 1..maxWaypoints) {
         detect()?.let { return it }
         if (isNearFireHazard() && !body.player.hasEffect(MobEffects.FIRE_RESISTANCE)) drinkFireResistance()
         val feet = body.player.blockPosition()
         NetherRegions.detectExcludedRegion(body.level, feet, structure, scanRadius)?.let(excluded::add)
         walkedTo += feet
-        val next = NetherRegions.nextSearchPoint(feet, walkedTo, excluded, stepDistance) ?: return null
+        val next = NetherRegions.nextSearchPoint(feet, walkedTo, excluded, stepDistance) ?: break
         listener.step("searching ${structure.name.lowercase(Locale.ROOT)} towards ${next.toShortString()}")
         walkNetherSafely(Vec3.atBottomCenterOf(next), arrivalRadius = 12.0, ::detect)?.let { return it }
-        if (!body.player.isAlive) return null
+        if (!body.player.isAlive) break
         walkedTo += next
     }
     return detect()
@@ -278,30 +278,25 @@ private suspend fun Agent.coverGapAhead(aheadFloor: BlockPos): Boolean? {
     return placeBlock(slot, targetCell)
 }
 
-private suspend fun <T> Agent.walkNetherSafely(
-    target: Vec3,
-    arrivalRadius: Double,
-    detect: () -> T?,
-): T? {
+private suspend fun <T> Agent.walkNetherSafely(target: Vec3, arrivalRadius: Double, detect: () -> T?): T? {
     var found: T? = null
-    var ending: Ending? = null
-    navigator.moveTo(target, arrivalRadius) { ending = it }
+    var ending: Ending? = Ending.STOPPED
+    var blocked = 0
+    fun isOver(): Boolean {
+        if (tickNetherDefense()) {
+            navigator.stop()
+            return false
+        }
+        val ended = ending ?: return false
+        if (ended == Ending.UNREACHABLE) blocked++
+        ending = null
+        if (ended != Ending.ARRIVED && blocked < 2) navigator.moveTo(target, arrivalRadius) { ending = it }
+        return ended == Ending.ARRIVED || blocked == 2
+    }
     try {
         tickUntil { elapsed ->
-            if (!body.player.isAlive || elapsed >= WAYPOINT_TICK_LIMIT) return@tickUntil true
             if (elapsed % DETECT_TICKS == 0) found = detect()
-            if (found != null) return@tickUntil true
-            if (tickNetherDefense()) {
-                navigator.stop()
-                return@tickUntil false
-            }
-            if (ending != null) {
-                val dist = hypot(body.player.x - target.x, body.player.z - target.z)
-                if (dist <= arrivalRadius + 1.0) return@tickUntil true
-                ending = null
-                navigator.moveTo(target, arrivalRadius) { ending = it }
-            }
-            false
+            found != null || !body.player.isAlive || elapsed >= WAYPOINT_TICK_LIMIT || isOver()
         }
     } finally {
         navigator.stop()
