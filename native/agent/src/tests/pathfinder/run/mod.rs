@@ -73,7 +73,6 @@ pub fn effort(ticks: u64) -> Effort {
     Effort {
         ticks,
         landings: 40,
-        max_landings: 20_000,
         ..Effort::brief()
     }
 }

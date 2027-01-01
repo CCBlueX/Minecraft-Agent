@@ -25,7 +25,6 @@ pub(crate) use landing::Spread;
 use super::aim::Aim;
 use super::course::{Course, Run};
 use super::field::{Field, NOWHERE};
-use super::graph::Graph;
 use super::hop::{Flight, Hop};
 use super::lane::{Lane, SPEED_WORTH};
 use super::progress::Budget;
@@ -49,7 +48,6 @@ const FIRST_PARTS: usize = 64;
 pub(crate) enum Guide<'a> {
     Field,
     Lane(&'a Lane),
-    Graph(&'a Graph),
 }
 
 /// @agent claude-opus-5-6
@@ -156,7 +154,7 @@ impl Sweep<'_> {
                 .map(|bucket| bucket.landings.len() * size_of::<Landing>())
                 .sum();
             let links = links.len() * size_of::<(Link, Option<Known>)>();
-            budget.progress.hold(held + links + self.held());
+            budget.progress.hold(held + links + self.field.bytes());
         }
         self.runs(&links, finished)
     }
@@ -174,7 +172,7 @@ impl Sweep<'_> {
             .map(|index| {
                 let (landing, random) = (index / parts, Random::of(self.seed, tick, index));
                 let from = first + landing as u32;
-                Expansion::new(self, kept[landing], tick, from, spots[landing], random)
+                Expansion::new(self, kept[landing], from, spots[landing], random)
             })
             .collect();
         if tick == 0 {
@@ -237,19 +235,10 @@ impl Sweep<'_> {
         landed.windows(2).filter_map(landing).collect()
     }
 
-    fn held(&self) -> usize {
-        let guide = match self.guide {
-            Guide::Graph(graph) => graph.bytes(),
-            _ => 0,
-        };
-        self.field.bytes() + guide
-    }
-
     fn left(&self, player: &Player, place: usize) -> Option<f32> {
         match self.guide {
             Guide::Field => self.field.left(player),
             Guide::Lane(lane) => Some(lane.left(player, place)),
-            Guide::Graph(graph) => graph.left_from(player),
         }
     }
 

@@ -164,7 +164,7 @@ fn adds_up_the_damage(#[case] max_damage: u32, #[case] is_found: bool) {
         (14, ..=1) | (9, 2..=12) | (4, 13..) => STONE,
         _ => AIR,
     };
-    let mut course = course(Mechanics::V26_4_1, blocks, DVec3::new(0.5, 5.0, 20.5));
+    let mut course = course(Mechanics::V26_4_1, blocks, DVec3::new(0.5, 5.0, 26.5));
     course.start = Player::standing_at(DVec3::new(0.5, 15.0, 0.5));
     course.max_damage = max_damage;
     let outcome = search(&course, &effort(2_000_000), &Progress::default());

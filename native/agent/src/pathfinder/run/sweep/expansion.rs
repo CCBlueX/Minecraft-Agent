@@ -25,13 +25,11 @@ use crate::pathfinder::run::hop::{End, Flight, Hop};
 use crate::pathfinder::run::random::Random;
 
 const TO_START: u64 = 2;
-const BLIND: f32 = 2.0;
 
 /// @agent claude-opus-5-6
 pub(super) struct Expansion<'a> {
     pub landing: Landing,
     pub from: u32,
-    pub tick: usize,
     spot: Option<u32>,
     good: Option<(f32, Hop)>,
     landings: Vec<Landing>,
@@ -65,7 +63,6 @@ impl<'a> Expansion<'a> {
     pub fn new(
         sweep: &'a Sweep,
         landing: Landing,
-        tick: usize,
         from: u32,
         spot: Option<u32>,
         random: Random,
@@ -81,7 +78,6 @@ impl<'a> Expansion<'a> {
         Self {
             landing,
             from,
-            tick,
             spot,
             good,
             landings: Vec::new(),
@@ -127,21 +123,13 @@ impl<'a> Expansion<'a> {
                 let is_alike = pick == 2 || self.hops.is_none();
                 is_alike.then(|| lane.alike(runner, place).varied(random))
             }
-            Guide::Graph(graph) => (pick != 3)
-                .then(|| graph.guess(&runner.player, random))
-                .flatten(),
         };
         if guess.is_some() {
             return guess;
         }
-        if let Some((hop, to)) = self.hops.as_ref().map(|hops| hops.next(random)) {
-            self.aimed.push(to);
-            return Some(hop);
-        }
-        match sweep.guide {
-            Guide::Graph(graph) => Some(graph.propose(runner, self.tick, random)),
-            _ => None,
-        }
+        let (hop, to) = self.hops.as_ref()?.next(random);
+        self.aimed.push(to);
+        Some(hop)
     }
 
     fn fly(&mut self, sweep: &Sweep, hop: Hop) {
@@ -172,11 +160,6 @@ impl<'a> Expansion<'a> {
                     Guide::Lane(lane) => lane
                         .place(player.pos, place, usize::from(ticks))
                         .map(|place| (lane.left(player, place), place as u32)),
-                    Guide::Graph(graph) => {
-                        let expected = self.landing.left - f32::from(ticks) + BLIND;
-                        let blind = || field.left(player).map(|left| left.max(expected));
-                        graph.left_from(player).or_else(blind).map(|left| (left, 0))
-                    }
                 };
                 let Some((left, place)) = guided else {
                     return;

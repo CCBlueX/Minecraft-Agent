@@ -59,9 +59,7 @@ pub struct Effort {
     pub threads: u32,
     pub max_ticks: u32,
     pub landings: u32,
-    pub max_landings: u32,
     pub starts: u32,
-    pub reserved: u32,
 }
 
 /// @agent claude-opus-5-6
@@ -97,7 +95,6 @@ impl From<&Effort> for run::Effort {
             threads: effort.threads as usize,
             max_ticks: effort.max_ticks as usize,
             landings: effort.landings as usize,
-            max_landings: effort.max_landings as usize,
             starts: effort.starts as usize,
         }
     }

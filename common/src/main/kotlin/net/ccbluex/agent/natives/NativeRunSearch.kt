@@ -31,8 +31,8 @@ import java.lang.foreign.ValueLayout.JAVA_LONG
 
 /**
  * How much a search may do: [ticks] simulated ones on [threads], 0 for every core. It looks for a way [starts] times
- * before it improves the best ones. The same numbers give the same run on every machine. Its memory grows with
- * [landings] and [maxLandings].
+ * before it improves the best ones, again and again. The same numbers give the same run on every machine. Its memory grows with
+ * [landings], the most it keeps per tick.
  *
  * @agent claude-opus-5-6
  */
@@ -44,13 +44,12 @@ public data class NativeEffort(
     val maxTicks: Int = 2_000,
     val starts: Int = 3,
     val landings: Int = 300,
-    val maxLandings: Int = 40_000,
 ) {
     internal fun write(arena: Arena): MemorySegment {
         val to = arena.allocate(SIZE, NativePlayer.ALIGNMENT)
         to.set(JAVA_LONG, 0, ticks)
         to.set(JAVA_LONG, 8, seed)
-        intArrayOf(threads, maxTicks, landings, maxLandings, starts).forEachIndexed { index, value ->
+        intArrayOf(threads, maxTicks, landings, starts).forEachIndexed { index, value ->
             to.set(JAVA_INT, 16L + index * Int.SIZE_BYTES, value)
         }
         return to
@@ -58,7 +57,7 @@ public data class NativeEffort(
 
     @InternalAgentApi
     public companion object {
-        private const val SIZE = 40L
+        private const val SIZE = 32L
 
         /**
          * For a bot that thinks for seconds.
@@ -69,7 +68,7 @@ public data class NativeEffort(
          * For a tool that thinks for minutes.
          */
         public val THOROUGH: NativeEffort =
-            NativeEffort(ticks = 2_000_000_000, threads = 0, starts = 8, landings = 1_000, maxLandings = 400_000)
+            NativeEffort(ticks = 2_000_000_000, threads = 0, starts = 8, landings = 1_000)
     }
 }
 

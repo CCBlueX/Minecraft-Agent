@@ -33,7 +33,6 @@ pub struct Effort {
     pub max_ticks: usize,
     pub starts: usize,
     pub landings: usize,
-    pub max_landings: usize,
 }
 
 impl Effort {
@@ -45,7 +44,6 @@ impl Effort {
             max_ticks: 2_000,
             starts: 3,
             landings: 300,
-            max_landings: 40_000,
         }
     }
 
@@ -55,7 +53,6 @@ impl Effort {
             threads: 0,
             starts: 8,
             landings: 1_000,
-            max_landings: 400_000,
             ..Self::brief()
         }
     }

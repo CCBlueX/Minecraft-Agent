@@ -46,7 +46,7 @@ class NativeRunSearchTest {
             MinecraftBootstrap.ensureInitialized()
         }
 
-        private val EFFORT = NativeEffort(ticks = 1_000_000, landings = 40, maxLandings = 10_000)
+        private val EFFORT = NativeEffort(ticks = 1_000_000, landings = 40)
         private val FINISH = NativeFinish.Inside(AABB(12.0, 1.0, 0.0, 13.0, 3.0, 1.0))
     }
 
