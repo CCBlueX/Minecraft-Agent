@@ -27,7 +27,9 @@ import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.Level
 import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.monster.Monster
+import net.minecraft.world.entity.monster.cubemob.MagmaCube
 import net.minecraft.world.entity.monster.piglin.Piglin
 import net.minecraft.world.entity.monster.skeleton.Skeleton
 import net.minecraft.world.entity.monster.zombie.Zombie
@@ -91,14 +93,16 @@ class DangersTest {
     }
 
     @Test
-    fun `fights piglins in the Nether and lets zombified ones be`() {
-        fun fights(monster: (TestLevel) -> Monster): Boolean {
+    fun `fights in the Nether only what comes for it`() {
+        fun fights(distance: Double = 6.0, monster: (TestLevel) -> Mob): Boolean {
             val world = TestWorld().fill(-20, 0, -20, 20, 0, 20, Blocks.NETHERRACK.defaultBlockState())
             val harness = SpeedrunHarness(world, BlockPos(0, 1, 0), Level.NETHER)
-            harness.mcLevel.add(monster(harness.mcLevel).apply { setPos(6.5, 1.0, 0.5) })
+            harness.mcLevel.add(monster(harness.mcLevel).apply { setPos(0.5 + distance, 1.0, 0.5) })
             return Dangers().tick(harness.agent, sheltered = false)
         }
         assertEquals(true, fights { Piglin(EntityTypes.PIGLIN, it) })
         assertEquals(false, fights { ZombifiedPiglin(EntityTypes.ZOMBIFIED_PIGLIN, it) })
+        assertEquals(false, fights { MagmaCube(EntityTypes.MAGMA_CUBE, it) })
+        assertEquals(true, fights(distance = 3.0) { MagmaCube(EntityTypes.MAGMA_CUBE, it) })
     }
 }

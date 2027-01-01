@@ -328,12 +328,14 @@ public class Dangers {
         is Enderman -> !mob.isCreepy
         is Blaze, is Ghast -> true
         is Spider -> player.level().isBrightOutside && mob.distanceTo(player) > SPIDER_RANGE
-        else -> mob.typeId == MAGMA_CUBE || mob.typeId == ZOMBIFIED_PIGLIN && player.lastHurtByMob != mob
+        else -> mob.typeId == MAGMA_CUBE && mob.distanceTo(player) > CUBE_RANGE ||
+            mob.typeId == ZOMBIFIED_PIGLIN && player.lastHurtByMob != mob
     }
 
     private companion object {
         const val MAGMA_CUBE = "minecraft:magma_cube"
         const val ZOMBIFIED_PIGLIN = "minecraft:zombified_piglin"
+        const val CUBE_RANGE = 5f
         const val SURFACE_RISE = 4.0
         const val ENGAGE_RANGE = 10.0
         const val GUARD_RANGE = 16f
