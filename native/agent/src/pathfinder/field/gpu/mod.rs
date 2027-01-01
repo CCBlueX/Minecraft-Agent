@@ -110,7 +110,10 @@ impl Gpu {
             cancel: None,
         };
         for _ in 0..3 {
-            self.fill(&flood, Duration::from_secs(1))?;
+            match self.fill(&flood, Duration::from_secs(1)) {
+                Ok(_) | Err(GpuError::Late) => {}
+                Err(error) => return Err(error),
+            }
         }
         self.check()
     }
