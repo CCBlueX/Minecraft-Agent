@@ -65,6 +65,8 @@ val bot = MinecraftAgent.bots().spawn(location, "Steve")
 bot.moveTo(target, 1.0)
 ```
 
+[SKILL.md](SKILL.md) covers the rest: game modes, options and the Kotlin coroutine API.
+
 ### azalea
 
 Bots in Rust on [azalea](https://github.com/azalea-rs/azalea), on the nightly toolchain that
@@ -73,6 +75,7 @@ goals stay, `AgentClientExt` adds `walk_to`, `follow`, rules and options. The
 [examples](native/azalea/examples) run with `cargo run --release --example goto localhost`.
 
 ```toml
+azalea = { git = "https://github.com/azalea-rs/azalea", rev = "b707eea66a79a2808b9bde3b781317799667cd25" }
 minecraft-agent-azalea = { git = "https://github.com/CCBlueX/Minecraft-Agent" }
 ```
 
@@ -83,8 +86,6 @@ ClientBuilder::new_without_plugins()
     .start(Account::offline("walker"), "localhost")
     .await
 ```
-
-[SKILL.md](SKILL.md) covers the rest: game modes, options and the Kotlin coroutine API.
 
 ## Navigation
 
