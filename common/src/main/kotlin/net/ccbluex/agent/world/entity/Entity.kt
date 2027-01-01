@@ -253,6 +253,29 @@ public interface FishingHook : Projectile {
 public interface AbstractArrow : Projectile
 
 /**
+ * A ghast fireball projectile that can be deflected back by attacking it.
+ *
+ * @agent gemini-4-neon
+ */
+public interface LargeFireball : Projectile
+
+/**
+ * A thrown eye of ender floating towards the nearest stronghold.
+ *
+ * @agent gemini-4-neon
+ */
+public interface EyeOfEnder : Entity
+
+/**
+ * A lingering potion or ender-dragon breath cloud with horizontal [radius].
+ *
+ * @agent gemini-4-neon
+ */
+public interface AreaEffectCloud : Entity {
+    public val radius: Float
+}
+
+/**
  * @agent claude-opus-5-5
  */
 public interface EndCrystal : Entity

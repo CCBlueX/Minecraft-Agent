@@ -73,6 +73,7 @@
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.DepositGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.BoatCrossingGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.EatingOnTheWayGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SpeedrunSplitsGameTest",
       "net.ccbluex.gametest.harness.ResultsGameTest"
     ]
   },

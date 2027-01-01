@@ -25,6 +25,7 @@ import java.util.Locale
  * The items the agents name.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public object Items {
     @JvmField
@@ -47,6 +48,9 @@ public object Items {
 
     @JvmField
     public val BLACKSTONE: Item = Item.of("blackstone")
+
+    @JvmField
+    public val BLAZE_POWDER: Item = Item.of("blaze_powder")
 
     @JvmField
     public val BLAZE_ROD: Item = Item.of("blaze_rod")
@@ -163,6 +167,9 @@ public object Items {
     public val ENCHANTED_GOLDEN_APPLE: Item = Item.of("enchanted_golden_apple")
 
     @JvmField
+    public val ENDER_EYE: Item = Item.of("ender_eye")
+
+    @JvmField
     public val ENDER_PEARL: Item = Item.of("ender_pearl")
 
     @JvmField
@@ -170,6 +177,9 @@ public object Items {
 
     @JvmField
     public val END_STONE: Item = Item.of("end_stone")
+
+    @JvmField
+    public val FIRE_CHARGE: Item = Item.of("fire_charge")
 
     @JvmField
     public val FIREWORK_ROCKET: Item = Item.of("firework_rocket")
@@ -196,6 +206,18 @@ public object Items {
     public val GOLDEN_AXE: Item = Item.of("golden_axe")
 
     @JvmField
+    public val GOLDEN_BOOTS: Item = Item.of("golden_boots")
+
+    @JvmField
+    public val GOLDEN_CHESTPLATE: Item = Item.of("golden_chestplate")
+
+    @JvmField
+    public val GOLDEN_HELMET: Item = Item.of("golden_helmet")
+
+    @JvmField
+    public val GOLDEN_LEGGINGS: Item = Item.of("golden_leggings")
+
+    @JvmField
     public val GOLDEN_PICKAXE: Item = Item.of("golden_pickaxe")
 
     @JvmField
@@ -208,7 +230,16 @@ public object Items {
     public val GOLDEN_SWORD: Item = Item.of("golden_sword")
 
     @JvmField
+    public val GOLD_BLOCK: Item = Item.of("gold_block")
+
+    @JvmField
     public val GOLD_INGOT: Item = Item.of("gold_ingot")
+
+    @JvmField
+    public val GOLD_NUGGET: Item = Item.of("gold_nugget")
+
+    @JvmField
+    public val HAY_BLOCK: Item = Item.of("hay_block")
 
     @JvmField
     public val IRON_AXE: Item = Item.of("iron_axe")
@@ -227,6 +258,9 @@ public object Items {
 
     @JvmField
     public val IRON_LEGGINGS: Item = Item.of("iron_leggings")
+
+    @JvmField
+    public val IRON_NUGGET: Item = Item.of("iron_nugget")
 
     @JvmField
     public val IRON_PICKAXE: Item = Item.of("iron_pickaxe")
@@ -286,6 +320,9 @@ public object Items {
     public val POTATO: Item = Item.of("potato")
 
     @JvmField
+    public val POTION: Item = Item.of("potion")
+
+    @JvmField
     public val PUFFERFISH: Item = Item.of("pufferfish")
 
     @JvmField
@@ -293,6 +330,9 @@ public object Items {
 
     @JvmField
     public val RAIL: Item = Item.of("rail")
+
+    @JvmField
+    public val RAW_GOLD: Item = Item.of("raw_gold")
 
     @JvmField
     public val RAW_IRON: Item = Item.of("raw_iron")
@@ -337,6 +377,9 @@ public object Items {
     public val STONE_SWORD: Item = Item.of("stone_sword")
 
     @JvmField
+    public val STRING: Item = Item.of("string")
+
+    @JvmField
     public val SUGAR_CANE: Item = Item.of("sugar_cane")
 
     @JvmField
@@ -344,6 +387,9 @@ public object Items {
 
     @JvmField
     public val SWEET_BERRIES: Item = Item.of("sweet_berries")
+
+    @JvmField
+    public val TNT: Item = Item.of("tnt")
 
     @JvmField
     public val TNT_MINECART: Item = Item.of("tnt_minecart")
@@ -388,4 +434,12 @@ public object Items {
      */
     @JvmField
     public val WOOL: List<Item> = DyeColor.entries.map { Item.of("${it.name.lowercase(Locale.ROOT)}_wool") }
+
+    /**
+     * The beds, in the order of [DyeColor].
+     *
+     * @agent gemini-4-neon
+     */
+    @JvmField
+    public val BEDS: List<Item> = DyeColor.entries.map { Item.of("${it.name.lowercase(Locale.ROOT)}_bed") }
 }

@@ -32,8 +32,10 @@ import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import java.util.function.Predicate
 
@@ -47,39 +49,112 @@ import java.util.function.Predicate
  */
 @ExperimentalAgentApi
 public suspend fun Agent.fillLava(): Boolean {
-    val inventory = body.player.inventory
-    if (inventory.countItem(Items.LAVA_BUCKET) > 0) return true
-    val bucket = (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it).`is`(Items.BUCKET) }
-        ?: return false
-    val level = body.level
-    val lava = level.nearestBlocks(body.player.blockPosition(), 24, 12, 1) { pos, state ->
-        state.`is`(Blocks.LAVA) && level.getFluidState(pos).isSource && level.isExposed(pos)
-    }.firstOrNull() ?: return search(Resource.IRON, Predicate { true })
-    if (goTo(Vec3.atCenterOf(lava), 3.5) == Ending.ARRIVED) {
-        val point = Vec3(lava.x + 0.5, lava.y + 0.9, lava.z + 0.5)
-        try {
-            val hotbar = hold(bucket)
-            tickUntil { ticks ->
-                if (!body.player.isAlive) return@tickUntil true
-                takeMovement()
-                body.selectHotbarSlot(hotbar)
-                body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
-                if (ticks % 5 == 0 && meetsLava(lava)) body.useItem(InteractionHand.MAIN_HAND)
-                inventory.countItem(Items.LAVA_BUCKET) > 0 || ticks >= 60
-            }
-        } finally {
-            body.releaseHotbarSlot()
-        }
-    }
-    return inventory.countItem(Items.LAVA_BUCKET) > 0
+    val filled = fillFluid(Blocks.LAVA, Items.LAVA_BUCKET)
+    if (filled != null) return filled
+    return search(Resource.IRON, Predicate { true })
 }
 
 /**
- * Whether a look with the rotation the server has meets the lava source at [pos] before any block.
+ * Fills a carried empty bucket from the nearest water source in sight within 24 blocks, clicking only while the look
+ * meets that water first; with none in sight it explores. Whether it carries water now.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public suspend fun Agent.fillWater(): Boolean {
+    val filled = fillFluid(Blocks.WATER, Items.WATER_BUCKET)
+    if (filled != null) return filled
+    return explore()
+}
+
+/**
+ * Scoops [fluidBlock] into a carried empty bucket to obtain [filledItem]; null when no source is within 24 blocks.
+ *
+ * @agent gemini-4-neon
+ */
+internal suspend fun Agent.fillFluid(fluidBlock: Block, filledItem: Item, radius: Int = 24): Boolean? {
+    val inventory = body.player.inventory
+    if (inventory.countItem(filledItem) > 0) return true
+    val bucket = (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it).`is`(Items.BUCKET) }
+        ?: return false
+    val level = body.level
+    val source = level.nearestBlocks(body.player.blockPosition(), radius, 12, 1) { pos, state ->
+        state.`is`(fluidBlock) && level.getFluidState(pos).isSource && level.isExposed(pos)
+    }.firstOrNull() ?: return null
+    return scoopFluidAt(bucket, source, filledItem)
+}
+
+/**
+ * Walks up to the fluid source at [source] and scoops it with the empty bucket in [bucketSlot] until [filledItem] is
+ * carried; false when unreachable or the scoop did not go through.
+ *
+ * @agent gemini-4-neon
+ */
+internal suspend fun Agent.scoopFluidAt(bucketSlot: Int, source: BlockPos, filledItem: Item): Boolean {
+    val inventory = body.player.inventory
+    val before = inventory.countItem(filledItem)
+    val center = Vec3.atCenterOf(source)
+    val point = Vec3(source.x + 0.5, source.y + 0.7, source.z + 0.5)
+    if (!canSeeFluidFromHere(source, point) && goTo(center, 3.5) != Ending.ARRIVED) return false
+    if (!tryScoopLoop(bucketSlot, source, point, filledItem, before)) {
+        goTo(center, 2.2)
+        tryScoopLoop(bucketSlot, source, point, filledItem, before)
+    }
+    return inventory.countItem(filledItem) > before
+}
+
+/**
+ * Whether the fluid source at [source] is within reach and unobstructed from the player's current eye position.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Agent.canSeeFluidFromHere(
+    source: BlockPos,
+    point: Vec3 = Vec3(source.x + 0.5, source.y + 0.7, source.z + 0.5),
+): Boolean {
+    val player = body.player
+    val eye = player.eyePosition
+    if (eye.distanceTo(point) > player.blockInteractionRange() - 0.15) return false
+    val clip = ClipContext(eye, point, ClipContext.Block.OUTLINE, player, ClipContext.Fluid.SOURCE_ONLY)
+    val hit = body.level.clip(clip)
+    return hit.type == HitResult.Type.BLOCK && hit.blockPos == source
+}
+
+internal suspend fun Agent.tryScoopLoop(
+    bucketSlot: Int,
+    source: BlockPos,
+    point: Vec3,
+    filledItem: Item,
+    before: Int,
+): Boolean {
+    val inventory = body.player.inventory
+    try {
+        val hotbar = hold(bucketSlot)
+        var lastUse = -2
+        tickUntil { ticks ->
+            if (!body.player.isAlive) return@tickUntil true
+            takeMovement()
+            body.selectHotbarSlot(hotbar)
+            body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
+            if (ticks - lastUse >= 2 && meetsFluidSource(source)) {
+                body.useItem(InteractionHand.MAIN_HAND)
+                lastUse = ticks
+            }
+            inventory.countItem(filledItem) > before || ticks >= 24
+        }
+    } finally {
+        body.releaseHotbarSlot()
+    }
+    return inventory.countItem(filledItem) > before
+}
+
+/**
+ * Whether a look with the rotation the server has meets the fluid source at [pos] before any block.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-private fun Agent.meetsLava(pos: BlockPos): Boolean {
+internal fun Agent.meetsFluidSource(pos: BlockPos): Boolean {
     val player = body.player
     val eye = player.eyePosition
     val end = eye.add(body.sentRotation.viewVector.scale(player.blockInteractionRange()))
