@@ -20,6 +20,7 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.route.NearDestination
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -29,7 +30,7 @@ import kotlin.test.assertNull
  */
 internal class WalkTest {
 
-    private val goal = Walk.Fixed(Vec3.ZERO, 1.0)
+    private val goal = Walk.Fixed(NearDestination(Vec3.ZERO, 1.0))
 
     @Test
     fun `a walk to a goal ends on the tick it arrives`() {

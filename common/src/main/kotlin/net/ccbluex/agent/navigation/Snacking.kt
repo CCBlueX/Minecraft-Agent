@@ -25,8 +25,8 @@ import net.ccbluex.agent.world.entity.Inventory
 
 /**
  * Eats on the way, as [Options.canEat] lets it: once hungry the plain food that fills the most, then on until fed.
- * Only on the ground or riding, and never while the walk places or digs blocks, which need the hand: a meal started
- * before lets go of the food for them.
+ * Only on the ground or riding, and never on a run or while the walk places or digs blocks, which need the hand: a meal
+ * started before lets go of the food for them.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
@@ -43,11 +43,11 @@ internal class Snacking(private val context: NavigationContext) {
      * @agent claude-sonnet-5-5
      * @agent gemini-4-neon
      */
-    fun tick(isBuilding: Boolean) {
+    fun tick(isBusy: Boolean) {
         val body = context.body
         val player = body.player
         if (isEating) {
-            if (!isBuilding && player.isUsingItem) {
+            if (!isBusy && player.isUsingItem) {
                 if (hotbar >= 0) body.selectHotbarSlot(hotbar)
                 return
             }
@@ -55,7 +55,7 @@ internal class Snacking(private val context: NavigationContext) {
         }
         val hunger = player.foodData.foodLevel
         if (hunger >= FED) isFeeding = false
-        if (!canStart(isBuilding, hunger)) {
+        if (!canStart(isBusy, hunger)) {
             return
         }
         startEating(body, player.inventory.bestFoodSlot())
@@ -79,9 +79,9 @@ internal class Snacking(private val context: NavigationContext) {
         }
     }
 
-    private fun canStart(isBuilding: Boolean, hunger: Int): Boolean {
+    private fun canStart(isBusy: Boolean, hunger: Int): Boolean {
         val player = context.body.player
-        val ready = !isBuilding && !player.isUsingItem && !player.isInWater
+        val ready = !isBusy && !player.isUsingItem && !player.isInWater
         return context.options().canEat && (hunger <= HUNGRY || isFeeding) && ready &&
             (player.onGround() || player.isPassenger)
     }

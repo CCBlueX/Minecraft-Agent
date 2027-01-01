@@ -80,12 +80,16 @@ flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g upd
 timeout 900 flock /tmp/minecraft-agent-gradle.lock xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-fabric:runClientGameTest
 timeout 600 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-paper:runServer
 timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v1_8_8-spigot:runSmoke -PserverJar=<jar>
+flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :common:benchmarkRuns -Pcourses=<folder>
 ```
 
 - `build` runs the unit tests, the ABI check (`api/*.api`), `checkLicenseHeaders`, `checkGameClasses` and
   `checkClientClasses`.
 - `runSmoke` builds a course on a flat 1.8.8 world, logs one `SMOKE PASS`/`SMOKE FAIL` line per check and stops the
   server; count those lines.
+- `benchmarkRuns` runs every course of a folder (as `common/src/test/resources/courses`) and prints the ticks against
+  the human record and the last time. `-Pbudget=<ticks>` and `-Pseed=<n>` make the same runs on any machine,
+  `-Pevery=<n>` takes every n-th course. `-PmaxFall=<blocks>` is for records from servers without fall damage.
 - Game clients and servers run with `-Xmx2g` (set by the build) and a hard timeout; `runClientGameTest` has a
   10 minute Gradle timeout (`-PgameTestTimeoutMinutes` for a whole local run). Kill leftovers afterwards (`ps`,
   check `/proc/<pid>/cwd`).

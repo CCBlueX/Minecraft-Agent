@@ -29,6 +29,7 @@ import net.ccbluex.agent.navigation.walk.Follower
 import net.ccbluex.agent.navigation.walk.PlacedBlock
 import net.ccbluex.agent.navigation.walk.Planning
 import net.ccbluex.agent.navigation.walk.Setbacks
+import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
@@ -104,11 +105,14 @@ internal class NavigatorEngine(
 
     fun movementRotation(): ViewRotation = heading.rotation(lastInput)
 
-    fun navigate(goal: Vec3, radius: Double): Boolean {
+    /**
+     * @agent claude-opus-5-6
+     */
+    fun navigate(destination: Destination): Boolean {
         startTick()
         val keys = MovementKeys()
-        val plainWalk = course.move(keys, goal, radius)
-        snacking.tick(isBuilding)
+        val plainWalk = course.move(keys, destination)
+        snacking.tick(isBuilding || course.isRunning)
         strandedTicks = if (course.isStranded) strandedTicks + 1 else 0
         val pressed = tickBody.takePressed()
         val input = if (context.shouldStand) Input.EMPTY else pressed ?: keys.toInput(sprint = false)
@@ -223,17 +227,22 @@ internal class NavigatorEngine(
         context.isMoving = false
     }
 
+    /**
+     * Presses [input]. A player that stops before or after a run is held at edges, as it slides on with its momentum.
+     *
+     * @agent claude-opus-5-6
+     */
     private fun finishTick(input: Input, exact: Boolean) {
         val options = context.options()
         val timed = keystrokes.press(input, exact, options.minPressTicks, options.minReleaseTicks)
-        body.safeWalk = course.isHoldingShore || follower.path != null && follower.safeWalk
-        val guarded = guard?.invoke(timed) ?: timed
+        val path = follower.path
+        val isStopping = options.speedrun != null && path == null && !input.isMoving && !course.isRunning
+        body.safeWalk = course.isHoldingShore || isStopping || path != null && follower.safeWalk
+        val guarded = context.guard?.invoke(timed) ?: timed
         lastInput = guarded
         context.isMoving = guarded.isMoving
         body.press(guarded, exact || guarded != timed)
     }
-
-    var guard: ((Input) -> Input)? = null
 
     private companion object {
         const val LOGGER = "Agent/Navigator"

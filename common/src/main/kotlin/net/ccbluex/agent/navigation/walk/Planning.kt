@@ -26,10 +26,11 @@ import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.captureWalk
 import net.ccbluex.agent.natives.nativeSearch
+import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.Limits
-import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.Replanner
+import net.ccbluex.agent.pathfinder.route.radius
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.RouteSearch
@@ -169,7 +170,7 @@ internal class Planning(
         context.listener.routeFound(path)
     }
 
-    fun planIfNeeded(goal: Vec3, radius: Double, position: Vec3) {
+    fun planIfNeeded(destination: Destination, goal: Vec3, position: Vec3) {
         val path = follower.path
         val offPath = follower.isOffPath()
         val leftPath = offPath && !wasOffPath
@@ -183,7 +184,7 @@ internal class Planning(
         val needed = (path == null && !settled) || routes.hasGoalMoved(goal) || offPath || finishedShort || stuck ||
             nearStage
         if (needed && routes.isDue(urgent = newStuckSpot || leftPath)) {
-            request(goal, radius, position)
+            request(destination, goal, position)
             stuck = false
             newStuckSpot = false
         }
@@ -194,7 +195,7 @@ internal class Planning(
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
      */
-    private fun request(goal: Vec3, radius: Double, start: Vec3) {
+    private fun request(destination: Destination, goal: Vec3, start: Vec3) {
         settledAt = null
         if (routes.isNewGoal(goal)) {
             failures = 0
@@ -213,14 +214,14 @@ internal class Planning(
         }
 
         routes.request(
-            start, NearDestination(goal, radius), maxLength, stuckSpots.version, stageRange = maxLength * 0.75,
+            start, destination, maxLength, stuckSpots.version, stageRange = maxLength * 0.75,
         ) { terrain, searchGoal ->
             nativeSearch(terrain, start, searchGoal, abilities, limits)
                 ?: RouteSearch(terrain, start, searchGoal, abilities, limits)
         }
 
         if (follower.path == null && !routes.failed) {
-            context.route.searching(start, goal, radius)
+            context.route.searching(start, goal, destination.radius)
         }
     }
 

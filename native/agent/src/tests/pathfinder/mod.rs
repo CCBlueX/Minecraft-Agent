@@ -26,6 +26,7 @@ mod glide;
 mod goals;
 mod hazards;
 mod jumps;
+mod moves;
 mod pace;
 mod reference;
 mod run;
