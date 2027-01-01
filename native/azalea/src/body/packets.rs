@@ -22,7 +22,7 @@ use super::stacks::stack;
 use azalea::ecs::prelude::*;
 use azalea::entity::EntityDataValue;
 use azalea::entity::indexing::EntityIdIndex;
-use azalea::entity::metadata::Sheep;
+use azalea::entity::metadata::{AbstractLivingUsingItem, Sheep, SwellDir};
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::c_animate::AnimationAction;
 use azalea::protocol::packets::game::{
@@ -75,6 +75,10 @@ impl Cooldowns {
 }
 
 /// @agent claude-opus-5-6
+#[derive(Component, Debug, Default)]
+pub(crate) struct Fallen(pub Vec<i32>);
+
+/// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
 pub(crate) struct Looks {
     pub armor: [ItemStack; 4],
@@ -84,6 +88,8 @@ pub(crate) struct Looks {
     pub hurt_by: Option<i32>,
     pub owner: Option<i32>,
     pub swing_time: u8,
+    pub swell: u8,
+    pub deaths: u32,
     pub wool_color: Option<u8>,
 }
 
@@ -123,6 +129,7 @@ pub(crate) fn update_senses(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
     mut bots: Query<(&EntityIdIndex, Option<&mut Clock>)>,
     mut cooldowns: Query<&mut Cooldowns>,
+    mut fallen: Query<&mut Fallen>,
     mut looks: Query<&mut Looks>,
     sheep: Query<(), With<Sheep>>,
     mut commands: Commands,
@@ -175,6 +182,17 @@ pub(crate) fn update_senses(
                 let owner = Some(packet.data);
                 (packet.id, Box::new(move |looks| looks.owner = owner))
             }
+            ClientboundGamePacket::PlayerCombatKill(packet) => {
+                let is_idle = AbstractLivingUsingItem(false);
+                commands.entity(event.entity).insert(is_idle);
+                (packet.player_id, Box::new(|looks| looks.deaths += 1))
+            }
+            ClientboundGamePacket::EntityEvent(packet) if packet.event_id == 3 => {
+                if let Ok(mut fallen) = fallen.get_mut(event.entity) {
+                    fallen.0.push(packet.entity_id.0);
+                }
+                continue;
+            }
             ClientboundGamePacket::HurtAnimation(packet) => {
                 (packet.id, Box::new(|looks| looks.hurt_time = 10))
             }
@@ -213,7 +231,16 @@ pub(crate) fn tick_senses(
     mut clocks: Query<&mut Clock>,
     mut cooldowns: Query<&mut Cooldowns>,
     mut looks: Query<&mut Looks>,
+    creepers: Query<(Entity, &SwellDir)>,
+    mut commands: Commands,
 ) {
+    for (creeper, dir) in &creepers {
+        if let Ok(mut looks) = looks.get_mut(creeper) {
+            looks.swell = (i32::from(looks.swell) + **dir).clamp(0, 30) as u8;
+        } else {
+            commands.entity(creeper).insert(Looks::default());
+        }
+    }
     for mut cooldowns in &mut cooldowns {
         cooldowns.tick();
     }

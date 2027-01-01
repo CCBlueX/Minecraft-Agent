@@ -32,7 +32,6 @@ pub struct Blast {
     pub is_exposed: bool,
 }
 
-/// @agent claude-opus-5-6
 impl Scores<Blast> {
     pub fn vanilla() -> Self {
         let yes = |is_so: bool| f64::from(u8::from(is_so));
@@ -73,15 +72,18 @@ impl Blast {
     }
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn throws_off(scene: &Scene, from: DVec3) -> bool {
     scene.rules.guards_edges && scene.ground.can_knock_off(from, scene.player.pos)
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn cells_around(feet: BlockPos) -> impl Iterator<Item = BlockPos> {
     let sides = (0..9).filter(|side| *side != 4);
     sides.map(move |side| feet + IVec3::new(side / 3 - 1, 0, side % 3 - 1))
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn landing(scene: &Scene, pos: DVec3) -> BlockPos {
     let mut cell = block_pos(pos);
     for _ in 0..5 {
@@ -92,12 +94,14 @@ pub(super) fn landing(scene: &Scene, pos: DVec3) -> BlockPos {
     cell
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn has_room(scene: &Scene, pos: BlockPos, height: i32) -> bool {
     let min = pos.as_dvec3();
     let bounds = Aabb::new(min, min + DVec3::new(1.0, f64::from(height), 1.0));
     !scene.has_entity_in(&bounds)
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn best_blast(
     scene: &mut Scene,
     cells: impl Iterator<Item = BlockPos>,

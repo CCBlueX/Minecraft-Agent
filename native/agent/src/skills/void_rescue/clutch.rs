@@ -44,6 +44,7 @@ const SIDES: [Direction; 6] = [
     Direction::Up,
 ];
 
+/// @agent claude-opus-5-6
 pub(super) fn slot_of(body: &dyn Body, kind: ItemKind) -> Option<usize> {
     let inventory = body.inventory();
     let is_kind = |slot: &usize| {
@@ -54,6 +55,7 @@ pub(super) fn slot_of(body: &dyn Body, kind: ItemKind) -> Option<usize> {
     held.or_else(|| MAIN.clone().find(is_kind))
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn hold(body: &mut dyn Body, slot: usize) {
     if HOTBAR.contains(&slot) {
         return body.select(slot);
@@ -66,6 +68,7 @@ pub(super) fn hold(body: &mut dyn Body, slot: usize) {
     }
 }
 
+/// @agent claude-opus-5-6
 fn landing_cells(body: &dyn Body, region: &Region) -> Cells {
     let mut player = *body.player();
     let keys = body.rotation().still();
@@ -95,6 +98,7 @@ fn landing_cells(body: &dyn Body, region: &Region) -> Cells {
     cells
 }
 
+/// @agent claude-opus-5-6
 fn face(region: &Region, cell: BlockPos, eye: DVec3, view: DVec3) -> Option<(f64, DVec3)> {
     let mut best: Option<(f64, DVec3)> = None;
     for side in SIDES {
@@ -116,6 +120,7 @@ fn face(region: &Region, cell: BlockPos, eye: DVec3, view: DVec3) -> Option<(f64
     best
 }
 
+/// @agent claude-opus-5-6
 fn placement(region: &Region, landing: &Cells, eye: DVec3, view: DVec3) -> Option<(Cells, DVec3)> {
     let is_open = |cell: &BlockPos| region.block_state(*cell).is(BlockFlag::Air);
     let mut seen: Cells = landing.iter().copied().filter(is_open).collect();
@@ -141,6 +146,7 @@ fn placement(region: &Region, landing: &Cells, eye: DVec3, view: DVec3) -> Optio
     None
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn support(body: &mut dyn Body, region: &Region) -> Support {
     let landing = landing_cells(body, region);
     if landing.iter().any(|cell| is_solid(region, *cell)) {

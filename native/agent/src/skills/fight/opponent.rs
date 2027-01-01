@@ -48,6 +48,7 @@ pub struct Opponent {
     pub main_hand: ItemKind,
     pub off_hand: ItemKind,
     pub used: Option<ItemKind>,
+    pub swell: u8,
     pub distance: f64,
 }
 
@@ -85,6 +86,7 @@ impl Opponent {
             main_hand,
             off_hand,
             used,
+            swell: living.swell,
             distance: eye.distance(nearest_point(&entity.bounds, eye)),
         })
     }
@@ -104,15 +106,16 @@ impl Opponent {
     }
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn nearest_point(bounds: &Aabb, eye: DVec3) -> DVec3 {
     eye.clamp(bounds.min, bounds.max)
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn flat_distance(one: DVec3, other: DVec3) -> f64 {
     (one.x - other.x).hypot(one.z - other.z)
 }
 
-/// @agent claude-opus-5-6
 impl Scores<Opponent> {
     pub fn vanilla() -> Self {
         let yes = |is_so: bool| f64::from(u8::from(is_so));

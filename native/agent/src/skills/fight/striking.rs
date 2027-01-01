@@ -116,6 +116,7 @@ impl Striking {
     }
 }
 
+/// @agent claude-opus-5-6
 fn is_blade(kind: ItemKind) -> bool {
     matches!(kind, ItemKind::Sword | ItemKind::Axe)
 }

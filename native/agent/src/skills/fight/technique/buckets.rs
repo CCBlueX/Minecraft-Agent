@@ -58,15 +58,18 @@ pub struct LavaTap {
     wait: u64,
 }
 
+/// @agent claude-opus-5-6
 fn is_source(region: &Region, pos: BlockPos, fluid: Fluid) -> bool {
     let state = region.fluid_state(pos);
     state.is_source && state.fluid == fluid
 }
 
+/// @agent claude-opus-5-6
 fn middle(pos: BlockPos, height: f64) -> DVec3 {
     pos.as_dvec3() + DVec3::new(0.5, height, 0.5)
 }
 
+/// @agent claude-opus-5-6
 fn use_at(scene: &mut Scene, kind: ItemKind, point: DVec3) -> bool {
     scene.hold(kind);
     scene.look_at(point, Pace::Flick);

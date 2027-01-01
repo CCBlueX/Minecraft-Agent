@@ -20,6 +20,7 @@
 mod blocks;
 mod body;
 mod courses;
+mod fights;
 mod motion;
 mod navigation;
 mod server;

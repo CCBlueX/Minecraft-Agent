@@ -36,6 +36,7 @@ pub(super) struct Release {
     expected: Vec<Expected>,
 }
 
+/// @agent claude-opus-5-6
 fn angle_of(blocks: f64, distance: f64) -> f64 {
     (blocks / distance.max(5.0)).to_degrees()
 }
@@ -100,6 +101,7 @@ impl Release {
     }
 }
 
+/// @agent claude-opus-5-6
 fn angle_limit(distance: f64, overdrawn: u32, hit_chance: f64) -> f64 {
     let share = if hit_chance >= 0.74 { 1.3 } else { 1.0 };
     let limit = angle_of(0.21, distance).max(0.26) * share;

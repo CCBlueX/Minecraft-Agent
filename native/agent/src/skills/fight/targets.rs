@@ -65,14 +65,11 @@ impl Targets {
             entity.filter(|entity| entity.pos.distance(pos) <= farthest)
         };
         if let Some(engaged) = self.engaged {
-            if living(engaged).is_some() {
-                return self.engaged;
-            }
             let mut entities = body.entities().iter();
-            let has_won = entities.any(|entity| entity.id == engaged && !is_alive(entity));
-            self.ended = Some((engaged, has_won));
-            self.engaged = None;
-            return None;
+            if entities.all(|entity| entity.id != engaged) {
+                self.give_up();
+            }
+            return self.engaged;
         }
         let in_area = |entity: &&Entity| rules.is_inside(entity.pos);
         let attacker = self.attacker.filter(|_| rules.retaliates);
@@ -99,6 +96,15 @@ impl Targets {
             .filter(in_area)
             .filter(|kept| nearest.is_none_or(|nearest| distance(kept) <= distance(nearest) + 2.0));
         kept.or(nearest).or(hitter).map(|entity| entity.id)
+    }
+
+    pub(super) fn watch_engaged(&mut self, body: &dyn Body) {
+        let mut entities = body.entities().iter();
+        let fallen = entities.find(|entity| Some(entity.id) == self.engaged && !is_alive(entity));
+        if let Some(fallen) = fallen {
+            self.ended = Some((fallen.id, true));
+            self.engaged = None;
+        }
     }
 
     pub(super) fn give_up(&mut self) {
@@ -175,6 +181,7 @@ impl Targets {
     }
 }
 
+/// @agent claude-opus-5-6
 fn is_alive(entity: &Entity) -> bool {
     let living = entity.living.as_ref();
     living.is_some_and(|living| living.health > 0.0)

@@ -63,10 +63,12 @@ pub struct Anchor {
     is_charged: bool,
 }
 
+/// @agent claude-opus-5-6
 fn has_charge(scene: &Scene, kind: ItemKind) -> bool {
     scene.has(kind) && scene.target.distance <= 5.5 && scene.player.on_ground
 }
 
+/// @agent claude-opus-5-6
 fn is_base(scene: &Scene, pos: BlockPos) -> bool {
     scene.has_block(pos, "obsidian") || scene.has_block(pos, "bedrock")
 }
@@ -237,6 +239,7 @@ impl Technique for Crystal {
     }
 }
 
+/// @agent claude-opus-5-6
 fn is_anchor(scene: &Scene, pos: BlockPos) -> bool {
     scene.has_block(pos, "respawn_anchor")
 }

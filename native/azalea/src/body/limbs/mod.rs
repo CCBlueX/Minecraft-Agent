@@ -44,6 +44,8 @@ use azalea::protocol::packets::game::{
     ServerboundGamePacket, ServerboundPunch, ServerboundSetCarriedItem,
 };
 use azalea::registry::builtin::{Attribute, MobEffect};
+use azalea::registry::item::ItemComponentsExt;
+use azalea::registry::item::components::ChargedProjectiles;
 use azalea::{BlockPos, WalkDirection};
 use minecraft_agent::item::{self, ItemKind};
 use minecraft_agent::math;
@@ -73,6 +75,8 @@ pub(crate) struct Limbs {
     is_using_item: bool,
     expects_use: Option<(bool, u8)>,
     held: item::Item,
+    deaths: u32,
+    dead_ticks: u8,
     is_sneaking: bool,
     predictions: BlockStatePredictionHandler,
     sent_slot: Option<u8>,
@@ -114,6 +118,8 @@ impl Default for Limbs {
             is_using_item: false,
             expects_use: None,
             held: item::Item::AIR,
+            deaths: 0,
+            dead_ticks: 0,
             is_sneaking: false,
             predictions: BlockStatePredictionHandler::default(),
             sent_slot: None,
@@ -175,8 +181,13 @@ impl Limbs {
         self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
         let (health, absorption, hunger, active, bed, using, attributes) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
+        let deaths = bot.looks.map_or(0, |looks| looks.deaths);
+        self.dead_ticks = match mem::replace(&mut self.deaths, deaths) < deaths {
+            true => 2,
+            false => self.dead_ticks.saturating_sub(1),
+        };
         self.vitals = Vitals {
-            health: ***health,
+            health: if self.dead_ticks > 0 { 0.0 } else { ***health },
             max_health: max_health.unwrap_or(20.0) as f32,
             absorption: ***absorption,
             food_level: hunger.food.min(20) as u8,
@@ -266,11 +277,13 @@ impl Limbs {
         let is_arrow = |stack: &item::ItemStack| catalog().kind(stack.item) == ItemKind::Arrow;
         match catalog().kind(stack.item) {
             ItemKind::Bow => self.items.slots.iter().any(is_arrow),
-            ItemKind::Crossbow
-            | ItemKind::GoldenApple
-            | ItemKind::Shield
-            | ItemKind::Spear
-            | ItemKind::Trident => true,
+            ItemKind::Crossbow => {
+                let held = self.inventory.held_item();
+                let loaded = held.get_component::<ChargedProjectiles>();
+                loaded.is_none_or(|loaded| loaded.items.is_empty())
+                    && self.items.slots.iter().any(is_arrow)
+            }
+            ItemKind::GoldenApple | ItemKind::Shield | ItemKind::Spear | ItemKind::Trident => true,
             _ => {
                 let facts = catalog().facts(stack.item);
                 facts.is_some_and(|facts| facts.nutrition > 0) && self.vitals.food_level < 20

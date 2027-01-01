@@ -40,6 +40,7 @@ pub struct Ground<'a> {
     columns: [Cell<Column>; 32 * 32],
 }
 
+/// @agent claude-opus-5-6
 pub(in crate::skills) fn has_floor(region: &Region, pos: BlockPos, depth: i32) -> bool {
     let lowest = region.min_y().max(pos.y - depth);
     for y in (lowest..=pos.y).rev() {
@@ -51,6 +52,7 @@ pub(in crate::skills) fn has_floor(region: &Region, pos: BlockPos, depth: i32) -
     false
 }
 
+/// @agent claude-opus-5-6
 pub(in crate::skills) fn is_solid(region: &Region, pos: BlockPos) -> bool {
     region.bits(pos.x, pos.y, pos.z) & bits::SOLID != 0
 }

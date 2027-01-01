@@ -62,6 +62,7 @@ enum Step {
     Refill,
 }
 
+/// @agent claude-opus-5-6
 fn is_clear(scene: &Scene, opponent: &Opponent, distance: f64) -> bool {
     opponent.distance >= distance || !scene.sees(opponent)
 }

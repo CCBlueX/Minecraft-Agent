@@ -69,6 +69,7 @@ impl Technique for Totem {
     fn stop(&mut self, _: &mut Scene) {}
 }
 
+/// @agent claude-opus-5-6
 fn is_arrow_coming(scene: &Scene) -> bool {
     scene.body.entities().iter().any(|entity| {
         let name = scene.body.catalog().entity_name(entity.kind);
@@ -84,6 +85,7 @@ fn is_arrow_coming(scene: &Scene) -> bool {
     })
 }
 
+/// @agent claude-opus-5-6
 fn is_drawing(scene: &Scene, opponent: &Opponent) -> bool {
     (4.0..=15.0).contains(&opponent.distance)
         && opponent.used == Some(ItemKind::Bow)
@@ -91,6 +93,7 @@ fn is_drawing(scene: &Scene, opponent: &Opponent) -> bool {
         && scene.sees(opponent)
 }
 
+/// @agent claude-opus-5-6
 fn is_shot_at(scene: &Scene) -> bool {
     scene.opponents().any(|other| is_drawing(scene, other)) || is_arrow_coming(scene)
 }
@@ -130,6 +133,7 @@ impl Guard {
     }
 }
 
+/// @agent claude-opus-5-6
 fn raise_shield(scene: &mut Scene) {
     let hand = match scene.off_hand() {
         ItemKind::Shield => Hand::Off,
@@ -201,6 +205,7 @@ impl Technique for ShieldBreak {
     }
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn faces(opponent: &Opponent, point: DVec3) -> bool {
     let (view, way) = (opponent.rotation.view(), point - opponent.pos);
     view.x * way.x + view.z * way.z > 0.0

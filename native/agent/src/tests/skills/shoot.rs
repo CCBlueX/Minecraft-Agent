@@ -23,6 +23,7 @@ use crate::skills::shoot::hit_map::{HitMap, Shape};
 use crate::skills::shoot::required_hit_chance;
 use rstest::rstest;
 
+/// @agent claude-opus-5-6
 fn hit_map(places: &[(f64, f64)]) -> HitMap {
     let places: Vec<Place> = places
         .iter()
@@ -41,6 +42,7 @@ fn hit_map(places: &[(f64, f64)]) -> HitMap {
     HitMap::new(DVec3::Z, &places, shape)
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn an_arrow_goes_through_the_middle_of_the_likeliest_place() {
     let hit_map = hit_map(&[(0.6, 0.0), (0.4, 6.0)]);
@@ -50,12 +52,14 @@ fn an_arrow_goes_through_the_middle_of_the_likeliest_place() {
     assert!(hit_map.hit_chance(best + DVec3::Y * 1.9) < 0.1);
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn places_that_overlap_beat_a_lone_one() {
     let best = hit_map(&[(0.4, 6.0), (0.3, 0.0), (0.3, 0.3)]).best_point();
     assert!((best.x - 0.15).abs() < 0.03, "{best}");
 }
 
+/// @agent claude-opus-5-6
 #[rstest]
 #[case(10.0)]
 #[case(20.0)]

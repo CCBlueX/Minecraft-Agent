@@ -44,13 +44,12 @@ impl Agent {
     }
 
     pub fn with_fight<T>(&self, change: impl FnOnce(&mut Fight) -> T) -> T {
-        let seed = self.read(|body| body.id() as u64);
         self.tasks(|tasks| {
             if tasks.position::<VoidRescue>().is_none() {
                 tasks.insert(0, VoidRescue::default());
             }
             if tasks.position::<Fight>().is_none() {
-                tasks.push(Fight::new(SkillLevel::NORMAL, seed));
+                tasks.push(Fight::new(SkillLevel::NORMAL, fastrand::u64(..)));
             }
             let fight = tasks.get_mut::<Fight>();
             change(fight.expect("the fight is one of the tasks"))

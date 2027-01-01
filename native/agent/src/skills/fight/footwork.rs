@@ -65,6 +65,7 @@ impl Move {
     }
 }
 
+/// @agent claude-opus-5-6
 fn drop_behind(scene: &Scene, from: DVec3, at: DVec3) -> f64 {
     let way = (at - from).with_y(0.0);
     if !scene.rules.guards_edges || way.length_squared() < 1.0e-4 {
@@ -74,7 +75,6 @@ fn drop_behind(scene: &Scene, from: DVec3, at: DVec3) -> f64 {
     carry - scene.ground.distance_to_void(at, way.normalize(), carry)
 }
 
-/// @agent claude-opus-5-6
 impl Scores<Move> {
     pub fn vanilla() -> Self {
         Self(vec![
@@ -297,7 +297,7 @@ impl Footwork {
             && scene.skill_level.technique >= 0.5
             && !is_ring
             && (scene.target.hurt_time > 2 || is_charging);
-        if scene.target.foe == Foe::Creeper && is_waiting {
+        if scene.target.foe == Foe::Creeper && is_waiting && scene.target.swell == 0 {
             return 5.0;
         }
         if scene.tick < self.feint_until {

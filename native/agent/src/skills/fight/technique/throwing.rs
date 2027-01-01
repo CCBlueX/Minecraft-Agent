@@ -147,6 +147,7 @@ impl Technique for Rod {
     }
 }
 
+/// @agent claude-opus-5-6
 fn throwable(scene: &Scene) -> Option<ItemKind> {
     let kinds = [ItemKind::Snowball, ItemKind::WindCharge];
     let slot = scene.find(|kind, _| kinds.contains(&kind))?;
@@ -201,6 +202,7 @@ impl Technique for Throw {
     }
 }
 
+/// @agent claude-opus-5-6
 fn can_throw_pearl(scene: &Scene) -> bool {
     scene.player.on_ground
         && scene.has(ItemKind::EnderPearl)

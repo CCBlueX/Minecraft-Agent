@@ -39,6 +39,7 @@ pub struct Cobweb {
     since: u64,
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn towards(from: DVec3, to: DVec3) -> IVec3 {
     let way = to - from;
     match way.x.abs() > way.z.abs() {
@@ -47,10 +48,12 @@ pub(super) fn towards(from: DVec3, to: DVec3) -> IVec3 {
     }
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn is_air(scene: &Scene, pos: BlockPos) -> bool {
     scene.region().block_state(pos).is(BlockFlag::Air)
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn wall(scene: &mut Scene, point: DVec3, level: i32) -> Option<bool> {
     let pos = scene.player.pos;
     let cell = block_pos(pos) + towards(pos, point) + IVec3::Y * level;

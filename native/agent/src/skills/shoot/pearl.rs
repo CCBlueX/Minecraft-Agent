@@ -40,6 +40,7 @@ pub struct Pearl<'a> {
     obstacles: SmallVec<[Aabb; 8]>,
 }
 
+/// @agent claude-opus-5-6
 fn flat(way: DVec3) -> f64 {
     way.x.hypot(way.z)
 }

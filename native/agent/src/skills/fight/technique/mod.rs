@@ -20,6 +20,7 @@
 mod blasting;
 mod bow;
 mod buckets;
+mod fleeing;
 mod healing;
 mod placing;
 mod shielding;
@@ -29,6 +30,7 @@ mod throwing;
 pub use blasting::{Anchor, Crystal};
 pub use bow::Bow;
 pub use buckets::{Drain, LavaTap, WaterClutch, WebEscape};
+pub use fleeing::BlastEscape;
 pub use healing::{GoldenApple, Soup, Splash};
 pub use placing::{BlockPearl, Cobweb};
 pub use shielding::{Guard, ShieldBreak, Totem};
@@ -59,6 +61,7 @@ pub enum Skill {
     PotBuff,
     Soup,
     WebEscape,
+    BlastEscape,
     Drain,
     LavaTap,
     Custom(&'static str),
@@ -137,6 +140,7 @@ impl Techniques {
         let mut techniques = Self::default();
         techniques.push(Totem::default());
         techniques.push(WaterClutch::default());
+        techniques.push(BlastEscape);
         techniques.push(WebEscape::default());
         techniques.push(EscapePearl::default());
         techniques.push(ShieldBreak::default());
@@ -225,7 +229,7 @@ impl Techniques {
             if scene.random.f64() < chance {
                 return Some(index);
             }
-            known.ready_at = scene.tick + 20;
+            known.ready_at = scene.tick + if profile.cooldown == 0 { 1 } else { 20 };
         }
         None
     }

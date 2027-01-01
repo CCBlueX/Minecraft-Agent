@@ -290,6 +290,7 @@ impl<'a> Scene<'a> {
     }
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn top(pos: BlockPos) -> DVec3 {
     pos.as_dvec3() + DVec3::new(0.5, 1.0, 0.5)
 }

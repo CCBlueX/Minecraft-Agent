@@ -322,8 +322,11 @@ impl Fight {
         let ending = self.chased.and_then(|(_, walk)| agent.ending_of(walk));
         if matches!(ending, Some(Ending::Failed(_) | Ending::Stuck)) {
             self.failed_walks += 1;
-            if self.failed_walks >= 5 {
+            if self.failed_walks >= 100 {
                 self.targets.give_up();
+            }
+            if !self.failed_walks.is_multiple_of(20) {
+                return;
             }
         }
         let is_near = self
@@ -348,6 +351,7 @@ impl Fight {
 
 impl Task for Fight {
     fn tick(&mut self, agent: &Agent) {
+        agent.read(|body| self.targets.watch_engaged(body));
         let is_eating = agent.is_busy() && agent.read(|body| body.is_using_item());
         if agent.is_busy() && !is_eating || !agent.is_alive() {
             return self.stand(agent);

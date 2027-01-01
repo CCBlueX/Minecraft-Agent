@@ -65,6 +65,7 @@ pub(super) fn steer(pos: DVec3, to: DVec3, rotation: Rotation) -> Input {
     }
 }
 
+/// @agent claude-opus-5-6
 fn is_moving(motion: DVec3) -> bool {
     motion.x * motion.x + motion.z * motion.z >= 1.0e-6
 }

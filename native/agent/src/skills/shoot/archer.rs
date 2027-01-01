@@ -87,10 +87,12 @@ impl Default for Archer {
     }
 }
 
+/// @agent claude-opus-5-6
 fn height(entity: &Entity) -> f64 {
     entity.bounds.max.y - entity.bounds.min.y
 }
 
+/// @agent claude-opus-5-6
 fn half_width(entity: &Entity) -> f64 {
     0.5 * (entity.bounds.max.x - entity.bounds.min.x)
 }
