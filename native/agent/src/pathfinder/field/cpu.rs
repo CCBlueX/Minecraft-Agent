@@ -88,6 +88,7 @@ impl Cpu {
             last.next_multiple_of(4) as u32,
             reached,
         )
+        .with_least(flood.goals.least)
     }
 
     pub(super) fn advance(&mut self, flood: &Flood, cells: usize) -> Progress {
@@ -96,8 +97,16 @@ impl Cpu {
         let (row, layer) = (size.x as usize, (size.x * size.z) as usize);
         let (end, end_cell) = flood.end();
         let mut reached = self.reached.last().copied().unwrap_or(0);
-        while !self.active.is_empty() {
+        loop {
             let level = self.reached.len() - 1;
+            let later = flood
+                .goals
+                .later
+                .partition_point(|later| later.level as usize <= level);
+            let later = &flood.goals.later[later..];
+            if self.active.is_empty() && later.is_empty() {
+                break;
+            }
             let [low, high] = self.planes[end];
             if level.is_multiple_of(4) && (low | high) & end_cell != 0 {
                 break;
@@ -108,20 +117,26 @@ impl Cpu {
             if reached >= cells {
                 return Progress::Working;
             }
+            let mut put = |brick: usize, cells: u64| {
+                let [low, high] = self.planes[brick];
+                let cells = cells & open[brick] & !(low | high);
+                if cells != 0 {
+                    let next = &mut self.next[brick];
+                    if *next == 0 {
+                        self.touched.push(brick as u32);
+                    }
+                    *next |= cells;
+                }
+            };
+            for later in later
+                .iter()
+                .take_while(|later| later.level as usize == level + 1)
+            {
+                put(later.brick, later.cells);
+            }
             for &brick in &self.active {
                 let brick = brick as usize;
                 let front = take(&mut self.front[brick]);
-                let mut put = |brick: usize, cells: u64| {
-                    let [low, high] = self.planes[brick];
-                    let cells = cells & open[brick] & !(low | high);
-                    if cells != 0 {
-                        let next = &mut self.next[brick];
-                        if *next == 0 {
-                            self.touched.push(brick as u32);
-                        }
-                        *next |= cells;
-                    }
-                };
                 put(brick, spread(front));
                 let at = IVec3::new(
                     (brick % row) as i32,

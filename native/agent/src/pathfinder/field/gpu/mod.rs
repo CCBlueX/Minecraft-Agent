@@ -105,7 +105,7 @@ impl Gpu {
         goals.set(IVec3::ZERO);
         let flood = Flood {
             open: Arc::new(open),
-            goals,
+            goals: goals.into(),
             until: None,
             cancel: None,
         };

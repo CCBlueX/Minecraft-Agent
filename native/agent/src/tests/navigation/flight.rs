@@ -21,7 +21,7 @@ use crate::math::{BlockPos, DVec3, IVec3};
 use crate::navigation::{Flying, Gliding, Rotation};
 use crate::pathfinder::terrain::{Passage, Rules, Terrain};
 use crate::simulation::{Input, Motion, MotionTraits, Player};
-use crate::testing::{AIR, Landscape, STONE, world};
+use crate::testing::{AIR, Landscape, STONE, WATER, world};
 use crate::world::{Mechanics, Region};
 use fastrand::Rng;
 use rstest::rstest;
@@ -299,4 +299,25 @@ fn a_creative_player_lands_at_its_target(#[case] x: i32, #[case] z: i32) {
     let far = target.distance(ground(&terrain, 20, 40));
     assert!(f64::from(ticks) < 80.0 + far / 0.8, "{ticks}");
     assert!(player.pos.distance(target) < 1.5, "{} {target}", player.pos);
+}
+
+#[test]
+fn a_rocket_carries_a_glider_out_of_the_water() {
+    let size = IVec3::new(64, 64, 64);
+    let sea = |pos: BlockPos| if pos.y < 20 { WATER } else { AIR };
+    let world = world(Mechanics::V26_4_1, IVec3::ZERO, size - 1, sea);
+    let rules = Arc::new(Rules::vanilla(world.registry()));
+    let region = world.region(IVec3::ZERO, size - 1);
+    let terrain = Terrain::new(region, rules, Passage::default());
+    let motion = Motion::new(Mechanics::V26_4_1, MotionTraits::default());
+    let mut player = Player::standing_at(DVec3::new(32.5, 30.0, 32.5));
+    player.is_fall_flying = true;
+    player.on_ground = false;
+    let mut gliding = Gliding::new(DVec3::new(50.5, 20.0, 32.5), 1.0);
+    gliding.tick(&player, &motion, &terrain, 0);
+    player.pos.y = 19.5;
+    player.rockets = 1;
+    assert!(!gliding.has_landed(&player, &terrain));
+    player.rockets = 0;
+    assert!(gliding.has_landed(&player, &terrain));
 }

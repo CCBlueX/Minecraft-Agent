@@ -61,7 +61,7 @@ fn flood(cells: &[BlockPos], size: IVec3) -> Flood {
     goals.set(*nearest.expect("the landscape has open cells"));
     Flood {
         open: Arc::new(open),
-        goals,
+        goals: goals.into(),
         until: None,
         cancel: None,
     }

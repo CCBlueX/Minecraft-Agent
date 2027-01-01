@@ -49,6 +49,7 @@ pub struct Gliding {
     boosts_in: u32,
     y_rot: f32,
     replanner: Replanner,
+    route: Vec<DVec3>,
     has_route: bool,
     has_opened: bool,
     fires_rocket: bool,
@@ -71,6 +72,7 @@ impl Gliding {
                 center: target,
                 radius: radius + CLEARANCE + 1.0,
             }),
+            route: Vec::new(),
             has_route: false,
             has_opened: false,
             fires_rocket: false,
@@ -89,6 +91,7 @@ impl Gliding {
         if self.passage.target != target {
             self.passage.target = target;
             self.replanner.goal.center = target;
+            self.route.clear();
             self.has_route = false;
         }
     }
@@ -118,7 +121,9 @@ impl Gliding {
 
     pub fn has_landed(&self, player: &Player, terrain: &Terrain) -> bool {
         let is_on_land = player.on_ground && !player.is_fall_flying;
-        self.has_opened && (is_on_land || terrain.is_water(block_pos(player.pos)))
+        let is_afloat =
+            self.boosts_in == 0 && player.rockets == 0 && terrain.is_water(block_pos(player.pos));
+        self.has_opened && (is_on_land || is_afloat)
     }
 
     pub fn next_search(&mut self, player: &Player, terrain: &Arc<Terrain>) -> Option<FlightSearch> {
@@ -134,11 +139,14 @@ impl Gliding {
         let start = player.pos;
         let order = replanner.order(start, terrain, 160.0, 120_000);
         let terrain = Arc::clone(terrain);
+        let route = self.route.clone();
         Some(Box::new(move || {
             let space = Arc::new(Space::new(terrain, Airway::room(CLEARANCE, start)));
             let (goal, fields) = (order.goal, order.fields);
             let (is_stage, limits) = (order.is_stage, order.limits);
-            Search::new(space, CLEARANCE, start, goal, is_stage, fields, limits).run()
+            let mut search = Search::new(space, CLEARANCE, start, goal, is_stage, fields, limits);
+            search.keep(&route);
+            search.run()
         }))
     }
 
@@ -150,10 +158,12 @@ impl Gliding {
                 self.replanner.ends_at_stage |= !route.can_reach;
                 let reaches_target = route.can_reach && !ends_at_stage;
                 self.passage.follow(&route.points, reaches_target);
+                self.route = route.points;
             }
             Outcome::AlreadyThere => {
                 let points = [player.pos, self.passage.target];
                 self.passage.follow(&points, true);
+                self.route.clear();
             }
             Outcome::Failed(_) => return,
         }

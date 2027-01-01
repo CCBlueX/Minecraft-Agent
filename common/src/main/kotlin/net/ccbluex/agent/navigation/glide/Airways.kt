@@ -43,9 +43,12 @@ internal class Airways(private val context: NavigationContext) {
     private var hasRoute = false
     private var reachesGoal = false
     private var foundAt = 0
+    private var points = emptyList<Vec3>()
 
     /**
      * Hands [passage] the routes found for it so far and searches the next one when due.
+     *
+     * @agent claude-opus-5-6
      */
     fun tick(passage: LivePassage, goal: Vec3, radius: Double) {
         routes.tick()
@@ -77,20 +80,23 @@ internal class Airways(private val context: NavigationContext) {
         val clearance = context.options().glideRoom
         // The search ends where the clearance lets the body come; feet on the ground are below that.
         val destination = NearDestination(goal, radius + clearance + 1.0)
+        val kept = if (routes.hasGoalMoved(goal)) emptyList() else points
         routes.request(start, destination, MAX_LENGTH, clearance) { terrain, searchGoal ->
-            nativeAirway(terrain, start, searchGoal, clearance, LIMITS)
+            nativeAirway(terrain, start, searchGoal, clearance, LIMITS, kept = kept)
                 ?: AirwaySearch(terrain, start, searchGoal, clearance, LIMITS)
         }
     }
 
     private fun accept(passage: LivePassage, route: Route) {
         passage.follow(route, reachesGoal)
+        points = route.points
         hasRoute = true
         foundAt = routes.ticks
     }
 
     fun reset() {
         routes.reset()
+        points = emptyList()
         hasRoute = false
         reachesGoal = false
     }

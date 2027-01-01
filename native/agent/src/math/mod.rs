@@ -36,3 +36,10 @@ pub type BlockPos = IVec3;
 pub fn block_pos(pos: DVec3) -> BlockPos {
     IVec3::new(floor(pos.x), floor(pos.y), floor(pos.z))
 }
+
+/// @agent claude-opus-5-6
+pub(crate) fn nearest_on(ends: &[DVec3], pos: DVec3) -> DVec3 {
+    let way = ends[1] - ends[0];
+    let share = (pos - ends[0]).dot(way) / way.length_squared().max(1.0E-9);
+    ends[0] + way * share.clamp(0.0, 1.0)
+}

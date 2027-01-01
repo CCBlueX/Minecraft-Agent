@@ -18,10 +18,11 @@
  */
 
 use crate::math::{BlockPos, IVec3};
-use crate::pathfinder::field::{Cpu, Flood, Levels};
+use crate::pathfinder::field::{Cpu, Flood, Later, Levels};
 use crate::pathfinder::space::Bricks;
 use fastrand::Rng;
-use std::collections::VecDeque;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::sync::Arc;
 
 const SIDES: [IVec3; 6] = [
@@ -67,7 +68,7 @@ pub(super) fn random_flood(random: &mut Rng) -> Flood {
     goals.set(other);
     Flood {
         open: Arc::new(open),
-        goals,
+        goals: goals.into(),
         until: random.bool().then_some(until),
         cancel: None,
     }
@@ -97,7 +98,7 @@ fn check(flood: &Flood, levels: &Levels) {
     let mut steps = vec![None; all.len()];
     let mut queue = VecDeque::new();
     for pos in &all {
-        if flood.goals.contains(*pos) && flood.open.contains(*pos) {
+        if flood.goals.nearest.contains(*pos) && flood.open.contains(*pos) {
             steps[index(*pos)] = Some(0);
             queue.push_back(*pos);
         }
@@ -142,5 +143,61 @@ fn counts_the_steps_to_a_goal() {
         let flood = random_flood(&mut random);
         let levels = cpu.fill(&flood).expect("nothing cancels it");
         check(&flood, &levels);
+    }
+}
+
+#[test]
+fn counts_the_steps_behind_each_goal() {
+    let mut random = Rng::with_seed(2);
+    let mut cpu = Cpu::default();
+    for _ in 0..200 {
+        let mut flood = random_flood(&mut random);
+        flood.until = None;
+        let all: Vec<_> = cells(&flood.open).collect();
+        let open = Arc::clone(&flood.open);
+        let mut behind: HashMap<BlockPos, u32> = HashMap::new();
+        for pos in &all {
+            if flood.goals.nearest.contains(*pos) && open.contains(*pos) {
+                behind.insert(*pos, 0);
+            }
+        }
+        for _ in 0..random.usize(1..6) {
+            let pos = all[random.usize(..all.len())];
+            if open.contains(pos) && !behind.contains_key(&pos) {
+                let level = random.u32(1..30);
+                let (brick, bit) = open.place(pos).expect("it is inside");
+                let cells = 1 << bit;
+                flood.goals.later.push(Later {
+                    level,
+                    brick,
+                    cells,
+                });
+                behind.insert(pos, level);
+            }
+        }
+        flood.goals.later.sort_unstable();
+        let mut steps: HashMap<BlockPos, u32> = HashMap::new();
+        let goals = behind
+            .iter()
+            .map(|(pos, level)| Reverse((*level, pos.to_array())));
+        let mut queue: BinaryHeap<_> = goals.collect();
+        while let Some(Reverse((level, pos))) = queue.pop() {
+            let pos = BlockPos::from_array(pos);
+            if steps.contains_key(&pos) {
+                continue;
+            }
+            steps.insert(pos, level);
+            let beside = SIDES.map(|side| pos + side).into_iter();
+            let beside = beside.filter(|beside| open.contains(*beside));
+            queue.extend(beside.map(|beside| Reverse((level + 1, beside.to_array()))));
+        }
+        let levels = cpu.fill(&flood).expect("nothing cancels it");
+        for pos in all {
+            let found = levels.way(pos).map(|way| {
+                let end = way[way.len() - 1];
+                way.len() as u32 - 1 + behind[&end]
+            });
+            assert_eq!(found, steps.get(&pos).copied(), "{pos}");
+        }
     }
 }

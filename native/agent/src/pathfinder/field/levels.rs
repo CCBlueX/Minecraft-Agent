@@ -27,6 +27,7 @@ pub struct Levels {
     planes: Box<[[u64; 2]]>,
     count: u32,
     reached: usize,
+    least: u32,
 }
 
 impl Levels {
@@ -36,7 +37,16 @@ impl Levels {
             planes,
             count,
             reached,
+            least: 0,
         }
+    }
+
+    pub(super) fn with_least(self, least: u32) -> Self {
+        Self { least, ..self }
+    }
+
+    pub fn least(&self) -> u32 {
+        self.least
     }
 
     pub fn count(&self) -> u32 {

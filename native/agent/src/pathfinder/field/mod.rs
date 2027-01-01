@@ -43,10 +43,36 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Later {
+    pub level: u32,
+    pub brick: usize,
+    pub cells: u64,
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Debug)]
+pub struct Goals {
+    pub nearest: Bricks,
+    pub later: Vec<Later>,
+    pub least: u32,
+}
+
+impl From<Bricks> for Goals {
+    fn from(nearest: Bricks) -> Self {
+        Self {
+            nearest,
+            later: Vec::new(),
+            least: 0,
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub struct Flood {
     pub open: Arc<Bricks>,
-    pub goals: Bricks,
+    pub goals: Goals,
     pub until: Option<BlockPos>,
     pub cancel: Option<Arc<AtomicBool>>,
 }
@@ -63,7 +89,7 @@ impl Flood {
     }
 
     fn first(&self) -> impl Iterator<Item = (usize, u64)> {
-        let goals = self.goals.cells().iter().enumerate();
+        let goals = self.goals.nearest.cells().iter().enumerate();
         let goals = goals.filter(|(_, goals)| **goals != 0);
         let cells = goals.map(|(brick, goals)| (brick, goals & self.open.cells()[brick]));
         cells.filter(|(_, cells)| *cells != 0)
