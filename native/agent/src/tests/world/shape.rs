@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::math::{Aabb, DVec3};
+use crate::math::{Aabb, DVec3, Direction};
 use crate::world::{ShapeError, VoxelShape};
 use rstest::rstest;
 
@@ -53,4 +53,24 @@ fn takes_the_grid_of_the_host() {
     assert_eq!(shape.full(), [true, true, false]);
     let falling = VoxelShape::new(&[half], [&[1.0, 0.0], &edges, &edges]);
     assert_eq!(falling, Err(ShapeError));
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(VoxelShape::block(), 0b11_1111)]
+#[case(VoxelShape::empty(), 0)]
+#[case(slab(0.0, 0.5), 0b00_0001)]
+#[case(slab(0.5, 1.0), 0b00_0010)]
+#[case(slab(0.0, 1.5), 0b00_0001)]
+fn a_face_is_full(#[case] shape: VoxelShape, #[case] faces: u8) {
+    for direction in Direction::ALL {
+        let is_full = faces & 1 << direction as u8 != 0;
+        assert_eq!(shape.is_face_full(direction), is_full, "{direction:?}");
+    }
+}
+
+/// @agent claude-opus-5-6
+fn slab(from: f64, to: f64) -> VoxelShape {
+    let corner = |y: f64, side: f64| DVec3::new(side, y, side);
+    VoxelShape::from_boxes(&[Aabb::new(corner(from, 0.0), corner(to, 1.0))])
 }

@@ -89,13 +89,13 @@ public enum class NativeFlag {
  */
 @InternalAgentApi
 public class NativeBlock(
-    internal val kinds: Set<BlockKind>,
-    internal val nativeKinds: Set<NativeKind>,
-    internal val friction: Float,
-    internal val speedFactor: Float,
-    internal val jumpFactor: Float,
-    internal val bounceRestitution: Float,
-    internal val fallDistanceReduction: Float,
+    public val kinds: Set<BlockKind>,
+    public val nativeKinds: Set<NativeKind>,
+    public val friction: Float,
+    public val speedFactor: Float,
+    public val jumpFactor: Float,
+    public val bounceRestitution: Float,
+    public val fallDistanceReduction: Float,
 )
 
 /**
@@ -105,15 +105,15 @@ public class NativeBlock(
  */
 @InternalAgentApi
 public class NativeState(
-    internal val block: Int,
-    internal val toggled: Int,
-    internal val collisionShape: NativeShape,
-    internal val outlineShape: NativeShape,
-    internal val flags: Set<NativeFlag>,
-    internal val fluid: FluidState,
-    internal val sturdyFaces: Set<Direction>,
-    internal val facing: Direction?,
-    internal val destroySpeed: Float,
+    public val block: Int,
+    public val toggled: Int,
+    public val collisionShape: NativeShape,
+    public val outlineShape: NativeShape,
+    public val flags: Set<NativeFlag>,
+    public val fluid: FluidState,
+    public val sturdyFaces: Set<Direction>,
+    public val facing: Direction?,
+    public val destroySpeed: Float,
 )
 
 /**
