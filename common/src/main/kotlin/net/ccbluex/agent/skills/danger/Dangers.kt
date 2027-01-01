@@ -198,7 +198,7 @@ public class Dangers {
 
     private fun isOutmatched(agent: Agent, player: Player, near: List<Mob>, target: Mob): Boolean =
         !isArmed(player) || player.health <= RETREAT_HEALTH ||
-            near.size > 1 && player.health < OUTNUMBERED_HEALTH ||
+            near.size > 2 && player.health < OUTNUMBERED_HEALTH ||
             threat === target && agent.ticks - engagedAt > FIGHT_TICKS
 
     /**
