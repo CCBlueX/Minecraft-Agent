@@ -49,6 +49,7 @@ import kotlin.math.max
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -201,6 +202,7 @@ class NativeFlightTest {
     private fun lost(
         limits: Limits,
         fields: NativeFields = NativeFields(FieldChoice.CPU),
+        sliceNanos: Long = SlicedSearch.SLICE_NANOS,
     ): NativeFlight<Route> {
         val random = Random(1)
         val world = TestWorld()
@@ -211,19 +213,27 @@ class NativeFlightTest {
         val goal = NearDestination(feet(40, 20, 20), 1.0)
         return assertNotNull(
             nativeFlight(
-                Flyer.NATIVE.terrain(world), feet(8, 8, 8), goal, CREATIVE, limits, fields,
+                Flyer.NATIVE.terrain(world), feet(8, 8, 8), goal, CREATIVE, limits, fields, sliceNanos,
             ),
         )
     }
 
     @Test
     fun `shows and stops a search between slices`() {
-        val search = lost(Limits(64.0, visitedNodesPerSlice = 100, maxComputeNanos = Long.MAX_VALUE))
+        val limits = Limits(64.0, visitedNodesPerSlice = 100, maxComputeNanos = Long.MAX_VALUE)
+        val search = lost(limits, sliceNanos = 0)
         assertNull(search.preview())
         assertEquals(Outcome.Searching, search.advance())
         assertEquals(feet(8, 8, 8), assertNotNull(search.preview()).first())
         search.cancel()
         assertEquals(Outcome.Failed(Failure.NO_PATH), search.advance())
+    }
+
+    @Test
+    fun `works for a slice of time, not of nodes`() {
+        val limits = Limits(64.0, maxVisitedNodes = 20_000, visitedNodesPerSlice = 1, maxComputeNanos = Long.MAX_VALUE)
+        val search = lost(limits, sliceNanos = Long.MAX_VALUE)
+        assertNotEquals(Outcome.Searching, search.advance())
     }
 
     @Test
