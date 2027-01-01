@@ -23,7 +23,6 @@ use crate::math::{DVec3, Trig};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pitch {
     along: f32,
-    up: f32,
     sin: f64,
     lift: f64,
     leans_up: bool,
@@ -31,24 +30,23 @@ pub struct Pitch {
 
 impl Pitch {
     pub fn new(x_rot: f32) -> Self {
-        let lean = f64::from(x_rot * (std::f64::consts::PI / 180.0) as f32);
-        let angle = -x_rot * (std::f64::consts::PI / 180.0) as f32;
-        let cos = libm::cos(lean);
+        let lean = x_rot * (std::f64::consts::PI / 180.0) as f32;
+        let cos = libm::cos(f64::from(lean));
+        let sin = Trig::Rounded.sin(lean);
         Self {
-            along: -Trig::Rounded.cos(angle),
-            up: Trig::Rounded.sin(angle),
-            sin: libm::sin(lean),
+            along: Trig::Rounded.cos(lean),
+            sin: f64::from(sin),
             lift: cos * cos,
             leans_up: lean < 0.0,
         }
     }
 
     pub fn look(&self, y_rot: f32) -> DVec3 {
-        let angle = -y_rot * (std::f64::consts::PI / 180.0) as f32 - std::f32::consts::PI;
-        let (cos, sin) = (Trig::Rounded.cos(angle), Trig::Rounded.sin(angle));
+        let angle = -y_rot * (std::f64::consts::PI / 180.0) as f32;
+        let (sin, cos) = (Trig::Rounded.sin(angle), Trig::Rounded.cos(angle));
         DVec3::new(
             f64::from(sin * self.along),
-            f64::from(self.up),
+            -self.sin,
             f64::from(cos * self.along),
         )
     }
