@@ -18,6 +18,7 @@
  */
 
 use super::super::server::{Console, CorrectionPlugin, HastePlugin, Server, bot_name, join};
+use super::series::{Death, Played, Seat, Series, death};
 use crate::AgentPlugins;
 use crate::client::AgentClientExt;
 use azalea::Client;
@@ -27,7 +28,6 @@ use minecraft_agent::math::DVec3;
 use minecraft_agent::skills::games::{Event, GameMode, Host, Meaning, Outcome, Place, Signs};
 use minecraft_agent::skills::{Personality, SkillLevel};
 use parking_lot::Mutex;
-use std::collections::BTreeMap;
 use std::env;
 use std::iter;
 use std::sync::Arc;
@@ -54,67 +54,6 @@ pub trait Arena: Send + Sync + 'static {
     }
 
     fn place_of(&self, bot: usize, round: usize) -> usize;
-}
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Debug)]
-pub struct Death {
-    pub bot: usize,
-    pub cause: &'static str,
-    pub seconds: u32,
-}
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Debug, Default)]
-pub struct Played {
-    pub seconds: u32,
-    pub winner: Option<usize>,
-    pub place: Option<usize>,
-    pub deaths: Vec<Death>,
-}
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
-pub struct Seat {
-    pub outcome: Outcome,
-    pub still: f64,
-    pub still_in: &'static str,
-    pub was_knocked: bool,
-}
-
-/// @agent claude-opus-5-6
-pub struct Series {
-    pub rounds: Vec<Played>,
-    pub seats: Vec<Vec<Seat>>,
-    pub complaints: Vec<String>,
-}
-
-/// @agent claude-opus-5-6
-fn death(line: &str, count: usize) -> Option<(usize, &'static str)> {
-    let (_, text) = line.split_once("System chat: ")?;
-    let (name, rest) = text.split_once(' ')?;
-    let bot = (0..count).find(|index| bot_name(*index) == name)?;
-    let causes = [
-        ("fell out of the world", "void"),
-        (
-            "didn't want to live in the same world",
-            "knocked into the void",
-        ),
-        ("was slain by", "sword"),
-        ("was shot by", "bow"),
-        ("hit the ground too hard", "fall"),
-        ("fell from a high place", "fall"),
-        ("was doomed to fall", "fall"),
-        ("burned to death", "fire"),
-        ("blew up", "blast"),
-        ("was blown up", "blast"),
-        ("died", "other"),
-        ("was killed", "other"),
-        ("was pummeled by", "thrown item"),
-        ("suffocated", "suffocated"),
-    ];
-    let found = causes.iter().find(|(text, _)| rest.starts_with(text))?;
-    Some((bot, found.1))
 }
 
 /// @agent claude-opus-5-6
@@ -346,7 +285,7 @@ pub async fn series<M: GameMode>(
     let limit = Duration::from_secs_f64(total / f64::from(server_rate()) + 30.0);
     let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin, haste);
     let seats: Vec<Vec<Seat>> = join(server, count, plugins, limit, Arc::new(work)).await;
-    let complaints = server.console.complaints_after("joined the game");
+    let complaints = server.console.complaints_after("Showing new title");
     let complaints = complaints
         .into_iter()
         .filter(|line| !line.contains("System chat"));
@@ -368,65 +307,6 @@ pub async fn series<M: GameMode>(
 /// @agent claude-opus-5-6
 fn server_rate() -> u32 {
     HastePlugin::from_env().rate
-}
-
-impl Series {
-    pub fn show(&self, name: &str, places: usize) {
-        println!(
-            "| {name} | length | winner | start | longest still | deaths |\n|---|---|---|---|---|---|"
-        );
-        for (round, played) in self.rounds.iter().enumerate() {
-            let deaths = played.deaths.iter().map(|death| {
-                let Death {
-                    bot,
-                    cause,
-                    seconds,
-                } = death;
-                format!("{} {cause} at {seconds} s", bot_name(*bot))
-            });
-            let deaths: Vec<String> = deaths.collect();
-            let winner = played.winner.map_or_else(|| "-".into(), bot_name);
-            let place = played.place.map_or(0, |place| place + 1);
-            let seats = self.seats.iter().map(|seats| seats[round]);
-            let stillest = seats.max_by(|one, other| one.still.total_cmp(&other.still));
-            let Seat {
-                still, still_in, ..
-            } = stillest.expect("bots play");
-            let (length, deaths) = (played.seconds, deaths.join(", "));
-            println!(
-                "| {} | {length} s | {winner} | {place} | {still} s, {still_in} | {deaths} |",
-                round + 1
-            );
-        }
-        let mut causes: BTreeMap<&str, usize> = BTreeMap::new();
-        for death in self.rounds.iter().flat_map(|played| &played.deaths) {
-            *causes.entry(death.cause).or_default() += 1;
-        }
-        let wins = (0..places).map(|place| {
-            let rounds = self.rounds.iter();
-            rounds.filter(|played| played.place == Some(place)).count()
-        });
-        let wins: Vec<usize> = wins.collect();
-        let still = self.seats.iter().flatten().map(|seat| seat.still);
-        let still = still.fold(0.0, f64::max);
-        println!("causes {causes:?}, wins per start {wins:?}, longest still {still} s");
-    }
-
-    pub fn check(&self) {
-        assert!(self.complaints.is_empty(), "{:#?}", self.complaints);
-        for (round, played) in self.rounds.iter().enumerate() {
-            let winner = played.winner.expect("every round has a winner");
-            for (bot, seats) in self.seats.iter().enumerate() {
-                let won = seats[round].outcome == Outcome::Won;
-                assert_eq!(won, bot == winner, "round {round}, {}", bot_name(bot));
-                assert!(
-                    seats[round].still <= 20.0,
-                    "round {round}, {}",
-                    bot_name(bot)
-                );
-            }
-        }
-    }
 }
 
 /// @agent claude-opus-5-6

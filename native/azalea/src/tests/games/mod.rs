@@ -19,4 +19,5 @@
 
 mod arena;
 mod duels;
+mod series;
 mod sky_wars;

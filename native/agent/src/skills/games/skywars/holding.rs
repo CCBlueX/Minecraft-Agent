@@ -44,10 +44,15 @@ impl Campaign<'_> {
                 }
             }
             let way = self.facing(base);
-            let side = if agent.ticks() / 100 % 2 == 0 { 1.2 } else { -1.2 };
-            let stand = base + way * 1.2 + DVec3::new(-way.z, 0.0, way.x) * side;
-            if across(agent.player().pos - stand) > 1.0 {
-                within(60, self.go(stand, 1.0)).await;
+            let along = if agent.ticks() / 100 % 2 == 0 {
+                1.5
+            } else {
+                -1.5
+            };
+            let side = DVec3::new(-way.z, 0.0, way.x) * along;
+            let stand = (base + way * 1.2 + side).floor() + DVec3::new(0.5, 0.0, 0.5);
+            if across(agent.player().pos - stand) > 0.8 {
+                within(60, self.go(stand, 0.5)).await;
             }
             let least = if counts { 24 } else { 1 };
             let blocks = agent.read(|body| body.placeable_blocks());
