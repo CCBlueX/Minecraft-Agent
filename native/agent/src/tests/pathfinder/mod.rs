@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod dangers;
 mod falls;
 mod field;
 mod fields;

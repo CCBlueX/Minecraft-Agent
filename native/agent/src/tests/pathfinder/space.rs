@@ -146,7 +146,9 @@ fn crosses_only_what_is_clear() {
                     let along = way.length() * share;
                     let is_end = along.min(way.length() - along) < 0.5;
                     let body = room.line_body(crate::math::block_pos(at), is_end);
-                    body.fits(&terrain, &body.at(at))
+                    let swept = room.bare().at(at).expand_towards(way / f64::from(count));
+                    let is_harmless = sample == count || terrain.is_harmless_in(&swept);
+                    is_harmless && body.fits(&terrain, &body.at(at))
                 });
                 let cost = space.cross(&travel, from, to);
                 assert_eq!(cost.is_some(), is_clear, "{from} {to}");

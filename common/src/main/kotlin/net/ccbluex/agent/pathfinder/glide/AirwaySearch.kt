@@ -33,6 +33,7 @@ import net.ccbluex.agent.pathfinder.route.WeightedEdge
 import net.ccbluex.agent.pathfinder.route.simplifyPath
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.terrain.isDryClear
+import net.ccbluex.agent.pathfinder.terrain.isHarmless
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
@@ -138,13 +139,20 @@ public class AirwaySearch(
     }
 
     /**
-     * Whether the body flies straight from the feet at [from] to [to] with [margin] blocks to spare.
+     * Whether the body flies straight from the feet at [from] to [to] with [margin] blocks to spare, and brushes past
+     * nothing that hurts.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     private fun isClearLine(from: Vec3, to: Vec3, margin: Double): Boolean {
         val delta = to.subtract(from)
         val samples = max(1, ceil(delta.length() / LINE_SPACING).toInt())
+        val step = delta.scale(1.0 / samples)
         for (sample in 0..samples) {
-            if (!terrain.isDryClear(box(from.fma(sample.toDouble() / samples, delta), margin))) {
+            val feet = from.fma(sample.toDouble() / samples, delta)
+            if (!terrain.isDryClear(box(feet, margin)) ||
+                sample < samples && !terrain.isHarmless(box(feet, 0.0).expandTowards(step))) {
                 return false
             }
         }

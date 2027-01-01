@@ -32,6 +32,7 @@ import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.WeightedEdge
 import net.ccbluex.agent.pathfinder.route.simplifyPath
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.isHarmless
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -183,21 +184,26 @@ private const val LINE_MARGIN = 0.1
 private const val END_LENGTH = 0.5
 
 /**
- * Whether the body flies straight from [from] to [to] touching nothing, with a side margin away from both ends.
+ * Whether the body flies straight from [from] to [to] touching nothing, with a side margin away from both ends, and
+ * brushes past nothing that hurts.
  *
  * From LiquidBounce: [PathSearch.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/flight/PathSearch.kt#L173-L181)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 public fun isClearLine(terrain: Terrain, from: Vec3, to: Vec3): Boolean {
     val delta = to.subtract(from)
     val length = delta.length()
     val samples = max(1, ceil(length / LINE_SPACING).toInt())
+    val step = delta.scale(1.0 / samples)
     for (sample in 0..samples) {
         val along = length * sample / samples
         val margin = if (along < END_LENGTH || length - along < END_LENGTH) 0.0 else LINE_MARGIN
         val point = from.fma(sample.toDouble() / samples, delta)
-        if (!terrain.isClear(terrain.box(point).inflate(margin, 0.0, margin))) {
+        val box = terrain.box(point)
+        if (!terrain.isClear(box.inflate(margin, 0.0, margin)) ||
+            sample < samples && !terrain.isHarmless(box.expandTowards(step))) {
             return false
         }
     }

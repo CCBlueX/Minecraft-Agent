@@ -233,10 +233,17 @@ impl Flight<'_> {
         let next = position + delta;
         let away = across(next - self.passage.target);
         let is_near = away <= 3.0 && (next.y - self.passage.target.y).abs() <= 1.5;
-        let can_land = self.passage.lands && is_near && delta.y >= SAFE_SINK && {
-            let beside = DVec3::new(next.x, position.y, next.z);
-            across(delta) <= 0.3 || self.terrain.is_clear(&body(beside, 0.0))
-        };
+        let can_land = self.passage.lands
+            && is_near
+            && delta.y >= SAFE_SINK
+            && {
+                let swept = body(position, 0.0).expand_towards(delta);
+                !self.terrain.is_clear(&swept) && self.terrain.is_harmless_in(&swept)
+            }
+            && {
+                let beside = DVec3::new(next.x, position.y, next.z);
+                across(delta) <= 0.3 || self.terrain.is_clear(&body(beside, 0.0))
+            };
         if can_land {
             away * 10.0 + across(delta) * 10.0 - 5000.0
         } else {

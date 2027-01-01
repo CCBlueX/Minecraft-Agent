@@ -27,8 +27,11 @@ impl Space {
         let cost = travel.cost(delta);
         let count = (length / self.room.spacing).ceil().max(1.0);
         let (step, length_step) = (delta / count, length / count);
+        let bare = self.room.bare();
         let mut surcharge = 0.0;
         let mut sample = 0.0;
+        let mut has_skipped = false;
+        let (mut far_until, mut is_far) = (0.0, false);
         while sample <= count {
             let at = from + step * sample;
             let pos = block_pos(at);
@@ -41,14 +44,34 @@ impl Space {
                     let left =
                         DVec3::select(step.cmpeq(DVec3::ZERO), DVec3::INFINITY, (wall - at) / step);
                     sample += left.min_element().floor() + 1.0;
+                    has_skipped = true;
                     continue;
                 }
             }
             let along = sample * length_step;
-            let body = self.room.line_body(pos, along.min(length - along) < 0.5);
+            let is_end = along.min(length - along) < 0.5;
+            let body = self.room.line_body(pos, is_end);
             if !body.fits(&self.terrain, &body.at(at)) {
                 return None;
             }
+            let here = bare.at(at);
+            if sample >= far_until {
+                let ahead = (14.0 / length_step).floor().clamp(1.0, count);
+                let piece = here
+                    .expand_towards(-step)
+                    .expand_towards(step * (ahead + 1.0));
+                is_far = self.terrain.is_far_from_harm(&piece);
+                far_until = sample + ahead;
+            }
+            if !is_far {
+                let is_harmless = (sample == count
+                    || self.terrain.is_harmless_in(&here.expand_towards(step)))
+                    && (!has_skipped || self.terrain.is_harmless_in(&here.expand_towards(-step)));
+                if !is_harmless {
+                    return None;
+                }
+            }
+            has_skipped = false;
             if cube.is_none() {
                 surcharge += travel.surcharge(self, pos, cost / count, length_step);
             }

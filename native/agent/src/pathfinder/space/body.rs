@@ -110,6 +110,11 @@ impl Room {
         self.body.grown(-missing, -missing)
     }
 
+    pub(crate) fn bare(&self) -> Body {
+        let room = self.escape.map_or(0.0, |escape| escape.room);
+        self.body.grown(-room, -room)
+    }
+
     pub(super) fn is_escape(&self, pos: BlockPos) -> bool {
         self.escape.is_some_and(|escape| escape.missing(pos) > 0.0)
     }

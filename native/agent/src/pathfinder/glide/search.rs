@@ -193,7 +193,8 @@ impl Search {
             return Some(Outcome::Failed(Failure::NoPath));
         }
         if !self.terrain.is_clear(&swept) {
-            let landing = self.land(next);
+            let is_harmless = self.terrain.is_harmless_in(&swept);
+            let landing = is_harmless.then(|| self.land(next)).flatten();
             return Some(landing.map_or(Outcome::Failed(Failure::NoPath), Outcome::Found));
         }
         if next.y < f64::from(self.terrain.min().y) {

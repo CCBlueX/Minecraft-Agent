@@ -27,6 +27,7 @@ import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.terrain.isDryClear
+import net.ccbluex.agent.pathfinder.terrain.isHarmless
 import net.ccbluex.agent.simulation.ElytraMotion
 import kotlin.math.abs
 import kotlin.math.max
@@ -254,10 +255,15 @@ public class Passage(
      * Whether the body coming down from [position] by [motion] to [next] touches down unhurt at the target.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun isLanding(level: Terrain, position: Vec3, motion: Vec3, next: Vec3): Boolean {
         if (!landsAtTarget || motion.y < Landing.SAFE_SINK || next.horizontalDistanceTo(target) > LANDING_REACH ||
             abs(next.y - target.y) > LANDING_HEIGHT) {
+            return false
+        }
+        val swept = box(position, 0.0).expandTowards(motion)
+        if (level.isClear(swept) || !level.isHarmless(swept)) {
             return false
         }
         val bumped = !level.isClear(box(Vec3(next.x, position.y, next.z), 0.0))
