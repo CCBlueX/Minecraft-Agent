@@ -19,7 +19,7 @@
 
 use super::puppet::Theater;
 use crate::math::{Aabb, DVec3};
-use crate::navigation::Rotation;
+use crate::navigation::{Body, Rotation};
 use crate::skills::fight::{Decision, Fight, Skill};
 use crate::skills::void_rescue::VoidRescue;
 use crate::skills::{Agent, Eat, Entity, Living, Obstacle, SkillLevel, Tasks};
@@ -124,6 +124,37 @@ fn a_fight_comes_after_rescue_and_meals() {
         assert_eq!(order, (Some(0), Some(1), Some(2)));
         assert_eq!(tasks.len(), 3);
     });
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(0, true)]
+#[case(15, false)]
+fn a_swelling_creeper_is_left(#[case] swell: u8, #[case] stays: bool) {
+    let mut theater = Theater::on_stone();
+    let fight = Fight::new(SkillLevel::HARD, 1);
+    theater.agent.tasks(|tasks| tasks.push(fight));
+    let start = theater.puppet(|puppet| puppet.player().pos);
+    let pos = start + DVec3::Z * 2.5;
+    theater.puppet(|puppet| {
+        let mut creeper = cow(pos, 20.0);
+        creeper.kind = 3;
+        creeper.living.as_mut().expect("it lives").swell = swell;
+        puppet.entities = vec![creeper];
+    });
+    theater.agent.with_fight(|fight| fight.attack(7));
+    for _ in 0..20 {
+        theater.tick();
+    }
+    let (end, attacks) = theater.puppet(|puppet| {
+        let mut actions = puppet.actions.iter();
+        (
+            puppet.player().pos,
+            actions.any(|action| action.contains("attack")),
+        )
+    });
+    assert_eq!(attacks, stays);
+    assert_eq!(end.distance(pos) < 4.0, stays, "{end}");
 }
 
 /// @agent claude-opus-5-6

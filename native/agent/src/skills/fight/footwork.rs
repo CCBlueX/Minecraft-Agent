@@ -71,7 +71,8 @@ fn drop_behind(scene: &Scene, from: DVec3, at: DVec3) -> f64 {
     if !scene.rules.guards_edges || way.length_squared() < 1.0e-4 {
         return 0.0;
     }
-    let carry = if scene.others.is_empty() { 6.0 } else { 3.0 };
+    let is_carried = scene.others.is_empty() || scene.rules.has_old_combat;
+    let carry = if is_carried { 6.0 } else { 3.0 };
     carry - scene.ground.distance_to_void(at, way.normalize(), carry)
 }
 
@@ -102,7 +103,7 @@ impl Scores<Move> {
                 }
                 let (near, weight) = match scene.rules.ring_center {
                     Some(_) => (2.0, 1.0),
-                    None => (6.0, 0.5),
+                    None => (8.0, 0.5),
                 };
                 weight * (scene.ground.nearest_void(step.player.pos, near) - near)
             }),

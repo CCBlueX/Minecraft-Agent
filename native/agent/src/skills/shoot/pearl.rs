@@ -80,11 +80,16 @@ impl<'a> Pearl<'a> {
         self.best(towards, 90, -40..=40, lowest, |_| Some(0.0))
     }
 
-    pub fn away(&self, from: DVec3, least: f64) -> Option<Rotation> {
+    pub fn away(
+        &self,
+        from: DVec3,
+        least: f64,
+        is_safe: impl Fn(DVec3) -> bool,
+    ) -> Option<Rotation> {
         let opposite = self.eye * 2.0 - from;
         self.best(opposite, 90, -40..=40, self.player.pos.y, |landing| {
             let distance = flat(landing.pos - from);
-            (distance >= least).then_some(distance)
+            (distance >= least && is_safe(landing.pos)).then_some(distance)
         })
     }
 

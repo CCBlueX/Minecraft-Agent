@@ -276,7 +276,9 @@ impl Technique for EscapePearl {
             return false;
         }
         let pearl = shoot::Pearl::new(scene.body, scene.region());
-        let Some(aim) = pearl.away(scene.target.pos, 10.0) else {
+        let (from, ground) = (scene.target.pos, &scene.ground);
+        let away = |room: f64| pearl.away(from, 10.0, |pos| ground.nearest_void(pos, room) >= room);
+        let Some(aim) = away(5.0).or_else(|| away(0.0)) else {
             self.search_at = scene.tick + 20;
             return false;
         };

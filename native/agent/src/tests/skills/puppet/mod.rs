@@ -71,7 +71,7 @@ fn catalog() -> &'static Arc<Catalog> {
         for (state, name, _) in DROPS {
             names[usize::from(world.registry().state(state).block)] = name.into();
         }
-        catalog_with(names, &["item", "cow", "sheep"])
+        catalog_with(names, &["item", "cow", "sheep", "creeper"])
     });
     &CATALOG
 }
