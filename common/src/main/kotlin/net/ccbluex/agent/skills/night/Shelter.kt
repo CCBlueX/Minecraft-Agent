@@ -283,24 +283,27 @@ private suspend fun Agent.digHole(hole: List<BlockPos>): Boolean {
 private fun Agent.mayDigIn(top: BlockPos): Boolean {
     val level = body.level
     val breakable = navigator.options.breakableBlocks
-    return canDigIn(level, top) && (1..3).all { breakable.isBreakable(level.getBlockState(top.below(it))) }
+    return canDigIn(level, top, if (pickaxeTier() > 0) 3f else 2f) && (1..3).all { breakable.isBreakable(level.getBlockState(top.below(it))) }
 }
 
 /**
  * Whether the three cells under [top] can be dug as a shelter: solid, closed all round by blocks, no fluid next to
  * them, nothing that falls, and firm ground below; and no drop deeper than the hole within two blocks, as at a
- * ravine's or a cliff's edge, where the walls give way to the open or a knock sends it over.
+ * ravine's or a cliff's edge, where the walls give way to the open or a knock sends it over. None is harder than
+ * [hardest]: 2 by hand, 3 with a pickaxe, which takes deepslate.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
+@JvmOverloads
+public fun canDigIn(level: BlockGetter, top: BlockPos, hardest: Float = 2f): Boolean {
     val hole = (1..3).map { top.below(it) }
     val floor = top.below(4)
     return hole.all { cell ->
         val state = level.getBlockState(cell)
-        !state.isAir && state.fluidState.isEmpty && state.getDestroySpeed(level, cell) in 0f..2f &&
+        !state.isAir && state.fluidState.isEmpty && state.getDestroySpeed(level, cell) in 0f..hardest &&
             !state.`is`(BlockKind.FALLING) && Direction.Plane.HORIZONTAL.all { side ->
                 val sidePos = cell.relative(side)
                 level.getFluidState(sidePos).isEmpty && !level.getBlockState(sidePos).canBeReplaced()

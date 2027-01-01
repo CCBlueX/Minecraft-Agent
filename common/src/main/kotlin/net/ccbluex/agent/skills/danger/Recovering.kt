@@ -24,6 +24,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gather.depth
 import net.ccbluex.agent.skills.gather.digShaft
+import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.night.digIn
 import net.ccbluex.agent.skills.night.digOut
 import net.ccbluex.agent.skills.night.wallIn
@@ -42,7 +43,8 @@ import net.ccbluex.agent.world.entity.Inventory
 public suspend fun Agent.recover(health: Float = 16f, maxTicks: Int = 1_200): Boolean {
     val player = body.player
     listener.step("shutting itself in to heal")
-    if (!wallIn(listOf(player.blockPosition())) && !digIn()) return false
+    val isShut = pickaxeTier() > 0 && digIn() || wallIn(listOf(player.blockPosition()))
+    if (!isShut) return false
     tickUntil { ticks ->
         takeMovement()
         val limit = if (canHeal()) maxTicks else maxTicks / 6

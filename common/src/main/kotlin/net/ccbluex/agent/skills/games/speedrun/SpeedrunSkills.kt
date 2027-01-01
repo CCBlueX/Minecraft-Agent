@@ -19,7 +19,6 @@
 package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.ExperimentalAgentApi
-import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
@@ -36,6 +35,7 @@ import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.fillWater
 import net.ccbluex.agent.skills.gather.findLava
 import net.ccbluex.agent.skills.gather.gather
+import net.ccbluex.agent.skills.gather.isHaunted
 import net.ccbluex.agent.skills.gather.isInCave
 import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.agent.skills.goTo
@@ -56,8 +56,6 @@ import net.ccbluex.agent.skills.stronghold.enterEndPortal
 import net.ccbluex.agent.skills.stronghold.locateStronghold
 import net.ccbluex.agent.skills.stronghold.prepareAndEnterEndPortal
 import net.ccbluex.agent.skills.stronghold.searchStrongholdForPortalRoom
-import net.ccbluex.agent.world.entity.Enemy
-import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -116,13 +114,9 @@ internal class SpeedrunSkills(
     }
 
     private suspend fun gather(step: Step.Gather): Boolean = agent.gather(step.resource, step.count) { cell ->
-        step.resource == Resource.LOGS || !isInCave(agent.body.level, cell) || !isHaunted(cell)
+        step.resource == Resource.LOGS || !isInCave(agent.body.level, cell) ||
+            !isHaunted(agent.body.level, cell)
     }
-
-    private fun isHaunted(cell: BlockPos): Boolean =
-        agent.body.level.getEntitiesOfClass(Mob::class.java, AABB(cell).inflate(16.0, 6.0, 16.0)) {
-            it is Enemy && it.isAlive
-        }.isNotEmpty()
 
     /**
      * Digs straight down for stone, which is on the way to iron and lava anyway and drops at its feet.

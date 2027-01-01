@@ -20,8 +20,12 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.entity.Enemy
+import net.ccbluex.agent.world.entity.Mob
 
 /**
  * Whether [pos] lies in the open, as in a cave where mobs walk, and not just beside a tunnel or a shaft.
@@ -32,12 +36,21 @@ import net.ccbluex.agent.world.BlockGetter
 public fun isInCave(level: BlockGetter, pos: BlockPos): Boolean = openCells(level, pos) > CAVE
 
 /**
- * Whether the way from [from] to [to] goes into a cave or deeper into one.
+ * Whether the way from [from] to [to] goes into a cave, deeper into one or to where monsters are in one.
  *
  * @agent claude-opus-5-6
  */
-internal fun leadsIntoCave(level: BlockGetter, from: BlockPos, to: BlockPos): Boolean =
-    openCells(level, to).let { it > CAVE && it > openCells(level, from) }
+internal fun leadsIntoCave(level: Level, from: BlockPos, to: BlockPos): Boolean =
+    openCells(level, to).let { it > CAVE && (it > openCells(level, from) || isHaunted(level, to)) }
+
+/**
+ * Whether monsters are around [pos], seen or not.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun isHaunted(level: Level, pos: BlockPos): Boolean =
+    level.getEntitiesOfClass(Mob::class.java, AABB(pos).inflate(16.0, 6.0, 16.0)) { it is Enemy && it.isAlive }
+        .isNotEmpty()
 
 private fun openCells(level: BlockGetter, pos: BlockPos): Int =
     BlockPos.betweenClosed(pos.offset(-4, -2, -4), pos.offset(4, 2, 4))
