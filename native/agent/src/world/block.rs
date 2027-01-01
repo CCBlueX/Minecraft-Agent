@@ -62,6 +62,9 @@ pub enum BlockKind {
     BlocksFluidFlow,
     ResetsFallDistance,
     SoulSand,
+    Magma,
+    Campfire,
+    WitherRose,
 }
 
 /// @agent claude-opus-5-6

@@ -171,6 +171,28 @@ impl Section {
         u64::from_le_bytes(*eight) >> ((start - from) * 8)
     }
 
+    #[inline(always)]
+    pub fn column_states(&self, x: i32, z: i32) -> &[u16] {
+        let start = Cell::at(x, 0, z).index();
+        &self.states[start..start + 16]
+    }
+
+    pub fn uniform_state(&self) -> Option<u16> {
+        let first = self.states[0];
+        let is_uniform = self.placed.is_empty()
+            && self
+                .states
+                .as_chunks::<16>()
+                .0
+                .iter()
+                .all(|column| *column == [first; 16]);
+        is_uniform.then_some(first)
+    }
+
+    pub fn placed(&self) -> &[PlacedShape] {
+        &self.placed
+    }
+
     pub fn placed_shape(&self, cell: Cell) -> Option<&VoxelShape> {
         let found = self
             .placed
