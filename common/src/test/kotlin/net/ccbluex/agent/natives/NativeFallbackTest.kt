@@ -60,6 +60,7 @@ class NativeFallbackTest {
         }
 
         private const val CELLS_AT = 28L
+        private val LIMITS = Limits(64.0, maxComputeNanos = Long.MAX_VALUE)
     }
 
     private val walled = TestWorld.flat().fill(5, 1, -30, 5, 2, 30)
@@ -77,7 +78,7 @@ class NativeFallbackTest {
     }
 
     private fun search(level: LevelBlocks, abilities: WalkAbilities = walkAbilities()): Search<Route> =
-        assertNotNull(nativeSearch(Terrain(level), start, goal, abilities, Limits(64.0)))
+        assertNotNull(nativeSearch(Terrain(level), start, goal, abilities, LIMITS))
 
     @Test
     fun `a search the library refuses goes on in Kotlin`() {
