@@ -20,7 +20,7 @@
 use super::FlightSearch;
 use super::landing::Landing;
 use super::replanner::Replanner;
-use super::swerving::swerve;
+use super::swerving::{Shadow, swerve};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::Rotation;
 use crate::pathfinder::flight::Route;
@@ -45,6 +45,8 @@ pub struct Gliding {
     target: DVec3,
     passage: Passage,
     landing: Landing,
+    shadow: Shadow,
+    boosts_in: u32,
     y_rot: f32,
     replanner: Replanner,
     has_route: bool,
@@ -62,6 +64,8 @@ impl Gliding {
             target,
             passage: Passage::new(target, rockets, CLEARANCE, false),
             landing: Landing::default(),
+            shadow: Shadow::default(),
+            boosts_in: 0,
             y_rot: 0.0,
             replanner: Replanner::new(Near {
                 center: target,
@@ -163,6 +167,27 @@ impl Gliding {
         terrain: &Terrain,
         rockets: u32,
     ) -> Input {
+        self.boosts_in = self.boosts_in.saturating_sub(1);
+        let mut player = *player;
+        if self.boosts_in > 0 {
+            player.rockets = player.rockets.max(1);
+        }
+        self.shadow.follow(&player, terrain.region(), motion);
+        let input = self.steer(&player, motion, terrain, rockets);
+        self.shadow.press(input);
+        if self.fires_rocket {
+            self.boosts_in = 5;
+        }
+        input
+    }
+
+    fn steer(
+        &mut self,
+        player: &Player,
+        motion: &Motion,
+        terrain: &Terrain,
+        rockets: u32,
+    ) -> Input {
         self.fires_rocket = false;
         let target = self.target;
         let ahead = Input {
@@ -183,7 +208,7 @@ impl Gliding {
                 let input = self
                     .landing
                     .steer(player, target, region, motion, self.y_rot);
-                let input = swerve(input, player, region, motion);
+                let input = swerve(input, player, self.shadow, region, motion);
                 self.y_rot = input.y_rot;
                 return input;
             }
@@ -202,7 +227,9 @@ impl Gliding {
                 x_rot: controls.x_rot,
                 ..ahead
             };
-            let input = swerve(input, player, terrain.region(), motion);
+            let mut boosted = *player;
+            boosted.rockets = player.rockets.max(u8::from(self.fires_rocket));
+            let input = swerve(input, &boosted, self.shadow, terrain.region(), motion);
             self.y_rot = input.y_rot;
             return input;
         }

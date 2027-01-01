@@ -22,7 +22,7 @@ use crate::navigation::{Flying, Gliding, Rotation};
 use crate::pathfinder::terrain::{Passage, Rules, Terrain};
 use crate::simulation::{Input, Motion, MotionTraits, Player};
 use crate::testing::{AIR, Landscape, STONE, world};
-use crate::world::Mechanics;
+use crate::world::{Mechanics, Region};
 use fastrand::Rng;
 use rstest::rstest;
 use std::sync::Arc;
@@ -55,6 +55,65 @@ fn ground(terrain: &Terrain, x: i32, z: i32) -> DVec3 {
 }
 
 /// @agent claude-opus-5-6
+struct ServerSide {
+    player: Player,
+    input: Input,
+    gap: u32,
+    ticks: u32,
+    hurt: f64,
+}
+
+impl ServerSide {
+    fn new(player: Player, gap: u32) -> Self {
+        Self {
+            player,
+            input: Input::default(),
+            gap,
+            ticks: 0,
+            hurt: 0.0,
+        }
+    }
+
+    fn tick(&mut self, client: &Player, input: Input, region: &Region, motion: &Motion) {
+        self.ticks += 1;
+        if self.gap == 0 || !self.ticks.is_multiple_of(self.gap) {
+            self.hear(client, input);
+        }
+        let mut next = self.player;
+        next.is_fall_flying &= !next.on_ground;
+        let speed = next.delta_movement.with_y(0.0).length();
+        next.tick(region, motion, &self.input);
+        let lost = speed - next.delta_movement.with_y(0.0).length();
+        if next.horizontal_collision && next.is_fall_flying {
+            self.hurt = self.hurt.max(lost * 10.0 - 3.0);
+        }
+        let fall_distance = match next.is_fall_flying && next.delta_movement.y > -0.5 {
+            true => self.player.fall_distance.min(1.0),
+            false => self.player.fall_distance,
+        };
+        self.player = Player {
+            fall_distance,
+            ..next
+        };
+    }
+
+    fn hear(&mut self, client: &Player, input: Input) {
+        let fallen = (self.player.pos.y - client.pos.y).max(0.0);
+        let mut fall_distance = self.player.fall_distance + fallen;
+        if client.on_ground {
+            self.hurt = self.hurt.max(fall_distance - 3.0);
+            fall_distance = 0.0;
+        }
+        self.input = input;
+        self.player = Player {
+            delta_movement: self.player.delta_movement,
+            fall_distance,
+            ..*client
+        };
+    }
+}
+
+/// @agent claude-opus-5-6
 struct Glide {
     missed: f64,
     hurt: f64,
@@ -69,8 +128,8 @@ fn glide(terrain: &Arc<Terrain>, mut player: Player, target: DVec3) -> Glide {
     };
     let motion = Motion::new(Mechanics::V26_4_1, traits);
     let mut gliding = Gliding::new(target, 1.0);
-    let (mut rockets, mut burns, mut ticks, mut hurt) = (16, 0, 0, 0.0f64);
-    let mut fallen = 0.0;
+    let mut sides = [0, 5].map(|gap| ServerSide::new(player, gap));
+    let (mut rockets, mut burns, mut ticks, mut grounded) = (16, 0, 0, 0);
     while !gliding.has_landed(&player, terrain) {
         if let Some(search) = gliding.next_search(&player, terrain) {
             gliding.accept(search(), &player);
@@ -80,28 +139,21 @@ fn glide(terrain: &Arc<Terrain>, mut player: Player, target: DVec3) -> Glide {
             rockets -= 1;
             burns = 24;
         }
+        player.rockets = u8::from((1..23).contains(&burns));
+        player.tick(terrain.region(), &motion, &input);
         player.rockets = u8::from(burns > 0);
         burns = i32::max(burns - 1, 0);
-        let (speed, y) = (player.delta_movement.with_y(0.0).length(), player.pos.y);
-        player.tick(terrain.region(), &motion, &input);
-        fallen += (y - player.pos.y).max(0.0);
-        let lost = speed - player.delta_movement.with_y(0.0).length();
-        if player.horizontal_collision {
-            hurt = hurt.max(lost * 10.0 - 3.0);
+        for side in &mut sides {
+            side.tick(&player, input, terrain.region(), &motion);
         }
-        if player.on_ground {
-            hurt = hurt.max(fallen - 3.0);
-            player.is_fall_flying = false;
-        }
-        if player.delta_movement.y > -0.5 {
-            fallen = fallen.min(1.0);
-        }
+        grounded = if player.on_ground { grounded + 1 } else { 0 };
+        player.is_fall_flying &= grounded < 2;
         ticks += 1;
         assert!(ticks < 1200, "{} {}", player.pos, player.delta_movement);
     }
     Glide {
         missed: player.pos.distance(target),
-        hurt,
+        hurt: sides.iter().map(|side| side.hurt).fold(0.0, f64::max),
         rockets,
     }
 }
