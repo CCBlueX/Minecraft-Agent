@@ -58,6 +58,10 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
+- `NativeWalk` lets `native/agent/src/navigation/follower.rs` walk a route tick by tick where the library can, and leaves
+  any tick to Kotlin's `Follower`: breaking, placing, opening, bridging, key timing, a platform without `NativeLevel` and
+  `NativeMover`. A cut route stays with Kotlin until there is a new one. `LiveBlocks` keeps the blocks around the players
+  in the library: sections are copied in slices of a tick, later only what the host reports as changed.
 - `SlicedSearch` is what walking, flying and parkour searches of the library share: slices of time, and Kotlin going on
   when the library fails. A parkour search (`nativeRun`) works on threads of its own, its slices only wait for them. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
 - Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
@@ -121,7 +125,7 @@ Rust, in `native/` (and in `native/azalea/`, a workspace of its own):
 ```sh
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
 PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
-cargo bench
+cargo bench   # `--bench follow` is the cost of one walked tick
 cargo run --release --features testing --example duels -- 200   # fights, same checksum on any THREADS
 cargo run --release --features testing --example arrows -- 200   # shots that hit, by distance
 cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough

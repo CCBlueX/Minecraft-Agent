@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.navigation.Ending
@@ -155,6 +156,16 @@ internal class NativeWalkTest {
             if (tick == 20) body.handle.deltaMovement = McVec3(0.0, 0.2, -0.3)
             assertTrue(body.handle.y > WalkCourse.GROUND + 10, "Fell at ${body.handle.position()}")
         }
+    }
+
+    @Test
+    fun `asks the host to hold the edges past a deadly drop`() {
+        load()
+        val blocks = listOf("fill -1 39 -1 1 39 1 stone_bricks", "fill 0 39 2 0 39 20 stone_bricks")
+        val bridge = WalkCourse("bridge", BlockPos(0, 40, 20), blocks, start = BlockPos(0, 40, 0))
+        var held = 0
+        Walk(bridge, isNative = true).run { if (body.safeWalk) held++ }
+        assertTrue(held > 10, "held in $held ticks")
     }
 
     @Test

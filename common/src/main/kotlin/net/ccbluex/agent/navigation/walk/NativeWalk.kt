@@ -150,12 +150,14 @@ internal class NativeWalk(private val context: NavigationContext) {
         isWalking = true
         moved.press(keys, frameYRot)
         val step = route.steps.getOrNull(index)
+        val staysLevel = route.steps.getOrNull(index + 1)?.let { it.edge || it.isLevelWalk } != false
         movement = Movement(
             target = step?.feet,
             sprint = moved.isSprinting,
             dive = step?.isUnderWater == true,
             isPlainWalk = step?.isLevelWalk == true && !moved.isFlying,
             look = moved.look,
+            safeWalk = staysLevel && step?.edge == true,
         )
     }
 
