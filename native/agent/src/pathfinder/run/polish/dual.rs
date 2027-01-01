@@ -20,6 +20,7 @@
 use super::drive::{Curve, Drive, Flat, Moving, length, walk};
 use super::half::Half;
 use super::linear::{divide, dot};
+use std::array;
 
 pub(super) const HEAVIEST: f64 = 12.0;
 const ROUNDS: usize = 60;
@@ -249,7 +250,7 @@ impl<'a> Dual<'a> {
                 (1.0 - z * z * whole) / disc.weight,
             ];
             let lack = (blur - disc.weight * room) / room;
-            let hold: Flat = std::array::from_fn(|axis| {
+            let hold: Flat = array::from_fn(|axis| {
                 disc.control[axis] * lack - (pulls[tick][axis] - disc.weight * disc.control[axis])
             });
             bends[tick] = bend;
@@ -262,7 +263,7 @@ impl<'a> Dual<'a> {
         let bent: Vec<[Vec<f64>; 2]> = halves
             .iter()
             .map(|half| {
-                std::array::from_fn(|axis| {
+                array::from_fn(|axis| {
                     self.reach[half.at]
                         .iter()
                         .zip(&bends)

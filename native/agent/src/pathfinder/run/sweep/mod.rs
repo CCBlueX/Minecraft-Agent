@@ -192,6 +192,8 @@ impl Sweep<'_> {
                     .for_each(|expansion| expansion.expand(self, ticks));
             }
         }
+        let flown = expansions.iter().map(|expansion| expansion.hops_flown);
+        budget.progress.fly(flown.sum());
         budget.spend(expansions.iter().map(|expansion| expansion.spent).sum());
         expansions.into_iter().map(Found::from).collect()
     }

@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 #[derive(Debug, Default)]
 pub struct Progress {
     ticks: AtomicU64,
+    hops: AtomicU64,
     bytes: AtomicU64,
     is_cancelled: AtomicBool,
     best: Mutex<Option<Arc<Run>>>,
@@ -43,6 +44,10 @@ impl Progress {
         self.ticks.load(Ordering::Relaxed)
     }
 
+    pub fn hops(&self) -> u64 {
+        self.hops.load(Ordering::Relaxed)
+    }
+
     pub fn most_bytes(&self) -> u64 {
         self.bytes.load(Ordering::Relaxed)
     }
@@ -56,6 +61,10 @@ impl Progress {
 
     pub(crate) fn spend(&self, ticks: u64) {
         self.ticks.fetch_add(ticks, Ordering::Relaxed);
+    }
+
+    pub(crate) fn fly(&self, hops: u64) {
+        self.hops.fetch_add(hops, Ordering::Relaxed);
     }
 
     pub(crate) fn hold(&self, bytes: usize) {

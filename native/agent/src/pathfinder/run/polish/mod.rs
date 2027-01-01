@@ -45,6 +45,7 @@ use leap::Limits;
 use plan::Plan;
 use rayon::prelude::*;
 use rustc_hash::FxHashSet;
+use std::mem;
 use std::sync::{Mutex, PoisonError};
 use worker::{Candidate, FITTING, Worker};
 
@@ -144,7 +145,7 @@ impl<'a> Polisher<'a> {
         let mut idle = 0;
         while idle < patience && !budget.is_over() {
             idle += 1;
-            let mut fresh = std::mem::take(&mut self.fresh);
+            let mut fresh = mem::take(&mut self.fresh);
             if fresh.is_empty() {
                 if self.open.is_empty() {
                     break;

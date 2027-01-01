@@ -24,6 +24,7 @@ use super::field::{Field, Spot, Target};
 use super::hop::{ALWAYS, Curve, Hop, LONGEST, direction};
 use super::random::Random;
 use crate::math::DVec3;
+use std::array;
 
 const LONGEST_RUN: usize = 12;
 const OUT_OF_REACH: f32 = 40.0;
@@ -99,7 +100,7 @@ impl Aim {
                 let table = |last: Glide| {
                     (0..=LONGEST_AIR)
                         .map(|ticks| {
-                            std::array::from_fn(|run| take_off(footing.run, last, air, run, ticks))
+                            array::from_fn(|run| take_off(footing.run, last, air, run, ticks))
                         })
                         .collect()
                 };

@@ -24,6 +24,7 @@ use crate::pathfinder::run::ballistics::Ballistics;
 use crate::pathfinder::run::course::Course;
 use crate::pathfinder::run::keys::{Step, Turning};
 use crate::simulation::{Input, Player};
+use std::array;
 
 const CLOSE: f64 = 1.0E-6;
 const DIFFERENT: f64 = 1.0E-4;
@@ -120,13 +121,13 @@ fn measured(course: &Course, before: &Player, jumps: bool) -> Option<Drive> {
         if !(0.01..1.2).contains(&moved) || !(-0.01..1.2).contains(&kept) {
             return None;
         }
-        let mean: [f64; 4] = std::array::from_fn(|part| (ahead[part] + back[part]) / 2.0);
+        let mean: [f64; 4] = array::from_fn(|part| (ahead[part] + back[part]) / 2.0);
         Some(Drive {
             push: (ahead[axis] - back[axis]) / 2.0 / moved,
             moved,
             kept,
-            drift: std::array::from_fn(|axis| mean[axis] - moved * old[axis]),
-            gust: std::array::from_fn(|axis| mean[axis + 2] - kept * old[axis]),
+            drift: array::from_fn(|axis| mean[axis] - moved * old[axis]),
+            gust: array::from_fn(|axis| mean[axis + 2] - kept * old[axis]),
         })
     })
 }

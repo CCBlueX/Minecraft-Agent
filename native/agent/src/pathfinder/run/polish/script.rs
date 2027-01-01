@@ -25,6 +25,7 @@ use super::plan::Plan;
 use crate::pathfinder::run::course::Course;
 use crate::pathfinder::run::keys::{Step, Turning};
 use crate::simulation::{Input, Motion};
+use std::array;
 
 const LONGEST_TURN: f64 = 0.25;
 const HORIZON: usize = 10;
@@ -85,12 +86,12 @@ impl<'a> Script<'a> {
                 .rev()
                 .fold(0.0, |glide, drive| drive.moved + drive.kept * glide);
             let force = drive.push * glide;
-            let behind: Flat = std::array::from_fn(|axis| {
+            let behind: Flat = array::from_fn(|axis| {
                 pos[axis] - curve.path[tick][axis]
                     + glide * (speed[axis] - curve.speeds[tick][axis])
             });
             let [x, z]: Flat =
-                std::array::from_fn(|axis| wanted[axis] - (behind[axis] / force).clamp(-1.0, 1.0));
+                array::from_fn(|axis| wanted[axis] - (behind[axis] / force).clamp(-1.0, 1.0));
             let swing = libm::acos(length([x, z]).min(1.0));
             let jumps = plan.beats[tick].jumps;
             let is_full = length(wanted) > full;

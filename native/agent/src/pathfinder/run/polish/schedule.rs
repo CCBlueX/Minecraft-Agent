@@ -27,6 +27,7 @@ use crate::pathfinder::run::ballistics::Ballistics;
 use crate::pathfinder::run::course::Course;
 use crate::world::{Region, bits};
 use rustc_hash::FxHasher;
+use std::array;
 use std::hash::{Hash, Hasher};
 
 const PLAIN: f32 = 0.6;
@@ -71,9 +72,7 @@ impl Plan {
             let low = (at.floor() as usize).min(old - 1);
             let part = at - low as f64;
             let (a, b) = (self.path[from + low], self.path[from + low + 1]);
-            path.push(std::array::from_fn(|axis| {
-                a[axis] + (b[axis] - a[axis]) * part
-            }));
+            path.push(array::from_fn(|axis| a[axis] + (b[axis] - a[axis]) * part));
         }
         path.extend_from_slice(&self.path[to + 1..]);
         let mut drives = self.drives[..from].to_vec();

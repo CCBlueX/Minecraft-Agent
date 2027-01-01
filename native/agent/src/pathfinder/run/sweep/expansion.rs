@@ -36,6 +36,7 @@ pub(super) struct Expansion<'a> {
     finish: Option<(f64, Link)>,
     aimed: Vec<u32>,
     pub spent: u64,
+    pub hops_flown: u64,
     hops: Option<Hops<'a>>,
     random: Random,
 }
@@ -84,6 +85,7 @@ impl<'a> Expansion<'a> {
             finish: None,
             aimed: Vec::new(),
             spent: 0,
+            hops_flown: 0,
             hops,
             random,
         }
@@ -138,6 +140,7 @@ impl<'a> Expansion<'a> {
         let flight = hop.fly(course, field, &mut runner);
         let Flight { ticks, end, cost } = flight;
         self.spent += u64::from(ticks) + TO_START;
+        self.hops_flown += 1;
         let cost = self.landing.cost + cost;
         let link = Link {
             from: self.from,

@@ -67,14 +67,28 @@ fn course(blocks: Blocks) -> Course {
     )
 }
 
+/// @agent claude-opus-5-6
+fn effort() -> Effort {
+    Effort {
+        ticks: TICKS,
+        ..Effort::brief()
+    }
+}
+
 #[divan::bench(args = [Blocks::Pads, Blocks::Slabs, Blocks::Mixed], sample_count = 5)]
 fn simulated_ticks(bencher: Bencher, blocks: Blocks) {
     let course = course(blocks);
-    let effort = Effort {
-        ticks: TICKS,
-        ..Effort::brief()
-    };
     bencher
         .counter(ItemsCount::new(TICKS))
-        .bench_local(|| search(black_box(&course), &effort, &Progress::default()));
+        .bench_local(|| search(black_box(&course), &effort(), &Progress::default()));
+}
+
+#[divan::bench(args = [Blocks::Pads, Blocks::Slabs, Blocks::Mixed], sample_count = 5)]
+fn hops(bencher: Bencher, blocks: Blocks) {
+    let course = course(blocks);
+    let progress = Progress::default();
+    search(&course, &effort(), &progress);
+    bencher
+        .counter(ItemsCount::new(progress.hops()))
+        .bench_local(|| search(black_box(&course), &effort(), &Progress::default()));
 }

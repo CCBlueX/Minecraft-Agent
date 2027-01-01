@@ -24,6 +24,7 @@ use super::plan::Plan;
 use super::script::Script;
 use crate::pathfinder::run::course::Run;
 use crate::simulation::Input;
+use std::mem;
 
 const REPAIRS: usize = 16;
 const FLIPS: usize = 40;
@@ -156,8 +157,8 @@ impl Worker<'_> {
             fit.weights.resize(fit.bounds.len() + learned.len(), 0.0);
             fit.bounds.extend(learned);
             let hints = Hints {
-                bounds: std::mem::take(&mut fit.bounds),
-                weights: std::mem::take(&mut fit.weights),
+                bounds: mem::take(&mut fit.bounds),
+                weights: mem::take(&mut fit.weights),
                 ..Hints::default()
             };
             *fit = self

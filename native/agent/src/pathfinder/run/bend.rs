@@ -20,6 +20,7 @@
 use super::ballistics::Glide;
 use super::hop::Curve;
 use super::random::Random;
+use std::array;
 
 pub(crate) const LONGEST_AIR: usize = 40;
 const PARTS: usize = 16;
@@ -109,7 +110,7 @@ impl Bends {
                     .zip(&headings)
                     .map(|(&curve, headings)| Bend {
                         curve,
-                        ways: std::array::from_fn(|part| way(&headings[part])),
+                        ways: array::from_fn(|part| way(&headings[part])),
                     })
                     .collect()
             })
