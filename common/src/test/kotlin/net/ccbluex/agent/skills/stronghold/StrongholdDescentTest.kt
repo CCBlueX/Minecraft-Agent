@@ -36,7 +36,6 @@ import org.slf4j.LoggerFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -54,7 +53,7 @@ class StrongholdDescentTest {
     }
 
     @Test
-    fun `digDownTwoByOne safely descends into stronghold stone bricks with zero fall damage`() {
+    fun `digDownToStronghold descends into stronghold stone bricks with zero fall damage`() {
         val world = TestWorld()
             .fill(-4, 0, -4, 6, 12, 4, Blocks.STONE.defaultBlockState())
             // Stronghold ceiling & corridor starting at y = 4
@@ -63,7 +62,7 @@ class StrongholdDescentTest {
         val harness = SpeedrunHarness(world, BlockPos(0, 13, 0))
         harness.give(Items.IRON_PICKAXE, 1)
 
-        val hit = harness.run(maxTicks = 1200) { digDownTwoByOne(targetY = 3, stopOnStronghold = true) }
+        val hit = harness.run(maxTicks = 1200) { digDownToStronghold(targetY = 3) }
         assertNotNull(hit, "2x1 dig-down should reach and detect stronghold stone bricks")
         assertTrue(StrongholdBlocks.isStrongholdBlock(world.getBlockState(hit)))
         assertEquals(0f, harness.fallDamageTaken, "safe 2x1 dig-down must take 0 fall damage")
@@ -71,16 +70,16 @@ class StrongholdDescentTest {
     }
 
     @Test
-    fun `digDownTwoByOne aborts safely instead of dropping into lava underneath`() {
+    fun `digDownToStronghold goes round lava underneath`() {
         val world = TestWorld()
-            .fill(-4, 0, -4, 4, 4, 4, Blocks.STONE.defaultBlockState())
-            .fill(-2, 2, -2, 2, 2, 2, Blocks.LAVA.defaultBlockState())
+            .fill(-20, -4, -20, 20, 4, 20, Blocks.STONE.defaultBlockState())
+            .fill(-2, 1, -2, 2, 1, 2, Blocks.LAVA.defaultBlockState())
         val harness = SpeedrunHarness(world, BlockPos(0, 5, 0))
         harness.give(Items.IRON_PICKAXE, 1)
 
-        val result = harness.run(maxTicks = 300) { digDownTwoByOne(targetY = 0, stopOnStronghold = false) }
-        assertNull(result, "2x1 dig-down must abort when lava spans every adjacent column below")
-        assertTrue(harness.mcPlayer.blockPosition().y >= 4, "player must stay safely above lava")
+        val result = harness.run(maxTicks = 1500) { digDownToStronghold(targetY = 0) }
+        assertEquals(0, assertNotNull(result).y)
+        assertEquals(20f, harness.mcPlayer.health)
     }
 
     @Test

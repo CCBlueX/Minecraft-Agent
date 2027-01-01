@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.skills.games.GameMode
@@ -74,6 +75,11 @@ public class Agent @JvmOverloads constructor(
      * The way exploring last headed off, in radians, which the next walk keeps to; NaN for none.
      */
     internal var exploreAngle: Double = Double.NaN
+
+    /**
+     * What it walked to from afar so far, as trees or a pool.
+     */
+    internal val walkedTo: MutableList<BlockPos> = ArrayList()
 
     private var walkGoal: Vec3? = null
     private var walkRadius = 0.0

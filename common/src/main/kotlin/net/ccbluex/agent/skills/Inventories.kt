@@ -86,7 +86,19 @@ internal fun Inventory.bestSlot(score: (ItemStack) -> Double): Int {
  */
 internal fun isBuildingBlock(stack: ItemStack): Boolean = !stack.isEmpty && PlaceableBlocks.DEFAULT.isPlaceable(stack)
 
-internal fun Inventory.buildingBlocks(): Int = count(::isBuildingBlock)
+internal fun Inventory.buildingBlocks(): Int = count { isBuildingBlock(it) && it.item !in KEPT_BLOCKS }
+
+/**
+ * The first slot holding blocks to build with, hotbar first; wood only without others, as it is for crafting, and
+ * never obsidian or gold. Null for none.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Inventory.buildingBlockSlot(): Int? = (0 until Inventory.INVENTORY_SIZE)
+    .filter { slot -> getItem(slot).let { isBuildingBlock(it) && it.item !in KEPT_BLOCKS } }
+    .minByOrNull { slot -> if (PlaceableBlocks.DEFAULT.isUnfavourable(getItem(slot))) 1 else 0 }
+
+private val KEPT_BLOCKS by lazy { setOf(Items.OBSIDIAN, Items.GOLD_BLOCK) }
 
 /**
  * Selects the item in inventory [slot] in the main hand: a hotbar slot directly, another one after swapping it

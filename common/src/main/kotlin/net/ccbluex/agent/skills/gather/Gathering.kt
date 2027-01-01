@@ -72,7 +72,8 @@ internal fun Agent.pickaxeTier(): Int =
 
 /**
  * The nearest block of [resource] a player could see that [allows] lets it mine: ores and stone in a wall, logs of a
- * tree. Stone is only taken from close by, as it lies under any ground. Blocks by water are left alone, as in a flooded cave the way there runs under water with no air above.
+ * tree. Stone is only taken from close by, as it lies under any ground. Blocks by water are left alone, as in a
+ * flooded cave the way there runs under water with no air above.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
@@ -84,7 +85,8 @@ internal fun Agent.findBlock(resource: Resource, skipped: Set<BlockPos>, allows:
     return level.nearestBlocks(body.player.blockPosition(), radius, depth, 16) { pos, state ->
         val dry = BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2))
             .none { !level.getFluidState(it).isEmpty }
-        resource.matches(state) && skipped.none { it.distChessboard(pos) <= SKIPPED_AROUND } && level.isExposed(pos) && allows.test(pos) && dry
+        resource.matches(state) && skipped.none { it.distChessboard(pos) <= SKIPPED_AROUND } &&
+            level.isExposed(pos) && allows.test(pos) && dry
     }.firstOrNull { resource != Resource.LOGS || isTree(it) }
 }
 
@@ -101,10 +103,10 @@ internal fun Agent.isTree(pos: BlockPos): Boolean {
 }
 
 /**
- * Looks further where none of [resource] is in sight: walks to trees farther off or on to new ground for them, mines down a staircase for
- * stone and for ores above their height, and tunnels along at the ore's height until one shows in a wall. It digs on
- * the way it faces, as along the staircase or tunnel it dug before, and turns to another side where that is blocked.
- * Whether it got anywhere.
+ * Looks further where none of [resource] is in sight: walks to trees farther off or on to new ground for them, mines
+ * down a staircase for stone and a shaft for ores above their height, and tunnels along at the ore's height until one
+ * shows in a wall. It digs on the way it faces, as along the tunnel it dug before, and turns to another side where
+ * that is blocked. Whether it got anywhere.
  *
  * @agent claude-opus-5-5
  * @agent claude-opus-5-6
@@ -121,10 +123,10 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
             listener.step("mining down for stone towards $direction")
             digStairsDown(direction, 6) > 0
         }
-        depth != null && player.blockY > depth + 4 -> directions.any { direction ->
-            val steps = minOf(player.blockY - depth, 24)
-            listener.step("mining down for $name towards $direction, $steps steps from y=${player.blockY}")
-            digStairsDown(direction, steps) > 0
+        depth != null && player.blockY > depth + 4 -> {
+            listener.step("mining down for $name from y=${player.blockY}")
+            digShaft(player.blockY - depth) { findBlock(resource, emptySet(), allows) == null } > 0 ||
+                directions.any { digStairsDown(it, 6) > 0 }
         }
         else -> directions.any { direction ->
             listener.step("tunnelling for $name towards $direction at y=${player.blockY}")

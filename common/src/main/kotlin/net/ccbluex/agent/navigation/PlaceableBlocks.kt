@@ -22,6 +22,7 @@ package net.ccbluex.agent.navigation
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.item.ItemStack
 
 /**
@@ -34,14 +35,14 @@ public fun interface PlaceableBlocks {
     public fun isPlaceable(stack: ItemStack): Boolean
 
     /**
-     * Placeable, but worse to walk on, such as ice or slime.
+     * Placeable, but worse to walk on, such as ice or slime, or of use for crafting, as wood.
      */
     public fun isUnfavourable(stack: ItemStack): Boolean = false
 
     public companion object {
 
         /**
-         * Full solid blocks without a block entity, gravity or a use of their own; slippery or slow ones last.
+         * Full solid blocks without a block entity, gravity or a use of their own; slippery or slow ones and wood last.
          */
         @JvmStatic
         public val DEFAULT: PlaceableBlocks = object : PlaceableBlocks {
@@ -55,7 +56,8 @@ public fun interface PlaceableBlocks {
 
             override fun isUnfavourable(stack: ItemStack): Boolean {
                 val block = stack.item.block ?: return false
-                return block.friction != VANILLA_FRICTION || block.speedFactor != 1f || block.jumpFactor != 1f
+                return block.`is`(BlockTags.LOGS) || block.`is`(BlockTags.PLANKS) ||
+                    block.friction != VANILLA_FRICTION || block.speedFactor != 1f || block.jumpFactor != 1f
             }
         }
 

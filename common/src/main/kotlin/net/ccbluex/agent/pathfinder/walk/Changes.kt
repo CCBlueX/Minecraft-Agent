@@ -70,13 +70,15 @@ internal class Changes(private val terrain: Terrain, private val nodes: Nodes, p
      * Ticks to break the cell; NaN when it must not be broken. Only [floor] allows the block the walker stands on.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun breakTicks(x: Int, y: Int, z: Int, floor: Boolean = false): Double {
         val stoodOn = x == from.x && z == from.z && y == from.y - 1
         if (!abilities.canBreak || stoodOn && !floor || !nodes.isHarmless(x, y, z)) {
             return Double.NaN
         }
-        if (!nodes.isDry(x, y, z) || BlockPos.asLong(x, y, z) in abilities.unbreakable) {
+        val cell = BlockPos.asLong(x, y, z)
+        if (!nodes.isDry(x, y, z) || cell in abilities.unbreakable || cell in abilities.reserved) {
             return Double.NaN
         }
 

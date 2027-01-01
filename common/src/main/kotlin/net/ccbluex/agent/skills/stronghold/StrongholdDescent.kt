@@ -22,36 +22,31 @@ package net.ccbluex.agent.skills.stronghold
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
-import net.ccbluex.agent.math.copy
-import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.bestSlot
+import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.gather.digShaft
+import net.ccbluex.agent.skills.gather.mayBreak
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.gear.GearScore
-import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.BlockGetter
-import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Silverfish
-import kotlin.math.abs
+import java.util.function.Predicate
 
-private const val MAX_SAFE_DROP = 3
 private const val MIN_STRONGHOLD_SIGNATURE = 2
 
 /**
- * Stronghold block signature detection and column-safety checks for safe 2x1 dig-down descent.
+ * Tells a stronghold by its blocks.
  *
  * @agent gemini-4-neon
  */
@@ -91,60 +86,23 @@ public object StrongholdBlocks {
         if (frame != null) return frame
         return hits.firstOrNull().takeIf { hits.size >= MIN_STRONGHOLD_SIGNATURE }
     }
-
-    /**
-     * Whether stepping into [feetPos] during a 2x1 dig-down is safe: no fluids in or adjacent to the shaft cells
-     * (`feetPos`, `feetPos.above()`, `feetPos.below()`), and solid dry floor within [maxDrop] blocks below [feetPos].
-     */
-    @JvmStatic
-    @JvmOverloads
-    public fun isColumnStepSafe(level: BlockGetter, feetPos: BlockPos, maxDrop: Int = MAX_SAFE_DROP): Boolean {
-        val shaft = listOf(feetPos.above(), feetPos, feetPos.below())
-        if (shaft.any { hasFluidAround(level, it) }) return false
-        for (drop in 1..maxDrop) {
-            val probe = feetPos.below(drop)
-            val state = level.getBlockState(probe)
-            if (!state.fluidState.isEmpty) return false
-            if (state.isFaceSturdy(level, probe, Direction.UP)) return true
-        }
-        return false
-    }
-
-    private fun hasFluidAround(level: BlockGetter, cell: BlockPos): Boolean =
-        !level.getFluidState(cell).isEmpty || Direction.entries.any { !level.getFluidState(cell.relative(it)).isEmpty }
 }
 
 /**
- * Safely digs a 2x1 alternating vertical shaft straight down toward [targetY], standing on one column while digging
- * and inspecting the adjacent column so the player never falls blindly into lava, caves, or the void. Stops early and
- * returns the stronghold block when [stopOnStronghold] detects stronghold stone bricks or portal frames; returns the
- * reached feet position on arriving at [targetY], or null when blocked by hazards.
+ * Digs a shaft down until it stands in a stronghold or at [targetY]; where it stands then, or null when the ground
+ * below was not safe to dig.
  *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
-public suspend fun Agent.digDownTwoByOne(
-    targetY: Int = -32,
-    stopOnStronghold: Boolean = true,
-    maxSteps: Int = 128,
-): BlockPos? {
-    var safeCol = body.player.blockPosition()
-    var digCol = pickAdjacentDigColumn(safeCol) ?: return null
-    for (step in 0 until maxSteps) {
-        if (!body.player.isAlive) return null
-        val feet = body.player.blockPosition()
-        val found = if (stopOnStronghold) enteredStrongholdAt(body.level, feet) else null
-        if (found != null) return found
-        if (feet.y <= targetY || feet.y <= body.level.minY + 5) break
-        val digTarget = nextSafeDigTarget(safeCol, digCol)
-        if (digTarget == null || !stepSafeTwoByOne(safeCol, digTarget)) return null
-        val landed = body.player.blockPosition()
-        val oldSafe = safeCol
-        safeCol = landed
-        digCol = BlockPos(oldSafe.x, landed.y, oldSafe.z)
+public suspend fun Agent.digDownToStronghold(targetY: Int = -32): BlockPos? {
+    val mayOpen = Predicate<BlockPos> {
+        mayBreak(it) || StrongholdBlocks.isStrongholdBlock(body.level.getBlockState(it))
     }
-    return body.player.blockPosition()
+    digShaft(body.player.blockY - targetY, mayOpen) { enteredStrongholdAt(body.level, it) == null }
+    val feet = body.player.blockPosition()
+    return enteredStrongholdAt(body.level, feet) ?: feet.takeIf { it.y <= targetY }
 }
 
 private fun enteredStrongholdAt(level: BlockGetter, feet: BlockPos): BlockPos? {
@@ -155,15 +113,6 @@ private fun enteredStrongholdAt(level: BlockGetter, feet: BlockPos): BlockPos? {
             level.getBlockState(side.above()).getCollisionShape(level, side.above()).isEmpty
     }
     return hit.takeIf { openNeighbors >= 2 }
-}
-
-private fun Agent.nextSafeDigTarget(safeCol: BlockPos, preferredCol: BlockPos): BlockPos? {
-    val nextY = safeCol.y - 1
-    val primary = BlockPos(preferredCol.x, nextY, preferredCol.z)
-    if (StrongholdBlocks.isColumnStepSafe(body.level, primary)) return primary
-    val alt = pickAdjacentDigColumn(safeCol, exclude = preferredCol) ?: return null
-    val fallback = BlockPos(alt.x, nextY, alt.z)
-    return fallback.takeIf { StrongholdBlocks.isColumnStepSafe(body.level, it) }
 }
 
 /**
@@ -224,61 +173,6 @@ public suspend fun Agent.prepareAndEnterEndPortal(
     return enterEndPortal(radius, timeoutTicks)
 }
 
-private suspend fun Agent.stepSafeTwoByOne(safeCol: BlockPos, digTarget: BlockPos): Boolean {
-    if (body.player.blockPosition() != safeCol) {
-        goTo(Vec3.atBottomCenterOf(safeCol), 0.35)
-    }
-    val level = body.level
-    if (!digColumnCells(digTarget) || !StrongholdBlocks.isColumnStepSafe(level, digTarget)) return false
-    val landing = findColumnLanding(digTarget) ?: return false
-    return stepIntoColumnLanding(safeCol, digTarget, landing)
-}
-
-private suspend fun Agent.digColumnCells(digTarget: BlockPos): Boolean {
-    val level = body.level
-    for (cell in listOf(digTarget.above(2), digTarget.above(), digTarget)) {
-        val state = level.getBlockState(cell)
-        if (!state.isAir && !state.canBeReplaced() && !dig(cell, forDrops = false)) return false
-    }
-    return true
-}
-
-private fun Agent.findColumnLanding(digTarget: BlockPos): BlockPos? {
-    val level = body.level
-    return (1..MAX_SAFE_DROP)
-        .map { digTarget.below(it) }
-        .firstOrNull { level.getBlockState(it).isFaceSturdy(level, it, Direction.UP) }
-        ?.above()
-}
-
-private suspend fun Agent.stepIntoColumnLanding(
-    safeCol: BlockPos,
-    digTarget: BlockPos,
-    landing: BlockPos,
-): Boolean {
-    if (landing.y == safeCol.y - 1 && abs(landing.x - safeCol.x) + abs(landing.z - safeCol.z) == 1) {
-        val target = Vec3.atBottomCenterOf(landing)
-        tickConditional(14) {
-            val feet = body.player.blockPosition()
-            if (!body.player.isAlive || (feet == landing && body.player.onGround())) return@tickConditional true
-            body.look(ViewRotation.fromVector(target.subtract(body.player.position())), LookPurpose.STEER)
-            press(Input.EMPTY.copy(forward = true), exact = false)
-            false
-        }
-        if (body.player.blockPosition().y <= digTarget.y) return true
-    }
-    return goTo(Vec3.atBottomCenterOf(landing), 0.35) == Ending.ARRIVED ||
-        body.player.blockPosition().y <= digTarget.y
-}
-
-private fun Agent.pickAdjacentDigColumn(safeCol: BlockPos, exclude: BlockPos? = null): BlockPos? {
-    val level = body.level
-    return Direction.Plane.HORIZONTAL.asSequence()
-        .map { safeCol.relative(it) }
-        .filter { it != exclude }
-        .firstOrNull { col -> StrongholdBlocks.isColumnStepSafe(level, col.below()) }
-}
-
 private suspend fun Agent.encaseSpawner(spawner: BlockPos): Boolean {
     val cover = Direction.Plane.HORIZONTAL.map { spawner.relative(it) } + spawner.above()
     var blocked = 0
@@ -287,7 +181,7 @@ private suspend fun Agent.encaseSpawner(spawner: BlockPos): Boolean {
             blocked++
             continue
         }
-        val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { isBuildingBlock(body.player.inventory.getItem(it)) }
+        val slot = body.player.inventory.buildingBlockSlot()
             ?: break
         if (placeBlock(slot, cell)) blocked++
     }

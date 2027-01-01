@@ -20,7 +20,6 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.world.entity.Sheep
-import net.ccbluex.agent.world.entity.Rabbit
 import net.ccbluex.agent.world.entity.Pig
 import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.world.entity.AbstractCow
@@ -35,7 +34,8 @@ import net.ccbluex.agent.ExperimentalAgentApi
 public enum class Prey {
 
     /**
-     * Meat worth eating: cows, pigs, sheep and rabbits. Raw chicken can poison, so chickens are left alone.
+     * Meat worth eating: cows, pigs and sheep. Raw chicken can poison and rabbits outrun a player, so both are
+     * left alone.
      */
     FOOD,
 
@@ -46,7 +46,7 @@ public enum class Prey {
     ;
 
     internal fun matches(animal: Animal): Boolean = when (this) {
-        FOOD -> animal is AbstractCow || animal is Pig || animal is Sheep || animal is Rabbit
+        FOOD -> animal is AbstractCow || animal is Pig || animal is Sheep
         WOOL -> animal is Sheep && !animal.isSheared
     }
 }

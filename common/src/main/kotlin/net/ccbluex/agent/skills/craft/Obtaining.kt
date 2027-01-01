@@ -108,7 +108,7 @@ internal class Obtaining(
                 val isFuel = item == Items.COAL || item == Items.CHARCOAL || isWoodFuel
                 isFuel && burnTicks(item) > 0 && count(item) > 0
             }
-            .sortedByDescending(::burnTicks)
+            .sortedWith(compareByDescending<Item>(::burnTicks).thenByDescending { it in GridRecipes.planks })
         return fuels.takeIf { fuels.sumOf { burnTicks(it) * count(it) } >= count * SMELT_TICKS }
     }
 

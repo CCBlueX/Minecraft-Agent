@@ -39,7 +39,8 @@ import java.util.concurrent.TimeUnit
  */
 internal class Airways(private val context: NavigationContext) {
 
-    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, executor = context.runtime.searchExecutor)
+    private val routes =
+        Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, executor = context.runtime.searchExecutor)
     private var hasRoute = false
     private var reachesGoal = false
     private var foundAt = 0

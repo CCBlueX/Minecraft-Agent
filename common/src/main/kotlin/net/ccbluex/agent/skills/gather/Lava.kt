@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.Ending
@@ -63,19 +64,34 @@ public suspend fun Agent.fillLava(): Boolean {
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public suspend fun Agent.fillWater(): Boolean {
-    val filled = fillFluid(Blocks.WATER, Items.WATER_BUCKET)
-    if (filled != null) return filled
-    return walkToSurface("water", 4.0) { it.`is`(Blocks.WATER) } || explore()
-}
+public suspend fun Agent.fillWater(): Boolean =
+    fillFluid(Blocks.WATER, Items.WATER_BUCKET) == true ||
+        walkToSurface("water", 4.0) { it.`is`(Blocks.WATER) } || explore()
 
 /**
- * Walks to a lava pool on the surface, or on to new ground with none in sight; whether it got there.
+ * Goes where [isNear] finds lava: to a pool on the surface in sight, else down a shaft to the height where caves are
+ * full of it and along a tunnel there. Whether it got anywhere.
  *
  * @agent claude-opus-5-6
  */
-internal suspend fun Agent.findLavaPool(): Boolean =
-    walkToSurface("lava", 8.0) { it.`is`(Blocks.LAVA) } || explore()
+internal suspend fun Agent.findLava(isNear: (BlockPos) -> Boolean): Boolean {
+    if (walkToSurface("lava", 8.0) { it.`is`(Blocks.LAVA) }) return true
+    if (pickaxeTier() == 0) return explore()
+    val depth = body.player.blockY - LAVA_HEIGHT
+    if (depth > 0) {
+        listener.step("digging down for lava from y=${body.player.blockY}")
+        if (digShaft(depth) { !isNear(it) } > 0) return true
+    }
+    return Direction.Plane.HORIZONTAL.any { direction ->
+        listener.step("tunnelling for lava towards $direction at y=${body.player.blockY}")
+        digTunnel(direction, 48) { !isNear(it) } > 0
+    } || explore()
+}
+
+/**
+ * Just over the height below which caves hold lava in place of air.
+ */
+private const val LAVA_HEIGHT = -50
 
 /**
  * Scoops [fluidBlock] into a carried empty bucket to obtain [filledItem]; null when no source is within 24 blocks.

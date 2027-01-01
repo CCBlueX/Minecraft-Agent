@@ -25,13 +25,12 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.BlockKind
-import net.ccbluex.agent.world.entity.Inventory
 import java.util.function.Predicate
 
 /**
@@ -62,13 +61,17 @@ public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-private suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: String): Boolean {
+internal suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: String): Boolean {
     val level = body.level
     val floor = next.below()
-    val block = buildingBlockSlot()
+    val block = body.player.inventory.buildingBlockSlot()
     val bridges = level.getBlockState(floor).canBeReplaced() && level.getFluidState(floor).isEmpty && block != null
     cells.firstOrNull { !mayBreak(it) }?.let {
         listener.step("stopped the $what before ${next.toShortString()}: may not break ${level.getBlockState(it)}")
+        return false
+    }
+    if (isInCave(level, next) && !isInCave(level, body.player.blockPosition())) {
+        listener.step("stopped the $what before ${next.toShortString()}: a cave")
         return false
     }
     val safe = if (bridges) isSafeToOpen(level, cells) else isSafeToDig(level, cells, floor)
@@ -84,15 +87,13 @@ private suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: S
     for (cell in cells) {
         if (!dig(cell, forDrops = false)) return false
     }
-    return (!bridges || bridgeStepFloor(next, floor, what)) && walkDigStep(next, what)
+    val isBridged = !bridges || navigator.options.canPlace || bridgeStepFloor(next, floor, what)
+    return isBridged && walkDigStep(next, what)
 }
-
-private fun Agent.buildingBlockSlot(): Int? =
-    (0 until Inventory.INVENTORY_SIZE).firstOrNull { isBuildingBlock(body.player.inventory.getItem(it)) }
 
 private suspend fun Agent.bridgeStepFloor(next: BlockPos, floor: BlockPos, what: String): Boolean {
     val level = body.level
-    val slot = buildingBlockSlot()
+    val slot = body.player.inventory.buildingBlockSlot()
     val ok = slot != null && placeBlock(slot, floor) &&
         level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
     if (!ok) listener.step("stopped the $what before ${next.toShortString()}: could not close the floor")
@@ -154,7 +155,7 @@ public suspend fun Agent.digTunnel(direction: Direction, length: Int, onStep: Pr
  *
  * @agent claude-opus-5-5
  */
-private fun Agent.mayBreak(cell: BlockPos): Boolean {
+internal fun Agent.mayBreak(cell: BlockPos): Boolean {
     val state = body.level.getBlockState(cell)
     return state.isAir || state.canBeReplaced() || navigator.options.breakableBlocks.isBreakable(state)
 }
