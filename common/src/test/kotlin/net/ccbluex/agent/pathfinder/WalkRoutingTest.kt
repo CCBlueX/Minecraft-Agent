@@ -34,7 +34,6 @@ import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.walk.Costs
 import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
-import net.ccbluex.agent.pathfinder.walk.RouteSearch
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import net.ccbluex.agent.pathfinder.walk.isStraightWalkable
 import net.ccbluex.agent.v26_4_1.toAgent
@@ -57,7 +56,9 @@ import kotlin.test.assertTrue
 /**
  * From LiquidBounce: [WalkRoutingTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/test/kotlin/net/ccbluex/liquidbounce/utils/navigation/WalkRoutingTest.kt#L55-L419)
  */
-class WalkRoutingTest {
+open class WalkRoutingTest {
+
+    protected open val searcher: Searcher get() = Searcher.KOTLIN
 
     companion object {
         init {
@@ -82,8 +83,9 @@ class WalkRoutingTest {
         goal: BlockPos,
         abilities: WalkAbilities = abilities(),
     ): Outcome<Route> {
-        val terrain = world.terrain(canOpenDoors = true)
-        return RouteSearch(terrain, start, BlockDestination(listOf(goal)), abilities, LIMITS).advanceToEnd(MAX_SLICES)
+        val terrain = searcher.terrain(world, canOpenDoors = true)
+        return searcher.search(terrain, start, BlockDestination(listOf(goal)), abilities, LIMITS)
+            .advanceToEnd(MAX_SLICES)
     }
 
     private fun isComplete(result: Outcome<Route>) =
@@ -579,7 +581,9 @@ class WalkRoutingTest {
     fun `a point resting on farmland is reached`() {
         val world = TestWorld.flat().fill(5, 0, -1, 7, 0, 1, Blocks.FARMLAND.defaultBlockState())
         val item = Vec3(6.7, 0.9375, 0.8)
-        val search = RouteSearch(world.terrain(), feet(0, 1, 0), NearDestination(item, 0.75), abilities(), LIMITS)
+        val search = searcher.search(
+            searcher.terrain(world), feet(0, 1, 0), NearDestination(item, 0.75), abilities(), LIMITS,
+        )
 
         val path = completePath(search.advanceToEnd())
         assertTrue(path.end.distanceTo(item) <= 0.75, "the path ends at ${path.end}, away from $item")

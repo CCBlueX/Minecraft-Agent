@@ -19,18 +19,21 @@
 
 mod chunk;
 mod derive;
+mod edges;
 mod heights;
 mod rules;
+mod shapes;
 
 pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
+pub(crate) use edges::{Edge, Part, Spots};
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
-use crate::math::{Aabb, BlockPos, DVec3, Direction, IVec3, floor};
-use crate::world::{Block, BlockFlag, BlockKind, Region, VoxelShape};
+use crate::math::{Aabb, BlockPos, DVec3, IVec3};
+use crate::world::Region;
 use chunk::Chunk;
+use edges::NearEdges;
 use heights::{Body, Fill};
 use rules::class;
-use smallvec::SmallVec;
 use std::sync::{Arc, OnceLock};
 
 pub(crate) const HEIGHT: f64 = 1.8f32 as f64;
@@ -123,7 +126,7 @@ impl Terrain {
     }
 
     #[inline(always)]
-    fn chunk_index(&self, x: i32, z: i32) -> Option<usize> {
+    pub(crate) fn chunk_index(&self, x: i32, z: i32) -> Option<usize> {
         let (x, z) = (x - self.min.x, z - self.min.z);
         ((x as u32) < self.size.x as u32 && (z as u32) < self.size.z as u32)
             .then(|| ((x >> 4) * (self.size.z >> 4) + (z >> 4)) as usize)
@@ -142,6 +145,51 @@ impl Terrain {
     pub(crate) fn page(&self, x: i32, z: i32, word: i32) -> &Page {
         self.chunk(x, z)
             .map_or(Page::nothing(), |chunk| chunk.page(word))
+    }
+
+    #[inline(always)]
+    pub(crate) fn edges(&self, x: i32, z: i32, lowest: i32) -> NearEdges<'_> {
+        let y = lowest - self.min.y;
+        let pages = [0, 1].map(|next| self.page(x, z, (y >> 6) + next).edges());
+        NearEdges::new(pages, (y & 63) as u32)
+    }
+
+    #[inline(always)]
+    pub(crate) fn for_each_part(
+        &self,
+        low: BlockPos,
+        high: BlockPos,
+        visit: &mut impl FnMut(Part),
+    ) {
+        let (lowest, highest) = (low.y - self.min.y, high.y - self.min.y);
+        for x in low.x >> 4..=high.x >> 4 {
+            for z in low.z >> 4..=high.z >> 4 {
+                for word in lowest >> 6..=highest >> 6 {
+                    let above = (lowest - (word << 6)).max(0);
+                    let below = ((word << 6) + 63 - highest).max(0);
+                    visit(Part {
+                        xs: low.x.max(x << 4)..=high.x.min(x << 4 | 15),
+                        zs: low.z.max(z << 4)..=high.z.min(z << 4 | 15),
+                        word,
+                        wanted: u64::MAX << above & u64::MAX >> below,
+                    });
+                }
+            }
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn rows(
+        &self,
+        x: i32,
+        z: i32,
+        lowest: i32,
+        class: impl Fn(&Page, usize) -> u64,
+    ) -> u64 {
+        let (y, index) = (lowest - self.min.y, column_index(x, z));
+        let rows = |word: i32| class(self.page(x, z, word), index);
+        let (word, shift) = (y >> 6, (y & 63) as u32);
+        rows(word) >> shift | rows(word + 1) << 1 << (63 - shift)
     }
 
     #[inline(always)]
@@ -367,82 +415,6 @@ impl Terrain {
                 .map(|area| f64::from(area.rule.cost))
                 .sum::<f64>()
     }
-
-    pub fn block(&self, pos: BlockPos) -> &Block {
-        self.region.block(pos)
-    }
-
-    pub(crate) fn floor_block(&self, x: i32, z: i32, height: f64) -> BlockPos {
-        BlockPos::new(x, floor(height - f64::from(0.500001f32)), z)
-    }
-
-    pub fn shape(&self, pos: BlockPos) -> &VoxelShape {
-        self.shape_of(pos, self.is(pos, |special| special.closed))
-    }
-
-    fn shape_of(&self, pos: BlockPos, is_closed: bool) -> &VoxelShape {
-        if is_closed {
-            let registry = self.region.registry();
-            registry.collision_shape(self.region.block_state(pos).toggled)
-        } else {
-            self.region.collision_shape(pos)
-        }
-    }
-
-    pub(crate) fn has_room(&self, pos: BlockPos) -> bool {
-        let feet = pos.as_dvec3();
-        self.is_clear(&body_at(feet.x + 0.5, feet.y, feet.z + 0.5, HEIGHT))
-    }
-
-    pub fn is_clear(&self, bounds: &Aabb) -> bool {
-        !cells_in(bounds).any(|pos| {
-            !self.is_passable(pos) && {
-                let at = pos.as_dvec3();
-                let is_hit = |part: &Aabb| bounds.intersects(&part.moved(at));
-                match self.fill(pos) {
-                    Fill::Shaped(shape) => shape.boxes().iter().any(is_hit),
-                    _ => is_hit(&Aabb::BLOCK),
-                }
-            }
-        })
-    }
-
-    pub(crate) fn add_closed(
-        &self,
-        bounds: &Aabb,
-        from: &Aabb,
-        opens: &mut SmallVec<[BlockPos; 2]>,
-    ) {
-        for pos in cells_in(bounds) {
-            if !self.is(pos, |special| special.closed) {
-                continue;
-            }
-            let shape = self.region.collision_shape(pos);
-            let at = pos.as_dvec3();
-            let is_in = |body: &Aabb| {
-                let mut parts = shape.boxes().iter();
-                parts.any(|part| body.intersects(&part.moved(at)))
-            };
-            if is_in(bounds) && !is_in(from) {
-                let is_upper = self.region.block_state(pos).is(BlockFlag::UpperHalf)
-                    && self.block(pos).is(BlockKind::Door);
-                let lower = pos - IVec3::Y * i32::from(is_upper);
-                if !opens.contains(&lower) {
-                    opens.push(lower);
-                }
-            }
-        }
-    }
-
-    pub fn climb_side(&self, pos: BlockPos) -> Option<Direction> {
-        if self.block(pos).is(BlockKind::Ladder) {
-            return self.region.block_state(pos).facing.map(Direction::opposite);
-        }
-        Direction::HORIZONTAL.into_iter().find(|side| {
-            let beside = pos + side.step();
-            self.is_solid(beside) || self.is_solid(beside + IVec3::Y)
-        })
-    }
 }
 
 /// @agent claude-opus-5-6
@@ -451,14 +423,4 @@ pub(crate) fn body_at(x: f64, y: f64, z: f64, height: f64) -> Aabb {
         DVec3::new(x - HALF_WIDTH, y, z - HALF_WIDTH),
         DVec3::new(x + HALF_WIDTH, y + height, z + HALF_WIDTH),
     )
-}
-
-/// @agent claude-opus-5-6
-fn cells_in(bounds: &Aabb) -> impl Iterator<Item = BlockPos> + use<> {
-    let low = (bounds.min + 1.0E-7).to_array().map(floor);
-    let high = (bounds.max - 1.0E-7).to_array().map(floor);
-    (low[0]..=high[0]).flat_map(move |x| {
-        (low[2]..=high[2])
-            .flat_map(move |z| (low[1] - 1..=high[1]).map(move |y| BlockPos::new(x, y, z)))
-    })
 }

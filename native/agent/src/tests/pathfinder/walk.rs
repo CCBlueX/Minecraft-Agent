@@ -58,9 +58,7 @@ fn check(record: &Record) {
 #[case::random(include_str!("../../../testdata/walk-random.txt"))]
 fn is_never_dearer_than_kotlin(#[case] text: &str) {
     for record in read_records(text) {
-        if !record.abilities.can_parkour {
-            check(&record);
-        }
+        check(&record);
     }
 }
 
@@ -88,4 +86,23 @@ fn field_never_exceeds_the_cost_left(#[case] text: &str) {
         }
     }
     assert!(checked > 300, "{checked} steps");
+}
+
+#[test]
+fn allocates_nothing_per_node() {
+    let (mut visited, mut allocations) = (0, 0);
+    for record in read_records(include_str!("../../../testdata/walk-random.txt")) {
+        let mut first = record.search();
+        first.advance(u32::MAX);
+        let counted = allocation_counter::measure(|| {
+            let mut search = record.search();
+            search.advance(u32::MAX);
+            visited += u64::from(search.visited());
+        });
+        allocations += counted.count_total;
+    }
+    assert!(
+        allocations * 4 < visited,
+        "{allocations} for {visited} nodes"
+    );
 }

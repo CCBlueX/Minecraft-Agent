@@ -80,6 +80,11 @@ impl Nodes {
         (x * size_z + z) * size_y + y
     }
 
+    pub fn cost(&self, pos: BlockPos) -> f64 {
+        let known = self.found.get(&self.key(pos));
+        known.map_or(f64::INFINITY, |index| self.get(*index).cost)
+    }
+
     pub fn offer(&mut self, pos: BlockPos, parent: u32, cost: f64) -> Option<u32> {
         let key = self.key(pos);
         let node = Node {

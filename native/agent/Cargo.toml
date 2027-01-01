@@ -32,3 +32,7 @@ harness = false
 [[bench]]
 name = "world"
 harness = false
+
+[[bench]]
+name = "walk"
+harness = false

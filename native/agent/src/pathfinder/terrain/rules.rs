@@ -204,7 +204,10 @@ fn class_of(registry: &Registry, id: u16, rule: &BlockRule) -> u16 {
         && state.toggled != id
         && (block.is(BlockKind::FenceGate)
             || (is_trapdoor || block.is(BlockKind::Door)) && block.is(BlockKind::OpensByHand));
-    let is_odd = block.speed_factor < 1.0 || block.jump_factor < 1.0 || block.is(BlockKind::Slime);
+    let is_odd = block.speed_factor < 1.0
+        || block.jump_factor < 1.0
+        || block.friction != 0.6
+        || block.is(BlockKind::Slime);
     shape_class(registry.collision_shape(id))
         | when(is_hazard, class::HAZARD)
         | when(

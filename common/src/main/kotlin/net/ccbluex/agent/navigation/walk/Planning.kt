@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.captureWalk
+import net.ccbluex.agent.natives.NativeSearch
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
@@ -214,7 +215,8 @@ internal class Planning(
         routes.request(
             start, NearDestination(goal, radius), maxLength, stuckSpots.version, stageRange = maxLength * 0.75,
         ) { terrain, searchGoal ->
-            RouteSearch(terrain, start, searchGoal, abilities, limits)
+            NativeSearch.orNull(terrain, start, searchGoal, abilities, limits)
+                ?: RouteSearch(terrain, start, searchGoal, abilities, limits)
         }
 
         if (follower.path == null && !routes.failed) {

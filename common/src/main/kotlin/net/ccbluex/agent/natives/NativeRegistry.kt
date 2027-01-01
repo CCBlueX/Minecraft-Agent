@@ -60,6 +60,9 @@ public enum class NativeKind {
     BLOCKS_FLUID_FLOW,
     RESETS_FALL_DISTANCE,
     SOUL_SAND,
+    MAGMA,
+    CAMPFIRE,
+    WITHER_ROSE,
 }
 
 /**
@@ -137,6 +140,16 @@ public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock
         }
     }
 
+    /**
+     * What the game itself lets a player enter, break and place into.
+     */
+    internal val rules: MemorySegment by lazy {
+        create(Arena.ofAuto(), FREE_RULES) { out ->
+            val none = MemorySegment.NULL
+            NEW_RULES.invoke(segment, none, 0, none, 0, none, 0, out)
+        }
+    }
+
     private companion object {
         const val BLOCK = 32L
         const val STATE = 20L
@@ -147,6 +160,10 @@ public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock
             ADDRESS,
         )
         val FREE = NativeLibrary.function("ma_registry_free", ADDRESS)
+        val NEW_RULES = NativeLibrary.function(
+            "ma_rules_new", ADDRESS, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS,
+        )
+        val FREE_RULES = NativeLibrary.function("ma_rules_free", ADDRESS)
 
         fun write(block: NativeBlock, to: MemorySegment) {
             val kinds = block.kinds.fold(0L) { bits, kind -> bits or (1L shl kind.ordinal) }

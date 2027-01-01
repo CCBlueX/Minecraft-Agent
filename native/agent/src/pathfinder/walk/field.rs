@@ -18,10 +18,13 @@
  */
 
 use super::around::{Around, CARDINAL, DIAGONAL, HERE, offset};
+use super::jumps::{Takeoffs, Targets};
 use super::{Abilities, costs};
 use crate::math::{BlockPos, IVec3};
 use crate::pathfinder::route::{Buckets, Distances, Goal, UNSETTLED};
 use crate::pathfinder::terrain::{Link, Terrain};
+use std::collections::VecDeque;
+use std::sync::Arc;
 
 const PER_WALK: f64 = 17.0;
 const MAX_SEEDS: i64 = 1 << 20;
@@ -46,7 +49,9 @@ impl Field {
         goal: &dyn Goal,
         starts: &[BlockPos],
     ) -> Option<Self> {
-        let mut flood = Flood::new(terrain, abilities, goal, starts)?;
+        let jumps = abilities.can_parkour;
+        let targets = jumps.then(|| Arc::new(Targets::new(abilities)));
+        let mut flood = Flood::new(terrain, abilities, goal, starts, targets)?;
         while !flood.advance(terrain, abilities, u32::MAX) {}
         Some(flood.into_field())
     }
@@ -86,6 +91,7 @@ struct Ticks {
     jump: u32,
     climb_up: u32,
     climb_down: u32,
+    least_jump: u32,
     falls: Box<[u32]>,
 }
 
@@ -96,6 +102,10 @@ pub(super) struct Flood {
     buckets: Buckets,
     ticks: Ticks,
     starts: Vec<BlockPos>,
+    targets: Option<Arc<Targets>>,
+    landings: VecDeque<(BlockPos, u32)>,
+    takeoffs: Takeoffs,
+    reached: Vec<(BlockPos, u32)>,
     links: Vec<Link>,
 }
 
@@ -105,6 +115,7 @@ impl Flood {
         abilities: &Abilities,
         goal: &dyn Goal,
         starts: &[BlockPos],
+        targets: Option<Arc<Targets>>,
     ) -> Option<Self> {
         let (min, max) = goal.bounds()?;
         let (low, high) = (terrain.min(), terrain.min() + terrain.size() - 1);
@@ -112,11 +123,7 @@ impl Flood {
         let extent = (max - min + 1).max(IVec3::ZERO);
         let count = i64::from(extent.x) * i64::from(extent.y) * i64::from(extent.z);
         let can_change = abilities.break_ticks.is_some() || abilities.placeable_blocks > 0;
-        if count > MAX_SEEDS
-            || can_change
-            || abilities.can_parkour
-            || terrain.rules().has_discounts()
-        {
+        if count > MAX_SEEDS || can_change || terrain.rules().has_discounts() {
             return None;
         }
         let unit = abilities.walk() / PER_WALK;
@@ -144,9 +151,16 @@ impl Flood {
                 jump: units(costs::jump()),
                 climb_up: units(costs::CLIMB_UP),
                 climb_down: units(costs::CLIMB_DOWN),
+                least_jump: targets
+                    .as_ref()
+                    .map_or(0, |targets| units(targets.least_ticks())),
                 falls: (0..64).map(|blocks| units(costs::fall(blocks))).collect(),
             },
             starts: starts.to_vec(),
+            targets,
+            landings: VecDeque::new(),
+            takeoffs: Takeoffs::new(terrain),
+            reached: Vec::new(),
             links: terrain.rules().links().to_vec(),
         };
         flood.links.sort_by_key(|link| link.to.to_array());
@@ -166,7 +180,12 @@ impl Flood {
 
     pub fn advance(&mut self, terrain: &Terrain, abilities: &Abilities, cells: u32) -> bool {
         for _ in 0..cells {
-            let Some((pos, distance)) = self.buckets.pop() else {
+            let due = self.landings.front().map_or(u32::MAX, |landing| landing.1);
+            let Some((pos, distance)) = self.buckets.pop(due) else {
+                if let Some((to, due)) = self.landings.pop_front() {
+                    self.relax_jumps(terrain, to, due);
+                    continue;
+                }
                 self.field.limit = u32::from(UNSETTLED);
                 self.field.is_complete = true;
                 return true;
@@ -185,6 +204,11 @@ impl Flood {
             let is_entered = abilities.avoid.is_empty() || !abilities.avoid.contains(&pos);
             if is_entered {
                 self.relax(terrain, abilities, pos, distance);
+                if self.targets.is_some() {
+                    self.takeoffs.remove(terrain, pos);
+                    self.landings
+                        .push_back((pos, distance + self.ticks.least_jump));
+                }
             }
         }
         false
@@ -300,6 +324,25 @@ impl Flood {
                 self.lower(to + offset(side) + IVec3::Y * drop, distance + step);
             }
         }
+    }
+
+    fn relax_jumps(&mut self, terrain: &Terrain, to: BlockPos, due: u32) {
+        let distance = due - self.ticks.least_jump;
+        let Some(targets) = &self.targets else {
+            return;
+        };
+        let (distances, unit) = (&self.field.distances, self.field.unit);
+        let arrived = |cost: f64| distance + ((cost / unit) as u32).min(Buckets::MAX_STEP);
+        let is_worth = |from: BlockPos, cost: f64| u32::from(distances.get(from)) > arrived(cost);
+        let mut reached = std::mem::take(&mut self.reached);
+        let takeoffs = &mut self.takeoffs;
+        targets.for_each_takeoff(terrain, takeoffs, to, is_worth, &mut |from, cost| {
+            reached.push((from, arrived(cost)));
+        });
+        for (from, distance) in reached.drain(..) {
+            self.lower(from, distance);
+        }
+        self.reached = reached;
     }
 
     fn relax_links(&mut self, terrain: &Terrain, to: BlockPos, distance: u32) {

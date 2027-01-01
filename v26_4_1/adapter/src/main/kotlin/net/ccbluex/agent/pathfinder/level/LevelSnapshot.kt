@@ -21,12 +21,18 @@ package net.ccbluex.agent.pathfinder.level
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.natives.NativeRegion
+import net.ccbluex.agent.natives.NativeRegistry
+import net.ccbluex.agent.natives.NativeSnapshot
 import net.ccbluex.agent.v26_4_1.GameBlocks
+import net.ccbluex.agent.v26_4_1.NativeBlocks
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.block.BlockState
 import net.minecraft.core.SectionPos
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.chunk.PalettedContainer
@@ -49,7 +55,8 @@ public class LevelSnapshot internal constructor(
     private val borderMaxX: Double,
     private val borderMinZ: Double,
     private val borderMaxZ: Double,
-) : LevelBlocks, GameBlocks {
+    private val copies: NativeCopies = NativeCopies(minY, height),
+) : LevelBlocks, GameBlocks, NativeSnapshot {
 
     override val blocks: BlockGetter = object : BlockGetter {
         override fun getBlockState(pos: McBlockPos): McBlockState = state(pos.x, pos.y, pos.z)
@@ -84,6 +91,22 @@ public class LevelSnapshot internal constructor(
             SectionPos.sectionRelative(z),
         )
     }
+
+    @InternalAgentApi
+    override val registry: NativeRegistry get() = NativeBlocks.registry()
+
+    @InternalAgentApi
+    override val stateCount: Int get() = Block.BLOCK_STATE_REGISTRY.size()
+
+    @InternalAgentApi
+    override fun stateById(id: Int): BlockState = Block.stateById(id).toAgent()
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    override fun toNative(): NativeRegion =
+        copies.region(sections) { it.setBorder(borderMinX, borderMinZ, borderMaxX, borderMaxZ) }
 
     private companion object {
         val AIR: McBlockState = Blocks.AIR.defaultBlockState()

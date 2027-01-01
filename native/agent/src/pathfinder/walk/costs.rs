@@ -86,11 +86,12 @@ fn ground_speed(friction: f32, slowdown: f64) -> f64 {
 }
 
 /// @agent claude-opus-5-6
-pub fn between(travel: IVec3, walk: f64, can_jump: bool) -> f64 {
+pub fn between(travel: IVec3, walk: f64, can_jump: bool, max_drop: i32) -> f64 {
     let (x, z) = (travel.x.unsigned_abs(), travel.z.unsigned_abs());
     let (long, short) = (f64::from(x.max(z)), f64::from(x.min(z)));
     let level = (long + (diagonal() - 1.0) * short) * walk;
-    let down = fall(-travel.y);
+    let drops = f64::from(-travel.y) / f64::from(max_drop);
+    let down = fall(-travel.y).max(fall(max_drop) * drops);
     if travel.y > 0 {
         level.max(f64::from(travel.y) * walk)
     } else if can_jump {
