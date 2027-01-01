@@ -108,7 +108,7 @@ public object NetherRegions {
         center: BlockPos,
         wanted: NetherStructure,
         radius: Int = 48,
-        depth: Int = 24,
+        depth: Int = STRUCTURE_DEPTH,
     ): NetherRegion? {
         val opposite = if (wanted == NetherStructure.FORTRESS) NetherStructure.BASTION else NetherStructure.FORTRESS
         val hit = NetherStructures.detect(level, center, opposite, radius, depth) ?: return null

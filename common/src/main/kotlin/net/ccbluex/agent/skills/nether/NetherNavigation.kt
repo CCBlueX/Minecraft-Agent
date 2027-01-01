@@ -39,10 +39,11 @@ import net.ccbluex.agent.world.entity.MobEffects
 import java.util.Locale
 import kotlin.math.hypot
 
+internal const val STRUCTURE_DEPTH = 48
 private const val STRUCTURE_MIN_SIGNATURE = 3
 private const val DEFAULT_BLIND_RING_RADIUS = 200
 private const val WAYPOINT_TICK_LIMIT = 1_200
-private const val DETECT_TICKS = 20
+private const val DETECT_TICKS = 40
 
 /**
  * Major Nether structures targeted during an Any% speedrun.
@@ -73,7 +74,7 @@ public object NetherStructures {
         level: BlockGetter,
         center: BlockPos,
         radius: Int = 48,
-        depth: Int = 24,
+        depth: Int = STRUCTURE_DEPTH,
     ): BlockPos? {
         val hits = level.nearestBlocks(center, radius, depth, STRUCTURE_MIN_SIGNATURE) { _, state ->
             state.`is`(Blocks.NETHER_BRICKS) || state.`is`(Blocks.NETHER_BRICK_FENCE)
@@ -91,7 +92,7 @@ public object NetherStructures {
         level: BlockGetter,
         center: BlockPos,
         radius: Int = 48,
-        depth: Int = 24,
+        depth: Int = STRUCTURE_DEPTH,
     ): BlockPos? {
         val hits = level.nearestBlocks(center, radius, depth, STRUCTURE_MIN_SIGNATURE) { _, state ->
             state.`is`(Blocks.POLISHED_BLACKSTONE_BRICKS) ||
@@ -111,7 +112,7 @@ public object NetherStructures {
         center: BlockPos,
         structure: NetherStructure,
         radius: Int = 48,
-        depth: Int = 24,
+        depth: Int = STRUCTURE_DEPTH,
     ): BlockPos? = when (structure) {
         NetherStructure.FORTRESS -> detectFortress(level, center, radius, depth)
         NetherStructure.BASTION -> detectBastion(level, center, radius, depth)
@@ -214,6 +215,16 @@ public suspend fun Agent.netherBlindTravel(
     val site = existing ?: findObsidianPortalSite(body.level, body.player.blockPosition())
         ?: return PortalResult.Failed("no clear 4x5 space for exit portal at ($targetNetherX, $targetNetherZ)")
     return castNetherPortal(site, lavaRadius = 8)
+}
+
+/**
+ * Walks to [target] through the Nether, out of the way of fireballs; whether it got within [radius].
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.walkThroughNether(target: Vec3, radius: Double): Boolean {
+    walkNetherSafely<Unit>(target, radius) { null }
+    return body.player.position().closerThan(target, radius + 1.0)
 }
 
 /**

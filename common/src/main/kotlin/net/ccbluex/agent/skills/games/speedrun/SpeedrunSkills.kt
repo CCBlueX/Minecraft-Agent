@@ -49,6 +49,7 @@ import net.ccbluex.agent.skills.nether.huntBlazes
 import net.ccbluex.agent.skills.nether.netherBlindTravel
 import net.ccbluex.agent.skills.nether.raidBastionForGold
 import net.ccbluex.agent.skills.nether.searchNetherStructure
+import net.ccbluex.agent.skills.nether.walkThroughNether
 import net.ccbluex.agent.skills.portal.PortalFrames
 import net.ccbluex.agent.skills.portal.PortalResult
 import net.ccbluex.agent.skills.portal.castNetherPortal
@@ -85,7 +86,8 @@ internal class SpeedrunSkills(
         SpeedrunGoal.EnterNetherPortal, SpeedrunGoal.ReturnToOverworld ->
             agent.enterNetherPortal().orFailed("no portal entered")
         is SpeedrunGoal.SearchNether -> search(goal.structure)
-        is SpeedrunGoal.HuntBlazes -> agent.huntBlazes(targetRods = goal.rods).orFailed("too few rods")
+        is SpeedrunGoal.HuntBlazes ->
+            agent.huntBlazes(targetRods = goal.rods, timeoutTicks = HUNT_TICKS).orFailed("too few rods")
         is SpeedrunGoal.BarterPiglins -> barter(goal.pearls)
         is SpeedrunGoal.BlindTravel -> blindTravel(goal)
         SpeedrunGoal.LocateStronghold -> locateStronghold()
@@ -160,7 +162,9 @@ internal class SpeedrunSkills(
             NetherStructure.FORTRESS -> senses.regionsWithoutFortress
             NetherStructure.BASTION -> senses.regionsWithoutBastion
         }
-        return (agent.searchNetherStructure(structure, excludedRegions = excluded) != null).orFailed("none found")
+        val found = agent.searchNetherStructure(structure, excludedRegions = excluded)
+            ?: return GoalResult.Failed("none found")
+        return agent.walkThroughNether(Vec3.atBottomCenterOf(found), STRUCTURE_RADIUS).orFailed("no way there")
     }
 
     private suspend fun barter(pearls: Int): GoalResult {
@@ -216,6 +220,8 @@ internal class SpeedrunSkills(
          * How often it looks for a lava pool on new ground before it digs: a shaft down to the lava costs as much.
          */
         const val SURFACE_SEARCHES = 6
+        const val STRUCTURE_RADIUS = 12.0
+        const val HUNT_TICKS = 6_000
         const val IRON_SEARCHES = 4
         const val STONE_DEPTH = 32
         const val TREE_DEPTH = 8

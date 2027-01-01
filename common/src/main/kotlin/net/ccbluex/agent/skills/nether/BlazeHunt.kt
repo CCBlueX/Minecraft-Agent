@@ -47,6 +47,8 @@ private const val BLAZE_KILL_LIMIT = 400
 private const val SNOWBALL_RANGE = 18.0
 private const val SNOWBALL_COOLDOWN = 6
 private const val SHIELD_RANGE = 16.0
+private const val FORTRESS_RANGE = 48
+private const val ROOM_SIZE = 12.0
 
 /**
  * Hunts blazes within [searchRadius] (or camps the nearest spawner when none are up) until carrying [targetRods] blaze
@@ -77,11 +79,28 @@ public suspend fun Agent.huntBlazes(
         if (spawner != null) {
             goTo(Vec3.atBottomCenterOf(spawner), 5.0)
             waitTicks(15)
-        } else {
-            return inventory.countItem(Items.BLAZE_ROD) >= targetRods
+        } else if (!searchFortress()) {
+            return false
         }
     }
     return inventory.countItem(Items.BLAZE_ROD) >= targetRods
+}
+
+/**
+ * Walks to the nearest part of the fortress it has not been to; false when none is left in sight.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.searchFortress(): Boolean {
+    val level = body.level
+    val part = level.nearestBlocks(body.player.blockPosition(), FORTRESS_RANGE, STRUCTURE_DEPTH, 1) { pos, state ->
+        state.`is`(Blocks.NETHER_BRICKS) && level.getBlockState(pos.above()).isAir &&
+            level.getBlockState(pos.above(2)).isAir && walkedTo.none { it.closerThan(pos, ROOM_SIZE) }
+    }.firstOrNull() ?: return false
+    walkedTo += part
+    listener.step("searching the fortress at ${part.toShortString()}")
+    walkThroughNether(Vec3.atBottomCenterOf(part.above()), 2.0)
+    return true
 }
 
 private suspend fun Agent.fightBlaze(blaze: Blaze): Boolean {
@@ -119,9 +138,10 @@ private fun Agent.hasBlazeRodDropNear(center: Vec3): Boolean =
 private fun Agent.tickBlazeCombat(blaze: Blaze, weaponHotbar: Int, elapsed: Int, lastThrow: Int): Int {
     val player = body.player
     val dist = player.distanceTo(blaze).toDouble()
-    val aim = ViewRotation.fromVector(blaze.boundingBox.center.subtract(player.eyePosition))
-    body.look(aim, LookPurpose.AIM)
-    if (blaze.isCharged && dist <= SHIELD_RANGE && holdShield()) {
+    val shooter = if (holdShield()) chargedBlaze(blaze) else null
+    val faced = shooter ?: blaze
+    body.look(ViewRotation.fromVector(faced.boundingBox.center.subtract(player.eyePosition)), LookPurpose.AIM)
+    if (shooter != null) {
         takeMovement()
         if (!body.isUsingItem) body.startUsingItem(InteractionHand.OFF_HAND)
         return lastThrow
@@ -140,6 +160,19 @@ private fun Agent.tickBlazeCombat(blaze: Blaze, weaponHotbar: Int, elapsed: Int,
     if (weaponHotbar >= 0) body.selectHotbarSlot(weaponHotbar)
     approachAndStrike(blaze, dist)
     return lastThrow
+}
+
+/**
+ * The nearest blaze about to shoot at the player, unless [target] is close enough to hit first.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun Agent.chargedBlaze(target: Blaze): Blaze? {
+    val player = body.player
+    if (player.distanceTo(target) <= body.maxAttackReach) return null
+    return body.level.getEntitiesOfClass(Blaze::class.java, player.boundingBox.inflate(SHIELD_RANGE)) {
+        it.isAlive && it.isCharged && player.hasLineOfSight(it)
+    }.minByOrNull { it.distanceTo(player) }
 }
 
 private fun Agent.approachAndStrike(blaze: Blaze, dist: Double) {

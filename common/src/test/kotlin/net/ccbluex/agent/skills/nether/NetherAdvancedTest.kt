@@ -69,6 +69,7 @@ class NetherAdvancedTest {
         val fortress = assertNotNull(NetherStructures.detectFortress(world, BlockPos(0, 1, 0), radius = 32))
         val bastion = assertNotNull(NetherStructures.detectBastion(world, BlockPos(0, 1, 0), radius = 32))
         assertTrue(fortress.x in 14..16)
+        assertNotNull(NetherStructures.detectFortress(world, BlockPos(0, 45, 0), radius = 32))
         assertTrue(bastion.x in -14..-12)
 
         val (bx, bz) = NetherStructures.optimalBlindTravelCoords(120, -90, ringRadius = 200)

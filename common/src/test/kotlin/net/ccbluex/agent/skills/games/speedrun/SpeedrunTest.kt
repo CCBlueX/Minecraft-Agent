@@ -25,6 +25,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.craft.Step
 import net.ccbluex.agent.skills.gather.Resource
 import net.ccbluex.agent.skills.goTo
+import net.ccbluex.agent.world.Level
 import net.minecraft.core.Direction
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.animal.golem.IronGolem
@@ -171,6 +172,15 @@ class SpeedrunTest {
             harness.play(SpeedrunOptions(), 60) { harness.mcPlayer.hurtTime = 10 }
             assertEquals(shelters, harness.steps.count { it == "shutting itself in to heal" }, "$distance blocks off")
         }
+    }
+
+    @Test
+    fun `walks up to the fortress it found from afar`() {
+        val world = TestWorld().fill(-8, 0, -4, 60, 0, 4, Blocks.NETHERRACK.defaultBlockState())
+            .fill(61, 0, -2, 66, 0, 2, Blocks.NETHER_BRICKS.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0), Level.NETHER)
+        harness.play(SpeedrunOptions(), 400)
+        assertTrue(started.any { it is SpeedrunGoal.HuntBlazes })
     }
 
     @Test
