@@ -46,6 +46,8 @@ internal class LiveChunks private constructor(
 
     override val border: WorldBorder get() = LevelView.of(world).worldBorder
 
+    override val gameTime: Long get() = world.time
+
     override fun newWorld(registry: NativeRegistry): NativeWorld = world.toNative(registry)
 
     override fun putSection(world: NativeWorld, x: Int, y: Int, z: Int): Boolean {

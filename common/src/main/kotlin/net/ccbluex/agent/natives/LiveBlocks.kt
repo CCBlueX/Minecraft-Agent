@@ -25,11 +25,12 @@ import net.ccbluex.agent.world.WorldBorder
 import net.ccbluex.agent.pathfinder.walk.Step
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
+import kotlin.math.abs
 
 /**
- * The blocks of one level around its players, kept in the library from tick to tick: a section is copied once, later
- * only the blocks the host reports with [blockChanged] and [columnChanged]. Every call belongs on the thread that
- * ticks the level.
+ * The blocks of one level around its players, kept in the library from tick to tick: a section is copied once, the
+ * nearest first and only a few each tick, later only the blocks the host reports with [blockChanged] and
+ * [columnChanged]. Every call belongs on the thread that ticks the level.
  *
  * @agent claude-opus-5-6
  */
@@ -38,11 +39,24 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
 
     protected abstract val border: WorldBorder
 
+    /**
+     * Counts the ticks of the level.
+     */
+    protected abstract val gameTime: Long
+
+    /**
+     * How long sections are copied in one tick.
+     */
+    internal var sliceNanos = 500_000L
+
     private val world: NativeWorld by lazy { newWorld(registry) }
     private val sections = LongOpenHashSet()
+    private val stale = LongOpenHashSet()
     private val changed = LongOpenHashSet()
     private val areas = ArrayList<Area>()
-    private var tick = 0L
+    private var calls = 0L
+    private var tick = Long.MIN_VALUE
+    private var spentNanos = 0L
     private var bounds: List<Double> = emptyList()
 
     protected abstract fun newWorld(registry: NativeRegistry): NativeWorld
@@ -75,7 +89,9 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
     public fun columnChanged(x: Int, z: Int) {
         if (sections.removeIf { at -> BlockPos.of(at).let { it.x == x && it.z == z } }) world.removeColumn(x, z)
         for (area in areas) {
-            if (area.hasColumn(x, z)) area.isComplete = false
+            if (!area.hasColumn(x, z)) continue
+            area.isComplete = false
+            area.hasNew = true
         }
     }
 
@@ -108,7 +124,8 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
     }
 
     private fun copyAgain(x: Int, y: Int, z: Int) {
-        if (!sections.remove(section(x, y, z))) return
+        val at = section(x, y, z)
+        if (at !in sections || !stale.add(at)) return
         sectionMissed(x, y, z)
         for (area in areas) {
             if (area.hasColumn(x, z)) area.isComplete = false
@@ -122,17 +139,21 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         cells.mapNotNull { pos -> world.getBlock(pos.x, pos.y, pos.z)?.let { pos to it } }
 
     /**
-     * What a walker near [pos] asks about these blocks, as they are now.
+     * What a walker near [pos] asks about these blocks, as they are now; null until those around it are copied.
      */
-    internal fun terrainAt(pos: BlockPos, canSprint: Boolean): MemorySegment {
-        tick++
+    internal fun terrainAt(pos: BlockPos, canSprint: Boolean): MemorySegment? {
+        calls++
+        if (tick != gameTime) {
+            tick = gameTime
+            spentNanos = 0
+        }
         copyChanged()
         followBorder()
         val area = areas.firstOrNull { it.canSprint == canSprint && it.isAround(pos) }
             ?: Area(pos, canSprint).also(areas::add)
-        area.usedAt = tick
-        if (areas.size > 1 && areas.removeIf { tick - it.usedAt > KEPT_CALLS }) dropColumns()
-        return area.terrain()
+        area.usedAt = calls
+        if (areas.size > 1 && areas.removeIf { calls - it.usedAt > KEPT_CALLS }) dropColumns()
+        return area.terrain(pos)
     }
 
     private fun followBorder() {
@@ -154,6 +175,14 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
 
     private fun copyChanged() {
         if (changed.isEmpty()) return
+        if (changed.size > MOST_CHANGES) {
+            changed.forEach { at ->
+                val pos = BlockPos.of(at)
+                copyAgain(pos.x shr SECTION, pos.y shr SECTION, pos.z shr SECTION)
+            }
+            changed.clear()
+            return
+        }
         changed.forEach { at ->
             val pos = BlockPos.of(at)
             putBlock(world, pos)
@@ -175,10 +204,13 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         private val max = min.offset(WIDTH - 1, WIDTH - 1, WIDTH - 1)
         private val arena = Arena.ofAuto()
         private var terrain: MemorySegment? = null
+        private val missing = ArrayDeque<BlockPos>()
 
         var usedAt = 0L
         var isCurrent = false
         var isComplete = false
+        var hasNew = false
+        private var isWaiting = true
 
         fun isAround(pos: BlockPos) = cubeOf(pos) == cube
 
@@ -187,9 +219,17 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         fun hasColumn(x: Int, z: Int) = x in (min.x shr SECTION)..(max.x shr SECTION) &&
             z in (min.z shr SECTION)..(max.z shr SECTION)
 
-        fun terrain(): MemorySegment {
-            if (!isComplete) copySections()
+        fun terrain(pos: BlockPos): MemorySegment? {
+            if (!isComplete) findMissing(pos)
+            copyMissing()
+            if (missing.any { it.isNear(pos) && section(it.x, it.y, it.z) !in sections }) {
+                isWaiting = true
+                return null
+            }
+            if (hasNew && (isWaiting || missing.isEmpty())) isCurrent = false
             terrain?.takeIf { isCurrent }?.let { return it }
+            isWaiting = false
+            hasNew = false
             isCurrent = true
             return world.region(min, max).use { region ->
                 val old = terrain
@@ -201,20 +241,41 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
             }
         }
 
-        private fun copySections() {
+        private fun BlockPos.isNear(pos: BlockPos) = maxOf(
+            abs(x - (pos.x shr SECTION)), abs(y - (pos.y shr SECTION)), abs(z - (pos.z shr SECTION)),
+        ) <= 1
+
+        private fun findMissing(pos: BlockPos) {
             isComplete = true
+            missing.clear()
             for (x in (min.x shr SECTION)..(max.x shr SECTION)) {
                 for (z in (min.z shr SECTION)..(max.z shr SECTION)) {
-                    for (y in (min.y shr SECTION)..(max.y shr SECTION)) copySection(x, y, z)
+                    for (y in (min.y shr SECTION)..(max.y shr SECTION)) {
+                        val at = section(x, y, z)
+                        if (at !in sections || at in stale) missing += BlockPos(x, y, z)
+                    }
                 }
             }
+            val center = BlockPos(pos.x shr SECTION, pos.y shr SECTION, pos.z shr SECTION)
+            missing.sortBy(center::distSqr)
         }
 
-        private fun copySection(x: Int, y: Int, z: Int) {
-            val at = section(x, y, z)
-            if (at in sections || !putSection(world, x, y, z)) return
-            sections.add(at)
-            isCurrent = false
+        private fun copyMissing() {
+            if (missing.isEmpty() || spentNanos >= sliceNanos) return
+            val end = System.nanoTime() + sliceNanos - spentNanos
+            do {
+                val next = missing.removeFirst()
+                val at = section(next.x, next.y, next.z)
+                val isStale = stale.remove(at)
+                if ((isStale || at !in sections) && putSection(world, next.x, next.y, next.z)) {
+                    sections.add(at)
+                    val corner = BlockPos(next.x shl SECTION, next.y shl SECTION, next.z shl SECTION)
+                    for (area in areas) {
+                        if (area.contains(corner)) area.hasNew = true
+                    }
+                }
+            } while (missing.isNotEmpty() && System.nanoTime() < end)
+            spentNanos = sliceNanos - (end - System.nanoTime())
         }
     }
 
@@ -224,6 +285,7 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         const val WIDTH = 3 * CUBE
         const val SIDES = 4
         const val KEPT_CALLS = 2000L
+        const val MOST_CHANGES = 256
 
         fun section(x: Int, y: Int, z: Int): Long = BlockPos.asLong(x, y, z)
 

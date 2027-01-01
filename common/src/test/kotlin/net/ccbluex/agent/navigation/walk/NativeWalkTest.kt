@@ -88,6 +88,7 @@ internal class NativeWalkTest {
             navigator.moveTo(BlockDestination(listOf(course.goal.offset(0, WalkCourse.GROUND, 0)))) { ending = it }
             repeat(MAX_TICKS) { tick ->
                 each(tick)
+                body.copyAtOnce()
                 body.confirm(navigator)
                 body.turn()
                 navigator.tick()

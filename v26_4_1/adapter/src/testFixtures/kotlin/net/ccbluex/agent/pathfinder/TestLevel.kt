@@ -109,6 +109,15 @@ public class TestLevel @JvmOverloads constructor(
 ) {
 
     private val members = ArrayList<Entity>()
+
+    /**
+     * The ticks a test lets pass.
+     *
+     * @agent claude-opus-5-6
+     */
+    public var ticks: Long = 0
+
+    override fun getGameTime(): Long = ticks
     private val chunks = HashMap<ChunkPos, ChunkAccess>()
     private val border = WorldBorder()
     private val chunkSource = object : ChunkSource() {

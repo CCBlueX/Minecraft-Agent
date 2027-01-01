@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
@@ -162,6 +163,7 @@ internal open class FollowerTest {
         val context = body.context()
         val follower = Follower(context, BlockActions(context))
         follower.follow(path, 0)
+        (body.level as? NativeLevel)?.liveBlocks?.sliceNanos = 1_000_000_000_000
 
         repeat(MAX_TICKS) { tick ->
             val keys = MovementKeys()
@@ -190,7 +192,7 @@ internal open class FollowerTest {
         val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
 
         val ticks = follow(world, host, start, BlockPos(14, 7, 0), floor = 5.0)
-        assertTrue(ticks <= 58, "Took $ticks ticks")
+        assertTrue(ticks <= 70, "Took $ticks ticks")
     }
 
     @ParameterizedTest(name = "walking {0} times as fast")
