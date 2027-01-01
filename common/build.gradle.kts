@@ -2,6 +2,7 @@ plugins {
     id("agent.kotlin")
     id("agent.neutral")
     id("agent.publish")
+    id("agent.smoke")
 }
 
 description = "Player movement simulation, route searches and route following, and skills: fighting, eating, looting, gear, shopping, void rescue, mining, crafting, farming, hunting, sleeping, building, and game modes, on the game types of the world package"
