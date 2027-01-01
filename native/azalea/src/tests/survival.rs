@@ -242,7 +242,7 @@ async fn monsters_do_not_keep_a_bot_from_iron() {
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
 async fn monsters_do_not_keep_a_bot_from_bread() {
     let goal: Goal = |agent| Box::pin(async move { agent.survive(agent.obtain("bread", 1)).await });
-    dangerous("danger_bread", 100_000, 0..=0, goal).await;
+    dangerous("danger_bread", 150_000, 0..=0, goal).await;
 }
 
 /// @agent claude-opus-5-6

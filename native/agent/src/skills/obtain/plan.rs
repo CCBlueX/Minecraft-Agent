@@ -193,10 +193,14 @@ impl Stock<'_> {
 
     fn grow(&self, crop: Crop, count: u32, depth: u32) -> Next {
         let seeds: Vec<Item> = crop.seed(self.catalog).into_iter().collect();
+        let plenty = match self.count(&seeds) >= count {
+            true => count,
+            false => (count * 3).min(16),
+        };
         let hoes = self.named(|name| matches!(name, "wooden_hoe" | "stone_hoe" | "iron_hoe"));
         let needs = [
             self.obtain(&hoes, 1, depth + 1),
-            self.obtain(&seeds, count.min(16), depth + 1),
+            self.obtain(&seeds, plenty, depth + 1),
         ];
         let need = self.cheapest(needs)?;
         Ok(Some(need.unwrap_or(Step::Grow(crop, count))))
