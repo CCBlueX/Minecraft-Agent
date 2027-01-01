@@ -65,6 +65,14 @@ pub fn pick(region: &Region, eye: DVec3, view: DVec3, reach: f64) -> Option<Hit>
 }
 
 /// @agent claude-opus-5-6
+pub fn outline_bounds(region: &Region, pos: BlockPos) -> Option<Aabb> {
+    let parts = outline(region, pos).iter().copied();
+    let bounds =
+        parts.reduce(|one, other| Aabb::new(one.min.min(other.min), one.max.max(other.max)))?;
+    Some(bounds.moved(pos.as_dvec3()))
+}
+
+/// @agent claude-opus-5-6
 pub fn find_visible(
     region: &Region,
     eye: DVec3,
@@ -72,11 +80,7 @@ pub fn find_visible(
     sides: &[Direction],
     reach: f64,
 ) -> Option<Hit> {
-    let bounds = outline(region, pos)
-        .iter()
-        .copied()
-        .reduce(|one, other| Aabb::new(one.min.min(other.min), one.max.max(other.max)))?;
-    let bounds = bounds.moved(pos.as_dvec3());
+    let bounds = outline_bounds(region, pos)?;
     let mut best: Option<(f64, Hit)> = None;
     for side in sides {
         let axis = side.axis() as usize;

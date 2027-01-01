@@ -115,9 +115,19 @@ impl Agent {
     }
 
     pub async fn walk_into_reach(&self, pos: BlockPos, sides: &[Direction]) -> bool {
+        let options = self.digging();
+        self.walk_into_reach_with(pos, sides, options).await
+    }
+
+    pub async fn walk_into_reach_with(
+        &self,
+        pos: BlockPos,
+        sides: &[Direction],
+        options: Options,
+    ) -> bool {
         let reach = self.reach(pos, sides);
         let is_there = reach.is_goal(self.feet());
-        is_there || self.walk_with(reach, self.digging()).await == Ending::Arrived
+        is_there || self.walk_with(reach, options).await == Ending::Arrived
     }
 
     pub async fn center(&self) {

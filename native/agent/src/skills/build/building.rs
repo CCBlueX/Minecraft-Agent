@@ -1,0 +1,185 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::blueprint::count;
+use super::order::next_cell;
+use super::placing::Placed;
+use super::scaffold::Site;
+use super::{Blueprint, Design, Spot};
+use crate::item::Item;
+use crate::math::{BlockPos, Direction};
+use crate::navigation::Options;
+use crate::skills::blocks::is_open;
+use crate::skills::{Agent, Obstacle};
+use crate::tick::{tick_within, wait_ticks};
+use rustc_hash::{FxHashMap, FxHashSet};
+
+const TRIES: u32 = 4;
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Built {
+    pub left: Vec<BlockPos>,
+    pub missing: Vec<(Item, u32)>,
+    pub strays: Vec<BlockPos>,
+}
+
+/// @agent claude-opus-5-6
+#[derive(Default)]
+struct Attempts {
+    failures: FxHashMap<BlockPos, u32>,
+    skipped: FxHashMap<BlockPos, FxHashSet<Spot>>,
+}
+
+impl Attempts {
+    fn is_open(&self, pos: BlockPos) -> bool {
+        self.failures.get(&pos).is_none_or(|count| *count < TRIES)
+    }
+
+    fn fail(&mut self, pos: BlockPos) {
+        *self.failures.entry(pos).or_default() += 1;
+    }
+}
+
+impl Agent {
+    pub(super) fn scaffolding(&self, can_break: bool) -> Options {
+        Options {
+            can_break,
+            can_place: true,
+            ..self.options()
+        }
+    }
+
+    pub async fn build(
+        &self,
+        blueprint: &Blueprint,
+        supplies: &[BlockPos],
+    ) -> Result<Built, Obstacle> {
+        let site = Site::new(blueprint, self.terrain().region());
+        let mut attempts = Attempts::default();
+        let mut has_restocked = false;
+        loop {
+            if !self.is_alive() {
+                return Err(Obstacle::Died);
+            }
+            let terrain = self.terrain();
+            let region = terrain.region();
+            let is_carried = |item: Item| self.has(&[item], 1);
+            let next = next_cell(blueprint, region, self.player().pos, |pos, design| {
+                let state = region.state_id(pos);
+                let needs_item = !design.is_placed(state);
+                attempts.is_open(pos) && (!needs_item || is_carried(design.item))
+            });
+            if let Some((pos, design)) = next {
+                has_restocked = false;
+                if !self.build_cell(pos, design, &site, &mut attempts).await {
+                    attempts.fail(pos);
+                }
+                continue;
+            }
+            let missing = self.missing(blueprint);
+            if missing.is_empty() || has_restocked || supplies.is_empty() {
+                break;
+            }
+            has_restocked = true;
+            for chest in supplies {
+                let _ = self.take(*chest, &self.missing(blueprint)).await;
+            }
+        }
+        self.clear_strays(blueprint, &site).await;
+        let terrain = self.terrain();
+        let region = terrain.region();
+        Ok(Built {
+            left: blueprint.left(region).map(|(pos, _)| pos).collect(),
+            missing: self.missing(blueprint),
+            strays: site.strays(blueprint, region),
+        })
+    }
+
+    fn missing(&self, blueprint: &Blueprint) -> Vec<(Item, u32)> {
+        let terrain = self.terrain();
+        let region = terrain.region();
+        let left = blueprint.left(region);
+        let left = left.filter(|(pos, design)| !design.is_placed(region.state_id(*pos)));
+        let missing = count(left).into_iter().filter_map(|(item, count)| {
+            let carried = self.read(|body| body.inventory().count(&[item]));
+            (count > carried).then(|| (item, count - carried))
+        });
+        missing.collect()
+    }
+
+    async fn build_cell(
+        &self,
+        pos: BlockPos,
+        design: &Design,
+        site: &Site,
+        attempts: &mut Attempts,
+    ) -> bool {
+        let state = || self.terrain().region().state_id(pos);
+        if design.is_placed(state()) {
+            return self.use_until(pos, design).await;
+        }
+        let is_free = is_open(self.terrain().region(), pos);
+        if !is_free && !design.is_half(state()) {
+            let can_break = site.is_own(pos) || self.options().can_break;
+            return can_break
+                && self.walk_to_work(pos, &Direction::ALL).await
+                && self.break_block(pos).await;
+        }
+        let skipped = attempts.skipped.entry(pos).or_default();
+        let mut placed = Placed::Unreached;
+        for can_break in [false, true] {
+            let options = self.scaffolding(can_break);
+            placed = self.place_design(pos, design, skipped, options).await;
+            if placed != Placed::Unreached {
+                break;
+            }
+        }
+        match placed {
+            Placed::Right => true,
+            Placed::Wrong(spot) => {
+                self.step(format!("wrong block at {pos} by {spot:?}"));
+                skipped.insert(spot);
+                wait_ticks(5).await;
+                false
+            }
+            Placed::Hidden | Placed::Unreached => {
+                self.step(format!("no spot to build {pos} from: {placed:?}"));
+                false
+            }
+        }
+    }
+
+    async fn use_until(&self, pos: BlockPos, design: &Design) -> bool {
+        let state = || self.terrain().region().state_id(pos);
+        for _ in 0..4 {
+            let before = state();
+            if design.is_finished(before) {
+                return true;
+            }
+            let is_used = self.walk_to_work(pos, &Direction::ALL).await
+                && self.use_block(pos, &Direction::ALL).await
+                && tick_within(20, || state() != before).await;
+            if !is_used {
+                return false;
+            }
+        }
+        design.is_finished(state())
+    }
+}

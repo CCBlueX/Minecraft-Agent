@@ -20,6 +20,7 @@
 mod agent;
 mod blocks;
 mod body;
+mod build;
 mod craft;
 mod danger;
 mod eat;
@@ -37,6 +38,7 @@ mod travel;
 
 pub use agent::{Agent, Walk};
 pub use body::{Body, Hand};
+pub use build::{Blueprint, Built, Design, Palette, Spot, StateText, Way, find_spot, ways};
 pub use craft::{burn_ticks, smelted};
 pub use danger::{Hostile, Menace, sees, way_out};
 pub use eat::{Eat, choose_food};

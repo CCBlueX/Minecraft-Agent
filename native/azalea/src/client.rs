@@ -17,15 +17,19 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::blocks::palette;
+use crate::body::catalog;
 use crate::navigation::Navigation;
 use crate::rules::SharedRules;
 use azalea::Client;
+use azalea::block::BlockState;
 use azalea::ecs::prelude::*;
 use azalea::registry::builtin::ItemKind;
 use minecraft_agent::item::Item;
+use minecraft_agent::math::BlockPos;
 use minecraft_agent::navigation::{Ending, Options};
 use minecraft_agent::pathfinder::route::Goal;
-use minecraft_agent::skills::{Agent, Obstacle};
+use minecraft_agent::skills::{Agent, Blueprint, Built, Obstacle};
 use minecraft_agent::tick::Run;
 use std::future::Future;
 use std::sync::Arc;
@@ -41,6 +45,13 @@ pub trait AgentClientExt {
         F: Future<Output = T> + Send + 'static;
 
     fn obtain(&self, item: ItemKind, count: u32) -> Run<Result<(), Obstacle>>;
+
+    fn build(
+        &self,
+        blocks: impl IntoIterator<Item = (BlockPos, BlockState)>,
+        supplies: &[BlockPos],
+    ) -> Run<Result<Built, Obstacle>>;
+
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send;
 
     fn start_walk_to(&self, goal: impl Goal + 'static);
@@ -72,6 +83,17 @@ impl AgentClientExt for Client {
     fn obtain(&self, item: ItemKind, count: u32) -> Run<Result<(), Obstacle>> {
         let item = Item(item as u16);
         self.run(|agent| async move { agent.survive(agent.obtain_any(&[item], count)).await })
+    }
+
+    fn build(
+        &self,
+        blocks: impl IntoIterator<Item = (BlockPos, BlockState)>,
+        supplies: &[BlockPos],
+    ) -> Run<Result<Built, Obstacle>> {
+        let cells = blocks.into_iter().map(|(pos, state)| (pos, state.id()));
+        let blueprint = Blueprint::new(palette(), catalog(), cells);
+        let supplies = supplies.to_vec();
+        self.run(|agent| async move { agent.build(&blueprint, &supplies).await })
     }
 
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send {

@@ -23,6 +23,7 @@ mod client;
 mod motion;
 mod navigation;
 mod rules;
+mod schematic;
 mod vec;
 mod world;
 
@@ -33,6 +34,7 @@ pub use minecraft_agent::navigation::Options;
 pub use motion::PlayerState;
 pub use navigation::NavigationEvent;
 pub use rules::{RuleTable, Rules, SharedRules};
+pub use schematic::{Schematic, SchematicError};
 pub use world::SharedWorld;
 
 use azalea::DefaultPlugins;

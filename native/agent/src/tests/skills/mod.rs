@@ -18,6 +18,7 @@
  */
 
 mod agent;
+mod build;
 mod danger;
 mod farm;
 mod gear;

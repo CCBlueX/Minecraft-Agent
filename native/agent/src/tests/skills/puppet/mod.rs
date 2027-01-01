@@ -65,7 +65,7 @@ pub struct Puppet {
 }
 
 /// @agent claude-opus-5-6
-fn catalog() -> &'static Arc<Catalog> {
+pub fn catalog() -> &'static Arc<Catalog> {
     static CATALOG: LazyLock<Arc<Catalog>> = LazyLock::new(|| {
         let world = world(Mechanics::V26_4_1, BlockPos::ZERO, BlockPos::ZERO, |_| AIR);
         let mut names = vec!["".into(); world.registry().blocks().len()];

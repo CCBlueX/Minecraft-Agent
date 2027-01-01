@@ -31,4 +31,4 @@ mod work;
 pub use body::{Body, Rotation};
 pub use navigator::{Ending, Event, Navigator};
 pub use options::Options;
-pub use sight::{Hit, find_visible, pick};
+pub use sight::{Hit, find_visible, outline_bounds, pick};
