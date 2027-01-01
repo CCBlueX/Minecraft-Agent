@@ -86,9 +86,9 @@ import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.ccbluex.agent.math.Vec3 as AgentVec3
 
 /**
- * A server-side [Level] over the blocks of [world], so entities such as players move through a [TestWorld] as they
- * do in the game. It holds the [Entity]s [add]ed to it for entity lookups; nothing in it ever ticks by itself, and
- * what a game changes in a level (blocks, sounds, particles) is dropped.
+ * A [Level] over the blocks of [world], a server's or a client's, so entities such as players move through a [TestWorld]
+ * as they do in the game. It holds the [Entity]s [add]ed to it for entity lookups; nothing in it ever ticks by itself,
+ * and what a game changes in a level (blocks, sounds, particles) is dropped.
  *
  * Call [MinecraftBootstrap.ensureInitialized] before the test class first names [TestLevel]: loading [Level] already
  * needs the registries.

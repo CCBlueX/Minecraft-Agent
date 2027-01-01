@@ -19,11 +19,13 @@
 
 package net.ccbluex.agent.skills
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.launchMovement
 
 /**
  * What abilities need besides walking. A client acts through its game mode and container clicks, a server directly
@@ -62,6 +64,18 @@ public interface AgentBody : Body {
     public fun releaseUsingItem()
 
     public val isUsingItem: Boolean
+
+    /**
+     * The movement of the player that the server adds to an arrow it shoots now.
+     */
+    public val launchMovement: Vec3 get() = player.launchMovement
+
+    /**
+     * Where the eyes are in [ticks] when the player goes on as in the last tick. Override it when this is asked within
+     * the tick of the player, before it moves: until then it seems to stand still.
+     */
+    public fun eyePositionInTicks(ticks: Int): Vec3 =
+        player.eyePosition.add(player.position().subtract(player.oldPosition()).scale(ticks.toDouble()))
 
     /**
      * 0 to 1; always 1 under 1.8 rules.

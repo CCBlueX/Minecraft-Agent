@@ -29,6 +29,7 @@ import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
+import net.ccbluex.agent.skills.shoot.Archer
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -67,6 +68,11 @@ internal class BuiltInFight(
     val runner = SkillRunner(skillsFor(rules))
     val striking = Striking(this)
     val footwork = Footwork(this)
+
+    /**
+     * Watches the target and who is close to it for the [Bow]; null when the rules take that away.
+     */
+    val archer: Archer? = if (Skill.BOW in rules.skills) Archer(body) else null
     val tally = Tally()
 
     /**
@@ -218,6 +224,7 @@ internal class BuiltInFight(
         refreshHands()
         seen++
         recordTrail(target.position())
+        archer?.let { watch(target, it) }
 
         val reacted = seen > reaction
         if (hit) footwork.reactToHit()
@@ -261,6 +268,15 @@ internal class BuiltInFight(
             fighting = true
         }
         return found
+    }
+
+    private fun watch(target: LivingEntity, archer: Archer) {
+        if (Ranged.bowLoaded(this)) {
+            val players = body.players().filter { it.distanceToSqr(target) < NEARBY * NEARBY }
+            archer.tick(if (target is Player && target !in players) players + target else players)
+        } else {
+            archer.clear()
+        }
     }
 
     private fun recordTrail(position: Vec3) {
@@ -331,6 +347,7 @@ internal class BuiltInFight(
         recentAttackers.clear()
         runner.end(this)
         if (body.isUsingItem) body.releaseUsingItem()
+        archer?.clear()
         footwork.stop()
         hands.release()
     }
@@ -384,6 +401,7 @@ internal class BuiltInFight(
     companion object {
         const val FLICK = 3.0
         private const val TRAIL = 20
+        private const val NEARBY = 8.0
         private const val PRIMARY_REFRESH_TICKS = 10L
         private const val ATTACKER_TICKS = 200
         private const val ATTACKER_RANGE = 2.25

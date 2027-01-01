@@ -59,6 +59,7 @@ import net.minecraft.server.v1_8_R3.BlockStairs
 import net.minecraft.server.v1_8_R3.BlockStem
 import net.minecraft.server.v1_8_R3.BlockThin
 import net.minecraft.server.v1_8_R3.BlockTrapdoor
+import net.minecraft.server.v1_8_R3.BlockVine
 import net.minecraft.server.v1_8_R3.BlockWood
 import net.minecraft.server.v1_8_R3.Blocks
 import net.minecraft.server.v1_8_R3.EntityHuman
@@ -178,6 +179,7 @@ internal object GameTypes {
         if (block is BlockLeaves) add(BlockTags.LEAVES)
         if (block is BlockMinecartTrackAbstract) add(BlockTags.RAILS)
         if (block is BlockGlass || block is BlockStainedGlass) add(BlockTags.IMPERMEABLE)
+        if (block is BlockLadder || block is BlockVine) add(BlockTags.CLIMBABLE)
     }
 
     /**
