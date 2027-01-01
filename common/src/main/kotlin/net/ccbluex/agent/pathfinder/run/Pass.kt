@@ -179,7 +179,7 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
         /**
          * How many of the landings of a tick are gone on from around a known run, by how many ticks of hops each.
          */
-        val STAGES = listOf(120 to 56, 30 to 168, 12 to 1120)
+        val STAGES = listOf(60 to 56, 16 to 168, 8 to 700)
         const val MOST_GAIN = 3f
         const val PATIENCE = 60
         const val STUCK_RANGE = 10f

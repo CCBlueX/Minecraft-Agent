@@ -132,11 +132,10 @@ private class Attempt(private val course: TestCourse, speedrun: Speedrun) {
      */
     fun ticks(): Int? {
         val goal = Vec3.atBottomCenterOf(course.goal)
-        do {
+        while (motion.position == course.start) {
             tick(goal)
             Thread.sleep(1)
-        } while (navigator.runSearch != null)
-        while (motion.position == course.start) tick(goal)
+        }
         return (1..course.record * 2).firstOrNull { _ -> hasFinished.also { if (!it) tick(goal) } }
     }
 

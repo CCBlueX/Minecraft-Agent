@@ -27,8 +27,9 @@ import java.util.concurrent.TimeUnit
 /**
  * Searches the quickest run over [course], every hop simulated as the game moves the player: [Pass]es led by the
  * [Field] until one finds a run or too many find none, then more around that run until some in a row find none quicker.
- * It begins again from nothing until that finds no quicker run a few times, or [budget] ticks were simulated. The same [seed] finds the same run on any machine and with any number
- * of [threads], unless [System.nanoTime] gets to [deadline] first.
+ * It begins again from nothing until that finds no quicker run many times in a row, or [budget] ticks were simulated.
+ * The same [seed] finds the same run on any machine and with any number of [threads], unless [System.nanoTime] gets to
+ * [deadline] first.
  *
  * @agent claude-opus-5-6
  */
@@ -129,8 +130,8 @@ internal class RouteSearch(
 
     private companion object {
         const val MAX_STUCK_PASSES = 20
-        const val MAX_IDLE_PASSES = 5
-        const val MAX_IDLE_TRIES = 2
+        const val MAX_IDLE_PASSES = 2
+        const val MAX_IDLE_TRIES = 20
         val SLICE_NANOS = TimeUnit.MILLISECONDS.toNanos(90)
     }
 }
