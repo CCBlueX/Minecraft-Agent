@@ -195,6 +195,18 @@ class WalkJumpTest {
         assertTrue(!canJump(6, -2, 0))
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a ledge near the landing is run off rather than jumped off`() {
+        val world = TestWorld().fill(0, 0, 0, 0, 0, 0).fill(2, -1, 0, 2, -1, 0)
+        val state = PlayerMotion(world.terrain())
+        state.reset(Vec3(0.5, 1.0, 0.5), Vec3(0.2, PlayerMotion.RESTING.y, 0.0), onGround = true, isSprinting = true)
+        val jump = assertNotNull(Jumps(world.terrain(), abilities()).fromHere(state, -90f, BlockPos(2, 0, 0), 0.0))
+        assertTrue(!jump.jumps, "takes off after ${jump.takeoff} ticks")
+    }
+
     @Test
     fun `odd angles and diagonals are jumped`() {
         assertTrue(canJump(3, 0, 1))

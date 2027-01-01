@@ -100,6 +100,7 @@ public class Leap {
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun decideOnGround(
         state: PlayerMotion,
@@ -110,15 +111,14 @@ public class Leap {
     ): LeapInput {
         val jump = refined ?: planned
         val ready = isReady(state, stop(jump))
-        val acrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 && faces(state, yRot, step.feet)
-        val takeOff = if (acrossGap) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
+        val best = jumps.fromHere(state, yRot, step.to, step.feet.y, jump.aim)
+        val takeOff = takeOffNow(state, yRot, step, best, jumps)
         if (takeOff != null) {
             target = takeOff.aim
             return LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
         }
 
-        val now = jumps.fromHere(state, yRot, step.to, step.feet.y, jump.aim)
-            ?.takeIf { ready || running || it.margin >= LIVE_MARGIN }
+        val now = best?.takeIf { ready || running || it.margin >= LIVE_MARGIN }
         if (now != null && !running && !faces(state, yRot, step.feet)) {
             target = now.aim
             return approach(state, yRot, state.position, now.aim)
@@ -152,6 +152,19 @@ public class Leap {
 
     private fun faces(state: PlayerMotion, yRot: Float, aim: Vec3) =
         abs(Mth.wrapDegrees(aim.subtract(state.position).yRot - yRot)) <= MAX_FACING_OFF
+
+    /**
+     * A jump across a gap that lands well when it takes off at once; null as well when [best] runs off the edge, which
+     * is as soon there.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    private fun takeOffNow(state: PlayerMotion, yRot: Float, step: Step, best: Jump?, jumps: Jumps): Jump? {
+        val runsOff = best != null && !best.jumps && best.margin >= Jumps.GOOD_MARGIN
+        val isAcrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 && faces(state, yRot, step.feet)
+        return if (isAcrossGap && !runsOff) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
+    }
 
     /**
      * After no jump worked from the run-up of [jump]: once a run-up with more room, then a stop further back.
