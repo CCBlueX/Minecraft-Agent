@@ -20,6 +20,8 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.craft.placeNearby
@@ -28,7 +30,9 @@ import net.ccbluex.agent.skills.danger.isInLava
 import net.ccbluex.agent.skills.danger.recover
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.skills.gear.Gear
+import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.night.sealingBlockSlot
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
@@ -52,6 +56,15 @@ class UndergroundTest {
     private fun miner(world: TestWorld): SpeedrunHarness = SpeedrunHarness(world, BlockPos(0, 1, 0)).apply {
         give(Items.STONE_PICKAXE)
         give(Items.COBBLESTONE, 48)
+    }
+
+    @Test
+    fun `a walk through deepslate digs with a pickaxe out of the backpack`() {
+        val world = TestWorld().fill(-8, -30, -8, 8, 0, 8, Blocks.DEEPSLATE.defaultBlockState())
+            .fill(0, -21, 0, 0, -20, 0, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -21, 0))
+        harness.mcPlayer.inventory.setItem(20, ItemStack(Items.STONE_PICKAXE))
+        assertEquals(Ending.ARRIVED, harness.run { goTo(Vec3.atBottomCenterOf(BlockPos(-4, -21, 0)), 0.4) })
     }
 
     @Test

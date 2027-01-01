@@ -97,15 +97,7 @@ internal class Snacking(private val context: NavigationContext) {
             }
             return
         }
-        if (!Inventory.isHotbarSlot(slot) && !context.canClickInventory) {
-            context.shouldStand = true
-            return
-        }
-        val held = if (Inventory.isHotbarSlot(slot)) {
-            slot
-        } else {
-            body.player.inventory.suitableHotbarSlot.also { body.swapWithHotbar(slot, it) }
-        }
+        val held = context.toHotbar(slot) ?: return
         body.selectHotbarSlot(held)
         if (body.useItem(InteractionHand.MAIN_HAND)) {
             hotbar = held

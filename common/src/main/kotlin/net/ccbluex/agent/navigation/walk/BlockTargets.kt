@@ -188,11 +188,13 @@ internal class BlockTargets(private val context: NavigationContext) {
     }
 
     /**
-     * The hotbar slot to dig [state] with: the fastest tool made for it, efficiency counted; else one holding no
-     * tool, nearest the selected one, as any other tool only wears out on it. Null when every slot holds a tool.
+     * The inventory slot to dig [state] with: the fastest tool made for it, efficiency counted; else a hotbar slot
+     * holding no tool, nearest the selected one, as any other tool only wears out on it. Null when every hotbar slot
+     * holds a tool.
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun diggingSlot(state: BlockState): Int? {
         val inventory = player.inventory
@@ -201,7 +203,7 @@ internal class BlockTargets(private val context: NavigationContext) {
         var wearFree: Int? = null
         var wearFreeDistance = Int.MAX_VALUE
         val selected = inventory.selectedSlot
-        for (slot in 0 until Inventory.SELECTION_SIZE) {
+        for (slot in 0 until Inventory.INVENTORY_SIZE) {
             val stack = inventory.getItem(slot)
             if (isToolFor(stack, state)) {
                 val speed = destroySpeed(stack, state)
@@ -210,7 +212,7 @@ internal class BlockTargets(private val context: NavigationContext) {
                     bestSpeed = speed
                 }
             }
-            if (isWearFree(stack)) {
+            if (Inventory.isHotbarSlot(slot) && isWearFree(stack)) {
                 val distance = abs(slot - selected)
                 if (distance < wearFreeDistance) {
                     wearFree = slot
