@@ -59,7 +59,7 @@ internal class NavigationContext(
     /**
      * The stray of the look from the way walked, ticked once per navigator tick.
      */
-    val gaze = Gaze(Random(body.player.uuid.leastSignificantBits))
+    val gaze by lazy { Gaze(Random(body.player.uuid.leastSignificantBits)) }
 
     /**
      * Whether the player stands still enough for a click in its inventory; moving or sprinting at the click is what
