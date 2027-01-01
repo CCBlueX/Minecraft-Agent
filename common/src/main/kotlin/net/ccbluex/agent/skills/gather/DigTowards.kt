@@ -101,7 +101,7 @@ private fun Agent.digStarts(target: BlockPos): List<BlockPos> {
     val offsets = listOf(-FARTHER, -BESIDE, 0, BESIDE, FARTHER)
     return offsets.flatMap { dx -> offsets.map { dz -> target.offset(dx, 0, dz) } }.filter { it != target }
         .map { BlockPos(it.x, body.level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, it.x, it.z), it.z) }
-        .filter { body.level.getFluidState(it.below()).isEmpty }
+        .filter { body.level.getFluidState(it.below()).isEmpty && it.y > feet.y - RAVINE }
         .sortedBy { ticksToDig(feet, it, target) }.ifEmpty { listOf(feet) }
 }
 
@@ -142,6 +142,11 @@ internal fun digWay(from: BlockPos, to: BlockPos): List<BlockPos> {
 }
 
 private const val SURFACE = 4
+
+/**
+ * So far below where it stands, the surface is the bottom of a ravine, where monsters live by day.
+ */
+private const val RAVINE = 12
 private const val BESIDE = 4
 private const val FARTHER = 12
 private const val WALK_TICKS = 6.0

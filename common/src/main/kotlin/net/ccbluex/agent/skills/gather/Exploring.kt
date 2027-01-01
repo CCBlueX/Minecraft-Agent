@@ -47,11 +47,17 @@ import kotlin.math.sin
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public suspend fun Agent.explore(): Boolean {
+public suspend fun Agent.explore(): Boolean = staysBelow() && tunnelOn() || exploreAbove()
+
+/**
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.exploreAbove(): Boolean {
     val player = body.player
     val level = body.level
     val random = navigator.random
-    if (staysBelow() && tunnelOn()) return true
     var water: BlockPos? = null
     repeat(8) { attempt ->
         if (!player.isAlive) return false

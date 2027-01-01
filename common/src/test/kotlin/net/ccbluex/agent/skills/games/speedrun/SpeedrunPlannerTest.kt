@@ -95,6 +95,14 @@ class SpeedrunPlannerTest {
     }
 
     @Test
+    fun `hunts when hungry, but not at night`() {
+        val hunt = SpeedrunGoal.Obtain(Step.Hunt(Prey.FOOD))
+        val hungry = SpeedrunState(items = castGear, foodLevel = 8)
+        assertEquals(hunt, first(hungry).goal)
+        assertFalse(hunt in goals(hungry.copy(isNight = true)))
+    }
+
+    @Test
     fun `takes the gravel it comes by before the iron`() {
         val armed = carrying(Items.STONE_PICKAXE to 2, Items.STONE_SWORD to 1).copy(gravelNear = true)
         val gravel = Step.Gather(Resource.GRAVEL, 3)

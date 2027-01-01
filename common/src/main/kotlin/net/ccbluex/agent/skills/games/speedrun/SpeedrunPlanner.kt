@@ -151,7 +151,8 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
     private fun food(): SpeedrunGoal? = when {
         state.food >= MEALS -> null
         state.count(Items.HAY_BLOCK) > 0 -> obtain(setOf(Items.BREAD), BREAD_PER_HAY)
-        state.preyNear && state.count(WEAPONS) > 0 || state.food == 0 && state.foodLevel <= Eat.HUNGRY ->
+        state.preyNear && state.count(WEAPONS) > 0 ||
+            state.food == 0 && state.foodLevel <= Eat.HUNGRY && !state.isNight ->
             SpeedrunGoal.Obtain(CraftStep.Hunt(Prey.FOOD))
         else -> null
     }

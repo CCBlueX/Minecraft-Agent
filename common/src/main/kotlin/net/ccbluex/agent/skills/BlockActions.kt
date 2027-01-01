@@ -257,7 +257,9 @@ private suspend fun Agent.findSupport(pos: BlockPos, walks: Boolean): Direction?
     val supports = (listOf(Direction.DOWN) + Direction.Plane.HORIZONTAL + Direction.UP)
         .filter { !level.getBlockState(pos.relative(it)).getCollisionShape(level, pos.relative(it)).isEmpty }
     fun seenSupport() = supports.firstOrNull { seenPoint(pos.relative(it), it.opposite) != null }
-    return seenSupport() ?: supports.firstOrNull { walks && reach(pos.relative(it), it.opposite) }?.let { seenSupport() }
+    val seen = seenSupport()
+    if (seen != null || !walks) return seen
+    return supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seenSupport() }
 }
 
 private suspend fun Agent.placeAgainst(slot: Int, pos: BlockPos, against: BlockPos, face: Direction): Boolean {

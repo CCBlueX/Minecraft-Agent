@@ -77,6 +77,7 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
             items = items,
             food = stacks.filter(Eat::isFood).sumOf { it.count },
             foodLevel = player.foodData.foodLevel,
+            isNight = level.isDarkOutside,
             tableNear = findTable(feet) != null,
             furnaceNear = hasNear(feet, Blocks.FURNACE),
             netherPortalLit = PortalFrames.findLitPortal(level, feet, radius = 24) != null,
