@@ -58,6 +58,16 @@ class KitsTest {
         assertFalse(skillsFor(noPearls).any { it.kind == Skill.PEARL })
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a fighter pillars up only where the rules ask for it`() {
+        assertFalse(skillsFor(Rules.DEFAULT).any { it.kind == Skill.PILLAR })
+        val rules = Rules(skills = Rules.DEFAULT.skills + Skill.PILLAR)
+        assertTrue(skillsFor(rules).any { it.kind == Skill.PILLAR })
+    }
+
     @Test
     fun `the catalogue runs in skill priority order`() {
         val priorities = SkillRunner(skillsFor(Rules.DEFAULT)).skills.associate { it.kind to it.priority }
