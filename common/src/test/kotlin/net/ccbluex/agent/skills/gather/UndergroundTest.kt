@@ -289,7 +289,8 @@ class UndergroundTest {
             harness.mcLevel.isNight = isNight
             harness.mcPlayer.health = health
             assertTrue(harness.run(maxTicks = 4_000) { explore() })
-            assertEquals(isNight && health < 15f, harness.mcPlayer.blockY < 0, "ended at ${harness.mcPlayer.position()}")
+            val isBelow = harness.mcPlayer.blockY < 0
+            assertEquals(isNight && health < 15f, isBelow, "ended at ${harness.mcPlayer.position()}")
         }
     }
 
