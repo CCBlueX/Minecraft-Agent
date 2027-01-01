@@ -188,34 +188,19 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
         height != null && player.blockY > height + 4 -> {
             listener.step("mining down for $name from y=${player.blockY}")
             digShaft(player.blockY - height) { findBlock(resource, emptySet(), allows) == null } > 0 ||
-                directions.any { digStairsDown(it, 6) > 0 } || directions.any { crossCave(it) }
+                directions.any { digStairsDown(it, 6) > 0 } || crossCave(player.blockPosition().relative(facing, CAVE_WIDTH))
         }
         else -> directions.any { direction ->
             listener.step("tunnelling for $name towards $direction at y=${player.blockY}")
             digTunnel(direction, 32) { findBlock(resource, emptySet(), allows) == null } > 0
-        } || directions.any { crossCave(it) }
+        } || crossCave(player.blockPosition().relative(facing, CAVE_WIDTH))
     }
-}
-
-/**
- * Crosses a cave that closes it in towards [direction], unless monsters are there: new rock is nearer than the surface.
- *
- * @agent claude-opus-5-6
- */
-private suspend fun Agent.crossCave(direction: Direction): Boolean {
-    val feet = body.player.blockPosition()
-    val beyond = feet.relative(direction, CAVE_WIDTH)
-    if (isHaunted(body.level, feet) || isHaunted(body.level, beyond)) return false
-    listener.step("crossing a cave to ${beyond.toShortString()}")
-    return goTo(Vec3.atBottomCenterOf(beyond), 4.0) == Ending.ARRIVED
 }
 
 /**
  * Less deep than this, a block is walked to, not dug to.
  */
 private const val SHALLOW = 8
-
-private const val CAVE_WIDTH = 16
 
 private const val FAR = 64
 private const val FAR_DEPTH = 80

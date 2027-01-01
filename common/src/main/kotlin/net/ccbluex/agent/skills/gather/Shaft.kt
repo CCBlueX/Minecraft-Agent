@@ -56,7 +56,7 @@ public suspend fun Agent.digShaft(
     return top - player.blockY
 }
 
-private fun Agent.canDigDown(feet: BlockPos, mayOpen: Predicate<BlockPos>): Boolean =
+internal fun Agent.canDigDown(feet: BlockPos, mayOpen: Predicate<BlockPos> = Predicate { mayOpenTo(it) }): Boolean =
     mayOpen.test(feet.below()) && landingBelow(body.level, feet.below())?.let(mayOpen::test) == true
 
 private fun Agent.mayOpenTo(cell: BlockPos): Boolean =

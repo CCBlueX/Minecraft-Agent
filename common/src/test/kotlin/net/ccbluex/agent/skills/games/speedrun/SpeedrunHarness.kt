@@ -147,6 +147,7 @@ internal class SpeedrunHarness @JvmOverloads constructor(
         Listener.NONE,
         NavigationRuntime.ticked(Random(0)) { totalTicks.toLong() },
     )
+    val steps = ArrayList<String>()
     val agent: Agent = Agent(
         body,
         navigator,
@@ -155,6 +156,7 @@ internal class SpeedrunHarness @JvmOverloads constructor(
         listener = object : AgentListener {
             override fun step(description: String) {
                 LoggerFactory.getLogger("SpeedrunHarness").info("AGENT STEP: {}", description)
+                steps += description
             }
 
             override fun roundEnded(won: Boolean) {

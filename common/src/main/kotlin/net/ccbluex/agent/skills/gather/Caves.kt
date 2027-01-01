@@ -21,6 +21,12 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Ending
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.danger.stepTo
+import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
@@ -56,6 +62,31 @@ internal fun isWayClosed(level: Level, from: BlockPos, to: BlockPos): Boolean = 
     .none { openCells(level, it) > CAVE || isHaunted(level, it) }
 
 /**
+ * Crosses a cave that closes it in to the spot nearest [target] it can dig on down from, [CAVE_WIDTH] steps away at
+ * most, unless monsters are there. Whether it got to one.
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.crossCave(target: BlockPos): Boolean {
+    val feet = body.player.blockPosition()
+    val beyond = standsAround(body.level, feet).filter { !it.closerThan(feet, WALL) }
+        .sortedBy { it.distSqr(target) }.take(CROSSINGS).firstOrNull { canDigDown(it) && !isHaunted(body.level, it) }
+        ?: return false
+    listener.step("crossing a cave to ${beyond.toShortString()}")
+    return goTo(Vec3.atBottomCenterOf(beyond), 0.5) == Ending.ARRIVED
+}
+
+private fun standsAround(level: Level, feet: BlockPos): Set<BlockPos> {
+    val stands = linkedSetOf(feet)
+    var edge = listOf(feet)
+    repeat(CAVE_WIDTH) {
+        edge = edge.flatMap { from -> Direction.Plane.HORIZONTAL.mapNotNull { stepTo(level, from.relative(it)) } }
+            .filter(stands::add)
+    }
+    return stands
+}
+
+/**
  * Whether [pos] lies in the open or at its edge with monsters around, seen or not.
  *
  * @agent claude-opus-5-6
@@ -74,5 +105,11 @@ private fun openCells(level: BlockGetter, pos: BlockPos): Int =
 private const val TUNNELS = 30
 
 private const val CAVE = 55
+
+/**
+ * So many steps into a cave, what lives there has not noticed it yet.
+ */
+internal const val CAVE_WIDTH = 16
+private const val CROSSINGS = 32
 
 private const val WALL = 5.0

@@ -42,11 +42,18 @@ private fun runFrom(level: BlockGetter, feet: BlockPos, heading: Double): Vec3 {
     for (step in 1..FLEE_DISTANCE) {
         val x = feet.x + 0.5 + cos(heading) * step
         val z = feet.z + 0.5 + sin(heading) * step
-        stand = STEPS.map { BlockPos.containing(x, (stand.y + it).toDouble(), z) }.firstOrNull { canStand(level, it) }
-            ?: break
+        stand = stepTo(level, BlockPos.containing(x, stand.y.toDouble(), z)) ?: break
     }
     return Vec3.atBottomCenterOf(stand)
 }
+
+/**
+ * Where a step to [side] ends: there, one up or up to three down; null where nobody can stand.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun stepTo(level: BlockGetter, side: BlockPos): BlockPos? =
+    STEPS.map(side::above).firstOrNull { canStand(level, it) }
 
 private fun canStand(level: BlockGetter, pos: BlockPos): Boolean =
     level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) &&

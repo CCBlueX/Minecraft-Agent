@@ -83,6 +83,19 @@ class UndergroundTest {
     }
 
     @Test
+    fun `crosses a cave that closes it in to where it can dig on`() {
+        val world = TestWorld().fill(-40, -60, -40, 40, 0, 40, Blocks.STONE.defaultBlockState())
+            .fill(-30, -12, -30, 30, -8, 30, Blocks.AIR.defaultBlockState())
+            .fill(-30, -16, -30, 8, -14, 30, Blocks.WATER.defaultBlockState())
+            .fill(-1, -12, -1, 1, -8, 1, Blocks.STONE.defaultBlockState())
+            .fill(0, -12, 0, 0, -11, 0, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -12, 0)).apply { give(Items.STONE_PICKAXE, 2) }
+        val ore = BlockPos(34, -40, 4)
+        assertTrue(harness.run(maxTicks = 9_000) { digTowards(ore) { it.closerThan(ore, 6.0) } })
+        assertEquals(1, harness.steps.count { it.startsWith("crossing a cave") })
+    }
+
+    @Test
     fun `may break a table it placed itself, but none it found`() {
         val harness = miner(rock().set(4, 1, 0, Blocks.CRAFTING_TABLE.defaultBlockState()))
         harness.give(Items.CRAFTING_TABLE)

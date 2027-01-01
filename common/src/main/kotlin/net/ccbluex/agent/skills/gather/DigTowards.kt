@@ -31,7 +31,8 @@ import kotlin.math.hypot
 
 /**
  * Digs its own way to [target] from [digStart], down first and then along, aside where a cave, a fluid or loose ground
- * is in the way, until [isThere] takes where it stands. Closed in by a cave without monsters it walks on through it.
+ * is in the way, until [isThere] takes where it stands. Closed in by a cave without monsters it crosses
+ * it to where it can dig on.
  * Whether it got there.
  *
  * @agent claude-opus-5-6
@@ -40,6 +41,21 @@ internal suspend fun Agent.digTowards(target: BlockPos, isThere: Predicate<Block
     val player = body.player
     val start = digStart(target)
     if (start != player.blockPosition() && goTo(Vec3.atBottomCenterOf(start), 1.0) != Ending.ARRIVED) return false
+    repeat(MAX_CAVES) {
+        if (digOn(target, isThere)) return true
+        val feet = player.blockPosition()
+        if (isHaunted(body.level, feet) || isHaunted(body.level, target)) return false
+        if (feet.closerThan(target, CAVE_WIDTH.toDouble())) {
+            goTo(Vec3.atBottomCenterOf(target.above()), 3.0)
+            return isThere.test(player.blockPosition())
+        }
+        if (!crossCave(target)) return false
+    }
+    return false
+}
+
+private suspend fun Agent.digOn(target: BlockPos, isThere: Predicate<BlockPos>): Boolean {
+    val player = body.player
     var nearest = Int.MAX_VALUE
     var stalls = 0
     while (player.isAlive && pickaxeTier() > 0 && stalls < MAX_STALLS) {
@@ -50,9 +66,6 @@ internal suspend fun Agent.digTowards(target: BlockPos, isThere: Predicate<Block
         nearest = minOf(nearest, left)
         if (!digLeg(feet, target, stalls) { !isThere.test(it) }) break
     }
-    if (isThere.test(player.blockPosition())) return true
-    if (isHaunted(body.level, player.blockPosition()) || isHaunted(body.level, target)) return false
-    goTo(Vec3.atBottomCenterOf(target.above()), 3.0)
     return isThere.test(player.blockPosition())
 }
 
@@ -136,3 +149,4 @@ internal const val STAIR_TICKS = 60.0
 private const val TUNNEL_TICKS = 40.0
 private const val DETOUR = 4
 private const val MAX_STALLS = 4
+private const val MAX_CAVES = 6
