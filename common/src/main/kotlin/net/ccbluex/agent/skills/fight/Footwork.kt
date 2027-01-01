@@ -191,18 +191,20 @@ internal class Footwork(private val fight: BuiltInFight) {
             Rules.Strafe.RIGHT -> -1..-1
             Rules.Strafe.FREE -> -1..1
         }
-        return forwards.flatMap { forward -> sides.map { side -> move(here, situation, forward, side) } }
+        val chasers = Chasers(fight, situation.opponents)
+        return forwards.flatMap { forward -> sides.map { side -> move(here, situation, chasers, forward, side) } }
     }
 
     /** @agent claude-opus-5-6 */
-    private fun move(here: Vec3, situation: Situation, forward: Int, side: Int): Move {
+    private fun move(here: Vec3, situation: Situation, chasers: Chasers, forward: Int, side: Int): Move {
         val ahead = heading(fight.yRot.toDouble())
-        val way = Vec3(ahead.x * forward + ahead.z * side, 0.0, ahead.z * forward - ahead.x * side)
+        val keys = Vec3(ahead.x * forward + ahead.z * side, 0.0, ahead.z * forward - ahead.x * side)
+        val way = if (keys.lengthSqr() < 1e-4) Vec3.ZERO else keys.normalize()
         val stride = if (!player.onGround()) AIR_STRIDE else if (forward > 0) SPRINT_STRIDE else WALK_STRIDE
         val coast = if (player.onGround()) Vec3.ZERO else player.deltaMovement.horizontal().scale(AIR_TICKS)
-        val step = if (way.lengthSqr() < 1e-4) Vec3.ZERO else way.normalize().scale(stride)
         val isWeaving = strafing && side == strafeDir && (player.onGround() || player.hurtTime == 0)
-        return Move(forward, side, here.add(coast).add(step), isWeaving, situation)
+        val danger = chasers.danger(way, isSprinting = forward > 0)
+        return Move(forward, side, here.add(coast).add(way.scale(stride)), isWeaving, situation, danger)
     }
 
     /** @agent claude-opus-5-6 */

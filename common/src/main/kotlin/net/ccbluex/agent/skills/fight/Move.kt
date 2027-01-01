@@ -31,6 +31,7 @@ public class Move internal constructor(
     public val position: Vec3,
     public val isWeaving: Boolean,
     public val situation: Situation,
+    internal val danger: Double,
 ) {
     public fun distanceTo(entity: LivingEntity): Double =
         Aiming.horizontal(position, entity.position()) - entity.bbWidth / 2
@@ -58,7 +59,7 @@ public class Situation internal constructor(
 internal object Moves {
 
     private const val CROWD_RANGE = 3.8
-    private const val KNOCKBACK = 6.0
+    const val KNOCKBACK = 6.0
     private const val CROWD_KNOCKBACK = 3.0
     private const val VOID_MARGIN = 2.0
     private const val BLAST_RANGE = 5.0
@@ -66,6 +67,7 @@ internal object Moves {
     val DEFAULT: List<Score<Move>> = listOf(
         Score("range", 1.0, ::range),
         Score("crowd", 1.0, ::crowd),
+        Score("danger", 6.0) { move -> -move.danger },
         Score("edge", 2.0, ::edge),
         Score("void", 1.0, ::void),
         Score("push", 0.5, ::push),
