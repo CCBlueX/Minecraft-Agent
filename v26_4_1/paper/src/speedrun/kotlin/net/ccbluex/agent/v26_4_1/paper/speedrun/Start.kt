@@ -32,7 +32,8 @@ internal enum class Start(private val items: Map<Material, Int>) {
     SPAWN(emptyMap()),
     PORTAL(
         mapOf(
-            Material.IRON_PICKAXE to 1, Material.STONE_AXE to 1, Material.SHIELD to 1, Material.WATER_BUCKET to 1,
+            Material.IRON_PICKAXE to 1, Material.STONE_PICKAXE to 1, Material.STONE_AXE to 1, Material.SHIELD to 1,
+            Material.WATER_BUCKET to 1, Material.OAK_PLANKS to 12, Material.STICK to 4,
             Material.FLINT_AND_STEEL to 1, Material.COBBLESTONE to 64, Material.BREAD to 16,
         ),
     ),

@@ -30,6 +30,7 @@ import net.ccbluex.agent.skills.craft.smelt
 import net.ccbluex.agent.skills.dragon.DragonResult
 import net.ccbluex.agent.skills.dragon.fightEnderDragon
 import net.ccbluex.agent.skills.gather.Resource
+import net.ccbluex.agent.skills.gather.climbToSurface
 import net.ccbluex.agent.skills.gather.depth
 import net.ccbluex.agent.skills.gather.digShaft
 import net.ccbluex.agent.skills.gather.explore
@@ -106,21 +107,24 @@ internal class SpeedrunSkills(
 
     private suspend fun obtain(step: Step): GoalResult = when (step) {
         is Step.Gather ->
-            (step.resource == Resource.STONE && agent.depth() <= STONE_DEPTH && digForStone(step.count) || gather(step)).orFailed("none in reach")
+            (step.resource == Resource.STONE && digForStone(step.count) || gather(step)).orFailed("none in reach")
         is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
         is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
         is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels, stays = true) > 0).orFailed("could not smelt")
         is Step.Stuck -> GoalResult.Failed(step.reason)
     }
 
-    private suspend fun gather(step: Step.Gather): Boolean = agent.gather(step.resource, step.count) { cell ->
-        step.resource == Resource.LOGS || !isHaunted(agent.body.level, cell)
+    private suspend fun gather(step: Step.Gather): Boolean {
+        val isWood = step.resource == Resource.LOGS
+        if (isWood && agent.depth() > TREE_DEPTH) agent.climbToSurface()
+        return agent.gather(step.resource, step.count) { isWood || !isHaunted(agent.body.level, it) }
     }
 
     /**
      * Digs straight down for stone, which is on the way to iron and lava anyway and drops at its feet.
      */
     private suspend fun digForStone(count: Int): Boolean {
+        if (agent.depth() > STONE_DEPTH) return false
         fun carried() = agent.countOf(Resource.STONE.drops)
         val before = carried()
         agent.digShaft(count * 2) { carried() < before + count }
@@ -197,7 +201,8 @@ internal class SpeedrunSkills(
         /**
          * How often it looks for a lava pool on new ground before it digs: a shaft down to the lava costs as much.
          */
-        const val STONE_DEPTH = 32
         const val SURFACE_SEARCHES = 6
+        const val STONE_DEPTH = 32
+        const val TREE_DEPTH = 8
     }
 }

@@ -30,6 +30,7 @@ import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIsNot
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
@@ -58,7 +59,7 @@ class SpeedrunPlannerTest {
     @Test
     fun `starts with logs and ends every Overworld list by exploring`() {
         assertEquals(
-            listOf(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 11)), SpeedrunGoal.Explore),
+            listOf(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 12)), SpeedrunGoal.Explore),
             goals(SpeedrunState()),
         )
     }
@@ -92,6 +93,16 @@ class SpeedrunPlannerTest {
         )
         val geared = state.copy(items = castGear + (Items.BEDS.first() to 5), food = 4)
         assertFalse(goals(geared).any { it is SpeedrunGoal.Place })
+    }
+
+    @Test
+    fun `makes a spare pickaxe while it has the wood`() {
+        val carried = carrying(
+            Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.COBBLESTONE to 16, Items.STICK to 4,
+        ).copy(tableNear = true)
+        assertIs<Step.Craft>(assertIs<SpeedrunGoal.Obtain>(first(carried).goal).step)
+        val withoutWood = carried.copy(items = carried.items - Items.STICK)
+        assertIsNot<Step.Craft>(assertIs<SpeedrunGoal.Obtain>(first(withoutWood).goal).step)
     }
 
     @Test

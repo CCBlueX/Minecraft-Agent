@@ -60,6 +60,8 @@ public fun interface SpeedrunPlanner {
 @OptIn(ExperimentalAgentApi::class)
 private class AnyPercentPlan(private val state: SpeedrunState) {
 
+    private val sparePickaxe = obtain(setOf(Items.STONE_PICKAXE), 2)
+        .takeIf { state.count(GOOD_PICKAXES) < 2 && (it as? SpeedrunGoal.Obtain)?.step is CraftStep.Craft }
     private val eyes = state.count(Items.ENDER_EYE)
     private val powder = state.count(Items.BLAZE_POWDER) + state.count(Items.BLAZE_ROD) * 2
     private val pearls = state.count(Items.ENDER_PEARL)
@@ -153,6 +155,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         state.count(PICKAXES) == 0 && wood() < WOOD ->
             SpeedrunGoal.Obtain(CraftStep.Gather(Resource.LOGS, WOOD - wood()))
         state.count(WEAPONS) == 0 -> obtain(setOf(Items.STONE_SWORD), 1)
+        sparePickaxe != null -> sparePickaxe
         state.count(MOLD_BLOCKS) < WALL_BLOCKS && state.count(PICKAXES) > 0 && ironMissing() > 0 ->
             SpeedrunGoal.Obtain(CraftStep.Gather(Resource.STONE, WALL_BLOCKS))
         ironMissing() > 0 -> obtain(setOf(Items.IRON_INGOT), ironMissing())
@@ -213,9 +216,10 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
          * Below this food level health does not come back.
          */
         const val HEALS = 18
-        const val WOOD = 11
+        const val WOOD = 12
         const val TABLE_PLANKS = 4
-        val PICKAXES = setOf(Items.WOODEN_PICKAXE, Items.STONE_PICKAXE, Items.IRON_PICKAXE)
+        val GOOD_PICKAXES = setOf(Items.STONE_PICKAXE, Items.IRON_PICKAXE)
+        val PICKAXES = GOOD_PICKAXES + Items.WOODEN_PICKAXE
         val WEAPONS = setOf(
             Items.STONE_AXE, Items.STONE_SWORD, Items.IRON_AXE, Items.IRON_SWORD,
             Items.DIAMOND_AXE, Items.DIAMOND_SWORD, Items.NETHERITE_AXE, Items.NETHERITE_SWORD,
