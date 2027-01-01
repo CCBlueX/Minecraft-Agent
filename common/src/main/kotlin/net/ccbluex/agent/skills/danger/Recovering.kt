@@ -54,7 +54,6 @@ import net.ccbluex.agent.world.entity.Inventory
 public suspend fun Agent.recover(health: Float = 16f, maxTicks: Int = 1_200): Boolean {
     val player = body.player
     listener.step("shutting itself in to heal")
-    takeCover()
     if (!shutIn()) return false
     if (!canHeal() && depth() <= ESCAPE_LEVELS && body.level.isDarkOutside) waitForMorning()
     tickUntil { ticks ->

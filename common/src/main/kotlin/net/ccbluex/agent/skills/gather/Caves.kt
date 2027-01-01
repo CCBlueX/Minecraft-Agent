@@ -77,7 +77,7 @@ internal suspend fun Agent.crossCave(target: BlockPos): Boolean {
     return goTo(Vec3.atBottomCenterOf(beyond), 0.5) == Ending.ARRIVED
 }
 
-internal fun standsAround(level: Level, feet: BlockPos): Set<BlockPos> {
+private fun standsAround(level: Level, feet: BlockPos): Set<BlockPos> {
     val stands = linkedSetOf(feet)
     var edge = listOf(feet)
     repeat(CAVE_WIDTH) {
