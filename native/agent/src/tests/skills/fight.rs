@@ -1,0 +1,182 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::puppet::Theater;
+use crate::math::{Aabb, DVec3};
+use crate::navigation::Rotation;
+use crate::skills::fight::{Decision, Fight, Skill};
+use crate::skills::void_rescue::VoidRescue;
+use crate::skills::{Agent, Eat, Entity, Living, Obstacle, Tasks};
+use crate::testing::arena::{Arena, Scenario};
+use rstest::rstest;
+use std::sync::{Arc, Mutex};
+
+const START: DVec3 = DVec3::new(0.5, 11.0, 3.0);
+
+/// @agent claude-opus-5-6
+fn cow(pos: DVec3, health: f32) -> Entity {
+    Entity {
+        id: 7,
+        kind: 30,
+        pos,
+        delta_movement: DVec3::ZERO,
+        rotation: Rotation::default(),
+        on_ground: true,
+        owner: None,
+        bounds: Aabb::new(
+            pos - DVec3::new(0.45, 0.0, 0.45),
+            pos + DVec3::new(0.45, 1.4, 0.45),
+        ),
+        has_custom_name: false,
+        item: None,
+        living: Some(Box::new(Living {
+            health,
+            max_health: 10.0,
+            ..Living::default()
+        })),
+    }
+}
+
+#[rstest]
+#[case(Some(0.0), None)]
+#[case(None, Some(Obstacle::Escaped))]
+fn a_fight_ends_with_the_target(#[case] health: Option<f32>, #[case] end: Option<Obstacle>) {
+    let mut theater = Theater::on_stone();
+    theater.puppet(|puppet| puppet.entities = vec![cow(START, 10.0)]);
+    let result = Arc::new(Mutex::new(None));
+    let shown = Arc::clone(&result);
+    let run = theater.agent.start(|agent| async move {
+        let fought = agent.fight(7).await;
+        *shown.lock().expect("one thread") = Some(fought.err());
+    });
+    for _ in 0..40 {
+        theater.tick();
+    }
+    assert!(!run.is_done());
+    let attacks = theater.puppet(|puppet| {
+        puppet.entities = health
+            .map(|health| cow(START, health))
+            .into_iter()
+            .collect();
+        let actions = puppet.actions.iter();
+        actions.filter(|action| action.contains("attack")).count()
+    });
+    assert!((2..=8).contains(&attacks), "{attacks}");
+    for _ in 0..5 {
+        theater.tick();
+    }
+    assert!(run.is_done());
+    assert_eq!(result.lock().expect("one thread").take(), Some(end));
+}
+
+#[test]
+fn a_cancelled_fight_lets_go() {
+    let mut theater = Theater::on_stone();
+    theater.puppet(|puppet| puppet.entities = vec![cow(START, 10.0)]);
+    let run = theater
+        .agent
+        .start(|agent| async move { agent.fight(7).await });
+    for _ in 0..10 {
+        theater.tick();
+    }
+    let target = |agent: &Agent| agent.with_fight(|fight| fight.target());
+    assert_eq!(target(&theater.agent), Some(7));
+    drop(run);
+    for _ in 0..3 {
+        theater.tick();
+    }
+    assert_eq!(target(&theater.agent), None);
+}
+
+#[test]
+fn a_fight_comes_after_rescue_and_meals() {
+    let theater = Theater::on_stone();
+    theater.agent.tasks(|tasks| tasks.push(Eat::default()));
+    theater.agent.defend();
+    theater.agent.defend();
+    theater.agent.tasks(|tasks| {
+        let order = (
+            tasks.position::<VoidRescue>(),
+            tasks.position::<Eat>(),
+            tasks.position::<Fight>(),
+        );
+        assert_eq!(order, (Some(0), Some(1), Some(2)));
+        assert_eq!(tasks.len(), 3);
+    });
+}
+
+#[test]
+fn a_listener_hears_why() {
+    let scenario = Scenario::named("sword_1v2").expect("the scenario exists");
+    let mut arena = Arena::new(scenario, 3);
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    let hears = Arc::clone(&heard);
+    arena.agents()[0].with_fight(|fight| {
+        fight.listen(move |decision| hears.lock().expect("one thread").push(decision));
+    });
+    arena.fight();
+    let heard = heard.lock().expect("one thread");
+    let has = |is: fn(&Decision) -> bool| heard.iter().any(is);
+    assert!(has(|decision| matches!(decision, Decision::Target(_))));
+    assert!(has(|decision| matches!(decision, Decision::Focus(_, _))));
+    assert!(has(|decision| matches!(
+        decision,
+        Decision::Move(_, _, "danger")
+    )));
+}
+
+#[test]
+fn an_archer_hits_with_single_shots() {
+    let scenario = Scenario::named("uhc_1v1").expect("the scenario exists");
+    let arena = &mut Arena::new(scenario, 1);
+    for agent in arena.agents() {
+        agent.tasks(|tasks| *tasks = Tasks::default());
+    }
+    let agent = arena.agents()[0].clone();
+    let run = agent.start(|agent| async move {
+        for _ in 0..3 {
+            agent.shoot_at(1).await.expect("the other is there");
+        }
+    });
+    for _ in 0..200 {
+        arena.step();
+    }
+    assert!(run.is_done());
+    let health = arena.agents()[1].read(|body| body.vitals().health);
+    assert!(health < 15.0, "{health}");
+}
+
+#[test]
+fn a_forbidden_skill_stays_unused() {
+    let scenario = Scenario::named("uhc_1v1").expect("the scenario exists");
+    let mut arena = Arena::new(scenario, 2);
+    let used = Arc::new(Mutex::new(Vec::new()));
+    let uses = Arc::clone(&used);
+    arena.agents()[0].with_fight(|fight| {
+        fight.rules.forbidden.push(Skill::Bow);
+        fight.listen(move |decision| {
+            if let Decision::Use(skill) = decision {
+                uses.lock().expect("one thread").push(skill);
+            }
+        });
+    });
+    arena.fight();
+    let used = used.lock().expect("one thread");
+    assert!(!used.is_empty() && !used.contains(&Skill::Bow), "{used:?}");
+}

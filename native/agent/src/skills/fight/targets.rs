@@ -39,6 +39,7 @@ struct Trail {
 #[derive(Default)]
 pub(super) struct Targets {
     pub(super) engaged: Option<i32>,
+    pub(super) ended: Option<(i32, bool)>,
     pub(super) is_opponent: Option<IsOpponent>,
     attacker: Option<(i32, u64)>,
     hurt_time: u8,
@@ -64,8 +65,14 @@ impl Targets {
             entity.filter(|entity| entity.pos.distance(pos) <= farthest)
         };
         if let Some(engaged) = self.engaged {
-            self.engaged = living(engaged).map(|entity| entity.id);
-            return self.engaged;
+            if living(engaged).is_some() {
+                return self.engaged;
+            }
+            let mut entities = body.entities().iter();
+            let has_won = entities.any(|entity| entity.id == engaged && !is_alive(entity));
+            self.ended = Some((engaged, has_won));
+            self.engaged = None;
+            return None;
         }
         let in_area = |entity: &&Entity| rules.is_inside(entity.pos);
         let attacker = self.attacker.filter(|_| rules.retaliates);
@@ -92,6 +99,12 @@ impl Targets {
             .filter(in_area)
             .filter(|kept| nearest.is_none_or(|nearest| distance(kept) <= distance(nearest) + 2.0));
         kept.or(nearest).or(hitter).map(|entity| entity.id)
+    }
+
+    pub(super) fn give_up(&mut self) {
+        if let Some(engaged) = self.engaged.take() {
+            self.ended = Some((engaged, false));
+        }
     }
 
     fn watch_attacker(&mut self, body: &dyn Body, rules: &Rules, tick: u64) {

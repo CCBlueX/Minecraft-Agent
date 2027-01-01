@@ -20,8 +20,8 @@
 use super::{Fighter, Scenario};
 use crate::math::{BlockPos, DVec3};
 use crate::navigation::{Body, Rotation, clip};
-use crate::simulation::{Input, Shot};
-use crate::skills::shoot::{Archer, Clearance};
+use crate::simulation::Input;
+use crate::skills::shoot::{Archer, Clearance, Launcher};
 use crate::testing::{AIR, STONE, world};
 use crate::world::{Mechanics, Region};
 use fastrand::Rng;
@@ -152,13 +152,13 @@ fn ground(doing: Doing, distance: u32) -> Region {
 }
 
 /// @agent claude-opus-5-6
-fn is_hit(region: &Region, doing: Doing, distance: u32, seed: u64) -> bool {
+fn is_hit(region: &Region, launcher: Launcher, doing: Doing, distance: u32, seed: u64) -> bool {
     let mut random = Rng::with_seed(seed << 8 | u64::from(distance));
     let mut shooter = archer(0, DVec3::Y);
     let start = DVec3::new(0.0, 1.0, f64::from(distance));
     let mut target = Runner::new(doing, start, random.fork());
     let mut archer = Archer::default();
-    let shot = Shot::bow(20).expect("the bow is drawn");
+    let shot = launcher.shot(20).expect("the bow is drawn");
     let mut aim = None;
     for tick in 0..40 {
         target.tick(region, tick);
@@ -197,7 +197,7 @@ fn is_hit(region: &Region, doing: Doing, distance: u32, seed: u64) -> bool {
 }
 
 /// @agent claude-opus-5-6
-pub fn hits(shots: usize, threads: usize) -> Hits {
+pub fn hits(launcher: Launcher, shots: usize, threads: usize) -> Hits {
     let cases: Vec<_> = Doing::VARIANTS
         .iter()
         .flat_map(|doing| Hits::DISTANCES.map(|distance| (*doing, distance)))
@@ -212,7 +212,7 @@ pub fn hits(shots: usize, threads: usize) -> Hits {
                 return shot;
             };
             let seed = (index % shots) as u64;
-            shot.push((index, is_hit(region, *doing, *distance, seed)));
+            shot.push((index, is_hit(region, launcher, *doing, *distance, seed)));
         }
     };
     let mut all: Vec<(usize, bool)> = thread::scope(|scope| {

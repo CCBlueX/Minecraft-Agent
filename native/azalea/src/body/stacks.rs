@@ -67,6 +67,7 @@ fn enchantment(kind: &data::Enchantment) -> Option<Enchantment> {
         data::Enchantment::FireAspect => Enchantment::FireAspect,
         data::Enchantment::Fortune => Enchantment::Fortune,
         data::Enchantment::Knockback => Enchantment::Knockback,
+        data::Enchantment::Loyalty => Enchantment::Loyalty,
         data::Enchantment::Protection => Enchantment::Protection,
         data::Enchantment::Sharpness => Enchantment::Sharpness,
         data::Enchantment::SilkTouch => Enchantment::SilkTouch,

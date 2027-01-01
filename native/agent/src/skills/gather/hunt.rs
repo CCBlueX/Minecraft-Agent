@@ -127,7 +127,7 @@ impl Agent {
         })
     }
 
-    fn entity(&self, id: i32) -> Option<Entity> {
+    pub(in crate::skills) fn entity(&self, id: i32) -> Option<Entity> {
         self.read(|body| {
             body.entities()
                 .iter()

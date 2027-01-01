@@ -269,8 +269,9 @@ impl Agent {
             state.terrain = Some(Arc::clone(terrain));
             mem::take(&mut state.is_busy)
         };
-        if !is_busy {
-            self.0.scope.tick();
+        match is_busy {
+            true => self.0.scope.drop_cancelled(),
+            false => self.0.scope.tick(),
         }
         let mut tasks = lock(&self.0.tasks).take();
         tasks.tick(self);

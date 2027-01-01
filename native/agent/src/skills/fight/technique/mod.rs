@@ -18,6 +18,7 @@
  */
 
 mod blasting;
+mod bow;
 mod buckets;
 mod healing;
 mod placing;
@@ -26,12 +27,13 @@ mod smash;
 mod throwing;
 
 pub use blasting::{Anchor, Crystal};
+pub use bow::Bow;
 pub use buckets::{Drain, LavaTap, WaterClutch, WebEscape};
 pub use healing::{GoldenApple, Soup, Splash};
 pub use placing::{BlockPearl, Cobweb};
 pub use shielding::{Guard, ShieldBreak, Totem};
 pub use smash::MaceSmash;
-pub use throwing::{Bow, EscapePearl, Pearl, Rod, Throw};
+pub use throwing::{EscapePearl, Pearl, Rod, Throw};
 
 use super::scene::Scene;
 use crate::skills::FightingStyle;

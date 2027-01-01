@@ -18,6 +18,7 @@
  */
 
 mod blast;
+mod bout;
 mod chaser;
 mod footwork;
 mod ground;
@@ -40,11 +41,11 @@ pub use technique::{Skill, Technique, Techniques};
 
 pub(super) use ground::{VOID_DEPTH, has_floor, is_solid};
 
-use super::shoot::Archer;
-use super::{Agent, Body, Entity, Pace, Personality, SkillLevel, Task};
+use super::shoot::{Archer, Launcher};
+use super::{Agent, Body, Entity, Pace, Personality, SkillLevel, Task, Walk};
 use crate::item::{ItemKind, MAIN, OFFHAND};
 use crate::math::{DVec3, gaussian};
-use crate::navigation::Rotation;
+use crate::navigation::{Ending, Rotation};
 use crate::pathfinder::route::Near;
 use crate::simulation::Input;
 use crate::world::Region;
@@ -92,7 +93,8 @@ pub struct Fight {
     hurt_time: u8,
     had_totem: bool,
     popped_at: Option<u64>,
-    chased: Option<DVec3>,
+    chased: Option<(DVec3, Walk)>,
+    failed_walks: u32,
 }
 
 impl Fight {
@@ -116,12 +118,26 @@ impl Fight {
             had_totem: false,
             popped_at: None,
             chased: None,
+            failed_walks: 0,
             skill_level,
         }
     }
 
     pub fn attack(&mut self, entity: i32) {
         self.targets.engaged = Some(entity);
+        self.targets.ended = None;
+        self.failed_walks = 0;
+    }
+
+    fn leave(&mut self, entity: i32) {
+        if self.targets.engaged == Some(entity) {
+            self.targets.engaged = None;
+        }
+    }
+
+    pub fn has_won(&self, entity: i32) -> Option<bool> {
+        let ended = self.targets.ended.filter(|(ended, _)| *ended == entity);
+        ended.map(|(_, has_won)| has_won)
     }
 
     pub fn hunt(&mut self, is_opponent: impl Fn(&Entity) -> bool + Send + 'static) {
@@ -264,10 +280,11 @@ impl Fight {
 
     fn watch(&mut self, body: &dyn Body, region: &Region) {
         let inventory = body.inventory();
-        let has_bow = MAIN
-            .clone()
-            .any(|slot| body.catalog().kind(inventory.get(slot).item) == ItemKind::Bow);
-        if has_bow {
+        let throws = MAIN.clone().any(|slot| {
+            let kind = body.catalog().kind(inventory.get(slot).item);
+            kind == ItemKind::EnderPearl || Launcher::of(kind).is_some()
+        });
+        if throws {
             self.archer.tick(body, region);
         }
     }
@@ -301,6 +318,27 @@ impl Fight {
         self.stop_chasing(agent);
     }
 
+    fn chase(&mut self, agent: &Agent, pos: DVec3) {
+        let ending = self.chased.and_then(|(_, walk)| agent.ending_of(walk));
+        if matches!(ending, Some(Ending::Failed(_) | Ending::Stuck)) {
+            self.failed_walks += 1;
+            if self.failed_walks >= 5 {
+                self.targets.give_up();
+            }
+        }
+        let is_near = self
+            .chased
+            .is_some_and(|(goal, _)| goal.distance(pos) < 1.0);
+        if !is_near || ending.is_some() {
+            let goal = Near {
+                center: pos,
+                radius: 2.0,
+            };
+            let walk = agent.start_walk(Arc::new(goal), None);
+            self.chased = Some((pos, walk));
+        }
+    }
+
     fn stop_chasing(&mut self, agent: &Agent) {
         if self.chased.take().is_some() {
             agent.stop_walking();
@@ -320,19 +358,10 @@ impl Task for Fight {
             Step::Stand => return self.stand(agent),
             Step::Press(keys) => {
                 self.stop_chasing(agent);
+                self.failed_walks = 0;
                 agent.press(keys);
             }
-            Step::Chase(pos) => {
-                let is_near = self.chased.is_some_and(|goal| goal.distance(pos) < 1.0);
-                if !is_near || agent.navigator(|navigator| navigator.is_done()) {
-                    let goal = Near {
-                        center: pos,
-                        radius: 2.0,
-                    };
-                    agent.start_walk(Arc::new(goal), None);
-                    self.chased = Some(pos);
-                }
-            }
+            Step::Chase(pos) => self.chase(agent, pos),
         }
         agent.pause_runs();
     }

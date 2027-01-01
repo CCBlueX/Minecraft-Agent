@@ -18,22 +18,14 @@
  */
 
 use super::{Profile, Skill, Technique};
-use crate::item::{Enchantment, ItemKind, ItemStack};
+use crate::item::ItemKind;
 use crate::math::DVec3;
 use crate::navigation::Rotation;
 use crate::simulation::Shot;
 use crate::skills::Pace;
 use crate::skills::fight::opponent::{flat_distance, nearest_point};
 use crate::skills::fight::scene::Scene;
-use crate::skills::shoot::{self, Clearance};
-
-/// @agent claude-opus-5-6
-#[derive(Debug, Default)]
-pub struct Bow {
-    since: u64,
-    draw: u64,
-    view: Option<Rotation>,
-}
+use crate::skills::shoot;
 
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
@@ -66,16 +58,16 @@ pub struct EscapePearl {
 }
 
 impl Scene<'_> {
-    fn flat_distance(&self) -> f64 {
+    pub(super) fn flat_distance(&self) -> f64 {
         flat_distance(self.player.pos, self.target.pos)
     }
 
-    fn has_other_within(&self, distance: f64) -> bool {
+    pub(super) fn has_other_within(&self, distance: f64) -> bool {
         let mut others = self.others.iter();
         others.any(|other| flat_distance(self.player.pos, other.pos) < distance)
     }
 
-    fn lead(&self, shot: Shot, height: f64) -> Rotation {
+    pub(super) fn lead(&self, shot: Shot, height: f64) -> Rotation {
         let point = self.target.pos + DVec3::Y * height;
         let source = self.eye - DVec3::Y * 0.1;
         let flight = shot.lead(point - source, self.target.motion, 60.0);
@@ -83,88 +75,6 @@ impl Scene<'_> {
             || Rotation::towards(source, point),
             |flight| Rotation::towards(DVec3::ZERO, flight.velocity),
         )
-    }
-}
-
-impl Technique for Bow {
-    fn profile(&self) -> Profile {
-        Profile::new(Skill::Bow, 20, 30)
-    }
-
-    fn can_use(&mut self, scene: &mut Scene) -> bool {
-        let distance = scene.flat_distance();
-        let is_finishing =
-            scene.rules.has_old_combat && scene.target.life <= 8.0 && distance < 15.0;
-        let bow = |kind: ItemKind, stack: &ItemStack| {
-            kind == ItemKind::Bow && stack.enchantment(Enchantment::Infinity) > 0
-        };
-        !is_finishing
-            && (9.0..=45.0).contains(&distance)
-            && scene.has(ItemKind::Bow)
-            && (scene.has(ItemKind::Arrow) || scene.find(bow).is_some())
-            && scene.sees(&scene.target)
-    }
-
-    fn start(&mut self, scene: &mut Scene) {
-        if scene.hold(ItemKind::Bow) {
-            scene.use_held();
-        }
-        self.since = scene.tick;
-        self.draw = scene.delay(20, 40);
-        self.view = None;
-    }
-
-    fn tick(&mut self, scene: &mut Scene) -> bool {
-        scene.holds_attack = true;
-        let (elapsed, distance) = (scene.tick - self.since, scene.flat_distance());
-        if distance < 5.0 || scene.has_other_within(5.0) {
-            let is_drawn = elapsed >= 10;
-            if is_drawn && self.view.is_some_and(|view| scene.is_aimed(view, 9.0)) {
-                scene.body.release_item();
-            }
-            return false;
-        }
-        let drawn = elapsed.clamp(8, 20) as u32;
-        let shot = Shot::bow(drawn).unwrap_or(Shot::TRIDENT);
-        let waits = elapsed < self.draw || self.is_worth_waiting(scene, shot, elapsed - self.draw);
-        let (region, target) = (scene.region(), scene.target.id);
-        let (archer, body) = (&mut *scene.archer, &*scene.body);
-        let aim = archer.aim_at(body, region, target, shot, Clearance::Any);
-        let aim = aim.map_or_else(|| scene.lead(shot, 1.2), |aim| aim.rotation);
-        self.view = Some(aim);
-        scene.look(aim, Pace::Flick);
-        let back = -Rotation { x_rot: 0.0, ..aim }.view();
-        let can_retreat =
-            !scene.rules.guards_edges || scene.ground.has_floor_along(scene.player.pos, back, 4.5);
-        let is_skilled = !scene.rules.has_old_combat && scene.skill_level.technique >= 0.5;
-        if is_skilled && distance < 8.5 && can_retreat {
-            scene.holds_keys = true;
-            scene.keys.forward = -1;
-        }
-        if !waits {
-            scene.body.release_item();
-        }
-        waits
-    }
-}
-
-impl Bow {
-    fn is_worth_waiting(&self, scene: &mut Scene, shot: Shot, overdrawn: u64) -> bool {
-        if overdrawn >= 40 || !scene.body.is_using_item() {
-            return false;
-        }
-        let noise = scene.skill_level.noise;
-        let Some(view) = self
-            .view
-            .filter(|view| scene.is_aimed(*view, 1.0 + 3.0 * noise))
-        else {
-            return true;
-        };
-        let (region, target) = (scene.region(), scene.target.id);
-        let (archer, body) = (&mut *scene.archer, &*scene.body);
-        (overdrawn as f64) < 40.0 * scene.patience
-            && archer.can_predict(target)
-            && !archer.is_steady(body, region, target, shot, overdrawn as u32, view)
     }
 }
 
@@ -316,18 +226,35 @@ impl Technique for Pearl {
     fn tick(&mut self, scene: &mut Scene) -> bool {
         scene.holds_attack = true;
         scene.hold(ItemKind::EnderPearl);
-        let place = scene.target.pos;
-        let pearl = shoot::Pearl::new(scene.body, scene.region());
-        let Some(aim) = pearl.to(place) else {
+        let Some((aim, place)) = self.aim(scene) else {
             return false;
         };
         scene.look(aim, Pace::Flick);
+        let pearl = shoot::Pearl::new(scene.body, scene.region());
         let landing = pearl.landing(scene.body.rotation(), place.y);
         if !landing.is_some_and(|landing| shoot::Pearl::is_at(landing, place)) {
             return scene.tick - self.since <= 10;
         }
         scene.use_held();
         false
+    }
+}
+
+impl Pearl {
+    fn aim(&self, scene: &mut Scene) -> Option<(Rotation, DVec3)> {
+        let (region, target) = (scene.region(), scene.target);
+        let pearl = shoot::Pearl::new(scene.body, region);
+        let aim = pearl.to(target.pos)?;
+        let ticks = pearl
+            .landing(aim, target.pos.y)
+            .map_or(0, |landing| landing.ticks);
+        let body = &*scene.body;
+        let place = scene
+            .archer
+            .expect(body, region, target.id, f64::from(ticks));
+        let place = place.unwrap_or(target.pos);
+        let led = pearl.to(place).map(|aim| (aim, place));
+        led.or(Some((aim, target.pos)))
     }
 }
 

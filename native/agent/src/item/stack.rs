@@ -38,6 +38,7 @@ pub enum Enchantment {
     Fortune,
     Infinity,
     Knockback,
+    Loyalty,
     Protection,
     Sharpness,
     SilkTouch,

@@ -19,6 +19,7 @@
 
 mod agent;
 mod farm;
+mod fight;
 mod gear;
 mod loot;
 mod plan;

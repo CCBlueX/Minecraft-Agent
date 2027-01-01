@@ -20,9 +20,12 @@
 mod archer;
 pub(crate) mod hit_map;
 mod launch;
+mod launcher;
 mod pearl;
 mod release;
+mod shooting;
 
 pub use archer::{Aim, Archer, required_hit_chance};
 pub use launch::Clearance;
+pub use launcher::Launcher;
 pub use pearl::{Landing, Pearl};

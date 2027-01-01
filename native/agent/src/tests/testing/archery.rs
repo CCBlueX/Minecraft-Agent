@@ -17,11 +17,15 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::skills::shoot::Launcher;
 use crate::testing::arena::{Doing, hits};
+use rstest::rstest;
 
-#[test]
-fn arrows_hit_who_moves_on_any_thread_count() {
-    let hits = [1, 4].map(|threads| hits(50, threads));
+#[rstest]
+#[case(Launcher::Bow)]
+#[case(Launcher::Crossbow)]
+fn arrows_hit_who_moves_on_any_thread_count(#[case] launcher: Launcher) {
+    let hits = [1, 4].map(|threads| hits(launcher, 50, threads));
     assert_eq!(hits[0], hits[1]);
     let least = [
         (Doing::Runs, [90, 75, 50]),

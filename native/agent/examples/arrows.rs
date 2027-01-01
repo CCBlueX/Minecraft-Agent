@@ -17,18 +17,20 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use minecraft_agent::skills::shoot::Launcher;
 use minecraft_agent::testing::arena::hits;
 use std::env::{args, var};
 use std::thread::available_parallelism;
+use strum::VariantArray;
 
 fn main() {
     let shots = args().nth(1).map(|shots| shots.parse());
     let shots = shots.map_or(200, |shots| shots.expect("the shots are a number"));
     let threads = var("THREADS").ok().and_then(|threads| threads.parse().ok());
     let threads = threads.unwrap_or_else(|| available_parallelism().map_or(1, usize::from));
-    let hits = hits(shots, threads);
-    println!(
-        "{hits}\n{shots} arrows each, checksum {:016x}",
-        hits.checksum()
-    );
+    for launcher in Launcher::VARIANTS {
+        let hits = hits(*launcher, shots, threads);
+        let checksum = hits.checksum();
+        println!("{hits}\n{shots} shots each with a {launcher}, checksum {checksum:016x}\n");
+    }
 }
