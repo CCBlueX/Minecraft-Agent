@@ -70,7 +70,7 @@ class SpeedrunPlannerTest {
             Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.SHIELD to 1,
             Items.BUCKET to 1, Items.IRON_INGOT to 1,
         )
-        assertEquals(SpeedrunGoal.Obtain(Step.Gather(Resource.GRAVEL, 8)), first(needFlint).goal)
+        assertEquals(SpeedrunGoal.Obtain(Step.Gather(Resource.GRAVEL, 3)), first(needFlint).goal)
 
         val needWater = SpeedrunState(items = castGear - Items.WATER_BUCKET + (Items.BUCKET to 1))
         assertEquals(SpeedrunGoal.FillWater, first(needWater).goal)
@@ -96,6 +96,15 @@ class SpeedrunPlannerTest {
     }
 
     @Test
+    fun `smelts the iron it needs, not all it mined`() {
+        val mined = carrying(
+            Items.STONE_PICKAXE to 2, Items.STONE_SWORD to 1, Items.COBBLESTONE to 24, Items.RAW_IRON to 12,
+            Items.COAL to 4, Items.IRON_INGOT to 1,
+        ).copy(furnaceNear = true)
+        assertEquals(4, assertIs<Step.Smelt>(assertIs<SpeedrunGoal.Obtain>(first(mined).goal).step).count)
+    }
+
+    @Test
     fun `makes a spare pickaxe while it has the wood`() {
         val carried = carrying(
             Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.COBBLESTONE to 16, Items.STICK to 4,
@@ -106,10 +115,13 @@ class SpeedrunPlannerTest {
     }
 
     @Test
-    fun `hunts once it is hungry with nothing to eat`() {
+    fun `hunts for a few meals while it is armed, and once it is hungry`() {
         val hunt = SpeedrunGoal.Obtain(Step.Hunt(Prey.FOOD))
         assertEquals(hunt, first(SpeedrunState(foodLevel = 8)).goal)
         assertFalse(hunt in goals(SpeedrunState(foodLevel = 8, food = 2)))
+        val armed = carrying(Items.STONE_SWORD to 1).copy(preyNear = true)
+        assertEquals(hunt, first(armed).goal)
+        assertFalse(hunt in goals(armed.copy(food = 4)))
     }
 
     @Test

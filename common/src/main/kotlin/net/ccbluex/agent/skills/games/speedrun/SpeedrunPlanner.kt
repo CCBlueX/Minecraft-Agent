@@ -135,7 +135,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
     private fun food(): SpeedrunGoal? = when {
         state.food >= MEALS -> null
         state.count(Items.HAY_BLOCK) > 0 -> obtain(setOf(Items.BREAD), BREAD_PER_HAY)
-        state.foodLevel < HEALS && state.preyNear || state.food == 0 && state.foodLevel <= Eat.HUNGRY ->
+        state.preyNear && state.count(WEAPONS) > 0 || state.food == 0 && state.foodLevel <= Eat.HUNGRY ->
             SpeedrunGoal.Obtain(CraftStep.Hunt(Prey.FOOD))
         else -> null
     }
@@ -158,14 +158,25 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         sparePickaxe != null -> sparePickaxe
         state.count(MOLD_BLOCKS) < WALL_BLOCKS && state.count(PICKAXES) > 0 && ironMissing() > 0 ->
             SpeedrunGoal.Obtain(CraftStep.Gather(Resource.STONE, WALL_BLOCKS))
-        ironMissing() > 0 -> obtain(setOf(Items.IRON_INGOT), ironMissing())
-        !hasBucket && !hasPortalObsidian -> obtain(setOf(Items.BUCKET), 1)
+        ironMissing() > 0 -> iron(ironMissing())
         state.count(Items.SHIELD) == 0 -> obtain(setOf(Items.SHIELD), 1)
+        !hasBucket && !hasPortalObsidian -> obtain(setOf(Items.BUCKET), 1)
         !hasIgniter -> obtain(setOf(Items.FLINT_AND_STEEL), 1)
         hasPortalObsidian -> null
         state.count(Items.WATER_BUCKET) == 0 -> SpeedrunGoal.FillWater
         state.count(MOLD_BLOCKS) < MOLD_BLOCK_COUNT -> obtain(Resource.STONE.drops, MOLD_BLOCK_COUNT)
         else -> null
+    }
+
+    /**
+     * Waits for no more iron than it needs, however much it mined.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun iron(needed: Int): SpeedrunGoal? {
+        val goal = obtain(setOf(Items.IRON_INGOT), needed)
+        val smelt = (goal as? SpeedrunGoal.Obtain)?.step as? CraftStep.Smelt ?: return goal
+        return SpeedrunGoal.Obtain(smelt.copy(count = minOf(smelt.count, needed - state.count(Items.IRON_INGOT))))
     }
 
     private fun wood(): Int {
@@ -210,12 +221,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         const val WALL_BLOCKS = 8
         const val BARTER_GOLD = 12
         const val BREAD_PER_HAY = 3
-        const val MEALS = 2
-
-        /**
-         * Below this food level health does not come back.
-         */
-        const val HEALS = 18
+        const val MEALS = 4
         const val WOOD = 16
         const val TABLE_PLANKS = 4
         val GOOD_PICKAXES = setOf(Items.STONE_PICKAXE, Items.IRON_PICKAXE)
