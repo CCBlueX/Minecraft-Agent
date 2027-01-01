@@ -19,6 +19,7 @@
 
 pub mod field;
 pub mod flight;
+pub mod glide;
 pub mod route;
 pub mod space;
 pub mod terrain;

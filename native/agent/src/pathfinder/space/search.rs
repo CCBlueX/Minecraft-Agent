@@ -21,7 +21,7 @@ use super::bend::straighten;
 use super::grid::Grid;
 use super::hops::{Hops, Progress};
 use super::{Bricks, Space, Travel};
-use crate::math::{BlockPos, DVec3, IVec3};
+use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::field::{Fields, Flood, Levels, Report};
 use crate::pathfinder::route::{Failure, Goal, Limits};
 use std::sync::Arc;
@@ -216,26 +216,9 @@ impl<T: Travel> Search<T> {
 
 impl Space {
     pub fn goals(&self, goal: &dyn Goal) -> Option<Bricks> {
-        let (min, max) = goal.bounds()?;
-        let terrain = self.terrain();
-        let (low, size) = (terrain.min(), terrain.size());
-        let min = min.max(low);
-        let size = (max.min(low + size - 1) - min + 1).max(IVec3::ZERO);
-        let volume: i64 = size.to_array().map(i64::from).iter().product();
-        if volume > 1 << 20 {
-            return None;
-        }
-        let mut goals = Bricks::empty(low, terrain.size());
-        for cell in 0..volume as i32 {
-            let side = IVec3::new(
-                cell % size.x,
-                cell / size.x % size.y,
-                cell / size.x / size.y,
-            );
-            if goal.is_goal(min + side) {
-                goals.set(min + side);
-            }
-        }
-        Some(goals)
+        let (low, size) = (self.terrain().min(), self.terrain().size());
+        let mut goals = Bricks::empty(low, size);
+        goal.visit(low, low + size - 1, &mut |pos| goals.set(pos))
+            .then_some(goals)
     }
 }

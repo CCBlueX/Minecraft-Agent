@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod elytra;
 mod fast;
 mod fluids;
 mod input;
@@ -32,6 +33,7 @@ mod tick;
 mod traits;
 mod travel;
 
+pub use elytra::{Pitch, wrap_degrees, x_rot_towards, y_rot_towards};
 pub use input::{Input, LedgeStop};
 pub use motion::Motion;
 pub use player::Player;

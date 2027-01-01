@@ -18,6 +18,7 @@
  */
 
 mod chunk;
+mod clear;
 mod derive;
 mod edges;
 mod heights;
@@ -27,9 +28,10 @@ pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
 pub(crate) use edges::{Edge, Edges, Spots};
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
-use crate::math::{Aabb, BlockPos, DVec3, Direction, IVec3, block_pos, floor};
+use crate::math::{Aabb, BlockPos, DVec3, Direction, IVec3, floor};
 use crate::world::{Block, BlockFlag, BlockKind, Region, VoxelShape};
 use chunk::Chunk;
+use clear::cells_in;
 use edges::NearEdges;
 use heights::{Body, Fill};
 use rules::class;
@@ -406,58 +408,6 @@ impl Terrain {
         self.is_clear(&body_at(feet.x + 0.5, feet.y, feet.z + 0.5, HEIGHT))
     }
 
-    pub fn is_clear(&self, bounds: &Aabb) -> bool {
-        let (low, high) = span(bounds);
-        self.is_free(low, high, |_| 0) || !cells_in(bounds).any(|pos| self.is_hit(pos, bounds))
-    }
-
-    pub fn is_dry_clear(&self, bounds: &Aabb) -> bool {
-        let (low, high) = span(bounds);
-        self.is_free(low, high, |special| special.water | special.hazard)
-            || !cells_in(bounds).any(|pos| self.is_wet(pos) || self.is_hit(pos, bounds))
-    }
-
-    fn is_wet(&self, pos: BlockPos) -> bool {
-        self.is(pos, |special| special.water | special.hazard)
-            && !self.region.block_state(pos).fluid.is_empty()
-    }
-
-    #[inline(always)]
-    fn is_free(
-        &self,
-        low: BlockPos,
-        high: BlockPos,
-        barred: impl Fn(&Special) -> u64 + Copy,
-    ) -> bool {
-        let from = low.y - 1 - self.min.y;
-        let count = high.y - low.y + 2;
-        if from < 0 || (from & 63) + count > 64 {
-            return false;
-        }
-        let cells = (u64::MAX >> (64 - count)) << (from & 63);
-        let body = cells & (cells - 1);
-        (low.x..=high.x).all(|x| {
-            (low.z..=high.z).all(|z| {
-                let (page, index) = (self.page(x, z, from >> 6), column_index(x, z));
-                page.column(index).clear & body == body
-                    && (!page.has_specials()
-                        || page.special(index, |special| special.shaped | barred(special)) & cells
-                            == 0)
-            })
-        })
-    }
-
-    fn is_hit(&self, pos: BlockPos, bounds: &Aabb) -> bool {
-        !self.is_passable(pos) && {
-            let at = pos.as_dvec3();
-            let is_hit = |part: &Aabb| bounds.intersects(&part.moved(at));
-            match self.fill(pos) {
-                Fill::Shaped(shape) => shape.boxes().iter().any(is_hit),
-                _ => is_hit(&Aabb::BLOCK),
-            }
-        }
-    }
-
     pub(crate) fn add_closed(
         &self,
         bounds: &Aabb,
@@ -502,22 +452,4 @@ pub(crate) fn body_at(x: f64, y: f64, z: f64, height: f64) -> Aabb {
         DVec3::new(x - HALF_WIDTH, y, z - HALF_WIDTH),
         DVec3::new(x + HALF_WIDTH, y + height, z + HALF_WIDTH),
     )
-}
-
-/// @agent claude-opus-5-6
-#[inline(always)]
-pub(crate) fn span(bounds: &Aabb) -> (BlockPos, BlockPos) {
-    (
-        block_pos(bounds.min + 1.0E-7),
-        block_pos(bounds.max - 1.0E-7),
-    )
-}
-
-/// @agent claude-opus-5-6
-fn cells_in(bounds: &Aabb) -> impl Iterator<Item = BlockPos> + use<> {
-    let (low, high) = span(bounds);
-    (low.x..=high.x).flat_map(move |x| {
-        (low.z..=high.z)
-            .flat_map(move |z| (low.y - 1..=high.y).map(move |y| BlockPos::new(x, y, z)))
-    })
 }

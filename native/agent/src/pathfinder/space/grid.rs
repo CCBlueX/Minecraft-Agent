@@ -238,12 +238,19 @@ impl Grid {
             let flat = long + short * (std::f64::consts::SQRT_2 - 1.0);
             travel.cost(DVec3::new(flat, delta.y, 0.0))
         });
-        let Some((min, max)) = goal.bounds().filter(|_| self.levels.is_some()) else {
+        if self.levels.is_none() {
             return line;
-        };
-        let up = f64::from(pos.y.clamp(min.y, max.y) - pos.y);
-        let climb = up.max(0.0) * self.lift + (-up).max(0.0) * self.sink;
-        line.max(f64::from(level) * self.rate + climb)
+        }
+        let climb = goal.bounds().map_or(0.0, |(min, max)| {
+            let up = f64::from(pos.y.clamp(min.y, max.y) - pos.y);
+            up.max(0.0) * self.lift + (-up).max(0.0) * self.sink
+        });
+        let field = f64::from(level) * self.rate + climb;
+        if goal.bounds().is_some() {
+            line.max(field)
+        } else {
+            field
+        }
     }
 }
 

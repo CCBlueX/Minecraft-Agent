@@ -22,6 +22,7 @@ mod goal;
 mod nodes;
 
 pub(crate) use distances::{Buckets, Distances, UNSETTLED};
+pub(crate) use goal::cells;
 pub use goal::{Any, Away, Blocks, Cuboid, Goal, Near, Stage};
 pub(crate) use nodes::{Node, Nodes, START};
 

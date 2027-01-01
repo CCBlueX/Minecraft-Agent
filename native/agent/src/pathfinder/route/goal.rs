@@ -40,6 +40,22 @@ pub trait Goal: Send + Sync {
         ends
     }
 
+    fn visit(&self, low: BlockPos, high: BlockPos, visit: &mut dyn FnMut(BlockPos)) -> bool {
+        let Some((min, max)) = self.bounds() else {
+            return false;
+        };
+        let (min, max) = (min.max(low), max.min(high));
+        let size = (max - min + 1).max(IVec3::ZERO);
+        let volume: i64 = size.to_array().map(i64::from).iter().product();
+        if volume > 1 << 20 {
+            return false;
+        }
+        cells(min, max)
+            .filter(|pos| self.is_goal(*pos))
+            .for_each(visit);
+        true
+    }
+
     fn remaining(&self, pos: BlockPos) -> f64 {
         let _ = pos;
         0.0
@@ -251,4 +267,17 @@ impl Goal for Stage {
     fn remaining(&self, pos: BlockPos) -> f64 {
         self.goal.distance(pos)
     }
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn cells(min: BlockPos, max: BlockPos) -> impl Iterator<Item = BlockPos> {
+    let size = (max - min + 1).max(IVec3::ZERO);
+    (0..size.element_product()).map(move |cell| {
+        let side = IVec3::new(
+            cell % size.x,
+            cell / size.x % size.y,
+            cell / size.x / size.y,
+        );
+        min + side
+    })
 }

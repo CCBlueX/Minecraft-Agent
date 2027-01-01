@@ -19,7 +19,7 @@
 
 use super::{Cube, Space, Travel, center};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos};
-use crate::pathfinder::route::Goal;
+use crate::pathfinder::route::{Goal, cells};
 use rustc_hash::FxHashMap;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -169,7 +169,7 @@ impl Hops {
         (from, hop, here): (u32, &Hop, BlockPos),
         cube: &Cube,
     ) {
-        let end = goal_in(goal, cube, here);
+        let end = goal_in(goal, self.aim, cube, here);
         let cell = end.unwrap_or_else(|| cube.nearest(here));
         let at = if cube.is_plain {
             center(cell)
@@ -259,13 +259,19 @@ impl Hops {
 }
 
 /// @agent claude-opus-5-6
-fn goal_in(goal: &dyn Goal, cube: &Cube, near: BlockPos) -> Option<BlockPos> {
+fn goal_in(
+    goal: &dyn Goal,
+    aim: Option<BlockPos>,
+    cube: &Cube,
+    near: BlockPos,
+) -> Option<BlockPos> {
     let Some((min, max)) = goal.bounds() else {
         let corners = (0..8).map(|corner| {
             let side = IVec3::new(corner & 1, corner >> 1 & 1, corner >> 2);
             cube.min + side * (cube.size - 1)
         });
-        let goals = corners.filter(|pos| goal.is_goal(*pos));
+        let all = corners.chain(aim.map(|aim| cube.nearest(aim)));
+        let goals = all.filter(|pos| goal.is_goal(*pos));
         return goals.min_by_key(|pos| pos.distance_squared(near));
     };
     let (min, max) = (min.max(cube.min), max.min(cube.max()));
@@ -276,16 +282,7 @@ fn goal_in(goal: &dyn Goal, cube: &Cube, near: BlockPos) -> Option<BlockPos> {
     if goal.is_goal(nearest) {
         return Some(nearest);
     }
-    let size = max - min + 1;
-    let cells = (0..size.element_product()).map(|cell| {
-        let side = IVec3::new(
-            cell % size.x,
-            cell / size.x % size.y,
-            cell / size.x / size.y,
-        );
-        min + side
-    });
-    let goals = cells.filter(|pos| goal.is_goal(*pos));
+    let goals = cells(min, max).filter(|pos| goal.is_goal(*pos));
     goals.min_by_key(|pos| pos.distance_squared(near))
 }
 
