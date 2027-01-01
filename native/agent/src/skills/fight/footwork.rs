@@ -175,7 +175,8 @@ impl Footwork {
             return !guards_edges;
         }
         let kept = self.kept_distance(scene).unwrap_or(0.0);
-        distance > (kept + 2.0).max(8.0) || !scene.sees(target)
+        let is_far = distance > (kept + 2.0).max(8.0) && scene.others.is_empty();
+        is_far || !scene.sees(target)
     }
 
     pub(super) fn tick(

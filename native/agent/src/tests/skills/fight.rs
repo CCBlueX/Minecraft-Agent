@@ -181,6 +181,33 @@ fn a_listener_hears_why() {
 }
 
 /// @agent claude-opus-5-6
+#[rstest]
+#[case(1, true)]
+#[case(2, false)]
+fn only_a_lone_opponent_is_run_down(#[case] opponents: i32, #[case] is_run_down: bool) {
+    let mut theater = Theater::on_stone();
+    theater.agent.defend();
+    let start = theater.puppet(|puppet| {
+        let start = puppet.player().pos;
+        let places = (0..opponents).map(|index| start + DVec3::new(f64::from(index), 0.0, 9.5));
+        puppet.entities = places.map(|pos| cow(pos, 10.0)).collect();
+        for (id, entity) in (7..).zip(&mut puppet.entities) {
+            entity.id = id;
+        }
+        start
+    });
+    theater
+        .agent
+        .with_fight(|fight| fight.hunt(|entity| entity.living.is_some()));
+    let mut highest = start.y;
+    for _ in 0..25 {
+        theater.tick();
+        highest = theater.puppet(|puppet| puppet.player().pos.y.max(highest));
+    }
+    assert_eq!(highest > start.y + 1.0, is_run_down);
+}
+
+/// @agent claude-opus-5-6
 #[test]
 fn an_archer_hits_with_single_shots() {
     let scenario = Scenario::named("uhc_1v1").expect("the scenario exists");
