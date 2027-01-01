@@ -44,7 +44,7 @@ impl Campaign<'_> {
                 }
             }
             let way = self.facing(base);
-            let along = if agent.ticks() / 100 % 2 == 0 {
+            let along = if (agent.ticks() / 100).is_multiple_of(2) {
                 1.5
             } else {
                 -1.5
