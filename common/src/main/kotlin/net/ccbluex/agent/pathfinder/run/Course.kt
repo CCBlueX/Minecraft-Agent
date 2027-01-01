@@ -22,19 +22,17 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.terrain.MotionGrid
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.BlockCache
-import net.ccbluex.agent.simulation.BlockGrid
 import net.ccbluex.agent.simulation.BlockMap
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.isHurtByMagma
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Block
-import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.Fluids
-import net.ccbluex.agent.world.block.VoxelShape
 import kotlin.math.abs
 
 /**
@@ -57,24 +55,6 @@ internal class Course(
     private val riskyJumps: Boolean = true,
     field: Field? = null,
 ) {
-
-    /**
-     * Exposes [terrain] to [PlayerMotion] with vanilla collision shapes for known hazards instead of the solid
-     * blocking placeholder [Terrain.shape] uses for coarse pathfinding.
-     *
-     * @agent gemini-4-neon
-     */
-    private class MotionGrid(private val terrain: Terrain) : BlockGrid {
-        override fun state(x: Int, y: Int, z: Int): BlockState = terrain.state(x, y, z)
-        override fun shape(x: Int, y: Int, z: Int): VoxelShape {
-            val s = terrain.state(x, y, z)
-            return if (terrain.isKnown(x, y, z) && Terrain.isHazard(s)) {
-                s.getCollisionShape(terrain.level, BlockPos(x, y, z))
-            } else {
-                terrain.shape(x, y, z)
-            }
-        }
-    }
 
     val start = Runner(
         PlayerMotion(BlockCache(MotionGrid(terrain)), traits).also {

@@ -26,6 +26,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.found
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
+import net.ccbluex.agent.pathfinder.terrain.MotionGrid
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_4_1.toMinecraft
@@ -224,5 +225,17 @@ internal class RunTerrainTest {
         val besideWall = assertNotNull(spots.at(2, 1, 0))
         assertEquals(PlayerMotion.PLAIN_FRICTION, besideWall.launchFriction)
         assertFalse(besideWall.canIceBoost)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a player falls through a bush as in the game`() {
+        val world = TestWorld().fill(0, 0, 0, 0, 0, 0).set(0, 1, 0, Blocks.SWEET_BERRY_BUSH.defaultBlockState())
+        val motion = PlayerMotion(MotionGrid(world.terrain()))
+        motion.reset(TestWorld.feet(0, 3, 0), PlayerMotion.RESTING, onGround = false)
+        repeat(20) { motion.tick(0f, 0, 0, jump = false, sprint = false) }
+        assertEquals(1.0, motion.y)
     }
 }
