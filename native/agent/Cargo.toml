@@ -44,3 +44,7 @@ harness = false
 [[bench]]
 name = "walk"
 harness = false
+
+[[bench]]
+name = "flight"
+harness = false

@@ -58,6 +58,7 @@ pub(super) struct Grid {
     pages: Vec<Option<Box<[Cell; 4096]>>>,
     open: BinaryHeap<Open>,
     nearest: (f64, u32),
+    ends: (BlockPos, BlockPos),
 }
 
 impl Grid {
@@ -93,6 +94,7 @@ impl Grid {
             pages: (0..size.element_product()).map(|_| None).collect(),
             open: BinaryHeap::new(),
             nearest: (goal.distance(entry), 0),
+            ends: goal.bounds().unwrap_or((IVec3::MIN, IVec3::MAX)),
         };
         let key = grid.key(entry);
         grid.nearest.1 = key;
@@ -127,6 +129,11 @@ impl Grid {
             column % self.size.z,
         );
         self.min + (corner << 4) + IVec3::new(key >> 8 & 15, key & 15, key >> 4 & 15)
+    }
+
+    #[inline(always)]
+    fn is_goal(&self, goal: &dyn Goal, pos: BlockPos) -> bool {
+        pos.cmpge(self.ends.0).all() && pos.cmple(self.ends.1).all() && goal.is_goal(pos)
     }
 
     #[inline(always)]
@@ -174,7 +181,7 @@ impl Grid {
             return Progress::Searching;
         }
         let pos = self.pos(open.node);
-        if goal.is_goal(pos) {
+        if self.is_goal(goal, pos) {
             let path = self.path(open.node);
             let points = path.iter().map(|pos| travel.point(space, *pos));
             return Progress::Found(points.collect());
@@ -202,7 +209,7 @@ impl Grid {
             } else {
                 old.is_plain
             };
-            if !is_plain && !goal.is_goal(to) {
+            if !is_plain && !self.is_goal(goal, to) {
                 cost += travel.surcharge(space, to, way.cost, 1.0);
                 if cost >= old.cost {
                     continue;
@@ -228,7 +235,7 @@ impl Grid {
     }
 
     fn estimate(&self, travel: &impl Travel, goal: &dyn Goal, pos: BlockPos, level: u32) -> f64 {
-        if goal.is_goal(pos) {
+        if self.is_goal(goal, pos) {
             return 0.0;
         }
         let line = goal.estimate(pos, &|delta| {

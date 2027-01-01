@@ -24,15 +24,6 @@ use crate::pathfinder::terrain::{Special, Terrain, column_index};
 pub(super) const WIDTH: i32 = 18;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default)]
-struct Cells {
-    free: u64,
-    possible: u64,
-    below: u64,
-    dry: u64,
-}
-
-/// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub(super) struct Tile {
     words: usize,
@@ -43,7 +34,7 @@ pub(super) struct Tile {
 impl Tile {
     pub fn new(terrain: &Terrain, room: &Room, corner: BlockPos) -> Self {
         let words = (terrain.size().y as usize).div_ceil(64);
-        let mut plain = shrink(terrain, &room.roomy, corner, |_, cells| cells.free);
+        let mut plain = shrink(terrain, &room.roomy, corner, strict);
         if room.is_aloft {
             for (index, plain) in plain.iter_mut().enumerate() {
                 let (at, word) = ((index / words) as i32, (index % words) as i32);
@@ -52,21 +43,24 @@ impl Tile {
                 *plain &= !page.column(column_index(x, z)).stand;
             }
         }
-        let open = shrink(terrain, &room.body, corner, |at, cells| {
-            let mut open = cells.free;
+        let mut open = shrink(terrain, &room.body, corner, strict);
+        let possible = shrink(terrain, &room.body, corner, lenient);
+        for (index, (open, possible)) in open.iter_mut().zip(possible).enumerate() {
+            let (column, word) = ((index / words) as i32, (index % words) as i32);
+            let side = IVec3::new(column / WIDTH - 1, 0, column % WIDTH - 1);
+            let at = (corner + side).with_y(terrain.min().y + word * 64);
             let escape = room.escape.map_or(0, |escape| escape.rows(at));
-            let mut unsure = (cells.possible | escape) & !open;
+            let mut unsure = (possible | escape) & !*open;
             while unsure != 0 {
                 let bit = unsure.isolate_lowest_one();
                 unsure ^= bit;
                 let pos = at + IVec3::Y * bit.trailing_zeros() as i32;
                 let body = room.body_at(pos);
                 if body.fits(terrain, &body.in_block(pos)) {
-                    open |= bit;
+                    *open |= bit;
                 }
             }
-            open
-        });
+        }
         Self { words, open, plain }
     }
 
@@ -112,99 +106,95 @@ impl Tile {
 }
 
 /// @agent claude-opus-5-6
+fn strict(clear: u64, special: &Special) -> (u64, u64) {
+    (
+        clear & !special.water,
+        !(special.shaped | special.water | special.hazard),
+    )
+}
+
+/// @agent claude-opus-5-6
+fn lenient(clear: u64, special: &Special) -> (u64, u64) {
+    ((clear | special.shaped) & !special.water, !special.water)
+}
+
+/// @agent claude-opus-5-6
 fn shrink(
     terrain: &Terrain,
     body: &Body,
     corner: BlockPos,
-    choose: impl Fn(BlockPos, &Cells) -> u64,
+    class: fn(u64, &Special) -> (u64, u64),
 ) -> Box<[u64]> {
     let (low, high) = body.cells();
     let words = (terrain.size().y as usize).div_ceil(64);
-    let from = IVec3::new(corner.x - 1 + low.x, 0, corner.z - 1 + low.z);
-    let reach = high.x - low.x;
-    let side = WIDTH + reach;
-    let mut cells = vec![Cells::default(); (side * side) as usize * words];
+    let from = corner + IVec3::new(low.x - 1, 0, low.z - 1);
+    let width = (high.x - low.x + 1) as usize;
+    let side = WIDTH as usize + width - 1;
+    let mut cells = vec![0; side * side * words];
+    let mut column = vec![(0, 0); words];
     for (index, cells) in cells.chunks_exact_mut(words).enumerate() {
-        let x = from.x + index as i32 / side;
-        let z = from.z + index as i32 % side;
-        read(terrain, body, x, z, cells);
-        erode_up(cells, low.y, high.y);
-    }
-    let wide = side as usize * words;
-    erode(&mut cells, wide, reach as usize);
-    for row in cells.chunks_exact_mut(wide) {
-        erode(row, words, reach as usize);
-    }
-    let mut columns = vec![0; (WIDTH * WIDTH) as usize * words].into_boxed_slice();
-    for (index, columns) in columns.chunks_exact_mut(words).enumerate() {
-        let (x, z) = (index as i32 / WIDTH, index as i32 % WIDTH);
-        let cells = &cells[(x * side + z) as usize * words..][..words];
-        for (word, (column, cells)) in columns.iter_mut().zip(cells).enumerate() {
-            let y = terrain.min().y + (word as i32) * 64;
-            *column = choose(BlockPos::new(corner.x + x - 1, y, corner.z + z - 1), cells);
+        let (x, z) = (
+            from.x + (index / side) as i32,
+            from.z + (index % side) as i32,
+        );
+        let place = column_index(x, z);
+        for (word, column) in column.iter_mut().enumerate() {
+            let page = terrain.page(x, z, word as i32);
+            let mut special = page.special_at(place);
+            if !body.is_dry {
+                (special.water, special.hazard) = (0, 0);
+            }
+            *column = class(page.column(place).clear, &special);
+        }
+        for step in steps((high.y - low.y + 1) as usize) {
+            for word in 0..words {
+                column[word].0 &= shifted(words, word, step as i32, 0, |word| column[word].0);
+            }
+        }
+        for (word, cells) in cells.iter_mut().enumerate() {
+            let below = shifted(words, word, low.y - 1, u64::MAX, |word| column[word].1);
+            *cells = below & shifted(words, word, low.y, 0, |word| column[word].0);
         }
     }
-    columns
+    erode(&mut cells, side * words, width);
+    for row in cells.chunks_exact_mut(side * words) {
+        erode(row, words, width);
+    }
+    let rows = cells.chunks_exact(side * words).take(WIDTH as usize);
+    let rows = rows.flat_map(|row| &row[..WIDTH as usize * words]);
+    rows.copied().collect()
 }
 
 /// @agent claude-opus-5-6
-fn read(terrain: &Terrain, body: &Body, x: i32, z: i32, cells: &mut [Cells]) {
-    let index = column_index(x, z);
-    for (word, cells) in cells.iter_mut().enumerate() {
-        let page = terrain.page(x, z, word as i32);
-        let clear = page.column(index).clear;
-        let shaped = page.special(index, |special| special.shaped);
-        let wet = |class: fn(&Special) -> u64| match body.is_dry {
-            true => page.special(index, class),
-            false => 0,
-        };
-        let dry = !wet(|special| special.water);
-        *cells = Cells {
-            free: clear & dry,
-            possible: (clear | shaped) & dry,
-            below: !(shaped | wet(|special| special.water | special.hazard)),
-            dry,
-        };
-    }
-}
-
-/// @agent claude-opus-5-6
-fn erode_up(cells: &mut [Cells], low: i32, high: i32) {
-    let shifted = |cells: &[Cells], word: usize, by: i32, class: fn(&Cells) -> u64, edge: u64| {
-        let at = (word as i32) * 64 + by;
-        let (word, shift) = (at >> 6, (at & 63) as u32);
-        let get = |word: i32| {
-            let cells = usize::try_from(word).ok().and_then(|word| cells.get(word));
-            cells.map_or(edge, class)
-        };
-        if shift == 0 {
-            get(word)
-        } else {
-            get(word) >> shift | get(word + 1) << (64 - shift)
-        }
+#[inline(always)]
+fn shifted(words: usize, word: usize, by: i32, edge: u64, cells: impl Fn(usize) -> u64) -> u64 {
+    let word = word as i32 + (by >> 6);
+    let get = |word: i32| match usize::try_from(word) {
+        Ok(word) if word < words => cells(word),
+        _ => edge,
     };
-    let before = cells.to_vec();
-    for (word, cells) in cells.iter_mut().enumerate() {
-        let below = shifted(&before, word, low - 1, |cells| cells.below, u64::MAX);
-        let dry = shifted(&before, word, low - 1, |cells| cells.dry, u64::MAX);
-        (cells.free, cells.possible) = (below, dry);
-        for by in low..=high {
-            cells.free &= shifted(&before, word, by, |cells| cells.free, 0);
-            cells.possible &= shifted(&before, word, by, |cells| cells.possible, 0);
-        }
+    match by & 63 {
+        0 => get(word),
+        shift => get(word) >> shift | get(word + 1) << (64 - shift),
     }
 }
 
 /// @agent claude-opus-5-6
-fn erode(cells: &mut [Cells], stride: usize, reach: usize) {
-    for index in 0..cells.len() {
-        for step in 1..=reach {
-            let Some(beside) = cells.get(index + step * stride).copied() else {
-                break;
-            };
-            let cells = &mut cells[index];
-            cells.free &= beside.free;
-            cells.possible &= beside.possible;
+fn steps(width: usize) -> impl Iterator<Item = usize> {
+    let mut done = 1;
+    std::iter::from_fn(move || {
+        let step = done.min(width - done);
+        done += step;
+        (step != 0).then_some(step)
+    })
+}
+
+/// @agent claude-opus-5-6
+fn erode(cells: &mut [u64], stride: usize, width: usize) {
+    for step in steps(width) {
+        let step = step * stride;
+        for index in 0..cells.len().saturating_sub(step) {
+            cells[index] &= cells[index + step];
         }
     }
 }

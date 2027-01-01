@@ -25,17 +25,58 @@ use crate::math::{Aabb, BlockPos, block_pos};
 impl Terrain {
     pub fn is_clear(&self, bounds: &Aabb) -> bool {
         let (low, high) = span(bounds);
-        self.is_free(low, high, |_| 0) || !cells_in(bounds).any(|pos| self.is_hit(pos, bounds))
+        self.is_free(low, high, |_| 0)
+            || !self.any(low, high, |_| 0, |pos| self.is_hit(pos, bounds))
     }
 
     pub fn is_dry_clear(&self, bounds: &Aabb) -> bool {
         let (low, high) = span(bounds);
         self.is_free(low, high, |special| special.water | special.hazard)
-            || !cells_in(bounds).any(|pos| self.is_wet(pos) || self.is_hit(pos, bounds))
+            || !self.any(
+                low,
+                high,
+                |special| special.water | special.hazard,
+                |pos| self.is_wet(pos) || self.is_hit(pos, bounds),
+            )
     }
 
     pub fn is_wet_in(&self, bounds: &Aabb) -> bool {
         cells_in(bounds).any(|pos| self.is_wet(pos))
+    }
+
+    #[inline(always)]
+    fn any(
+        &self,
+        low: BlockPos,
+        high: BlockPos,
+        barred: impl Fn(&Special) -> u64,
+        test: impl Fn(BlockPos) -> bool,
+    ) -> bool {
+        let (from, to) = (low.y - 1 - self.min.y, high.y - self.min.y);
+        (low.x..=high.x).any(|x| {
+            (low.z..=high.z).any(|z| {
+                let index = column_index(x, z);
+                (from >> 6..=to >> 6).any(|word| {
+                    let first = (from - word * 64).max(0);
+                    let last = (to - word * 64).min(63);
+                    let cells = (u64::MAX >> (63 - last + first)) << first;
+                    let page = self.page(x, z, word);
+                    let mut suspect = !page.column(index).clear;
+                    if page.has_specials() {
+                        suspect |= page.special(index, &barred);
+                    }
+                    suspect &= cells;
+                    while suspect != 0 {
+                        let y = self.min.y + word * 64 + suspect.trailing_zeros() as i32;
+                        if test(BlockPos::new(x, y, z)) {
+                            return true;
+                        }
+                        suspect &= suspect - 1;
+                    }
+                    false
+                })
+            })
+        })
     }
 
     fn is_wet(&self, pos: BlockPos) -> bool {
