@@ -25,6 +25,8 @@ import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
+import net.minecraft.world.entity.projectile.FireworkRocketEntity
+import net.minecraft.world.item.ItemStack
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
@@ -51,14 +53,21 @@ class NativeElytraTest {
     }
 
     @Test
-    fun `glides as the game does`() {
+    fun `glides as the game does`() = compare(isBoosted = false)
+
+    @Test
+    fun `glides on rockets as the game does`() = compare(isBoosted = true)
+
+    private fun compare(isBoosted: Boolean) {
         assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
         val random = Random(1)
-        val player = TestLevel(TestWorld.flat()).player(Vec3(0.5, 200.0, 0.5))
+        val level = TestLevel(TestWorld.flat())
+        val player = level.player(Vec3(0.5, 200.0, 0.5))
         player.setOnGround(false)
         player.startFallFlying()
         repeat(RUNS) { run ->
-            player.deltaMovement = McVec3(random.nextDouble(-2.0, 2.0), random.nextDouble(-2.0, 2.0), random.nextDouble())
+            val (x, y) = random.nextDouble(-2.0, 2.0) to random.nextDouble(-2.0, 2.0)
+            player.deltaMovement = McVec3(x, y, random.nextDouble())
             player.xRot = random.nextFloat() * 180f - 90f
             player.yRot = random.nextFloat() * 360f - 180f
             repeat(TICKS) { tick ->
@@ -69,8 +78,9 @@ class NativeElytraTest {
                 val before = player.deltaMovement.toAgent()
                 player.setPos(0.5, 200.0, 0.5)
                 player.travel(McVec3.ZERO)
+                if (isBoosted) FireworkRocketEntity(level, ItemStack.EMPTY, player).tick()
                 val game = player.deltaMovement.toAgent()
-                val native = NativeElytra.tick(before, player.yRot, player.xRot, isBoosted = false)
+                val native = NativeElytra.tick(before, player.yRot, player.xRot, isBoosted)
                 val error = maxOf(abs(native.x - game.x), abs(native.y - game.y), abs(native.z - game.z))
                 assertTrue(error <= ROUNDING, "run $run, tick $tick: $native instead of $game from $before")
                 player.deltaMovement = game.toMinecraft()
