@@ -19,14 +19,32 @@
 
 use crate::item::{Click, Item, MenuKind};
 use crate::skills::Agent;
+use crate::tick::next_tick;
+
+const SETTLE_TICKS: u32 = 10;
 
 impl Agent {
     pub(super) fn is_open(&self, kind: MenuKind) -> bool {
         self.read(|body| body.menu().kind == kind)
     }
 
-    pub(super) fn move_items(&self, items: &[Item], target: usize, count: u32) -> u32 {
+    pub(super) async fn move_items(&self, items: &[Item], target: usize, count: u32) -> bool {
+        let mut left = count;
+        for _ in 0..SETTLE_TICKS {
+            left -= self.move_at_once(items, target, left);
+            if left == 0 {
+                return true;
+            }
+            next_tick().await;
+        }
+        false
+    }
+
+    fn move_at_once(&self, items: &[Item], target: usize, count: u32) -> u32 {
         self.act(|body| {
+            if !body.menu().carried.is_empty() {
+                return 0;
+            }
             let mut left = count;
             while left > 0 {
                 let menu = body.menu();

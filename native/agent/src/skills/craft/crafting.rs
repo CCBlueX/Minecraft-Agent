@@ -89,7 +89,7 @@ impl Agent {
                 continue;
             };
             let target = grid.start + cell / recipe.width * width + cell % recipe.width;
-            if self.move_items(items, target, batch) < batch {
+            if !self.move_items(items, target, batch).await {
                 let name = self.catalog().name(items[0]).into();
                 return Err(Obstacle::Missing(name));
             }

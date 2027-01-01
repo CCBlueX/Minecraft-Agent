@@ -78,7 +78,9 @@ impl Agent {
         let catalog = self.catalog();
         let refused = || Obstacle::Refused(catalog.name(result).into());
         let before = self.read(|body| body.inventory().count(&[result]));
-        self.move_items(&[input], INPUT, count);
+        if !self.move_items(&[input], INPUT, count).await {
+            return Err(Obstacle::Missing(catalog.name(input).into()));
+        }
         let mut idle = 0;
         while !self.has(&[result], before + count) {
             if !self.is_open(MenuKind::Furnace) {
@@ -86,7 +88,7 @@ impl Agent {
             }
             let slot = |slot: usize| self.read(|body| body.menu().slots[slot].clone());
             if slot(FUEL).is_empty() {
-                self.stoke(input, slot(INPUT).count);
+                self.stoke(input, slot(INPUT).count).await;
             }
             let left = slot(INPUT).count;
             let is_next = || slot(RESULT).count > 0 && slot(INPUT).count != left;
@@ -107,7 +109,7 @@ impl Agent {
         Ok(())
     }
 
-    fn stoke(&self, input: Item, count: u32) {
+    async fn stoke(&self, input: Item, count: u32) {
         let catalog = self.catalog();
         let burns = |stack: &ItemStack| burn_ticks(catalog.name(stack.item));
         let fuel = self.read(|body| {
@@ -122,7 +124,8 @@ impl Agent {
         });
         if let Some(fuel) = fuel {
             let wanted = (count * TICKS).div_ceil(burns(&fuel));
-            self.move_items(&[fuel.item], FUEL, wanted);
+            self.move_items(&[fuel.item], FUEL, wanted.min(fuel.count))
+                .await;
         }
     }
 }
