@@ -34,9 +34,11 @@ pub struct Region {
     is_near_border: bool,
     has_fast_lava: bool,
     min_y: i32,
+    max_y: i32,
     min: SectionPos,
     size: SectionPos,
     sections: Box<[Arc<Section>]>,
+    void: Arc<Section>,
     unknown: Arc<Section>,
 }
 
@@ -52,11 +54,13 @@ impl Region {
             is_near_border: world.border.distance_to(middle.x, middle.z) < margin,
             has_fast_lava: world.has_fast_lava,
             min_y: world.min_y(),
+            max_y: world.min_y() + world.height() - 1,
             min: section_pos(min),
             size,
             sections: sections_between(min, max)
                 .map(|pos| Arc::clone(world.section(pos)))
                 .collect(),
+            void: Arc::clone(&world.void),
             unknown: Arc::clone(&world.unknown),
         }
     }
@@ -118,8 +122,10 @@ impl Region {
             && (at.z as u32) < self.size.z as u32;
         if is_inside {
             &self.sections[((at.x * self.size.z + at.z) * self.size.y + at.y) as usize]
-        } else {
+        } else if (self.min_y..=self.max_y).contains(&pos.y) {
             &self.unknown
+        } else {
+            &self.void
         }
     }
 
