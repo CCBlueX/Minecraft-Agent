@@ -17,12 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::around::{Around, CARDINAL, DIAGONAL, HERE, offset};
+use super::around::{Around, CARDINAL, DIAGONAL, HERE};
 use super::changes::{Changes, Site};
 use super::{Abilities, Jump, Move, Step, costs};
-use crate::math::{Aabb, BlockPos, IVec3, floor};
-use crate::pathfinder::terrain::{HEIGHT, STEP_HEIGHT, Terrain, body_at};
-use smallvec::SmallVec;
+use crate::math::BlockPos;
+use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
 use std::ops::Deref;
 
 /// @agent claude-opus-5-6
@@ -37,11 +36,11 @@ pub(super) struct Edge {
 
 /// @agent claude-opus-5-6
 pub(super) struct Moves<'a> {
-    site: Site<'a>,
+    pub(super) site: Site<'a>,
     pub(super) walk: f64,
     pub(super) height: f64,
     pub(super) stands: bool,
-    floor_factor: f64,
+    pub(super) floor_factor: f64,
     pub(super) can_jump: bool,
 }
 
@@ -358,171 +357,5 @@ impl<'a> Moves<'a> {
             + f64::from(landing.damage) * costs::HURT
             + changes.break_cost;
         self.emit(side, landing.up, Move::Fall, cost, changes, offer);
-    }
-
-    fn is_at_edge(&self, to: BlockPos, kind: Move, arrival: &Around) -> bool {
-        if !matches!(kind, Move::Traverse | Move::Diagonal)
-            || self.around.is_swim(HERE, 0)
-            || arrival.is_swim(HERE, 0)
-        {
-            return false;
-        }
-        let to_height = self.terrain.height(to);
-        if (to_height - self.height).abs() > STEP_HEIGHT {
-            return false;
-        }
-        let beyond = Site {
-            around: *arrival,
-            from: to,
-            ..self.site
-        };
-        self.is_near_drop(HERE, self.height) || beyond.is_near_drop(HERE, to_height)
-    }
-
-    #[inline]
-    pub(super) fn emit(
-        &self,
-        side: usize,
-        up: i32,
-        kind: Move,
-        cost: f64,
-        changes: &Changes,
-        offer: &mut impl FnMut(Edge, &Changes),
-    ) {
-        let to = self.pos(side, up);
-        let mut edge = Edge {
-            to,
-            kind,
-            cost,
-            is_underwater: false,
-            jump: None,
-        };
-        if self.around.is_special || up <= Around::LOWEST {
-            if self.terrain.is_bowl(to) {
-                return;
-            }
-            if self.abilities.can_open_doors && self.is_near_closed(side, up) {
-                edge.cost += self.opens(to).len() as f64 * costs::OPEN;
-            }
-            edge.cost = (edge.cost + self.terrain.extra_cost(to)).max(0.0);
-            edge.is_underwater = self.terrain.is_underwater(to);
-        }
-        offer(edge, changes);
-    }
-
-    fn is_near_closed(&self, side: usize, up: i32) -> bool {
-        let closed = |side: usize| self.around.specials(side, |special| special.closed);
-        let sides = [HERE, side, side / 3 * 3 + 1, 3 + side % 3];
-        up <= Around::LOWEST || sides.iter().any(|side| closed(*side) != 0)
-    }
-
-    pub(super) fn opens(&self, to: BlockPos) -> SmallVec<[BlockPos; 2]> {
-        let mut opens = SmallVec::new();
-        if self.abilities.can_open_doors {
-            let feet = |pos: BlockPos, height: f64| {
-                body_at(
-                    f64::from(pos.x) + 0.5,
-                    height,
-                    f64::from(pos.z) + 0.5,
-                    HEIGHT,
-                )
-            };
-            let body = feet(self.from, self.height);
-            let arrival = feet(to, self.terrain.height(to));
-            let way = Aabb::new(body.min.min(arrival.min), body.max.max(arrival.max));
-            self.terrain.add_closed(&way, &body, &mut opens);
-        }
-        opens
-    }
-
-    #[inline(always)]
-    fn top(&self, side: usize, up: i32) -> f64 {
-        if self.around.is(side, up, |special| special.raised) {
-            self.terrain.raised_height(self.pos(side, up))
-        } else {
-            f64::from(self.from.y + up)
-        }
-    }
-
-    #[inline(always)]
-    fn walk_cost(&self, side: usize, top: f64, is_wet: bool) -> f64 {
-        if is_wet {
-            return costs::SWIM;
-        }
-        let is_odd = self.around.specials(side, |special| special.odd) & 0b1110 != 0;
-        let factor = if is_odd {
-            let to = self.pos(side, 0);
-            let floor = self.terrain.floor_block(to.x, to.z, top);
-            costs::floor_factor(self.terrain.block(floor))
-        } else {
-            1.0
-        };
-        self.walk * (self.floor_factor + factor) / 2.0
-    }
-
-    #[inline(always)]
-    fn jump_cost(&self, rise: f64) -> Option<f64> {
-        if rise <= STEP_HEIGHT {
-            Some(0.0)
-        } else {
-            (self.can_jump && rise <= 1.25).then(costs::jump)
-        }
-    }
-
-    fn has_jump_room(&self, side: usize) -> bool {
-        self.around.is_clear(HERE, 2) && self.around.is_clear(side, 2)
-    }
-
-    #[inline(always)]
-    fn can_cross(&self, side: usize, height: f64) -> bool {
-        if !self.stands {
-            return true;
-        }
-        let up = floor(height) - self.from.y;
-        let is_plain = |side: usize| {
-            self.around.is_open(side, up) && !self.around.is(side, up - 1, |special| special.shaped)
-        };
-        let is_level = f64::from(self.from.y + up) == height;
-        let is_cornered = side.is_multiple_of(2);
-        if is_level
-            && is_plain(HERE)
-            && is_plain(side)
-            && (!is_cornered || is_plain(side / 3 * 3 + 1) && is_plain(3 + side % 3))
-        {
-            return true;
-        }
-        let middle = (self.from * 2 + offset(side)).as_dvec3() / 2.0 + 0.5;
-        let is_free = |y: f64| {
-            let body = body_at(middle.x, y, middle.z, HEIGHT);
-            self.terrain.is_clear(&body)
-        };
-        is_free(height) || is_free(height + STEP_HEIGHT)
-    }
-
-    fn floor_or_place(
-        &self,
-        side: usize,
-        up: i32,
-        changes: &mut Changes,
-        has_support: impl FnOnce(&mut Changes) -> Option<bool>,
-    ) -> Option<(f64, bool)> {
-        if let Some(floor) = self.floor_top(side, up) {
-            return Some((floor, false));
-        }
-        let below = self.pos(side, up - 1);
-        let y = f64::from(below.y + 1);
-        if !self.can_place(below)
-            || self.abilities.safe_bridges
-                && self.landing(side, up - 1, y, &changes.breaks).is_none()
-        {
-            return None;
-        }
-        let is_stacked = has_support(changes)?;
-        changes.places.push(below);
-        Some((y, is_stacked))
-    }
-
-    pub(super) fn below(&self) -> BlockPos {
-        self.from - IVec3::Y
     }
 }

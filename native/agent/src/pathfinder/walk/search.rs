@@ -21,11 +21,11 @@ use super::field::Flood;
 use super::jumps::{Jumps, Takeoff};
 use super::line::Line;
 use super::moves::{Edge, Moves};
+use super::open::Open;
 use super::{Abilities, Field, Move, Route, costs};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::route::{Failure, Goal, Limits, Node, Nodes, Outcome, START};
 use crate::pathfinder::terrain::Terrain;
-use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -34,39 +34,6 @@ const NODES_WITHOUT_FIELD: u32 = 200;
 const CELLS_PER_NODE: u32 = 8;
 const NODES_PER_JUMP: u32 = 16;
 const TAKEOFF: u32 = 1 << 31;
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
-struct Open {
-    estimate: f64,
-    cost: f32,
-    node: u32,
-}
-
-impl Ord for Open {
-    #[inline]
-    fn cmp(&self, other: &Self) -> Ordering {
-        other
-            .estimate
-            .total_cmp(&self.estimate)
-            .then_with(|| self.cost.total_cmp(&other.cost))
-            .then_with(|| other.node.cmp(&self.node))
-    }
-}
-
-impl PartialOrd for Open {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl PartialEq for Open {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
-    }
-}
-
-impl Eq for Open {}
 
 /// @agent claude-opus-5-6
 pub struct Search {
