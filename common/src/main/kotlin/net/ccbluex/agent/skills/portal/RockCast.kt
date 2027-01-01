@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.gather.isSafeToOpen
+import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
 
@@ -70,6 +71,7 @@ internal class RockCast(agent: Agent, site: PortalSite, lavaRadius: Int) : Pilla
         mold = carvedCells(site) + site.frame + walls(site)
         for (cell in carvedCells(site) + (site.frame - site.bottom.toSet())) {
             if (isCast(cell) || level.getBlockState(cell).isAir || !level.getFluidState(cell).isEmpty) continue
+            if (agent.pickaxeTier() == 0) return "no pickaxe left"
             if ((1..2).none { agent.dig(cell, forDrops = false) }) return "could not carve ${cell.toShortString()}"
         }
         return null

@@ -29,6 +29,7 @@ import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.buildingSlot
 import net.ccbluex.agent.skills.gather.canSeeFluidFromHere
+import net.ccbluex.agent.skills.gather.isSafeToOpen
 import net.ccbluex.agent.skills.gather.pourBucket
 import net.ccbluex.agent.skills.gather.scoopFluidAt
 import net.ccbluex.agent.skills.gather.slotOfItem
@@ -171,7 +172,8 @@ internal abstract class PortalCast(
 
     private fun shoreOf(source: BlockPos, near: BlockPos, cell: BlockPos): BlockPos? =
         (-3..3).flatMap { dx -> (-3..3).map { dz -> source.offset(dx, 1, dz) } }
-            .filter { it != site.standPos && it !in site.interior && it !in site.frame && isShore(it, source) }
+            .filter { it != site.standPos && it !in site.interior && it !in site.frame }
+            .filter { isShore(it, source) || isNiche(it, source) }
             .minByOrNull { it.distSqr(near) + it.distSqr(cell) * CELL_WEIGHT + if (isByLava(it)) LAVA_PENALTY else 0.0 }
 
     private fun isByLava(stand: BlockPos): Boolean =
@@ -187,7 +189,15 @@ internal abstract class PortalCast(
         } >= 2
     }
 
-    protected fun canScoopFrom(stand: BlockPos, source: BlockPos): Boolean {
+    /**
+     * Whether [stand] is rock right at the edge of [source], where it can dig itself room, as in a cave all lava.
+     */
+    private fun isNiche(stand: BlockPos, source: BlockPos): Boolean =
+        stand.distSqr(source.above()) == 1.0 && level.getBlockState(source.above()).isAir &&
+            isDrySturdyFloor(level, stand.below()) && isSafeToOpen(level, listOf(stand, stand.above())) &&
+            level.getBlockState(stand).isFaceSturdy(level, stand, Direction.UP)
+
+    private fun canScoopFrom(stand: BlockPos, source: BlockPos): Boolean {
         val eye = Vec3(stand.x + 0.5, stand.y + 1.62, stand.z + 0.5)
         val target = Vec3(source.x + 0.5, source.y + 0.7, source.z + 0.5)
         if (eye.distanceTo(target) > SCOOP_REACH) return false

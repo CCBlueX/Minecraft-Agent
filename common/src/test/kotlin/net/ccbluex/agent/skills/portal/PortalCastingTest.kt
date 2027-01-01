@@ -111,6 +111,20 @@ class PortalCastingTest {
             .fill(-1, 0, 4, 6, 3, 10, McBlocks.AIR.defaultBlockState())
             .fill(0, -1, 5, 5, -1, 9, McBlocks.LAVA.defaultBlockState())
             .fill(0, 0, 0, 0, 1, 4, McBlocks.AIR.defaultBlockState())
+        castInRock(world)
+    }
+
+    @Test
+    fun `digs itself a place at the edge of a cave that is all lava`() {
+        val world = TestWorld()
+            .fill(-14, -12, -14, 14, 6, 14, McBlocks.STONE.defaultBlockState())
+            .fill(0, 0, 5, 5, 3, 9, McBlocks.AIR.defaultBlockState())
+            .fill(0, -1, 5, 5, -1, 9, McBlocks.LAVA.defaultBlockState())
+            .fill(0, 0, 0, 0, 1, 1, McBlocks.AIR.defaultBlockState())
+        castInRock(world)
+    }
+
+    private fun castInRock(world: TestWorld) {
         val harness = SpeedrunHarness(world, BlockPos(0, 0, 0))
         harness.give(Items.WATER_BUCKET, 1)
         harness.give(Items.COBBLESTONE, 24)
