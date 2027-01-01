@@ -40,8 +40,8 @@ import kotlin.math.sin
 /**
  * Walks about 40 blocks off to dry ground the level has loaded, as a player goes looking for what is not in sight: on
  * the way it went the last time, bending off a little each time, so it gets somewhere new rather than round the same
- * spot. Where only water lies around, it swims; underground at night it tunnels on, out of reach of what waits above.
- * Whether it got there.
+ * spot. Where only water lies around, it swims; wounded underground at night it tunnels on, out of reach of what
+ * waits above. Whether it got there.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
@@ -80,7 +80,8 @@ private suspend fun Agent.exploreAbove(): Boolean {
     return water?.let { exploreTo(it.above()) } == true
 }
 
-private fun Agent.staysBelow(): Boolean = depth() > DEEP && pickaxeTier() > 0 && body.level.isDarkOutside
+private fun Agent.staysBelow(): Boolean =
+    depth() > DEEP && pickaxeTier() > 0 && body.level.isDarkOutside && body.player.health < STRONG
 
 private suspend fun Agent.tunnelOn(): Boolean {
     listener.step("tunnelling on below the night")
@@ -121,7 +122,8 @@ internal fun wayToExplore(kept: Double, attempt: Int, random: Random): Double =
 
 /**
  * Walks within [radius] of the nearest block on the surface from 16 to 96 blocks away that [match] takes, which [what]
- * names in the log; false without any, underground at night or when the way was blocked. It goes to no place twice.
+ * names in the log; false without any, wounded underground at night or when the
+ * way was blocked. It goes to no place twice.
  *
  * @agent claude-opus-5-6
  */
@@ -143,3 +145,8 @@ internal suspend fun Agent.walkToSurface(what: String, radius: Double, match: (B
  */
 private const val DEEP = 6
 private const val NIGHT_TUNNEL = 24
+
+/**
+ * With this much health a player gets through a night above ground.
+ */
+private const val STRONG = 15f

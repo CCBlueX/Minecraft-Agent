@@ -279,16 +279,17 @@ class UndergroundTest {
     }
 
     @Test
-    fun `goes on below at night and comes up by day`() {
-        for (isNight in listOf(true, false)) {
+    fun `goes on below at night while wounded and comes up otherwise`() {
+        for ((isNight, health) in listOf(true to 10f, true to 20f, false to 10f)) {
             val world = TestWorld().fill(-60, -24, -60, 60, 0, 60, Blocks.STONE.defaultBlockState())
                 .fill(0, -16, 0, 0, -15, 0, Blocks.AIR.defaultBlockState())
             val harness = SpeedrunHarness(world, BlockPos(0, -16, 0))
             harness.give(Items.STONE_PICKAXE, 2)
             harness.give(Items.COBBLESTONE, 64)
             harness.mcLevel.isNight = isNight
+            harness.mcPlayer.health = health
             assertTrue(harness.run(maxTicks = 4_000) { explore() })
-            assertEquals(isNight, harness.mcPlayer.blockY < 0, "ended at ${harness.mcPlayer.position()}")
+            assertEquals(isNight && health < 15f, harness.mcPlayer.blockY < 0, "ended at ${harness.mcPlayer.position()}")
         }
     }
 
@@ -299,6 +300,7 @@ class UndergroundTest {
         val harness = SpeedrunHarness(world, BlockPos(0, -16, 0))
         harness.give(Items.STONE_PICKAXE, 3)
         harness.mcLevel.isNight = true
+        harness.mcPlayer.health = 10f
         harness.run(maxTicks = 6_000) {
             repeat(3) {
                 explore()
