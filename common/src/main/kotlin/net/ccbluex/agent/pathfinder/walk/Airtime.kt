@@ -68,11 +68,13 @@ internal class Airtime(
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun land(): Double {
         val floor = min(course.targetHeight, course.fromY) - MAX_BELOW
         val catches = course.catches
         airTicks = 1
+        var overlap = Double.NaN
         while (!motion.onGround && motion.y > floor && airTicks < MAX_AIR_TICKS) {
             if (catches && course.isInTarget(motion.x, motion.y, motion.z)) {
                 return course.margin(motion.x, motion.z)
@@ -83,6 +85,7 @@ internal class Airtime(
             val pullsBack = holdsYRot &&
                 motion.deltaX * (course.targetX - motion.x) + motion.deltaZ * (course.targetZ - motion.z) < 0.0
             val sprint = abilities.canSprint && !back && !pullsBack
+            overlap = course.margin(motion.x, motion.z) + PlayerMotion.HALF_WIDTH
             motion.tick(yRotToTarget(), if (back) -1 else 1, 0, jump = false, sprint = sprint)
             noteObstruction()
             airTicks++
@@ -106,7 +109,7 @@ internal class Airtime(
             touchdown.isNaN() -> settled
             settled.isNaN() -> touchdown
             else -> min(settled, (touchdown + settled) / 2.0)
-        }
+        }.coerceAtMost(if (overlap in 0.0..MIN_OVERLAP) Jumps.MIN_MARGIN else 1.0)
     }
 
     /**
@@ -148,6 +151,7 @@ internal class Airtime(
     }
 
     private companion object {
+        const val MIN_OVERLAP = 0.002
         const val HEIGHT_TOLERANCE = 1.0E-3
         const val SETTLE_TICKS = 3
         const val QUARTER_TURN = 90.0
