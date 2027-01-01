@@ -271,9 +271,20 @@ internal class Field(
         val extra = when {
             from.isWater && !to.isWater && rise > 0.5 -> WATER_EXIT_RISE_TICKS
             !from.isWater && to.isWater -> WATER_ENTRY_TICKS
+            isTooLowToBounce(from, to) -> STUCK_DELAY.toDouble()
             else -> 0.0
         }
         return (scaled + extra).toFloat()
+    }
+
+    /**
+     * Whether the way on from [to] is a bounce higher than a jump from [from] onto it gives.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isTooLowToBounce(from: Spot, to: Spot): Boolean {
+        val rise = (to.next ?: return false).top - to.top
+        return to.bounce > 0f && rise > maxRise && !flights.canBounce(from.top + maxRise - to.top, rise, to.bounce)
     }
 
     private fun jumpTicks(from: Spot, distance: Double, rise: Double, room: Double, dropLimit: Double): Double {

@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -118,5 +119,15 @@ internal class FlightsTest {
             flights.reach(0, friction) > flights.reach(0, PlayerMotion.PLAIN_FRICTION),
             "Expected boosted ice reach to exceed plain reach",
         )
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a bounce gets no higher than its fall allows`() {
+        val flights = Flights(MotionTraits.DEFAULT)
+        assertTrue(flights.canBounce(fall = 20.0, rise = 6.0, restitution = 0.75f))
+        assertFalse(flights.canBounce(fall = 1.25, rise = 6.0, restitution = 0.75f))
     }
 }

@@ -124,6 +124,18 @@ internal class Flights(private val traits: MotionTraits) {
     }
 
     /**
+     * Whether a player that falls [fall] onto a block of [restitution] bounces [rise] high.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun canBounce(fall: Double, rise: Double, restitution: Float): Boolean {
+        val speed = (1..dropTicks(fall)).fold(0.0) { speed, _ -> fallFaster(speed) }
+        return airTime(speed * restitution, rise, OPEN) > 0
+    }
+
+    private fun fallFaster(speed: Double): Double = (speed + DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
+
+    /**
      * The ticks until a player running off an edge lands [fall] lower, 0 where it does not.
      *
      * @agent gemini-4-neon
