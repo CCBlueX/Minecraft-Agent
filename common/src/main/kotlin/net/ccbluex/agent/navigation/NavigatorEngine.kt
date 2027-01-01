@@ -76,6 +76,11 @@ internal class NavigatorEngine(
     private val setbacks = Setbacks()
     private var ticks = 0L
     private var tickStart: Vec3? = null
+
+    /**
+     * Ticks left to hold on to the edge of a bridge the walk ended on.
+     */
+    private var brakeTicks = 0
     var strandedTicks = 0
         private set
 
@@ -130,9 +135,14 @@ internal class NavigatorEngine(
 
     fun halt() {
         startTick()
+        if (course.isBridging) brakeTicks = BRAKE_TICKS
         clearWalk()
         snacking.stop()
-        releaseKeys()
+        if (brakeTicks > 0 && --brakeTicks > 0 && course.isOverEdge) {
+            finishTick(Input.EMPTY.withKeys(jump = false, sneak = true, sprint = false), exact = true)
+        } else {
+            releaseKeys()
+        }
     }
 
     fun idleForPress(keys: Input, exact: Boolean) {
@@ -248,6 +258,7 @@ internal class NavigatorEngine(
     private companion object {
         const val LOGGER = "Agent/Navigator"
         const val SHARP_TURN = 45f
+        const val BRAKE_TICKS = 10
         const val TURN_LOOK = 4.0
         const val APPROACH_DISTANCE = 4.0
     }
