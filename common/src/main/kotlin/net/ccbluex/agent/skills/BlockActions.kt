@@ -135,7 +135,7 @@ private const val STANDSTILL = 200
  * @agent claude-opus-5-6
  */
 private fun Agent.walkTicks(goal: Vec3): Int {
-    val block = if (navigator.options.canBreak && depth() > 0) 30 else 12
+    val block = if (navigator.options.canBreak && depth() > 0) 100 else 12
     return 200 + (body.player.position().distanceTo(goal) * block).toInt()
 }
 

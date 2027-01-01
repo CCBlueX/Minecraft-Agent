@@ -76,9 +76,9 @@ public suspend fun Agent.climbToSurface(): Boolean {
     repeat(depth() * 2) {
         if (!player.isAlive || depth() <= 0) return player.isAlive
         if (!digUp(player.blockPosition()) && Direction.Plane.HORIZONTAL.none { digStairsUp(it, 1) == 1 }) {
-            val side = sides.firstOrNull { side ->
-                digTunnel(side, ASIDE) { !isSafeToOpen(body.level, listOf(it.above(2), it.above(3))) } > 0
-            } ?: return false
+            val side = sides.firstOrNull { tunnelClear(it, 3) }
+                ?: sides.takeIf { digShaft(LOWER) { true } > 0 }?.firstOrNull { tunnelClear(it, LOWER + 3) }
+                ?: return false
             sides -= setOf(side, side.opposite)
             sides.addAll(0, listOf(side))
             sides += side.opposite
@@ -86,6 +86,12 @@ public suspend fun Agent.climbToSurface(): Boolean {
     }
     return depth() <= 0
 }
+
+/**
+ * Tunnels towards [side] until the [height] cells over the feet are safe to open; whether it got along.
+ */
+private suspend fun Agent.tunnelClear(side: Direction, height: Int): Boolean =
+    digTunnel(side, ASIDE) { cell -> !isSafeToOpen(body.level, (2..height).map(cell::above)) } > 0
 
 /**
  * How many blocks the lowest ground beside the player rises above it, so a shaft open to the sky counts as well.
@@ -150,7 +156,8 @@ private fun Agent.placeUnderFeet(placePos: BlockPos, support: BlockPos) {
 /**
  * The highest cell over the feet a player digs without a step up.
  */
-private const val ASIDE = 8
+private const val ASIDE = 12
+private const val LOWER = 4
 private const val DIG_REACH = 5
 
 private const val STEP_TICKS = 35

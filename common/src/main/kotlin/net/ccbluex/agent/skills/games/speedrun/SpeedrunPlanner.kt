@@ -216,7 +216,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
          * Below this food level health does not come back.
          */
         const val HEALS = 18
-        const val WOOD = 12
+        const val WOOD = 16
         const val TABLE_PLANKS = 4
         val GOOD_PICKAXES = setOf(Items.STONE_PICKAXE, Items.IRON_PICKAXE)
         val PICKAXES = GOOD_PICKAXES + Items.WOODEN_PICKAXE

@@ -134,6 +134,17 @@ class UndergroundTest {
     }
 
     @Test
+    fun `climbs out from under gravel`() {
+        val world = rock().fill(0, -10, 0, 0, -9, 0, Blocks.AIR.defaultBlockState())
+            .fill(-4, -8, -4, 4, -7, 4, Blocks.GRAVEL.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -10, 0))
+        harness.give(Items.STONE_PICKAXE)
+        harness.give(Items.COBBLESTONE, 48)
+        assertTrue(harness.run(maxTicks = 4_000) { climbToSurface() })
+        assertEquals(1, harness.mcPlayer.blockY)
+    }
+
+    @Test
     fun `passes no cave on the way to an ore`() {
         val world = rock().fill(5, -14, -5, 15, -8, 5, Blocks.AIR.defaultBlockState())
         val harness = miner(world)
