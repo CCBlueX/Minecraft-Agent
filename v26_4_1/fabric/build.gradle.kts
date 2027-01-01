@@ -2,6 +2,7 @@ plugins {
     id("agent.kotlin")
     id("agent.fabric")
     id("agent.publish")
+    id("agent.platform")
 }
 
 description = "The local player as a body, for Fabric mods"
@@ -18,8 +19,5 @@ dependencies {
     if (providers.gradleProperty("gameTestLitematica").isPresent) {
         "gametestRuntimeOnly"(libs.litematica)
         "gametestRuntimeOnly"(libs.malilib)
-    }
-    if (providers.gradleProperty("gameTestNative").isPresent) {
-        "gametestRuntimeOnly"(project(":native"))
     }
 }

@@ -56,6 +56,7 @@ fn check(record: &Record) {
 #[rstest]
 #[case::tests(include_str!("../../../testdata/walk-tests.txt"))]
 #[case::random(include_str!("../../../testdata/walk-random.txt"))]
+#[case::jumps(include_str!("../../../testdata/walk-jumps.txt"))]
 fn is_never_dearer_than_kotlin(#[case] text: &str) {
     for record in read_records(text) {
         check(&record);

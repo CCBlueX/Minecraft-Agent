@@ -9,7 +9,8 @@ pluginManagement {
 
 rootProject.name = "minecraft-agent"
 
-include("common", "native", "v26_4_1-adapter", "v26_4_1-fabric", "v26_4_1-paper", "v1_8_8-spigot")
+include("common", "natives", "v26_4_1-adapter", "v26_4_1-fabric", "v26_4_1-paper", "v1_8_8-spigot")
+project(":natives").projectDir = file("native")
 project(":v26_4_1-adapter").projectDir = file("v26_4_1/adapter")
 project(":v26_4_1-fabric").projectDir = file("v26_4_1/fabric")
 project(":v26_4_1-paper").projectDir = file("v26_4_1/paper")

@@ -2,6 +2,7 @@ plugins {
     id("agent.kotlin")
     id("agent.spigot")
     id("agent.publish")
+    id("agent.platform")
 }
 
 description = "Server bots as a Spigot 1.8.8 plugin"
