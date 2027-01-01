@@ -21,6 +21,8 @@ package net.ccbluex.agent.skills.fight.arena
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.natives.NativeLibrary
+import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.Agent
@@ -70,6 +72,7 @@ internal class Arena(private val scenario: Scenario, seed: Long) {
     private val flights = Flights(this)
 
     init {
+        if (NativeLibrary.isAvailable) level.toAgent().copyAtOnce()
         val sides = List(scenario.ours) { scenario.us } + List(scenario.theirs) { scenario.them }
         fighters = sides.mapIndexed { index, side ->
             val ours = side === scenario.us

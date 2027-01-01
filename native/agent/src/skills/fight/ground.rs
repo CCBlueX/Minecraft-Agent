@@ -43,9 +43,15 @@ pub struct Ground<'a> {
 /// @agent claude-opus-5-6
 pub(in crate::skills) fn has_floor(region: &Region, pos: BlockPos, depth: i32) -> bool {
     let lowest = (pos.y - depth).max(region.min_y()).max(region.min().y);
+    if region.bits(pos.x, pos.y, pos.z) & bits::UNKNOWN != 0 {
+        return true;
+    }
     for y in (lowest..=pos.y).rev() {
         let cell = region.bits(pos.x, y, pos.z);
-        if cell & (bits::SOLID | bits::FLUID | bits::UNKNOWN) != 0 {
+        if cell & bits::UNKNOWN != 0 {
+            return false;
+        }
+        if cell & (bits::SOLID | bits::FLUID) != 0 {
             return region.fluid_state(pos.with_y(y)).fluid != Fluid::Lava;
         }
     }

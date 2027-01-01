@@ -24,8 +24,8 @@ use crate::skills::fight::{Decision, Fight, Ground, Skill};
 use crate::skills::void_rescue::VoidRescue;
 use crate::skills::{Agent, Eat, Entity, Living, Obstacle, SkillLevel, Tasks};
 use crate::testing::arena::{Arena, Scenario};
-use crate::testing::{AIR, STONE, world};
-use crate::world::Mechanics;
+use crate::testing::{AIR, STONE, registry, world};
+use crate::world::{Mechanics, Palette, SectionPos, World};
 use rstest::rstest;
 use std::sync::{Arc, Mutex};
 
@@ -247,6 +247,23 @@ fn a_forbidden_skill_stays_unused() {
     arena.fight();
     let used = used.lock().expect("one thread");
     assert!(!used.is_empty() && !used.contains(&Skill::Bow), "{used:?}");
+}
+
+#[test]
+fn a_drop_into_missing_sections_is_void() {
+    let mut world = World::new(Arc::new(registry(Mechanics::V26_4_1)), 0, 96);
+    let section = SectionPos::new(0, 4, 0);
+    let is_put = world.put_section(section, &Palette::Uniform(AIR), Vec::new());
+    assert_eq!(is_put, Ok(()));
+    assert_eq!(
+        world.set_block(BlockPos::new(1, 64, 1), STONE, None),
+        Ok(true)
+    );
+    let region = world.region(BlockPos::ZERO, BlockPos::new(31, 95, 31));
+    let ground = Ground::new(&region, DVec3::new(1.5, 65.0, 1.5));
+    assert!(ground.has_floor(DVec3::new(1.5, 65.0, 1.5)));
+    assert!(!ground.has_floor(DVec3::new(4.5, 65.0, 1.5)));
+    assert!(ground.has_floor(DVec3::new(20.5, 65.0, 1.5)));
 }
 
 #[test]

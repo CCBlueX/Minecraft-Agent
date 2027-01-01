@@ -20,9 +20,7 @@
 package net.ccbluex.agent.skills.fight.arena
 
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.skills.TestInventories
-import net.ccbluex.agent.v26_4_1.toAgent
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -39,7 +37,7 @@ fun main(args: Array<String>) {
     val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
     val started = System.nanoTime()
     val played = scenarios.map { scenario ->
-        (1L..seeds).map { seed -> pool.submit<Bout> { arena(scenario, seed, isNative).fight() } }
+        (1L..seeds).map { seed -> pool.submit<Bout> { Arena(scenario, seed).fight() } }
     }
     out.println("| scenario | wins | draws | void deaths | their void deaths | health | their health | ticks |")
     out.println("|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -54,17 +52,6 @@ fun main(args: Array<String>) {
     val seconds = (System.nanoTime() - started) / 1_000_000_000
     out.println("\n$seeds bouts per scenario in $seconds s, checksum ${all.hashCode()}")
     out.println(if (isNative) "Fought by the native library" else "Fought by Kotlin")
-}
-
-/**
- * A fight is native once the library knows the blocks, in a game since the first search.
- *
- * @agent claude-opus-5-6
- */
-private fun arena(scenario: Scenario, seed: Long, isNative: Boolean): Arena {
-    val arena = Arena(scenario, seed)
-    if (isNative) arena.level.toAgent().copyAtOnce()
-    return arena
 }
 
 private fun row(name: String, bouts: List<Bout>): String {
