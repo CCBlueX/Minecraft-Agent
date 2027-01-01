@@ -22,6 +22,7 @@ import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.world.WorldBorder
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
@@ -133,13 +134,20 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
     protected open fun sectionMissed(x: Int, y: Int, z: Int) {}
 
     /**
-     * Looks at the block [pos], as not every change is reported.
+     * Whether the blocks [step] stands on and goes through are as they were copied, as not every change is reported.
      */
-    internal fun refresh(pos: BlockPos) {
-        if (!lock.tryLock()) return
+    internal fun refresh(step: Step): Boolean {
+        if (!lock.tryLock()) return false
         try {
-            val known = world.getBlock(pos.x, pos.y, pos.z) ?: return
-            if (known != stateIdAt(pos)) copyAgain(pos.x shr SECTION, pos.y shr SECTION, pos.z shr SECTION)
+            for (y in -1..1) {
+                val pos = step.to.above(y)
+                val known = world.getBlock(pos.x, pos.y, pos.z) ?: continue
+                if (known == stateIdAt(pos)) continue
+                copyAgain(pos.x shr SECTION, pos.y shr SECTION, pos.z shr SECTION)
+                areas.forEach { if (it.contains(pos)) it.isWrong = true }
+                return false
+            }
+            return true
         } finally {
             lock.unlock()
         }
@@ -308,6 +316,11 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         var hasNew = true
         private var isWaiting = true
 
+        /**
+         * Whether [terrain] shows a block that is another one, so nobody may walk by it until the next one is built.
+         */
+        var isWrong = false
+
         fun isAround(pos: BlockPos) = Math.floorDiv(pos.x, CUBE) == cube.x && Math.floorDiv(pos.y, CUBE) == cube.y &&
             Math.floorDiv(pos.z, CUBE) == cube.z
 
@@ -324,9 +337,10 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
 
         fun terrain(pos: BlockPos): MemorySegment? {
             val isSettled = isComplete && missing.isEmpty() && copying.isEmpty()
-            if (isSettled && isCurrent && !hasNew && !isBuilding && !isWaiting) return terrain
+            if (isSettled && isCurrent && !hasNew && !isBuilding && !isWaiting && !isWrong) return terrain
             if (!isComplete) findMissing(pos)
             if (copyMissing()) collect()
+            if (isWrong && !startAgain()) return null
             if (isNearMissing(pos)) {
                 isWaiting = true
                 return null
@@ -340,6 +354,19 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
             }
             if (!isWaiting && !isCurrent) update()
             return terrain.takeIf { !isWaiting }
+        }
+
+        /**
+         * Forgets what was built before every copy arrived; false while some are on their way.
+         */
+        private fun startAgain(): Boolean {
+            if (missing.isNotEmpty() || !copying.isEmpty() || isBuilding && built == null) return false
+            built = null
+            isBuilding = false
+            isWrong = false
+            isWaiting = true
+            hasNew = true
+            return true
         }
 
         /**

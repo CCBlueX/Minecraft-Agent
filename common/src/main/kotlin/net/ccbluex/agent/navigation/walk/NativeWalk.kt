@@ -50,7 +50,6 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
     private val moved by lazy { NativeBody() }
     private var follower: NativeFollower? = null
     private var later = 0
-    private var height = -1
     private var ticks = 0
     private var restTicks = 0
     private var rests = 0
@@ -123,8 +122,9 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
 
     private fun walk(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean): NativeStatus? {
         val player = body.player as NativeMover
-        if (++ticks % 2 == 0 || !wasWalking || moved.surprises > 0) refresh(blocks, route, from, wasWalking)
+        ticks++
         val terrain = blocks.terrainAt(body.player.blockPosition(), route.abilities.canSprint) ?: return null
+        if (!refresh(blocks, route, from, isNew = !wasWalking || follower?.route !== route)) return null
         val last = follower?.takeIf { it.route === route }
         val follower = last ?: NativeFollower(route, blocks.breakTicks(route, body.level), terrain)
         this.follower = follower
@@ -148,18 +148,25 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
     }
 
     /**
-     * Compares a block one of the next steps stands on or goes through with the game, each in its turn.
+     * Compares the blocks of each of the next steps of [route] with the game before the library gets there, and now and
+     * then those of the next one; false while one has to be copied again.
+     *
+     * @agent claude-opus-5-6
      */
-    private fun refresh(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean) {
-        val last = route.steps.lastIndex
-        if (height == 1 || later !in from..last) {
-            later = if (later in from..<minOf(from + 8, last)) later + 1 else from
-            height = -1
-        } else {
-            height++
+    private fun refresh(blocks: LiveBlocks, route: Route, from: Int, isNew: Boolean): Boolean {
+        val end = minOf(from + STEPS_AHEAD, route.steps.size)
+        if (isNew) {
+            later = from
+            while (later < end) if (!blocks.refresh(route.steps[later++])) return false
+            return true
         }
-        blocks.refresh(route.steps[later].to.above(height))
-        if (wasWalking && moved.surprises == 1) blocks.refreshAround(body.player.blockPosition())
+        later = maxOf(later, from)
+        when {
+            later < end -> if (blocks.refresh(route.steps[later])) later++
+            ticks % 4 == 0 -> blocks.refresh(route.steps[minOf(from + 1, route.steps.lastIndex)])
+        }
+        if (moved.surprises == 1) blocks.refreshAround(body.player.blockPosition())
+        return true
     }
 
     private fun press(keys: MovementKeys, frameYRot: Float, route: Route) {
@@ -196,6 +203,7 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
 
     private companion object {
         const val MAX_SURPRISES = 3
+        const val STEPS_AHEAD = 12
         const val REST_TICKS = 100
     }
 }
