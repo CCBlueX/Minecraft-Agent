@@ -17,6 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod field;
+mod fields;
+mod flight;
 mod jumps;
+mod reference;
+mod space;
 mod terrain;
 mod walk;

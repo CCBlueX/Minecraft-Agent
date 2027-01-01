@@ -31,6 +31,15 @@ pub trait Goal: Send + Sync {
         None
     }
 
+    fn ends(&self, near: BlockPos) -> Vec<BlockPos> {
+        let Some((min, max)) = self.bounds() else {
+            return Vec::new();
+        };
+        let mut ends = vec![(min + max) >> 1, near.clamp(min, max)];
+        ends.retain(|end| self.is_goal(*end));
+        ends
+    }
+
     fn remaining(&self, pos: BlockPos) -> f64 {
         let _ = pos;
         0.0
@@ -64,6 +73,12 @@ impl Goal for Blocks {
         let min = self.0.iter().copied().reduce(IVec3::min)?;
         let max = self.0.iter().copied().reduce(IVec3::max)?;
         Some((min, max))
+    }
+
+    fn ends(&self, near: BlockPos) -> Vec<BlockPos> {
+        let mut ends = self.0.clone();
+        ends.sort_by_key(|end| end.distance_squared(near));
+        ends
     }
 
     fn estimate(&self, pos: BlockPos, cost: &dyn Fn(IVec3) -> f64) -> f64 {
@@ -166,6 +181,13 @@ impl Goal for Any {
         Some(all)
     }
 
+    fn ends(&self, near: BlockPos) -> Vec<BlockPos> {
+        let ends = self.0.iter().flat_map(|goal| goal.ends(near));
+        let mut ends: Vec<_> = ends.collect();
+        ends.sort_by_key(|end| end.distance_squared(near));
+        ends
+    }
+
     fn remaining(&self, pos: BlockPos) -> f64 {
         let reached = self.0.iter().filter(|goal| goal.is_goal(pos));
         let remaining = reached.map(|goal| goal.remaining(pos));
@@ -220,6 +242,10 @@ impl Goal for Stage {
 
     fn distance(&self, pos: BlockPos) -> f64 {
         self.goal.distance(pos)
+    }
+
+    fn ends(&self, near: BlockPos) -> Vec<BlockPos> {
+        self.goal.ends(near)
     }
 
     fn remaining(&self, pos: BlockPos) -> f64 {
