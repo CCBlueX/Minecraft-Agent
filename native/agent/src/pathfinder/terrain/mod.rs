@@ -103,6 +103,13 @@ impl Terrain {
         next
     }
 
+    pub fn build(&self) {
+        for index in 0..self.chunks.len() {
+            let corner = self.corner(index);
+            self.chunk(corner.x, corner.z);
+        }
+    }
+
     pub fn region(&self) -> &Region {
         &self.region
     }

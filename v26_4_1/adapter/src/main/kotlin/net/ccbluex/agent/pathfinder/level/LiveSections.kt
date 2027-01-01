@@ -23,7 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.natives.LiveBlocks
 import net.ccbluex.agent.natives.NativeRegistry
 import net.ccbluex.agent.natives.NativeWorld
-import net.ccbluex.agent.v26_4_1.putSection
+import net.ccbluex.agent.v26_4_1.putStates
 import net.ccbluex.agent.v26_4_1.setBlock
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
@@ -49,12 +49,14 @@ internal class LiveSections(private val source: WeakReference<Level>, registry: 
 
     override fun newWorld(registry: NativeRegistry): NativeWorld = level.toNative(registry)
 
-    override fun putSection(world: NativeWorld, x: Int, y: Int, z: Int): Boolean {
+    override fun copySection(x: Int, y: Int, z: Int): ((NativeWorld) -> Unit)? {
         val level = level
-        if (y !in level.minSectionY..level.maxSectionY) return false
-        val chunk = level.getChunk(x, z, ChunkStatus.FULL, false) ?: return false
-        world.putSection(x, y, z, chunk.getSection(level.getSectionIndexFromSectionY(y)))
-        return true
+        if (y !in level.minSectionY..level.maxSectionY) return null
+        val chunk = level.getChunk(x, z, ChunkStatus.FULL, false) ?: return null
+        val section = chunk.getSection(level.getSectionIndexFromSectionY(y))
+        if (section.hasOnlyAir()) return { it.putAir(x, y, z) }
+        val states = section.states.copy()
+        return { it.putStates(x, y, z, states) }
     }
 
     override fun sectionMissed(x: Int, y: Int, z: Int) = SectionCache.sectionChanged(level, x, y, z)

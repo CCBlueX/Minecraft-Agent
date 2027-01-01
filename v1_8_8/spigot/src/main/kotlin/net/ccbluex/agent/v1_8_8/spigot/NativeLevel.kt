@@ -53,14 +53,20 @@ public fun NativeWorld.putChunk(chunk: Chunk) {
  *
  * @agent claude-opus-5-6
  */
-internal fun NativeWorld.putSection(chunk: Chunk, y: Int) {
+internal fun NativeWorld.putSection(chunk: Chunk, y: Int): Unit = copySection(chunk, y)(this)
+
+/**
+ * Copies the section [y] of [chunk] for a world that gets it on any thread. Call on the server thread.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun copySection(chunk: Chunk, y: Int): (NativeWorld) -> Unit {
     val section = chunk.sections[y]
-    if (section == null || section.a()) {
-        putAir(chunk.locX, y, chunk.locZ)
-    } else {
-        val ids = section.idArray
-        putStates(chunk.locX, y, chunk.locZ, ids, placedShapes(chunk, y, ids))
-    }
+    val (x, z) = chunk.locX to chunk.locZ
+    if (section == null || section.a()) return { it.putAir(x, y, z) }
+    val ids = section.idArray.clone()
+    val shapes = placedShapes(chunk, y, ids)
+    return { it.putStates(x, y, z, ids, shapes) }
 }
 
 /**

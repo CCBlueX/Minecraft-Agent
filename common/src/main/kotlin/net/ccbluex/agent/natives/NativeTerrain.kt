@@ -29,6 +29,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 
 private val NEW = NativeLibrary.function("ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, ADDRESS)
 private val UPDATE = NativeLibrary.function("ma_terrain_update", ADDRESS, ADDRESS)
+private val BUILD = NativeLibrary.function("ma_terrain_build", ADDRESS)
 private val FREE = NativeLibrary.function("ma_terrain_free", ADDRESS)
 private val IS_STRAIGHT_WALK_BLOCKED = NativeLibrary.critical(
     "ma_terrain_is_straight_walk_blocked", ADDRESS, ADDRESS, ADDRESS, JAVA_DOUBLE, JAVA_INT,
@@ -72,6 +73,15 @@ internal fun NativeSnapshot.updateTerrain(terrain: MemorySegment) {
  */
 internal fun NativeRegion.updateTerrain(terrain: MemorySegment) {
     NativeLibrary.check(UPDATE.invoke(terrain, segment) as Int)
+}
+
+/**
+ * Works out all of [terrain] now, which the first look at each chunk does otherwise.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun buildTerrain(terrain: MemorySegment) {
+    NativeLibrary.check(BUILD.invoke(terrain) as Int)
 }
 
 /**

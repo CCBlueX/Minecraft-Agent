@@ -27,6 +27,7 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
+import java.util.concurrent.Executor
 import kotlin.io.path.Path
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -50,7 +51,7 @@ class LiveBlocksTest {
 
     private val blocks: LiveBlocks by lazy {
         (level.toAgent().snapshot(0, 0, 0, 16, 16, 16) as NativeSnapshot).toNative().close()
-        assertNotNull((level.toAgent() as NativeLevel).liveBlocks)
+        assertNotNull((level.toAgent() as NativeLevel).liveBlocks).also { it.executor = Executor(Runnable::run) }
     }
 
     private fun isBlocked(): Boolean? =

@@ -74,8 +74,7 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
     override val entity: BukkitPlayer
         get() = handle.bukkitEntity
 
-    override val player: AgentPlayer
-        get() = handle.toAgent()
+    override val player: AgentPlayer = handle.toAgent()
 
     /**
      * The level's players and the other living bot bodies in it, which the level keeps out of its player list.

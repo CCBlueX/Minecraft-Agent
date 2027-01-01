@@ -155,6 +155,14 @@ public class NativeRegistry(
      */
     internal val rules: NativeRules by lazy { NativeRules(this) }
 
+    /**
+     * Makes ahead what the first player of the library would wait for; on any thread.
+     */
+    public fun prepare() {
+        catalog
+        rehearse(this)
+    }
+
     private val blockNames = blocks.map { it.id }
 
     /**

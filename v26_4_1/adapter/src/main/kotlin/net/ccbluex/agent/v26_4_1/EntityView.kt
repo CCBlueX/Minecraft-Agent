@@ -101,11 +101,19 @@ internal open class EntityView(open val handle: McEntity) : Entity {
 
     override fun onGround(): Boolean = handle.onGround()
 
-    override fun level(): Level = handle.level().toAgent()
+    private var lastLevel: LevelView? = null
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun level(): Level {
+        val level = handle.level()
+        return lastLevel?.takeIf { it.handle === level } ?: (level.toAgent() as LevelView).also { lastLevel = it }
+    }
 
     override val vehicle: Entity? get() = handle.vehicle?.toAgent()
     override val controlledVehicle: Entity? get() = handle.controlledVehicle?.toAgent()
-    override val rootVehicle: Entity get() = handle.rootVehicle.toAgent()
+    override val rootVehicle: Entity get() = handle.rootVehicle.let { if (it === handle) this else it.toAgent() }
 
     override fun getPassengerRidingPosition(passenger: Entity): Vec3 =
         handle.getPassengerRidingPosition(passenger.toMinecraft()).toAgent()
