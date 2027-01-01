@@ -33,12 +33,15 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking routes), `testing` (small worlds for tests and benches).
+  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes), `testing` (small worlds for tests and benches).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
+- Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
+  field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
+  faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`). `-PnativeGpu` builds the library with it.
 - The 1.8.8 server jar is not published: pass a local one as `-PserverJar=<jar>` to `runServer`/`runSmoke`
   and never commit or name it.
 - Dependency repositories are in `agent.kotlin`, not in settings: Loom and paperweight add project repositories,
@@ -81,6 +84,8 @@ Rust, in `native/`:
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
 PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
 cargo bench
+cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
+cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'
 ```
