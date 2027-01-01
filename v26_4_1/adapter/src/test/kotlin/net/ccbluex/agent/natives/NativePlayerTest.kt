@@ -45,6 +45,7 @@ import net.minecraft.world.item.Items
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import kotlin.io.path.Path
 import kotlin.random.Random
 import kotlin.test.assertEquals
 
@@ -83,7 +84,7 @@ class NativePlayerTest {
     @ParameterizedTest
     @EnumSource(Course::class)
     fun `moves as the game does`(course: Course) {
-        assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
+        assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
         repeat(RUNS) { seed -> play(course, seed) }
     }
 

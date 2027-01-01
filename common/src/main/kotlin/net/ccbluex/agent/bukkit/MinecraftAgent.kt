@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.bukkit
 
+import net.ccbluex.agent.natives.NativeLibrary
 import org.bukkit.plugin.Plugin
 
 /**
@@ -46,6 +47,7 @@ public object MinecraftAgent {
     @JvmStatic
     public fun start(plugin: Plugin) {
         check(bots == null) { "Minecraft Agent is already started" }
+        NativeLibrary.loadInBackground(plugin.dataFolder.toPath())
         val bots = Bots(plugin, Platform.current)
         bots.start()
         this.bots = bots

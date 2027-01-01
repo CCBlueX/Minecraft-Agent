@@ -19,11 +19,13 @@
 
 package net.ccbluex.agent.v26_4_1.fabric
 
+import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.navigation.Options
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.v26_4_1.defineGameTypes
+import net.minecraft.client.Minecraft
 
 /**
  * Runs a [Navigator] for the local player: while it holds a walk ([Navigator.moveTo], [Navigator.follow],
@@ -46,6 +48,7 @@ public class ClientNavigation @JvmOverloads constructor(
 
     init {
         defineGameTypes()
+        NativeLibrary.loadInBackground(Minecraft.getInstance().gameDirectory.toPath().resolve(".minecraft-agent"))
     }
 
     public val navigator: Navigator = Navigator(body, options, listener)
