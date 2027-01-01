@@ -698,8 +698,8 @@ public final class net/ccbluex/agent/navigation/Navigator {
 	public fun <init> (Lnet/ccbluex/agent/navigation/Body;)V
 	public fun <init> (Lnet/ccbluex/agent/navigation/Body;Lnet/ccbluex/agent/navigation/Options;)V
 	public fun <init> (Lnet/ccbluex/agent/navigation/Body;Lnet/ccbluex/agent/navigation/Options;Lnet/ccbluex/agent/navigation/Listener;)V
+	public synthetic fun <init> (Lnet/ccbluex/agent/navigation/Body;Lnet/ccbluex/agent/navigation/Options;Lnet/ccbluex/agent/navigation/Listener;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Lnet/ccbluex/agent/navigation/Body;Lnet/ccbluex/agent/navigation/Options;Lnet/ccbluex/agent/navigation/Listener;Lnet/ccbluex/agent/navigation/NavigationRuntime;)V
-	public synthetic fun <init> (Lnet/ccbluex/agent/navigation/Body;Lnet/ccbluex/agent/navigation/Options;Lnet/ccbluex/agent/navigation/Listener;Lnet/ccbluex/agent/navigation/NavigationRuntime;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun blockChanged (Lnet/ccbluex/agent/math/BlockPos;)V
 	public final fun blockConfirmed (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/world/block/BlockState;)V
 	public final fun breakRefused ()V
@@ -2147,9 +2147,8 @@ public final class net/ccbluex/agent/skills/craft/ObtainingKt {
 public final class net/ccbluex/agent/skills/craft/SmeltingKt {
 	public static final fun burnTicks (Lnet/ccbluex/agent/world/item/Item;)I
 	public static final fun smelt (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Ljava/util/function/Predicate;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun smelt (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Ljava/util/function/Predicate;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun smelt (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun smelt$default (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Ljava/util/function/Predicate;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun smelt$default (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Ljava/util/function/Predicate;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class net/ccbluex/agent/skills/craft/Step {
