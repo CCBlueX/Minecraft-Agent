@@ -271,3 +271,19 @@ fn stages_visit_every_cell_a_search_can_reach_first() {
         );
     }
 }
+
+#[test]
+fn crosses_a_canyon_along_one_line() {
+    let size = IVec3::new(64, 32, 64);
+    let world = world(Mechanics::V26_4_1, IVec3::ZERO, size - 1, |pos| {
+        let is_canyon = (21..31).contains(&pos.x);
+        if pos.y == 0 && !is_canyon { STONE } else { AIR }
+    });
+    let space = space(&world, size, Abilities::creative(0.05));
+    let start = DVec3::new(16.5, 1.0, 16.5);
+    let outcome = search(&space, start, near(IVec3::new(36, 1, 16), 1.0), 20_000).run();
+    let Outcome::Found(route) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(route.points.len(), 2, "{:?}", route.points);
+}

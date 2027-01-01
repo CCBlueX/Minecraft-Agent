@@ -49,7 +49,7 @@ pub(super) fn straighten(
     for step in [4, 2, 1] {
         bends.shift(&mut line, step);
     }
-    line
+    bends.skip(&line)
 }
 
 impl<T: Travel> Bends<'_, T> {

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation.glide
 
+import net.ccbluex.agent.natives.NativeFlight
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.glide.AirwaySearch
@@ -78,7 +79,8 @@ internal class Airways(private val context: NavigationContext) {
         // The search ends where the clearance lets the body come; feet on the ground are below that.
         val destination = NearDestination(goal, radius + clearance + 1.0)
         routes.request(start, destination, MAX_LENGTH, clearance) { terrain, searchGoal ->
-            AirwaySearch(terrain, start, searchGoal, clearance, LIMITS)
+            NativeFlight.airwayOrNull(terrain, start, searchGoal, clearance, LIMITS)
+                ?: AirwaySearch(terrain, start, searchGoal, clearance, LIMITS)
         }
     }
 

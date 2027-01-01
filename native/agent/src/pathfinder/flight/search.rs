@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Abilities, Route};
+use super::{Abilities, Acceleration, Route};
 use crate::math::{DVec3, block_pos, floor};
 use crate::pathfinder::field::{Fields, Levels, Report};
 use crate::pathfinder::route::{Failure, Goal, Limits, Outcome};
@@ -139,10 +139,14 @@ impl Search {
     }
 
     fn straight(&self) -> Option<Outcome<Route>> {
+        let dry = Abilities {
+            control: Acceleration::Direct,
+            ..self.abilities
+        };
         let ends = self.ends.iter();
         let mut clear = ends.filter(|end| {
-            let least = self.abilities.cost(**end - self.start);
-            let cost = self.cost(self.start, **end);
+            let least = dry.cost(**end - self.start);
+            let cost = self.space.cross(&dry, self.start, **end);
             cost.is_some_and(|cost| cost <= least + 1.0)
         });
         let end = clear.next()?;

@@ -32,7 +32,6 @@ import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
-import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_DOUBLE
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.invoke.MethodHandle
@@ -88,22 +87,13 @@ internal class NativeSearch private constructor(
     }
 
     private fun newSearch(): MemorySegment = Arena.ofConfined().use { arena ->
-        val native = terrain(arena)
+        val native = blocks.toTerrain(arena, terrain.canOpenDoors, abilities.canSprint)
         val with = NativeAbilities(arena, abilities, terrain.canOpenDoors, blocks)
         val from = arena.allocateFrom(JAVA_DOUBLE, start.x, start.y, start.z)
         create(Arena.ofAuto(), FREE) { out ->
             NEW.invoke(
                 native, with.numbers, with.traits, with.breakTicks, with.breakCount, with.cells, from,
                 goal.write(arena), goal.count, goal.stageRange, limits.maxVisitedNodes, out,
-            )
-        }
-    }
-
-    private fun terrain(arena: Arena): MemorySegment = blocks.toNative().use { region ->
-        create(arena, FREE_TERRAIN) { out ->
-            NEW_TERRAIN.invoke(
-                region.segment, blocks.registry.rules, (if (terrain.canOpenDoors) 1 else 0).toByte(),
-                (if (abilities.canSprint) 1 else 0).toByte(), out,
             )
         }
     }
@@ -148,9 +138,6 @@ internal class NativeSearch private constructor(
         private fun call(function: MethodHandle, segment: MemorySegment, cells: MemorySegment, count: Int): Int =
             NativeLibrary.check(function.invoke(segment, cells, count) as Int)
 
-        private val NEW_TERRAIN =
-            NativeLibrary.function("ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, ADDRESS)
-        private val FREE_TERRAIN = NativeLibrary.function("ma_terrain_free", ADDRESS)
         private val NEW = NativeLibrary.function(
             "ma_search_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT,
             JAVA_DOUBLE, JAVA_INT, ADDRESS,

@@ -22,7 +22,7 @@ use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::pathfinder::field::Fields;
 use crate::pathfinder::flight::Route;
 use crate::pathfinder::glide::airway::{self, Airway};
-use crate::pathfinder::glide::{Abilities, Landing, Passage, Rockets, Search};
+use crate::pathfinder::glide::{Abilities, Landing, Passage, Rockets, Search, body};
 use crate::pathfinder::route::{Goal, Limits, Near, Outcome};
 use crate::pathfinder::space::{Space, center};
 use crate::pathfinder::terrain::{self, Rules, Terrain};
@@ -181,7 +181,7 @@ fn flies_through_a_winding_tunnel() {
         let controls = passage.steer(&terrain, position, delta);
         let pitch = Pitch::new(controls.x_rot);
         delta = pitch.fall_fly(delta, controls.y_rot, controls.is_boosted);
-        let swept = crate::pathfinder::glide::body(position, 0.0).expand_towards(delta);
+        let swept = body(position, 0.0).expand_towards(delta);
         assert!(terrain.is_clear(&swept), "{tick}: {position}");
         position += delta;
         if position.distance(target) < 3.0 {
@@ -244,4 +244,120 @@ fn turns_towards_a_point() {
     assert_eq!(wrap_degrees(-180.0), -180.0);
     let look = Pitch::new(0.0).look(0.0);
     assert!(look.distance(DVec3::Z) < 1.0E-4, "{look}");
+}
+
+/// @agent claude-opus-5-6
+struct Cave {
+    bend: f64,
+    turns: f64,
+    half_width: i32,
+    height: i32,
+    pillars: Vec<(BlockPos, BlockPos)>,
+}
+
+impl Cave {
+    fn random(random: &mut Rng) -> Self {
+        let mut cave = Self {
+            bend: 6.0 + random.f64() * 16.0,
+            turns: 0.5 + random.f64(),
+            half_width: random.i32(7..11),
+            height: random.i32(16..22),
+            pillars: Vec::new(),
+        };
+        for z in [90, 150, 210, 260] {
+            let x = cave.middle(z) + random.i32(-6..4);
+            cave.pillars
+                .push((IVec3::new(x, 0, z), IVec3::new(x + 3, 159, z + 3)));
+        }
+        cave
+    }
+
+    fn middle(&self, z: i32) -> i32 {
+        let along = f64::from(z.clamp(8, 328) - 8) / 320.0;
+        40 + (self.bend * (along * self.turns * std::f64::consts::TAU).sin()) as i32
+    }
+
+    fn floor(&self, z: i32) -> i32 {
+        100 - (z.clamp(8, 328) - 8) / 8
+    }
+
+    fn block(&self, pos: BlockPos) -> u16 {
+        let is_pillar = self
+            .pillars
+            .iter()
+            .any(|(min, max)| pos.clamp(*min, *max) == pos);
+        let is_inside = (pos.x - self.middle(pos.z)).abs() <= self.half_width
+            && (self.floor(pos.z)..self.floor(pos.z) + self.height).contains(&pos.y)
+            && (8..=328).contains(&pos.z);
+        if is_pillar || !is_inside { STONE } else { AIR }
+    }
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug)]
+struct Flown {
+    ticks: u32,
+    room: f64,
+    has_landed: bool,
+}
+
+/// @agent claude-opus-5-6
+fn fly(cave: &Cave) -> Flown {
+    let size = IVec3::new(80, 160, 336);
+    let blocks = world(Mechanics::V26_4_1, IVec3::ZERO, size - 1, |pos| {
+        cave.block(pos)
+    });
+    let terrain = terrain(&blocks, size);
+    let target = center(IVec3::new(cave.middle(325), cave.floor(325), 325));
+    let goal = Near {
+        center: target,
+        radius: 4.0,
+    };
+    let mut passage = Passage::new(target, Rockets::default(), 1.0, true);
+    let mut position = center(IVec3::new(cave.middle(11), 113, 11));
+    let (mut delta, mut searched) = (DVec3::new(0.0, -0.3, 0.3), 0);
+    let mut room = 3.0f64;
+    for ticks in 0..1200 {
+        let since = ticks - searched;
+        if ticks == 0
+            || since >= 40
+            || passage.drift() > 4.0
+            || passage.remaining() < 32.0 && since >= 10
+        {
+            searched = ticks;
+            match find(&terrain, position, goal, false) {
+                Outcome::Found(route) => passage.follow(&route.points, true),
+                _ => passage.follow(&[position, target], true),
+            }
+        }
+        let controls = passage.steer(&terrain, position, delta);
+        delta = Pitch::new(controls.x_rot).fall_fly(delta, controls.y_rot, false);
+        if !terrain.is_clear(&body(position, 0.0).expand_towards(delta)) {
+            let has_landed = (position + delta).distance(target) < 5.0 && delta.y >= -0.45;
+            return Flown {
+                ticks,
+                room,
+                has_landed,
+            };
+        }
+        position += delta;
+        let is_near = position.distance(target) <= 8.0;
+        while !is_near && room > 0.0 && !terrain.is_clear(&body(position, room)) {
+            room -= 0.05;
+        }
+    }
+    Flown {
+        ticks: 1200,
+        room,
+        has_landed: false,
+    }
+}
+
+#[test]
+fn glides_through_caves_with_room_to_spare() {
+    for seed in 0..3 {
+        let flown = fly(&Cave::random(&mut Rng::with_seed(seed)));
+        assert!(flown.has_landed, "{seed}: {flown:?}");
+        assert!(flown.room > 0.9 && flown.ticks < 400, "{seed}: {flown:?}");
+    }
 }

@@ -40,7 +40,10 @@ impl Airway {
         };
         Room {
             body,
-            roomy: body.grown(1.5, 1.5),
+            roomy: Body {
+                below: 4.5,
+                ..body.grown(1.5, 1.5)
+            },
             side_margin: 0.5,
             height_margin: 0.5,
             spacing: 0.5,
