@@ -55,7 +55,7 @@ class SpeedrunTest {
             dropped[goal] = reason
         }
     }
-    private val logs = SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 6))
+    private val logs = SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 10))
 
     private fun meadow() = TestWorld().fill(-12, 0, -12, 12, 0, 12, Blocks.GRASS_BLOCK.defaultBlockState())
 
@@ -152,7 +152,9 @@ class SpeedrunTest {
             .withSkill(SpeedrunSplit.OVERWORLD_GEAR) { _, goal -> GoalResult.Failed("busy").also { played += goal } }
         harness.play(options, 200)
         assertEquals(
-            listOf(SpeedrunGoal.FillWater, SpeedrunGoal.ExcavateBuriedTreasure(treasure.pos), logs, SpeedrunGoal.Explore),
+            listOf(
+                SpeedrunGoal.FillWater, SpeedrunGoal.ExcavateBuriedTreasure(treasure.pos), logs, SpeedrunGoal.Explore,
+            ),
             played,
         )
         assertEquals(played.toSet(), dropped.keys)

@@ -29,8 +29,6 @@ import net.ccbluex.agent.skills.nether.NetherRegion
 import net.ccbluex.agent.skills.nether.NetherRegions
 import net.ccbluex.agent.skills.nether.NetherStructures
 import net.ccbluex.agent.skills.portal.PortalFrames
-import net.ccbluex.agent.skills.portal.findInlineLavaPoolSite
-import net.ccbluex.agent.skills.portal.findMagmaRavineSite
 import net.ccbluex.agent.skills.stronghold.StrongholdBlocks
 import net.ccbluex.agent.skills.stronghold.StrongholdEstimate
 import net.ccbluex.agent.skills.stronghold.findEndPortalRoom
@@ -92,11 +90,11 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
         feet: BlockPos,
         isOpen: (SpeedrunGoal.Place) -> Boolean,
     ): SpeedrunState {
-        if (stronghold == null) stronghold = options.structures.locate(StructureKind.STRONGHOLD, feet).firstOrNull()?.let(::estimateAt)
+        if (stronghold == null) {
+            stronghold = options.structures.locate(StructureKind.STRONGHOLD, feet).firstOrNull()?.let(::estimateAt)
+        }
         val estimate = stronghold
         val portalRoom = agent.findEndPortalRoom(radius = 28)
-        val lavaPool = PortalFrames.findInlineLavaPoolSite(level, feet) != null ||
-            PortalFrames.findLavaPoolSite(level, feet) != null
         return state.copy(
             preyNear = level.getEntitiesOfClass(Animal::class.java, player.boundingBox.inflate(PREY_RANGE)) {
                 it.isAlive && !it.isBaby && Prey.FOOD.matches(it)
@@ -106,11 +104,12 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
             buriedTreasure = options.structures.locate(StructureKind.BURIED_TREASURE, feet)
                 .firstOrNull { isOpen(SpeedrunGoal.ExcavateBuriedTreasure(it)) },
             lootChest = OverworldStructures.findLootChests(level, feet, radius = 24)
+                .filter { level.getHeight(it.x, it.z) - it.y <= CHEST_DEPTH }
                 .firstOrNull { isOpen(SpeedrunGoal.LootChest(it)) },
             knownStructures = known(feet, isOpen, StructureKind.VILLAGE, StructureKind.RUINED_PORTAL),
-            ruinedPortalNear = PortalFrames.findExisting(level, feet, radius = 24) != null,
-            lavaPoolNear = lavaPool,
-            magmaRavineNear = !lavaPool && PortalFrames.findMagmaRavineSite(level, feet, radius = 24) != null,
+            obsidianMissing = PortalFrames.findExisting(level, feet)?.missingFrame(level)?.size
+                ?: state.obsidianMissing,
+            portalSiteNear = PortalFrames.findSites(level, feet).isNotEmpty(),
             strongholdEstimate = estimate,
             aboveStronghold = estimate != null &&
                 hypot(player.x - estimate.staircaseX, player.z - estimate.staircaseZ) <= 12.0,
@@ -172,5 +171,6 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
 
     private companion object {
         const val PREY_RANGE = 24.0
+        const val CHEST_DEPTH = 10
     }
 }

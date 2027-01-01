@@ -20,6 +20,7 @@ package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.craft.nextStep
+import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gather.Prey
 import net.ccbluex.agent.skills.gather.Resource
@@ -64,7 +65,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
     private val pearls = state.count(Items.ENDER_PEARL)
     private val hasBucket = state.count(BUCKETS) > 0
     private val hasIgniter = state.count(IGNITERS) > 0
-    private val hasPortalObsidian = state.count(Items.OBSIDIAN) >= PORTAL_OBSIDIAN
+    private val hasPortalObsidian = state.count(Items.OBSIDIAN) >= state.obsidianMissing
 
     fun steps(): List<SpeedrunStep> = when {
         state.dragonBeaten -> SpeedrunSplit.COMPLETE.of(SpeedrunGoal.Done)
@@ -120,7 +121,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
             gear != null -> SpeedrunSplit.OVERWORLD_GEAR.of(gear)
             else -> SpeedrunSplit.NETHER_PORTAL.of(
                 SpeedrunGoal.CastNetherPortal.takeIf {
-                    state.ruinedPortalNear || state.lavaPoolNear || state.magmaRavineNear || hasPortalObsidian
+                    state.portalSiteNear || hasPortalObsidian
                 },
                 known(StructureKind.RUINED_PORTAL),
                 SpeedrunGoal.FindLava,
@@ -132,7 +133,8 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
     private fun food(): SpeedrunGoal? = when {
         state.food >= MEALS -> null
         state.count(Items.HAY_BLOCK) > 0 -> obtain(setOf(Items.BREAD), BREAD_PER_HAY)
-        state.preyNear || state.food == 0 && state.foodLevel <= Eat.HUNGRY -> SpeedrunGoal.Obtain(CraftStep.Hunt(Prey.FOOD))
+        state.preyNear || state.food == 0 && state.foodLevel <= Eat.HUNGRY ->
+            SpeedrunGoal.Obtain(CraftStep.Hunt(Prey.FOOD))
         else -> null
     }
 
@@ -148,20 +150,27 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
     }
 
     private fun gear(): SpeedrunGoal? = when {
+        state.count(PICKAXES) == 0 && wood() < WOOD ->
+            SpeedrunGoal.Obtain(CraftStep.Gather(Resource.LOGS, WOOD - wood()))
         state.count(WEAPONS) == 0 -> obtain(setOf(Items.STONE_AXE), 1)
         ironMissing() > 0 -> obtain(setOf(Items.IRON_INGOT), ironMissing())
-        !hasBucket && !state.ruinedPortalNear -> obtain(setOf(Items.BUCKET), 1)
-        state.count(Items.SHIELD) == 0 && !state.ruinedPortalNear -> obtain(setOf(Items.SHIELD), 1)
+        !hasBucket && !hasPortalObsidian -> obtain(setOf(Items.BUCKET), 1)
+        state.count(Items.SHIELD) == 0 -> obtain(setOf(Items.SHIELD), 1)
         !hasIgniter -> obtain(setOf(Items.FLINT_AND_STEEL), 1)
-        hasPortalObsidian || state.ruinedPortalNear -> null
-        state.count(Items.WATER_BUCKET) == 0 && !state.magmaRavineNear -> SpeedrunGoal.FillWater
+        hasPortalObsidian -> null
+        state.count(Items.WATER_BUCKET) == 0 -> SpeedrunGoal.FillWater
         state.count(MOLD_BLOCKS) < MOLD_BLOCK_COUNT -> obtain(Resource.STONE.drops, MOLD_BLOCK_COUNT)
         else -> null
     }
 
+    private fun wood(): Int {
+        val crafted = state.count(Items.STICK) + if (state.tableNear) TABLE_PLANKS else 0
+        return state.count(GridRecipes.logs) + (state.count(GridRecipes.planks) + crafted + 2) / 4
+    }
+
     private fun ironMissing(): Int {
-        if (state.ruinedPortalNear) return 0
-        val needed = (if (hasBucket) 0 else 3) + (if (state.count(Items.SHIELD) > 0) 0 else 1) + (if (hasIgniter) 0 else 1)
+        val bucket = if (hasBucket || hasPortalObsidian) 0 else 3
+        val needed = bucket + (if (state.count(Items.SHIELD) > 0) 0 else 1) + if (hasIgniter) 0 else 1
         return if (state.count(Items.IRON_INGOT) < needed) needed else 0
     }
 
@@ -194,9 +203,11 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         const val ONE_CYCLE_BEDS = 5
         const val MOLD_BLOCK_COUNT = 12
         const val BARTER_GOLD = 12
-        const val PORTAL_OBSIDIAN = 10
         const val BREAD_PER_HAY = 3
         const val MEALS = 4
+        const val WOOD = 10
+        const val TABLE_PLANKS = 4
+        val PICKAXES = setOf(Items.WOODEN_PICKAXE, Items.STONE_PICKAXE, Items.IRON_PICKAXE)
         val WEAPONS = setOf(
             Items.STONE_AXE, Items.STONE_SWORD, Items.IRON_AXE, Items.IRON_SWORD,
             Items.DIAMOND_AXE, Items.DIAMOND_SWORD, Items.NETHERITE_AXE, Items.NETHERITE_SWORD,

@@ -45,7 +45,8 @@ class SpeedrunPlannerTest {
 
     private val place = BlockPos(20, 64, -7)
     private val castGear = mapOf(
-        Items.STONE_AXE to 1, Items.SHIELD to 1, Items.WATER_BUCKET to 1, Items.FLINT_AND_STEEL to 1, Items.COBBLESTONE to 16,
+        Items.STONE_PICKAXE to 1, Items.STONE_AXE to 1, Items.SHIELD to 1, Items.WATER_BUCKET to 1,
+        Items.FLINT_AND_STEEL to 1, Items.COBBLESTONE to 16,
     )
 
     private fun goals(state: SpeedrunState) = SpeedrunPlanner.ANY_PERCENT.plan(state).map { it.goal }
@@ -57,7 +58,7 @@ class SpeedrunPlannerTest {
     @Test
     fun `starts with logs and ends every Overworld list by exploring`() {
         assertEquals(
-            listOf(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 6)), SpeedrunGoal.Explore),
+            listOf(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 10)), SpeedrunGoal.Explore),
             goals(SpeedrunState()),
         )
     }
@@ -65,7 +66,7 @@ class SpeedrunPlannerTest {
     @Test
     fun `gears up for the portal one item after the other`() {
         val needFlint = carrying(
-            Items.STONE_AXE to 1, Items.SHIELD to 1, Items.BUCKET to 1, Items.IRON_INGOT to 1,
+            Items.STONE_PICKAXE to 1, Items.STONE_AXE to 1, Items.SHIELD to 1, Items.BUCKET to 1, Items.IRON_INGOT to 1,
         )
         assertEquals(SpeedrunGoal.Obtain(Step.Gather(Resource.GRAVEL, 8)), first(needFlint).goal)
 
@@ -74,7 +75,7 @@ class SpeedrunPlannerTest {
 
         val ready = SpeedrunState(items = castGear)
         assertEquals(SpeedrunStep(SpeedrunSplit.NETHER_PORTAL, SpeedrunGoal.FindLava), first(ready))
-        assertEquals(SpeedrunGoal.CastNetherPortal, first(ready.copy(lavaPoolNear = true)).goal)
+        assertEquals(SpeedrunGoal.CastNetherPortal, first(ready.copy(portalSiteNear = true)).goal)
     }
 
     @Test
@@ -112,7 +113,8 @@ class SpeedrunPlannerTest {
         val both = nether.copy(items = mapOf(Items.BLAZE_ROD to 7, Items.ENDER_PEARL to 12))
         assertEquals(SpeedrunGoal.ReturnToOverworld, first(both).goal)
         val withPortal = both.copy(
-            items = both.items + mapOf(Items.OBSIDIAN to 10, Items.FLINT_AND_STEEL to 1), netherBlindTarget = 192 to -64,
+            items = both.items + mapOf(Items.OBSIDIAN to 10, Items.FLINT_AND_STEEL to 1),
+            netherBlindTarget = 192 to -64,
         )
         assertEquals(SpeedrunGoal.BlindTravel(192, -64), first(withPortal).goal)
     }

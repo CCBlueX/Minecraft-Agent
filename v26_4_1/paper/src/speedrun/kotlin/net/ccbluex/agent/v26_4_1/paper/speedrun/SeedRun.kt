@@ -32,7 +32,9 @@ import net.ccbluex.agent.skills.games.speedrun.SpeedrunOptions
 import net.ccbluex.agent.v26_4_1.paper.PaperBody
 import net.ccbluex.agent.world.entity.Entity
 import org.bukkit.Bukkit
+import org.bukkit.entity.Enemy
 import org.bukkit.entity.Player
+import org.bukkit.event.entity.EntityDamageByEntityEvent
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
 import java.util.Locale
@@ -54,6 +56,7 @@ internal class SeedRun : JavaPlugin() {
     private var ending: String? = null
     private var goal: String? = null
     private var ticks = 0L
+    private var health = 0.0
 
     override fun onEnable() {
         MinecraftAgent.start(this)
@@ -102,6 +105,12 @@ internal class SeedRun : JavaPlugin() {
             return
         }
         (bot.body as? PaperBody)?.playAsPlayer()
+        if (player.health < health - 0.5) {
+            logger.info("RUN $ticks [${position(player)}] hurt to ${player.health.toInt()} by ${player.hurtBy()}, " +
+                "${player.getNearbyEntities(8.0, 4.0, 8.0).count { it is Enemy }} near, " +
+                "holds ${player.inventory.itemInMainHand.type}")
+        }
+        health = player.health
         val doing = bot.game?.goal
         if (doing != goal || ticks % 600 == 0L) logger.info("RUN $ticks [${position(player)}] goal $doing")
         goal = doing
@@ -125,6 +134,10 @@ internal class SeedRun : JavaPlugin() {
         File(System.getProperty("speedrun.result")).writeText(row.joinToString("\t") + "\n")
         Bukkit.shutdown()
     }
+
+    private fun Player.hurtBy(): String =
+        listOfNotNull(lastDamageCause?.cause, (lastDamageCause as? EntityDamageByEntityEvent)?.damager?.type)
+            .joinToString(" ") { it.toString().lowercase(Locale.ROOT) }
 
     private fun position(player: Player?): String = player?.location?.let {
         "${it.world.environment.name.lowercase(Locale.ROOT)} ${it.blockX} ${it.blockY} ${it.blockZ}"

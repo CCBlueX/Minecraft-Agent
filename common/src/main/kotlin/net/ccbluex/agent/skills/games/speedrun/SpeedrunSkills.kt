@@ -30,8 +30,9 @@ import net.ccbluex.agent.skills.dragon.DragonResult
 import net.ccbluex.agent.skills.dragon.fightEnderDragon
 import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.fillWater
-import net.ccbluex.agent.skills.gather.findLavaPool
+import net.ccbluex.agent.skills.gather.findLava
 import net.ccbluex.agent.skills.gather.gather
+import net.ccbluex.agent.skills.gather.isInCave
 import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.nether.BarterGoals
@@ -42,10 +43,11 @@ import net.ccbluex.agent.skills.nether.huntBlazes
 import net.ccbluex.agent.skills.nether.netherBlindTravel
 import net.ccbluex.agent.skills.nether.raidBastionForGold
 import net.ccbluex.agent.skills.nether.searchNetherStructure
+import net.ccbluex.agent.skills.portal.PortalFrames
 import net.ccbluex.agent.skills.portal.PortalResult
-import net.ccbluex.agent.skills.portal.castAndLightNetherPortal
+import net.ccbluex.agent.skills.portal.castNetherPortal
 import net.ccbluex.agent.skills.portal.enterNetherPortal
-import net.ccbluex.agent.skills.stronghold.digDownTwoByOne
+import net.ccbluex.agent.skills.stronghold.digDownToStronghold
 import net.ccbluex.agent.skills.stronghold.enterEndPortal
 import net.ccbluex.agent.skills.stronghold.locateStronghold
 import net.ccbluex.agent.skills.stronghold.prepareAndEnterEndPortal
@@ -72,9 +74,10 @@ internal class SpeedrunSkills(
         is SpeedrunGoal.ExcavateBuriedTreasure -> excavate(goal.at)
         is SpeedrunGoal.VisitStructure -> travelTo(goal.at.x, goal.at.z, 12.0)
         SpeedrunGoal.Explore -> agent.explore().orFailed("no way on")
-        SpeedrunGoal.FindLava -> agent.findLavaPool().orFailed("no way on")
+        SpeedrunGoal.FindLava ->
+            agent.findLava { PortalFrames.findSites(agent.body.level, it).isNotEmpty() }.orFailed("no way on")
         SpeedrunGoal.FillWater -> agent.fillWater().orFailed("no water reached")
-        SpeedrunGoal.CastNetherPortal -> agent.castAndLightNetherPortal().toGoalResult()
+        SpeedrunGoal.CastNetherPortal -> agent.castNetherPortal().toGoalResult()
         SpeedrunGoal.EnterNetherPortal, SpeedrunGoal.ReturnToOverworld ->
             agent.enterNetherPortal().orFailed("no portal entered")
         is SpeedrunGoal.SearchNether -> search(goal.structure)
@@ -84,7 +87,7 @@ internal class SpeedrunSkills(
         SpeedrunGoal.LocateStronghold -> locateStronghold()
         is SpeedrunGoal.TravelToStronghold -> travelTo(goal.estimate.staircaseX, goal.estimate.staircaseZ, 6.0)
         is SpeedrunGoal.DescendToStronghold ->
-            (agent.digDownTwoByOne() != null).orFailed("the shaft was not safe to dig")
+            (agent.digDownToStronghold() != null).orFailed("the shaft was not safe to dig")
         SpeedrunGoal.SearchPortalRoom ->
             (agent.searchStrongholdForPortalRoom() != null).orFailed("no portal room found")
         SpeedrunGoal.EnterEndPortal -> agent.prepareAndEnterEndPortal().orFailed("End portal not entered")
@@ -94,7 +97,9 @@ internal class SpeedrunSkills(
     }
 
     private suspend fun obtain(step: Step): GoalResult = when (step) {
-        is Step.Gather -> agent.gather(step.resource, step.count).orFailed("none in reach")
+        is Step.Gather -> agent.gather(step.resource, step.count) { cell ->
+            step.resource.depth == null || !isInCave(agent.body.level, cell)
+        }.orFailed("none in reach")
         is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
         is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
         is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels) > 0).orFailed("could not smelt")

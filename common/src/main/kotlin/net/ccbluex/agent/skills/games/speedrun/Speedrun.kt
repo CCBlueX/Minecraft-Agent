@@ -26,6 +26,8 @@ import kotlinx.coroutines.supervisorScope
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
+import net.ccbluex.agent.skills.danger.escapeLava
+import net.ccbluex.agent.skills.danger.isInLava
 import net.ccbluex.agent.skills.danger.recover
 import net.ccbluex.agent.skills.dragon.EndRecovery
 import net.ccbluex.agent.skills.dragon.recoverFromDragonKnockback
@@ -76,6 +78,7 @@ public class Speedrun @JvmOverloads constructor(
     private var nextRecovery = 0L
     private var playing: Job? = null
     private var recovery: Job? = null
+    private var isEscaping = false
 
     /**
      * Whether the run is over, won or lost.
@@ -118,8 +121,12 @@ public class Speedrun @JvmOverloads constructor(
         when {
             !agent.body.player.isAlive -> end(agent, false, "died")
             agent.ticks - startedAt >= options.maxRunTicks -> end(agent, false, "out of time")
+            isInLava(agent.body.player) && !isEscaping -> recovery = interrupt(agent) { agent.escapeLava() }
             recovery?.isActive == true -> if (!dangers.tick(agent, sheltered = true)) scope.tick()
-            isBeaten(agent) -> recovery = recover(agent)
+            isBeaten(agent) -> {
+                nextRecovery = agent.ticks + RECOVERY_PAUSE
+                recovery = interrupt(agent) { agent.recover() }
+            }
             agent.body.level.dimension() == Level.OVERWORLD && dangers.tick(agent, sheltered = false) -> Unit
             else -> scope.tick()
         }
@@ -131,12 +138,15 @@ public class Speedrun @JvmOverloads constructor(
             player.hurtTime > 0 && agent.ticks >= nextRecovery && agent.body.level.dimension() != Level.END
     }
 
-    private fun recover(agent: Agent): Job {
-        nextRecovery = agent.ticks + RECOVERY_PAUSE
+    private fun interrupt(agent: Agent, rescue: suspend () -> Unit): Job {
         agent.skills.fight?.disengage()
+        agent.navigator.stop()
         playing?.cancel()
+        recovery?.cancel()
+        isEscaping = isInLava(agent.body.player)
         return scope.launch {
-            agent.recover()
+            rescue()
+            isEscaping = false
             playing = scope.launch { play(agent) }
         }
     }
@@ -180,7 +190,11 @@ public class Speedrun @JvmOverloads constructor(
     private fun isOpen(agent: Agent, goal: SpeedrunGoal): Boolean =
         limits.allows(goal, agent.body.level.dimension(), agent.body.player.position())
 
-    private suspend fun attempt(agent: Agent, skills: SpeedrunSkills, step: SpeedrunStep): GoalResult = supervisorScope {
+    private suspend fun attempt(
+        agent: Agent,
+        skills: SpeedrunSkills,
+        step: SpeedrunStep,
+    ): GoalResult = supervisorScope {
         val skill = options.skills[step.split]
         if (skill != null) {
             var result: GoalResult? = null

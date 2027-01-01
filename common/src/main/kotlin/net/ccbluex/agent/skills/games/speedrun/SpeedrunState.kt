@@ -26,7 +26,8 @@ import net.ccbluex.agent.world.item.Item
 
 /**
  * What a [SpeedrunPlanner] plans from: what the player carries and what is near it. Structures are null unless they
- * are still worth a visit. [food] counts what it can eat.
+ * are still worth a visit. [food] counts what it can eat,
+ * [obsidianMissing] what a portal frame near still needs.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
@@ -44,9 +45,8 @@ public data class SpeedrunState(
     public val buriedTreasure: BlockPos? = null,
     public val lootChest: BlockPos? = null,
     public val knownStructures: List<KnownStructure> = emptyList(),
-    public val ruinedPortalNear: Boolean = false,
-    public val lavaPoolNear: Boolean = false,
-    public val magmaRavineNear: Boolean = false,
+    public val obsidianMissing: Int = 10,
+    public val portalSiteNear: Boolean = false,
     public val netherPortalLit: Boolean = false,
     public val fortressNear: Boolean = true,
     public val bastionNear: Boolean = true,

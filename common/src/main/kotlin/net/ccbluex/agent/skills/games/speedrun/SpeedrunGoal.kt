@@ -126,12 +126,12 @@ public sealed interface SpeedrunGoal {
     }
 
     /**
-     * Walks to a lava pool seen from afar, or on to new ground to look for one.
+     * Gets to lava: a pool seen from afar, or the caves far down.
      *
      * @agent claude-opus-5-6
      */
     public data object FindLava : SpeedrunGoal {
-        override val label: String get() = "Find lava pool"
+        override val label: String get() = "Find lava"
     }
 
     public data object FillWater : SpeedrunGoal {

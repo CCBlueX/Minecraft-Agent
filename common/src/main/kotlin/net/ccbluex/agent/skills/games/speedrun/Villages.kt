@@ -31,6 +31,7 @@ import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.bestSlot
+import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.dragon.DragonTactics
 import net.ccbluex.agent.skills.eat.Eat
@@ -39,7 +40,6 @@ import net.ccbluex.agent.skills.gather.pickUpItems
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.skills.useBlock
 import net.ccbluex.agent.tick.tickConditional
@@ -54,7 +54,6 @@ import net.ccbluex.agent.world.block.BlockEntityType
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.IronGolem
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
@@ -356,7 +355,7 @@ private suspend fun Agent.killVillageGolemIfNeeded(site: VillageSite): Int {
 }
 
 private suspend fun Agent.pillarOneBlock(): Boolean {
-    val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { isBuildingBlock(body.player.inventory.getItem(it)) }
+    val slot = body.player.inventory.buildingBlockSlot()
         ?: return false
     val level = body.level
     val placePos = body.player.blockPosition()
