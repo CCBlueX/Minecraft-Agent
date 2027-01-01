@@ -302,7 +302,7 @@ public suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean = true): Boolean =
  */
 internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (BlockState) -> Int): Boolean {
     val state = body.level.getBlockState(pos)
-    if (state.isAir) return true
+    if (isDug(state)) return true
     if (forDrops && !canHarvest(state)) {
         logger.debug("Could not dig {}: nothing carried makes it drop", pos)
         return false
@@ -312,7 +312,7 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
         return false
     }
     val current = body.level.getBlockState(pos)
-    if (current.isAir || digWithSlot(pos, current, slotFor(current))) return true
+    if (isDug(current) || digWithSlot(pos, current, slotFor(current))) return true
     return seenPoint(pos, null) == null && reach(pos) && digWithSlot(pos, current, slotFor(current))
 }
 
@@ -361,11 +361,18 @@ private suspend fun Agent.ensureDigAim(pos: BlockPos, hotbar: Int): Boolean {
     return aimAt(pos, null, hotbar) != null
 }
 
+/**
+ * Whether nothing is left to dig of [state], which a fluid beside it may have filled at once.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun isDug(state: BlockState): Boolean = state.isAir || state.canBeReplaced() && !state.fluidState.isEmpty
+
 private suspend fun Agent.breakBlock(pos: BlockPos, limit: Int, hotbar: Int): Boolean {
     val level = body.level
     var started = false
     tickUntil { ticks ->
-        if (level.getBlockState(pos).isAir || ticks > limit) return@tickUntil true
+        if (isDug(level.getBlockState(pos)) || ticks > limit) return@tickUntil true
         takeMovement()
         if (hotbar >= 0) body.selectHotbarSlot(hotbar)
         val point = seenPoint(pos, null) ?: return@tickUntil true
@@ -378,7 +385,7 @@ private suspend fun Agent.breakBlock(pos: BlockPos, limit: Int, hotbar: Int): Bo
         }
         false
     }
-    val dug = level.getBlockState(pos).isAir
+    val dug = isDug(level.getBlockState(pos))
     if (!dug) {
         val why = if (seenPoint(pos, null) == null) "went out of sight" else "not broken in $limit ticks"
         logger.debug("Could not dig {}: {} (started={})", pos, why, started)

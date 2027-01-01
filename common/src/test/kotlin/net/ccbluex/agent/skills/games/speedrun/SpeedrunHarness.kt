@@ -312,7 +312,11 @@ internal class SpeedrunHarness @JvmOverloads constructor(
         if (!needed.isFinite()) return
         if (++digTicks >= needed.toInt().coerceAtLeast(1)) {
             spawnDigDrop(pos, state)
-            setWorldBlock(pos.x, pos.y, pos.z, Blocks.AIR.defaultBlockState())
+            val isWet = (Direction.entries - Direction.DOWN).any {
+                world.getBlockState(pos.relative(it)).fluidState.type == AgentFluid.WATER
+            }
+            val left = if (isWet) Blocks.WATER else Blocks.AIR
+            setWorldBlock(pos.x, pos.y, pos.z, left.defaultBlockState())
             stopDig()
         }
     }

@@ -32,6 +32,7 @@ import net.ccbluex.agent.skills.danger.isInLava
 import net.ccbluex.agent.skills.danger.recover
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.skills.gear.Gear
+import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.night.sealingBlockSlot
 import net.minecraft.world.item.ItemStack
@@ -69,6 +70,14 @@ class UndergroundTest {
         val harness = SpeedrunHarness(world, BlockPos(0, -21, 0))
         harness.mcPlayer.inventory.setItem(20, ItemStack(Items.STONE_PICKAXE))
         assertEquals(Ending.ARRIVED, harness.run { goTo(Vec3.atBottomCenterOf(BlockPos(-4, -21, 0)), 0.4) })
+    }
+
+    @Test
+    fun `has dug a block that water fills at once`() {
+        val world = TestWorld().fill(-4, 0, -4, 4, 0, 4, Blocks.STONE.defaultBlockState())
+            .set(2, 0, 0, Blocks.WATER.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0)).apply { give(Items.STONE_PICKAXE) }
+        assertTrue(harness.run { dig(BlockPos(1, 0, 0)) })
     }
 
     @Test
