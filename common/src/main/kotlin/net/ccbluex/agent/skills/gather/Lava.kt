@@ -58,8 +58,8 @@ public suspend fun Agent.fillLava(): Boolean {
 
 /**
  * Fills a carried empty bucket from the nearest water source in sight within 24 blocks, clicking only while the look
- * meets that water first; with none in sight it walks to water farther off or explores. Whether it carries water now or
- * got somewhere new to look.
+ * meets that water first; with none in sight it digs to water in a cave around, walks to some farther off or explores.
+ * Whether it carries water now or got somewhere new to look.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
@@ -67,9 +67,20 @@ public suspend fun Agent.fillLava(): Boolean {
 @ExperimentalAgentApi
 public suspend fun Agent.fillWater(): Boolean {
     if (slotOfItem(Items.BUCKET) == null && slotOfItem(Items.WATER_BUCKET) == null && !pourLavaAway()) return false
-    return fillFluid(Blocks.WATER, Items.WATER_BUCKET) == true ||
+    return fillFluid(Blocks.WATER, Items.WATER_BUCKET) == true || digToWater() ||
         walkToSurface("water", 4.0) { it.`is`(Blocks.WATER) } || explore()
 }
+
+/**
+ * Digs from underground to the water of a cave around, as the way up to the surface and down again takes longer.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.digToWater(): Boolean = depth() > WATER_DEPTH && digToPool(
+    Blocks.WATER,
+    isNear = { true },
+    goesOn = { stand -> body.level.nearestBlocks(stand, 4, 3, 1) { _, state -> state.`is`(Blocks.WATER) }.isEmpty() },
+)
 
 /**
  * Empties a lava bucket two blocks ahead and walks away from it.
@@ -100,7 +111,7 @@ internal suspend fun Agent.findLava(digs: Boolean, isNear: (BlockPos) -> Boolean
     val start = body.player.blockPosition()
     val isLeaving = isNear(start)
     fun goesOn(pos: BlockPos) = !isNear(pos) || isLeaving && pos.closerThan(start, 24.0)
-    if (walkToSurface("lava", 8.0) { it.`is`(Blocks.LAVA) } || digToPool(isNear, ::goesOn)) return true
+    if (walkToSurface("lava", 8.0) { it.`is`(Blocks.LAVA) } || digToPool(Blocks.LAVA, isNear, ::goesOn)) return true
     if (!digs || pickaxeTier() == 0) return explore()
     val depth = body.player.blockY - LAVA_HEIGHT
     if (depth > 0) {
@@ -115,30 +126,34 @@ internal suspend fun Agent.findLava(digs: Boolean, isNear: (BlockPos) -> Boolean
 }
 
 /**
- * Digs to one of the nearest pools it has not been to, until it no longer [goesOn]; whether it got there.
+ * Digs to one of the nearest pools of [fluid] it has not been to, until it no longer [goesOn]; whether it got there.
  *
  * @agent claude-opus-5-6
  */
-private suspend fun Agent.digToPool(isNear: (BlockPos) -> Boolean, goesOn: (BlockPos) -> Boolean): Boolean {
+private suspend fun Agent.digToPool(
+    fluid: Block,
+    isNear: (BlockPos) -> Boolean,
+    goesOn: (BlockPos) -> Boolean,
+): Boolean {
     if (pickaxeTier() == 0) return false
-    val pools = findPools { pool -> walkedTo.none { it.closerThan(pool, 16.0) } && isNear(pool) && !goesOn(pool) }
+    val pools = findPools(fluid) { pool -> walkedTo.none { it.closerThan(pool, 16.0) } && isNear(pool) && !goesOn(pool) }
     return pools.take(MAX_POOLS).any { pool ->
         walkedTo += pool
-        listener.step("digging to lava at ${pool.toShortString()}")
+        listener.step("digging to ${fluid.id.removePrefix("minecraft:")} at ${pool.toShortString()}")
         digTowards(pool) { !goesOn(it) }
     }
 }
 
 /**
- * The lava that shows in the caves around, soonest dug to first, where no monsters are and [isGood] takes it.
+ * The [fluid] that shows in the caves around, soonest dug to first, where no monsters are and [isGood] takes it.
  *
  * @agent claude-opus-5-6
  */
-private fun Agent.findPools(isGood: (BlockPos) -> Boolean): Sequence<BlockPos> {
+private fun Agent.findPools(fluid: Block, isGood: (BlockPos) -> Boolean): Sequence<BlockPos> {
     val level = body.level
     val feet = body.player.blockPosition()
     return level.nearestBlocks(feet, POOL_RADIUS, feet.y - level.minY, Int.MAX_VALUE) { pos, state ->
-        state.`is`(Blocks.LAVA) && level.getFluidState(pos).isSource && level.getBlockState(pos.above()).isAir
+        state.`is`(fluid) && level.getFluidState(pos).isSource && level.getBlockState(pos.above()).isAir
     }.distinctBy { Triple(it.x shr 3, it.y shr 3, it.z shr 3) }.map { it to ticksToDig(it) }
         .filter { it.second < MAX_POOL_TICKS }.sortedBy { it.second }.take(POOLS).map { it.first }.asSequence()
         .filter { !isHaunted(level, it.above()) && isGood(it) }
@@ -146,6 +161,7 @@ private fun Agent.findPools(isGood: (BlockPos) -> Boolean): Sequence<BlockPos> {
 
 private const val POOL_RADIUS = 64
 private const val MAX_POOL_TICKS = 4_000.0
+private const val WATER_DEPTH = 16
 private const val POOLS = 24
 private const val MAX_POOLS = 2
 
