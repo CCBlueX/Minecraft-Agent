@@ -26,7 +26,7 @@ use crate::math::DVec3;
 use crate::navigation::{Ending, Event, Navigator, Options, Rotation};
 use crate::pathfinder::route::{Goal, Outcome};
 use crate::pathfinder::terrain::Terrain;
-use crate::pathfinder::walk::{Route, Search};
+use crate::pathfinder::walk::{Abilities, Route, Search};
 use crate::simulation::{Input, Player};
 use crate::tick::{Run, TickScope};
 use std::any::Any;
@@ -338,7 +338,10 @@ impl State {
         let player = *body.player();
         let next = self.navigator.next_search(&player, terrain, || {
             let traits = body.motion().traits();
-            options.abilities(traits, || body.break_ticks(), || body.placeable_blocks())
+            Abilities {
+                air: body.vitals().air_supply,
+                ..options.abilities(traits, || body.break_ticks(), || body.placeable_blocks())
+            }
         });
         if let Some(outcome) = next.and_then(|next| search(self.walk, next)) {
             self.navigator.accept(outcome, terrain);
