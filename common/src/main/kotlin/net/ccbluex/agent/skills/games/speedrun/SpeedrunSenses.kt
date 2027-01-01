@@ -99,9 +99,9 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
         val portalRoom = agent.findEndPortalRoom(radius = 28)
         return state.copy(
             preyNear = agent.depth() <= SHALLOW && level.isBrightOutside &&
-                level.getEntitiesOfClass(Animal::class.java, player.boundingBox.inflate(PREY_RANGE)) {
-                    it.isAlive && !it.isBaby && Prey.FOOD.matches(it)
-                }.isNotEmpty(),
+                level.getEntitiesOfClass(
+                    Animal::class.java, player.boundingBox.inflate(PREY_RANGE, SHALLOW, PREY_RANGE),
+                ) { it.isAlive && !it.isBaby && Prey.FOOD.matches(it) }.isNotEmpty(),
             village = OverworldStructures.findVillage(level, feet, radius = 40)?.center
                 ?.takeIf { isOpen(SpeedrunGoal.LootVillage(it)) },
             lootChest = OverworldStructures.findLootChests(level, feet, radius = 24)
@@ -182,6 +182,6 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
     private companion object {
         const val PREY_RANGE = 24.0
         const val CHEST_DEPTH = 10
-        const val SHALLOW = 8
+        const val SHALLOW = 8.0
     }
 }
