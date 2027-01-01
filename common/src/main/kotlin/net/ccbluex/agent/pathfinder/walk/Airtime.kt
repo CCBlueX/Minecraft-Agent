@@ -98,6 +98,14 @@ internal class Airtime(
         if (motion.deltaY > 0.0) {
             return touchdown
         }
+        return settle(touchdown).coerceAtMost(if (overlap in 0.0..MIN_OVERLAP) Jumps.MIN_MARGIN else 1.0)
+    }
+
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    private fun settle(touchdown: Double): Double {
         // A landing on the lip of a block is followed by a few careful steps onto it, as into a hole between walls.
         repeat(SETTLE_TICKS) {
             motion.tick(yRotToTarget(), 1, 0, jump = false, sprint = false, sneak = true)
@@ -109,7 +117,7 @@ internal class Airtime(
             touchdown.isNaN() -> settled
             settled.isNaN() -> touchdown
             else -> min(settled, (touchdown + settled) / 2.0)
-        }.coerceAtMost(if (overlap in 0.0..MIN_OVERLAP) Jumps.MIN_MARGIN else 1.0)
+        }
     }
 
     /**
