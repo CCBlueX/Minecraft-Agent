@@ -18,7 +18,7 @@
  */
 
 use super::Limbs;
-use crate::body::{catalog, stacks, tools};
+use crate::body::{catalog, spending_catalog, stacks, tools};
 use crate::vec::vec3;
 use azalea::BlockPos;
 use azalea::core::direction::Direction;
@@ -36,7 +36,11 @@ use std::sync::Arc;
 
 impl Body for Limbs {
     fn catalog(&self) -> &Arc<Catalog> {
-        catalog()
+        if self.spends_materials {
+            spending_catalog()
+        } else {
+            catalog()
+        }
     }
 
     fn id(&self) -> i32 {

@@ -28,7 +28,7 @@ mod stacks;
 pub(crate) mod tools;
 
 pub(crate) use bot::Bot;
-pub(crate) use catalog::catalog;
+pub(crate) use catalog::{catalog, spending_catalog};
 #[cfg(test)]
 pub(crate) use digging::paced;
 

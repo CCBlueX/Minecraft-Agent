@@ -153,18 +153,18 @@ fn state_of(item: ItemKind) -> Option<BlockState> {
 
 /// @agent claude-opus-5-6
 pub(crate) fn is_spare(item: &ItemStack, spends_materials: bool) -> bool {
-    let is_spare = |kind| is_spare_kind(kind) || spends_materials && state_of(kind).is_some();
-    item.is_present() && is_spare(item.kind())
+    item.is_present() && is_spare_kind(item.kind(), spends_materials)
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn is_spare_kind(item: ItemKind) -> bool {
+pub(super) fn is_spare_kind(item: ItemKind, spends_materials: bool) -> bool {
     let name = item.to_string();
     let is_material = [
         "_log", "_wood", "_stem", "_planks", "_ore", "_wool", "_block",
     ];
     let is_kept = is_material.iter().any(|end| name.ends_with(end));
-    (!is_kept || name.ends_with("grass_block")) && state_of(item).is_some()
+    let is_kept = is_kept && !spends_materials && !name.ends_with("grass_block");
+    !is_kept && state_of(item).is_some()
 }
 
 /// @agent claude-opus-5-6
