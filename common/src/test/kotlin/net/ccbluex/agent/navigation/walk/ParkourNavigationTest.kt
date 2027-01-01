@@ -212,28 +212,12 @@ internal class ParkourNavigationTest {
         val player = level.player(start, startYRot)
         player.foodData.foodLevel = 20
         val body = EasedClientBody(world, player, speedMultiplier)
-        var searching = false
-        val listener = object : Listener {
-            override fun routeSearching(start: Vec3, goal: Vec3, radius: Double, preview: List<Vec3>?) {
-                searching = true
-            }
-            override fun routeFound(path: Route) {
-                searching = false
-            }
-            override fun routeDone() {
-                searching = false
-            }
-            override fun routeInvalid() {
-                searching = false
-            }
-        }
-        val navigator = Navigator(body, Options(canParkour = true, riskyJumps = true), listener)
+        val navigator = Navigator(body, Options(canParkour = true, riskyJumps = true), Listener.NONE, Runnable::run)
         var ending: Ending? = null
         navigator.moveTo(goal, 0.5) { ending = it }
         try {
             for (tick in 1..MAX_TICKS) {
                 navigator.tick()
-                awaitSearch(navigator, { searching }, { ending != null })
                 body.step()
                 val pos = player.position().toAgent()
                 if (pos.y < lowest) return "fell at $pos (t=$tick)"
@@ -243,15 +227,6 @@ internal class ParkourNavigationTest {
             return "timeout at ${player.position().toAgent()}"
         } finally {
             navigator.stop()
-        }
-    }
-
-    private fun awaitSearch(navigator: Navigator, searching: () -> Boolean, ended: () -> Boolean) {
-        var waited = 0
-        while (searching() && waited < 400 && !ended()) {
-            Thread.sleep(5)
-            navigator.tick()
-            waited++
         }
     }
 
