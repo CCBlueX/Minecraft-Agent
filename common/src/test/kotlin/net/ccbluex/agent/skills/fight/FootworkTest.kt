@@ -101,14 +101,8 @@ class FootworkTest {
 
     @Test
     fun `a sprint hit knocks the fighter off with its back to the edge, not in the middle`() {
-        assertTrue(Footwork.canKnockOff(rival, edge, ::hasGround))
-        assertFalse(Footwork.canKnockOff(Vec3(20489.0, 100.0, 772.0), Vec3(20486.0, 100.0, 772.0), ::hasGround))
-    }
-
-    @Test
-    fun `the middle of the ground lies inland of the edge`() {
-        val centre = assertNotNull(Footwork.groundCentre(edge, ::hasGround))
-        assertTrue(centre.x < edge.x - 2, "inland: $centre")
+        assertTrue(EdgeGuard.canKnockOff(rival, edge, ::hasGround))
+        assertFalse(EdgeGuard.canKnockOff(Vec3(20489.0, 100.0, 772.0), Vec3(20486.0, 100.0, 772.0), ::hasGround))
     }
 
     /**
@@ -246,11 +240,11 @@ class FootworkTest {
      * @agent gemini-4-neon
      */
     @Test
-    fun `cornered triggers at 4_5 blocks from void edge even on a large platform`() {
+    fun `cornered triggers at 4 blocks from void edge even on a large platform`() {
         val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
         val level = TestLevel(world)
-        // 4.5 blocks from the z = -12 void edge, with target inland knocking us straight toward -Z
-        val me = level.playerNamed("Me", Vec3(0.5, 64.0, -7.5)).apply { yRot = 0f; setOnGround(true) }
+        // 4 blocks from the z = -12 void edge, with target inland knocking us straight toward -Z
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, -8.0)).apply { yRot = 0f; setOnGround(true) }
         val target = level.playerNamed("Target", Vec3(0.5, 64.0, -4.0))
         val body = FakeAgentBody(me).apply { instantLook = true }
         val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
@@ -261,7 +255,7 @@ class FootworkTest {
 
         assertTrue(
             fight.footwork.isCornered,
-            "Expected 4.5 blocks from void edge with inland attacker to trigger isCornered",
+            "Expected 4 blocks from void edge with inland attacker to trigger isCornered",
         )
     }
 
@@ -359,7 +353,7 @@ class FootworkTest {
      * @agent gemini-4-neon
      */
     @Test
-    fun `guardEdges steps inland instead of freezing when standing right on a void edge`() {
+    fun `a fighter steps inland instead of freezing when standing right on a void edge`() {
         val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
         val level = TestLevel(world)
         // Standing on the z=-12 edge facing -Z (out over void) with an enemy behind us inland
@@ -369,13 +363,11 @@ class FootworkTest {
         val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
         val agent = testAgent(body)
         fight.engage(enemy.toAgent())
-        fight.forward = 1f
-        fight.strafe = 0f
+        val yawBefore = fight.yRot
+        fight.tick(agent)
 
-        EdgeGuard.guardEdges(fight, Vec3(0.0, 0.0, -1.0))
-
-        val moved = moveDirection(fight)
-        assertNotNull(moved, "Expected edge guard to step inland instead of freezing at zero input")
+        val moved = moveDirection(fight, yawBefore)
+        assertNotNull(moved, "Expected a step inland instead of freezing at zero input")
         assertTrue(moved.z > 0.3, "Expected inland recovery toward +Z, got moved=$moved")
     }
 

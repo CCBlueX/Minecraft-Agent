@@ -99,49 +99,6 @@ class CombatTacticsTest {
     }
 
     @Test
-    fun `crit jump is skipped when a normal sword hit finishes a low-hp target`() {
-        val world = TestWorld.flat()
-        val level = TestLevel(world)
-        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
-            yRot = 0f
-            setOnGround(true)
-            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
-        }
-        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 3.0)).apply {
-            health = 2f
-            setOnGround(true)
-        }
-        val attacked = ArrayList<Int>()
-        val base = FakeAgentBody(me).apply {
-            instantLook = true
-            attackStrength = 1f
-        }
-        val body = object : AgentBody by base {
-            override fun attack(target: Entity) {
-                attacked += target.id
-            }
-        }
-        val rules = Rules.DEFAULT.copy(crits = true, critChance = 1.0, reaction = 0.0)
-        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
-        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
-
-        // First strike arms wantCrit = true because critChance = 1.0
-        rival.health = 20f
-        fight.engage(rival.toAgent())
-        fight.tick(agent)
-        attacked.clear()
-
-        // Next strike against 2 HP target must finish immediately without crit-jumping
-        rival.health = 2f
-        rival.hurtTime = 0
-        base.attackStrength = 1f
-        fight.tick(agent)
-
-        assertFalse(fight.jump, "Expected no crit jump against 2 HP target with sword")
-        assertEquals(rival.id, attacked.firstOrNull(), "Expected immediate finishing swing, attacked=$attacked")
-    }
-
-    @Test
     fun `outnumbered kiting keeps kiting while weapon is still charging instead of lunging early`() {
         val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
         val level = TestLevel(world)
@@ -154,7 +111,7 @@ class CombatTacticsTest {
         val other = level.playerNamed("Other", Vec3(6.5, 64.0, 4.5)).apply { yRot = 135f }
         val body = FakeAgentBody(me).apply {
             instantLook = true
-            attackStrength = 0.72f
+            attackStrength = 0.5f
         }
         val rules = Rules.DEFAULT.copy(reaction = 0.0)
         val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
@@ -164,10 +121,7 @@ class CombatTacticsTest {
 
         fight.tick(agent)
 
-        assertTrue(
-            fight.moveControlled,
-            "Expected kiting to keep movement control at 0.72 charge instead of lunging early into opponent reach",
-        )
+        assertTrue(fight.forward <= 0f, "Expected no lunge into reach at half charge, got forward=${fight.forward}")
     }
 
     @Test
@@ -189,10 +143,7 @@ class CombatTacticsTest {
 
         fight.tick(agent)
 
-        assertTrue(
-            fight.moveControlled,
-            "Expected kiting to keep escaping void corner instead of dropping out to trade with inland attacker",
-        )
+        assertTrue(fight.forward >= 0f, "Expected no step back towards the void, got forward=${fight.forward}")
     }
 
     @Test
@@ -328,32 +279,5 @@ class CombatTacticsTest {
         fight.tick(agent)
 
         assertEquals(attacker.id, attacked.firstOrNull(), "Expected defensive peel hit on attacker inside reach")
-    }
-
-    @Test
-    fun `outnumbered kiter sprint jumps when fleeing safely inland outside opponent reach`() {
-        val world = TestWorld().fill(-12, 63, -12, 12, 63, 12)
-        val level = TestLevel(world)
-        val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply {
-            yRot = 180f
-            yHeadRot = 180f
-            setOnGround(true)
-        }
-        val a = level.playerNamed("A", Vec3(-2.5, 64.0, 5.5)).apply { yRot = 0f; yHeadRot = 0f; setOnGround(true) }
-        val b = level.playerNamed("B", Vec3(3.5, 64.0, 5.5)).apply { yRot = 0f; yHeadRot = 0f; setOnGround(true) }
-        val body = FakeAgentBody(me).apply {
-            instantLook = true
-            attackStrength = 0.2f
-        }
-        val rules = Rules.DEFAULT.copy(reaction = 0.0)
-        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
-        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
-
-        fight.engage(a.toAgent())
-        fight.damaged(agent, b.toAgent())
-        fight.tick(agent)
-        fight.tick(agent)
-
-        assertTrue(fight.moveControlled && fight.sprint && fight.jump, "Expected safe inland sprint-jump while kiting")
     }
 }

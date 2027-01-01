@@ -56,6 +56,7 @@ internal class BuiltInFight(
     val rules: Rules,
     val random: Random = Random(),
     val clock: () -> Long = System::currentTimeMillis,
+    val tactics: Tactics = Tactics.DEFAULT,
 ) : Fight {
 
     val player: Player get() = body.player
@@ -66,7 +67,6 @@ internal class BuiltInFight(
     val runner = SkillRunner(skillsFor(rules))
     val striking = Striking(this)
     val footwork = Footwork(this)
-    val kiting = Kiting(this)
     val tally = Tally()
 
     /**
@@ -80,6 +80,7 @@ internal class BuiltInFight(
      */
     lateinit var navigator: Navigator
 
+    val latencyTicks: Int get() = (body.latencyMillis / 50).coerceAtMost(2)
     val cpsMode: Boolean get() = body.isCombat1_8 || rules.oldCombat
     val cps: Double = rules.cps * skillLevel.cps
     val critChance: Double = if (rules.crits) min(1.0, rules.critChance * skillLevel.technique) else 0.0
@@ -94,6 +95,8 @@ internal class BuiltInFight(
      * Other live opponents within melee-flank range this tick, besides [target].
      */
     var flankers: List<LivingEntity> = emptyList()
+        private set
+    var focus: LivingEntity? = null
         private set
     private var seen = 0
     private var attacker: LivingEntity? = null
@@ -214,9 +217,10 @@ internal class BuiltInFight(
         if (eatWanted) runner.end(this) else runner.run(this, isReacted = reacted)
         if (runner.active != null) footwork.clearBlockHit()
         val focus = pickFocus(agent, target)
-        if (!moveControlled) kiting.tick(focus, activeThreats(agent, focus))
+        if (focus !== target) flankers = nearbyFlankers(agent, focus)
+        this.focus = focus
         aim(focus, reacted)
-        if (!moveControlled) footwork.move(focus)
+        if (!moveControlled) footwork.move(agent, focus)
         if (eatWanted && !(player.health <= MEAL_HP && distance() <= MEAL_RANGE)) attackHeld = true
         if (!attackHeld && reacted && rules.attacks) striking.attack(focus)
         striking.watchLanding()
@@ -230,12 +234,6 @@ internal class BuiltInFight(
         ) {
             hands.holdPrimary()
         }
-    }
-
-    private fun pickFocus(agent: Agent, target: LivingEntity): LivingEntity {
-        val focus = combatFocus(agent, target)
-        if (focus !== target) flankers = nearbyFlankers(agent, focus)
-        return focus
     }
 
     private fun updateTotem() {
@@ -322,11 +320,11 @@ internal class BuiltInFight(
         if (!fighting) return
         fighting = false
         flankers = emptyList()
+        focus = null
         recentAttackers.clear()
         runner.end(this)
         if (body.isUsingItem) body.releaseUsingItem()
         footwork.stop()
-        kiting.stop()
         hands.release()
     }
 

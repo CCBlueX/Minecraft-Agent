@@ -271,7 +271,7 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
         runAwayDir = safeRunAway(fight)
         val away = runAwayDir
         if (away != null) {
-            fight.footwork.stepTowardsDirection(away, weave = false)
+            fight.footwork.stepTowardsDirection(away)
         } else {
             fight.backOff()
             if (fight.style.strafe > 0) fight.strafe = strafe

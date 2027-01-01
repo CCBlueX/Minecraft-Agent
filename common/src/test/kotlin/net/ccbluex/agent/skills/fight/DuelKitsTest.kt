@@ -271,7 +271,6 @@ internal class DuelKitsTest {
 
         fight.tick(agent)
 
-        assertTrue(fight.moveControlled, "Expected kiting to control movement while recharging")
         assertTrue(
             abs(Mth.wrapDegrees(me.yRot - 0f)) < 25f,
             "Expected kiter to keep facing close opponent while back-pedaling, got yRot=${me.yRot}",
@@ -370,25 +369,5 @@ internal class DuelKitsTest {
             EdgeGuard.nearestVoidDistance(wallLevel, Vec3(-3.5, 64.0, 0.5), 8.0),
             "Expected enclosed four-wall arena to report no reachable void edge",
         )
-    }
-
-    @Test
-    fun `partial-charge sword strike finishes two-health rival without waiting for full recharge`() {
-        val level = TestLevel(TestWorld.flat())
-        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
-            yRot = 0f; setOnGround(true)
-            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
-        }
-        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 3.0)).apply { health = 2f; setOnGround(true) }
-        var swung = false
-        val base = FakeAgentBody(me).apply { instantLook = true; attackStrength = 0.65f }
-        val body = object : AgentBody by base {
-            override fun attack(target: Entity) { swung = true }
-        }
-        val rules = Rules.DEFAULT.copy(reaction = 0.0)
-        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
-        fight.engage(rival.toAgent())
-        fight.tick(Agent(body, Navigator(body), Skills.builtIn(body)))
-        assertTrue(swung, "Expected iron sword at 0.65 charge to finish 2 HP rival immediately")
     }
 }

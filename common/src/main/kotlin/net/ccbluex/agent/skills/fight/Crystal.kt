@@ -55,7 +55,10 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
      */
     private var arm = 0
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         val dist = fight.distance()
@@ -65,13 +68,14 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         if (!safeHp) return false
         if (existing(fight) != null) return true
         if (!fight.player.onGround()) return false
-        val lethalMelee = (fight.hands.mainHand.isSword || fight.hands.mainHand.isAxe ||
-            fight.hands.has { it.isSword || it.isAxe }) && Striking.life(target) <= LETHAL_MELEE_HP
+        val lethalMelee = (fight.hands.mainHand.isBlade ||
+            fight.hands.has { it.isBlade }) && Striking.life(target) <= LETHAL_MELEE_HP
         if (lethalMelee) return false
         if (dist < PLACE_MIN_DIST && target.hurtTime == 0 && fight.body.attackStrength >= 0.8f) return false
         return fight.hands.has { it.isOf(Items.END_CRYSTAL) } && spot(fight) != null
     }
 
+    /** @agent claude-opus-5-6 */
     private fun existing(fight: BuiltInFight): EndCrystal? {
         val target = fight.target ?: return null
         val here = fight.player.position()
@@ -81,9 +85,9 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
                 val targetDist = crystal.position().distanceTo(target.position())
                 val selfBelow = here.y < crystal.y - 0.25
                 val targetExposed = target.y >= crystal.y - 0.25 || !target.onGround()
-                val selfSafe = selfDist >= SAFE_SELF_DIST &&
+                val selfSafe = selfDist >= Blasts.SAFE_DISTANCE &&
                     (selfBelow && targetExposed || targetDist <= selfDist - 0.35)
-                fight.inReach(crystal) && selfSafe
+                fight.inReach(crystal) && selfSafe && !Blasts.throwsOff(fight, crystal.position())
             }
     }
 
@@ -91,29 +95,24 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         fight.body.level.getBlockState(pos).let { it.`is`(Blocks.OBSIDIAN) || it.`is`(Blocks.BEDROCK) }
 
     /**
-     * The block the crystal goes on: under a free cell beside the target, within reach.
-     *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun spot(fight: BuiltInFight): BlockPos? {
         val target = fight.target ?: return null
         val feet = Building.landing(fight, target)
-        val eye = fight.player.eyePosition
         val obsidian = fight.hands.has { it.isOf(Items.OBSIDIAN) }
-        var best: BlockPos? = null
-        var bestScore = Double.MAX_VALUE
-        for (dy in -1..0) for (dx in -1..1) for (dz in -1..1) {
-            if (dx == 0 && dz == 0) continue
-            val block = feet.offset(dx, dy, dz)
-            val score = crystalSpotScore(
-                fight = fight, target = target, eye = eye, block = block, canPlaceObsidian = dy == 0 && obsidian,
-            ) ?: continue
-            if (score < bestScore) {
-                best = block
-                bestScore = score
-            }
+        val busy = fight.distance() < FLAT_MELEE_SKIP_DIST
+        val isCharged = fight.body.attackStrength >= 0.7f
+        val cells = (Blasts.around(feet.below()) + Blasts.around(feet)).filter { block ->
+            val hasBase = crystalBase(fight, block)
+            val isFlat = busy && (!hasBase || isCharged) && target.onGround() && target.y < Building.top(block).y - 0.25
+            !isFlat && isSpotPlaceable(fight, block, hasBase, block.y == feet.y && obsidian)
         }
-        return best
+        return Blasts.best(fight, cells) { block ->
+            val top = Building.top(block)
+            fight.blast(top, target, isCovered = fight.player.y < top.y - 0.25)
+        }
     }
 
     private fun isSpotPlaceable(
@@ -127,28 +126,6 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         val clearAbove = Building.air(fight, block.above()) && Building.air(fight, block.above(2))
         val legal = fight.mayPlace(block.above()) && (hasBase || fight.mayPlace(block))
         return usable && clearAbove && legal && !Building.occupied(fight, block.above(), 2)
-    }
-
-    private fun crystalSpotScore(
-        fight: BuiltInFight,
-        target: LivingEntity,
-        eye: Vec3,
-        block: BlockPos,
-        canPlaceObsidian: Boolean,
-    ): Double? {
-        val hasBase = crystalBase(fight, block)
-        if (!isSpotPlaceable(fight, block, hasBase, canPlaceObsidian)) return null
-        val top = Building.top(block)
-        if (top.distanceTo(eye) > PLACE_REACH) return null
-        val selfDist = top.distanceTo(fight.player.position())
-        val targetDist = top.distanceTo(target.position())
-        val selfBelow = fight.player.y < top.y - 0.25
-        val targetExposed = target.y >= top.y - 0.25 || !target.onGround()
-        val flatMelee = !targetExposed && fight.distance() < FLAT_MELEE_SKIP_DIST &&
-            (!hasBase || fight.body.attackStrength >= 0.7f)
-        if (flatMelee || selfDist < SAFE_SELF_DIST || !selfBelow && targetDist > selfDist - 0.35) return null
-        val coverBonus = (if (selfBelow) 0.9 else 0.0) + if (targetExposed) 1.2 else 0.0
-        return targetDist - 0.55 * selfDist - coverBonus + fight.placementNoise()
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -273,7 +250,6 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         const val PLACE_MIN_DIST = 2.7
         const val FLAT_MELEE_SKIP_DIST = 3.9
         const val PLACE_REACH = 4.5
-        const val SAFE_SELF_DIST = 2.5
         const val SAFE_DETONATE_DIST = 2.8
         const val BACK_OFF_DIST = 3.1
         const val KEEP_BLAST_DIST = 3.5

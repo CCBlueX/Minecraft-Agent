@@ -71,7 +71,10 @@ internal class Striking(private val fight: BuiltInFight) {
     private val body get() = fight.body
     private val player get() = fight.player
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     fun attack(target: LivingEntity) {
         val tick = fight.tick
         if (critJump && player.onGround() && tick - critJumpAt > CRIT_LAND_TICKS) critJump = false
@@ -80,12 +83,11 @@ internal class Striking(private val fight: BuiltInFight) {
         val distance = fight.reachDistance(target)
         val wantAirCrit = shouldDropSprintForCrit(target, distance, strength, cpsMode)
         if (wantAirCrit) fight.sprint = false
-        if (tryHitBack(target, tick, strength, cpsMode)) return
         if (tryCritJump(target = target, distance = distance, tick = tick, strength = strength, cpsMode = cpsMode)) {
             return
         }
         if (waitingForFall(target, strength, cpsMode)) return
-        val ready = if (cpsMode) tick >= nextAttack else strength >= threshold || lethalEarlyReady(target, strength)
+        val ready = if (cpsMode) tick >= nextAttack else strength >= threshold
         if (!ready || tick < swingAfter || isInvulnerable(target, cpsMode) || !canHit(target)) return
         if (wantAirCrit || critJump && !cpsMode) fight.sprint = false
         fight.footwork.releaseBlockHit()
@@ -106,7 +108,7 @@ internal class Striking(private val fight: BuiltInFight) {
     ): Boolean {
         if (cpsMode || player.onGround() || !fight.rules.crits) return false
         val mainHand = fight.hands.mainHand
-        if (!mainHand.isSword && !mainHand.isAxe) return false
+        if (!mainHand.isBlade) return false
         if (fight.rules.guardsEdges &&
             EdgeGuard.canKnockOffTarget(fight.body.level, player.position(), target.position())
         ) {
@@ -122,48 +124,18 @@ internal class Striking(private val fight: BuiltInFight) {
     private fun isEnclosedArena(): Boolean = !fight.rules.guardsEdges ||
         EdgeGuard.nearestVoidDistance(fight.body.level, player.position(), ENCLOSED_SCAN) >= ENCLOSED_SCAN
 
-    private fun critFinish(target: LivingEntity): Boolean {
-        val hp = life(target)
-        return hp > LETHAL_MELEE_HP && hp <= CRIT_FINISH_HP
-    }
-
-    /**
-     * Allows a partial-charge 1.9+ swing when its post-armor damage is already guaranteed to finish [target].
-     *
-     * @agent gemini-4-neon
-     */
-    private fun lethalEarlyReady(target: LivingEntity, strength: Double): Boolean {
-        if (fight.skillLevel.technique < 0.5 || strength < EARLY_LETHAL_MIN_CHARGE) return false
-        val mainHand = fight.hands.mainHand
-        if (!mainHand.isSword && !mainHand.isAxe || target.offhandItem.isOf(Items.TOTEM_OF_UNDYING)) return false
-        val base = mainHand.computeAttribute(Attributes.ATTACK_DAMAGE, 1.0, EquipmentSlot.MAINHAND)
-        val armored = ARMOR_SLOTS.any { !target.getItemBySlot(it).isEmpty }
-        val expected = base * (0.2 + strength * strength * 0.8) * if (armored) 0.25 else 1.0
-        return expected >= life(target) + 0.5
-    }
-
-    private fun tryHitBack(target: LivingEntity, tick: Long, strength: Double, cpsMode: Boolean): Boolean {
-        if (cpsMode || tick > hitBackUntil || strength < SPRINT_HIT) return false
-        if (fight.flankers.isNotEmpty() && !lethalEarlyReady(target, strength)) return false
-        if (tick < swingAfter || isInvulnerable(target, cpsMode) || !canHit(target)) return false
-        hitBackUntil = 0
-        critJump = false
-        fight.footwork.releaseBlockHit()
-        swingOrMiss(target)
-        return true
-    }
-
     /**
      * Under 1.9+ rules, swinging into invulnerability frames resets attack charge for zero damage and zero knockback.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun isInvulnerable(target: LivingEntity, cpsMode: Boolean): Boolean {
         if (cpsMode || fight.skillLevel.technique < 0.5) return false
-        val lead = (body.latencyMillis / 50).coerceAtMost(2)
-        return target.hurtTime > lead
+        return target.hurtTime > fight.latencyTicks
     }
 
+    /** @agent claude-opus-5-6 */
     private fun tryCritJump(
         target: LivingEntity,
         distance: Double,
@@ -171,10 +143,8 @@ internal class Striking(private val fight: BuiltInFight) {
         strength: Double,
         cpsMode: Boolean,
     ): Boolean {
-        if (!canStartCrit(target, distance, strength, cpsMode)) return false
-        val outnumberedCrit = !cpsMode && fight.flankers.isNotEmpty() &&
-            (fight.hands.mainHand.isSword || fight.hands.mainHand.isAxe) && isEnclosedArena()
-        if (!cpsMode && (wantCrit || outnumberedCrit) && strength >= threshold - CRIT_EARLY) {
+        if (!canStartCrit(target, distance, cpsMode)) return false
+        if (!cpsMode && wantCrit && strength >= threshold - CRIT_EARLY) {
             startCritJump(tick)
             return true
         }
@@ -185,44 +155,34 @@ internal class Striking(private val fight: BuiltInFight) {
     /**
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    private fun canStartCrit(target: LivingEntity, distance: Double, strength: Double, cpsMode: Boolean): Boolean {
-        if (isUrgentStrike(target, distance)) return false
+    private fun canStartCrit(target: LivingEntity, distance: Double, cpsMode: Boolean): Boolean {
         val grounded = player.onGround() && !fight.sneak && !fight.footwork.isCornered
         val mainHand = fight.hands.mainHand
         val enclosed = isEnclosedArena()
         val flanked = fight.flankers.any { Aiming.horizontal(player.position(), it.position()) < FLANK_CRIT_RANGE }
         val edgeRisk = fight.rules.guardsEdges && !enclosed && (
-            !mainHand.isSword && !mainHand.isAxe ||
+            !mainHand.isBlade ||
                 EdgeGuard.nearestVoidDistance(fight.body.level, player.position(), EDGE_CRIT_SCAN) < EDGE_CRIT_MIN ||
                 EdgeGuard.canKnockOffTarget(fight.body.level, player.position(), target.position())
             )
-        val preReach = distance >= fight.swingReach() + 0.15 && strength < threshold - 0.05
-        val outnumberedWindow = !cpsMode && enclosed && fight.flankers.isNotEmpty() &&
-            (mainHand.isSword || mainHand.isAxe) && (critFinish(target) || preReach)
         val safeWindow = cpsMode ||
             target.hurtTime >= CRIT_SAFE_HURT ||
-            !Shielding.facesMe(fight, target, CRIT_FACE_DEGREES) ||
-            outnumberedWindow
+            !Shielding.facesMe(fight, target, CRIT_FACE_DEGREES)
         val critRange = if (cpsMode) fight.maxReach() + 1.5 else fight.swingReach() + MODERN_CRIT_MARGIN
         val ready = fight.rules.crits && !critJump && grounded && distance < critRange
         return ready && !flanked && !edgeRisk && safeWindow
     }
 
-    private fun isUrgentStrike(target: LivingEntity, distance: Double): Boolean {
-        val mainHand = fight.hands.mainHand
-        val lethal = (mainHand.isSword || mainHand.isAxe) && life(target) <= LETHAL_MELEE_HP
-        val selfLow = player.health <= LOW_SELF_HP && distance <= fight.swingReach() + 1.0
-        return lethal || selfLow
-    }
-
+    /** @agent claude-opus-5-6 */
     private fun waitingForFall(target: LivingEntity, strength: Double, cpsMode: Boolean): Boolean {
         if (cpsMode || !critJump || player.onGround()) return false
         if (strength >= threshold && canHit(target)) {
             val contested = target.hurtTime == 0 &&
                 Shielding.facesMe(fight, target, CRIT_FACE_DEGREES) &&
                 player.deltaMovement.y > CRIT_RISE_ABORT
-            if (isUrgentStrike(target, fight.reachDistance(target)) || contested) return false
+            if (contested) return false
         }
         return player.deltaMovement.y >= 0 || player.fallDistance <= 0
     }
@@ -318,11 +278,6 @@ internal class Striking(private val fight: BuiltInFight) {
         private const val CRIT_EARLY = 0.25
         private const val CRIT_SPRINT_DROP_VY = 0.14
         private const val CRIT_SPRINT_DROP_MARGIN = 0.22
-        private const val CRIT_FINISH_HP = 9.5
-        private const val EARLY_LETHAL_MIN_CHARGE = 0.45
-        private val ARMOR_SLOTS = arrayOf(
-            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
-        )
         private const val MODERN_CRIT_MARGIN = 0.95
         private const val CRIT_LAND_TICKS = 3
         private const val CPS_CRIT_SHARE = 0.08
@@ -333,8 +288,6 @@ internal class Striking(private val fight: BuiltInFight) {
         private const val ENCLOSED_SCAN = 16.0
         private const val EDGE_CRIT_SCAN = 5.5
         private const val EDGE_CRIT_MIN = 4.5
-        private const val LETHAL_MELEE_HP = 5.0
-        private const val LOW_SELF_HP = 6f
         private const val CRIT_SAFE_HURT = 3
         private const val CRIT_FACE_DEGREES = 65.0
         private const val CRIT_RISE_ABORT = 0.08

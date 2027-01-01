@@ -348,8 +348,12 @@ internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
 
     private var rotation: ViewRotation? = null
     private var since = 0L
+    private var searchAt = 0L
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         val player = fight.player
@@ -357,7 +361,9 @@ internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
         val pearl = fight.hands.has { it.isOf(Items.ENDER_PEARL) }
         if (!wants(fight.health(), fight.distance(), pearl, fight.hands.has { it.isGoldenApple })) return false
         if (!player.onGround() || player.cooldowns.isOnCooldown(Items.ENDER_PEARL)) return false
+        if (fight.tick < searchAt) return false
         rotation = Throws.pearlAway(fight.body.level, player, target.position(), MIN_AWAY, fight.body.players())
+        if (rotation == null) searchAt = fight.tick + SEARCH_TICKS
         return rotation != null
     }
 
@@ -387,6 +393,7 @@ internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
         const val CLOSE = 6.0
         const val MIN_AWAY = 10.0
         const val AIM_TICKS = 10
+        const val SEARCH_TICKS = 20
 
         /**
          * Whether a fighter at [health] (share of max) with [distance] to its target escapes by pearl.

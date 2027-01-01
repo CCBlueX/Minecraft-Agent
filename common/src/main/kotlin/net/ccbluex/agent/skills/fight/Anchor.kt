@@ -49,7 +49,10 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     private var coverFace: Direction? = null
     private var coverAt = 0L
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         val dist = fight.distance()
@@ -57,8 +60,8 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         val safeHp = Striking.life(fight.player) > SELF_BLAST_MIN_HP ||
             fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && Striking.life(fight.player) > 5.0 ||
             Striking.life(fight.player) > COVERED_MIN_HP && coverSide(fight) != null
-        val hasMelee = fight.hands.mainHand.isSword || fight.hands.mainHand.isAxe ||
-            fight.hands.has { it.isSword || it.isAxe }
+        val hasMelee = fight.hands.mainHand.isBlade ||
+            fight.hands.has { it.isBlade }
         val targetTotem = target.offhandItem.isOf(Items.TOTEM_OF_UNDYING)
         val lethalMelee = hasMelee && !targetTotem && Striking.life(target) <= LETHAL_MELEE_HP
         val closeReady = dist < PLACE_MIN_DIST && target.hurtTime == 0 && fight.body.attackStrength >= 0.65f
@@ -70,48 +73,18 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         fight.body.level.getBlockState(pos).`is`(Blocks.RESPAWN_ANCHOR)
 
     /**
-     * A free cell or an anchor beside the target's feet, within reach.
-     *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun spot(fight: BuiltInFight): BlockPos? {
         val target = fight.target ?: return null
-        val feet = Building.landing(fight, target)
-        val eye = fight.player.eyePosition
         val anchors = fight.hands.has { it.isOf(Items.RESPAWN_ANCHOR) }
-        var best: BlockPos? = null
-        var bestScore = Double.MAX_VALUE
-        for (dx in -1..1) for (dz in -1..1) {
-            if (dx == 0 && dz == 0) continue
-            val cell = feet.offset(dx, 0, dz)
-            val score = anchorSpotScore(
-                fight = fight, target = target, eye = eye, cell = cell, hasAnchors = anchors,
-            ) ?: continue
-            if (score < bestScore) {
-                best = cell
-                bestScore = score
-            }
+        val cells = Blasts.around(Building.landing(fight, target)).filter { cell ->
+            val isFree = anchors && Building.air(fight, cell) && Building.solid(fight, cell.below()) &&
+                !Building.occupied(fight, cell, 1)
+            (isFree || isAnchor(fight, cell)) && fight.mayPlace(cell)
         }
-        return best
-    }
-
-    private fun anchorSpotScore(
-        fight: BuiltInFight,
-        target: LivingEntity,
-        eye: Vec3,
-        cell: BlockPos,
-        hasAnchors: Boolean,
-    ): Double? {
-        val usable = isAnchor(fight, cell) ||
-            hasAnchors && Building.air(fight, cell) && Building.solid(fight, cell.below()) &&
-            !Building.occupied(fight, cell, 1)
-        if (!usable || !fight.mayPlace(cell)) return null
-        val centre = Vec3.atCenterOf(cell)
-        if (centre.distanceTo(eye) > PLACE_REACH) return null
-        val selfDist = centre.distanceTo(fight.player.position())
-        val targetDist = centre.distanceTo(target.position())
-        if (selfDist < SAFE_SELF_DIST || targetDist > selfDist - 0.3) return null
-        return targetDist - 0.5 * selfDist + fight.placementNoise()
+        return Blasts.best(fight, cells) { fight.blast(Vec3.atCenterOf(it), target, isCovered = false) }
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -225,7 +198,6 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         private const val RANGE = 5.5
         private const val PLACE_MIN_DIST = 3.2
         private const val PLACE_REACH = 4.5
-        private const val SAFE_SELF_DIST = 2.5
         private const val KEEP_BLAST_DIST = 3.6
         private const val SELF_BLAST_MIN_HP = 10.0
         private const val COVERED_MIN_HP = 6.0
