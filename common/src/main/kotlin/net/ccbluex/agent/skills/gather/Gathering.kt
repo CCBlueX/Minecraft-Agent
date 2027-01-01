@@ -22,8 +22,11 @@ package net.ccbluex.agent.skills.gather
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.craft.countOf
+import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
@@ -56,7 +59,7 @@ public suspend fun Agent.gather(
     while (body.player.isAlive && !hasEnough() && skipped.size < MAX_SKIPPED) {
         if (pickaxeTier() < resource.tier) return mined > 0
         val target = findBlock(resource, skipped, allows) ?: findFarBlock(resource, skipped, allows) ?: break
-        if (!approach(target) || !mine(target)) {
+        if (!approach(target) || !allows.test(target) || !mine(target)) {
             skipped += target
             continue
         }
@@ -185,19 +188,34 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
         height != null && player.blockY > height + 4 -> {
             listener.step("mining down for $name from y=${player.blockY}")
             digShaft(player.blockY - height) { findBlock(resource, emptySet(), allows) == null } > 0 ||
-                directions.any { digStairsDown(it, 6) > 0 }
+                directions.any { digStairsDown(it, 6) > 0 } || directions.any { crossCave(it) }
         }
         else -> directions.any { direction ->
             listener.step("tunnelling for $name towards $direction at y=${player.blockY}")
             digTunnel(direction, 32) { findBlock(resource, emptySet(), allows) == null } > 0
-        }
+        } || directions.any { crossCave(it) }
     }
+}
+
+/**
+ * Crosses a cave that closes it in towards [direction], unless monsters are there: new rock is nearer than the surface.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.crossCave(direction: Direction): Boolean {
+    val feet = body.player.blockPosition()
+    val beyond = feet.relative(direction, CAVE_WIDTH)
+    if (isHaunted(body.level, feet) || isHaunted(body.level, beyond)) return false
+    listener.step("crossing a cave to ${beyond.toShortString()}")
+    return goTo(Vec3.atBottomCenterOf(beyond), 4.0) == Ending.ARRIVED
 }
 
 /**
  * Less deep than this, new ground above shows more than a tunnel.
  */
 private const val SHALLOW = 8
+
+private const val CAVE_WIDTH = 16
 
 private const val FAR = 40
 private const val FAR_DEPTH = 80
