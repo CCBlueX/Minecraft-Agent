@@ -124,14 +124,14 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
 
     private fun walk(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean): NativeStatus? {
         val player = body.player as NativeMover
-        refresh(blocks, route, from, wasWalking)
+        if (++ticks % 2 == 0 || !wasWalking || moved.surprises > 0) refresh(blocks, route, from, wasWalking)
         val terrain = blocks.terrainAt(body.player.blockPosition(), route.abilities.canSprint) ?: return null
         val last = follower?.takeIf { it.route === route }
         val follower = last ?: NativeFollower(route, blocks.breakTicks(route, body.level), terrain)
         this.follower = follower
         if (last == null || !wasWalking || index != from) follower.skipTo(from)
         player.copyTo(moved.player)
-        if (!wasWalking || moved.surprises > 0 || ticks++ % 10 == 0) player.nativeTraits().write(moved.traits)
+        if (!wasWalking || moved.surprises > 0 || ticks % 20 == 0) player.nativeTraits().write(moved.traits)
         val pace = (body.turning ?: Turning.linear(Turning.CALM_TURN)).walkingPace()
         val reach = body.player.blockInteractionRange()
         moved.setView(body.movementYRot, body.sentRotation.xRot, pace, body.viewStep, context.gaze.yRot, reach)

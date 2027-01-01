@@ -308,7 +308,8 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         var hasNew = true
         private var isWaiting = true
 
-        fun isAround(pos: BlockPos) = cubeOf(pos) == cube
+        fun isAround(pos: BlockPos) = Math.floorDiv(pos.x, CUBE) == cube.x && Math.floorDiv(pos.y, CUBE) == cube.y &&
+            Math.floorDiv(pos.z, CUBE) == cube.z
 
         fun contains(pos: BlockPos) = pos.x in min.x..max.x && pos.y in min.y..max.y && pos.z in min.z..max.z
 
@@ -322,6 +323,8 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         }
 
         fun terrain(pos: BlockPos): MemorySegment? {
+            val isSettled = isComplete && missing.isEmpty() && copying.isEmpty()
+            if (isSettled && isCurrent && !hasNew && !isBuilding && !isWaiting) return terrain
             if (!isComplete) findMissing(pos)
             if (copyMissing()) collect()
             if (isNearMissing(pos)) {

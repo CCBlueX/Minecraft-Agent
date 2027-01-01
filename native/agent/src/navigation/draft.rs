@@ -19,10 +19,11 @@
 
 use super::body::{Body, LookPurpose, Rotation};
 use super::follower::{Follower, Status};
-use super::rollout::{Rollout, Try};
+use super::rollout::{Course, Rollout, Try};
 use super::sight::Hit;
 use super::turning::Turning;
 use crate::math::BlockPos;
+use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::Step;
 use crate::simulation::{Input, Motion, Player, wrap_degrees};
 use std::sync::{Arc, Mutex};
@@ -120,6 +121,62 @@ impl Draft {
             State::Done(Some(planned)) if planned.age > age => Drafted::Later,
             State::Done(Some(planned)) if planned.age == age => Drafted::Now(planned.clone()),
             _ => Drafted::Nothing,
+        }
+    }
+}
+
+impl Follower {
+    pub fn draft(&mut self, body: &(impl Body + ?Sized)) -> Option<Arc<Draft>> {
+        let next = self.expected.filter(|_| self.plan_age == 1)?;
+        let mut ahead = self.clone();
+        ahead.is_ahead = true;
+        ahead.is_drafted = false;
+        ahead.draft = None;
+        let draft = Draft::new(ahead, body, next.pressed, next.view);
+        self.draft = Some(Arc::clone(&draft));
+        Some(draft)
+    }
+
+    pub(super) fn terrain(&self) -> &Arc<Terrain> {
+        &self.terrain
+    }
+
+    pub(super) fn take_planned(&mut self) -> Option<Planned> {
+        self.planned.take()
+    }
+
+    pub(super) fn drafted(&mut self, course: &Course, player: &Player, is_flying: bool) -> Drafted {
+        let Some(draft) = &self.draft else {
+            return Drafted::Nothing;
+        };
+        let drafted = draft.at(self.plan_age);
+        if let Drafted::Now(planned) = &drafted {
+            let is_here = (planned.index, planned.limit) == (self.progress.index, course.limit);
+            if !is_here || !planned.fits(player, course.view) || planned.is_flying != is_flying {
+                return Drafted::Nothing;
+            }
+        }
+        drafted
+    }
+
+    pub(super) fn remember(
+        &mut self,
+        course: &Course,
+        player: &Player,
+        rollout: &Rollout,
+        is_flying: bool,
+    ) {
+        if self.is_ahead {
+            self.planned = Some(Planned {
+                player: *player,
+                view: course.view,
+                index: self.progress.index,
+                limit: course.limit,
+                rollout: rollout.clone(),
+                habit: self.habit,
+                is_flying,
+                age: self.plan_age,
+            });
         }
     }
 }

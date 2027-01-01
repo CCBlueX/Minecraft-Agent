@@ -48,18 +48,18 @@ pub enum Status {
 pub struct Follower {
     pub(super) track: Arc<Track>,
     pub(super) abilities: Arc<Abilities>,
-    terrain: Arc<Terrain>,
-    progress: Progress,
+    pub(super) terrain: Arc<Terrain>,
+    pub(super) progress: Progress,
     plan: VecDeque<Tick>,
-    habit: Option<Try>,
-    draft: Option<Arc<Draft>>,
-    planned: Option<Planned>,
-    is_ahead: bool,
+    pub(super) habit: Option<Try>,
+    pub(super) draft: Option<Arc<Draft>>,
+    pub(super) planned: Option<Planned>,
+    pub(super) is_ahead: bool,
     pub is_drafted: bool,
     is_hasty: bool,
     is_flying: bool,
-    plan_age: u32,
-    expected: Option<Tick>,
+    pub(super) plan_age: u32,
+    pub(super) expected: Option<Tick>,
     checked: usize,
     surprises: u32,
     hands: Hands,
@@ -139,12 +139,13 @@ impl Follower {
         if !Arc::ptr_eq(&self.terrain, terrain) {
             self.terrain = Arc::clone(terrain);
             self.checked = 0;
-            if !self.is_flying {
-                self.plan.clear();
-            }
-            if let Some(index) = self.update_steps(body.player()) {
-                self.rest(body);
-                return Status::Cut(index);
+            match self.update_steps(body.player()) {
+                Ok(is_changed) if is_changed && !self.is_flying => self.plan.clear(),
+                Ok(_) => {}
+                Err(index) => {
+                    self.rest(body);
+                    return Status::Cut(index);
+                }
             }
         }
         let player = *body.player();
@@ -174,54 +175,6 @@ impl Follower {
         self.tick_on(body, &course, &player, is_final)
     }
 
-    pub fn draft(&mut self, body: &(impl Body + ?Sized)) -> Option<Arc<Draft>> {
-        let next = self.expected.filter(|_| self.plan_age == 1)?;
-        let mut ahead = self.clone();
-        ahead.is_ahead = true;
-        ahead.is_drafted = false;
-        ahead.draft = None;
-        let draft = Draft::new(ahead, body, next.pressed, next.view);
-        self.draft = Some(Arc::clone(&draft));
-        Some(draft)
-    }
-
-    pub(super) fn terrain(&self) -> &Arc<Terrain> {
-        &self.terrain
-    }
-
-    pub(super) fn take_planned(&mut self) -> Option<Planned> {
-        self.planned.take()
-    }
-
-    fn drafted(&mut self, course: &Course, player: &Player, is_flying: bool) -> Drafted {
-        let Some(draft) = &self.draft else {
-            return Drafted::Nothing;
-        };
-        let drafted = draft.at(self.plan_age);
-        if let Drafted::Now(planned) = &drafted {
-            let is_here = (planned.index, planned.limit) == (self.progress.index, course.limit);
-            if !is_here || !planned.fits(player, course.view) || planned.is_flying != is_flying {
-                return Drafted::Nothing;
-            }
-        }
-        drafted
-    }
-
-    fn remember(&mut self, course: &Course, player: &Player, rollout: &Rollout, is_flying: bool) {
-        if self.is_ahead {
-            self.planned = Some(Planned {
-                player: *player,
-                view: course.view,
-                index: self.progress.index,
-                limit: course.limit,
-                rollout: rollout.clone(),
-                habit: self.habit,
-                is_flying,
-                age: self.plan_age,
-            });
-        }
-    }
-
     fn tick_on(
         &mut self,
         body: &mut (impl Body + ?Sized),
@@ -229,11 +182,14 @@ impl Follower {
         player: &Player,
         is_final: bool,
     ) -> Status {
-        let is_supported = course.is_supported(player);
         if !self.is_expected(course, player) {
             self.plan.clear();
             self.draft = None;
+        } else if self.is_on_plan(course) && !self.is_stuck(false, course, player) {
+            self.press_next(body, course, player);
+            return Status::Moving;
         }
+        let is_supported = course.is_supported(player);
         self.is_flying &= !self.plan.is_empty();
         if self.plan.is_empty()
             && !is_supported
@@ -318,6 +274,15 @@ impl Follower {
         }
         self.press_next(body, course, player);
         Status::Moving
+    }
+
+    fn is_on_plan(&self, course: &Course) -> bool {
+        let keeps_for = if self.is_hasty { 1 } else { 4 };
+        self.plan_age < keeps_for
+            && !self.is_flying
+            && !self.plan.is_empty()
+            && self.hands.is_idle()
+            && self.progress.index + 2 < course.limit
     }
 
     fn is_expected(&mut self, course: &Course, player: &Player) -> bool {
@@ -421,28 +386,35 @@ impl Follower {
         self.idle_ticks > patience
     }
 
-    fn update_steps(&mut self, player: &Player) -> Option<usize> {
+    fn update_steps(&mut self, player: &Player) -> Result<bool, usize> {
         let first = self.progress.index;
         let step = &self.track.steps[first];
         if block_pos(player.pos) == step.from
             && self.terrain.is_known(step.to)
             && step.update(&self.terrain, &self.abilities).is_none()
         {
-            return (!self.is_working_on(first)).then_some(first);
+            return self.is_working_on(first).then_some(true).ok_or(first);
         }
         let last = self.track.steps.len().min(first + 24);
+        let mut is_changed = false;
         for index in first + 1..last {
-            if !self.terrain.is_known(self.track.steps[index].to) {
+            let step = &self.track.steps[index];
+            if !self.terrain.is_known(step.to) {
                 break;
             }
-            let Some(step) = self.track.steps[index].update(&self.terrain, &self.abilities) else {
-                let is_next = index == first + 1;
-                return (!(is_next && self.is_working_on(index))).then_some(index);
+            let Some(updated) = step.update(&self.terrain, &self.abilities) else {
+                let is_next = index == first + 1 && self.is_working_on(index);
+                return is_next.then_some(true).ok_or(index);
             };
-            Arc::make_mut(&mut self.track).steps[index] = step;
+            if *step != updated {
+                is_changed = true;
+                Arc::make_mut(&mut self.track).steps[index] = updated;
+            }
         }
-        Arc::make_mut(&mut self.track).sum();
-        None
+        if is_changed {
+            Arc::make_mut(&mut self.track).sum();
+        }
+        Ok(is_changed)
     }
 
     fn is_working_on(&self, index: usize) -> bool {

@@ -63,9 +63,12 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
 - `NativeWalk` lets `native/agent/src/navigation/follower.rs` walk a route tick by tick where the library can, and leaves
-  any tick to Kotlin's `Follower`: breaking, placing, opening, bridging, key timing, a platform without `NativeLevel` and
-  `NativeMover`. A cut route stays with Kotlin until there is a new one. `LiveBlocks` keeps the blocks around the players
-  in the library: sections are copied in slices of a tick, later only what the host reports as changed.
+  any tick to Kotlin's `Follower`: bridging, key timing, a platform without `NativeLevel` and `NativeMover`, blocks not
+  copied yet. Breaking, opening and pillars are the library's: it calls `BlockActions` through `NativeHands`, which has
+  the last word on every click. A cut route stays with Kotlin until there is a new one. `LiveBlocks` keeps the blocks
+  around the players in the library: the game thread copies sections in slices of a tick, other threads decode them;
+  later only what the host reports as changed. The next plan of a walk is a `Draft` that a thread of `ffi` works out
+  between two ticks. `rehearse` runs the native tick off the game thread when a server starts.
 - `SlicedSearch` is what walking, flying and parkour searches of the library share: slices of time, and Kotlin going on
   when the library fails. A parkour search (`nativeRun`) works on threads of its own, its slices only wait for them. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
 - Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
