@@ -29,7 +29,7 @@ import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.skills.market.FairValueTracker
 import net.ccbluex.agent.skills.market.MarketExposure
 import net.ccbluex.agent.skills.market.SellQuote
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.item.Item

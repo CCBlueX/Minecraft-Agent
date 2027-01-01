@@ -24,8 +24,8 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.skills.market.MenuSpec
-import net.ccbluex.agent.v26_3.toAgent
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
@@ -57,7 +57,7 @@ class SmpRound10ScenariosTest {
 
     @Test
     fun `zero-cost brewing supply chain and 1_8 4-slot brewing parity eliminate reagent spend`() {
-        // Part A: 26.3 zero-cost supply chain (glass -> glass_bottle -> water fill + Nether wart harvest/replant)
+        // Part A: 26.4.1 zero-cost supply chain (glass -> glass_bottle -> water fill + Nether wart harvest/replant)
         val (server, home) = homeServer(1_000.0)
         server.world.set(301, 10, 300, McBlocks.CRAFTING_TABLE.defaultBlockState())
         server.world.set(302, 10, 300, McBlocks.BREWING_STAND.defaultBlockState())

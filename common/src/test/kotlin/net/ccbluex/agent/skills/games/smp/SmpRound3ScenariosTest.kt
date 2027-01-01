@@ -19,7 +19,7 @@
 
 package net.ccbluex.agent.skills.games.smp
 
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Items

@@ -25,8 +25,8 @@ import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.ListingSource
 import net.ccbluex.agent.skills.market.MenuScanner
 import net.ccbluex.agent.skills.market.PriceParser
-import net.ccbluex.agent.v26_3.toAgent
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.Slot
 import net.ccbluex.agent.world.item.Item

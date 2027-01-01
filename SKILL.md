@@ -1,19 +1,19 @@
 ---
 name: minecraft-agent
-description: Add Minecraft Agent (pathfinding, navigation, bot skills and game modes for Minecraft 26.3, server bots also on Spigot 1.8.8) to a Fabric mod or a Bukkit plugin, and drive bots with it.
+description: Add Minecraft Agent (pathfinding, navigation, bot skills and game modes for Minecraft 26.4.1, server bots also on Spigot 1.8.8) to a Fabric mod or a Bukkit plugin, and drive bots with it.
 ---
 
 # Minecraft Agent
 
-Kotlin library for Minecraft 26.3 (Mojang names, Java 25). Group `net.ccbluex`, repository
+Kotlin library for Minecraft 26.4.1 (Mojang names, Java 25). Group `net.ccbluex`, repository
 `https://maven.ccbluex.net/releases` (snapshots: `/snapshots`).
 
 | Artifact | Use it for |
 |---|---|
 | `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; predicting player movement (`PlayerMotion`, `SimulatedPlayer`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
-| `minecraft-agent-adapter` | The libraries on Minecraft 26.3: `toAgent()`/`toMinecraft()`, `defineGameTypes()` |
+| `minecraft-agent-adapter` | The libraries on Minecraft 26.4.1: `toAgent()`/`toMinecraft()`, `defineGameTypes()` |
 | `minecraft-agent-fabric` | The local player as a body (Fabric mod) |
-| `minecraft-agent-paper` | Server bots on Paper 26.3 (plugin `MinecraftAgent`) |
+| `minecraft-agent-paper` | Server bots on Paper 26.4.1 (plugin `MinecraftAgent`) |
 | `minecraft-agent-spigot` | Server bots on Spigot 1.8.8 (plugin `MinecraftAgent`) |
 
 Each one brings what it builds on: in `common`, `simulation` brings `world`, `navigation` brings `pathfinder` and
@@ -34,7 +34,7 @@ dependencies {
 }
 ```
 
-Call `defineGameTypes()` (`net.ccbluex.agent.v26_3`) once the game's registries are loaded (on client start), before
+Call `defineGameTypes()` (`net.ccbluex.agent.v26_4_1`) once the game's registries are loaded (on client start), before
 any other library call. Library calls take the library's types; `toAgent()` and `toMinecraft()` convert, and
 `Terrain.live(level)` also takes the game's level.
 
@@ -64,7 +64,7 @@ actions, flight) must reach the player unchanged, plain walks may be changed by 
 the agent ticks instead of the walk, and suspend skills run for the local player on a `TickScope` ticked at the start
 of the client tick. `agent.build(blocks, canBreak)` builds a `Map<BlockPos, BlockState>` from the inventory and returns
 what it left and which items ran short. With Litematica installed, `Placements.blocks()` (package
-`net.ccbluex.agent.v26_3.fabric.litematica`) gives the blocks of its enabled placements.
+`net.ccbluex.agent.v26_4_1.fabric.litematica`) gives the blocks of its enabled placements.
 
 Survival skills run on the same `Agent` (`@ExperimentalAgentApi`): `gather(Resource.IRON, count)` mines down and
 tunnels for a resource, `huntFor(Prey.FOOD)`, `craft(recipe)` and `smelt(input, count, fuels)` with `nextStep` planning the
@@ -82,7 +82,7 @@ refuse a click whose face the rotation the server has does not hit first, unless
 ## Server plugin
 
 Install the `MinecraftAgent` plugin jar on the server (`minecraft-agent-paper-<version>-plugin.jar` on Paper
-26.3, `minecraft-agent-spigot-<version>-plugin.jar` on Spigot 1.8.8), then:
+26.4.1, `minecraft-agent-spigot-<version>-plugin.jar` on Spigot 1.8.8), then:
 
 ```kotlin
 dependencies { compileOnly("net.ccbluex:minecraft-agent-paper:1.0.0") }
@@ -146,8 +146,8 @@ built in; bots use what they hold.
 A client host does not implement them: `bedwars.LevelSenses(level, facts)`, `skywars.LevelSenses(level, facts, chests)`
 and `blitz.LevelSenses(level, facts, chests)` read beds, generators, chests, players and the border from the level; the
 host supplies only what the server says in text (`RoundFacts`) and calls `tick()` every client tick. The Bed Wars
-one also takes the blocks the server sets, `blockUpdated(pos, state)`: they tell which blocks players placed. On 26.3 the
-adapter's `senses.received(packet)` (`net.ccbluex.agent.v26_3`) feeds it the block and section update packets.
+one also takes the blocks the server sets, `blockUpdated(pos, state)`: they tell which blocks players placed. On 26.4.1 the
+adapter's `senses.received(packet)` (`net.ccbluex.agent.v26_4_1`) feeds it the block and section update packets.
 
 Maps: `skills.maps.MapPlay` plays a world's map alone: it works out the steps from people, buttons, openings, hatches and
 pressure plates, keeps those that led on in a `KnownMaps` folder, and glides caves. A client host calls `agent(body)`,

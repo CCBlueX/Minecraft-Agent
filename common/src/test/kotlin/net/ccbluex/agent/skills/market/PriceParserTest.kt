@@ -21,8 +21,8 @@ package net.ccbluex.agent.skills.market
 
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.skills.TestInventories
-import net.ccbluex.agent.v26_3.toAgent
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items

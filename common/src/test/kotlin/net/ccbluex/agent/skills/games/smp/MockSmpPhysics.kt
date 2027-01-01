@@ -22,8 +22,8 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.v26_3.toAgent
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Input

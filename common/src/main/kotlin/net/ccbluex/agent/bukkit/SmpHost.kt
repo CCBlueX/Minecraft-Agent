@@ -49,7 +49,7 @@ import java.util.function.Consumer
 
 /**
  * Server-side SMP lifecycle manager bridging [Bots], [LevelSenses], [SmpSnapshotStore] and optional
- * [PartyMarketLedger] on Paper 26.3 and Spigot 1.8.8: automatically checkpoints each bot's SMP snapshot on despawn,
+ * [PartyMarketLedger] on Paper 26.4.1 and Spigot 1.8.8: automatically checkpoints each bot's SMP snapshot on despawn,
  * death, chunk unload and server shutdown, and restores it cleanly (with `.bak` corruption self-healing) when the bot
  * respawns or the server restarts.
  *

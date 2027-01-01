@@ -22,7 +22,7 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.games.playerNamed
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.block.Blocks

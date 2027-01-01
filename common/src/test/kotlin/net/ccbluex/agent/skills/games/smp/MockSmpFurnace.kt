@@ -21,8 +21,8 @@ package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.v26_3.toAgent
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.Slot

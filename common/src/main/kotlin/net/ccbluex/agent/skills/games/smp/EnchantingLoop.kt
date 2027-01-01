@@ -42,7 +42,7 @@ import java.util.function.BooleanSupplier
 /**
  * Autonomous SMP Enchanting Table operator: bootstraps unenchanted worn armor and diamond/Netherite weapons/tools
  * using carried lapis lazuli and XP levels via [EnchantmentMenu] + [net.ccbluex.agent.skills.AgentBody.clickMenuButton]
- * on both modern 26.3 and 1.8.8 servers.
+ * on both modern 26.4.1 and 1.8.8 servers.
  *
  * @agent gemini-4-neon
  */

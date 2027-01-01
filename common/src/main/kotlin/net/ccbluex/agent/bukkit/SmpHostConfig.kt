@@ -38,7 +38,7 @@ import net.ccbluex.agent.skills.market.FairValueOptions
 import java.util.Locale
 
 /**
- * Fluent full-stack SMP attachment configuration for [SmpHost] on Paper 26.3 and Spigot 1.8.8: bundles restock,
+ * Fluent full-stack SMP attachment configuration for [SmpHost] on Paper 26.4.1 and Spigot 1.8.8: bundles restock,
  * combat-kit renewal, rolling fair-value sniping, autonomous brewing, villager hall trading, anvil enchanting,
  * Smithing Table Netherite upgrades, Enchanting Table bootstrapping, optional party override, initial stash and base
  * economy into one Java-callable value.

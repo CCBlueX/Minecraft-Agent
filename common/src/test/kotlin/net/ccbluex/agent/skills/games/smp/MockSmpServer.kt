@@ -47,8 +47,8 @@ import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.market.Trading
 import net.ccbluex.agent.skills.market.stripFormatting
-import net.ccbluex.agent.v26_3.toAgent
-import net.ccbluex.agent.v26_3.toMinecraft
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
