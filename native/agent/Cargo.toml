@@ -30,6 +30,10 @@ name = "player"
 harness = false
 
 [[bench]]
+name = "run"
+harness = false
+
+[[bench]]
 name = "world"
 harness = false
 
