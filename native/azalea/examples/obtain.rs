@@ -22,6 +22,7 @@ use azalea::registry::builtin::ItemKind;
 use azalea::{Client, Event};
 use minecraft_agent_azalea::agent::skills::{Eat, Gear};
 use minecraft_agent_azalea::{AgentClientExt, AgentPlugins};
+use std::env;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Default)]
@@ -42,9 +43,7 @@ async fn handle(bot: Client, event: Event, _: State) -> eyre::Result<()> {
 /// @agent claude-opus-5-6
 #[tokio::main]
 async fn main() -> AppExit {
-    let address = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "127.0.0.1".into());
+    let address = env::args().nth(1).unwrap_or_else(|| "127.0.0.1".into());
     ClientBuilder::new_without_plugins()
         .add_plugins(AgentPlugins)
         .set_handler(handle)

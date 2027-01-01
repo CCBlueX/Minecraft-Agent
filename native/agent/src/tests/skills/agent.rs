@@ -25,6 +25,7 @@ use crate::pathfinder::route::Blocks;
 use crate::simulation::Input;
 use crate::skills::{Agent, Task};
 use crate::tick::{next_tick, tick_until};
+use std::mem;
 use std::sync::{Arc, Mutex};
 
 /// @agent claude-opus-5-6
@@ -37,7 +38,7 @@ impl Diary {
     }
 
     fn take(&self) -> Vec<String> {
-        std::mem::take(&mut self.0.lock().expect("one thread"))
+        mem::take(&mut self.0.lock().expect("one thread"))
     }
 }
 

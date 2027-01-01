@@ -19,7 +19,7 @@
 
 use super::puppet::{FURNACE, IRON_ORE, LOG, TABLE, Theater};
 use crate::math::BlockPos;
-use crate::skills::Resource;
+use crate::skills::{Agent, Resource};
 use crate::testing::{AIR, STONE};
 
 /// @agent claude-opus-5-6
@@ -54,7 +54,7 @@ fn a_block_is_broken_and_placed() {
 #[test]
 fn iron_is_gathered_with_a_pickaxe() {
     let mut theater = with_ore();
-    let gather = |agent: crate::skills::Agent| async move { agent.gather(Resource::Iron, 3).await };
+    let gather = |agent: Agent| async move { agent.gather(Resource::Iron, 3).await };
     assert!(theater.play(50, gather).is_err());
     theater.give(&[(20, "stone_pickaxe", 1)]);
     assert_eq!(theater.play(2000, gather), Ok(()));

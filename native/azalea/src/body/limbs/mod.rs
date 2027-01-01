@@ -17,18 +17,19 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod acting;
+mod moving;
+
 use super::bot::BotItem;
-use super::catalog;
 use super::packets::Cooldowns;
 use super::stacks;
 use super::tools;
 use crate::blocks::registry;
-use crate::vec::{azalea_direction, azalea_pos, vec3};
+use crate::vec::{azalea_pos, vec3};
 use crate::world::SharedWorld;
 use azalea::client_chat::SendChatEvent;
 use azalea::client_inventory::LastSentSelectedHotbarSlot;
 use azalea::core::entity_id::MinecraftEntityId;
-use azalea::core::hit_result::BlockHitResult;
 use azalea::ecs::change_detection::Tick;
 use azalea::ecs::prelude::*;
 use azalea::entity::inventory::Inventory;
@@ -38,24 +39,16 @@ use azalea::local_player::WorldHolder;
 use azalea::mining::{MiningQueued, StopMiningBlockEvent};
 use azalea::packet::game::SendGamePacketEvent;
 use azalea::protocol::packets::Packet;
-use azalea::protocol::packets::game::s_interact::InteractionHand;
-use azalea::protocol::packets::game::s_player_action;
-use azalea::protocol::packets::game::s_player_command;
-use azalea::protocol::packets::game::{
-    ServerboundAttack, ServerboundContainerClose, ServerboundGamePacket, ServerboundInteract,
-    ServerboundPlayerAction, ServerboundPlayerCommand, ServerboundPunch, ServerboundSetCarriedItem,
-    ServerboundUseItem, ServerboundUseItemOn,
-};
+use azalea::protocol::packets::game::{ServerboundGamePacket, ServerboundSetCarriedItem};
 use azalea::registry::builtin::{Attribute, MobEffect};
-use azalea::{BlockPos, WalkDirection, core::direction};
-use minecraft_agent::item::{self, Catalog, Click};
-use minecraft_agent::math::{self, DVec3};
-use minecraft_agent::navigation::{self, Hit, Rotation};
+use azalea::{BlockPos, WalkDirection};
+use minecraft_agent::item::{self};
+use minecraft_agent::math::{self};
+use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
-use minecraft_agent::skills::{Body, Effect, EffectKind, Entity as Seen, Hand, Vitals};
+use minecraft_agent::skills::{Effect, EffectKind, Entity as Seen, Vitals};
 use minecraft_agent::world::{BlockFlag, BlockKind, Mechanics};
 use std::mem;
-use std::sync::Arc;
 
 /// @agent claude-opus-5-6
 pub(crate) struct Limbs {
@@ -294,233 +287,5 @@ fn direction(input: &Input) -> WalkDirection {
         (0, 1) => WalkDirection::Left,
         (0, -1) => WalkDirection::Right,
         _ => WalkDirection::None,
-    }
-}
-
-impl navigation::Body for Limbs {
-    fn player(&self) -> &Player {
-        &self.player
-    }
-
-    fn motion(&self) -> &Motion {
-        &self.motion
-    }
-
-    fn rotation(&self) -> Rotation {
-        self.rotation
-    }
-
-    fn press(&mut self, input: &Input) {
-        self.rotation = Rotation {
-            y_rot: input.y_rot,
-            x_rot: input.x_rot,
-        };
-        self.is_sneaking = input.sneak;
-        self.orders.input = Some(*input);
-    }
-
-    fn hold_tool(&mut self, pos: math::BlockPos) {
-        if self.mining == Some(azalea_pos(pos)) {
-            return;
-        }
-        let hotbar = tools::hotbar(&self.inventory);
-        let held = usize::from(self.inventory.selected_hotbar_slot);
-        self.select(tools::best_slot(&hotbar, held, self.state_at(pos)));
-    }
-
-    fn destroy(&mut self, hit: &Hit) {
-        let position = azalea_pos(hit.pos);
-        if self.mining == Some(position) {
-            return;
-        }
-        self.send_slot();
-        self.orders.stops_mining = false;
-        self.orders.dig = Some(MiningQueued {
-            position,
-            direction: azalea_direction(hit.side),
-            force: true,
-        });
-    }
-
-    fn stop_destroying(&mut self) {
-        self.orders.dig = None;
-        self.orders.stops_mining = self.mining.is_some();
-    }
-
-    fn hold_block(&mut self) -> bool {
-        let items = tools::hotbar(&self.inventory);
-        let held = usize::from(self.inventory.selected_hotbar_slot);
-        if tools::is_spare(&items[held]) {
-            return true;
-        }
-        let most = (0..items.len())
-            .filter(|slot| tools::is_spare(&items[*slot]))
-            .max_by_key(|slot| items[*slot].count());
-        if let Some(slot) = most {
-            self.select(slot);
-        }
-        false
-    }
-
-    fn use_item_on(&mut self, hit: &Hit) -> bool {
-        self.send_slot();
-        let seq = self.predictions.start_predicting();
-        let clicked = BlockHitResult {
-            location: vec3(hit.point),
-            direction: azalea_direction(hit.side),
-            block_pos: azalea_pos(hit.pos),
-            inside: false,
-            world_border: false,
-            miss: false,
-        };
-        self.send(ServerboundUseItemOn {
-            hand: InteractionHand::MainHand,
-            block_hit: (&clicked).into(),
-            seq,
-        });
-        self.send(ServerboundPunch);
-        self.predict_placed(hit);
-        true
-    }
-}
-
-impl Body for Limbs {
-    fn catalog(&self) -> &Arc<Catalog> {
-        catalog()
-    }
-
-    fn vitals(&self) -> &Vitals {
-        &self.vitals
-    }
-
-    fn inventory(&self) -> &item::Inventory {
-        &self.items
-    }
-
-    fn menu(&self) -> &item::Menu {
-        &self.menu
-    }
-
-    fn entities(&self) -> &[Seen] {
-        &self.entities
-    }
-
-    fn day_time(&self) -> u64 {
-        self.day_time
-    }
-
-    fn cooldown(&self, item: item::Item) -> u32 {
-        self.cooldowns.of(item)
-    }
-
-    fn attack_strength(&self) -> f32 {
-        self.attack_strength
-    }
-
-    fn is_using_item(&self) -> bool {
-        self.is_using_item
-    }
-
-    fn destroy_ticks(&self, slot: usize, state: u16) -> f32 {
-        let slot = self.menu.slot_of(slot);
-        let menu = self.inventory.menu();
-        menu.slot(slot)
-            .map_or(f32::INFINITY, |item| tools::destroy_ticks(item, state))
-    }
-
-    fn break_ticks(&self) -> Arc<[f32]> {
-        tools::break_ticks(&tools::hotbar(&self.inventory))
-    }
-
-    fn placeable_blocks(&self) -> u32 {
-        tools::count_placeable(&tools::hotbar(&self.inventory))
-    }
-
-    fn select(&mut self, slot: usize) {
-        if usize::from(self.inventory.selected_hotbar_slot) != slot {
-            self.inventory.selected_hotbar_slot = slot as u8;
-            self.items.selected = slot;
-            self.orders.changes_inventory = true;
-        }
-    }
-
-    fn click(&mut self, click: Click) {
-        let packet = stacks::click(&mut self.inventory, click);
-        self.send(packet);
-        self.orders.changes_inventory = true;
-        self.show_inventory();
-    }
-
-    fn close_menu(&mut self) {
-        self.send(ServerboundContainerClose {
-            container_id: self.inventory.id,
-        });
-        stacks::close(&mut self.inventory);
-        self.orders.changes_inventory = true;
-        self.show_inventory();
-    }
-
-    fn attack(&mut self, entity: i32) {
-        self.send_slot();
-        self.send(ServerboundAttack {
-            entity_id: MinecraftEntityId(entity),
-        });
-        self.send(ServerboundPunch);
-        self.orders.is_slowed |= self.player.is_sprinting && self.attack_strength > 0.9;
-        self.orders.has_attacked = true;
-        self.attack_strength = 0.0;
-    }
-
-    fn interact(&mut self, entity: i32, point: DVec3) {
-        self.send_slot();
-        let seen = self.entities.iter().find(|seen| seen.id == entity);
-        let pos = seen.map_or(point, |seen| seen.pos);
-        self.send(ServerboundInteract {
-            entity_id: MinecraftEntityId(entity),
-            hand: InteractionHand::MainHand,
-            location: vec3(point - pos).into(),
-            using_secondary_action: false,
-        });
-        self.send(ServerboundPunch);
-    }
-
-    fn use_item(&mut self, hand: Hand) -> bool {
-        self.send_slot();
-        let seq = self.predictions.start_predicting();
-        self.send(ServerboundUseItem {
-            hand: match hand {
-                Hand::Main => InteractionHand::MainHand,
-                Hand::Off => InteractionHand::OffHand,
-            },
-            seq,
-            y_rot: self.rotation.y_rot,
-            x_rot: self.rotation.x_rot,
-        });
-        true
-    }
-
-    fn release_item(&mut self) {
-        self.send(ServerboundPlayerAction {
-            action: s_player_action::Action::ReleaseUseItem,
-            pos: BlockPos::default(),
-            direction: direction::Direction::Down,
-            seq: 0,
-        });
-    }
-
-    fn swing(&mut self) {
-        self.send(ServerboundPunch);
-    }
-
-    fn leave_bed(&mut self) {
-        self.send(ServerboundPlayerCommand {
-            id: self.id,
-            action: s_player_command::Action::StopSleeping,
-            data: 0,
-        });
-    }
-
-    fn chat(&mut self, message: &str) {
-        self.orders.messages.push(message.to_owned());
     }
 }

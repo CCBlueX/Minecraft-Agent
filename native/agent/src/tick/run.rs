@@ -18,6 +18,7 @@
  */
 
 use std::future::Future;
+use std::mem;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll, Waker};
@@ -51,7 +52,7 @@ impl<T> Shared<T> {
     }
 
     fn change(&self, next: State<T>) {
-        let waker = self.with(|(state, _)| match std::mem::replace(state, next) {
+        let waker = self.with(|(state, _)| match mem::replace(state, next) {
             State::Running(waker) => waker,
             old => {
                 *state = old;
@@ -121,7 +122,7 @@ impl<T> Future for Run<T> {
                 *waker = Some(cx.waker().clone());
                 Poll::Pending
             }
-            _ => match std::mem::replace(state, State::Ended) {
+            _ => match mem::replace(state, State::Ended) {
                 State::Done(value) => Poll::Ready(Some(value)),
                 _ => Poll::Ready(None),
             },

@@ -17,16 +17,18 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod theater;
+
+pub use theater::Theater;
+
 use crate::item::{Catalog, Click, Inventory, Item, ItemStack, MAIN, Menu, MenuKind, OFFHAND};
 use crate::math::{BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
-use crate::pathfinder::terrain::{Passage, Rules, Terrain};
-use crate::simulation::{Input, Motion, MotionTraits, Player};
-use crate::skills::{Agent, Body, Entity, Hand, Vitals};
+use crate::simulation::{Input, Motion, Player};
+use crate::skills::{Body, Entity, Hand, Vitals};
 use crate::testing::{AIR, BLUE_ICE, HONEY, ICE, SLIME, STONE, world};
 use crate::tests::item::{catalog_with, item, stack};
 use crate::world::{Mechanics, World};
-use std::future::Future;
 use std::sync::{Arc, LazyLock};
 
 pub const LOG: u16 = ICE;
@@ -61,12 +63,6 @@ pub struct Puppet {
 }
 
 /// @agent claude-opus-5-6
-pub struct Theater {
-    pub agent: Agent,
-    pub terrain: Arc<Terrain>,
-}
-
-/// @agent claude-opus-5-6
 fn catalog() -> &'static Arc<Catalog> {
     static CATALOG: LazyLock<Arc<Catalog>> = LazyLock::new(|| {
         let world = world(Mechanics::V26_4_1, BlockPos::ZERO, BlockPos::ZERO, |_| AIR);
@@ -78,99 +74,6 @@ fn catalog() -> &'static Arc<Catalog> {
         catalog_with(names, &["item", "cow", "sheep"])
     });
     &CATALOG
-}
-
-impl Theater {
-    pub fn new(feet: BlockPos, state_at: impl Fn(BlockPos) -> u16) -> Self {
-        let world = world(Mechanics::V26_4_1, MIN, MAX, state_at);
-        let rules = Arc::new(Rules::vanilla(world.registry()));
-        let terrain = Terrain::new(world.region(MIN, MAX), rules, Passage::default());
-        let puppet = Puppet {
-            inventory: Inventory::default(),
-            menu: Menu {
-                slots: vec![ItemStack::default(); OFFHAND + 6],
-                ..Menu::default()
-            },
-            vitals: Vitals {
-                health: 20.0,
-                max_health: 20.0,
-                food_level: 20,
-                ..Vitals::default()
-            },
-            entities: Vec::new(),
-            day_time: 1000,
-            actions: Vec::new(),
-            world,
-            player: Player::standing_at(feet.as_dvec3() + DVec3::new(0.5, 0.0, 0.5)),
-            motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
-            input: Input::default(),
-            using: None,
-            destroying: None,
-        };
-        Self {
-            agent: Agent::new(puppet),
-            terrain: Arc::new(terrain),
-        }
-    }
-
-    pub fn on_stone() -> Self {
-        Self::new(BlockPos::new(0, 11, 0), |pos| match pos.y {
-            0..=10 => STONE,
-            _ => AIR,
-        })
-    }
-
-    pub fn puppet<T>(&self, change: impl FnOnce(&mut Puppet) -> T) -> T {
-        let changed = self.agent.body(change);
-        changed.expect("the body is a puppet")
-    }
-
-    pub fn give(&self, items: &[(usize, &str, u32)]) {
-        self.puppet(|puppet| {
-            for (slot, name, count) in items {
-                puppet.set_slot(*slot, stack(name, *count));
-            }
-        });
-    }
-
-    pub fn tick(&mut self) {
-        self.agent
-            .tick(&self.terrain, |_, search| Some(search.run()));
-        let revision = self.puppet(|puppet| {
-            puppet.tick();
-            let region = puppet.world.region(MIN, MAX);
-            (puppet.world.revision() > 0).then_some(region)
-        });
-        if let Some(region) = revision {
-            self.terrain = Arc::new(self.terrain.update(region));
-        }
-    }
-
-    pub fn play<T, F>(&mut self, max_ticks: usize, run: impl FnOnce(Agent) -> F) -> T
-    where
-        T: Clone + Send + 'static,
-        F: Future<Output = T> + Send + 'static,
-    {
-        let result = Arc::new(std::sync::Mutex::new(None));
-        let shown = Arc::clone(&result);
-        let run = run(self.agent.clone());
-        let run = self.agent.start(|_| async move {
-            let value = run.await;
-            *shown.lock().expect("one thread") = Some(value);
-        });
-        for _ in 0..max_ticks {
-            self.tick();
-            if run.is_done() {
-                break;
-            }
-        }
-        let value = result.lock().expect("one thread").take();
-        value.unwrap_or_else(|| panic!("no end: {:?}", self.agent.take_steps()))
-    }
-
-    pub fn count(&self, name: &str) -> u32 {
-        self.puppet(|puppet| puppet.inventory.count(&[item(name)]))
-    }
 }
 
 impl Puppet {
