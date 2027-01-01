@@ -275,8 +275,12 @@ impl Agent {
         count().saturating_sub(before)
     }
 
+    pub fn count(&self, items: &[Item]) -> u32 {
+        self.read(|body| body.inventory().count(items))
+    }
+
     pub fn has(&self, items: &[Item], count: u32) -> bool {
-        self.read(|body| body.inventory().count(items)) >= count
+        self.count(items) >= count
     }
 
     pub fn has_room(&self) -> bool {

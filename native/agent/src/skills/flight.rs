@@ -95,9 +95,21 @@ impl Agent {
         ended
     }
 
+    fn hovering(&self, target: BlockPos) -> DVec3 {
+        let terrain = self.terrain();
+        let region = terrain.region();
+        let is_free = [target, target + IVec3::Y]
+            .iter()
+            .all(|pos| is_open(region, *pos));
+        match is_free && terrain.is_known(target) {
+            true => terrain.feet(target),
+            false => self.landing(target),
+        }
+    }
+
     async fn fly(&self, target: BlockPos) -> Result<(), Obstacle> {
         let speed = self.read(|body| body.motion().traits().flying_speed);
-        let mut flight = Flying::new(self.landing(target), 1.0, speed);
+        let mut flight = Flying::new(self.hovering(target), 1.0, speed);
         let mut is_known = self.terrain().is_known(target);
         let mut search = None;
         loop {
@@ -114,7 +126,7 @@ impl Agent {
             }
             if !is_known && terrain.is_known(target) {
                 is_known = true;
-                flight.aim_at(self.landing(target));
+                flight.aim_at(self.hovering(target));
             }
             if let Some(next) = flight.next_search(&player, &terrain) {
                 search = Some(self.compute(next));

@@ -38,13 +38,18 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and guards as futures), `item`
   (inventory, menus, recipes), `skills` (`Agent` runs them on a `Body`, `obtain` plans through them), `testing` (small worlds for tests and benches).
   A skill is a pure choice plus an async run as an `Agent` method; what it does each tick is a `Task`.
+  `agent.survive(work)` stops `work` while a `Need` exists (hide, sleep, eat). `skills::build` builds a `Blueprint`:
+  `Palette` names the states, `ways` says where to click and look. `skills::flight` flies with the followers of
+  `navigation::flight`, `obtain::Sources` are the chests and offers `obtain` knows. Long work goes through
+  `Agent::compute`, whose jobs the host runs on other threads (`take_jobs`).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
   `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`). Its server
-  tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` plays a natural world
-  (`SURVIVAL_SEED`).
+  tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` and `flight` play a natural
+  world (`SURVIVAL_SEED`), `TICK_RATE=100` runs `survival` and `building` faster. `schematic` reads `.litematic`
+  and `.schem`.
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.

@@ -30,7 +30,7 @@ use crate::skills::{Agent, Obstacle};
 use crate::tick::{tick_within, wait_ticks};
 use rustc_hash::{FxHashMap, FxHashSet};
 
-const TRIES: u32 = 4;
+const TRIES: u32 = 6;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -43,17 +43,25 @@ pub struct Built {
 /// @agent claude-opus-5-6
 #[derive(Default)]
 struct Attempts {
-    failures: FxHashMap<BlockPos, u32>,
+    done: usize,
+    failures: FxHashMap<BlockPos, (u32, usize)>,
     skipped: FxHashMap<BlockPos, FxHashSet<Spot>>,
 }
 
 impl Attempts {
     fn is_open(&self, pos: BlockPos) -> bool {
-        self.failures.get(&pos).is_none_or(|count| *count < TRIES)
+        let failures = self.failures.get(&pos);
+        failures.is_none_or(|(count, done)| *count < TRIES && *done < self.done)
     }
 
-    fn fail(&mut self, pos: BlockPos) {
-        *self.failures.entry(pos).or_default() += 1;
+    fn end(&mut self, pos: BlockPos, is_done: bool) {
+        if is_done {
+            self.done += 1;
+        } else {
+            let (count, done) = self.failures.entry(pos).or_default();
+            *count += 1;
+            *done = self.done;
+        }
     }
 }
 
@@ -88,9 +96,8 @@ impl Agent {
             });
             if let Some((pos, design)) = next {
                 has_restocked = false;
-                if !self.build_cell(pos, design, &site, &mut attempts).await {
-                    attempts.fail(pos);
-                }
+                let is_done = self.build_cell(pos, design, &site, &mut attempts).await;
+                attempts.end(pos, is_done);
                 continue;
             }
             let missing = self.missing(blueprint);
@@ -154,13 +161,15 @@ impl Agent {
         match placed {
             Placed::Right => true,
             Placed::Wrong(spot) => {
-                self.step(format!("wrong block at {pos} by {spot:?}"));
+                let state = state();
+                self.step(format!("{state} is wrong at {pos} by {spot:?}"));
                 skipped.insert(spot);
                 wait_ticks(5).await;
                 false
             }
             Placed::Hidden | Placed::Unreached => {
-                self.step(format!("no spot to build {pos} from: {placed:?}"));
+                let from = self.player().pos;
+                self.step(format!("{placed:?}: no spot for {pos} from {from:.2}"));
                 false
             }
         }

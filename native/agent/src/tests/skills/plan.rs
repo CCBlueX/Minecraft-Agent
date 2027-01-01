@@ -18,8 +18,9 @@
  */
 
 use super::puppet::Theater;
-use crate::item::{Inventory, Item};
-use crate::skills::{Obstacle, Stock};
+use crate::item::{Inventory, Item, Offer};
+use crate::math::BlockPos;
+use crate::skills::{Obstacle, Sources, Stock};
 use crate::tests::item::{catalog, item, stack};
 use rstest::rstest;
 
@@ -34,9 +35,15 @@ fn inventory(items: &[(&str, u32)]) -> Inventory {
 
 /// @agent claude-opus-5-6
 fn next(wanted: &str, items: &[(&str, u32)], has_stations: bool) -> String {
+    next_from(&Sources::default(), wanted, items, has_stations)
+}
+
+/// @agent claude-opus-5-6
+fn next_from(sources: &Sources, wanted: &str, items: &[(&str, u32)], has_stations: bool) -> String {
     let stock = Stock {
         catalog: catalog(),
         inventory: &inventory(items),
+        sources,
         has_table: has_stations,
         has_furnace: has_stations,
         is_below: true,
@@ -92,4 +99,42 @@ fn an_unknown_item_is_missing() {
     let result = theater.play(10, |agent| async move { agent.obtain("dragon", 1).await });
     assert_eq!(result, Err(Obstacle::Missing("dragon".into())));
     assert_eq!(catalog().item("dragon"), None::<Item>);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case("iron_pickaxe", &[], "take 3 iron_ingot from [5, 0, 0]")]
+#[case("iron_pickaxe", &[("iron_ingot", 3), ("crafting_table", 1)], "take 2 stick from [5, 0, 0]")]
+#[case("cobblestone", &[], "take 1 stone_pickaxe from [5, 0, 0]")]
+#[case("diamond", &[], "take 4 wheat from [5, 0, 0]")]
+#[case("diamond", &[("wheat", 4)], "trade for 1 diamond")]
+#[case("shield", &[("diamond", 1)], "trade for 1 shield")]
+#[case("shield", &[], "take 1 iron_ingot from [5, 0, 0]")]
+#[case("golden_apple", &[], "golden_apple is missing")]
+fn known_chests_and_traders_are_used(
+    #[case] wanted: &str,
+    #[case] items: &[(&str, u32)],
+    #[case] step: &str,
+) {
+    let mut sources = Sources::default();
+    let stored = [
+        ("iron_ingot", 4),
+        ("stick", 9),
+        ("stone_pickaxe", 1),
+        ("wheat", 6),
+    ];
+    let stored = stored.map(|(name, count)| (item(name), count));
+    sources.see_chest(BlockPos::new(5, 0, 0), stored.into());
+    let offer = |cost, count, result, left| Offer {
+        costs: vec![stack(cost, count)],
+        result: stack(result, 1),
+        left,
+    };
+    let offers = vec![
+        offer("wheat", 4, "diamond", 9),
+        offer("diamond", 1, "shield", 2),
+        offer("stick", 1, "golden_apple", 0),
+    ];
+    sources.see_offers(7, offers);
+    assert_eq!(next_from(&sources, wanted, items, false), step);
 }

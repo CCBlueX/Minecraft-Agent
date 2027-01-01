@@ -52,8 +52,11 @@ impl Agent {
             let has_table = self.find_station("crafting_table").is_some();
             let has_furnace = self.find_station("furnace").is_some();
             let is_below = !self.is_under_sky();
+            self.look_around().await;
+            let sources = self.sources(|sources| sources.clone());
             let step = self.read(|body| {
                 let stock = Stock {
+                    sources: &sources,
                     catalog: &catalog,
                     inventory: body.inventory(),
                     has_table,
@@ -88,6 +91,20 @@ impl Agent {
         }
     }
 
+    async fn look_around(&self) {
+        let feet = self.feet();
+        while let Some(chest) = self.sources(|sources| sources.unseen_chest(feet)) {
+            self.step(format!("look into the chest at {chest}"));
+            if let Err(obstacle) = self.look_into(chest).await {
+                self.step(obstacle.to_string());
+            }
+        }
+        while let Some(trader) = self.unmet_trader() {
+            let offers = self.offers_of(trader).await;
+            self.step(format!("{} offers of trader {trader}", offers.len()));
+        }
+    }
+
     async fn take_step(&self, step: Step) -> Result<(), Obstacle> {
         match step {
             Step::Gather(resource, count) => self.gather(resource, count).await,
@@ -99,6 +116,19 @@ impl Agent {
                 });
                 self.grow(crop, wanted).await
             }
+            Step::Take(chest, item, count) => match self.take(chest, &[(item, count)]).await {
+                Ok(0) | Err(_) => {
+                    self.sources(|sources| sources.see_chest(chest, Vec::new()));
+                    Err(Obstacle::NoWay(chest))
+                }
+                Ok(_) => Ok(()),
+            },
+            Step::Trade {
+                trader,
+                index,
+                times,
+                ..
+            } => self.trade(trader, index, times).await,
             Step::Craft(recipe, times) => self.craft(&recipe, times).await,
             Step::Smelt(input, count) => self.smelt(input, count).await,
         }

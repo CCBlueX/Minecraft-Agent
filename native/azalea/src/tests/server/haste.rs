@@ -20,6 +20,7 @@
 use azalea::app::{App, Last, Plugin};
 use azalea::core::tick::GameTick;
 use azalea::ecs::prelude::*;
+use std::env;
 use std::time::Instant;
 
 /// @agent claude-opus-5-6
@@ -39,6 +40,13 @@ impl Haste {
     fn due(&self) -> u64 {
         let due = self.since.elapsed().as_secs_f64() * f64::from(self.rate);
         (due as u64).saturating_sub(self.ticks)
+    }
+}
+
+impl HastePlugin {
+    pub fn from_env() -> Self {
+        let rate = env::var("TICK_RATE").map_or(20, |rate| rate.parse().expect("a number"));
+        Self { rate }
     }
 }
 

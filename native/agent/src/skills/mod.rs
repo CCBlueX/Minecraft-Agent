@@ -36,6 +36,7 @@ mod obstacle;
 mod obtain;
 mod scan;
 mod task;
+mod trade;
 mod travel;
 
 pub use agent::{Agent, Walk};
@@ -52,7 +53,7 @@ pub use job::Job;
 pub use loot::{Chests, Wanted};
 pub use night::{Hole, bed_places, wall_cells};
 pub use obstacle::Obstacle;
-pub use obtain::{Step, Stock};
+pub use obtain::{Sources, Step, Stock};
 pub use scan::{Scan, is_dry, is_exposed, surface};
 pub use task::{Task, Tasks};
 pub use travel::{Depth, Reach};

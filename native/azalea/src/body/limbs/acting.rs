@@ -26,10 +26,10 @@ use azalea::core::entity_id::MinecraftEntityId;
 use azalea::protocol::packets::game::s_interact::InteractionHand;
 use azalea::protocol::packets::game::{
     ServerboundAttack, ServerboundContainerClose, ServerboundInteract, ServerboundPlayerAction,
-    ServerboundPlayerCommand, ServerboundPunch, ServerboundUseItem,
+    ServerboundPlayerCommand, ServerboundPunch, ServerboundSelectTrade, ServerboundUseItem,
 };
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
-use minecraft_agent::item::{self, Catalog, Click};
+use minecraft_agent::item::{self, Catalog, Click, Offer};
 use minecraft_agent::math::DVec3;
 use minecraft_agent::skills::{Body, Entity as Seen, Hand, Vitals};
 use std::sync::Arc;
@@ -49,6 +49,10 @@ impl Body for Limbs {
 
     fn menu(&self) -> &item::Menu {
         &self.menu
+    }
+
+    fn offers(&self) -> &[Offer] {
+        &self.offers
     }
 
     fn entities(&self) -> &[Seen] {
@@ -99,6 +103,10 @@ impl Body for Limbs {
         self.send(packet);
         self.orders.changes_inventory = true;
         self.show_inventory();
+    }
+
+    fn select_offer(&mut self, index: usize) {
+        self.send(ServerboundSelectTrade { item: index as u32 });
     }
 
     fn close_menu(&mut self) {

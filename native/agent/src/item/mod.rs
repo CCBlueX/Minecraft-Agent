@@ -21,6 +21,7 @@ mod catalog;
 mod click;
 mod inventory;
 mod menu;
+mod offer;
 mod recipes;
 mod stack;
 
@@ -28,5 +29,6 @@ pub use catalog::{Catalog, ItemFacts};
 pub use click::{Stack, simulate_click};
 pub use inventory::{EquipmentSlot, HOTBAR, Inventory, MAIN, OFFHAND};
 pub use menu::{Click, Menu, MenuKind};
+pub use offer::Offer;
 pub use recipes::{Recipe, Recipes};
 pub use stack::{Enchantment, Item, ItemStack};

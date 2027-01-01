@@ -27,6 +27,7 @@ pub enum MenuKind {
     Inventory,
     Crafting,
     Furnace,
+    Merchant,
     Container,
 }
 
@@ -77,7 +78,7 @@ impl MenuKind {
     pub fn result(self) -> Option<usize> {
         match self {
             Self::Inventory | Self::Crafting => Some(0),
-            Self::Furnace => Some(2),
+            Self::Furnace | Self::Merchant => Some(2),
             Self::Container => None,
         }
     }
