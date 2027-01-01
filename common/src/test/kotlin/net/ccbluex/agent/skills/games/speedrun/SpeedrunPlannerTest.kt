@@ -46,7 +46,7 @@ class SpeedrunPlannerTest {
 
     private val place = BlockPos(20, 64, -7)
     private val castGear = mapOf(
-        Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.SHIELD to 1, Items.WATER_BUCKET to 1,
+        Items.STONE_PICKAXE to 2, Items.STONE_SWORD to 1, Items.SHIELD to 1, Items.WATER_BUCKET to 1,
         Items.FLINT_AND_STEEL to 1, Items.COBBLESTONE to 16,
     )
 
@@ -136,6 +136,13 @@ class SpeedrunPlannerTest {
         assertIsNot<Step.Craft>(assertIs<SpeedrunGoal.Obtain>(first(two).goal).step)
         val readyForLava = two.copy(items = two.items + (Items.FLINT_AND_STEEL to 1))
         assertIs<Step.Craft>(assertIs<SpeedrunGoal.Obtain>(first(readyForLava).goal).step)
+    }
+
+    @Test
+    fun `fetches wood for a spare pickaxe before it goes for the lava on its last one`() {
+        val onLastPickaxe = SpeedrunState(items = castGear + (Items.STONE_PICKAXE to 1))
+        assertEquals(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 3)), first(onLastPickaxe).goal)
+        assertEquals(SpeedrunGoal.CastNetherPortal, first(onLastPickaxe.copy(portalSiteNear = true)).goal)
     }
 
     @Test

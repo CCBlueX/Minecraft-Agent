@@ -77,6 +77,8 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         }
     }
 
+    private val isOnLastPickaxe get() = state.count(GOOD_PICKAXES) < 2 && wood() < SPARE_WOOD
+
     fun steps(): List<SpeedrunStep> = when {
         state.dragonBeaten -> SpeedrunSplit.COMPLETE.of(SpeedrunGoal.Done)
         state.dimension == Level.END -> end()
@@ -180,6 +182,8 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         !hasBucket && !hasPortalObsidian -> obtain(setOf(Items.BUCKET), 1)
         !hasIgniter -> obtain(setOf(Items.FLINT_AND_STEEL), 1)
         hasPortalObsidian -> null
+        isOnLastPickaxe && !state.portalSiteNear ->
+            SpeedrunGoal.Obtain(CraftStep.Gather(Resource.LOGS, SPARE_WOOD - wood()))
         state.count(Items.WATER_BUCKET) == 0 -> SpeedrunGoal.FillWater
         state.count(MOLD_BLOCKS) < MOLD_BLOCK_COUNT -> obtain(Resource.STONE.drops, MOLD_BLOCK_COUNT)
         else -> null
@@ -239,6 +243,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         const val BREAD_PER_HAY = 3
         const val MEALS = 4
         const val WOOD = 12
+        const val SPARE_WOOD = 3
         const val TABLE_PLANKS = 4
         val GOOD_PICKAXES = setOf(Items.STONE_PICKAXE, Items.IRON_PICKAXE)
         val PICKAXES = GOOD_PICKAXES + Items.WOODEN_PICKAXE
