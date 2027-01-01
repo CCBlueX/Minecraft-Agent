@@ -19,6 +19,7 @@
 
 mod blocks;
 mod body;
+mod chests;
 mod courses;
 mod motion;
 mod navigation;

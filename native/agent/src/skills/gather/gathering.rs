@@ -66,6 +66,7 @@ impl Agent {
                 self.walk_into_reach(pos, &Direction::ALL).await && self.mine(pos, &drops).await
             });
             if way.await != Some(true) {
+                self.step(format!("could not get {resource} at {pos}"));
                 skipped.insert(pos);
                 failures += 1;
                 if failures > MAX_FAILURES {
