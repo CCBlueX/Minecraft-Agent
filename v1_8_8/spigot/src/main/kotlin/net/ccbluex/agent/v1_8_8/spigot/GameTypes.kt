@@ -232,6 +232,11 @@ internal object GameTypes {
 
     private val AIR: StateView by lazy { checkNotNull(states[0]) }
 
+    /**
+     * The state of every id up to the highest one, air for those without.
+     */
+    fun states(): List<StateView> = List(states.indexOfLast { it != null } + 1, ::state)
+
     fun isPlaced(stateId: Int): Boolean = placed[stateId ushr DATA_BITS]
 
     fun toAgent(block: McBlock): Block = blocks.getValue(block)

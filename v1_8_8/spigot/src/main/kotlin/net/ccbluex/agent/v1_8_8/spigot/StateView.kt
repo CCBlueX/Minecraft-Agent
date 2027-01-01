@@ -64,6 +64,13 @@ internal class StateView(block: Block, val data: IBlockData) : BlockState(block)
     @Volatile
     private var outlineShape: VoxelShape? = null
 
+    /**
+     * The collision shape of a block that has the same one in every state and place, null for every other block.
+     *
+     * @agent claude-opus-5-6
+     */
+    val fixedShape: VoxelShape? by lazy { if (hasFixedShape(data.block)) boundsShape(data.block) else null }
+
     override val isAir: Boolean = data.block.getMaterial() == Material.AIR
 
     override val fluidState: FluidState = fluid(data)
@@ -94,7 +101,9 @@ internal class StateView(block: Block, val data: IBlockData) : BlockState(block)
         }
     }
 
-    override fun getDestroySpeed(level: BlockGetter, pos: BlockPos): Float = STRENGTH.getFloat(data.block)
+    override fun getDestroySpeed(level: BlockGetter, pos: BlockPos): Float = destroySpeed
+
+    val destroySpeed: Float get() = STRENGTH.getFloat(data.block)
 
     override fun canBeReplaced(): Boolean = data.block.getMaterial().isReplaceable
 
