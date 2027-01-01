@@ -18,9 +18,10 @@
  */
 
 use super::field::Flood;
+use super::jumps::{Jumps, Takeoff};
 use super::line::Line;
-use super::moves::Moves;
-use super::{Abilities, Field, Route, costs};
+use super::moves::{Edge, Moves};
+use super::{Abilities, Field, Move, Route, costs};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::route::{Failure, Goal, Limits, Node, Nodes, Outcome, START};
 use crate::pathfinder::terrain::Terrain;
@@ -31,6 +32,8 @@ use std::sync::atomic::Ordering::Relaxed;
 
 const NODES_WITHOUT_FIELD: u32 = 200;
 const CELLS_PER_NODE: u32 = 8;
+const NODES_PER_JUMP: u32 = 16;
+const TAKEOFF: u32 = 1 << 31;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -77,6 +80,7 @@ pub struct Search {
     open: BinaryHeap<Open>,
     nearest: (f64, u32),
     visited: u32,
+    jumps: Option<Jumps>,
     flood: Option<Flood>,
     field: Option<Arc<Field>>,
     outcome: Option<Outcome<Route>>,
@@ -90,7 +94,9 @@ impl Search {
         goal: Arc<dyn Goal>,
         limits: Limits,
     ) -> Self {
+        let jumps = abilities.can_parkour;
         let mut search = Self {
+            jumps: jumps.then(|| Jumps::new(&terrain, &abilities)),
             line: Line::new(terrain.rules(), &abilities, &*goal),
             terrain,
             abilities,
@@ -141,6 +147,10 @@ impl Search {
         self.outcome
     }
 
+    pub fn planned_jumps(&self) -> u32 {
+        self.jumps.as_ref().map_or(0, |jumps| jumps.planned)
+    }
+
     pub fn visited(&self) -> u32 {
         self.visited
     }
@@ -182,6 +192,12 @@ impl Search {
                 self.outcome = Some(self.closest_or(Failure::NoPath));
                 break;
             };
+            if open.node & TAKEOFF != 0 {
+                if self.jump(&terrain, open.node & !TAKEOFF) {
+                    left = left.saturating_sub(NODES_PER_JUMP);
+                }
+                continue;
+            }
             if self.nodes.get(open.node).is_closed {
                 continue;
             }
@@ -193,7 +209,8 @@ impl Search {
             left -= 1;
             if self.visited == NODES_WITHOUT_FIELD && self.field.is_none() {
                 let start = [self.nodes.pos(START)];
-                self.flood = Flood::new(&terrain, &abilities, &*self.goal, &start);
+                let targets = self.jumps.as_ref().map(|jumps| Arc::clone(&jumps.targets));
+                self.flood = Flood::new(&terrain, &abilities, &*self.goal, &start, targets);
             }
             self.visit(&terrain, &abilities, open.node);
         }
@@ -208,7 +225,14 @@ impl Search {
             return;
         }
         let mut open = std::mem::take(&mut self.open).into_vec();
+        let waiting = self.jumps.as_ref().map_or(&[][..], |jumps| &jumps.waiting);
         open.retain_mut(|open| {
+            if open.node & TAKEOFF != 0 {
+                let takeoff = &waiting[(open.node & !TAKEOFF) as usize];
+                let cost = self.nodes.get(takeoff.from).cost + takeoff.target.least_cost;
+                open.estimate = cost + field.cost(takeoff.target.pos);
+                return true;
+            }
             let node = self.nodes.get(open.node);
             open.estimate = node.cost + field.cost(self.nodes.pos(open.node));
             !node.is_closed
@@ -235,7 +259,13 @@ impl Search {
         let max_dive = moves_underwater(300) as u16;
         let (nodes, open) = (&mut self.nodes, &mut self.open);
         let (line, field) = (&self.line, self.field.as_deref());
-        Moves::new(terrain, abilities, pos).for_each(&mut |edge, changes| {
+        let estimate = |pos: BlockPos| match field {
+            Some(field) => field.cost(pos),
+            None if goal.is_goal(pos) => goal.remaining(pos) * abilities.walk(),
+            None => line.estimate(pos, goal),
+        };
+        let moves = Moves::new(terrain, abilities, pos);
+        moves.for_each(&mut |edge, changes| {
             let to = edge.to;
             let is_under = edge.is_underwater;
             let is_up = (to.x, to.z) == (pos.x, pos.z) && to.y > pos.y;
@@ -252,18 +282,64 @@ impl Search {
                 let next: &mut Node = nodes.get_mut(reached);
                 next.placed = placed;
                 next.dive = if is_under { node.dive + 1 } else { 0 };
-                let left = match field {
-                    Some(field) => field.cost(to),
-                    None if goal.is_goal(to) => goal.remaining(to) * abilities.walk(),
-                    None => line.estimate(to, goal),
-                };
                 open.push(Open {
-                    estimate: cost + left,
+                    estimate: cost + estimate(to),
                     cost: cost as f32,
                     node: reached,
                 });
             }
         });
+        let Some(jumps) = self.jumps.as_mut().filter(|_| moves.stands) else {
+            return;
+        };
+        let (targets, waiting) = (&jumps.targets, &mut jumps.waiting);
+        if terrain.is_water(pos) {
+            return;
+        }
+        targets.for_each(terrain, pos, moves.height, &mut |mut target| {
+            let to = target.pos;
+            target.least_cost = (target.least_cost + terrain.extra_cost(to)).max(0.0);
+            let cost = node.cost + target.least_cost;
+            if abilities.avoid.contains(&to) || !nodes.contains(to) || nodes.cost(to) <= cost {
+                return;
+            }
+            open.push(Open {
+                estimate: cost + estimate(to),
+                cost: cost as f32,
+                node: waiting.len() as u32 | TAKEOFF,
+            });
+            waiting.push(Takeoff {
+                from: index,
+                target,
+            });
+        });
+    }
+
+    fn jump(&mut self, terrain: &Terrain, index: u32) -> bool {
+        let Some(jumps) = &mut self.jumps else {
+            return false;
+        };
+        let Takeoff { from, target } = jumps.waiting[index as usize];
+        let (node, to) = (*self.nodes.get(from), target.pos);
+        if self.nodes.cost(to) <= node.cost + target.least_cost {
+            return false;
+        }
+        if let Some(cost) = jumps.plan(terrain, self.nodes.pos(from), &target) {
+            let cost = node.cost + cost.max(0.0);
+            if let Some(reached) = self.nodes.offer(to, from, cost) {
+                self.nodes.get_mut(reached).placed = node.placed;
+                let left = match &self.field {
+                    Some(field) => field.cost(to),
+                    None => self.line.estimate(to, &*self.goal),
+                };
+                self.open.push(Open {
+                    estimate: cost + left,
+                    cost: cost as f32,
+                    node: reached,
+                });
+            }
+        }
+        true
     }
 
     fn closest_or(&self, failure: Failure) -> Outcome<Route> {
@@ -281,10 +357,25 @@ impl Search {
         self.route(&path, false)
     }
 
+    fn jump_edge(&self, from: BlockPos, to: BlockPos) -> Option<Edge> {
+        let (jump, cost) = self.jumps.as_ref()?.find(from, to)?;
+        Some(Edge {
+            to,
+            kind: Move::Parkour,
+            cost: cost.max(0.0),
+            is_underwater: false,
+            jump: Some(*jump),
+        })
+    }
+
     fn route(&self, path: &[BlockPos], can_reach: bool) -> Outcome<Route> {
         let steps = path
             .windows(2)
-            .map(|ends| Moves::new(&self.terrain, &self.abilities, ends[0]).step(ends[1], None))
+            .map(|ends| {
+                let jump = self.jump_edge(ends[0], ends[1]);
+                let moves = Moves::new(&self.terrain, &self.abilities, ends[0]);
+                moves.step(ends[1], jump.as_ref())
+            })
             .collect::<Option<Vec<_>>>();
         match steps {
             Some(steps) => Outcome::Found(Route {

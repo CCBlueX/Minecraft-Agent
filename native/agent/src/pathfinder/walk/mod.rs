@@ -22,6 +22,7 @@ mod around;
 mod changes;
 pub mod costs;
 mod field;
+pub(crate) mod jumps;
 mod line;
 mod moves;
 mod route;

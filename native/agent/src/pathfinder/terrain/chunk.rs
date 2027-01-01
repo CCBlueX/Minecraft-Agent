@@ -18,10 +18,11 @@
  */
 
 use super::derive::{Cells, classify, derive};
+use super::edges::Edges;
 use super::{Terrain, rules::class};
 use crate::math::{BlockPos, IVec3};
 use crate::world::Section;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 pub(crate) const WIDTH: usize = 18;
 const COLUMNS: usize = WIDTH * WIDTH;
@@ -66,6 +67,7 @@ pub(crate) struct Specials {
 pub(crate) struct Page {
     columns: [Column; COLUMNS],
     specials: Option<Box<Specials>>,
+    edges: OnceLock<Box<Edges>>,
 }
 
 static NOTHING: Page = Page {
@@ -76,6 +78,7 @@ static NOTHING: Page = Page {
         node: 0,
     }; COLUMNS],
     specials: None,
+    edges: OnceLock::new(),
 };
 
 static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
@@ -85,6 +88,7 @@ static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
             ..Column::default()
         }; COLUMNS],
         specials: None,
+        edges: OnceLock::new(),
     })
 });
 
@@ -123,6 +127,10 @@ impl Page {
         specials.raises[usize::from(specials.firsts[index]) + rank as usize]
     }
 
+    pub fn edges(&self) -> &Edges {
+        self.edges.get_or_init(|| Edges::new(self))
+    }
+
     fn raises(&self, index: usize) -> &[f32] {
         self.specials.as_ref().map_or(&[], |specials| {
             let first = usize::from(specials.firsts[index]);
@@ -135,7 +143,8 @@ impl Page {
         let specials = self.specials.as_ref().map_or(0, |specials| {
             size_of::<Specials>() + specials.raises.capacity() * size_of::<f32>()
         });
-        size_of::<Self>() + specials
+        let edges = self.edges.get().map_or(0, |_| size_of::<Edges>());
+        size_of::<Self>() + specials + edges
     }
 }
 

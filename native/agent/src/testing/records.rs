@@ -20,7 +20,7 @@
 use crate::math::{Aabb, BlockPos, DVec3, Direction, IVec3};
 use crate::pathfinder::route::{Blocks, Goal, Limits, Near, Stage};
 use crate::pathfinder::terrain::{Rules, Terrain};
-use crate::pathfinder::walk::{Abilities, Move, Search};
+use crate::pathfinder::walk::{Abilities, Jump, Move, Search};
 use crate::simulation::MotionTraits;
 use crate::world::{
     Block, BlockFlags, BlockKinds, BlockState, CELLS, Fluid, FluidState, Mechanics, Palette,
@@ -36,6 +36,7 @@ pub struct RecordedStep {
     pub kind: Move,
     pub to: BlockPos,
     pub cost: f64,
+    pub jump: Option<Jump>,
 }
 
 /// @agent claude-opus-5-6
@@ -197,10 +198,21 @@ fn step(words: &mut Words) -> RecordedStep {
         Some("CLIMB_DOWN") => Move::ClimbDown,
         other => panic!("{other:?} is no move"),
     };
+    let (to, cost) = (pos(words), next(words));
+    let is_jump = words.any(|word| word == "jump");
     RecordedStep {
         kind,
-        to: pos(words),
-        cost: next(words),
+        to,
+        cost,
+        jump: is_jump.then(|| Jump {
+            run_up: vec(words),
+            takeoff: next(words),
+            jumps: is_set(words),
+            air_ticks: next(words),
+            margin: next(words),
+            hops: next(words),
+            aim: vec(words),
+        }),
     }
 }
 
