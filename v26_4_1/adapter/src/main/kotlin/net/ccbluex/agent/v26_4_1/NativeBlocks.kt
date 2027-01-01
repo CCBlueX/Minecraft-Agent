@@ -31,11 +31,13 @@ import net.ccbluex.agent.natives.NativeState
 import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.block.FluidState
 import net.minecraft.core.Direction.Axis
+import net.minecraft.core.Holder
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.tags.BlockTags
 import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.CampfireBlock
 import net.minecraft.world.level.block.IceBlock
 import net.minecraft.world.level.block.ScaffoldingBlock
 import net.minecraft.world.level.block.SoulSandBlock
@@ -85,6 +87,31 @@ public fun nativeRegistry(): NativeRegistry {
     return NativeRegistry(NativeMechanics.V26_4_1, blocks.map(::nativeBlock), states)
 }
 
+/**
+ * The registry for the tags bound now, made once per data pack.
+ *
+ * @agent claude-opus-5-6
+ */
+internal object NativeBlocks {
+
+    private val tags = listOf(
+        BlockTags.CLIMBABLE, BlockTags.SUPPRESSES_BOUNCE, BlockTags.BLOCKS_FLUID_FLOW,
+        BlockTags.FALL_DAMAGE_RESETTING,
+    )
+    private var known: List<List<Holder<Block>>>? = null
+    private var registry: NativeRegistry? = null
+
+    @Synchronized
+    fun registry(): NativeRegistry {
+        val bound = tags.map { BuiltInRegistries.BLOCK.getTagOrEmpty(it).toList() }
+        registry?.takeIf { bound == known }?.let { return it }
+        return nativeRegistry().also {
+            registry = it
+            known = bound
+        }
+    }
+}
+
 private val OPEN = BlockStateProperties.OPEN
 
 /**
@@ -109,6 +136,9 @@ private fun nativeKinds(block: Block): Set<NativeKind> = buildSet {
         Blocks.HONEY_BLOCK -> add(NativeKind.HONEY)
         Blocks.POWDER_SNOW -> add(NativeKind.POWDER_SNOW)
         Blocks.BUBBLE_COLUMN -> add(NativeKind.BUBBLE_COLUMN)
+        Blocks.MAGMA_BLOCK -> add(NativeKind.MAGMA)
+        Blocks.WITHER_ROSE -> add(NativeKind.WITHER_ROSE)
+        is CampfireBlock -> add(NativeKind.CAMPFIRE)
         is IceBlock -> add(NativeKind.ICE)
         is WebBlock -> add(NativeKind.COBWEB)
         is ScaffoldingBlock -> add(NativeKind.SCAFFOLDING)

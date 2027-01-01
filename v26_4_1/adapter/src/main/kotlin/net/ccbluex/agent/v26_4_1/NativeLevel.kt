@@ -33,6 +33,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.ChunkAccess
 import net.minecraft.world.level.chunk.LevelChunkSection
+import net.minecraft.world.level.chunk.PalettedContainer
 
 /**
  * A native world of this level's height, border and lava, still without blocks.
@@ -64,11 +65,18 @@ public fun NativeWorld.putChunk(chunk: ChunkAccess) {
  */
 @InternalAgentApi
 public fun NativeWorld.putSection(x: Int, y: Int, z: Int, section: LevelChunkSection) {
-    if (section.hasOnlyAir()) return putAir(x, y, z)
-    val states = section.states
+    if (section.hasOnlyAir()) putAir(x, y, z) else putStates(x, y, z, section.states)
+}
+
+/**
+ * Copies [states] to the section [x] [y] [z].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun NativeWorld.putStates(x: Int, y: Int, z: Int, states: PalettedContainer<BlockState>) {
     val data = FriendlyByteBuf(Unpooled.buffer(states.serializedSize))
     states.write(data)
-    putPalette(x, y, z, data.array(), data.writerIndex(), placedShapes(SectionPos.of(x, y, z).origin(), section))
+    putPalette(x, y, z, data.array(), data.writerIndex(), placedShapes(SectionPos.of(x, y, z).origin(), states))
 }
 
 /**
@@ -93,11 +101,11 @@ private fun BlockState.hasPlacedShape(): Boolean =
 /**
  * @agent claude-opus-5-6
  */
-private fun placedShapes(origin: BlockPos, section: LevelChunkSection): List<PlacedShape> {
-    if (!section.maybeHas(BlockState::hasPlacedShape)) return emptyList()
+private fun placedShapes(origin: BlockPos, states: PalettedContainer<BlockState>): List<PlacedShape> {
+    if (!states.maybeHas(BlockState::hasPlacedShape)) return emptyList()
     return (0 until CELLS).mapNotNull { cell ->
         val (x, y, z) = Triple(cell and 15, cell shr 8, cell shr 4 and 15)
-        val state = section.getBlockState(x, y, z)
+        val state = states.get(x, y, z)
         if (!state.hasPlacedShape()) return@mapNotNull null
         PlacedShape(cell, state.collisionShapeAt(origin.offset(x, y, z)).toNative())
     }

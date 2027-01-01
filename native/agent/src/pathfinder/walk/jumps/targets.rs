@@ -18,8 +18,9 @@
  */
 
 use super::bounds::Bounds;
+use super::takeoffs::Takeoffs;
 use crate::math::{BlockPos, IVec3, ceil, floor};
-use crate::pathfinder::terrain::{Edge, Edges, Terrain};
+use crate::pathfinder::terrain::{Edge, Terrain};
 use crate::pathfinder::walk::{Abilities, costs};
 use crate::simulation::MotionTraits;
 use std::sync::LazyLock;
@@ -93,6 +94,12 @@ impl Targets {
         self.penalty
     }
 
+    pub fn least_ticks(&self) -> f64 {
+        let offsets = OFFSETS.offsets.iter();
+        let ticks = offsets.map(|offset| self.bounds.ticks_under_roof(offset.x, offset.z));
+        ticks.fold(f64::INFINITY, f64::min) + self.penalty
+    }
+
     pub fn for_each(
         &self,
         terrain: &Terrain,
@@ -104,43 +111,42 @@ impl Targets {
         if !edges.is_takeoff(from.x, from.z) {
             return;
         }
-        let lowest = from.y - self.max_drop;
-        let count = self.max_drop + ceil(self.max_rise) + 1;
-        let wanted = u64::MAX >> (64 - count);
-        let (low, high) = ((from - MAX_REACH).with_y(lowest), from + MAX_REACH);
+        let low = from - IVec3::new(MAX_REACH, self.max_drop, MAX_REACH);
+        let high = from + IVec3::new(MAX_REACH, ceil(self.max_rise), MAX_REACH);
         let offsets = &*OFFSETS;
-        terrain.for_each_spot(
-            Edges::landings,
-            [low, high],
-            wanted,
-            &mut |x, z, mut left| {
-                let Some(offset) = offsets.at(x - from.x, z - from.z) else {
-                    return;
-                };
-                while left != 0 {
-                    let pos = BlockPos::new(x, lowest + left.trailing_zeros() as i32, z);
-                    left &= left - 1;
-                    let height_there = terrain.stand_height(pos).unwrap_or(f64::from(pos.y));
-                    if !self.is_within_reach(offset, height_there - height) {
-                        continue;
+        terrain.for_each_part(low, high, &mut |part| {
+            let bottom = terrain.min().y + (part.word << 6);
+            let page = terrain.page(*part.xs.start(), *part.zs.start(), part.word);
+            page.edges()
+                .landings()
+                .for_each(&part, &mut |x, z, mut left| {
+                    let Some(offset) = offsets.at(x - from.x, z - from.z) else {
+                        return;
+                    };
+                    while left != 0 {
+                        let pos = BlockPos::new(x, bottom + left.trailing_zeros() as i32, z);
+                        left &= left - 1;
+                        let top = terrain.stand_height(pos).unwrap_or(f64::from(pos.y));
+                        if !self.is_within_reach(offset, top - height) {
+                            continue;
+                        }
+                        let cost = self.least_cost(terrain, from, height, offset, pos, top);
+                        if let Some(least_cost) = cost {
+                            offer(Target {
+                                pos,
+                                height: top,
+                                least_cost,
+                            });
+                        }
                     }
-                    let least_cost =
-                        self.least_cost(terrain, from, height, offset, pos, height_there);
-                    if let Some(least_cost) = least_cost {
-                        offer(Target {
-                            pos,
-                            height: height_there,
-                            least_cost,
-                        });
-                    }
-                }
-            },
-        );
+                });
+        });
     }
 
     pub fn for_each_takeoff(
         &self,
         terrain: &Terrain,
+        takeoffs: &mut Takeoffs,
         to: BlockPos,
         is_worth: impl Fn(BlockPos, f64) -> bool,
         offer: &mut impl FnMut(BlockPos, f64),
@@ -151,22 +157,21 @@ impl Targets {
         let Some(top) = top.filter(|_| !terrain.is_water(to)) else {
             return;
         };
-        let lowest = to.y - ceil(self.max_rise);
-        let count = ceil(self.max_rise) + self.max_drop + 1;
-        let wanted = u64::MAX >> (64 - count);
-        let (low, high) = ((to - MAX_REACH).with_y(lowest), to + MAX_REACH);
+        let low = to - IVec3::new(MAX_REACH, ceil(self.max_rise), MAX_REACH);
+        let high = to + IVec3::new(MAX_REACH, self.max_drop, MAX_REACH);
         let offsets = &*OFFSETS;
-        terrain.for_each_spot(
-            Edges::takeoffs,
-            [low, high],
-            wanted,
-            &mut |x, z, mut left| {
+        terrain.for_each_part(low, high, &mut |part| {
+            let bottom = terrain.min().y + (part.word << 6);
+            let Some(spots) = takeoffs.page(terrain, &part) else {
+                return;
+            };
+            spots.for_each(&part, &mut |x, z, mut left| {
                 let Some(offset) = offsets.at(to.x - x, to.z - z) else {
                     return;
                 };
                 let least = self.bounds.ticks_under_roof(offset.x, offset.z) + self.penalty;
                 while left != 0 {
-                    let from = BlockPos::new(x, lowest + left.trailing_zeros() as i32, z);
+                    let from = BlockPos::new(x, bottom + left.trailing_zeros() as i32, z);
                     left &= left - 1;
                     if !is_worth(from, least) {
                         continue;
@@ -179,8 +184,8 @@ impl Targets {
                         offer(from, cost);
                     }
                 }
-            },
-        );
+            });
+        });
     }
 
     fn least_cost(

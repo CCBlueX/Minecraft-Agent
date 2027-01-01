@@ -112,6 +112,7 @@ public class BackgroundSearch<T>(
 
     public fun cancel() {
         job?.slice?.cancel(false)
+        job?.search?.cancel()
         job = null
         preview = null
         changes.clear()

@@ -33,9 +33,12 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `testing` (small worlds for tests and benches). `ffi` is its C ABI, which only
-  converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
+  `simulation` (the player tick), `pathfinder` (walking routes), `testing` (small worlds for tests and benches).
+  `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
+- `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
+  the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
+  move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
 - The 1.8.8 server jar is not published: pass a local one as `-PserverJar=<jar>` to `runServer`/`runSmoke`
   and never commit or name it.
 - Dependency repositories are in `agent.kotlin`, not in settings: Loom and paperweight add project repositories,
@@ -66,7 +69,8 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
   `net.ccbluex.gametest.harness.ResultsGameTest` last. `-PgameTestOnly=WalkSneak,WalkSwim` runs only those. Server
   tests run with `GAMETEST_SERVER_ADDRESS` and `GAMETEST_SERVER_ANTICHEAT`. Count the `✓`/`✗` lines or read the
   `N passed, M failed` summary (`ResultsGameTest` prints them); the exit status alone proves nothing.
-  `-PgameTestLitematica` runs them with Litematica installed (it is `compileOnly` otherwise, loaded only when present).
+  `-PgameTestNative` runs them with the native library, `-PgameTestLitematica` with Litematica installed (it is
+  `compileOnly` otherwise, loaded only when present).
 - Kotlin and Fabric Language Kotlin follow LiquidBounce's `gradle/libs.versions.toml`; LiquidBounce consumes the
   published modules. `publish` takes `-PmavenUrl`, `-PmavenUsername`, `-PmavenPassword`; `publishToMavenLocal`
   serves local builds of projects using the library.
@@ -77,6 +81,7 @@ Rust, in `native/`:
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
 PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
 cargo bench
+WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'
 ```
 

@@ -83,12 +83,16 @@ impl Record {
     }
 
     pub fn search(&self) -> Search {
+        self.search_in(Arc::clone(&self.terrain))
+    }
+
+    pub fn search_in(&self, terrain: Arc<Terrain>) -> Search {
         let limits = Limits {
             max_nodes: self.max_nodes,
             ..Limits::default()
         };
         Search::new(
-            Arc::clone(&self.terrain),
+            terrain,
             Arc::clone(&self.abilities),
             self.start,
             self.goal(),

@@ -21,52 +21,19 @@ use super::field::Flood;
 use super::jumps::{Jumps, Takeoff};
 use super::line::Line;
 use super::moves::{Edge, Moves};
+use super::open::Open;
 use super::{Abilities, Field, Move, Route, costs};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::route::{Failure, Goal, Limits, Node, Nodes, Outcome, START};
 use crate::pathfinder::terrain::Terrain;
-use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 const NODES_WITHOUT_FIELD: u32 = 200;
-const CELLS_PER_NODE: u32 = 8;
+const CELLS_PER_NODE: u32 = 64;
 const NODES_PER_JUMP: u32 = 16;
 const TAKEOFF: u32 = 1 << 31;
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
-struct Open {
-    estimate: f64,
-    cost: f32,
-    node: u32,
-}
-
-impl Ord for Open {
-    #[inline]
-    fn cmp(&self, other: &Self) -> Ordering {
-        other
-            .estimate
-            .total_cmp(&self.estimate)
-            .then_with(|| self.cost.total_cmp(&other.cost))
-            .then_with(|| other.node.cmp(&self.node))
-    }
-}
-
-impl PartialOrd for Open {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl PartialEq for Open {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other) == Ordering::Equal
-    }
-}
-
-impl Eq for Open {}
 
 /// @agent claude-opus-5-6
 pub struct Search {
@@ -113,6 +80,11 @@ impl Search {
         };
         search.begin();
         search
+    }
+
+    pub fn with_field(mut self, field: Arc<Field>) -> Self {
+        self.follow(field);
+        self
     }
 
     fn begin(&mut self) {
@@ -164,6 +136,13 @@ impl Search {
         }
     }
 
+    pub fn stop(&mut self) -> Option<&Outcome<Route>> {
+        if self.outcome.is_none() {
+            self.outcome = Some(self.closest_or(Failure::TooComplex));
+        }
+        self.outcome.as_ref()
+    }
+
     pub fn preview(&self) -> Option<Vec<BlockPos>> {
         (self.nearest.1 != START).then(|| self.nodes.path(self.nearest.1))
     }
@@ -181,11 +160,9 @@ impl Search {
                 self.outcome = Some(Outcome::Failed(Failure::Cancelled));
                 break;
             }
-            if let Some(flood) = &mut self.flood {
-                let cells = left.saturating_mul(CELLS_PER_NODE);
-                if !flood.advance(&terrain, &abilities, cells) {
-                    break;
-                }
+            if let Some(flood) = &mut self.flood
+                && flood.advance(&terrain, &abilities, CELLS_PER_NODE)
+            {
                 self.follow_field();
             }
             let Some(open) = self.open.pop() else {
@@ -218,10 +195,13 @@ impl Search {
     }
 
     fn follow_field(&mut self) {
-        let Some(field) = self.flood.take().map(Flood::into_field) else {
-            return;
-        };
-        if !field.reaches(self.nodes.pos(START)) {
+        if let Some(flood) = self.flood.take() {
+            self.follow(Arc::new(flood.into_field()));
+        }
+    }
+
+    fn follow(&mut self, field: Arc<Field>) {
+        if self.outcome.is_some() || !field.reaches(self.nodes.pos(START)) {
             return;
         }
         let mut open = std::mem::take(&mut self.open).into_vec();
@@ -238,7 +218,7 @@ impl Search {
             !node.is_closed
         });
         self.open = open.into();
-        self.field = Some(Arc::new(field));
+        self.field = Some(field);
     }
 
     fn visit(&mut self, terrain: &Terrain, abilities: &Abilities, index: u32) {

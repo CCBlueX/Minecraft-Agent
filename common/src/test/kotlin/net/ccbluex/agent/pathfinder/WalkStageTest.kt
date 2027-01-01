@@ -30,7 +30,6 @@ import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.Replanner
 import net.ccbluex.agent.pathfinder.route.StageDestination
 import net.ccbluex.agent.pathfinder.walk.Route
-import net.ccbluex.agent.pathfinder.walk.RouteSearch
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
 import kotlin.math.abs
@@ -45,7 +44,9 @@ import kotlin.test.assertTrue
  *
  * From LiquidBounce: [WalkStageTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/test/kotlin/net/ccbluex/liquidbounce/utils/navigation/WalkStageTest.kt#L42-L126)
  */
-class WalkStageTest {
+open class WalkStageTest {
+
+    protected open val searcher: Searcher get() = Searcher.KOTLIN
 
     companion object {
         init {
@@ -67,9 +68,9 @@ class WalkStageTest {
     private val abilities = walkAbilities()
 
     private fun stage(world: TestWorld, goal: BlockPos): Outcome<Route> {
-        val terrain = world.terrain()
+        val terrain = searcher.terrain(world)
         val stageGoal = StageDestination(NearDestination(Vec3.atBottomCenterOf(goal), 1.0), START, RANGE, terrain)
-        return RouteSearch(terrain, START, stageGoal, abilities, LIMITS).advanceToEnd(MAX_SLICES)
+        return searcher.search(terrain, START, stageGoal, abilities, LIMITS).advanceToEnd(MAX_SLICES)
     }
 
     private fun stageEnd(world: TestWorld, goal: BlockPos): BlockPos =
@@ -144,11 +145,12 @@ class WalkStageTest {
     fun `the replanner puts stages at the range asked for`() {
         val world = field()
         val level = object : Level by TestLevel(world).toAgent() {
-            override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = world
+            override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) =
+                searcher.terrain(world).level
         }
         val routes = Replanner<Route>({ level }, 16, executor = Runnable::run)
         routes.request(START, NearDestination(feet(150, 1, 0), 1.0), 64.0, stageRange = 48.0) { terrain, goal ->
-            RouteSearch(terrain, START, goal, abilities, LIMITS)
+            searcher.search(terrain, START, goal, abilities, LIMITS)
         }
 
         var result = routes.poll()

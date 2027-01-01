@@ -22,8 +22,10 @@ mod course;
 mod flight;
 mod planner;
 mod run;
+mod takeoffs;
 mod targets;
 
+pub(crate) use takeoffs::Takeoffs;
 pub(crate) use targets::{Target, Targets};
 
 use super::{Abilities, Jump, costs};

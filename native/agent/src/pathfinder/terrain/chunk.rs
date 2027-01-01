@@ -57,29 +57,45 @@ pub(crate) struct Special {
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub(crate) struct Specials {
-    columns: [Special; COLUMNS],
-    firsts: [u16; COLUMNS],
+    slots: [u16; COLUMNS],
+    columns: Vec<(Special, u16)>,
     raises: Vec<f32>,
 }
 
+impl Specials {
+    #[inline(always)]
+    fn column(&self, index: usize) -> &(Special, u16) {
+        &self.columns[usize::from(self.slots[index])]
+    }
+
+    fn raises(&self, index: usize) -> &[f32] {
+        let (special, first) = self.column(index);
+        let first = usize::from(*first);
+        &self.raises[first..first + special.raised.count_ones() as usize]
+    }
+
+    fn put(&mut self, index: usize, special: Special, raises: &[f32]) {
+        let beside = [index.saturating_sub(1), index.saturating_sub(WIDTH)];
+        let same = beside
+            .into_iter()
+            .find(|beside| self.column(*beside).0 == special && self.raises(*beside) == raises);
+        self.slots[index] = same.map_or(self.columns.len() as u16, |beside| self.slots[beside]);
+        if same.is_none() {
+            self.columns.push((special, self.raises.len() as u16));
+            self.raises.extend_from_slice(raises);
+        }
+    }
+}
+
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Page {
     columns: [Column; COLUMNS],
     specials: Option<Box<Specials>>,
     edges: OnceLock<Box<Edges>>,
 }
 
-static NOTHING: Page = Page {
-    columns: [Column {
-        clear: 0,
-        solid: 0,
-        stand: 0,
-        node: 0,
-    }; COLUMNS],
-    specials: None,
-    edges: OnceLock::new(),
-};
+static NOTHING: Page = Page::empty();
 
 static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
     Arc::new(Page {
@@ -93,6 +109,20 @@ static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
 });
 
 impl Page {
+    const fn empty() -> Self {
+        let column = Column {
+            clear: 0,
+            solid: 0,
+            stand: 0,
+            node: 0,
+        };
+        Self {
+            columns: [column; COLUMNS],
+            specials: None,
+            edges: OnceLock::new(),
+        }
+    }
+
     pub fn nothing() -> &'static Self {
         &NOTHING
     }
@@ -105,7 +135,7 @@ impl Page {
     #[inline(always)]
     pub fn special(&self, index: usize, class: impl Fn(&Special) -> u64) -> u64 {
         match &self.specials {
-            Some(specials) => class(&specials.columns[index]),
+            Some(specials) => class(&specials.column(index).0),
             None => 0,
         }
     }
@@ -119,12 +149,12 @@ impl Page {
         let Some(specials) = &self.specials else {
             return 0.0;
         };
-        let raised = specials.columns[index].raised;
+        let raised = specials.column(index).0.raised;
         if raised >> row & 1 == 0 {
             return 0.0;
         }
         let rank = (raised & ((1 << row) - 1)).count_ones();
-        specials.raises[usize::from(specials.firsts[index]) + rank as usize]
+        specials.raises(index)[rank as usize]
     }
 
     pub fn edges(&self) -> &Edges {
@@ -132,16 +162,14 @@ impl Page {
     }
 
     fn raises(&self, index: usize) -> &[f32] {
-        self.specials.as_ref().map_or(&[], |specials| {
-            let first = usize::from(specials.firsts[index]);
-            let count = specials.columns[index].raised.count_ones() as usize;
-            &specials.raises[first..first + count]
-        })
+        let specials = self.specials.as_ref();
+        specials.map_or(&[], |specials| specials.raises(index))
     }
 
     fn bytes(&self) -> usize {
         let specials = self.specials.as_ref().map_or(0, |specials| {
-            size_of::<Specials>() + specials.raises.capacity() * size_of::<f32>()
+            let columns = specials.columns.capacity() * size_of::<(Special, u16)>();
+            size_of::<Specials>() + columns + specials.raises.capacity() * size_of::<f32>()
         });
         let edges = self.edges.get().map_or(0, |_| size_of::<Edges>());
         size_of::<Self>() + specials + edges
@@ -191,7 +219,7 @@ impl Chunk {
             })
             .collect();
         let words = height.div_ceil(4);
-        let mut pages: Vec<Page> = vec![NOTHING.clone(); words];
+        let mut pages: Vec<Page> = (0..words).map(|_| Page::empty()).collect();
         let mut column = vec![Cells::default(); words];
         for index in 0..COLUMNS {
             let (x, z) = ((index / WIDTH) as i32 - 1, (index % WIDTH) as i32 - 1);
@@ -224,7 +252,8 @@ impl Chunk {
             }
         }
         let air = AIR.columns[0];
-        let pages = pages.into_iter().map(|page| {
+        let pages = pages.into_iter().map(|mut page| {
+            page.shrink();
             let is_air = page.specials.is_none() && page.columns.iter().all(|cells| *cells == air);
             if is_air {
                 Arc::clone(&AIR)
@@ -257,7 +286,7 @@ impl Page {
     fn special_at(&self, index: usize) -> Special {
         self.specials
             .as_ref()
-            .map_or(Special::default(), |specials| specials.columns[index])
+            .map_or(Special::default(), |specials| specials.column(index).0)
     }
 
     fn put(&mut self, index: usize, special: Special, raises: &[f32]) {
@@ -266,14 +295,19 @@ impl Page {
         }
         let specials = self.specials.get_or_insert_with(|| {
             Box::new(Specials {
-                columns: [Special::default(); COLUMNS],
-                firsts: [0; COLUMNS],
+                slots: [0; COLUMNS],
+                columns: vec![Default::default()],
                 raises: Vec::new(),
             })
         });
-        specials.columns[index] = special;
-        specials.firsts[index] = specials.raises.len() as u16;
-        specials.raises.extend_from_slice(raises);
+        specials.put(index, special, raises);
+    }
+
+    fn shrink(&mut self) {
+        if let Some(specials) = &mut self.specials {
+            specials.columns.shrink_to_fit();
+            specials.raises.shrink_to_fit();
+        }
     }
 }
 
