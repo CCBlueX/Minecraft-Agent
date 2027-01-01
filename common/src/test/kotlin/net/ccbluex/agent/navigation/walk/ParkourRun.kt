@@ -144,7 +144,7 @@ internal class ParkourRun(
         navigator.tick()
         val (keys, yRot) = body.apply()
         val last = state.position
-        state.tick(yRot, keys.forwardImpulse.toInt(), keys.strafeImpulse.toInt(), keys.jump, keys.sprint, keys.shift)
+        state.tick(yRot, keys.forwardImpulse, keys.strafeImpulse, keys.jump, keys.sprint, keys.shift)
         handle.isSprinting = state.isSprinting
         if (state.isSprinting != wasSprinting) {
             echoes += handle.tickCount + 1 + random.nextInt(ECHO_TICKS) to state.isSprinting
