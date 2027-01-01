@@ -81,13 +81,13 @@ async fn survive(bot: Client, goal: Goal) -> Report {
 /// @agent claude-opus-5-6
 async fn count_deaths(console: &Console) -> u32 {
     let name = bot_name(0);
-    console.run(&format!("scoreboard players get {name} deaths"));
-    let (start, end) = (format!("]: {name} has "), " [deaths]");
+    console.run(&format!("scoreboard players add {name} deaths 0"));
+    let start = format!("[deaths] for {name} (now ");
     loop {
         let lines = console.lines();
         let mut counts = lines.iter().filter_map(|line| {
             let (_, count) = line.split_once(&start)?;
-            count.split_once(end)?.0.parse().ok()
+            count.split_once(')')?.0.parse().ok()
         });
         if let Some(deaths) = counts.next_back() {
             return deaths;
@@ -117,11 +117,9 @@ impl Trial {
             .console
             .run(&format!("difficulty {}", self.difficulty));
         server.console.run(&format!("tick rate {rate}"));
-        let scores = format!("scoreboard players set {} deaths 0", bot_name(0));
         server
             .console
             .run("scoreboard objectives add deaths deathCount");
-        server.console.run(&scores);
         for command in self.commands {
             server.console.run(command);
         }
@@ -134,7 +132,7 @@ impl Trial {
             ..reports[0].clone()
         };
         println!("{}: {report:?}", self.name);
-        let about = format!("]: {} ", bot_name(0));
+        let about = format!(" {} ", bot_name(0));
         for line in server.console.lines() {
             if line.contains(&about) {
                 println!("{line}");
