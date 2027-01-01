@@ -178,7 +178,8 @@ impl Follower {
             self.press_next(body, course, player);
             return Status::Moving;
         }
-        if is_supported && self.progress.off > 1.5 {
+        let is_below = player.on_ground && course.track.is_above(player.pos, self.progress.index);
+        if is_supported && self.progress.off > 1.5 || is_below {
             self.rest(body);
             return Status::Lost;
         }

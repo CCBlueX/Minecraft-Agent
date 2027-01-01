@@ -140,7 +140,8 @@ impl Course<'_> {
                 harm += costs::trample(self.terrain.block(floor));
             }
             progress = self.track.locate(player.pos, progress.index, 3, self.limit);
-            if progress.off > 1.5 {
+            let is_below = player.on_ground && self.track.is_above(player.pos, progress.index);
+            if progress.off > 1.5 || is_below {
                 return None;
             }
             if self.is_supported(&player) && self.is_at_end(&player) {
