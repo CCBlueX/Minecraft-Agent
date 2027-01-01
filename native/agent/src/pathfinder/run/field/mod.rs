@@ -38,6 +38,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 const DETOUR: f32 = 30.0;
+const PAST_EDGE: f64 = 0.8;
 const LANDED: u32 = u32::MAX;
 const DOUBT: f32 = 0.1;
 const AHEAD: f64 = 2.5;
@@ -254,7 +255,28 @@ impl Field {
     }
 
     pub fn spot_of(&self, player: &Player) -> Option<u32> {
-        let reach = 0.3 - TOUCH;
+        let below = || {
+            let feet = block_pos(player.pos + DVec3::Y * 1.0E-3);
+            let (x, z) = player
+                .support
+                .map_or((feet.x, feet.z), |support| (support.x, support.z));
+            [0, 1, -1]
+                .into_iter()
+                .find_map(|up| self.spots.find(BlockPos::new(x, feet.y + up, z)))
+                .filter(|&index| self.spot(index).is_known())
+        };
+        let past_edge = || {
+            player
+                .on_ground
+                .then(|| self.nearest_within(player, PAST_EDGE))
+                .flatten()
+        };
+        self.nearest_within(player, 0.3 - TOUCH)
+            .or_else(below)
+            .or_else(past_edge)
+    }
+
+    fn nearest_within(&self, player: &Player, reach: f64) -> Option<u32> {
         let y = floor(player.pos.y + TOUCH);
         let mut nearest = None;
         let mut closest = f64::MAX;
@@ -271,16 +293,7 @@ impl Field {
                 }
             }
         }
-        nearest.or_else(|| {
-            let feet = block_pos(player.pos + DVec3::Y * 1.0E-3);
-            let (x, z) = player
-                .support
-                .map_or((feet.x, feet.z), |support| (support.x, support.z));
-            [0, 1, -1]
-                .into_iter()
-                .find_map(|up| self.spots.find(BlockPos::new(x, feet.y + up, z)))
-                .filter(|&index| self.spot(index).is_known())
-        })
+        nearest
     }
 
     pub fn left(&self, player: &Player) -> Option<f32> {

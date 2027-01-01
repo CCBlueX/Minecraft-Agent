@@ -21,6 +21,7 @@ use super::course;
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::run::Course;
 use crate::pathfinder::run::field::{Field, NOWHERE};
+use crate::simulation::Player;
 use crate::testing::{AIR, STONE};
 use crate::world::Mechanics;
 use rstest::rstest;
@@ -72,4 +73,20 @@ fn measures_less_the_closer_it_gets() {
         assert!(field.spot(next).left < field.spot(at).left);
         at = next;
     }
+}
+
+#[rstest]
+#[case(true)]
+#[case(false)]
+fn knows_the_spot_of_a_landing_past_the_edge(#[case] on_ground: bool) {
+    let course = course(Mechanics::V26_4_1, two_ways, DVec3::new(1.0, 10.0, 13.0));
+    let mut field = Field::new(&course);
+    measured(&mut field, &course);
+    let player = Player {
+        on_ground,
+        ..Player::standing_at(DVec3::new(1.0, 10.0, 2.45))
+    };
+    let edge = field.spot_of(&Player::standing_at(DVec3::new(1.0, 10.0, 1.9)));
+    assert!(edge.is_some());
+    assert_eq!(field.spot_of(&player), edge.filter(|_| on_ground));
 }
