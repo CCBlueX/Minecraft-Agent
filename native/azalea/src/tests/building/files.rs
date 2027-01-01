@@ -18,7 +18,7 @@
  */
 
 use super::house;
-use super::places::text_at;
+use super::places::{build_places, text_at};
 use crate::{Schematic, SchematicError};
 use azalea::block::BlockState;
 use flate2::Compression;
@@ -27,6 +27,7 @@ use minecraft_agent::math::{BlockPos, IVec3};
 use rstest::rstest;
 use simdnbt::owned::{BaseNbt, NbtCompound, NbtList, NbtTag};
 use std::io::Write;
+use std::{env, fs, process};
 
 /// @agent claude-opus-5-6
 type Cells = Vec<(BlockPos, BlockState)>;
@@ -158,6 +159,19 @@ fn files_hold_the_house(#[case] root: NbtCompound) {
         cells.sort_by_key(|(pos, _)| pos.to_array());
     }
     assert_eq!(read, house);
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_builds_a_schematic() {
+    let path = env::temp_dir().join(format!("house-{}.litematic", process::id()));
+    fs::write(&path, bytes(litematic(&house(), false))).expect("a file");
+    let house = Schematic::open(&path).expect("a schematic");
+    fs::remove_file(&path).expect("the file");
+    let report = build_places("schematic", house.at(BlockPos::ZERO).collect(), 20_000).await;
+    assert!(report.wrong.is_empty(), "{:?}", report.wrong);
+    assert!(report.strays.is_empty(), "{:?}", report.strays);
 }
 
 /// @agent claude-opus-5-6
