@@ -36,8 +36,15 @@ const SCOUTING: usize = 2;
 const SLOWER: f32 = 4.0;
 const GAIN: f64 = 0.2;
 const GROWTH: f64 = 1.5;
+const DARING: usize = 4;
 const POLISH: u64 = 15_000;
 const EXPLORING: [(usize, u64); 2] = [(usize::MAX, 112), (12, 448)];
+
+/// @agent claude-opus-5-6
+struct Careful {
+    course: Course,
+    field: Field,
+}
 
 /// @agent claude-opus-5-6
 pub(crate) struct Seeker<'a> {
@@ -45,21 +52,33 @@ pub(crate) struct Seeker<'a> {
     effort: &'a Effort,
     budget: Budget<'a>,
     field: Field,
+    careful: Option<Careful>,
     aim: Aim,
     runs: Vec<Arc<Run>>,
+    started: usize,
     seed: u64,
 }
 
 impl<'a> Seeker<'a> {
     pub fn new(course: &'a Course, effort: &'a Effort, budget: Budget<'a>) -> Self {
         let field = Field::new(course);
+        let careful = (course.max_damage > 0).then(|| {
+            let course = Course {
+                max_damage: 0,
+                ..course.clone()
+            };
+            let field = Field::new(&course);
+            Careful { course, field }
+        });
         Self {
             aim: Aim::new(course, &field),
             course,
             effort,
             budget,
             field,
+            careful,
             runs: Vec::new(),
+            started: 0,
             seed: effort.seed,
         }
     }
@@ -90,6 +109,7 @@ impl<'a> Seeker<'a> {
     }
 
     fn start_over(&mut self) {
+        self.started += 1;
         for attempt in 0.. {
             let is_done = !self.runs.is_empty() || self.budget.is_over();
             if is_done || !self.explore(attempt) {
@@ -99,15 +119,22 @@ impl<'a> Seeker<'a> {
     }
 
     fn explore(&mut self, attempt: usize) -> bool {
-        self.measure();
-        if self.field.ticks() == f32::MAX {
-            return false;
+        self.seed += 1;
+        let daring = if self.started % 2 == 0 { 0 } else { DARING - 1 };
+        let is_daring = attempt % DARING == daring;
+        let careful = self.careful.as_mut().filter(|_| !is_daring);
+        let (course, field) = match careful {
+            Some(careful) => (&careful.course, &mut careful.field),
+            None => (self.course, &mut self.field),
+        };
+        measure(course, field, self.budget);
+        if field.ticks() == f32::MAX {
+            return self.careful.take().is_some();
         }
         let wider = 1 + attempt / 2;
-        self.seed += 1;
         let found = Sweep {
-            course: self.course,
-            field: &mut self.field,
+            course,
+            field,
             aim: &self.aim,
             guide: Guide::Field,
             known: &[],
@@ -124,13 +151,13 @@ impl<'a> Seeker<'a> {
             seed: self.seed,
         }
         .run(self.budget);
-        self.field.renew();
+        field.renew();
         self.offer(found);
         true
     }
 
     fn narrow(&mut self, wider: f64, patience: usize) {
-        self.measure();
+        measure(self.course, &mut self.field, self.budget);
         let (mut round, mut idle) = (0, 0);
         while !self.runs.is_empty() && !self.budget.is_over() && idle < patience {
             let before = self.runs[0].total();
@@ -176,19 +203,18 @@ impl<'a> Seeker<'a> {
 
     fn polish(&mut self, budget: Budget) {
         let flights = &self.field.flights;
-        let mut polisher = Polisher::new(self.course, &flights.ballistics, flights.jump_height);
+        let mut polisher = Polisher::new(
+            self.course,
+            &flights.ballistics,
+            flights.jump_height,
+            budget,
+        );
         for run in &self.runs {
             polisher.offer(run, budget);
         }
         let polished = polisher.improve(self.runs[0].time, PATIENCE, budget);
         drop(polisher);
         self.offer(polished.into_iter().collect());
-    }
-
-    fn measure(&mut self) {
-        while !self.budget.is_over() && self.field.advance(&self.course.terrain) {
-            self.budget.spend(EXPANSION);
-        }
     }
 
     fn offer(&mut self, runs: Vec<Run>) {
@@ -202,5 +228,12 @@ impl<'a> Seeker<'a> {
     fn keep_best(&mut self) {
         self.runs.sort_by(|a, b| a.total().total_cmp(&b.total()));
         self.runs.truncate(KEPT);
+    }
+}
+
+/// @agent claude-opus-5-6
+fn measure(course: &Course, field: &mut Field, budget: Budget) {
+    while !budget.is_over() && field.advance(&course.terrain) {
+        budget.spend(EXPANSION);
     }
 }

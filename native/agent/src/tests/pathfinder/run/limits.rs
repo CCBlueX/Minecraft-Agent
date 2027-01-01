@@ -171,6 +171,20 @@ fn adds_up_the_damage(#[case] max_damage: u32, #[case] is_found: bool) {
     assert_eq!(matches!(outcome, Outcome::Found(_)), is_found);
 }
 
+#[rstest]
+#[case(1_000_000)]
+#[case(5_000_000)]
+fn keeps_to_the_budget(#[case] ticks: u64) {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let progress = Progress::default();
+    search(&course, &effort(ticks), &progress);
+    assert!(
+        progress.ticks() < ticks + ticks / 10,
+        "{}",
+        progress.ticks()
+    );
+}
+
 #[test]
 fn needs_little_memory() {
     let course = course(Mechanics::V26_4_1, pads, FINISH);
