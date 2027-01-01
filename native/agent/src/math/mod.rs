@@ -20,11 +20,13 @@
 mod aabb;
 mod direction;
 mod mth;
+mod trig;
 
 pub use aabb::Aabb;
 pub use direction::{Axis, Direction};
 pub use glam::{DVec3, IVec3};
 pub use mth::{ceil, floor, normalize};
+pub use trig::Trig;
 
 pub type BlockPos = IVec3;
 

@@ -17,19 +17,23 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::cells::{fold_cells, low_cells};
 use super::{
-    Block, BlockState, Cell, Mechanics, Registry, Section, SectionPos, VoxelShape, World,
-    WorldBorder, bits, section_pos, sections_between,
+    Block, BlockState, Cell, CollisionContext, Mechanics, Registry, Section, SectionPos,
+    VoxelShape, World, WorldBorder, bits, section_pos, sections_between,
 };
-use crate::math::BlockPos;
-use std::sync::Arc;
+use crate::math::{Aabb, BlockPos, floor};
+use std::sync::{Arc, OnceLock};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub struct Region {
     registry: Arc<Registry>,
     border: WorldBorder,
+    border_shape: OnceLock<VoxelShape>,
+    is_near_border: bool,
     has_fast_lava: bool,
+    min_y: i32,
     min: SectionPos,
     size: SectionPos,
     sections: Box<[Arc<Section>]>,
@@ -38,12 +42,18 @@ pub struct Region {
 
 impl Region {
     pub(super) fn new(world: &World, min: BlockPos, max: BlockPos) -> Self {
+        let size = section_pos(max) - section_pos(min) + 1;
+        let margin = f64::from(size.x.max(size.z) * 32);
+        let middle = (min.as_dvec3() + max.as_dvec3()) / 2.0;
         Self {
             registry: Arc::clone(&world.registry),
             border: world.border,
+            border_shape: OnceLock::new(),
+            is_near_border: world.border.distance_to(middle.x, middle.z) < margin,
             has_fast_lava: world.has_fast_lava,
+            min_y: world.min_y(),
             min: section_pos(min),
-            size: section_pos(max) - section_pos(min) + 1,
+            size,
             sections: sections_between(min, max)
                 .map(|pos| Arc::clone(world.section(pos)))
                 .collect(),
@@ -61,6 +71,26 @@ impl Region {
 
     pub fn border(&self) -> &WorldBorder {
         &self.border
+    }
+
+    pub(super) fn border_near(
+        &self,
+        bounds: &Aabb,
+        context: &CollisionContext,
+    ) -> Option<&VoxelShape> {
+        let is_near = self.is_near_border
+            && self
+                .border
+                .is_close_to(context.pos.x, context.pos.z, bounds);
+        is_near.then(|| self.border_shape.get_or_init(|| self.border.shape()))
+    }
+
+    pub(super) fn is_near_border(&self) -> bool {
+        self.is_near_border
+    }
+
+    pub fn min_y(&self) -> i32 {
+        self.min_y
     }
 
     pub fn has_fast_lava(&self) -> bool {
@@ -96,6 +126,34 @@ impl Region {
     #[inline(always)]
     pub fn bits(&self, x: i32, y: i32, z: i32) -> u8 {
         self.section(x, y, z).bits(Cell::at(x, y, z))
+    }
+
+    #[inline(always)]
+    pub(super) fn column(&self, x: i32, y: i32, z: i32) -> u64 {
+        let low = self.section(x, y, z).column(Cell::at(x, y, z));
+        match y & 15 {
+            0..=8 => low,
+            at => {
+                let high = self
+                    .section(x, y + 8, z)
+                    .column(Cell::at(x, y + 16 - at, z));
+                low | high << ((16 - at) * 8)
+            }
+        }
+    }
+
+    #[inline]
+    pub fn bits_in(&self, bounds: &Aabb) -> u8 {
+        let (low, high) = (floor(bounds.min.y), floor(bounds.max.y));
+        let mut all = 0;
+        for x in floor(bounds.min.x)..=floor(bounds.max.x) {
+            for z in floor(bounds.min.z)..=floor(bounds.max.z) {
+                for y in (low..=high).step_by(8) {
+                    all |= self.column(x, y, z) & low_cells(high - y + 1);
+                }
+            }
+        }
+        fold_cells(all)
     }
 
     #[inline(always)]

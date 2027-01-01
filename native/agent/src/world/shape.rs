@@ -139,6 +139,10 @@ impl VoxelShape {
         &self.coords[axis]
     }
 
+    pub fn full(&self) -> &[bool] {
+        &self.full
+    }
+
     pub fn max_y(&self) -> f64 {
         self.boxes
             .iter()

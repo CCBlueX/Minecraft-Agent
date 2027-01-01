@@ -28,3 +28,21 @@ pub mod bits {
     pub const UNKNOWN: u8 = 128;
     pub const SOLID: u8 = FULL | SHAPED;
 }
+
+/// @agent claude-opus-5-6
+#[inline(always)]
+pub(super) fn low_cells(count: i32) -> u64 {
+    if count >= 8 {
+        u64::MAX
+    } else {
+        (1 << (count * 8)) - 1
+    }
+}
+
+/// @agent claude-opus-5-6
+#[inline(always)]
+pub(super) fn fold_cells(cells: u64) -> u8 {
+    let half = cells | cells >> 32;
+    let quarter = half | half >> 16;
+    (quarter | quarter >> 8) as u8
+}

@@ -161,6 +161,16 @@ impl Section {
         self.bits[cell.index()]
     }
 
+    #[inline(always)]
+    pub(super) fn column(&self, cell: Cell) -> u64 {
+        let start = cell.index();
+        let from = start & !15 | (start & 15).min(8);
+        let (eight, _) = self.bits[from..]
+            .split_first_chunk()
+            .unwrap_or((&[0; 8], &[]));
+        u64::from_le_bytes(*eight) >> ((start - from) * 8)
+    }
+
     pub fn placed_shape(&self, cell: Cell) -> Option<&VoxelShape> {
         let found = self
             .placed

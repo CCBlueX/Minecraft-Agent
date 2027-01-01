@@ -17,6 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::math::Trig;
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
@@ -25,4 +27,26 @@ pub enum Mechanics {
     V1_20_6,
     V26_3,
     V26_4_1,
+}
+
+impl Mechanics {
+    pub fn trig(self) -> Trig {
+        match self {
+            Self::V1_8 => Trig::Float,
+            Self::V1_20_6 | Self::V26_3 => Trig::Truncated,
+            Self::V26_4_1 => Trig::Rounded,
+        }
+    }
+
+    pub fn steps_to_candidates(self) -> bool {
+        self >= Self::V26_3
+    }
+
+    pub fn updates_fluids_while_moving(self) -> bool {
+        self < Self::V26_4_1
+    }
+
+    pub fn resets_falls_inside_blocks(self) -> bool {
+        self >= Self::V26_4_1
+    }
 }

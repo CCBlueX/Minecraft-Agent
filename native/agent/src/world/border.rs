@@ -17,6 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::VoxelShape;
+use crate::math::Aabb;
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldBorder {
@@ -28,7 +31,35 @@ pub struct WorldBorder {
 
 impl WorldBorder {
     pub fn contains(&self, x: f64, z: f64) -> bool {
-        x >= self.min_x && x < self.max_x && z >= self.min_z && z < self.max_z
+        self.contains_within(x, z, 0.0)
+    }
+
+    fn contains_within(&self, x: f64, z: f64, margin: f64) -> bool {
+        x >= self.min_x - margin
+            && x < self.max_x + margin
+            && z >= self.min_z - margin
+            && z < self.max_z + margin
+    }
+
+    pub fn distance_to(&self, x: f64, z: f64) -> f64 {
+        (x - self.min_x)
+            .min(self.max_x - x)
+            .min(z - self.min_z)
+            .min(self.max_z - z)
+    }
+
+    pub fn is_close_to(&self, x: f64, z: f64, bounds: &Aabb) -> bool {
+        let size = bounds.size();
+        let reach = size.x.max(size.z).max(1.0);
+        self.distance_to(x, z) < reach * 2.0 && self.contains_within(x, z, reach)
+    }
+
+    pub(super) fn shape(&self) -> VoxelShape {
+        let (min, max) = (f64::NEG_INFINITY, f64::INFINITY);
+        let xs = [min, self.min_x.floor(), self.max_x.ceil(), max];
+        let zs = [min, self.min_z.floor(), self.max_z.ceil(), max];
+        let full = [true, true, true, true, false, true, true, true, true];
+        VoxelShape::new(&[], [&xs, &[min, max], &zs], &full).expect("the border is a shape")
     }
 }
 

@@ -18,6 +18,7 @@
  */
 
 pub mod math;
+pub mod simulation;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(test)]

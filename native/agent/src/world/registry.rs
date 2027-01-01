@@ -26,6 +26,7 @@ const INSIDE: BlockKinds = BlockKinds::of(&[
     BlockKind::SweetBerryBush,
     BlockKind::PowderSnow,
     BlockKind::BubbleColumn,
+    BlockKind::ResetsFallDistance,
 ]);
 const SURFACE: BlockKinds = BlockKinds::of(&[
     BlockKind::Fence,

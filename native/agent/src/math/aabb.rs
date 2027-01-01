@@ -68,6 +68,44 @@ impl Aabb {
         self.min.cmplt(other.max).all() && self.max.cmpgt(other.min).all()
     }
 
+    pub fn clip(&self, from: DVec3, to: DVec3) -> Option<DVec3> {
+        let delta = to - from;
+        self.hit(from, delta, 1.0).map(|scale| from + scale * delta)
+    }
+
+    pub fn hit(&self, from: DVec3, delta: DVec3, closest: f64) -> Option<f64> {
+        let mut best = None;
+        for axis in 0..3 {
+            let face = if delta[axis] > 1.0E-7 {
+                self.min[axis]
+            } else if delta[axis] < -1.0E-7 {
+                self.max[axis]
+            } else {
+                continue;
+            };
+            let scale = (face - from[axis]) / delta[axis];
+            let is_on_face = |axis: usize| {
+                let at = from[axis] + scale * delta[axis];
+                self.min[axis] - 1.0E-7 < at && at < self.max[axis] + 1.0E-7
+            };
+            if 0.0 < scale
+                && scale < best.unwrap_or(closest)
+                && is_on_face((axis + 1) % 3)
+                && is_on_face((axis + 2) % 3)
+            {
+                best = Some(scale);
+            }
+        }
+        best
+    }
+
+    pub fn is_hit_along(&self, travel: DVec3, part: &Self) -> bool {
+        let from = self.center();
+        let to = from + travel;
+        let reach = part.inflate(self.size() * 0.5 - 1.0E-7);
+        reach.contains(to) || reach.contains(from) || reach.clip(from, to).is_some()
+    }
+
     pub fn contains(&self, pos: DVec3) -> bool {
         pos.cmpge(self.min).all() && pos.cmplt(self.max).all()
     }
