@@ -45,13 +45,21 @@ public fun World.toNative(registry: NativeRegistry): NativeWorld =
  */
 @InternalAgentApi
 public fun NativeWorld.putChunk(chunk: Chunk) {
-    chunk.sections.forEachIndexed { y, section ->
-        if (section == null || section.a()) {
-            putAir(chunk.locX, y, chunk.locZ)
-        } else {
-            val ids = section.idArray
-            putStates(chunk.locX, y, chunk.locZ, ids, placedShapes(chunk, y, ids))
-        }
+    for (y in chunk.sections.indices) putSection(chunk, y)
+}
+
+/**
+ * Copies the section [y] of [chunk]. Call on the server thread.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun NativeWorld.putSection(chunk: Chunk, y: Int) {
+    val section = chunk.sections[y]
+    if (section == null || section.a()) {
+        putAir(chunk.locX, y, chunk.locZ)
+    } else {
+        val ids = section.idArray
+        putStates(chunk.locX, y, chunk.locZ, ids, placedShapes(chunk, y, ids))
     }
 }
 

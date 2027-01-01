@@ -590,6 +590,7 @@ public abstract interface class net/ccbluex/agent/navigation/Body {
 	public fun getSimulationHooks ()Lnet/ccbluex/agent/simulation/SimulationHooks;
 	public abstract fun getTeleporter ()Lnet/ccbluex/agent/navigation/Teleporter;
 	public abstract fun getTraits ()Lnet/ccbluex/agent/navigation/BodyTraits;
+	public fun getTurning ()Lnet/ccbluex/agent/navigation/Turning;
 	public fun getViewStep ()F
 	public fun interact (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/world/InteractionHand;)Z
 	public fun isFlying ()Z

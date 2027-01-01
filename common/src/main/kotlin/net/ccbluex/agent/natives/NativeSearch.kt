@@ -75,7 +75,7 @@ internal class NativeSearch(
 
     override fun begin(arena: Arena): MemorySegment {
         val native = blocks.toTerrain(arena, terrain.canOpenDoors, abilities.canSprint)
-        val with = NativeAbilities(arena, abilities, terrain.canOpenDoors, blocks)
+        val with = NativeAbilities(arena, abilities, terrain.canOpenDoors, blocks.breakTicks(abilities))
         val from = arena.allocateFrom(JAVA_DOUBLE, start.x, start.y, start.z)
         return create(Arena.ofAuto(), FREE) { out ->
             NEW.invoke(
@@ -116,3 +116,12 @@ internal const val BLOCK_POS = 12L
  */
 internal fun MemorySegment.blockPos(at: Long): BlockPos =
     BlockPos(get(JAVA_INT, at), get(JAVA_INT, at + 4), get(JAVA_INT, at + 8))
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal fun MemorySegment.setBlockPos(at: Long, pos: BlockPos) {
+    set(JAVA_INT, at, pos.x)
+    set(JAVA_INT, at + 4, pos.y)
+    set(JAVA_INT, at + 8, pos.z)
+}

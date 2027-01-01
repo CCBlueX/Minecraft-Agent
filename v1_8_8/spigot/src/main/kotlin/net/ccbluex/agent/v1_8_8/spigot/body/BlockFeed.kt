@@ -21,8 +21,10 @@ package net.ccbluex.agent.v1_8_8.spigot.body
 
 import net.ccbluex.agent.bukkit.Bots
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.v1_8_8.spigot.LiveChunks
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
+import org.bukkit.craftbukkit.v1_8_R3.CraftWorld
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
@@ -46,7 +48,10 @@ import org.bukkit.event.entity.EntityExplodeEvent
 import org.bukkit.event.player.PlayerBucketEmptyEvent
 import org.bukkit.event.player.PlayerBucketFillEvent
 import org.bukkit.event.player.PlayerInteractEvent
+import org.bukkit.event.world.ChunkLoadEvent
+import org.bukkit.event.world.ChunkUnloadEvent
 import org.bukkit.event.world.StructureGrowEvent
+import org.bukkit.event.world.WorldUnloadEvent
 import org.bukkit.material.Directional
 import org.bukkit.material.Openable
 
@@ -157,7 +162,37 @@ internal class BlockFeed(private val bots: Bots) : Listener {
         event.blocks.forEach { changed(it.block) }
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    fun onChunkLoad(event: ChunkLoadEvent) {
+        LiveChunks.columnChanged((event.world as CraftWorld).handle, event.chunk.x, event.chunk.z)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onChunkUnload(event: ChunkUnloadEvent) {
+        LiveChunks.columnChanged((event.world as CraftWorld).handle, event.chunk.x, event.chunk.z)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onWorldUnload(event: WorldUnloadEvent) {
+        LiveChunks.forget((event.world as CraftWorld).handle)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     private fun changed(block: Block) {
-        bots.blockChanged(block.world, BlockPos(block.x, block.y, block.z))
+        val pos = BlockPos(block.x, block.y, block.z)
+        LiveChunks.blockChanged((block.world as CraftWorld).handle, pos)
+        bots.blockChanged(block.world, pos)
     }
 }

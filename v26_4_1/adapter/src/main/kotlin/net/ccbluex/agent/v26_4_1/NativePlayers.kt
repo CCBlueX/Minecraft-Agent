@@ -90,9 +90,14 @@ private fun LivingEntity.amplifier(effect: Holder<MobEffect>): Int? = getEffect(
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun Player.toNative(): NativePlayer {
+public fun Player.toNative(): NativePlayer = NativePlayer().also(::copyTo)
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal fun Player.copyTo(player: NativePlayer) {
     val source = this
-    return NativePlayer().apply {
+    player.apply {
         pos = source.position().toAgent()
         deltaMovement = source.deltaMovement.toAgent()
         fallDistance = source.fallDistance

@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.natives.NativeStatus
 import net.ccbluex.agent.navigation.FollowState
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
@@ -60,6 +61,7 @@ internal class Follower(
     private val overshoot = Overshoot(context)
     private val crossing = Crossing(context, actions, check, stride)
     private val route = FollowerRoute(context, check)
+    private val native = NativeWalk(context)
 
     val path: Route? get() = route.path
     val isFinished: Boolean get() = route.isFinished
@@ -81,6 +83,11 @@ internal class Follower(
     val building: Boolean get() = route.building
     val nextBlock: BlockPos? get() = route.nextBlock
     val view: ViewRotation? get() = crossing.view
+
+    /**
+     * Where to look for the keys of the next tick, as the library planned them.
+     */
+    val look: ViewRotation? get() = movement.look
     val bridgeAhead: Int get() = route.bridgeAhead
     val swimAhead: List<Step> get() = route.swimAhead
 
@@ -111,6 +118,7 @@ internal class Follower(
         hops.clear()
         bridgeLine = null
         crossing.clear()
+        native.clear()
         route.clear()
     }
 
@@ -121,6 +129,7 @@ internal class Follower(
     fun positionCorrected() {
         stride.reset()
         hops.clear()
+        native.clear()
         route.resetProgress()
     }
 
@@ -133,7 +142,34 @@ internal class Follower(
     fun tick(keys: MovementKeys, frameYRot: Float): FollowState {
         stride.tick(player)
         movement = Movement.NONE
-        return tickStep(keys, frameYRot)
+        return walkNatively(keys, frameYRot) ?: tickStep(keys, frameYRot)
+    }
+
+    /**
+     * A tick of the steps the library walks; null for one that is left to the rest of this class.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun walkNatively(keys: MovementKeys, frameYRot: Float): FollowState? {
+        if (!native.isWalking) route.advance()
+        val step = route.step
+        val needsAir = water.breathes() || step?.isUnderWater == true && water.isShortOfAir()
+        if (step == null || actions.isActive || needsAir) return null
+        val status = route.path?.let { native.tick(keys, frameYRot, it, route.index) }
+        if (status != null) route.skipTo(native.index)
+        return when (status) {
+            NativeStatus.MOVING, NativeStatus.ARRIVED -> {
+                actions.idle()
+                bridgeLine = null
+                movement = native.movement
+                if (status == NativeStatus.ARRIVED) FollowState.FINISHED else FollowState.WALKING
+            }
+            NativeStatus.STUCK -> {
+                standStill(keys)
+                giveUp(route.step ?: step)
+            }
+            NativeStatus.BLOCKED, NativeStatus.LOST, null -> null
+        }
     }
 
     /**

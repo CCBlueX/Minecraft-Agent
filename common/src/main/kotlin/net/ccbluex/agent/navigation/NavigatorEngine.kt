@@ -115,6 +115,7 @@ internal class NavigatorEngine(
         startTick()
         val keys = MovementKeys()
         val plainWalk = course.move(keys, destination)
+        if (follower.look != null && !body.traits.navigatesInMovementTick) heading.lookAlongPath()
         snacking.tick(isBuilding || course.isRunning)
         strandedTicks = if (course.isStranded) strandedTicks + 1 else 0
         val pressed = tickBody.takePressed()

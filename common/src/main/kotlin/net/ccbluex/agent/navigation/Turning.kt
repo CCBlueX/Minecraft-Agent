@@ -21,7 +21,6 @@ package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.ViewRotation
-import kotlin.math.abs
 
 /**
  * How a body that turns itself turns towards a [LookPurpose.MOVEMENT], [LookPurpose.AIM] or [LookPurpose.STEER]
@@ -46,12 +45,8 @@ public fun interface Turning {
          */
         @JvmStatic
         @JvmOverloads
-        public fun linear(degrees: Float, xRotDegrees: Float = degrees): Turning = Turning { from, to, _ ->
-            ViewRotation(
-                from.yRot + Mth.wrapDegrees(to.yRot - from.yRot).coerceIn(-degrees, degrees),
-                from.xRot + (to.xRot - from.xRot).coerceIn(-xRotDegrees, xRotDegrees),
-            )
-        }
+        public fun linear(degrees: Float, xRotDegrees: Float = degrees): Turning =
+            PacedTurning(degrees, xRotDegrees, share = 1f, least = 0f, easesFlicks = true)
 
         /**
          * A turn as a hand eases into a look: [share] of what is left a tick, at least [least] degrees and at most
@@ -65,13 +60,7 @@ public fun interface Turning {
             xRotMost: Float = most * X_ROT_SHARE,
             share: Float = EASE_SHARE,
             least: Float = EASE_LEAST,
-        ): Turning = Turning { from, to, purpose ->
-            if (purpose == LookPurpose.STEER) return@Turning to
-            ViewRotation(
-                from.yRot + easedStep(Mth.wrapDegrees(to.yRot - from.yRot), most, share, least),
-                from.xRot + easedStep(to.xRot - from.xRot, xRotMost, share, least),
-            )
-        }
+        ): Turning = PacedTurning(most, xRotMost, share, least, easesFlicks = false)
 
         /**
          * [turning], never more a tick than a person turns: [CALM_TURN] degrees on each axis for walking, looking
@@ -83,14 +72,7 @@ public fun interface Turning {
             if (turning === INSTANT) {
                 return INSTANT
             }
-            return Turning { from, to, purpose ->
-                val turned = turning.turn(from, to, purpose)
-                val most = if (purpose == LookPurpose.STEER) FLICK_TURN else CALM_TURN
-                ViewRotation(
-                    from.yRot + Mth.wrapDegrees(turned.yRot - from.yRot).coerceIn(-most, most),
-                    from.xRot + (turned.xRot - from.xRot).coerceIn(-most, most),
-                )
-            }
+            return HumanTurning(turning)
         }
 
         /**
@@ -114,11 +96,5 @@ public fun interface Turning {
         private const val X_ROT_SHARE = 0.7f
         private const val EASE_SHARE = 0.45f
         private const val EASE_LEAST = 1.5f
-
-        private fun easedStep(left: Float, most: Float, share: Float, least: Float): Float {
-            val size = abs(left)
-            val step = (size * share).coerceIn(minOf(least, size, most), most)
-            return if (left < 0f) -step else step
-        }
     }
 }

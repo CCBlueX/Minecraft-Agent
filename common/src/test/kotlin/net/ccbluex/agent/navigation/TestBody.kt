@@ -50,6 +50,7 @@ internal class TestBody @JvmOverloads constructor(
     override val isFlying: Boolean = false,
     override val teleporter: Teleporter? = null,
     var canDestroy: Boolean = false,
+    override val turning: Turning? = null,
 ) : Body {
 
     override val player: Player = handle.toAgent()

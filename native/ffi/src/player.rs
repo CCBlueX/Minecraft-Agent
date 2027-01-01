@@ -53,7 +53,7 @@ pub struct Player {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[repr(C)]
 pub struct Input {
     pub y_rot: f32,
@@ -68,7 +68,7 @@ pub struct Input {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 #[repr(C)]
 pub struct MotionTraits {
     pub gravity: f64,

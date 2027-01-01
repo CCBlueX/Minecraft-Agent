@@ -53,7 +53,7 @@ public abstract class BotBody internal constructor() : AgentBody {
      * How the body turns towards a rotation it looks for, a tick at a time. A bot sets it from its settings'
      * difficulty; [LookPurpose.STEER] while gliding on an elytra skips it.
      */
-    public var turning: Turning = Turning.linear(BotSettings.DEFAULT_TURN_SPEED)
+    final override var turning: Turning = Turning.linear(BotSettings.DEFAULT_TURN_SPEED)
 
     private var lookTarget: ViewRotation? = null
     private var lookPurpose = LookPurpose.VIEW

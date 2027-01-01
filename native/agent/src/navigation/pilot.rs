@@ -19,6 +19,7 @@
 
 use super::body::Rotation;
 use super::track::{Progress, Track};
+use super::turning::{Turning, press_towards};
 use crate::math::{DVec3, block_pos};
 use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
 use crate::pathfinder::walk::Move;
@@ -43,10 +44,11 @@ pub(super) struct Pilot<'a> {
     pub gait: Gait,
     pub distance: f64,
     pub jumps_early: bool,
+    pub turning: Turning,
 }
 
 impl Pilot<'_> {
-    pub fn input(&self, player: &Player, progress: Progress) -> Input {
+    pub fn input(&self, player: &Player, progress: Progress, view: Rotation) -> Input {
         let step = &self.track.steps[progress.index];
         let to = self
             .track
@@ -57,12 +59,15 @@ impl Pilot<'_> {
         let is_wet = self.terrain.is_water(feet);
         let climbs = self.terrain.is_climbable(feet);
         let mut input = Input {
-            y_rot: Rotation::towards(player.pos, to).y_rot,
+            y_rot: self.turning.y_rot(view, player.pos, to),
             forward: i8::from(distance > 0.05 && self.gait != Gait::Stop),
             sprint: matches!(self.gait, Gait::Sprint | Gait::Hop),
             sneak: self.gait == Gait::Sneak || self.is_low(player.pos, progress),
             ..Input::default()
         };
+        if self.turning.is_paced() && input.forward > 0 {
+            press_towards(&mut input, way);
+        }
         let height = if progress.index >= self.limit {
             to.y
         } else {
@@ -83,6 +88,7 @@ impl Pilot<'_> {
             input.sprint = false;
         } else if player.on_ground {
             input.jump = self.gait == Gait::Hop && distance > 1.0 || self.rises(player, progress);
+            input.y_rot += self.turning.stray();
         }
         input
     }

@@ -227,7 +227,7 @@ impl Navigator {
         let can_go_on = self.is_partial && self.dead_end.is_none();
         let is_final = !can_go_on && self.searching == Searching::Idle;
         match follower.tick(body, terrain, is_final) {
-            Status::Moving => {
+            Status::Moving | Status::Blocked => {
                 let is_near = can_go_on && follower.ticks_left() < TICKS_AHEAD;
                 if is_near && self.searching == Searching::Idle {
                     self.searching = Searching::Wanted;

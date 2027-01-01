@@ -21,6 +21,9 @@ package net.ccbluex.agent.pathfinder.level
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
+import net.ccbluex.agent.natives.LiveBlocks
+import net.ccbluex.agent.v26_4_1.NativeBlocks
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.world.level.Level
@@ -28,6 +31,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.chunk.LevelChunkSection
 import net.minecraft.world.level.chunk.PalettedContainer
 import net.minecraft.world.level.chunk.status.ChunkStatus
+import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
@@ -49,6 +53,7 @@ public object SectionCache {
     private class Copies(level: Level) {
         val sections = Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>()
         val native = NativeCopies(level.minY, level.height)
+        var live: LiveSections? = null
     }
 
     /**
@@ -84,17 +89,39 @@ public object SectionCache {
     }
 
     /**
+     * The blocks the library walks on; null before it made its first registry.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun live(level: Level): LiveBlocks? {
+        val registry = NativeBlocks.last ?: return null
+        val copies = levels.getOrPut(level) { Copies(level) }
+        copies.live?.takeIf { it.registry === registry }?.let { return it }
+        return LiveSections(WeakReference(level), registry).also { copies.live = it }
+    }
+
+    /**
      * A block changed, alone or as part of a section update.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     public fun blockChanged(level: Level, pos: BlockPos) {
-        levels[level]?.sections?.remove(SectionPos.asLong(pos))
+        val copies = levels[level] ?: return
+        copies.sections.remove(SectionPos.asLong(pos))
+        copies.live?.blockChanged(pos.toAgent())
     }
 
     /**
      * The chunk column was loaded or unloaded.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     public fun columnChanged(level: Level, chunkX: Int, chunkZ: Int) {
-        levels[level]?.sections?.keys?.removeIf { SectionPos.x(it) == chunkX && SectionPos.z(it) == chunkZ }
+        val copies = levels[level] ?: return
+        copies.sections.keys.removeIf { SectionPos.x(it) == chunkX && SectionPos.z(it) == chunkZ }
+        copies.live?.columnChanged(chunkX, chunkZ)
     }
 
     /**

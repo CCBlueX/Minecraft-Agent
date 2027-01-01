@@ -57,10 +57,14 @@ internal class Heading(
     /**
      * Where the walk heads: the aim of a block action, else the way to the next point, else the movement keys. Only
      * the yaw steers; the pitch stays where the view is, never a fixed angle.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     fun rotation(lastInput: Input): ViewRotation {
-        actions.rotation?.let { return it }
-        follower.view?.let { return it }
+        val held = actions.rotation ?: follower.view
+            ?: follower.look?.let { ViewRotation(it.yRot, if (follower.dive) it.xRot else player.xRot) }
+        if (held != null) return held
 
         val target = target
         val yRot = target?.let(::lookYRot)
@@ -74,6 +78,7 @@ internal class Heading(
      * @agent claude-fable-5-2
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun lookAlongPath() {
         actions.rotation?.let { aim ->
@@ -87,7 +92,8 @@ internal class Heading(
         }
 
         val target = target
-        val yRot = if (target == null) lastLookYRot else lookYRot(target)
+        val look = follower.look
+        val yRot = look?.yRot ?: if (target == null) lastLookYRot else lookYRot(target)
         if (yRot.isNaN()) {
             return
         }
@@ -96,13 +102,13 @@ internal class Heading(
         val nextBlock = follower.nextBlock
         val xRot = when {
             target == null -> player.xRot
-            follower.dive -> diveXRot(target)
+            follower.dive -> look?.xRot ?: diveXRot(target)
             else -> nextBlock?.let(::xRotAt) ?: run {
                 val point = follower.pointAhead(player.position(), lookAhead.distance.toDouble()) ?: target
                 lookAhead.xRot(point) + gaze.xRot
             }
         }
-        val yRotOffset = if (follower.dive || follower.isJumping || nextBlock != null) 0f else gaze.yRot
+        val yRotOffset = if (look != null || follower.dive || follower.isJumping || nextBlock != null) 0f else gaze.yRot
         body.look(ViewRotation(yRot + yRotOffset, xRot), LookPurpose.MOVEMENT)
     }
 

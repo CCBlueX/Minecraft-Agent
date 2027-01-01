@@ -21,6 +21,7 @@ package net.ccbluex.agent.navigation.walk
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.ProgressWatch
 import net.ccbluex.agent.pathfinder.walk.Leap
 
@@ -61,6 +62,11 @@ internal class Movement(
      * Keeps to the edge of the ground, as sneaking does, without its slowdown.
      */
     val safeWalk: Boolean = false,
+
+    /**
+     * Where the body has to look for the keys of the next tick, already with its stray.
+     */
+    val look: ViewRotation? = null,
 ) {
     companion object {
         val NONE = Movement()

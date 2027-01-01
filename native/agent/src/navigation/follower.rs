@@ -17,14 +17,15 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::body::{Body, Rotation};
+use super::body::{Body, LookPurpose, Rotation};
 use super::rollout::{Course, Rollout};
 use super::track::{Progress, Track};
-use super::work::{Hands, is_in_step, press_towards};
-use crate::math::DVec3;
+use super::turning::{press, press_towards};
+use super::work::{Hands, is_in_step, stand_clear};
+use crate::math::block_pos;
 use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::{Abilities, Jump, Move, Route, Step};
-use crate::simulation::{Input, Player};
+use crate::simulation::{Input, Player, wrap_degrees};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -33,8 +34,9 @@ const STUCK_TICKS: u32 = 40;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Status {
+pub enum Status {
     Moving,
+    Blocked,
     Arrived,
     Lost,
     Stuck,
@@ -42,15 +44,16 @@ pub(super) enum Status {
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
-pub(super) struct Follower {
-    pub track: Track,
-    pub abilities: Arc<Abilities>,
+pub struct Follower {
+    pub(super) track: Track,
+    pub(super) abilities: Arc<Abilities>,
     terrain: Arc<Terrain>,
     progress: Progress,
     plan: VecDeque<Input>,
     is_flying: bool,
     plan_age: u32,
-    expected: Option<Player>,
+    expected: Option<(Player, Rotation)>,
+    surprises: u32,
     hands: Hands,
     least_left: f64,
     idle_ticks: u32,
@@ -67,6 +70,7 @@ impl Follower {
             is_flying: false,
             plan_age: 0,
             expected: None,
+            surprises: 0,
             hands: Hands::default(),
             least_left: f64::INFINITY,
             idle_ticks: 0,
@@ -79,6 +83,19 @@ impl Follower {
 
     pub fn index(&self) -> usize {
         self.progress.index
+    }
+
+    pub fn skip_to(&mut self, index: usize) {
+        self.progress = Progress {
+            index: index.min(self.track.last()),
+            ..Progress::default()
+        };
+        self.least_left = f64::INFINITY;
+        self.expected = None;
+    }
+
+    pub fn surprises(&self) -> u32 {
+        self.surprises
     }
 
     pub fn is_flying(&self) -> bool {
@@ -106,7 +123,7 @@ impl Follower {
             if !self.is_flying {
                 self.plan.clear();
             }
-            if !self.update_steps() {
+            if !self.update_steps(body.player()) {
                 self.rest(body);
                 return Status::Lost;
             }
@@ -121,6 +138,8 @@ impl Follower {
             abilities: &abilities,
             track: &track,
             limit: track.steps.len(),
+            turning: body.turning(),
+            view: body.view(),
         };
         let mut from = self.progress.index;
         let step = &track.steps[from];
@@ -144,13 +163,17 @@ impl Follower {
         is_final: bool,
     ) -> Status {
         let is_supported = course.is_supported(player);
-        let is_expected = self.expected.take().is_some_and(|expected| {
-            expected.pos == player.pos && expected.delta_movement == player.delta_movement
-        });
-        if !is_expected {
+        if !self.is_expected(course, player) {
             self.plan.clear();
         }
         self.is_flying &= !self.plan.is_empty();
+        if self.plan.is_empty()
+            && !is_supported
+            && let Some(step) = course.track.steps.get(course.limit)
+            && let Some(rollout) = course.land(player, step)
+        {
+            self.start(rollout, true);
+        }
         if self.is_flying {
             self.press_next(body, course, player);
             return Status::Moving;
@@ -180,6 +203,14 @@ impl Follower {
             && self.progress.index + 1 >= course.limit
         {
             self.plan.clear();
+            if !body.has_hands() {
+                let is_clear = stand_clear(body, player, step);
+                return if is_clear {
+                    Status::Blocked
+                } else {
+                    Status::Moving
+                };
+            }
             self.hands.work(body, course, step, change);
             return Status::Moving;
         }
@@ -196,7 +227,7 @@ impl Follower {
                 || self.progress.index + 1 == course.limit && is_in_step(player.pos, step)
             {
                 self.plan.clear();
-                run_up(body, player, jump.run_up);
+                run_up(body, player, jump);
                 return Status::Moving;
             }
         }
@@ -205,6 +236,20 @@ impl Follower {
         }
         self.press_next(body, course, player);
         Status::Moving
+    }
+
+    fn is_expected(&mut self, course: &Course, player: &Player) -> bool {
+        let Some((expected, view)) = self.expected.take() else {
+            return false;
+        };
+        let is_moved_so = expected.pos.abs_diff_eq(player.pos, 1.0E-9)
+            && expected
+                .delta_movement
+                .abs_diff_eq(player.delta_movement, 1.0E-9);
+        let turned = wrap_degrees(view.y_rot - course.view.y_rot).abs();
+        let is_expected = is_moved_so && (!course.turning.is_paced() || turned < 1.0E-3);
+        self.surprises = if is_expected { 0 } else { self.surprises + 1 };
+        is_expected
     }
 
     fn plan_again(&mut self, course: &Course, player: &Player) {
@@ -223,16 +268,16 @@ impl Follower {
 
     fn press_next(&mut self, body: &mut (impl Body + ?Sized), course: &Course, player: &Player) {
         let careful = Input {
-            y_rot: body.rotation().y_rot,
+            y_rot: body.view().y_rot,
             sneak: player.on_ground,
             ..Input::default()
         };
-        let input = self.plan.pop_front().unwrap_or(careful);
+        let wanted = self.plan.pop_front().unwrap_or(careful);
         self.plan_age += 1;
+        let (input, view) = press(body, &wanted, LookPurpose::Movement);
         let mut expected = *player;
         expected.tick(course.terrain.region(), course.motion, &input);
-        self.expected = Some(expected);
-        body.press(&input);
+        self.expected = Some((expected, view));
     }
 
     pub fn rest(&mut self, body: &mut (impl Body + ?Sized)) {
@@ -271,10 +316,20 @@ impl Follower {
         self.idle_ticks > patience
     }
 
-    fn update_steps(&mut self) -> bool {
+    fn update_steps(&mut self, player: &Player) -> bool {
         let first = self.progress.index;
+        let step = &self.track.steps[first];
+        if block_pos(player.pos) == step.from
+            && self.terrain.is_known(step.to)
+            && step.update(&self.terrain, &self.abilities).is_none()
+        {
+            return self.is_working_on(first);
+        }
         let last = self.track.steps.len().min(first + 24);
         for index in first + 1..last {
+            if !self.terrain.is_known(self.track.steps[index].to) {
+                break;
+            }
             let Some(step) = self.track.steps[index].update(&self.terrain, &self.abilities) else {
                 return index == first + 1 && self.is_working_on(index);
             };
@@ -303,8 +358,13 @@ fn next_jump<'a>(course: &Course<'a>, progress: Progress) -> Option<(&'a Step, &
 }
 
 /// @agent claude-opus-5-6
-fn run_up(body: &mut (impl Body + ?Sized), player: &Player, to: DVec3) {
-    let way = (to - player.pos).with_y(0.0);
+fn run_up(body: &mut (impl Body + ?Sized), player: &Player, jump: &Jump) {
+    let way = (jump.run_up - player.pos).with_y(0.0);
+    let to = if body.turning().is_paced() {
+        jump.aim
+    } else {
+        jump.run_up
+    };
     let mut input = Input {
         y_rot: Rotation::towards(player.pos, to).y_rot,
         ..Input::default()
@@ -314,5 +374,5 @@ fn run_up(body: &mut (impl Body + ?Sized), player: &Player, to: DVec3) {
     }
     let speed = player.delta_movement.with_y(0.0).length();
     input.sneak = way.length() < 0.5 + speed * 2.0;
-    body.press(&input);
+    press(body, &input, LookPurpose::Movement);
 }

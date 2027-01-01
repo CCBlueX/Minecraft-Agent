@@ -26,9 +26,12 @@ mod pilot;
 mod rollout;
 mod sight;
 mod track;
+mod turning;
 mod work;
 
-pub use body::{Body, Rotation};
+pub use body::{Body, LookPurpose, Rotation};
+pub use follower::{Follower, Status};
 pub use navigator::{Ending, Event, Navigator};
 pub use options::Options;
 pub use sight::{Hit, find_visible, pick};
+pub use turning::{Pace, Turning};

@@ -131,6 +131,20 @@ internal class FollowerRoute(
         }
     }
 
+    /**
+     * Goes on from step [to].
+     *
+     * @agent claude-opus-5-6
+     */
+    fun skipTo(to: Int) {
+        val steps = path?.steps ?: return
+        if (to == index) return
+        val start = index
+        index = to
+        reached(steps, start)
+        stepChanged()
+    }
+
     fun reached(steps: List<Step>, start: Int) {
         for (i in start until min(index, steps.size)) {
             context.listener.stepReached(i, steps[i].to)

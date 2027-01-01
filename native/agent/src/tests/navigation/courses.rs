@@ -19,7 +19,7 @@
 
 use super::puppet::Puppet;
 use crate::math::BlockPos;
-use crate::navigation::Ending;
+use crate::navigation::{Ending, Pace, Rotation, Turning};
 use crate::pathfinder::walk::Abilities;
 use crate::testing::{
     AIR, FARMLAND, HONEY, ICE, LADDER, LAVA, SLAB, SLIME, SOUL_SAND, STAIRS, STONE, WATER,
@@ -28,6 +28,17 @@ use rstest::rstest;
 use std::sync::Arc;
 
 const START: BlockPos = BlockPos::new(0, 10, 0);
+
+const EASED: Pace = Pace {
+    most: Rotation {
+        y_rot: 40.0,
+        x_rot: 28.0,
+    },
+    share: 0.45,
+    least: 1.5,
+    grain: 0.15,
+    stray: 2.0,
+};
 
 /// @agent claude-opus-5-6
 fn able() -> Abilities {
@@ -116,6 +127,13 @@ fn platforms([x, y, z]: [i32; 3]) -> u16 {
 }
 
 /// @agent claude-opus-5-6
+fn blocks_going_down([x, y, z]: [i32; 3]) -> u16 {
+    let y_at = [(0, 9), (4, 8), (8, 7), (12, 6), (14, 5)];
+    let is_block = x == 0 && y_at.contains(&(z, y));
+    if is_block { STONE } else { AIR }
+}
+
+/// @agent claude-opus-5-6
 fn drops([_, y, z]: [i32; 3]) -> u16 {
     if y < 10 - (z / 4).clamp(0, 3) * 3 {
         STONE
@@ -183,12 +201,36 @@ fn reaches_the_goal(
     #[case] state_at: fn([i32; 3]) -> u16,
     #[case] goal: [i32; 3],
     #[case] max_ticks: usize,
+    #[values(
+        Turning::Instant,
+        Turning::Paced(Pace::linear(20.0)),
+        Turning::Paced(EASED)
+    )]
+    turning: Turning,
 ) {
     let mut puppet = Puppet::new(START, able(), |pos| state_at(pos.to_array()));
+    puppet.turning = turning;
     let walked = puppet.walk(goal.into(), 1000);
     assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::instant(Turning::Instant)]
+#[case::linear(Turning::Paced(Pace::linear(180.0)))]
+#[case::eased(Turning::Paced(EASED))]
+fn leaps_down_single_blocks(#[case] turning: Turning) {
+    let abilities = Abilities {
+        risky_jumps: true,
+        ..able()
+    };
+    let mut puppet = Puppet::new(START, abilities, |pos| blocks_going_down(pos.to_array()));
+    puppet.turning = turning;
+    let walked = puppet.walk(BlockPos::new(0, 6, 14), 1000);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert!(walked.ticks <= 60, "{} ticks", walked.ticks);
 }
 
 /// @agent claude-opus-5-6
@@ -273,8 +315,15 @@ fn changes_blocks_on_its_way(
     #[case] state_at: fn([i32; 3]) -> u16,
     #[case] goal: [i32; 3],
     #[case] max_ticks: usize,
+    #[values(
+        Turning::Instant,
+        Turning::Paced(Pace::linear(20.0)),
+        Turning::Paced(EASED)
+    )]
+    turning: Turning,
 ) {
     let mut puppet = Puppet::new(START, building(), |pos| state_at(pos.to_array()));
+    puppet.turning = turning;
     let walked = puppet.walk(goal.into(), 1000);
     assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
     assert_eq!(walked.pos, BlockPos::from(goal));

@@ -18,6 +18,7 @@
  */
 
 use super::sight::Hit;
+use super::turning::Turning;
 use crate::math::{BlockPos, DVec3};
 use crate::simulation::{Input, Motion, Player};
 
@@ -54,6 +55,13 @@ impl Rotation {
 }
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LookPurpose {
+    Movement,
+    Aim,
+}
+
+/// @agent claude-opus-5-6
 pub trait Body {
     fn player(&self) -> &Player;
 
@@ -61,11 +69,25 @@ pub trait Body {
 
     fn rotation(&self) -> Rotation;
 
+    fn view(&self) -> Rotation {
+        self.rotation()
+    }
+
+    fn turning(&self) -> Turning {
+        Turning::Instant
+    }
+
     fn reach(&self) -> f64 {
         4.5
     }
 
+    fn look(&mut self, _rotation: Rotation, _purpose: LookPurpose) {}
+
     fn press(&mut self, input: &Input);
+
+    fn has_hands(&self) -> bool {
+        true
+    }
 
     fn hold_tool(&mut self, pos: BlockPos);
 

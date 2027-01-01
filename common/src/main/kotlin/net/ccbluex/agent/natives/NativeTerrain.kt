@@ -38,10 +38,18 @@ internal fun NativeSnapshot.toTerrain(
     canOpenDoors: Boolean = false,
     canSprint: Boolean = false,
     rules: NativeRules = registry.rules,
-): MemorySegment = toNative().use { region ->
-    create(arena, FREE) { out ->
-        NEW.invoke(region.segment, rules.segment, byte(canOpenDoors), byte(canSprint), out)
-    }
+): MemorySegment = toNative().use { it.toTerrain(arena, rules, canOpenDoors, canSprint) }
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal fun NativeRegion.toTerrain(
+    arena: Arena,
+    rules: NativeRules,
+    canOpenDoors: Boolean,
+    canSprint: Boolean,
+): MemorySegment = create(arena, FREE) { out ->
+    NEW.invoke(segment, rules.segment, byte(canOpenDoors), byte(canSprint), out)
 }
 
 /**
@@ -50,5 +58,12 @@ internal fun NativeSnapshot.toTerrain(
  * @agent claude-opus-5-6
  */
 internal fun NativeSnapshot.updateTerrain(terrain: MemorySegment) {
-    toNative().use { region -> NativeLibrary.check(UPDATE.invoke(terrain, region.segment) as Int) }
+    toNative().use { it.updateTerrain(terrain) }
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal fun NativeRegion.updateTerrain(terrain: MemorySegment) {
+    NativeLibrary.check(UPDATE.invoke(terrain, segment) as Int)
 }

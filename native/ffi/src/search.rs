@@ -152,6 +152,30 @@ pub fn goal(goals: &[Goal]) -> Result<Arc<dyn RouteGoal>, Error> {
 }
 
 /// @agent claude-opus-5-6
+pub unsafe fn read_abilities(
+    terrain: &Terrain,
+    with: *const Abilities,
+    traits: &MotionTraits,
+    break_ticks: *const f32,
+    break_count: u32,
+    cells: *const [i32; 3],
+) -> Result<walk::Abilities, Error> {
+    let with = unsafe { get(with, "the abilities") }?;
+    let states = terrain.region().registry().states().len();
+    let break_ticks = unsafe { array(break_ticks, break_count, "the break ticks") }?;
+    if !break_ticks.is_empty() && break_ticks.len() != states {
+        return Err(Error::Value {
+            what: "count of break ticks",
+            value: i64::from(break_count),
+        });
+    }
+    let cell_count = [with.avoid, with.unbreakable, with.reserved_cells];
+    let cell_count = cell_count.into_iter().fold(0, u32::saturating_add);
+    let cells = unsafe { array(cells, cell_count, "the cells") }?;
+    Ok(abilities(with, traits, break_ticks, cells))
+}
+
+/// @agent claude-opus-5-6
 fn abilities(
     abilities: &Abilities,
     traits: &MotionTraits,
@@ -202,20 +226,8 @@ pub unsafe extern "C" fn ma_search_new(
     guard(|| unsafe {
         let out = get_mut(out, "the search")?;
         let terrain = Arc::clone(get(terrain, "the terrain")?);
-        let with = get(with, "the abilities")?;
-        let states = terrain.region().registry().states().len();
-        let break_ticks = array(break_ticks, break_count, "the break ticks")?;
-        if !break_ticks.is_empty() && break_ticks.len() != states {
-            return Err(Error::Value {
-                what: "count of break ticks",
-                value: i64::from(break_count),
-            });
-        }
-        let cell_count = [with.avoid, with.unbreakable, with.reserved_cells];
-        let cell_count = cell_count.into_iter().fold(0, u32::saturating_add);
-        let cells = array(cells, cell_count, "the cells")?;
         let traits = get(traits, "the traits")?;
-        let abilities = abilities(with, traits, break_ticks, cells);
+        let abilities = read_abilities(&terrain, with, traits, break_ticks, break_count, cells)?;
         let start = position(*get(start, "the start")?);
         let mut goal = goal(array(goals, goal_count, "the goals")?)?;
         if stage_range.is_finite() {

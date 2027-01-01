@@ -17,12 +17,13 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::body::{Body, Rotation};
+use super::body::{Body, LookPurpose, Rotation};
 use super::rollout::Course;
 use super::sight::{Hit, find_visible, pick};
+use super::turning::{press, press_towards};
 use crate::math::{Aabb, BlockPos, DVec3, Direction, block_pos};
 use crate::pathfinder::walk::{Move, Step};
-use crate::simulation::Input;
+use crate::simulation::{Input, Player};
 
 const USE_DELAY: u8 = 6;
 
@@ -218,7 +219,7 @@ impl Hands {
         if way.length() > 0.1 {
             press_towards(&mut input, way);
         }
-        body.press(&input);
+        press(body, &input, LookPurpose::Aim);
     }
 
     fn stand(&self, body: &mut (impl Body + ?Sized), to: DVec3, look: DVec3, sneak: bool) {
@@ -234,7 +235,7 @@ impl Hands {
             press_towards(&mut input, way);
             input.sneak |= way.length() < 0.3;
         }
-        body.press(&input);
+        press(body, &input, LookPurpose::Aim);
     }
 
     fn eye_after(&self, body: &(impl Body + ?Sized)) -> DVec3 {
@@ -251,24 +252,28 @@ fn standing(step: &Step) -> DVec3 {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn press_towards(input: &mut Input, way: DVec3) {
-    let heading = f64::from(Rotation::towards(DVec3::ZERO, way).y_rot - input.y_rot);
-    let octant = (heading / 45.0).round().rem_euclid(8.0) as usize;
-    const KEYS: [(i8, i8); 8] = [
-        (1, 0),
-        (1, -1),
-        (0, -1),
-        (-1, -1),
-        (-1, 0),
-        (-1, 1),
-        (0, 1),
-        (1, 1),
-    ];
-    (input.forward, input.left) = KEYS[octant];
-}
-
-/// @agent claude-opus-5-6
 pub(super) fn is_in_step(pos: DVec3, step: &Step) -> bool {
     let way = (standing(step) - pos).with_y(0.0);
     way.length() < 0.6 || block_pos(pos) == step.from
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn stand_clear(body: &mut (impl Body + ?Sized), player: &Player, step: &Step) -> bool {
+    let way = (standing(step) - player.pos).with_y(0.0);
+    let is_beside = |pos: &BlockPos| pos.y >= step.from.y && step.kind != Move::Pillar;
+    let stands_in_way = way.length() > 0.2 && step.places.iter().any(is_beside);
+    let slides = player.delta_movement.with_y(0.0).length() > 0.05;
+    if !player.on_ground || !stands_in_way && !slides {
+        return true;
+    }
+    let mut input = Input {
+        y_rot: body.view().y_rot,
+        sneak: true,
+        ..Input::default()
+    };
+    if stands_in_way {
+        press_towards(&mut input, way);
+    }
+    press(body, &input, LookPurpose::Movement);
+    false
 }

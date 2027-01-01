@@ -19,12 +19,13 @@
 
 use super::body::Rotation;
 use super::rollout::{Course, Rollout};
-use crate::math::{DVec3, IVec3, block_pos};
+use super::turning::press_towards;
+use crate::math::{DVec3, block_pos};
 use crate::pathfinder::walk::{Jump, Step};
 use crate::simulation::{Input, Player};
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Takeoff {
     hops: i32,
     ticks: i32,
@@ -39,10 +40,39 @@ impl Course<'_> {
             jumps: jump.jumps,
         };
         if jump.hops == 0
-            && let Some(rollout) = self.jump(player, step, jump, planned)
+            && let Some(rollout) = self.fly(player, step, jump.aim, Some(planned))
+            && self.has_arrived(&rollout.end, step)
         {
             return Some(rollout);
         }
+        let flights = self.flights(player, step, jump);
+        let (there, short): (Vec<_>, Vec<_>) = flights
+            .into_iter()
+            .partition(|flight| self.has_arrived(&flight.end, step));
+        let quickest = |one: &Rollout, other: &Rollout| one.score.total_cmp(&other.score);
+        there
+            .into_iter()
+            .min_by(quickest)
+            .or_else(|| self.stopover(player, step, jump, short))
+    }
+
+    fn stopover(
+        &self,
+        player: &Player,
+        step: &Step,
+        jump: &Jump,
+        mut flights: Vec<Rollout>,
+    ) -> Option<Rollout> {
+        let left = |player: &Player| (step.feet - player.pos).with_y(0.0).length();
+        flights.retain(|flight| left(&flight.end) < left(player) - 1.0);
+        flights.sort_by(|one, other| left(&one.end).total_cmp(&left(&other.end)));
+        flights.into_iter().take(3).find(|flight| {
+            let next = self.flights(&flight.end, step, jump);
+            next.iter().any(|next| self.has_arrived(&next.end, step))
+        })
+    }
+
+    fn flights(&self, player: &Player, step: &Step, jump: &Jump) -> Vec<Rollout> {
         let hops = [0, jump.hops];
         let hops = if jump.hops == 0 { &hops[..1] } else { &hops };
         let takeoffs = hops.iter().flat_map(|hops| {
@@ -55,23 +85,38 @@ impl Course<'_> {
                 })
             })
         });
-        let rollouts = takeoffs.filter_map(|takeoff| self.jump(player, step, jump, takeoff));
-        rollouts.min_by(|one, other| one.score.total_cmp(&other.score))
+        takeoffs
+            .filter_map(|takeoff| self.fly(player, step, jump.aim, Some(takeoff)))
+            .collect()
     }
 
-    fn jump(&self, start: &Player, step: &Step, jump: &Jump, takeoff: Takeoff) -> Option<Rollout> {
+    pub fn land(&self, player: &Player, step: &Step) -> Option<Rollout> {
+        self.fly(player, step, step.feet, None)
+            .filter(|rollout| self.has_arrived(&rollout.end, step))
+    }
+
+    fn fly(
+        &self,
+        start: &Player,
+        step: &Step,
+        aim: DVec3,
+        takeoff: Option<Takeoff>,
+    ) -> Option<Rollout> {
         let (mut player, mut inputs) = (*start, Vec::with_capacity(48));
+        let mut view = self.view;
+        let mut has_left = takeoff.is_none();
+        let takeoff = takeoff.unwrap_or_default();
         let (mut hops, mut ground_ticks) = (takeoff.hops, 0);
-        let mut has_left = false;
         let lowest = step.feet.y.min(start.pos.y) - 1.0;
         while inputs.len() < 90 {
             let leaves = player.on_ground && !has_left;
             let is_hop = leaves && hops > 0;
             let jumps = leaves && (is_hop || takeoff.jumps && ground_ticks >= takeoff.ticks);
-            let to = if leaves { jump.aim } else { step.feet };
-            let input = self.towards(&player, to, jumps, has_left);
+            let to = if leaves { aim } else { step.feet };
+            let wanted = self.towards(&player, view, to, jumps, has_left);
+            let input = self.turning.steer(&mut view, &wanted);
             player.tick(self.terrain.region(), self.motion, &input);
-            inputs.push(input);
+            inputs.push(wanted);
             if is_hop {
                 hops -= 1;
             } else if leaves {
@@ -84,33 +129,45 @@ impl Course<'_> {
             if player.pos.y < lowest {
                 return None;
             }
-            if has_left && self.has_arrived(&player, step) {
-                return self.settles(&player, step).then_some(Rollout {
+            let is_there = has_left && self.has_arrived(&player, step);
+            if is_there || has_left && player.on_ground {
+                let feet = if is_there { step.feet } else { player.pos };
+                return self.settles(&player, feet).then_some(Rollout {
                     score: inputs.len() as f64,
                     inputs,
                     end: player,
                 });
             }
-            if has_left && player.on_ground {
-                return None;
-            }
         }
         None
     }
 
-    fn towards(&self, player: &Player, to: DVec3, jump: bool, flies: bool) -> Input {
+    fn towards(
+        &self,
+        player: &Player,
+        view: Rotation,
+        to: DVec3,
+        jump: bool,
+        flies: bool,
+    ) -> Input {
         let way = (to - player.pos).with_y(0.0);
         let speed = player.delta_movement.with_y(0.0);
         let heading = way.normalize_or_zero();
         let ticks = ((player.pos.y - to.y).max(0.0) * 4.0).clamp(1.0, 6.0);
         let is_far = flies && speed.dot(heading) * ticks > way.length() + 0.1;
-        Input {
-            y_rot: Rotation::towards(player.pos, to).y_rot,
-            forward: if is_far { -1 } else { 1 },
+        let mut input = Input {
+            y_rot: self.turning.y_rot(view, player.pos, to),
+            forward: 1,
             jump,
             sprint: self.abilities.can_sprint && !is_far,
             ..Input::default()
+        };
+        if self.turning.is_paced() {
+            press_towards(&mut input, if is_far { -way } else { way });
+        } else if is_far {
+            input.forward = -1;
         }
+        input
     }
 
     pub fn has_arrived(&self, player: &Player, step: &Step) -> bool {
@@ -122,25 +179,27 @@ impl Course<'_> {
         }
         let support = player.standing_on(self.terrain.region(), self.motion);
         support.is_some_and(|support| {
-            (support == step.to || support == step.to - IVec3::Y)
+            let (x, z) = (support.x - step.to.x, support.z - step.to.z);
+            (support.y == step.to.y || support.y == step.to.y - 1)
+                && x.abs() + z.abs() <= 1
                 && (player.pos.y - step.feet.y).abs() < 0.01
         })
     }
 
-    fn settles(&self, player: &Player, step: &Step) -> bool {
+    fn settles(&self, player: &Player, feet: DVec3) -> bool {
         let mut player = *player;
         if !player.on_ground {
             return true;
         }
         for _ in 0..8 {
             let input = Input {
-                y_rot: Rotation::towards(player.pos, step.feet).y_rot,
-                forward: i8::from((step.feet - player.pos).with_y(0.0).length() > 0.3),
+                y_rot: Rotation::towards(player.pos, feet).y_rot,
+                forward: i8::from((feet - player.pos).with_y(0.0).length() > 0.3),
                 sneak: true,
                 ..Input::default()
             };
             player.tick(self.terrain.region(), self.motion, &input);
         }
-        player.pos.y > step.feet.y - 0.6
+        player.pos.y > feet.y - 0.6
     }
 }

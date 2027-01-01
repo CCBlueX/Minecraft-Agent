@@ -82,7 +82,7 @@ internal class Fighter(
     override val player: Player = handle.toAgent()
     override val level: Level = player.level()
     private var motion = PlayerMotion(arena.terrain, MotionTraits.DEFAULT)
-    private val turning = side.skillLevel.turning()
+    override val turning = side.skillLevel.turning()
     private var sent = ViewRotation(facing, 0f)
     private var wanted: Pair<ViewRotation, LookPurpose>? = null
     private var requested: Pair<ViewRotation, LookPurpose>? = null
