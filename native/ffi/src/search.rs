@@ -184,6 +184,7 @@ fn abilities(
 ) -> walk::Abilities {
     let mut cells = cells.iter().map(|cell| BlockPos::from_array(*cell));
     walk::Abilities {
+        place_pause: walk::Abilities::default().place_pause,
         break_ticks: (!break_ticks.is_empty()).then(|| break_ticks.into()),
         placeable_blocks: abilities.placeable_blocks,
         bridge_ticks: abilities.bridge_ticks,

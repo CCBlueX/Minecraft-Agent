@@ -123,6 +123,7 @@ impl From<&SkillLevel> for skills::SkillLevel {
             spread: level.spread,
             miss: level.miss,
             strafe: level.strafe,
+            place_pause: Self::NORMAL.place_pause,
             melee: proficiency(level.melee),
             blast: proficiency(level.blast),
         }

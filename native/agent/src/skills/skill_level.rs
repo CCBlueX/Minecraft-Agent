@@ -48,6 +48,7 @@ pub struct SkillLevel {
     pub spread: f64,
     pub miss: f64,
     pub strafe: f64,
+    pub place_pause: u8,
     pub melee: Proficiency,
     pub blast: Proficiency,
 }
@@ -85,6 +86,7 @@ impl SkillLevel {
         spread: 0.6,
         miss: 0.3,
         strafe: 0.0,
+        place_pause: 18,
         melee: Proficiency::new(0.0, 3.0, 1.0, 0.4),
         blast: Proficiency::new(0.0, 3.0, 1.0, 0.3),
     };
@@ -99,6 +101,7 @@ impl SkillLevel {
         spread: 0.5,
         miss: 0.15,
         strafe: 0.2,
+        place_pause: 15,
         melee: Proficiency::new(0.3, 1.9, 0.6, 0.65),
         blast: Proficiency::new(0.15, 3.0, 0.8, 0.45),
     };
@@ -113,6 +116,7 @@ impl SkillLevel {
         spread: 0.45,
         miss: 0.15,
         strafe: 0.3,
+        place_pause: 12,
         melee: Proficiency::new(0.65, 1.3, 0.3, 0.85),
         blast: Proficiency::new(0.45, 1.8, 0.45, 0.7),
     };
@@ -127,6 +131,7 @@ impl SkillLevel {
         spread: 0.3,
         miss: 0.0,
         strafe: 1.0,
+        place_pause: 8,
         melee: Proficiency::new(1.0, 0.7, 0.0, 1.0),
         blast: Proficiency::new(1.0, 0.7, 0.0, 1.0),
     };

@@ -42,6 +42,8 @@ pub struct Puppet {
     is_changed: bool,
     trampled: usize,
     refused: usize,
+    pub placed: Vec<usize>,
+    ticks: usize,
 }
 
 /// @agent claude-opus-5-6
@@ -88,6 +90,8 @@ impl Puppet {
             is_changed: false,
             trampled: 0,
             refused: 0,
+            placed: Vec::new(),
+            ticks: 0,
         }
     }
 
@@ -127,6 +131,7 @@ impl Puppet {
     }
 
     fn tick(&mut self) {
+        self.ticks += 1;
         if self.is_changed {
             self.is_changed = false;
             self.terrain = Arc::new(self.terrain.update(self.world.region(MIN, MAX)));
@@ -206,6 +211,7 @@ impl Body for Puppet {
         assert!(!self.player.bounds(&self.motion).intersects(&cell));
         self.abilities.placeable_blocks -= 1;
         self.set_block(pos, STONE);
+        self.placed.push(self.ticks);
         true
     }
 }

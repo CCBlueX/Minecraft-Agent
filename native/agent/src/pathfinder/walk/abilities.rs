@@ -31,6 +31,7 @@ const MAX_HEALTH: f32 = 4096.0;
 pub struct Abilities {
     pub break_ticks: Option<Arc<[f32]>>,
     pub placeable_blocks: u32,
+    pub place_pause: u8,
     pub bridge_ticks: f64,
     pub safe_bridges: bool,
     pub can_parkour: bool,
@@ -54,6 +55,7 @@ impl Default for Abilities {
         Self {
             break_ticks: None,
             placeable_blocks: 0,
+            place_pause: 8,
             bridge_ticks: costs::PLACE,
             safe_bridges: false,
             can_parkour: false,

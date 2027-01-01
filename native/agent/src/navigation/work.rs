@@ -56,6 +56,22 @@ impl Course<'_> {
             .or_else(places)
             .or_else(|| (!step.opens.is_empty()).then(opens).flatten())
     }
+
+    /// @agent claude-opus-5-6
+    fn stays_on(&self, player: &Player, input: &Input) -> bool {
+        let (mut player, mut view) = (*player, self.view);
+        let sneaking = Input {
+            sneak: true,
+            forward: 0,
+            left: 0,
+            ..*input
+        };
+        let inputs = [*input, sneaking, sneaking, sneaking];
+        inputs.into_iter().all(|input| {
+            self.tick(&mut player, &mut view, input);
+            player.on_ground
+        })
+    }
 }
 
 impl Hands {
@@ -164,7 +180,10 @@ impl Hands {
             && self.use_delay == 0
             && body.use_item_on(&hit)
         {
-            self.use_delay = if step.kind == Move::Pillar { 2 } else { 1 };
+            self.use_delay = match step.kind {
+                Move::Pillar => 2,
+                _ => course.abilities.place_pause,
+            };
         }
         if step.kind == Move::Pillar {
             self.pillar(body, standing(step));
@@ -180,7 +199,13 @@ impl Hands {
         };
         let edge = middle + way.normalize_or_zero() * 0.5;
         let look = look.unwrap_or(edge - DVec3::Y * 0.5);
-        self.stand(body, to, look, true);
+        let mut input = self.stance(body, to, look, true);
+        let walking = Input {
+            sneak: false,
+            ..input
+        };
+        input.sneak = !course.stays_on(body.player(), &walking);
+        press(body, &input, LookPurpose::Aim);
     }
 
     fn support_of(
@@ -223,6 +248,12 @@ impl Hands {
     }
 
     fn stand(&self, body: &mut (impl Body + ?Sized), to: DVec3, look: DVec3, sneak: bool) {
+        let input = self.stance(body, to, look, sneak);
+        press(body, &input, LookPurpose::Aim);
+    }
+
+    /// @agent claude-opus-5-6
+    fn stance(&self, body: &(impl Body + ?Sized), to: DVec3, look: DVec3, sneak: bool) -> Input {
         let way = (to - body.player().pos).with_y(0.0);
         let rotation = Rotation::towards(self.eye_after(body), look);
         let mut input = Input {
@@ -235,7 +266,7 @@ impl Hands {
             press_towards(&mut input, way);
             input.sneak |= way.length() < 0.3;
         }
-        press(body, &input, LookPurpose::Aim);
+        input
     }
 
     fn eye_after(&self, body: &(impl Body + ?Sized)) -> DVec3 {

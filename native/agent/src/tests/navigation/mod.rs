@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod bridging;
 mod courses;
 mod flight;
 mod puppet;
