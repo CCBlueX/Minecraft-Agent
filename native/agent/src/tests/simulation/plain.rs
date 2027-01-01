@@ -73,17 +73,21 @@ fn keys() -> impl Strategy<Value = Vec<(Input, u8)>> {
         any::<bool>(),
         prop::bool::weighted(0.1),
         any::<bool>(),
+        prop::bool::weighted(0.1),
     );
-    let input = input.prop_map(|(y_rot, x_rot, forward, left, jump, sneak, sprint)| Input {
-        y_rot,
-        x_rot,
-        forward,
-        left,
-        jump,
-        sneak,
-        sprint,
-        ledge_stop: LedgeStop::Sneaking,
-    });
+    let input = input.prop_map(
+        |(y_rot, x_rot, forward, left, jump, sneak, sprint, flies)| Input {
+            y_rot,
+            x_rot,
+            forward,
+            left,
+            jump,
+            sneak,
+            sprint,
+            flies,
+            ledge_stop: LedgeStop::Sneaking,
+        },
+    );
     prop::collection::vec((input, 1u8..12), 1..30)
 }
 
@@ -100,6 +104,8 @@ fn traits() -> impl Strategy<Value = MotionTraits> {
             jump_boost: 0.1 * f32::from(jump),
             scale: if is_giant { 1.5 } else { 1.0 },
             step_height: if is_giant { 1.0 } else { 0.6 },
+            can_fly: speed == 1,
+            can_glide: jump == 1,
             ..MotionTraits::default()
                 .with_speed(f64::from(0.1f32) * (1.0 + f64::from(0.2f32) * f64::from(speed)))
         })

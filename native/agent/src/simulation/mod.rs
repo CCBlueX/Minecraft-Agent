@@ -20,6 +20,7 @@
 mod elytra;
 mod fast;
 mod fluids;
+mod flying;
 mod input;
 mod inside;
 mod legacy;

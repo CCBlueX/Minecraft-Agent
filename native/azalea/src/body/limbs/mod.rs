@@ -217,6 +217,7 @@ impl Limbs {
         if let Some(input) = orders.input {
             *bot.look = LookDirection::new(input.y_rot, input.x_rot);
             **bot.jumping = input.jump;
+            bot.state.flies = input.flies;
             bot.movement.trying_to_sprint = input.sprint;
             bot.movement.trying_to_crouch = input.sneak;
             bot.movement.move_direction = direction(&input);

@@ -28,6 +28,7 @@ pub enum Pose {
     Standing,
     Crouching,
     Swimming,
+    FallFlying,
 }
 
 impl Pose {
@@ -35,7 +36,7 @@ impl Pose {
         match self {
             Self::Standing => 1.8,
             Self::Crouching => 1.5,
-            Self::Swimming => 0.6,
+            Self::Swimming | Self::FallFlying => 0.6,
         }
     }
 
@@ -43,7 +44,7 @@ impl Pose {
         match self {
             Self::Standing => 1.62,
             Self::Crouching => 1.27,
-            Self::Swimming => 0.4,
+            Self::Swimming | Self::FallFlying => 0.4,
         }
     }
 }

@@ -56,6 +56,9 @@ impl Player {
     }
 
     pub(super) fn is_on_climbable(&self, tick: &Tick) -> bool {
+        if self.is_flying {
+            return false;
+        }
         let pos = block_pos(self.pos);
         let block = tick.region.block(pos);
         if block.is(BlockKind::Climbable) {
@@ -79,6 +82,9 @@ impl Player {
     }
 
     pub(super) fn speed_factor(&self, tick: &Tick) -> f32 {
+        if self.is_flying || self.is_fall_flying {
+            return 1.0;
+        }
         let here = self.feet_block(tick);
         let is_water = here.is(BlockKind::Water) || here.is(BlockKind::BubbleColumn);
         let factor = if here.speed_factor == 1.0 && !is_water {
