@@ -18,7 +18,9 @@
  */
 
 use minecraft_agent::math::{BlockPos, IVec3};
-use minecraft_agent::pathfinder::field::{Backend, Choice, Fields, Flood, Settings};
+use minecraft_agent::pathfinder::field::{
+    Backend, Choice, Fields, Flood, Reason, Report, Settings,
+};
 use minecraft_agent::pathfinder::flight::Abilities;
 use minecraft_agent::pathfinder::space::{Bricks, Space};
 use minecraft_agent::pathfinder::terrain::{Passage, Rules, Terrain};
@@ -66,18 +68,39 @@ fn flood(cells: &[BlockPos], size: IVec3) -> Flood {
 }
 
 /// @agent claude-opus-5-6
-fn median(fields: &Fields, flood: &Flood, backend: Backend) -> Option<Duration> {
+fn median(fields: &Fields, flood: &Flood, backend: Backend) -> Option<Report> {
     let began = Instant::now();
-    let mut times = Vec::new();
-    while times.len() < 9 && began.elapsed() < Duration::from_secs(1) {
+    let mut reports = Vec::new();
+    while reports.len() < 9 && began.elapsed() < Duration::from_millis(800) {
         let report = fields.fill(flood)?.report;
         if report.backend != backend {
             return None;
         }
-        times.push(report.took);
+        reports.push(report);
     }
-    times.sort_unstable();
-    times.get(times.len() / 2).copied()
+    reports.sort_unstable_by_key(|report| report.took);
+    reports.get(reports.len() / 2).copied()
+}
+
+/// @agent claude-opus-5-6
+fn choose(fields: &Fields, flood: &Flood) -> Option<Report> {
+    let began = Instant::now();
+    let mut report = fields.fill(flood)?.report;
+    while report.reason == Reason::Starting && began.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+        report = fields.fill(flood)?.report;
+    }
+    for _ in 0..8 {
+        report = fields.fill(flood)?.report;
+    }
+    Some(report)
+}
+
+/// @agent claude-opus-5-6
+fn millis(time: Option<Duration>) -> String {
+    time.map_or("-".into(), |time| {
+        format!("{:.2}", time.as_secs_f64() * 1E3)
+    })
 }
 
 fn main() {
@@ -90,7 +113,24 @@ fn main() {
         })
     };
     let (cpu, gpu, auto) = (with(Choice::Cpu), with(Choice::Gpu), with(Choice::Auto));
-    println!("landscape  region        steps   reached       cpu       gpu  auto");
+    println!("times in ms; shader: by timestamps; visits: tiles over all rounds");
+    println!(
+        "{:22} {:>5} {:>9} {:>7} {:>7} | {:>6} {:>7} {:>7} {:>7} {:>6} {:>8} | {:>7} {:>7} {:>7}",
+        "landscape",
+        "steps",
+        "reached",
+        "cpu",
+        "gpu",
+        "upload",
+        "flood",
+        "shader",
+        "read",
+        "rounds",
+        "visits",
+        "cpu?",
+        "gpu?",
+        "auto",
+    );
     for landscape in [Landscape::Caves, Landscape::Labyrinth] {
         let cells = open_cells(landscape);
         for (width, height) in [(64, 64), (128, 128), (256, 128), (384, 256), (512, 384)] {
@@ -98,21 +138,27 @@ fn main() {
             let expected = cpu.fill(&flood).expect("nobody cancels");
             let on_gpu = gpu.fill(&flood).expect("nobody cancels");
             assert_eq!(expected.levels, on_gpu.levels, "the backends differ");
-            let times = [(&cpu, Backend::Cpu), (&gpu, Backend::Gpu)];
-            let times = times.map(|(fields, backend)| {
-                median(fields, &flood, backend).map_or("-".into(), |time| {
-                    format!("{:.2} ms", time.as_secs_f64() * 1E3)
-                })
-            });
-            let chosen = (0..8).filter_map(|_| auto.fill(&flood)).last();
-            let chosen = chosen.expect("nobody cancels").report;
-            let (report, [cpu, gpu]) = (expected.report, times);
+            let on_cpu = median(&cpu, &flood, Backend::Cpu);
+            let on_gpu = median(&gpu, &flood, Backend::Gpu);
+            let chosen = choose(&auto, &flood).expect("nobody cancels");
+            let stages = on_gpu.and_then(|report| report.stages);
+            let guess = |time: Duration| millis((!time.is_zero()).then_some(time));
             println!(
-                "{:9}  {:13} {:5} {:9} {cpu:>9} {gpu:>9}  {:?}, {:?}",
-                format!("{landscape:?}"),
-                format!("{width}x{height}x{width}"),
-                report.levels,
-                report.cells,
+                "{:22} {:5} {:9} {:>7} {:>7} | {:>6} {:>7} {:>7} {:>7} {:>6} {:>8} | {:>7} {:>7} {:>7}  {:?}, {:?}",
+                format!("{landscape:?} {width}x{height}x{width}"),
+                expected.report.levels,
+                expected.report.cells,
+                millis(on_cpu.map(|report| report.took)),
+                millis(on_gpu.map(|report| report.took)),
+                millis(stages.map(|stages| stages.upload)),
+                millis(stages.map(|stages| stages.flooding)),
+                millis(stages.and_then(|stages| stages.work)),
+                millis(stages.map(|stages| stages.readback)),
+                stages.map_or(0, |stages| stages.rounds),
+                stages.map_or(0, |stages| stages.visits),
+                guess(chosen.cpu_time),
+                guess(chosen.gpu_time),
+                millis(Some(chosen.took)),
                 chosen.backend,
                 chosen.reason,
             );
