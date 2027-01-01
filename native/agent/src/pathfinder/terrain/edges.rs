@@ -37,10 +37,19 @@ pub(crate) struct Edges {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Spots {
     columns: [u64; 256],
-    any: u64,
+    rows: [u16; 16],
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Debug)]
+pub(crate) struct Part {
+    pub xs: RangeInclusive<i32>,
+    pub zs: RangeInclusive<i32>,
+    pub word: i32,
+    pub wanted: u64,
 }
 
 /// @agent claude-opus-5-6
@@ -81,12 +90,37 @@ impl Edges {
 impl Spots {
     const NONE: Self = Self {
         columns: [0; 256],
-        any: 0,
+        rows: [0; 16],
     };
 
-    fn add(&mut self, place: usize, rows: u64) {
-        self.columns[place] = rows;
-        self.any |= rows;
+    fn add(&mut self, place: usize, spots: u64) {
+        self.columns[place] = spots;
+        self.rows[place >> 4] |= u16::from(spots != 0) << (place & 15);
+    }
+
+    pub fn remove(&mut self, x: i32, z: i32, spot: u64) {
+        let place = place(x, z);
+        self.columns[place] &= !spot;
+        if self.columns[place] == 0 {
+            self.rows[place >> 4] &= !(1 << (place & 15));
+        }
+    }
+
+    #[inline(always)]
+    pub fn for_each(&self, part: &Part, visit: &mut impl FnMut(i32, i32, u64)) {
+        let (from, to) = (part.zs.start(), part.zs.end());
+        let wanted = 0xffff >> (15 - (to & 15)) & 0xffff << (from & 15);
+        for x in part.xs.clone() {
+            let mut row = i32::from(self.rows[(x & 15) as usize]) & wanted;
+            while row != 0 {
+                let z = from & !15 | row.trailing_zeros() as i32;
+                row &= row - 1;
+                let spots = self.columns[place(x, z)] & part.wanted;
+                if spots != 0 {
+                    visit(x, z, spots);
+                }
+            }
+        }
     }
 }
 
@@ -125,29 +159,6 @@ impl<'a> NearEdges<'a> {
 
     pub fn is_takeoff(&self, x: i32, z: i32) -> bool {
         self.join(self.pages.map(|edges| edges.takeoffs.columns[place(x, z)])) & 1 != 0
-    }
-
-    pub fn for_each_spot(
-        &self,
-        spots: fn(&Edges) -> &Spots,
-        [xs, zs]: [RangeInclusive<i32>; 2],
-        wanted: u64,
-        visit: &mut impl FnMut(i32, i32, u64),
-    ) {
-        let masks = [wanted << self.shift, wanted >> 1 >> (63 - self.shift)];
-        let [low, high] = self.pages.map(spots);
-        if low.any & masks[0] | high.any & masks[1] == 0 {
-            return;
-        }
-        for x in xs {
-            let row = place(x, *zs.start())..=place(x, *zs.end());
-            let columns = low.columns[row.clone()].iter().zip(&high.columns[row]);
-            for (z, (low, high)) in zs.clone().zip(columns) {
-                if low & masks[0] | high & masks[1] != 0 {
-                    visit(x, z, self.join([*low, *high]) & wanted);
-                }
-            }
-        }
     }
 
     #[inline(always)]

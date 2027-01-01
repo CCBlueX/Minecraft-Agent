@@ -138,8 +138,9 @@ impl Buckets {
     }
 
     #[inline(always)]
-    pub fn pop(&mut self) -> Option<(BlockPos, u32)> {
+    pub fn pop(&mut self, last: u32) -> Option<(BlockPos, u32)> {
         if self.count == 0 {
+            self.at = last;
             return None;
         }
         loop {
@@ -150,6 +151,9 @@ impl Buckets {
                 place.next = std::mem::replace(&mut self.free, index);
                 self.count -= 1;
                 return Some((pos, self.at));
+            }
+            if self.at == last {
+                return None;
             }
             self.at += 1;
         }

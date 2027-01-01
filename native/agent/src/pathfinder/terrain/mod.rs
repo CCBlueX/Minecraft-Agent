@@ -25,7 +25,7 @@ mod rules;
 mod shapes;
 
 pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
-pub(crate) use edges::{Edge, Edges, Spots};
+pub(crate) use edges::{Edge, Part, Spots};
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
 use crate::math::{Aabb, BlockPos, DVec3, IVec3};
@@ -126,7 +126,7 @@ impl Terrain {
     }
 
     #[inline(always)]
-    fn chunk_index(&self, x: i32, z: i32) -> Option<usize> {
+    pub(crate) fn chunk_index(&self, x: i32, z: i32) -> Option<usize> {
         let (x, z) = (x - self.min.x, z - self.min.z);
         ((x as u32) < self.size.x as u32 && (z as u32) < self.size.z as u32)
             .then(|| ((x >> 4) * (self.size.z >> 4) + (z >> 4)) as usize)
@@ -154,20 +154,26 @@ impl Terrain {
         NearEdges::new(pages, (y & 63) as u32)
     }
 
-    pub(crate) fn for_each_spot(
+    #[inline(always)]
+    pub(crate) fn for_each_part(
         &self,
-        spots: fn(&Edges) -> &Spots,
-        [low, high]: [BlockPos; 2],
-        wanted: u64,
-        visit: &mut impl FnMut(i32, i32, u64),
+        low: BlockPos,
+        high: BlockPos,
+        visit: &mut impl FnMut(Part),
     ) {
-        for chunk_x in low.x >> 4..=high.x >> 4 {
-            for chunk_z in low.z >> 4..=high.z >> 4 {
-                let (x, z) = (chunk_x << 4, chunk_z << 4);
-                let xs = low.x.max(x)..=high.x.min(x + 15);
-                let zs = low.z.max(z)..=high.z.min(z + 15);
-                let edges = self.edges(x, z, low.y);
-                edges.for_each_spot(spots, [xs, zs], wanted, visit);
+        let (lowest, highest) = (low.y - self.min.y, high.y - self.min.y);
+        for x in low.x >> 4..=high.x >> 4 {
+            for z in low.z >> 4..=high.z >> 4 {
+                for word in lowest >> 6..=highest >> 6 {
+                    let above = (lowest - (word << 6)).max(0);
+                    let below = ((word << 6) + 63 - highest).max(0);
+                    visit(Part {
+                        xs: low.x.max(x << 4)..=high.x.min(x << 4 | 15),
+                        zs: low.z.max(z << 4)..=high.z.min(z << 4 | 15),
+                        word,
+                        wanted: u64::MAX << above & u64::MAX >> below,
+                    });
+                }
             }
         }
     }

@@ -31,7 +31,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
 const NODES_WITHOUT_FIELD: u32 = 200;
-const CELLS_PER_NODE: u32 = 8;
+const CELLS_PER_NODE: u32 = 64;
 const NODES_PER_JUMP: u32 = 16;
 const TAKEOFF: u32 = 1 << 31;
 
@@ -160,11 +160,9 @@ impl Search {
                 self.outcome = Some(Outcome::Failed(Failure::Cancelled));
                 break;
             }
-            if let Some(flood) = &mut self.flood {
-                let cells = left.saturating_mul(CELLS_PER_NODE);
-                if !flood.advance(&terrain, &abilities, cells) {
-                    break;
-                }
+            if let Some(flood) = &mut self.flood
+                && flood.advance(&terrain, &abilities, CELLS_PER_NODE)
+            {
                 self.follow_field();
             }
             let Some(open) = self.open.pop() else {
