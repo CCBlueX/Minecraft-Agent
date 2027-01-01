@@ -19,56 +19,61 @@
 
 package net.ccbluex.agent.natives
 
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardCopyOption
-import java.util.Locale
-import kotlin.io.path.Path
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.URI
+import java.util.zip.ZipInputStream
 
 /**
- * Where the library file comes from; null when this source has none for this machine.
- *
  * @agent claude-opus-5-6
  */
 internal fun interface NativeSource {
-    fun find(): Path?
+    fun read(file: NativeFile): ByteArray?
 }
 
 /**
- * The file the host names with `-Dnet.ccbluex.agent.native=<file>`.
- *
- * @agent claude-opus-5-6
- */
-internal object NamedFile : NativeSource {
-    override fun find(): Path? = System.getProperty("net.ccbluex.agent.native")?.let(::Path)
-}
-
-/**
- * `natives/<system>-<architecture>/<file>` on the class path, copied out of a jar when it lies in one.
- *
  * @agent claude-opus-5-6
  */
 internal object Bundled : NativeSource {
-    private val system = System.getProperty("os.name").lowercase(Locale.ROOT).let { name ->
-        when {
-            name.startsWith("windows") -> "windows"
-            name.startsWith("mac") -> "macos"
-            else -> name
+    override fun read(file: NativeFile): ByteArray? =
+        Bundled::class.java.getResourceAsStream("/${file.path}")?.use { it.readNBytes(file.size + 1) }
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal class Download(private val release: NativeRelease, private val listener: NativeListener) : NativeSource {
+
+    override fun read(file: NativeFile): ByteArray {
+        val folder = "${release.repository}/net/ccbluex/minecraft-agent-natives/${release.version}"
+        val url = "$folder/minecraft-agent-natives-${release.version}-${file.target}.jar"
+        try {
+            val connection = URI(url).toURL().openConnection()
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 30_000
+            return connection.getInputStream().use { input ->
+                val jar = ZipInputStream(Counted(input, connection.contentLengthLong).buffered())
+                if (generateSequence(jar::getNextEntry).none { it.name == file.path }) {
+                    throw IOException("it has no ${file.path}")
+                }
+                jar.readNBytes(file.size + 1)
+            }
+        } catch (e: IOException) {
+            throw IOException("Cannot download $url: $e", e)
         }
     }
-    private val architecture = when (val name = System.getProperty("os.arch")) {
-        "amd64", "x86_64" -> "x64"
-        "aarch64" -> "arm64"
-        else -> name
-    }
 
-    override fun find(): Path? {
-        val name = System.mapLibraryName("minecraft_agent_ffi")
-        val resource = Bundled::class.java.getResource("/natives/$system-$architecture/$name") ?: return null
-        if (resource.protocol == "file") return Path.of(resource.toURI())
-        val file = Files.createTempFile("minecraft-agent-", name)
-        file.toFile().deleteOnExit()
-        resource.openStream().use { Files.copy(it, file, StandardCopyOption.REPLACE_EXISTING) }
-        return file
+    private inner class Counted(input: InputStream, private val size: Long) : FilterInputStream(input) {
+        private var bytes = 0L
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            val count = super.read(buffer, offset, length)
+            if (count > 0) {
+                bytes += count
+                listener.downloading(bytes, size)
+            }
+            return count
+        }
     }
 }

@@ -556,6 +556,26 @@ public final class net/ccbluex/agent/math/ViewRotation$Companion {
 	public final fun fromVector (Lnet/ccbluex/agent/math/Vec3;)Lnet/ccbluex/agent/math/ViewRotation;
 }
 
+public final class net/ccbluex/agent/natives/NativeLibrary {
+	public static final field INSTANCE Lnet/ccbluex/agent/natives/NativeLibrary;
+	public static final fun isAvailable ()Z
+	public static final fun load (Ljava/nio/file/Path;)Z
+	public static final fun load (Ljava/nio/file/Path;Z)Z
+	public static final fun load (Ljava/nio/file/Path;ZLnet/ccbluex/agent/natives/NativeListener;)Z
+	public static synthetic fun load$default (Ljava/nio/file/Path;ZLnet/ccbluex/agent/natives/NativeListener;ILjava/lang/Object;)Z
+}
+
+public abstract interface class net/ccbluex/agent/natives/NativeListener {
+	public static final field Companion Lnet/ccbluex/agent/natives/NativeListener$Companion;
+	public static final field NONE Lnet/ccbluex/agent/natives/NativeListener;
+	public fun downloading (JJ)V
+	public fun failed (Ljava/lang/String;)V
+	public fun loaded (Ljava/nio/file/Path;)V
+}
+
+public final class net/ccbluex/agent/natives/NativeListener$Companion {
+}
+
 public abstract interface class net/ccbluex/agent/navigation/Body {
 	public abstract fun attack (Lnet/ccbluex/agent/world/entity/Entity;)V
 	public abstract fun continueDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
