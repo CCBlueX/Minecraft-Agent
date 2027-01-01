@@ -43,7 +43,7 @@ val cargoBuild = tasks.register<Exec>("cargoBuild") {
     val features = providers.gradleProperty("nativeFeatures").getOrElse("")
     inputs.property("features", features)
     inputs.files(fileTree(".") {
-        include("**/*.rs", "**/Cargo.toml", "Cargo.lock", ".cargo/config.toml")
+        include("**/*.rs", "**/*.wgsl", "**/Cargo.toml", "Cargo.lock", ".cargo/config.toml")
         exclude("target", "build", "azalea")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file("target/release/${system.getSharedLibraryName("minecraft_agent_ffi")}")

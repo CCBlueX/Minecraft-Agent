@@ -17,8 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod landscape;
 mod records;
 
+pub use landscape::Landscape;
 pub use records::{Record, RecordedStep, read_records};
 
 use crate::math::{Aabb, BlockPos, DVec3, Direction};

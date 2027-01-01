@@ -21,14 +21,19 @@ package net.ccbluex.agent.natives
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.TestWorld.Companion.feet
 import net.ccbluex.agent.pathfinder.advanceToEnd
 import net.ccbluex.agent.pathfinder.completePath
+import net.ccbluex.agent.pathfinder.flight.FlyAbilities
+import net.ccbluex.agent.pathfinder.glide.GlideAbilities
 import net.ccbluex.agent.pathfinder.level.LevelSnapshot
 import net.ccbluex.agent.pathfinder.route.BlockDestination
 import net.ccbluex.agent.pathfinder.route.Limits
+import net.ccbluex.agent.pathfinder.route.NearDestination
+import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Route
@@ -44,6 +49,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 import kotlin.io.path.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -87,6 +93,41 @@ class NativeFallbackTest {
             completePath(search.advanceToEnd())
             search.preview()
             search.cancel()
+        }
+    }
+
+    private fun flights(blocks: LevelBlocks): List<Search<*>> {
+        val terrain = Terrain(blocks)
+        val near = NearDestination(Vec3(40.5, 1.0, 0.5), 1.0)
+        val (high, glider) = feet(0, 41, 0) to GlideAbilities(rockets = 0, rocketTicks = 0, glideTicks = 2_400)
+        val limits = Limits(64.0)
+        return listOfNotNull(
+            nativeFlight(terrain, start, goal, FlyAbilities.creative(0.05f, isFlying = true), limits),
+            nativeAirway(terrain, high, near, clearance = 1.0, limits),
+            nativeGlide(terrain, high, near.center, near.radius, glider),
+        ).also { assertEquals(3, it.size) }
+    }
+
+    @Test
+    fun `flights the library refuses go on in Kotlin`() {
+        for (failure in listOf(IllegalStateException("too many"), NoClassDefFoundError("NativeWorld"))) {
+            val ways = flights(Refused(walled.snapshot(), failure)).zip(flights(walled.snapshot()))
+            for ((refused, native) in ways) {
+                assertTrue(refused.readsAhead)
+                assertIs<Outcome.Found<*>>(refused.advanceToEnd())
+                assertIs<Outcome.Found<*>>(native.advanceToEnd())
+                assertEquals(listOf(false, true), listOf(refused.readsAhead, native.readsAhead))
+                refused.preview()
+                refused.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `flights that are cancelled first find nothing`() {
+        for (search in flights(walled.snapshot())) {
+            search.cancel()
+            assertIs<Outcome.Failed>(search.advanceToEnd())
         }
     }
 

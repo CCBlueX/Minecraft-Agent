@@ -19,8 +19,9 @@
 
 use crate::error::{Error, guard};
 use crate::memory::{array, array_mut, free, get, get_mut};
+use crate::numbers::{position, within};
 use crate::player::MotionTraits;
-use minecraft_agent::math::{BlockPos, DVec3};
+use minecraft_agent::math::BlockPos;
 use minecraft_agent::pathfinder::route::Goal as RouteGoal;
 use minecraft_agent::pathfinder::route::{
     Any, Away, Blocks, Cuboid, Failure, Limits, Near, Outcome, Stage,
@@ -113,14 +114,14 @@ impl Progress {
 }
 
 /// @agent claude-opus-5-6
-fn goal(goals: &[Goal]) -> Result<Arc<dyn RouteGoal>, Error> {
+pub fn goal(goals: &[Goal]) -> Result<Arc<dyn RouteGoal>, Error> {
     let mut blocks = Vec::new();
     let mut all: Vec<Arc<dyn RouteGoal>> = Vec::new();
     for goal in goals {
-        let center = DVec3::from_array(goal.center);
+        let center = position(goal.center);
         let min = BlockPos::from_array(goal.min);
         let max = BlockPos::from_array(goal.max);
-        let radius = goal.radius;
+        let radius = within(goal.radius, 0.0, 6.0E7);
         match goal.kind {
             0 => blocks.push(min),
             1 => all.push(Arc::new(Near { center, radius })),
@@ -215,7 +216,7 @@ pub unsafe extern "C" fn ma_search_new(
         let cells = array(cells, cell_count, "the cells")?;
         let traits = get(traits, "the traits")?;
         let abilities = abilities(with, traits, break_ticks, cells);
-        let start = DVec3::from_array(*get(start, "the start")?);
+        let start = position(*get(start, "the start")?);
         let mut goal = goal(array(goals, goal_count, "the goals")?)?;
         if stage_range.is_finite() {
             goal = Arc::new(Stage::new(goal, start, stage_range, Arc::clone(&terrain)));

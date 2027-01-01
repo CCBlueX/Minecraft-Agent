@@ -302,7 +302,7 @@ impl Chunk {
 }
 
 impl Page {
-    fn special_at(&self, index: usize) -> Special {
+    pub fn special_at(&self, index: usize) -> Special {
         self.specials
             .as_ref()
             .map_or(Special::default(), |specials| specials.column(index).0)

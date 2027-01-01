@@ -26,7 +26,7 @@ package net.ccbluex.agent.pathfinder.glide
  *
  * @agent claude-opus-5-5
  */
-public class Rockets(left: Int, private val burnTicks: Int) {
+public class Rockets(left: Int, internal val burnTicks: Int) {
 
     public var left: Int = left
         private set

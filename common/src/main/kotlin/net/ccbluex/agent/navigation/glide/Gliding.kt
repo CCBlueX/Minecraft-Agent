@@ -26,20 +26,19 @@ import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.yRot
+import net.ccbluex.agent.natives.nativeGlide
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.TargetProgress
 import net.ccbluex.agent.pathfinder.glide.Cruise
 import net.ccbluex.agent.pathfinder.glide.GlideAbilities
 import net.ccbluex.agent.pathfinder.glide.Landing
-import net.ccbluex.agent.pathfinder.glide.Passage
 import net.ccbluex.agent.pathfinder.glide.Rockets
 import net.ccbluex.agent.pathfinder.glide.Route
 import net.ccbluex.agent.pathfinder.glide.RouteSearch
 import net.ccbluex.agent.pathfinder.glide.Steering
 import net.ccbluex.agent.pathfinder.route.BackgroundSearch
 import net.ccbluex.agent.pathfinder.route.Outcome
-import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
@@ -48,7 +47,7 @@ import net.ccbluex.agent.world.item.Items
 /**
  * Glides to goals for a walking navigator while an elytra is worn: plans a glide to goals far enough away and below,
  * or within reach of rockets, and flies it from take-off to touch-down. Farther goals are cruised to with rockets. In
- * the air, falls and glides are taken over and steered through open space, see [Passage].
+ * the air, falls and glides are taken over and steered through open space, see [LivePassage].
  *
  * From LiquidBounce: [Gliding.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/glide/Gliding.kt#L57-L293)
  *
@@ -90,7 +89,7 @@ internal class Gliding(private val context: NavigationContext) {
         if (!fly(glide, frameYRot)) {
             return false
         }
-        (glide.steering as? Passage)?.let { passage ->
+        (glide.steering as? LivePassage)?.let { passage ->
             passage.landsAtTarget = context.hasGlideGround(goal)
             airways.tick(passage, goal, radius)
         }
@@ -118,6 +117,7 @@ internal class Gliding(private val context: NavigationContext) {
     fun blockChanged(pos: BlockPos) {
         search.blockChanged(pos)
         airways.blockChanged(pos)
+        (glide?.steering as? LivePassage)?.blockChanged(pos)
     }
 
     fun levelChanged() {
@@ -220,7 +220,8 @@ internal class Gliding(private val context: NavigationContext) {
         }
 
         search.request(BlockPos.containing(start) to goal, RouteSearch.region(start, goal)) { terrain ->
-            RouteSearch(terrain, start, goal, radius, abilities)
+            nativeGlide(terrain, start, goal, radius, abilities)
+                ?: RouteSearch(terrain, start, goal, radius, abilities)
         }
     }
 
@@ -327,8 +328,8 @@ internal class Gliding(private val context: NavigationContext) {
         search.cancel()
         airways.reset()
         val rockets = existing?.takeIf { it.boostTicks > 0 } ?: Rockets(abilities.rockets, abilities.rocketTicks)
-        val clearance = context.options().glideClearance
-        val steering = Passage(goal, rockets, clearance, context.hasGlideGround(goal)) { Terrain.live(level) }
+        val clearance = context.options().glideRoom
+        val steering = LivePassage(goal, rockets, clearance, context.hasGlideGround(goal)) { level }
         return Glide(goal, steering, rockets).also {
             it.hasOpened = hasOpened
             glide = it
@@ -356,7 +357,8 @@ internal class Gliding(private val context: NavigationContext) {
         var jumped = false
 
         fun points(position: Vec3): List<Vec3> =
-            path?.points ?: (steering as? Passage)?.route?.takeIf { it.size > 1 } ?: listOf(position, steering.target)
+            path?.points ?: (steering as? LivePassage)?.route?.takeIf { it.size > 1 }
+                ?: listOf(position, steering.target)
 
         val landing: Vec3
             get() = path?.landing ?: steering.target

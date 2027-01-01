@@ -28,6 +28,7 @@ import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.isHarmless
 import net.ccbluex.agent.simulation.ElytraMotion
 import net.ccbluex.agent.world.entity.Entity.Companion.SWIMMING_BB_HEIGHT
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
@@ -99,6 +100,10 @@ public class RouteSearch(
         private var motion = Vec3.ZERO
         private var tick = 0
 
+        /**
+         * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
+         */
         fun tick(): Outcome<Route> {
             if (tick >= MAX_TICKS || tick >= abilities.glideTicks) {
                 return Outcome.Failed(Failure.TOO_COMPLEX)
@@ -120,7 +125,7 @@ public class RouteSearch(
                 return Outcome.Failed(Failure.NO_PATH)
             }
             if (!terrain.isClear(swept)) {
-                return land(next)
+                return if (terrain.isHarmless(swept)) land(next) else Outcome.Failed(Failure.NO_PATH)
             }
             if (next.y < terrain.minY) {
                 return Outcome.Failed(Failure.NO_PATH)

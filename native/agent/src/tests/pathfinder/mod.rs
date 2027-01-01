@@ -17,10 +17,18 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod dangers;
 mod falls;
+mod field;
+mod fields;
+mod flight;
+mod glide;
 mod goals;
 mod hazards;
 mod jumps;
+mod pace;
+mod reference;
+mod space;
 mod steps;
 mod terrain;
 mod walk;

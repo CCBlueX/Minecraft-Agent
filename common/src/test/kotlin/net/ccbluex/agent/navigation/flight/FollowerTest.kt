@@ -22,12 +22,12 @@ package net.ccbluex.agent.navigation.flight
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.FollowState
 import net.ccbluex.agent.navigation.TestBody
+import net.ccbluex.agent.pathfinder.Flyer
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.advanceToEnd
 import net.ccbluex.agent.pathfinder.flight.Route
-import net.ccbluex.agent.pathfinder.flight.RouteSearch
 import net.ccbluex.agent.pathfinder.found
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.NearDestination
@@ -52,7 +52,9 @@ import kotlin.test.fail
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
  */
-internal class FollowerTest {
+internal open class FollowerTest {
+
+    protected open val flyer: Flyer get() = Flyer.KOTLIN
 
     companion object {
         init {
@@ -292,7 +294,7 @@ internal class FollowerTest {
         val follower = Follower(context, handling)
         val limits = Limits(64.0, maxVisitedNodes = 20_000, maxComputeNanos = Long.MAX_VALUE)
         val abilities = checkNotNull(context.captureFlight(handling))
-        val search = RouteSearch(world.terrain(), start, NearDestination(end, GOAL_RADIUS), abilities, limits)
+        val search = flyer.flight(flyer.terrain(world), start, NearDestination(end, GOAL_RADIUS), abilities, limits)
         val route = found(search.advanceToEnd())
         follower.follow(route)
 
@@ -323,7 +325,7 @@ internal class FollowerTest {
         val follower = Follower(context, handling)
         val limits = Limits(64.0, maxVisitedNodes = 20_000, maxComputeNanos = Long.MAX_VALUE)
         val abilities = checkNotNull(context.captureFlight(handling))
-        val search = RouteSearch(world.terrain(), start, NearDestination(end, GOAL_RADIUS), abilities, limits)
+        val search = flyer.flight(flyer.terrain(world), start, NearDestination(end, GOAL_RADIUS), abilities, limits)
         val route = found(search.advanceToEnd())
         follower.follow(route)
 
