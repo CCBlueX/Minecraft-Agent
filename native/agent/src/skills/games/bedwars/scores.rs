@@ -83,6 +83,8 @@ pub(crate) struct Facts {
     pub has_target: bool,
     pub is_target_avoided: bool,
     pub is_target_weak: bool,
+    pub is_last_target: bool,
+    pub rushers: usize,
     pub wool: u32,
     pub has_prey: bool,
     pub hunters: usize,
@@ -191,7 +193,11 @@ impl Facts {
             + given(self.seconds > 600, 0.3)
             - given(self.has_bed && self.is_nobody_home, 0.35 * t.caution)
             - given(!self.has_sword && self.seconds > 90, 0.15)
-            - given(self.is_target_avoided, 0.5)
+            - given(
+                self.is_target_avoided,
+                if self.is_last_target { 0.2 } else { 0.5 },
+            )
+            + given(self.is_last_target && self.rushers > 0, 0.35)
             + given(is_rushing, 0.15)
             + given(is_weak, if self.wool >= 32 { 0.5 } else { 0.3 })
             + given(!self.has_bed && self.is_armed(), 0.35);

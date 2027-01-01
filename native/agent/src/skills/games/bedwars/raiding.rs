@@ -52,6 +52,13 @@ impl Campaign<'_> {
         best.map(|(team, _)| team)
     }
 
+    pub fn targets(&self) -> usize {
+        let memory = self.memory();
+        let bases = memory.bases.iter().enumerate();
+        let bases = bases.filter(|(team, base)| *team != self.own && !base.is_lost);
+        bases.count()
+    }
+
     pub fn avoid(&self, team: usize, ticks: u64) {
         let until = self.agent.ticks() + ticks;
         self.memory().avoided.insert(team, until);

@@ -94,6 +94,8 @@ impl Campaign<'_> {
             has_target: target.is_some(),
             is_target_avoided: avoided.is_some_and(|until| until > now),
             is_target_weak: bed.is_some() && !is_guarded,
+            is_last_target: self.targets() == 1,
+            rushers: target.map_or(0, |team| self.plan(|plan| plan.rushers(team, self.id))),
             wool: self.wool(),
             has_prey: now >= hunt_at && self.prey().is_some(),
             hunters: count(Activity::Hunt),

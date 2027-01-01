@@ -87,6 +87,9 @@ fn a_weak_bed_is_rushed_with_enough_wool_and_an_own_cover() {
     assert!(ready > rush(|facts| facts.cover_layer = Some(2)));
     let killed = rush(|facts| facts.is_target_avoided = true);
     assert!(killed < rush(|facts| facts.is_target_weak = false));
+    let joined = |facts: &mut Facts| (facts.is_last_target, facts.rushers) = (true, 1);
+    assert!(rush(joined) > ready);
+    assert!(rush(|facts| facts.rushers = 1) <= ready);
 }
 
 /// @agent claude-opus-5-6
