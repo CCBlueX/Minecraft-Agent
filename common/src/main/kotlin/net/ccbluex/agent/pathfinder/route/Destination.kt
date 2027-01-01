@@ -159,7 +159,6 @@ public data class BoxDestination(public val box: AABB) : Destination {
 
     override fun distance(x: Int, y: Int, z: Int): Double =
         sqrt(feet.distanceToSqr(Vec3(x + 0.5, y.toDouble(), z + 0.5)))
-
 }
 
 /**
