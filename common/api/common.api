@@ -2043,6 +2043,7 @@ public final class net/ccbluex/agent/skills/Skills {
 	public final fun getLoot ()Lnet/ccbluex/agent/skills/loot/Loot;
 	public final fun getShop ()Lnet/ccbluex/agent/skills/shop/Shop;
 	public final fun getVoidRescue ()Lnet/ccbluex/agent/skills/voidrescue/VoidRescue;
+	public final fun withFight (Lnet/ccbluex/agent/skills/fight/Fight;)Lnet/ccbluex/agent/skills/Skills;
 }
 
 public final class net/ccbluex/agent/skills/Skills$Companion {
@@ -2295,6 +2296,7 @@ public abstract interface class net/ccbluex/agent/skills/fight/Fight {
 	public static final field Companion Lnet/ccbluex/agent/skills/fight/Fight$Companion;
 	public static fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;)Lnet/ccbluex/agent/skills/fight/Fight;
 	public static fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;)Lnet/ccbluex/agent/skills/fight/Fight;
+	public static fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;Lnet/ccbluex/agent/skills/fight/Tactics;)Lnet/ccbluex/agent/skills/fight/Fight;
 	public fun damaged (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/world/entity/Entity;)V
 	public abstract fun disengage ()V
 	public abstract fun engage (Lnet/ccbluex/agent/world/entity/LivingEntity;)V
@@ -2308,6 +2310,7 @@ public abstract interface class net/ccbluex/agent/skills/fight/Fight {
 public final class net/ccbluex/agent/skills/fight/Fight$Companion {
 	public final fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;)Lnet/ccbluex/agent/skills/fight/Fight;
 	public final fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;)Lnet/ccbluex/agent/skills/fight/Fight;
+	public final fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;Lnet/ccbluex/agent/skills/fight/Tactics;)Lnet/ccbluex/agent/skills/fight/Fight;
 	public static synthetic fun builtIn$default (Lnet/ccbluex/agent/skills/fight/Fight$Companion;Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/fight/Fight;
 }
 
