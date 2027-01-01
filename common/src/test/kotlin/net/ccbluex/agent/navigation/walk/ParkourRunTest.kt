@@ -55,7 +55,7 @@ internal open class ParkourRunTest {
         val ceiling: List<BlockPos> = emptyList(),
     ) {
         STRAIGHT(50, at(0, 0, 0), at(2, 0, 0), at(5, 0, 0), at(9, 0, 0), at(12, 0, 0)),
-        UP(48, at(0, 0, 0), at(2, 1, 0), at(5, 2, 0), at(7, 3, 0), at(10, 4, 0)),
+        UP(45, at(0, 0, 0), at(2, 1, 0), at(5, 2, 0), at(7, 3, 0), at(10, 4, 0)),
         DOWN(56, at(0, 0, 0), at(4, -1, 0), at(8, -2, 0), at(12, -3, 0), at(14, -4, 0)),
         DIAGONAL(60, at(0, 0, 0), at(2, 0, 1), at(4, 0, 3), at(7, 0, 4), at(9, 0, 6), at(12, 0, 8)),
         TURNS(36, at(0, 0, 0), at(3, 0, 0), at(3, 0, 3), at(0, 0, 4), at(0, 0, 7), at(3, 0, 8)),
