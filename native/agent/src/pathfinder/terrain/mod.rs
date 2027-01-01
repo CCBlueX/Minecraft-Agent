@@ -19,6 +19,7 @@
 
 mod chunk;
 mod clear;
+mod contact;
 mod derive;
 mod edges;
 mod heights;

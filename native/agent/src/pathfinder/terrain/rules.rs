@@ -123,14 +123,18 @@ impl Rules {
     }
 
     pub fn new(registry: &Registry, host: &impl Host) -> Self {
-        let count = registry.states().len() as u16;
-        let rules: Vec<BlockRule> = (0..count).map(|state| host.rule(state, registry)).collect();
+        let count = registry.states().len();
+        let rules: Vec<BlockRule> = (0..count)
+            .map(|state| host.rule(state as u16, registry))
+            .collect();
         let mut links = host.links();
         links.retain(|link| link.cost.is_finite());
         links.sort_by_key(|link| link.from.to_array());
         Self {
-            classes: (0..count)
-                .map(|state| class_of(registry, state, &rules[usize::from(state)]))
+            classes: rules
+                .iter()
+                .enumerate()
+                .map(|(state, rule)| class_of(registry, state as u16, rule))
                 .collect(),
             costs: rules.iter().map(|rule| rule.cost).collect(),
             areas: host.areas().into(),

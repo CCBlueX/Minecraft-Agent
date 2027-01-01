@@ -91,6 +91,7 @@ impl Specials {
 #[derive(Debug)]
 pub(crate) struct Page {
     columns: [Column; COLUMNS],
+    harmful: u64,
     specials: Option<Box<Specials>>,
     edges: OnceLock<Box<Edges>>,
 }
@@ -103,6 +104,7 @@ static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
             clear: u64::MAX,
             ..Column::default()
         }; COLUMNS],
+        harmful: 0,
         specials: None,
         edges: OnceLock::new(),
     })
@@ -118,6 +120,7 @@ impl Page {
         };
         Self {
             columns: [column; COLUMNS],
+            harmful: u64::MAX,
             specials: None,
             edges: OnceLock::new(),
         }
@@ -138,6 +141,17 @@ impl Page {
             Some(specials) => class(&specials.column(index).0),
             None => 0,
         }
+    }
+
+    #[inline(always)]
+    pub fn harmless(&self, index: usize) -> u64 {
+        let column = self.column(index);
+        column.clear | column.solid | self.special(index, |special| special.shaped)
+    }
+
+    #[inline(always)]
+    pub fn harmful_rows(&self) -> u64 {
+        self.harmful
     }
 
     #[inline(always)]
@@ -221,6 +235,7 @@ impl Chunk {
         let words = height.div_ceil(4);
         let mut pages: Vec<Page> = (0..words).map(|_| Page::empty()).collect();
         let mut column = vec![Cells::default(); words];
+        let mut harmful = vec![0; words];
         for index in 0..COLUMNS {
             let (x, z) = ((index / WIDTH) as i32 - 1, (index % WIDTH) as i32 - 1);
             let chunk = (((x >> 4) + 1) * 3 + (z >> 4) + 1) as usize;
@@ -231,7 +246,8 @@ impl Chunk {
                 pairs.all(|(new, old)| is_alike(new, old, x, z))
             });
             if let Some(old) = kept {
-                for (page, old) in pages.iter_mut().zip(&old.pages) {
+                for ((page, old), harmful) in pages.iter_mut().zip(&old.pages).zip(&mut harmful) {
+                    *harmful |= !old.harmless(index);
                     page.columns[index] = old.columns[index];
                     let special = old.special_at(index);
                     page.put(index, special, old.raises(index));
@@ -241,18 +257,21 @@ impl Chunk {
             let at = corner + IVec3::new(x, 0, z);
             let border = terrain.region.border();
             if !border.contains(f64::from(at.x) + 0.5, f64::from(at.z) + 0.5) {
+                harmful.fill(u64::MAX);
                 continue;
             }
             column.fill_with(Cells::default);
             classify(terrain, here, &classes[range], at, &mut column);
             derive(terrain, at, &mut column);
-            for (page, cells) in pages.iter_mut().zip(&column) {
+            for ((page, cells), harmful) in pages.iter_mut().zip(&column).zip(&mut harmful) {
+                *harmful |= !cells.harmless();
                 page.columns[index] = cells.column;
                 page.put(index, cells.special, &cells.raises);
             }
         }
         let air = AIR.columns[0];
-        let pages = pages.into_iter().map(|mut page| {
+        let pages = pages.into_iter().zip(harmful).map(|(mut page, harmful)| {
+            page.harmful = harmful;
             page.shrink();
             let is_air = page.specials.is_none() && page.columns.iter().all(|cells| *cells == air);
             if is_air {

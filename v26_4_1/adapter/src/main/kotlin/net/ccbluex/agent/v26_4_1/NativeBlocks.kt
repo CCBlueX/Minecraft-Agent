@@ -25,13 +25,13 @@ import net.ccbluex.agent.natives.NativeBlock
 import net.ccbluex.agent.natives.NativeFlag
 import net.ccbluex.agent.natives.NativeKind
 import net.ccbluex.agent.natives.NativeMechanics
+import net.ccbluex.agent.natives.NativeRegistries
 import net.ccbluex.agent.natives.NativeRegistry
 import net.ccbluex.agent.natives.NativeShape
 import net.ccbluex.agent.natives.NativeState
 import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.block.FluidState
 import net.minecraft.core.Direction.Axis
-import net.minecraft.core.Holder
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.tags.BlockTags
 import net.minecraft.world.level.EmptyBlockGetter
@@ -98,18 +98,10 @@ internal object NativeBlocks {
         BlockTags.CLIMBABLE, BlockTags.SUPPRESSES_BOUNCE, BlockTags.BLOCKS_FLUID_FLOW,
         BlockTags.FALL_DAMAGE_RESETTING,
     )
-    private var known: List<List<Holder<Block>>>? = null
-    private var registry: NativeRegistry? = null
+    private val registries = NativeRegistries(::nativeRegistry)
 
-    @Synchronized
-    fun registry(): NativeRegistry {
-        val bound = tags.map { BuiltInRegistries.BLOCK.getTagOrEmpty(it).toList() }
-        registry?.takeIf { bound == known }?.let { return it }
-        return nativeRegistry().also {
-            registry = it
-            known = bound
-        }
-    }
+    fun registry(): NativeRegistry =
+        registries.registry(tags.map { BuiltInRegistries.BLOCK.getTagOrEmpty(it).toList() })
 }
 
 private val OPEN = BlockStateProperties.OPEN

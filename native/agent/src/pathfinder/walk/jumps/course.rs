@@ -18,7 +18,7 @@
  */
 
 use super::run::Launch;
-use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
+use crate::math::{Aabb, BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::terrain::{HEIGHT, Terrain, body_at};
 
 pub(super) const MAX_AIR_TICKS: i32 = 60;
@@ -30,6 +30,8 @@ const AIR_DRAG: f64 = 0.91f32 as f64;
 const FALL_DRAG: f64 = 0.98f32 as f64;
 const GRAVITY: f64 = 0.08;
 const RUN_UP_STEP: f64 = 0.1;
+const PROBE: f64 = 1.0E-3;
+const AROUND: DVec3 = DVec3::new(1.1, 1.51, 1.1);
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -42,6 +44,7 @@ pub(super) struct Course {
     pub distance: f64,
     pub aim: DVec3,
     pub edge: f64,
+    pub is_careful: bool,
 }
 
 impl Course {
@@ -58,6 +61,7 @@ impl Course {
             distance,
             aim: middle,
             edge: f64::MAX,
+            is_careful: false,
         }
     }
 
@@ -72,14 +76,32 @@ impl Course {
 
     pub fn run_up_length(&self, terrain: &Terrain, max: f64) -> f64 {
         let can_stand = |feet: DVec3| {
-            is_supported(terrain, feet)
+            self.is_supported(terrain, feet)
                 && terrain.is_clear(&body_at(feet.x, feet.y, feet.z, HEIGHT))
         };
         self.length_while(max, |length| can_stand(self.behind(length)))
     }
 
     pub fn edge_length(&self, terrain: &Terrain) -> f64 {
-        self.length_while(1.5, |length| is_supported(terrain, self.behind(-length)))
+        self.length_while(1.5, |length| {
+            self.is_supported(terrain, self.behind(-length))
+        })
+    }
+
+    fn is_supported(&self, terrain: &Terrain, feet: DVec3) -> bool {
+        let below = body_at(feet.x, feet.y - PROBE, feet.z, PROBE);
+        let carrier = block_pos(feet - DVec3::Y * PROBE);
+        let is_harmless = || {
+            terrain.is_harmless(carrier)
+                && (!terrain.is_passable(carrier) || terrain.is_harmless_in(&below))
+        };
+        !terrain.is_clear(&below) && (!self.is_careful || is_harmless())
+    }
+
+    pub fn is_near_hazard(&self, terrain: &Terrain, run_up: DVec3, height: f64) -> bool {
+        let way = Aabb::new(run_up.min(self.middle), run_up.max(self.middle));
+        let passed = Aabb::new(way.min - AROUND, way.max + AROUND + DVec3::Y * height);
+        !terrain.is_far_from_harm(&passed) && !terrain.is_harmless_in(&passed)
     }
 
     fn length_while(&self, max: f64, is_floor: impl Fn(f64) -> bool) -> f64 {
@@ -237,11 +259,6 @@ impl Course {
         let (x, z) = (pos.x - self.middle.x, pos.z - self.middle.z);
         0.5 - x.abs().max(z.abs())
     }
-}
-
-/// @agent claude-opus-5-6
-fn is_supported(terrain: &Terrain, feet: DVec3) -> bool {
-    !terrain.is_clear(&body_at(feet.x, feet.y - 1.0E-3, feet.z, 1.0E-3))
 }
 
 /// @agent claude-opus-5-6

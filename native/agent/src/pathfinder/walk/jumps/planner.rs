@@ -20,8 +20,9 @@
 use super::course::Course;
 use super::flight::{Flight, GOOD_MARGIN, Runner};
 use super::run::Run;
+use super::targets::jump_height;
 use crate::math::{BlockPos, DVec3};
-use crate::pathfinder::terrain::Terrain;
+use crate::pathfinder::terrain::{HEIGHT, Terrain};
 use crate::pathfinder::walk::{Abilities, Jump};
 use crate::simulation::Motion;
 use crate::world::Mechanics;
@@ -51,6 +52,7 @@ pub(super) struct Planner {
     can_sprint: bool,
     min_margin: f64,
     max_fall: f64,
+    jump_height: f64,
     ground: Vec<Runner>,
     takeoffs: Vec<Takeoff>,
 }
@@ -69,6 +71,7 @@ impl Planner {
             can_sprint: abilities.can_sprint,
             min_margin,
             max_fall: f64::from(abilities.safe_fall) + extra_fall,
+            jump_height: jump_height(&abilities.traits),
             ground: Vec::new(),
             takeoffs: Vec::new(),
         }
@@ -94,6 +97,20 @@ impl Planner {
         if !self.safe_fall.is_none_or(is_safe) {
             return None;
         }
+        let course = flight.course;
+        let jump = self.best(flight)?;
+        if !course.is_near_hazard(terrain, jump.run_up, HEIGHT + self.jump_height) {
+            return Some(jump);
+        }
+        flight.course = Course {
+            is_careful: true,
+            ..course
+        };
+        self.best(flight)
+    }
+
+    fn best(&mut self, flight: &mut Flight) -> Option<Jump> {
+        let (terrain, from) = (flight.terrain, flight.course.from);
         let min_margin = self.min_margin;
         let cheaper = |one: Option<Jump>, other: Option<Jump>| match (&one, &other) {
             (Some(best), Some(jump))
@@ -204,13 +221,13 @@ impl Planner {
             return None;
         };
         let course = flight.course;
+        self.ground.clear();
+        self.ground
+            .push(Runner::new(flight.terrain, flight.motion, run_up));
         let mut best = None;
         let falls = || course.estimate_launch(run_up, heading, &run.fall(edge), self.can_sprint);
         if is_at_edge && course.middle.y < run_up.y && falls().is_some() {
-            flight.runner = Runner::new(flight.terrain, flight.motion, run_up);
-            for _ in 0..=edge {
-                flight.run(false);
-            }
+            run_until(&mut self.ground, flight, edge + 1);
             best = flight.jump(run_up, (edge as i32 + 1, false, 0), false);
         }
         self.takeoffs.clear();
@@ -226,10 +243,7 @@ impl Planner {
         self.takeoffs
             .sort_by(|one, other| other.margin.total_cmp(&one.margin));
         for takeoff in self.takeoffs.iter().take(TRIED_TAKEOFFS) {
-            flight.runner = Runner::new(flight.terrain, flight.motion, run_up);
-            for _ in 0..takeoff.tick {
-                flight.run(false);
-            }
+            run_until(&mut self.ground, flight, takeoff.tick as usize);
             flight.run(true);
             let jump = flight.jump(run_up, (takeoff.tick, true, 0), best.is_none());
             let is_good = has(&jump, GOOD_MARGIN);
@@ -246,6 +260,9 @@ impl Planner {
         for _ in 0..MAX_GROUND_TICKS {
             self.ground.push(flight.runner);
             flight.run(false);
+            if flight.runner.is_hurt {
+                return false;
+            }
             if flight.runner.player.horizontal_collision && flight.runner.speed() < 0.01 {
                 return false;
             }
@@ -262,7 +279,7 @@ impl Planner {
             flight.runner = *runner;
             flight.run(true);
             let player = flight.runner.player;
-            if player.on_ground {
+            if player.on_ground || flight.runner.is_hurt {
                 continue;
             }
             let (pos, speed) = (player.pos, player.delta_movement);
@@ -276,6 +293,15 @@ impl Planner {
         }
         self.takeoffs
             .sort_by(|one, other| other.margin.total_cmp(&one.margin));
+    }
+}
+
+/// @agent claude-opus-5-6
+fn run_until(ground: &mut Vec<Runner>, flight: &mut Flight, tick: usize) {
+    flight.runner = ground[tick.min(ground.len() - 1)];
+    for _ in ground.len()..=tick {
+        flight.run(false);
+        ground.push(flight.runner);
     }
 }
 

@@ -39,11 +39,12 @@ import net.minecraft.core.BlockPos as McBlockPos
  *
  * @agent claude-opus-5-6
  */
-internal class NativeCopies(private val minY: Int, private val height: Int) {
+internal class NativeCopies(private val minY: Int, private val height: Int) : AutoCloseable {
 
     private val copied = Long2ObjectOpenHashMap<PalettedContainer<BlockState>?>()
     private var registry: NativeRegistry? = null
     private var world: NativeWorld? = null
+    private var isClosed = false
 
     /**
      * The region around [sections]; a section missing in it is unknown.
@@ -52,11 +53,30 @@ internal class NativeCopies(private val minY: Int, private val height: Int) {
     fun region(
         sections: Long2ObjectMap<PalettedContainer<BlockState>?>,
         setBorder: (NativeWorld) -> Unit,
+    ): NativeRegion = try {
+        copy(sections, setBorder)
+    } finally {
+        if (isClosed) release()
+    }
+
+    /**
+     * Gives the memory back. A search of the level still running gets its blocks, which are not kept any more.
+     */
+    @Synchronized
+    override fun close() {
+        isClosed = true
+        release()
+    }
+
+    private fun copy(
+        sections: Long2ObjectMap<PalettedContainer<BlockState>?>,
+        setBorder: (NativeWorld) -> Unit,
     ): NativeRegion {
         val world = world()
         setBorder(world)
         val box = BoundingBox.encapsulatingPositions(sections.keys.map { SectionPos.of(it).origin() }).orElse(EMPTY)
         removeUnknown(world, sections, box)
+        makeRoom(world, sections)
         for (entry in sections.long2ObjectEntrySet()) {
             val (key, states) = entry.longKey to entry.value
             if (copied.containsKey(key) && copied.get(key) === states) continue
@@ -72,8 +92,8 @@ internal class NativeCopies(private val minY: Int, private val height: Int) {
 
     private fun world(): NativeWorld {
         val registry = NativeBlocks.registry()
-        world?.takeIf { registry === this.registry && copied.size <= MAX_SECTIONS }?.let { return it }
-        copied.clear()
+        world?.takeIf { registry === this.registry }?.let { return it }
+        release()
         this.registry = registry
         return NativeWorld(registry, minY, height, Arena.ofAuto()).also { world = it }
     }
@@ -83,11 +103,28 @@ internal class NativeCopies(private val minY: Int, private val height: Int) {
             val at = SectionPos.of(key).origin()
             !sections.containsKey(key) && box.isInside(at)
         }
-        for ((x, z) in unknown.map { SectionPos.x(it) to SectionPos.z(it) }.distinct()) {
-            world.removeColumn(x, z)
-            copied.keys.removeIf { SectionPos.x(it) == x && SectionPos.z(it) == z }
-        }
+        removeColumns(world, unknown.mapTo(HashSet(), ::column))
     }
+
+    /**
+     * Drops the columns without one of [sections] when they would be too many together.
+     */
+    private fun makeRoom(world: NativeWorld, sections: Long2ObjectMap<*>) {
+        if (copied.size + sections.keys.count { !copied.containsKey(it) } <= MAX_SECTIONS) return
+        removeColumns(world, copied.keys.mapTo(HashSet(), ::column) - sections.keys.mapTo(HashSet(), ::column))
+    }
+
+    private fun removeColumns(world: NativeWorld, columns: Set<Pair<Int, Int>>) {
+        for ((x, z) in columns) world.removeColumn(x, z)
+        copied.keys.removeIf { column(it) in columns }
+    }
+
+    private fun release() {
+        world?.let { removeColumns(it, copied.keys.mapTo(HashSet(), ::column)) }
+        world = null
+    }
+
+    private fun column(section: Long) = SectionPos.x(section) to SectionPos.z(section)
 
     private companion object {
         const val MAX_SECTIONS = 1024

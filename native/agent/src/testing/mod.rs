@@ -50,6 +50,8 @@ pub const BUBBLES_UP: u16 = 16;
 pub const BUBBLES_DOWN: u16 = 17;
 pub const WATER: u16 = 18;
 pub const LAVA: u16 = 34;
+pub const FIRE: u16 = 50;
+pub const MAGMA: u16 = 51;
 
 /// @agent claude-opus-5-6
 pub fn registry(mechanics: Mechanics) -> Registry {
@@ -188,6 +190,18 @@ pub fn registry(mechanics: Mechanics) -> Registry {
         }
         blocks.push(Block {
             kinds: BlockKinds::of(kinds),
+            ..Block::default()
+        });
+    }
+    for (kind, shape) in [(BlockKind::Fire, 0), (BlockKind::Magma, 1)] {
+        states.push(BlockState {
+            block: blocks.len() as u16,
+            collision_shape: shape,
+            sturdy_faces: if shape == 1 { 63 } else { 0 },
+            ..BlockState::default()
+        });
+        blocks.push(Block {
+            kinds: BlockKinds::of(&[kind]),
             ..Block::default()
         });
     }
