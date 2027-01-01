@@ -25,11 +25,12 @@ use super::polish::Polisher;
 use super::progress::Budget;
 use super::search::Effort;
 use super::sweep::{Guide, Spread, Sweep};
+use std::slice;
 use std::sync::Arc;
 
 const ROUTES: usize = 12;
 const KEPT: usize = 6;
-const EXPANSION: u64 = 64;
+const EXPANSION: u64 = 20;
 const PATIENCE: usize = 12;
 const WIDTHS: [(f64, f64); 3] = [(2.5, 1.6), (4.5, 3.0), (6.0, 4.0)];
 const SCOUTING: usize = 2;
@@ -37,6 +38,8 @@ const SLOWER: f32 = 4.0;
 const GAIN: f64 = 0.2;
 const GROWTH: f64 = 1.5;
 const DARING: usize = 4;
+const BACK: usize = 120;
+const CLOSER: f64 = 2.0;
 const POLISH: u64 = 15_000;
 const EXPLORING: [(usize, u64); 2] = [(usize::MAX, 112), (12, 448)];
 
@@ -44,6 +47,26 @@ const EXPLORING: [(usize, u64); 2] = [(usize::MAX, 112), (12, 448)];
 struct Careful {
     course: Course,
     field: Field,
+}
+
+/// @agent claude-opus-5-6
+struct Stuck {
+    run: Arc<Run>,
+    back: usize,
+    is_daring: bool,
+}
+
+impl Stuck {
+    fn from(&self) -> usize {
+        self.run.ticks().saturating_sub(self.back)
+    }
+
+    fn further(self) -> Self {
+        Self {
+            back: self.back * 2,
+            ..self
+        }
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -56,6 +79,7 @@ pub(crate) struct Seeker<'a> {
     aim: Aim,
     runs: Vec<Arc<Run>>,
     started: usize,
+    stuck: Option<Stuck>,
     seed: u64,
 }
 
@@ -79,6 +103,7 @@ impl<'a> Seeker<'a> {
             careful,
             runs: Vec::new(),
             started: 0,
+            stuck: None,
             seed: effort.seed,
         }
     }
@@ -110,6 +135,7 @@ impl<'a> Seeker<'a> {
 
     fn start_over(&mut self) {
         self.started += 1;
+        self.stuck = None;
         for attempt in 0.. {
             let is_done = !self.runs.is_empty() || self.budget.is_over();
             if is_done || !self.explore(attempt) {
@@ -131,13 +157,21 @@ impl<'a> Seeker<'a> {
         if field.ticks() == f32::MAX {
             return self.careful.take().is_some();
         }
+        let stuck = self
+            .stuck
+            .take()
+            .filter(|stuck| stuck.from() > 0 && (is_daring || !stuck.is_daring));
+        let from = stuck.as_ref().map_or(0, Stuck::from);
         let wider = 1 + attempt / 2;
         let found = Sweep {
             course,
             field,
             aim: &self.aim,
             guide: Guide::Field,
-            known: &[],
+            known: stuck
+                .as_ref()
+                .map_or(&[], |stuck| slice::from_ref(&stuck.run)),
+            from,
             spread: Spread {
                 landings: 40 * wider,
                 per_area: 12 * wider,
@@ -152,7 +186,18 @@ impl<'a> Seeker<'a> {
         }
         .run(self.budget);
         field.renew();
-        self.offer(found);
+        self.stuck = match (stuck, found.stuck) {
+            (Some(old), Some(new)) if left_of(&new) > left_of(&old.run) - CLOSER => {
+                Some(old.further())
+            }
+            (Some(old), None) => Some(old.further()),
+            (_, new) => new.map(|run| Stuck {
+                run: Arc::new(run),
+                back: BACK,
+                is_daring,
+            }),
+        };
+        self.offer(found.runs);
         true
     }
 
@@ -189,6 +234,7 @@ impl<'a> Seeker<'a> {
             aim: &self.aim,
             guide,
             known: &self.runs,
+            from: 0,
             spread,
             stages,
             window: SLOWER,
@@ -198,7 +244,7 @@ impl<'a> Seeker<'a> {
             seed: self.seed,
         }
         .run(budget);
-        self.offer(found);
+        self.offer(found.runs);
     }
 
     fn polish(&mut self, budget: Budget) {
@@ -236,4 +282,9 @@ fn measure(course: &Course, field: &mut Field, budget: Budget) {
     while !budget.is_over() && field.advance(&course.terrain) {
         budget.spend(EXPANSION);
     }
+}
+
+/// @agent claude-opus-5-6
+fn left_of(run: &Run) -> f64 {
+    run.time - run.ticks() as f64
 }

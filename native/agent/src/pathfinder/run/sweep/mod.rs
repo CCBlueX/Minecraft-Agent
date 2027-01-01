@@ -29,7 +29,7 @@ use super::hop::{Flight, Hop};
 use super::lane::{Lane, SPEED_WORTH};
 use super::progress::Budget;
 use super::random::Random;
-use crate::simulation::Player;
+use crate::simulation::{Input, Player};
 use expansion::{Expansion, Found};
 use landing::{Bucket, Known, Landing, Link, ROOT};
 use rayon::prelude::*;
@@ -57,6 +57,7 @@ pub(crate) struct Sweep<'a> {
     pub aim: &'a Aim,
     pub guide: Guide<'a>,
     pub known: &'a [Arc<Run>],
+    pub from: usize,
     pub spread: Spread,
     pub stages: &'a [(usize, u64)],
     pub window: f32,
@@ -66,8 +67,14 @@ pub(crate) struct Sweep<'a> {
     pub seed: u64,
 }
 
+/// @agent claude-opus-5-6
+pub(crate) struct Swept {
+    pub runs: Vec<Run>,
+    pub stuck: Option<Run>,
+}
+
 impl Sweep<'_> {
-    pub fn run(&mut self, budget: Budget) -> Vec<Run> {
+    pub fn run(&mut self, budget: Budget) -> Swept {
         let runner = self.course.runner();
         let mut waiting: BTreeMap<usize, Bucket> = BTreeMap::new();
         let first = Landing {
@@ -83,9 +90,12 @@ impl Sweep<'_> {
             },
             known: None,
         };
-        waiting.entry(0).or_default().add(0, first);
+        if self.from == 0 {
+            waiting.entry(0).or_default().add(0, first);
+        }
         for (index, run) in self.known.iter().enumerate() {
-            for (tick, landing) in self.landings_of(index as u8, run) {
+            let landings = self.landings_of(index as u8, run).into_iter();
+            for (tick, landing) in landings.filter(|&(tick, _)| tick >= self.from) {
                 waiting.entry(tick).or_default().landings.push(landing);
             }
         }
@@ -95,7 +105,7 @@ impl Sweep<'_> {
         };
         let mut links: Vec<(Link, Option<Known>)> = Vec::new();
         let mut finished: Vec<(f64, Link)> = Vec::new();
-        let (mut closest, mut closest_tick) = (f32::MAX, 0);
+        let (mut closest, mut closest_tick, mut last) = (f32::MAX, self.from, None);
         while let Some((tick, bucket)) = waiting.pop_first() {
             let is_late = finished
                 .first()
@@ -118,15 +128,19 @@ impl Sweep<'_> {
                 .iter()
                 .map(|landing| self.field.spot_of(&landing.runner.player))
                 .collect();
-            for &index in spots.iter().flatten() {
+            let first = links.len() as u32;
+            links.extend(kept.iter().map(|landing| (landing.link, landing.known)));
+            for (at, index) in spots.iter().enumerate() {
+                let Some(index) = *index else {
+                    continue;
+                };
                 self.field.prepare(&self.course.terrain, index);
                 let left = self.field.spot(index).left;
                 if left < closest {
                     (closest, closest_tick) = (left, tick);
+                    last = Some(first as usize + at);
                 }
             }
-            let first = links.len() as u32;
-            links.extend(kept.iter().map(|landing| (landing.link, landing.known)));
             let expanded = self.expand(tick, first, &kept, &spots, budget);
             for Found {
                 spot,
@@ -156,7 +170,13 @@ impl Sweep<'_> {
             let links = links.len() * size_of::<(Link, Option<Known>)>();
             budget.progress.hold(held + links + self.field.bytes());
         }
-        self.runs(&links, finished)
+        let stuck = last
+            .filter(|_| finished.is_empty())
+            .and_then(|last| self.stuck(&links, last, closest));
+        Swept {
+            runs: self.runs(&links, finished),
+            stuck,
+        }
     }
 
     fn expand(
@@ -264,7 +284,24 @@ impl Sweep<'_> {
         found
     }
 
+    fn stuck(&self, links: &[(Link, Option<Known>)], last: usize, left: f32) -> Option<Run> {
+        let (link, known) = links[last];
+        if known.is_some() || link.from == ROOT {
+            return None;
+        }
+        let inputs = self.inputs(links, link);
+        let run = self.course.trail(&inputs);
+        Some(Run {
+            time: inputs.len() as f64 + f64::from(left),
+            ..run
+        })
+    }
+
     fn route(&self, links: &[(Link, Option<Known>)], last: Link) -> Option<Run> {
+        self.course.follow(&self.inputs(links, last))
+    }
+
+    fn inputs(&self, links: &[(Link, Option<Known>)], last: Link) -> Vec<Input> {
         let mut hops = vec![last.hop];
         let mut runner = self.course.runner();
         let mut inputs = Vec::new();
@@ -293,6 +330,6 @@ impl Sweep<'_> {
                 inputs.push(input);
             }
         }
-        self.course.follow(&inputs)
+        inputs
     }
 }

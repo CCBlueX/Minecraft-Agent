@@ -175,6 +175,20 @@ impl Course {
         None
     }
 
+    pub(crate) fn trail(&self, inputs: &[Input]) -> Run {
+        let mut runner = self.runner();
+        let mut path = vec![runner.player];
+        for input in inputs {
+            self.advance(&mut runner, input);
+            path.push(runner.player);
+        }
+        Run {
+            inputs: inputs.to_vec(),
+            path,
+            ..Run::default()
+        }
+    }
+
     pub(crate) fn press(&self, runner: &Runner, step: Step) -> Input {
         let trig = self.motion.mechanics().trig();
         let step = Step {
