@@ -18,8 +18,11 @@
  */
 
 mod agent;
+mod farm;
 mod gear;
+mod loot;
 mod plan;
 mod puppet;
 mod shoot;
+mod sleep;
 mod work;

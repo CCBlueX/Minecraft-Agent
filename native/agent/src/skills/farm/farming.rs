@@ -54,6 +54,9 @@ impl Agent {
                 break;
             };
             let is_done = self.work(work).await;
+            if !is_done {
+                self.step(format!("could not {work}"));
+            }
             if is_done && matches!(work, Work::Harvest(_)) {
                 harvested += 1;
                 self.pick_up(&produce, 3.0).await;
@@ -71,7 +74,11 @@ impl Agent {
 
     async fn work(&self, work: Work) -> bool {
         let pos = work.pos();
-        if !self.walk_into_reach(pos).await {
+        let sides = match work {
+            Work::Sow { .. } | Work::Till(_) => &[Direction::Up][..],
+            Work::Harvest(_) | Work::Fertilize(_) => &Direction::ALL,
+        };
+        if !self.walk_into_reach(pos, sides).await {
             return false;
         }
         let catalog = self.catalog();
@@ -81,14 +88,14 @@ impl Agent {
                 let region = self.terrain();
                 let state = region.region().block_state(pos);
                 if catalog.block_name(state) == "sweet_berry_bush" {
-                    self.use_on(pos, &[], &Direction::ALL).await
+                    self.use_on(pos, &[], sides).await
                 } else {
                     self.break_block(pos).await
                 }
             }
-            Work::Sow { soil, seed } => self.use_on(soil, &[seed], &[Direction::Up]).await,
-            Work::Fertilize(_) => self.use_on(pos, &item("bone_meal"), &Direction::ALL).await,
-            Work::Till(_) => self.use_on(pos, &hoes(&catalog), &[Direction::Up]).await,
+            Work::Sow { soil, seed } => self.use_on(soil, &[seed], sides).await,
+            Work::Fertilize(_) => self.use_on(pos, &item("bone_meal"), sides).await,
+            Work::Till(_) => self.use_on(pos, &hoes(&catalog), sides).await,
         }
     }
 

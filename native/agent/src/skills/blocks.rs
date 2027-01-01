@@ -19,13 +19,14 @@
 
 use super::agent::Agent;
 use super::body::Body;
-use super::travel::Reach;
-use crate::item::{Click, HOTBAR, Inventory, Item};
-use crate::math::{Aabb, BlockPos, Direction, block_pos};
+use crate::item::{Click, HOTBAR, Inventory, Item, ItemStack};
+use crate::math::{Aabb, BlockPos, DVec3, Direction, block_pos};
 use crate::navigation::{Ending, Hit, find_visible, pick};
 use crate::pathfinder::route::{Goal, Near};
 use crate::tick::{next_tick, tick_within, within};
 use crate::world::{BlockFlag, BlockKind, Region};
+
+const DROP_TICKS: u32 = 6;
 
 /// @agent claude-opus-5-6
 enum Aim {
@@ -203,11 +204,16 @@ impl Agent {
     }
 
     pub async fn open_block(&self, pos: BlockPos) -> bool {
-        if !self.walk_into_reach(pos).await {
+        if !self.walk_into_reach(pos, &Direction::ALL).await {
             return false;
         }
+        let has_items = || self.read(|body| body.inventory().carried().next().is_some());
+        let had_items = has_items();
+        let is_shown = || {
+            let is_open = self.read(|body| body.menu().is_open());
+            is_open && (has_items() || !had_items)
+        };
         for _ in 0..4 {
-            let is_shown = || self.read(|body| body.menu().is_open());
             if self.use_block(pos, &Direction::ALL).await && tick_within(10, is_shown).await {
                 return true;
             }
@@ -223,41 +229,45 @@ impl Agent {
         });
     }
 
+    fn nearest_drop(&self, items: &[Item], radius: f64, skipped: &[i32]) -> Option<(i32, DVec3)> {
+        let pos = self.player().pos;
+        self.read(|body| {
+            let drops = body.entities().iter().filter(|entity| {
+                let fits = |item: &ItemStack| body.inventory().has_room_for(item, body.catalog());
+                let is_wanted = |item: &&ItemStack| items.contains(&item.item) && fits(item);
+                let is_near = entity.distance_to(pos) < radius;
+                is_near
+                    && !skipped.contains(&entity.id)
+                    && entity.item.as_ref().filter(is_wanted).is_some()
+            });
+            let nearest =
+                drops.min_by(|one, other| one.distance_to(pos).total_cmp(&other.distance_to(pos)));
+            nearest.map(|entity| (entity.id, entity.pos))
+        })
+    }
+
     pub async fn pick_up(&self, items: &[Item], radius: f64) -> u32 {
         let count = || self.read(|body| body.inventory().count(items));
         let before = count();
         let mut skipped = Vec::new();
-        loop {
-            let pos = self.player().pos;
-            let found = self.read(|body| {
-                let wanted = body.entities().iter().filter(|entity| {
-                    let item = entity.item.as_ref();
-                    let fits = |item| body.inventory().has_room_for(item, body.catalog());
-                    entity.distance_to(pos) < radius
-                        && !skipped.contains(&entity.id)
-                        && item.is_some_and(|item| items.contains(&item.item) && fits(item))
-                });
-                let nearest = wanted
-                    .min_by(|one, other| one.distance_to(pos).total_cmp(&other.distance_to(pos)));
-                nearest.map(|entity| (entity.id, entity.pos))
-            });
-            let Some((id, center)) = found else {
-                return count().saturating_sub(before);
-            };
+        let is_dropped = || count() > before || self.nearest_drop(items, radius, &[]).is_some();
+        tick_within(DROP_TICKS, is_dropped).await;
+        while let Some((id, center)) = self.nearest_drop(items, radius, &skipped) {
             let near = Near {
                 center,
                 radius: 0.9,
             };
-            let is_there = near.is_goal(self.feet());
             let is_taken =
                 || self.read(|body| body.entities().iter().all(|entity| entity.id != id));
-            let walk = self.walk_with(near, self.digging());
-            if !is_there && within(200, walk).await != Some(Ending::Arrived)
-                || !tick_within(30, is_taken).await
-            {
+            let is_there = near.is_goal(self.feet()) || {
+                let walk = self.walk_with(near, self.digging());
+                within(200, walk).await == Some(Ending::Arrived)
+            };
+            if !is_there || !tick_within(30, is_taken).await {
                 skipped.push(id);
             }
         }
+        count().saturating_sub(before)
     }
 
     pub fn has(&self, items: &[Item], count: u32) -> bool {
@@ -266,10 +276,5 @@ impl Agent {
 
     pub fn has_room(&self) -> bool {
         self.read(|body| body.inventory().empty_slots() > 0)
-    }
-
-    pub fn can_reach(&self, pos: BlockPos) -> bool {
-        let terrain = self.terrain();
-        Reach { pos, terrain }.is_goal(self.feet())
     }
 }

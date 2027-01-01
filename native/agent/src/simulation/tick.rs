@@ -109,12 +109,19 @@ impl Player {
     ) {
         let Tick { motion, input, .. } = tick;
         let can_sprint = motion.traits().can_sprint;
+        let is_slowed = motion.traits().is_slowed_by_item();
         let has_forward = input.forward > 0;
         self.sprint_window = self.sprint_window.saturating_sub(1);
-        if self.was_sneaking || input.forward < 0 {
+        if self.was_sneaking || is_slowed || input.forward < 0 {
             self.sprint_window = 0;
         }
-        if !self.is_sprinting && has_forward && can_sprint && !is_shallow && is_unhindered {
+        if !self.is_sprinting
+            && has_forward
+            && can_sprint
+            && !is_shallow
+            && is_unhindered
+            && !is_slowed
+        {
             if !self.had_forward {
                 if self.sprint_window > 0 {
                     self.is_sprinting = true;

@@ -22,8 +22,18 @@ use azalea::entity::inventory::Inventory;
 use azalea::entity::{ActiveEffects, PlayerAbilities};
 use azalea::local_player::Hunger;
 use azalea::registry::builtin::{Attribute, ItemKind, MobEffect};
-use azalea::registry::item::components::EquipmentSlot;
-use minecraft_agent::simulation::MotionTraits;
+use azalea::registry::item::components::{EquipmentSlot, UseEffects};
+use azalea::registry::item::{ItemComponentsExt, ItemStack};
+use minecraft_agent::simulation::{ItemUse, MotionTraits};
+
+/// @agent claude-opus-5-6
+fn item_use(held: &ItemStack) -> ItemUse {
+    let effects = held.get_component::<UseEffects>();
+    effects.map_or_else(ItemUse::default, |effects| ItemUse {
+        speed: effects.speed_multiplier,
+        can_sprint: effects.can_sprint,
+    })
+}
 
 /// @agent claude-opus-5-6
 pub(super) fn traits(
@@ -32,6 +42,7 @@ pub(super) fn traits(
     inventory: &Inventory,
     hunger: &Hunger,
     abilities: &PlayerAbilities,
+    is_using_item: bool,
 ) -> MotionTraits {
     let vanilla = MotionTraits::default();
     let value = |attribute: Attribute, default: f32| {
@@ -65,6 +76,7 @@ pub(super) fn traits(
         has_weaving: has(MobEffect::Weaving),
         walks_on_powder_snow: boots.is_some_and(|boots| boots.kind() == ItemKind::LeatherBoots),
         can_sprint: hunger.is_enough_to_sprint() || abilities.can_fly,
+        item_use: is_using_item.then(|| item_use(inventory.held_item())),
         ..vanilla
     }
     .with_speed(speed.unwrap_or(f64::from(0.1f32)))

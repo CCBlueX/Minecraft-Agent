@@ -178,7 +178,7 @@ impl<'a> Scene<'a> {
         let slot = slot.or_else(|| (self.off_hand() == kind).then_some(OFFHAND));
         slot.is_some_and(|slot| {
             let item = self.body.inventory().get(slot).item;
-            self.body.is_on_cooldown(item)
+            self.body.cooldown(item) > 0
         })
     }
 

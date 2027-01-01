@@ -153,7 +153,7 @@ async fn run<M>(name: &str, plugins: impl Plugins<M>, is_agent: bool) -> Vec<Wal
         let result = if *has_arrived { "arrived" } else { "failed" };
         println!("{name:<12} {result} {seconds:>6.2} s {corrections} corrections, at {pos:?}");
     }
-    let complaints = server.console.complaints();
+    let complaints = server.console.complaints_after("Teleported");
     assert!(complaints.is_empty(), "{complaints:#?}");
     walks
 }

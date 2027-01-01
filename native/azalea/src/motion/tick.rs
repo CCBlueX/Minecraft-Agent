@@ -40,7 +40,7 @@ use minecraft_agent::world::{BlockKind, Fluid, Mechanics, Region, World};
 pub struct PlayerState {
     pub player: Player,
     pub motion: Motion,
-    pub is_using_item: bool,
+    pub expects_use: Option<bool>,
 }
 
 /// @agent claude-opus-5-6
@@ -55,7 +55,7 @@ pub(super) fn add_state(
                 ..Player::default()
             },
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
-            is_using_item: false,
+            expects_use: None,
         };
         commands
             .entity(bot)
@@ -80,13 +80,13 @@ pub(crate) struct Bot {
     jumping: &'static Jumping,
     movement: &'static ClientMovementState,
     sleeping: &'static SleepingPos,
-    is_using_item: &'static AbstractLivingUsingItem,
     traits: (
         &'static AttributeValues,
         &'static ActiveEffects,
         &'static Inventory,
         &'static Hunger,
         &'static PlayerAbilities,
+        &'static AbstractLivingUsingItem,
     ),
     is_dead: Has<Dead>,
 }
@@ -94,7 +94,6 @@ pub(crate) struct Bot {
 /// @agent claude-opus-5-6
 pub(crate) fn adopt_state(mut bots: Query<Bot, (With<HasClientLoaded>, With<LocalEntity>)>) {
     for mut bot in &mut bots {
-        bot.state.is_using_item = **bot.is_using_item;
         bot.adopt();
     }
 }
@@ -134,13 +133,9 @@ impl BotItem<'_, '_> {
     }
 
     fn adopt(&mut self) {
-        let (attributes, effects, inventory, hunger, abilities) = self.traits;
-        let mut traits = traits(attributes, effects, inventory, hunger, abilities);
-        let is_slowed = self.state.is_using_item;
-        if is_slowed {
-            traits.walking_speed *= 0.2;
-            traits.sprinting_speed *= 0.2;
-        }
+        let (attributes, effects, inventory, hunger, abilities, using) = self.traits;
+        let is_using = self.state.expects_use.take().unwrap_or(**using);
+        let traits = traits(attributes, effects, inventory, hunger, abilities, is_using);
         if *self.state.motion.traits() != traits {
             self.state.motion = Motion::new(Mechanics::V26_4_1, traits);
         }
@@ -151,7 +146,7 @@ impl BotItem<'_, '_> {
             player.support = None;
         }
         player.delta_movement = dvec3(self.physics.velocity);
-        player.is_sprinting = **self.sprinting && !is_slowed;
+        player.is_sprinting = **self.sprinting;
     }
 
     fn input(&self) -> Input {
@@ -167,7 +162,7 @@ impl BotItem<'_, '_> {
             left: axis(direction.left(), direction.right()),
             jump: **self.jumping,
             sneak: self.movement.trying_to_crouch,
-            sprint: self.movement.trying_to_sprint && !self.state.is_using_item,
+            sprint: self.movement.trying_to_sprint,
             ledge_stop: LedgeStop::Sneaking,
         }
     }

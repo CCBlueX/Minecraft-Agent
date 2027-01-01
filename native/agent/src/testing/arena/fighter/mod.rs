@@ -25,7 +25,7 @@ use crate::item::{Effect, EffectKind, Inventory, Item, ItemKind, ItemStack, Menu
 use crate::math::{Aabb, BlockPos, DVec3};
 use crate::navigation::Rotation;
 use crate::pathfinder::terrain::Terrain;
-use crate::simulation::{Input, Motion, MotionTraits, Player, Pose};
+use crate::simulation::{Input, ItemUse, Motion, MotionTraits, Player, Pose};
 use crate::skills::{Entity, Hand, Living, Vitals};
 use crate::testing::arena::Ground;
 use crate::world::Mechanics;
@@ -181,10 +181,6 @@ impl Fighter {
         self.cooldowns.push((item, ticks));
     }
 
-    fn is_cooling(&self, item: Item) -> bool {
-        self.cooldowns.iter().any(|(other, _)| *other == item)
-    }
-
     pub(super) fn blocks(&self, from: DVec3) -> bool {
         let is_up = self
             .using
@@ -249,17 +245,18 @@ impl Fighter {
 
     pub(super) fn travel(&mut self) -> f64 {
         self.pass();
-        let is_using = self.using.is_some() || self.blocks_with_sword;
         let speed = self.effect(EffectKind::Speed);
         let speed = speed.map_or(1.0, |effect| 1.0 + 0.2 * f64::from(effect.amplifier + 1));
-        let speed = f64::from(0.1f32) * speed * if is_using { f64::from(0.2f32) } else { 1.0 };
-        let traits = MotionTraits::default().with_speed(speed);
+        let speed = f64::from(0.1f32) * speed;
+        let is_using = self.using.is_some() || self.blocks_with_sword;
+        let traits = MotionTraits {
+            item_use: is_using.then(ItemUse::default),
+            ..MotionTraits::default().with_speed(speed)
+        };
         if *self.motion.traits() != traits {
             self.motion = Motion::new(Mechanics::V26_4_1, traits);
         }
-        self.player.is_sprinting &= !is_using;
-        let mut input = self.input;
-        input.sprint &= !is_using;
+        let input = self.input;
         let (height, fallen) = (self.player.pos.y, self.player.fall_distance);
         let terrain = self
             .terrain

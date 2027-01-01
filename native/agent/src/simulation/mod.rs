@@ -38,4 +38,4 @@ pub use motion::Motion;
 pub use player::Player;
 pub use pose::{Pose, Stuck};
 pub use shot::{Flight, Shot};
-pub use traits::MotionTraits;
+pub use traits::{ItemUse, MotionTraits};

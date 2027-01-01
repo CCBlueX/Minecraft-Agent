@@ -19,7 +19,7 @@
 
 use super::{motion, region};
 use crate::math::{BlockPos, DVec3};
-use crate::simulation::{Input, Motion, MotionTraits, Player, Pose, Stuck};
+use crate::simulation::{Input, ItemUse, Motion, MotionTraits, Player, Pose, Stuck};
 use crate::testing::{
     AIR, BUBBLES_UP, COBWEB, LADDER, POWDER_SNOW, SCAFFOLDING, SLIME, STONE, WATER, world,
 };
@@ -103,6 +103,38 @@ fn jumps_as_high_as_its_traits_allow(#[case] traits: MotionTraits, #[case] heigh
         top = top.max(player.pos.y - 1.0);
     }
     assert!((top - height).abs() < 0.05, "{top}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(Mechanics::V1_8)]
+#[case(Mechanics::V26_4_1)]
+fn walks_at_a_fifth_while_using_an_item(#[case] mechanics: Mechanics) {
+    let region = floor_with(mechanics, AIR);
+    let walked = |item_use, sprint| {
+        let motion = Motion::new(
+            mechanics,
+            MotionTraits {
+                item_use,
+                ..MotionTraits::default()
+            },
+        );
+        let mut player = Player::standing_at(DVec3::new(0.5, 1.0, 0.5));
+        let forward = Input {
+            forward: 1,
+            sprint,
+            ..Input::default()
+        };
+        for _ in 0..5 {
+            player.tick(&region, &motion, &forward);
+        }
+        player.pos.z - 0.5
+    };
+    let eating = walked(Some(ItemUse::default()), true);
+    assert!(
+        (eating / walked(None, false) - 0.2).abs() < 0.02,
+        "{eating}"
+    );
 }
 
 #[test]

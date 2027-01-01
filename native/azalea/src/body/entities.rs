@@ -89,6 +89,7 @@ impl SeenItem<'_, '_> {
             is_sneaking: self.is_sneaking.is_some_and(|is_sneaking| **is_sneaking),
             is_sprinting: self.is_sprinting.is_some_and(|is_sprinting| **is_sprinting),
             hurt_time: looks.hurt_time,
+            swing_time: looks.swing_time,
             is_baby: self.is_baby.is_some_and(|is_baby| **is_baby),
             is_sheared: self.is_sheared.is_some_and(|is_sheared| **is_sheared),
             wool_color: looks.wool_color,

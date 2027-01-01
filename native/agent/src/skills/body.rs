@@ -53,9 +53,9 @@ pub trait Body: navigation::Body + Any + Send {
         3.0
     }
 
-    fn is_using_item(&self) -> bool;
+    fn cooldown(&self, item: Item) -> u32;
 
-    fn is_on_cooldown(&self, item: Item) -> bool;
+    fn is_using_item(&self) -> bool;
 
     fn destroy_ticks(&self, slot: usize, state: u16) -> f32;
 

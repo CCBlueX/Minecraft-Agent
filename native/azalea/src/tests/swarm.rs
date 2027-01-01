@@ -168,6 +168,11 @@ async fn a_swarm_walks() {
     );
     if !is_azalea {
         assert!(reached > count, "{walks:?}");
-        assert_eq!(corrections, 0, "{:#?}", server.console.complaints());
+        assert_eq!(
+            corrections,
+            0,
+            "{:#?}",
+            server.console.complaints_after("Teleported")
+        );
     }
 }

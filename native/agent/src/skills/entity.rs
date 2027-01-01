@@ -55,6 +55,7 @@ pub struct Living {
     pub used_hand: Option<Hand>,
     pub is_sneaking: bool,
     pub is_sprinting: bool,
+    pub swing_time: u8,
     pub is_baby: bool,
     pub is_sheared: bool,
     pub wool_color: Option<u8>,

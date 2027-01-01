@@ -155,8 +155,9 @@ impl Body for Fighter {
         self.using.is_some() || self.blocks_with_sword
     }
 
-    fn is_on_cooldown(&self, item: Item) -> bool {
-        self.is_cooling(item)
+    fn cooldown(&self, item: Item) -> u32 {
+        let cooldown = self.cooldowns.iter().find(|(other, _)| *other == item);
+        cooldown.map_or(0, |(_, ticks)| *ticks)
     }
 
     fn destroy_ticks(&self, _: usize, _: u16) -> f32 {
@@ -199,7 +200,7 @@ impl Body for Fighter {
     fn use_item(&mut self, hand: Hand) -> bool {
         let slot = self.slot(hand);
         let held = self.inventory.get(slot).clone();
-        if held.is_empty() || self.is_using_item() || self.is_cooling(held.item) {
+        if held.is_empty() || self.is_using_item() || self.cooldown(held.item) > 0 {
             return false;
         }
         let kind = kit::kind(held.item);

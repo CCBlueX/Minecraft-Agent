@@ -26,6 +26,7 @@ mod rules;
 mod vec;
 mod world;
 
+pub use body::{Hud, Sidebar};
 pub use client::AgentClientExt;
 pub use minecraft_agent as agent;
 pub use minecraft_agent::navigation::Options;

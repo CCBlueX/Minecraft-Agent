@@ -18,6 +18,7 @@
  */
 
 mod crafting;
+mod moving;
 mod smelting;
 mod station;
 
