@@ -51,13 +51,13 @@ fun main(arguments: Array<String>) {
  * @agent claude-opus-5-6
  */
 private fun walk(): Vec3 {
-    val block = NativeBlock(emptySet(), emptySet(), 0.6f, 1f, 1f, 0f, 1f)
+    val block = NativeBlock(emptySet(), emptySet(), 0.6f, 1f, 1f, 0f, 1f, "stone")
     val cube = NativeShape(doubleArrayOf(0.0, 0.0, 0.0, 1.0, 1.0, 1.0))
     val air = NativeState(
         0, 0, NativeShape.EMPTY, NativeShape.EMPTY, setOf(NativeFlag.AIR), FluidState.EMPTY, emptySet(), null, 0f,
     )
     val stone = NativeState(1, 1, cube, cube, emptySet(), FluidState.EMPTY, emptySet(), null, 1.5f)
-    val registry = NativeRegistry(NativeMechanics.V26_4_1, listOf(block, block), listOf(air, stone))
+    val registry = NativeRegistry(NativeMechanics.V26_4_1, listOf(block, block), listOf(air, stone), emptyList())
     val player = NativePlayer().apply {
         pos = Vec3(0.5, 1.0, 0.5)
         onGround = true

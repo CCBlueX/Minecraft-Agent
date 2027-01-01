@@ -67,6 +67,14 @@ pub unsafe fn get_mut<'a, T>(pointer: *mut T, name: &'static str) -> Result<&'a 
 }
 
 /// @agent claude-opus-5-6
+pub unsafe fn write(text: &str, buffer: *mut u8, capacity: u32) -> Result<i32, Error> {
+    let buffer = unsafe { array_mut(buffer, capacity, "the text") }?;
+    let length = text.len().min(buffer.len());
+    buffer[..length].copy_from_slice(&text.as_bytes()[..length]);
+    Ok(text.len() as i32)
+}
+
+/// @agent claude-opus-5-6
 pub unsafe fn free<T>(pointer: *mut T) -> i32 {
     guard(|| {
         if !pointer.is_null() {

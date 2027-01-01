@@ -42,3 +42,24 @@ pub fn normalize(vector: DVec3) -> DVec3 {
         vector / length
     }
 }
+
+/// @agent claude-opus-5-6
+pub fn wrap_degrees(angle: f32) -> f32 {
+    let wrapped = angle % 360.0;
+    if wrapped >= 180.0 {
+        wrapped - 360.0
+    } else if wrapped < -180.0 {
+        wrapped + 360.0
+    } else {
+        wrapped
+    }
+}
+
+/// @agent claude-opus-5-6
+pub fn right_of(way: DVec3) -> DVec3 {
+    let length = way.x.hypot(way.z);
+    match length > 1.0e-6 {
+        true => DVec3::new(-way.z / length, 0.0, way.x / length),
+        false => DVec3::X,
+    }
+}

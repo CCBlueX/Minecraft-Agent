@@ -36,8 +36,11 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
   `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in `run`),
   `navigation` (follows a route through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and
-  guards as futures), `item` (inventory, menus, recipes), `skills` (`Agent` runs them on a `Body`, `obtain` plans
-  through them), `testing` (small worlds for tests and benches).
+  guards as futures), `item` (inventory, menus, recipes),
+  `prediction` (where a player will be in some ticks), `skills` (`Agent` runs them on a `Body`, `obtain` plans through
+  them), `testing` (small worlds for tests and benches, `testing::arena` for fights against a scripted opponent).
+  `skills::fight` picks moves, targets and blocks by `Scores`, which a host changes; what it does besides striking is a
+  `Technique`. A change to it is compared with the `duels` table at the same seeds.
   A skill is a pure choice plus an async run as an `Agent` method; what it does each tick is a `Task`.
   `agent.survive(work)` stops `work` while a `Need` exists (hide, sleep, eat). `skills::build` builds a `Blueprint`:
   `Palette` names the states, `ways` says where to click and look. `skills::flight` flies with the followers of
@@ -45,6 +48,11 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   `Agent::compute`, whose jobs the host runs on other threads (`take_jobs`).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
+  `NativeSenses` shows it a player's inventory, state and the entities around it from the types of `world`, so a new
+  field of `skills::Entity` needs its place in `ffi::entity` and there.
+  `NativeFight` has the library play `Fight.builtIn` through `NativeActions`, a table of functions it calls while it
+  ticks; `BuiltInFight` plays what it cannot (`canFight`). A changed fight is compared on `fightBenchmark` with the
+  `duels` table; `JAVA_TOOL_OPTIONS=-Dnet.ccbluex.agent.native=none` runs it on Kotlin alone.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
   `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`). Its server
@@ -125,6 +133,8 @@ Rust, in `native/` (and in `native/azalea/`, a workspace of its own):
 cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
 PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
 cargo bench   # `--bench follow` is the cost of one walked tick
+cargo run --release --features testing --example duels -- 200   # fights, same checksum on any THREADS
+cargo run --release --features testing --example arrows -- 200   # shots that hit, by distance
 cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
 cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea

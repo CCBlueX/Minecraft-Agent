@@ -32,7 +32,7 @@ use std::ffi::c_void;
 use std::sync::Arc;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 #[repr(C)]
 pub struct View {
     pub reach: f64,
@@ -97,6 +97,23 @@ struct Limbs<'a> {
     pressed: &'a mut Pressed,
 }
 
+impl View {
+    pub fn rotation(&self) -> Rotation {
+        rotation(self.sent)
+    }
+
+    pub fn view(&self) -> Rotation {
+        rotation(self.moving)
+    }
+}
+
+impl Pressed {
+    pub fn look(&mut self, rotation: Rotation, purpose: LookPurpose) {
+        self.look = [rotation.y_rot, rotation.x_rot];
+        self.purpose = purpose as u8 + 1;
+    }
+}
+
 /// @agent claude-opus-5-6
 fn rotation([y_rot, x_rot]: [f32; 2]) -> Rotation {
     Rotation { y_rot, x_rot }
@@ -112,11 +129,11 @@ impl Body for Limbs<'_> {
     }
 
     fn rotation(&self) -> Rotation {
-        rotation(self.view.sent)
+        self.view.rotation()
     }
 
     fn view(&self) -> Rotation {
-        rotation(self.view.moving)
+        self.view.view()
     }
 
     fn turning(&self) -> Turning {
@@ -137,8 +154,7 @@ impl Body for Limbs<'_> {
     }
 
     fn look(&mut self, rotation: Rotation, purpose: LookPurpose) {
-        self.pressed.look = [rotation.y_rot, rotation.x_rot];
-        self.pressed.purpose = purpose as u8 + 1;
+        self.pressed.look(rotation, purpose);
     }
 
     fn press(&mut self, input: &simulation::Input) {

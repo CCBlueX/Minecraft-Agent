@@ -53,11 +53,11 @@ internal class BuiltInFight(
     val body: AgentBody,
     val skillLevel: SkillLevel,
     val personality: Personality,
-    val rules: Rules,
+    override val rules: Rules,
     val random: Random = Random(),
     val clock: () -> Long = System::currentTimeMillis,
     val tactics: Tactics = Tactics.DEFAULT,
-) : Fight {
+) : RuledFight {
 
     val player: Player get() = body.player
     val style: FightingStyle get() = personality.fighting
@@ -180,10 +180,7 @@ internal class BuiltInFight(
 
     /** @agent gemini-4-neon */
     override fun damaged(agent: Agent, attacker: Entity?) {
-        val source = (attacker as? Projectile)?.owner ?: attacker
-        val living = (source as? LivingEntity)?.takeUnless {
-            it === player || agent.senses?.isTeammate(it) == true
-        }
+        val living = enemyBehind(agent, attacker)
         if (living != null) {
             this.attacker = living
             attackedAt = tick
@@ -192,6 +189,16 @@ internal class BuiltInFight(
         }
         tally.hurt()
         hurt = true
+    }
+
+    /**
+     * Who to hold a hit by [attacker] against: whoever shot it, but never a teammate.
+     *
+     * @agent gemini-4-neon
+     */
+    fun enemyBehind(agent: Agent, attacker: Entity?): LivingEntity? {
+        val source = (attacker as? Projectile)?.owner ?: attacker
+        return (source as? LivingEntity)?.takeUnless { it === player || agent.senses?.isTeammate(it) == true }
     }
 
     /** @agent gemini-4-neon */

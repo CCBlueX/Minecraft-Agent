@@ -20,7 +20,7 @@
 use glam::DVec3;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Aabb {
     pub min: DVec3,
     pub max: DVec3,

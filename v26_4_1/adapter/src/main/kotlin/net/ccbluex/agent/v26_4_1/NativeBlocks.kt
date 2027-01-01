@@ -63,8 +63,12 @@ import net.minecraft.world.phys.shapes.VoxelShape as McVoxelShape
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun nativeRegistry(): NativeRegistry =
-    NativeRegistry(NativeMechanics.V26_4_1, BuiltInRegistries.BLOCK.map(::nativeBlock), nativeStates())
+public fun nativeRegistry(): NativeRegistry = NativeRegistry(
+    NativeMechanics.V26_4_1,
+    BuiltInRegistries.BLOCK.map(::nativeBlock),
+    nativeStates(),
+    BuiltInRegistries.ENTITY_TYPE.keySet().map { it.toString() },
+)
 
 /**
  * @agent claude-opus-5-6
@@ -127,6 +131,7 @@ internal fun nativeBlock(block: Block) = NativeBlock(
     jumpFactor = block.jumpFactor,
     bounceRestitution = block.bounceRestitution,
     fallDistanceReduction = block.fallDistanceReduction,
+    id = BuiltInRegistries.BLOCK.getKey(block).toString(),
 )
 
 /**

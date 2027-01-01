@@ -23,12 +23,14 @@ use crate::navigation::Navigation;
 use crate::rules::SharedRules;
 use azalea::Client;
 use azalea::block::BlockState;
+use azalea::core::entity_id::MinecraftEntityId;
 use azalea::ecs::prelude::*;
 use azalea::registry::builtin::ItemKind;
 use minecraft_agent::item::Item;
 use minecraft_agent::math::BlockPos;
 use minecraft_agent::navigation::{Ending, Options};
 use minecraft_agent::pathfinder::route::Goal;
+use minecraft_agent::skills::fight::Fight;
 use minecraft_agent::skills::{Agent, Blueprint, Built, Obstacle};
 use minecraft_agent::tick::Run;
 use std::future::Future;
@@ -53,6 +55,14 @@ pub trait AgentClientExt {
     ) -> Run<Result<Built, Obstacle>>;
 
     fn fly_to(&self, target: BlockPos) -> Run<Result<(), Obstacle>>;
+
+    fn fight(&self, target: Entity) -> Run<Result<(), Obstacle>>;
+
+    fn shoot_at(&self, target: Entity) -> Run<Result<(), Obstacle>>;
+
+    fn defend(&self);
+
+    fn with_fight<T>(&self, change: impl FnOnce(&mut Fight) -> T) -> T;
 
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send;
 
@@ -102,6 +112,36 @@ impl AgentClientExt for Client {
         self.run(move |agent| async move { agent.fly_to(target).await })
     }
 
+    fn fight(&self, target: Entity) -> Run<Result<(), Obstacle>> {
+        let target = entity_id(self, target);
+        self.run(move |agent| async move {
+            match target {
+                Some(target) => agent.fight(target).await,
+                None => Err(Obstacle::Escaped),
+            }
+        })
+    }
+
+    fn shoot_at(&self, target: Entity) -> Run<Result<(), Obstacle>> {
+        let target = entity_id(self, target);
+        self.run(move |agent| async move {
+            match target {
+                Some(target) => agent.shoot_at(target).await,
+                None => Err(Obstacle::Escaped),
+            }
+        })
+    }
+
+    fn defend(&self) {
+        self.with_fight(|_| ());
+    }
+
+    fn with_fight<T>(&self, change_fight: impl FnOnce(&mut Fight) -> T) -> T {
+        change(self, |navigation| {
+            navigation.agent().with_fight(change_fight)
+        })
+    }
+
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send {
         let walk = change(self, |navigation| navigation.walk_to(Arc::new(goal), None));
         let agent = self.agent();
@@ -141,6 +181,12 @@ impl AgentClientExt for Client {
     fn set_options(&self, options: Options) {
         self.agent().set_options(options);
     }
+}
+
+/// @agent claude-opus-5-6
+fn entity_id(client: &Client, entity: Entity) -> Option<i32> {
+    let ecs = client.ecs.read();
+    ecs.get::<MinecraftEntityId>(entity).map(|id| id.0)
 }
 
 /// @agent claude-opus-5-6

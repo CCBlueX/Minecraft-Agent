@@ -40,8 +40,7 @@ fn catalog() -> Catalog {
     let facts = ITEMS.map(|name| ItemFacts {
         name: name.into(),
         max_stack: 64,
-        max_damage: 0,
-        nutrition: 0,
+        ..ItemFacts::default()
     });
     Catalog::new(facts.into(), Vec::new(), Vec::new())
 }

@@ -17,31 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::item::ItemStack;
+use super::body::Hand;
+use crate::item::{Effect, EffectKind, ItemStack};
 use crate::math::{Aabb, DVec3};
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[non_exhaustive]
-pub enum EffectKind {
-    Speed,
-    Slowness,
-    Strength,
-    Weakness,
-    Regeneration,
-    Poison,
-    Resistance,
-    FireResistance,
-    Hunger,
-    Absorption,
-}
-
-/// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Effect {
-    pub kind: EffectKind,
-    pub amplifier: u8,
-}
+use crate::navigation::Rotation;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -52,6 +31,8 @@ pub struct Vitals {
     pub food_level: u8,
     pub effects: Vec<Effect>,
     pub is_sleeping: bool,
+    pub hurt_time: u8,
+    pub last_hurt_by: Option<i32>,
 }
 
 impl Vitals {
@@ -68,8 +49,14 @@ impl Vitals {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Living {
     pub health: f32,
+    pub max_health: f32,
+    pub absorption: f32,
     pub hurt_time: u8,
+    pub used_hand: Option<Hand>,
+    pub is_sneaking: bool,
+    pub is_sprinting: bool,
     pub swing_time: u8,
+    pub swell: u8,
     pub is_baby: bool,
     pub is_sheared: bool,
     pub wool_color: Option<u8>,
@@ -80,12 +67,15 @@ pub struct Living {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Entity {
     pub id: i32,
     pub kind: u16,
     pub pos: DVec3,
     pub delta_movement: DVec3,
+    pub rotation: Rotation,
+    pub on_ground: bool,
+    pub owner: Option<i32>,
     pub bounds: Aabb,
     pub has_custom_name: bool,
     pub item: Option<ItemStack>,

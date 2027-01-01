@@ -127,6 +127,11 @@ pub(crate) fn hotbar(inventory: &Inventory) -> Vec<ItemStack> {
 
 /// @agent claude-opus-5-6
 pub(crate) fn placed_state(item: &ItemStack) -> Option<BlockState> {
+    item.is_present().then(|| state_of(item.kind())).flatten()
+}
+
+/// @agent claude-opus-5-6
+fn state_of(item: ItemKind) -> Option<BlockState> {
     static PLACEABLE: LazyLock<HashMap<ItemKind, BlockState>> = LazyLock::new(|| {
         let count = registry().states().len() as u32;
         let states = (0..count).filter_map(|id| BlockState::try_from(id).ok());
@@ -143,19 +148,22 @@ pub(crate) fn placed_state(item: &ItemStack) -> Option<BlockState> {
         }
         placeable
     });
-    item.is_present()
-        .then(|| PLACEABLE.get(&item.kind()).copied())
-        .flatten()
+    PLACEABLE.get(&item).copied()
 }
 
 /// @agent claude-opus-5-6
 pub(crate) fn is_spare(item: &ItemStack) -> bool {
-    let name = item.kind().to_string();
+    item.is_present() && is_spare_kind(item.kind())
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn is_spare_kind(item: ItemKind) -> bool {
+    let name = item.to_string();
     let is_material = [
         "_log", "_wood", "_stem", "_planks", "_ore", "_wool", "_block",
     ];
     let is_kept = is_material.iter().any(|end| name.ends_with(end));
-    (!is_kept || name.ends_with("grass_block")) && placed_state(item).is_some()
+    (!is_kept || name.ends_with("grass_block")) && state_of(item).is_some()
 }
 
 /// @agent claude-opus-5-6

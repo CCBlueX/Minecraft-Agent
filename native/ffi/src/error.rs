@@ -17,11 +17,12 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::memory::array_mut;
+use crate::memory::write;
 use minecraft_agent::world::{RegistryError, SectionError, ShapeError};
 use std::any::Any;
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::str::Utf8Error;
 
 thread_local! {
     static LAST: RefCell<String> = const { RefCell::new(String::new()) };
@@ -36,6 +37,16 @@ pub enum Error {
     Value { what: &'static str, value: i64 },
     #[error("the shapes name more numbers than there are")]
     Shapes,
+    #[error("part of the {0} is missing")]
+    Range(&'static str),
+    #[error("there are {names} names for {things} {what}")]
+    Names {
+        what: &'static str,
+        names: usize,
+        things: usize,
+    },
+    #[error(transparent)]
+    Text(#[from] Utf8Error),
     #[error(transparent)]
     Registry(#[from] RegistryError),
     #[error(transparent)]
@@ -80,9 +91,6 @@ fn message(panic: &(dyn Any + Send)) -> String {
 pub unsafe extern "C" fn ma_last_error(buffer: *mut u8, capacity: u32) -> i32 {
     guard(|| {
         let text = LAST.with_borrow(String::clone);
-        let buffer = unsafe { array_mut(buffer, capacity, "the message") }?;
-        let length = text.len().min(buffer.len());
-        buffer[..length].copy_from_slice(&text.as_bytes()[..length]);
-        Ok(text.len() as i32)
+        unsafe { write(&text, buffer, capacity) }
     })
 }

@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::packets::{Clock, Cooldowns, Offers};
+use super::packets::{Clock, Cooldowns, Looks, Offers};
 use crate::motion::{AttributeValues, PlayerState};
 use crate::world::SharedWorld;
 use azalea::ClientMovementState;
@@ -56,6 +56,7 @@ pub(crate) struct Bot {
     pub(super) mining: Option<&'static Mining>,
     pub(super) cooldowns: &'static Cooldowns,
     pub(super) offers: &'static Offers,
+    pub(super) looks: Option<&'static Looks>,
     pub(super) clock: Option<&'static Clock>,
     pub(super) vitals: (
         &'static Health,

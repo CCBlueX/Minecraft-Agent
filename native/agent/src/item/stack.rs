@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::{Effect, EffectKind};
 use std::sync::Arc;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -28,15 +30,21 @@ impl Item {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, FromRepr)]
+#[repr(u8)]
 pub enum Enchantment {
+    Breach,
+    Density,
     Efficiency,
     FireAspect,
     Fortune,
+    Infinity,
     Knockback,
+    Loyalty,
     Protection,
     Sharpness,
     SilkTouch,
+    WindBurst,
 }
 
 /// @agent claude-opus-5-6
@@ -46,6 +54,7 @@ pub struct ItemStack {
     pub count: u32,
     pub damage: u32,
     pub enchantments: Option<Arc<[(Enchantment, u8)]>>,
+    pub potion: Option<Arc<[Effect]>>,
 }
 
 impl ItemStack {
@@ -62,8 +71,15 @@ impl ItemStack {
     }
 
     pub fn is_same(&self, other: &Self) -> bool {
-        (self.item, self.damage, &self.enchantments)
-            == (other.item, other.damage, &other.enchantments)
+        let parts = |stack: &Self| (stack.item, stack.damage);
+        parts(self) == parts(other)
+            && self.enchantments == other.enchantments
+            && self.potion == other.potion
+    }
+
+    pub fn has_effect(&self, kind: EffectKind) -> bool {
+        let effects = self.potion.iter().flat_map(|all| all.iter());
+        effects.into_iter().any(|effect| effect.kind == kind)
     }
 
     pub fn enchantment(&self, enchantment: Enchantment) -> u8 {

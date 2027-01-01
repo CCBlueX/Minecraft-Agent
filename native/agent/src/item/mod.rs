@@ -19,7 +19,9 @@
 
 mod catalog;
 mod click;
+mod effect;
 mod inventory;
+mod kind;
 mod menu;
 mod offer;
 mod recipes;
@@ -27,7 +29,9 @@ mod stack;
 
 pub use catalog::{Catalog, ItemFacts};
 pub use click::{Stack, simulate_click};
+pub use effect::{Effect, EffectKind};
 pub use inventory::{EquipmentSlot, HOTBAR, Inventory, MAIN, OFFHAND};
+pub use kind::ItemKind;
 pub use menu::{Click, Menu, MenuKind};
 pub use offer::Offer;
 pub use recipes::{Recipe, Recipes};

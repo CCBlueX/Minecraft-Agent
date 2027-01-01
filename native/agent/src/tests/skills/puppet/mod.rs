@@ -101,17 +101,15 @@ impl Puppet {
             id: self.entities.len() as i32 + 1,
             kind,
             pos,
-            delta_movement: DVec3::ZERO,
             bounds: Aabb::new(
                 pos - DVec3::new(0.3, 0.0, 0.3),
                 pos + DVec3::new(0.3, 1.9, 0.3),
             ),
-            has_custom_name: false,
-            item: None,
             living: Some(Box::new(Living {
                 health: 20.0,
                 ..Living::default()
             })),
+            ..Entity::default()
         });
     }
 
@@ -279,6 +277,10 @@ impl navigation::Body for Puppet {
 }
 
 impl Body for Puppet {
+    fn id(&self) -> i32 {
+        0
+    }
+
     fn catalog(&self) -> &Arc<Catalog> {
         catalog()
     }

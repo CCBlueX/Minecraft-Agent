@@ -62,6 +62,7 @@ public fun nativeRegistry(): NativeRegistry {
         NativeMechanics.V1_8,
         blocks.map { nativeBlock(it, GameTypes.toAgent(it)) },
         states.map { nativeState(it, indices.getValue(it.data.block)) },
+        EntityView.typeIds(),
     )
 }
 
@@ -85,6 +86,7 @@ private fun nativeBlock(block: McBlock, agent: Block) = NativeBlock(
     jumpFactor = agent.jumpFactor,
     bounceRestitution = agent.bounceRestitution,
     fallDistanceReduction = agent.fallDistanceReduction,
+    id = agent.id,
 )
 
 /**

@@ -22,8 +22,8 @@ use crate::body::tools;
 use crate::vec::{azalea_direction, azalea_pos, vec3};
 use azalea::core::hit_result::BlockHitResult;
 use azalea::mining::MiningQueued;
+use azalea::protocol::packets::game::ServerboundUseItemOn;
 use azalea::protocol::packets::game::s_interact::InteractionHand;
-use azalea::protocol::packets::game::{ServerboundPunch, ServerboundUseItemOn};
 use minecraft_agent::math;
 use minecraft_agent::navigation::{self, Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, Player};
@@ -110,7 +110,7 @@ impl navigation::Body for Limbs {
             block_hit: (&clicked).into(),
             seq,
         });
-        self.send(ServerboundPunch);
+        self.punch();
         self.predict_placed(hit);
         true
     }

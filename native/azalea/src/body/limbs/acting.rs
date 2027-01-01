@@ -26,10 +26,10 @@ use azalea::core::entity_id::MinecraftEntityId;
 use azalea::protocol::packets::game::s_interact::InteractionHand;
 use azalea::protocol::packets::game::{
     ServerboundAttack, ServerboundContainerClose, ServerboundInteract, ServerboundPlayerAction,
-    ServerboundPlayerCommand, ServerboundPunch, ServerboundSelectTrade, ServerboundUseItem,
+    ServerboundPlayerCommand, ServerboundSelectTrade, ServerboundUseItem,
 };
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
-use minecraft_agent::item::{self, Catalog, Click, Offer};
+use minecraft_agent::item::{self, Catalog, Click, OFFHAND, Offer};
 use minecraft_agent::math::DVec3;
 use minecraft_agent::skills::{Body, Entity as Seen, Hand, Vitals};
 use std::sync::Arc;
@@ -37,6 +37,10 @@ use std::sync::Arc;
 impl Body for Limbs {
     fn catalog(&self) -> &Arc<Catalog> {
         catalog()
+    }
+
+    fn id(&self) -> i32 {
+        self.id.0
     }
 
     fn vitals(&self) -> &Vitals {
@@ -123,10 +127,8 @@ impl Body for Limbs {
         self.send(ServerboundAttack {
             entity_id: MinecraftEntityId(entity),
         });
-        self.send(ServerboundPunch);
         self.orders.is_slowed |= self.player.is_sprinting && self.attack_strength > 0.9;
-        self.orders.has_attacked = true;
-        self.attack_strength = 0.0;
+        self.punch();
     }
 
     fn interact(&mut self, entity: i32, point: DVec3) {
@@ -139,7 +141,7 @@ impl Body for Limbs {
             location: vec3(point - pos).into(),
             using_secondary_action: false,
         });
-        self.send(ServerboundPunch);
+        self.punch();
     }
 
     fn use_item(&mut self, hand: Hand) -> bool {
@@ -154,6 +156,14 @@ impl Body for Limbs {
             y_rot: self.rotation.y_rot,
             x_rot: self.rotation.x_rot,
         });
+        let held = match hand {
+            Hand::Main => self.items.held(),
+            Hand::Off => self.items.get(OFFHAND),
+        };
+        if self.has_use(held) && self.cooldown(held.item) == 0 {
+            self.is_using_item = true;
+            self.expects_use = Some((true, 10));
+        }
         true
     }
 
@@ -164,10 +174,12 @@ impl Body for Limbs {
             direction: Direction::Down,
             seq: 0,
         });
+        self.is_using_item = false;
+        self.expects_use = Some((false, 10));
     }
 
     fn swing(&mut self) {
-        self.send(ServerboundPunch);
+        self.punch();
     }
 
     fn leave_bed(&mut self) {

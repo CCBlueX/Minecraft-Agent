@@ -25,6 +25,7 @@ use super::packets::Cooldowns;
 use super::stacks;
 use super::tools;
 use crate::blocks::registry;
+use crate::body::catalog;
 use crate::vec::{azalea_pos, vec3};
 use crate::world::SharedWorld;
 use azalea::client_chat::SendChatEvent;
@@ -39,11 +40,15 @@ use azalea::local_player::WorldHolder;
 use azalea::mining::{MiningQueued, StopMiningBlockEvent};
 use azalea::packet::game::SendGamePacketEvent;
 use azalea::protocol::packets::Packet;
-use azalea::protocol::packets::game::{ServerboundGamePacket, ServerboundSetCarriedItem};
+use azalea::protocol::packets::game::{
+    ServerboundGamePacket, ServerboundPunch, ServerboundSetCarriedItem,
+};
 use azalea::registry::builtin::{Attribute, MobEffect};
+use azalea::registry::item::ItemComponentsExt;
+use azalea::registry::item::components::ChargedProjectiles;
 use azalea::{BlockPos, WalkDirection};
-use minecraft_agent::item::{self, Offer};
-use minecraft_agent::math::{self};
+use minecraft_agent::item::{self, ItemKind, Offer};
+use minecraft_agent::math;
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
 use minecraft_agent::skills::{Effect, EffectKind, Entity as Seen, Vitals};
@@ -69,6 +74,10 @@ pub(crate) struct Limbs {
     offers: Vec<Offer>,
     attack_strength: f32,
     is_using_item: bool,
+    expects_use: Option<(bool, u8)>,
+    held: item::Item,
+    deaths: u32,
+    dead_ticks: u8,
     is_sneaking: bool,
     predictions: BlockStatePredictionHandler,
     sent_slot: Option<u8>,
@@ -109,6 +118,10 @@ impl Default for Limbs {
             offers: Vec::new(),
             attack_strength: 1.0,
             is_using_item: false,
+            expects_use: None,
+            held: item::Item::AIR,
+            deaths: 0,
+            dead_ticks: 0,
             is_sneaking: false,
             predictions: BlockStatePredictionHandler::default(),
             sent_slot: None,
@@ -133,8 +146,12 @@ pub(super) fn effects(effects: &ActiveEffects) -> Vec<Effect> {
         (MobEffect::Absorption, EffectKind::Absorption),
     ];
     let active = kinds.into_iter().filter_map(|(effect, kind)| {
-        let amplifier = effects.get_level(effect)?.clamp(0, 255) as u8;
-        Some(Effect { kind, amplifier })
+        let data = effects.get(effect)?;
+        Some(Effect {
+            kind,
+            amplifier: data.amplifier.clamp(0, 255) as u8,
+            duration: data.duration.max(0) as u32,
+        })
     });
     active.collect()
 }
@@ -167,15 +184,29 @@ impl Limbs {
         self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
         let (health, absorption, hunger, active, bed, using, attributes) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
+        let deaths = bot.looks.map_or(0, |looks| looks.deaths);
+        self.dead_ticks = match mem::replace(&mut self.deaths, deaths) < deaths {
+            true => 2,
+            false => self.dead_ticks.saturating_sub(1),
+        };
         self.vitals = Vitals {
-            health: ***health,
+            health: if self.dead_ticks > 0 { 0.0 } else { ***health },
             max_health: max_health.unwrap_or(20.0) as f32,
             absorption: ***absorption,
             food_level: hunger.food.min(20) as u8,
             effects: effects(active),
             is_sleeping: bed.is_some(),
+            hurt_time: bot.looks.map_or(0, |looks| looks.hurt_time),
+            last_hurt_by: bot.looks.and_then(|looks| looks.hurt_by),
         };
-        self.is_using_item = ***using;
+        self.expects_use = self.expects_use.and_then(|(is_using, ticks)| {
+            (is_using != ***using && ticks > 0).then(|| (is_using, ticks - 1))
+        });
+        self.is_using_item = self.expects_use.map_or(***using, |(is_using, _)| is_using);
+        let held = self.items.held().item;
+        if mem::replace(&mut self.held, held) != held {
+            **bot.attacked = 0;
+        }
         self.is_sneaking = bot.movement.trying_to_crouch;
         let speed = attributes.get(Attribute::AttackSpeed).unwrap_or(4.0);
         let ticks = f64::from(**bot.attacked) + 0.5;
@@ -186,6 +217,7 @@ impl Limbs {
         let entity = bot.entity;
         *bot.predictions = mem::take(&mut self.predictions);
         let orders = mem::take(&mut self.orders);
+        bot.state.expects_use = self.expects_use.map(|(is_using, _)| is_using);
         if orders.changes_inventory {
             *bot.inventory = self.inventory.clone();
             self.inventory_tick = None;
@@ -237,6 +269,30 @@ impl Limbs {
         P: Into<ServerboundGamePacket>,
     {
         self.orders.packets.push(packet.into_variant().into());
+    }
+
+    fn punch(&mut self) {
+        self.send(ServerboundPunch);
+        self.orders.has_attacked = true;
+        self.attack_strength = 0.0;
+    }
+
+    fn has_use(&self, stack: &item::ItemStack) -> bool {
+        let is_arrow = |stack: &item::ItemStack| catalog().kind(stack.item) == ItemKind::Arrow;
+        match catalog().kind(stack.item) {
+            ItemKind::Bow => self.items.slots.iter().any(is_arrow),
+            ItemKind::Crossbow => {
+                let held = self.inventory.held_item();
+                let loaded = held.get_component::<ChargedProjectiles>();
+                loaded.is_none_or(|loaded| loaded.items.is_empty())
+                    && self.items.slots.iter().any(is_arrow)
+            }
+            ItemKind::GoldenApple | ItemKind::Shield | ItemKind::Spear | ItemKind::Trident => true,
+            _ => {
+                let facts = catalog().facts(stack.item);
+                facts.is_some_and(|facts| facts.nutrition > 0) && self.vitals.food_level < 20
+            }
+        }
     }
 
     fn send_slot(&mut self) {

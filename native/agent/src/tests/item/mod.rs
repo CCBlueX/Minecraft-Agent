@@ -77,6 +77,7 @@ pub fn catalog_with(blocks: Vec<Box<str>>, entities: &[&str]) -> Arc<Catalog> {
         max_stack,
         max_damage,
         nutrition,
+        ..ItemFacts::default()
     });
     let entities = entities.iter().map(|name| (*name).into()).collect();
     Arc::new(Catalog::new(facts.into(), blocks, entities))

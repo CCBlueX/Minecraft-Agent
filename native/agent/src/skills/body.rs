@@ -23,9 +23,11 @@ use crate::math::DVec3;
 use crate::navigation;
 use std::any::Any;
 use std::sync::Arc;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, FromRepr)]
+#[repr(u8)]
 pub enum Hand {
     Main,
     Off,
@@ -33,6 +35,8 @@ pub enum Hand {
 
 /// @agent claude-opus-5-6
 pub trait Body: navigation::Body + Any + Send {
+    fn id(&self) -> i32;
+
     fn catalog(&self) -> &Arc<Catalog>;
 
     fn vitals(&self) -> &Vitals;
@@ -50,6 +54,10 @@ pub trait Body: navigation::Body + Any + Send {
     fn day_time(&self) -> u64;
 
     fn attack_strength(&self) -> f32;
+
+    fn attack_reach(&self) -> f64 {
+        3.0
+    }
 
     fn cooldown(&self, item: Item) -> u32;
 

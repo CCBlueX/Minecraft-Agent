@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v26_4_1
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.entity.AbstractArrow
 import net.ccbluex.agent.world.entity.AbstractBoat
 import net.ccbluex.agent.world.entity.AbstractCow
@@ -47,6 +48,7 @@ import net.ccbluex.agent.world.entity.ThrownEnderpearl
 import net.ccbluex.agent.world.entity.Zombie
 import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.ItemStack
+import kotlin.math.roundToInt
 import net.minecraft.world.entity.Entity as McEntity
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
 import net.minecraft.world.entity.Mob as McMob
@@ -116,7 +118,14 @@ private open class EnemyView(handle: McMob) : MobView(handle), Enemy
 
 private open class MonsterView(handle: McMonster) : EnemyView(handle), Monster
 
-private class CreeperView(handle: McCreeper) : MonsterView(handle), Creeper
+@OptIn(InternalAgentApi::class)
+private class CreeperView(override val handle: McCreeper) : MonsterView(handle), Creeper {
+    override val swell: Int get() = (handle.getSwelling(1f) * (MAX_SWELL - 2)).roundToInt()
+
+    private companion object {
+        const val MAX_SWELL = 30
+    }
+}
 
 private class EndermanView(override val handle: McEnderman) : MonsterView(handle), Enderman {
     override val isCreepy: Boolean get() = handle.isCreepy

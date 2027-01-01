@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.world.entity
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.item.DyeColor
 
 /**
@@ -45,7 +46,13 @@ public interface Monster : Enemy
 /**
  * @agent claude-sonnet-5-5
  */
-public interface Creeper : Monster
+public interface Creeper : Monster {
+    /**
+     * How many ticks it has swollen for; it blows up at 30.
+     */
+    @InternalAgentApi
+    public val swell: Int get() = 0
+}
 
 /**
  * @agent claude-sonnet-5-5

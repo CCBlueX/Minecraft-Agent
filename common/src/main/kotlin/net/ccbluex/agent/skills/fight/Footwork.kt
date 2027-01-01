@@ -220,7 +220,7 @@ internal class Footwork(private val fight: BuiltInFight) {
         }
     }
 
-    private fun blastThreat(here: Vec3, target: LivingEntity): Vec3? =
+    internal fun blastThreat(here: Vec3, target: LivingEntity): Vec3? =
         level.getEntitiesOfClass(EndCrystal::class.java, player.boundingBox.inflate(4.2)).firstOrNull {
             val selfDist = it.position().distanceTo(here)
             selfDist < 4.0 && here.y >= it.y - 0.25 && selfDist <= it.position().distanceTo(target.position()) + 0.4

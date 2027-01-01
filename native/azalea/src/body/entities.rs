@@ -17,20 +17,26 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::packets::Looks;
+use super::packets::{Fallen, Looks};
 use super::stacks::stack;
-use super::{Limbs, limbs::effects};
+use super::{Limbs, catalog, limbs::effects};
 use crate::navigation::Navigation;
 use crate::vec::dvec3;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::metadata::{
-    AbstractAgeableBaby, AbstractLiving, CustomName, Health, ItemItem, SheepSheared,
+    AbstractAgeableBaby, AbstractEntityShiftKeyDown, AbstractLiving, AbstractLivingUsingItem,
+    CustomName, Health, ItemItem, PlayerAbsorption, SheepSheared, Sprinting,
 };
-use azalea::entity::{ActiveEffects, EntityKindComponent, LocalEntity, Physics, Position};
+use azalea::entity::{
+    ActiveEffects, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
+};
+use minecraft_agent::item::{ItemKind, ItemStack};
 use minecraft_agent::math::Aabb;
-use minecraft_agent::skills::{self, Living};
+use minecraft_agent::navigation::Rotation;
+use minecraft_agent::skills::{self, Hand, Living};
+use std::mem::take;
 
 const SIGHT: f64 = 64.0;
 
@@ -46,18 +52,46 @@ pub(crate) struct Seen {
     health: Option<&'static Health>,
     is_baby: Option<&'static AbstractAgeableBaby>,
     is_sheared: Option<&'static SheepSheared>,
+    absorption: Option<&'static PlayerAbsorption>,
+    is_using_item: Option<&'static AbstractLivingUsingItem>,
+    is_sneaking: Option<&'static AbstractEntityShiftKeyDown>,
+    is_sprinting: Option<&'static Sprinting>,
+    look: Option<&'static LookDirection>,
     effects: &'static ActiveEffects,
     looks: Option<&'static Looks>,
     is_living: Has<AbstractLiving>,
 }
 
+/// @agent claude-opus-5-6
+fn has_use(stack: &ItemStack) -> bool {
+    use ItemKind::{Bow, Crossbow, GoldenApple, Shield, Spear, Trident};
+    let kind = catalog().kind(stack.item);
+    matches!(
+        kind,
+        Bow | Crossbow | GoldenApple | Shield | Spear | Trident
+    )
+}
+
 impl SeenItem<'_, '_> {
     fn living(&self) -> Living {
         let looks = self.looks.cloned().unwrap_or_default();
+        let health = self.health.map_or(0.0, |health| **health);
+        let is_shield = |stack: &ItemStack| catalog().kind(stack.item) == ItemKind::Shield;
+        let is_using = self.is_using_item.is_some_and(|is_using| **is_using);
+        let used_hand = match is_shield(&looks.off_hand) && !has_use(&looks.main_hand) {
+            true => Hand::Off,
+            false => Hand::Main,
+        };
         Living {
-            health: self.health.map_or(0.0, |health| **health),
+            health,
+            max_health: health.max(20.0),
+            absorption: self.absorption.map_or(0.0, |absorption| **absorption),
+            used_hand: is_using.then_some(used_hand),
+            is_sneaking: self.is_sneaking.is_some_and(|is_sneaking| **is_sneaking),
+            is_sprinting: self.is_sprinting.is_some_and(|is_sprinting| **is_sprinting),
             hurt_time: looks.hurt_time,
             swing_time: looks.swing_time,
+            swell: looks.swell,
             is_baby: self.is_baby.is_some_and(|is_baby| **is_baby),
             is_sheared: self.is_sheared.is_some_and(|is_sheared| **is_sheared),
             wool_color: looks.wool_color,
@@ -75,6 +109,12 @@ impl SeenItem<'_, '_> {
             kind: self.kind.0 as u16,
             pos: dvec3(**self.position),
             delta_movement: dvec3(self.physics.velocity),
+            rotation: self.look.map_or_else(Rotation::default, |look| Rotation {
+                y_rot: look.y_rot(),
+                x_rot: look.x_rot(),
+            }),
+            on_ground: self.physics.on_ground(),
+            owner: self.looks.and_then(|looks| looks.owner),
             bounds: Aabb::new(dvec3(bounds.min), dvec3(bounds.max)),
             has_custom_name: self.name.is_some_and(|name| name.is_some()),
             item: self.item.map(|item| stack(item)),
@@ -85,10 +125,14 @@ impl SeenItem<'_, '_> {
 
 /// @agent claude-opus-5-6
 pub(crate) fn look_around(
-    bots: Query<(Entity, &Navigation, &Position, &EntityIdIndex), With<LocalEntity>>,
+    mut bots: Query<
+        (Entity, &Navigation, &Position, &EntityIdIndex, &mut Fallen),
+        With<LocalEntity>,
+    >,
     entities: Query<Seen>,
 ) {
-    for (bot, navigation, position, index) in &bots {
+    for (bot, navigation, position, index, mut fallen) in &mut bots {
+        let fallen = take(&mut fallen.0);
         let agent = navigation.agent();
         if !agent.has_work() {
             continue;
@@ -100,7 +144,20 @@ pub(crate) fn look_around(
             let id = index.get_by_ecs_entity(seen.entity)?;
             Some(seen.entity(id.0))
         });
-        let near: Vec<skills::Entity> = near.collect();
-        agent.body(|limbs: &mut Limbs| limbs.entities = near);
+        let mut near: Vec<skills::Entity> = near.collect();
+        agent.body(|limbs: &mut Limbs| {
+            let is_gone = |seen: &skills::Entity| near.iter().all(|other| other.id != seen.id);
+            let gone = limbs
+                .entities
+                .extract_if(.., |seen| fallen.contains(&seen.id) && is_gone(seen));
+            let gone: Vec<skills::Entity> = gone.collect();
+            near.extend(gone);
+            for seen in near.iter_mut().filter(|seen| fallen.contains(&seen.id)) {
+                if let Some(living) = &mut seen.living {
+                    living.health = 0.0;
+                }
+            }
+            limbs.entities = near;
+        });
     }
 }

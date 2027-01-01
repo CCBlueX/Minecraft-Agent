@@ -21,6 +21,7 @@ pub mod item;
 pub mod math;
 pub mod navigation;
 pub mod pathfinder;
+pub mod prediction;
 pub mod simulation;
 pub mod skills;
 #[cfg(any(test, feature = "testing"))]

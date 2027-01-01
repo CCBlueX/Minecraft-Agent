@@ -130,6 +130,31 @@ internal class NativeBody {
     }
 
     /**
+     * The server knows the rotation [sent], the keys act along [movementYRot], and blocks are in [reach].
+     *
+     * @agent claude-opus-5-6
+     */
+    fun setView(sent: ViewRotation, movementYRot: Float, reach: Double) {
+        view.set(JAVA_DOUBLE, 0, reach)
+        view.set(JAVA_FLOAT, 8, sent.yRot)
+        view.set(JAVA_FLOAT, 12, sent.xRot)
+        view.set(JAVA_FLOAT, 16, movementYRot)
+        view.set(JAVA_FLOAT, 20, sent.xRot)
+        view.set(JAVA_BYTE, 48, 1)
+    }
+
+    /**
+     * The keys of this tick, acting along [yRot].
+     *
+     * @agent claude-opus-5-6
+     */
+    fun input(yRot: Float): Input {
+        val keys = MovementKeys()
+        press(keys, yRot)
+        return keys.toInput(isSprinting && !keys.sneak)
+    }
+
+    /**
      * The keys of this tick, acting along [yRot].
      */
     fun press(keys: MovementKeys, yRot: Float) {
@@ -146,6 +171,13 @@ internal class NativeBody {
         0 -> null
         else -> ViewRotation(pressed.get(JAVA_FLOAT, 16), pressed.get(JAVA_FLOAT, 20))
     }
+
+    /**
+     * Whether [look] is a quick turn that has to land now.
+     *
+     * @agent claude-opus-5-6
+     */
+    val isFlick: Boolean get() = pressed.get(JAVA_BYTE, 32).toInt() == 3
 
     val index: Int get() = pressed.get(JAVA_INT, 24)
 

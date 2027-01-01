@@ -22,11 +22,13 @@ use azalea::inventory::Menu;
 use azalea::inventory::operations::{ClickOperation, PickupClick, QuickMoveClick, SwapClick};
 use azalea::protocol::packets::game::ServerboundContainerClick;
 use azalea::protocol::packets::game::s_container_click::HashedStack;
+use azalea::registry::builtin::Potion;
 use azalea::registry::data;
-use azalea::registry::item::components::{Damage, Enchantments};
+use azalea::registry::item::components::{Damage, Enchantments, PotionContents};
 use azalea::registry::item::{ItemComponentsExt, ItemStack};
 use minecraft_agent::item::{
-    self, Click, Enchantment, Item, MAIN, MenuKind, OFFHAND, Stack, simulate_click,
+    self, Click, Effect, EffectKind, Enchantment, Item, MAIN, MenuKind, OFFHAND, Stack,
+    simulate_click,
 };
 
 /// @agent claude-opus-5-6
@@ -57,14 +59,37 @@ impl Stack for Slot {
 /// @agent claude-opus-5-6
 fn enchantment(kind: &data::Enchantment) -> Option<Enchantment> {
     Some(match kind {
+        data::Enchantment::Breach => Enchantment::Breach,
+        data::Enchantment::Density => Enchantment::Density,
+        data::Enchantment::Infinity => Enchantment::Infinity,
+        data::Enchantment::WindBurst => Enchantment::WindBurst,
         data::Enchantment::Efficiency => Enchantment::Efficiency,
         data::Enchantment::FireAspect => Enchantment::FireAspect,
         data::Enchantment::Fortune => Enchantment::Fortune,
         data::Enchantment::Knockback => Enchantment::Knockback,
+        data::Enchantment::Loyalty => Enchantment::Loyalty,
         data::Enchantment::Protection => Enchantment::Protection,
         data::Enchantment::Sharpness => Enchantment::Sharpness,
         data::Enchantment::SilkTouch => Enchantment::SilkTouch,
         _ => return None,
+    })
+}
+
+/// @agent claude-opus-5-6
+fn potion(contents: &PotionContents) -> Option<Effect> {
+    let (kind, amplifier) = match contents.potion? {
+        Potion::Healing => (EffectKind::InstantHealth, 0),
+        Potion::StrongHealing => (EffectKind::InstantHealth, 1),
+        Potion::Strength | Potion::LongStrength => (EffectKind::Strength, 0),
+        Potion::StrongStrength => (EffectKind::Strength, 1),
+        Potion::Swiftness | Potion::LongSwiftness => (EffectKind::Speed, 0),
+        Potion::StrongSwiftness => (EffectKind::Speed, 1),
+        _ => return None,
+    };
+    Some(Effect {
+        kind,
+        amplifier,
+        duration: 0,
     })
 }
 
@@ -79,6 +104,8 @@ pub(crate) fn stack(stack: &ItemStack) -> item::ItemStack {
         .filter_map(|(kind, level)| Some((enchantment(kind)?, *level as u8)))
         .collect();
     enchantments.sort_unstable();
+    let contents = stack.get_component::<PotionContents>();
+    let potion = contents.and_then(potion);
     item::ItemStack {
         item: Item(stack.kind() as u16),
         count: stack.count().max(0) as u32,
@@ -86,6 +113,7 @@ pub(crate) fn stack(stack: &ItemStack) -> item::ItemStack {
             .get_component::<Damage>()
             .map_or(0, |damage| damage.amount.max(0) as u32),
         enchantments: (!enchantments.is_empty()).then(|| enchantments.into()),
+        potion: potion.map(|effect| [effect].into()),
     }
 }
 

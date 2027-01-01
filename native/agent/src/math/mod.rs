@@ -19,13 +19,15 @@
 
 mod aabb;
 mod direction;
+mod gaussian;
 mod mth;
 mod trig;
 
 pub use aabb::Aabb;
 pub use direction::{Axis, Direction};
+pub use gaussian::{gaussian, gaussian_bend, gaussian_share, gaussian_slope};
 pub use glam::{DVec3, IVec3};
-pub use mth::{ceil, floor, normalize};
+pub use mth::{ceil, floor, normalize, right_of, wrap_degrees};
 pub use trig::Trig;
 
 pub type BlockPos = IVec3;

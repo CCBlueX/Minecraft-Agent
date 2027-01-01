@@ -47,6 +47,7 @@ pub struct PlayerState {
     pub player: Player,
     pub motion: Motion,
     pub flies: bool,
+    pub expects_use: Option<bool>,
 }
 
 /// @agent claude-opus-5-6
@@ -62,6 +63,7 @@ pub(super) fn add_state(
             },
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
             flies: false,
+            expects_use: None,
         };
         commands
             .entity(bot)
@@ -159,7 +161,8 @@ impl BotItem<'_, '_> {
     fn adopt(&mut self) {
         let (attributes, effects, inventory, hunger, using) = self.traits;
         let abilities = &self.abilities;
-        let traits = traits(attributes, effects, inventory, hunger, abilities, **using);
+        let is_using = self.state.expects_use.take().unwrap_or(**using);
+        let traits = traits(attributes, effects, inventory, hunger, abilities, is_using);
         if *self.state.motion.traits() != traits {
             self.state.motion = Motion::new(Mechanics::V26_4_1, traits);
         }

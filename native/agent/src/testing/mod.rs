@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+pub mod arena;
 mod landscape;
 mod records;
 
@@ -53,6 +54,10 @@ pub const LAVA: u16 = 34;
 pub const FIRE: u16 = 50;
 pub const MAGMA: u16 = 51;
 pub const FARMLAND: u16 = 52;
+pub const OBSIDIAN: u16 = 53;
+pub const RESPAWN_ANCHOR: u16 = 54;
+pub const CHARGED_ANCHOR: u16 = 55;
+pub const PLANKS: u16 = 56;
 
 /// @agent claude-opus-5-6
 pub fn registry(mechanics: Mechanics) -> Registry {
@@ -217,6 +222,16 @@ pub fn registry(mechanics: Mechanics) -> Registry {
     });
     shapes.push(boxes(&[[0.0, 0.0, 0.0, 1.0, 0.9375, 1.0]]));
     blocks.push(kind(BlockKind::Farmland));
+    for _ in [OBSIDIAN, RESPAWN_ANCHOR, CHARGED_ANCHOR, PLANKS] {
+        states.push(BlockState {
+            block: blocks.len() as u16,
+            collision_shape: 1,
+            outline_shape: 1,
+            sturdy_faces: 63,
+            ..BlockState::default()
+        });
+        blocks.push(Block::default());
+    }
     for id in [SLAB, TOP_SLAB, ICE, BLUE_ICE, SLIME, SOUL_SAND] {
         let face = if id == SLAB {
             Direction::Down
