@@ -59,7 +59,7 @@ class NativeRunSearchTest {
         val start = NativePlayer()
         start.pos = Vec3(0.5, 1.0, 0.5)
         start.onGround = true
-        return blocks.toNative().use { NativeRunSearch(it, rules, traits, NativeCourse(start, finish)) }
+        return NativeRunSearch(blocks, traits, NativeCourse(start, finish), rules)
     }
 
     @BeforeEach

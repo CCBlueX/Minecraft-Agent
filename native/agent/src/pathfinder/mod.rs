@@ -17,7 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+pub mod field;
+pub mod flight;
+pub mod glide;
 pub mod route;
 pub mod run;
+pub mod space;
 pub mod terrain;
 pub mod walk;

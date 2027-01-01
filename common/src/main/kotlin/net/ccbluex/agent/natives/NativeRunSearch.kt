@@ -81,20 +81,20 @@ public data class NativeEffort(
 public data class NativeRun(val inputs: List<NativeInput>, val path: List<NativePlayer>, val time: Double)
 
 /**
- * Looks for the fastest run over the blocks of a [NativeRegion]. Any thread may ask for [ticks] and the [best] run so
+ * Looks for the fastest run over the copied [NativeSnapshot]. Any thread may ask for [ticks] and the [best] run so
  * far, or [cancel], while another one searches.
  *
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
 public class NativeRunSearch(
-    region: NativeRegion,
-    rules: NativeRules,
+    blocks: NativeSnapshot,
     traits: NativeTraits,
     course: NativeCourse,
+    rules: NativeRules = blocks.registry.rules,
 ) {
     private val segment: MemorySegment = Arena.ofConfined().use { arena ->
-        val terrain = newTerrain(arena, region, rules, canOpenDoors = false, canSprint = traits.canSprint)
+        val terrain = blocks.toTerrain(arena, canSprint = traits.canSprint, rules = rules)
         create(Arena.ofAuto(), FREE) { out -> NEW.invoke(terrain, traits.write(arena), course.write(arena), out) }
     }
 

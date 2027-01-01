@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "change": "feat(glide): steer natively",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 105, "cachedInput": 14186003, "cacheWrite": 590119, "output": 104661 },
+      "usd": 9.65
+    }
+  ]
+}

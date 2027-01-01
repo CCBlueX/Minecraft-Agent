@@ -115,6 +115,21 @@ internal fun Terrain.isClear(box: AABB, ignored: List<BlockPos>): Boolean {
 internal fun Terrain.isDryClear(box: AABB): Boolean = isClear(box) && !containsAnyLiquid(box)
 
 /**
+ * Whether [box] reaches into no block that hurts and none that is unknown.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Terrain.isHarmless(box: AABB): Boolean {
+    val bottom = Mth.floor(box.minY + EPSILON)
+    forEachBlock(box) { x, y, z ->
+        if (y >= bottom && shape(x, y, z) === FULL && (!isKnown(x, y, z) || isHazard(x, y, z))) {
+            return false
+        }
+    }
+    return true
+}
+
+/**
  * Collects moved collision shapes of every non-empty block inside [region].
  *
  * @agent gemini-4-neon

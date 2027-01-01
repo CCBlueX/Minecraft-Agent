@@ -23,25 +23,32 @@ import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BYTE
-import java.lang.invoke.MethodHandle
 
-private val NEW: MethodHandle by lazy {
-    NativeLibrary.function("ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, ADDRESS)
-}
-private val FREE: MethodHandle by lazy { NativeLibrary.function("ma_terrain_free", ADDRESS) }
+private val NEW = NativeLibrary.function("ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, ADDRESS)
+private val UPDATE = NativeLibrary.function("ma_terrain_update", ADDRESS, ADDRESS)
+private val FREE = NativeLibrary.function("ma_terrain_free", ADDRESS)
 
 /**
- * The blocks of [region] as a search reads them under [rules], freed with [arena].
+ * What a route search asks about these blocks, gone once [arena] closes.
  *
  * @agent claude-opus-5-6
  */
-internal fun newTerrain(
+internal fun NativeSnapshot.toTerrain(
     arena: Arena,
-    region: NativeRegion,
-    rules: NativeRules,
-    canOpenDoors: Boolean,
-    canSprint: Boolean,
-): MemorySegment = create(arena, FREE) { out ->
-    val (doors, sprint) = listOf(canOpenDoors, canSprint).map { (if (it) 1 else 0).toByte() }
-    NEW.invoke(region.segment, rules.segment, doors, sprint, out)
+    canOpenDoors: Boolean = false,
+    canSprint: Boolean = false,
+    rules: NativeRules = registry.rules,
+): MemorySegment = toNative().use { region ->
+    create(arena, FREE) { out ->
+        NEW.invoke(region.segment, rules.segment, byte(canOpenDoors), byte(canSprint), out)
+    }
+}
+
+/**
+ * Makes [terrain] answer for these blocks, which costs only what changed.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun NativeSnapshot.updateTerrain(terrain: MemorySegment) {
+    toNative().use { region -> NativeLibrary.check(UPDATE.invoke(terrain, region.segment) as Int) }
 }

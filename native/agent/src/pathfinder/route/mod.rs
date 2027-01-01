@@ -22,6 +22,7 @@ mod goal;
 mod nodes;
 
 pub(crate) use distances::{Buckets, Distances, UNSETTLED};
+pub(crate) use goal::cells;
 pub use goal::{Any, Away, Blocks, Cuboid, Goal, Near, Stage};
 pub(crate) use nodes::{Node, Nodes, START};
 
@@ -45,6 +46,16 @@ pub enum Outcome<T> {
     Found(T),
     AlreadyThere,
     Failed(Failure),
+}
+
+impl<T> Outcome<T> {
+    pub fn map<U>(self, change: impl FnOnce(T) -> U) -> Outcome<U> {
+        match self {
+            Self::Found(route) => Outcome::Found(change(route)),
+            Self::AlreadyThere => Outcome::AlreadyThere,
+            Self::Failed(failure) => Outcome::Failed(failure),
+        }
+    }
 }
 
 /// @agent claude-opus-5-6

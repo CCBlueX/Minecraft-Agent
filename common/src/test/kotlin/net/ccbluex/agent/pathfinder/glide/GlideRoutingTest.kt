@@ -21,6 +21,7 @@ package net.ccbluex.agent.pathfinder.glide
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.pathfinder.Flyer
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.TestWorld.Companion.AIR
@@ -40,7 +41,9 @@ import kotlin.test.assertTrue
  *
  * @agent claude-opus-5-5
  */
-class GlideRoutingTest {
+open class GlideRoutingTest {
+
+    protected open val flyer: Flyer get() = Flyer.KOTLIN
 
     companion object {
         init {
@@ -61,7 +64,7 @@ class GlideRoutingTest {
         .fill(-1, 1, -1, 1, towerTop, 1)
 
     private fun glide(world: TestWorld, start: Vec3, goal: Vec3, abilities: GlideAbilities) =
-        RouteSearch(world.terrain(), start, goal, 1.0, abilities).advanceToEnd(MAX_SLICES)
+        flyer.glide(flyer.terrain(world), start, goal, 1.0, abilities).advanceToEnd(MAX_SLICES)
 
     @Test
     fun `goals close below a high take-off are glided to by circling down`() {

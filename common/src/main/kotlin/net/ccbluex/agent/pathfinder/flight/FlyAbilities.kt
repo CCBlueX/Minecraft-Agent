@@ -20,6 +20,7 @@
 package net.ccbluex.agent.pathfinder.flight
 
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.FLYING_AIR_DRAG
+import kotlin.math.min
 import net.ccbluex.agent.world.entity.Abilities as PlayerAbilities
 
 /**
@@ -46,14 +47,21 @@ public class FlyAbilities(
     public val isFlying: Boolean,
 ) {
 
-    public val horizontalCost: Double = 1.0 / horizontalSpeed
-    public val verticalCost: Double = 1.0 / verticalSpeed
+    public val horizontalCost: Double = ticksPerBlock(horizontalSpeed)
+    public val verticalCost: Double = ticksPerBlock(verticalSpeed)
 
     public companion object {
         public const val VERTICAL_DRAG: Double = 0.6
 
         private const val INPUT_SCALE = 0.98
         private const val VERTICAL_THRUST = 3.0
+        private const val MIN_SPEED = 1.0E-3
+        private const val MAX_SPEED = 1.0E3
+
+        /**
+         * @agent claude-opus-5-6
+         */
+        private fun ticksPerBlock(speed: Double) = 1.0 / if (speed > MIN_SPEED) min(speed, MAX_SPEED) else MIN_SPEED
 
         /**
          * Creative or mayfly flight with [abilities]; null when the player may not fly.
