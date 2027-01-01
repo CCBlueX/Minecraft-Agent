@@ -186,6 +186,22 @@ fn keeps_to_the_budget(#[case] ticks: u64) {
 }
 
 #[test]
+fn goes_on_from_the_best_run() {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let progress = Progress::default();
+    search(&course, &effort(3_000_000), &progress);
+    let first = progress.best().expect("the pads are easy");
+    let other = Effort {
+        seed: 2,
+        ..effort(3_000_000)
+    };
+    let Outcome::Found(second) = search(&course, &other, &progress) else {
+        panic!("a run was known");
+    };
+    assert!(second.total() <= first.total());
+}
+
+#[test]
 fn needs_little_memory() {
     let course = course(Mechanics::V26_4_1, pads, FINISH);
     let progress = Progress::default();

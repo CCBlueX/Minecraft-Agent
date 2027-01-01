@@ -31,8 +31,8 @@ import java.lang.foreign.ValueLayout.JAVA_LONG
 
 /**
  * How much a search may do: [ticks] simulated ones on [threads], 0 for every core. It looks for a way [starts] times
- * before it improves the best ones, again and again. The same numbers give the same run on every machine. Its memory grows with
- * [landings], the most it keeps per tick.
+ * before it improves the best ones, again and again. The same numbers give the same run on every machine. Its memory
+ * grows with [landings], the most it keeps per tick.
  *
  * @agent claude-opus-5-6
  */
@@ -109,7 +109,8 @@ public class NativeRunSearch(
         }
 
     /**
-     * Searches on this thread until [effort] is spent or [cancel] is called. A later call goes on from the best run.
+     * Searches on this thread until [effort] is spent or [cancel] is called. A later call goes on from the best run,
+     * with another seed on other ways.
      */
     public fun search(effort: NativeEffort): Outcome<NativeRun> {
         val status = Arena.ofConfined().use { arena ->

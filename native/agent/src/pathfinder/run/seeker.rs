@@ -84,7 +84,7 @@ impl<'a> Seeker<'a> {
     }
 
     pub fn run(&mut self) {
-        let mut best: Vec<Arc<Run>> = Vec::new();
+        let mut best: Vec<Arc<Run>> = self.budget.progress.best().into_iter().collect();
         let mut wider = 1.0;
         while !self.budget.is_over() {
             let before = best.first().map_or(f64::MAX, |run| run.total());
