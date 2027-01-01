@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.craft.placeNearby
 import net.ccbluex.agent.skills.danger.escapeLava
@@ -27,6 +28,7 @@ import net.ccbluex.agent.skills.danger.isInLava
 import net.ccbluex.agent.skills.danger.recover
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.skills.gear.Gear
+import net.ccbluex.agent.skills.night.sealingBlockSlot
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
@@ -118,6 +120,37 @@ class UndergroundTest {
         harness.give(Items.COBBLESTONE, 48)
         assertTrue(harness.run { climbToSurface() })
         assertEquals(1, harness.mcPlayer.blockY)
+    }
+
+    @Test
+    fun `climbs out from under a lake`() {
+        val world = rock().fill(0, -10, 0, 0, -9, 0, Blocks.AIR.defaultBlockState())
+            .fill(-6, -6, -6, 6, -6, 6, Blocks.WATER.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -10, 0))
+        harness.give(Items.STONE_PICKAXE)
+        harness.give(Items.COBBLESTONE, 48)
+        assertTrue(harness.run(maxTicks = 4_000) { climbToSurface() })
+        assertEquals(1, harness.mcPlayer.blockY)
+    }
+
+    @Test
+    fun `passes no cave on the way to an ore`() {
+        val world = rock().fill(5, -14, -5, 15, -8, 5, Blocks.AIR.defaultBlockState())
+        val harness = miner(world)
+        val feet = BlockPos(0, -11, 0)
+        assertTrue(harness.run { passesCave(body.level, feet, BlockPos(20, -11, 0)) })
+        assertFalse(harness.run { passesCave(body.level, feet, BlockPos(-20, -11, 0)) })
+    }
+
+    @Test
+    fun `closes a hole with dirt and keeps the logs`() {
+        val harness = SpeedrunHarness(rock(), BlockPos(0, 1, 0))
+        harness.give(Items.OAK_LOG, 8)
+        harness.give(Items.DIRT, 8)
+        harness.agent.navigator.options =
+            harness.agent.navigator.options.copy(placeableBlocks = PlaceableBlocks.WITHOUT_WOOD)
+        val slot = harness.run { sealingBlockSlot() }
+        assertTrue(harness.mcPlayer.inventory.getItem(slot).`is`(Items.DIRT))
     }
 
     @Test
