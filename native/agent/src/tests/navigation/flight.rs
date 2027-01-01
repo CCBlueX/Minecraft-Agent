@@ -118,16 +118,15 @@ fn a_glider_lands_at_its_target(#[case] x: i32, #[case] z: i32) {
 
 /// @agent claude-opus-5-6
 #[test]
-fn a_glider_rarely_hits_a_hill() {
+fn a_glider_hits_no_hill() {
     let terrain = terrain(IVec3::new(512, 160, 96));
     let mut random = Rng::with_seed(3);
     let mut place = || ground(&terrain, random.i32(4..500), random.i32(4..92));
-    let ways: Vec<_> = (0..10).map(|_| (place(), place())).collect();
-    let glides = ways.iter().map(|(from, to)| glide(&terrain, *from, *to));
-    let glides: Vec<_> = glides.collect();
-    let unhurt = glides.iter().filter(|glide| glide.hurt <= 0.0).count();
-    assert!(unhurt >= 9, "{unhurt}");
-    assert!(glides.iter().all(|glide| glide.hurt < 5.0));
+    for _ in 0..12 {
+        let (from, to) = (place(), place());
+        let glide = glide(&terrain, from, to);
+        assert!(glide.hurt <= 0.0, "{from} {to} {}", glide.hurt);
+    }
 }
 
 /// @agent claude-opus-5-6

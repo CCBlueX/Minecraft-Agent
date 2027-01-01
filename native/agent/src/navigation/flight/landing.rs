@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::swerving;
 use crate::math::DVec3;
 use crate::navigation::Rotation;
 use crate::simulation::{Input, Motion, Player};
@@ -89,12 +90,9 @@ impl Descent {
             let speed = player.delta_movement.with_y(0.0).length();
             player.tick(region, motion, &input);
             self.advance();
-            if player.horizontal_collision {
-                let lost = speed - player.delta_movement.with_y(0.0).length();
-                harm += (lost * 10.0 - 2.5).max(0.0) + 0.5;
-                if harm * 20.0 > most {
-                    return f64::INFINITY;
-                }
+            harm += swerving::harm(speed, &player);
+            if harm * 20.0 > most {
+                return f64::INFINITY;
             }
             if player.on_ground {
                 harm += (player.fall_distance - 2.5).max(0.0);

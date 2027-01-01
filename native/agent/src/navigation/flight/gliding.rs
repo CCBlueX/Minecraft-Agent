@@ -20,6 +20,7 @@
 use super::FlightSearch;
 use super::landing::Landing;
 use super::replanner::Replanner;
+use super::swerving::swerve;
 use crate::math::{DVec3, IVec3, block_pos};
 use crate::navigation::Rotation;
 use crate::pathfinder::flight::Route;
@@ -175,6 +176,7 @@ impl Gliding {
                 let input = self
                     .landing
                     .steer(player, target, region, motion, self.y_rot);
+                let input = swerve(input, player, region, motion);
                 self.y_rot = input.y_rot;
                 return input;
             }
@@ -188,12 +190,14 @@ impl Gliding {
                 .passage
                 .steer(terrain, player.pos, player.delta_movement);
             self.fires_rocket = controls.fires_rocket;
-            self.y_rot = controls.y_rot;
-            return Input {
+            let input = Input {
                 y_rot: controls.y_rot,
                 x_rot: controls.x_rot,
                 ..ahead
             };
+            let input = swerve(input, player, terrain.region(), motion);
+            self.y_rot = input.y_rot;
+            return input;
         }
         let is_ready = self.has_route && !(self.has_opened && player.on_ground);
         Input {
