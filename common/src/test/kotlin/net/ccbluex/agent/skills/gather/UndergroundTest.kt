@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.craft.placeNearby
 import net.ccbluex.agent.skills.danger.escapeLava
 import net.ccbluex.agent.skills.danger.isInLava
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
@@ -28,8 +29,11 @@ import net.ccbluex.agent.skills.gear.Gear
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
+import net.ccbluex.agent.world.block.Blocks as AgentBlocks
+import net.ccbluex.agent.world.item.Items as AgentItems
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -63,6 +67,15 @@ class UndergroundTest {
         harness.run(maxTicks = 4_000) { digShaft(20) { true } }
         assertEquals(-19, harness.mcPlayer.blockY)
         assertEquals(0f, harness.fallDamageTaken)
+    }
+
+    @Test
+    fun `puts a table into the wall of a shaft`() {
+        val harness = miner(rock())
+        harness.give(Items.CRAFTING_TABLE)
+        harness.run(maxTicks = 2_000) { digShaft(8) { true } }
+        val table = assertNotNull(harness.run { placeNearby(AgentItems.CRAFTING_TABLE) })
+        assertEquals(AgentBlocks.CRAFTING_TABLE, harness.run { body.level.getBlockState(table).block })
     }
 
     @Test

@@ -107,17 +107,23 @@ internal suspend fun Agent.pillarIn(): Boolean {
 
 /**
  * Closes the open cells next to [room], feet cells each with the one above, with carried blocks, lowest first so each
- * wall stands on the one below; whether all are closed. A cell with nothing beside it to place against stays open.
+ * wall stands on the one below; whether all are closed. A cell with nothing beside it to place against stays open, one
+ * a mob stands in is tried again.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal suspend fun Agent.wallIn(room: List<BlockPos>): Boolean {
     navigator.walkTo(Vec3.atBottomCenterOf(body.player.blockPosition()), 0.2)
     val gaps = wallCells(body.level, room)
-    val open = gaps.filter { gap ->
-        val block = sealingBlockSlot()
-        block < 0 || !placeBlock(block, gap)
+    var open = gaps
+    for (round in 1..3) {
+        open = open.filter { gap ->
+            val block = sealingBlockSlot()
+            block < 0 || !placeBlock(block, gap)
+        }
+        if (open.isEmpty() || !body.player.isAlive) break
     }
     if (open.isNotEmpty()) {
         listener.step("left ${open.size} of ${gaps.size} cells open walling in at ${open.first().toShortString()}")

@@ -135,7 +135,7 @@ public class Speedrun @JvmOverloads constructor(
     private fun isBeaten(agent: Agent): Boolean {
         val player = agent.body.player
         return player.health <= BEATEN_HEALTH && player.onGround() && !player.isInWater &&
-            player.hurtTime > 0 && agent.ticks >= nextRecovery && agent.body.level.dimension() != Level.END
+            (player.hurtTime > 0 || dangers.threat != null) && agent.ticks >= nextRecovery && agent.body.level.dimension() != Level.END
     }
 
     private fun interrupt(agent: Agent, rescue: suspend () -> Unit): Job {
@@ -239,7 +239,7 @@ public class Speedrun @JvmOverloads constructor(
 
     private companion object {
         const val NOT_STARTED = -1L
-        const val BEATEN_HEALTH = 10f
+        const val BEATEN_HEALTH = 12f
         const val RECOVERY_PAUSE = 300
         const val RECOVERY_RETRY = 20
     }
