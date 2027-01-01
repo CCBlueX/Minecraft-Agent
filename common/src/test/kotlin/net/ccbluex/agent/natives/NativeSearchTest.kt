@@ -64,9 +64,11 @@ class NativeSearchTest {
 
     private val walled = TestWorld.flat().fill(5, 1, -30, 5, 2, 30)
 
-    private fun search(limits: Limits): Search<Route> = Searcher.NATIVE.search(
-        Searcher.NATIVE.terrain(walled), feet(0, 1, 0), BlockDestination(listOf(BlockPos(10, 1, 0))), walkAbilities(),
-        limits,
+    private fun search(limits: Limits, sliceNanos: Long = 0): Search<Route> = assertNotNull(
+        nativeSearch(
+            Searcher.NATIVE.terrain(walled), feet(0, 1, 0), BlockDestination(listOf(BlockPos(10, 1, 0))),
+            walkAbilities(), limits, sliceNanos,
+        ),
     )
 
     @BeforeEach
@@ -104,6 +106,12 @@ class NativeSearchTest {
         assertEquals(Outcome.Searching, search.advance())
         assertEquals(feet(0, 1, 0), assertNotNull(search.preview()).first())
         assertTrue(assertIs<Outcome.Found<Route>>(search.advanceToEnd()).value.canReach)
+    }
+
+    @Test
+    fun `goes on for the time of a slice`() {
+        val search = search(Limits(64.0, visitedNodesPerSlice = 1), sliceNanos = Long.MAX_VALUE)
+        assertTrue(assertIs<Outcome.Found<Route>>(search.advance()).value.canReach)
     }
 
     @Test

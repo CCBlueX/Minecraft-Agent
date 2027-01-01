@@ -339,6 +339,13 @@ public class Terrain(
         return cached
     }
 
+    /**
+     * Whether [state] at [pos] is moved through differently from the block [level] has there.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun isChanged(pos: BlockPos, state: BlockState): Boolean = !isAlike(level.getBlockState(pos), state, pos)
+
     private fun isAlike(old: BlockState, new: BlockState, pos: BlockPos): Boolean {
         if (old === new) {
             return true

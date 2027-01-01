@@ -125,6 +125,8 @@ public class NativeState(
 @InternalAgentApi
 public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock>, states: List<NativeState>) {
 
+    internal val stateCount: Int = states.size
+
     internal val segment: MemorySegment = Arena.ofConfined().use { arena ->
         val shapes = ShapeTable()
         val blockTable = arena.allocate(JAVA_LONG, blocks.size * BLOCK / Long.SIZE_BYTES)
@@ -196,6 +198,38 @@ public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock
             to.set(JAVA_BYTE, 16, if (state.fluid.isSource) 1 else 0)
             to.set(JAVA_BYTE, 17, state.sturdyFaces.fold(0) { bits, face -> bits or (1 shl face.ordinal) }.toByte())
             to.set(JAVA_BYTE, 18, (state.facing?.ordinal ?: NO_FACING).toByte())
+        }
+    }
+}
+
+/**
+ * The registry of a game, made by [make] once; a game it cannot be made for is not tried again.
+ *
+ * @agent claude-opus-5-6
+ */
+@InternalAgentApi
+public class NativeRegistries(private val make: () -> NativeRegistry) {
+
+    private var tags: Any? = null
+    private var registry: NativeRegistry? = null
+    private var failure: Exception? = null
+
+    /**
+     * The registry for [tags], which decide some of it.
+     */
+    @Synchronized
+    public fun registry(tags: Any? = null): NativeRegistry {
+        if (tags != this.tags) {
+            registry = null
+            failure = null
+            this.tags = tags
+        }
+        failure?.let { throw it }
+        return registry ?: try {
+            make().also { registry = it }
+        } catch (e: Exception) {
+            failure = e
+            throw e
         }
     }
 }

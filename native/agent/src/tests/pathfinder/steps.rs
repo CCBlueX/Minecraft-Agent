@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::math::DVec3;
+use crate::math::{Aabb, DVec3, IVec3, floor};
 use crate::pathfinder::route::Outcome;
 use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::{Abilities, Jump, Move, Step};
@@ -26,19 +26,31 @@ use crate::testing::read_records;
 use rstest::rstest;
 
 /// @agent claude-opus-5-6
-struct Walker<'a> {
+pub(super) struct Walker<'a> {
     terrain: &'a Terrain,
     motion: Motion,
     player: Player,
+    pub bodies: Vec<Aabb>,
 }
 
 impl<'a> Walker<'a> {
-    fn new(terrain: &'a Terrain, abilities: &Abilities, feet: DVec3) -> Self {
+    pub fn new(terrain: &'a Terrain, abilities: &Abilities, feet: DVec3) -> Self {
         Self {
             terrain,
             motion: Motion::new(terrain.region().mechanics(), abilities.traits.clone()),
             player: Player::standing_at(feet),
+            bodies: Vec::new(),
         }
+    }
+
+    pub fn is_hurt(&self, slack: f64) -> bool {
+        self.bodies.iter().any(|body| {
+            let low = (body.min + slack).to_array().map(floor);
+            let high = (body.max - slack).to_array().map(floor);
+            let harmless = |x, y, z| self.terrain.is_harmless(IVec3::new(x, y, z));
+            (low[0]..=high[0])
+                .any(|x| (low[1]..=high[1]).any(|y| (low[2]..=high[2]).any(|z| !harmless(x, y, z))))
+        })
     }
 
     fn tick(&mut self, towards: DVec3, input: Input) {
@@ -49,6 +61,7 @@ impl<'a> Walker<'a> {
         };
         self.player
             .tick(self.terrain.region(), &self.motion, &input);
+        self.bodies.push(self.player.bounds(&self.motion));
     }
 
     fn has_arrived(&self, feet: DVec3) -> bool {
@@ -56,7 +69,7 @@ impl<'a> Walker<'a> {
         self.player.on_ground && left.x.max(left.z) < 0.6 && left.y < 0.01
     }
 
-    fn walk(&mut self, step: &Step) -> bool {
+    pub fn walk(&mut self, step: &Step) -> bool {
         for _ in 0..100 {
             if self.has_arrived(step.feet) {
                 return true;
@@ -76,15 +89,24 @@ impl<'a> Walker<'a> {
         false
     }
 
-    fn leap(&mut self, step: &Step, jump: &Jump, can_sprint: bool) -> bool {
+    pub fn leap(&mut self, step: &Step, jump: &Jump, can_sprint: bool) -> bool {
         self.player = Player::standing_at(jump.run_up);
         let run = Input {
             forward: 1,
             sprint: can_sprint,
             ..Input::default()
         };
+        let mut hops = jump.hops;
         for _ in 0..jump.takeoff {
-            self.tick(jump.aim, run);
+            let is_hop = self.player.on_ground && hops > 0;
+            hops -= i32::from(is_hop);
+            self.tick(
+                jump.aim,
+                Input {
+                    jump: is_hop,
+                    ..run
+                },
+            );
         }
         self.tick(
             jump.aim,
@@ -97,21 +119,34 @@ impl<'a> Walker<'a> {
             if self.has_arrived(step.feet) {
                 return true;
             }
-            let left = (step.feet - self.player.pos).with_y(0.0);
-            let coast = self.player.delta_movement.with_y(0.0) * 4.0;
-            let is_far = coast.dot(left) > left.length_squared();
-            let forward = if is_far { -1 } else { 1 };
-            let sprint = can_sprint && !is_far;
+            let is_far = !self.player.on_ground && self.overshoots(step.feet);
             self.tick(
                 step.feet,
                 Input {
-                    forward,
-                    sprint,
+                    forward: if is_far { -1 } else { 1 },
+                    sprint: can_sprint && !is_far && !self.player.on_ground,
+                    sneak: self.player.on_ground,
                     ..Input::default()
                 },
             );
         }
         false
+    }
+
+    fn overshoots(&self, feet: DVec3) -> bool {
+        let left = (feet - self.player.pos).with_y(0.0);
+        let speed = self.player.delta_movement;
+        let mut closing = speed.dot(left.normalize_or_zero());
+        let (mut y, mut climb) = (self.player.pos.y, speed.y);
+        let mut covered = 0.0;
+        while climb >= 0.0 || y > feet.y {
+            closing += 0.02548;
+            covered += closing;
+            closing *= 0.91;
+            y += climb;
+            climb = (climb - 0.08) * 0.98;
+        }
+        covered > left.length() + 0.25
     }
 }
 
@@ -144,7 +179,7 @@ fn steps_can_be_walked(#[case] text: &str) {
                 _ => continue,
             };
             played[usize::from(step.jump.is_some())] += 1;
-            if !has_arrived {
+            if !has_arrived || walker.is_hurt(0.02) {
                 wrong.push(format!(
                     "{}: {step:?} ends at {}",
                     record.name, walker.player.pos

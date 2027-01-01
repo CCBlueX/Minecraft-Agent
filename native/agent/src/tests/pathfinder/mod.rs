@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod falls;
 mod goals;
+mod hazards;
 mod jumps;
 mod run;
 mod steps;

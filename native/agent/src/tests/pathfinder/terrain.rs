@@ -20,7 +20,7 @@
 use crate::math::{Aabb, BlockPos, DVec3, IVec3};
 use crate::pathfinder::terrain::{Area, BlockRule, Host, Passage, Rules, Terrain};
 use crate::testing::*;
-use crate::world::{Mechanics, World};
+use crate::world::{Mechanics, Palette, Registry, World};
 use rstest::rstest;
 use std::sync::Arc;
 
@@ -189,4 +189,24 @@ fn keeps_out_of_an_area() {
         let is_inside = (8..=12).contains(&pos.x) && (8..=12).contains(&pos.z);
         assert_eq!(terrain.is_standable(pos), !is_inside, "{pos}");
     }
+}
+
+#[test]
+fn knows_every_state_a_registry_takes() {
+    let small = registry(Mechanics::V26_4_1);
+    let mut states = small.states().to_vec();
+    states.resize(1 << 16, states[usize::from(STONE)]);
+    let highest = states.iter().map(|state| state.collision_shape).max();
+    let shapes = (0..=highest.unwrap()).map(|id| small.shape(id).clone());
+    let blocks = small.blocks().to_vec();
+    let full = Registry::new(Mechanics::V26_4_1, blocks, states, shapes.collect()).unwrap();
+    let mut world = World::new(Arc::new(full), 0, 32);
+    for (y, state) in [(0, u16::MAX), (1, AIR)] {
+        let palette = Palette::Uniform(state);
+        world
+            .put_section(IVec3::new(0, y, 0), &palette, Vec::new())
+            .unwrap();
+    }
+    let terrain = terrain(&world, Passage::default());
+    assert_eq!(terrain.stand_height(IVec3::new(8, 16, 8)), Some(16.0));
 }

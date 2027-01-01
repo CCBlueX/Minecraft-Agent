@@ -127,14 +127,18 @@ impl Rules {
     }
 
     pub fn new(registry: &Registry, host: &impl Host) -> Self {
-        let count = registry.states().len() as u16;
-        let rules: Vec<BlockRule> = (0..count).map(|state| host.rule(state, registry)).collect();
+        let count = registry.states().len();
+        let rules: Vec<BlockRule> = (0..count)
+            .map(|state| host.rule(state as u16, registry))
+            .collect();
         let mut links = host.links();
         links.retain(|link| link.cost.is_finite());
         links.sort_by_key(|link| link.from.to_array());
         let areas = host.areas();
-        let classes: Box<[u16]> = (0..count)
-            .map(|state| class_of(registry, state, &rules[usize::from(state)]))
+        let classes: Box<[u16]> = rules
+            .iter()
+            .enumerate()
+            .map(|(state, rule)| class_of(registry, state as u16, rule))
             .collect();
         let is_quiet = |state: usize| registry.bits(state as u16) & LOUD == 0;
         Self {

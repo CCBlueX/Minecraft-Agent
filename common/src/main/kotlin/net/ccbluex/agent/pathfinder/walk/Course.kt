@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.world.block.Shapes.EPSILON
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
@@ -138,11 +139,33 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
         return length
     }
 
-    fun canStandAt(feet: Vec3) = terrain.isSupported(feet) && terrain.isClear(terrain.box(feet))
+    fun canStandAt(feet: Vec3) = isSupported(feet) && terrain.isClear(terrain.box(feet))
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun isSupported(feet: Vec3) = terrain.isSupported(feet) && !isOnHazard(feet)
+
+    /**
+     * Whether a hazard carries a player with its feet at [feet]: the block below its middle does, or any other where
+     * that one does not.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun isOnHazard(feet: Vec3): Boolean {
+        val box = terrain.box(feet).deflate(EPSILON)
+        val y = Mth.floor(box.minY - 2 * EPSILON)
+        val (x, z) = Mth.floor(feet.x) to Mth.floor(feet.z)
+        if (terrain.isHazard(x, y, z)) return true
+        if (!terrain.isPassable(x, y, z)) return false
+        return (Mth.floor(box.minX)..Mth.floor(box.maxX)).any { sideX ->
+            (Mth.floor(box.minZ)..Mth.floor(box.maxZ)).any { sideZ -> terrain.isHazard(sideX, y, sideZ) }
+        }
+    }
 
     fun edgeLength(): Double {
         var length = 0.0
-        while (length + RUN_UP_STEP <= MAX_EDGE && terrain.isSupported(behind(-(length + RUN_UP_STEP)))) {
+        while (length + RUN_UP_STEP <= MAX_EDGE && isSupported(behind(-(length + RUN_UP_STEP)))) {
             length += RUN_UP_STEP
         }
         return length

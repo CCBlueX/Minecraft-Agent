@@ -24,6 +24,8 @@ use crate::simulation::MotionTraits;
 use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
+const MAX_HEALTH: f32 = 4096.0;
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub struct Abilities {
@@ -91,6 +93,22 @@ impl Abilities {
     }
 
     pub(super) fn max_drop(&self) -> i32 {
-        (self.safe_fall + self.max_damage()).max(self.water_fall) + 1
+        let deepest = self.safe_fall.saturating_add(self.max_damage());
+        deepest.max(self.water_fall).saturating_add(1)
+    }
+
+    pub(super) fn within(self: Arc<Self>, height: i32) -> Arc<Self> {
+        let falls = [self.safe_fall, self.water_fall];
+        let bounded = falls.map(|fall| fall.clamp(-1, height));
+        let health = self.health.clamp(0.0, MAX_HEALTH);
+        if falls == bounded && self.health <= MAX_HEALTH {
+            return self;
+        }
+        Arc::new(Self {
+            safe_fall: bounded[0],
+            water_fall: bounded[1],
+            health,
+            ..Arc::unwrap_or_clone(self)
+        })
     }
 }

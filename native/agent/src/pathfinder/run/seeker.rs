@@ -146,7 +146,11 @@ impl<'a> Seeker<'a> {
 
     fn explore(&mut self, attempt: usize) -> bool {
         self.seed += 1;
-        let daring = if self.started % 2 == 0 { 0 } else { DARING - 1 };
+        let daring = if self.started.is_multiple_of(2) {
+            0
+        } else {
+            DARING - 1
+        };
         let is_daring = attempt % DARING == daring;
         let careful = self.careful.as_mut().filter(|_| !is_daring);
         let (course, field) = match careful {

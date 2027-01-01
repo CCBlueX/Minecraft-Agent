@@ -37,6 +37,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.chunk.PalettedContainer
 import net.minecraft.world.level.material.FluidState
+import java.util.BitSet
 import net.minecraft.core.BlockPos as McBlockPos
 import net.minecraft.world.level.block.state.BlockState as McBlockState
 
@@ -105,8 +106,30 @@ public class LevelSnapshot internal constructor(
      * @agent claude-opus-5-6
      */
     @InternalAgentApi
+    override fun stateIds(): BitSet {
+        val ids = BitSet()
+        ids.set(Block.getId(AIR))
+        for (states in sections.values) states?.forEachState { ids.set(Block.getId(it)) }
+        return ids
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
     override fun toNative(): NativeRegion =
         copies.region(sections) { it.setBorder(borderMinX, borderMinZ, borderMaxX, borderMaxZ) }
+
+    /**
+     * Reads the palette alone, which may still name states that are gone; without one, every block.
+     */
+    private fun PalettedContainer<McBlockState>.forEachState(action: (McBlockState) -> Unit) {
+        val hasPalette = !maybeHas { state ->
+            action(state)
+            false
+        }
+        if (!hasPalette) getAll(action)
+    }
 
     private companion object {
         val AIR: McBlockState = Blocks.AIR.defaultBlockState()

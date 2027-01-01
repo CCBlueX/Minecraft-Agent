@@ -21,6 +21,7 @@ package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.block.BlockState
+import java.util.BitSet
 
 /**
  * A copy of blocks that the native library can read too.
@@ -38,6 +39,11 @@ public interface NativeSnapshot {
     public val stateCount: Int
 
     public fun stateById(id: Int): BlockState
+
+    /**
+     * The ids of the states these blocks are in; some more do no harm.
+     */
+    public fun stateIds(): BitSet
 
     /**
      * These blocks for the native library; the caller closes them.

@@ -178,7 +178,8 @@ fn fill_of<'a>(terrain: &'a Terrain, cells: &[Cells], at: BlockPos, y: i32) -> F
 
 /// @agent claude-opus-5-6
 pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
-    let can_sprint = terrain.passage.can_sprint;
+    let has_low_poses = terrain.region.mechanics().has_low_poses();
+    let can_dive = has_low_poses && terrain.passage.can_sprint;
     let mut below = (0, 0);
     for index in 0..cells.len() {
         let Cells {
@@ -198,7 +199,7 @@ pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
         let submerged = special.water & (water_above | !clear_above);
         let wet_or_climb = special.water | special.climb;
         let low = column.clear & submerged & !shaped_below;
-        let mut low = if can_sprint { low } else { 0 };
+        let mut low = if can_dive { low } else { 0 };
         let mut room = tall & !slow & wet_or_climb;
         let mut next = special;
         let mut stand = solid_below & tall & !slow;
@@ -216,7 +217,7 @@ pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
             if is_wet_or_climb && body.fits(bottom, HEIGHT) {
                 room |= bit;
             }
-            if can_sprint && submerged & bit != 0 && body.fits(bottom, SWIM_HEIGHT) {
+            if can_dive && submerged & bit != 0 && body.fits(bottom, SWIM_HEIGHT) {
                 low |= bit;
             }
             let mut top = body.top(HEIGHT);
@@ -225,7 +226,7 @@ pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
                 if body.is_bowl(top) {
                     next.bowl |= bit;
                 }
-            } else if !is_wet_or_climb {
+            } else if has_low_poses && !is_wet_or_climb {
                 top = body.top(CROUCH_HEIGHT);
                 if top.is_some() {
                     next.crouch |= bit;

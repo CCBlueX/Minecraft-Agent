@@ -31,6 +31,7 @@ const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Runner {
     pub player: Player,
+    pub is_hurt: bool,
     highest: f64,
     fallen: f64,
 }
@@ -52,6 +53,7 @@ impl Runner {
         player.on_ground_without_blocks = player.support.is_none();
         Self {
             player,
+            is_hurt: false,
             highest: feet.y,
             fallen: 0.0,
         }
@@ -67,9 +69,13 @@ impl Flight<'_> {
     fn tick(&mut self, input: &Input) {
         let runner = &mut self.runner;
         let was_on_ground = runner.player.on_ground;
+        let before = runner.player.pos;
         runner
             .player
             .tick(self.terrain.region(), self.motion, input);
+        if self.course.is_careful {
+            runner.is_hurt |= is_hurt(self.terrain, self.motion, &runner.player, before);
+        }
         let y = runner.player.pos.y;
         if !runner.player.on_ground {
             runner.highest = runner.highest.max(y);
@@ -122,7 +128,7 @@ impl Flight<'_> {
             let player = &self.runner.player;
             let travel = (player.pos - course.from).dot(course.heading);
             let is_level = (player.pos.y - course.from.y).abs() <= LANDING_PROBE;
-            if !player.on_ground || !is_level || travel > course.edge {
+            if self.runner.is_hurt || !player.on_ground || !is_level || travel > course.edge {
                 return None;
             }
             ticks += air;
@@ -156,6 +162,9 @@ impl Flight<'_> {
             && self.runner.player.pos.y > lowest
             && ticks < MAX_AIR_TICKS
         {
+            if self.runner.is_hurt {
+                return None;
+            }
             let player = &self.runner.player;
             if course.is_catch && course.is_in_target(player.pos) {
                 return Some((course.margin(player.pos), ticks));
@@ -170,7 +179,7 @@ impl Flight<'_> {
             ticks += 1;
         }
         let has_landed = self.runner.player.on_ground && self.runner.fallen <= self.max_fall;
-        if course.is_catch || !has_landed {
+        if course.is_catch || !has_landed || self.runner.is_hurt {
             return None;
         }
         let touchdown = self.footing();
@@ -185,6 +194,9 @@ impl Flight<'_> {
                 sneak: true,
                 ..Input::default()
             });
+        }
+        if self.runner.is_hurt {
+            return None;
         }
         let settled = self.footing();
         let margin = match (touchdown, settled) {
@@ -229,4 +241,16 @@ fn support(terrain: &Terrain, motion: &Motion, player: &Player) -> Option<BlockP
         ..CollisionContext::default()
     };
     terrain.region().supporting_block(&below, &context)
+}
+
+/// @agent claude-opus-5-6
+fn is_hurt(terrain: &Terrain, motion: &Motion, player: &Player, before: DVec3) -> bool {
+    let passed = player.bounds(motion).expand_towards(before - player.pos);
+    let is_burnt = |pos: BlockPos| !terrain.is_harmless(pos);
+    !terrain.is_harmless_in(&passed)
+        || player.on_ground
+            && player
+                .support
+                .or_else(|| support(terrain, motion, player))
+                .is_some_and(is_burnt)
 }
