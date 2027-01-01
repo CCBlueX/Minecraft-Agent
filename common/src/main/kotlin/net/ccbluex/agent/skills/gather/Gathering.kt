@@ -112,7 +112,7 @@ internal fun Agent.pickaxeTier(): Int =
 
 /**
  * The nearest block of [resource] a player could see that [allows] lets it mine: ores and stone in a wall, logs of a
- * tree. Stone is only taken from close by, as it lies under any ground. Blocks by water are left alone, as in a
+ * tree. Stone is only taken from close by and not from a cave, as it lies under any ground. Blocks by water are left alone, as in a
  * flooded cave the way there runs under water with no air above.
  *
  * @agent claude-opus-5-5
@@ -120,9 +120,14 @@ internal fun Agent.pickaxeTier(): Int =
  * @agent claude-opus-5-6
  */
 internal fun Agent.findBlock(resource: Resource, skipped: Set<BlockPos>, allows: Predicate<BlockPos>): BlockPos? {
-    val (radius, depth) = if (resource == Resource.STONE) 8 to 3 else 24 to 12
-    return findBlocks(resource, radius, depth, skipped)
-        .firstOrNull { allows.test(it) && (resource != Resource.LOGS || isTree(it)) }
+    val (radius, depth) = if (resource == Resource.STONE) 4 to 3 else 24 to 12
+    return findBlocks(resource, radius, depth, skipped).firstOrNull {
+        allows.test(it) && when (resource) {
+            Resource.LOGS -> isTree(it)
+            Resource.STONE -> !leadsIntoCave(body.level, body.player.blockPosition(), it)
+            else -> true
+        }
+    }
 }
 
 /**
@@ -186,7 +191,7 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
         resource == Resource.STONE -> directions.any { direction ->
             listener.step("mining down for stone towards $direction")
             digStairsDown(direction, 6) > 0
-        }
+        } || explore()
         height != null && player.blockY > height + 4 -> {
             listener.step("mining down for $name from y=${player.blockY}")
             digShaft(player.blockY - height) { findBlock(resource, emptySet(), allows) == null } > 0 ||

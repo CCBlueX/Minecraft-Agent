@@ -295,6 +295,20 @@ class UndergroundTest {
     }
 
     @Test
+    fun `takes stone from under its feet, not out of a cave`() {
+        val world = rock().fill(-2, -14, -2, 7, -7, 2, Blocks.DIRT.defaultBlockState())
+            .fill(0, -10, 0, 7, -9, 0, Blocks.AIR.defaultBlockState())
+            .fill(8, -12, -8, 20, -6, 8, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(3, -10, 0)).apply { give(Items.STONE_PICKAXE) }
+        var farthest = 0.0
+        val isGathered = harness.run(maxTicks = 4_000) {
+            (1..3).any { gather(Resource.STONE, 4).also { farthest = maxOf(farthest, body.player.x) } && it == 3 }
+        }
+        assertTrue(isGathered)
+        assertTrue(farthest < 8.0, "went to $farthest")
+    }
+
+    @Test
     fun `tunnels on the same way all night`() {
         val world = TestWorld().fill(-80, -24, -80, 80, 0, 80, Blocks.STONE.defaultBlockState())
             .fill(0, -16, 0, 0, -15, 0, Blocks.AIR.defaultBlockState())
