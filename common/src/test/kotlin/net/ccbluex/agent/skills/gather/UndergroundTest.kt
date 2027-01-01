@@ -341,6 +341,17 @@ class UndergroundTest {
     }
 
     @Test
+    fun `gives up a way that takes far longer than it should`() {
+        val world = rock().fill(1, -20, -8, 20, -4, 8, Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState())
+            .fill(0, -10, 0, 0, -9, 0, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -10, 0))
+        harness.give(Items.WOODEN_PICKAXE)
+        val target = BlockPos(12, -10, 0)
+        assertFalse(harness.run(maxTicks = 2_400) { digTowards(target) { it.closerThan(target, 2.0) } })
+        assertTrue(harness.mcPlayer.x > 1.5)
+    }
+
+    @Test
     fun `gets out of lava`() {
         val world = rock().fill(0, 0, 0, 2, 0, 2, Blocks.LAVA.defaultBlockState())
         val harness = SpeedrunHarness(world, BlockPos(1, 0, 1))

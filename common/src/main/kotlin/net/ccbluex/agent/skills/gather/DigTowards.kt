@@ -33,7 +33,7 @@ import kotlin.math.hypot
  * Digs its own way to [target] from [digStart], down first and then along, aside where a cave, a fluid or loose ground
  * is in the way, until [isThere] takes where it stands. Closed in by a cave without monsters it crosses
  * it to where it can dig on, else it climbs back and goes round.
- * Whether it got there.
+ * It gives up at [PATIENCE] times as long as that should take. Whether it got there.
  *
  * @agent claude-opus-5-6
  */
@@ -41,8 +41,10 @@ internal suspend fun Agent.digTowards(target: BlockPos, isThere: Predicate<Block
     val player = body.player
     val start = digStart(target)
     if (start != player.blockPosition() && goTo(Vec3.atBottomCenterOf(start), 1.0) != Ending.ARRIVED) return false
+    val givesUpAt = ticks + (ticksToDig(target) * PATIENCE).toLong() + WALK_LIMIT
+    val isOver = Predicate<BlockPos> { isThere.test(it) || ticks >= givesUpAt }
     repeat(MAX_CAVES) {
-        if (digOn(target, isThere) || !walkOn(target)) return isThere.test(player.blockPosition())
+        if (digOn(target, isOver) || !walkOn(target)) return isThere.test(player.blockPosition())
     }
     return false
 }
@@ -154,5 +156,7 @@ private const val SHAFT_TICKS = 21.0
 internal const val STAIR_TICKS = 60.0
 private const val TUNNEL_TICKS = 40.0
 private const val DETOUR = 4
+private const val PATIENCE = 3
+private const val WALK_LIMIT = 200
 private const val MAX_STALLS = 4
 private const val MAX_CAVES = 6
