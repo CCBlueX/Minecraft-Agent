@@ -57,6 +57,16 @@ fn ends_within_the_radius(#[case] radius: f64) {
 }
 
 #[rstest]
+fn jumps_up_into_the_end() {
+    let blocks = |pos: BlockPos| match (pos.x, pos.y, pos.z) {
+        (_, 9, _) | (2..=3, 11, 10..=14) => STONE,
+        _ => AIR,
+    };
+    let end = DVec3::new(0.5, 13.0, 12.5);
+    solve(&course(Mechanics::V26_4_1, blocks, end), 1_000_000);
+}
+
+#[rstest]
 fn tells_that_it_is_already_there() {
     let course = course(Mechanics::V26_4_1, floor, DVec3::new(0.5, 10.0, 0.5));
     let outcome = search(&course, &effort(1_000), &Progress::default());

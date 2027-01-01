@@ -61,6 +61,17 @@ impl Finish {
         pos.clamp(bounds.min, bounds.max)
     }
 
+    pub(crate) fn away(&self, motion: &Motion, player: &Player) -> f64 {
+        match self {
+            Self::Inside(area) => {
+                let bounds = player.bounds(motion);
+                let gap = (area.min - bounds.max).max(bounds.min - area.max);
+                gap.max(DVec3::ZERO).length()
+            }
+            Self::Near(near) => player.pos.distance(near.center),
+        }
+    }
+
     pub(crate) fn entry(&self, motion: &Motion, before: &Player, after: &Player) -> f64 {
         match self {
             Self::Inside(area) => {

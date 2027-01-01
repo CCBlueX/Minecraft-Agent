@@ -48,7 +48,7 @@ const DEEPEST_HOP: i32 = 32;
 const HIGHEST_BOUNCE: i32 = 8;
 const CUSHION_REACH: f64 = 12.0;
 const TIE: f64 = 1.5;
-const NEAREST_GOALS: usize = 6;
+const PAST_NEAREST: f64 = 1.0;
 const TOUCH: f64 = 1.0E-4;
 
 /// @agent claude-opus-5-6
@@ -173,7 +173,7 @@ impl Field {
                     if course.finish.is_reached(&course.motion, &standing) {
                         inside.push((index as u32, tie));
                     } else {
-                        let away = spot.middle.distance(course.finish.nearest(spot.middle));
+                        let away = course.finish.away(&course.motion, &standing);
                         around.push((index as u32, (away * self.pace) as f32));
                     }
                 }
@@ -182,8 +182,9 @@ impl Field {
         if !inside.is_empty() {
             return inside;
         }
-        around.sort_by(|a, b| a.1.total_cmp(&b.1));
-        around.truncate(NEAREST_GOALS);
+        let nearest = around.iter().map(|goal| goal.1).fold(f32::MAX, f32::min);
+        let most = nearest + (PAST_NEAREST * self.pace) as f32;
+        around.retain(|goal| goal.1 <= most);
         around
     }
 
