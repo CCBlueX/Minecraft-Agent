@@ -25,6 +25,7 @@ pub(crate) mod field;
 mod finish;
 mod flights;
 mod graph;
+mod harm;
 mod hop;
 pub(crate) mod keys;
 mod lane;

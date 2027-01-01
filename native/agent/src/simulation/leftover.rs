@@ -22,9 +22,10 @@ use super::movement::horizontal_squared;
 use super::player::Tick;
 use super::{Input, Motion, Player};
 use crate::math::{Aabb, DVec3};
-use crate::world::{Region, bits};
+use crate::world::{Mechanics, Region, bits};
 
 const BLOCKING: u8 = bits::SOLID | bits::SHAPED | bits::NEAR_LARGE | bits::UNKNOWN;
+const PACKED: f64 = 32766.0;
 const PLAIN_DRAG: f32 = 0.6 * 0.91;
 
 /// @agent claude-opus-5-6
@@ -38,6 +39,7 @@ pub struct Leftover {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Drift<'a> {
     pub player: &'a Player,
+    pub delta_movement: DVec3,
     pub movement: DVec3,
     pub wanted: DVec3,
     pub touched: u8,
@@ -75,7 +77,8 @@ impl Leftover {
         if self.on_ground && !player.on_ground && player.pos.y > change.before.pos.y {
             self.jump(motion, player.is_sprinting, change.y_rot);
         }
-        let mut delta = self.delta_movement;
+        let delta_movement = self.delta_movement;
+        let mut delta = delta_movement;
         if horizontal_squared(delta) < 9.0E-6 {
             (delta.x, delta.z) = (0.0, 0.0);
         }
@@ -122,6 +125,7 @@ impl Leftover {
         self.delta_movement = DVec3::new(slowed(0), fall, slowed(2));
         Drift {
             player,
+            delta_movement,
             movement,
             wanted: delta,
             touched,
@@ -161,6 +165,18 @@ impl Drift<'_> {
             let sweep = bounds.expand_towards(part);
             bounds = bounds.moved(part);
             sweep
+        })
+    }
+
+    pub fn sent(&self, mechanics: Mechanics) -> DVec3 {
+        let speed = self.delta_movement;
+        if mechanics < Mechanics::V26_3 {
+            return speed.map(|part| (part.clamp(-3.9, 3.9) * 8000.0).trunc() / 8000.0);
+        }
+        let scale = speed.abs().max_element().ceil().max(1.0);
+        speed.map(|part| {
+            let packed = ((part / scale * 0.5 + 0.5) * PACKED).round();
+            (packed * 2.0 / PACKED - 1.0) * scale
         })
     }
 

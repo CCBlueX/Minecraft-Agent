@@ -22,6 +22,7 @@ use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::route::{Failure, Outcome};
 use crate::pathfinder::run::{Effort, Progress, search};
 use crate::pathfinder::terrain::{Area, BlockRule, Host};
+use crate::simulation::Player;
 use crate::testing::{AIR, STONE, WATER};
 use crate::world::Mechanics;
 use rstest::rstest;
@@ -156,6 +157,21 @@ fn falls_as_deep_as_the_damage_allowed(#[case] max_damage: u32, #[case] is_found
 }
 
 #[rstest]
+#[case(3, false)]
+#[case(4, true)]
+fn adds_up_the_damage(#[case] max_damage: u32, #[case] is_found: bool) {
+    let blocks = |pos: BlockPos| match (pos.y, pos.z) {
+        (14, ..=1) | (9, 2..=12) | (4, 13..) => STONE,
+        _ => AIR,
+    };
+    let mut course = course(Mechanics::V26_4_1, blocks, DVec3::new(0.5, 5.0, 20.5));
+    course.start = Player::standing_at(DVec3::new(0.5, 15.0, 0.5));
+    course.max_damage = max_damage;
+    let outcome = search(&course, &effort(2_000_000), &Progress::default());
+    assert_eq!(matches!(outcome, Outcome::Found(_)), is_found);
+}
+
+#[test]
 fn needs_little_memory() {
     let course = course(Mechanics::V26_4_1, pads, FINISH);
     let progress = Progress::default();

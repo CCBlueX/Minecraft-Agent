@@ -102,3 +102,24 @@ fn slows_with_the_ground(#[case] ground: u16, #[case] friction: f64) {
     let slowed = leftover.tick(&region, &motion, &still, change).movement.x;
     assert!((slowed - 0.1 * friction * 0.91).abs() < 1.0E-6, "{slowed}");
 }
+
+#[rstest]
+#[case(Mechanics::V1_8, 8000.0)]
+#[case(Mechanics::V1_20_6, 8000.0)]
+#[case(Mechanics::V26_4_1, 16383.0)]
+fn sends_rounded_speeds(#[case] mechanics: Mechanics, #[case] steps: f64) {
+    let (region, motion) = floor_of(STONE);
+    let player = Player {
+        delta_movement: DVec3::new(0.123_456, 0.42, -0.2),
+        ..Player::standing_at(DVec3::new(4.5, 1.0, 4.5))
+    };
+    let change = Change {
+        before: &player,
+        after: &player,
+        y_rot: 0.0,
+    };
+    let drift = Leftover::new(&player).tick(&region, &motion, &Input::default(), change);
+    let sent = drift.sent(mechanics);
+    assert!((sent - player.delta_movement).abs().max_element() <= 1.0 / steps);
+    assert!((sent * steps - (sent * steps).round()).abs().max_element() < 1.0E-6);
+}

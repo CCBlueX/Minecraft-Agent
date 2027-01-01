@@ -53,7 +53,7 @@ public sealed interface NativeFinish {
 public data class NativeTurning(val most: Float = 180f, val first: Float = most, val step: Float = 0f)
 
 /**
- * What a run may use, and how much damage a fall may do.
+ * What a run may use, and how much health its falls may cost.
  *
  * @agent claude-opus-5-6
  */

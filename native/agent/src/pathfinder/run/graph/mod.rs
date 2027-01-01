@@ -195,7 +195,9 @@ impl Graph {
 
     fn follow(&mut self, course: &Course, run: &Run) {
         let (mut from, mut first) = (0, 0);
+        let mut runner = course.runner();
         for (tick, pair) in run.path.windows(2).enumerate() {
+            course.advance(&mut runner, &run.inputs[tick]);
             let is_last = tick + 1 == run.ticks();
             if !is_last && (pair[0].on_ground || !pair[1].on_ground) {
                 continue;
@@ -206,7 +208,6 @@ impl Graph {
                 *finish = finish.min((run.time - first as f64) as f32);
                 return;
             }
-            let runner = course.runner_at(pair[1], run.inputs[tick].y_rot, false);
             let at = tick as u32 + 1;
             let to = match self.cells.get(&runner) {
                 Some(to) => to,
