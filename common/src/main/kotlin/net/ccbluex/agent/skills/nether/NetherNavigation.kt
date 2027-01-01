@@ -46,6 +46,7 @@ private const val DEFAULT_BLIND_RING_RADIUS = 200
 private const val WAYPOINT_TICK_LIMIT = 1_200
 private const val DETECT_TICKS = 40
 private const val DODGE_LIMIT = 60
+private const val SLOW_SPEED = 0.05
 
 /**
  * Major Nether structures targeted during an Any% speedrun.
@@ -273,12 +274,22 @@ private suspend fun <T> Agent.walkNetherSafely(target: Vec3, arrivalRadius: Doub
         tickUntil { elapsed ->
             if (elapsed % DETECT_TICKS == 0) found = detect()
             found != null || !body.player.isAlive || body.level.dimension() != Level.NETHER ||
-                elapsed >= WAYPOINT_TICK_LIMIT && !body.player.isShiftKeyDown || isOver()
+                elapsed >= WAYPOINT_TICK_LIMIT && standsStill() || isOver()
         }
     } finally {
         navigator.stop()
     }
     return found
+}
+
+/**
+ * Whether the walk can end here without sliding or dropping off an edge.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun Agent.standsStill(): Boolean {
+    val motion = body.player.deltaMovement
+    return body.player.onGround() && !body.player.isShiftKeyDown && hypot(motion.x, motion.z) < SLOW_SPEED
 }
 
 private fun findObsidianPortalSite(level: BlockGetter, center: BlockPos): PortalSite? {
