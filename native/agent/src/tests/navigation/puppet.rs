@@ -134,7 +134,7 @@ impl Puppet {
         let region = self.terrain.region();
         let before = self.player;
         self.player.tick(region, &self.motion, &self.input);
-        if before.is_refused(self.player.pos, region, &self.motion) {
+        if before.is_refused(self.player.pos, &self.input, region, &self.motion) {
             self.refused += 1;
         }
         let fallen = before.fall_distance + before.pos.y - self.player.pos.y;

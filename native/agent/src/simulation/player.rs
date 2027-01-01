@@ -93,14 +93,14 @@ impl Player {
         motion.bounds_at(self.pos, self.pose)
     }
 
-    pub fn is_refused(&self, to: DVec3, region: &Region, motion: &Motion) -> bool {
-        if self.pose != Pose::Swimming {
+    pub fn is_refused(&self, to: DVec3, input: &Input, region: &Region, motion: &Motion) -> bool {
+        if !matches!(self.pose, Pose::Swimming | Pose::Crouching) {
             return false;
         }
         let tick = Tick {
             region,
             motion,
-            input: &Input::default(),
+            input,
         };
         let mut seen = *self;
         seen.is_swimming &= seen.is_sprinting && seen.update_fluids(&tick).water > 0.0;

@@ -209,7 +209,7 @@ impl Course<'_> {
             if has_landed || is_hurt {
                 return None;
             }
-            if before.is_refused(player.pos, region, self.motion) {
+            if before.is_refused(player.pos, &tick.pressed, region, self.motion) {
                 harm += REFUSAL;
             }
             let fallen = before.fall_distance + (before.pos.y - player.pos.y).max(0.0);
