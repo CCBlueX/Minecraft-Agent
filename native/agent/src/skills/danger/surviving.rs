@@ -35,6 +35,7 @@ const HURT: f32 = 8.0;
 const HUNGRY: u8 = 8;
 const ESCAPES: u32 = 4;
 const FORGINGS: u32 = 8;
+const REFUGES: u32 = 3;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +53,7 @@ enum Need {
 #[derive(Default)]
 struct Memory {
     escapes: Mutex<FxHashMap<i32, u32>>,
+    refuges: Mutex<FxHashMap<i32, u32>>,
     forgings: AtomicU32,
 }
 
@@ -64,6 +66,16 @@ impl Memory {
     fn note_escape(&self, id: i32) {
         let mut escapes = self.escapes.lock().unwrap_or_else(PoisonError::into_inner);
         *escapes.entry(id).or_insert(0) += 1;
+    }
+
+    fn is_out_of_reach(&self, hostile: &Hostile) -> bool {
+        let refuges = self.refuges.lock().unwrap_or_else(PoisonError::into_inner);
+        hostile.distance > 4.0 && refuges.get(&hostile.id).copied().unwrap_or(0) >= REFUGES
+    }
+
+    fn note_refuge(&self, id: i32) {
+        let mut refuges = self.refuges.lock().unwrap_or_else(PoisonError::into_inner);
+        *refuges.entry(id).or_insert(0) += 1;
     }
 }
 
@@ -138,7 +150,9 @@ impl Agent {
         }
         let is_night = self.is_night();
         let mut near = self.hostiles(16.0);
-        near.retain(|hostile| hostile.distance < hostile.menace.range(is_night));
+        near.retain(|hostile| {
+            hostile.distance < hostile.menace.range(is_night) && !memory.is_out_of_reach(hostile)
+        });
         let nearest = near.first()?;
         let has_creeper = near.iter().any(|hostile| hostile.menace == Menace::Creeper);
         let is_tired = memory.escapes_from(nearest.id) >= ESCAPES;
@@ -304,6 +318,7 @@ impl Agent {
                     self.hold_weapon();
                     let _ = within(40, self.fight(nearest.id)).await;
                 } else {
+                    memory.note_refuge(nearest.id);
                     self.step(format!("shut in from {}", self.show(&near)));
                     self.shut_in(&dangers).await;
                 }
