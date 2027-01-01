@@ -73,15 +73,16 @@ public suspend fun Agent.smelt(
 }
 
 /**
- * Smelts [count] of [input] spread over the furnaces in reach and those it carries, as one smelts a single item at a
- * time, and waits by them; how many results it took out.
+ * Smelts [count] of [input] spread over as many furnaces, in reach or carried, as its fuel feeds, as one smelts a single
+ * item at a time, and waits by them; how many results it took out.
  *
  * @agent claude-opus-5-6
  */
 internal suspend fun Agent.smeltSideBySide(input: Set<Item>, count: Int, fuels: List<Item>): Int {
-    val furnaces = furnaces(minOf(count, FURNACES))
-    furnaces.forEachIndexed { index, furnace ->
-        val share = count / furnaces.size + if (index < count % furnaces.size) 1 else 0
+    val pieces = countOf(fuels.toSet())
+    val fed = (minOf(count, FURNACES) downTo 1).firstOrNull { shares(count, it).sumOf(::fuelPieces) <= pieces } ?: 1
+    val furnaces = furnaces(fed)
+    furnaces.zip(shares(count, furnaces.size)).forEach { (furnace, share) ->
         inFurnace(furnace) { prepareSmelt(it, input, share, fuels) }
     }
     return furnaces.sumOf { furnace ->
@@ -92,6 +93,14 @@ internal suspend fun Agent.smeltSideBySide(input: Set<Item>, count: Int, fuels: 
         }
     }
 }
+
+/**
+ * How many of [count] items each of [furnaces] smelts.
+ */
+internal fun shares(count: Int, furnaces: Int): List<Int> =
+    List(furnaces) { count / furnaces + if (it < count % furnaces) 1 else 0 }
+
+private fun fuelPieces(items: Int): Int = ceil(items * SMELT_TICKS / PLANK_TICKS).toInt()
 
 private suspend fun Agent.furnaces(count: Int): List<BlockPos> {
     val furnaces = body.level.nearestBlocks(body.player.blockPosition(), 3, 2, count) { _, state ->
@@ -248,6 +257,7 @@ private const val RESULT = 2
  * A furnace smelts one item in this many ticks.
  */
 internal const val SMELT_TICKS = 200
+private const val PLANK_TICKS = 300.0
 
 /**
  * How many furnaces one batch is spread over at most.
