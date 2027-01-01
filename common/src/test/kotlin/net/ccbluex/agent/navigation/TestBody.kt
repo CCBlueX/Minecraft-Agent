@@ -35,6 +35,7 @@ import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
 import net.minecraft.world.entity.Pose
 import org.slf4j.LoggerFactory
+import java.util.Optional
 import net.minecraft.world.entity.player.Player as McPlayer
 
 /**
@@ -137,6 +138,7 @@ internal fun McPlayer.follow(motion: PlayerMotion) {
     setPos(motion.position.toMinecraft())
     deltaMovement = motion.deltaMovement.toMinecraft()
     setOnGround(motion.onGround)
+    mainSupportingBlockPos = Optional.ofNullable(motion.supportingBlock?.toMinecraft())
     horizontalCollision = motion.horizontalCollision
     isSprinting = motion.isSprinting
     pose = if (motion.crouching) Pose.CROUCHING else Pose.STANDING

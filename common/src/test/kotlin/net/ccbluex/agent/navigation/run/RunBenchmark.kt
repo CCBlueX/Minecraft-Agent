@@ -84,10 +84,15 @@ internal object RunBenchmark {
     private fun summary(tries: List<Try>, last: Map<String, Int?>): String {
         val solved = tries.filter { it.ticks != null }
         val both = solved.filter { last[it.name] != null }
-        return "Solved ${solved.size} of ${tries.size}, ${solved.count { it.ticks!! < it.record }} below the record\n" +
-            "Ticks ${share(solved.sumOf { it.ticks!! }, solved.sumOf { it.record })} of the record\n" +
-            "Last time solved ${tries.count { last[it.name] != null }}, on the ${both.size} solved both times ticks " +
-            share(both.sumOf { it.ticks!! }, both.sumOf { last[it.name]!! })
+        val now = "Solved ${solved.size} of ${tries.size}, " +
+            "${solved.count { it.ticks!! < it.record }} below the record\nTicks ${share(solved.sumOf { it.ticks!! }, solved.sumOf { it.record })} of the record"
+        return if (both.isEmpty()) {
+            now
+        } else {
+            now + "\nLast time solved ${tries.count { last[it.name] != null }}, " +
+                "on the ${both.size} solved both times ticks " +
+                share(both.sumOf { it.ticks!! }, both.sumOf { last[it.name]!! })
+        }
     }
 
     private fun share(ticks: Int, other: Int): String =
