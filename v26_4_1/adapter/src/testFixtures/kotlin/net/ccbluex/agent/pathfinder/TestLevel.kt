@@ -49,6 +49,7 @@ import net.minecraft.world.flag.FeatureFlagSet
 import net.minecraft.world.flag.FeatureFlags
 import net.minecraft.world.item.crafting.RecipeAccess
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.ExplosionDamageCalculator
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.Level
@@ -60,6 +61,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.border.WorldBorder
 import net.minecraft.world.level.chunk.ChunkAccess
 import net.minecraft.world.level.chunk.ChunkSource
+import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import net.minecraft.world.level.entity.LevelEntityGetter
@@ -91,16 +93,20 @@ import net.ccbluex.agent.math.Vec3 as AgentVec3
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class TestLevel(private val world: TestWorld) : Level(
+public class TestLevel @JvmOverloads constructor(
+    private val world: TestWorld,
+    isClientSide: Boolean = false,
+) : Level(
     LEVEL_DATA,
     Level.OVERWORLD,
     registries,
     registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(BuiltinDimensionTypes.OVERWORLD),
-    false,
+    isClientSide,
     0,
 ) {
 
     private val members = ArrayList<Entity>()
+    private val chunks = HashMap<ChunkPos, ChunkAccess>()
     private val border = WorldBorder()
     private val plains: Holder<Biome> = registries.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS)
     private val tickRates = TickRateManager()
@@ -149,8 +155,25 @@ public class TestLevel(private val world: TestWorld) : Level(
 
     override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = true
 
-    // shortcut: no chunks, so entities never find fluids; give it chunks when a test needs water
-    override fun getChunk(chunkX: Int, chunkZ: Int, status: ChunkStatus, loadOrGenerate: Boolean): ChunkAccess? = null
+    /**
+     * The blocks of [world] as they were when a chunk was first asked for; entities find fluids through it.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    override fun getChunk(chunkX: Int, chunkZ: Int, status: ChunkStatus, loadOrGenerate: Boolean): ChunkAccess =
+        chunks.getOrPut(ChunkPos(chunkX, chunkZ)) { copyChunk(chunkX, chunkZ) }
+
+    private fun copyChunk(chunkX: Int, chunkZ: Int): ChunkAccess {
+        val chunk = LevelChunk(this, ChunkPos(chunkX, chunkZ))
+        for (pos in BlockPos.betweenClosed(0, minY, 0, 15, maxY, 15)) {
+            val state = world.blocks.getBlockState(pos.offset(chunkX shl 4, 0, chunkZ shl 4))
+            if (!state.isAir) {
+                chunk.getSection(getSectionIndex(pos.y)).setBlockState(pos.x, pos.y and 15, pos.z, state)
+            }
+        }
+        return chunk
+    }
 
     override fun isLoaded(pos: BlockPos): Boolean = true
 
