@@ -20,35 +20,12 @@
 use super::ISLAND_RADIUS;
 use super::campaign::{Campaign, Target};
 use super::plan::{Foe, Place, Situation};
-use crate::item::{HOTBAR, ItemKind, ItemStack};
+use crate::item::{HOTBAR, ItemKind};
 use crate::math::{DVec3, block_pos};
+use crate::skills::Entity;
 use crate::skills::games::way::{WayCost, across};
-use crate::skills::{Body, Entity, Living, Wanted, armor_score, weapon_score};
-
-/// @agent claude-opus-5-6
-fn armor_of<'a>(body: &dyn Body, worn: impl Iterator<Item = &'a ItemStack>) -> f64 {
-    let scores = worn.filter_map(|stack| armor_score(stack, body.catalog()));
-    scores.map(|(_, score)| score).sum()
-}
 
 impl Campaign<'_> {
-    pub fn own_gear(&self) -> (f64, f64) {
-        self.agent.read(|body| {
-            let inventory = body.inventory();
-            let armor = armor_of(body, (36..40).map(|slot| inventory.get(slot)));
-            let carried = inventory.carried();
-            let weapons = carried.map(|(_, stack)| weapon_score(stack, body.catalog()));
-            (armor, weapons.fold(0.0, f64::max))
-        })
-    }
-
-    fn gear_of(&self, living: &Living) -> f64 {
-        self.agent.read(|body| {
-            let weapon = weapon_score(&living.main_hand, body.catalog()).max(4.0);
-            armor_of(body, living.armor.iter()) + weapon * 1.5
-        })
-    }
-
     fn foe(&self, entity: &Entity, allies: &[Entity], others: &[Entity]) -> Option<Foe> {
         let living = entity.living.as_ref()?;
         let near = |radius: f64, all: &[Entity]| {
@@ -62,7 +39,7 @@ impl Campaign<'_> {
             pos: entity.pos,
             health: f64::from(living.health),
             max_health: f64::from(living.max_health),
-            gear: self.gear_of(living),
+            gear: self.game.gear_of(living),
             on_ground: entity.on_ground,
             way: WayCost::of(&self.agent.terrain(), pos, entity.pos),
             is_person: self.game.is_person(entity.id),
@@ -87,7 +64,7 @@ impl Campaign<'_> {
         let (foes, allies) = (self.game.opponents(), self.game.allies());
         let middle = self.memory().middle;
         let middle = middle.filter(|middle| !self.is_avoided(Target::Block(block_pos(*middle))));
-        let (armor, weapon) = self.own_gear();
+        let (armor, weapon) = self.game.own_gear();
         let now = agent.ticks();
         let is_pearl_ready = now >= self.memory().pearl_at;
         let count = |kinds: &[ItemKind]| {
@@ -150,7 +127,9 @@ impl Campaign<'_> {
                 })
                 .collect(),
             diggable: self.diggable(),
-            drop: self.nearest_wanted(),
+            drop: self
+                .game
+                .nearest_wanted(|id| self.is_avoided(Target::Entity(id))),
             has_looted,
             can_hold: held_ticks < self.hold_ticks,
         }
@@ -181,28 +160,6 @@ impl Campaign<'_> {
             is_empty && !self.is_avoided(Target::Block(block_pos(raid.pos)))
         });
         raids
-    }
-
-    fn nearest_wanted(&self) -> Option<i32> {
-        let pos = self.agent.player().pos;
-        let avoided = |id| self.is_avoided(Target::Entity(id));
-        self.agent.read(|body| {
-            let drops = body.entities().iter().filter(|entity| {
-                let way = (entity.pos - pos).abs();
-                let wants = |stack| {
-                    let (inventory, catalog) = (body.inventory(), body.catalog());
-                    Wanted::default().wants(inventory, catalog, stack)
-                        && inventory.has_room_for(stack, catalog)
-                };
-                let is_near = way.x < 10.0 && way.z < 10.0 && way.y < 4.0;
-                is_near && !avoided(entity.id) && entity.item.as_ref().is_some_and(wants)
-            });
-            let nearest = drops.min_by(|one, other| {
-                let (one, other) = (one.distance_to(pos), other.distance_to(pos));
-                one.total_cmp(&other)
-            });
-            nearest.map(|entity| entity.id)
-        })
     }
 
     pub fn can_shoot(&self) -> bool {

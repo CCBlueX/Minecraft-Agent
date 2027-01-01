@@ -200,6 +200,7 @@ impl<'a> Campaign<'a> {
         if needs_wool && activity != Activity::Defend {
             self.restock().await;
         }
+        self.game.draw_blocks(16);
         match activity {
             Activity::Cover => self.cover().await,
             Activity::Defend => self.defend().await,

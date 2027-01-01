@@ -21,6 +21,7 @@ pub mod bedwars;
 mod bridge;
 mod duels;
 mod game;
+mod gear;
 mod odds;
 mod playing;
 mod ratings;

@@ -139,7 +139,7 @@ impl Campaign<'_> {
         if distance > 28.0 {
             return false;
         }
-        let (armor, weapon) = self.own_gear();
+        let (armor, weapon) = self.game.own_gear();
         let is_bare = (armor <= 0.0 || weapon <= 0.0) && !self.memory().chests.is_finished();
         if is_bare && (distance > 10.0 || !self.memory().approaches.is_approaching(foe.id)) {
             return false;
@@ -176,7 +176,7 @@ impl Campaign<'_> {
 
     fn rusher<'a>(&self, foes: &'a [Entity]) -> Option<&'a Entity> {
         let pos = self.agent.player().pos;
-        let (armor, weapon) = self.own_gear();
+        let (armor, weapon) = self.game.own_gear();
         let is_bare = armor <= 0.0 || weapon <= 0.0;
         foes.iter().find(|foe| {
             let is_coming = self.memory().approaches.is_approaching(foe.id);

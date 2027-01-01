@@ -19,9 +19,8 @@
 
 use super::campaign::Campaign;
 use crate::math::{BlockPos, DVec3};
+use crate::skills::Wanted;
 use crate::skills::games::way::across;
-use crate::skills::{Wanted, choose_gear};
-use crate::tick::tick_within;
 
 /// @agent claude-opus-5-6
 pub(crate) fn sharing_ground(blocked: BlockPos, chests: &[BlockPos]) -> Vec<BlockPos> {
@@ -46,7 +45,7 @@ impl Campaign<'_> {
 
     pub async fn loot(&self, chests: &[BlockPos]) {
         loop {
-            self.dress().await;
+            self.game.dress().await;
             let feet = self.agent.feet();
             let left = self.lootable(|_| true).into_iter();
             let next = left
@@ -74,19 +73,6 @@ impl Campaign<'_> {
                     memory.unreachable.insert(chest);
                 }
             }
-        }
-    }
-
-    async fn dress(&self) {
-        let agent = self.agent;
-        let has_armor = || agent.read(|body| choose_gear(body.inventory(), body.catalog()));
-        let pos = agent.player().pos;
-        let foes = self.game.opponents();
-        let is_safe = foes.iter().all(|foe| foe.distance_to(pos) > 16.0);
-        if is_safe && has_armor().is_some() {
-            agent.close_menu();
-            agent.stop_walking();
-            tick_within(24, || has_armor().is_none()).await;
         }
     }
 }

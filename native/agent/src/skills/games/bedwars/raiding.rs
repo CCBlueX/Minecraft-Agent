@@ -148,10 +148,10 @@ impl Campaign<'_> {
     }
 
     async fn chase(&self, id: i32) -> bool {
+        self.game.draw_blocks(16);
         let wool = self.agent.read(|body| body.placeable_blocks());
         if wool < 8 && self.is_on_island() && self.can_buy_wool() {
-            self.obtain_wool(16).await;
-            return true;
+            return self.obtain_wool(16).await;
         }
         self.game.phase("Hunting");
         let is_level = || {

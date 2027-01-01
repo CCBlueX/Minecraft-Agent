@@ -39,6 +39,7 @@ impl Game {
     pub(crate) async fn go(&self, to: DVec3, radius: f64) -> bool {
         let agent = self.agent();
         let near = Near { center: to, radius };
+        self.draw_blocks(16);
         for _ in 0..3 {
             if near.is_goal(agent.feet()) {
                 return true;
