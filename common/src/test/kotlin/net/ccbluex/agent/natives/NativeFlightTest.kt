@@ -197,7 +197,10 @@ class NativeFlightTest {
     /**
      * A flight through scattered blocks to a goal walled in on every side.
      */
-    private fun lost(limits: Limits): NativeFlight<Route> {
+    private fun lost(
+        limits: Limits,
+        fields: NativeFields = NativeFields(FieldChoice.CPU),
+    ): NativeFlight<Route> {
         val random = Random(1)
         val world = TestWorld()
         for (x in 0..47) for (y in 0..47) for (z in 0..47) {
@@ -207,7 +210,7 @@ class NativeFlightTest {
         val goal = NearDestination(feet(40, 20, 20), 1.0)
         return assertNotNull(
             NativeFlight.flightOrNull(
-                Flyer.NATIVE.terrain(world), feet(8, 8, 8), goal, CREATIVE, limits, NativeFields(FieldChoice.CPU),
+                Flyer.NATIVE.terrain(world), feet(8, 8, 8), goal, CREATIVE, limits, fields,
             ),
         )
     }
@@ -235,5 +238,15 @@ class NativeFlightTest {
         assertTrue(!assertIs<Outcome.Found<Route>>(search.advanceToEnd()).value.canReach)
         val report = assertNotNull(search.report)
         assertEquals(FieldBackend.CPU to FieldReason.ASKED, report.backend to report.reason)
+    }
+
+    @Test
+    fun `finds the same way with the graphics card asked for`() {
+        val (cpu, gpu) = lost(LIMITS) to lost(LIMITS, NativeFields(FieldChoice.GPU, withSoftware = true))
+        val (expected, points) = listOf(cpu, gpu).map { assertIs<Outcome.Found<Route>>(it.advanceToEnd()).value.points }
+        assertEquals(expected, points)
+        val (backend, reason) = assertNotNull(gpu.report)
+        assertEquals(if (backend == FieldBackend.GPU) FieldReason.ASKED else FieldReason.MISSING, reason)
+        println("The field came from the $backend")
     }
 }
