@@ -271,7 +271,11 @@ public class Jumps(
     }
 
     /**
-     * Runs on from [state] after [hops] and simulates running off the edge and the [validations] best take-offs.
+     * Runs on from [state] after [hops] and simulates running off the edge and the [validations] best take-offs. A
+     * player already there, moving with [firstYRot], runs off the edge where that lands well and as soon as a jump.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     private fun attempt(state: PlayerMotion, runUp: Vec3, firstYRot: Float?, hops: Int, validations: Int): Jump? {
         pool += ground
@@ -286,6 +290,7 @@ public class Jumps(
         if (runToEdge(firstYRot) && (course.targetHeight < motion.y || motion.deltaY > 0.0)) {
             best = flight.jump(runUp, hopTicks + ground.size, jumps = false, hops)
         }
+        val runOff = best?.takeIf { firstYRot != null && it.margin >= GOOD_MARGIN }
 
         estimateTakeoffs(firstYRot)
         for (i in 0 until min(estimates.size, validations)) {
@@ -298,7 +303,7 @@ public class Jumps(
             }
         }
         estimates.forEach { pool += it.state }
-        return best
+        return runOff?.takeIf { best != null && it.takeoff + it.airTicks <= best.takeoff + best.airTicks } ?: best
     }
 
     /**
