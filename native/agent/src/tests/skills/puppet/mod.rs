@@ -198,6 +198,11 @@ impl Puppet {
         let region = self.world.region(MIN, MAX);
         self.player.tick(&region, &self.motion, &self.input);
         self.day_time += 1;
+        let air = &mut self.vitals.air_supply;
+        *air = match self.player.is_eye_in_water {
+            true => *air - 1,
+            false => (*air + 4).min(300),
+        };
         if let Some(ticks) = &mut self.using {
             *ticks += 1;
             if *ticks == 32 {

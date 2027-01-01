@@ -28,7 +28,7 @@ use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::inventory::Inventory;
 use azalea::entity::metadata::{
-    AbstractLivingUsingItem, Health, PlayerAbsorption, SleepingPos, Sprinting,
+    AbstractLivingUsingItem, AirSupply, Health, PlayerAbsorption, SleepingPos, Sprinting,
 };
 use azalea::entity::{ActiveEffects, Jumping, LookDirection, Physics};
 use azalea::interact::BlockStatePredictionHandler;
@@ -61,6 +61,7 @@ pub(crate) struct Bot {
         &'static Health,
         &'static PlayerAbsorption,
         &'static Hunger,
+        &'static AirSupply,
         &'static ActiveEffects,
         &'static SleepingPos,
         &'static AbstractLivingUsingItem,

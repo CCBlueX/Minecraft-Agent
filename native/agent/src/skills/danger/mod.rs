@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod breath;
 mod escape;
 mod hostile;
 mod surviving;

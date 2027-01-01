@@ -165,13 +165,14 @@ impl Limbs {
         self.cooldowns.clone_from(bot.cooldowns);
         self.offers.clone_from(&bot.offers.0);
         self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
-        let (health, absorption, hunger, active, bed, using, attributes) = &bot.vitals;
+        let (health, absorption, hunger, air, active, bed, using, attributes) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
         self.vitals = Vitals {
             health: ***health,
             max_health: max_health.unwrap_or(20.0) as f32,
             absorption: ***absorption,
             food_level: hunger.food.min(20) as u8,
+            air_supply: ***air,
             effects: effects(active),
             is_sleeping: bed.is_some(),
         };

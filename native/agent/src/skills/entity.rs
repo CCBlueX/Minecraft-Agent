@@ -50,6 +50,7 @@ pub struct Vitals {
     pub max_health: f32,
     pub absorption: f32,
     pub food_level: u8,
+    pub air_supply: i32,
     pub effects: Vec<Effect>,
     pub is_sleeping: bool,
 }

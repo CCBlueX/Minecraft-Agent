@@ -37,6 +37,7 @@ const ESCAPES: u32 = 4;
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, PartialEq)]
 enum Need {
+    Breathe,
     Escape(Vec<DVec3>),
     Fight(i32),
     Heal,
@@ -128,6 +129,9 @@ impl Agent {
         });
         if !is_up {
             return None;
+        }
+        if self.is_short_of_air() {
+            return Some(Need::Breathe);
         }
         let is_night = self.is_night();
         let mut near = self.hostiles(16.0);
@@ -230,7 +234,7 @@ impl Agent {
 
     async fn meet(&self, need: Need, memory: &Memory) {
         match need {
-            Need::Escape(_) | Need::Fight(_) => self.ward_off(need, memory).await,
+            Need::Breathe | Need::Escape(_) | Need::Fight(_) => self.ward_off(need, memory).await,
             Need::Heal => {
                 self.step("shut in to heal");
                 self.on_guard(self.heal(), memory).await;
@@ -253,6 +257,7 @@ impl Agent {
         self.act(|body| body.stop_destroying());
         self.close_menu();
         match need {
+            Need::Breathe => self.breathe().await,
             Need::Fight(id) => {
                 self.step(format!("fight {}", self.show(&self.hostiles(16.0))));
                 self.hold_weapon();
