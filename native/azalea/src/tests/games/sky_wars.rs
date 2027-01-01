@@ -18,7 +18,7 @@
  */
 
 use super::super::server::{Server, bot_name};
-use super::arena::{Arena, rounds, series};
+use super::arena::{Arena, Umpire, clear, rounds, series};
 use fastrand::Rng;
 use minecraft_agent::skills::games::skywars::SkyWars;
 
@@ -92,10 +92,7 @@ fn middle(random: &mut Rng) -> Vec<String> {
 impl Arena for Islands {
     fn prepare(&self, round: usize, random: &mut Rng) -> Vec<String> {
         let mut commands = vec!["kill @e[type=!player]".to_owned()];
-        for low in (FLOOR - 12..FLOOR + 24).step_by(4) {
-            let high = low + 3;
-            commands.push(format!("fill -40 {low} -40 40 {high} 40 air"));
-        }
+        commands.extend(clear(FLOOR));
         for (radius, x, z) in STARTS.iter().map(|(x, z)| (4, *x, *z)).chain([(6, 0, 0)]) {
             for (block, depth) in [("stone", 3), ("dirt", 2), ("grass_block", 0)] {
                 let (west, north, east, south) = (x - radius, z - radius, x + radius, z + radius);
@@ -181,7 +178,8 @@ async fn four_bots_play_sky_wars() {
     ] {
         server.console.run(command);
     }
-    let series = series(&server, 4, 420, Islands, |_| SkyWars::default()).await;
+    let umpire = Umpire::new(&server, 4, 420, Islands);
+    let series = series(&server, 4, 420, umpire, |_| SkyWars::default()).await;
     series.show("sky wars", 4);
     assert_eq!(series.rounds.len(), rounds());
     series.check();

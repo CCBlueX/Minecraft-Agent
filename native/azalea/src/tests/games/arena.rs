@@ -55,12 +55,28 @@ pub trait Arena: Send + Sync + 'static {
 }
 
 /// @agent claude-opus-5-6
-struct Umpire<A> {
-    arena: Arc<A>,
+pub trait Judge: Send + Sync + 'static {
+    fn round(&self, round: usize, random: &mut Rng) -> impl Future<Output = Played> + Send;
+}
+
+/// @agent claude-opus-5-6
+pub struct Umpire<A> {
+    arena: A,
     console: Console,
     count: usize,
-    rate: u32,
     limit: u32,
+}
+
+impl<A> Umpire<A> {
+    /// @agent claude-opus-5-6
+    pub fn new(server: &Server, count: usize, limit: u32, arena: A) -> Self {
+        Self {
+            arena,
+            console: server.console.clone(),
+            count,
+            limit,
+        }
+    }
 }
 
 impl<A: Arena> Umpire<A> {
@@ -70,17 +86,12 @@ impl<A: Arena> Umpire<A> {
         }
     }
 
-    async fn wait(&self, ticks: u32) {
-        sleep(Duration::from_secs_f64(
-            f64::from(ticks) / f64::from(self.rate),
-        ))
-        .await;
-    }
-
     fn title(&self, text: &str) {
         self.console.run(&format!("title @a title \"{text}\""));
     }
+}
 
+impl<A: Arena> Judge for Umpire<A> {
     async fn round(&self, round: usize, random: &mut Rng) -> Played {
         self.run(self.arena.prepare(round, random));
         for command in [
@@ -93,18 +104,14 @@ impl<A: Arena> Umpire<A> {
             self.console.run(command);
         }
         self.run(self.arena.kit(round));
-        self.wait(60).await;
-        for number in ["3", "2", "1"] {
-            self.title(number);
-            self.wait(20).await;
-        }
-        self.title("Fight!");
+        wait(60).await;
+        count_down(&self.console).await;
         let first = self.console.lines().len();
         self.run(self.arena.start());
         let (mut played, mut read) = (Played::default(), first);
         while played.seconds < self.limit {
             for _ in 0..4 {
-                self.wait(5).await;
+                wait(5).await;
                 let lines = self.console.lines();
                 for (bot, cause) in lines[read..]
                     .iter()
@@ -115,6 +122,7 @@ impl<A: Arena> Umpire<A> {
                             bot,
                             cause,
                             seconds: played.seconds,
+                            is_final: true,
                         });
                         self.run([format!("gamemode spectator {}", bot_name(bot))]);
                     }
@@ -122,9 +130,10 @@ impl<A: Arena> Umpire<A> {
                 read = lines.len();
                 if played.deaths.len() + 1 >= self.count {
                     let is_alive = |bot: &usize| played.deaths.iter().all(|d| d.bot != *bot);
-                    played.winner = (0..self.count).find(is_alive);
-                    played.place = played.winner.map(|bot| self.arena.place_of(bot, round));
-                    match played.winner {
+                    played.winners = (0..self.count).filter(is_alive).collect();
+                    let winner = played.winners.first().copied();
+                    played.place = winner.map(|bot| self.arena.place_of(bot, round));
+                    match winner {
                         Some(bot) => self.title(&format!("{} wins", bot_name(bot))),
                         None => self.title("Draw"),
                     }
@@ -140,6 +149,21 @@ impl<A: Arena> Umpire<A> {
 }
 
 /// @agent claude-opus-5-6
+pub async fn wait(ticks: u32) {
+    let seconds = f64::from(ticks) / f64::from(server_rate());
+    sleep(Duration::from_secs_f64(seconds)).await;
+}
+
+/// @agent claude-opus-5-6
+pub async fn count_down(console: &Console) {
+    for title in ["3", "2", "1"] {
+        console.run(&format!("title @a title \"{title}\""));
+        wait(20).await;
+    }
+    console.run("title @a title \"Fight!\"");
+}
+
+/// @agent claude-opus-5-6
 pub fn signs() -> Signs {
     Signs::new([
         (Meaning::Countdown, Place::Title, "{}"),
@@ -147,6 +171,8 @@ pub fn signs() -> Signs {
         (Meaning::Doom, Place::Title, "Sudden death"),
         (Meaning::Won, Place::Title, "{me} wins"),
         (Meaning::Lost, Place::Title, "{} wins"),
+        (Meaning::Won, Place::Title, "Victory"),
+        (Meaning::Lost, Place::Title, "Defeat"),
         (Meaning::Draw, Place::Title, "Draw"),
         (Meaning::Refilled, Place::Chat, "The chests are full again"),
     ])
@@ -155,13 +181,14 @@ pub fn signs() -> Signs {
 const IDLE: [&str; 4] = ["Waiting", "Countdown", "Out", "Ended"];
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Moves {
     still: u64,
     still_in: &'static str,
     hurt_at: u64,
     grounded_at: u64,
     is_out: bool,
+    knocks: Vec<bool>,
 }
 
 /// @agent claude-opus-5-6
@@ -178,8 +205,13 @@ async fn watch(bot: &Client, phase: &Mutex<&'static str>, moves: &Mutex<Moves>) 
         if now - since > moves.still {
             (moves.still, moves.still_in) = (now - since, *phase.lock());
         }
-        moves.is_out |= !agent.is_alive();
-        if moves.is_out {
+        let is_dead = !agent.is_alive();
+        if is_dead && !moves.is_out {
+            let was_knocked = moves.hurt_at + 20 >= moves.grounded_at;
+            moves.knocks.push(was_knocked);
+        }
+        moves.is_out = is_dead;
+        if is_dead {
             continue;
         }
         if agent.read(|body| body.vitals().hurt_time > 0) {
@@ -234,7 +266,7 @@ async fn sit<M: GameMode>(
             outcome: outcome.unwrap_or(Outcome::Draw),
             still: moves.still as f64 / 20.0,
             still_in: moves.still_in,
-            was_knocked: moves.hurt_at + 20 >= moves.grounded_at,
+            knocks: moves.knocks,
         });
     }
     seats
@@ -250,17 +282,10 @@ pub async fn series<M: GameMode>(
     server: &Server,
     count: usize,
     limit: u32,
-    arena: impl Arena,
+    judge: impl Judge,
     mode: impl Fn(usize) -> M + Clone + Send + Sync + 'static,
 ) -> Series {
     let haste = HastePlugin::from_env();
-    let umpire = Umpire {
-        arena: Arc::new(arena),
-        console: server.console.clone(),
-        count,
-        rate: haste.rate,
-        limit,
-    };
     server.console.run(&format!("tick rate {}", haste.rate));
     let barrier = Arc::new(Barrier::new(count + 1));
     let gate = Arc::clone(&barrier);
@@ -269,7 +294,7 @@ pub async fn series<M: GameMode>(
         let mut played = Vec::new();
         for round in 0..rounds() {
             gate.wait().await;
-            let result = umpire.round(round, &mut random).await;
+            let result = judge.round(round, &mut random).await;
             println!("round {round}: {result:?}");
             played.push(result);
         }
@@ -289,8 +314,13 @@ pub async fn series<M: GameMode>(
         .filter(|line| !line.contains("System chat"));
     let mut rounds = umpire.await.expect("the umpire sees the rounds through");
     for (round, played) in rounds.iter_mut().enumerate() {
+        let mut knocks: Vec<_> = seats
+            .iter()
+            .map(|seats| seats[round].knocks.iter())
+            .collect();
         for death in &mut played.deaths {
-            if death.cause == "void" && seats[death.bot][round].was_knocked {
+            let was_knocked = knocks[death.bot].next() == Some(&true);
+            if death.cause == "void" && was_knocked {
                 death.cause = "knocked into the void";
             }
         }
@@ -313,4 +343,10 @@ pub fn give(bot: usize, kit: &[&str]) -> Vec<String> {
     iter::once(format!("clear {}", bot_name(bot)))
         .chain(kit.iter().map(give))
         .collect()
+}
+
+/// @agent claude-opus-5-6
+pub fn clear(floor: i32) -> impl Iterator<Item = String> {
+    let layers = (floor - 12..floor + 24).step_by(4);
+    layers.map(|low| format!("fill -40 {low} -40 40 {} 40 air", low + 3))
 }

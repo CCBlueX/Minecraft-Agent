@@ -18,6 +18,7 @@
  */
 
 mod arena;
+mod bed_wars;
 mod duels;
 mod series;
 mod sky_wars;

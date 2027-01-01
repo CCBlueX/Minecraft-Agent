@@ -27,24 +27,27 @@ pub struct Death {
     pub bot: usize,
     pub cause: &'static str,
     pub seconds: u32,
+    pub is_final: bool,
 }
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default)]
 pub struct Played {
     pub seconds: u32,
-    pub winner: Option<usize>,
+    pub winners: Vec<usize>,
     pub place: Option<usize>,
     pub deaths: Vec<Death>,
+    pub beds: Vec<(usize, u32)>,
+    pub blocks: u32,
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Seat {
     pub outcome: Outcome,
     pub still: f64,
     pub still_in: &'static str,
-    pub was_knocked: bool,
+    pub knocks: Vec<bool>,
 }
 
 /// @agent claude-opus-5-6
@@ -82,6 +85,14 @@ pub fn death(line: &str, count: usize) -> Option<(usize, &'static str)> {
     Some((bot, found.1))
 }
 
+impl Played {
+    /// @agent claude-opus-5-6
+    pub fn names(&self) -> String {
+        let names = self.winners.iter().map(|bot| bot_name(*bot));
+        names.collect::<Vec<_>>().join(" ")
+    }
+}
+
 impl Series {
     pub fn show(&self, name: &str, places: usize) {
         println!(
@@ -93,13 +104,14 @@ impl Series {
                     bot,
                     cause,
                     seconds,
+                    ..
                 } = death;
                 format!("{} {cause} at {seconds} s", bot_name(*bot))
             });
             let deaths: Vec<String> = deaths.collect();
-            let winner = played.winner.map_or_else(|| "-".into(), bot_name);
+            let winner = played.names();
             let place = played.place.map_or(0, |place| place + 1);
-            let seats = self.seats.iter().map(|seats| seats[round]);
+            let seats = self.seats.iter().map(|seats| &seats[round]);
             let stillest = seats.max_by(|one, other| one.still.total_cmp(&other.still));
             let Seat {
                 still, still_in, ..
@@ -110,6 +122,11 @@ impl Series {
                 round + 1
             );
         }
+        self.sum_up(places);
+    }
+
+    /// @agent claude-opus-5-6
+    pub fn sum_up(&self, places: usize) {
         let mut causes: BTreeMap<&str, usize> = BTreeMap::new();
         for death in self.rounds.iter().flat_map(|played| &played.deaths) {
             *causes.entry(death.cause).or_default() += 1;
@@ -127,10 +144,15 @@ impl Series {
     pub fn check(&self) {
         assert!(self.complaints.is_empty(), "{:#?}", self.complaints);
         for (round, played) in self.rounds.iter().enumerate() {
-            let winner = played.winner.expect("every round has a winner");
+            assert!(!played.winners.is_empty(), "round {round} has no winner");
             for (bot, seats) in self.seats.iter().enumerate() {
                 let won = seats[round].outcome == Outcome::Won;
-                assert_eq!(won, bot == winner, "round {round}, {}", bot_name(bot));
+                assert_eq!(
+                    won,
+                    played.winners.contains(&bot),
+                    "round {round}, {}",
+                    bot_name(bot)
+                );
                 assert!(
                     seats[round].still <= 20.0,
                     "round {round}, {}",

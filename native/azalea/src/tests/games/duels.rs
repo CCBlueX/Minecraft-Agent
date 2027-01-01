@@ -18,7 +18,7 @@
  */
 
 use super::super::server::{GROUND, Server, bot_name};
-use super::arena::{Arena, give, rounds, series};
+use super::arena::{Arena, Umpire, give, rounds, series};
 use fastrand::Rng;
 use minecraft_agent::skills::games::Duels;
 
@@ -90,7 +90,8 @@ async fn two_bots_play_duels() {
         let fill = format!("fill {x} {low} {z} {far_x} {high} {far_z} barrier");
         server.console.run(&fill);
     }
-    let series = series(&server, 2, 180, Ring, |_| Duels::default()).await;
+    let umpire = Umpire::new(&server, 2, 180, Ring);
+    let series = series(&server, 2, 180, umpire, |_| Duels::default()).await;
     series.show("duel", 2);
     assert_eq!(series.rounds.len(), rounds());
     series.check();
