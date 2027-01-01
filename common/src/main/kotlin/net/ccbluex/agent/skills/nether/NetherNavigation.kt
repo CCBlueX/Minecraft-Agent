@@ -44,6 +44,7 @@ private const val STRUCTURE_MIN_SIGNATURE = 3
 private const val DEFAULT_BLIND_RING_RADIUS = 200
 private const val WAYPOINT_TICK_LIMIT = 1_200
 private const val DETECT_TICKS = 40
+private const val DODGE_LIMIT = 60
 
 /**
  * Major Nether structures targeted during an Any% speedrun.
@@ -244,12 +245,20 @@ public suspend fun Agent.netherBlindTravel(
     return netherBlindTravel(tx, tz, buildExitPortal)
 }
 
+/**
+ * Walks to [target] until [detect] finds something. Fireballs that hang in the air do not hold it up for long.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
 private suspend fun <T> Agent.walkNetherSafely(target: Vec3, arrivalRadius: Double, detect: () -> T?): T? {
     var found: T? = null
     var ending: Ending? = Ending.STOPPED
     var blocked = 0
+    var dodged = 0
     fun isOver(): Boolean {
-        if (tickNetherDefense()) {
+        if (dodged < DODGE_LIMIT && tickNetherDefense()) {
+            dodged++
             navigator.stop()
             return false
         }

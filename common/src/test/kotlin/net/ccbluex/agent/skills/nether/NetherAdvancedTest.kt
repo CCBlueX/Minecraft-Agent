@@ -208,4 +208,13 @@ class NetherAdvancedTest {
         val housing = BastionRegions.classifyArchetype(housingWorld, BlockPos(2, 1, 2), radius = 10, depth = 4)
         assertEquals(BastionArchetype.HOUSING, housing.archetype)
     }
+
+    @Test
+    fun `walks on past a fireball that hangs in the air`() {
+        val world = TestWorld().fill(-3, 0, -3, 30, 0, 3, Blocks.NETHERRACK.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0), Level.NETHER)
+        val fireball = LargeFireball(EntityTypes.FIREBALL, harness.mcLevel).apply { setPos(40.0, 2.6, 0.5) }
+        harness.mcLevel.add(fireball.also { it.setDeltaMovement(-0.5, 0.0, 0.0) })
+        assertTrue(harness.run { walkThroughNether(Vec3(25.5, 1.0, 0.5), 1.0) })
+    }
 }
