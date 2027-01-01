@@ -64,10 +64,10 @@ impl Campaign<'_> {
         }
         let found = found
             .or_else(|| self.last_foe(&foes, fighting))
-            .filter(|foe| !self.is_stale(foe, fighting));
+            .filter(|foe| !self.is_stale(foe));
         self.memory().fighting = found.map(|foe| foe.id);
         let pos = self.agent.player().pos;
-        let attacker = self.attacker();
+        let attacker = self.game.attacker();
         let keeps = found.is_some_and(|foe| {
             attacker == Some(foe.id) || across(foe.pos - pos) <= 5.0 || self.can_shoot()
         });
@@ -96,12 +96,6 @@ impl Campaign<'_> {
         plan.is_some_and(|plan| plan.activity == Activity::Retreat)
     }
 
-    fn attacker(&self) -> Option<i32> {
-        let now = self.agent.ticks();
-        let attacker = self.memory().attacker;
-        attacker.filter(|(_, at)| now - at <= 100).map(|(id, _)| id)
-    }
-
     fn foe_to_fight<'a>(&self, foes: &'a [Entity], fighting: Option<i32>) -> Option<&'a Entity> {
         let pos = self.agent.player().pos;
         let is_level = |foe: &Entity| (foe.pos.y - pos.y).abs() < 3.0;
@@ -113,7 +107,7 @@ impl Campaign<'_> {
             });
         }
         let can_shoot = self.can_shoot();
-        let attacker = self.attacker();
+        let attacker = self.game.attacker();
         let attacker = foes.iter().find(|foe| {
             let is_melee = distance(foe) <= 5.0 && is_level(foe);
             let is_near = foe.distance_to(pos) < 8.0;
@@ -169,24 +163,13 @@ impl Campaign<'_> {
         is_in_reach || WayCost::of(&self.agent.terrain(), pos, foe.pos).bridge_blocks == 0
     }
 
-    fn is_stale(&self, foe: &Entity, fighting: Option<i32>) -> bool {
+    fn is_stale(&self, foe: &Entity) -> bool {
         let now = self.agent.ticks();
-        let own = self.agent.read(|body| {
-            let vitals = body.vitals();
-            vitals.health + vitals.absorption
-        });
-        let living = foe.living.as_ref();
-        let theirs = living.map_or(0.0, |living| living.health + living.absorption);
         let mut memory = self.memory();
-        let (before, theirs_before) = memory.healths;
-        let has_hurt = own < before - 0.1 || theirs < theirs_before - 0.1;
-        if fighting != Some(foe.id) || has_hurt {
-            memory.traded_at = now;
-        }
-        memory.healths = (own, theirs);
-        let is_stale = now - memory.traded_at > 200;
+        let is_stale = memory.standoff.is_stale(self.agent, foe);
         if is_stale {
-            memory.avoided.insert(Target::Entity(foe.id), now + 400);
+            let target = Target::Entity(foe.id);
+            memory.avoided.insert(target, now + 400);
         }
         is_stale
     }

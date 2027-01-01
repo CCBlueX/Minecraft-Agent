@@ -26,6 +26,7 @@ mod ratings;
 mod round;
 mod sign;
 pub mod skywars;
+mod standoff;
 mod travel;
 mod way;
 

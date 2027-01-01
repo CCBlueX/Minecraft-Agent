@@ -22,6 +22,7 @@ use super::scores::{pick, score};
 use super::threat::Threat;
 use crate::math::{BlockPos, DVec3};
 use crate::skills::games::bridge::Approaches;
+use crate::skills::games::standoff::Standoff;
 use crate::skills::games::way::{across, ground_under};
 use crate::skills::games::{Event, Game};
 use crate::skills::{Agent, Chests, Personality, Scan};
@@ -54,12 +55,9 @@ pub(super) struct Memory {
     pub pearl_at: u64,
     pub dug: u32,
     pub approaches: Approaches,
-    pub attacker: Option<(i32, u64)>,
-    pub hurt_time: u8,
     pub fighting: Option<i32>,
     pub fight_until: u64,
-    pub traded_at: u64,
-    pub healths: (f32, f32),
+    pub standoff: Standoff,
 }
 
 /// @agent claude-opus-5-6
@@ -231,15 +229,6 @@ impl<'a> Campaign<'a> {
             memory.chests.refill();
             memory.unreachable.clear();
         }
-        let (hurt_time, hitter) = agent.read(|body| {
-            let vitals = body.vitals();
-            (vitals.hurt_time, vitals.last_hurt_by)
-        });
-        if hurt_time > memory.hurt_time {
-            let hitter = hitter.filter(|id| foes.iter().any(|foe| foe.id == *id));
-            memory.attacker = hitter.map(|id| (id, now)).or(memory.attacker);
-        }
-        memory.hurt_time = hurt_time;
         if now.is_multiple_of(20) {
             let distances = foes.iter();
             let distances = distances.map(|foe| (foe.id, across(foe.pos - self.island)));

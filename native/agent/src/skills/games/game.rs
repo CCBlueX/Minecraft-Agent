@@ -98,6 +98,8 @@ struct Table {
     allies: FxHashSet<i32>,
     people: FxHashSet<i32>,
     odds: Odds,
+    hurt_time: u8,
+    attacker: Option<(i32, u64)>,
     respawns: bool,
     is_out: bool,
 }
@@ -124,6 +126,8 @@ impl Game {
                 allies: FxHashSet::default(),
                 people: FxHashSet::default(),
                 odds: Odds::default(),
+                hurt_time: 0,
+                attacker: None,
                 respawns,
                 is_out: false,
             })),
@@ -190,6 +194,14 @@ impl Game {
     }
 
     /// @agent claude-opus-5-6
+    pub(crate) fn attacker(&self) -> Option<i32> {
+        let now = self.agent.ticks();
+        let attacker = self.table().attacker;
+        let recent = attacker.filter(|(_, at)| now.saturating_sub(*at) <= 100);
+        recent.map(|(id, _)| id)
+    }
+
+    /// @agent claude-opus-5-6
     pub(crate) fn way_out(&self) -> Option<WayOut> {
         self.table().odds.way_out()
     }
@@ -201,6 +213,7 @@ impl Game {
         current: Option<i32>,
     ) -> Option<&'a Entity> {
         let (pos, allies) = (self.agent.player().pos, self.allies());
+        let foes: Vec<&Entity> = foes.collect();
         let table = self.table();
         let worth = |foe: &Entity| {
             let health = foe.living.as_ref().map_or(20.0, |living| living.health);
@@ -215,7 +228,7 @@ impl Game {
                 - 0.1 * f64::from(health)
                 - foe.distance_to(pos)
         };
-        let allowed = foes.filter(|foe| table.odds.allows(foe.id));
+        let allowed = foes.into_iter().filter(|foe| table.odds.allows(foe.id));
         allowed.max_by(|one, other| worth(one).total_cmp(&worth(other)))
     }
 
@@ -238,7 +251,7 @@ impl Game {
 
 impl Task for Watch {
     fn tick(&mut self, agent: &Agent) {
-        let terrain = agent.terrain();
+        let (terrain, now) = (agent.terrain(), agent.ticks());
         let table = &mut *self.0.table();
         agent.read(|body| {
             let (id, screen) = (body.id(), body.screen());
@@ -267,6 +280,13 @@ impl Task for Watch {
                     table.opponents.insert(other.id);
                 }
             }
+            let vitals = body.vitals();
+            if vitals.hurt_time > table.hurt_time {
+                let hitter = vitals.last_hurt_by;
+                let hitter = hitter.filter(|id| table.opponents.contains(id));
+                table.attacker = hitter.map(|id| (id, now)).or(table.attacker);
+            }
+            table.hurt_time = vitals.hurt_time;
             let living = body.entities().iter().filter(|entity| is_living(entity));
             let (foes, others): (Vec<&Entity>, Vec<&Entity>) =
                 living.partition(|entity| table.opponents.contains(&entity.id));
