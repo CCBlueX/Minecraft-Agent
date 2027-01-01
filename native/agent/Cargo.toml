@@ -48,3 +48,7 @@ harness = false
 [[bench]]
 name = "flight"
 harness = false
+
+[[example]]
+name = "fields"
+required-features = ["gpu"]
