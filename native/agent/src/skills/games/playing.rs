@@ -48,6 +48,7 @@ impl Drop for Seat<'_> {
                 fight.rules = self.rules.clone();
             }
         });
+        agent.act(|body| body.spend_materials(false));
         agent.stop_walking();
     }
 }
@@ -70,6 +71,7 @@ impl Agent {
             }
             tasks.insert(0, Watch(game.clone()));
         });
+        self.act(|body| body.spend_materials(true));
         let _seat = Seat { agent: self, rules };
         loop {
             next_tick().await;

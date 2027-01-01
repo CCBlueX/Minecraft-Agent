@@ -78,6 +78,7 @@ pub struct Played {
 pub struct Seat {
     pub outcome: Outcome,
     pub still: f64,
+    pub still_in: &'static str,
     pub was_knocked: bool,
 }
 
@@ -214,27 +215,32 @@ pub fn signs() -> Signs {
     ])
 }
 
+const IDLE: [&str; 4] = ["Waiting", "Countdown", "Out", "Ended"];
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default)]
 struct Moves {
     still: u64,
+    still_in: &'static str,
     hurt_at: u64,
     grounded_at: u64,
     is_out: bool,
 }
 
 /// @agent claude-opus-5-6
-async fn watch(bot: &Client, is_playing: &Mutex<bool>, moves: &Mutex<Moves>) {
+async fn watch(bot: &Client, phase: &Mutex<&'static str>, moves: &Mutex<Moves>) {
     let agent = bot.agent();
     let (mut anchor, mut since) = (DVec3::ZERO, agent.ticks());
     loop {
         bot.wait_ticks(1).await;
         let (player, now) = (agent.player(), agent.ticks());
-        if player.pos.distance(anchor) > 1.0 || !*is_playing.lock() {
+        if player.pos.distance(anchor) > 1.0 || IDLE.contains(&*phase.lock()) {
             (anchor, since) = (player.pos, now);
         }
         let mut moves = moves.lock();
-        moves.still = moves.still.max(now - since);
+        if now - since > moves.still {
+            (moves.still, moves.still_in) = (now - since, *phase.lock());
+        }
         moves.is_out |= !agent.is_alive();
         if moves.is_out {
             continue;
@@ -268,12 +274,12 @@ async fn sit<M: GameMode>(
             bot.wait_ticks(10).await;
         }
         barrier.wait().await;
-        let is_playing = Arc::new(Mutex::new(false));
-        let (shown, clock) = (Arc::clone(&is_playing), agent.clone());
+        let phase = Arc::new(Mutex::new(IDLE[0]));
+        let (shown, clock) = (Arc::clone(&phase), agent.clone());
         let host = Host::new(signs()).seed((round * 10 + index) as u64);
         let host = host.listen(move |event| {
             if let Event::Phase(phase) = event {
-                *shown.lock() = !["Waiting", "Countdown", "Out", "Ended"].contains(phase);
+                *shown.lock() = *phase;
             }
             let name = bot_name(index);
             println!("round {round} {:>6} {name} {event:?}", clock.ticks());
@@ -281,7 +287,7 @@ async fn sit<M: GameMode>(
         let moves = Mutex::new(Moves::default());
         let outcome = tokio::select! {
             outcome = bot.play(mode(round), host) => outcome,
-            () = watch(&bot, &is_playing, &moves) => None,
+            () = watch(&bot, &phase, &moves) => None,
         };
         for step in agent.take_steps() {
             println!("round {round} {} step {step}", bot_name(index));
@@ -290,6 +296,7 @@ async fn sit<M: GameMode>(
         seats.push(Seat {
             outcome: outcome.unwrap_or(Outcome::Draw),
             still: moves.still as f64 / 20.0,
+            still_in: moves.still_in,
             was_knocked: moves.hurt_at + 20 >= moves.grounded_at,
         });
     }
@@ -365,7 +372,9 @@ fn server_rate() -> u32 {
 
 impl Series {
     pub fn show(&self, name: &str, places: usize) {
-        println!("| {name} | length | winner | start | deaths |\n|---|---|---|---|---|");
+        println!(
+            "| {name} | length | winner | start | longest still | deaths |\n|---|---|---|---|---|---|"
+        );
         for (round, played) in self.rounds.iter().enumerate() {
             let deaths = played.deaths.iter().map(|death| {
                 let Death {
@@ -378,9 +387,14 @@ impl Series {
             let deaths: Vec<String> = deaths.collect();
             let winner = played.winner.map_or_else(|| "-".into(), bot_name);
             let place = played.place.map_or(0, |place| place + 1);
+            let seats = self.seats.iter().map(|seats| seats[round]);
+            let stillest = seats.max_by(|one, other| one.still.total_cmp(&other.still));
+            let Seat {
+                still, still_in, ..
+            } = stillest.expect("bots play");
             let (length, deaths) = (played.seconds, deaths.join(", "));
             println!(
-                "| {} | {length} s | {winner} | {place} | {deaths} |",
+                "| {} | {length} s | {winner} | {place} | {still} s, {still_in} | {deaths} |",
                 round + 1
             );
         }

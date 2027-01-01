@@ -74,6 +74,8 @@ pub trait Body: navigation::Body + Any + Send {
 
     fn placeable_blocks(&self) -> u32;
 
+    fn spend_materials(&mut self, _spends: bool) {}
+
     fn select(&mut self, slot: usize);
 
     fn click(&mut self, click: Click);

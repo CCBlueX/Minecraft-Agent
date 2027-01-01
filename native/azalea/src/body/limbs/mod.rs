@@ -59,6 +59,7 @@ use std::mem;
 pub(crate) struct Limbs {
     pub entities: Vec<Seen>,
     pub screen: Screen,
+    spends_materials: bool,
     id: MinecraftEntityId,
     player: Player,
     motion: Motion,
@@ -104,6 +105,7 @@ impl Default for Limbs {
         Self {
             entities: Vec::new(),
             screen: Screen::default(),
+            spends_materials: false,
             id: MinecraftEntityId::default(),
             player: Player::default(),
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),

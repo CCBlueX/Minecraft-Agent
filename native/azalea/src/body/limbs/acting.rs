@@ -95,7 +95,11 @@ impl Body for Limbs {
     }
 
     fn placeable_blocks(&self) -> u32 {
-        tools::count_placeable(&tools::hotbar(&self.inventory))
+        tools::count_placeable(&tools::hotbar(&self.inventory), self.spends_materials)
+    }
+
+    fn spend_materials(&mut self, spends: bool) {
+        self.spends_materials = spends;
     }
 
     fn select(&mut self, slot: usize) {

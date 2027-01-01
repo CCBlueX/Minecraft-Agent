@@ -38,7 +38,7 @@ const LOOT: [(&str, u32); 22] = [
     ("bow", 1),
     ("arrow", 12),
     ("cobblestone", 32),
-    ("stone", 32),
+    ("oak_planks", 32),
     ("cobblestone", 48),
     ("golden_apple", 1),
     ("cooked_beef", 6),
@@ -108,7 +108,7 @@ impl Arena for Islands {
         for (x, z) in STARTS {
             let kits = [
                 [("stone_sword", 1), ("cobblestone", 48)],
-                [("iron_chestplate", 1), ("stone", 32)],
+                [("iron_chestplate", 1), ("white_wool", 32)],
                 [("iron_boots", 1), ("bread", 4)],
             ];
             for (kit, (side_x, side_z)) in kits.iter().zip([(-3, -3), (3, -3), (-3, 3)]) {

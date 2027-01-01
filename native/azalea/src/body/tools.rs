@@ -152,8 +152,9 @@ fn state_of(item: ItemKind) -> Option<BlockState> {
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn is_spare(item: &ItemStack) -> bool {
-    item.is_present() && is_spare_kind(item.kind())
+pub(crate) fn is_spare(item: &ItemStack, spends_materials: bool) -> bool {
+    let is_spare = |kind| is_spare_kind(kind) || spends_materials && state_of(kind).is_some();
+    item.is_present() && is_spare(item.kind())
 }
 
 /// @agent claude-opus-5-6
@@ -187,7 +188,7 @@ fn is_plain(state: u16) -> bool {
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn count_placeable(items: &[ItemStack]) -> u32 {
-    let counts = items.iter().filter(|item| is_spare(item));
+pub(crate) fn count_placeable(items: &[ItemStack], spends_materials: bool) -> u32 {
+    let counts = items.iter().filter(|item| is_spare(item, spends_materials));
     counts.map(|item| item.count() as u32).sum()
 }

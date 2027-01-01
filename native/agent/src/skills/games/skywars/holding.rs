@@ -44,8 +44,9 @@ impl Campaign<'_> {
                 }
             }
             let way = self.facing(base);
-            let stand = base + way * 1.2;
-            if across(agent.player().pos - stand) > 1.2 {
+            let side = if agent.ticks() / 100 % 2 == 0 { 1.2 } else { -1.2 };
+            let stand = base + way * 1.2 + DVec3::new(-way.z, 0.0, way.x) * side;
+            if across(agent.player().pos - stand) > 1.0 {
                 within(60, self.go(stand, 1.0)).await;
             }
             let least = if counts { 24 } else { 1 };
