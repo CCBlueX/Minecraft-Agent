@@ -22,15 +22,21 @@ use super::traits::traits;
 use crate::vec::{dvec3, vec3};
 use crate::world::SharedWorld;
 use azalea::ClientMovementState;
+use azalea::core::entity_id::MinecraftEntityId;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::inventory::Inventory;
-use azalea::entity::metadata::{AbstractLivingUsingItem, SleepingPos, Sprinting, Swimming};
+use azalea::entity::metadata::{
+    AbstractLivingUsingItem, AttachedToTarget, FallFlying, SleepingPos, Sprinting, Swimming,
+};
 use azalea::entity::{
     self, ActiveEffects, Crouching, Dead, HasClientLoaded, Jumping, LocalEntity, LookDirection,
     OnClimbable, Physics, PlayerAbilities, Position,
 };
 use azalea::local_player::Hunger;
+use azalea::packet::game::SendGamePacketEvent;
+use azalea::protocol::packets::game::ServerboundPlayerAbilities;
+use azalea::protocol::packets::game::s_player_command::{Action, ServerboundPlayerCommand};
 use minecraft_agent::math::{BlockPos, DVec3, IVec3, block_pos};
 use minecraft_agent::simulation::{Input, LedgeStop, Motion, MotionTraits, Player, Pose};
 use minecraft_agent::world::{BlockKind, Fluid, Mechanics, Region, World};
@@ -40,6 +46,7 @@ use minecraft_agent::world::{BlockKind, Fluid, Mechanics, Region, World};
 pub struct PlayerState {
     pub player: Player,
     pub motion: Motion,
+    pub flies: bool,
 }
 
 /// @agent claude-opus-5-6
@@ -54,6 +61,7 @@ pub(super) fn add_state(
                 ..Player::default()
             },
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
+            flies: false,
         };
         commands
             .entity(bot)
@@ -65,6 +73,8 @@ pub(super) fn add_state(
 #[derive(QueryData)]
 #[query_data(mutable)]
 pub(crate) struct Bot {
+    entity: Entity,
+    id: &'static MinecraftEntityId,
     state: &'static mut PlayerState,
     world: &'static SharedWorld,
     position: &'static mut Position,
@@ -83,9 +93,10 @@ pub(crate) struct Bot {
         &'static ActiveEffects,
         &'static Inventory,
         &'static Hunger,
-        &'static PlayerAbilities,
         &'static AbstractLivingUsingItem,
     ),
+    abilities: &'static mut PlayerAbilities,
+    fall_flying: &'static mut FallFlying,
     is_dead: Has<Dead>,
 }
 
@@ -97,10 +108,18 @@ pub(crate) fn adopt_state(mut bots: Query<Bot, (With<HasClientLoaded>, With<Loca
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn tick_players(mut bots: Query<Bot, (With<HasClientLoaded>, With<LocalEntity>)>) {
+pub(super) fn tick_players(
+    mut bots: Query<Bot, (With<HasClientLoaded>, With<LocalEntity>)>,
+    rockets: Query<&AttachedToTarget>,
+    mut commands: Commands,
+) {
     for mut bot in &mut bots {
         bot.lie_down();
         bot.adopt();
+        bot.state.player.rockets = match **bot.fall_flying {
+            true => rockets_of(*bot.id, &rockets),
+            false => 0,
+        };
         let player = bot.state.player;
         let Some(region) = around(&bot.world.0.read(), &player) else {
             continue;
@@ -109,7 +128,14 @@ pub(super) fn tick_players(mut bots: Query<Bot, (With<HasClientLoaded>, With<Loc
         let state = &mut *bot.state;
         state.player.tick(&region, &state.motion, &input);
         bot.show(&region);
+        bot.show_flight(&mut commands);
     }
+}
+
+/// @agent claude-opus-5-6
+fn rockets_of(id: MinecraftEntityId, rockets: &Query<&AttachedToTarget>) -> u8 {
+    let is_own = |rocket: &&AttachedToTarget| rocket.0.0 == Some(id.0 as u32);
+    rockets.iter().filter(is_own).count().min(8) as u8
 }
 
 /// @agent claude-opus-5-6
@@ -131,7 +157,8 @@ impl BotItem<'_, '_> {
     }
 
     fn adopt(&mut self) {
-        let (attributes, effects, inventory, hunger, abilities, using) = self.traits;
+        let (attributes, effects, inventory, hunger, using) = self.traits;
+        let abilities = &self.abilities;
         let traits = traits(attributes, effects, inventory, hunger, abilities, **using);
         if *self.state.motion.traits() != traits {
             self.state.motion = Motion::new(Mechanics::V26_4_1, traits);
@@ -144,6 +171,8 @@ impl BotItem<'_, '_> {
         }
         player.delta_movement = dvec3(self.physics.velocity);
         player.is_sprinting = **self.sprinting;
+        player.is_flying = self.abilities.flying;
+        player.is_fall_flying = **self.fall_flying;
     }
 
     fn input(&self) -> Input {
@@ -160,12 +189,36 @@ impl BotItem<'_, '_> {
             jump: **self.jumping,
             sneak: self.movement.trying_to_crouch,
             sprint: self.movement.trying_to_sprint,
+            flies: self.state.flies,
             ledge_stop: LedgeStop::Sneaking,
         }
     }
 
+    fn show_flight(&mut self, commands: &mut Commands) {
+        let Player {
+            is_flying,
+            is_fall_flying,
+            ..
+        } = self.state.player;
+        let entity = self.entity;
+        if self.abilities.flying != is_flying {
+            self.abilities.flying = is_flying;
+            let abilities = ServerboundPlayerAbilities { is_flying };
+            commands.trigger(SendGamePacketEvent::new(entity, abilities));
+        }
+        if is_fall_flying && !**self.fall_flying {
+            let start = ServerboundPlayerCommand {
+                id: *self.id,
+                action: Action::StartFallFlying,
+                data: 0,
+            };
+            commands.trigger(SendGamePacketEvent::new(entity, start));
+        }
+        self.fall_flying.set_if_neq(FallFlying(is_fall_flying));
+    }
+
     fn show(&mut self, region: &Region) {
-        let PlayerState { player, motion } = &*self.state;
+        let PlayerState { player, motion, .. } = &*self.state;
         let old = *self.position;
         **self.position = vec3(player.pos);
         let feet = block_pos(player.pos);
@@ -201,6 +254,7 @@ impl BotItem<'_, '_> {
             Pose::Standing => entity::Pose::Standing,
             Pose::Crouching => entity::Pose::Crouching,
             Pose::Swimming => entity::Pose::Swimming,
+            Pose::FallFlying => entity::Pose::FallFlying,
         });
     }
 }

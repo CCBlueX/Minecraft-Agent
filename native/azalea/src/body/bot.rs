@@ -41,7 +41,7 @@ use azalea::mining::Mining;
 pub(crate) struct Bot {
     pub entity: Entity,
     pub id: &'static MinecraftEntityId,
-    pub state: &'static PlayerState,
+    pub state: &'static mut PlayerState,
     pub world: &'static SharedWorld,
     pub(super) holder: &'static WorldHolder,
     pub(super) inventory: &'static mut Inventory,

@@ -51,12 +51,14 @@ impl Agent {
         loop {
             let has_table = self.find_station("crafting_table").is_some();
             let has_furnace = self.find_station("furnace").is_some();
+            let is_below = !self.is_under_sky();
             let step = self.read(|body| {
                 let stock = Stock {
                     catalog: &catalog,
                     inventory: body.inventory(),
                     has_table,
                     has_furnace,
+                    is_below,
                 };
                 stock.next_step(items, count)
             });

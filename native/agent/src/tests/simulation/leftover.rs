@@ -33,6 +33,7 @@ const SPRINT: Input = Input {
     sneak: false,
     sprint: true,
     ledge_stop: LedgeStop::Sneaking,
+    flies: false,
 };
 
 /// @agent claude-opus-5-6

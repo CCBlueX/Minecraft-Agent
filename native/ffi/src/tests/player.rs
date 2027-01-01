@@ -87,7 +87,11 @@ fn ticks_as_the_core_does() {
     for at in path {
         expected.tick(&region, &motion, &(&input).try_into().unwrap());
         assert_eq!(at, Player::from(&expected));
-        assert_eq!(simulation::Player::try_from(&at).unwrap(), expected);
+        let known = simulation::Player {
+            was_jumping: false,
+            ..expected
+        };
+        assert_eq!(simulation::Player::try_from(&at).unwrap(), known);
     }
     assert_eq!(player, path[19]);
 }

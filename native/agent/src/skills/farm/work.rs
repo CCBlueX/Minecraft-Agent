@@ -31,6 +31,7 @@ pub struct Farm {
     pub can_plant: bool,
     pub can_till: bool,
     pub can_use_bone_meal: bool,
+    pub in_rows: bool,
     pub chest: Option<BlockPos>,
 }
 
@@ -41,6 +42,7 @@ impl Farm {
             can_plant: true,
             can_till: true,
             can_use_bone_meal: true,
+            in_rows: false,
             chest: None,
         }
     }
@@ -66,6 +68,26 @@ impl Work {
             Self::Sow { soil, .. } => soil,
         }
     }
+}
+
+const BESIDE: [(i32, i32); 6] = [(-1, -1), (0, -1), (1, -1), (-1, 1), (0, 1), (1, 1)];
+const AROUND: [(i32, i32); 8] = [
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+];
+
+/// @agent claude-opus-5-6
+fn has_crop(region: &Region, catalog: &Catalog, soil: BlockPos, cells: &[(i32, i32)]) -> bool {
+    cells.iter().any(|(x, z)| {
+        let state = region.block_state(soil + IVec3::new(*x, 1, *z));
+        Crop::of_block(catalog.block_name(state)).is_some()
+    })
 }
 
 /// @agent claude-opus-5-6
@@ -105,14 +127,22 @@ pub fn next_work(
                 let sown = seeds.iter().find(|(crop, _)| crop.soil() == name);
                 let work = match sown {
                     _ if is_ripe(region, catalog, pos) => (0, Work::Harvest(pos)),
-                    Some((_, seed)) if farm.can_plant && is_free => {
+                    Some((_, seed))
+                        if farm.can_plant
+                            && is_free
+                            && !(farm.in_rows && has_crop(region, catalog, pos, &BESIDE)) =>
+                    {
                         let (soil, seed) = (pos, *seed);
                         (0, Work::Sow { soil, seed })
                     }
                     _ if can_fertilize && is_young && name != "nether_wart" => {
                         (1, Work::Fertilize(pos))
                     }
-                    _ if can_till && !seeds.is_empty() && is_tillable(region, catalog, pos) => {
+                    _ if can_till
+                        && (!seeds.is_empty()
+                            || farm.in_rows && has_crop(region, catalog, pos, &AROUND))
+                        && is_tillable(region, catalog, pos) =>
+                    {
                         (2, Work::Till(pos))
                     }
                     _ => continue,

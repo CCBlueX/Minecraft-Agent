@@ -65,11 +65,19 @@ impl Player {
                 self.delta_movement.y += (look - self.delta_movement.y) * scale;
             }
         }
-        if fluids.water > 0.0 {
+        if self.is_flying {
+            let dy = self.delta_movement.y;
+            let moved = self.travel_in_air(tick, is_slow, climbs_snow);
+            self.delta_movement.y = dy * 0.6;
+            moved
+        } else if fluids.water > 0.0 {
             self.travel_in_water(tick, is_slow)
         } else if fluids.lava > 0.0 {
             self.travel_in_lava(tick, is_slow, fluids)
+        } else if self.is_fall_flying && !self.is_on_climbable(tick) {
+            self.glide(tick, is_slow)
         } else {
+            self.is_fall_flying = false;
             self.travel_in_air(tick, is_slow, climbs_snow)
         }
     }
@@ -96,6 +104,7 @@ impl Player {
             1.0
         };
         let speed = match (self.on_ground, self.is_sprinting) {
+            (false, _) if self.is_flying => self.flying_speed(tick),
             (true, _) => grip(self.walking_speed(tick), friction),
             (false, true) => 0.025_999_999,
             (false, false) => 0.02,

@@ -18,5 +18,6 @@
  */
 
 mod catalog;
+mod digging;
 mod hud;
 mod tools;

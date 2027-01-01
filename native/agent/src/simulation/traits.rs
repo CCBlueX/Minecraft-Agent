@@ -55,6 +55,9 @@ pub struct MotionTraits {
     pub has_weaving: bool,
     pub walks_on_powder_snow: bool,
     pub can_sprint: bool,
+    pub can_fly: bool,
+    pub can_glide: bool,
+    pub flying_speed: f32,
     pub sprint_window: u8,
     pub item_use: Option<ItemUse>,
 }
@@ -99,6 +102,9 @@ impl Default for MotionTraits {
             has_weaving: false,
             walks_on_powder_snow: false,
             can_sprint: true,
+            can_fly: false,
+            can_glide: false,
+            flying_speed: 0.05,
             sprint_window: 7,
             item_use: None,
         }

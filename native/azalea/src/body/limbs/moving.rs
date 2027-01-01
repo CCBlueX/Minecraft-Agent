@@ -62,7 +62,7 @@ impl navigation::Body for Limbs {
 
     fn destroy(&mut self, hit: &Hit) {
         let position = azalea_pos(hit.pos);
-        if self.mining == Some(position) {
+        if self.mining == Some(position) || self.is_dug(hit.pos) {
             return;
         }
         self.send_slot();

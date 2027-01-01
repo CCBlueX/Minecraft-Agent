@@ -41,6 +41,7 @@ pub struct Input {
     pub jump: bool,
     pub sneak: bool,
     pub sprint: bool,
+    pub flies: bool,
     pub ledge_stop: LedgeStop,
 }
 

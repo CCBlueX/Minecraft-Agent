@@ -22,7 +22,9 @@ use azalea::entity::inventory::Inventory;
 use azalea::entity::{ActiveEffects, PlayerAbilities};
 use azalea::local_player::Hunger;
 use azalea::registry::builtin::{Attribute, ItemKind, MobEffect};
-use azalea::registry::item::components::{EquipmentSlot, UseEffects};
+use azalea::registry::item::components::{
+    Damage, EquipmentSlot, Glider, MaxDamage, Unbreakable, UseEffects,
+};
 use azalea::registry::item::{ItemComponentsExt, ItemStack};
 use minecraft_agent::simulation::{ItemUse, MotionTraits};
 
@@ -33,6 +35,17 @@ fn item_use(held: &ItemStack) -> ItemUse {
         speed: effects.speed_multiplier,
         can_sprint: effects.can_sprint,
     })
+}
+
+/// @agent claude-opus-5-6
+fn can_glide(chest: &ItemStack) -> bool {
+    let most = chest.get_component::<MaxDamage>();
+    let damage = chest.get_component::<Damage>();
+    let is_worn = most.zip(damage).is_some_and(|(most, damage)| {
+        let is_unbreakable = chest.get_component::<Unbreakable>().is_some();
+        damage.amount >= most.amount - 1 && !is_unbreakable
+    });
+    chest.get_component::<Glider>().is_some() && !is_worn
 }
 
 /// @agent claude-opus-5-6
@@ -52,6 +65,7 @@ pub(super) fn traits(
     let speed = attributes.get(Attribute::MovementSpeed);
     let has = |effect: MobEffect| effects.get(effect).is_some();
     let boots = inventory.get_equipment(EquipmentSlot::Feet);
+    let chest = inventory.get_equipment(EquipmentSlot::Chest);
     MotionTraits {
         sneaking_speed: value(Attribute::SneakingSpeed, vanilla.sneaking_speed),
         jump_strength: value(Attribute::JumpStrength, vanilla.jump_strength),
@@ -75,6 +89,9 @@ pub(super) fn traits(
         has_dolphins_grace: has(MobEffect::DolphinsGrace),
         has_weaving: has(MobEffect::Weaving),
         walks_on_powder_snow: boots.is_some_and(|boots| boots.kind() == ItemKind::LeatherBoots),
+        can_fly: abilities.can_fly,
+        can_glide: chest.is_some_and(can_glide),
+        flying_speed: abilities.flying_speed,
         can_sprint: hunger.is_enough_to_sprint() || abilities.can_fly,
         item_use: is_using_item.then(|| item_use(inventory.held_item())),
         ..vanilla

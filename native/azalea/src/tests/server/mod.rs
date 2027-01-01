@@ -17,9 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod haste;
 mod process;
 mod swarm;
 
+pub use haste::HastePlugin;
 pub use process::{Console, Server};
 pub use swarm::{bot_name, join};
 
@@ -27,7 +29,7 @@ use azalea::ClientInformation;
 use azalea::app::{App, Plugin, Update};
 use azalea::ecs::error::{FallbackErrorHandler, warn};
 use azalea::ecs::prelude::*;
-use azalea::entity::LocalEntity;
+use azalea::entity::{LocalEntity, Position};
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
 
@@ -81,13 +83,18 @@ fn add_corrections(
 /// @agent claude-opus-5-6
 fn count_corrections(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
-    mut bots: Query<&mut Corrections>,
+    mut bots: Query<(&mut Corrections, &Position)>,
 ) {
     for event in packets.read() {
-        if matches!(*event.packet, ClientboundGamePacket::PlayerPosition(_))
-            && let Ok(mut corrections) = bots.get_mut(event.entity)
+        if let ClientboundGamePacket::PlayerPosition(packet) = &*event.packet
+            && let Ok((mut corrections, position)) = bots.get_mut(event.entity)
         {
             corrections.0 += 1;
+            let (from, change) = (**position, &packet.change);
+            println!(
+                "       teleported from {from} by {} {:?}",
+                change.pos, packet.relative
+            );
         }
     }
 }

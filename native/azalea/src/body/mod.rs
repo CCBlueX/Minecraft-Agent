@@ -19,6 +19,7 @@
 
 mod bot;
 mod catalog;
+mod digging;
 mod entities;
 mod hud;
 mod limbs;
@@ -28,6 +29,10 @@ pub(crate) mod tools;
 
 pub(crate) use bot::Bot;
 pub(crate) use catalog::catalog;
+#[cfg(test)]
+pub(crate) use digging::paced;
+
+pub(crate) use digging::{DugBlocks, hold_dug, pace_digging, release_dug};
 pub(crate) use entities::look_around;
 pub(crate) use hud::update_hud;
 pub(crate) use limbs::Limbs;

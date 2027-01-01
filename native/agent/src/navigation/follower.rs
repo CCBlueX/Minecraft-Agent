@@ -193,7 +193,7 @@ impl Follower {
                 Status::Moving
             };
         }
-        if self.is_stuck(change.is_some(), course) {
+        if self.is_stuck(change.is_some(), course, player) {
             self.rest(body);
             return Status::Stuck;
         }
@@ -305,7 +305,7 @@ impl Follower {
         }) || course.terrain.is_water(course.track.end())
     }
 
-    fn is_stuck(&mut self, has_change: bool, course: &Course) -> bool {
+    fn is_stuck(&mut self, has_change: bool, course: &Course, player: &Player) -> bool {
         let left = course.track.left(self.progress);
         if left < self.least_left - 0.5 {
             self.least_left = left;
@@ -314,7 +314,10 @@ impl Follower {
         }
         self.idle_ticks += 1;
         let patience = match course.track.steps.get(course.limit) {
-            Some(step) if has_change => STUCK_TICKS * 2 + step.cost as u32 * 2,
+            Some(step) if has_change => {
+                let cost = step.cost as f32 * player.destroy_slowdown();
+                STUCK_TICKS * 2 + cost as u32 * 2
+            }
             Some(step) if step.jump.is_some() => STUCK_TICKS * 2,
             _ => STUCK_TICKS,
         };

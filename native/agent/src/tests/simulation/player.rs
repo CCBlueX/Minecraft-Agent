@@ -233,6 +233,28 @@ fn sprints_into_swimming() {
     assert_eq!(player.pose, Pose::Swimming);
 }
 
+#[rstest]
+#[case::out_of_the_water(5.1, 5.4, true)]
+#[case::below_the_ceiling(5.1, 5.15, false)]
+#[case::still_in_water(4.5, 5.4, false)]
+fn is_refused_below_a_ceiling(#[case] from: f64, #[case] to: f64, #[case] is_refused: bool) {
+    let region = region(Mechanics::V26_4_1, |pos| match pos.y {
+        0 | 7.. => STONE,
+        1..=4 => WATER,
+        _ => AIR,
+    });
+    let at = |y| DVec3::new(0.5, y, 0.5);
+    let player = Player {
+        pose: Pose::Swimming,
+        is_swimming: true,
+        is_sprinting: true,
+        on_ground: false,
+        ..Player::standing_at(at(from))
+    };
+    let motion = motion(Mechanics::V26_4_1);
+    assert_eq!(player.is_refused(at(to), &region, &motion), is_refused);
+}
+
 #[test]
 fn sneaking_keeps_the_player_on_the_edge() {
     for mechanics in [Mechanics::V1_8].into_iter().chain(MODERN) {

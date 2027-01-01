@@ -27,10 +27,14 @@ use crate::tick::{tick_within, wait_ticks};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 const MAX_TRIES: u32 = 3;
-const GROWTH: u32 = 36_000;
+const GROWTH: u32 = 200_000;
 
 impl Agent {
     pub async fn farm(&self, farm: &Farm) -> u32 {
+        self.farm_until(farm, || false).await
+    }
+
+    async fn farm_until(&self, farm: &Farm, has_enough: impl Fn() -> bool) -> u32 {
         let catalog = self.catalog();
         let mut skipped = FxHashSet::default();
         let mut tries: FxHashMap<Work, u32> = FxHashMap::default();
@@ -39,7 +43,7 @@ impl Agent {
                 || matches!(name, "melon_slice" | "pumpkin" | "sugar_cane" | "cactus")
         });
         let mut harvested = 0;
-        while self.is_alive() {
+        while self.is_alive() && !has_enough() {
             if let Some(chest) = farm.chest
                 && !self.has_room()
             {
@@ -117,14 +121,14 @@ impl Agent {
         let (_, seed, produce) = crop.names();
         let wanted = [catalog.item(produce).ok_or_else(|| missing(produce))?];
         let seeds = [crop.seed(&catalog).ok_or_else(|| missing(seed))?];
-        let plants = self.read(|body| body.inventory().count(&seeds)).min(count);
+        let plants = self.read(|body| body.inventory().count(&seeds));
         let farm = self
             .find_field(plants.max(1) as usize)
             .ok_or(Obstacle::NoPlace("field"))?;
         self.step(format!("farm {seed} around {}", farm.area.min));
         let since = self.ticks();
         while self.ticks() - since < u64::from(GROWTH) {
-            self.farm(&farm).await;
+            self.farm_until(&farm, || self.has(&wanted, count)).await;
             if self.has(&wanted, count) {
                 return Ok(());
             }
@@ -166,7 +170,10 @@ impl Agent {
                 };
                 let max = max + IVec3::Y;
                 let has_room = cells.filter(is_soil).count() >= plants;
-                has_room.then(|| Farm::new(Cuboid { min, max }))
+                has_room.then(|| Farm {
+                    in_rows: true,
+                    ..Farm::new(Cuboid { min, max })
+                })
             })
     }
 }

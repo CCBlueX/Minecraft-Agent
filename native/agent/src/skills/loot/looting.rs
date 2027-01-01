@@ -41,6 +41,29 @@ impl Agent {
         .await
     }
 
+    pub async fn take(&self, chest: BlockPos, items: &[(Item, u32)]) -> Result<u32, Obstacle> {
+        let count = |body: &dyn Body, item| body.inventory().count(&[item]);
+        let wanted: Vec<(Item, u32)> = self.read(|body| {
+            let items = items.iter();
+            items
+                .map(|(item, more)| (*item, count(body, *item) + more))
+                .collect()
+        });
+        self.move_stacks(chest, move |body| {
+            let menu = body.menu();
+            menu.own_slots().into_iter().find(|slot| {
+                let stack = &menu.slots[*slot];
+                let mut wanted = wanted.iter();
+                let is_wanted =
+                    wanted.any(|(item, limit)| *item == stack.item && count(body, *item) < *limit);
+                is_wanted
+                    && !stack.is_empty()
+                    && body.inventory().has_room_for(stack, body.catalog())
+            })
+        })
+        .await
+    }
+
     pub async fn store(&self, chest: BlockPos, items: &[Item]) -> Result<u32, Obstacle> {
         self.move_stacks(chest, |body| {
             let mut kept = Vec::new();

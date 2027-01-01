@@ -30,6 +30,8 @@ pub struct Player {
     pub support: Option<BlockPos>,
     pub jump_delay: u8,
     pub sprint_window: u8,
+    pub flight_window: u8,
+    pub rockets: u8,
     pub pose: Pose,
     pub stuck: Stuck,
     pub on_ground: bool,
@@ -38,7 +40,10 @@ pub struct Player {
     pub minor_horizontal_collision: bool,
     pub is_sprinting: bool,
     pub is_swimming: bool,
+    pub is_flying: bool,
+    pub is_fall_flying: bool,
     pub was_sneaking: bool,
+    pub was_jumping: bool,
     pub had_forward: bool,
     pub is_eye_in_water: bool,
     pub is_in_powder_snow: bool,
@@ -86,6 +91,30 @@ impl Player {
 
     pub fn bounds(&self, motion: &Motion) -> Aabb {
         motion.bounds_at(self.pos, self.pose)
+    }
+
+    pub fn is_refused(&self, to: DVec3, region: &Region, motion: &Motion) -> bool {
+        if self.pose != Pose::Swimming {
+            return false;
+        }
+        let tick = Tick {
+            region,
+            motion,
+            input: &Input::default(),
+        };
+        let mut seen = *self;
+        seen.is_swimming &= seen.is_sprinting && seen.update_fluids(&tick).water > 0.0;
+        seen.update_pose(&tick);
+        seen.pos = to;
+        !seen.fits(&tick, seen.pose)
+    }
+
+    pub fn destroy_slowdown(&self) -> f32 {
+        let causes = [self.is_eye_in_water, !self.on_ground];
+        causes
+            .iter()
+            .filter(|applies| **applies)
+            .fold(1.0, |slow, _| slow * 5.0)
     }
 
     pub fn eye(&self, motion: &Motion) -> DVec3 {

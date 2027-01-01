@@ -150,6 +150,7 @@ impl TryFrom<&Player> for simulation::Player {
             is_in_powder_snow: player.is_in_powder_snow != 0,
             moved_distance: player.moved_distance,
             steps: player.steps,
+            ..Self::default()
         })
     }
 }
@@ -184,6 +185,7 @@ impl TryFrom<&Input> for simulation::Input {
             sneak: input.sneak != 0,
             sprint: input.sprint != 0,
             ledge_stop: value("ledge stop", input.ledge_stop, ledge_stop)?,
+            ..Self::default()
         })
     }
 }
@@ -212,6 +214,7 @@ impl From<&MotionTraits> for simulation::MotionTraits {
             can_sprint: traits.can_sprint != 0,
             sprint_window: traits.sprint_window,
             item_use: None,
+            ..Self::default()
         }
     }
 }

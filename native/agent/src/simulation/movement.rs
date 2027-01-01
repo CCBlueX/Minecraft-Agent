@@ -159,7 +159,8 @@ impl Player {
 
     fn back_off_from_edge(&self, tick: &Tick, delta: DVec3) -> DVec3 {
         let max = f64::from(tick.motion.traits().step_height);
-        if !tick.input.stops_at_ledges() || delta.y > 0.0 || !self.is_above_ground(tick, max) {
+        let can_fall = !tick.input.stops_at_ledges() || self.is_flying;
+        if can_fall || delta.y > 0.0 || !self.is_above_ground(tick, max) {
             return delta;
         }
         let sign = |value: f64| if value == 0.0 { 0.0 } else { value.signum() };
@@ -210,6 +211,9 @@ impl Player {
     }
 
     pub(super) fn make_stuck(&mut self, stuck: Stuck) {
+        if self.is_flying {
+            return;
+        }
         self.fall_distance = 0.0;
         self.stuck = stuck;
     }

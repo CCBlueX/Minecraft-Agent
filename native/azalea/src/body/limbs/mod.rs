@@ -217,6 +217,7 @@ impl Limbs {
         if let Some(input) = orders.input {
             *bot.look = LookDirection::new(input.y_rot, input.x_rot);
             **bot.jumping = input.jump;
+            bot.state.flies = input.flies;
             bot.movement.trying_to_sprint = input.sprint;
             bot.movement.trying_to_crouch = input.sneak;
             bot.movement.move_direction = direction(&input);
@@ -248,6 +249,13 @@ impl Limbs {
     fn state_at(&self, pos: math::BlockPos) -> u16 {
         let world = self.world.as_ref();
         world.map_or(0, |world| world.0.read().state_id(pos))
+    }
+
+    fn is_dug(&self, pos: math::BlockPos) -> bool {
+        self.holder.as_ref().is_some_and(|holder| {
+            let known = holder.shared.read().get_block_state(azalea_pos(pos));
+            known.is_some_and(|known| known.id() != self.state_at(pos))
+        })
     }
 
     fn predict_placed(&mut self, hit: &Hit) {

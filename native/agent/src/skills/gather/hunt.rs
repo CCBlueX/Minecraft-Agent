@@ -115,7 +115,11 @@ impl Agent {
         Ok(())
     }
 
-    fn nearest_prey(&self, prey: Prey, skipped: &FxHashSet<i32>) -> Option<Entity> {
+    pub(in crate::skills) fn nearest_prey(
+        &self,
+        prey: Prey,
+        skipped: &FxHashSet<i32>,
+    ) -> Option<Entity> {
         let pos = self.player().pos;
         self.read(|body| {
             let all = body.entities().iter().filter(|entity| {
@@ -136,7 +140,7 @@ impl Agent {
         })
     }
 
-    async fn chase(&self, id: i32) {
+    pub(in crate::skills) async fn chase(&self, id: i32) {
         let mut seen_at: Option<DVec3> = None;
         let mut walk = None;
         while let Some(target) = self.entity(id) {

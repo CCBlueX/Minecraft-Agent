@@ -34,17 +34,18 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in `run`),
-  `navigation` (follows a route through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and
-  guards as futures), `item` (inventory, menus, recipes),
-  `skills` (`Agent` runs them on a `Body`, `obtain` plans through them), `testing` (small worlds for tests and benches).
+  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in
+  `run`), `navigation` (follows a route
+  through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and guards as futures), `item`
+  (inventory, menus, recipes), `skills` (`Agent` runs them on a `Body`, `obtain` plans through them), `testing` (small worlds for tests and benches).
   A skill is a pure choice plus an async run as an `Agent` method; what it does each tick is a `Task`.
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
-  `skills::Body`. Its server tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` plays
-  a natural world (`SURVIVAL_SEED`).
+  `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`). Its server
+  tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` plays a natural world
+  (`SURVIVAL_SEED`).
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
