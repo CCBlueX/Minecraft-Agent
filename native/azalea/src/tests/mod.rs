@@ -18,6 +18,7 @@
  */
 
 mod blocks;
+mod body;
 mod courses;
 mod motion;
 mod navigation;

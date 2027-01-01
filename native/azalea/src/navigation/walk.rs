@@ -17,9 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::body::{Bot, Limbs};
-use super::options::Options;
 use super::terrains::Terrains;
+use crate::body::{Bot, Limbs};
 use crate::rules::SharedRules;
 use crate::vec::dvec3;
 use azalea::ecs::prelude::*;
@@ -27,10 +26,10 @@ use azalea::entity::{HasClientLoaded, LocalEntity, Position};
 use azalea::world::WorldName;
 use bevy_tasks::{AsyncComputeTaskPool, Task, block_on};
 use minecraft_agent::math::{DVec3, block_pos};
-use minecraft_agent::navigation::{Ending, Event, Navigator};
+use minecraft_agent::navigation::{Ending, Event};
 use minecraft_agent::pathfinder::route::{Goal, Near, Outcome};
 use minecraft_agent::pathfinder::walk::{Route, Search};
-use std::mem;
+use minecraft_agent::skills::{Agent, Walk};
 use std::sync::Arc;
 
 const NODES_AT_ONCE: u32 = 128;
@@ -43,35 +42,52 @@ pub struct NavigationEvent {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Component, Default)]
+#[derive(Component)]
 pub(crate) struct Navigation {
-    pub navigator: Navigator,
-    pub options: Options,
     pub rules: SharedRules,
     pub following: Option<Following>,
-    pub allows_mining: Option<bool>,
-    walks: u64,
-    ending: Option<Ending>,
-    search: Option<Task<Outcome<Route>>>,
+    agent: Agent,
+    search: Option<(Walk, Task<Outcome<Route>>)>,
 }
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Following {
-    pub target: Entity,
-    pub radius: f64,
-    pub seen_at: Option<DVec3>,
+    target: Entity,
+    radius: f64,
+    seen_at: Option<(DVec3, Walk)>,
+}
+
+impl Default for Navigation {
+    fn default() -> Self {
+        Self {
+            rules: SharedRules::default(),
+            following: None,
+            agent: Agent::new(Limbs::default()),
+            search: None,
+        }
+    }
+}
+
+impl Drop for Navigation {
+    fn drop(&mut self) {
+        self.agent.close();
+    }
 }
 
 impl Navigation {
-    pub fn walk_to(&mut self, goal: Arc<dyn Goal>) -> u64 {
+    pub fn agent(&self) -> &Agent {
+        &self.agent
+    }
+
+    pub fn walk_to(&mut self, goal: Arc<dyn Goal>, allows_mining: Option<bool>) -> Walk {
         self.following = None;
-        self.search = None;
-        self.ending = None;
-        self.allows_mining = None;
-        self.walks += 1;
-        self.navigator.walk_to(goal);
-        self.walks
+        let options = allows_mining.map(|can_break| {
+            let mut options = self.agent.options();
+            options.can_break = can_break;
+            options
+        });
+        self.agent.start_walk(goal, options)
     }
 
     pub fn follow(&mut self, target: Entity, radius: f64) {
@@ -86,15 +102,7 @@ impl Navigation {
     pub fn stop(&mut self) {
         self.following = None;
         self.search = None;
-        self.navigator.stop();
-    }
-
-    pub fn ending_of(&self, walk: u64) -> Option<Ending> {
-        if self.walks == walk {
-            self.ending
-        } else {
-            Some(Ending::Stopped)
-        }
+        self.agent.stop_walking();
     }
 }
 
@@ -121,20 +129,22 @@ pub(super) fn follow(mut bots: Query<&mut Navigation>, positions: Query<&Positio
         let Some(mut following) = navigation.following else {
             continue;
         };
-        let Ok(position) = positions.get(following.target) else {
-            navigation.stop();
+        let seen_at = following.seen_at;
+        let is_replaced = seen_at
+            .is_some_and(|(_, walk)| navigation.agent.ending_of(walk) == Some(Ending::Stopped));
+        let position = positions.get(following.target);
+        let Some(position) = position.ok().filter(|_| !is_replaced) else {
+            navigation.following = None;
             continue;
         };
         let center = dvec3(**position);
-        let has_moved = following
-            .seen_at
-            .is_none_or(|seen_at| seen_at.distance_squared(center) > 1.0);
-        if has_moved {
-            following.seen_at = Some(center);
-            navigation.walk_to(Arc::new(Near {
+        if seen_at.is_none_or(|(seen_at, _)| seen_at.distance_squared(center) > 1.0) {
+            let near = Near {
                 center,
                 radius: following.radius,
-            }));
+            };
+            let walk = navigation.walk_to(Arc::new(near), None);
+            following.seen_at = Some((center, walk));
             navigation.following = Some(following);
         }
     }
@@ -149,48 +159,31 @@ pub(super) fn navigate(
 ) {
     terrains.tick();
     for (mut bot, mut navigation) in &mut bots {
-        let navigation = &mut *navigation;
-        if navigation.navigator.is_idle() {
+        let agent = navigation.agent.clone();
+        if agent.is_idle() {
             continue;
         }
-        let player = bot.state.player;
-        let pos = block_pos(player.pos);
-        let passage = navigation.options.passage();
+        let pos = block_pos(bot.state.player.pos);
+        let passage = agent.walk_options().passage();
         let terrain = terrains.at(bot.world, &navigation.rules.0, passage, pos);
-        let navigator = &mut navigation.navigator;
-        if navigation.search.as_ref().is_some_and(Task::is_finished)
-            && let Some(search) = navigation.search.take()
-        {
-            navigator.accept(block_on(search), &terrain);
+        let running = &mut navigation.search;
+        if let Some((walk, search)) = running.take_if(|(_, search)| search.is_finished()) {
+            agent.accept(walk, block_on(search), &terrain);
         }
-        let can_break = navigation.options.can_break;
-        let options = Options {
-            can_break: navigation.allows_mining.unwrap_or(can_break),
-            ..navigation.options.clone()
-        };
-        let abilities = || options.abilities(bot.inventory, bot.state.motion.traits());
-        if let Some(search) = navigator.next_search(&player, &terrain, abilities) {
-            match start(search) {
-                Ok(outcome) => navigator.accept(outcome, &terrain),
-                Err(search) => navigation.search = Some(search),
+        agent.body(|limbs: &mut Limbs| limbs.begin(&mut bot));
+        let news = agent.tick(&terrain, |walk, search| match start(search) {
+            Ok(outcome) => Some(outcome),
+            Err(search) => {
+                *running = Some((walk, search));
+                None
             }
-        }
-        let mut navigator = mem::take(&mut navigation.navigator);
-        let mut limbs = Limbs {
-            bot: &mut bot,
-            commands: &mut commands,
-        };
-        navigator.tick(&mut limbs, &terrain);
-        navigation.navigator = navigator;
-        for event in navigation.navigator.take_events() {
-            if let Event::Ended(ending) = event {
-                navigation.ending = Some(ending);
-            }
-            events.write(NavigationEvent {
-                entity: bot.entity,
-                event,
-            });
-        }
+        });
+        agent.body(|limbs: &mut Limbs| limbs.finish(&mut bot, &mut commands));
+        let entity = bot.entity;
+        events.write_batch(
+            news.into_iter()
+                .map(|event| NavigationEvent { entity, event }),
+        );
     }
 }
 

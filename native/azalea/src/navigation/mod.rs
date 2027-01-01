@@ -17,19 +17,16 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-mod body;
 mod goals;
 mod goto;
-mod options;
 mod terrains;
-pub(crate) mod tools;
 mod walk;
 
 pub(crate) use walk::Navigation;
 
-pub use options::Options;
 pub use walk::NavigationEvent;
 
+use crate::body::{look_around, tick_senses, update_senses};
 use crate::motion::adopt_state;
 use azalea::app::{App, Plugin, PreUpdate, Update};
 use azalea::client_inventory::InventorySystems;
@@ -73,9 +70,17 @@ impl Plugin for NavigationPlugin {
                     .before(InventorySystems)
                     .in_set(PathfinderSystems),
             )
+            .add_systems(Update, update_senses)
             .add_systems(
                 GameTick,
-                (adopt_state, follow, navigate, show_to_pathfinder)
+                (
+                    adopt_state,
+                    follow,
+                    tick_senses,
+                    look_around,
+                    navigate,
+                    show_to_pathfinder,
+                )
                     .chain()
                     .before(MiningSystems)
                     .before(PhysicsSystems)

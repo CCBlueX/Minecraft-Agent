@@ -18,7 +18,7 @@
  */
 
 use crate::blocks::registry;
-use crate::navigation::tools::{break_ticks, count_placeable, placed_state};
+use crate::body::tools::{break_ticks, count_placeable, hotbar, placed_state};
 use azalea::block::BlockState;
 use azalea::entity::inventory::Inventory;
 use azalea::registry::builtin::{BlockKind, ItemKind};
@@ -69,7 +69,7 @@ fn only_placeable_blocks_count() {
         (ItemKind::Sand, 64),
         (ItemKind::Dirt, 3),
     ]);
-    assert_eq!(count_placeable(&inventory), 43);
+    assert_eq!(count_placeable(&hotbar(&inventory)), 43);
 }
 
 /// @agent claude-opus-5-6
@@ -78,7 +78,7 @@ fn a_tool_breaks_faster() {
     let (bare, tool) = (holding(&[]), holding(&[(ItemKind::DiamondPickaxe, 1)]));
     let stone = u32::from(BlockState::from(BlockKind::Stone)) as usize;
     let bedrock = u32::from(BlockState::from(BlockKind::Bedrock)) as usize;
-    let (bare, tool) = (break_ticks(&bare), break_ticks(&tool));
+    let (bare, tool) = (break_ticks(&hotbar(&bare)), break_ticks(&hotbar(&tool)));
     assert_eq!(bare.len(), registry().states().len());
     assert_eq!((bare[stone], tool[stone]), (150.0, 6.0));
     assert!(tool[bedrock].is_infinite());

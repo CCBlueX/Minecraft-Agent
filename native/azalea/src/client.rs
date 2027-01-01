@@ -17,18 +17,27 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::navigation::{Navigation, Options};
+use crate::navigation::Navigation;
 use crate::rules::SharedRules;
 use azalea::Client;
 use azalea::ecs::prelude::*;
-use minecraft_agent::navigation::Ending;
+use minecraft_agent::navigation::{Ending, Options};
 use minecraft_agent::pathfinder::route::Goal;
+use minecraft_agent::skills::Agent;
+use minecraft_agent::tick::Run;
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::broadcast::error::RecvError;
 
 /// @agent claude-opus-5-6
 pub trait AgentClientExt {
+    fn agent(&self) -> Agent;
+
+    fn run<T, F>(&self, run: impl FnOnce(Agent) -> F) -> Run<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = T> + Send + 'static;
+
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send;
 
     fn start_walk_to(&self, goal: impl Goal + 'static);
@@ -45,16 +54,25 @@ pub trait AgentClientExt {
 }
 
 impl AgentClientExt for Client {
+    fn agent(&self) -> Agent {
+        change(self, |navigation| navigation.agent().clone())
+    }
+
+    fn run<T, F>(&self, run: impl FnOnce(Agent) -> F) -> Run<T>
+    where
+        T: Send + 'static,
+        F: Future<Output = T> + Send + 'static,
+    {
+        self.agent().start(run)
+    }
+
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send {
-        let walk = change(self, |navigation| navigation.walk_to(Arc::new(goal)));
+        let walk = change(self, |navigation| navigation.walk_to(Arc::new(goal), None));
+        let agent = self.agent();
         let mut ticks = self.get_tick_broadcaster();
         async move {
             loop {
-                let ending = match (walk, self.component::<Navigation>()) {
-                    (Some(walk), Ok(navigation)) => navigation.ending_of(walk),
-                    _ => Some(Ending::Stopped),
-                };
-                if let Some(ending) = ending {
+                if let Some(ending) = agent.ending_of(walk) {
                     return ending;
                 }
                 if let Err(RecvError::Closed) = ticks.recv().await {
@@ -65,7 +83,7 @@ impl AgentClientExt for Client {
     }
 
     fn start_walk_to(&self, goal: impl Goal + 'static) {
-        change(self, |navigation| navigation.walk_to(Arc::new(goal)));
+        change(self, |navigation| navigation.walk_to(Arc::new(goal), None));
     }
 
     fn follow(&self, target: Entity, radius: f64) {
@@ -77,8 +95,7 @@ impl AgentClientExt for Client {
     }
 
     fn is_walking(&self) -> bool {
-        let navigation = self.component::<Navigation>();
-        navigation.is_ok_and(|navigation| !navigation.navigator.is_done())
+        !self.agent().navigator(|navigator| navigator.is_done())
     }
 
     fn set_rules(&self, rules: &SharedRules) {
@@ -86,13 +103,14 @@ impl AgentClientExt for Client {
     }
 
     fn set_options(&self, options: Options) {
-        change(self, |navigation| navigation.options = options);
+        self.agent().set_options(options);
     }
 }
 
 /// @agent claude-opus-5-6
-fn change<T>(client: &Client, change: impl FnOnce(&mut Navigation) -> T) -> Option<T> {
+fn change<T>(client: &Client, change: impl FnOnce(&mut Navigation) -> T) -> T {
     let mut ecs = client.ecs.write();
-    let mut navigation = ecs.get_mut::<Navigation>(client.entity)?;
-    Some(change(&mut navigation))
+    let mut bot = ecs.entity_mut(client.entity);
+    let mut navigation = bot.entry::<Navigation>().or_default().into_mut();
+    change(&mut navigation)
 }

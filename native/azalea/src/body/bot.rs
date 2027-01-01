@@ -1,0 +1,67 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::packets::Clock;
+use crate::motion::{AttributeValues, PlayerState};
+use crate::world::SharedWorld;
+use azalea::ClientMovementState;
+use azalea::attack::TicksSinceLastAttack;
+use azalea::client_inventory::LastSentSelectedHotbarSlot;
+use azalea::core::entity_id::MinecraftEntityId;
+use azalea::ecs::prelude::*;
+use azalea::ecs::query::QueryData;
+use azalea::entity::inventory::Inventory;
+use azalea::entity::metadata::{
+    AbstractLivingUsingItem, Health, PlayerAbsorption, SleepingPos, Sprinting,
+};
+use azalea::entity::{ActiveEffects, Jumping, LookDirection, Physics};
+use azalea::interact::BlockStatePredictionHandler;
+use azalea::local_player::{Hunger, WorldHolder};
+use azalea::mining::Mining;
+
+/// @agent claude-opus-5-6
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub(crate) struct Bot {
+    pub entity: Entity,
+    pub id: &'static MinecraftEntityId,
+    pub state: &'static PlayerState,
+    pub world: &'static SharedWorld,
+    pub(super) holder: &'static WorldHolder,
+    pub(super) inventory: &'static mut Inventory,
+    pub(super) sent_slot: Option<&'static mut LastSentSelectedHotbarSlot>,
+    pub(super) look: &'static mut LookDirection,
+    pub(super) jumping: &'static mut Jumping,
+    pub(super) movement: &'static mut ClientMovementState,
+    pub(super) physics: &'static mut Physics,
+    pub(super) sprinting: &'static mut Sprinting,
+    pub(super) predictions: &'static mut BlockStatePredictionHandler,
+    pub(super) attacked: &'static mut TicksSinceLastAttack,
+    pub(super) mining: Option<&'static Mining>,
+    pub(super) clock: Option<&'static Clock>,
+    pub(super) vitals: (
+        &'static Health,
+        &'static PlayerAbsorption,
+        &'static Hunger,
+        &'static ActiveEffects,
+        &'static SleepingPos,
+        &'static AbstractLivingUsingItem,
+        &'static AttributeValues,
+    ),
+}

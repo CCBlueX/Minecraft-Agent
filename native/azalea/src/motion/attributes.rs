@@ -29,12 +29,12 @@ use rustc_hash::FxHashMap;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
-pub(super) struct AttributeValues {
+pub(crate) struct AttributeValues {
     values: FxHashMap<Attribute, f64>,
 }
 
 impl AttributeValues {
-    pub(super) fn get(&self, attribute: Attribute) -> Option<f64> {
+    pub(crate) fn get(&self, attribute: Attribute) -> Option<f64> {
         self.values.get(&attribute).copied()
     }
 }

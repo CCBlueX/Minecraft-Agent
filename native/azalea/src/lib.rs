@@ -18,6 +18,7 @@
  */
 
 mod blocks;
+mod body;
 mod client;
 mod motion;
 mod navigation;
@@ -27,8 +28,9 @@ mod world;
 
 pub use client::AgentClientExt;
 pub use minecraft_agent as agent;
+pub use minecraft_agent::navigation::Options;
 pub use motion::PlayerState;
-pub use navigation::{NavigationEvent, Options};
+pub use navigation::NavigationEvent;
 pub use rules::{RuleTable, Rules, SharedRules};
 pub use world::SharedWorld;
 
