@@ -110,7 +110,7 @@ internal class SpeedrunSkills(
             (step.resource == Resource.STONE && digForStone(step.count) || gather(step)).orFailed("none in reach")
         is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
         is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
-        is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels, stays = true) > 0).orFailed("could not smelt")
+        is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels, { true }, stays = true) > 0).orFailed("could not smelt")
         is Step.Stuck -> GoalResult.Failed(step.reason)
     }
 

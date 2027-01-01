@@ -72,8 +72,9 @@ private const val AIM_TICKS = 20
 public suspend fun Agent.reach(pos: BlockPos, face: Direction? = null, reach: Double = BLOCK_REACH): Boolean {
     if (seenPoint(pos, face, reach) != null) return true
     for (radius in doubleArrayOf(reach, CLOSER, CLOSEST)) {
-        walkNear(Vec3.atCenterOf(pos), radius) { body.player.eyePosition.distanceTo(it) }
+        val isNear = walkNear(Vec3.atCenterOf(pos), radius) { body.player.eyePosition.distanceTo(it) }
         if (seenPoint(pos, face, reach) != null) return true
+        if (!isNear) return false
     }
     return false
 }
@@ -96,17 +97,36 @@ internal fun Agent.seenPoint(pos: BlockPos, face: Direction?, reach: Double = BL
  * @agent claude-opus-5-5
  */
 @ExperimentalAgentApi
-public suspend fun Agent.goTo(goal: Vec3, radius: Double): Ending? {
+public suspend fun Agent.goTo(goal: Vec3, radius: Double): Ending? = walk(goal, radius) { false }
+
+/**
+ * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.walk(goal: Vec3, radius: Double, isThere: () -> Boolean): Ending? {
     var ending: Ending? = null
     val limit = walkTicks(goal)
+    var cell = body.player.blockPosition()
+    var movedAt = 0
     navigator.moveTo(goal, radius) { ending = it }
     try {
-        tickUntil { ticks -> ending != null || ticks >= limit || !body.player.isAlive }
+        tickUntil { ticks ->
+            if (body.player.blockPosition() != cell) {
+                cell = body.player.blockPosition()
+                movedAt = ticks
+            }
+            ending != null || ticks >= minOf(limit, movedAt + STANDSTILL) || isThere() || !body.player.isAlive
+        }
     } finally {
         if (ending == null) navigator.stop()
     }
     return ending
 }
+
+/**
+ * A walk that got no block further in this many ticks, more than it takes to dig any stone, gets nowhere.
+ */
+private const val STANDSTILL = 200
 
 /**
  * The longest a walk to [goal] may take: a person walks a block in about 5 ticks; a way around or a dig takes longer.
@@ -126,16 +146,7 @@ private fun Agent.walkTicks(goal: Vec3): Int {
  */
 internal suspend fun Agent.walkNear(goal: Vec3, radius: Double, distance: (Vec3) -> Double): Boolean {
     if (distance(goal) <= radius) return true
-    var ending: Ending? = null
-    val limit = walkTicks(goal)
-    navigator.moveTo(goal, (radius - 1.6).coerceAtLeast(1.0)) { ending = it }
-    try {
-        tickUntil { ticks ->
-            ending != null || ticks >= limit || distance(goal) <= radius - 0.3 || !body.player.isAlive
-        }
-    } finally {
-        if (ending == null) navigator.stop()
-    }
+    walk(goal, (radius - 1.6).coerceAtLeast(1.0)) { distance(goal) <= radius - 0.3 }
     return distance(goal) <= radius
 }
 

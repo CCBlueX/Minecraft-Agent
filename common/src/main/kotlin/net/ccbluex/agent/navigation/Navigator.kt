@@ -54,12 +54,11 @@ import java.util.function.Consumer
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class Navigator @JvmOverloads constructor(
-    body: Body,
-    options: Options = Options(),
-    listener: Listener = Listener.NONE,
-    runtime: NavigationRuntime = NavigationRuntime(),
-) {
+public class Navigator(body: Body, options: Options, listener: Listener, runtime: NavigationRuntime) {
+
+    @JvmOverloads
+    public constructor(body: Body, options: Options = Options(), listener: Listener = Listener.NONE) :
+        this(body, options, listener, NavigationRuntime())
 
     /**
      * Read every tick; a new copy takes effect at once.

@@ -39,12 +39,10 @@ import kotlin.math.ceil
 /**
  * Smelts up to [count] of [input] in a furnace within 16 blocks, or one it places from the inventory, burning the
  * first of [fuels] it carries; how many results it took out, with any already waiting there. A furnace done within
- * half a minute it waits by, or any when it [stays], else it keeps busy near it meanwhile ([keepBusy], mining what [allows] lets it) and
- * comes back for the results.
+ * half a minute it waits by, else it keeps busy near it meanwhile ([keepBusy], mining what [allows] lets it) and comes
+ * back for the results.
  *
  * @agent claude-opus-5-5
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
@@ -53,7 +51,21 @@ public suspend fun Agent.smelt(
     count: Int,
     fuels: List<Item>,
     allows: Predicate<BlockPos> = Predicate { true },
-    stays: Boolean = false,
+): Int = smelt(input, count, fuels, allows, stays = false)
+
+/**
+ * [smelt], waiting by the furnace however long it takes when it [stays].
+ *
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.smelt(
+    input: Set<Item>,
+    count: Int,
+    fuels: List<Item>,
+    allows: Predicate<BlockPos>,
+    stays: Boolean,
 ): Int {
     val furnace = openStation(Blocks.FURNACE, Items.FURNACE) { it is FurnaceMenu } ?: return 0
     var menu = body.containerMenu as? FurnaceMenu ?: return 0
