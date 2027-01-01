@@ -42,6 +42,7 @@ pub struct Search {
     goal: Arc<dyn Goal>,
     start: DVec3,
     limits: Limits,
+    max_dive: u16,
     line: Line,
     nodes: Nodes,
     open: BinaryHeap<Open>,
@@ -71,6 +72,7 @@ impl Search {
             goal,
             start,
             limits,
+            max_dive: 0,
             nodes: Nodes::default(),
             open: BinaryHeap::new(),
             nearest: (f64::INFINITY, START),
@@ -94,13 +96,20 @@ impl Search {
             self.outcome = Some(Outcome::AlreadyThere);
             return;
         }
+        let is_under = self.terrain.is_underwater(pos);
+        let max_dive = if is_under {
+            300
+        } else {
+            self.abilities.max_dive
+        };
+        self.max_dive = moves_underwater(max_dive.clamp(0, 300)) as u16;
         self.nodes.clear(&self.terrain);
         if !self.nodes.contains(pos) {
             self.outcome = Some(Outcome::Failed(Failure::NoPath));
             return;
         }
         if let Some(index) = self.nodes.offer(pos, START, 0.0) {
-            if self.terrain.is_underwater(pos) {
+            if is_under {
                 let left = moves_underwater(300) - moves_underwater(self.abilities.air);
                 self.nodes.get_mut(index).dive = left.clamp(0, 300) as u16;
             }
@@ -239,7 +248,7 @@ impl Search {
             self.outcome = Some(self.route(&path, true));
             return;
         }
-        let max_dive = moves_underwater(300) as u16;
+        let max_dive = self.max_dive;
         let (nodes, open) = (&mut self.nodes, &mut self.open);
         let (line, field) = (&self.line, self.field.as_deref());
         let estimate = |pos: BlockPos| match field {

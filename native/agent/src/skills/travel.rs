@@ -26,6 +26,7 @@ use crate::tick::tick_until;
 use std::sync::Arc;
 
 const REACH: f64 = 4.2;
+const MAX_DIVE: i32 = 40;
 
 /// @agent claude-opus-5-6
 pub struct Reach {
@@ -142,6 +143,7 @@ impl Agent {
         Options {
             can_break: true,
             can_place: true,
+            max_dive: self.options().max_dive.min(MAX_DIVE),
             ..self.options()
         }
     }

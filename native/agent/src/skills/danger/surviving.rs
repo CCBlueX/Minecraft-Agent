@@ -143,7 +143,8 @@ impl Agent {
         let has_creeper = near.iter().any(|hostile| hostile.menace == Menace::Creeper);
         let is_tired = memory.escapes_from(nearest.id) >= ESCAPES;
         let is_even = near.len() <= if health > 16.0 { 2 } else { 1 };
-        let can_win = self.is_armed() && is_even && health > HURT || is_tired;
+        let is_near = nearest.menace != Menace::Archer || nearest.distance < 5.0;
+        let can_win = self.is_armed() && is_even && is_near && health > HURT || is_tired;
         if can_win && !has_creeper {
             return Some(Need::Fight(nearest.id));
         }
