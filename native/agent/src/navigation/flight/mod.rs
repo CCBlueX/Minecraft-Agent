@@ -19,6 +19,7 @@
 
 mod flying;
 mod gliding;
+mod landing;
 mod replanner;
 
 pub use flying::Flying;

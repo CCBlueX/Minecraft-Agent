@@ -202,7 +202,8 @@ impl Agent {
                 true => self.read(|body| body.inventory().count(&rocket)),
                 false => 0,
             };
-            self.press(flight.tick(&player, &terrain, rockets));
+            let motion = self.read(|body| body.motion().clone());
+            self.press(flight.tick(&player, &motion, &terrain, rockets));
             if flight.fires_rocket() {
                 self.act(|body| body.use_item(Hand::Main));
             }

@@ -18,8 +18,9 @@
  */
 
 use super::FlightSearch;
+use super::landing::Landing;
 use super::replanner::Replanner;
-use crate::math::{DVec3, block_pos};
+use crate::math::{DVec3, IVec3, block_pos};
 use crate::navigation::Rotation;
 use crate::pathfinder::flight::Route;
 use crate::pathfinder::glide::airway::{Airway, Search};
@@ -27,14 +28,18 @@ use crate::pathfinder::glide::{Passage, Rockets};
 use crate::pathfinder::route::{Near, Outcome};
 use crate::pathfinder::space::Space;
 use crate::pathfinder::terrain::Terrain;
-use crate::simulation::{Input, Player};
+use crate::simulation::{Input, Motion, Player};
 use std::sync::Arc;
 
 const CLEARANCE: f64 = 1.0;
+const APPROACH: i32 = 12;
 
 /// @agent claude-opus-5-6
 pub struct Gliding {
+    target: DVec3,
     passage: Passage,
+    landing: Landing,
+    y_rot: f32,
     replanner: Replanner,
     has_route: bool,
     has_opened: bool,
@@ -48,7 +53,10 @@ impl Gliding {
             ..Rockets::default()
         };
         Self {
+            target,
             passage: Passage::new(target, rockets, CLEARANCE, false),
+            landing: Landing::default(),
+            y_rot: 0.0,
             replanner: Replanner::new(Near {
                 center: target,
                 radius: radius + CLEARANCE + 1.0,
@@ -60,10 +68,32 @@ impl Gliding {
     }
 
     pub fn aim_at(&mut self, target: DVec3) {
+        if self.target != target {
+            self.target = target;
+            self.approach(target);
+            self.has_route = false;
+        }
+    }
+
+    fn approach(&mut self, target: DVec3) {
         if self.passage.target != target {
             self.passage.target = target;
             self.replanner.goal.center = target;
             self.has_route = false;
+        }
+    }
+
+    fn overhead(&self, terrain: &Terrain) -> DVec3 {
+        let pos = block_pos(self.target);
+        if terrain.stand_height(pos).is_none() {
+            return self.target;
+        }
+        let region = terrain.region();
+        let is_free = |up: &i32| region.collision_shape(pos + IVec3::Y * *up).is_empty();
+        let free = (2..=APPROACH + 2).take_while(is_free).count();
+        match free as i32 > APPROACH {
+            true => self.target + DVec3::Y * f64::from(APPROACH),
+            false => self.target,
         }
     }
 
@@ -80,6 +110,7 @@ impl Gliding {
     }
 
     pub fn next_search(&mut self, player: &Player, terrain: &Arc<Terrain>) -> Option<FlightSearch> {
+        self.approach(self.overhead(terrain));
         let replanner = &mut self.replanner;
         replanner.ticks += 1;
         let is_ending = replanner.ends_at_stage && self.passage.remaining() < 64.0;
@@ -117,9 +148,15 @@ impl Gliding {
         self.has_route = true;
     }
 
-    pub fn tick(&mut self, player: &Player, terrain: &Terrain, rockets: u32) -> Input {
+    pub fn tick(
+        &mut self,
+        player: &Player,
+        motion: &Motion,
+        terrain: &Terrain,
+        rockets: u32,
+    ) -> Input {
         self.fires_rocket = false;
-        let target = self.passage.target;
+        let target = self.target;
         let ahead = Input {
             x_rot: 0.0,
             flies: true,
@@ -127,9 +164,21 @@ impl Gliding {
         };
         if player.is_fall_flying && !player.on_ground {
             self.has_opened = true;
-            self.passage.lands = terrain.stand_height(block_pos(target)).is_some();
+            let lands = terrain.stand_height(block_pos(target)).is_some();
+            self.passage.lands = lands && self.passage.target == target;
             let above = player.pos - target;
-            let is_landing = self.passage.lands && above.x.hypot(above.z) < 32.0 && above.y > 1.0;
+            let aside = above.x.hypot(above.z);
+            let lowest = if self.landing.is_active() { -1.0 } else { 1.0 };
+            let is_landing = lands && aside < 32.0 && above.y > lowest;
+            if is_landing && player.rockets == 0 && !self.replanner.ends_at_stage {
+                let region = terrain.region();
+                let input = self
+                    .landing
+                    .steer(player, target, region, motion, self.y_rot);
+                self.y_rot = input.y_rot;
+                return input;
+            }
+            self.landing.cancel();
             let boost = &mut self.passage.rockets;
             boost.left = if is_landing { 0 } else { rockets };
             if player.rockets > 0 {
@@ -139,6 +188,7 @@ impl Gliding {
                 .passage
                 .steer(terrain, player.pos, player.delta_movement);
             self.fires_rocket = controls.fires_rocket;
+            self.y_rot = controls.y_rot;
             return Input {
                 y_rot: controls.y_rot,
                 x_rot: controls.x_rot,
