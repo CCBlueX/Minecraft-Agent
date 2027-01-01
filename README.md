@@ -72,10 +72,10 @@ bot.moveTo(target, 1.0)
 Bots in Rust on [azalea](https://github.com/azalea-rs/azalea), on the nightly toolchain that
 [`native/azalea`](native/azalea) pins. `AgentPlugins` replaces azalea's pathfinder and physics: `bot.goto(goal)` and its
 goals stay, `AgentClientExt` adds `walk_to`, `follow`, rules and options. The
-[examples](native/azalea/examples) run with `cargo run --release --example goto localhost`.
+[examples](native/azalea/examples) run with `cargo run --release --example goto 127.0.0.1`.
 
 ```toml
-azalea = { git = "https://github.com/azalea-rs/azalea", rev = "b707eea66a79a2808b9bde3b781317799667cd25" }
+azalea = { git = "https://github.com/azalea-rs/azalea", rev = "b707eea66a79a2808b9bde3b781317799667cd25", default-features = false, features = ["log"] }
 minecraft-agent-azalea = { git = "https://github.com/CCBlueX/Minecraft-Agent" }
 ```
 
@@ -83,7 +83,7 @@ minecraft-agent-azalea = { git = "https://github.com/CCBlueX/Minecraft-Agent" }
 ClientBuilder::new_without_plugins()
     .add_plugins(AgentPlugins)
     .set_handler(handle)
-    .start(Account::offline("walker"), "localhost")
+    .start(Account::offline("walker"), "127.0.0.1")
     .await
 ```
 
