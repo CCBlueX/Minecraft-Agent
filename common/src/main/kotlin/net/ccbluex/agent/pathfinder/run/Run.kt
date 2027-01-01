@@ -19,6 +19,8 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.strafeImpulse
+import net.ccbluex.agent.natives.NativeRun
 import net.ccbluex.agent.simulation.PlayerMotion
 
 /**
@@ -45,25 +47,28 @@ public class Tick internal constructor(
  *
  * @agent claude-opus-5-6
  */
-public class Run internal constructor(end: Landing) {
-
-    internal val landings: List<Landing> = generateSequence(end) { it.from }.toList().asReversed()
-
+public class Run private constructor(
     /**
      * The start and where each hop ends.
      */
-    public val points: List<Vec3> = landings.map { it.position }
+    public val points: List<Vec3>,
+    public val ticks: List<Tick>,
 
-    public val ticks: List<Tick> = landings.zipWithNext().flatMap { (from, to) ->
-        val runner = from.runner.copy()
-        List(to.tick - from.tick) { tick ->
-            runner.tick(to.hop, tick)
-            Tick(
-                runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.isSneaking,
-                runner.motion.position,
-            )
-        }
-    }
+    /**
+     * How many [ticks] it takes to each of the [points].
+     */
+    private val arrivals: List<Int>,
+
+    /**
+     * The hops the search in Kotlin made it of, to go on from.
+     */
+    internal val landings: List<Landing> = emptyList(),
+) {
+
+    /**
+     * The points the player is not at yet before tick [next].
+     */
+    internal fun pointsAfter(next: Int): List<Vec3> = points.filterIndexed { index, _ -> arrivals[index] > next }
 
     /**
      * Whether the keys from tick [next] on still take [motion] along this run.
@@ -74,8 +79,39 @@ public class Run internal constructor(end: Landing) {
         return motion.position.closerThan(ahead.last().position, MAX_DRIFT)
     }
 
-    private companion object {
-        const val AHEAD = 40
-        const val MAX_DRIFT = 0.5
+    internal companion object {
+        private const val AHEAD = 40
+        private const val MAX_DRIFT = 0.5
+
+        /**
+         * The run that ends with [end].
+         */
+        fun to(end: Landing): Run {
+            val landings = generateSequence(end) { it.from }.toList().asReversed()
+            val ticks = landings.zipWithNext().flatMap { (from, to) ->
+                val runner = from.runner.copy()
+                List(to.tick - from.tick) { tick ->
+                    runner.tick(to.hop, tick)
+                    Tick(
+                        runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.isSneaking,
+                        runner.motion.position,
+                    )
+                }
+            }
+            return Run(landings.map { it.position }, ticks, landings.map { it.tick }, landings)
+        }
+
+        /**
+         * The run from [start] the library found.
+         */
+        fun from(start: Vec3, run: NativeRun): Run {
+            val ticks = run.inputs.zip(run.path) { (keys, yRot), player ->
+                Tick(yRot, keys.forward, keys.strafeImpulse, keys.jump, keys.shift, player.pos)
+            }
+            val landed = run.path.indices.filter { index ->
+                index == run.path.lastIndex || index > 0 && run.path[index].onGround && !run.path[index - 1].onGround
+            }
+            return Run(listOf(start) + landed.map { ticks[it].position }, ticks, listOf(0) + landed.map { it + 1 })
+        }
     }
 }

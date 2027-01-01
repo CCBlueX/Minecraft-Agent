@@ -110,8 +110,8 @@ impl<'a> Seeker<'a> {
 
     pub fn run(&mut self) {
         let mut best: Vec<Arc<Run>> = self.budget.progress.best().into_iter().collect();
-        let mut wider = 1.0;
-        while !self.budget.is_over() {
+        let (mut wider, mut idle) = (1.0, 0);
+        while !self.budget.is_over() && idle < self.effort.patience {
             let before = best.first().map_or(f64::MAX, |run| run.total());
             for _ in 0..self.effort.starts.max(1) {
                 self.start_over();
@@ -130,6 +130,11 @@ impl<'a> Seeker<'a> {
             self.narrow(wider, WIDTHS.len());
             self.polish(self.budget.at_most(polish));
             best.append(&mut self.runs);
+            idle = if best[0].total() < before - GAIN {
+                0
+            } else {
+                idle + 1
+            };
         }
     }
 

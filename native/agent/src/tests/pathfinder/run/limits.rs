@@ -26,6 +26,8 @@ use crate::simulation::{Input, Player};
 use crate::testing::{AIR, HONEY, STONE, WATER};
 use crate::world::Mechanics;
 use rstest::rstest;
+use std::thread::sleep;
+use std::time::Duration;
 
 const FINISH: DVec3 = DVec3::new(1.0, 10.0, 19.0);
 
@@ -243,4 +245,29 @@ fn needs_little_memory() {
         "{}",
         progress.most_bytes()
     );
+}
+
+#[rstest]
+fn ends_once_no_run_is_quicker() {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let progress = Progress::default();
+    let patient = Effort {
+        patience: 1,
+        ..effort(u64::MAX)
+    };
+    let outcome = search(&course, &patient, &progress);
+    assert!(matches!(outcome, Outcome::Found(_)));
+}
+
+#[rstest]
+fn waits_for_who_asked_for_it() {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let mut search = Search::new(course, effort(u64::MAX));
+    assert!(search.advance(50_000).is_none());
+    sleep(Duration::from_millis(200));
+    let ticks = search.progress().ticks();
+    sleep(Duration::from_millis(200));
+    assert_eq!(search.progress().ticks(), ticks);
+    assert!(search.advance(50_000).is_none());
+    assert!(search.progress().ticks() > ticks);
 }

@@ -37,6 +37,7 @@ const EFFORT: Effort = Effort {
     max_ticks: 500,
     landings: 40,
     starts: 3,
+    patience: u32::MAX,
 };
 
 /// @agent claude-opus-5-6
@@ -85,7 +86,7 @@ fn new(course: &Course, effort: &Effort) -> Result<*mut RunSearch, i32> {
 
 #[test]
 fn lays_out_what_kotlin_writes() {
-    assert_eq!((size_of::<Course>(), size_of::<Effort>()), (208, 32));
+    assert_eq!((size_of::<Course>(), size_of::<Effort>()), (208, 40));
     assert_eq!(offset_of!(Course, finish_min), 96);
     assert_eq!(offset_of!(Course, radius), 168);
     assert_eq!(offset_of!(Course, y_rot), 176);

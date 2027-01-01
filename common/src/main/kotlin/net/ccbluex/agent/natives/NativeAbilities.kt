@@ -90,7 +90,7 @@ private const val SPRINT = 1.0 + 0.3f
 /**
  * @agent claude-opus-5-6
  */
-private fun MotionTraits.toNative(canSprint: Boolean) = NativeTraits(
+internal fun MotionTraits.toNative(canSprint: Boolean) = NativeTraits(
     walkingSpeed = walkingSpeed,
     sprintingSpeed = (walkingSpeed * SPRINT).toFloat(),
     jumpStrength = jumpStrength,
