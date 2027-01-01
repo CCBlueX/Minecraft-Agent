@@ -17,12 +17,12 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::puppet::Theater;
+use super::puppet::{Theater, ZOMBIE};
 use crate::math::{Aabb, BlockPos, DVec3};
 use crate::navigation::{Body, Rotation};
 use crate::skills::fight::{Decision, Fight, Ground, Skill};
 use crate::skills::void_rescue::VoidRescue;
-use crate::skills::{Agent, Eat, Entity, Living, Obstacle, SkillLevel, Tasks};
+use crate::skills::{Agent, Body as _, Eat, Entity, Hand, Living, Obstacle, SkillLevel, Tasks};
 use crate::testing::arena::{Arena, Scenario};
 use crate::testing::{AIR, STONE, registry, world};
 use crate::world::{Mechanics, Palette, SectionPos, World};
@@ -276,4 +276,21 @@ fn a_drop_below_the_copied_blocks_is_void() {
     let ground = Ground::new(&region, DVec3::new(-2.0, 65.0, 0.0));
     assert!(ground.has_floor(DVec3::new(-1.5, 65.0, 0.5)));
     assert!(!ground.has_floor(DVec3::new(1.5, 65.0, 0.5)));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_left_fight_lets_go_of_the_item() {
+    let mut theater = Theater::on_stone();
+    theater.puppet(|puppet| puppet.meet(ZOMBIE, DVec3::new(6.5, 11.0, 0.5)));
+    let foe = theater.puppet(|puppet| puppet.entities()[0].id);
+    theater.agent.with_fight(|fight| {
+        fight.rules.retaliates = false;
+        fight.attack(foe);
+    });
+    theater.tick();
+    theater.puppet(|puppet| puppet.use_item(Hand::Main));
+    theater.agent.with_fight(|fight| fight.leave(foe));
+    theater.tick();
+    assert!(!theater.puppet(|puppet| puppet.is_using_item()));
 }

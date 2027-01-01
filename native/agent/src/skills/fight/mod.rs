@@ -197,8 +197,8 @@ impl Fight {
                 self.decide(Decision::Over(over));
             }
             self.target = found;
-            self.seen_ticks = 0;
             if let Some(found) = found {
+                self.seen_ticks = 0;
                 self.decide(Decision::Target(found));
             }
         }
