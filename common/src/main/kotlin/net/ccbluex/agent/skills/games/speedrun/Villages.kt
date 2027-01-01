@@ -99,7 +99,7 @@ public data class VillageLootResult(
 }
 
 /**
- * Scans Overworld structures (villages, shipwrecks, buried treasure, ruined portals) and prioritizes speedrun chest
+ * Scans Overworld structures (villages, shipwrecks, ruined portals) and prioritizes speedrun chest
  * loot.
  *
  * @agent gemini-4-neon
@@ -146,7 +146,7 @@ public object OverworldStructures {
     }
 
     /**
-     * Finds lootable chest or container blocks (village, shipwreck, buried treasure, ruined portal) within [radius]
+     * Finds lootable chest or container blocks (village, shipwreck, ruined portal) within [radius]
      * horizontally and [depth] vertically of [center].
      */
     @JvmStatic

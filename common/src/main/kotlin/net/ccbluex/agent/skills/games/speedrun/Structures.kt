@@ -34,7 +34,6 @@ import java.util.Random
 public enum class StructureKind {
     VILLAGE,
     RUINED_PORTAL,
-    BURIED_TREASURE,
     FORTRESS,
     BASTION,
     STRONGHOLD,

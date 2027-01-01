@@ -60,14 +60,21 @@ public fun interface SpeedrunPlanner {
 @OptIn(ExperimentalAgentApi::class)
 private class AnyPercentPlan(private val state: SpeedrunState) {
 
-    private val sparePickaxe = obtain(setOf(Items.STONE_PICKAXE), PICKAXE_COUNT)
-        .takeIf { state.count(GOOD_PICKAXES) < PICKAXE_COUNT && (it as? SpeedrunGoal.Obtain)?.step is CraftStep.Craft }
     private val eyes = state.count(Items.ENDER_EYE)
     private val powder = state.count(Items.BLAZE_POWDER) + state.count(Items.BLAZE_ROD) * 2
     private val pearls = state.count(Items.ENDER_PEARL)
     private val hasBucket = state.count(BUCKETS) > 0
     private val hasIgniter = state.count(IGNITERS) > 0
     private val hasPortalObsidian = state.count(Items.OBSIDIAN) >= state.obsidianMissing
+
+    /**
+     * A second pickaxe for the iron and a third for the way down to the lava and the frame, as soon as it has the stone.
+     */
+    private val sparePickaxe = (if (hasIgniter) 3 else 2).let { wanted ->
+        obtain(setOf(Items.STONE_PICKAXE), wanted).takeIf {
+            state.count(GOOD_PICKAXES) < wanted && (it as? SpeedrunGoal.Obtain)?.step is CraftStep.Craft
+        }
+    }
 
     fun steps(): List<SpeedrunStep> = when {
         state.dragonBeaten -> SpeedrunSplit.COMPLETE.of(SpeedrunGoal.Done)
@@ -145,7 +152,6 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         if (!needsGear && state.count(Items.BEDS) >= ONE_CYCLE_BEDS && state.food > 0) return emptyArray()
         return arrayOf(
             state.village?.let(SpeedrunGoal::LootVillage),
-            state.buriedTreasure?.takeIf { needsGear }?.let(SpeedrunGoal::ExcavateBuriedTreasure),
             state.lootChest?.takeIf { needsGear }?.let(SpeedrunGoal::LootChest),
             known(StructureKind.VILLAGE).takeIf { needsGear },
         )
@@ -156,7 +162,7 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
             SpeedrunGoal.Obtain(CraftStep.Gather(Resource.LOGS, WOOD - wood()))
         state.count(WEAPONS) == 0 -> obtain(setOf(Items.STONE_SWORD), 1)
         sparePickaxe != null -> sparePickaxe
-        state.count(MOLD_BLOCKS) < WALL_BLOCKS && state.count(PICKAXES) > 0 && ironMissing() > 0 ->
+        state.count(MOLD_BLOCKS) < WALL_BLOCKS && state.count(PICKAXES) > 0 && state.count(IRON) < ironMissing() ->
             SpeedrunGoal.Obtain(CraftStep.Gather(Resource.STONE, WALL_BLOCKS))
         ironMissing() > 0 -> iron(ironMissing())
         state.count(Items.SHIELD) == 0 -> obtain(setOf(Items.SHIELD), 1)
@@ -222,8 +228,8 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         const val BARTER_GOLD = 12
         const val BREAD_PER_HAY = 3
         const val MEALS = 4
+        val IRON = setOf(Items.RAW_IRON, Items.IRON_INGOT)
         const val WOOD = 12
-        const val PICKAXE_COUNT = 3
         const val TABLE_PLANKS = 4
         val GOOD_PICKAXES = setOf(Items.STONE_PICKAXE, Items.IRON_PICKAXE)
         val PICKAXES = GOOD_PICKAXES + Items.WOODEN_PICKAXE

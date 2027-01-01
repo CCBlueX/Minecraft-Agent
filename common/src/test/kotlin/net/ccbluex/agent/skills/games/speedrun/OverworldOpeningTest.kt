@@ -37,7 +37,7 @@ import kotlin.test.assertTrue
 
 /**
  * Benchmarks and tests for fast Overworld speedrun openings: village hay/bed/chest looting, safe 3-block pillar
- * iron-golem kill, shipwreck/buried-treasure chest priority, and planner shortcut routing.
+ * iron-golem kill, shipwreck chest priority, and planner shortcut routing.
  *
  * @agent gemini-4-neon
  */
@@ -113,37 +113,7 @@ class OverworldOpeningTest {
         assertEquals(1, harness.mcPlayer.inventory.countItem(Items.FLINT_AND_STEEL))
         assertEquals(4, harness.mcPlayer.inventory.countItem(Items.EMERALD))
         assertEquals(0, harness.mcPlayer.inventory.countItem(Items.STICK))
-        logger.info("BENCHMARK shipwreck/treasure chest fast-loot (4 stacks): {} ticks", harness.totalTicks)
-    }
-
-    @Test
-    fun `excavateBuriedTreasure digs chunk (9, 9) sand column and loots iron, TNT, and food`() {
-        val world = TestWorld()
-            .fill(0, 0, 0, 15, 5, 15, Blocks.SAND.defaultBlockState())
-            .fill(0, 0, 0, 15, 1, 15, Blocks.SANDSTONE.defaultBlockState())
-        val (tx, tz) = BuriedTreasure.treasureColumn(0, 0)
-        assertEquals(9 to 9, tx to tz)
-        assertTrue(BuriedTreasure.isTreasureColumn(BlockPos(tx, 2, tz)))
-
-        val harness = SpeedrunHarness(world, BlockPos(6, 6, 9))
-        harness.give(Items.STONE_SHOVEL, 1)
-        harness.registerChest(
-            BlockPos(tx, 2, tz),
-            listOf(
-                ItemStack(Items.IRON_INGOT, 6),
-                ItemStack(Items.TNT, 2),
-                ItemStack(Items.DIAMOND, 1),
-                ItemStack(Items.BREAD, 4),
-                ItemStack(Items.ROTTEN_FLESH, 5),
-            ),
-        )
-
-        val taken = harness.run(maxTicks = 400) { excavateBuriedTreasure(chunkX = 0, chunkZ = 0) }
-        assertEquals(4, taken, "should excavate 3 sand layers at (9, 9) and loot iron, TNT, diamond, and bread")
-        assertEquals(6, harness.mcPlayer.inventory.countItem(Items.IRON_INGOT))
-        assertEquals(2, harness.mcPlayer.inventory.countItem(Items.TNT))
-        assertEquals(1, harness.mcPlayer.inventory.countItem(Items.DIAMOND))
-        logger.info("BENCHMARK buried-treasure chunk (9, 9) excavation + loot: {} ticks", harness.totalTicks)
+        logger.info("BENCHMARK shipwreck chest fast-loot (4 stacks): {} ticks", harness.totalTicks)
     }
 
     private fun placeBed(world: TestWorld, x: Int, y: Int, z: Int, facing: Direction) {

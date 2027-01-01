@@ -101,11 +101,6 @@ public sealed interface SpeedrunGoal {
         override val spacing: Int get() = 0
     }
 
-    public data class ExcavateBuriedTreasure(override val at: BlockPos) : Place {
-        override val label: String get() = "Excavate buried treasure at ${at.x}, ${at.z}"
-        override val spacing: Int get() = 8
-    }
-
     /**
      * Walks to a structure the host knows of, so that it comes into sight.
      *

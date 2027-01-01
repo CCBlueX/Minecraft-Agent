@@ -39,7 +39,6 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.world.entity.EnderDragon
 import net.ccbluex.agent.world.entity.Inventory
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import kotlin.math.hypot
 
@@ -105,8 +104,6 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
                 }.isNotEmpty(),
             village = OverworldStructures.findVillage(level, feet, radius = 40)?.center
                 ?.takeIf { isOpen(SpeedrunGoal.LootVillage(it)) },
-            buriedTreasure = options.structures.locate(StructureKind.BURIED_TREASURE, feet)
-                .firstOrNull { isOpen(SpeedrunGoal.ExcavateBuriedTreasure(it)) },
             lootChest = OverworldStructures.findLootChests(level, feet, radius = 24)
                 .filter { level.getHeight(it.x, it.z) - it.y <= CHEST_DEPTH }
                 .firstOrNull { isOpen(SpeedrunGoal.LootChest(it)) },

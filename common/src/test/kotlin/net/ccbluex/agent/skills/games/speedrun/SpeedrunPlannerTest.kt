@@ -82,14 +82,13 @@ class SpeedrunPlannerTest {
 
     @Test
     fun `takes structures before digging for gear, while they have something to give`() {
-        val state = SpeedrunState(village = place, buriedTreasure = place, lootChest = place)
+        val state = SpeedrunState(village = place, lootChest = place)
         assertEquals(
             listOf(
                 SpeedrunGoal.LootVillage(place),
-                SpeedrunGoal.ExcavateBuriedTreasure(place),
                 SpeedrunGoal.LootChest(place),
             ),
-            goals(state).take(3),
+            goals(state).take(2),
         )
         val geared = state.copy(items = castGear + (Items.BEDS.first() to 5), food = 4)
         assertFalse(goals(geared).any { it is SpeedrunGoal.Place })

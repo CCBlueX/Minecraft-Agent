@@ -79,7 +79,6 @@ internal class SpeedrunSkills(
         is SpeedrunGoal.Obtain -> obtain(goal.step)
         is SpeedrunGoal.LootVillage -> agent.lootVillage().tookAnything.orFailed("nothing to take")
         is SpeedrunGoal.LootChest -> (agent.lootSpeedrunChest(goal.at) > 0).orFailed("nothing to take")
-        is SpeedrunGoal.ExcavateBuriedTreasure -> excavate(goal.at)
         is SpeedrunGoal.VisitStructure -> travelTo(goal.at.x, goal.at.z, 12.0)
         SpeedrunGoal.Explore -> agent.explore().orFailed("no way on")
         SpeedrunGoal.FindLava -> findLava().orFailed("no way on")
@@ -152,12 +151,6 @@ internal class SpeedrunSkills(
         val before = carried()
         agent.digShaft(count * 2) { carried() < before + count }
         return carried() > before
-    }
-
-    private suspend fun excavate(at: BlockPos): GoalResult {
-        val walk = travelTo(at.x, at.z, 24.0)
-        if (walk is GoalResult.Failed) return walk
-        return (agent.excavateBuriedTreasure(at.x shr 4, at.z shr 4) > 0).orFailed("no chest there")
     }
 
     private suspend fun travelTo(x: Int, z: Int, radius: Double): GoalResult {

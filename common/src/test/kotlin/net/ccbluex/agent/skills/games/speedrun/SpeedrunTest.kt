@@ -143,10 +143,10 @@ class SpeedrunTest {
     @Test
     fun `a host adds to the plan, plays a split itself and leads to a known structure`() {
         val harness = SpeedrunHarness(meadow(), BlockPos(0, 1, 0))
-        val treasure = KnownStructure(StructureKind.BURIED_TREASURE, BlockPos(9, 0, 9))
+        val village = KnownStructure(StructureKind.VILLAGE, BlockPos(90, 0, 9))
         val played = ArrayList<SpeedrunGoal>()
         val options = SpeedrunOptions(maxAttempts = 1)
-            .withStructures(StructureLocator.of(listOf(treasure)))
+            .withStructures(StructureLocator.of(listOf(village)))
             .withPlanner { state -> listOf(SpeedrunStep(SpeedrunSplit.NETHER_PORTAL, SpeedrunGoal.FillWater)) +
                 SpeedrunPlanner.ANY_PERCENT.plan(state) }
             .withSkill(SpeedrunSplit.NETHER_PORTAL) { _, goal -> GoalResult.Failed("dry").also { played += goal } }
@@ -154,7 +154,8 @@ class SpeedrunTest {
         harness.play(options, 200)
         assertEquals(
             listOf(
-                SpeedrunGoal.FillWater, SpeedrunGoal.ExcavateBuriedTreasure(treasure.pos), logs, SpeedrunGoal.Explore,
+                SpeedrunGoal.FillWater, SpeedrunGoal.VisitStructure(StructureKind.VILLAGE, village.pos), logs,
+                SpeedrunGoal.Explore,
             ),
             played,
         )

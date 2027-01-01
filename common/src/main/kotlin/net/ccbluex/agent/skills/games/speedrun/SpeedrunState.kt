@@ -42,7 +42,6 @@ public data class SpeedrunState(
     public val tableNear: Boolean = false,
     public val furnaceNear: Boolean = false,
     public val village: BlockPos? = null,
-    public val buriedTreasure: BlockPos? = null,
     public val lootChest: BlockPos? = null,
     public val knownStructures: List<KnownStructure> = emptyList(),
     public val obsidianMissing: Int = 10,
