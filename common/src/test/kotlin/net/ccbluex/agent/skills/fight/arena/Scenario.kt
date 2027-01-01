@@ -32,7 +32,7 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 /** @agent claude-opus-5-6 */
-internal class Side(val name: String, val skillLevel: SkillLevel) {
+internal class Side(val name: String, val skillLevel: SkillLevel, val isScripted: Boolean = false) {
     override fun toString(): String = name
 }
 
@@ -122,8 +122,8 @@ internal class Scenario(
 
     companion object {
         private val HARD = Side("hard", SkillLevel.HARD)
-        private val NORMAL = Side("normal", SkillLevel.NORMAL)
-        private val EASY = Side("easy", SkillLevel.EASY)
+        private val NORMAL = Side("normal", SkillLevel.NORMAL, isScripted = true)
+        private val EASY = Side("easy", SkillLevel.EASY, isScripted = true)
 
         private val SWORD = Kit(Kits.SWORD)
         private val SUMO =

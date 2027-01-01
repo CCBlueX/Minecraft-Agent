@@ -113,9 +113,13 @@ internal class Fighter(
             body = this,
             navigator = Navigator(Walker(this, arena), Options(), Listener.NONE, Runnable::run),
             skills = Skills(
-                fight = BuiltInFight(
-                    this, side.skillLevel, personality, rules, Random(random.nextLong()), { arena.tick * 50L },
-                ),
+                fight = if (side.isScripted) {
+                    Sparring(arena, this, side.skillLevel, Random(random.nextLong()))
+                } else {
+                    BuiltInFight(
+                        this, side.skillLevel, personality, rules, Random(random.nextLong()), { arena.tick * 50L },
+                    )
+                },
                 voidRescue = VoidRescue.builtIn(),
             ),
             personality = personality,
