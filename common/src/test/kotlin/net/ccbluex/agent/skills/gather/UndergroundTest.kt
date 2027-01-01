@@ -21,8 +21,10 @@ package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.PlaceableBlocks
+import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.craft.placeNearby
 import net.ccbluex.agent.skills.danger.digHeadFree
@@ -35,6 +37,7 @@ import net.ccbluex.agent.skills.gear.Gear
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.night.sealingBlockSlot
+import net.ccbluex.agent.tick.waitTicks
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.monster.zombie.Zombie
@@ -287,6 +290,23 @@ class UndergroundTest {
             assertTrue(harness.run(maxTicks = 4_000) { explore() })
             assertEquals(isNight, harness.mcPlayer.blockY < 0, "ended at ${harness.mcPlayer.position()}")
         }
+    }
+
+    @Test
+    fun `tunnels on the same way all night`() {
+        val world = TestWorld().fill(-80, -24, -80, 80, 0, 80, Blocks.STONE.defaultBlockState())
+            .fill(0, -16, 0, 0, -15, 0, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -16, 0))
+        harness.give(Items.STONE_PICKAXE, 3)
+        harness.mcLevel.isNight = true
+        harness.run(maxTicks = 6_000) {
+            repeat(3) {
+                explore()
+                body.look(ViewRotation(body.player.yRot + 180f, 0f), LookPurpose.STEER)
+                waitTicks(2)
+            }
+        }
+        assertEquals(72, harness.mcPlayer.blockPosition().distManhattan(net.minecraft.core.BlockPos(0, -16, 0)))
     }
 
     @Test
