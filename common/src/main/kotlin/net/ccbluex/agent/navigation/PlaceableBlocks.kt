@@ -61,6 +61,19 @@ public fun interface PlaceableBlocks {
             }
         }
 
+        /**
+         * [DEFAULT] without logs and planks, for a player that needs them to craft.
+         *
+         * @agent claude-opus-5-6
+         */
+        @JvmStatic
+        public val WITHOUT_WOOD: PlaceableBlocks = object : PlaceableBlocks by DEFAULT {
+            override fun isPlaceable(stack: ItemStack): Boolean {
+                val block = stack.item.block ?: return false
+                return DEFAULT.isPlaceable(stack) && !block.`is`(BlockTags.LOGS) && !block.`is`(BlockTags.PLANKS)
+            }
+        }
+
         private const val VANILLA_FRICTION = 0.6f
     }
 }

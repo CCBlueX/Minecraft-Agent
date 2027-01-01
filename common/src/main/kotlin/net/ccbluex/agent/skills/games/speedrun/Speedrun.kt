@@ -24,6 +24,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
 import net.ccbluex.agent.skills.danger.escapeLava
@@ -76,6 +77,7 @@ public class Speedrun @JvmOverloads constructor(
     private var splitStartedAt = 0L
     private var view: SpeedrunSenses? = null
     private var nextRecovery = 0L
+    private var placeable: PlaceableBlocks? = null
     private var playing: Job? = null
     private var recovery: Job? = null
     private var isEscaping = false
@@ -116,6 +118,8 @@ public class Speedrun @JvmOverloads constructor(
             startedAt = agent.ticks
             splitStartedAt = agent.ticks
             agent.listener.phase(phase)
+            placeable = agent.navigator.options.placeableBlocks
+            agent.navigator.options = agent.navigator.options.copy(placeableBlocks = PlaceableBlocks.WITHOUT_WOOD)
             playing = scope.launch { play(agent) }
         }
         when {
@@ -158,6 +162,7 @@ public class Speedrun @JvmOverloads constructor(
     override fun stop(agent: Agent) {
         if (startedAt != NOT_STARTED && !isOver && !agent.body.player.isAlive) end(agent, false, "died")
         scope.cancel()
+        placeable?.let { agent.navigator.options = agent.navigator.options.copy(placeableBlocks = it) }
         agent.skills.fight?.disengage()
     }
 
