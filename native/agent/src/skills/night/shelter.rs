@@ -39,6 +39,10 @@ impl Agent {
         wall_cells(self.terrain().region(), self.feet()).is_empty()
     }
 
+    fn is_in_tunnel(&self) -> bool {
+        wall_cells(self.terrain().region(), self.feet()).len() <= 4
+    }
+
     fn can_dig_in(&self, top: BlockPos) -> bool {
         let ticks = self.read(|body| body.break_ticks());
         Hole { top }.can_dig(&self.terrain(), MAX_TICKS, &ticks)
@@ -65,8 +69,9 @@ impl Agent {
             return true;
         }
         let feet = self.feet();
-        let is_narrow = wall_cells(self.terrain().region(), feet).len() <= 4;
-        if is_narrow && self.wall_in().await || self.can_dig_in(feet) && self.dig_in().await {
+        if self.is_in_tunnel() && self.wall_in().await
+            || self.can_dig_in(feet) && self.dig_in().await
+        {
             return true;
         }
         if let Some(top) = self.nearest_hole() {
@@ -83,7 +88,9 @@ impl Agent {
     }
 
     pub async fn shut_in(&self, dangers: &[DVec3]) -> bool {
-        self.can_dig_in(self.feet()) && self.dig_in().await || self.wall_off(dangers).await
+        self.is_in_tunnel() && self.wall_off(dangers).await
+            || self.can_dig_in(self.feet()) && self.dig_in().await
+            || self.wall_off(dangers).await
     }
 
     async fn fill(&self, pos: BlockPos) -> bool {

@@ -62,15 +62,15 @@ struct Glide {
 }
 
 /// @agent claude-opus-5-6
-fn glide(terrain: &Arc<Terrain>, from: DVec3, target: DVec3) -> Glide {
+fn glide(terrain: &Arc<Terrain>, mut player: Player, target: DVec3) -> Glide {
     let traits = MotionTraits {
         can_glide: true,
         ..MotionTraits::default()
     };
     let motion = Motion::new(Mechanics::V26_4_1, traits);
-    let mut player = Player::standing_at(from);
     let mut gliding = Gliding::new(target, 1.0);
     let (mut rockets, mut burns, mut ticks, mut hurt) = (16, 0, 0, 0.0f64);
+    let mut fallen = 0.0;
     while !gliding.has_landed(&player) {
         if let Some(search) = gliding.next_search(&player, terrain) {
             gliding.accept(search(), &player);
@@ -82,15 +82,19 @@ fn glide(terrain: &Arc<Terrain>, from: DVec3, target: DVec3) -> Glide {
         }
         player.rockets = u8::from(burns > 0);
         burns = i32::max(burns - 1, 0);
-        let speed = player.delta_movement.with_y(0.0).length();
+        let (speed, y) = (player.delta_movement.with_y(0.0).length(), player.pos.y);
         player.tick(terrain.region(), &motion, &input);
+        fallen += (y - player.pos.y).max(0.0);
         let lost = speed - player.delta_movement.with_y(0.0).length();
         if player.horizontal_collision {
             hurt = hurt.max(lost * 10.0 - 3.0);
         }
         if player.on_ground {
-            hurt = hurt.max(player.fall_distance - 3.0);
+            hurt = hurt.max(fallen - 3.0);
             player.is_fall_flying = false;
+        }
+        if player.delta_movement.y > -0.5 {
+            fallen = fallen.min(1.0);
         }
         ticks += 1;
         assert!(ticks < 1200, "{} {}", player.pos, player.delta_movement);
@@ -110,7 +114,11 @@ fn glide(terrain: &Arc<Terrain>, from: DVec3, target: DVec3) -> Glide {
 fn a_glider_lands_at_its_target(#[case] x: i32, #[case] z: i32) {
     let terrain = terrain(IVec3::new(512, 160, 96));
     let target = ground(&terrain, x, z);
-    let glide = glide(&terrain, ground(&terrain, 20, 40), target);
+    let glide = glide(
+        &terrain,
+        Player::standing_at(ground(&terrain, 20, 40)),
+        target,
+    );
     assert!(glide.missed < 3.0, "{}", glide.missed);
     assert!(glide.hurt <= 0.0, "{}", glide.hurt);
     assert!(glide.rockets >= 8, "{}", glide.rockets);
@@ -124,8 +132,28 @@ fn a_glider_hits_no_hill() {
     let mut place = || ground(&terrain, random.i32(4..500), random.i32(4..92));
     for _ in 0..12 {
         let (from, to) = (place(), place());
-        let glide = glide(&terrain, from, to);
+        let glide = glide(&terrain, Player::standing_at(from), to);
         assert!(glide.hurt <= 0.0, "{from} {to} {}", glide.hurt);
+    }
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_glider_never_drops_onto_its_target() {
+    let terrain = terrain(IVec3::new(128, 160, 96));
+    let mut random = Rng::with_seed(5);
+    for _ in 0..40 {
+        let target = ground(&terrain, random.i32(16..112), random.i32(32..80));
+        let mut aside = |far: f64| (random.f64() * 2.0 - 1.0) * far;
+        let way = DVec3::new(aside(4.0), 16.0 + aside(8.0), aside(4.0));
+        let player = Player {
+            delta_movement: DVec3::new(aside(0.3), aside(0.3) - 0.3, aside(0.3)),
+            is_fall_flying: true,
+            on_ground: false,
+            ..Player::standing_at(target + way)
+        };
+        let glide = glide(&terrain, player, target);
+        assert!(glide.hurt <= 0.0, "{target} {way} {}", glide.hurt);
     }
 }
 

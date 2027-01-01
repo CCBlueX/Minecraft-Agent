@@ -17,7 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::math::DVec3;
+use crate::math::{BlockPos, DVec3};
+use crate::testing::{AIR, STONE};
 use crate::tests::skills::puppet::{Theater, ZOMBIE};
 use crate::tick::wait_ticks;
 
@@ -40,6 +41,23 @@ fn a_bot_walls_itself_in() {
     let is_safe = theater.play(300, |agent| async move { agent.wall_in().await });
     assert!(is_safe);
     assert_eq!(theater.count("cobblestone"), 12);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_bot_shuts_itself_in_a_tunnel() {
+    let feet = BlockPos::new(0, 11, 0);
+    let mut theater = Theater::new(feet, |pos| match pos.z == 0 && (11..13).contains(&pos.y) {
+        true => AIR,
+        false => STONE,
+    });
+    theater.give(&[(0, "cobblestone", 20)]);
+    let is_safe = theater.play(40, |agent| async move {
+        agent.shut_in(&[DVec3::new(7.5, 11.0, 0.5)]).await && agent.is_shut_in()
+    });
+    assert!(is_safe);
+    assert_eq!(theater.agent.feet(), feet);
+    assert_eq!(theater.count("cobblestone"), 16);
 }
 
 /// @agent claude-opus-5-6

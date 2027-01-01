@@ -21,7 +21,7 @@ use super::crop::{Crop, can_see_sky, is_tillable};
 use super::work::{Farm, Work, hoes, next_work};
 use crate::item::Item;
 use crate::math::{BlockPos, Direction, IVec3};
-use crate::pathfinder::route::Cuboid;
+use crate::pathfinder::route::{Cuboid, Goal, Near};
 use crate::skills::{Agent, Obstacle, Scan};
 use crate::tick::{tick_within, wait_ticks};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -126,8 +126,16 @@ impl Agent {
             .find_field(plants.max(1) as usize)
             .ok_or(Obstacle::NoPlace("field"))?;
         self.step(format!("farm {seed} around {}", farm.area.min));
+        let Cuboid { min, max } = farm.area;
+        let near = Near {
+            center: (min.as_dvec3() + max.as_dvec3()) / 2.0,
+            radius: 16.0,
+        };
         let since = self.ticks();
         while self.ticks() - since < u64::from(GROWTH) {
+            if !near.is_goal(self.feet()) {
+                self.walk_with(near, self.digging()).await;
+            }
             self.farm_until(&farm, || self.has(&wanted, count)).await;
             if self.has(&wanted, count) {
                 return Ok(());

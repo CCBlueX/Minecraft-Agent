@@ -184,30 +184,36 @@ async fn a_bot_eats_when_it_is_hungry() {
 /// @agent claude-opus-5-6
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
-async fn a_bot_grows_wheat() {
+async fn a_bot_returns_to_its_field() {
     let commands = [
         "forceload add 0 0 15 15".to_owned(),
         format!("setblock 6 {} 6 water", GROUND - 1),
         "gamerule random_tick_speed 1000".to_owned(),
     ];
-    let grown = play("field", &commands, |bot, console| async move {
+    let grown = perform("field", &commands, |bot, console| async move {
         let name = bot_name(0);
         console.run(&format!("give {name} wooden_hoe"));
         console.run(&format!("give {name} wheat_seeds 8"));
         bot.wait_ticks(20).await;
         let run = bot.run(|agent| async move { agent.grow(Crop::Wheat, 6).await });
         let agent = bot.agent();
+        let mut is_driven_off = false;
         while !run.is_done() {
             for step in agent.take_steps() {
                 println!("{:>6} {:.1} {step}", agent.ticks(), agent.player().pos);
+            }
+            if !is_driven_off && (1..8).contains(&count(&agent, "wheat_seeds")) {
+                is_driven_off = true;
+                console.run(&format!("tp {name} 100.5 {GROUND} 0.5"));
             }
             bot.wait_ticks(5).await;
         }
         (run.await, count(&agent, "wheat"))
     });
-    let (grown, wheat) = grown.await;
+    let ((grown, wheat), teleports) = grown.await;
     assert_eq!(grown, Some(Ok(())));
     assert!(wheat >= 6);
+    assert_eq!(teleports, 1);
 }
 
 /// @agent claude-opus-5-6
