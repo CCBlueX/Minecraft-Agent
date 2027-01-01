@@ -167,23 +167,41 @@ internal class Threats(private val senses: Senses) {
     /**
      * The enemy nearest the base among those at it or coming at it over the void, and the last one for a while after
      * it stops closing in while it is still about; null for none.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun intruder(self: Player, team: BedWarsTeam, tick: Long): Player? {
-        val best = approach.entries
+        val base = base(team)
+        val immediate = enemies(self, team)
+            .filter { it.position().distanceTo(base) < ALERT_RANGE }
+            .minByOrNull { it.position().distanceToSqr(base) }
+        val approaching = approach.entries
             .filter { isEnemy(self, team, it.key) && isAlarming(it.key, it.value) }
             .minByOrNull { it.value[0] }?.key
+        val best = immediate ?: approaching
         if (best != null) {
             lastIntruder = best
             intruderAt = tick
             return best
         }
         val last = lastIntruder ?: return null
-        val near = last.position().distanceTo(base(team)) < APPROACH_RANGE
+        val near = last.position().distanceTo(base) < APPROACH_RANGE
         return last.takeIf { tick - intruderAt < ALARM_TICKS && isEnemy(self, team, it) && near }
     }
 
-    fun intruders(self: Player, team: BedWarsTeam): Int =
-        approach.count { isEnemy(self, team, it.key) && isAlarming(it.key, it.value) }
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
+    fun intruders(self: Player, team: BedWarsTeam): Int {
+        val base = base(team)
+        val near = enemies(self, team).filterTo(HashSet()) { it.position().distanceTo(base) < ALERT_RANGE }
+        for ((enemy, seen) in approach) {
+            if (isEnemy(self, team, enemy) && isAlarming(enemy, seen)) near += enemy
+        }
+        return near.size
+    }
 
     /**
      * The nearest teammate within reach who has an enemy on them; null for none.

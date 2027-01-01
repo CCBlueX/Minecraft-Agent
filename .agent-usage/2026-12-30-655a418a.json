@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-30",
+  "change": "test(fabric): add live void-clutch and enclosed multi-mob combat game test",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 169077,
+        "cachedInput": 6688518,
+        "cacheWrite": 0,
+        "output": 32246
+      },
+      "usd": 2.06
+    }
+  ]
+}

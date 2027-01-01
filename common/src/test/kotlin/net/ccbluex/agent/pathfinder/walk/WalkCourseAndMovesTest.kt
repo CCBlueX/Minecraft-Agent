@@ -25,6 +25,10 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.TestWorld.Companion.AIR
 import net.ccbluex.agent.pathfinder.TestWorld.Companion.STONE
+import net.ccbluex.agent.pathfinder.advanceToEnd
+import net.ccbluex.agent.pathfinder.completePath
+import net.ccbluex.agent.pathfinder.route.BlockDestination
+import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.walkAbilities
 import net.minecraft.world.level.block.Blocks
 import kotlin.test.Test
@@ -108,5 +112,47 @@ class WalkCourseAndMovesTest {
 
         val bottomFloor = TestWorld().fill(-1, -64, -1, 1, -64, 1).terrain()
         assertTrue(isStraightWalkable(bottomFloor, Vec3(0.5, -63.0, 0.5), Vec3(0.5, -63.0, 0.5), 0.0, 3))
+    }
+
+    @Test
+    fun `scaffolding column is climbable, standable on top, and routes up and down`() {
+        val world = TestWorld()
+            .fill(0, 0, 0, 2, 0, 2)
+            .fill(2, 1, 1, 2, 8, 1, Blocks.SCAFFOLDING.defaultBlockState())
+            .fill(3, 8, 0, 5, 8, 2)
+        val terrain = world.terrain()
+        assertTrue(terrain.isClimbable(2, 1, 1))
+        assertEquals(9.0, terrain.standHeight(2, 9, 1))
+
+        val abilities = walkAbilities(jumpClimbs = true)
+        val limits = Limits(maxLength = 64.0, maxVisitedNodes = 20_000, maxComputeNanos = Long.MAX_VALUE)
+
+        val upGoal = BlockDestination(listOf(BlockPos(4, 9, 1)))
+        val up = RouteSearch(terrain, Vec3(0.5, 1.0, 1.5), upGoal, abilities, limits)
+        val upRoute = completePath(up.advanceToEnd())
+        assertTrue(upRoute.steps.any { it.move == Move.CLIMB_UP })
+
+        val downGoal = BlockDestination(listOf(BlockPos(0, 1, 1)))
+        val down = RouteSearch(terrain, Vec3(4.5, 9.0, 1.5), downGoal, abilities, limits)
+        val downRoute = completePath(down.advanceToEnd())
+        assertTrue(downRoute.steps.any { it.move == Move.CLIMB_DOWN })
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `route reaches a lower void platform via a survivable drop even under node limits`() {
+        val world = TestWorld()
+            .fill(0, 64, 0, 2, 64, 0)
+            .fill(5, 52, -1, 7, 52, 1)
+        val terrain = world.terrain()
+        val abilities = walkAbilities(canPlace = true, safeFall = 3, health = 20f)
+        val limits = Limits(maxLength = 64.0, maxVisitedNodes = 2_000, maxComputeNanos = Long.MAX_VALUE)
+
+        val goal = BlockDestination(listOf(BlockPos(6, 53, 0)))
+        val search = RouteSearch(terrain, Vec3(0.5, 65.0, 0.5), goal, abilities, limits)
+        val route = completePath(search.advanceToEnd())
+        assertTrue(route.steps.any { it.move == Move.FALL })
     }
 }

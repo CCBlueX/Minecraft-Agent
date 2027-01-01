@@ -45,6 +45,7 @@ pub(super) mod class {
     pub const COSTLY: u16 = 256;
     pub const KEPT: u16 = 512;
     pub const FILLED: u16 = 1024;
+    pub const CARRIES: u16 = 2048;
 }
 
 /// @agent claude-opus-5-6
@@ -225,16 +226,19 @@ fn class_of(registry: &Registry, id: u16, rule: &BlockRule) -> u16 {
         || block.jump_factor < 1.0
         || block.friction != 0.6
         || block.is(BlockKind::Slime);
-    shape_class(registry.collision_shape(id))
+    let is_scaffolding = block.is(BlockKind::Scaffolding);
+    let shape = if is_scaffolding {
+        class::CARRIES
+    } else {
+        shape_class(registry.collision_shape(id))
+    };
+    shape
         | when(is_hazard, class::HAZARD)
         | when(
             state.fluid.fluid == Fluid::Water && !state.fluid.is_empty(),
             class::WATER,
         )
-        | when(
-            block.is(BlockKind::Climbable) && !block.is(BlockKind::Scaffolding),
-            class::CLIMB,
-        )
+        | when(block.is(BlockKind::Climbable), class::CLIMB)
         | when(is_odd, class::ODD)
         | when(can_open, class::CLOSED)
         | when(is_trapdoor, class::TRAPDOOR)

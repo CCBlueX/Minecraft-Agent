@@ -19,9 +19,16 @@
 
 package net.ccbluex.agent.skills.games.bedwars
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.getDirectionalInputTowards
+import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.games.WayCost
+import net.ccbluex.agent.world.Level
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Tracks when a Bed Wars agent is stranded away from its island with no way home and jumps into the void to respawn
@@ -69,7 +76,9 @@ internal class Marooned {
     }
 
     /**
-     * Walks off into the void away from the island, as a player does who has no other way home.
+     * Walks off into the void along the nearest unobstructed drop, preferring away from the island on ties.
+     *
+     * @agent gemini-4-neon
      */
     fun letGo(activities: Activities) {
         val agent = activities.agent
@@ -81,9 +90,40 @@ internal class Marooned {
         }
         activities.goal = "Jumping off to respawn"
         agent.body.safeWalk = false
-        val away = activities.self.position().subtract(activities.team.spawn).horizontal()
-        val way = if (away.lengthSqr() < 1.0E-3) Vec3(1.0, 0.0, 0.0) else away
+        val way = voidWay(activities)
         agent.press(getDirectionalInputTowards(way, agent.body.inputYRot), exact = true)
+    }
+
+    private fun voidWay(activities: Activities): Vec3 {
+        val here = activities.self.position()
+        val away = here.subtract(activities.team.spawn).horizontal()
+        val fallback = if (away.lengthSqr() < 1.0E-3) Vec3(1.0, 0.0, 0.0) else away.normalize()
+        val level = activities.level
+        val terrain = activities.terrain()
+        var bestDir: Vec3? = null
+        var bestScore = Double.MAX_VALUE
+        for (i in 0 until VOID_DIRS) {
+            val angle = i * (2.0 * PI / VOID_DIRS)
+            val dir = Vec3(cos(angle), 0.0, sin(angle))
+            val dropDist = openDropDistance(level, terrain, here, dir) ?: continue
+            val score = dropDist - dir.dot(fallback) * AWAY_TIE_BIAS
+            if (score < bestScore) {
+                bestScore = score
+                bestDir = dir
+            }
+        }
+        return bestDir ?: fallback
+    }
+
+    private fun openDropDistance(level: Level, terrain: Terrain, here: Vec3, dir: Vec3): Double? {
+        for (step in 1..VOID_SCAN) {
+            val probe = here.add(dir.scale(step.toDouble()))
+            val pos = BlockPos.containing(probe)
+            val blocked = isSolid(level, pos) && isSolid(level, pos.above())
+            if (blocked) return null
+            if (WayCost.isVoidBelow(terrain, probe.x, probe.y + 0.5, probe.z)) return step.toDouble()
+        }
+        return null
     }
 
     fun reset(agent: Agent) {
@@ -97,5 +137,8 @@ internal class Marooned {
         const val STUCK_TICKS = 300
         const val LET_GO_TIMEOUT = 60L
         private const val BELOW_ISLAND = 8.0
+        private const val VOID_DIRS = 8
+        private const val VOID_SCAN = 10
+        private const val AWAY_TIE_BIAS = 0.5
     }
 }

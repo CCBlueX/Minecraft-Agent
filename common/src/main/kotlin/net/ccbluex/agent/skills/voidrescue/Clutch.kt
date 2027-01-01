@@ -49,7 +49,7 @@ import net.ccbluex.agent.world.entity.LivingEntity
  */
 internal object Clutch {
 
-    private val SUPPORTS = Direction.Plane.HORIZONTAL.toList() + Direction.DOWN
+    private val SUPPORTS = Direction.Plane.HORIZONTAL.toList() + Direction.DOWN + Direction.UP
 
     /**
      * A fall gives a few ticks, so the look is a flick a body paces at flick speed, not the aim's: at the aim's pace
@@ -183,6 +183,7 @@ internal object Clutch {
             val point = clickPoint(support, face.opposite, seed xor support.asLong())
             val way = point.subtract(eyes)
             if (way.lengthSqr() > PLACE_REACH * PLACE_REACH) continue
+            if (face == Direction.UP && way.dot(face.opposite.unitVec3) >= -0.05) continue
             val alignment = way.normalize().dot(looking)
             if (best == null || alignment > best.second) best = point to alignment
         }

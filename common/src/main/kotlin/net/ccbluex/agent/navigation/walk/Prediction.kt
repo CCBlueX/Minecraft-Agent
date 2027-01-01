@@ -26,15 +26,16 @@ import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.forwardImpulse
+import net.ccbluex.agent.navigation.motionState
 import net.ccbluex.agent.navigation.strafeImpulse
 import net.ccbluex.agent.navigation.withKeys
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Step
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
@@ -217,6 +218,7 @@ private fun NavigationContext.simulatesAhead(
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L251-L273)
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private fun NavigationContext.movesAhead(
     keys: MovementKeys,
@@ -226,11 +228,12 @@ private fun NavigationContext.movesAhead(
     aim: Vec3,
     closer: Double,
 ): Boolean {
+    if (isUnsupportedByMotion(step)) {
+        return true
+    }
     val sprint = movement.sprint
-    val state = PlayerMotion(Terrain.live(body.level), MotionTraits.capture(body.player))
-    state.reset(body.player)
+    val state = body.motionState()
     var input = keys.toInput(sprint)
-    val inWater = body.player.isInWater
 
     repeat(PREDICT_TICKS) {
         state.tick(frameYRot, input.forwardImpulse, input.strafeImpulse, input.jump, sprint, keys.sneak)
@@ -238,8 +241,20 @@ private fun NavigationContext.movesAhead(
         if (position.distanceTo(aim) < closer) {
             return true
         }
-        val jump = wantsJump(step, position, state.onGround, inWater, state.isSprinting)
+        val jump = wantsJump(step, position, state.onGround, state.isInWater, state.isSprinting)
         input = centerInput(position, aim, frameYRot).withKeys(jump, keys.sneak, sprint)
     }
     return false
 }
+
+/**
+ * The tick of 1.8 in [PlayerMotion] has no water and no ladders, so there swimming and climbing rely on live progress.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+private fun NavigationContext.isUnsupportedByMotion(step: Step): Boolean =
+    body.level.mechanics == Mechanics.V1_8 &&
+        (body.player.isInWater || body.player.onClimbable() || step.move in UNSIMULATED_MOVES)
+
+private val UNSIMULATED_MOVES = setOf(Move.SWIM, Move.CLIMB_UP, Move.CLIMB_DOWN)

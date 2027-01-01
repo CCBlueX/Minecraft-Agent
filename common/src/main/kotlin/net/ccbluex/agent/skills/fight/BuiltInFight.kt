@@ -56,6 +56,7 @@ internal class BuiltInFight(
     val rules: Rules,
     val random: Random = Random(),
     val clock: () -> Long = System::currentTimeMillis,
+    val tactics: Tactics = Tactics.DEFAULT,
 ) : Fight {
 
     val player: Player get() = body.player
@@ -79,6 +80,7 @@ internal class BuiltInFight(
      */
     lateinit var navigator: Navigator
 
+    val latencyTicks: Int get() = (body.latencyMillis / 50).coerceAtMost(2)
     val cpsMode: Boolean get() = body.isCombat1_8 || rules.oldCombat
     val cps: Double = rules.cps * skillLevel.cps
     val critChance: Double = if (rules.crits) min(1.0, rules.critChance * skillLevel.technique) else 0.0
@@ -88,10 +90,19 @@ internal class BuiltInFight(
     private var engaged: LivingEntity? = null
     override var target: LivingEntity? = null
         private set
+
+    /**
+     * Other live opponents within melee-flank range this tick, besides [target].
+     */
+    var flankers: List<LivingEntity> = emptyList()
+        private set
+    var focus: LivingEntity? = null
+        private set
     private var seen = 0
     private var attacker: LivingEntity? = null
     private var attackedAt = 0L
     private var attackerUntil = 0L
+    internal val recentAttackers = HashMap<Int, Long>()
     private var hurt = false
     private var fighting = false
 
@@ -177,6 +188,7 @@ internal class BuiltInFight(
             this.attacker = living
             attackedAt = tick
             attackerUntil = tick + ATTACKER_TICKS
+            recentAttackers[living.id] = attackerUntil
         }
         tally.hurt()
         hurt = true
@@ -195,11 +207,8 @@ internal class BuiltInFight(
         if (agent.skills.voidRescue?.isRescuing == true) return stand()
 
         val target = trackTarget(agent) ?: return stand()
-        if (!eatWanted && runner.active == null && !body.isUsingItem &&
-            (!hands.holding || tick % PRIMARY_REFRESH_TICKS == 0L)
-        ) {
-            hands.holdPrimary()
-        }
+        flankers = nearbyFlankers(agent, target)
+        refreshHands()
         seen++
         recordTrail(target.position())
 
@@ -207,13 +216,24 @@ internal class BuiltInFight(
         if (hit) footwork.reactToHit()
         if (eatWanted) runner.end(this) else runner.run(this, isReacted = reacted)
         if (runner.active != null) footwork.clearBlockHit()
-        aim(target, reacted)
-        if (!moveControlled) footwork.move(target)
+        val focus = pickFocus(agent, target)
+        if (focus !== target) flankers = nearbyFlankers(agent, focus)
+        this.focus = focus
+        aim(focus, reacted)
+        if (!moveControlled) footwork.move(agent, focus)
         if (eatWanted && !(player.health <= MEAL_HP && distance() <= MEAL_RANGE)) attackHeld = true
-        if (!attackHeld && reacted && rules.attacks) striking.attack(target)
+        if (!attackHeld && reacted && rules.attacks) striking.attack(focus)
         striking.watchLanding()
-        apply(agent, target)
+        apply(agent, focus)
         if (!eatWanted) hands.tick()
+    }
+
+    private fun refreshHands() {
+        if (!eatWanted && runner.active == null && !body.isUsingItem &&
+            (!hands.holding || tick % PRIMARY_REFRESH_TICKS == 0L)
+        ) {
+            hands.holdPrimary()
+        }
     }
 
     private fun updateTotem() {
@@ -251,6 +271,7 @@ internal class BuiltInFight(
         attackHeld = false
         look = null
         lookSpeed = 1.0
+        flankers = emptyList()
         footwork.startTick()
     }
 
@@ -298,6 +319,9 @@ internal class BuiltInFight(
     private fun stand() {
         if (!fighting) return
         fighting = false
+        flankers = emptyList()
+        focus = null
+        recentAttackers.clear()
         runner.end(this)
         if (body.isUsingItem) body.releaseUsingItem()
         footwork.stop()

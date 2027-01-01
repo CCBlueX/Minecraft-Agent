@@ -19,7 +19,10 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputForYRot
+import net.ccbluex.agent.math.yRot
+import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.terrain.Terrain
@@ -36,6 +39,7 @@ import net.ccbluex.agent.pathfinder.walk.Step
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 @Suppress("LongParameterList")
 internal fun NavigationContext.leap(
@@ -49,6 +53,10 @@ internal fun NavigationContext.leap(
 ): Movement {
     val terrain = Terrain.live(body.level)
     val player = body.player
+    if (leap.target == null) {
+        val yaw = step.feet.subtract(player.position()).yRot
+        body.look(ViewRotation(yaw, player.xRot), LookPurpose.MOVEMENT)
+    }
     val input = leap.tick(player, terrain, body.movementYRot, step, jump, stride.abilities(abilities, player))
     val silentYRot = body.movementYRot.takeIf { it != frameYRot }
     keys.directionalInput = getDirectionalInputForYRot(input.forward, input.strafe, frameYRot, silentYRot)

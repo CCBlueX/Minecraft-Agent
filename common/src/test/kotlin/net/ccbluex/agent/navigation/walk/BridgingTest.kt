@@ -84,6 +84,26 @@ internal class BridgingTest {
     }
 
     @Test
+    fun `a multi-turn bridge splits into straight legs at corners while keeping diagonal staircases together`() {
+        val east = straight(8, from = 0)
+        val south = (0 until 8).map { z ->
+            step(BlockPos(8, 0, z), BlockPos(8, 0, z + 1), Move.TRAVERSE, places = listOf(BlockPos(8, -1, z + 1)))
+        }
+        val lShaped = east + south
+        val firstLeg = Bridge.at(lShaped, 2)
+        val secondLeg = Bridge.at(lShaped, 12)
+        assertEquals(0 until 8, firstLeg?.let { it.start until it.end })
+        assertEquals(true, firstLeg?.isStraight)
+        assertEquals(1, firstLeg?.turnAfter)
+        assertEquals(8 until 16, secondLeg?.let { it.start until it.end })
+        assertEquals(true, secondLeg?.isStraight)
+
+        val diag = Bridge.at(staircase(10), 4)
+        assertEquals(0 until 10, diag?.let { it.start until it.end })
+        assertEquals(false, diag?.isStraight)
+    }
+
+    @Test
     fun `godbridging resets every 7 or 8 blocks`() {
         val resets = (0 until 32).filter(Bridging.GODBRIDGE::resets)
         assertEquals(listOf(7, 15, 22, 30), resets)

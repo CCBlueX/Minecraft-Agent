@@ -29,12 +29,14 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.fight.Fight
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Slot
 import net.ccbluex.agent.world.block.BlockEntityType
 import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -121,6 +123,49 @@ class LootingTest {
         assertFalse(looting.isLooting)
         assertTrue(closed > 0)
         assertTrue(chests.isOpened(targetChest))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `looting closes open container and releases chest when combat starts`() {
+        val world = TestWorld.flat().set(1, 1, 0, Blocks.CHEST.defaultBlockState())
+        val level = TestLevel(world)
+        val mcPlayer = level.player(TestWorld.feet(0, 1, 0), -90f)
+        val foe = level.player(TestWorld.feet(3, 1, 0), 90f)
+        val menu = object : ContainerMenu {
+            override val slots: List<Slot> = emptyList()
+            override val carried get() = net.ccbluex.agent.world.item.ItemStack.EMPTY
+        }
+        var activeMenu: ContainerMenu? = menu
+        var closed = 0
+        val chests = Chests()
+        val looting = Looting(chests, Wanted.DEFAULT)
+        val body = lootingBody(mcPlayer, level, onGetMenu = { activeMenu }, onUseChest = { activeMenu = menu }) {
+            activeMenu = null
+            closed++
+        }
+        val fight = object : Fight {
+            override var target: LivingEntity? = foe.toAgent()
+            override val isHealing: Boolean = false
+            override fun engage(target: LivingEntity) {
+                this.target = target
+            }
+            override fun disengage() {
+                target = null
+            }
+            override fun tick(agent: Agent) = Unit
+        }
+        val agent = Agent(body, Navigator(body), Skills(fight = fight, loot = looting))
+        val targetChest = BlockPos(1, 1, 0)
+
+        looting.open(targetChest)
+        looting.tick(agent)
+
+        assertFalse(looting.isLooting, "Expected looting to yield when fighter has an active target")
+        assertTrue(closed > 0, "Expected open container to be closed when combat interrupts looting")
+        assertFalse(chests.isOpened(targetChest), "Expected interrupted chest not to be marked fully opened")
     }
 
     private fun lootingBody(

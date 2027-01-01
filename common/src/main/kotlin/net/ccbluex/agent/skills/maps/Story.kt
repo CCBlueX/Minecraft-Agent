@@ -42,11 +42,10 @@ internal class Story(
     private val maps: KnownMaps,
     private val changes: Changes,
     private val report: (String) -> Unit,
+    private val leads: Leads = Leads(),
 ) {
 
     var map: KnownMap? = null
-
-    private val leads = Leads()
 
     /**
      * What was tried and had an effect since the player last got somewhere new.
@@ -229,6 +228,7 @@ internal class Story(
 
     private suspend fun tryLead(agent: Agent, player: Player, lead: Leads.Lead, now: Int) {
         lastLeadTick = now
+        val unlocked = leads.wasUnlocked(lead)
         play.show("Trying", lead.describe())
         report("map try ${lead.describe()}")
         val talking = changes.isTalking
@@ -240,7 +240,7 @@ internal class Story(
             return
         }
         changes.since(mark).firstOrNull { it.kind == Changes.Kind.TELEPORT }?.let { teleport ->
-            recordStepInto(lead, teleport)
+            recordStepInto(lead, teleport, unlocked)
             return
         }
         if (!reached) {
@@ -248,10 +248,12 @@ internal class Story(
             leads.tried(lead, changes.ticks, worked = false, unreachable = true)
             return
         }
-        handleLeadOutcome(agent, player, lead, mark, talking)
+        handleLeadOutcome(
+            agent = agent, player = player, lead = lead, mark = mark, talking = talking, unlocked = unlocked,
+        )
     }
 
-    private fun recordStepInto(lead: Leads.Lead, teleport: Changes.Event) {
+    private fun recordStepInto(lead: Leads.Lead, teleport: Changes.Event, unlocked: Boolean) {
         report("map walked into a place that sent the player on, at ${describe(teleport.position)}")
         leads.tried(lead, changes.ticks, worked = true)
         val at = KnownMap.Point.of(teleport.position)
@@ -262,7 +264,7 @@ internal class Story(
             null,
             Changes.Kind.TELEPORT.label,
             (teleport.tick - committedAt) / TICKS_PER_SECOND.toDouble(),
-            follows = followsLast(lead),
+            follows = followsLast(lead, unlocked),
         )
     }
 
@@ -272,6 +274,7 @@ internal class Story(
         lead: Leads.Lead,
         mark: Int,
         talking: Boolean,
+        unlocked: Boolean,
     ) {
         tickUntil { ticks ->
             ticks >= EFFECT_TICKS || changes.since(mark).any { it.kind in PROGRESS } || play.isFalling(player)
@@ -305,16 +308,21 @@ internal class Story(
             lead.entity?.let(Leads::typeOf),
             labels.joinToString(),
             (changes.ticks - committedAt) / TICKS_PER_SECOND.toDouble(),
-            followsLast(lead),
+            followsLast(lead, unlocked),
         )
     }
 
     /**
-     * Whether [lead] came up from the last thing that had an effect, as a teleporter a button turned on.
+     * Whether [lead] came up or was unlocked by the last thing that had an effect, as a teleporter or room switch a
+     * button or lever opened the way to.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    private fun followsLast(lead: Leads.Lead) = lead.isNew && pending.lastOrNull()?.let {
-        Changes.Kind.APPEARED.label in it.effect || Changes.Kind.REMOVED.label in it.effect
-    } == true
+    private fun followsLast(lead: Leads.Lead, unlocked: Boolean) = (lead.isNew || unlocked) &&
+        pending.lastOrNull()?.let {
+            Changes.Kind.APPEARED.label in it.effect || Changes.Kind.REMOVED.label in it.effect
+        } == true
 
     private suspend fun act(agent: Agent, player: Player, lead: Leads.Lead): Boolean {
         lastTried = lead.position

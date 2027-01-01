@@ -33,7 +33,7 @@ pub(crate) use rules::LOUD;
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
 use crate::math::{Aabb, BlockPos, DVec3, IVec3};
-use crate::world::Region;
+use crate::world::{BlockKind, Region};
 use chunk::Chunk;
 use edges::NearEdges;
 use heights::{Body, Fill};
@@ -355,9 +355,13 @@ impl Terrain {
             return Some(f64::from(pos.y));
         }
         if !self.is(below, |special| special.shaped) {
-            return None;
+            return self.carries(below).then_some(f64::from(pos.y));
         }
         heights::top_of(self.shape(below), below.y, f64::from(pos.y))
+    }
+
+    pub(crate) fn carries(&self, pos: BlockPos) -> bool {
+        self.is(pos, |special| special.climb) && self.block(pos).is(BlockKind::Scaffolding)
     }
 
     pub(crate) fn can_break(&self, pos: BlockPos) -> bool {

@@ -56,7 +56,7 @@ import net.ccbluex.agent.world.item.Items
  */
 internal class Gliding(private val context: NavigationContext) {
 
-    private val search = BackgroundSearch<Route>({ context.body.level })
+    private val search = BackgroundSearch<Route>({ context.body.level }, executor = context.executor)
     private val airways = Airways(context)
     private val contacts = Contacts(context)
     private var glide: Glide? = null

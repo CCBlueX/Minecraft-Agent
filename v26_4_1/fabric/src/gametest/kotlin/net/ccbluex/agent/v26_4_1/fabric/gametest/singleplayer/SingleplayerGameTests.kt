@@ -51,6 +51,7 @@ import net.ccbluex.agent.v26_4_1.fabric.gametest.speedrun
 import net.ccbluex.agent.v26_4_1.fabric.gametest.tilling
 import net.ccbluex.agent.v26_4_1.fabric.gametest.tunnelGlide
 import net.ccbluex.agent.v26_4_1.fabric.gametest.turning
+import net.ccbluex.agent.v26_4_1.fabric.gametest.voidClutchCombat
 import net.ccbluex.agent.v26_4_1.fabric.gametest.walkBlocked
 import net.ccbluex.agent.v26_4_1.fabric.gametest.walkBridge
 import net.ccbluex.agent.v26_4_1.fabric.gametest.walkClimb
@@ -267,3 +268,8 @@ public class BoatCrossingGameTest : SingleplayerGameTest(boatCrossing)
  * @agent gemini-4-neon
  */
 public class EatingOnTheWayGameTest : SingleplayerGameTest(eatingOnTheWay)
+
+/**
+ * @agent gemini-4-neon
+ */
+public class VoidClutchCombatGameTest : SingleplayerGameTest(TestWorld.VOID, voidClutchCombat)

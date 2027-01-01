@@ -206,6 +206,7 @@ private fun Round.huntStep() {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L592-L598)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Round.prepare() {
     val since = ticks
@@ -222,6 +223,7 @@ internal suspend fun Round.prepare() {
             else -> null
         }
         if (reason != null) {
+            stopLooting()
             prepared = true
             enter(Phase.DEATHMATCH, reason)
             return
@@ -236,21 +238,27 @@ internal suspend fun Round.prepare() {
 }
 
 /**
- * Fights whom [plan] picks among everyone left; loots and explores otherwise.
+ * Fights whom [plan] picks among everyone left; loots chests first if unarmed, otherwise hunts or explores.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal suspend fun Round.deathmatch() {
     while (true) {
-        if (!engage() && !isLooting() && !pickUpGear()) {
-            val armed = isArmed
-            val choice = choose(rivals { armed }, emptyList(), armed, canExplore = false)
-            if (choice is Choice.Hunt) {
-                chase(choice)
-            } else {
-                pickChest { true }?.let { openChest(it) } ?: explore()
-            }
-        }
+        if (!engage() && !isLooting() && !pickUpGear()) deathmatchAction()
         waitTicks(1)
+    }
+}
+
+private suspend fun Round.deathmatchAction() {
+    val chest = if (!isArmed) pickChest { true } else null
+    if (chest != null) {
+        openChest(chest)
+        return
+    }
+    val choice = choose(rivals { true }, emptyList(), armed = true, canExplore = false)
+    when {
+        choice is Choice.Hunt -> chase(choice)
+        else -> pickChest { true }?.let { openChest(it) } ?: explore()
     }
 }

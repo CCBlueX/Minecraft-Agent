@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.component2
 import net.ccbluex.agent.math.component3
 import net.ccbluex.agent.math.ifNaN
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.isScaffolding
 import kotlin.math.ceil
 
 /**
@@ -37,6 +38,10 @@ import kotlin.math.ceil
 internal fun Moves.climb() {
     val (x, y, z) = from
     if (!terrain.isClimbable(x, y, z)) {
+        if (terrain.isScaffolding(x, y - 1, z) && nodes.climbs(x, y - 1, z)) {
+            changes.clear()
+            emit(x, y - 1, z, Move.CLIMB_DOWN, Costs.CLIMB_DOWN)
+        }
         return
     }
 

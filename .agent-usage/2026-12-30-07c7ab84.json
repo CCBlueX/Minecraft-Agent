@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-30",
+  "change": "fix(skills): harden anchor cover placement, lethal early strikes, and outnumbered combat",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 599455,
+        "cachedInput": 23713838,
+        "cacheWrite": 0,
+        "output": 114326
+      },
+      "usd": 7.31
+    }
+  ]
+}

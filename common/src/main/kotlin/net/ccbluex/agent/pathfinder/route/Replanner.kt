@@ -131,6 +131,7 @@ public class Replanner<T>(
         variant: Any? = null,
         // A stage with its detours stays within the route length.
         stageRange: Double = maxLength / 2.0,
+        verticalMargin: Int = this.verticalMargin,
         search: (terrain: Terrain, goal: Destination) -> Search<T>,
     ) {
         val level = level() ?: return

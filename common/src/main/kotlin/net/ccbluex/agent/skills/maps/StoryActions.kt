@@ -19,15 +19,14 @@
 
 package net.ccbluex.agent.skills.maps
 
-import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.aimAt
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
-import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Player
@@ -69,15 +68,19 @@ private suspend fun useLeadEntity(agent: Agent, player: Player, lead: Leads.Lead
     return true
 }
 
+/**
+ * Aims at a visible face of the block lead and clicks it through the navigator's sight check.
+ *
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ */
 private suspend fun useLeadBlock(agent: Agent, player: Player, lead: Leads.Lead): Boolean {
     val pos = lead.block ?: return false
     if (player.eyePosition.distanceTo(lead.position) > INTERACT_REACH) return false
-    agent.navigator.lookAt(Vec3.atCenterOf(pos))
-    waitTicks(LOOK_TICKS)
-    val hit = BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false)
-    agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
-    agent.body.swing(InteractionHand.MAIN_HAND)
-    return true
+    val hit = agent.aimAt(pos) ?: return false
+    val used = agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
+    if (used) agent.body.swing(InteractionHand.MAIN_HAND)
+    return used
 }
 
 private suspend fun stepIntoLead(agent: Agent, player: Player, lead: Leads.Lead, ending: Ending?): Boolean {

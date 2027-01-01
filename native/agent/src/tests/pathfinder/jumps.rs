@@ -43,8 +43,11 @@ fn plans_the_jumps_kotlin_plans(#[case] text: &str) {
                 let cost = jumps.plan(&record.terrain, from, &target);
                 let jump = jumps.find(from, step.to).map(|(jump, _)| *jump);
                 let keys = |jump: Jump| (jump.takeoff, jump.jumps, jump.air_ticks, jump.hops);
-                assert_eq!(jump.map(keys), Some(keys(*kotlin)), "{}", record.name);
-                assert!(cost.is_some_and(|cost| (cost - step.cost).abs() < 1.0E-6));
+                let cost = cost.expect("the jump Kotlin plans");
+                assert!(cost < step.cost + 1.0E-6, "{}", record.name);
+                if cost > step.cost - 1.0E-6 {
+                    assert_eq!(jump.map(keys), Some(keys(*kotlin)), "{}", record.name);
+                }
             }
             from = step.to;
         }

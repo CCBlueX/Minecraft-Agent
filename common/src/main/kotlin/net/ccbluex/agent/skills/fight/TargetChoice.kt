@@ -91,3 +91,23 @@ internal fun BuiltInFight.nearestOpponent(agent: Agent): LivingEntity? {
         .filter { inArea(it) && player.hasLineOfSight(it) }
         .minByOrNull { it.distanceToSqr(player) }
 }
+
+private const val FLANK_RANGE = 11.0
+
+/**
+ * Other live hostile players within melee-flank range besides [primary].
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun BuiltInFight.nearbyFlankers(agent: Agent, primary: LivingEntity): List<LivingEntity> {
+    val senses = agent.senses
+    val rangeSqr = FLANK_RANGE * FLANK_RANGE
+    return body.players().filter { other ->
+        other !== player &&
+            other !== primary &&
+            valid(other) &&
+            other.distanceToSqr(player) <= rangeSqr &&
+            (senses?.isOpponent(other) ?: !other.isInvisible)
+    }
+}

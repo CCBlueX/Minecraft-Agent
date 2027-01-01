@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
@@ -34,6 +35,7 @@ import kotlin.math.min
  */
 internal const val REACH_HORIZONTAL = 0.35
 private const val REACH_VERTICAL = 0.6
+private const val TOP_CLIMB_SLACK = 0.01
 
 /**
  * Whether the steps of a path are done: their blocks changed and the player where they lead.
@@ -42,6 +44,7 @@ private const val REACH_VERTICAL = 0.6
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 internal class StepCheck(private val context: NavigationContext, private val actions: BlockActions) {
 
@@ -55,21 +58,23 @@ internal class StepCheck(private val context: NavigationContext, private val act
      * @agent claude-opus-5-6
      */
     fun isReached(step: Step, next: Step?): Boolean {
-        val built = step.places.all(::isPlaced) && step.places.none(actions::isUnconfirmed)
-        if (!step.breaks.all(::isCleared) || !built || !step.opens.all(::isOpen)) {
+        if (!isBlockWorkDone(step)) {
             return false
         }
 
         val position = player.position()
         val block = BlockPos.containing(position)
         if (step.jump != null) {
-            val lands = player.onGround() && block.y == step.to.y && player.boundingBox.intersects(AABB(step.to))
-            return lands || player.onClimbable() && block == step.to
+            return isJumpReached(step, block)
         }
 
-        val close = position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL
-        if (close && abs(position.y - step.feet.y) < REACH_VERTICAL) {
-            return true
+        if (position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL) {
+            if (isTopClimb(step, next)) {
+                return position.y >= step.feet.y - TOP_CLIMB_SLACK
+            }
+            if (abs(position.y - step.feet.y) < REACH_VERTICAL) {
+                return true
+            }
         }
 
         if (canPassThrough(step, next) && hasPassed(step, position)) {
@@ -78,6 +83,20 @@ internal class StepCheck(private val context: NavigationContext, private val act
 
         return player.isStable && next != null && block == step.to && continuesStraight(step, next)
     }
+
+    private fun isBlockWorkDone(step: Step): Boolean {
+        val built = step.places.all(::isPlaced) && step.places.none(actions::isUnconfirmed)
+        return step.breaks.all(::isCleared) && built && step.opens.all(::isOpen)
+    }
+
+    private fun isJumpReached(step: Step, block: BlockPos): Boolean {
+        val lands = player.onGround() && block.y == step.to.y && player.boundingBox.intersects(AABB(step.to))
+        return lands || player.onClimbable() && block == step.to
+    }
+
+    private fun isTopClimb(step: Step, next: Step?): Boolean =
+        step.move == Move.CLIMB_UP && next?.move != Move.CLIMB_UP &&
+            !Terrain.live(level).isClimbable(step.to.x, step.to.y, step.to.z)
 
     /**
      * Whether [step] is done once the player is past it, without touching its block. A block one down is landed on

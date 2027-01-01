@@ -36,6 +36,7 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
 import org.slf4j.LoggerFactory
+import java.util.concurrent.Executor
 
 /**
  * Runtime state and tick coordination backing [Navigator].
@@ -48,10 +49,12 @@ internal class NavigatorEngine(
     private val body: Body,
     options: () -> Options,
     listener: Listener,
+    executor: Executor,
 ) {
 
     val tickBody = TickBody(body, options = options)
-    val context = NavigationContext(tickBody, RouteReport(listener), options, listener, LoggerFactory.getLogger(LOGGER))
+    val context =
+        NavigationContext(tickBody, RouteReport(listener), options, listener, LoggerFactory.getLogger(LOGGER), executor)
     private val player get() = body.player
 
     private val lookAhead = LookAhead(context)

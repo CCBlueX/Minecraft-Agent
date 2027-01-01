@@ -18,7 +18,7 @@
  */
 
 use super::course::Course;
-use super::flight::{Flight, GOOD_MARGIN, Runner};
+use super::flight::{Flight, GOOD_MARGIN, RISKY_MARGIN, Runner};
 use super::run::Run;
 use super::targets::jump_height;
 use crate::math::{BlockPos, DVec3};
@@ -60,7 +60,7 @@ pub(super) struct Planner {
 impl Planner {
     pub fn new(mechanics: Mechanics, abilities: &Abilities) -> Self {
         let (min_margin, extra_fall) = if abilities.risky_jumps {
-            (0.15, 4.5)
+            (RISKY_MARGIN, 4.5)
         } else {
             (0.35, 0.0)
         };
@@ -186,7 +186,7 @@ impl Planner {
             let player = &flight.runner.player;
             if flight.course.middle.y < player.pos.y || player.delta_movement.y > 0.0 {
                 let takeoff = hop_ticks + self.ground.len() as i32;
-                best = flight.jump(run_up, (takeoff, false, hops), false);
+                best = flight.jump(run_up, (takeoff, false, hops));
             }
         }
         self.estimate_takeoffs(flight);
@@ -195,11 +195,7 @@ impl Planner {
                 continue;
             };
             flight.runner = runner;
-            let jump = flight.jump(
-                run_up,
-                (hop_ticks + takeoff.tick, true, hops),
-                best.is_none(),
-            );
+            let jump = flight.jump(run_up, (hop_ticks + takeoff.tick, true, hops));
             let is_good = has(&jump, GOOD_MARGIN);
             best = better(best, jump);
             if is_good {
@@ -228,7 +224,7 @@ impl Planner {
         let falls = || course.estimate_launch(run_up, heading, &run.fall(edge), self.can_sprint);
         if is_at_edge && course.middle.y < run_up.y && falls().is_some() {
             run_until(&mut self.ground, flight, edge + 1);
-            best = flight.jump(run_up, (edge as i32 + 1, false, 0), false);
+            best = flight.jump(run_up, (edge as i32 + 1, false, 0));
         }
         self.takeoffs.clear();
         for (tick, launch) in run.launches()[..=edge].iter().enumerate() {
@@ -245,7 +241,7 @@ impl Planner {
         for takeoff in self.takeoffs.iter().take(TRIED_TAKEOFFS) {
             run_until(&mut self.ground, flight, takeoff.tick as usize);
             flight.run(true);
-            let jump = flight.jump(run_up, (takeoff.tick, true, 0), best.is_none());
+            let jump = flight.jump(run_up, (takeoff.tick, true, 0));
             let is_good = has(&jump, GOOD_MARGIN);
             best = better(best, jump);
             if is_good {

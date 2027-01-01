@@ -132,13 +132,15 @@ internal fun Round.chase(choice: Choice.Hunt) {
 internal fun Round.engage(): Boolean {
     val retreat = outnumbered.plan as? OutnumberedPlan.Retreat
     if (retreat != null) {
+        if (agent.body.containerMenu != null) agent.body.closeContainer()
         stopFight("outnumbered")
         agent.walkTo(retreat.point, RETREAT_RADIUS)
         goal = "Backing away from a group"
         return true
     }
     val fight = agent.skills.fight
-    if (!isArmed || fight == null) return evade()
+    val finalDuel = phase == Phase.DEATHMATCH && pickChest { true } == null && targets.around().size <= 1
+    if (!isArmed && !finalDuel || fight == null) return evade()
     val equipped = phase == Phase.DEATHMATCH || isEquipped
     val current = targets.around()
         .filter {
@@ -162,6 +164,7 @@ private fun Round.engageTarget(fight: Fight, current: Player?): Boolean {
         return true
     }
     calmTicks = 0
+    if (agent.body.containerMenu != null) agent.body.closeContainer()
     if (current !== opponent) startFight(current)
     fight.engage(current)
     goal = "Fighting " + current.scoreboardName
@@ -182,6 +185,7 @@ private fun Round.evade(): Boolean {
     val away = if (threats.isEmpty()) null else outnumbered.retreatPoint(agent, threats)
     val fight = agent.skills.fight
     if (closest != null && away == null && fight != null && closest.distanceTo(player) <= CORNERED_RANGE) {
+        if (agent.body.containerMenu != null) agent.body.closeContainer()
         if (closest !== opponent) startFight(closest)
         calmTicks = 0
         fight.engage(closest)
@@ -193,6 +197,7 @@ private fun Round.evade(): Boolean {
         evading = false
         return false
     }
+    if (agent.body.containerMenu != null) agent.body.closeContainer()
     if (!evading) {
         evading = true
         agent.decide("evade", 0.0, playerLabel(closest) + if (isArmed) " under-equipped" else " unarmed")

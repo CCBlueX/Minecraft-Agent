@@ -35,6 +35,8 @@ import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
+import java.util.concurrent.Executor
+import java.util.concurrent.ForkJoinPool
 import java.util.function.Consumer
 
 /**
@@ -57,11 +59,16 @@ import java.util.function.Consumer
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class Navigator @JvmOverloads constructor(
+public class Navigator internal constructor(
     body: Body,
-    options: Options = Options(),
-    listener: Listener = Listener.NONE,
+    options: Options,
+    listener: Listener,
+    executor: Executor,
 ) {
+
+    @JvmOverloads
+    public constructor(body: Body, options: Options = Options(), listener: Listener = Listener.NONE) :
+        this(body, options, listener, ForkJoinPool.commonPool())
 
     /**
      * Read every tick; a new copy takes effect at once.
@@ -69,7 +76,7 @@ public class Navigator @JvmOverloads constructor(
     @Volatile
     public var options: Options = options
 
-    private val engine = NavigatorEngine(body, { this.options }, listener)
+    private val engine = NavigatorEngine(body, { this.options }, listener, executor)
     private var walk: Walk? = null
 
     /**

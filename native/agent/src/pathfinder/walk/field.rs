@@ -279,7 +279,7 @@ impl Flood {
         if (stands || hangs) && climbs & BELOW != 0 {
             self.lower(to - IVec3::Y, distance + self.ticks.climb_up);
         }
-        if hangs && climbs & ABOVE != 0 {
+        if hangs && nodes & ABOVE != 0 && (climbs & ABOVE != 0 || terrain.carries(to)) {
             self.lower(to + IVec3::Y, distance + self.ticks.climb_down);
         }
         if !crouches {

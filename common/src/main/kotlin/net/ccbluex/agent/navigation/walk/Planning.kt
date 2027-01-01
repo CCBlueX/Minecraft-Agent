@@ -53,13 +53,16 @@ internal class Planning(
     private val unbreakable: LongSet,
 ) {
 
-    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, { Terrain(it, canOpenDoors = true) })
+    private val routes = Replanner<Route>(
+        { context.body.level }, VERTICAL_MARGIN, { Terrain(it, canOpenDoors = true) }, context.executor,
+    )
     private val stuckSpots = StuckSpots()
 
     /**
      * Searches in a row that found nothing; each widens the next one.
      */
     private var failures = 0
+    private var isWide = false
     private var stuck = false
 
     /**
@@ -114,6 +117,7 @@ internal class Planning(
     fun reset() {
         routes.reset()
         failures = 0
+        isWide = false
         stuck = false
         newStuckSpot = false
         wasOffPath = false
@@ -133,18 +137,22 @@ internal class Planning(
     }
 
     fun collect(position: Vec3) {
+        if (follower.isJumping && !context.body.player.isStable) {
+            return
+        }
         when (val result = routes.poll()) {
             Outcome.Searching -> Unit
 
             Outcome.AlreadyThere -> {
                 follower.clear()
-                settledAt = routes.ticks
+                settle()
             }
 
             is Outcome.Found -> accept(result.value, position)
 
             is Outcome.Failed -> {
                 failures++
+                isWide = true
                 if (follower.isFinished) {
                     follower.clear()
                 }
@@ -152,12 +160,18 @@ internal class Planning(
         }
     }
 
+    /** @agent claude-opus-5-6 */
+    private fun settle() {
+        if (isWide) settledAt = routes.ticks
+        isWide = true
+    }
+
     private fun accept(path: Route, position: Vec3) {
         failures = 0
         stuck = false
         if (path.steps.isEmpty()) {
             follower.clear()
-            settledAt = routes.ticks
+            settle()
             return
         }
 
@@ -177,7 +191,7 @@ internal class Planning(
         wasOffPath = offPath
 
         val finishedShort = path != null && follower.isFinished
-        val nearStage = path != null && routes.endsAtStage && context.body.player.onGround() &&
+        val nearStage = path != null && routes.endsAtStage && context.body.player.isStable &&
             position.horizontalDistanceTo(path.end) < Replanner.STAGE_LEAD
         val settled = settledAt.let { it != null && routes.ticks - it < SETTLE_TICKS }
 
@@ -194,27 +208,28 @@ internal class Planning(
      * @agent claude-fable-5-2
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun request(destination: Destination, goal: Vec3, start: Vec3) {
         settledAt = null
         if (routes.isNewGoal(goal)) {
             failures = 0
+            isWide = false
         }
-        val maxLength = context.options().maxLength * (1 shl min(failures, MAX_WIDENING))
+        val widening = 1 shl min(failures, MAX_WIDENING)
+        val maxLength = context.options().maxLength * widening
         val abilities = context.captureWalk(stuckSpots.blocks, unbreakable)
-        val limits = if (abilities.canParkour) {
-            Limits(
-                maxLength,
-                maxVisitedNodes = PARKOUR_EXPANSIONS,
-                visitedNodesPerSlice = SLICE_EXPANSIONS,
-                maxComputeNanos = PARKOUR_COMPUTE_NANOS,
-            )
-        } else {
-            Limits(maxLength, visitedNodesPerSlice = SLICE_EXPANSIONS)
-        }
+        val limits = Limits(
+            maxLength,
+            maxVisitedNodes = if (abilities.canParkour) MAX_NODES else min(NODES * widening, MAX_NODES),
+            visitedNodesPerSlice = NODES_PER_SLICE,
+            maxComputeNanos = MAX_COMPUTE_NANOS,
+        )
 
+        isWide = isWide || start.distanceTo(goal) > maxLength / 2
         routes.request(
             start, destination, maxLength, stuckSpots.version, stageRange = maxLength * 0.75,
+            verticalMargin = if (isWide) WIDE_VERTICAL_MARGIN else VERTICAL_MARGIN,
         ) { terrain, searchGoal ->
             nativeSearch(terrain, start, searchGoal, abilities, limits)
                 ?: RouteSearch(terrain, start, searchGoal, abilities, limits)
@@ -227,10 +242,12 @@ internal class Planning(
 
     private companion object {
         const val VERTICAL_MARGIN = 16
+        const val WIDE_VERTICAL_MARGIN = 32
         const val SETTLE_TICKS = 100
-        const val PARKOUR_EXPANSIONS = 40_000
-        const val SLICE_EXPANSIONS = 5_000
+        const val NODES = 8_000
+        const val MAX_NODES = 40_000
+        const val NODES_PER_SLICE = 5_000
         const val MAX_WIDENING = 2
-        val PARKOUR_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(2)
+        val MAX_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(2)
     }
 }

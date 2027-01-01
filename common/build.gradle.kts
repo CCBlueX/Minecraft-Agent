@@ -51,3 +51,15 @@ tasks.register<JavaExec>("benchmarkRuns") {
         providers.gradleProperty("maxFall").getOrElse("3"),
     )
 }
+
+tasks.register<JavaExec>("fightBenchmark") {
+    description = "Plays seeded fights of the built-in bot and prints wins, void deaths and bout length per scenario."
+    group = "verification"
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "net.ccbluex.agent.skills.fight.arena.BenchmarkKt"
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    maxHeapSize = "2g"
+    val runDirectory = layout.buildDirectory.dir("fight-benchmark")
+    workingDir(runDirectory)
+    doFirst { runDirectory.get().asFile.mkdirs() }
+}

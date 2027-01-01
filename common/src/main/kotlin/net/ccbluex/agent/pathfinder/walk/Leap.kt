@@ -110,25 +110,16 @@ public class Leap {
     ): LeapInput {
         val jump = refined ?: planned
         val ready = isReady(state, stop(jump))
-        val acrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 && faces(state, yRot, step.feet)
-        val takeOff = if (acrossGap) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
-        if (takeOff != null) {
-            target = takeOff.aim
-            return LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
-        }
+        tryImmediateTakeoff(state, yRot, step, jumps)?.let { return it }
 
-        val now = jumps.fromHere(state, yRot, step.to, step.feet.y, jump.aim)
-            ?.takeIf { ready || running || it.margin >= LIVE_MARGIN }
-        if (now != null && !running && !faces(state, yRot, step.feet)) {
-            target = now.aim
-            return approach(state, yRot, state.position, now.aim)
+        val candidate = jumps.fromHere(state, yRot, step.to, step.feet.y, jump.aim)
+        val now = candidate?.takeIf { ready || running || it.margin >= LIVE_MARGIN }
+        if (now != null && !running) {
+            holdForAlignment(state, yRot, now)?.let { return it }
         }
         running = now != null
         return when {
-            now != null -> {
-                target = now.aim
-                LeapInput(1, 0, jump = now.jumps && now.takeoff == 0, sprint = jumps.canSprint)
-            }
+            now != null -> runJump(now, jumps.canSprint)
             hopsMade < jump.hops && (hopsMade > 0 || ready) -> {
                 hopsMade++
                 LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
@@ -136,9 +127,59 @@ public class Leap {
             else -> {
                 hopsMade = 0
                 if (ready && jump.hops == 0) moveRunUp(step, jump, jumps)
-                approach(state, yRot, stop(refined ?: planned), step.feet)
+                settleToRunUp(
+                    state = state,
+                    yRot = yRot,
+                    step = step,
+                    planned = planned,
+                    canSprint = jumps.canSprint,
+                    candidate = candidate,
+                )
             }
         }
+    }
+
+    private fun tryImmediateTakeoff(state: PlayerMotion, yRot: Float, step: Step, jumps: Jumps): LeapInput? {
+        val acrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 &&
+            faces(state, yRot, step.feet, TAKEOFF_FACING_OFF)
+        val takeOff = if (acrossGap) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
+        return takeOff?.let {
+            target = it.aim
+            LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
+        }
+    }
+
+    private fun holdForAlignment(state: PlayerMotion, yRot: Float, now: Jump): LeapInput? {
+        if (!now.jumps && now.aim.horizontalDistanceToSqr(state.x, state.z) <= 1.0 || stillTicks >= STILL_TICKS) {
+            return null
+        }
+        val facingLimit = if (now.jumps && now.takeoff == 0) TAKEOFF_FACING_OFF else MAX_FACING_OFF
+        if (faces(state, yRot, now.aim, facingLimit)) {
+            return null
+        }
+        return safeApproach(state, yRot, state.position, now.aim)?.also { target = now.aim }
+    }
+
+    private fun runJump(jump: Jump, canSprint: Boolean): LeapInput {
+        target = jump.aim
+        return LeapInput(1, 0, jump = jump.jumps && jump.takeoff == 0, sprint = canSprint)
+    }
+
+    private fun settleToRunUp(
+        state: PlayerMotion,
+        yRot: Float,
+        step: Step,
+        planned: Jump,
+        canSprint: Boolean,
+        candidate: Jump?,
+    ): LeapInput {
+        val runUp = stop(refined ?: planned)
+        val settle = safeApproach(state, yRot, runUp, step.feet)
+        if (settle == null && candidate != null) {
+            running = true
+            return runJump(candidate, canSprint)
+        }
+        return settle ?: approach(state, yRot, runUp, step.feet)
     }
 
     /**
@@ -150,8 +191,8 @@ public class Leap {
         return stillTicks > 0 && (atStop || stillTicks >= STILL_TICKS)
     }
 
-    private fun faces(state: PlayerMotion, yRot: Float, aim: Vec3) =
-        abs(Mth.wrapDegrees(aim.subtract(state.position).yRot - yRot)) <= MAX_FACING_OFF
+    private fun faces(state: PlayerMotion, yRot: Float, aim: Vec3, limit: Float = MAX_FACING_OFF) =
+        abs(Mth.wrapDegrees(aim.subtract(state.position).yRot - yRot)) <= limit
 
     /**
      * After no jump worked from the run-up of [jump]: once a run-up with more room, then a stop further back.
@@ -187,7 +228,20 @@ public class Leap {
     /**
      * Keys that bring the player to rest at [stop] on the ground: the best of every choice held for a few ticks.
      */
-    private fun approach(state: PlayerMotion, yRot: Float, stop: Vec3, look: Vec3): LeapInput {
+    private fun approach(state: PlayerMotion, yRot: Float, stop: Vec3, look: Vec3): LeapInput =
+        bestApproach(state, yRot, stop, look).first
+
+    /**
+     * Like [approach], or null when no non-jumping input keeps the player on the ground through settling.
+     *
+     * @agent gemini-4-neon
+     */
+    private fun safeApproach(state: PlayerMotion, yRot: Float, stop: Vec3, look: Vec3): LeapInput? {
+        val (input, score) = bestApproach(state, yRot, stop, look)
+        return input.takeIf { score < FALL_PENALTY - (HOLD_TICKS + SETTLE_TICKS) }
+    }
+
+    private fun bestApproach(state: PlayerMotion, yRot: Float, stop: Vec3, look: Vec3): Pair<LeapInput, Double> {
         val probe = state.copy()
         var best = LeapInput(0, 0, jump = false, sprint = false)
         var bestScore = Double.MAX_VALUE
@@ -204,16 +258,20 @@ public class Leap {
                 }
             }
         }
-        return best
+        return best to bestScore
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     private fun restDistanceSqr(probe: PlayerMotion, yRot: Float, input: LeapInput, stop: Vec3, look: Vec3): Double {
         for (tick in 0 until HOLD_TICKS + SETTLE_TICKS) {
             val held = tick < HOLD_TICKS
             val tickYRot = if (tick == 0) yRot else look.subtract(probe.x, probe.y, probe.z).yRot
             probe.tick(
                 tickYRot, if (held) input.forward else 0, if (held) input.strafe else 0, jump = false, sprint = false,
-                sneak = held && input.shift,
+                sneak = input.shift,
             )
             if (!probe.onGround) {
                 return FALL_PENALTY - tick
@@ -235,7 +293,12 @@ public class Leap {
         /**
          * Degrees the facing may be off the aim for a run at a jump to start.
          */
-        const val MAX_FACING_OFF = 15f
+        const val MAX_FACING_OFF = 12f
+
+        /**
+         * Degrees the facing may be off the aim for an immediate takeoff on this tick.
+         */
+        const val TAKEOFF_FACING_OFF = 5f
 
         val SNEAKS = booleanArrayOf(false, true)
 
