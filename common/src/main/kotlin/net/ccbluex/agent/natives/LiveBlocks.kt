@@ -80,13 +80,38 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
     }
 
     /**
+     * The section [x] [y] [z] holds changes nobody reported, as plugins that set many blocks make them.
+     */
+    protected open fun sectionMissed(x: Int, y: Int, z: Int) {}
+
+    /**
      * Looks at the blocks [step] stands on and goes through, as not every change is reported.
      */
     internal fun refresh(step: Step) {
         for (y in -1..1) {
             val pos = step.to.above(y)
             val known = world.getBlock(pos.x, pos.y, pos.z) ?: continue
-            if (known != stateIdAt(pos)) changed.add(pos.asLong())
+            if (known != stateIdAt(pos)) return copyAgain(pos.x shr SECTION, pos.y shr SECTION, pos.z shr SECTION)
+        }
+    }
+
+    /**
+     * Copies the sections within half a section of [pos] again, where something is not as it was copied.
+     */
+    internal fun refreshAround(pos: BlockPos) {
+        val half = 1 shl SECTION - 1
+        for (x in (pos.x - half shr SECTION)..(pos.x + half shr SECTION)) {
+            for (y in (pos.y - half shr SECTION)..(pos.y + half shr SECTION)) {
+                for (z in (pos.z - half shr SECTION)..(pos.z + half shr SECTION)) copyAgain(x, y, z)
+            }
+        }
+    }
+
+    private fun copyAgain(x: Int, y: Int, z: Int) {
+        if (!sections.remove(section(x, y, z))) return
+        sectionMissed(x, y, z)
+        for (area in areas) {
+            if (area.hasColumn(x, z)) area.isComplete = false
         }
     }
 

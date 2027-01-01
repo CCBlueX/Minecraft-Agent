@@ -254,7 +254,9 @@ internal class SmokePlugin : JavaPlugin(), Listener {
             Locale.ROOT, at.x, at.y, at.z, at.distance(goal), taken, nativeTicks,
         )
         report(check, taken >= 0, summary)
-        if (NativeLibrary.isAvailable && nativeTicks > 0) report("$check: natively", nativeTicks > taken / 3, "$nativeTicks ticks")
+        if (NativeLibrary.isAvailable && nativeTicks > 0) {
+            report("$check: natively", nativeTicks > taken / 3, "$nativeTicks ticks")
+        }
         bot.stop()
     }
 

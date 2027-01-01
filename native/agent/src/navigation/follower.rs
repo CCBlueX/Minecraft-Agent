@@ -39,6 +39,7 @@ pub enum Status {
     Blocked,
     Arrived,
     Lost,
+    Cut(usize),
     Stuck,
 }
 
@@ -123,9 +124,9 @@ impl Follower {
             if !self.is_flying {
                 self.plan.clear();
             }
-            if !self.update_steps(body.player()) {
+            if let Some(index) = self.update_steps(body.player()) {
                 self.rest(body);
-                return Status::Lost;
+                return Status::Cut(index);
             }
         }
         let player = *body.player();
@@ -316,14 +317,14 @@ impl Follower {
         self.idle_ticks > patience
     }
 
-    fn update_steps(&mut self, player: &Player) -> bool {
+    fn update_steps(&mut self, player: &Player) -> Option<usize> {
         let first = self.progress.index;
         let step = &self.track.steps[first];
         if block_pos(player.pos) == step.from
             && self.terrain.is_known(step.to)
             && step.update(&self.terrain, &self.abilities).is_none()
         {
-            return self.is_working_on(first);
+            return (!self.is_working_on(first)).then_some(first);
         }
         let last = self.track.steps.len().min(first + 24);
         for index in first + 1..last {
@@ -331,12 +332,13 @@ impl Follower {
                 break;
             }
             let Some(step) = self.track.steps[index].update(&self.terrain, &self.abilities) else {
-                return index == first + 1 && self.is_working_on(index);
+                let is_next = index == first + 1;
+                return (!(is_next && self.is_working_on(index))).then_some(index);
             };
             self.track.steps[index] = step;
         }
         self.track.sum();
-        true
+        None
     }
 
     fn is_working_on(&self, index: usize) -> bool {

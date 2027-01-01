@@ -156,7 +156,7 @@ internal class Follower(
         val needsAir = water.breathes() || step?.isUnderWater == true && water.isShortOfAir()
         if (step == null || actions.isActive || needsAir) return null
         val status = route.path?.let { native.tick(keys, frameYRot, it, route.index) }
-        if (status != null) route.skipTo(native.index)
+        if (status != null && status != NativeStatus.CUT) route.skipTo(native.index)
         return when (status) {
             NativeStatus.MOVING, NativeStatus.ARRIVED -> {
                 actions.idle()
@@ -167,6 +167,10 @@ internal class Follower(
             NativeStatus.STUCK -> {
                 standStill(keys)
                 giveUp(route.step ?: step)
+            }
+            NativeStatus.CUT -> {
+                tickStep(keys, frameYRot)
+                giveUp(native.cut ?: step)
             }
             NativeStatus.BLOCKED, NativeStatus.LOST, null -> null
         }

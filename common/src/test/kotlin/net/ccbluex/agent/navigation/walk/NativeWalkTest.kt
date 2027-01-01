@@ -31,6 +31,7 @@ import net.ccbluex.agent.pathfinder.level.SectionCache
 import net.ccbluex.agent.pathfinder.route.BlockDestination
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -38,6 +39,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.nio.file.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import net.minecraft.core.BlockPos as McBlockPos
 import net.minecraft.world.phys.Vec3 as McVec3
 
 /**
@@ -108,6 +110,23 @@ internal class NativeWalkTest {
         load()
         val native = Walk(course, isNative = true).run()
         val kotlin = Walk(course, isNative = false).run()
+        assertTrue(native <= kotlin + 10, "$native ticks natively, $kotlin on Kotlin")
+    }
+
+    @Test
+    fun `finds its way around a wall nobody reported`() {
+        load()
+        val (native, kotlin) = listOf(true, false).map { isNative ->
+            Walk(course("plain"), isNative).run { tick ->
+                if (tick != 40) return@run
+                for (x in -4..1) {
+                    for (y in 0..2) {
+                        val pos = McBlockPos(x, WalkCourse.GROUND + y, 24)
+                        level.change(pos, Blocks.STONE.defaultBlockState(), isReported = false)
+                    }
+                }
+            }
+        }
         assertTrue(native <= kotlin + 10, "$native ticks natively, $kotlin on Kotlin")
     }
 

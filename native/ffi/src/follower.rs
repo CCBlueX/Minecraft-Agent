@@ -328,6 +328,10 @@ pub unsafe extern "C" fn ma_follower_tick(
             Status::Arrived => 2,
             Status::Lost => 3,
             Status::Stuck => 4,
+            Status::Cut(index) => {
+                pressed.index = index as u32;
+                5
+            }
         })
     })
 }

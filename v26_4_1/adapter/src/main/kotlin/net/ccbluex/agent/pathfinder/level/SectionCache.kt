@@ -113,6 +113,13 @@ public object SectionCache {
     }
 
     /**
+     * @agent claude-opus-5-6
+     */
+    internal fun sectionChanged(level: Level, x: Int, y: Int, z: Int) {
+        levels[level]?.sections?.remove(SectionPos.asLong(x, y, z))
+    }
+
+    /**
      * The chunk column was loaded or unloaded.
      *
      * @agent claude-opus-5-5

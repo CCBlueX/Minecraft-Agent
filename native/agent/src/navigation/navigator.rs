@@ -238,7 +238,7 @@ impl Navigator {
                 let failure = self.dead_end.map(Ending::Failed);
                 self.end(failure.unwrap_or(Ending::Arrived));
             }
-            Status::Lost => {
+            Status::Lost | Status::Cut(_) => {
                 self.follower = None;
                 self.reject(Ending::Stuck);
             }
