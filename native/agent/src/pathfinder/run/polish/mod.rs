@@ -55,6 +55,7 @@ const REFINED: usize = 24;
 const SPARE: f64 = 1.5;
 const CHUNK: usize = 64;
 const WORK_PER_TICK: u64 = 1300;
+const SHARES: u64 = 16;
 
 /// @agent claude-opus-5-6
 pub(crate) struct Polisher<'a> {
@@ -69,10 +70,11 @@ pub(crate) struct Polisher<'a> {
 }
 
 impl<'a> Polisher<'a> {
-    pub fn new(course: &'a Course, ballistics: &'a Ballistics, rise: f64) -> Self {
+    pub fn new(course: &'a Course, ballistics: &'a Ballistics, rise: f64, budget: Budget) -> Self {
         let worker = || {
             Mutex::new(Worker {
                 fitter: Fitter::new(course),
+                most: budget.left().saturating_mul(WORK_PER_TICK) / SHARES,
             })
         };
         Self {
@@ -115,6 +117,9 @@ impl<'a> Polisher<'a> {
     }
 
     pub fn offer(&mut self, run: &Run, budget: Budget) {
+        if budget.is_over() {
+            return;
+        }
         let plan = Plan::of(self.course, self.ballistics, run);
         if !self.seen.insert(plan.signature()) {
             return;

@@ -52,6 +52,7 @@ impl Candidate {
 /// @agent claude-opus-5-6
 pub(super) struct Worker<'a> {
     pub fitter: Fitter<'a>,
+    pub most: u64,
 }
 
 impl Worker<'_> {
@@ -87,6 +88,7 @@ impl Worker<'_> {
 
     pub fn improve(&mut self, mut candidate: Candidate) -> Candidate {
         candidate.is_fine = true;
+        let last = self.fitter.work.saturating_add(self.most);
         for _ in 0..FLIPS {
             let before = candidate.rank();
             let Candidate {
@@ -97,11 +99,12 @@ impl Worker<'_> {
                 plan.path.clone_from(&fit.curve.path);
                 hints.sides.clear();
             }
-            if candidate.rank() > before - 1.0E-3 {
+            if candidate.rank() > before - 1.0E-3 || self.fitter.work > last {
                 break;
             }
         }
-        while candidate.fit.violation < FITTING
+        while self.fitter.work <= last
+            && candidate.fit.violation < FITTING
             && candidate.fit.time < candidate.plan.beats.len() as f64 - 1.0
         {
             let mut shorter = candidate.plan.clone();
