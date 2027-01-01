@@ -89,9 +89,7 @@ class BlockRecordsTest {
     }
 
     private fun NativeShape.contains(x: Double, y: Double, z: Double) = boxes.toList().chunked(6)
-        .any { (x0, y0, z0, x1, y1, z1) -> x > x0 && x < x1 && y > y0 && y < y1 && z > z0 && z < z1 }
-
-    private operator fun List<Double>.component6() = this[5]
+        .any { box -> listOf(x, y, z).withIndex().all { (axis, at) -> at > box[axis] && at < box[axis + 3] } }
 
     private fun text(number: Float) = "%x".format(number.toRawBits())
 
