@@ -222,6 +222,47 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+  azalea:
+    needs: changes
+    if: needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: native/azalea
+    env:
+      MINECRAFT_SERVER: ${{ github.workspace }}/server/server.jar
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Cache the build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/azalea/target
+          key: azalea-${{ runner.os }}-${{ hashFiles('native/azalea/Cargo.lock', 'native/azalea/rust-toolchain.toml') }}
+          restore-keys: azalea-${{ runner.os }}-
+      - name: Download the server
+        run: |
+          SHA1=20079a472e74225dc17f924ae69eb7710b372f58
+          curl -fsSLo "$MINECRAFT_SERVER" --create-dirs "https://piston-data.mojang.com/v1/objects/$SHA1/server.jar"
+          echo "$SHA1  $MINECRAFT_SERVER" | sha1sum -c -
+      - name: Check the format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --release --locked
+      - name: Walk on a server
+        run: cargo test --release --locked --lib -- --ignored --nocapture --test-threads 1 --skip azalea_walks
+
   publish:
     needs: [build, native, natives, smoke]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' }}
