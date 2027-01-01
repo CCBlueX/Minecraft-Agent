@@ -60,5 +60,18 @@ public data class NativeInput(
 
     internal companion object {
         const val SIZE = 16L
+
+        fun read(from: MemorySegment, offset: Long): NativeInput {
+            val number = { at: Long -> from.get(JAVA_BYTE, offset + at).toInt() }
+            return NativeInput(
+                Input(
+                    forward = number(8) > 0, backward = number(8) < 0, left = number(9) > 0, right = number(9) < 0,
+                    jump = number(10) != 0, shift = number(11) != 0, sprint = number(12) != 0,
+                ),
+                yRot = from.get(JAVA_FLOAT, offset),
+                xRot = from.get(JAVA_FLOAT, offset + 4),
+                ledgeStop = LedgeStop.entries[number(13)],
+            )
+        }
     }
 }

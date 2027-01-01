@@ -82,6 +82,7 @@ public enum class NativeFlag {
     MAX_AGE,
     DRAGS_DOWN,
     UNSTABLE,
+    STALAGMITE,
 }
 
 /**
@@ -143,29 +144,34 @@ public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock
     /**
      * What the game itself lets a player enter, break and place into.
      */
-    internal val rules: MemorySegment by lazy {
-        create(Arena.ofAuto(), FREE_RULES) { out ->
-            val none = MemorySegment.NULL
-            NEW_RULES.invoke(segment, none, 0, none, 0, none, 0, out)
-        }
-    }
+    internal val rules: NativeRules by lazy { NativeRules(this) }
 
-    private companion object {
-        const val BLOCK = 32L
-        const val STATE = 20L
-        const val NO_FACING = -1
+    internal companion object {
+        private const val BLOCK = 32L
+        private const val STATE = 20L
+        private const val NO_FACING = -1
 
-        val NEW = NativeLibrary.function(
+        private val NEW = NativeLibrary.function(
             "ma_registry_new", JAVA_BYTE, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT,
             ADDRESS,
         )
-        val FREE = NativeLibrary.function("ma_registry_free", ADDRESS)
-        val NEW_RULES = NativeLibrary.function(
+        private val FREE = NativeLibrary.function("ma_registry_free", ADDRESS)
+        private val NEW_RULES = NativeLibrary.function(
             "ma_rules_new", ADDRESS, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS,
         )
-        val FREE_RULES = NativeLibrary.function("ma_rules_free", ADDRESS)
+        private val FREE_RULES = NativeLibrary.function("ma_rules_free", ADDRESS)
 
-        fun write(block: NativeBlock, to: MemorySegment) {
+        fun rules(
+            registry: MemorySegment,
+            blocks: MemorySegment,
+            blockCount: Int,
+            areas: MemorySegment,
+            areaCount: Int,
+        ): MemorySegment = create(Arena.ofAuto(), FREE_RULES) { out ->
+            NEW_RULES.invoke(registry, blocks, blockCount, areas, areaCount, MemorySegment.NULL, 0, out)
+        }
+
+        private fun write(block: NativeBlock, to: MemorySegment) {
             val kinds = block.kinds.fold(0L) { bits, kind -> bits or (1L shl kind.ordinal) }
             val all = block.nativeKinds.fold(kinds) { bits, kind ->
                 bits or (1L shl BlockKind.entries.size + kind.ordinal)
@@ -178,7 +184,7 @@ public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock
             to.set(JAVA_FLOAT, 24, block.fallDistanceReduction)
         }
 
-        fun write(state: NativeState, shapes: ShapeTable, to: MemorySegment) {
+        private fun write(state: NativeState, shapes: ShapeTable, to: MemorySegment) {
             to.set(JAVA_FLOAT, 0, state.destroySpeed)
             to.set(JAVA_SHORT, 4, state.block.toShort())
             to.set(JAVA_SHORT, 6, shapes.indexOf(state.collisionShape).toShort())

@@ -37,7 +37,7 @@ import java.nio.file.Path
  */
 @InternalAgentApi
 public object NativeLibrary {
-    private const val ABI = 2
+    private const val ABI = 3
 
     private val file: Path? by lazy { listOf(NamedFile, Bundled).firstNotNullOfOrNull(NativeSource::find) }
 

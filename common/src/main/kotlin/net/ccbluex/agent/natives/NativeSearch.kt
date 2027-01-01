@@ -32,7 +32,6 @@ import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
-import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_DOUBLE
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.lang.invoke.MethodHandle
@@ -100,12 +99,7 @@ internal class NativeSearch private constructor(
     }
 
     private fun terrain(arena: Arena): MemorySegment = blocks.toNative().use { region ->
-        create(arena, FREE_TERRAIN) { out ->
-            NEW_TERRAIN.invoke(
-                region.segment, blocks.registry.rules, (if (terrain.canOpenDoors) 1 else 0).toByte(),
-                (if (abilities.canSprint) 1 else 0).toByte(), out,
-            )
-        }
+        newTerrain(arena, region, blocks.registry.rules, terrain.canOpenDoors, abilities.canSprint)
     }
 
     private fun outcome(segment: MemorySegment, status: Int, tooMuch: Failure): Outcome<Route> = when (status) {
@@ -148,9 +142,6 @@ internal class NativeSearch private constructor(
         private fun call(function: MethodHandle, segment: MemorySegment, cells: MemorySegment, count: Int): Int =
             NativeLibrary.check(function.invoke(segment, cells, count) as Int)
 
-        private val NEW_TERRAIN =
-            NativeLibrary.function("ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, ADDRESS)
-        private val FREE_TERRAIN = NativeLibrary.function("ma_terrain_free", ADDRESS)
         private val NEW = NativeLibrary.function(
             "ma_search_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT,
             JAVA_DOUBLE, JAVA_INT, ADDRESS,

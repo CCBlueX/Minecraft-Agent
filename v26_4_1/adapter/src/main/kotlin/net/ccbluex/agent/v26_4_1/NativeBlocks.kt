@@ -45,11 +45,13 @@ import net.minecraft.world.level.block.WebBlock
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
+import net.minecraft.world.level.block.state.properties.SpeleothemThickness
 import net.minecraft.world.level.material.FlowingFluid
 import net.minecraft.world.level.material.Fluids
 import net.minecraft.world.phys.shapes.CollisionContext
 import java.util.IdentityHashMap
 import net.minecraft.core.BlockPos as McBlockPos
+import net.minecraft.core.Direction as McDirection
 import net.minecraft.world.level.block.state.properties.Property as McProperty
 import net.minecraft.world.level.material.FluidState as McFluidState
 import net.minecraft.world.phys.shapes.VoxelShape as McVoxelShape
@@ -166,6 +168,9 @@ private fun flags(state: BlockState): Set<NativeFlag> = mapOf(
     NativeFlag.DRAGS_DOWN to state.has(BlockStateProperties.DRAG, true),
     NativeFlag.UNSTABLE to
         (state.has(BlockStateProperties.BOTTOM, true) && !state.has(BlockStateProperties.STABILITY_DISTANCE, 0)),
+    NativeFlag.STALAGMITE to
+        (state.has(BlockStateProperties.VERTICAL_DIRECTION, McDirection.UP) &&
+            state.has(BlockStateProperties.SPELEOTHEM_THICKNESS, SpeleothemThickness.TIP)),
 ).filterValues { it }.keys
 
 /**
