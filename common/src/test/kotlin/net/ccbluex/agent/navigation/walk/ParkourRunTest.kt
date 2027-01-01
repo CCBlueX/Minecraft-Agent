@@ -41,9 +41,9 @@ import kotlin.test.assertTrue
 internal open class ParkourRunTest {
 
     /**
-     * What the route search reads; not the snapshot itself, which the native search would take.
+     * What the route search reads; of anything but a snapshot, the native search keeps out.
      */
-    protected open fun blocks(world: TestWorld): LevelBlocks = object : LevelBlocks by world.snapshot() {}
+    protected open fun blocks(world: TestWorld): LevelBlocks = world
 
     /**
      * Single blocks over the void, [ceiling] over some of them, run in about [ticks] ticks.
