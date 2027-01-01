@@ -18,7 +18,6 @@
  */
 package net.ccbluex.agent.navigation.run
 
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.turned
 import net.ccbluex.agent.navigation.Body
@@ -32,6 +31,7 @@ import net.ccbluex.agent.navigation.tickInput
 import net.ccbluex.agent.navigation.walk.TestCourse
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.route.BoxDestination
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
@@ -129,6 +129,8 @@ private class Attempt(private val course: TestCourse, speedrun: Speedrun) {
         }
     }, Options(pathRange = RANGE, speedrun = speedrun))
 
+    private val destination = BoxDestination(course.finish)
+
     private val hasFinished: Boolean
         get() = course.finish.intersects(player.boundingBox.toAgent())
 
@@ -136,16 +138,15 @@ private class Attempt(private val course: TestCourse, speedrun: Speedrun) {
      * The ticks from the first step to where the player touches the finish, null where it runs to none.
      */
     fun ticks(): Int? {
-        val goal = Vec3.atBottomCenterOf(course.goal)
         while (motion.position == course.start) {
-            tick(goal)
+            tick()
             Thread.sleep(1)
         }
-        return (1..course.record * 2).firstOrNull { _ -> hasFinished.also { if (!it) tick(goal) } }
+        return (1..course.record * 2).firstOrNull { _ -> hasFinished.also { if (!it) tick() } }
     }
 
-    private fun tick(goal: Vec3) {
-        navigator.navigate(goal, RADIUS)
+    private fun tick() {
+        navigator.navigate(destination)
         val pressedYRot = player.yRot
         player.yRot = view
         motion.tickInput(view, keys.pressed.turned(pressedYRot, view))
@@ -154,6 +155,5 @@ private class Attempt(private val course: TestCourse, speedrun: Speedrun) {
 
     private companion object {
         const val RANGE = 1000
-        const val RADIUS = 1.5
     }
 }

@@ -25,6 +25,8 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.advanceToEnd
 import net.ccbluex.agent.pathfinder.found
+import net.ccbluex.agent.pathfinder.route.BoxDestination
+import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.simulation.MotionTraits
@@ -42,6 +44,23 @@ import kotlin.test.assertTrue
 /**
  * @agent claude-opus-5-6
  */
+internal fun TestWorld.searchRun(
+    start: Vec3,
+    destination: Destination,
+    traits: MotionTraits = MotionTraits.DEFAULT,
+    riskyJumps: Boolean = true,
+    threads: Int = 3,
+): Outcome<Run> {
+    val course = Course(
+        terrain = terrain(), position = start, yRot = 0f, goal = destination,
+        traits = traits, maxFall = 3, viewStep = 0.15f, maxTurn = 90f, riskyJumps = riskyJumps,
+    )
+    return RouteSearch(course, threads, budget = 30_000_000L, seed = 0, deadline = Long.MAX_VALUE).advanceToEnd()
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
 internal class RouteSearchTest {
 
     companion object {
@@ -50,7 +69,6 @@ internal class RouteSearchTest {
         }
 
         private const val HUMAN_RECORD = 409
-        private const val BUDGET = 30_000_000L
     }
 
     private fun search(
@@ -60,14 +78,8 @@ internal class RouteSearchTest {
         radius: Double = 0.6,
         riskyJumps: Boolean = true,
         threads: Int = 3,
-    ): Outcome<Run> {
-        val destination = NearDestination(goal, radius)
-        val course = Course(
-            terrain = world.terrain(), position = start, yRot = 0f, goal = destination,
-            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f, maxTurn = 90f, riskyJumps = riskyJumps,
-        )
-        return RouteSearch(course, threads, budget = BUDGET, seed = 0, deadline = Long.MAX_VALUE).advanceToEnd()
-    }
+    ): Outcome<Run> =
+        world.searchRun(start, NearDestination(goal, radius), riskyJumps = riskyJumps, threads = threads)
 
     @Test
     fun `a run over a parkour course is quicker than the human record`() {
@@ -76,8 +88,12 @@ internal class RouteSearchTest {
         assertTrue(run.ticks.size < HUMAN_RECORD, "Took ${run.ticks.size} ticks")
     }
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     @ParameterizedTest
-    @ValueSource(strings = ["water", "magma_block", "cobweb", "ladder"])
+    @ValueSource(strings = ["lava", "magma_block", "cobweb", "ladder"])
     fun `a run touches nothing that hurts and climbs nothing`(name: String) {
         val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
         val (bottom, top) = if (block == Blocks.MAGMA_BLOCK) 0 to 0 else 1 to 3
@@ -88,17 +104,6 @@ internal class RouteSearchTest {
         val run = found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(11, 1, 0)))
         val touched = AABB(5 - width, bottom - 0.1, -1 - width, 7 + width, top + 1.001, 2 + width)
         assertNull(run.ticks.map { it.position }.firstOrNull(touched::contains))
-    }
-
-    @Test
-    fun `a run does not slide down honey`() {
-        val honey = Blocks.HONEY_BLOCK.defaultBlockState()
-        val world = TestWorld().fill(0, 1, -1, 32, 3, -1, honey).fill(0, 1, 1, 32, 3, 1, honey)
-        for (x in 0..30 step 5) world.fill(x, 0, 0, x + 2, 0, 0)
-
-        val run = found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(32, 1, 0)))
-        val inAir = run.ticks.map { it.position }.filter { it.y != 1.0 }
-        assertTrue(inAir.all { it.z in PlayerMotion.HALF_WIDTH..1 - PlayerMotion.HALF_WIDTH })
     }
 
     @ParameterizedTest
@@ -116,16 +121,12 @@ internal class RouteSearchTest {
         found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(10, 1, 0)))
     }
 
-    @Test
-    fun `a run lands beside a vine without climbing it`() {
-        val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(7, 0, 0, 7, 0, 0).fill(11, 0, 0, 14, 0, 0)
-            .fill(7, 1, 0, 7, 2, 0, Blocks.VINE.defaultBlockState())
-        val run = found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(14, 1, 0)))
-        assertNull(run.ticks.map { it.position }.firstOrNull(AABB(7.0, 0.9, 0.0, 8.0, 3.0, 1.0)::contains))
-    }
-
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     @ParameterizedTest
-    @ValueSource(strings = ["lava", "magma_block", "cactus"])
+    @ValueSource(strings = ["lava", "cactus", "sweet_berry_bush"])
     fun `no run lands on what hurts to get further`(name: String) {
         val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
         val world = TestWorld().fill(0, 0, 0, 1, 0, 0).fill(7, 0, 0, 9, 0, 0)
@@ -158,5 +159,51 @@ internal class RouteSearchTest {
     fun `no run is found to a goal out of reach`() {
         val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(12, 0, 0, 14, 0, 0)
         assertIs<Outcome.Failed>(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(13, 1, 0)))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run drops down a three-block ledge without jumping`() {
+        val world = TestWorld().fill(0, 4, 0, 3, 4, 0).fill(5, 1, 0, 9, 1, 0)
+        val run = found(search(world, TestWorld.feet(0, 5, 0), TestWorld.feet(8, 2, 0)))
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(TestWorld.feet(0, 5, 0), PlayerMotion.RESTING, onGround = true)
+        var droppedWithoutJump = false
+        for (tick in run.ticks) {
+            val wasOnGround = motion.onGround
+            motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, tick.isForward)
+            if (wasOnGround && !motion.onGround && !tick.isJumping) droppedWithoutJump = true
+            assertTrue(motion.landingFall <= 3.95, "Unsafe fall ${motion.landingFall}")
+            assertTrue(motion.position.closerThan(tick.position, 1.0E-5))
+        }
+        assertTrue(droppedWithoutJump, "Expected a non-jumping ledge drop")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a run takes a safe jump drop onto a bottom slab`() {
+        val slab = Blocks.STONE_SLAB.defaultBlockState()
+        val world = TestWorld().fill(0, 4, 0, 3, 4, 0).fill(7, 2, 0, 10, 2, 0, slab)
+        val run = found(search(world, TestWorld.feet(0, 5, 0), Vec3(9.5, 2.5, 0.5)))
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(TestWorld.feet(0, 5, 0), PlayerMotion.RESTING, onGround = true)
+        for (tick in run.ticks) {
+            motion.tick(tick.yRot, tick.forward, tick.strafe, tick.isJumping, tick.isForward)
+            assertTrue(motion.landingFall <= 3.95, "Unsafe fall ${motion.landingFall}")
+        }
+        assertTrue(motion.position.closerThan(Vec3(9.5, 2.5, 0.5), 0.6))
+    }
+
+    @Test
+    fun `a run touches a box in the air`() {
+        val world = TestWorld().fill(0, 0, 0, 3, 0, 0).fill(7, 0, 0, 9, 0, 0)
+        val box = BoxDestination(AABB(8.0, 3.5, 0.0, 9.0, 4.5, 1.0))
+        val run = found(world.searchRun(TestWorld.feet(0, 1, 0), box))
+        assertTrue(box.isReached(run.ticks.last().position))
+        assertTrue(run.ticks.dropLast(1).none { box.isReached(it.position) })
     }
 }

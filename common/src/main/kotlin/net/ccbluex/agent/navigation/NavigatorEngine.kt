@@ -29,6 +29,7 @@ import net.ccbluex.agent.navigation.walk.Follower
 import net.ccbluex.agent.navigation.walk.PlacedBlock
 import net.ccbluex.agent.navigation.walk.Planning
 import net.ccbluex.agent.navigation.walk.Setbacks
+import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
@@ -107,10 +108,10 @@ internal class NavigatorEngine(
     /**
      * @agent claude-opus-5-6
      */
-    fun navigate(goal: Vec3, radius: Double): Boolean {
+    fun navigate(destination: Destination): Boolean {
         startTick()
         val keys = MovementKeys()
-        val plainWalk = course.move(keys, goal, radius)
+        val plainWalk = course.move(keys, destination)
         snacking.tick(isBuilding || course.isRunning)
         strandedTicks = if (course.isStranded) strandedTicks + 1 else 0
         val pressed = tickBody.takePressed()

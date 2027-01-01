@@ -21,16 +21,16 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HEIGHT
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
+import net.ccbluex.agent.world.block.Shapes.EPSILON
 
 private const val STEP_PROBE = 1.0E-5
 private const val EDGE_INSET = 1.0E-7
 
 /**
- * Entity.collide: the movement the blocks in the way leave, stepping up ledges of up to [STEP_HEIGHT].
+ * Entity.collide: the movement the blocks in the way leave, stepping up ledges of up to [STEP_HEIGHT], written into
+ * [BlockColliders.movedX], [BlockColliders.movedY] and [BlockColliders.movedZ].
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L477-L504)
  *
@@ -38,36 +38,31 @@ private const val EDGE_INSET = 1.0E-7
  * @agent claude-fable-5-2
  * @agent gemini-4-neon
  */
-internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double): Vec3 {
+internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double) {
     val minX = x - HALF_WIDTH
     val minZ = z - HALF_WIDTH
     val maxX = x + HALF_WIDTH
-    val maxY = y + HEIGHT
+    val maxY = y + bodyHeight
     val maxZ = z + HALF_WIDTH
     var directX = dx
     var directY = dy
     var directZ = dz
     if (dx * dx + dy * dy + dz * dz != 0.0) {
-        collectDirect(
-            dx = dx,
-            dy = dy,
-            dz = dz,
-            minX = minX,
-            minZ = minZ,
-            maxX = maxX,
-            maxY = maxY,
-        )
-        colliders.collide(dx, dy, dz, minX, y, minZ, maxX, maxY, maxZ)
+        collideDirect(dx, dy, dz)
         directX = colliders.movedX
         directY = colliders.movedY
         directZ = colliders.movedZ
+    } else {
+        colliders.movedX = 0.0
+        colliders.movedY = 0.0
+        colliders.movedZ = 0.0
     }
     val lands = dy != directY && dy < 0.0
     if (!(lands || onGround) || dx == directX && dz == directZ) {
-        return Vec3(directX, directY, directZ)
+        return
     }
 
-    return stepUp(
+    stepUp(
         dx = dx,
         dz = dz,
         box = AABB(minX, y, minZ, maxX, maxY, maxZ),
@@ -79,26 +74,81 @@ internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double): Vec3 {
 }
 
 /**
+ * Collides the box directly against full-cube bitmasks when every solid block in range is a unit cube, falling back to
+ * [BlockColliders.collect] + [BlockColliders.collide] otherwise.
+ *
  * @agent gemini-4-neon
  */
-@Suppress("LongParameterList")
-private fun PlayerMotion.collectDirect(
+private fun PlayerMotion.collideDirect(dx: Double, dy: Double, dz: Double) {
+    val minX = x - HALF_WIDTH
+    val minY = y
+    val minZ = z - HALF_WIDTH
+    val maxX = x + HALF_WIDTH
+    val maxY = y + bodyHeight
+    val maxZ = z + HALF_WIDTH
+    val cMinX = minOf(minX, minX + dx)
+    val cMinY = minOf(minY, minY + dy)
+    val cMinZ = minOf(minZ, minZ + dz)
+    val cMaxX = maxOf(maxX, maxX + dx)
+    val cMaxY = maxOf(maxY, maxY + dy)
+    val cMaxZ = maxOf(maxZ, maxZ + dz)
+    val firstX = Mth.floor(cMinX - EPSILON)
+    val firstY = Mth.floor(cMinY - EPSILON)
+    val firstZ = Mth.floor(cMinZ - EPSILON)
+    val alongX = Mth.floor(cMaxX + EPSILON) - firstX
+    val alongY = Mth.floor(cMaxY + EPSILON) - firstY
+    val alongZ = Mth.floor(cMaxZ + EPSILON) - firstZ
+    if (alongX < Surroundings.WIDTH && alongY < Surroundings.HEIGHT && alongZ < Surroundings.WIDTH) {
+        val pack = alongX or (alongY shl 4) or (alongZ shl 8)
+        collideInAround(
+            dx = dx, dy = dy, dz = dz, firstX = firstX, firstY = firstY, firstZ = firstZ, alongPack = pack,
+        )
+        return
+    }
+    colliders.collect(minX = cMinX, minY = cMinY, minZ = cMinZ, maxX = cMaxX, maxY = cMaxY, maxZ = cMaxZ)
+    colliders.collide(
+        dx = dx, dy = dy, dz = dz, minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ,
+    )
+}
+
+private fun PlayerMotion.collideInAround(
     dx: Double,
     dy: Double,
     dz: Double,
-    minX: Double,
-    minZ: Double,
-    maxX: Double,
-    maxY: Double,
+    firstX: Int,
+    firstY: Int,
+    firstZ: Int,
+    alongPack: Int,
 ) {
+    val around = colliders.around(firstX, firstY, firstZ)
+    val mask = around.subMask(alongPack and 15, (alongPack ushr 4) and 15, (alongPack ushr 8) and 15)
+    val active = around.solid and mask
+    if (active == 0L) {
+        colliders.movedX = dx
+        colliders.movedY = dy
+        colliders.movedZ = dz
+        return
+    }
+    val minX = x - HALF_WIDTH
+    val minZ = z - HALF_WIDTH
+    val maxX = x + HALF_WIDTH
+    val maxY = y + bodyHeight
     val maxZ = z + HALF_WIDTH
-    val collectMinX = if (dx < 0.0) minX + dx else minX
-    val collectMinY = if (dy < 0.0) y + dy else y
-    val collectMinZ = if (dz < 0.0) minZ + dz else minZ
-    val collectMaxX = if (dx > 0.0) maxX + dx else maxX
-    val collectMaxY = if (dy > 0.0) maxY + dy else maxY
-    val collectMaxZ = if (dz > 0.0) maxZ + dz else maxZ
-    colliders.collect(collectMinX, collectMinY, collectMinZ, collectMaxX, collectMaxY, collectMaxZ)
+    if ((around.nonCube and mask) == 0L) {
+        colliders.setProbe(minX = minX, minY = y, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ)
+        colliders.movedX = dx
+        colliders.movedY = dy
+        colliders.movedZ = dz
+        around.collideCubes(
+            out = colliders, active = active,
+            firstX = firstX, firstY = firstY, firstZ = firstZ, alongPack = alongPack,
+        )
+        return
+    }
+    colliders.collectBits(around = around, active = active, firstX = firstX, firstY = firstY, firstZ = firstZ)
+    colliders.collide(
+        dx = dx, dy = dy, dz = dz, minX = minX, minY = y, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ,
+    )
 }
 
 /**
@@ -113,7 +163,7 @@ private fun PlayerMotion.stepUp(
     directY: Double,
     directZ: Double,
     lands: Boolean,
-): Vec3 {
+) {
     val grounded = if (lands) box.move(0.0, directY, 0.0) else box
     var region = grounded.expandTowards(dx, STEP_HEIGHT.toDouble(), dz)
     if (!lands) {
@@ -128,10 +178,15 @@ private fun PlayerMotion.stepUp(
         val steppedX = colliders.movedX
         val steppedZ = colliders.movedZ
         if (steppedX * steppedX + steppedZ * steppedZ > directX * directX + directZ * directZ) {
-            return Vec3(steppedX, colliders.movedY - (box.minY - grounded.minY), steppedZ)
+            colliders.movedX = steppedX
+            colliders.movedY = colliders.movedY - (box.minY - grounded.minY)
+            colliders.movedZ = steppedZ
+            return
         }
     }
-    return Vec3(directX, directY, directZ)
+    colliders.movedX = directX
+    colliders.movedY = directY
+    colliders.movedZ = directZ
 }
 
 /**

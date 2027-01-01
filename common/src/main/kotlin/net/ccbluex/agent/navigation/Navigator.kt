@@ -27,6 +27,8 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.run.RunSearch
 import net.ccbluex.agent.navigation.run.Speedrun
 import net.ccbluex.agent.navigation.walk.PlacedBlock
+import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
@@ -180,7 +182,14 @@ public class Navigator @JvmOverloads constructor(
      *
      * @agent claude-sonnet-5-5
      */
-    public fun navigate(goal: Vec3, radius: Double): Boolean = engine.navigate(goal, radius)
+    public fun navigate(goal: Vec3, radius: Double): Boolean = navigate(NearDestination(goal, radius))
+
+    /**
+     * Moves one tick towards [destination], see [navigate].
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun navigate(destination: Destination): Boolean = engine.navigate(destination)
 
     /**
      * Walks to [goal] on every [tick] until within [radius]; [ended] hears how it ended. Ends the walk held before
@@ -188,7 +197,18 @@ public class Navigator @JvmOverloads constructor(
      */
     @JvmOverloads
     public fun moveTo(goal: Vec3, radius: Double = DestinationSource.DEFAULT_RADIUS, ended: Consumer<Ending>? = null) {
-        hold(Walk(Walk.Fixed(goal, radius), endsOnArrival = true, ended))
+        moveTo(NearDestination(goal, radius), ended)
+    }
+
+    /**
+     * Walks to [destination] as [moveTo] does, such as until the player touches a
+     * [net.ccbluex.agent.pathfinder.route.BoxDestination].
+     *
+     * @agent claude-opus-5-6
+     */
+    @JvmOverloads
+    public fun moveTo(destination: Destination, ended: Consumer<Ending>? = null) {
+        hold(Walk(Walk.Fixed(destination), endsOnArrival = true, ended))
     }
 
     /**
@@ -201,7 +221,14 @@ public class Navigator @JvmOverloads constructor(
         goal: Vec3,
         radius: Double = DestinationSource.DEFAULT_RADIUS,
         speedrun: Speedrun = options.speedrun ?: Speedrun(),
-    ): RunSearch = engine.course.travel.run.search(goal, radius, speedrun)
+    ): RunSearch = searchRun(NearDestination(goal, radius), speedrun)
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @JvmOverloads
+    public fun searchRun(destination: Destination, speedrun: Speedrun = options.speedrun ?: Speedrun()): RunSearch =
+        engine.course.travel.run.search(destination, speedrun)
 
     /**
      * Walks to the goal [source] gives every [tick], standing still while it gives none; ends only halted.
@@ -217,15 +244,15 @@ public class Navigator @JvmOverloads constructor(
      */
     public fun tick(): Boolean {
         val walk = walk ?: return false.also { halt() }
-        val goal = walk.source.goal()
+        val destination = walk.source.destination()
         if (this.walk !== walk) {
             return false
         }
-        if (goal == null) {
+        if (destination == null) {
             halt()
             return false
         }
-        val plainWalk = navigate(goal, walk.source.radius())
+        val plainWalk = navigate(destination)
         walk.tick(engine.course.arrived, isStranded)?.let { ending ->
             this.walk = null
             walk.end(ending)
@@ -240,8 +267,8 @@ public class Navigator @JvmOverloads constructor(
         engine.idleForPress(keys, exact)
     }
 
-    internal fun startWalk(goal: Vec3, radius: Double, ended: Consumer<Ending>): Walk =
-        Walk(Walk.Fixed(goal, radius), endsOnArrival = true, ended).also(::hold)
+    internal fun startWalk(destination: Destination, ended: Consumer<Ending>): Walk =
+        Walk(Walk.Fixed(destination), endsOnArrival = true, ended).also(::hold)
 
     internal fun drop(walk: Walk) {
         if (this.walk === walk) this.walk = null
@@ -386,9 +413,17 @@ public class Navigator @JvmOverloads constructor(
  *
  * @agent claude-opus-5-5
  */
-public suspend fun Navigator.walkTo(goal: Vec3, radius: Double = DestinationSource.DEFAULT_RADIUS): Ending {
+public suspend fun Navigator.walkTo(goal: Vec3, radius: Double = DestinationSource.DEFAULT_RADIUS): Ending =
+    walkTo(NearDestination(goal, radius))
+
+/**
+ * Walks to [destination], see [walkTo].
+ *
+ * @agent claude-opus-5-5
+ */
+public suspend fun Navigator.walkTo(destination: Destination): Ending {
     var ending: Ending? = null
-    val walk = startWalk(goal, radius) { ending = it }
+    val walk = startWalk(destination) { ending = it }
     try {
         tickUntil { ending != null }
         return checkNotNull(ending)

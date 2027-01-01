@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.world.block
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.BlockGetter
@@ -182,6 +183,14 @@ public object BlockStateProperties {
 
     @JvmField
     public val CHEST_TYPE: Property<ChestType> = Property("type", ChestType::class.java)
+
+    /**
+     * Bubble column direction: true pulls downward, false pushes upward.
+     *
+     * @agent gemini-4-neon
+     */
+    @InternalAgentApi
+    public val DRAG: Property<Boolean> = Property("drag", Boolean::class.javaObjectType)
 }
 
 /**

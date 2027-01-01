@@ -31,6 +31,7 @@ import kotlin.math.roundToInt
  * air: a player that hits its head lands and jumps again sooner. On ice it also keeps more of its speed.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal class Flights(private val traits: MotionTraits) {
 
@@ -44,9 +45,16 @@ internal class Flights(private val traits: MotionTraits) {
      * How far hops of so many ticks get off ground of some friction once each is as fast as the one before.
      */
     private val distances = ConcurrentHashMap<Float, DoubleArray>()
+    private val boosted = ConcurrentHashMap<Float, DoubleArray>()
 
     private fun distances(friction: Float): DoubleArray =
         distances.getOrPut(friction) { DoubleArray(LONGEST + 1) { steadyDistance(it, friction) } }
+
+    private fun boostedDistances(friction: Float): DoubleArray = if (friction <= PlayerMotion.PLAIN_FRICTION) {
+        distances(friction)
+    } else {
+        boosted.getOrPut(friction) { DoubleArray(LONGEST + 1) { boostedDistance(it, friction) } }
+    }
 
     /**
      * The ticks a block takes on level ground of [friction] with [room] above the head.
@@ -55,34 +63,81 @@ internal class Flights(private val traits: MotionTraits) {
 
     /**
      * How far any jump gets that lands [rise] blocks higher.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
-    fun reach(rise: Int): Double = EDGES + distances(HIGHEST_FRICTION)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)]
+    fun reach(rise: Int, friction: Float = HIGHEST_FRICTION): Double =
+        minOf(EDGES + boostedDistances(friction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)], Clearance.LONGEST_HOP)
+
+    /**
+     * How far a non-jumping drop gets that lands [fall] blocks lower.
+     *
+     * @agent gemini-4-neon
+     */
+    fun dropReach(fall: Double): Double = EDGES + dropTicks(fall) * DROP_SPEED
 
     /**
      * The ticks of a jump [distance] far off ground of [friction] that lands [rise] higher, infinite where it does not
-     * get there.
+     * get there. When [boosted] is true on ice with a nearby headhitter, allows higher boosted launch reach.
      */
-    fun jump(distance: Double, rise: Double, room: Double, friction: Float): Double {
+    fun jump(distance: Double, rise: Double, room: Double, friction: Float, boosted: Boolean = false): Double {
         val ticks = jumpTicks(rise, room)
-        val distances = distances(friction)
-        return if (ticks == 0 || distance > EDGES + distances[ticks]) {
-            Double.POSITIVE_INFINITY
-        } else {
-            maxOf(ticks.toDouble(), distance * ticks / distances[ticks])
+        if (ticks == 0) return Double.POSITIVE_INFINITY
+        val steady = distances(friction)[ticks]
+        if (distance <= EDGES + steady) {
+            return maxOf(ticks.toDouble(), distance * ticks / steady)
         }
+        if (boosted && friction > PlayerMotion.PLAIN_FRICTION &&
+            distance <= EDGES + boostedDistances(friction)[ticks]
+        ) {
+            return ticks + ICE_BUILDUP_TICKS
+        }
+        return Double.POSITIVE_INFINITY
     }
 
     /**
      * The ticks of a run off the edge [distance] far that lands [fall] lower, infinite where it does not get there.
      */
     fun drop(distance: Double, fall: Double): Double {
-        val ticks = drops.getOrPut(sixteenths(fall)) { airTime(PlayerMotion.RESTING.y, -fall, OPEN) }
+        val ticks = dropTicks(fall)
         return if (ticks == 0 || distance > EDGES + ticks * DROP_SPEED) {
             Double.POSITIVE_INFINITY
         } else {
             maxOf(ticks.toDouble(), distance * DROP_PACE)
         }
     }
+
+    /**
+     * The ticks of a bounce off a block of [restitution] reaching [distance] far and [rise] higher, infinite where it
+     * cannot get there.
+     *
+     * @agent gemini-4-neon
+     */
+    fun bounce(distance: Double, rise: Double, restitution: Float): Double {
+        if (restitution <= 0f) return Double.POSITIVE_INFINITY
+        val speed = minOf(MAX_BOUNCE_SPEED * restitution.toDouble(), MAX_BOUNCE_SPEED)
+        val ticks = airTime(speed, rise, OPEN)
+        if (ticks == 0) return Double.POSITIVE_INFINITY
+        val reach = EDGES + distances(PlayerMotion.PLAIN_FRICTION)[ticks]
+        return if (distance > reach) Double.POSITIVE_INFINITY else maxOf(ticks.toDouble(), distance * DROP_PACE)
+    }
+
+    /**
+     * The ticks until a player running off an edge lands [fall] lower, 0 where it does not.
+     *
+     * @agent gemini-4-neon
+     */
+    fun dropTicks(fall: Double): Int =
+        drops.getOrPut(sixteenths(fall)) { airTime(PlayerMotion.RESTING.y, -fall, OPEN) }
+
+    /**
+     * The ticks of a bounce launch starting with vertical [speed] that lands [rise] higher with [room] above the head,
+     * 0 where it does not get so high.
+     *
+     * @agent gemini-4-neon
+     */
+    fun bounceTicks(speed: Double, rise: Double, room: Double): Int = airTime(speed, rise, room)
 
     /**
      * The ticks of a jump that lands [rise] higher with [room] above the head, 0 where it does not get so high.
@@ -110,6 +165,20 @@ internal class Flights(private val traits: MotionTraits) {
             motion = (motion - DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
         }
         return 0
+    }
+
+    private fun boostedDistance(ticks: Int, friction: Float): Double {
+        var step = ICE_LAUNCH_SPEED
+        var distance = 0.0
+        for (tick in 1..ticks) {
+            step = when (tick) {
+                1 -> step * AIR_DRAG + groundPush(friction) + JUMP_PUSH
+                2 -> step * friction * AIR_DRAG + AIR_PUSH
+                else -> step * AIR_DRAG + AIR_PUSH
+            }
+            distance += step
+        }
+        return maxOf(distance, steadyDistance(ticks, friction))
     }
 
     private fun steadyDistance(ticks: Int, friction: Float): Double {
@@ -144,6 +213,9 @@ internal class Flights(private val traits: MotionTraits) {
         private const val EDGES = 2.1
         private const val DROP_SPEED = 0.3
         private const val DROP_PACE = 3.56
+        private const val MAX_BOUNCE_SPEED = 1.45
+        private const val ICE_LAUNCH_SPEED = 0.72
+        private const val ICE_BUILDUP_TICKS = 2.0
 
         private const val BASE_FRICTION = 0.6
         private const val HIGHEST_FRICTION = 0.989f

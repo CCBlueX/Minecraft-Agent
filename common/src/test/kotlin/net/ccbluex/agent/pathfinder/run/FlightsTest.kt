@@ -25,9 +25,11 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * @agent claude-opus-5-6
@@ -58,5 +60,63 @@ internal class FlightsTest {
         val distance = places.last() - places[places.lastIndex - FLAT_JUMP]
         val pace = Flights(MotionTraits.DEFAULT).pace(Flights.OPEN, block.friction)
         assertEquals(FLAT_JUMP / distance, pace, 0.03)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @ParameterizedTest
+    @ValueSource(ints = [1, 2, 3])
+    fun `drop air time matches falling off a ledge`(depth: Int) {
+        val world = TestWorld().fill(0, depth, 0, 1, depth, 0).fill(2, 0, 0, 6, 0, 0)
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(Vec3(2.35, depth + 1.0, 0.5), PlayerMotion.RESTING, onGround = false)
+        var ticks = 0
+        while (!motion.onGround && ticks < 40) {
+            motion.tick(EAST, 1, 0, jump = false, sprint = true)
+            ticks++
+        }
+        assertEquals(ticks, Flights(MotionTraits.DEFAULT).dropTicks(depth.toDouble()))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `bounce air time matches rebounding off a slime block`() {
+        val world = TestWorld()
+            .fill(0, 0, 0, 2, 0, 0, Blocks.SLIME_BLOCK.defaultBlockState())
+            .fill(3, 3, 0, 7, 3, 0)
+        val motion = PlayerMotion(world.terrain())
+        motion.reset(Vec3(1.5, 8.0, 0.5), Vec3.ZERO, onGround = false)
+        while (!motion.onGround) {
+            motion.tick(EAST, 0, 0, jump = false, sprint = false)
+        }
+        val launchSpeed = motion.deltaY
+        assertTrue(launchSpeed > 0.7, "Expected upward slime rebound, got $launchSpeed")
+        var ticks = 0
+        while (ticks < 40) {
+            motion.tick(EAST, 1, 0, jump = false, sprint = true)
+            ticks++
+            if (motion.onGround && motion.y >= 4.0 - 1.0E-4) break
+        }
+        assertEquals(ticks, Flights(MotionTraits.DEFAULT).bounceTicks(launchSpeed, rise = 3.0, room = Flights.OPEN))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `ice headhitter boost extends jump reach beyond steady packed ice`() {
+        val flights = Flights(MotionTraits.DEFAULT)
+        val friction = Blocks.PACKED_ICE.friction
+        val plain = flights.jump(distance = 8.2, rise = 0.0, room = Flights.OPEN, friction = friction, boosted = false)
+        val boosted = flights.jump(distance = 8.2, rise = 0.0, room = Flights.OPEN, friction = friction, boosted = true)
+        assertTrue(plain.isInfinite(), "Expected unboosted 8.2-block flat ice jump to be out of steady reach")
+        assertTrue(boosted.isFinite(), "Expected boosted ice jump to be reachable, got $boosted")
+        assertTrue(
+            flights.reach(0, friction) > flights.reach(0, PlayerMotion.PLAIN_FRICTION),
+            "Expected boosted ice reach to exceed plain reach",
+        )
     }
 }

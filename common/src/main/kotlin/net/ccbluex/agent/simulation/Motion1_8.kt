@@ -168,7 +168,7 @@ private fun PlayerMotion.move1_8(wantedX: Double, wantedY: Double, wantedZ: Doub
     if (dx == 0.0 && dy == 0.0 && dz == 0.0) {
         horizontalCollision = false
         onGround = false
-        updateSupport(Vec3.ZERO)
+        updateSupport(0.0, 0.0)
         peakY = maxOf(peakY, y)
         return
     }
@@ -272,7 +272,7 @@ private fun PlayerMotion.finishMove1_8(box: AABB, moved: Vec3, wanted: Vec3) {
     val vertical = wanted.y != moved.y
     val wasOnGround = onGround
     onGround = vertical && wanted.y < 0.0
-    updateSupport(moved)
+    updateSupport(moved.x, moved.z)
     val landed = landedOn()
     updateGroundHeight1_8(wasOnGround, landed)
     if (wanted.x != moved.x) deltaX = 0.0

@@ -23,7 +23,7 @@ import net.ccbluex.agent.simulation.PlayerMotion
 
 /**
  * One tick of a run: the yaw, whether the player sprints forward, its side key, 1 for left and -1 for right, whether
- * it jumps, and where it is after it.
+ * it jumps or sneaks, and where it is after it.
  *
  * @agent claude-opus-5-6
  */
@@ -32,6 +32,7 @@ public class Tick internal constructor(
     public val isForward: Boolean,
     public val strafe: Int,
     public val isJumping: Boolean,
+    public val isSneaking: Boolean,
     public val position: Vec3,
 ) {
 
@@ -56,9 +57,11 @@ public class Run internal constructor(end: Landing) {
     public val ticks: List<Tick> = landings.zipWithNext().flatMap { (from, to) ->
         val runner = from.runner.copy()
         List(to.tick - from.tick) { tick ->
-            val isJumping = runner.motion.onGround && to.hop.isJumping(tick)
             runner.tick(to.hop, tick)
-            Tick(runner.yRot, to.hop.isForward(tick), runner.strafe, isJumping, runner.motion.position)
+            Tick(
+                runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.isSneaking,
+                runner.motion.position,
+            )
         }
     }
 
@@ -67,7 +70,7 @@ public class Run internal constructor(end: Landing) {
      */
     internal fun canFollow(motion: PlayerMotion, next: Int): Boolean {
         val ahead = ticks.subList(next, minOf(next + AHEAD, ticks.size))
-        ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward) }
+        ahead.forEach { motion.tick(it.yRot, it.forward, it.strafe, it.isJumping, it.isForward, it.isSneaking) }
         return motion.position.closerThan(ahead.last().position, MAX_DRIFT)
     }
 

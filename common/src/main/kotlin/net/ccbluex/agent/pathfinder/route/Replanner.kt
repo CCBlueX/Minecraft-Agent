@@ -126,7 +126,7 @@ public class Replanner<T>(
      */
     public fun request(
         start: Vec3,
-        goal: NearDestination,
+        goal: Destination,
         maxLength: Double,
         variant: Any? = null,
         // A stage with its detours stays within the route length.
@@ -134,7 +134,8 @@ public class Replanner<T>(
         search: (terrain: Terrain, goal: Destination) -> Search<T>,
     ) {
         val level = level() ?: return
-        val staged = StageDestination.isNeeded(LiveLevel(level), start, goal.center, maxLength / 2.0)
+        val end = goal.ends.minBy(start::distanceToSqr)
+        val staged = StageDestination.isNeeded(LiveLevel(level), start, end, maxLength / 2.0)
         val region = if (staged) {
             StageDestination.region(start, stageRange, verticalMargin)
         } else {
@@ -145,10 +146,10 @@ public class Replanner<T>(
             search(terrain, if (staged) StageDestination(goal, start, stageRange, terrain) else goal)
         }
 
-        if (isNewGoal(goal.center)) {
+        if (isNewGoal(end)) {
             failed = false
         }
-        requested = Request(goal.center, goal.takeIf { staged })
+        requested = Request(end, goal.takeIf { staged })
         lastRequest = ticks
     }
 
@@ -183,9 +184,9 @@ public class Replanner<T>(
         return request.goal.distanceToSqr(goal) < GOAL_MOVED * GOAL_MOVED
     }
 
-    private class Request(val goal: Vec3, val stage: NearDestination?)
+    private class Request(val goal: Vec3, val stage: Destination?)
 
-    private data class SearchKey(val start: BlockPos, val goal: NearDestination, val staged: Boolean, val variant: Any?)
+    private data class SearchKey(val start: BlockPos, val goal: Destination, val staged: Boolean, val variant: Any?)
 
     public companion object {
         /**
