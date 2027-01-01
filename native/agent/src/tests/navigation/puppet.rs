@@ -38,6 +38,7 @@ pub struct Puppet {
     destroying: Option<(BlockPos, u32)>,
     is_changed: bool,
     trampled: usize,
+    refused: usize,
 }
 
 /// @agent claude-opus-5-6
@@ -47,6 +48,7 @@ pub struct Walked {
     pub ending: Ending,
     pub pos: BlockPos,
     pub trampled: usize,
+    pub refused: usize,
 }
 
 const MIN: BlockPos = BlockPos::new(-32, 0, -32);
@@ -70,6 +72,7 @@ impl Puppet {
             destroying: None,
             is_changed: false,
             trampled: 0,
+            refused: 0,
         }
     }
 
@@ -90,6 +93,7 @@ impl Puppet {
                     ending,
                     pos: block_pos(self.player.pos),
                     trampled: self.trampled,
+                    refused: self.refused,
                 };
             }
         }
@@ -102,9 +106,12 @@ impl Puppet {
             self.terrain = Arc::new(self.terrain.update(self.world.region(MIN, MAX)));
         }
         let region = self.terrain.region();
-        let (fallen, from) = (self.player.fall_distance, self.player.pos);
+        let before = self.player;
         self.player.tick(region, &self.motion, &self.input);
-        let fallen = fallen + from.y - self.player.pos.y;
+        if before.is_refused(self.player.pos, region, &self.motion) {
+            self.refused += 1;
+        }
+        let fallen = before.fall_distance + before.pos.y - self.player.pos.y;
         let below = region.block(block_pos(self.player.pos - DVec3::Y * 0.2));
         if self.player.on_ground && fallen > 0.5 && below.is(BlockKind::Farmland) {
             self.trampled += 1;

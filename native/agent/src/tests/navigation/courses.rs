@@ -189,6 +189,7 @@ fn reaches_the_goal(
     assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+    assert_eq!(walked.refused, 0, "{walked:?}");
 }
 
 /// @agent claude-opus-5-6
@@ -218,6 +219,36 @@ fn spares_farmland(#[case] state_at: fn([i32; 3]) -> u16, #[case] goal: [i32; 3]
     let walked = puppet.walk(goal.into(), 1000);
     assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
     assert_eq!(walked.trampled, 0, "{walked:?}");
+}
+
+/// @agent claude-opus-5-6
+fn cave([_, y, z]: [i32; 3]) -> u16 {
+    match (y, z) {
+        (12.., 3..) | (7.., 10) => STONE,
+        (4..=9, 3..=20) => WATER,
+        _ => floor(y),
+    }
+}
+
+/// @agent claude-opus-5-6
+fn lake([x, y, z]: [i32; 3]) -> u16 {
+    match (x, y, z) {
+        (_, 12.., 12..) => STONE,
+        (_, 2..=9, 3..=24) => WATER,
+        _ => floor(y),
+    }
+}
+
+#[rstest]
+#[case::cave(cave, [0, 10, 24])]
+#[case::cave_side(cave, [5, 10, 24])]
+#[case::lake(lake, [0, 10, 28])]
+#[case::lake_side(lake, [9, 10, 28])]
+fn surfaces_below_a_ceiling(#[case] state_at: fn([i32; 3]) -> u16, #[case] goal: [i32; 3]) {
+    let mut puppet = Puppet::new(START, able(), |pos| state_at(pos.to_array()));
+    let walked = puppet.walk(goal.into(), 1000);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert_eq!(walked.refused, 0, "{walked:?}");
 }
 
 /// @agent claude-opus-5-6
@@ -279,4 +310,5 @@ fn changes_blocks_on_its_way(
     assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+    assert_eq!(walked.refused, 0, "{walked:?}");
 }
