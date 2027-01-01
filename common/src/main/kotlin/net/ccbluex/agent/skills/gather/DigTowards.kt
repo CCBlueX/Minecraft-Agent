@@ -84,11 +84,11 @@ internal fun Agent.digStart(target: BlockPos): BlockPos {
 private fun Agent.digStarts(target: BlockPos): List<BlockPos> {
     val feet = body.player.blockPosition()
     if (depth() > SURFACE || feet.y <= target.y) return listOf(feet)
-    val offsets = listOf(-BESIDE, 0, BESIDE)
+    val offsets = listOf(-FARTHER, -BESIDE, 0, BESIDE, FARTHER)
     return offsets.flatMap { dx -> offsets.map { dz -> target.offset(dx, 0, dz) } }.filter { it != target }
         .map { BlockPos(it.x, body.level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, it.x, it.z), it.z) }
         .filter { body.level.getFluidState(it.below()).isEmpty }
-        .sortedBy { it.distSqr(feet) }.ifEmpty { listOf(feet) }
+        .sortedBy { ticksToDig(feet, it, target) }.ifEmpty { listOf(feet) }
 }
 
 /**
@@ -98,11 +98,13 @@ private fun Agent.digStarts(target: BlockPos): List<BlockPos> {
  */
 internal fun Agent.ticksToDig(target: BlockPos): Double {
     val feet = body.player.blockPosition()
-    val start = digStarts(target).first()
-    return hypot((start.x - feet.x).toDouble(), (start.z - feet.z).toDouble()) * WALK_TICKS +
+    return ticksToDig(feet, digStarts(target).first(), target)
+}
+
+private fun ticksToDig(feet: BlockPos, start: BlockPos, target: BlockPos): Double =
+    hypot((start.x - feet.x).toDouble(), (start.z - feet.z).toDouble()) * WALK_TICKS +
         abs(start.y - target.y) * SHAFT_TICKS +
         (abs(start.x - target.x) + abs(start.z - target.z)) * TUNNEL_TICKS
-}
 
 /**
  * The straight legs [digTowards] takes from [from] to [to], a cell every other block.
@@ -127,6 +129,7 @@ internal fun digWay(from: BlockPos, to: BlockPos): List<BlockPos> {
 
 private const val SURFACE = 4
 private const val BESIDE = 4
+private const val FARTHER = 12
 private const val WALK_TICKS = 6.0
 private const val SHAFT_TICKS = 21.0
 private const val TUNNEL_TICKS = 40.0

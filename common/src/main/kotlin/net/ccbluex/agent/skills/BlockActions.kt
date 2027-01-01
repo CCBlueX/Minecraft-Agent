@@ -127,6 +127,7 @@ private suspend fun Agent.walk(goal: Vec3, radius: Double, isThere: () -> Boolea
  * A walk that got no block further in this many ticks, more than it takes to dig any stone, gets nowhere.
  */
 private const val STANDSTILL = 200
+private const val MEAL_TICKS = 60
 
 /**
  * The longest a walk to [goal] may take: a person walks a block in about 5 ticks; a way around or a dig takes longer.
@@ -309,6 +310,7 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
 }
 
 private suspend fun Agent.digWithSlot(pos: BlockPos, state: BlockState, slot: Int): Boolean {
+    finishMeal()
     try {
         val hotbar = if (slot >= 0) hold(slot) else -1.also { body.releaseHotbarSlot() }
         waitTicks(1)
@@ -326,6 +328,21 @@ private suspend fun Agent.digWithSlot(pos: BlockPos, state: BlockState, slot: In
     } finally {
         body.stopDestroy()
         body.releaseHotbarSlot()
+    }
+}
+
+/**
+ * Leaves the hand to a meal first, which a block dug at the same time would break off.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.finishMeal() {
+    fun isEating() = skills.eat?.wantsToEat == true
+    if (isEating()) {
+        tickConditional(MEAL_TICKS) {
+            takeMovement()
+            !isEating()
+        }
     }
 }
 

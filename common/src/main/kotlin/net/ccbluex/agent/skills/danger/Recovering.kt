@@ -27,14 +27,16 @@ import net.ccbluex.agent.skills.gather.digShaft
 import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.night.digIn
 import net.ccbluex.agent.skills.night.digOut
+import net.ccbluex.agent.skills.night.waitForMorning
+import net.ccbluex.agent.skills.night.wallCells
 import net.ccbluex.agent.skills.night.wallIn
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.entity.Inventory
 
 /**
- * Shuts itself in where it stands and waits until it has [health] again, or for a short while when it is too hungry to
- * heal, then digs on down where that is safe, out of reach of what waits outside, else itself free. False when it could
- * not close the walls.
+ * Shuts itself in where it stands and waits until it has [health] again, or when it is too hungry to heal for a short
+ * while, at night on the surface for the morning. Then it digs on down where that is safe, out of reach of what waits
+ * outside, else itself free. False when it could not close the walls.
  *
  * @agent claude-opus-5-6
  */
@@ -43,14 +45,27 @@ import net.ccbluex.agent.world.entity.Inventory
 public suspend fun Agent.recover(health: Float = 16f, maxTicks: Int = 1_200): Boolean {
     val player = body.player
     listener.step("shutting itself in to heal")
-    val isShut = pickaxeTier() > 0 && digIn() || wallIn(listOf(player.blockPosition()))
-    if (!isShut) return false
+    if (!shutIn()) return false
+    if (!canHeal() && depth() <= ESCAPE_LEVELS && body.level.isDarkOutside) waitForMorning()
     tickUntil { ticks ->
         takeMovement()
         val limit = if (canHeal()) maxTicks else maxTicks / 6
         !player.isAlive || player.health >= health || ticks >= limit
     }
     return depth() > ESCAPE_LEVELS && digShaft(ESCAPE_LEVELS) { true } > 0 || digOut()
+}
+
+/**
+ * In a tunnel it closes both ends, which is quicker than a hole to dig; in the open walls without a roof will do.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.shutIn(): Boolean {
+    val feet = body.player.blockPosition()
+    val isInTunnel = wallCells(body.level, listOf(feet)).size <= TUNNEL_ENDS
+    if (isInTunnel && wallIn(listOf(feet)) || pickaxeTier() > 0 && digIn()) return true
+    val stand = body.player.blockPosition()
+    return wallIn(listOf(stand)) || wallCells(body.level, listOf(stand)).all { it.y > stand.y + 1 }
 }
 
 private fun Agent.canHeal(): Boolean {
@@ -60,3 +75,4 @@ private fun Agent.canHeal(): Boolean {
 }
 
 private const val ESCAPE_LEVELS = 6
+private const val TUNNEL_ENDS = 4

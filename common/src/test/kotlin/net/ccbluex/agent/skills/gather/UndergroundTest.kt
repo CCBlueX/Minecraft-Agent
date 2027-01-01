@@ -213,6 +213,33 @@ class UndergroundTest {
     }
 
     @Test
+    fun `closes both ends of a tunnel to heal`() {
+        val world = rock().fill(-8, -12, 0, 8, -11, 0, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -12, 0))
+        harness.give(Items.STONE_PICKAXE)
+        harness.give(Items.COBBLESTONE, 16)
+        assertTrue(harness.run(maxTicks = 600) { recover(health = 30f, maxTicks = 1) })
+        for (x in listOf(-1, 1)) {
+            assertFalse(harness.run { body.level.getBlockState(BlockPos(x, -12, 0)).isAir })
+            assertFalse(harness.run { body.level.getBlockState(BlockPos(x, -11, 0)).isAir })
+        }
+    }
+
+    @Test
+    fun `digs to water behind the rock and closes it again`() {
+        val world = rock().fill(0, -30, 0, 0, -29, 0, Blocks.AIR.defaultBlockState())
+            .fill(8, -33, 2, 9, -32, 3, Blocks.WATER.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -30, 0))
+        harness.give(Items.STONE_PICKAXE)
+        harness.give(Items.COBBLESTONE, 16)
+        harness.give(Items.BUCKET)
+        harness.run(maxTicks = 2_000) {
+            repeat(2) { fillWater() }
+        }
+        assertEquals(1, harness.mcPlayer.inventory.countItem(Items.WATER_BUCKET))
+    }
+
+    @Test
     fun `gets out of lava`() {
         val world = rock().fill(0, 0, 0, 2, 0, 2, Blocks.LAVA.defaultBlockState())
         val harness = SpeedrunHarness(world, BlockPos(1, 0, 1))
