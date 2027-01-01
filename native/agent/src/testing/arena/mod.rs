@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod archery;
 mod combat;
 mod fighter;
 mod flight;
@@ -25,6 +26,7 @@ mod scenario;
 mod sparring;
 mod table;
 
+pub use archery::{Doing, Hits, hits};
 pub use fighter::Fighter;
 pub use kit::{Armor, Kit, catalog};
 pub use scenario::{Ground, Scenario, Side};

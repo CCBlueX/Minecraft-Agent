@@ -21,6 +21,7 @@ mod item;
 mod math;
 mod navigation;
 mod pathfinder;
+mod prediction;
 mod simulation;
 mod skills;
 mod testing;

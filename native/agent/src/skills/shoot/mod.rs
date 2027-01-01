@@ -17,6 +17,12 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod archer;
+pub(crate) mod hit_map;
+mod launch;
 mod pearl;
+mod release;
 
+pub use archer::{Aim, Archer, required_hit_chance};
+pub use launch::Clearance;
 pub use pearl::{Landing, Pearl};

@@ -222,6 +222,8 @@ impl Fighter {
             absorption: self.vitals.absorption,
             hurt_time: self.vitals.hurt_time,
             used_hand: hand,
+            is_sneaking: self.player.pose == Pose::Crouching,
+            is_sprinting: self.player.is_sprinting,
             main_hand: self.inventory.held().clone(),
             off_hand: self.inventory.get(OFFHAND).clone(),
             armor: [

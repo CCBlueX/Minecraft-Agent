@@ -21,4 +21,5 @@ mod agent;
 mod gear;
 mod plan;
 mod puppet;
+mod shoot;
 mod work;

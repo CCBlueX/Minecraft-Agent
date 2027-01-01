@@ -25,13 +25,14 @@ use crate::simulation::Shot;
 use crate::skills::Pace;
 use crate::skills::fight::opponent::{flat_distance, nearest_point};
 use crate::skills::fight::scene::Scene;
-use crate::skills::shoot;
+use crate::skills::shoot::{self, Clearance};
 
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct Bow {
     since: u64,
     draw: u64,
+    view: Option<Rotation>,
 }
 
 /// @agent claude-opus-5-6
@@ -110,20 +111,28 @@ impl Technique for Bow {
         }
         self.since = scene.tick;
         self.draw = scene.delay(20, 40);
+        self.view = None;
     }
 
     fn tick(&mut self, scene: &mut Scene) -> bool {
         scene.holds_attack = true;
         let (elapsed, distance) = (scene.tick - self.since, scene.flat_distance());
-        let shot = Shot::bow(elapsed.clamp(8, 20) as u32);
-        let aim = scene.lead(shot.unwrap_or(Shot::TRIDENT), 1.2);
-        scene.look(aim, Pace::Flick);
         if distance < 5.0 || scene.has_other_within(5.0) {
-            if elapsed >= 10 && scene.is_aimed(aim, 9.0) {
+            let is_drawn = elapsed >= 10;
+            if is_drawn && self.view.is_some_and(|view| scene.is_aimed(view, 9.0)) {
                 scene.body.release_item();
             }
             return false;
         }
+        let drawn = elapsed.clamp(8, 20) as u32;
+        let shot = Shot::bow(drawn).unwrap_or(Shot::TRIDENT);
+        let waits = elapsed < self.draw || self.is_worth_waiting(scene, shot, elapsed - self.draw);
+        let (region, target) = (scene.region(), scene.target.id);
+        let (archer, body) = (&mut *scene.archer, &*scene.body);
+        let aim = archer.aim_at(body, region, target, shot, Clearance::Any);
+        let aim = aim.map_or_else(|| scene.lead(shot, 1.2), |aim| aim.rotation);
+        self.view = Some(aim);
+        scene.look(aim, Pace::Flick);
         let back = -Rotation { x_rot: 0.0, ..aim }.view();
         let can_retreat =
             !scene.rules.guards_edges || scene.ground.has_floor_along(scene.player.pos, back, 4.5);
@@ -132,11 +141,30 @@ impl Technique for Bow {
             scene.holds_keys = true;
             scene.keys.forward = -1;
         }
-        if elapsed < self.draw || !scene.is_aimed(aim, 3.5) && elapsed < self.draw + 6 {
-            return true;
+        if !waits {
+            scene.body.release_item();
         }
-        scene.body.release_item();
-        false
+        waits
+    }
+}
+
+impl Bow {
+    fn is_worth_waiting(&self, scene: &mut Scene, shot: Shot, overdrawn: u64) -> bool {
+        if overdrawn >= 40 || !scene.body.is_using_item() {
+            return false;
+        }
+        let noise = scene.skill_level.noise;
+        let Some(view) = self
+            .view
+            .filter(|view| scene.is_aimed(*view, 1.0 + 3.0 * noise))
+        else {
+            return true;
+        };
+        let (region, target) = (scene.region(), scene.target.id);
+        let (archer, body) = (&mut *scene.archer, &*scene.body);
+        (overdrawn as f64) < 40.0 * scene.patience
+            && archer.can_predict(target)
+            && !archer.is_steady(body, region, target, shot, overdrawn as u32, view)
     }
 }
 
@@ -276,6 +304,7 @@ impl Technique for Pearl {
 
     fn can_use(&mut self, scene: &mut Scene) -> bool {
         (14.0..=45.0).contains(&scene.flat_distance())
+            && scene.target.on_ground
             && can_throw_pearl(scene)
             && scene.sees(&scene.target)
     }

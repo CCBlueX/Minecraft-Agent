@@ -26,8 +26,8 @@ use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::metadata::{
-    AbstractAgeableBaby, AbstractLiving, AbstractLivingUsingItem, CustomName, Health, ItemItem,
-    PlayerAbsorption, SheepSheared,
+    AbstractAgeableBaby, AbstractEntityShiftKeyDown, AbstractLiving, AbstractLivingUsingItem,
+    CustomName, Health, ItemItem, PlayerAbsorption, SheepSheared, Sprinting,
 };
 use azalea::entity::{
     ActiveEffects, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
@@ -53,6 +53,8 @@ pub(crate) struct Seen {
     is_sheared: Option<&'static SheepSheared>,
     absorption: Option<&'static PlayerAbsorption>,
     is_using_item: Option<&'static AbstractLivingUsingItem>,
+    is_sneaking: Option<&'static AbstractEntityShiftKeyDown>,
+    is_sprinting: Option<&'static Sprinting>,
     look: Option<&'static LookDirection>,
     effects: &'static ActiveEffects,
     looks: Option<&'static Looks>,
@@ -84,6 +86,8 @@ impl SeenItem<'_, '_> {
             max_health: health.max(20.0),
             absorption: self.absorption.map_or(0.0, |absorption| **absorption),
             used_hand: is_using.then_some(used_hand),
+            is_sneaking: self.is_sneaking.is_some_and(|is_sneaking| **is_sneaking),
+            is_sprinting: self.is_sprinting.is_some_and(|is_sprinting| **is_sprinting),
             hurt_time: looks.hurt_time,
             is_baby: self.is_baby.is_some_and(|is_baby| **is_baby),
             is_sheared: self.is_sheared.is_some_and(|is_sheared| **is_sheared),

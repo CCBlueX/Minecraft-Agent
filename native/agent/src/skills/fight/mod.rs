@@ -39,8 +39,9 @@ pub use technique::{Skill, Technique, Techniques};
 
 pub(super) use ground::{VOID_DEPTH, has_floor, is_solid};
 
+use super::shoot::Archer;
 use super::{Agent, Body, Entity, Pace, Personality, SkillLevel, Task};
-use crate::item::{ItemKind, OFFHAND};
+use crate::item::{ItemKind, MAIN, OFFHAND};
 use crate::math::{DVec3, gaussian};
 use crate::navigation::Rotation;
 use crate::pathfinder::route::Near;
@@ -77,6 +78,7 @@ pub struct Fight {
     pub rules: Rules,
     pub tactics: Tactics,
     pub techniques: Techniques,
+    pub archer: Archer,
     targets: Targets,
     footwork: Footwork,
     striking: Striking,
@@ -99,6 +101,7 @@ impl Fight {
             rules: Rules::default(),
             tactics: Tactics::default(),
             techniques: Techniques::vanilla(),
+            archer: Archer::default(),
             targets: Targets::default(),
             footwork: Footwork::default(),
             striking: Striking::new(&skill_level),
@@ -170,6 +173,7 @@ impl Fight {
             return Step::Stand;
         };
         self.seen_ticks += 1;
+        self.watch(body, region);
         let reaction = (self.rules.reaction * self.skill_level.reaction).round() as u32;
         let has_reacted = self.seen_ticks > reaction;
         let mut scene = Scene {
@@ -185,9 +189,11 @@ impl Fight {
             tactics: &self.tactics,
             skill_level: &self.skill_level,
             style: self.personality.fighting,
+            patience: self.personality.patience,
             proficiency: self.skill_level.proficiency(self.rules.blast_weight),
             random: &mut self.random,
             striking: &mut self.striking,
+            archer: &mut self.archer,
             popped_at: self.popped_at,
             active: self.techniques.active().map(|active| active.skill),
             look: None,
@@ -255,6 +261,16 @@ impl Fight {
         }
     }
 
+    fn watch(&mut self, body: &dyn Body, region: &Region) {
+        let inventory = body.inventory();
+        let has_bow = MAIN
+            .clone()
+            .any(|slot| body.catalog().kind(inventory.get(slot).item) == ItemKind::Bow);
+        if has_bow {
+            self.archer.tick(body, region);
+        }
+    }
+
     fn watch_totem(&mut self, body: &dyn Body, tick: u64) {
         let off_hand = body.inventory().get(OFFHAND).item;
         let has_totem = body.catalog().kind(off_hand) == ItemKind::Totem;
@@ -275,6 +291,7 @@ impl Fight {
         self.focus = None;
         self.techniques.forget();
         self.footwork.stop();
+        self.archer.clear();
         agent.act(|body| {
             if body.is_using_item() {
                 body.release_item();
