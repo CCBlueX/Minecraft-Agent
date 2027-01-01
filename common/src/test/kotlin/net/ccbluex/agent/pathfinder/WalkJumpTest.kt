@@ -262,6 +262,23 @@ class WalkJumpTest {
         }
     }
 
+    /**
+     * From some of these starts the jump only just misses; the player then moves to a better one instead of running.
+     *
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a run that hardly reaches is not started`() {
+        val world = TestWorld().fill(0, 0, 0, 0, 0, 0).fill(5, 0, -1, 5, 0, -1)
+        val missed = ArrayList<String>()
+        for (x in 0..8) for (z in 0..8) for (yRot in listOf(-95f, -103.7f, -110f)) {
+            val start = Vec3(0.1 + x * 0.1, 1.0, 0.1 + z * 0.1)
+            val lands = leap(world, start, BlockPos(0, 1, 0), BlockPos(5, 1, -1), startYRot = yRot, turnShare = 0.3f)
+            if (!lands) missed += "$start facing $yRot"
+        }
+        assertEquals(emptyList<String>(), missed)
+    }
+
     @Test
     fun `a diagonal jump started facing away is turned to before the run`() {
         val world = TestWorld().fill(0, 0, 0, 0, 0, 0).fill(4, 0, 3, 4, 0, 3)
