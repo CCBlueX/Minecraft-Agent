@@ -119,20 +119,32 @@ public class Dangers {
         val creeper = hostiles.filterIsInstance<Creeper>()
             .filter { it.distanceTo(player) < CREEPER_RANGE && player.hasLineOfSight(it) }
             .minByOrNull { it.distanceTo(player) }
-        if (creeper != null && !sheltered) {
+        if (creeper != null && (!sheltered || isReachedBy(player, creeper))) {
             if (guard(agent, creeper)) return true
-            agent.walkTo(player.position().add(away(player, creeper.position())), 1.0)
+            flee(agent, creeper.position())
             engage(agent, creeper, fight = false)
             return true
         }
         val raiders = if (sheltered) emptyList() else findRaiders(player)
         if (raiders.isNotEmpty()) {
             val centre = raiders.fold(Vec3.ZERO) { sum, mob -> sum.add(mob.position()) }.scale(1.0 / raiders.size)
-            agent.walkTo(player.position().add(away(player, centre)), 1.0)
+            flee(agent, centre)
             engage(agent, raiders.minBy { it.distanceTo(player) }, fight = false)
             return true
         }
         return engageOrRetreat(agent, player, hostiles, sheltered)
+    }
+
+    /**
+     * Whether [creeper] walks up to the shelter of [player] through a wall not closed yet.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isReachedBy(player: Player, creeper: Creeper): Boolean {
+        val feet = player.blockPosition()
+        return abs(creeper.y - player.y) < 1.5 && Direction.Plane.HORIZONTAL.any { side ->
+            player.level().getBlockState(feet.relative(side)).canBeReplaced()
+        }
     }
 
     /**
@@ -176,7 +188,7 @@ public class Dangers {
         if (outmatched && near.isEmpty()) return threat != null && calm(agent)
         if (outmatched && !sheltered && !isCornered(player, near, target)) {
             val centre = near.fold(Vec3.ZERO) { sum, mob -> sum.add(mob.position()) }.scale(1.0 / near.size)
-            agent.walkTo(player.position().add(away(player, centre)), 1.0)
+            flee(agent, centre)
             engage(agent, target, fight = false)
         } else {
             engage(agent, target, fight = true)
@@ -236,12 +248,9 @@ public class Dangers {
         if (fight) agent.skills.fight?.engage(mob) else agent.skills.fight?.disengage()
     }
 
-    private fun away(player: Player, from: Vec3): Vec3 {
-        val delta = player.position().subtract(from).multiply(1.0, 0.0, 1.0)
-        if (delta.lengthSqr() >= 1.0E-4) return delta.normalize().scale(FLEE_DISTANCE)
-        val back = player.getViewVector(1f).multiply(-1.0, 0.0, -1.0)
-        val unit = if (back.lengthSqr() >= 1.0E-4) back.normalize() else Vec3(0.0, 0.0, 1.0)
-        return unit.scale(FLEE_DISTANCE)
+    private fun flee(agent: Agent, from: Vec3) {
+        val player = agent.body.player
+        agent.walkTo(wayOut(player.level(), player.blockPosition(), from), 0.5)
     }
 
     private fun isArmed(player: Player): Boolean = (0 until Inventory.INVENTORY_SIZE).any {
@@ -306,7 +315,6 @@ public class Dangers {
         const val SHELTERED_RANGE = 4.0
         const val CREEPER_RANGE = 5.0
         const val GUARD_TICKS = 100
-        const val FLEE_DISTANCE = 8.0
         const val PATROL_RANGE = 24.0
         const val RAIDER_DY = 8.0
         val RAIDERS = setOf("minecraft:pillager", "minecraft:vindicator", "minecraft:evoker", "minecraft:ravager")
