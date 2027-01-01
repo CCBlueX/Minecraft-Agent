@@ -169,6 +169,13 @@ impl Search {
         }
     }
 
+    pub fn stop(&mut self) -> Option<&Outcome<Route>> {
+        if self.outcome.is_none() {
+            self.outcome = Some(self.closest_or(Failure::TooComplex));
+        }
+        self.outcome.as_ref()
+    }
+
     pub fn preview(&self) -> Option<Vec<BlockPos>> {
         (self.nearest.1 != START).then(|| self.nodes.path(self.nearest.1))
     }

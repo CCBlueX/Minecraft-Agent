@@ -18,6 +18,7 @@
  */
 
 mod player;
+mod search;
 mod world;
 
 use crate::error::ma_last_error;
