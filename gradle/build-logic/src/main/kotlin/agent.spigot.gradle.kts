@@ -55,13 +55,6 @@ fun javaLauncher() = extensions.getByType<JavaToolchainService>().launcherFor {
 }
 
 /**
- * The library written in Rust for this machine, none without a Rust toolchain.
- */
-val natives = configurations.dependencyScope("natives")
-val nativeFiles = configurations.resolvable("nativeFiles") { extendsFrom(natives.get()) }
-dependencies.add(natives.name, project(":native"))
-
-/**
  * A headless 1.8.8 server in build/<directory> with [plugins] (plugin jar tasks), from the jar named by
  * -PserverJar, which is not published anywhere. A [fresh] server generates its worlds anew.
  */
@@ -73,8 +66,6 @@ fun registerServer(name: String, directory: String, description: String, plugins
         val runDir = layout.buildDirectory.dir(directory)
         val jars = plugins.map { task -> task.flatMap { it.archiveFile } }
         jars.forEach { inputs.file(it) }
-        val native = files(nativeFiles).asFileTree
-        inputs.files(native)
         timeout = java.time.Duration.ofMinutes(10)
         standardInput = System.`in`
         doFirst {
@@ -95,7 +86,6 @@ fun registerServer(name: String, directory: String, description: String, plugins
             commandLine(
                 javaLauncher().get().executablePath.asFile.absolutePath,
                 "-Xmx1g", "-Dcom.mojang.eula.agree=true", "-Djava.awt.headless=true", "-Dterminal.jline=false",
-                *native.files.map { "-Dnet.ccbluex.agent.native=$it" }.toTypedArray(),
                 "-jar", file(serverJar.get()).absolutePath, "nogui",
             )
         }

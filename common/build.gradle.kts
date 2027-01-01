@@ -10,7 +10,18 @@ kotlin {
     compilerOptions.optIn.add("net.ccbluex.agent.ExperimentalAgentApi")
 }
 
+val nativeList = configurations.dependencyScope("nativeList")
+val nativeListFiles = configurations.resolvable("nativeListFiles") {
+    extendsFrom(nativeList.get())
+    attributes.attribute(Category.CATEGORY_ATTRIBUTE, objects.named("native-list"))
+}
+
+tasks.processResources {
+    from(nativeListFiles) { into("net/ccbluex/agent/natives") }
+}
+
 dependencies {
+    nativeList(project(":natives"))
     // The game ships both; the 1.8 plugin bundles them.
     compileOnlyApi(libs.fastutil)
     compileOnlyApi(libs.slf4j.api)
