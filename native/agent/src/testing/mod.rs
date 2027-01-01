@@ -58,6 +58,8 @@ pub const OBSIDIAN: u16 = 53;
 pub const RESPAWN_ANCHOR: u16 = 54;
 pub const CHARGED_ANCHOR: u16 = 55;
 pub const PLANKS: u16 = 56;
+pub const WOOL: u16 = 57;
+pub const BED: u16 = 58;
 
 /// @agent claude-opus-5-6
 pub fn registry(mechanics: Mechanics) -> Registry {
@@ -222,7 +224,7 @@ pub fn registry(mechanics: Mechanics) -> Registry {
     });
     shapes.push(boxes(&[[0.0, 0.0, 0.0, 1.0, 0.9375, 1.0]]));
     blocks.push(kind(BlockKind::Farmland));
-    for _ in [OBSIDIAN, RESPAWN_ANCHOR, CHARGED_ANCHOR, PLANKS] {
+    for _ in [OBSIDIAN, RESPAWN_ANCHOR, CHARGED_ANCHOR, PLANKS, WOOL] {
         states.push(BlockState {
             block: blocks.len() as u16,
             collision_shape: 1,
@@ -232,6 +234,14 @@ pub fn registry(mechanics: Mechanics) -> Registry {
         });
         blocks.push(Block::default());
     }
+    states.push(BlockState {
+        block: blocks.len() as u16,
+        collision_shape: shapes.len() as u16,
+        outline_shape: shapes.len() as u16,
+        ..BlockState::default()
+    });
+    shapes.push(boxes(&[[0.0, 0.0, 0.0, 1.0, 0.5625, 1.0]]));
+    blocks.push(kind(BlockKind::Bed));
     for id in [SLAB, TOP_SLAB, ICE, BLUE_ICE, SLIME, SOUL_SAND] {
         let face = if id == SLAB {
             Direction::Down

@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+pub mod bedwars;
 mod bridge;
 mod duels;
 mod game;

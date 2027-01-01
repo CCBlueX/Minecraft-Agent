@@ -39,6 +39,7 @@ use hold::falls_into_void;
 #[derive(Debug, Default)]
 pub struct VoidRescue {
     pub spawn: Option<DVec3>,
+    pub lets_go: bool,
     safe_ground: Option<DVec3>,
     is_falling: bool,
     pearl_at: u64,
@@ -166,6 +167,9 @@ impl VoidRescue {
 
 impl Task for VoidRescue {
     fn tick(&mut self, agent: &Agent) {
+        if self.lets_go {
+            return;
+        }
         let (terrain, tick) = (agent.terrain(), agent.ticks());
         let region = terrain.region();
         if let Some(keys) = agent.act(|body| self.step(body, region, tick)) {
@@ -176,7 +180,7 @@ impl Task for VoidRescue {
 
     fn guard(&mut self, body: &dyn Body, terrain: &Terrain, input: Input) -> Input {
         let (player, region) = (body.player(), terrain.region());
-        if self.is_falling {
+        if self.is_falling || self.lets_go {
             return input;
         }
         if !player.on_ground {

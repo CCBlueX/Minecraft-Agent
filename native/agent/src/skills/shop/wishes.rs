@@ -86,6 +86,23 @@ const ARMOR: [Wish; 3] = [
 ];
 
 impl Wish {
+    pub(crate) const STONE_SWORD: Self = SWORDS[0];
+    pub(crate) const IRON_SWORD: Self = SWORDS[1];
+    pub(crate) const CHAIN_ARMOR: Self = ARMOR[0];
+    pub(crate) const PICKAXE: Self = Self {
+        buy: "wooden_pickaxe",
+        ..wish("pickaxe", &["*_pickaxe"], 0.45)
+    };
+    pub(crate) const SHEARS: Self = wish("shears", &["shears"], 0.3);
+
+    /// @agent claude-opus-5-6
+    pub(crate) const fn wool(amount: u32, urgency: f64) -> Self {
+        Self {
+            amount,
+            ..wish("wool", &["*_wool"], urgency)
+        }
+    }
+
     pub fn is_met(&self, inventory: &Inventory, catalog: &Catalog) -> bool {
         let owned = count(inventory, catalog, |name| {
             let mut owned = self.owned.iter();
@@ -118,14 +135,7 @@ impl Wishes {
     pub fn ladder(&self, inventory: &Inventory, catalog: &Catalog, seconds: u32) -> Vec<Wish> {
         let wool = count(inventory, catalog, |name| name.ends_with("_wool"));
         let aggression = self.personality.aggression;
-        let wool = Wish {
-            amount: 16,
-            ..wish("wool", &["*_wool"], if wool < 8 { 0.85 } else { 0.35 })
-        };
-        let pickaxe = Wish {
-            buy: "wooden_pickaxe",
-            ..wish("pickaxe", &["*_pickaxe"], 0.45)
-        };
+        let wool = Wish::wool(16, if wool < 8 { 0.85 } else { 0.35 });
         let better = wish(
             "better pickaxe",
             &["iron_pickaxe", "golden_pickaxe", "diamond_pickaxe"],
@@ -135,9 +145,9 @@ impl Wishes {
             (true, wool),
             (true, SWORDS[0]),
             (true, ARMOR[0]),
-            (aggression > 0.35 || seconds > 240, pickaxe),
+            (aggression > 0.35 || seconds > 240, Wish::PICKAXE),
             (true, SWORDS[1]),
-            (aggression > 0.5, wish("shears", &["shears"], 0.3)),
+            (aggression > 0.5, Wish::SHEARS),
             (true, ARMOR[1]),
             (seconds > 300, better),
             (true, wish("golden apple", &["golden_apple"], 0.3)),

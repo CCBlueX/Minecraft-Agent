@@ -35,6 +35,18 @@ pub enum Currency {
 }
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shelf {
+    #[default]
+    Shown,
+    Slot {
+        page: Option<usize>,
+        slot: usize,
+    },
+    Trade(usize),
+}
+
+/// @agent claude-opus-5-6
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offer {
     pub name: String,
@@ -42,6 +54,7 @@ pub struct Offer {
     pub currency: Currency,
     pub price: u32,
     pub is_upgrade: bool,
+    pub shelf: Shelf,
 }
 
 /// @agent claude-opus-5-6
@@ -65,7 +78,7 @@ impl Currency {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn count(
+pub(crate) fn count(
     inventory: &Inventory,
     catalog: &Catalog,
     is_wanted: impl Fn(&str) -> bool,
@@ -83,6 +96,7 @@ impl Offer {
             currency,
             price,
             is_upgrade: false,
+            shelf: Shelf::Shown,
         }
     }
 
@@ -91,6 +105,11 @@ impl Offer {
             is_upgrade: true,
             ..Self::item(name, 1, currency, price)
         }
+    }
+
+    /// @agent claude-opus-5-6
+    pub fn on(self, shelf: Shelf) -> Self {
+        Self { shelf, ..self }
     }
 
     pub fn is_affordable(&self, inventory: &Inventory, catalog: &Catalog) -> bool {
@@ -102,6 +121,15 @@ impl Offer {
 impl Catalogue {
     pub fn upgrade(&self, name: &str) -> Option<&Offer> {
         self.upgrades.iter().find(|offer| offer.name == name)
+    }
+
+    /// @agent claude-opus-5-6
+    pub fn is_next(&self, offer: &Offer) -> bool {
+        let mut levels = self
+            .upgrades
+            .iter()
+            .filter(|other| other.name == offer.name);
+        levels.nth(self.tier(&offer.name) as usize) == Some(offer)
     }
 
     pub fn tier(&self, name: &str) -> u32 {

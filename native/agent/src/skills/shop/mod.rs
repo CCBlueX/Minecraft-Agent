@@ -22,5 +22,6 @@ mod catalogue;
 mod wishes;
 
 pub use buying::Counter;
-pub use catalogue::{Catalogue, Currency, Offer};
+pub(crate) use catalogue::count;
+pub use catalogue::{Catalogue, Currency, Offer, Shelf};
 pub use wishes::{Wish, Wishes};

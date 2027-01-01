@@ -17,10 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::catalogue::{Offer, count};
+use super::catalogue::{Offer, Shelf, count};
 use crate::item::{Click, MenuKind};
 use crate::skills::{Agent, Obstacle};
-use crate::tick::{next_tick, requires, tick_within, within};
+use crate::tick::{next_tick, requires, tick_within, wait_ticks, within};
 use std::sync::Arc;
 
 /// @agent claude-opus-5-6
@@ -30,26 +30,41 @@ pub trait Counter: Sync {
 
 /// @agent claude-opus-5-6
 impl Counter for i32 {
+    /// @agent claude-opus-5-6
     async fn buy(&self, agent: &Agent, offer: &Offer) {
-        let Some(item) = agent.catalog().item(&offer.name) else {
-            return;
+        let (page, slot) = match offer.shelf {
+            Shelf::Trade(index) => {
+                let _ = agent.trade(*self, index, 1).await;
+                return;
+            }
+            Shelf::Slot { page, slot } => (page, Some(slot)),
+            Shelf::Shown => (None, None),
         };
-        let shown = || {
+        let item = agent.catalog().item(&offer.name);
+        let slot_of_offer = || {
             agent.read(|body| {
                 let menu = body.menu();
-                let mut own = menu.own_slots();
-                let found = own.find(|slot| menu.slots[*slot].item == item);
-                found.filter(|_| menu.kind == MenuKind::Container)
+                let is_open = menu.kind == MenuKind::Container;
+                let mut own = menu.own_slots().filter(|_| is_open);
+                match slot {
+                    Some(slot) => own.find(|own| *own == slot),
+                    None => own.find(|slot| Some(menu.slots[*slot].item) == item),
+                }
             })
         };
-        while shown().is_none() {
+        let click = |slot| agent.act(|body| body.click(Click::Left(slot)));
+        while slot_of_offer().is_none() {
             if !agent.interact_with(*self).await {
                 return;
             }
-            tick_within(20, || shown().is_some()).await;
+            tick_within(20, || slot_of_offer().is_some()).await;
         }
-        if let Some(slot) = shown() {
-            agent.act(|body| body.click(Click::Left(slot)));
+        if let Some(page) = page {
+            click(page);
+            wait_ticks(5).await;
+        }
+        if let Some(slot) = slot_of_offer() {
+            click(slot);
         }
     }
 }

@@ -26,7 +26,7 @@ use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
 use crate::skills::{Body, Entity, Hand, Living, Screen, Vitals};
-use crate::testing::{AIR, BLUE_ICE, HONEY, ICE, SLIME, STONE, world};
+use crate::testing::{AIR, BED, BLUE_ICE, HONEY, ICE, SLIME, STONE, WOOL, world};
 use crate::tests::item::{catalog_with, item, stack};
 use crate::world::{Mechanics, World};
 use std::sync::{Arc, LazyLock};
@@ -40,12 +40,13 @@ pub const FURNACE: u16 = HONEY;
 
 const MIN: BlockPos = BlockPos::new(-32, 0, -32);
 const MAX: BlockPos = BlockPos::new(31, 63, 31);
-const DROPS: [(u16, &str, &str); 5] = [
+const DROPS: [(u16, &str, &str); 6] = [
     (STONE, "stone", "cobblestone"),
     (LOG, "oak_log", "oak_log"),
     (IRON_ORE, "iron_ore", "raw_iron"),
     (TABLE, "crafting_table", "crafting_table"),
     (FURNACE, "furnace", "furnace"),
+    (WOOL, "white_wool", "white_wool"),
 ];
 
 /// @agent claude-opus-5-6
@@ -74,6 +75,7 @@ pub fn catalog() -> &'static Arc<Catalog> {
         for (state, name, _) in DROPS {
             names[usize::from(world.registry().state(state).block)] = name.into();
         }
+        names[usize::from(world.registry().state(BED).block)] = "red_bed".into();
         catalog_with(names, &["item", "cow", "sheep", "zombie", "creeper"])
     });
     &CATALOG
