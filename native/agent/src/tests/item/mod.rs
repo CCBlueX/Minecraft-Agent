@@ -23,7 +23,7 @@ mod recipes;
 use crate::item::{Catalog, Item, ItemFacts, ItemStack};
 use std::sync::{Arc, LazyLock};
 
-const ITEMS: [(&str, u32, u32, u8); 41] = [
+const ITEMS: [(&str, u32, u32, u8); 43] = [
     ("air", 64, 0, 0),
     ("oak_log", 64, 0, 0),
     ("oak_planks", 64, 0, 0),
@@ -65,6 +65,8 @@ const ITEMS: [(&str, u32, u32, u8); 41] = [
     ("string", 64, 0, 0),
     ("arrow", 64, 0, 0),
     ("water_bucket", 1, 0, 0),
+    ("bone_meal", 64, 0, 0),
+    ("egg", 16, 0, 0),
 ];
 
 /// @agent claude-opus-5-6

@@ -47,11 +47,15 @@ impl Farm {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, strum::Display)]
 pub enum Work {
+    #[strum(to_string = "harvest {0}")]
     Harvest(BlockPos),
+    #[strum(to_string = "sow on {soil}")]
     Sow { soil: BlockPos, seed: Item },
+    #[strum(to_string = "fertilize {0}")]
     Fertilize(BlockPos),
+    #[strum(to_string = "till {0}")]
     Till(BlockPos),
 }
 

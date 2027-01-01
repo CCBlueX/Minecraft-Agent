@@ -18,7 +18,7 @@
  */
 
 use crate::item::Item;
-use crate::math::{BlockPos, IVec3};
+use crate::math::{BlockPos, Direction, IVec3};
 use crate::skills::blocks::is_open;
 use crate::skills::obstacle::Obstacle;
 use crate::skills::{Agent, Scan, is_dry};
@@ -79,7 +79,7 @@ impl Agent {
 
     pub(in crate::skills) async fn take_back(&self, pos: BlockPos, items: &[Item]) -> bool {
         self.hold_best_pickaxe();
-        self.walk_into_reach(pos).await
+        self.walk_into_reach(pos, &Direction::ALL).await
             && self.break_block(pos).await
             && self.pick_up(items, 4.0).await > 0
     }
@@ -138,7 +138,7 @@ impl Agent {
                 && is_open(region, *pos + IVec3::Y)
                 && region.fluid_state(*pos).is_empty()
                 && region.collision_shape(*pos - IVec3::Y).is_block()
-                && self.can_reach(*pos - IVec3::Y)
+                && self.can_reach(*pos - IVec3::Y, &[Direction::Up])
         })
     }
 
@@ -149,7 +149,7 @@ impl Agent {
             !is_open(region, *pos)
                 && region.collision_shape(*pos - IVec3::Y).is_block()
                 && is_dry(region, *pos, 1)
-                && self.can_reach(*pos)
+                && self.can_reach(*pos, &Direction::ALL)
         })
     }
 }

@@ -19,7 +19,7 @@
 
 use super::{Resource, pickaxe_tier};
 use crate::item::Item;
-use crate::math::{BlockPos, IVec3};
+use crate::math::{BlockPos, Direction, IVec3};
 use crate::skills::obstacle::Obstacle;
 use crate::skills::{Agent, Scan, is_dry, is_exposed};
 use crate::tick::within;
@@ -63,7 +63,7 @@ impl Agent {
                 continue;
             };
             let way = within(1200, async {
-                self.walk_into_reach(pos).await && self.mine(pos, &drops).await
+                self.walk_into_reach(pos, &Direction::ALL).await && self.mine(pos, &drops).await
             });
             if way.await != Some(true) {
                 skipped.insert(pos);
@@ -131,6 +131,7 @@ impl Agent {
             let is_kept = skipped.contains(pos) || *pos == center - IVec3::Y;
             !is_kept
                 && allows(*pos)
+                && terrain.can_break(*pos)
                 && is_exposed(region, *pos)
                 && match resource {
                     Resource::Logs => is_tree(),

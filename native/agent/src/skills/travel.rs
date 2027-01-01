@@ -30,6 +30,7 @@ const REACH: f64 = 4.2;
 /// @agent claude-opus-5-6
 pub struct Reach {
     pub pos: BlockPos,
+    pub sides: Vec<Direction>,
     pub terrain: Arc<Terrain>,
 }
 
@@ -37,14 +38,15 @@ impl Goal for Reach {
     fn is_goal(&self, feet: BlockPos) -> bool {
         let way = self.pos - feet;
         let beside = way.x.abs() + way.z.abs();
-        if beside == 1 && (0..=1).contains(&way.y) || beside == 0 && way.y == 2 {
+        let is_next = beside == 1 && (0..=1).contains(&way.y) || beside == 0 && way.y == 2;
+        if is_next && self.sides.len() == Direction::ALL.len() {
             return true;
         }
         let eye = feet.as_dvec3() + DVec3::new(0.5, 1.62, 0.5);
         let is_near = eye.distance(self.pos.as_dvec3() + 0.5) < REACH;
         is_near && {
             let region = self.terrain.region();
-            find_visible(region, eye, self.pos, &Direction::ALL, REACH).is_some()
+            find_visible(region, eye, self.pos, &self.sides, REACH).is_some()
         }
     }
 
@@ -100,9 +102,20 @@ impl Agent {
         self.ending_of(walk).unwrap_or(Ending::Stopped)
     }
 
-    pub async fn walk_into_reach(&self, pos: BlockPos) -> bool {
-        let terrain = self.terrain();
-        let reach = Reach { pos, terrain };
+    fn reach(&self, pos: BlockPos, sides: &[Direction]) -> Reach {
+        Reach {
+            pos,
+            sides: sides.to_vec(),
+            terrain: self.terrain(),
+        }
+    }
+
+    pub fn can_reach(&self, pos: BlockPos, sides: &[Direction]) -> bool {
+        self.reach(pos, sides).is_goal(self.feet())
+    }
+
+    pub async fn walk_into_reach(&self, pos: BlockPos, sides: &[Direction]) -> bool {
+        let reach = self.reach(pos, sides);
         let is_there = reach.is_goal(self.feet());
         is_there || self.walk_with(reach, self.digging()).await == Ending::Arrived
     }

@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::item::{Catalog, Click, Item, ItemStack, MenuKind};
+use crate::item::{Catalog, Item, ItemStack, MenuKind};
 use crate::skills::Agent;
 use crate::skills::obstacle::Obstacle;
 use crate::tick::{next_tick, tick_within};
@@ -74,17 +74,11 @@ impl Agent {
 
     async fn tend(&self, input: Item, result: Item, count: u32) -> Result<(), Obstacle> {
         next_tick().await;
-        self.act(|body| {
-            for slot in [INPUT, FUEL, RESULT] {
-                if !body.menu().slots[slot].is_empty() {
-                    body.click(Click::QuickMove(slot));
-                }
-            }
-        });
+        self.take_out([INPUT, FUEL, RESULT]);
         let catalog = self.catalog();
         let refused = || Obstacle::Refused(catalog.name(result).into());
         let before = self.read(|body| body.inventory().count(&[result]));
-        self.fill(INPUT, &[input], count);
+        self.move_items(&[input], INPUT, count);
         let mut idle = 0;
         while !self.has(&[result], before + count) {
             if !self.is_open(MenuKind::Furnace) {
@@ -105,15 +99,11 @@ impl Agent {
                 }
             }
             if slot(INPUT).is_empty() || slot(RESULT).count >= 32 {
-                self.act(|body| body.click(Click::QuickMove(RESULT)));
+                self.take_out([RESULT]);
                 next_tick().await;
             }
         }
-        self.act(|body| {
-            if !body.menu().slots[FUEL].is_empty() {
-                body.click(Click::QuickMove(FUEL));
-            }
-        });
+        self.take_out([FUEL]);
         Ok(())
     }
 
@@ -132,36 +122,7 @@ impl Agent {
         });
         if let Some(fuel) = fuel {
             let wanted = (count * TICKS).div_ceil(burns(&fuel));
-            self.fill(FUEL, &[fuel.item], wanted);
+            self.move_items(&[fuel.item], FUEL, wanted);
         }
-    }
-
-    fn fill(&self, target: usize, items: &[Item], count: u32) {
-        self.act(|body| {
-            let mut left = count;
-            while left > 0 {
-                let menu = body.menu();
-                let source = menu
-                    .player_slots()
-                    .find(|(_, stack)| stack.count > 0 && items.contains(&stack.item));
-                let Some((source, stack)) = source else {
-                    return;
-                };
-                let moved = stack.count.min(left);
-                let is_whole = moved == stack.count;
-                body.click(Click::Left(source));
-                if is_whole {
-                    body.click(Click::Left(target));
-                } else {
-                    for _ in 0..moved {
-                        body.click(Click::Right(target));
-                    }
-                }
-                if !body.menu().carried.is_empty() {
-                    body.click(Click::Left(source));
-                }
-                left -= moved;
-            }
-        });
     }
 }

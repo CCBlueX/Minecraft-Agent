@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::item::{Click, Item, MenuKind, Recipe};
+use crate::item::{Click, Recipe};
 use crate::skills::Agent;
 use crate::skills::obstacle::Obstacle;
 use crate::tick::{next_tick, tick_within};
@@ -89,86 +89,29 @@ impl Agent {
                 continue;
             };
             let target = grid.start + cell / recipe.width * width + cell % recipe.width;
-            let mut left = batch;
-            while left > 0 {
-                let laid = self.lay_cell(items, target, left);
-                if laid == 0 {
-                    let name = self.catalog().name(items[0]).into();
-                    return Err(Obstacle::Missing(name));
-                }
-                left -= laid;
+            if self.move_items(items, target, batch) < batch {
+                let name = self.catalog().name(items[0]).into();
+                return Err(Obstacle::Missing(name));
             }
             next_tick().await;
         }
         Ok(())
     }
 
-    fn lay_cell(&self, items: &[Item], target: usize, count: u32) -> u32 {
+    fn clear_grid(&self) {
+        let Some((_, grid)) = self.read(|body| body.menu().kind.grid()) else {
+            return;
+        };
         self.act(|body| {
             let menu = body.menu();
-            let laid = menu.slots[target].item;
-            let source = menu.player_slots().find(|(_, stack)| {
-                let fits = menu.slots[target].is_empty() || stack.item == laid;
-                !stack.is_empty() && items.contains(&stack.item) && fits
-            });
-            let Some((source, stack)) = source else {
-                return 0;
-            };
-            let available = stack.count;
-            body.click(Click::Left(source));
-            if available <= count {
-                body.click(Click::Left(target));
-                return available;
-            }
-            for _ in 0..count {
-                body.click(Click::Right(target));
-            }
-            body.click(Click::Left(source));
-            count
-        })
-    }
-
-    fn clear_grid(&self) {
-        self.act(|body| {
-            let Some((_, grid)) = body.menu().kind.grid() else {
-                return;
-            };
-            if !body.menu().carried.is_empty() {
-                let free = body
-                    .menu()
-                    .player_slots()
-                    .find(|(_, stack)| stack.is_empty());
-                if let Some((slot, _)) = free {
-                    body.click(Click::Left(slot));
-                }
-            }
-            for slot in grid {
-                if body
-                    .menu()
-                    .slots
-                    .get(slot)
-                    .is_some_and(|stack| !stack.is_empty())
-                {
-                    body.click(Click::QuickMove(slot));
-                }
+            let is_carrying = !menu.carried.is_empty();
+            let free = menu
+                .player_slots()
+                .find_map(|(slot, stack)| stack.is_empty().then_some(slot));
+            if let Some(slot) = free.filter(|_| is_carrying) {
+                body.click(Click::Left(slot));
             }
         });
-    }
-
-    pub async fn craft_item(&self, item: Item, count: u32) -> Result<(), Obstacle> {
-        let catalog = self.catalog();
-        let recipe = self.read(|body| {
-            let has = |recipe: &&Recipe| {
-                let mut ingredients = recipe.ingredients().into_iter();
-                ingredients.all(|(items, count)| body.inventory().count(&items) >= count)
-            };
-            catalog.recipes().of(item).find(has).cloned()
-        });
-        let recipe = recipe.ok_or_else(|| Obstacle::Missing(catalog.name(item).into()))?;
-        self.craft(&recipe, count.div_ceil(recipe.count)).await
-    }
-
-    pub(super) fn is_open(&self, kind: MenuKind) -> bool {
-        self.read(|body| body.menu().kind == kind)
+        self.take_out(grid);
     }
 }
