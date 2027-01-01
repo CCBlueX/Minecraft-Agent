@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.walk.BreakTimes
+import net.ccbluex.agent.simulation.BlockGrid
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
@@ -50,7 +51,19 @@ internal class WalkingBody private constructor(
     constructor(world: TestWorld, feet: Vec3) : this(world, TestBody(TestLevel(world).player(feet)))
 
     val handle = base.handle
-    private val motion = PlayerMotion(world.terrain())
+    private val motion = PlayerMotion(object : BlockGrid {
+        override val generation get() = handle.tickCount.toLong()
+        override fun state(x: Int, y: Int, z: Int) = world.getBlockState(BlockPos(x, y, z))
+        override fun shape(x: Int, y: Int, z: Int) =
+            BlockPos(x, y, z).let { world.getBlockState(it).getCollisionShape(world, it) }
+    })
+
+    /**
+     * Whether the keys still move this player.
+     */
+    var canMove = true
+
+    private val looks = HashMap<LookPurpose, ViewRotation>()
     private var digging: BlockPos? = null
     private var digTicks = 0
 
@@ -62,6 +75,10 @@ internal class WalkingBody private constructor(
 
     override val sentRotation: ViewRotation
         get() = ViewRotation(handle.yRot, handle.xRot)
+
+    override fun look(rotation: ViewRotation, purpose: LookPurpose) {
+        looks[purpose] = rotation
+    }
 
     override fun selectHotbarSlot(slot: Int) {
         handle.inventory.selectedSlot = slot
@@ -93,17 +110,20 @@ internal class WalkingBody private constructor(
         world.set(cell.x, cell.y, cell.z, block.defaultBlockState())
         handle.mainHandItem.shrink(1)
         navigator.blockChanged(cell)
+        navigator.blockConfirmed(cell, world.getBlockState(cell))
         return true
     }
 
     fun tick() {
+        base.press(Input.EMPTY, exact = true)
         navigator.tick()
-        base.looked?.let {
+        looks.maxByOrNull { it.key.rank() }?.value?.let {
             handle.yRot = it.yRot
             handle.xRot = it.xRot
         }
+        looks.clear()
         dig()
-        walk(base.pressed)
+        walk(if (canMove) base.pressed else Input.EMPTY)
         handle.tickCount++
         Thread.sleep(1)
     }
