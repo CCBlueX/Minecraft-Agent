@@ -117,7 +117,7 @@ internal class WalkingBody private constructor(
     fun tick() {
         base.press(Input.EMPTY, exact = true)
         navigator.tick()
-        looks.maxByOrNull { it.key.rank() }?.value?.let {
+        STRONGEST_FIRST.firstNotNullOfOrNull(looks::get)?.let {
             handle.yRot = it.yRot
             handle.xRot = it.xRot
         }
@@ -163,5 +163,9 @@ internal class WalkingBody private constructor(
             }
         }
         return ending
+    }
+
+    private companion object {
+        val STRONGEST_FIRST = listOf(LookPurpose.STEER, LookPurpose.AIM, LookPurpose.MOVEMENT, LookPurpose.VIEW)
     }
 }
