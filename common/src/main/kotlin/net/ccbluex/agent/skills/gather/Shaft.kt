@@ -46,11 +46,12 @@ public suspend fun Agent.digShaft(
 ): Int {
     val player = body.player
     val top = player.blockY
+    var asides = 0
     while (player.isAlive && pickaxeTier() > 0 && top - player.blockY < levels) {
         val feet = player.blockPosition()
         if (feet.y <= body.level.minY + 5 || !onStep.test(feet)) break
         if (canDigDown(feet, mayOpen) && digFloor(feet)) continue
-        if (!tunnelAside { canDigDown(it, mayOpen) }) break
+        if (++asides > MAX_ASIDES || !tunnelAside { it != feet && canDigDown(it, mayOpen) }) break
     }
     return top - player.blockY
 }
@@ -64,7 +65,9 @@ private fun Agent.mayOpenTo(cell: BlockPos): Boolean =
 private suspend fun Agent.digFloor(feet: BlockPos): Boolean {
     val centre = Vec3.atBottomCenterOf(feet)
     if (body.player.position().distanceTo(centre) > 0.2) goTo(centre, 0.15)
-    if (!dig(feet.below(), forDrops = false)) return false
+    val floor = feet.below()
+    val isOpen = body.level.getBlockState(floor).getCollisionShape(body.level, floor).isEmpty
+    if (!isOpen && !dig(floor, forDrops = false)) return false
     return !tickConditional(30) {
         takeMovement()
         body.player.blockY < feet.y && body.player.onGround()
@@ -78,6 +81,7 @@ private suspend fun Agent.tunnelAside(isGood: (BlockPos) -> Boolean): Boolean =
     }
 
 private const val ASIDE = 16
+private const val MAX_ASIDES = 8
 
 /**
  * Whether a player can fall into [cell] once it is dug out: no fluid in or around it, nothing above falls in, and a

@@ -72,8 +72,13 @@ internal abstract class PortalCast(
         val options = agent.navigator.options
         val reserved = LongOpenHashSet(mold.size).apply { mold.forEach { add(it.asLong()) } }
         agent.navigator.options = options.copy(reserved = reserved)
-        val ending = try {
-            agent.goTo(Vec3.atBottomCenterOf(pos), radius)
+        var ending: Ending? = null
+        try {
+            for (attempt in 1..STOPPED_WALKS) {
+                ending = agent.goTo(Vec3.atBottomCenterOf(pos), radius)
+                if (ending != Ending.STOPPED) break
+                waitTicks(10)
+            }
         } finally {
             agent.navigator.options = options
         }
@@ -197,3 +202,5 @@ internal abstract class PortalCast(
         const val SCOOP_REACH = 4.2
     }
 }
+
+private const val STOPPED_WALKS = 3

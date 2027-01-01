@@ -19,6 +19,7 @@
 package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
@@ -55,6 +56,8 @@ import net.ccbluex.agent.skills.stronghold.enterEndPortal
 import net.ccbluex.agent.skills.stronghold.locateStronghold
 import net.ccbluex.agent.skills.stronghold.prepareAndEnterEndPortal
 import net.ccbluex.agent.skills.stronghold.searchStrongholdForPortalRoom
+import net.ccbluex.agent.world.entity.Enemy
+import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -113,8 +116,13 @@ internal class SpeedrunSkills(
     }
 
     private suspend fun gather(step: Step.Gather): Boolean = agent.gather(step.resource, step.count) { cell ->
-        step.resource == Resource.LOGS || !isInCave(agent.body.level, cell)
+        step.resource == Resource.LOGS || !isInCave(agent.body.level, cell) || !isHaunted(cell)
     }
+
+    private fun isHaunted(cell: BlockPos): Boolean =
+        agent.body.level.getEntitiesOfClass(Mob::class.java, AABB(cell).inflate(16.0, 6.0, 16.0)) {
+            it is Enemy && it.isAlive
+        }.isNotEmpty()
 
     /**
      * Digs straight down for stone, which is on the way to iron and lava anyway and drops at its feet.

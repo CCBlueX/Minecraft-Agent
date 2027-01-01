@@ -92,6 +92,14 @@ class UndergroundTest {
     }
 
     @Test
+    fun `leaves a shaft it cannot dig`() {
+        val world = rock().fill(-24, 0, -24, 24, 0, 24, Blocks.BEDROCK.defaultBlockState())
+        val harness = miner(world)
+        assertEquals(0, harness.run(maxTicks = 600) { digShaft(8) { true } })
+        assertTrue(harness.totalTicks < 600)
+    }
+
+    @Test
     fun `puts a table into the wall of a shaft`() {
         val harness = miner(rock())
         harness.give(Items.CRAFTING_TABLE)

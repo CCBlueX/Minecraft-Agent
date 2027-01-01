@@ -108,7 +108,7 @@ public class Dangers {
         }
         isOutnumbered = hostiles.count(player::hasLineOfSight) >= GROUP
         val creeper = hostiles.filterIsInstance<Creeper>()
-            .filter { it.distanceTo(player) < CREEPER_RANGE }
+            .filter { it.distanceTo(player) < CREEPER_RANGE && player.hasLineOfSight(it) }
             .minByOrNull { it.distanceTo(player) }
         if (creeper != null && !sheltered) {
             agent.walkTo(player.position().add(away(player, creeper.position())), 1.0)
