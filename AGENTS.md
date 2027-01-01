@@ -56,6 +56,10 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   ticks; `BuiltInFight` plays what it cannot (`canFight`). A changed fight is compared on `fightBenchmark` with the
   `duels` table; `JAVA_TOOL_OPTIONS=-Dnet.ccbluex.agent.native=none` runs it on Kotlin alone.
   `NativeVoidRescue` does the same for `VoidRescue.builtIn`, with `VoidSafety` until the blocks are copied.
+- `skills::games` plays rounds: `Agent::play(mode, host)` takes a `GameMode` (`Duels`, `skywars::SkyWars`) and a `Host`,
+  whose `Signs` say what the titles, chat and sidebar of `Body::screen` mean. Nothing of a server is in the library.
+  SkyWars scores its next `Plan` from a `Situation`, both plain data. `skills::shop` picks and buys from a `Catalogue`.
+- `NativeArcher` has the library aim for `Archer`; a host's own `Mixture` is asked through `NativeActions`.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
   `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`). Its server
@@ -143,6 +147,7 @@ cargo run --release --features testing --example arrows -- 200   # shots that hi
 cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
 cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea
+ROUNDS=10   # for two_bots_play_duels and four_bots_play_sky_wars, at the normal TICK_RATE
 SWARM_SIZE=200 SWARM_OF=azalea   # for a_swarm_walks: more bots, or azalea's own pathfinder
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'
