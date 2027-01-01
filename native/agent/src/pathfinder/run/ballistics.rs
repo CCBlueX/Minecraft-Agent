@@ -18,7 +18,7 @@
  */
 
 use crate::math::{Aabb, BlockPos, DVec3};
-use crate::simulation::{Input, Motion, Player};
+use crate::simulation::{Input, Motion, Player, Pose};
 use crate::world::{
     Block, BlockFlag, BlockFlags, BlockKind, BlockKinds, BlockState, Fluid, FluidState, Palette,
     Region, Registry, VoxelShape, World, bits,
@@ -26,6 +26,7 @@ use crate::world::{
 use std::sync::Arc;
 
 const SPACING: i32 = 3;
+const WALL: BlockPos = BlockPos::new(0, 0, 1);
 const SETTLED: usize = 60;
 const PLAIN: f32 = 0.6;
 
@@ -132,7 +133,16 @@ fn laboratory(motion: &Motion, frictions: &[f32]) -> Region {
                 .expect("the laboratory is inside its height");
         }
     }
-    let far = BlockPos::new((count * SPACING) << 4, height - 1, 15);
+    for section in 0..height >> 4 {
+        world
+            .put_section(
+                WALL + BlockPos::Y * section,
+                &Palette::Uniform(3),
+                Vec::new(),
+            )
+            .expect("the laboratory is inside its height");
+    }
+    let far = BlockPos::new((count * SPACING) << 4, height - 1, 31);
     world.region(BlockPos::ZERO, far)
 }
 
@@ -187,8 +197,14 @@ impl Ballistics {
             ..ahead(false)
         };
         let (on_ladder, in_water) = (middle_of(0), middle_of(1));
+        let room = f64::from(WALL.z << 4) - motion.bounds_at(on_ladder, Pose::Standing).max.z;
+        let at_wall = on_ladder + DVec3::new(0.0, 0.0, room);
+        let forward = Input {
+            forward: 1,
+            ..Input::default()
+        };
         found.paces = Paces {
-            climb: found.steady(on_ladder, &up).y,
+            climb: found.steady(at_wall, &forward).y,
             slide: -found.steady(on_ladder, &Input::default()).y,
             rise: found.steady(in_water, &up).y,
             sink: -found.steady(in_water, &Input::default()).y,

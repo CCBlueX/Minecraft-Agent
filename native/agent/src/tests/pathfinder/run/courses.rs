@@ -163,16 +163,19 @@ fn reaches_the_end_everywhere(
 }
 
 #[rstest]
-#[case::ladder(ladder, 16.0, 11.5, 79)]
-#[case::water(water, 10.0, 17.5, 70)]
-#[case::bubbles(bubbles, 10.0, 11.5, 39)]
+#[case::ladder(Mechanics::V26_4_1, ladder, 16.0, 11.5, 79)]
+#[case::old_ladder(Mechanics::V1_8, ladder, 16.0, 11.5, 79)]
+#[case::water(Mechanics::V26_4_1, water, 10.0, 17.5, 70)]
+#[case::old_water(Mechanics::V1_8, water, 10.0, 17.5, 85)]
+#[case::bubbles(Mechanics::V26_4_1, bubbles, 10.0, 11.5, 39)]
 fn climbs_and_swims(
+    #[case] mechanics: Mechanics,
     #[case] blocks: Blocks,
     #[case] y: f64,
     #[case] z: f64,
     #[case] most_ticks: usize,
 ) {
-    let ticks = reach_the_end(Mechanics::V26_4_1, blocks, DVec3::new(0.5, y, z));
+    let ticks = reach_the_end(mechanics, blocks, DVec3::new(0.5, y, z));
     assert!(ticks <= most_ticks, "{ticks}");
 }
 

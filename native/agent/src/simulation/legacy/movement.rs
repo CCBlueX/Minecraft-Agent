@@ -27,12 +27,12 @@ use crate::world::{BlockFlag, BlockKind, BlockKinds};
 const TALL: BlockKinds = BlockKinds::of(&[BlockKind::Fence, BlockKind::Wall, BlockKind::FenceGate]);
 
 impl Player {
-    pub(super) fn move_legacy(&mut self, tick: &Tick) {
+    pub(super) fn move_legacy(&mut self, tick: &Tick, in_water: bool) -> Aabb {
         let start = self.bounds(tick.motion);
         let speed = self.delta_movement;
         let is_in_web = self.touch_blocks_legacy(tick, &start);
         if speed == DVec3::ZERO {
-            return;
+            return start;
         }
         let mut wanted = speed;
         if is_in_web {
@@ -60,10 +60,15 @@ impl Player {
         {
             (bounds, moved) = stepped;
         }
-        self.finish_move_legacy(tick, &bounds, moved, wanted);
+        self.place_legacy(&bounds, moved, wanted);
+        if !in_water {
+            self.update_water(tick, &bounds);
+        }
+        self.land_legacy(tick, moved, wanted);
         if !stops_at_ledges {
             self.step_on_legacy(tick, from);
         }
+        bounds
     }
 
     fn touch_blocks_legacy(&mut self, tick: &Tick, bounds: &Aabb) -> bool {
@@ -86,29 +91,29 @@ impl Player {
         is_in_web
     }
 
-    fn finish_move_legacy(&mut self, tick: &Tick, bounds: &Aabb, moved: DVec3, wanted: DVec3) {
-        let old_y = self.pos.y;
+    fn place_legacy(&mut self, bounds: &Aabb, moved: DVec3, wanted: DVec3) {
         self.pos = DVec3::new(
             (bounds.min.x + bounds.max.x) / 2.0,
             bounds.min.y,
             (bounds.min.z + bounds.max.z) / 2.0,
         );
-        let (x_collision, z_collision) = (wanted.x != moved.x, wanted.z != moved.z);
-        self.horizontal_collision = x_collision || z_collision;
-        let vertical_collision = wanted.y != moved.y;
-        self.on_ground = vertical_collision && wanted.y < 0.0;
+        self.horizontal_collision = wanted.x != moved.x || wanted.z != moved.z;
+        self.on_ground = wanted.y != moved.y && wanted.y < 0.0;
+    }
+
+    fn land_legacy(&mut self, tick: &Tick, moved: DVec3, wanted: DVec3) {
         if self.on_ground {
             self.fall_distance = 0.0;
-        } else if self.pos.y < old_y {
-            self.fall_distance += old_y - self.pos.y;
+        } else if moved.y < 0.0 {
+            self.fall_distance = f64::from((self.fall_distance - moved.y) as f32);
         }
-        if x_collision {
+        if wanted.x != moved.x {
             self.delta_movement.x = 0.0;
         }
-        if z_collision {
+        if wanted.z != moved.z {
             self.delta_movement.z = 0.0;
         }
-        if vertical_collision {
+        if wanted.y != moved.y {
             let dy = self.delta_movement.y;
             let bounces = dy < 0.0
                 && !tick.input.sneak
@@ -133,10 +138,13 @@ impl Player {
     }
 
     fn step_on_legacy(&mut self, tick: &Tick, from: DVec3) {
-        let moved = self.pos - from;
-        let distance = horizontal_squared(moved).sqrt() as f32;
-        self.moved_distance = (f64::from(self.moved_distance) + f64::from(distance) * 0.6) as f32;
         let pos = self.landed_on(tick);
+        let mut moved = self.pos - from;
+        if !tick.region.block(pos).is(BlockKind::Ladder) {
+            moved.y = 0.0;
+        }
+        let distance = (moved.x * moved.x + moved.y * moved.y + moved.z * moved.z).sqrt() as f32;
+        self.moved_distance = (f64::from(self.moved_distance) + f64::from(distance) * 0.6) as f32;
         if self.moved_distance <= (self.steps + 1) as f32
             || tick.region.block_state(pos).is(BlockFlag::Air)
         {
@@ -161,7 +169,7 @@ fn back_off_from_edge(tick: &Tick, bounds: &Aabb, wanted: &mut DVec3) {
     };
     let is_free = |dx: f64, dz: f64| {
         let below = bounds.moved(DVec3::new(dx, -1.0, dz));
-        !Boxes::near(tick.region, &below).is_any_in(&below)
+        Boxes::near(tick.region, &below).is_empty()
     };
     let (mut dx, mut dz) = (wanted.x, wanted.z);
     while dx != 0.0 && is_free(dx, 0.0) {
