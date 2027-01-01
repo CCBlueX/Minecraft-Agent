@@ -17,6 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod goals;
 mod jumps;
+mod steps;
 mod terrain;
 mod walk;
