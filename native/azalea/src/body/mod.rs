@@ -36,6 +36,6 @@ pub(crate) use digging::{DugBlocks, hold_dug, pace_digging, release_dug};
 pub(crate) use entities::look_around;
 pub(crate) use hud::update_hud;
 pub(crate) use limbs::Limbs;
-pub(crate) use packets::{Cooldowns, Offers, tick_senses, update_senses};
+pub(crate) use packets::{Cooldowns, Offers, forget_slots, tick_senses, update_senses};
 
 pub use hud::{Hud, Sidebar};

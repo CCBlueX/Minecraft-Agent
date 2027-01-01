@@ -27,6 +27,7 @@ use crate::client::AgentClientExt;
 use azalea::Client;
 use azalea::swarm::DefaultSwarmPlugins;
 use minecraft_agent::math::BlockPos;
+use minecraft_agent::tick::wait_ticks;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -43,7 +44,11 @@ const LOOT: &str = r#"{Items:[
 {Slot:26b,id:"stick",count:5}]}"#;
 
 /// @agent claude-opus-5-6
-pub(super) async fn play<T, F>(name: &str, commands: &[String], work: fn(Client, Console) -> F) -> T
+async fn perform<T, F>(
+    name: &str,
+    commands: &[String],
+    work: fn(Client, Console) -> F,
+) -> (T, usize)
 where
     T: Clone + Send + 'static,
     F: Future<Output = T> + Send + 'static,
@@ -67,9 +72,18 @@ where
     let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin);
     let limit = Duration::from_secs(60);
     let mut reports = join(&server, 1, plugins, limit, Arc::new(play)).await;
-    let (report, corrections): (T, usize) = reports.remove(0);
     let complaints = server.console.complaints_after("Teleported");
     assert!(complaints.is_empty(), "{complaints:#?}");
+    reports.remove(0)
+}
+
+/// @agent claude-opus-5-6
+pub(super) async fn play<T, F>(name: &str, commands: &[String], work: fn(Client, Console) -> F) -> T
+where
+    T: Clone + Send + 'static,
+    F: Future<Output = T> + Send + 'static,
+{
+    let (report, corrections) = perform(name, commands, work).await;
     assert_eq!(corrections, 0);
     report
 }
@@ -244,4 +258,35 @@ async fn a_bot_digs_on_a_slow_server() {
             .await
     });
     assert_eq!(ending.await, Ending::Arrived);
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_holds_a_block_after_its_death() {
+    let commands = ["forceload add -3 -3 3 3".to_owned()];
+    let placed = perform("death", &commands, |bot, console| async move {
+        let select = bot.run(|agent| async move {
+            agent.act(|body| body.select(3));
+            wait_ticks(10).await;
+        });
+        select.await;
+        let name = bot_name(0);
+        console.run(&format!("kill {name}"));
+        bot.wait_ticks(40).await;
+        console.run(&format!("tp {name} 0.5 {GROUND} 0.5"));
+        console.run(&format!("item replace entity {name} hotbar.3 with dirt 8"));
+        bot.wait_ticks(40).await;
+        let run = bot.run(|agent| async move {
+            let dirt = agent.catalog().item("dirt").expect("an item");
+            let pos = BlockPos::new(2, GROUND, 0);
+            agent.place_block(pos, &[dirt]).await;
+            wait_ticks(20).await;
+            !agent.terrain().region().collision_shape(pos).is_empty()
+        });
+        run.await
+    });
+    let (is_placed, teleports) = placed.await;
+    assert_eq!(is_placed, Some(true));
+    assert_eq!(teleports, 2);
 }

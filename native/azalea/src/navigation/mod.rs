@@ -27,8 +27,8 @@ pub(crate) use walk::Navigation;
 pub use walk::NavigationEvent;
 
 use crate::body::{
-    DugBlocks, hold_dug, look_around, pace_digging, release_dug, tick_senses, update_hud,
-    update_senses,
+    DugBlocks, forget_slots, hold_dug, look_around, pace_digging, release_dug, tick_senses,
+    update_hud, update_senses,
 };
 use crate::motion::adopt_state;
 use azalea::app::{App, Plugin, PreUpdate, Update};
@@ -76,7 +76,7 @@ impl Plugin for NavigationPlugin {
                     .in_set(PathfinderSystems),
             )
             .add_systems(PreUpdate, release_dug.after(read_packets))
-            .add_systems(Update, (update_senses, update_hud))
+            .add_systems(Update, (update_senses, forget_slots, update_hud))
             .add_systems(
                 GameTick,
                 (
