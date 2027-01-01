@@ -17,10 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::scaffold::Site;
 use super::spot::gives;
 use super::{Design, Spot, Way, find_spot};
 use crate::math::{Aabb, BlockPos, DVec3, IVec3};
-use crate::navigation::{Ending, Hit, Options, pick};
+use crate::navigation::{Ending, Hit, pick};
 use crate::pathfinder::route::Goal;
 use crate::pathfinder::terrain::Terrain;
 use crate::skills::Agent;
@@ -32,22 +33,45 @@ const EYE: f64 = 1.62;
 const REACH: f64 = 4.3;
 
 /// @agent claude-opus-5-6
-struct PlaceFrom {
+pub(super) struct PlaceFrom {
     pos: BlockPos,
     ways: Vec<Way>,
     skipped: FxHashSet<Spot>,
+    refused: Vec<BlockPos>,
     terrain: Arc<Terrain>,
+}
+
+impl PlaceFrom {
+    pub fn any(pos: BlockPos, terrain: Arc<Terrain>) -> Self {
+        Self {
+            pos,
+            ways: vec![Way::ANY],
+            skipped: FxHashSet::default(),
+            refused: Vec::new(),
+            terrain,
+        }
+    }
 }
 
 impl Goal for PlaceFrom {
     fn is_goal(&self, feet: BlockPos) -> bool {
-        if feet == self.pos || feet + IVec3::Y == self.pos {
+        let is_inside = feet == self.pos || feet + IVec3::Y == self.pos;
+        if is_inside || self.refused.contains(&feet) {
             return false;
         }
         let eye = self.terrain.feet(feet) + DVec3::Y * EYE;
         let center = self.pos.as_dvec3() + 0.5;
         let region = self.terrain.region();
-        let find = || find_spot(region, eye, REACH, self.pos, &self.ways, &self.skipped);
+        let find = || {
+            find_spot(
+                region,
+                eye,
+                REACH - 0.2,
+                self.pos,
+                &self.ways,
+                &self.skipped,
+            )
+        };
         eye.distance(center) < REACH + 1.0 && find().is_some()
     }
 
@@ -76,27 +100,31 @@ impl Agent {
         pos: BlockPos,
         design: &Design,
         skipped: &FxHashSet<Spot>,
-        options: Options,
+        site: &Site,
+        can_break: bool,
     ) -> Placed {
         let ways = design.ways_on(self.terrain().region().state_id(pos));
-        for attempt in 0..3 {
+        let mut refused = Vec::new();
+        for _ in 0..4 {
             if let Some((spot, hit)) = self.spot_for(pos, design, &ways, skipped) {
                 return self.click_spot(pos, design, &ways, spot, hit).await;
-            }
-            if attempt == 2 {
-                break;
             }
             let goal = PlaceFrom {
                 pos,
                 ways: ways.clone(),
                 skipped: skipped.clone(),
+                refused: refused.clone(),
                 terrain: self.terrain(),
             };
-            if goal.is_goal(self.feet()) {
-                self.center().await;
-            } else if self.walk_with(goal, options.clone()).await != Ending::Arrived {
-                return Placed::Unreached;
+            if !goal.is_goal(self.feet()) {
+                self.hold_spare(site).await;
+                let options = self.scaffolding(can_break, site);
+                if self.walk_with(goal, options).await != Ending::Arrived {
+                    return Placed::Unreached;
+                }
             }
+            self.center().await;
+            refused.push(self.feet());
         }
         Placed::Hidden
     }

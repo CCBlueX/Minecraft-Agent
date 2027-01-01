@@ -82,7 +82,7 @@ impl Player {
         }
         self.is_flying &= !self.on_ground;
         self.keep_inside_world();
-        self.was_jumping = tick.input.jump;
+        self.was_jumping = tick.input.flies && tick.input.jump;
         self.was_sneaking = tick.input.sneak;
         self.had_forward = tick.input.forward > 0;
         self.update_pose(tick);

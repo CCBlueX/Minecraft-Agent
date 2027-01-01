@@ -31,6 +31,7 @@ use std::ops::Range;
 const DAY: u64 = 24_000;
 const NIGHT: Range<u64> = 12_600..23_400;
 const ROUNDS: u32 = 6;
+const MOVES: u32 = 4;
 
 /// @agent claude-opus-5-6
 pub fn bed_places(region: &Region, feet: BlockPos) -> Vec<(BlockPos, Direction)> {
@@ -66,6 +67,20 @@ impl Agent {
 
     pub async fn sleep(&self) -> Result<(), Obstacle> {
         let _resting = Resting::start(self);
+        let mut slept = self.sleep_here().await;
+        for _ in 0..MOVES {
+            let is_over = !self.is_alive() || !self.is_night();
+            if is_over || !matches!(slept, Err(Obstacle::Refused(_))) {
+                break;
+            }
+            self.step("look for another place to sleep");
+            self.explore().await;
+            slept = self.sleep_here().await;
+        }
+        slept
+    }
+
+    async fn sleep_here(&self) -> Result<(), Obstacle> {
         let (bed, is_own) = match self.find_bed() {
             Some(bed) => (bed, false),
             None => (self.place_bed().await?, true),

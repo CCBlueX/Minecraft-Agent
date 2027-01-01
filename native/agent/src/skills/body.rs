@@ -18,7 +18,7 @@
  */
 
 use super::entity::{Entity, Vitals};
-use crate::item::{Catalog, Click, Inventory, Item, Menu};
+use crate::item::{Catalog, Click, Inventory, Item, Menu, Offer};
 use crate::math::DVec3;
 use crate::navigation;
 use std::any::Any;
@@ -45,6 +45,10 @@ pub trait Body: navigation::Body + Any + Send {
 
     fn menu(&self) -> &Menu;
 
+    fn offers(&self) -> &[Offer] {
+        &[]
+    }
+
     fn entities(&self) -> &[Entity];
 
     fn day_time(&self) -> u64;
@@ -68,6 +72,8 @@ pub trait Body: navigation::Body + Any + Send {
     fn select(&mut self, slot: usize);
 
     fn click(&mut self, click: Click);
+
+    fn select_offer(&mut self, _index: usize) {}
 
     fn close_menu(&mut self);
 

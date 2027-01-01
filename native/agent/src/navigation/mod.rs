@@ -18,6 +18,7 @@
  */
 
 mod body;
+mod flight;
 mod follower;
 mod leap;
 mod navigator;
@@ -30,6 +31,7 @@ mod turning;
 mod work;
 
 pub use body::{Body, LookPurpose, Rotation};
+pub use flight::{FlightSearch, Flying, Gliding};
 pub use follower::{Follower, Status};
 pub use navigator::{Ending, Event, Navigator};
 pub use options::Options;

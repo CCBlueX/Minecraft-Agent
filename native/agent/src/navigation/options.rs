@@ -17,9 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::math::BlockPos;
 use crate::pathfinder::terrain::Passage;
 use crate::pathfinder::walk::Abilities;
 use crate::simulation::MotionTraits;
+use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
 /// @agent claude-opus-5-6
@@ -32,6 +34,7 @@ pub struct Options {
     pub can_sprint: bool,
     pub risky_jumps: bool,
     pub max_fall: i32,
+    pub reserved: Arc<FxHashSet<BlockPos>>,
 }
 
 impl Default for Options {
@@ -44,6 +47,7 @@ impl Default for Options {
             can_sprint: true,
             risky_jumps: false,
             max_fall: 3,
+            reserved: Arc::default(),
         }
     }
 }
@@ -75,6 +79,8 @@ impl Options {
             can_open_doors: self.can_open_doors,
             safe_fall: self.max_fall,
             traits: traits.clone(),
+            unbreakable: (*self.reserved).clone(),
+            reserved: (*self.reserved).clone(),
             ..Abilities::default()
         }
     }

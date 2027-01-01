@@ -127,3 +127,23 @@ fn a_blueprint_leaves_out_what_places_itself() {
     assert!(blueprint.is_reserved(BlockPos::new(0, 1, 0)));
     assert_eq!(blueprint.unknown(), [BlockPos::new(2, 0, 0)]);
 }
+
+/// @agent claude-opus-5-6
+#[test]
+fn values_left_out_are_those_of_the_default() {
+    let palette = palette();
+    let values = [
+        ("facing", "west"),
+        ("half", "lower"),
+        ("hinge", "right"),
+        ("open", "false"),
+    ];
+    let default = state(&palette, "oak_door", &values);
+    let palette = palette.with_defaults([default]);
+    let door = palette.get(state(&palette, "oak_door", &[("facing", "east")]));
+    let door = door.expect("a door");
+    assert_eq!(
+        ["facing", "half", "hinge", "open"].map(|key| door.get(key)),
+        [Some("east"), Some("lower"), Some("right"), Some("false")]
+    );
+}

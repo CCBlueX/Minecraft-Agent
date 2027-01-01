@@ -149,7 +149,7 @@ impl Player {
             (next.delta_movement.y - motion.traits().gravity) * plain.vertical_drag;
         next.delta_movement.z *= drag;
         next.had_forward = input.forward > 0;
-        next.was_jumping = input.jump;
+        next.was_jumping = input.flies && input.jump;
         next.flight_window = next.flight_window.saturating_sub(1);
         *self = next;
         true

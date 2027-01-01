@@ -43,7 +43,7 @@ const LOOT: &str = r#"{Items:[
 {Slot:26b,id:"stick",count:5}]}"#;
 
 /// @agent claude-opus-5-6
-async fn play<T, F>(name: &str, commands: &[String], work: fn(Client, Console) -> F) -> T
+pub(super) async fn play<T, F>(name: &str, commands: &[String], work: fn(Client, Console) -> F) -> T
 where
     T: Clone + Send + 'static,
     F: Future<Output = T> + Send + 'static,
@@ -75,7 +75,7 @@ where
 }
 
 /// @agent claude-opus-5-6
-fn count(agent: &Agent, name: &str) -> u32 {
+pub(super) fn count(agent: &Agent, name: &str) -> u32 {
     agent.read(|body| {
         let item = body.catalog().item(name).expect("an item");
         body.inventory().count(&[item])

@@ -18,7 +18,7 @@
  */
 
 use super::terrains::Terrains;
-use crate::body::{Bot, Cooldowns, Fallen, Hud, Limbs};
+use crate::body::{Bot, Cooldowns, Fallen, Hud, Limbs, Offers};
 use crate::rules::SharedRules;
 use crate::vec::dvec3;
 use azalea::ecs::prelude::*;
@@ -116,6 +116,7 @@ pub(super) fn add_navigation(
             Navigation::default(),
             Cooldowns::default(),
             Fallen::default(),
+            Offers::default(),
             Hud::default(),
         ));
     }
@@ -183,6 +184,10 @@ pub(super) fn navigate(
                 None
             }
         });
+        for job in agent.take_jobs() {
+            let job = async move { job() };
+            AsyncComputeTaskPool::get().spawn(job).detach();
+        }
         agent.body(|limbs: &mut Limbs| limbs.finish(&mut bot, &mut commands));
         let entity = bot.entity;
         events.write_batch(

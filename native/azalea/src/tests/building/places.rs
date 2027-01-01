@@ -22,7 +22,7 @@ use crate::blocks::palette;
 use crate::body::catalog;
 use crate::client::AgentClientExt;
 use crate::tests::server::{
-    Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join,
+    Console, CorrectionPlugin, Corrections, GROUND, HastePlugin, Server, bot_name, join,
 };
 use azalea::Client;
 use azalea::block::BlockState;
@@ -124,8 +124,11 @@ pub async fn build_places(
         .collect();
     let (console, wanted) = (server.console.clone(), cells.clone());
     let work = move |bot, _| Box::pin(build(bot, console.clone(), wanted.clone())) as _;
-    let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin);
-    let limit = Duration::from_millis(max_ticks * 50);
+    let haste = HastePlugin::from_env();
+    let rate = haste.rate;
+    server.console.run(&format!("tick rate {rate}"));
+    let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin, haste);
+    let limit = Duration::from_millis(max_ticks * 1000 / u64::from(rate));
     let reports: Vec<Outcome> = join(&server, 1, plugins, limit, Arc::new(work)).await;
     let (built, ticks, corrections) = reports[0].clone();
     for (index, (pos, state)) in cells.iter().enumerate() {

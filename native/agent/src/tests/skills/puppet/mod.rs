@@ -58,7 +58,7 @@ pub struct Puppet {
     pub actions: Vec<String>,
     world: World,
     player: Player,
-    motion: Motion,
+    pub motion: Motion,
     input: Input,
     using: Option<u32>,
     destroying: Option<(BlockPos, u32)>,

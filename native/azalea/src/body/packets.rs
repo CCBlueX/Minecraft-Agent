@@ -25,13 +25,14 @@ use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::metadata::{AbstractLivingUsingItem, Sheep, SwellDir};
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::c_animate::AnimationAction;
+use azalea::protocol::packets::game::c_merchant_offers::MerchantOffer;
 use azalea::protocol::packets::game::{
     ClientboundCooldown, ClientboundGamePacket, ClientboundSetEquipment,
 };
 use azalea::registry::builtin::EntityKind;
 use azalea::registry::data::WorldClock;
 use azalea::registry::item::components::EquipmentSlot;
-use minecraft_agent::item::{Item, ItemStack};
+use minecraft_agent::item::{Item, ItemStack, Offer};
 
 const SWING_TICKS: u8 = 6;
 
@@ -77,6 +78,31 @@ impl Cooldowns {
 /// @agent claude-opus-5-6
 #[derive(Component, Debug, Default)]
 pub(crate) struct Fallen(pub Vec<i32>);
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Component, Debug, Default)]
+pub(crate) struct Offers(pub Vec<Offer>);
+
+/// @agent claude-opus-5-6
+fn offer(offer: &MerchantOffer) -> Offer {
+    let first = &offer.base_cost_a;
+    let price = f64::from(first.count);
+    let demand = (price * f64::from(offer.demand) * f64::from(offer.price_multiplier)).floor();
+    let facts = catalog().facts(Item(first.item as u16));
+    let max = facts.map_or(64, |facts| facts.max_stack) as i32;
+    let price = first.count + demand.max(0.0) as i32 + offer.special_price_diff;
+    let first = ItemStack::new(Item(first.item as u16), price.clamp(1, max) as u32);
+    let second = offer.cost_b.iter();
+    let second = second.map(|cost| ItemStack::new(Item(cost.item as u16), cost.count as u32));
+    Offer {
+        costs: [first].into_iter().chain(second).collect(),
+        result: stack(&offer.result),
+        left: match offer.out_of_stock {
+            true => 0,
+            false => (offer.max_uses - offer.uses).max(0) as u32,
+        },
+    }
+}
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
@@ -128,8 +154,7 @@ fn is_projectile(kind: EntityKind) -> bool {
 pub(crate) fn update_senses(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
     mut bots: Query<(&EntityIdIndex, Option<&mut Clock>)>,
-    mut cooldowns: Query<&mut Cooldowns>,
-    mut fallen: Query<&mut Fallen>,
+    mut noted: Query<(&mut Cooldowns, &mut Offers, &mut Fallen)>,
     mut looks: Query<&mut Looks>,
     sheep: Query<(), With<Sheep>>,
     mut commands: Commands,
@@ -155,8 +180,20 @@ pub(crate) fn update_senses(
                 continue;
             }
             ClientboundGamePacket::Cooldown(packet) => {
-                if let Ok(mut cooldowns) = cooldowns.get_mut(event.entity) {
+                if let Ok((mut cooldowns, ..)) = noted.get_mut(event.entity) {
                     cooldowns.start(packet);
+                }
+                continue;
+            }
+            ClientboundGamePacket::OpenScreen(_) => {
+                if let Ok((_, mut offers, _)) = noted.get_mut(event.entity) {
+                    offers.0.clear();
+                }
+                continue;
+            }
+            ClientboundGamePacket::MerchantOffers(packet) => {
+                if let Ok((_, mut offers, _)) = noted.get_mut(event.entity) {
+                    offers.0 = packet.offers.iter().map(offer).collect();
                 }
                 continue;
             }
@@ -188,7 +225,7 @@ pub(crate) fn update_senses(
                 (packet.player_id, Box::new(|looks| looks.deaths += 1))
             }
             ClientboundGamePacket::EntityEvent(packet) if packet.event_id == 3 => {
-                if let Ok(mut fallen) = fallen.get_mut(event.entity) {
+                if let Ok((.., mut fallen)) = noted.get_mut(event.entity) {
                     fallen.0.push(packet.entity_id.0);
                 }
                 continue;

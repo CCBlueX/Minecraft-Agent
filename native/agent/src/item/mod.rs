@@ -23,6 +23,7 @@ mod effect;
 mod inventory;
 mod kind;
 mod menu;
+mod offer;
 mod recipes;
 mod stack;
 
@@ -32,5 +33,6 @@ pub use effect::{Effect, EffectKind};
 pub use inventory::{EquipmentSlot, HOTBAR, Inventory, MAIN, OFFHAND};
 pub use kind::ItemKind;
 pub use menu::{Click, Menu, MenuKind};
+pub use offer::Offer;
 pub use recipes::{Recipe, Recipes};
 pub use stack::{Enchantment, Item, ItemStack};

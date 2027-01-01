@@ -62,6 +62,8 @@ pub trait AgentClientExt {
         supplies: &[BlockPos],
     ) -> Run<Result<Built, Obstacle>>;
 
+    fn fly_to(&self, target: BlockPos) -> Run<Result<(), Obstacle>>;
+
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send;
 
     fn start_walk_to(&self, goal: impl Goal + 'static);
@@ -134,6 +136,10 @@ impl AgentClientExt for Client {
         change(self, |navigation| {
             navigation.agent().with_fight(change_fight)
         })
+    }
+
+    fn fly_to(&self, target: BlockPos) -> Run<Result<(), Obstacle>> {
+        self.run(move |agent| async move { agent.fly_to(target).await })
     }
 
     fn walk_to(&self, goal: impl Goal + 'static) -> impl Future<Output = Ending> + Send {

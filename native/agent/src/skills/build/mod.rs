@@ -23,6 +23,7 @@ mod design;
 mod order;
 mod palette;
 mod placing;
+mod prop;
 mod scaffold;
 mod spot;
 mod way;

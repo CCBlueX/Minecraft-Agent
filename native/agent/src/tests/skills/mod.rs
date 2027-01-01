@@ -22,6 +22,7 @@ mod build;
 mod danger;
 mod farm;
 mod fight;
+mod flight;
 mod gear;
 mod loot;
 mod night;
