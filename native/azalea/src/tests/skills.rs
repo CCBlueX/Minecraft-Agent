@@ -20,6 +20,8 @@
 use super::server::{Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join};
 use crate::AgentPlugins;
 use crate::agent::item::{EquipmentSlot, Item};
+use crate::agent::navigation::{Ending, Options};
+use crate::agent::pathfinder::route::Blocks;
 use crate::agent::skills::{Agent, Crop, Eat, Gear, Obstacle, Wanted};
 use crate::client::AgentClientExt;
 use azalea::Client;
@@ -216,4 +218,30 @@ async fn a_bot_digs_under_water() {
     let (is_broken, ticks) = dug.await.expect("the bot lives");
     assert!(is_broken);
     assert!((70..100).contains(&ticks), "{ticks}");
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_digs_on_a_slow_server() {
+    let (low, high) = (GROUND, GROUND + 1);
+    let mut commands = vec![
+        "forceload add -3 -3 34 3".to_owned(),
+        format!("fill -1 {} -1 31 {} 1 bedrock", low - 1, high + 1),
+        format!("fill 0 {low} 0 30 {high} 0 air"),
+    ];
+    let leaves = "oak_leaves[persistent=true]";
+    let plugs = (3..28).step_by(2);
+    commands.extend(plugs.map(|x| format!("fill {x} {low} 0 {x} {high} 0 {leaves}")));
+    let ending = play("slow", &commands, |bot, console| async move {
+        console.run("tick rate 5");
+        bot.wait_ticks(20).await;
+        bot.set_options(Options {
+            can_break: true,
+            ..Options::default()
+        });
+        bot.walk_to(Blocks(vec![BlockPos::new(30, GROUND, 0)]))
+            .await
+    });
+    assert_eq!(ending.await, Ending::Arrived);
 }

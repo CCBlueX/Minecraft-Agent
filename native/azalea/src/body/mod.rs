@@ -32,7 +32,7 @@ pub(crate) use catalog::catalog;
 #[cfg(test)]
 pub(crate) use digging::paced;
 
-pub(crate) use digging::pace_digging;
+pub(crate) use digging::{DugBlocks, hold_dug, pace_digging, release_dug};
 pub(crate) use entities::look_around;
 pub(crate) use hud::update_hud;
 pub(crate) use limbs::Limbs;
