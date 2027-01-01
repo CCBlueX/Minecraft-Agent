@@ -73,7 +73,7 @@ pub(super) fn play(scene: &Scene, input: Input) -> (Player, f64) {
             let distance = way.length();
             let way = way.normalize_or_zero();
             chaser.follow(way, distance);
-            let chance = 0.25 * ((2.8 + 0.3 - distance) / 0.4).clamp(0.0, 1.0);
+            let chance = 0.25 * ((2.9 - distance) / 0.4).clamp(0.0, 1.0);
             if chance > 0.0 && tick > immune {
                 free *= 1.0 - chance;
                 cost = cost.max(cost_of_hit(scene, player.pos, way));
