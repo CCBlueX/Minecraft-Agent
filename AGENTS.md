@@ -150,7 +150,7 @@ cargo run --release --features testing --example arrows -- 200   # shots that hi
 cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
 cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea
-ROUNDS=10   # for two_bots_play_duels and four_bots_play_sky_wars, at the normal TICK_RATE
+ROUNDS=10   # for two_bots_play_duels and four_bots_play_sky_wars, else 2; at the normal TICK_RATE
 SWARM_SIZE=200 SWARM_OF=azalea   # for a_swarm_walks: more bots, or azalea's own pathfinder
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'

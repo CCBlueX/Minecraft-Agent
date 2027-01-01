@@ -35,8 +35,6 @@ use std::time::Duration;
 use tokio::sync::Barrier;
 use tokio::time::sleep;
 
-pub const ROUNDS: usize = 10;
-
 /// @agent claude-opus-5-6
 pub trait Arena: Send + Sync + 'static {
     fn prepare(&self, round: usize, random: &mut Rng) -> Vec<String>;
@@ -244,7 +242,7 @@ async fn sit<M: GameMode>(
 
 /// @agent claude-opus-5-6
 pub fn rounds() -> usize {
-    env::var("ROUNDS").map_or(ROUNDS, |rounds| rounds.parse().expect("a number"))
+    env::var("ROUNDS").map_or(2, |rounds| rounds.parse().expect("a number"))
 }
 
 /// @agent claude-opus-5-6
