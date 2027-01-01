@@ -35,6 +35,8 @@ import net.ccbluex.agent.skills.gear.Gear
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.night.sealingBlockSlot
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
@@ -93,6 +95,21 @@ class UndergroundTest {
         val ore = BlockPos(34, -40, 4)
         assertTrue(harness.run(maxTicks = 9_000) { digTowards(ore) { it.closerThan(ore, 6.0) } })
         assertEquals(1, harness.steps.count { it.startsWith("crossing a cave") })
+    }
+
+    @Test
+    fun `goes back up its shaft and round a cave where monsters are`() {
+        val world = TestWorld().fill(-60, -60, -60, 60, 0, 60, Blocks.STONE.defaultBlockState())
+            .fill(-8, -34, -8, 8, -26, 8, Blocks.AIR.defaultBlockState())
+            .fill(-1, -29, -1, 1, -26, 1, Blocks.STONE.defaultBlockState())
+            .fill(0, -28, 0, 0, -27, 0, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -28, 0))
+        harness.give(Items.STONE_PICKAXE, 3)
+        harness.give(Items.COBBLESTONE, 48)
+        harness.mcLevel.add(Zombie(EntityTypes.ZOMBIE, harness.mcLevel).apply { setPos(6.5, -34.0, 0.5) })
+        val ore = BlockPos(0, -50, 30)
+        assertTrue(harness.run(maxTicks = 9_000) { digTowards(ore) { it.closerThan(ore, 6.0) } })
+        assertEquals(0, harness.steps.count { it.startsWith("crossing a cave") })
     }
 
     @Test

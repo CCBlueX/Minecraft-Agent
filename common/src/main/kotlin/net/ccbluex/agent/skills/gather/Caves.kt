@@ -69,6 +69,7 @@ internal fun isWayClosed(level: Level, from: BlockPos, to: BlockPos): Boolean = 
  */
 internal suspend fun Agent.crossCave(target: BlockPos): Boolean {
     val feet = body.player.blockPosition()
+    if (isHaunted(body.level, feet)) return false
     val beyond = standsAround(body.level, feet).filter { !it.closerThan(feet, WALL) }
         .sortedBy { it.distSqr(target) }.take(CROSSINGS).firstOrNull { canDigDown(it) && !isHaunted(body.level, it) }
         ?: return false

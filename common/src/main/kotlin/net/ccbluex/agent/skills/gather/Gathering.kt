@@ -190,12 +190,12 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
         height != null && player.blockY > height + 4 -> {
             listener.step("mining down for $name from y=${player.blockY}")
             digShaft(player.blockY - height) { findBlock(resource, emptySet(), allows) == null } > 0 ||
-                directions.any { digStairsDown(it, 6) > 0 } || crossCave(beyond)
+                directions.any { digStairsDown(it, 6) > 0 } || crossCave(beyond) || climbAside(beyond)
         }
         else -> directions.any { direction ->
             listener.step("tunnelling for $name towards $direction at y=${player.blockY}")
             digTunnel(direction, 32) { findBlock(resource, emptySet(), allows) == null } > 0
-        } || crossCave(beyond)
+        } || crossCave(beyond) || climbAside(beyond)
     }
 }
 

@@ -88,6 +88,18 @@ public suspend fun Agent.climbToSurface(): Boolean {
 }
 
 /**
+ * Climbs back up its own shaft, a few levels at a time, until it gets along above the cave that closes it in, towards
+ * [target] first. Whether it got along.
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.climbAside(target: BlockPos): Boolean = (1..CLIMBS).any {
+    val feet = body.player.blockPosition()
+    digUp(feet) && Direction.Plane.HORIZONTAL.sortedBy { feet.relative(it).distSqr(target) }
+        .any { side -> digTunnel(side, ASIDE) { true } >= LOWER }
+}
+
+/**
  * Tunnels towards [side] until the [height] cells over the feet are safe to open; whether it got along.
  */
 private suspend fun Agent.tunnelClear(side: Direction, height: Int): Boolean =
@@ -158,6 +170,7 @@ private fun Agent.placeUnderFeet(placePos: BlockPos, support: BlockPos) {
  */
 private const val ASIDE = 12
 private const val LOWER = 4
+private const val CLIMBS = 4
 private const val DIG_REACH = 5
 
 private const val STEP_TICKS = 35

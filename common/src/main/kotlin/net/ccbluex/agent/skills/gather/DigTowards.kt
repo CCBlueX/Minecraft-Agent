@@ -32,7 +32,7 @@ import kotlin.math.hypot
 /**
  * Digs its own way to [target] from [digStart], down first and then along, aside where a cave, a fluid or loose ground
  * is in the way, until [isThere] takes where it stands. Closed in by a cave without monsters it crosses
- * it to where it can dig on.
+ * it to where it can dig on, else it climbs back and goes round.
  * Whether it got there.
  *
  * @agent claude-opus-5-6
@@ -49,8 +49,8 @@ internal suspend fun Agent.digTowards(target: BlockPos, isThere: Predicate<Block
 
 private suspend fun Agent.walkOn(target: BlockPos): Boolean {
     val feet = body.player.blockPosition()
-    if (isHaunted(body.level, feet) || isHaunted(body.level, target)) return false
-    if (!feet.closerThan(target, CAVE_WIDTH.toDouble())) return crossCave(target)
+    if (isHaunted(body.level, target)) return false
+    if (!feet.closerThan(target, CAVE_WIDTH.toDouble())) return crossCave(target) || climbAside(target)
     goTo(Vec3.atBottomCenterOf(target.above()), 3.0)
     return false
 }

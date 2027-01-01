@@ -156,7 +156,7 @@ internal suspend fun Agent.findLava(digs: Boolean, isNear: (BlockPos) -> Boolean
     return Direction.Plane.HORIZONTAL.filter { it != facing.opposite }.sortedBy { it != facing }.any { direction ->
         listener.step("tunnelling for lava towards $direction at y=${body.player.blockY}")
         digTunnel(direction, 48, ::goesOn) > 0
-    } || crossCave(start.relative(facing, CAVE_WIDTH)) || explore()
+    } || start.relative(facing, CAVE_WIDTH).let { crossCave(it) || climbAside(it) } || explore()
 }
 
 /**
@@ -174,9 +174,8 @@ private suspend fun Agent.digToPool(
         walkedTo.none { it.closerThan(pool, 16.0) } && isNear(pool) && !goesOn(pool)
     }
     return pools.take(MAX_POOLS).any { pool ->
-        walkedTo += pool
         listener.step("digging to ${fluid.id.removePrefix("minecraft:")} at ${pool.toShortString()}")
-        digTowards(pool) { !goesOn(it) }
+        digTowards(pool) { !goesOn(it) }.also { walkedTo += pool }
     }
 }
 

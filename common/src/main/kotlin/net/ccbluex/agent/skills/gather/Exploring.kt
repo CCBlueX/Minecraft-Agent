@@ -84,8 +84,9 @@ private fun Agent.staysBelow(): Boolean = depth() > DEEP && pickaxeTier() > 0 &&
 private suspend fun Agent.tunnelOn(): Boolean {
     val facing = Direction.fromYRot(body.player.yRot.toDouble())
     listener.step("tunnelling on below the night")
+    val beyond = body.player.blockPosition().relative(facing, CAVE_WIDTH)
     return Direction.Plane.HORIZONTAL.sortedBy { it != facing }.any { digTunnel(it, NIGHT_TUNNEL) { true } > 0 } ||
-        crossCave(body.player.blockPosition().relative(facing, CAVE_WIDTH))
+        crossCave(beyond) || climbAside(beyond)
 }
 
 /**
