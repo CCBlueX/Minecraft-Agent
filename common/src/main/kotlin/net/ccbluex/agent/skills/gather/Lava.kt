@@ -56,16 +56,26 @@ public suspend fun Agent.fillLava(): Boolean {
 
 /**
  * Fills a carried empty bucket from the nearest water source in sight within 24 blocks, clicking only while the look
- * meets that water first; with none in sight it explores. Whether it carries water now.
+ * meets that water first; with none in sight it walks to water farther off or explores. Whether it carries water now or
+ * got somewhere new to look.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.fillWater(): Boolean {
     val filled = fillFluid(Blocks.WATER, Items.WATER_BUCKET)
     if (filled != null) return filled
-    return explore()
+    return walkToSurface("water", 4.0) { it.`is`(Blocks.WATER) } || explore()
 }
+
+/**
+ * Walks to a lava pool on the surface, or on to new ground with none in sight; whether it got there.
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.findLavaPool(): Boolean =
+    walkToSurface("lava", 8.0) { it.`is`(Blocks.LAVA) } || explore()
 
 /**
  * Scoops [fluidBlock] into a carried empty bucket to obtain [filledItem]; null when no source is within 24 blocks.

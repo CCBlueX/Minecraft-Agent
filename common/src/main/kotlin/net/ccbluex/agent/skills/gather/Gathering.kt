@@ -45,7 +45,7 @@ public suspend fun Agent.gather(
 ): Boolean {
     val skipped = HashSet<BlockPos>()
     var mined = 0
-    while (body.player.isAlive && mined < count && skipped.size < 12) {
+    while (body.player.isAlive && mined < count && skipped.size < MAX_SKIPPED) {
         if (pickaxeTier() < resource.tier) return mined > 0
         val target = findBlock(resource, skipped, allows) ?: break
         if (!mine(target)) {
@@ -72,17 +72,19 @@ internal fun Agent.pickaxeTier(): Int =
 
 /**
  * The nearest block of [resource] a player could see that [allows] lets it mine: ores and stone in a wall, logs of a
- * tree. Blocks by water are left alone, as in a flooded cave the way there runs under water with no air above.
+ * tree. Stone is only taken from close by, as it lies under any ground. Blocks by water are left alone, as in a flooded cave the way there runs under water with no air above.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun Agent.findBlock(resource: Resource, skipped: Set<BlockPos>, allows: Predicate<BlockPos>): BlockPos? {
     val level = body.level
-    return level.nearestBlocks(body.player.blockPosition(), 24, 12, 16) { pos, state ->
+    val (radius, depth) = if (resource == Resource.STONE) 8 to 3 else 24 to 12
+    return level.nearestBlocks(body.player.blockPosition(), radius, depth, 16) { pos, state ->
         val dry = BlockPos.betweenClosed(pos.offset(-2, -2, -2), pos.offset(2, 2, 2))
             .none { !level.getFluidState(it).isEmpty }
-        resource.matches(state) && pos !in skipped && level.isExposed(pos) && allows.test(pos) && dry
+        resource.matches(state) && skipped.none { it.distChessboard(pos) <= SKIPPED_AROUND } && level.isExposed(pos) && allows.test(pos) && dry
     }.firstOrNull { resource != Resource.LOGS || isTree(it) }
 }
 
@@ -99,21 +101,22 @@ internal fun Agent.isTree(pos: BlockPos): Boolean {
 }
 
 /**
- * Looks further where none of [resource] is in sight: walks on to new ground for trees, mines down a staircase for
+ * Looks further where none of [resource] is in sight: walks to trees farther off or on to new ground for them, mines down a staircase for
  * stone and for ores above their height, and tunnels along at the ore's height until one shows in a wall. It digs on
  * the way it faces, as along the staircase or tunnel it dug before, and turns to another side where that is blocked.
  * Whether it got anywhere.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos>): Boolean {
     val player = body.player
     val facing = Direction.fromYRot(player.yRot.toDouble())
-    val directions = listOf(facing) + Direction.Plane.HORIZONTAL.filter { it != facing }.shuffled()
+    val directions = listOf(facing) + Direction.Plane.HORIZONTAL.filter { it != facing }.shuffled(navigator.random)
     val name = resource.name.lowercase(Locale.ROOT)
     val depth = resource.depth
     return when {
-        resource == Resource.LOGS -> explore()
+        resource == Resource.LOGS -> walkToSurface("trees", 8.0) { it.`is`(BlockTags.LEAVES) } || explore()
         resource == Resource.STONE -> directions.any { direction ->
             listener.step("mining down for stone towards $direction")
             digStairsDown(direction, 6) > 0
@@ -129,3 +132,13 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
         }
     }
 }
+
+/**
+ * How many blocks out of reach it tries before it looks elsewhere.
+ */
+private const val MAX_SKIPPED = 4
+
+/**
+ * Blocks this near one out of reach are not tried either.
+ */
+private const val SKIPPED_AROUND = 2

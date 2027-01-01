@@ -27,25 +27,29 @@ import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.block.Fluid
 import java.util.Random
-import java.util.concurrent.ThreadLocalRandom
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * Walks about 40 blocks off to dry ground the level has loaded, as a player goes looking for what is not in sight: on
  * the way it went the last time, bending off a little each time, so it gets somewhere new rather than round the same
- * spot; whether the walk got going.
+ * spot. Where only water lies around, it swims. Whether it got there.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.explore(): Boolean {
     val player = body.player
     val level = body.level
-    val random = ThreadLocalRandom.current()
+    val random = navigator.random
+    var water: BlockPos? = null
     repeat(8) { attempt ->
         if (!player.isAlive) return false
         val angle = wayToExplore(exploreAngle, attempt, random)
@@ -55,16 +59,26 @@ public suspend fun Agent.explore(): Boolean {
         val height = level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, x, z)
         if (height <= level.minY) return@repeat
         val ground = BlockPos(x, height - 1, z)
-        if (!level.getFluidState(ground).isEmpty) return@repeat
+        if (!level.getFluidState(ground).isEmpty) {
+            if (water == null && level.getFluidState(ground).type == Fluid.WATER) water = ground
+            return@repeat
+        }
         exploreAngle = angle
-        listener.step("exploring towards ${ground.above().toShortString()}")
-        val ending = goTo(Vec3.atBottomCenterOf(ground.above()), 4.0)
-        if (ending == Ending.ARRIVED) return true
-        if (ending == Ending.UNREACHABLE) exploreAngle = (angle + PI / 2) % (PI * 2)
-        return false
+        return exploreTo(ground.above())
     }
     exploreAngle = Double.NaN
-    return false
+    return water?.let { exploreTo(it.above()) } == true
+}
+
+/**
+ * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.exploreTo(pos: BlockPos): Boolean {
+    listener.step("exploring towards ${pos.toShortString()}")
+    val ending = goTo(Vec3.atBottomCenterOf(pos), 4.0)
+    if (ending == Ending.UNREACHABLE) exploreAngle = (exploreAngle + PI / 2) % (PI * 2)
+    return ending == Ending.ARRIVED
 }
 
 /**
@@ -76,3 +90,18 @@ public suspend fun Agent.explore(): Boolean {
  */
 internal fun wayToExplore(kept: Double, attempt: Int, random: Random): Double =
     if (kept.isNaN()) random.nextDouble(PI * 2) else kept + random.nextGaussian() * (0.3 + attempt * 0.5)
+
+/**
+ * Walks within [radius] of the nearest block on the surface from 16 to 80 blocks away that [match] takes, which [what]
+ * names in the log; false without any or when the way was blocked.
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.walkToSurface(what: String, radius: Double, match: (BlockState) -> Boolean): Boolean {
+    val feet = body.player.blockPosition()
+    val found = body.level.nearestOnSurface(feet, 80) { pos, state ->
+        match(state) && (abs(pos.x - feet.x) > 16 || abs(pos.z - feet.z) > 16)
+    } ?: return false
+    listener.step("walking to $what at ${found.toShortString()}")
+    return goTo(Vec3.atBottomCenterOf(found.above()), radius) == Ending.ARRIVED
+}

@@ -176,16 +176,18 @@ internal fun AgentBody.click(menu: ContainerMenu, slot: Int, button: Int, type: 
 
 /**
  * Opens [block] within 16 blocks, placing one of [item] next to the player when there is none, until the menu
- * passes [isOpen]; where it stands, or null when none opened.
+ * passes [isOpen]; where it stands, or null when none opened. One out of reach is given up for a new one.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal suspend fun Agent.openStation(block: Block, item: Item, isOpen: (ContainerMenu) -> Boolean): BlockPos? {
     val feet = body.player.blockPosition()
     val near = body.level.nearestBlocks(feet, 16, 8, 1) { _, state -> state.`is`(block) }.firstOrNull()
     body.containerMenu?.let { if (isOpen(it) && near != null) return near else body.closeContainer() }
-    val station = near ?: placeNearby(item) ?: return null
-    return station.takeIf { useBlock(it) { body.containerMenu?.let(isOpen) == true } }
+    suspend fun opens(station: BlockPos) = useBlock(station) { body.containerMenu?.let(isOpen) == true }
+    if (near != null && opens(near)) return near
+    return placeNearby(item)?.takeIf { opens(it) }
 }
 
 /**
