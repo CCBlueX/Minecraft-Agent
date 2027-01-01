@@ -118,7 +118,9 @@ public class Leap {
             return LeapInput(1, 0, jump = true, sprint = jumps.canSprint)
         }
 
-        val now = best?.takeIf { ready || running || it.margin >= LIVE_MARGIN }
+        val isEnough = best != null &&
+            (best.margin >= neededMargin(ready) || running && !canStop(state, yRot, step.feet))
+        val now = best.takeIf { isEnough }
         if (now != null && !running && !faces(state, yRot, step.feet)) {
             target = now.aim
             return approach(state, yRot, state.position, now.aim)
@@ -164,6 +166,26 @@ public class Leap {
         val runsOff = best != null && !best.jumps && best.margin >= Jumps.GOOD_MARGIN
         val isAcrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 && faces(state, yRot, step.feet)
         return if (isAcrossGap && !runsOff) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
+    }
+
+    /**
+     * What a jump found on the spot must have to spare. From the run-up it is what a planned one has, and less only
+     * after a stop further back did not find such a jump either.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun neededMargin(isReady: Boolean) = when {
+        !isReady && !running -> LIVE_MARGIN
+        retreat > 0.0 -> TIGHT_MARGIN
+        else -> Jumps.MIN_MARGIN
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun canStop(state: PlayerMotion, yRot: Float, look: Vec3): Boolean {
+        val back = LeapInput(-1, 0, jump = false, sprint = false)
+        return restDistanceSqr(state.copy(), yRot, back, state.position, look) < FALL_PENALTY / 2
     }
 
     /**
@@ -244,6 +266,7 @@ public class Leap {
         const val READY_SPEED = 0.03
         const val STILL_TICKS = 5
         const val LIVE_MARGIN = 0.35
+        const val TIGHT_MARGIN = 0.05
 
         /**
          * Degrees the facing may be off the aim for a run at a jump to start.
