@@ -25,6 +25,7 @@ use crate::world::Region;
 
 const MAX_TICKS: u32 = 70;
 const REPLAN: u32 = 4;
+const SLOW_SINK: f64 = -0.35;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default)]
@@ -83,20 +84,25 @@ impl Descent {
         most: f64,
     ) -> f64 {
         let mut y_rot = Rotation::towards(player.pos, target).y_rot;
-        let mut harm = 0.0f64;
+        let (mut harm, mut fallen) = (0.0f64, player.fall_distance);
         for tick in 0..MAX_TICKS {
             let input = self.input(&player, target, y_rot);
             y_rot = input.y_rot;
             let speed = player.delta_movement.with_y(0.0).length();
+            let y = player.pos.y;
             player.tick(region, motion, &input);
             self.advance();
+            fallen += (y - player.pos.y).max(0.0);
             harm += swerving::harm(speed, &player);
             if harm * 20.0 > most {
                 return f64::INFINITY;
             }
             if player.on_ground {
-                harm += (player.fall_distance - 2.5).max(0.0);
+                harm += (fallen - 2.5).max(0.0);
                 return harm * 20.0 + player.pos.distance(target) + f64::from(tick) * 0.02;
+            }
+            if player.delta_movement.y > SLOW_SINK {
+                fallen = fallen.min(1.0);
             }
         }
         let low = (target.y + 8.0 - player.pos.y).max(0.0);
