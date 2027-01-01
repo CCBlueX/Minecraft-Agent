@@ -60,6 +60,7 @@ internal class Planning(
      * Searches in a row that found nothing; each widens the next one.
      */
     private var failures = 0
+    private var isWide = false
     private var stuck = false
 
     /**
@@ -114,6 +115,7 @@ internal class Planning(
     fun reset() {
         routes.reset()
         failures = 0
+        isWide = false
         stuck = false
         newStuckSpot = false
         wasOffPath = false
@@ -141,13 +143,14 @@ internal class Planning(
 
             Outcome.AlreadyThere -> {
                 follower.clear()
-                settledAt = routes.ticks
+                settle()
             }
 
             is Outcome.Found -> accept(result.value, position)
 
             is Outcome.Failed -> {
                 failures++
+                isWide = true
                 if (follower.isFinished) {
                     follower.clear()
                 }
@@ -155,12 +158,18 @@ internal class Planning(
         }
     }
 
+    /** @agent claude-opus-5-6 */
+    private fun settle() {
+        if (isWide) settledAt = routes.ticks
+        isWide = true
+    }
+
     private fun accept(path: Route, position: Vec3) {
         failures = 0
         stuck = false
         if (path.steps.isEmpty()) {
             follower.clear()
-            settledAt = routes.ticks
+            settle()
             return
         }
 
@@ -203,6 +212,7 @@ internal class Planning(
         settledAt = null
         if (routes.isNewGoal(goal)) {
             failures = 0
+            isWide = false
         }
         val widening = 1 shl min(failures, MAX_WIDENING)
         val maxLength = context.options().maxLength * widening
@@ -214,8 +224,10 @@ internal class Planning(
             maxComputeNanos = MAX_COMPUTE_NANOS,
         )
 
+        isWide = isWide || start.distanceTo(goal) > maxLength / 2
         routes.request(
             start, NearDestination(goal, radius), maxLength, stuckSpots.version, stageRange = maxLength * 0.75,
+            verticalMargin = if (isWide) WIDE_VERTICAL_MARGIN else VERTICAL_MARGIN,
         ) { terrain, searchGoal ->
             RouteSearch(terrain, start, searchGoal, abilities, limits)
         }
@@ -226,7 +238,8 @@ internal class Planning(
     }
 
     private companion object {
-        const val VERTICAL_MARGIN = 32
+        const val VERTICAL_MARGIN = 16
+        const val WIDE_VERTICAL_MARGIN = 32
         const val SETTLE_TICKS = 100
         const val NODES = 8_000
         const val MAX_NODES = 40_000

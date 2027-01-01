@@ -54,6 +54,8 @@ internal class PlanningTest {
         }
     }
 
+    private val snapshots = ArrayList<IntRange>()
+
     private fun setupPlanning(
         world: TestWorld,
         start: Vec3,
@@ -76,11 +78,13 @@ internal class PlanningTest {
         val body = object : Body by base {
             override val player: Player = agentPlayer
             override val level: Level = object : Level by base.level {
-                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
-                    object : LevelBlocks by world {
+                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks {
+                    snapshots += minY..maxY
+                    return object : LevelBlocks by world {
                         override fun isKnown(x: Int, y: Int, z: Int): Boolean =
                             world.isKnown(x, y, z) && x in minX..maxX && y in minY..maxY && z in minZ..maxZ
                     }
+                }
             }
         }
         val context = NavigationContext(
@@ -227,5 +231,25 @@ internal class PlanningTest {
             Thread.sleep(2)
         }
         assertTrue(follower.path !== initial, "Expected deferred replacement route to be accepted on landing")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `a short walk snapshots 16 blocks up and down and widens once it found nothing`() {
+        val world = TestWorld().fill(-4, 63, -4, 0, 63, 4, TestWorld.STONE)
+        val start = Vec3(0.5, 64.0, 0.5)
+        val goal = Vec3(20.5, 64.0, 0.5)
+        val (planning, _, _) = setupPlanning(world, start)
+
+        for (tick in 0 until 200) {
+            planning.tick(goal)
+            planning.collect(start)
+            planning.planIfNeeded(goal, 1.5, start)
+            if (snapshots.any { it.last >= 64 + 32 }) break
+            Thread.sleep(2)
+        }
+
+        assertTrue(snapshots.first().last in 64 + 16..64 + 20, "Expected a margin of 16, got ${snapshots.first()}")
+        assertTrue(snapshots.last().last >= 64 + 32, "Expected a wider snapshot after a failure, got $snapshots")
     }
 }
