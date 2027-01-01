@@ -165,6 +165,17 @@ internal fun BotPlayer.leaveBotPlayerList() {
 }
 
 /**
+ * Puts [BotPlayer] into its level's player list as a joined player is, so mobs, spawners and chunks count it.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BotPlayer.joinBotPlayerList() {
+    val level = level()
+    level.players().add(this)
+    Reflect.invoke(UPDATE_PLAYER_STATUS, level.chunkSource.chunkMap, this, true)
+}
+
+/**
  * Computes scaled strafe and forward impulses for [BotPlayer] with item-use, crouch, and diagonal stretching.
  *
  * @agent gemini-4-neon

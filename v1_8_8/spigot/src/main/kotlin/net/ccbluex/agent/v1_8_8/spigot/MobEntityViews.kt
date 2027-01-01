@@ -19,6 +19,9 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.entity.AbstractArrow
 import net.ccbluex.agent.world.entity.AbstractBoat
 import net.ccbluex.agent.world.entity.AbstractCow
@@ -26,13 +29,20 @@ import net.ccbluex.agent.world.entity.AbstractHorse
 import net.ccbluex.agent.world.entity.AbstractSkeleton
 import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.world.entity.ArmorStand
+import net.ccbluex.agent.world.entity.Blaze
 import net.ccbluex.agent.world.entity.Creeper
+import net.ccbluex.agent.world.entity.DragonPhase
 import net.ccbluex.agent.world.entity.EndCrystal
+import net.ccbluex.agent.world.entity.EnderDragon
 import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.EyeOfEnder
 import net.ccbluex.agent.world.entity.FishingHook
+import net.ccbluex.agent.world.entity.Ghast
+import net.ccbluex.agent.world.entity.IronGolem
 import net.ccbluex.agent.world.entity.ItemEntity
+import net.ccbluex.agent.world.entity.LargeFireball
 import net.ccbluex.agent.world.entity.Minecart
 import net.ccbluex.agent.world.entity.MinecartTNT
 import net.ccbluex.agent.world.entity.Mob
@@ -41,6 +51,7 @@ import net.ccbluex.agent.world.entity.Pig
 import net.ccbluex.agent.world.entity.Projectile
 import net.ccbluex.agent.world.entity.Rabbit
 import net.ccbluex.agent.world.entity.Sheep
+import net.ccbluex.agent.world.entity.Silverfish
 import net.ccbluex.agent.world.entity.Spider
 import net.ccbluex.agent.world.entity.ThrownEnderpearl
 import net.ccbluex.agent.world.entity.Zombie
@@ -49,17 +60,23 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.server.v1_8_R3.EntityAnimal
 import net.minecraft.server.v1_8_R3.EntityArmorStand
 import net.minecraft.server.v1_8_R3.EntityArrow
+import net.minecraft.server.v1_8_R3.EntityBlaze
 import net.minecraft.server.v1_8_R3.EntityBoat
 import net.minecraft.server.v1_8_R3.EntityCow
 import net.minecraft.server.v1_8_R3.EntityCreeper
 import net.minecraft.server.v1_8_R3.EntityEnderCrystal
+import net.minecraft.server.v1_8_R3.EntityEnderDragon
 import net.minecraft.server.v1_8_R3.EntityEnderPearl
+import net.minecraft.server.v1_8_R3.EntityEnderSignal
 import net.minecraft.server.v1_8_R3.EntityEnderman
 import net.minecraft.server.v1_8_R3.EntityFishingHook
+import net.minecraft.server.v1_8_R3.EntityGhast
 import net.minecraft.server.v1_8_R3.EntityHorse
 import net.minecraft.server.v1_8_R3.EntityHuman
 import net.minecraft.server.v1_8_R3.EntityInsentient
+import net.minecraft.server.v1_8_R3.EntityIronGolem
 import net.minecraft.server.v1_8_R3.EntityItem
+import net.minecraft.server.v1_8_R3.EntityLargeFireball
 import net.minecraft.server.v1_8_R3.EntityLiving
 import net.minecraft.server.v1_8_R3.EntityMinecartAbstract
 import net.minecraft.server.v1_8_R3.EntityMinecartTNT
@@ -68,6 +85,7 @@ import net.minecraft.server.v1_8_R3.EntityPig
 import net.minecraft.server.v1_8_R3.EntityProjectile
 import net.minecraft.server.v1_8_R3.EntityRabbit
 import net.minecraft.server.v1_8_R3.EntitySheep
+import net.minecraft.server.v1_8_R3.EntitySilverfish
 import net.minecraft.server.v1_8_R3.EntitySkeleton
 import net.minecraft.server.v1_8_R3.EntitySpider
 import net.minecraft.server.v1_8_R3.EntityZombie
@@ -137,11 +155,37 @@ private class AbstractArrowView(handle: EntityArrow) : EntityView(handle), Abstr
     override val owner: Entity? get() = (handle as EntityArrow).shooter?.let(EntityView::view)
 }
 
+private class LargeFireballView(handle: EntityLargeFireball) : EntityView(handle), LargeFireball {
+    override val owner: Entity? get() = (handle as EntityLargeFireball).shooter?.let(EntityView::view)
+}
+
 private class ProjectileView(handle: EntityProjectile) : EntityView(handle), Projectile {
     override val owner: Entity? get() = (handle as EntityProjectile).shooter?.let(EntityView::view)
 }
 
 private class EndCrystalView(handle: EntityEnderCrystal) : EntityView(handle), EndCrystal
+
+private class EyeOfEnderView(handle: EntityEnderSignal) : EntityView(handle), EyeOfEnder
+
+private class BlazeView(override val handle: EntityBlaze) : MonsterView(handle), Blaze {
+    override val isCharged: Boolean get() = handle.isBurning
+}
+
+private class IronGolemView(handle: EntityIronGolem) : MobView(handle), IronGolem
+
+private class GhastView(handle: EntityGhast) : EnemyView(handle), Ghast
+
+private class SilverfishView(handle: EntitySilverfish) : MonsterView(handle), Silverfish
+
+private class EnderDragonView(override val handle: EntityEnderDragon) : EnemyView(handle), EnderDragon {
+    override val headPosition: Vec3
+        get() = handle.bn?.let { Vec3(it.locX, it.locY, it.locZ) } ?: position()
+    override val headBoundingBox: AABB
+        get() = handle.bn?.boundingBox?.let { AABB(it.a, it.b, it.c, it.d, it.e, it.f) } ?: boundingBox
+    override val isSitting: Boolean get() = false
+    override val phase: DragonPhase get() = DragonPhase.HOLDING_PATTERN
+    override val fightOrigin: BlockPos? get() = null
+}
 
 private class MinecartTNTView(handle: EntityMinecartTNT) : EntityView(handle), MinecartTNT
 
@@ -165,17 +209,24 @@ internal fun createEntityView(entity: McEntity): EntityView = when {
     entity is EntityAnimal -> AnimalView(entity)
     entity is EntityCreeper -> CreeperView(entity)
     entity is EntityEnderman -> EndermanView(entity)
+    entity is EntityBlaze -> BlazeView(entity)
+    entity is EntityIronGolem -> IronGolemView(entity)
+    entity is EntityGhast -> GhastView(entity)
+    entity is EntitySilverfish -> SilverfishView(entity)
     entity is EntitySpider -> SpiderView(entity)
     entity is EntityZombie -> ZombieView(entity)
     entity is EntitySkeleton -> SkeletonView(entity)
     entity is EntityMonster -> MonsterView(entity)
+    entity is EntityEnderDragon -> EnderDragonView(entity)
     entity is IMonster && entity is EntityInsentient -> EnemyView(entity)
     entity is EntityInsentient -> MobView(entity)
     entity is EntityLiving -> LivingEntityView(entity)
     entity is EntityItem -> ItemEntityView(entity)
+    entity is EntityEnderSignal -> EyeOfEnderView(entity)
     entity is EntityEnderPearl -> ThrownEnderpearlView(entity)
     entity is EntityFishingHook -> FishingHookView(entity)
     entity is EntityArrow -> AbstractArrowView(entity)
+    entity is EntityLargeFireball -> LargeFireballView(entity)
     entity is EntityProjectile -> ProjectileView(entity)
     entity is EntityEnderCrystal -> EndCrystalView(entity)
     entity is EntityMinecartTNT -> MinecartTNTView(entity)

@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.craft
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.keepBusy
 import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useBlock
@@ -39,11 +40,10 @@ import kotlin.math.ceil
 /**
  * Smelts up to [count] of [input] in a furnace within 16 blocks, or one it places from the inventory, burning the
  * first of [fuels] it carries; how many results it took out, with any already waiting there. A furnace done within
- * half a minute it waits by, else it keeps busy near it meanwhile ([keepBusy], mining what [allows] lets it) and
- * comes back for the results.
+ * half a minute it waits by, else it keeps busy near it meanwhile ([keepBusy], mining what [allows] lets it) and comes
+ * back for the results.
  *
  * @agent claude-opus-5-5
- * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 @JvmOverloads
@@ -68,9 +68,61 @@ public suspend fun Agent.smelt(
         taken += takeResult(menu)
         return taken
     } finally {
-        (body.containerMenu as? FurnaceMenu)?.let(::clearCarried)
-        body.closeContainer()
+        closeFurnace()
     }
+}
+
+/**
+ * Smelts [count] of [input] spread over as many furnaces, in reach or carried, as its fuel feeds, as one smelts a single
+ * item at a time, and waits by them; how many results it took out.
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.smeltSideBySide(input: Set<Item>, count: Int, fuels: List<Item>): Int {
+    val pieces = countOf(fuels.toSet())
+    val fed = (minOf(count, FURNACES) downTo 1).firstOrNull { shares(count, it).sumOf(::fuelPieces) <= pieces } ?: 1
+    val furnaces = furnaces(fed)
+    furnaces.zip(shares(count, furnaces.size)).forEach { (furnace, share) ->
+        inFurnace(furnace) { prepareSmelt(it, input, share, fuels) }
+    }
+    return furnaces.sumOf { furnace ->
+        inFurnace(furnace) {
+            waitSmeltAndRefill(it, fuels)
+            waitTicks(2)
+            takeResult(it)
+        }
+    }
+}
+
+/**
+ * How many of [count] items each of [furnaces] smelts.
+ */
+internal fun shares(count: Int, furnaces: Int): List<Int> =
+    List(furnaces) { count / furnaces + if (it < count % furnaces) 1 else 0 }
+
+private fun fuelPieces(items: Int): Int = ceil(items * SMELT_TICKS / PLANK_TICKS).toInt()
+
+private suspend fun Agent.furnaces(count: Int): List<BlockPos> {
+    val furnaces = body.level.nearestBlocks(body.player.blockPosition(), 3, 2, count) { _, state ->
+        state.`is`(Blocks.FURNACE)
+    }.toMutableList()
+    while (furnaces.size < count) furnaces += placeNearby(Items.FURNACE) ?: break
+    return furnaces
+}
+
+private suspend fun Agent.inFurnace(furnace: BlockPos, work: suspend (FurnaceMenu) -> Int): Int {
+    if (!useBlock(furnace) { body.containerMenu is FurnaceMenu }) return 0
+    try {
+        standStill()
+        return work(body.containerMenu as? FurnaceMenu ?: return 0)
+    } finally {
+        closeFurnace()
+    }
+}
+
+private fun Agent.closeFurnace() {
+    (body.containerMenu as? FurnaceMenu)?.let(::clearCarried)
+    body.closeContainer()
 }
 
 /**
@@ -85,13 +137,12 @@ private suspend fun Agent.prepareSmelt(menu: FurnaceMenu, input: Set<Item>, coun
     }
     val smelting = menu.slots[INPUT].item.count
     if (smelting == 0 || menu.slots[INPUT].item.item !in input) return 0
-    val fuel = fuels.firstOrNull { burnTicks(it) > 0 && countOf(setOf(it)) > 0 }
     val burning = menu.slots[FUEL].item.let { if (it.isEmpty) 0 else it.count * burnTicks(it.item) }
+    fun needed(fuel: Item) = ceil((smelting * SMELT_TICKS - burning).toDouble() / burnTicks(fuel)).toInt()
+    val usable = fuels.filter { burnTicks(it) > 0 && countOf(setOf(it)) > 0 }
+    val fuel = usable.firstOrNull { countOf(setOf(it)) >= needed(it) } ?: usable.firstOrNull()
     if (burning == 0 && fuel == null) return 0
-    if (fuel != null) {
-        val needed = ceil((smelting * SMELT_TICKS - burning).toDouble() / burnTicks(fuel)).toInt()
-        if (needed > 0) moveInto(menu, setOf(fuel), FUEL, needed)
-    }
+    if (fuel != null && needed(fuel) > 0) moveInto(menu, setOf(fuel), FUEL, needed(fuel))
     return smelting
 }
 
@@ -205,3 +256,9 @@ private const val RESULT = 2
  * A furnace smelts one item in this many ticks.
  */
 internal const val SMELT_TICKS = 200
+private const val PLANK_TICKS = 300.0
+
+/**
+ * How many furnaces one batch is spread over at most.
+ */
+internal const val FURNACES = 3

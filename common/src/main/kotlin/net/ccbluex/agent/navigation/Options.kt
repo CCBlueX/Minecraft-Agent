@@ -133,8 +133,8 @@ public data class Options(
     public val canEat: Boolean = false,
 
     /**
-     * Cells, as [net.ccbluex.agent.math.BlockPos.asLong], the walk never puts a block in while [canPlace], such as
-     * those a build is still to fill.
+     * Cells, as [net.ccbluex.agent.math.BlockPos.asLong], the walk neither puts a block in nor breaks, such
+     * as those of a build.
      */
     public val reserved: LongSet = LongSets.EMPTY_SET,
 ) {

@@ -107,17 +107,23 @@ internal suspend fun Agent.pillarIn(): Boolean {
 
 /**
  * Closes the open cells next to [room], feet cells each with the one above, with carried blocks, lowest first so each
- * wall stands on the one below; whether all are closed. A cell with nothing beside it to place against stays open.
+ * wall stands on the one below; whether all are closed. A cell with nothing beside it to place against stays open, one
+ * a mob stands in is tried again.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal suspend fun Agent.wallIn(room: List<BlockPos>): Boolean {
     navigator.walkTo(Vec3.atBottomCenterOf(body.player.blockPosition()), 0.2)
     val gaps = wallCells(body.level, room)
-    val open = gaps.filter { gap ->
-        val block = sealingBlockSlot()
-        block < 0 || !placeBlock(block, gap)
+    var open = gaps
+    for (round in 1..3) {
+        open = open.filter { gap ->
+            val block = sealingBlockSlot()
+            block < 0 || !placeBlock(block, gap, walks = room.size > 1)
+        }
+        if (open.isEmpty() || !body.player.isAlive) break
     }
     if (open.isNotEmpty()) {
         listener.step("left ${open.size} of ${gaps.size} cells open walling in at ${open.first().toShortString()}")
@@ -277,24 +283,28 @@ private suspend fun Agent.digHole(hole: List<BlockPos>): Boolean {
 private fun Agent.mayDigIn(top: BlockPos): Boolean {
     val level = body.level
     val breakable = navigator.options.breakableBlocks
-    return canDigIn(level, top) && (1..3).all { breakable.isBreakable(level.getBlockState(top.below(it))) }
+    return canDigIn(level, top, if (pickaxeTier() > 0) 3f else 2f) &&
+        (1..3).all { breakable.isBreakable(level.getBlockState(top.below(it))) }
 }
 
 /**
  * Whether the three cells under [top] can be dug as a shelter: solid, closed all round by blocks, no fluid next to
  * them, nothing that falls, and firm ground below; and no drop deeper than the hole within two blocks, as at a
- * ravine's or a cliff's edge, where the walls give way to the open or a knock sends it over.
+ * ravine's or a cliff's edge, where the walls give way to the open or a knock sends it over. None is harder than
+ * [hardest]: 2 by hand, 3 with a pickaxe, which takes deepslate.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
+@JvmOverloads
+public fun canDigIn(level: BlockGetter, top: BlockPos, hardest: Float = 2f): Boolean {
     val hole = (1..3).map { top.below(it) }
     val floor = top.below(4)
     return hole.all { cell ->
         val state = level.getBlockState(cell)
-        !state.isAir && state.fluidState.isEmpty && state.getDestroySpeed(level, cell) in 0f..2f &&
+        !state.isAir && state.fluidState.isEmpty && state.getDestroySpeed(level, cell) in 0f..hardest &&
             !state.`is`(BlockKind.FALLING) && Direction.Plane.HORIZONTAL.all { side ->
                 val sidePos = cell.relative(side)
                 level.getFluidState(sidePos).isEmpty && !level.getBlockState(sidePos).canBeReplaced()

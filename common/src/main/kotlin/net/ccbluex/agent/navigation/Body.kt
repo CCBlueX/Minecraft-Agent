@@ -213,6 +213,18 @@ public enum class LookPurpose {
 }
 
 /**
+ * Which look a body takes of those asked for in one tick: the highest.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun LookPurpose.rank(): Int = when (this) {
+    LookPurpose.VIEW -> 0
+    LookPurpose.MOVEMENT -> 1
+    LookPurpose.AIM -> 2
+    LookPurpose.STEER -> 3
+}
+
+/**
  * Facts about the game the body plays.
  *
  * @agent claude-opus-5-5

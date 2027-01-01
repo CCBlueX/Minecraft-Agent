@@ -98,6 +98,7 @@ internal fun Agent.sealingBlockSlot(): Int {
     val inventory = body.player.inventory
     val breakable = navigator.options.breakableBlocks
     val slots = (0 until Inventory.INVENTORY_SIZE).filter { isBuildingBlock(inventory.getItem(it)) }
+        .sortedBy { navigator.options.placeableBlocks.isPlaceable(inventory.getItem(it)).not() }
     val states = slots.map { it to inventory.getItem(it).item.block?.defaultBlockState() }
     return states.firstOrNull { (_, state) ->
         state != null && breakable.isBreakable(state) && canHarvest(state)

@@ -121,7 +121,7 @@ public class Leap {
             ?.takeIf { ready || running || it.margin >= LIVE_MARGIN }
         if (now != null && !running && !faces(state, yRot, step.feet)) {
             target = now.aim
-            return approach(state, yRot, state.position, now.aim)
+            return approach(state, yRot, state.position, now.aim, jumps)
         }
         running = now != null
         return when {
@@ -136,7 +136,7 @@ public class Leap {
             else -> {
                 hopsMade = 0
                 if (ready && jump.hops == 0) moveRunUp(step, jump, jumps)
-                approach(state, yRot, stop(refined ?: planned), step.feet)
+                approach(state, yRot, stop(refined ?: planned), step.feet, jumps)
             }
         }
     }
@@ -187,7 +187,7 @@ public class Leap {
     /**
      * Keys that bring the player to rest at [stop] on the ground: the best of every choice held for a few ticks.
      */
-    private fun approach(state: PlayerMotion, yRot: Float, stop: Vec3, look: Vec3): LeapInput {
+    private fun approach(state: PlayerMotion, yRot: Float, stop: Vec3, look: Vec3, jumps: Jumps): LeapInput {
         val probe = state.copy()
         var best = LeapInput(0, 0, jump = false, sprint = false)
         var bestScore = Double.MAX_VALUE
@@ -196,7 +196,7 @@ public class Leap {
                 for (strafe in -1..1) {
                     probe.copyFrom(state)
                     val input = LeapInput(forward, strafe, jump = false, sprint = false, shift = sneak)
-                    val score = restDistanceSqr(probe, yRot, input, stop, look)
+                    val score = restDistanceSqr(probe, yRot, input, stop, look, jumps)
                     if (score < bestScore - SCORE_EPSILON) {
                         bestScore = score
                         best = input
@@ -207,7 +207,19 @@ public class Leap {
         return best
     }
 
-    private fun restDistanceSqr(probe: PlayerMotion, yRot: Float, input: LeapInput, stop: Vec3, look: Vec3): Double {
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    @Suppress("LongParameterList")
+    private fun restDistanceSqr(
+        probe: PlayerMotion,
+        yRot: Float,
+        input: LeapInput,
+        stop: Vec3,
+        look: Vec3,
+        jumps: Jumps,
+    ): Double {
         for (tick in 0 until HOLD_TICKS + SETTLE_TICKS) {
             val held = tick < HOLD_TICKS
             val tickYRot = if (tick == 0) yRot else look.subtract(probe.x, probe.y, probe.z).yRot
@@ -215,7 +227,7 @@ public class Leap {
                 tickYRot, if (held) input.forward else 0, if (held) input.strafe else 0, jump = false, sprint = false,
                 sneak = held && input.shift,
             )
-            if (!probe.onGround) {
+            if (!probe.onGround || jumps.course.isOverLava(probe)) {
                 return FALL_PENALTY - tick
             }
         }

@@ -23,26 +23,33 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.getDirectionalInputTowards
+import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
+import net.ccbluex.agent.world.entity.AbstractSkeleton
+import net.ccbluex.agent.world.entity.Blaze
 import net.ccbluex.agent.world.entity.Creeper
 import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
+import net.ccbluex.agent.world.entity.Ghast
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Spider
 import net.ccbluex.agent.world.item.ItemTags
+import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs
 
 /**
  * A survival player's reflexes, ticked by the game mode before its plan: swim to air before drowning, climb out of
- * powder snow, back away from a creeper about to blow and from pillagers, which come in patrols and shoot from afar,
- * and fight the nearest hostile mob that comes close, or is at a teammate nearby
+ * powder snow, take a creeper's blast on the shield or back away from it, back away from pillagers, which come in
+ * patrols and shoot from afar, and fight the nearest hostile mob that comes close, or is at a teammate nearby
  * ([net.ccbluex.agent.skills.games.RoundSenses.isTeammate]), while armed and not outmatched, else back away, as also
  * from one it fought for half a minute in vain. While it is busy with one, the plan waits.
  *
@@ -58,6 +65,24 @@ public class Dangers {
     public var threat: Mob? = null
         private set
 
+    /**
+     * How many hostile mobs had the player in sight when it last looked.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal var inSight: Int = 0
+        private set
+
+    /**
+     * Whether a skeleton hits the player from farther off than it fights.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal var isShotAt: Boolean = false
+        private set
+
+    private var isInNether = false
+    private var isGuarding = false
     private var calmTicks = 0
     private var engagedAt = 0L
     private var lastAir: Vec3? = null
@@ -70,6 +95,7 @@ public class Dangers {
      */
     public fun tick(agent: Agent, sheltered: Boolean): Boolean {
         val player = agent.body.player
+        isInNether = agent.body.level.dimension() == Level.NETHER
         if (!player.isUnderWater) lastAir = player.position()
         if (handleHazard(agent, player)) return true
         return handleMobs(agent, player, sheltered)
@@ -98,22 +124,61 @@ public class Dangers {
         val hostiles = player.level().getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(ENGAGE_RANGE)) {
             it is Enemy && it.isAlive && !isPeaceful(it, player)
         }
+        inSight = hostiles.count(player::hasLineOfSight)
+        isShotAt = player.hurtTime > 0 && !isInNether &&
+            player.level().getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(ARCHER_RANGE)) {
+                it is AbstractSkeleton && it !in hostiles && it.isAlive && player.hasLineOfSight(it)
+            }.isNotEmpty()
+        if (isGuarding) {
+            isGuarding = false
+            if (hostiles.none { it is Creeper && it.distanceTo(player) < CREEPER_RANGE }) agent.body.releaseUsingItem()
+        }
         val creeper = hostiles.filterIsInstance<Creeper>()
-            .filter { it.distanceTo(player) < CREEPER_RANGE }
+            .filter { it.distanceTo(player) < CREEPER_RANGE && player.hasLineOfSight(it) }
             .minByOrNull { it.distanceTo(player) }
-        if (creeper != null && !sheltered) {
-            agent.walkTo(player.position().add(away(player, creeper.position())), 1.0)
+        if (creeper != null && (!sheltered || isReachedBy(player, creeper))) {
+            if (guard(agent, creeper)) return true
+            flee(agent, creeper.position())
             engage(agent, creeper, fight = false)
             return true
         }
         val raiders = if (sheltered) emptyList() else findRaiders(player)
         if (raiders.isNotEmpty()) {
             val centre = raiders.fold(Vec3.ZERO) { sum, mob -> sum.add(mob.position()) }.scale(1.0 / raiders.size)
-            agent.walkTo(player.position().add(away(player, centre)), 1.0)
+            flee(agent, centre)
             engage(agent, raiders.minBy { it.distanceTo(player) }, fight = false)
             return true
         }
         return engageOrRetreat(agent, player, hostiles, sheltered)
+    }
+
+    /**
+     * Whether [creeper] walks up to the shelter of [player] through a wall not closed yet.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isReachedBy(player: Player, creeper: Creeper): Boolean {
+        val feet = player.blockPosition()
+        return abs(creeper.y - player.y) < 1.5 && Direction.Plane.HORIZONTAL.any { side ->
+            player.level().getBlockState(feet.relative(side)).canBeReplaced()
+        }
+    }
+
+    /**
+     * Takes the blast of [creeper] on a raised shield; false without one or when the blast does not come.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun guard(agent: Agent, creeper: Creeper): Boolean {
+        val body = agent.body
+        val hasShield = body.player.offhandItem.`is`(Items.SHIELD) && !body.player.cooldowns.isOnCooldown(Items.SHIELD)
+        if (!hasShield || threat === creeper && agent.ticks - engagedAt > GUARD_TICKS) return false
+        engage(agent, creeper, fight = false)
+        agent.takeMovement()
+        body.look(ViewRotation.fromVector(creeper.eyePosition.subtract(body.player.eyePosition)), LookPurpose.AIM)
+        if (!body.isUsingItem) body.startUsingItem(InteractionHand.OFF_HAND)
+        isGuarding = true
+        return true
     }
 
     private fun findRaiders(player: Player): List<Mob> {
@@ -136,11 +201,15 @@ public class Dangers {
         val near = hostiles.filter { it !is Creeper && it.distanceTo(player) < reach && player.hasLineOfSight(it) }
         val target = near.minByOrNull { it.distanceTo(player) } ?: if (sheltered) null else guarded(agent, player)
         if (target == null) return threat != null && calm(agent)
+        if (isOutOfReach(agent, player, target)) {
+            agent.skills.fight?.disengage()
+            return false
+        }
         val outmatched = isOutmatched(agent, player, near, target)
         if (outmatched && near.isEmpty()) return threat != null && calm(agent)
-        if (outmatched && !sheltered) {
+        if (outmatched && !sheltered && !isCornered(player, near, target)) {
             val centre = near.fold(Vec3.ZERO) { sum, mob -> sum.add(mob.position()) }.scale(1.0 / near.size)
-            agent.walkTo(player.position().add(away(player, centre)), 1.0)
+            flee(agent, centre)
             engage(agent, target, fight = false)
         } else {
             engage(agent, target, fight = true)
@@ -148,10 +217,36 @@ public class Dangers {
         return true
     }
 
+    /**
+     * Whether [target] stays away however long the player tries to get at it, such as across a gap.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isOutOfReach(agent: Agent, player: Player, target: Mob): Boolean =
+        threat === target && agent.ticks - engagedAt > REACH_TICKS && target.distanceTo(player) > CORNERED_RANGE
+
     private fun isOutmatched(agent: Agent, player: Player, near: List<Mob>, target: Mob): Boolean =
-        !isArmed(player) || player.health <= RETREAT_HEALTH ||
-            near.size > 1 && player.health < OUTNUMBERED_HEALTH ||
+        !isArmed(player) && !isLoneArcher(near, target) || player.health <= RETREAT_HEALTH ||
+            near.size > 2 && player.health < OUTNUMBERED_HEALTH ||
             threat === target && agent.ticks - engagedAt > FIGHT_TICKS
+
+    /**
+     * Whether [target] alone shoots at the player, which hits whoever runs away but loses even to bare hands.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isLoneArcher(near: List<Mob>, target: Mob): Boolean = near.size == 1 && target is AbstractSkeleton
+
+    /**
+     * Underground there is no outrunning them: it fights the only one and any that is at it.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isCornered(player: Player, near: List<Mob>, target: Mob): Boolean {
+        val feet = player.blockPosition()
+        return (near.size == 1 || target.distanceTo(player) < CORNERED_RANGE) &&
+            feet.y < player.level().getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, feet.x, feet.z) - 2
+    }
 
     private fun calm(agent: Agent): Boolean {
         if (++calmTicks < CALM_TICKS && threat?.isAlive == true) return true
@@ -181,20 +276,17 @@ public class Dangers {
     }
 
     private fun engage(agent: Agent, mob: Mob, fight: Boolean) {
+        calmTicks = 0
         if (threat !== mob) {
-            calmTicks = 0
             engagedAt = agent.ticks
         }
         threat = mob
         if (fight) agent.skills.fight?.engage(mob) else agent.skills.fight?.disengage()
     }
 
-    private fun away(player: Player, from: Vec3): Vec3 {
-        val delta = player.position().subtract(from).multiply(1.0, 0.0, 1.0)
-        if (delta.lengthSqr() >= 1.0E-4) return delta.normalize().scale(FLEE_DISTANCE)
-        val back = player.getViewVector(1f).multiply(-1.0, 0.0, -1.0)
-        val unit = if (back.lengthSqr() >= 1.0E-4) back.normalize() else Vec3(0.0, 0.0, 1.0)
-        return unit.scale(FLEE_DISTANCE)
+    private fun flee(agent: Agent, from: Vec3) {
+        val player = agent.body.player
+        agent.walkTo(wayOut(player.level(), player.blockPosition(), from), 0.5)
     }
 
     private fun isArmed(player: Player): Boolean = (0 until Inventory.INVENTORY_SIZE).any {
@@ -246,27 +338,41 @@ public class Dangers {
             !level.getBlockState(below).`is`(Blocks.POWDER_SNOW)
     }
 
+    /**
+     * Whether [mob] is best left alone. In the Nether that is everything out of reach: there is always more of it
+     * farther on, and piglins call others.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     private fun isPeaceful(mob: Mob, player: Player): Boolean = when (mob) {
         is Enderman -> !mob.isCreepy
+        is Blaze, is Ghast -> true
         is Spider -> player.level().isBrightOutside && mob.distanceTo(player) > SPIDER_RANGE
-        else -> false
+        else -> isInNether && mob.distanceTo(player) > NETHER_RANGE ||
+            mob.typeId == ZOMBIFIED_PIGLIN && player.lastHurtByMob != mob
     }
 
     private companion object {
+        const val ZOMBIFIED_PIGLIN = "minecraft:zombified_piglin"
+        const val NETHER_RANGE = 5f
         const val SURFACE_RISE = 4.0
         const val ENGAGE_RANGE = 10.0
         const val GUARD_RANGE = 16f
-        const val SHELTERED_RANGE = 2.5
+        const val SHELTERED_RANGE = 4.0
         const val CREEPER_RANGE = 5.0
-        const val FLEE_DISTANCE = 8.0
+        const val GUARD_TICKS = 100
         const val PATROL_RANGE = 24.0
         const val RAIDER_DY = 8.0
         val RAIDERS = setOf("minecraft:pillager", "minecraft:vindicator", "minecraft:evoker", "minecraft:ravager")
+        const val ARCHER_RANGE = 20.0
         const val SPIDER_RANGE = 3.0
         const val CALM_TICKS = 40
         const val RETREAT_HEALTH = 8f
         const val OUTNUMBERED_HEALTH = 16f
         const val FIGHT_TICKS = 600
+        const val REACH_TICKS = 200
+        const val CORNERED_RANGE = 3.5
         const val SNOW_RANGE = 5
         const val AIR_RANGE = 8
     }

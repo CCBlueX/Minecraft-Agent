@@ -27,7 +27,8 @@ import net.minecraft.world.InteractionHand
 /**
  * Digs as a client digs (MultiPlayerGameMode): it counts the progress itself and tells the server, through the
  * player's game mode, when it starts, changes face, finishes or gives up, as the player action packets would. The
- * server checks the timing, fires the block events and shows the cracks to other players.
+ * server checks the timing, fires the block events and shows the cracks to other players. Paper checks it by the
+ * clock, so on a server that ticks faster, as while it sprints, the dig ends here once the ticks are through.
  *
  * @agent claude-opus-5-5
  */
@@ -37,6 +38,7 @@ internal class Digging(private val player: BotPlayer) {
     private var face = Direction.DOWN
     private var progress = 0f
     private var delay = 0
+    private var startedAt = 0L
 
     /**
      * @agent gemini-4-neon
@@ -59,6 +61,7 @@ internal class Digging(private val player: BotPlayer) {
             target = pos.immutable()
             this.face = face
             progress = 0f
+            startedAt = level.lagCompensationTick
         } else {
             target = null
         }
@@ -68,6 +71,7 @@ internal class Digging(private val player: BotPlayer) {
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun proceed(pos: BlockPos, face: Direction): Boolean {
         if (delay > 0) {
@@ -86,10 +90,13 @@ internal class Digging(private val player: BotPlayer) {
             target = null
             return false
         }
-        progress += state.getDestroyProgress(player, level, pos)
+        val perTick = state.getDestroyProgress(player, level, pos)
+        progress += perTick
         player.swingHand(InteractionHand.MAIN_HAND)
         if (progress >= 1f) {
             send(Action.STOP_DESTROY_BLOCK, pos, face)
+            val clocked = level.lagCompensationTick - startedAt + 1
+            if (perTick * clocked < SERVER_PROGRESS) player.gameMode.destroyBlock(pos)
             target = null
             progress = 0f
             delay = AFTER_BREAK_DELAY
@@ -114,5 +121,6 @@ internal class Digging(private val player: BotPlayer) {
 
     private companion object {
         const val AFTER_BREAK_DELAY = 5
+        const val SERVER_PROGRESS = 0.7f
     }
 }

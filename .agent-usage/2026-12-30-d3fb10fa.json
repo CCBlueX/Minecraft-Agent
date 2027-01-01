@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-30",
+  "change": "feat(skills): add 1-eye triangulation, FiveCrossing DFS, dragon orbit prediction, and Nether quadrant search",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 4857895,
+        "cachedInput": 274926967,
+        "cacheWrite": 0,
+        "output": 484342
+      },
+      "usd": 70.51
+    }
+  ]
+}

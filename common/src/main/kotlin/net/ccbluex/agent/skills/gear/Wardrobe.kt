@@ -27,8 +27,9 @@ import net.ccbluex.agent.world.item.Items
 
 /**
  * The built-in [Gear]: every [CHECK_TICKS] it puts on the best piece the inventory has where it beats the worn one,
- * one swap per tick, and moves the best weapon into the hotbar. It waits while fighting, eating, using an item or
- * holding a container open, and stops for a swap as a player stops to open the inventory.
+ * one swap per tick, moves the best weapon into the hotbar and a shield into the empty off hand. It waits while
+ * fighting, eating, using an item or holding a container open, and stops for a swap as a player stops to open the
+ * inventory.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
@@ -38,7 +39,10 @@ internal class Wardrobe : Gear {
     private var nextCheck = 0L
     private var dressing = false
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(agent: Agent) {
         val body = agent.body
         if (!dressing && agent.ticks < nextCheck) return
@@ -48,15 +52,32 @@ internal class Wardrobe : Gear {
         nextCheck = agent.ticks + CHECK_TICKS
 
         val inventory = body.player.inventory
-        val swap = betterPiece(agent, inventory) ?: weaponToHotbar(inventory)
-        dressing = swap != null
-        if (swap == null) return
+        val shield = shieldForOffhand(inventory)
+        val swap = if (shield != null) null else betterPiece(agent, inventory) ?: weaponToHotbar(inventory)
+        dressing = shield != null || swap != null
+        if (!dressing) return
         if (!agent.navigator.canClickInventory) {
             agent.takeMovement()
             return
         }
+        if (swap == null) {
+            shield?.let(body::swapWithOffhand)
+            return
+        }
         agent.logger.debug("Gear swaps slot {} with hotbar slot {}", swap.first, swap.second)
         body.swapWithHotbar(swap.first, swap.second)
+    }
+
+    /**
+     * The shield to carry in the off hand, where raising it does not reset the attack as a change of the held item
+     * does; null while that hand or a totem needs it.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun shieldForOffhand(inventory: Inventory): Int? {
+        if (!inventory.getItem(Inventory.SLOT_OFFHAND).isEmpty) return null
+        if (inventory.countItem(Items.TOTEM_OF_UNDYING) > 0) return null
+        return (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it).`is`(Items.SHIELD) }
     }
 
     /**

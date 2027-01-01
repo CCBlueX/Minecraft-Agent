@@ -40,6 +40,8 @@ internal class TickBody(
     private val options: () -> Options,
 ) : Body by host {
 
+    val ownBlocks = OwnBlocks(host)
+
     private var pressed: Input? = null
 
     /**
@@ -62,8 +64,9 @@ internal class TickBody(
     }
 
     override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
-        if (options().canClickThroughBlocks) return host.useItemOn(hand, hit)
-        return host.useItemOn(hand, pick(hit.blockPos, hit.direction) ?: return false)
+        val seen = if (options().canClickThroughBlocks) hit else pick(hit.blockPos, hit.direction) ?: return false
+        ownBlocks.clicked(hand, seen)
+        return host.useItemOn(hand, seen)
     }
 
     /**

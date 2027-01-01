@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "change": "feat(skills): add speedrun portal, stronghold, nether, and dragon skills",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": { "input": 697376, "cachedInput": 33988237, "cacheWrite": 0, "output": 244498 },
+      "usd": 11.13
+    }
+  ]
+}

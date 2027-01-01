@@ -236,6 +236,7 @@ internal class Follower(
             progress.watch.stalls(player.position().distanceTo(step.feet)) ||
                 progress.isDueToPredict && !context.getsAhead(keys, frameYRot, step, movement)
         }
+        if (step.jump == null) keys.keepFromLava(player, step, frameYRot)
         return if (stuck) giveUp(step) else FollowState.WALKING
     }
 
@@ -358,7 +359,7 @@ internal class Follower(
         keys.directionalInput = centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
         val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
-        keys.jump = shouldJump(step, player, hopping)
+        keys.jump = shouldJump(step, player, hopping) && !(step.edge && player.onGround() && player.driftsPast(step))
         return Movement(aim, sprint = !step.shift, isPlainWalk = step.isLevelWalk, safeWalk = step.edge)
     }
 

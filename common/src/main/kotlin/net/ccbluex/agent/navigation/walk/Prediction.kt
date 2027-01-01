@@ -44,6 +44,9 @@ import net.ccbluex.agent.world.entity.Player
 private const val RISE_MARGIN = 0.01
 private const val JUMP_REACH = 1.5
 private const val PREDICT_TICKS = 20
+private const val FLOAT_HEIGHT = 1.0
+private const val SLOW_SPEED = 0.05
+private const val HEADS_THERE = 0.8
 
 /**
  * Whether [mover] jumps on [step]: up a rise in reach, up ladders and out of water level with it; never up stairs,
@@ -68,6 +71,17 @@ internal fun shouldJump(step: Step, mover: Player, hopping: Boolean): Boolean {
         return !mover.onGround() || mover.isHeadClear(maxOf(0.0, step.feet.y - mover.y))
     }
     return hopping && (!mover.onGround() || mover.isHeadClear(1.0))
+}
+
+/**
+ * Whether this player moves too fast in another direction to jump up [step].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Player.driftsPast(step: Step): Boolean {
+    val motion = deltaMovement.multiply(1.0, 0.0, 1.0)
+    val way = step.feet.subtract(position()).multiply(1.0, 0.0, 1.0)
+    return motion.length() > SLOW_SPEED && motion.dot(way) < motion.length() * way.length() * HEADS_THERE
 }
 
 /**
@@ -105,15 +119,17 @@ internal fun isWalkableStair(state: BlockState): Boolean =
     state.block.`is`(BlockKind.STAIRS) && state.getValue(BlockStateProperties.HALF) == Half.BOTTOM
 
 /**
- * Whether a mover at [position], [stable] or [inWater], jumps on [step].
+ * Whether a mover at [position], [stable] or [inWater], jumps on [step]. Water that falls past the step would carry
+ * it up as long as it jumps, so it does not once it floats above the step.
  *
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L414-L427)
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun wantsJump(step: Step, position: Vec3, stable: Boolean, inWater: Boolean): Boolean {
-    val keepsLevel = step.to.y >= step.from.y
+    val keepsLevel = step.to.y >= step.from.y && position.y < step.feet.y + FLOAT_HEIGHT
     return when (step.move) {
         Move.SWIM -> keepsLevel
         Move.CLIMB_UP -> true

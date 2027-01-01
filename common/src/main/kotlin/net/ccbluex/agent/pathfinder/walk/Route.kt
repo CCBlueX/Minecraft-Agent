@@ -63,7 +63,8 @@ public class Step(
     public val shift: Boolean = false,
 
     /**
-     * Level past a deadly drop: walked with safe walk, which keeps to the edge as sneaking does but at full speed.
+     * Past a deadly drop: walked with safe walk, which keeps to the edge as sneaking does but at full speed, and only
+     * jumped up once the player moves that way.
      */
     public val edge: Boolean = false,
     public val isUnderWater: Boolean = false,

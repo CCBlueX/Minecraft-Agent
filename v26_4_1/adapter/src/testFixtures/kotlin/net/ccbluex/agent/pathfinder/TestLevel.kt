@@ -100,6 +100,7 @@ public class TestLevel(private val world: TestWorld) : Level(
     0,
 ) {
 
+    public var isNight: Boolean = false
     private val members = ArrayList<Entity>()
     private val border = WorldBorder()
     private val plains: Holder<Biome> = registries.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS)
@@ -127,6 +128,10 @@ public class TestLevel(private val world: TestWorld) : Level(
         add(player)
         return player
     }
+
+    override fun isDarkOutside(): Boolean = isNight
+
+    override fun isBrightOutside(): Boolean = !isNight
 
     override fun getBlockState(pos: BlockPos): BlockState = world.blocks.getBlockState(pos)
 

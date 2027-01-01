@@ -288,6 +288,22 @@ public class Terrain(
     }
 
     /**
+     * Whether [isSupported] holds without what only counts as solid here because it hurts, such as lava.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun isFooted(feet: Vec3): Boolean {
+        val box = box(feet)
+        val sole = AABB(box.minX, feet.y - SUPPORT_PROBE, box.minZ, box.maxX, feet.y, box.maxZ)
+        var isFooted = false
+        forEachBlock(sole) { x, y, z ->
+            isFooted = isFooted || shape(x, y, z).intersects(x, y, z, sole) &&
+                !(isHazard(x, y, z) && isEmpty(x, y, z))
+        }
+        return isFooted
+    }
+
+    /**
      * Drops what is cached for [pos], which became [state], and for the blocks depending on it; true if anything
      * was. A change that leaves the collision alike, as a growing crop does, is ignored.
      *

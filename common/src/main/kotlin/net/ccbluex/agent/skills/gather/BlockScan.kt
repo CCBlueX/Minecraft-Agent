@@ -23,6 +23,7 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockState
 import java.util.function.BiPredicate
 
@@ -66,4 +67,29 @@ public fun BlockGetter.isExposed(pos: BlockPos): Boolean = Direction.entries.any
     val next = pos.relative(it)
     val state = getBlockState(next)
     state.isAir || !state.canOcclude() && state.getCollisionShape(this, next).isEmpty && state.fluidState.isEmpty
+}
+
+/**
+ * The nearest block on top of its column within [radius] blocks across that [match] takes, liquids and leaves among
+ * them, as a player sees a tree or a lava pool from afar. Only loaded columns count.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
+public fun Level.nearestOnSurface(center: BlockPos, radius: Int, match: BiPredicate<BlockPos, BlockState>): BlockPos? {
+    var nearest: BlockPos? = null
+    var nearestDistance = radius * radius + 1
+    for (dx in -radius..radius) {
+        for (dz in -radius..radius) {
+            val distance = dx * dx + dz * dz
+            val x = center.x + dx
+            val z = center.z + dz
+            if (distance >= nearestDistance || !hasChunkAt(x, z)) continue
+            val top = BlockPos(x, getHeight(x, z) - 1, z)
+            if (!match.test(top, getBlockState(top))) continue
+            nearest = top
+            nearestDistance = distance
+        }
+    }
+    return nearest
 }

@@ -62,6 +62,12 @@ class SmeltingTest {
     }
 
     @Test
+    fun `spreads a batch evenly over the furnaces`() {
+        assertEquals(listOf(2, 2, 1), shares(5, 3))
+        assertEquals(listOf(5), shares(5, 1))
+    }
+
+    @Test
     fun `nextStep ignores nether wood fuel and gathers burnable logs instead`() {
         val carried = mapOf(
             Items.STONE_PICKAXE to 1,

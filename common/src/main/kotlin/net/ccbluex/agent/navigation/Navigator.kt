@@ -31,6 +31,7 @@ import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
+import java.util.Random
 import java.util.function.Consumer
 
 /**
@@ -53,11 +54,11 @@ import java.util.function.Consumer
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class Navigator @JvmOverloads constructor(
-    body: Body,
-    options: Options = Options(),
-    listener: Listener = Listener.NONE,
-) {
+public class Navigator(body: Body, options: Options, listener: Listener, runtime: NavigationRuntime) {
+
+    @JvmOverloads
+    public constructor(body: Body, options: Options = Options(), listener: Listener = Listener.NONE) :
+        this(body, options, listener, NavigationRuntime())
 
     /**
      * Read every tick; a new copy takes effect at once.
@@ -65,7 +66,9 @@ public class Navigator @JvmOverloads constructor(
     @Volatile
     public var options: Options = options
 
-    private val engine = NavigatorEngine(body, { this.options }, listener)
+    internal val random: Random = runtime.random
+
+    private val engine = NavigatorEngine(body, { this.options }, listener, runtime)
     private var walk: Walk? = null
 
     /**
@@ -250,6 +253,13 @@ public class Navigator @JvmOverloads constructor(
      * @agent claude-opus-5-5
      */
     public fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean = engine.useItemOn(hand, hit)
+
+    /**
+     * Whether the player itself placed the block [state] at [pos].
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun isOwn(pos: BlockPos, state: BlockState): Boolean = engine.isOwn(pos, state)
 
     /**
      * [Body.startDestroy], refused as [useItemOn] is.

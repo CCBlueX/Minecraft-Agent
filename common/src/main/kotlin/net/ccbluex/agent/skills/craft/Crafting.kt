@@ -41,6 +41,10 @@ import net.ccbluex.agent.world.item.Items
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.gather.isSafeToOpen
+import net.ccbluex.agent.skills.gather.mayBreak
+import net.ccbluex.agent.skills.gather.pickaxeTier
 
 /**
  * Crafts [recipe] up to [times] times, in the own inventory's grid or at a crafting table: one within 16 blocks, or
@@ -176,23 +180,26 @@ internal fun AgentBody.click(menu: ContainerMenu, slot: Int, button: Int, type: 
 
 /**
  * Opens [block] within 16 blocks, placing one of [item] next to the player when there is none, until the menu
- * passes [isOpen]; where it stands, or null when none opened.
+ * passes [isOpen]; where it stands, or null when none opened. One out of reach is given up for a new one.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal suspend fun Agent.openStation(block: Block, item: Item, isOpen: (ContainerMenu) -> Boolean): BlockPos? {
     val feet = body.player.blockPosition()
     val near = body.level.nearestBlocks(feet, 16, 8, 1) { _, state -> state.`is`(block) }.firstOrNull()
     body.containerMenu?.let { if (isOpen(it) && near != null) return near else body.closeContainer() }
-    val station = near ?: placeNearby(item) ?: return null
-    return station.takeIf { useBlock(it) { body.containerMenu?.let(isOpen) == true } }
+    suspend fun opens(station: BlockPos) = useBlock(station) { body.containerMenu?.let(isOpen) == true }
+    if (near != null && opens(near)) return near
+    return placeNearby(item)?.takeIf { opens(it) }
 }
 
 /**
- * Places [item] from the inventory on the ground next to the player; where, or null when it carries none or there is
- * no room.
+ * Places [item] from the inventory on the ground next to the player, or in a niche it digs where there is no room, as
+ * in a shaft; where, or null when it carries none or neither works.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.placeNearby(item: Item): BlockPos? {
@@ -201,7 +208,21 @@ public suspend fun Agent.placeNearby(item: Item): BlockPos? {
     for (spot in groundSpots()) {
         if (placeBlock(slot, spot)) return spot
     }
-    return null
+    val niche = digNiche() ?: return null
+    return niche.takeIf { placeBlock(slot, it) }
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.digNiche(): BlockPos? {
+    if (pickaxeTier() == 0) return null
+    val feet = body.player.blockPosition()
+    return Direction.Plane.HORIZONTAL.map(feet::relative).firstOrNull { cell ->
+        mayBreak(cell) && isSafeToOpen(body.level, listOf(cell)) &&
+            body.level.getBlockState(cell.below()).isFaceSturdy(body.level, cell.below(), Direction.UP) &&
+            dig(cell, forDrops = false)
+    }
 }
 
 /**

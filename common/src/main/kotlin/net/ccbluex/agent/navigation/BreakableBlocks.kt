@@ -66,5 +66,9 @@ private val NATURAL_BLOCKS by lazy {
         // A server of an older version leaves the ores tag empty
         listOf("coal", "iron", "copper", "gold", "redstone", "lapis", "diamond", "emerald")
             .flatMap { listOf(Block.of("${it}_ore"), Block.of("deepslate_${it}_ore")) } +
-        listOf(Block.of("nether_gold_ore"), Block.of("nether_quartz_ore"))
+        listOf(Block.of("nether_gold_ore"), Block.of("nether_quartz_ore")) +
+        listOf(
+            "packed_ice", "blue_ice", "sulfur", "cinnabar", "smooth_basalt", "moss_block", "mud", "soul_sand",
+            "soul_soil", "magma_block",
+        ).map(Block::of)
 }

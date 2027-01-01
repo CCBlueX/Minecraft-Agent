@@ -303,9 +303,15 @@ public class Jumps(
 
     /**
      * Runs [motion] on, with a snapshot before every tick in [ground]; whether it ran off an edge.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     private fun runToEdge(firstYRot: Float?): Boolean {
         for (tick in 0 until MAX_GROUND_TICKS) {
+            if (tick > 0 && course.isOverLava(motion)) {
+                return false
+            }
             ground += snapshot()
             run.tick(run.yRotAt(tick, firstYRot))
             if (motion.horizontalCollision && motion.horizontalSpeed < STOPPED_SPEED) {

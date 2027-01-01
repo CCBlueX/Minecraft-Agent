@@ -31,6 +31,7 @@ import net.ccbluex.agent.navigation.isToolFor
 import net.ccbluex.agent.navigation.isWearFree
 import net.ccbluex.agent.navigation.seenPoint
 import net.ccbluex.agent.pathfinder.walk.BreakTimes
+import net.ccbluex.agent.skills.gather.depth
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
@@ -71,8 +72,9 @@ private const val AIM_TICKS = 20
 public suspend fun Agent.reach(pos: BlockPos, face: Direction? = null, reach: Double = BLOCK_REACH): Boolean {
     if (seenPoint(pos, face, reach) != null) return true
     for (radius in doubleArrayOf(reach, CLOSER, CLOSEST)) {
-        walkNear(Vec3.atCenterOf(pos), radius) { body.player.eyePosition.distanceTo(it) }
+        val isNear = walkNear(Vec3.atCenterOf(pos), radius) { body.player.eyePosition.distanceTo(it) }
         if (seenPoint(pos, face, reach) != null) return true
+        if (!isNear) return false
     }
     return false
 }
@@ -95,12 +97,26 @@ internal fun Agent.seenPoint(pos: BlockPos, face: Direction?, reach: Double = BL
  * @agent claude-opus-5-5
  */
 @ExperimentalAgentApi
-public suspend fun Agent.goTo(goal: Vec3, radius: Double): Ending? {
+public suspend fun Agent.goTo(goal: Vec3, radius: Double): Ending? = walk(goal, radius) { false }
+
+/**
+ * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.walk(goal: Vec3, radius: Double, isThere: () -> Boolean): Ending? {
     var ending: Ending? = null
     val limit = walkTicks(goal)
+    var cell = body.player.blockPosition()
+    var movedAt = 0
     navigator.moveTo(goal, radius) { ending = it }
     try {
-        tickUntil { ticks -> ending != null || ticks >= limit || !body.player.isAlive }
+        tickUntil { ticks ->
+            if (body.player.blockPosition() != cell) {
+                cell = body.player.blockPosition()
+                movedAt = ticks
+            }
+            ending != null || ticks >= minOf(limit, movedAt + STANDSTILL) || isThere() || !body.player.isAlive
+        }
     } finally {
         if (ending == null) navigator.stop()
     }
@@ -108,11 +124,21 @@ public suspend fun Agent.goTo(goal: Vec3, radius: Double): Ending? {
 }
 
 /**
+ * A walk that got no block further in this many ticks, more than it takes to dig any stone, gets nowhere.
+ */
+private const val STANDSTILL = 200
+private const val MEAL_TICKS = 60
+
+/**
  * The longest a walk to [goal] may take: a person walks a block in about 5 ticks; a way around or a dig takes longer.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-private fun Agent.walkTicks(goal: Vec3): Int = 200 + (body.player.position().distanceTo(goal) * 12).toInt()
+private fun Agent.walkTicks(goal: Vec3): Int {
+    val block = if (navigator.options.canBreak && depth() > 0) 100 else 12
+    return 200 + (body.player.position().distanceTo(goal) * block).toInt()
+}
 
 /**
  * Walks until [distance] from [goal] is within [radius]; false when the way was blocked or took too long.
@@ -121,16 +147,7 @@ private fun Agent.walkTicks(goal: Vec3): Int = 200 + (body.player.position().dis
  */
 internal suspend fun Agent.walkNear(goal: Vec3, radius: Double, distance: (Vec3) -> Double): Boolean {
     if (distance(goal) <= radius) return true
-    var ending: Ending? = null
-    val limit = walkTicks(goal)
-    navigator.moveTo(goal, (radius - 1.6).coerceAtLeast(1.0)) { ending = it }
-    try {
-        tickUntil { ticks ->
-            ending != null || ticks >= limit || distance(goal) <= radius - 0.3 || !body.player.isAlive
-        }
-    } finally {
-        if (ending == null) navigator.stop()
-    }
+    walk(goal, (radius - 1.6).coerceAtLeast(1.0)) { distance(goal) <= radius - 0.3 }
     return distance(goal) <= radius
 }
 
@@ -220,22 +237,29 @@ internal suspend fun Agent.useItemOn(slot: Int, pos: BlockPos, face: Direction?,
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
-public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean {
+public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean = placeBlock(slot, pos, walks = true)
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.placeBlock(slot: Int, pos: BlockPos, walks: Boolean): Boolean {
     val level = body.level
     if (!level.getBlockState(pos).canBeReplaced()) return false
     if (body.player.boundingBox.intersects(AABB(pos))) return false
-    val support = findSupport(pos) ?: return false
+    val support = findSupport(pos, walks) ?: return false
     val against = pos.relative(support)
     val face = support.opposite
     return placeAgainst(slot, pos, against, face)
 }
 
-private suspend fun Agent.findSupport(pos: BlockPos): Direction? {
+private suspend fun Agent.findSupport(pos: BlockPos, walks: Boolean): Direction? {
     val level = body.level
     val supports = (listOf(Direction.DOWN) + Direction.Plane.HORIZONTAL + Direction.UP)
         .filter { !level.getBlockState(pos.relative(it)).getCollisionShape(level, pos.relative(it)).isEmpty }
     fun seenSupport() = supports.firstOrNull { seenPoint(pos.relative(it), it.opposite) != null }
-    return seenSupport() ?: supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seenSupport() }
+    val seen = seenSupport()
+    if (seen != null || !walks) return seen
+    return supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seenSupport() }
 }
 
 private suspend fun Agent.placeAgainst(slot: Int, pos: BlockPos, against: BlockPos, face: Direction): Boolean {
@@ -269,14 +293,16 @@ private suspend fun Agent.placeAgainst(slot: Int, pos: BlockPos, against: BlockP
 public suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean = true): Boolean = dig(pos, forDrops, ::diggingSlot)
 
 /**
- * [dig] with the carried slot [slotFor] picks for the block, -1 for none in particular.
+ * [dig] with the carried slot [slotFor] picks for the block, -1 for none in particular; from nearer once more when it
+ * lost sight of the block on the way.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (BlockState) -> Int): Boolean {
     val state = body.level.getBlockState(pos)
-    if (state.isAir) return true
+    if (isDug(state)) return true
     if (forDrops && !canHarvest(state)) {
         logger.debug("Could not dig {}: nothing carried makes it drop", pos)
         return false
@@ -286,10 +312,12 @@ internal suspend fun Agent.dig(pos: BlockPos, forDrops: Boolean, slotFor: (Block
         return false
     }
     val current = body.level.getBlockState(pos)
-    return current.isAir || digWithSlot(pos, current, slotFor(current))
+    if (isDug(current) || digWithSlot(pos, current, slotFor(current))) return true
+    return seenPoint(pos, null) == null && reach(pos) && digWithSlot(pos, current, slotFor(current))
 }
 
 private suspend fun Agent.digWithSlot(pos: BlockPos, state: BlockState, slot: Int): Boolean {
+    finishMeal()
     try {
         val hotbar = if (slot >= 0) hold(slot) else -1.also { body.releaseHotbarSlot() }
         waitTicks(1)
@@ -310,6 +338,21 @@ private suspend fun Agent.digWithSlot(pos: BlockPos, state: BlockState, slot: In
     }
 }
 
+/**
+ * Leaves the hand to a meal first, which a block dug at the same time would break off.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.finishMeal() {
+    fun isEating() = skills.eat?.wantsToEat == true
+    if (isEating()) {
+        tickConditional(MEAL_TICKS) {
+            takeMovement()
+            !isEating()
+        }
+    }
+}
+
 private suspend fun Agent.ensureDigAim(pos: BlockPos, hotbar: Int): Boolean {
     if (aimAt(pos, null, hotbar) != null) return true
     val centre = Vec3.atCenterOf(pos)
@@ -318,11 +361,18 @@ private suspend fun Agent.ensureDigAim(pos: BlockPos, hotbar: Int): Boolean {
     return aimAt(pos, null, hotbar) != null
 }
 
+/**
+ * Whether nothing is left to dig of [state], which a fluid beside it may have filled at once.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun isDug(state: BlockState): Boolean = state.isAir || state.canBeReplaced() && !state.fluidState.isEmpty
+
 private suspend fun Agent.breakBlock(pos: BlockPos, limit: Int, hotbar: Int): Boolean {
     val level = body.level
     var started = false
     tickUntil { ticks ->
-        if (level.getBlockState(pos).isAir || ticks > limit) return@tickUntil true
+        if (isDug(level.getBlockState(pos)) || ticks > limit) return@tickUntil true
         takeMovement()
         if (hotbar >= 0) body.selectHotbarSlot(hotbar)
         val point = seenPoint(pos, null) ?: return@tickUntil true
@@ -335,7 +385,7 @@ private suspend fun Agent.breakBlock(pos: BlockPos, limit: Int, hotbar: Int): Bo
         }
         false
     }
-    val dug = level.getBlockState(pos).isAir
+    val dug = isDug(level.getBlockState(pos))
     if (!dug) {
         val why = if (seenPoint(pos, null) == null) "went out of sight" else "not broken in $limit ticks"
         logger.debug("Could not dig {}: {} (started={})", pos, why, started)

@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
+import net.ccbluex.agent.navigation.rank
 import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.skills.AgentBody
 import org.bukkit.block.Block
@@ -262,12 +263,5 @@ public abstract class BotBody internal constructor() : AgentBody {
     private companion object {
         const val MAX_X_ROT = 90f
         const val REACHED = 1.0E-3f
-
-        fun LookPurpose.rank(): Int = when (this) {
-            LookPurpose.VIEW -> 0
-            LookPurpose.MOVEMENT -> 1
-            LookPurpose.AIM -> 2
-            LookPurpose.STEER -> 3
-        }
     }
 }

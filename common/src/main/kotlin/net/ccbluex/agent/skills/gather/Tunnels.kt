@@ -25,13 +25,12 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingSlot
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.BlockKind
-import net.ccbluex.agent.world.entity.Inventory
 import java.util.function.Predicate
 
 /**
@@ -62,37 +61,35 @@ public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-private suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: String): Boolean {
+internal suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: String): Boolean {
     val level = body.level
+    val feet = body.player.blockPosition()
     val floor = next.below()
-    val block = buildingBlockSlot()
+    val block = buildingSlot()
     val bridges = level.getBlockState(floor).canBeReplaced() && level.getFluidState(floor).isEmpty && block != null
-    cells.firstOrNull { !mayBreak(it) }?.let {
-        listener.step("stopped the $what before ${next.toShortString()}: may not break ${level.getBlockState(it)}")
-        return false
+    val kept = cells.firstOrNull { !mayBreak(it) }
+    val danger = when {
+        kept != null -> "may not break ${level.getBlockState(kept)}"
+        next.y <= feet.y && leadsIntoCave(level, feet, next) -> "a cave"
+        hasFallingAbove(level, cells) -> "it would fall in"
+        !isSafeToOpen(level, cells) -> "a fluid near"
+        !bridges && !isSafeToDig(level, cells, floor) -> "no floor"
+        else -> null
     }
-    val safe = if (bridges) isSafeToOpen(level, cells) else isSafeToDig(level, cells, floor)
-    if (!safe) {
-        val why = when {
-            hasFallingAbove(level, cells) -> "it would fall in"
-            !isSafeToOpen(level, cells) -> "a fluid near"
-            else -> "no floor"
-        }
-        listener.step("stopped the $what before ${next.toShortString()}: $why")
+    if (danger != null) {
+        listener.step("stopped the $what before ${next.toShortString()}: $danger")
         return false
     }
     for (cell in cells) {
         if (!dig(cell, forDrops = false)) return false
     }
-    return (!bridges || bridgeStepFloor(next, floor, what)) && walkDigStep(next, what)
+    val isBridged = !bridges || navigator.options.canPlace || bridgeStepFloor(next, floor, what)
+    return isBridged && walkDigStep(next, what)
 }
-
-private fun Agent.buildingBlockSlot(): Int? =
-    (0 until Inventory.INVENTORY_SIZE).firstOrNull { isBuildingBlock(body.player.inventory.getItem(it)) }
 
 private suspend fun Agent.bridgeStepFloor(next: BlockPos, floor: BlockPos, what: String): Boolean {
     val level = body.level
-    val slot = buildingBlockSlot()
+    val slot = buildingSlot()
     val ok = slot != null && placeBlock(slot, floor) &&
         level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
     if (!ok) listener.step("stopped the $what before ${next.toShortString()}: could not close the floor")
@@ -149,14 +146,16 @@ public suspend fun Agent.digTunnel(direction: Direction, length: Int, onStep: Pr
 }
 
 /**
- * Whether the navigator's options let the agent break [cell] unless it is open already; grass, flowers and snow a
- * step goes through are no player's build.
+ * Whether the navigator's options let the agent break [cell] unless it is open already or its own block; grass,
+ * flowers and snow a step goes through are no player's build.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-private fun Agent.mayBreak(cell: BlockPos): Boolean {
+internal fun Agent.mayBreak(cell: BlockPos): Boolean {
     val state = body.level.getBlockState(cell)
-    return state.isAir || state.canBeReplaced() || navigator.options.breakableBlocks.isBreakable(state)
+    return state.isAir || state.canBeReplaced() || navigator.options.breakableBlocks.isBreakable(state) ||
+        navigator.isOwn(cell, state)
 }
 
 /**
@@ -183,7 +182,7 @@ internal fun isSafeToOpen(level: BlockGetter, cells: List<BlockPos>): Boolean {
     }
 }
 
-private fun hasFallingAbove(level: BlockGetter, cells: List<BlockPos>): Boolean =
+internal fun hasFallingAbove(level: BlockGetter, cells: List<BlockPos>): Boolean =
     cells.groupBy { it.x to it.z }.values.any { column ->
         level.getBlockState(column.maxBy { it.y }.above()).`is`(BlockKind.FALLING)
     }

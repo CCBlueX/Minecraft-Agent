@@ -154,6 +154,7 @@ public class Property<T : Any>(public val name: String, public val type: Class<T
  * The properties the agents read.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 public object BlockStateProperties {
     @JvmField
@@ -182,6 +183,9 @@ public object BlockStateProperties {
 
     @JvmField
     public val CHEST_TYPE: Property<ChestType> = Property("type", ChestType::class.java)
+
+    @JvmField
+    public val EYE: Property<Boolean> = Property("eye", Boolean::class.javaObjectType)
 }
 
 /**

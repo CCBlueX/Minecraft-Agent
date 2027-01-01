@@ -41,7 +41,8 @@ import net.ccbluex.agent.world.Input
  */
 internal class Flying(private val context: NavigationContext) {
 
-    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN)
+    private val routes =
+        Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, executor = context.runtime.searchExecutor)
 
     /**
      * How the flight answers the keys, kept across routes.

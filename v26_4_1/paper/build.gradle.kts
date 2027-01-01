@@ -29,3 +29,7 @@ publishing.publications.named<MavenPublication>("maven") {
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
     friendPaths.from(project(":common").layout.buildDirectory.dir("classes/kotlin/main"))
 }
+
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileSpeedrunKotlin") {
+    friendPaths.from(layout.buildDirectory.dir("classes/kotlin/main"))
+}

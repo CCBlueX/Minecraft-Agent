@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-29",
+  "change": "feat(skills): add parallel bartering, bastion routing, zero-cycle, and magma-ravine portals",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 4638107,
+        "cachedInput": 297375380,
+        "cacheWrite": 0,
+        "output": 777589
+      },
+      "usd": 78.08
+    }
+  ]
+}

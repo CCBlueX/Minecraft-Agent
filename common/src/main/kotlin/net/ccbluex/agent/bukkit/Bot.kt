@@ -258,7 +258,7 @@ public class Bot internal constructor(
 
     internal fun attach(body: BotBody) {
         this.body = body
-        val navigator = Navigator(body, settings.navigation, navigationListeners)
+        val navigator = Navigator(body, settings.navigation, navigationListeners, bots.runtime)
         this.navigator = navigator
         agent = newAgent(body, navigator, null, null)
         level = body.level

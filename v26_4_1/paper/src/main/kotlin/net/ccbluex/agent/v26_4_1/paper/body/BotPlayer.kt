@@ -148,7 +148,11 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
 
     /**
      * A player changes worlds through its client's respawn, which a body has none of. It moves over as the same
-     * entity instead, added to the new world as at its spawn: loading no chunks and out of the world's player list.
+     * entity instead, added to the new world as at its spawn: loading no chunks and out of the world's player list;
+     * through a portal the chunks there stay for a moment, until the bot holds them itself.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     override fun teleport(transition: TeleportTransition): ServerPlayer? {
         val target = transition.newLevel()
@@ -162,6 +166,7 @@ internal class BotPlayer(level: ServerLevel, profile: GameProfile) :
         deltaMovement = Vec3.ZERO
         if (anchored) anchor = position()
         withoutViewDistance(target) { target.addDuringTeleport(this) }
+        transition.postTeleportTransition().onTransition(this)
         leavePlayerList()
         return this
     }

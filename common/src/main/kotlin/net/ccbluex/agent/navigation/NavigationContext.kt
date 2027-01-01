@@ -19,8 +19,8 @@
 
 package net.ccbluex.agent.navigation
 
+import net.ccbluex.agent.world.entity.Inventory
 import org.slf4j.Logger
-import java.util.Random
 
 /**
  * What the parts of a [Navigator] share. [body] holds back the keys pressed in a tick, so the navigator adds
@@ -35,6 +35,7 @@ internal class NavigationContext(
     val options: () -> Options,
     val listener: Listener,
     val logger: Logger,
+    val runtime: NavigationRuntime = NavigationRuntime(),
 ) {
 
     /**
@@ -55,7 +56,7 @@ internal class NavigationContext(
     /**
      * The stray of the look from the way walked, ticked once per navigator tick.
      */
-    val gaze = Gaze(Random())
+    val gaze = Gaze(runtime.random)
 
     /**
      * Whether the player stands still enough for a click in its inventory; moving or sprinting at the click is what
@@ -63,4 +64,19 @@ internal class NavigationContext(
      */
     val canClickInventory: Boolean
         get() = !isMoving && !body.player.isSprinting
+
+    /**
+     * The hotbar slot that has what lies in inventory [slot], swapped in if need be; null while the player has to
+     * stop for that.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun toHotbar(slot: Int): Int? {
+        if (Inventory.isHotbarSlot(slot)) return slot
+        if (!canClickInventory) {
+            shouldStand = true
+            return null
+        }
+        return body.player.inventory.suitableHotbarSlot.also { body.swapWithHotbar(slot, it) }
+    }
 }
