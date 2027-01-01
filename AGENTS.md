@@ -40,8 +40,9 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   A skill is a pure choice plus an async run as an `Agent` method; what it does each tick is a `Task`.
   `agent.survive(work)` stops `work` while a `Need` exists (hide, sleep, eat). `skills::build` builds a `Blueprint`:
   `Palette` names the states, `ways` says where to click and look. `skills::flight` flies with the followers of
-  `navigation::flight`, `obtain::Sources` are the chests and offers `obtain` knows. Long work goes through
-  `Agent::compute`, whose jobs the host runs on other threads (`take_jobs`).
+  `navigation::flight`: `Flying` aims only where the player's box gets to, `Landing` tries descents with the player
+  tick. `obtain::Sources` are the chests and offers `obtain` knows. Long work goes through `Agent::compute`, whose
+  jobs the host runs on other threads (`take_jobs`).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
