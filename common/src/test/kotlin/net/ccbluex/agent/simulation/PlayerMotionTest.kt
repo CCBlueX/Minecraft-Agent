@@ -25,7 +25,9 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.EmptyBlockGetter
+import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.VoxelShape
 import net.minecraft.world.level.block.Blocks
@@ -35,6 +37,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
+import java.util.SplittableRandom
 
 /**
  * [PlayerMotion] on slime and beds, held against Entity.move, Entity.restituteMovementAfterCollisions, Block.fallOn and
@@ -54,6 +58,11 @@ class PlayerMotionTest {
         private val AIR = Blocks.AIR.defaultBlockState().toAgent()
         private val SLIME = Blocks.SLIME_BLOCK.defaultBlockState().toAgent()
         private val BED = Blocks.BED.red().defaultBlockState().toAgent()
+        private val BLOCKS = listOf(
+            Blocks.STONE, Blocks.STONE_SLAB, Blocks.OAK_STAIRS, Blocks.OAK_FENCE, Blocks.OAK_LEAVES, Blocks.PACKED_ICE,
+            Blocks.BLUE_ICE, Blocks.SLIME_BLOCK, Blocks.SOUL_SAND, Blocks.MOSS_CARPET, Blocks.SNOW, Blocks.LANTERN,
+            Blocks.COBBLESTONE_WALL, Blocks.DIRT_PATH,
+        ).map { it.defaultBlockState().toAgent() } + BED
         private const val BOUNCE_TICKS = 60
         private const val WALK_TICKS = 40
     }
@@ -111,6 +120,57 @@ class PlayerMotionTest {
         motion.reset(player.toAgent())
         motion.tick(0f, 1, 0, jump = false, sprint = true)
         assertFalse(motion.isSprinting)
+    }
+
+    /**
+     * Random keys and turns over a floor of many blocks, sprinting with every other [seed], each tick held against the
+     * game's own movement.
+     *
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @ValueSource(longs = [1, 2, 3, 4, 5, 6, 7, 8])
+    fun `a player moves to the bit as the game moves it`(seed: Long) {
+        val random = SplittableRandom(seed)
+        val world = TestWorld().fill(-30, 0, -30, 30, 0, 30)
+        repeat(500) {
+            val state = BLOCKS[random.nextInt(BLOCKS.size)]
+            world.set(random.nextInt(-30, 31), random.nextInt(0, 4), random.nextInt(-30, 31), state)
+        }
+        world.fill(0, 1, 0, 0, 5, 0, AIR)
+        val player = TestLevel(world).player(TestWorld.feet(0, 1, 0))
+        player.deltaMovement = PlayerMotion.RESTING.toMinecraft()
+        val game = SimulatedPlayer.fromPlayer(player, SimulatedInput(Input.EMPTY), continuesTick = false)
+        val motion = PlayerMotion(world.terrain()).also { it.reset(player.toAgent()) }
+
+        val sprint = seed % 2 == 0L
+        var yRot = 0f
+        var keys = Keys(random, sprint)
+        repeat(400) { tick ->
+            if (random.nextInt(6) == 0) keys = Keys(random, sprint)
+            yRot += random.nextDouble(-40.0, 40.0).toFloat()
+            game.yRot = yRot
+            game.input = SimulatedInput(keys.input)
+            game.tick()
+            motion.tick(yRot, keys.forward, keys.strafe, keys.jump, keys.sprint, keys.sneak)
+            assertEquals(game.position().toAgent(), motion.position, "tick $tick, ${keys.input}")
+            val drift = motion.deltaMovement.distanceTo(game.deltaMovement.toAgent())
+            assertEquals(0.0, drift, "motion in tick $tick, ${keys.input}")
+        }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private class Keys(random: SplittableRandom, val sprint: Boolean) {
+        val forward = if (random.nextInt(4) == 0) random.nextInt(-1, 2) else 1
+        val strafe = random.nextInt(-1, 2)
+        val jump = random.nextBoolean()
+        val sneak = random.nextInt(8) == 0
+        val input = Input(
+            forward = forward > 0, backward = forward < 0, left = strafe > 0, right = strafe < 0,
+            jump = jump, shift = sneak, sprint = sprint,
+        )
     }
 
     @Test

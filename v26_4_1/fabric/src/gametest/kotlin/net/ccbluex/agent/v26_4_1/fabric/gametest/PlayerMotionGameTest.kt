@@ -33,11 +33,6 @@ import net.ccbluex.gametest.harness.ServerGameTest
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.phys.Vec3
 
-/**
- * The motion works out its turns with a sine table.
- */
-private const val TOLERANCE = 1.0E-4
-
 private const val ARRIVAL_TICKS = 200
 private const val SETTLE_TICKS = 10
 
@@ -122,7 +117,7 @@ private class Course(
             )
             game.tick()
             val gamePosition = game.position().toAgent()
-            if (motion.position.distanceTo(gamePosition) > TOLERANCE || motion.onGround != game.onGround()) {
+            if (motion.position != gamePosition || motion.onGround != game.onGround()) {
                 return "$name: tick $tick is ${motion.position} on ground ${motion.onGround}, " +
                     "the game moves to ${game.position()} on ground ${game.onGround()}"
             }

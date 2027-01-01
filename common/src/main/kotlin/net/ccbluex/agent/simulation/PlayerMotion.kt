@@ -30,8 +30,6 @@ import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_D
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.Player
 
-internal const val SPRINT_FACTOR = 1.3f
-
 /**
  * A player walking, sprinting, sneaking and jumping on land, tick for tick as LivingEntity.aiStep moves it.
  * Fluids, climbing and slow falling are left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it
@@ -266,7 +264,6 @@ public class PlayerMotion internal constructor(
         internal const val HEIGHT = DEFAULT_BB_HEIGHT.toDouble()
         internal const val STEP_HEIGHT = 0.6f
         internal const val JUMP_DELAY = 10
-        internal const val SPRINT_JUMP_BOOST = 0.2f
         private const val FEET_PROBE = 1.0E-3
     }
 

@@ -42,6 +42,13 @@ public class MotionTraits @JvmOverloads constructor(
 ) {
 
     /**
+     * [walkingSpeed] with the game's sprint modifier, which it multiplies as doubles.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val sprintingSpeed: Float = (walkingSpeed * SPRINT_FACTOR).toFloat()
+
+    /**
      * The upward motion of a jump from flat ground.
      */
     public val jumpPower: Double = (jumpStrength + jumpBoostPower).toDouble()
@@ -64,6 +71,8 @@ public class MotionTraits @JvmOverloads constructor(
     }
 
     public companion object {
+        private const val SPRINT_FACTOR = 1.0 + 0.3f
+
         @JvmField
         public val DEFAULT: MotionTraits =
             MotionTraits(walkingSpeed = 0.1f, jumpStrength = BASE_JUMP_POWER, jumpBoostPower = 0f)
@@ -84,12 +93,14 @@ public class MotionTraits @JvmOverloads constructor(
 
         /**
          * The traits of [player] now, effects included. Call on the game thread.
+         *
+         * @agent claude-opus-5-6
          */
         @JvmStatic
         public fun capture(player: Player): MotionTraits {
-            val speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED).toFloat()
+            val speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED)
             return MotionTraits(
-                walkingSpeed = if (player.isSprinting) speed / SPRINT_FACTOR else speed,
+                walkingSpeed = (if (player.isSprinting) speed / SPRINT_FACTOR else speed).toFloat(),
                 jumpStrength = player.getAttributeValue(Attributes.JUMP_STRENGTH).toFloat(),
                 jumpBoostPower = player.jumpBoostPower,
                 mechanics = player.level().mechanics,

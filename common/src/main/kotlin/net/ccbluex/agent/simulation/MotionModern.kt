@@ -20,6 +20,7 @@
 package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fastCos
 import net.ccbluex.agent.math.fastSin
 import net.ccbluex.agent.math.toRadians
@@ -28,7 +29,6 @@ import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.JUMP_DELAY
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.SPRINT_AIR_SPEED
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.SPRINT_JUMP_BOOST
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
@@ -81,18 +81,19 @@ internal fun PlayerMotion.tickModern(
         jumpDelay = JUMP_DELAY
     }
 
-    travel(yRot, forward, strafe, if (slow) INPUT_FRICTION * SNEAK_SPEED else INPUT_FRICTION)
+    travel(yRot, forward, strafe, slow)
 }
 
 /**
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private fun PlayerMotion.jumpFromGround(yRot: Float) {
     deltaY = maxOf((traits.jumpStrength * jumpFactor() + traits.jumpBoostPower).toDouble(), deltaY)
     if (isSprinting) {
         val angle = yRot.toRadians()
-        deltaX += -angle.fastSin().toDouble() * SPRINT_JUMP_BOOST
-        deltaZ += angle.fastCos().toDouble() * SPRINT_JUMP_BOOST
+        deltaX += -angle.fastSin().toDouble() * 0.2
+        deltaZ += angle.fastCos().toDouble() * 0.2
     }
 }
 
@@ -100,20 +101,20 @@ private fun PlayerMotion.jumpFromGround(yRot: Float) {
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, inputScale: Float) {
+private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, slow: Boolean) {
     val blockFriction = when {
         !onGround -> 1f
         isAmongPlain -> PLAIN_FRICTION
         else -> movementBlock().friction
     }
-    val walkingSpeed = if (isSprinting) traits.walkingSpeed * SPRINT_FACTOR else traits.walkingSpeed
+    val walkingSpeed = if (isSprinting) traits.sprintingSpeed else traits.walkingSpeed
     val speed = when {
         !onGround -> if (isSprinting) SPRINT_AIR_SPEED else AIR_SPEED
         blockFriction > PLAIN_FRICTION ->
             walkingSpeed * (GROUND_FACTOR / (blockFriction * blockFriction * blockFriction))
         else -> walkingSpeed
     }
-    accelerate(yRot, forward, strafe, speed, inputScale)
+    accelerate(yRot, forward, strafe, speed, slow)
     val fromX = x
     val fromZ = z
     move(deltaX, deltaY, deltaZ)
@@ -129,41 +130,51 @@ private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, inputSca
 }
 
 /**
- * LocalPlayer.modifyInput and Entity.getInputVector: the keys stretched to the unit square and turned by [yRot].
+ * Entity.moveRelative: pushes the player by [speed] where the keys point, turned by [yRot].
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-private fun PlayerMotion.accelerate(yRot: Float, forward: Int, strafe: Int, speed: Float, inputScale: Float) {
+private fun PlayerMotion.accelerate(yRot: Float, forward: Int, strafe: Int, speed: Float, slow: Boolean) {
     if (forward == 0 && strafe == 0) {
         return
     }
 
-    val length = sqrt((strafe * strafe + forward * forward).toFloat())
-    var inputX = strafe / length * inputScale
-    var inputZ = forward / length * inputScale
-    val absX = abs(inputX)
-    val absZ = abs(inputZ)
-    val tan = if (absZ > absX) absX / absZ else absZ / absX
-    val stretched = minOf(inputScale * Mth.sqrt(1f + tan * tan), 1f) / inputScale
-    inputX *= stretched
-    inputZ *= stretched
-
-    var vectorX = inputX.toDouble()
-    var vectorZ = inputZ.toDouble()
-    val lengthSqr = Mth.lengthSquared(vectorX, vectorZ)
-    if (lengthSqr > 1.0) {
-        val vectorLength = sqrt(lengthSqr)
-        vectorX /= vectorLength
-        vectorZ /= vectorLength
-    }
-    vectorX *= speed
-    vectorZ *= speed
-
+    val push = (if (slow) SNEAKING_PUSHES else PUSHES)[(forward + 1) * 3 + strafe + 1]
+    val x = push.x * speed
+    val z = push.z * speed
     val angle = yRot.toRadians()
     val sin = angle.fastSin()
     val cos = angle.fastCos()
-    deltaX += vectorX * cos - vectorZ * sin
-    deltaZ += vectorZ * cos + vectorX * sin
+    deltaX += x * cos - z * sin
+    deltaZ += z * cos + x * sin
+}
+
+private val PUSHES = pushes(1f)
+private val SNEAKING_PUSHES = pushes(SNEAK_SPEED)
+
+private fun pushes(scale: Float) = List(9) { push(it / 3 - 1, it % 3 - 1, scale) }
+
+/**
+ * LocalPlayer.modifyInput and Entity.getInputVector: the keys stretched to the unit square, in the game's order of
+ * float operations.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun push(forward: Int, strafe: Int, scale: Float): Vec3 {
+    if (forward == 0 && strafe == 0) {
+        return Vec3.ZERO
+    }
+    val pressed = Mth.sqrt((strafe * strafe + forward * forward).toFloat())
+    val inputX = strafe / pressed * INPUT_FRICTION * scale
+    val inputZ = forward / pressed * INPUT_FRICTION * scale
+    val length = Mth.sqrt(inputX * inputX + inputZ * inputZ)
+    val unitX = inputX * (1f / length)
+    val unitZ = inputZ * (1f / length)
+    val tan = minOf(abs(unitX), abs(unitZ)) / maxOf(abs(unitX), abs(unitZ))
+    val stretched = minOf(length * Mth.sqrt(1f + tan * tan), 1f)
+    val push = Vec3((unitX * stretched).toDouble(), 0.0, (unitZ * stretched).toDouble())
+    return if (push.lengthSqr() > 1.0) push.normalize() else push
 }
 
 /**
@@ -187,6 +198,7 @@ private fun isCollisionMinor(yRot: Float, forward: Int, strafe: Int, movedX: Dou
 
 /**
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double) {
     var dx = wantedX
@@ -197,9 +209,12 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double) {
         dz = edge.z
     }
     val movement = collide(dx, dy, dz)
-    x += movement.x
-    y += movement.y
-    z += movement.z
+    val moved = movement.lengthSqr()
+    if (moved > 1.0E-7 || Mth.square(dx) + Mth.square(dy) + Mth.square(dz) - moved < 1.0E-7) {
+        x += movement.x
+        y += movement.y
+        z += movement.z
+    }
 
     val xCollision = !Mth.equal(dx, movement.x)
     val zCollision = !Mth.equal(dz, movement.z)
