@@ -21,6 +21,7 @@ mod bounds;
 mod course;
 mod flight;
 mod planner;
+mod run;
 mod targets;
 
 pub(crate) use targets::{Target, Targets};
@@ -30,6 +31,7 @@ use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::terrain::Terrain;
 use planner::Planner;
 use rustc_hash::FxHashMap;
+use std::sync::Arc;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -41,7 +43,7 @@ pub(crate) struct Takeoff {
 /// @agent claude-opus-5-6
 #[derive(Debug)]
 pub(crate) struct Jumps {
-    pub targets: Targets,
+    pub targets: Arc<Targets>,
     pub waiting: Vec<Takeoff>,
     pub planned: u32,
     planner: Planner,
@@ -51,7 +53,7 @@ pub(crate) struct Jumps {
 impl Jumps {
     pub fn new(terrain: &Terrain, abilities: &Abilities) -> Self {
         Self {
-            targets: Targets::new(abilities),
+            targets: Arc::new(Targets::new(abilities)),
             waiting: Vec::new(),
             planned: 0,
             planner: Planner::new(terrain.region().mechanics(), abilities),

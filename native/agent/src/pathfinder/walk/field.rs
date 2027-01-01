@@ -23,6 +23,7 @@ use super::{Abilities, costs};
 use crate::math::{BlockPos, IVec3};
 use crate::pathfinder::route::{Buckets, Distances, Goal, UNSETTLED};
 use crate::pathfinder::terrain::{Link, Terrain};
+use std::sync::Arc;
 
 const PER_WALK: f64 = 17.0;
 const MAX_SEEDS: i64 = 1 << 20;
@@ -47,7 +48,9 @@ impl Field {
         goal: &dyn Goal,
         starts: &[BlockPos],
     ) -> Option<Self> {
-        let mut flood = Flood::new(terrain, abilities, goal, starts)?;
+        let jumps = abilities.can_parkour;
+        let targets = jumps.then(|| Arc::new(Targets::new(abilities)));
+        let mut flood = Flood::new(terrain, abilities, goal, starts, targets)?;
         while !flood.advance(terrain, abilities, u32::MAX) {}
         Some(flood.into_field())
     }
@@ -97,7 +100,7 @@ pub(super) struct Flood {
     buckets: Buckets,
     ticks: Ticks,
     starts: Vec<BlockPos>,
-    targets: Option<Targets>,
+    targets: Option<Arc<Targets>>,
     takeoffs: Vec<(BlockPos, u32)>,
     links: Vec<Link>,
 }
@@ -108,6 +111,7 @@ impl Flood {
         abilities: &Abilities,
         goal: &dyn Goal,
         starts: &[BlockPos],
+        targets: Option<Arc<Targets>>,
     ) -> Option<Self> {
         let (min, max) = goal.bounds()?;
         let (low, high) = (terrain.min(), terrain.min() + terrain.size() - 1);
@@ -115,11 +119,7 @@ impl Flood {
         let extent = (max - min + 1).max(IVec3::ZERO);
         let count = i64::from(extent.x) * i64::from(extent.y) * i64::from(extent.z);
         let can_change = abilities.break_ticks.is_some() || abilities.placeable_blocks > 0;
-        if count > MAX_SEEDS
-            || can_change
-            || abilities.can_parkour
-            || terrain.rules().has_discounts()
-        {
+        if count > MAX_SEEDS || can_change || terrain.rules().has_discounts() {
             return None;
         }
         let unit = abilities.walk() / PER_WALK;
@@ -150,7 +150,7 @@ impl Flood {
                 falls: (0..64).map(|blocks| units(costs::fall(blocks))).collect(),
             },
             starts: starts.to_vec(),
-            targets: abilities.can_parkour.then(|| Targets::new(abilities)),
+            targets,
             takeoffs: Vec::new(),
             links: terrain.rules().links().to_vec(),
         };

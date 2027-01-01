@@ -24,6 +24,7 @@ use crate::pathfinder::walk::Jump;
 use crate::simulation::{Input, Motion, Player};
 use crate::world::{BlockKind, CollisionContext};
 
+pub(super) const GOOD_MARGIN: f64 = 0.45;
 const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
 
 /// @agent claude-opus-5-6
@@ -129,8 +130,13 @@ impl Flight<'_> {
         Some(ticks)
     }
 
-    pub fn jump(&mut self, run_up: DVec3, takeoff: i32, jumps: bool, hops: i32) -> Option<Jump> {
-        let (margin, air_ticks) = self.land()?;
+    pub fn jump(
+        &mut self,
+        run_up: DVec3,
+        (takeoff, jumps, hops): (i32, bool, i32),
+        is_enough: bool,
+    ) -> Option<Jump> {
+        let (margin, air_ticks) = self.land(is_enough)?;
         Some(Jump {
             run_up,
             takeoff,
@@ -142,7 +148,7 @@ impl Flight<'_> {
         })
     }
 
-    fn land(&mut self) -> Option<(f64, i32)> {
+    fn land(&mut self, is_enough: bool) -> Option<(f64, i32)> {
         let course = self.course;
         let lowest = course.middle.y.min(course.from.y) - 4.0;
         let mut ticks = 1;
@@ -168,6 +174,9 @@ impl Flight<'_> {
             return None;
         }
         let touchdown = self.footing();
+        if let Some(margin) = touchdown.filter(|margin| is_enough && *margin >= GOOD_MARGIN) {
+            return Some((margin, ticks));
+        }
         self.runner.player.is_sprinting = false;
         for _ in 0..3 {
             self.tick(&Input {

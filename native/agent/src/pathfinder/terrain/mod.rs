@@ -19,15 +19,18 @@
 
 mod chunk;
 mod derive;
+mod edges;
 mod heights;
 mod rules;
 
 pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
+pub(crate) use edges::{Edge, Edges, Spots};
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
 use crate::math::{Aabb, BlockPos, DVec3, Direction, IVec3, floor};
 use crate::world::{Block, BlockFlag, BlockKind, Region, VoxelShape};
-use chunk::{Chunk, NearEdges};
+use chunk::Chunk;
+use edges::NearEdges;
 use heights::{Body, Fill};
 use rules::class;
 use smallvec::SmallVec;
@@ -144,10 +147,29 @@ impl Terrain {
             .map_or(Page::nothing(), |chunk| chunk.page(word))
     }
 
+    #[inline(always)]
     pub(crate) fn edges(&self, x: i32, z: i32, lowest: i32) -> NearEdges<'_> {
         let y = lowest - self.min.y;
-        let pages = [0, 1].map(|next| self.page(x, z, (y >> 6) + next));
+        let pages = [0, 1].map(|next| self.page(x, z, (y >> 6) + next).edges());
         NearEdges::new(pages, (y & 63) as u32)
+    }
+
+    pub(crate) fn for_each_spot(
+        &self,
+        spots: fn(&Edges) -> &Spots,
+        [low, high]: [BlockPos; 2],
+        wanted: u64,
+        visit: &mut impl FnMut(i32, i32, u64),
+    ) {
+        for chunk_x in low.x >> 4..=high.x >> 4 {
+            for chunk_z in low.z >> 4..=high.z >> 4 {
+                let (x, z) = (chunk_x << 4, chunk_z << 4);
+                let xs = low.x.max(x)..=high.x.min(x + 15);
+                let zs = low.z.max(z)..=high.z.min(z + 15);
+                let edges = self.edges(x, z, low.y);
+                edges.for_each_spot(spots, [xs, zs], wanted, visit);
+            }
+        }
     }
 
     #[inline(always)]

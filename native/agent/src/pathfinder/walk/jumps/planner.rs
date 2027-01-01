@@ -18,14 +18,14 @@
  */
 
 use super::course::Course;
-use super::flight::{Flight, Runner};
+use super::flight::{Flight, GOOD_MARGIN, Runner};
+use super::run::Run;
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::{Abilities, Jump};
 use crate::simulation::Motion;
 use crate::world::Mechanics;
 
-const GOOD_MARGIN: f64 = 0.45;
 const MAX_RUN_UP: f64 = 1.6;
 const RUN_UP_SPACING: f64 = 0.3;
 const HOP_REACH: f64 = 6.2;
@@ -38,13 +38,14 @@ const TRIED_TAKEOFFS: usize = 4;
 struct Takeoff {
     tick: i32,
     margin: f64,
-    runner: Runner,
+    runner: Option<Runner>,
 }
 
 /// @agent claude-opus-5-6
 #[derive(Debug)]
 pub(super) struct Planner {
     motion: Motion,
+    run: Option<Run>,
     safe_fall: Option<i32>,
     can_sprint: bool,
     min_margin: f64,
@@ -62,6 +63,7 @@ impl Planner {
         };
         Self {
             motion: Motion::new(mechanics, abilities.traits.clone()),
+            run: Run::new(mechanics, abilities),
             safe_fall: (!abilities.risky_jumps).then_some(abilities.safe_fall),
             can_sprint: abilities.can_sprint,
             min_margin,
@@ -135,6 +137,15 @@ impl Planner {
     }
 
     fn attempt(&mut self, flight: &mut Flight, run_up: DVec3, hops: i32) -> Option<Jump> {
+        if hops == 0
+            && let Some(run) = &self.run
+        {
+            let heading = (flight.course.aim - run_up).with_y(0.0).normalize_or_zero();
+            let edge = run.ticks_to_edge(flight.terrain, run_up, heading);
+            if let Some((ticks, is_at_edge)) = edge {
+                return self.attempt_plain(flight, run_up, heading, ticks, is_at_edge);
+            }
+        }
         flight.runner = Runner::new(flight.terrain, flight.motion, run_up);
         let hop_ticks = flight.hop(hops)?;
         let mut best = None;
@@ -142,13 +153,69 @@ impl Planner {
             let player = &flight.runner.player;
             if flight.course.middle.y < player.pos.y || player.delta_movement.y > 0.0 {
                 let takeoff = hop_ticks + self.ground.len() as i32;
-                best = flight.jump(run_up, takeoff, false, hops);
+                best = flight.jump(run_up, (takeoff, false, hops), false);
             }
         }
         self.estimate_takeoffs(flight);
         for takeoff in self.takeoffs.iter().take(TRIED_TAKEOFFS) {
-            flight.runner = takeoff.runner;
-            let jump = flight.jump(run_up, hop_ticks + takeoff.tick, true, hops);
+            let Some(runner) = takeoff.runner else {
+                continue;
+            };
+            flight.runner = runner;
+            let jump = flight.jump(
+                run_up,
+                (hop_ticks + takeoff.tick, true, hops),
+                best.is_none(),
+            );
+            let is_good = has(&jump, GOOD_MARGIN);
+            best = better(best, jump);
+            if is_good {
+                break;
+            }
+        }
+        best
+    }
+
+    fn attempt_plain(
+        &mut self,
+        flight: &mut Flight,
+        run_up: DVec3,
+        heading: DVec3,
+        edge: usize,
+        is_at_edge: bool,
+    ) -> Option<Jump> {
+        let Some(run) = &self.run else {
+            return None;
+        };
+        let course = flight.course;
+        let mut best = None;
+        let falls = || course.estimate_launch(run_up, heading, &run.fall(edge), self.can_sprint);
+        if is_at_edge && course.middle.y < run_up.y && falls().is_some() {
+            flight.runner = Runner::new(flight.terrain, flight.motion, run_up);
+            for _ in 0..=edge {
+                flight.run(false);
+            }
+            best = flight.jump(run_up, (edge as i32 + 1, false, 0), false);
+        }
+        self.takeoffs.clear();
+        for (tick, launch) in run.launches()[..=edge].iter().enumerate() {
+            if let Some(margin) = course.estimate_launch(run_up, heading, launch, self.can_sprint) {
+                self.takeoffs.push(Takeoff {
+                    tick: tick as i32,
+                    margin,
+                    runner: None,
+                });
+            }
+        }
+        self.takeoffs
+            .sort_by(|one, other| other.margin.total_cmp(&one.margin));
+        for takeoff in self.takeoffs.iter().take(TRIED_TAKEOFFS) {
+            flight.runner = Runner::new(flight.terrain, flight.motion, run_up);
+            for _ in 0..takeoff.tick {
+                flight.run(false);
+            }
+            flight.run(true);
+            let jump = flight.jump(run_up, (takeoff.tick, true, 0), best.is_none());
             let is_good = has(&jump, GOOD_MARGIN);
             best = better(best, jump);
             if is_good {
@@ -187,7 +254,7 @@ impl Planner {
                 self.takeoffs.push(Takeoff {
                     tick: tick as i32,
                     margin,
-                    runner: flight.runner,
+                    runner: Some(flight.runner),
                 });
             }
         }

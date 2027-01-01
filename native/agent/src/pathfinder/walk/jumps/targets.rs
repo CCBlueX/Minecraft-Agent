@@ -19,7 +19,7 @@
 
 use super::bounds::Bounds;
 use crate::math::{BlockPos, IVec3, ceil, floor};
-use crate::pathfinder::terrain::{Page, Terrain};
+use crate::pathfinder::terrain::{Edge, Edges, Terrain};
 use crate::pathfinder::walk::{Abilities, costs};
 use crate::simulation::MotionTraits;
 use std::sync::LazyLock;
@@ -44,7 +44,7 @@ struct Offset {
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 struct Offsets {
-    nearest_first: Box<[Offset]>,
+    offsets: Box<[Offset]>,
     places: [[u8; WIDTH]; WIDTH],
 }
 
@@ -100,37 +100,42 @@ impl Targets {
         height: f64,
         offer: &mut impl FnMut(Target),
     ) {
+        let edges = terrain.edges(from.x, from.z, from.y);
+        if !edges.is_takeoff(from.x, from.z) {
+            return;
+        }
         let lowest = from.y - self.max_drop;
         let count = self.max_drop + ceil(self.max_rise) + 1;
-        let farthest = self.max_reach(-f64::from(self.max_drop) - 1.0);
-        for offset in &OFFSETS.nearest_first {
-            if offset.distance > farthest {
-                return;
-            }
-            let (x, z) = (from.x + offset.x, from.z + offset.z);
-            let landings = terrain.rows(x, z, lowest, |page, index| {
-                let hangs = page.special(index, |special| special.hang);
-                let water = page.special(index, |special| special.water);
-                (page.column(index).stand | hangs) & !water
-            });
-            let mut left = landings & u64::MAX >> (64 - count);
-            while left != 0 {
-                let y = lowest + 63 - left.leading_zeros() as i32;
-                left ^= 1 << (y - lowest);
-                let pos = BlockPos::new(x, y, z);
-                let top = terrain.stand_height(pos);
-                let top_or_catch = top.unwrap_or(f64::from(y));
-                if let Some(least_cost) =
-                    self.least_cost(terrain, from, height, offset, pos, top_or_catch)
-                {
-                    offer(Target {
-                        pos,
-                        height: top_or_catch,
-                        least_cost,
-                    });
+        let wanted = u64::MAX >> (64 - count);
+        let (low, high) = ((from - MAX_REACH).with_y(lowest), from + MAX_REACH);
+        let offsets = &*OFFSETS;
+        terrain.for_each_spot(
+            Edges::landings,
+            [low, high],
+            wanted,
+            &mut |x, z, mut left| {
+                let Some(offset) = offsets.at(x - from.x, z - from.z) else {
+                    return;
+                };
+                while left != 0 {
+                    let pos = BlockPos::new(x, lowest + left.trailing_zeros() as i32, z);
+                    left &= left - 1;
+                    let height_there = terrain.stand_height(pos).unwrap_or(f64::from(pos.y));
+                    if !self.is_within_reach(offset, height_there - height) {
+                        continue;
+                    }
+                    let least_cost =
+                        self.least_cost(terrain, from, height, offset, pos, height_there);
+                    if let Some(least_cost) = least_cost {
+                        offer(Target {
+                            pos,
+                            height: height_there,
+                            least_cost,
+                        });
+                    }
                 }
-            }
-        }
+            },
+        );
     }
 
     pub fn for_each_takeoff(
@@ -149,39 +154,33 @@ impl Targets {
         let lowest = to.y - ceil(self.max_rise);
         let count = ceil(self.max_rise) + self.max_drop + 1;
         let wanted = u64::MAX >> (64 - count);
-        let (low, high) = (to - MAX_REACH, to + MAX_REACH);
-        for chunk_x in low.x >> 4..=high.x >> 4 {
-            for chunk_z in low.z >> 4..=high.z >> 4 {
-                let (x, z) = (chunk_x << 4, chunk_z << 4);
-                let edges = terrain.edges(x, z, lowest);
-                if !edges.has(wanted) {
-                    continue;
-                }
-                for x in low.x.max(x)..=high.x.min(x + 15) {
-                    for z in low.z.max(z)..=high.z.min(z + 15) {
-                        let mut left = edges.rows(x, z) & wanted;
-                        let Some(offset) = OFFSETS.at(to.x - x, to.z - z).filter(|_| left != 0)
-                        else {
-                            continue;
-                        };
-                        while left != 0 {
-                            let from = BlockPos::new(x, lowest + left.trailing_zeros() as i32, z);
-                            left &= left - 1;
-                            let height = terrain.raised_height(from);
-                            let bound = self.bounds.ticks(offset.x, offset.z, top - height);
-                            if !is_worth(from, bound.min(6.0) + self.penalty) {
-                                continue;
-                            }
-                            if let Some(cost) =
-                                self.least_cost(terrain, from, height, offset, to, top)
-                            {
-                                offer(from, cost);
-                            }
-                        }
+        let (low, high) = ((to - MAX_REACH).with_y(lowest), to + MAX_REACH);
+        let offsets = &*OFFSETS;
+        terrain.for_each_spot(
+            Edges::takeoffs,
+            [low, high],
+            wanted,
+            &mut |x, z, mut left| {
+                let Some(offset) = offsets.at(to.x - x, to.z - z) else {
+                    return;
+                };
+                let least = self.bounds.ticks_under_roof(offset.x, offset.z) + self.penalty;
+                while left != 0 {
+                    let from = BlockPos::new(x, lowest + left.trailing_zeros() as i32, z);
+                    left &= left - 1;
+                    if !is_worth(from, least) {
+                        continue;
+                    }
+                    let height = terrain.raised_height(from);
+                    if !self.is_within_reach(offset, top - height) {
+                        continue;
+                    }
+                    if let Some(cost) = self.least_cost(terrain, from, height, offset, to, top) {
+                        offer(from, cost);
                     }
                 }
-            }
-        }
+            },
+        );
     }
 
     fn least_cost(
@@ -193,14 +192,42 @@ impl Targets {
         to: BlockPos,
         top: f64,
     ) -> Option<f64> {
-        let rise = top - height;
-        let is_jumped = rise <= self.max_rise
-            && offset.distance <= self.max_reach(rise)
-            && !walk_reaches(terrain, from, to)
-            && leaves_over_gap(terrain, from, height, offset, to);
-        is_jumped
-            .then(|| self.bound(terrain, from, height, offset, to))
-            .flatten()
+        if walk_reaches(terrain, from, to) || !leaves_over_gap(terrain, from, height, offset, to) {
+            return None;
+        }
+        let lowest = from.y.min(to.y);
+        let highest = floor(height + self.max_rise);
+        let feet = u64::MAX >> (63 - (highest - lowest));
+        let runs_along_x = offset.x.abs() >= offset.z.abs();
+        let is_capped = |edge: &Edge| edge.capped;
+        let at_from = terrain.edges(from.x, from.z, from.y);
+        let mut is_roofed = at_from.rows(from.x, from.z, is_capped) & 1 != 0;
+        for (x, z) in &offset.way {
+            let (x, z) = (from.x + x, from.z + z);
+            let edges = terrain.edges(x, z, lowest);
+            let open = edges.rows(x, z, |edge| {
+                if runs_along_x {
+                    edge.open_along_x
+                } else {
+                    edge.open_along_z
+                }
+            });
+            if open & feet == 0 {
+                return None;
+            }
+            is_roofed |= edges.rows(x, z, is_capped) >> (from.y - lowest) & 1 != 0;
+        }
+        let is_catch = f64::from(to.y) == top && !terrain.is_standable(to);
+        let ticks = if is_roofed || is_catch || self.extra_height > 0.5 {
+            self.bounds.ticks_under_roof(offset.x, offset.z)
+        } else {
+            self.bounds.ticks(offset.x, offset.z, top - height)
+        };
+        ticks.is_finite().then_some(ticks + self.penalty)
+    }
+
+    fn is_within_reach(&self, offset: &Offset, rise: f64) -> bool {
+        rise <= self.max_rise && offset.distance <= self.max_reach(rise)
     }
 
     fn max_reach(&self, rise: f64) -> f64 {
@@ -214,60 +241,6 @@ impl Targets {
         };
         (reach * self.reach_scale).min(f64::from(MAX_REACH))
     }
-
-    fn bound(
-        &self,
-        terrain: &Terrain,
-        from: BlockPos,
-        height: f64,
-        offset: &Offset,
-        to: BlockPos,
-    ) -> Option<f64> {
-        let highest = floor(height + self.max_rise);
-        let lowest = from.y.min(to.y);
-        let feet = u64::MAX >> (63 - (highest - lowest));
-        let roof = (1 << (highest + 3 - from.y)) - 1;
-        let mut has_roof = false;
-        for columns in offset.way.chunks(3) {
-            let mut is_open = false;
-            for (x, z) in columns {
-                let (x, z) = (from.x + x, from.z + z);
-                let free = terrain.rows(x, z, lowest, free);
-                is_open |= free & free >> 1 & feet != 0;
-                let clear = terrain.rows(x, z, from.y, clear);
-                has_roof |= !clear & roof & !1 != 0;
-            }
-            if !is_open {
-                return None;
-            }
-        }
-        for side in 0..9 {
-            let (x, z) = (from.x + side / 3 - 1, from.z + side % 3 - 1);
-            let odd = terrain.rows(x, z, from.y - 1, |page, index| {
-                page.special(index, |special| special.odd)
-            });
-            if odd & 0b11 != 0 {
-                return Some(3.0 + self.penalty);
-            }
-            let clear = terrain.rows(x, z, from.y, clear);
-            has_roof |= !clear & roof & !1 != 0;
-        }
-        let ticks = match terrain.stand_height(to) {
-            Some(top) if !has_roof => self.bounds.ticks(offset.x, offset.z, top - height),
-            _ => self.bounds.ticks_under_roof(offset.x, offset.z),
-        };
-        ticks.is_finite().then_some(ticks + self.penalty)
-    }
-}
-
-/// @agent claude-opus-5-6
-fn clear(page: &Page, index: usize) -> u64 {
-    page.column(index).clear
-}
-
-/// @agent claude-opus-5-6
-fn free(page: &Page, index: usize) -> u64 {
-    page.column(index).clear | page.special(index, |special| special.shaped)
 }
 
 /// @agent claude-opus-5-6
@@ -333,7 +306,7 @@ impl Offsets {
         let cells = reach
             .clone()
             .flat_map(|x| reach.clone().map(move |z| (x, z)));
-        let mut offsets: Vec<Offset> = cells
+        let offsets: Vec<Offset> = cells
             .filter(|(x, z)| (1..=MAX_REACH * MAX_REACH).contains(&(x * x + z * z)))
             .map(|(x, z)| Offset {
                 x,
@@ -343,27 +316,20 @@ impl Offsets {
                 way: way(x, z),
             })
             .collect();
-        offsets.sort_by_key(|offset| {
-            (
-                offset.x * offset.x + offset.z * offset.z,
-                offset.x,
-                offset.z,
-            )
-        });
         let mut places = [[u8::MAX; WIDTH]; WIDTH];
         for (place, offset) in offsets.iter().enumerate() {
             let [x, z] = [offset.x, offset.z].map(|way| (way + MAX_REACH) as usize);
             places[x][z] = place as u8;
         }
         Self {
-            nearest_first: offsets.into(),
+            offsets: offsets.into(),
             places,
         }
     }
 
     fn at(&self, x: i32, z: i32) -> Option<&Offset> {
         let [x, z] = [x, z].map(|way| (way + MAX_REACH) as usize);
-        self.nearest_first.get(usize::from(self.places[x][z]))
+        self.offsets.get(usize::from(self.places[x][z]))
     }
 }
 
@@ -381,16 +347,6 @@ fn first_column(x: i32, z: i32) -> (i32, i32) {
 /// @agent claude-opus-5-6
 fn way(x: i32, z: i32) -> Box<[(i32, i32)]> {
     let long = x.abs().max(z.abs());
-    (1..long)
-        .flat_map(|step| {
-            let at = |way: i32| floor(f64::from(way * step) / f64::from(long) + 0.5);
-            [-1, 0, 1].map(|beside| {
-                if x.abs() >= z.abs() {
-                    (at(x), at(z) + beside)
-                } else {
-                    (at(x) + beside, at(z))
-                }
-            })
-        })
-        .collect()
+    let at = |way: i32, step: i32| floor(f64::from(way * step) / f64::from(long) + 0.5);
+    (1..long).map(|step| (at(x, step), at(z, step))).collect()
 }

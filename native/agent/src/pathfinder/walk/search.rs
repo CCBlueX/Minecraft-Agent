@@ -209,7 +209,8 @@ impl Search {
             left -= 1;
             if self.visited == NODES_WITHOUT_FIELD && self.field.is_none() {
                 let start = [self.nodes.pos(START)];
-                self.flood = Flood::new(&terrain, &abilities, &*self.goal, &start);
+                let targets = self.jumps.as_ref().map(|jumps| Arc::clone(&jumps.targets));
+                self.flood = Flood::new(&terrain, &abilities, &*self.goal, &start, targets);
             }
             self.visit(&terrain, &abilities, open.node);
         }

@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::run::Launch;
 use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::terrain::{HEIGHT, Terrain, body_at};
 
@@ -114,6 +115,65 @@ impl Course {
             }
         }
         false
+    }
+
+    pub fn estimate_launch(
+        &self,
+        run_up: DVec3,
+        heading: DVec3,
+        launch: &Launch,
+        is_sprinting: bool,
+    ) -> Option<f64> {
+        let mut pos = run_up + heading * launch.way;
+        pos.y += launch.rise;
+        let to = self.middle - pos;
+        let left = to.x * heading.x + to.z * heading.z;
+        if self.is_catch || self.aim != self.middle {
+            let mut speed = heading * launch.speed;
+            speed.y = launch.climb;
+            return self.estimate(pos, speed, is_sprinting);
+        }
+        let spread = heading.x.abs().max(heading.z.abs());
+        self.estimate_straight(left, spread, pos.y, launch, is_sprinting)
+    }
+
+    fn estimate_straight(
+        &self,
+        mut left: f64,
+        spread: f64,
+        mut y: f64,
+        launch: &Launch,
+        is_sprinting: bool,
+    ) -> Option<f64> {
+        let forward = if is_sprinting {
+            SPRINT_AIR_ACCELERATION
+        } else {
+            AIR_ACCELERATION
+        };
+        let height = self.middle.y;
+        let (mut speed, mut climb) = (launch.speed, launch.climb);
+        let landing = ticks_to(y, climb, height);
+        for tick in 0..MAX_AIR_TICKS {
+            if left.abs() > 1.0E-4 {
+                let side = left.signum();
+                let is_far = overshoots(left.abs(), speed * side, (landing - tick).max(1));
+                speed += side * if is_far { -AIR_ACCELERATION } else { forward };
+            }
+            let next_y = y + climb;
+            let is_over = left.abs() * spread < 0.5 + HALF_WIDTH;
+            if climb < 0.0 && next_y <= height && y >= height - LANDING_PROBE {
+                return is_over.then(|| 0.5 - (left - speed).abs() * spread);
+            }
+            left -= speed;
+            y = next_y;
+            let is_over = left.abs() * spread < 0.5 + HALF_WIDTH;
+            if climb <= 0.0 && y < height && is_over || y < height - 4.0 {
+                return None;
+            }
+            speed *= AIR_DRAG;
+            climb = (climb - GRAVITY) * FALL_DRAG;
+        }
+        None
     }
 
     pub fn estimate(&self, mut pos: DVec3, mut speed: DVec3, is_sprinting: bool) -> Option<f64> {
