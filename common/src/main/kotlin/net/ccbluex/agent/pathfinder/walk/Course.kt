@@ -138,11 +138,18 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
         return length
     }
 
-    fun canStandAt(feet: Vec3) = terrain.isSupported(feet) && terrain.isClear(terrain.box(feet))
+    fun canStandAt(feet: Vec3) = terrain.isFooted(feet) && terrain.isClear(terrain.box(feet))
+
+    /**
+     * Whether [motion] has nothing but lava below, which counts as solid here only to keep out of it.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun isOverLava(motion: PlayerMotion) = motion.position.let { terrain.isSupported(it) && !terrain.isFooted(it) }
 
     fun edgeLength(): Double {
         var length = 0.0
-        while (length + RUN_UP_STEP <= MAX_EDGE && terrain.isSupported(behind(-(length + RUN_UP_STEP)))) {
+        while (length + RUN_UP_STEP <= MAX_EDGE && terrain.isFooted(behind(-(length + RUN_UP_STEP)))) {
             length += RUN_UP_STEP
         }
         return length
