@@ -211,7 +211,9 @@ internal class NativeFlight<T>(
         val NEW_FLIGHT =
             NativeLibrary.function("ma_flight_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
         val NEW_AIRWAY =
-            NativeLibrary.function("ma_airway_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
+            NativeLibrary.function(
+                "ma_airway_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS,
+            )
         val NEW_GLIDE = NativeLibrary.function("ma_glide_new", ADDRESS, ADDRESS, ADDRESS)
         val FREE: MethodHandle = NativeLibrary.function("ma_flight_free", ADDRESS)
         private val FUNCTIONS = Functions(

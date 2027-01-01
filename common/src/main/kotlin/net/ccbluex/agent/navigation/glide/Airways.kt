@@ -47,6 +47,8 @@ internal class Airways(private val context: NavigationContext) {
 
     /**
      * Hands [passage] the routes found for it so far and searches the next one when due.
+     *
+     * @agent claude-opus-5-6
      */
     fun tick(passage: LivePassage, goal: Vec3, radius: Double) {
         routes.tick()
