@@ -34,8 +34,8 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * How the fighter moves around its target: the forward ladder (w-tap, minimum reach, feint, kept distance, approach),
- * strafing, jumps, the hit reactions, sword block-hits, and the way inland when a hit would knock it into the void.
+ * How the fighter moves around its target: each tick the keys [Tactics.moves] score highest, with the w-tap, jumps,
+ * the hit reactions and sword block-hits.
  * Far away it leaves the walk to the navigator ([chasing]), across a void gap only when it does not guard edges.
  *
  * From LiquidBounce: [Outnumbered.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/Outnumbered.kt#L60-L60)

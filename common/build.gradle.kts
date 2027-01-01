@@ -22,7 +22,7 @@ dependencies {
 }
 
 tasks.register<JavaExec>("fightBenchmark") {
-    description = "Plays seeded fights between built-in bots and prints wins, void deaths and bout length per scenario."
+    description = "Plays seeded fights of the built-in bot and prints wins, void deaths and bout length per scenario."
     group = "verification"
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass = "net.ccbluex.agent.skills.fight.arena.BenchmarkKt"
