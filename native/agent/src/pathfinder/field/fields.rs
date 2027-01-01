@@ -137,10 +137,7 @@ impl Fields {
     }
 
     fn fill_with(&self, cpu: &mut Cpu, flood: &Flood, began: Instant) -> Option<Filled> {
-        let choice = match flood.goals.later.is_empty() {
-            true => self.settings.choice,
-            false => Choice::Cpu,
-        };
+        let choice = self.settings.choice;
         let mut guess = Guess {
             reason: if choice == Choice::Auto {
                 Reason::Small
@@ -223,8 +220,7 @@ impl Fields {
     fn filled_on_cpu(&self, cpu: &mut Cpu, flood: &Flood, guess: Guess, began: Instant) -> Filled {
         let levels = cpu.finish(flood);
         let report = guess.report(Backend::Cpu, &levels, began);
-        let is_plain = flood.goals.later.is_empty();
-        if is_plain && matches!(guess.reason, Reason::Asked | Reason::Small | Reason::Slower) {
+        if matches!(guess.reason, Reason::Asked | Reason::Small | Reason::Slower) {
             lock(&self.pace).learn_cpu(&done(flood, &levels), report.took);
         }
         Filled { levels, report }

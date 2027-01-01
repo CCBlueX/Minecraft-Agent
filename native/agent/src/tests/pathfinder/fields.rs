@@ -18,10 +18,12 @@
  */
 
 use super::field::random_flood;
+#[cfg(feature = "gpu")]
+use super::field::random_late_flood;
 use crate::math::IVec3;
 use crate::pathfinder::field::{Backend, Choice, Cpu, Fields, Flood, Reason, Settings};
 #[cfg(feature = "gpu")]
-use crate::pathfinder::field::{Driver, Filled, Pace, Stages, Work};
+use crate::pathfinder::field::{Driver, Filled, Goals, Later, Pace, Stages, Work};
 use crate::pathfinder::space::Bricks;
 use fastrand::Rng;
 use std::sync::Arc;
@@ -126,6 +128,60 @@ fn gpu_counts_like_the_cpu() {
 
 #[cfg(feature = "gpu")]
 #[test]
+fn gpu_starts_later_goals_like_the_cpu() {
+    let _turn = take_gpu();
+    let fields = fields(Choice::Gpu);
+    let mut random = Rng::with_seed(9);
+    let mut cpu = Cpu::default();
+    for index in 0..400 {
+        let (flood, _) = random_late_flood(&mut random);
+        let filled = fields.fill(&flood).expect("nothing cancels it");
+        assert_eq!(filled.report.backend, Backend::Gpu);
+        assert_eq!(Some(filled.levels), cpu.fill(&flood), "{index}");
+    }
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn starts_later_goals_when_the_device_is_lost() {
+    let _turn = take_gpu();
+    let fields = fields(Choice::Gpu);
+    let mut flood = open_flood(IVec3::new(40, 20, 40));
+    let brick = flood.open.cells().len() - 1;
+    let later = [(0, 0), (90, brick), (700, brick / 2)];
+    let later = later.map(|(level, brick)| Later {
+        level,
+        brick,
+        cells: 1,
+    });
+    flood.goals = Goals::new(&flood.open, later.to_vec());
+    let expected = Cpu::default().fill(&flood);
+    for share in [0.1, 0.3, 0.5, 0.7, 0.9] {
+        Driver::shared().recover();
+        let filled = fields.fill(&flood).expect("nothing cancels it");
+        assert_eq!(filled.report.backend, Backend::Gpu);
+        assert_eq!(Some(&filled.levels), expected.as_ref());
+        let device = Driver::shared().device().expect("it is ready");
+        let wait = filled.report.took.mul_f64(share);
+        let before = std::thread::scope(|scope| {
+            scope.spawn(move || {
+                std::thread::sleep(wait);
+                device.destroy();
+            });
+            let fills = std::iter::repeat_with(|| {
+                let filled = fields.fill(&flood).expect("nothing cancels it");
+                assert_eq!(Some(&filled.levels), expected.as_ref());
+                filled.report.reason
+            });
+            let fills = fills.take(20);
+            fills.take_while(|reason| *reason != Reason::Lost).count()
+        });
+        assert!(before < 20, "{share}");
+    }
+}
+
+#[cfg(feature = "gpu")]
+#[test]
 fn goes_on_when_the_device_is_lost() {
     let _turn = take_gpu();
     let fields = fields(Choice::Gpu);
@@ -133,7 +189,7 @@ fn goes_on_when_the_device_is_lost() {
     let expected = Cpu::default().fill(&flood);
     let filled = fields.fill(&flood).expect("nothing cancels it");
     assert_eq!(filled.report.backend, Backend::Gpu);
-    Driver::shared().lose();
+    Driver::shared().device().expect("it is ready").destroy();
     for _ in 0..3 {
         let filled = fields.fill(&flood).expect("nothing cancels it");
         assert_eq!(filled.report.backend, Backend::Cpu);

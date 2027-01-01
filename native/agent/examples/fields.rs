@@ -19,7 +19,7 @@
 
 use minecraft_agent::math::{BlockPos, IVec3};
 use minecraft_agent::pathfinder::field::{
-    Backend, Choice, Driver, Fields, Flood, Reason, Report, Settings,
+    Backend, Choice, Driver, Fields, Flood, Goals, Later, Reason, Report, Settings,
 };
 use minecraft_agent::pathfinder::flight::Abilities;
 use minecraft_agent::pathfinder::space::{Bricks, Space};
@@ -68,6 +68,30 @@ fn flood(cells: &[BlockPos], size: IVec3) -> Flood {
 }
 
 /// @agent claude-opus-5-6
+fn stage(cells: &[BlockPos], size: IVec3) -> Flood {
+    let mut flood = flood(cells, size);
+    let (start, goal) = (size / 2, IVec3::new(size.x / 2 + 1000, 0, size.z / 2));
+    let edge = (0..size.x * size.z)
+        .map(|column| IVec3::new(column % size.x, 0, column / size.x))
+        .filter(|at| at.x == 0 || at.z == 0 || at.x == size.x - 1 || at.z == size.z - 1);
+    let edge = edge.flat_map(|at| (0..size.y).map(move |y| at.with_y(y)));
+    let goals = edge.filter_map(|pos| {
+        let level = (goal - pos).with_y(0).abs().element_sum();
+        let (brick, bit) = flood.open.place(pos)?;
+        let is_goal = flood.open.contains(pos) && level <= 998;
+        is_goal.then_some(Later {
+            level: level.cast_unsigned(),
+            brick,
+            cells: 1 << bit,
+        })
+    });
+    flood.goals = Goals::new(&flood.open, goals.collect());
+    let open = cells.iter().map(|cell| size / 256 * 128 + *cell);
+    flood.until = open.min_by_key(|pos| (pos - start).length_squared());
+    flood
+}
+
+/// @agent claude-opus-5-6
 fn median(fields: &Fields, flood: &Flood, backend: Backend) -> Option<Report> {
     let began = Instant::now();
     let mut reports = Vec::new();
@@ -103,6 +127,37 @@ fn millis(time: Option<Duration>) -> String {
     })
 }
 
+/// @agent claude-opus-5-6
+fn row(name: &str, flood: &Flood, [cpu, gpu, auto]: &[Fields; 3]) {
+    let expected = cpu.fill(flood).expect("nobody cancels");
+    let on_gpu = gpu.fill(flood).expect("nobody cancels");
+    assert_eq!(expected.levels, on_gpu.levels, "the backends differ");
+    let on_cpu = median(cpu, flood, Backend::Cpu);
+    let on_gpu = median(gpu, flood, Backend::Gpu);
+    let chosen = choose(auto, flood).expect("nobody cancels");
+    let stages = on_gpu.and_then(|report| report.stages);
+    let guess = |time: Duration| millis((!time.is_zero()).then_some(time));
+    println!(
+        "{:22} {:5} {:9} {:>7} {:>7} | {:>6} {:>7} {:>7} {:>7} {:>6} {:>8} | {:>7} {:>7} {:>7}  {:?}, {:?}",
+        name,
+        expected.report.levels,
+        expected.report.cells,
+        millis(on_cpu.map(|report| report.took)),
+        millis(on_gpu.map(|report| report.took)),
+        millis(stages.map(|stages| stages.upload)),
+        millis(stages.map(|stages| stages.flooding)),
+        millis(stages.and_then(|stages| stages.work)),
+        millis(stages.map(|stages| stages.readback)),
+        stages.map_or(0, |stages| stages.rounds),
+        stages.map_or(0, |stages| stages.visits),
+        guess(chosen.cpu_time),
+        guess(chosen.gpu_time),
+        millis(Some(chosen.took)),
+        chosen.backend,
+        chosen.reason,
+    );
+}
+
 fn main() {
     let with_software = std::env::args().any(|word| word == "--software");
     let with = |choice| {
@@ -112,7 +167,7 @@ fn main() {
             with_integrated: true,
         })
     };
-    let (cpu, gpu, auto) = (with(Choice::Cpu), with(Choice::Gpu), with(Choice::Auto));
+    let backends = [Choice::Cpu, Choice::Gpu, Choice::Auto].map(with);
     println!("times in ms; shader: by timestamps; visits: tiles over all rounds");
     println!(
         "{:22} {:>5} {:>9} {:>7} {:>7} | {:>6} {:>7} {:>7} {:>7} {:>6} {:>8} | {:>7} {:>7} {:>7}",
@@ -135,34 +190,21 @@ fn main() {
         let cells = open_cells(landscape);
         for (width, height) in [(64, 64), (128, 128), (256, 128), (384, 256), (512, 384)] {
             let flood = flood(&cells, IVec3::new(width, height, width));
-            let expected = cpu.fill(&flood).expect("nobody cancels");
-            let on_gpu = gpu.fill(&flood).expect("nobody cancels");
-            assert_eq!(expected.levels, on_gpu.levels, "the backends differ");
-            let on_cpu = median(&cpu, &flood, Backend::Cpu);
-            let on_gpu = median(&gpu, &flood, Backend::Gpu);
-            let chosen = choose(&auto, &flood).expect("nobody cancels");
-            let stages = on_gpu.and_then(|report| report.stages);
-            let guess = |time: Duration| millis((!time.is_zero()).then_some(time));
-            println!(
-                "{:22} {:5} {:9} {:>7} {:>7} | {:>6} {:>7} {:>7} {:>7} {:>6} {:>8} | {:>7} {:>7} {:>7}  {:?}, {:?}",
-                format!("{landscape:?} {width}x{height}x{width}"),
-                expected.report.levels,
-                expected.report.cells,
-                millis(on_cpu.map(|report| report.took)),
-                millis(on_gpu.map(|report| report.took)),
-                millis(stages.map(|stages| stages.upload)),
-                millis(stages.map(|stages| stages.flooding)),
-                millis(stages.and_then(|stages| stages.work)),
-                millis(stages.map(|stages| stages.readback)),
-                stages.map_or(0, |stages| stages.rounds),
-                stages.map_or(0, |stages| stages.visits),
-                guess(chosen.cpu_time),
-                guess(chosen.gpu_time),
-                millis(Some(chosen.took)),
-                chosen.backend,
-                chosen.reason,
+            row(
+                &format!("{landscape:?} {width}x{height}x{width}"),
+                &flood,
+                &backends,
             );
         }
+    }
+    let cells = open_cells(Landscape::Caves);
+    for (width, height) in [(256, 128), (384, 256)] {
+        let flood = stage(&cells, IVec3::new(width, height, width));
+        row(
+            &format!("Stage {width}x{height}x{width}"),
+            &flood,
+            &backends,
+        );
     }
 
     println!(

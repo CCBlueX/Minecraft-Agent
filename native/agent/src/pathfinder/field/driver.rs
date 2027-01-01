@@ -24,6 +24,8 @@ use std::mem::{forget, replace};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread::Builder;
 use std::time::{Duration, Instant};
+#[cfg(test)]
+use wgpu::Device;
 
 /// @agent claude-opus-5-6
 #[derive(Debug)]
@@ -111,9 +113,10 @@ impl Driver {
     }
 
     #[cfg(test)]
-    pub fn lose(&self) {
-        if let State::Ready(gpu) = &*lock(&self.state) {
-            gpu.lose();
+    pub fn device(&self) -> Option<Device> {
+        match &*lock(&self.state) {
+            State::Ready(gpu) => Some(gpu.device()),
+            _ => None,
         }
     }
 

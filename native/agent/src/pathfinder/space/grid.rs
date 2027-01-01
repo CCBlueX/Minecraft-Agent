@@ -20,7 +20,7 @@
 use super::hops::{Open, Progress};
 use super::{Space, Travel};
 use crate::math::{BlockPos, DVec3, IVec3};
-use crate::pathfinder::field::Levels;
+use crate::pathfinder::field::{Goals, Levels};
 use crate::pathfinder::route::Goal;
 use std::collections::BinaryHeap;
 use std::sync::Arc;
@@ -73,7 +73,7 @@ impl Grid {
             Some(levels) => {
                 let way = levels.way(entry)?;
                 let end = goal.remaining_steps(way[way.len() - 1]);
-                way.len() as u32 - 1 + end.saturating_sub(levels.least())
+                way.len() as u32 - 1 + Goals::start(end, levels.least())
             }
             None => 0,
         };
@@ -148,7 +148,7 @@ impl Grid {
             .levels
             .as_ref()
             .map_or(u32::MAX, |levels| levels.least());
-        self.is_goal(goal, pos) && level >= goal.remaining_steps(pos).saturating_sub(least)
+        self.is_goal(goal, pos) && level >= Goals::start(goal.remaining_steps(pos), least)
     }
 
     #[inline(always)]
