@@ -61,6 +61,7 @@ pub struct Effort {
     pub max_ticks: u32,
     pub landings: u32,
     pub starts: u32,
+    pub patience: u32,
 }
 
 /// @agent claude-opus-5-6
@@ -137,6 +138,7 @@ impl From<&Effort> for run::Effort {
             max_ticks: effort.max_ticks.clamp(1, 60_000) as usize,
             landings: effort.landings.clamp(1, 1 << 16) as usize,
             starts: effort.starts.clamp(1, 1 << 16) as usize,
+            patience: effort.patience.max(1) as usize,
         }
     }
 }

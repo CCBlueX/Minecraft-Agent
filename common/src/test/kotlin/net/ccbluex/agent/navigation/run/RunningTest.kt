@@ -41,6 +41,7 @@ import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.terrain.MotionGrid
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.block.BlockState
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack
@@ -57,7 +58,13 @@ import kotlin.test.assertTrue
  *
  * @agent claude-opus-5-6
  */
-internal class RunningTest {
+internal open class RunningTest {
+
+    /**
+     * The blocks as the searches get them.
+     */
+    protected open fun copy(world: TestWorld): LevelBlocks = world
+
 
     companion object {
         init {
@@ -87,7 +94,7 @@ internal class RunningTest {
         private val base = TestBody(player)
         val navigator = Navigator(object : Body by base {
             override val level: Level = object : Level by base.level {
-                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = world
+                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = copy(world)
             }
             override val traits = BodyTraits(exactSimulation = false, navigatesInMovementTick = isClient)
 

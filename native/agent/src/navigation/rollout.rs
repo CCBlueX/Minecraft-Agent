@@ -17,8 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::body::Rotation;
 use super::pilot::{Gait, Pilot};
 use super::track::{Progress, Track};
+use super::turning::Turning;
 use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::{Abilities, costs};
@@ -42,6 +44,8 @@ pub(super) struct Course<'a> {
     pub abilities: &'a Abilities,
     pub track: &'a Track,
     pub limit: usize,
+    pub turning: Turning,
+    pub view: Rotation,
 }
 
 impl Course<'_> {
@@ -91,6 +95,7 @@ impl Course<'_> {
                     gait,
                     distance,
                     jumps_early,
+                    turning: self.turning,
                 };
                 self.simulate(player, progress, &pilot)
             })
@@ -103,6 +108,7 @@ impl Course<'_> {
 
     fn simulate(&self, player: &Player, mut progress: Progress, pilot: &Pilot) -> Option<Rollout> {
         let (mut player, mut inputs) = (*player, Vec::with_capacity(32));
+        let mut view = self.view;
         let was_hurt = self.is_hurt(&player);
         let first = progress.index;
         let mut harm = 0.0;
@@ -110,10 +116,11 @@ impl Course<'_> {
             if inputs.len() >= 70 {
                 return None;
             }
-            let input = pilot.input(&player, progress);
+            let wanted = pilot.input(&player, progress, view);
+            let input = self.turning.steer(&mut view, &wanted);
             let (region, before) = (self.terrain.region(), player);
             player.tick(region, self.motion, &input);
-            inputs.push(input);
+            inputs.push(wanted);
             let has_landed =
                 player.on_ground && before.fall_distance > self.max_fall(first, progress.index);
             if has_landed || !was_hurt && self.is_hurt(&player) {

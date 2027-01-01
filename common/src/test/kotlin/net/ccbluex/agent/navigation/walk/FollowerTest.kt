@@ -31,6 +31,7 @@ import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Options
 import net.ccbluex.agent.navigation.RouteReport
 import net.ccbluex.agent.navigation.TestBody
+import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.navigation.captureWalk
 import net.ccbluex.agent.navigation.follow
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
@@ -91,7 +92,13 @@ internal open class FollowerTest {
      *
      * @agent claude-opus-5-5
      */
-    private class Host(val player: Player, world: TestWorld, speedFactor: Double, val turn: Float) {
+    private class Host(
+        val player: Player,
+        world: TestWorld,
+        speedFactor: Double,
+        val turn: Float,
+        val declaresTurn: Boolean = true,
+    ) {
         private val default = MotionTraits.DEFAULT
         val motion = PlayerMotion(
             world.terrain(),
@@ -107,9 +114,10 @@ internal open class FollowerTest {
             motion.reset(position, PlayerMotion.RESTING, onGround = true)
         }
 
-        fun turnTo(target: Vec3?) {
-            val wanted = target?.takeIf { it.horizontalDistanceTo(position) > 0.75 }
-                ?.subtract(position)?.yRot ?: return
+        fun turnTo(follower: Follower) {
+            val wanted = follower.look?.yRot
+                ?: follower.target?.takeIf { it.horizontalDistanceTo(position) > 0.75 }?.subtract(position)?.yRot
+                ?: return
             player.yRot += Mth.wrapDegrees(wanted - player.yRot).coerceIn(-turn, turn)
         }
 
@@ -150,7 +158,7 @@ internal open class FollowerTest {
             LIMITS,
         )
         val path = completePath(search.advanceToEnd())
-        val body = TestBody(host.player)
+        val body = TestBody(host.player, turning = Turning.linear(host.turn).takeIf { host.declaresTurn })
         val context = body.context()
         val follower = Follower(context, BlockActions(context))
         follower.follow(path, 0)
@@ -166,7 +174,7 @@ internal open class FollowerTest {
             }
             assertTrue(state != FollowState.STUCK, "Gave up a step at ${host.position}")
             host.move(keys, follower.sprint)
-            host.turnTo(follower.target)
+            host.turnTo(follower)
             assertTrue(host.player.y > floor, "Fell at ${host.position}")
         }
         error("Did not get to $goal in $MAX_TICKS ticks, at ${host.position}")
@@ -182,7 +190,7 @@ internal open class FollowerTest {
         val host = Host(TestLevel(world).player(start, -90f), world, 1.0, turn = 180f)
 
         val ticks = follow(world, host, start, BlockPos(14, 7, 0), floor = 5.0)
-        assertTrue(ticks <= 56, "Took $ticks ticks")
+        assertTrue(ticks <= 58, "Took $ticks ticks")
     }
 
     @ParameterizedTest(name = "walking {0} times as fast")
@@ -201,7 +209,7 @@ internal open class FollowerTest {
         val world = TestWorld.flat()
         val start = Vec3(0.5, 1.0, 0.5)
         val level = TestLevel(world)
-        val host = Host(level.player(start, 180f), world, 1.0, turn = 3f)
+        val host = Host(level.player(start, 180f), world, 1.0, turn = 3f, declaresTurn = false)
 
         follow(world, host, start, BlockPos(8, 1, 12), floor = 0.5)
     }

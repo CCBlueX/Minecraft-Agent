@@ -70,7 +70,7 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
      * The quickest run found, null without one.
      */
     val run: Run?
-        get() = end?.let(::Run)
+        get() = end?.let(Run::to)
 
     /**
      * The blocks closest to the goal that were landed on, where a pass without a [run] got stuck.

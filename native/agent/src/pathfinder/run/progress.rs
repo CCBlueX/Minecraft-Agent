@@ -20,10 +20,13 @@
 use super::course::Run;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::sleep;
+use std::time::Duration;
 
 /// @agent claude-opus-5-6
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Progress {
+    allowed: AtomicU64,
     ticks: AtomicU64,
     hops: AtomicU64,
     bytes: AtomicU64,
@@ -31,7 +34,24 @@ pub struct Progress {
     best: Mutex<Option<Arc<Run>>>,
 }
 
+impl Default for Progress {
+    fn default() -> Self {
+        Self {
+            allowed: AtomicU64::new(u64::MAX),
+            ticks: AtomicU64::default(),
+            hops: AtomicU64::default(),
+            bytes: AtomicU64::default(),
+            is_cancelled: AtomicBool::default(),
+            best: Mutex::default(),
+        }
+    }
+}
+
 impl Progress {
+    pub(crate) fn allow(&self, ticks: u64) {
+        self.allowed.store(ticks, Ordering::Relaxed);
+    }
+
     pub fn cancel(&self) {
         self.is_cancelled.store(true, Ordering::Relaxed);
     }
@@ -61,6 +81,9 @@ impl Progress {
 
     pub(crate) fn spend(&self, ticks: u64) {
         self.ticks.fetch_add(ticks, Ordering::Relaxed);
+        while self.ticks() > self.allowed.load(Ordering::Relaxed) && !self.is_cancelled() {
+            sleep(Duration::from_millis(1));
+        }
     }
 
     pub(crate) fn fly(&self, hops: u64) {

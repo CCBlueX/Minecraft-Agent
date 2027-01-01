@@ -109,6 +109,11 @@ internal object NativeBlocks {
     )
     private val registries = NativeRegistries(::nativeRegistry)
 
+    /**
+     * The registry made last; null before the first search.
+     */
+    val last: NativeRegistry? get() = registries.last
+
     fun registry(): NativeRegistry =
         registries.registry(tags.map { BuiltInRegistries.BLOCK.getTagOrEmpty(it).toList() })
 }

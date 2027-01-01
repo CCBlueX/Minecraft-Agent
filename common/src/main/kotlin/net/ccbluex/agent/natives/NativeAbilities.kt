@@ -35,11 +35,11 @@ import java.lang.foreign.ValueLayout.JAVA_INT
  *
  * @agent claude-opus-5-6
  */
-internal class NativeAbilities(arena: Arena, abilities: WalkAbilities, canOpenDoors: Boolean, blocks: NativeSnapshot) {
+internal class NativeAbilities(arena: Arena, abilities: WalkAbilities, canOpenDoors: Boolean, ticks: FloatArray) {
 
     val numbers: MemorySegment = arena.allocate(SIZE, NativePlayer.ALIGNMENT)
     val traits: MemorySegment = abilities.motion.toNative(abilities.canSprint).write(arena)
-    val breakCount = if (abilities.canBreak) blocks.stateCount else 0
+    val breakCount = ticks.size
     val breakTicks: MemorySegment
     val cells: MemorySegment
 
@@ -57,12 +57,6 @@ internal class NativeAbilities(arena: Arena, abilities: WalkAbilities, canOpenDo
             abilities.jumpClimbs,
         ).forEachIndexed { index, flag -> numbers.set(JAVA_BYTE, 40L + index, if (flag) 1 else 0) }
 
-        val ticks = FloatArray(breakCount) { Float.POSITIVE_INFINITY }
-        if (abilities.canBreak) {
-            for (id in blocks.stateIds().stream()) {
-                ticks[id] = abilities.breakTicks.applyAsDouble(blocks.stateById(id)).toFloat()
-            }
-        }
         breakTicks = arena.allocateFrom(JAVA_FLOAT, *ticks)
 
         cells = arena.allocate(JAVA_INT, sets.sumOf(LongArray::size) * 3L)
@@ -79,12 +73,24 @@ internal class NativeAbilities(arena: Arena, abilities: WalkAbilities, canOpenDo
     }
 }
 
+/**
+ * How long each block state takes to break, for the library; empty where nothing may be broken.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun NativeSnapshot.breakTicks(abilities: WalkAbilities): FloatArray {
+    if (!abilities.canBreak) return FloatArray(0)
+    val ticks = FloatArray(stateCount) { Float.POSITIVE_INFINITY }
+    for (id in stateIds().stream()) ticks[id] = abilities.breakTicks.applyAsDouble(stateById(id)).toFloat()
+    return ticks
+}
+
 private const val SPRINT = 1.0 + 0.3f
 
 /**
  * @agent claude-opus-5-6
  */
-private fun MotionTraits.toNative(canSprint: Boolean) = NativeTraits(
+internal fun MotionTraits.toNative(canSprint: Boolean) = NativeTraits(
     walkingSpeed = walkingSpeed,
     sprintingSpeed = (walkingSpeed * SPRINT).toFloat(),
     jumpStrength = jumpStrength,

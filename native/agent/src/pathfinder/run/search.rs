@@ -38,6 +38,7 @@ pub struct Effort {
     pub max_ticks: usize,
     pub starts: usize,
     pub landings: usize,
+    pub patience: usize,
 }
 
 impl Effort {
@@ -49,6 +50,7 @@ impl Effort {
             max_ticks: 2_000,
             starts: 3,
             landings: 300,
+            patience: usize::MAX,
         }
     }
 
@@ -123,6 +125,7 @@ impl Search {
 
     pub fn advance(&mut self, ticks: u64) -> Option<&Outcome<Arc<Run>>> {
         let last = self.progress.ticks().saturating_add(ticks);
+        self.progress.allow(last.saturating_add(ticks));
         if self.outcome.is_none() && self.work.is_none() {
             self.begin();
         }
@@ -160,7 +163,10 @@ impl Search {
         let work = move || search(&course, &effort, &progress);
         match thread::Builder::new().name("run search".into()).spawn(work) {
             Ok(work) => self.work = Some(work),
-            Err(_) => self.outcome = Some(search(&self.course, &self.effort, &self.progress)),
+            Err(_) => {
+                self.progress.allow(u64::MAX);
+                self.outcome = Some(search(&self.course, &self.effort, &self.progress));
+            }
         }
     }
 

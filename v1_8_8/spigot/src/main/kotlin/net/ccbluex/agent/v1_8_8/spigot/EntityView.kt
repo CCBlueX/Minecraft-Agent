@@ -24,6 +24,9 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.natives.NativeMover
+import net.ccbluex.agent.natives.NativePlayer
+import net.ccbluex.agent.natives.NativeTraits
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Abilities
@@ -239,7 +242,9 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(handle), Player {
+internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(handle), Player, NativeMover {
+    override fun copyTo(player: NativePlayer): Unit = handle.copyTo(player)
+    override fun nativeTraits(): NativeTraits = handle.nativeTraits()
     override val inventory: Inventory = object : Inventory {
         override val containerSize: Int get() = Inventory.INVENTORY_SIZE + ARMOR_SLOTS
         override fun getItem(slot: Int): ItemStack = StackView.of(

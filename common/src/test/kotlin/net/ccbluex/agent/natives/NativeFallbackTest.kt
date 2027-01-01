@@ -181,8 +181,8 @@ class NativeFallbackTest {
             override val size: Int get() = super.size.also { if (it < 100) add(it.toLong()) }
         }
         Arena.ofConfined().use { arena ->
-            val blocks = walled.snapshot()
-            val abilities = NativeAbilities(arena, walkAbilities(avoid = growing), canOpenDoors = false, blocks)
+            val walk = walkAbilities(avoid = growing)
+            val abilities = NativeAbilities(arena, walk, canOpenDoors = false, walled.snapshot().breakTicks(walk))
             val counts = (0 until 3).map { abilities.numbers.get(JAVA_INT, CELLS_AT + it * Int.SIZE_BYTES) }
             assertEquals(abilities.cells.byteSize(), counts.sum() * BLOCK_POS)
         }

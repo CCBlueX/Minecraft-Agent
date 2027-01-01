@@ -18,6 +18,7 @@
  */
 
 mod flight;
+mod follower;
 mod player;
 mod run;
 mod search;

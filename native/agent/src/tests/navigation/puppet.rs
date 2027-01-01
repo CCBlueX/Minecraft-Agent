@@ -18,7 +18,7 @@
  */
 
 use crate::math::{Aabb, BlockPos, DVec3, block_pos};
-use crate::navigation::{Body, Ending, Event, Hit, Navigator, Rotation};
+use crate::navigation::{Body, Ending, Event, Hit, LookPurpose, Navigator, Rotation, Turning};
 use crate::pathfinder::route::Blocks;
 use crate::pathfinder::terrain::{Rules, Terrain};
 use crate::pathfinder::walk::Abilities;
@@ -35,6 +35,8 @@ pub struct Puppet {
     player: Player,
     motion: Motion,
     input: Input,
+    pub turning: Turning,
+    view: Rotation,
     destroying: Option<(BlockPos, u32)>,
     is_changed: bool,
     trampled: usize,
@@ -69,6 +71,8 @@ impl Puppet {
             motion: Motion::new(Mechanics::V26_3, abilities.traits.clone()),
             abilities,
             input: Input::default(),
+            turning: Turning::Instant,
+            view: Rotation::default(),
             destroying: None,
             is_changed: false,
             trampled: 0,
@@ -135,10 +139,18 @@ impl Body for Puppet {
     }
 
     fn rotation(&self) -> Rotation {
-        Rotation {
-            y_rot: self.input.y_rot,
-            x_rot: self.input.x_rot,
-        }
+        self.view
+    }
+
+    fn turning(&self) -> Turning {
+        self.turning
+    }
+
+    fn look(&mut self, rotation: Rotation, _: LookPurpose) {
+        self.view = match self.turning {
+            Turning::Instant => rotation,
+            Turning::Paced(pace) => pace.turn(self.view, rotation),
+        };
     }
 
     fn press(&mut self, input: &Input) {

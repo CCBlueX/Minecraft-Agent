@@ -56,8 +56,13 @@ public data class NativeTraits(
     val canSprint: Boolean = true,
     val sprintWindow: Int = 7,
 ) {
-    internal fun write(arena: Arena): MemorySegment {
-        val to = arena.allocate(SIZE, NativePlayer.ALIGNMENT)
+    internal fun write(arena: Arena): MemorySegment =
+        arena.allocate(SIZE, NativePlayer.ALIGNMENT).also(::write)
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    internal fun write(to: MemorySegment) {
         to.set(JAVA_DOUBLE, 0, gravity)
         to.set(JAVA_DOUBLE, 8, bounciness)
         floatArrayOf(
@@ -69,10 +74,9 @@ public data class NativeTraits(
             levitation != null, hasSlowFalling, hasDolphinsGrace, hasWeaving, walksOnPowderSnow, canSprint,
         ).forEachIndexed { index, value -> to.set(JAVA_BYTE, 64L + index, if (value) 1 else 0) }
         to.set(JAVA_BYTE, 70, sprintWindow.toByte())
-        return to
     }
 
-    private companion object {
+    internal companion object {
         const val SIZE = 72L
     }
 }

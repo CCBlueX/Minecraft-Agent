@@ -22,6 +22,7 @@ mod entity;
 mod error;
 mod fields;
 mod flight;
+mod follower;
 mod glide;
 mod item;
 mod memory;

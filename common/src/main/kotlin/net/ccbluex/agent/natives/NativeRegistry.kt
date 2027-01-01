@@ -225,8 +225,15 @@ public class NativeRegistry(
 public class NativeRegistries(private val make: () -> NativeRegistry) {
 
     private var tags: Any? = null
-    private var registry: NativeRegistry? = null
     private var failure: Exception? = null
+
+    @Volatile
+    private var registry: NativeRegistry? = null
+
+    /**
+     * The registry made last, without waiting for one in the making.
+     */
+    public val last: NativeRegistry? get() = registry
 
     /**
      * The registry for [tags], which decide some of it.
