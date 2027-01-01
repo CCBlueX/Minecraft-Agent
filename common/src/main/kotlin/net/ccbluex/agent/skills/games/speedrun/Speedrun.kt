@@ -195,16 +195,7 @@ public class Speedrun @JvmOverloads constructor(
         skills: SpeedrunSkills,
         step: SpeedrunStep,
     ): GoalResult = supervisorScope {
-        val skill = options.skills[step.split]
-        if (skill != null) {
-            var result: GoalResult? = null
-            tickUntil { ticks ->
-                result = skill.tick(agent, step.goal)
-                result != null || ticks >= options.maxGoalTicks
-            }
-            return@supervisorScope result ?: GoalResult.Failed("took too long")
-        }
-        val attempt = async { skills.play(step.goal) }
+        val attempt = async { options.skills[step.split]?.play(agent, step.goal) ?: skills.play(step.goal) }
         tickUntil { ticks -> attempt.isCompleted || ticks >= options.maxGoalTicks }
         if (!attempt.isCompleted) {
             attempt.cancelAndJoin()

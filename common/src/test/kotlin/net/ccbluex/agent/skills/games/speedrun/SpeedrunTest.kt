@@ -94,7 +94,8 @@ class SpeedrunTest {
     @Test
     fun `the time limit ends the round as lost`() {
         val harness = SpeedrunHarness(meadow(), BlockPos(0, 1, 0))
-        harness.play(SpeedrunOptions(maxRunTicks = 50).withSkill(SpeedrunSplit.OVERWORLD_GEAR) { _, _ -> null }, 200)
+        val options = SpeedrunOptions(maxRunTicks = 50).withTickedSkill(SpeedrunSplit.OVERWORLD_GEAR) { _, _ -> null }
+        harness.play(options, 200)
         assertEquals(listOf(false), harness.roundsEnded)
         assertEquals(51, harness.totalTicks)
     }
@@ -116,7 +117,7 @@ class SpeedrunTest {
         val harness = SpeedrunHarness(meadow(), BlockPos(0, 1, 0))
         val options = SpeedrunOptions(maxGoalTicks = 30)
             .withPlanner { listOf(SpeedrunStep(SpeedrunSplit.OVERWORLD_GEAR, logs)) }
-            .withSkill(SpeedrunSplit.OVERWORLD_GEAR) { _, _ -> null }
+            .withTickedSkill(SpeedrunSplit.OVERWORLD_GEAR) { _, _ -> null }
         harness.play(options, 200)
         assertNotNull(dropped[logs])
         assertTrue(harness.totalTicks < 50)

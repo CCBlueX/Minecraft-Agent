@@ -80,7 +80,7 @@ import net.minecraft.world.phys.Vec3 as McVec3
  *
  * @agent gemini-4-neon
  */
-internal class SpeedrunHarness(
+internal class SpeedrunHarness @JvmOverloads constructor(
     val world: TestWorld,
     feet: BlockPos,
     startDimension: String = Level.OVERWORLD,

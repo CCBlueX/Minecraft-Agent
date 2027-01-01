@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.games.speedrun
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.dragon.DragonFightOptions
+import net.ccbluex.agent.tick.tickUntil
 
 /**
  * How a [Speedrun] is played. [planner] orders the goals and [structures] tells it of places it cannot see. A goal is
@@ -49,6 +50,19 @@ public data class SpeedrunOptions @JvmOverloads constructor(
      */
     public fun withSkill(split: SpeedrunSplit, skill: SpeedrunSkill): SpeedrunOptions =
         copy(skills = skills + (split to skill))
+
+    /**
+     * [withSkill] for a skill that is asked every tick.
+     */
+    public fun withTickedSkill(split: SpeedrunSplit, skill: TickedSpeedrunSkill): SpeedrunOptions =
+        withSkill(split) { agent, goal ->
+            var result: GoalResult? = null
+            tickUntil {
+                result = skill.tick(agent, goal)
+                result != null
+            }
+            result ?: GoalResult.Failed("no result")
+        }
 }
 
 /**
@@ -58,6 +72,17 @@ public data class SpeedrunOptions @JvmOverloads constructor(
  */
 @ExperimentalAgentApi
 public fun interface SpeedrunSkill {
+
+    public suspend fun play(agent: Agent, goal: SpeedrunGoal): GoalResult
+}
+
+/**
+ * A [SpeedrunSkill] without suspend functions.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
+public fun interface TickedSpeedrunSkill {
 
     /**
      * Called every tick while the run is at [goal]; how it ended, or null to go on.
