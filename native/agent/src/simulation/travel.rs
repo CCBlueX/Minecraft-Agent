@@ -111,7 +111,6 @@ impl Player {
             && (climbs_snow || self.is_on_climbable(tick))
         {
             dy = 0.2;
-            self.delta_movement.y = dy;
         }
         if let Some(amplifier) = traits.levitation {
             dy += (0.05 * f64::from(amplifier + 1) - dy) * 0.2;
@@ -119,7 +118,7 @@ impl Player {
             let is_inside = self.pos.y > f64::from(tick.region.min_y());
             dy = if is_inside { -0.1 } else { 0.0 };
         } else {
-            dy -= self.effective_gravity(tick, dy);
+            dy -= self.effective_gravity(tick, self.delta_movement.y);
         }
         let drag = f64::from(friction * modified(0.91, traits.air_drag_modifier));
         self.delta_movement.x *= drag;
@@ -188,7 +187,7 @@ impl Player {
             self.sink(gravity, is_falling);
         }
         if gravity != 0.0 {
-            self.delta_movement.y += -gravity / 4.0;
+            self.delta_movement += DVec3::new(0.0, -gravity / 4.0, 0.0);
         }
         self.jump_out_of_fluid(tick, old_y);
         moved

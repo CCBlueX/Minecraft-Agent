@@ -9,6 +9,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 | `v26_4_1/fabric/` | `minecraft-agent-fabric` | `agent.fabric` (Loom, client) | common, adapter |
 | `v26_4_1/paper/` | `minecraft-agent-paper`, plugin jar (classifier `plugin`) | `agent.paper` (paperweight) | common, adapter |
 | `v1_8_8/spigot/` | `minecraft-agent-spigot`, plugin jar (classifier `plugin`) | `agent.spigot` (Spigot 1.8.8 jar) | common |
+| `native/` | - | Cargo (`agent`, `ffi`), run by Gradle when installed | Rust |
 | `gradle/build-logic/` | - | convention plugins and checks | - |
 
 - `common/` holds everything that runs on every game version: the `world` game types, `simulation`, `pathfinder`,
@@ -31,6 +32,10 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   server's block code on the main thread, so `snapshot` copies them for blocks whose shape depends on neighbours.
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
+- `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
+  `simulation` (the player tick), `testing` (small worlds for tests and benches). `ffi` is its C ABI, which only
+  converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
+  `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
 - The 1.8.8 server jar is not published: pass a local one as `-PserverJar=<jar>` to `runServer`/`runSmoke`
   and never commit or name it.
 - Dependency repositories are in `agent.kotlin`, not in settings: Loom and paperweight add project repositories,
@@ -66,6 +71,15 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
   published modules. `publish` takes `-PmavenUrl`, `-PmavenUsername`, `-PmavenPassword`; `publishToMavenLocal`
   serves local builds of projects using the library.
 
+Rust, in `native/`:
+
+```sh
+cargo fmt --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test
+PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
+cargo bench
+flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'
+```
+
 ## Code rules
 
 Kotlin:
@@ -84,6 +98,13 @@ Readable:
 4. Comments only for what the code cannot say.
 5. KDoc on three lines with the text on the middle one, never `/** text */`.
 6. The README lists every library module.
+
+Rust:
+1. The tick equals the game's to the last bit: its order of operations, float widths and `-0.0`. No `mul_add`, no fast
+   math. `NativePlayerTest` compares with the game without tolerance, `runSmoke` with a 1.8.8 server.
+2. `fast.rs` is a short cut for plain blocks; a property test holds it to the general tick.
+3. A tick allocates nothing and never panics, whatever a host passes.
+4. `foo/mod.rs` modules; tests in `src/tests/`, mirroring the module path; imports at the top.
 
 Stable API:
 1. Explicit API mode. Only entry types are public; the rest is `internal`.

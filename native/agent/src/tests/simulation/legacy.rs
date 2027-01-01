@@ -20,7 +20,7 @@
 use super::motion;
 use crate::math::{BlockPos, DVec3};
 use crate::simulation::{Input, Player};
-use crate::testing::{AIR, SLAB, STONE, world};
+use crate::testing::{AIR, SLAB, SLIME, SOUL_SAND, STONE, world};
 use crate::world::Mechanics;
 
 const TRACE: &str =
@@ -92,4 +92,40 @@ fn replays_what_a_1_8_8_server_recorded() {
         replayed += 1;
     }
     assert_eq!(replayed, 282);
+}
+
+/// @agent claude-opus-5-6
+fn walk(floor: u16, ticks: usize) -> Player {
+    let (min, max) = (BlockPos::new(0, 0, 0), BlockPos::new(15, 15, 15));
+    let world = world(Mechanics::V1_8, min, max, |pos| match pos.y {
+        0 => floor,
+        _ => AIR,
+    });
+    let region = world.region(min, max);
+    let motion = motion(Mechanics::V1_8);
+    let mut player = Player::standing_at(DVec3::new(8.0, 1.0, 2.0));
+    let forward = Input {
+        forward: 1,
+        ..Input::default()
+    };
+    for _ in 0..ticks {
+        player.tick(&region, &motion, &forward);
+    }
+    player
+}
+
+#[test]
+fn soul_sand_slows_who_sinks_into_it() {
+    let (sand, stone) = (walk(SOUL_SAND, 20), walk(STONE, 20));
+    assert_eq!(sand.pos.y, 0.875);
+    assert!(sand.pos.z < stone.pos.z - 1.0, "{} {}", sand.pos, stone.pos);
+}
+
+#[test]
+fn slime_slows_every_full_step() {
+    let speed = |ticks| walk(SLIME, ticks).delta_movement.z;
+    let first_step = (1..40).find(|&ticks| walk(SLIME, ticks).steps == 1);
+    let ticks = first_step.expect("the player walks a step");
+    assert!(ticks > 1);
+    assert!(speed(ticks) < speed(ticks - 1) * 0.5);
 }

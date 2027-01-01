@@ -20,7 +20,7 @@
 use super::fluids::Fluids;
 use super::player::Tick;
 use super::{Player, Pose};
-use crate::math::block_pos;
+use crate::math::{DVec3, block_pos};
 use crate::world::{Fluid, Mechanics};
 use std::mem;
 
@@ -54,7 +54,7 @@ impl Player {
         let is_shallow = in_water && !was_under_water;
         self.update_sprint(tick, !is_slow || is_diving, is_shallow, in_water);
         if in_water && tick.input.sneak {
-            self.delta_movement.y += f64::from(-0.04f32);
+            self.delta_movement += DVec3::new(0.0, f64::from(-0.04f32), 0.0);
         }
 
         self.start_ai_step();
@@ -149,7 +149,7 @@ impl Player {
         }
         let depth = if self.on_ground { threshold } else { 0.0 };
         if fluids.water > depth || fluids.lava > depth {
-            self.delta_movement.y += f64::from(0.04f32);
+            self.delta_movement += DVec3::new(0.0, f64::from(0.04f32), 0.0);
         } else if self.on_ground && self.jump_delay == 0 {
             self.jump_from_ground(tick);
         }
@@ -161,7 +161,7 @@ impl Player {
         let is_wet = in_water && height > 0.0;
         let is_shallow = self.on_ground && height <= threshold;
         if is_wet && !is_shallow || in_lava && !(self.on_ground && fluids.lava <= threshold) {
-            self.delta_movement.y += f64::from(0.04f32);
+            self.delta_movement += DVec3::new(0.0, f64::from(0.04f32), 0.0);
         } else if (self.on_ground || is_wet && height <= threshold) && self.jump_delay == 0 {
             self.jump_from_ground(tick);
         }

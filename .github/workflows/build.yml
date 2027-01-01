@@ -46,8 +46,33 @@ jobs:
           path: v26_4_1/paper/build/libs/minecraft-agent-paper-*-plugin.jar
           if-no-files-found: error
 
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Cache the build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-
+      - name: Check the format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+
   publish:
-    needs: build
+    needs: [build, native]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30

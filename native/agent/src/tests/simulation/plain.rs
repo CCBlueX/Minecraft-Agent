@@ -138,6 +138,11 @@ proptest! {
                 if plain.tick_on_plain_ground(&region, &motion, &input) {
                     plain.support = player.support;
                     prop_assert_eq!(plain, player, "from {:?} with {:?}", before, input);
+                    prop_assert_eq!(
+                        plain.delta_movement.to_array().map(f64::to_bits),
+                        player.delta_movement.to_array().map(f64::to_bits),
+                        "from {:?} with {:?}", before, input
+                    );
                 }
             }
         }

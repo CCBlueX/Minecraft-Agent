@@ -104,7 +104,7 @@ impl VoxelShape {
     }
 
     pub fn is_block(&self) -> bool {
-        *self.boxes == [Aabb::BLOCK]
+        *self.boxes == [Aabb::BLOCK] && self.coords.iter().all(|axis| axis.len() == 2)
     }
 
     pub fn is_large(&self) -> bool {

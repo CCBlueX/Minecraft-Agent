@@ -137,7 +137,7 @@ impl Player {
             return false;
         }
         next.finish_on_plain_ground(&tick, self.pos, delta, movement);
-        if may_step && next.on_ground {
+        if next.on_ground && (may_step || next.on_ground_without_blocks) {
             next.set_on_ground(&tick, true, movement);
         }
 
@@ -160,7 +160,7 @@ impl Player {
         self.minor_horizontal_collision = self.horizontal_collision
             && is_minor(tick, tick.motion.impulses(false).of(tick.input), movement);
         self.support = None;
-        self.on_ground_without_blocks = false;
+        self.on_ground_without_blocks &= self.on_ground;
 
         if self.on_ground {
             self.fall_distance = 0.0;
@@ -170,13 +170,13 @@ impl Player {
             self.fall_distance -= (self.pos.y - from.y).min(0.0);
         }
         if x_collision {
-            self.delta_movement.x = 0.0;
+            self.delta_movement.x *= -0.0;
         }
         if z_collision {
-            self.delta_movement.z = 0.0;
+            self.delta_movement.z *= -0.0;
         }
         if vertical_collision {
-            self.delta_movement.y = 0.0;
+            self.delta_movement.y = (0.0 - self.delta_movement.y) * 0.0;
         }
     }
 }
