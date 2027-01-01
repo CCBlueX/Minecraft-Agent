@@ -29,7 +29,6 @@ use crate::simulation::{Input, Player, wrap_degrees};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-const REPLAN_TICKS: u32 = 4;
 const STUCK_TICKS: u32 = 40;
 
 /// @agent claude-opus-5-6
@@ -150,7 +149,7 @@ impl Follower {
         let next = (from..track.steps.len().min(from + 24))
             .find(|index| is_special(&course, &track.steps[*index]));
         course.limit = next.unwrap_or(track.steps.len());
-        self.progress = track.locate(player.pos, from, course.limit);
+        self.progress = track.locate(player.pos, from, 8, course.limit);
         let status = self.tick_on(body, &course, &player, is_final);
         self.track = track;
         status
@@ -232,7 +231,12 @@ impl Follower {
                 return Status::Moving;
             }
         }
-        if self.plan.is_empty() || self.plan_age >= REPLAN_TICKS && is_supported {
+        let keeps_for = if course.is_plain(self.progress.index) {
+            8
+        } else {
+            4
+        };
+        if self.plan.is_empty() || self.plan_age >= keeps_for && is_supported {
             self.plan_again(course, player);
         }
         self.press_next(body, course, player);

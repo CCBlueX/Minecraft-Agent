@@ -272,6 +272,13 @@ impl Terrain {
         self.has(pos, |column| column.solid) || self.is(pos, |special| special.shaped)
     }
 
+    pub(crate) fn has_hazard(&self, low: BlockPos, high: BlockPos) -> bool {
+        let hazard = |page: &Page, index| page.special(index, |special| special.hazard);
+        let wanted = (1 << (high.y - low.y + 1)) - 1;
+        (low.x..=high.x)
+            .any(|x| (low.z..=high.z).any(|z| self.rows(x, z, low.y, hazard) & wanted != 0))
+    }
+
     pub(crate) fn is_harmless(&self, pos: BlockPos) -> bool {
         self.has(pos, |column| column.clear | column.solid)
             || self.is(pos, |special| special.shaped)

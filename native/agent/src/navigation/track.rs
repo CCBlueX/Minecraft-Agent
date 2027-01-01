@@ -82,9 +82,9 @@ impl Track {
             + progress.off * 4.0
     }
 
-    pub fn locate(&self, pos: DVec3, from: usize, limit: usize) -> Progress {
+    pub fn locate(&self, pos: DVec3, from: usize, ahead: usize, limit: usize) -> Progress {
         let mut best = self.progress_on(pos, from);
-        for index in from + 1..=limit.min(from + 8).min(self.last()) {
+        for index in from + 1..=limit.min(from + ahead).min(self.last()) {
             let progress = self.progress_on(pos, index);
             if progress.off < best.off.max(0.4) {
                 best = progress;

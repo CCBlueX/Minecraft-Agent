@@ -19,8 +19,9 @@
 
 use crate::error::{Error, guard};
 use crate::memory::{array, free, get, get_mut};
-use minecraft_agent::math::BlockPos;
+use minecraft_agent::math::{BlockPos, DVec3};
 use minecraft_agent::pathfinder::terrain::{self, Host, Passage, Rules, Terrain};
+use minecraft_agent::pathfinder::walk::is_straight_walk_blocked;
 use minecraft_agent::world::{Region, Registry};
 use std::sync::Arc;
 
@@ -167,6 +168,28 @@ pub unsafe extern "C" fn ma_terrain_update(
         let region = get(region, "the region")?.clone();
         *terrain = Arc::new(terrain.update(region));
         Ok(0)
+    })
+}
+
+/// @agent claude-opus-5-6
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ma_terrain_is_straight_walk_blocked(
+    terrain: *const Arc<Terrain>,
+    from: *const [f64; 3],
+    to: *const [f64; 3],
+    stop_distance: f64,
+    safe_fall: i32,
+) -> i32 {
+    guard(|| unsafe {
+        let terrain = get(terrain, "the terrain")?;
+        let (from, to) = (get(from, "the start")?, get(to, "the goal")?);
+        let (from, to) = (DVec3::from(*from), DVec3::from(*to));
+        if !from.is_finite() || from.distance(to).is_nan() || from.distance(to) > 1024.0 {
+            return Ok(0);
+        }
+        let is_blocked =
+            is_straight_walk_blocked(terrain, from, to, stop_distance, safe_fall.clamp(0, 1024));
+        Ok(i32::from(is_blocked))
     })
 }
 

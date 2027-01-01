@@ -29,9 +29,11 @@ mod moves;
 mod open;
 mod route;
 mod search;
+mod straight;
 mod vertical;
 
 pub use abilities::Abilities;
 pub use field::Field;
 pub use route::{Jump, Move, Route, Step};
 pub use search::Search;
+pub use straight::is_straight_walk_blocked;

@@ -47,6 +47,7 @@ internal class NativeWalk(private val context: NavigationContext) {
     private val moved by lazy { NativeBody() }
     private var follower: NativeFollower? = null
     private var later = 0
+    private var ticks = 0
     private var restTicks = 0
     private var rests = 0
 
@@ -119,7 +120,7 @@ internal class NativeWalk(private val context: NavigationContext) {
         val follower = last ?: NativeFollower(route, blocks, terrain).also { follower = it }
         if (last == null || !wasWalking || index != from) follower.skipTo(from)
         player.copyTo(moved.player)
-        player.nativeTraits().write(moved.traits)
+        if (!wasWalking || moved.surprises > 0 || ticks++ % 4 == 0) player.nativeTraits().write(moved.traits)
         val pace = (body.turning ?: Turning.linear(Turning.CALM_TURN)).walkingPace()
         moved.setView(body.movementYRot, body.sentRotation.xRot, pace, body.viewStep, context.gaze.yRot)
         val status = follower.tick(terrain, moved)
@@ -136,13 +137,12 @@ internal class NativeWalk(private val context: NavigationContext) {
     }
 
     /**
-     * Compares the next steps with the game, and those further on by turns.
+     * Compares the blocks of one of the next steps with the game, each in its turn.
      */
     private fun refresh(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean) {
         val last = route.steps.lastIndex
-        for (at in from..minOf(from + 2, last)) blocks.refresh(route.steps[at])
-        later = if (later in from + 3..<minOf(from + 24, last)) later + 1 else from + 3
-        if (later <= last) blocks.refresh(route.steps[later])
+        later = if (later in from..<minOf(from + 12, last)) later + 1 else from
+        blocks.refresh(route.steps[later])
         if (wasWalking && moved.surprises == 1) blocks.refreshAround(body.player.blockPosition())
     }
 
