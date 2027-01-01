@@ -200,8 +200,8 @@ impl Follower {
         }
         if let Some((step, change)) = change
             && (is_supported || step.kind == Move::Pillar)
-            && is_in_step(player.pos, step)
-            && self.progress.index + 1 >= course.limit
+            && (self.progress.index >= course.limit
+                || self.progress.index + 1 == course.limit && is_in_step(player.pos, step))
         {
             self.plan.clear();
             if !body.has_hands() {
