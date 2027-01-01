@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-30",
+  "change": "test(navigation): expand 1.8 combat/clutch parity and hard-terrain stress coverage",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 207004,
+        "cachedInput": 6709265,
+        "cacheWrite": 0,
+        "output": 29595
+      },
+      "usd": 2.11
+    }
+  ]
+}

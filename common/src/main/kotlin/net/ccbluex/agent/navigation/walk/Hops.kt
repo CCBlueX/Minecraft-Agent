@@ -68,11 +68,13 @@ internal class Hops(private val context: NavigationContext, private val stride: 
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun canHop(position: Vec3, aim: Vec3): Boolean {
+        val hop = if (player.isHeadClear(0.25)) Hop.OPEN else Hop.LOW
         val distance = position.horizontalDistanceTo(aim)
         val able = player.onGround() && player.isSprinting && player.foodData.foodLevel > HOP_FOOD
-        if (!able || distance < HOP_DISTANCE) {
+        if (!able || distance < hop.distance) {
             return false
         }
         if (abs(Mth.wrapDegrees(aim.subtract(position).yRot - context.body.movementYRot)) > HOP_FACING) {
@@ -82,13 +84,13 @@ internal class Hops(private val context: NavigationContext, private val stride: 
         val terrain = Terrain.live(context.body.level)
         val dx = (aim.x - position.x) / distance
         val dz = (aim.z - position.z) / distance
-        val length = minOf(distance, HOP_LENGTH * maxOf(1.0, stride.factor))
+        val length = minOf(distance, hop.length * maxOf(1.0, stride.factor))
         var travelled = 0.0
         while (travelled <= length) {
             val x = position.x + dx * travelled
             val z = position.z + dz * travelled
             val floor = terrain.state(Mth.floor(x), Mth.floor(position.y - FLOOR_PROBE), Mth.floor(z))
-            if (!terrain.isClear(terrain.box(x, position.y + HOP_HEIGHT, z)) || floor.block.`is`(BlockKind.FARMLAND)) {
+            if (!terrain.isClear(terrain.box(x, position.y + hop.height, z)) || floor.block.`is`(BlockKind.FARMLAND)) {
                 return false
             }
             travelled += HOP_SAMPLE
@@ -96,16 +98,27 @@ internal class Hops(private val context: NavigationContext, private val stride: 
         return true
     }
 
-    private companion object {
-        const val HOP_DISTANCE = 4.0
+    /**
+     * How far away the aim of a hop is at least, and how far and high the hop goes.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private enum class Hop(val distance: Double, val length: Double, val height: Double) {
+        OPEN(distance = 4.0, length = 3.5, height = 1.25),
 
+        /**
+         * Under a ceiling two blocks high.
+         */
+        LOW(distance = 1.6, length = 2.0, height = 0.05),
+    }
+
+    private companion object {
         /**
          * Degrees the facing may be off the aim for the push of the jump to carry the player there.
          */
         const val HOP_FACING = 15f
         const val HOP_FOOD = 10
-        const val HOP_LENGTH = 3.5
-        const val HOP_HEIGHT = 1.25
         const val HOP_SAMPLE = 0.5
         const val FLOOR_PROBE = 0.5
     }

@@ -34,8 +34,9 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking routes), `navigation` (follows a route through a `Body`, picks
-  its keys by simulating the next ticks), `tick` (waits and guards as futures), `item` (inventory, menus, recipes),
+  `simulation` (the player tick), `pathfinder` (walking, flying and gliding routes, parkour runs in `run`),
+  `navigation` (follows a route through a `Body`, picks its keys by simulating the next ticks), `tick` (waits and
+  guards as futures), `item` (inventory, menus, recipes),
   `prediction` (where a player will be in some ticks), `skills` (`Agent` runs them on a `Body`, `obtain` plans through
   them), `testing` (small worlds for tests and benches, `testing::arena` for fights against a scripted opponent).
   `skills::fight` picks moves, targets and blocks by `Scores`, which a host changes; what it does besides striking is a
@@ -50,6 +51,15 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
+- `SlicedSearch` is what walking, flying and parkour searches of the library share: slices of time, and Kotlin going on
+  when the library fails. A parkour search (`nativeRun`) works on threads of its own, its slices only wait for them. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
+- Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
+  field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
+  faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
+  (`testdata/floods.txt`: region, bricks, open cells, steps, ms on CPU and GPU, cells reached every 8 steps).
+  `-PnativeFeatures=gpu` builds the library with it. All `Fields` share one device that is never closed: the Vulkan
+  loader crashes when one thread opens or closes a device while another names objects, opens one or makes a swapchain.
+  `ma_gpu_stop` ends its work before the host quits.
 - Gradle builds the library for this machine only; `-Pnatives=<dir>` takes `<target>/<file>` of all eight targets as the
   `natives` jobs of `build.yml` build them, and publishing to a repository fails without all of them. A new target goes
   into `agent.natives`, both matrices of `build.yml`, `about.toml` and `NativeTarget`.
@@ -73,12 +83,16 @@ flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g upd
 timeout 900 flock /tmp/minecraft-agent-gradle.lock xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-fabric:runClientGameTest
 timeout 600 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-paper:runServer
 timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v1_8_8-spigot:runSmoke -PserverJar=<jar>
+flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :common:benchmarkRuns -Pcourses=<folder>
 ```
 
 - `build` runs the unit tests, the ABI check (`api/*.api`), `checkLicenseHeaders`, `checkGameClasses` and
   `checkClientClasses`.
 - `runSmoke` builds a course on a flat 1.8.8 world, logs one `SMOKE PASS`/`SMOKE FAIL` line per check and stops the
   server; count those lines.
+- `benchmarkRuns` runs every course of a folder (as `common/src/test/resources/courses`) and prints the ticks against
+  the human record and the last time. `-Pbudget=<ticks>` and `-Pseed=<n>` make the same runs on any machine,
+  `-Pevery=<n>` takes every n-th course. `-PmaxFall=<blocks>` is for records from servers without fall damage.
 - Game clients and servers run with `-Xmx2g` (set by the build) and a hard timeout; `runClientGameTest` has a
   10 minute Gradle timeout (`-PgameTestTimeoutMinutes` for a whole local run). Kill leftovers afterwards (`ps`,
   check `/proc/<pid>/cwd`).
@@ -102,6 +116,8 @@ PROPTEST_CASES=100000 cargo test --release plain   # after a change to the tick
 cargo bench
 cargo run --release --features testing --example duels -- 200   # fights, same checksum on any THREADS
 cargo run --release --features testing --example arrows -- 200   # shots that hit, by distance
+cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
+cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea
 SWARM_SIZE=200 SWARM_OF=azalea   # for a_swarm_walks: more bots, or azalea's own pathfinder
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt

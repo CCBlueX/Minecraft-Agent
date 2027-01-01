@@ -73,10 +73,20 @@ internal class Shopping(
             finish(agent, offer, bought = false)
             return
         }
+        if (agent.skills.fight?.target != null || agent.skills.voidRescue?.isRescuing == true) {
+            abort()
+            return
+        }
         agent.takeMovement()
         step++
         if (step == 0) return
         confirmPurchase(agent, offer)
+    }
+
+    private fun abort() {
+        offer = null
+        lastPurchase = null
+        if (body.containerMenu != null) body.closeContainer()
     }
 
     private fun confirmPurchase(agent: Agent, offer: Offer) {

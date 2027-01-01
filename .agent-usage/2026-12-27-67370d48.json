@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-27",
+  "change": "fix(skills): harden void-arena footwork, rim recovery, crit gating, and outnumbered kiting",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 816804,
+        "cachedInput": 56114357,
+        "cacheWrite": 0,
+        "output": 163169
+      },
+      "usd": 14.81
+    }
+  ]
+}

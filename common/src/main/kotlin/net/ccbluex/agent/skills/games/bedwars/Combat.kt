@@ -31,6 +31,7 @@ import net.ccbluex.agent.world.entity.Player
  */
 internal fun Activities.fight(enemy: Player) {
     stopDigging()
+    purchasing = null
     plan.bridge(game, null)
     if (agent.body.containerMenu != null) agent.body.closeContainer()
     goal = "Fighting " + enemy.scoreboardName

@@ -182,6 +182,7 @@ impl Search {
                 continue;
             }
             if self.visited >= self.limits.max_nodes {
+                self.open.push(open);
                 self.outcome = Some(self.closest_or(Failure::TooComplex));
                 break;
             }
@@ -325,16 +326,41 @@ impl Search {
         true
     }
 
+    fn reached(&self) -> impl Iterator<Item = u32> {
+        let nodes = self.open.iter().map(|open| open.node);
+        nodes.filter(|node| node & TAKEOFF == 0)
+    }
+
     fn closest_or(&self, failure: Failure) -> Outcome<Route> {
-        let mut path = self.nodes.path(self.nearest.1);
-        let ends = (path[0], path[path.len() - 1]);
+        let goal = &*self.goal;
+        let goals = self
+            .reached()
+            .filter(|node| goal.is_goal(self.nodes.pos(*node)));
+        let cost = |node: &u32| self.nodes.get(*node).cost;
+        if let Some(node) = goals.min_by(|one, other| cost(one).total_cmp(&cost(other))) {
+            return self.route(&self.nodes.path(node), true);
+        }
+        let distance = |node: u32| goal.distance(self.nodes.pos(node));
+        let is_closer = |node: u32| distance(START) - distance(node) >= 1.0;
+        let nearest = self.nearest.1;
+        let nearest = if is_closer(nearest) {
+            nearest
+        } else {
+            let closer = self.reached().filter(|node| is_closer(*node));
+            let nearest = closer.min_by(|one, other| distance(*one).total_cmp(&distance(*other)));
+            match nearest {
+                Some(nearest) => nearest,
+                None => return Outcome::Failed(failure),
+            }
+        };
+        let mut path = self.nodes.path(nearest);
         let has_spent_all = self.abilities.placeable_blocks > 0
-            && self.nodes.get(self.nearest.1).placed >= self.abilities.placeable_blocks;
+            && self.nodes.get(nearest).placed >= self.abilities.placeable_blocks;
         if has_spent_all {
             let grounded = path.iter().rposition(|pos| self.terrain.is_node(*pos));
             path.truncate(grounded.map_or(0, |last| last + 1));
         }
-        if path.len() < 2 || self.goal.distance(ends.0) - self.goal.distance(ends.1) < 1.0 {
+        if path.len() < 2 {
             return Outcome::Failed(failure);
         }
         self.route(&path, false)

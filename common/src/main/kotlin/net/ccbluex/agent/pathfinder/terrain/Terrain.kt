@@ -110,6 +110,7 @@ public class Terrain(
         val pos = BlockPos(x, y, z)
         val shape = when {
             !isKnown(x, y, z) || isHazard(state) -> FULL
+            state.block === SCAFFOLDING -> Shapes.empty()
             countsOpen(state, x, y, z) -> {
                 closed.put(key, state.getCollisionShape(level, pos))
                 state.setValue(BlockStateProperties.OPEN, true).getCollisionShape(level, pos)
@@ -179,10 +180,16 @@ public class Terrain(
 
     /**
      * The side a player in the climbable block at [x] [y] [z] pushes against to climb: the wall of a ladder, else a
-     * block beside it. Null when there is none, where only jumping climbs.
+     * block beside it. Null when there is none, or for scaffolding, where jumping climbs straight up in the column.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     public fun climbSide(x: Int, y: Int, z: Int): Direction? {
         val state = state(x, y, z)
+        if (state.block === SCAFFOLDING) {
+            return null
+        }
         if (state.block.`is`(BlockKind.LADDER)) {
             return state.getValue(BlockStateProperties.HORIZONTAL_FACING).opposite
         }
@@ -356,7 +363,11 @@ public class Terrain(
         }
 
         val oldShape = shapes.get(pos.asLong()) ?: old.getCollisionShape(level, pos)
-        val newShape = if (isHazard(new)) FULL else new.getCollisionShape(level, pos)
+        val newShape = when {
+            isHazard(new) -> FULL
+            new.block === SCAFFOLDING -> Shapes.empty()
+            else -> new.getCollisionShape(level, pos)
+        }
         return oldShape === newShape || oldShape == newShape
     }
 

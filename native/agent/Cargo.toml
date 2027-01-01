@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 
 [features]
+gpu = ["dep:bytemuck", "dep:pollster", "dep:wgpu"]
 testing = []
 
 [dependencies]
@@ -13,9 +14,18 @@ fastrand = "2"
 glam = { version = "0.34", default-features = false, features = ["std", "f64", "i32"] }
 rustc-hash = "2"
 libm = "0.2"
+rayon = "1"
 smallvec = "1"
 strum = { version = "0.28", default-features = false, features = ["derive"] }
 thiserror = "2"
+bytemuck = { version = "1", features = ["derive"], optional = true }
+pollster = { version = "1", optional = true }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "vulkan"], optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal"], optional = true }
 
 [dev-dependencies]
 minecraft-agent = { path = ".", features = ["testing"] }
@@ -29,6 +39,10 @@ name = "player"
 harness = false
 
 [[bench]]
+name = "run"
+harness = false
+
+[[bench]]
 name = "world"
 harness = false
 
@@ -39,3 +53,11 @@ harness = false
 [[bench]]
 name = "fight"
 harness = false
+
+[[bench]]
+name = "flight"
+harness = false
+
+[[example]]
+name = "fields"
+required-features = ["gpu"]

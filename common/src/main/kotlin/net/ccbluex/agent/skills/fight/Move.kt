@@ -1,0 +1,109 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.fight
+
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.entity.LivingEntity
+
+/** @agent claude-opus-5-6 */
+public class Move internal constructor(
+    public val forward: Int,
+    public val strafe: Int,
+    public val position: Vec3,
+    public val isWeaving: Boolean,
+    public val situation: Situation,
+) {
+    public fun distanceTo(entity: LivingEntity): Double =
+        Aiming.horizontal(position, entity.position()) - entity.bbWidth / 2
+}
+
+/** @agent claude-opus-5-6 */
+public class Situation internal constructor(
+    public val level: Level,
+    public val rules: Rules,
+    public val target: LivingEntity,
+    public val others: List<LivingEntity>,
+    public val range: Double,
+    public val isReady: Boolean,
+    public val blasts: List<Vec3>,
+) {
+    public val opponents: List<LivingEntity> = others + target
+    private val ground = HashMap<BlockPos, Boolean>()
+
+    public fun hasGround(point: Vec3): Boolean = ground.getOrPut(BlockPos.containing(point)) {
+        EdgeGuard.hasFloor(level, point, EdgeGuard.VOID_DEPTH)
+    }
+}
+
+/** @agent claude-opus-5-6 */
+internal object Moves {
+
+    private const val CROWD_RANGE = 3.8
+    private const val KNOCKBACK = 6.0
+    private const val CROWD_KNOCKBACK = 3.0
+    private const val VOID_MARGIN = 2.0
+    private const val BLAST_RANGE = 5.0
+
+    val DEFAULT: List<Score<Move>> = listOf(
+        Score("range", 1.0, ::range),
+        Score("crowd", 1.0, ::crowd),
+        Score("edge", 2.0, ::edge),
+        Score("void", 1.0, ::void),
+        Score("push", 0.5, ::push),
+        Score("ring", 0.1) { move ->
+            move.situation.rules.ringCentre?.let { -Aiming.horizontal(move.position, it) } ?: 0.0
+        },
+        Score("blast", 2.0) { move ->
+            move.situation.blasts.sumOf { (Aiming.horizontal(move.position, it) - BLAST_RANGE).coerceAtMost(0.0) }
+        },
+        Score("weave", 2.0) { move -> if (move.isWeaving) 1.0 else 0.0 },
+    )
+
+    private fun range(move: Move): Double {
+        val over = move.distanceTo(move.situation.target) - move.situation.range
+        return if (over < 0) over else if (move.situation.isReady) -over else -over / 2
+    }
+
+    private fun crowd(move: Move): Double {
+        val nearest = move.situation.others.minOfOrNull(move::distanceTo) ?: return 0.0
+        return (nearest - CROWD_RANGE).coerceAtMost(0.0)
+    }
+
+    private fun edge(move: Move): Double =
+        move.situation.opponents.sumOf { -drop(move.situation, it.position(), move.position) }
+
+    private fun push(move: Move): Double =
+        drop(move.situation, move.position, move.situation.target.position())
+
+    private fun void(move: Move): Double {
+        val situation = move.situation
+        if (!situation.rules.guardsEdges) return 0.0
+        return EdgeGuard.nearestVoidDistance(move.position, VOID_MARGIN, situation::hasGround) - VOID_MARGIN
+    }
+
+    private fun drop(situation: Situation, from: Vec3, at: Vec3): Double {
+        val way = at.subtract(from).multiply(1.0, 0.0, 1.0)
+        if (!situation.rules.guardsEdges || way.lengthSqr() < 1e-4) return 0.0
+        val carry = if (situation.others.isEmpty()) KNOCKBACK else CROWD_KNOCKBACK
+        return carry - EdgeGuard.voidEdgeDistance(at, way.normalize(), carry, situation::hasGround)
+    }
+}

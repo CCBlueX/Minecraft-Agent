@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-29",
+  "change": "fix(skills): harden BedWars, SkyWars, Blitz, and map trigger chains under stress",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 666219,
+        "cachedInput": 51691145,
+        "cacheWrite": 0,
+        "output": 117996
+      },
+      "usd": 13.09
+    }
+  ]
+}

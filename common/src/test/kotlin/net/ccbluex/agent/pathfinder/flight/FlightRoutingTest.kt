@@ -20,6 +20,7 @@
 package net.ccbluex.agent.pathfinder.flight
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.Flyer
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.TestWorld.Companion.AIR
@@ -38,7 +39,9 @@ import kotlin.test.assertTrue
  *
  * @agent claude-opus-5-5
  */
-class FlightRoutingTest {
+open class FlightRoutingTest {
+
+    protected open val flyer: Flyer get() = Flyer.KOTLIN
 
     companion object {
         init {
@@ -52,7 +55,7 @@ class FlightRoutingTest {
     }
 
     private fun fly(world: TestWorld, start: Vec3, goal: Vec3): Route {
-        val search = RouteSearch(world.terrain(), start, NearDestination(goal, 1.0), CREATIVE, LIMITS)
+        val search = flyer.flight(flyer.terrain(world), start, NearDestination(goal, 1.0), CREATIVE, LIMITS)
         val path = found(search.advanceToEnd(MAX_SLICES))
         assertTrue(path.canReach, "the flight should reach the goal")
         assertTrue(path.end.distanceTo(goal) <= 1.0, "the flight ends at ${path.end}, away from $goal")

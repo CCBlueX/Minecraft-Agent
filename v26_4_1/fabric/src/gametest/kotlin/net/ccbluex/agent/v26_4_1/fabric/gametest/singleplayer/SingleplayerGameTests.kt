@@ -41,14 +41,17 @@ import net.ccbluex.agent.v26_4_1.fabric.gametest.keyTiming
 import net.ccbluex.agent.v26_4_1.fabric.gametest.litematicaBuilding
 import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourAssist
 import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourEdge
+import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourRun
 import net.ccbluex.agent.v26_4_1.fabric.gametest.playerMotion
 import net.ccbluex.agent.v26_4_1.fabric.gametest.playerSimulation
 import net.ccbluex.agent.v26_4_1.fabric.gametest.rideNavigation
 import net.ccbluex.agent.v26_4_1.fabric.gametest.sheltering
 import net.ccbluex.agent.v26_4_1.fabric.gametest.sleeping
+import net.ccbluex.agent.v26_4_1.fabric.gametest.speedrun
 import net.ccbluex.agent.v26_4_1.fabric.gametest.tilling
 import net.ccbluex.agent.v26_4_1.fabric.gametest.tunnelGlide
 import net.ccbluex.agent.v26_4_1.fabric.gametest.turning
+import net.ccbluex.agent.v26_4_1.fabric.gametest.voidClutchCombat
 import net.ccbluex.agent.v26_4_1.fabric.gametest.walkBlocked
 import net.ccbluex.agent.v26_4_1.fabric.gametest.walkBridge
 import net.ccbluex.agent.v26_4_1.fabric.gametest.walkClimb
@@ -162,6 +165,16 @@ public class BlockSightGameTest : SingleplayerGameTest(blockSight)
 public class WalkEndingGameTest : SingleplayerGameTest(walkEnding)
 
 /**
+ * @agent claude-opus-5-6
+ */
+public class ParkourRunGameTest : SingleplayerGameTest(parkourRun)
+
+/**
+ * @agent claude-opus-5-6
+ */
+public class SpeedrunGameTest : SingleplayerGameTest(speedrun)
+
+/**
  * @agent claude-opus-5-5
  */
 public class TurningGameTest : SingleplayerGameTest(turning)
@@ -255,3 +268,8 @@ public class BoatCrossingGameTest : SingleplayerGameTest(boatCrossing)
  * @agent gemini-4-neon
  */
 public class EatingOnTheWayGameTest : SingleplayerGameTest(eatingOnTheWay)
+
+/**
+ * @agent gemini-4-neon
+ */
+public class VoidClutchCombatGameTest : SingleplayerGameTest(TestWorld.VOID, voidClutchCombat)

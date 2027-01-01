@@ -33,11 +33,6 @@ import net.ccbluex.gametest.harness.ServerGameTest
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.world.phys.Vec3
 
-/**
- * The motion works out its turns with a sine table.
- */
-private const val TOLERANCE = 1.0E-4
-
 private const val ARRIVAL_TICKS = 200
 private const val SETTLE_TICKS = 10
 
@@ -48,6 +43,7 @@ private const val SETTLE_TICKS = 10
  * From LiquidBounce: [PlayerMotionGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/PlayerMotionGameTest.kt#L42-L59)
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal val playerMotion: GameTestScope.() -> Unit = {
     val y = origin.y
@@ -122,7 +118,7 @@ private class Course(
             )
             game.tick()
             val gamePosition = game.position().toAgent()
-            if (motion.position.distanceTo(gamePosition) > TOLERANCE || motion.onGround != game.onGround()) {
+            if (motion.position != gamePosition || motion.onGround != game.onGround()) {
                 return "$name: tick $tick is ${motion.position} on ground ${motion.onGround}, " +
                     "the game moves to ${game.position()} on ground ${game.onGround()}"
             }
@@ -175,6 +171,10 @@ private fun bedsBelowTower(y: Int) = listOf("fill 0 $y -1 5 ${y + 5} 1 stone") +
         )
     }
 
+/**
+ * @agent claude-opus-5-5
+ * @agent gemini-4-neon
+ */
 private val courses = listOf(
     Course("walking"),
     Course("sprinting", sprint = true),
@@ -233,4 +233,52 @@ private val courses = listOf(
             "fill 8 $y -1 12 $y 1 stone",
         )
     },
+    Course("climbing a ladder", jump = true, sprint = true, ticks = 60) { y ->
+        listOf(
+            "fill 5 $y -1 5 ${y + 5} 1 stone",
+            "fill 4 $y -1 4 ${y + 5} 1 ladder[facing=west]",
+            "fill 5 ${y + 5} -1 12 ${y + 5} 1 stone",
+        )
+    },
+    Course("climbing through vines", jump = true, sprint = true, ticks = 50) { y ->
+        listOf(
+            "fill 5 $y -1 5 ${y + 3} 1 stone",
+            "fill 4 $y -1 4 ${y + 3} 1 vine[east=true]",
+            "fill 5 ${y + 3} -1 12 ${y + 3} 1 stone",
+        )
+    },
+    Course("sprinting into shallow water", sprint = true, ticks = 50) { y ->
+        listOf(
+            "fill 4 ${y - 2} -2 18 ${y - 2} 2 stone",
+            "fill 5 ${y - 1} -1 14 ${y - 1} 1 water",
+        )
+    },
+    Course("swimming and jumping out of deep water", jump = true, sprint = true, ticks = 70) { y ->
+        listOf(
+            "fill 4 ${y - 3} -2 18 ${y - 1} 2 stone",
+            "fill 5 ${y - 2} -1 12 ${y - 1} 1 water",
+        )
+    },
+    Course("sprinting through flowing water", sprint = true, ticks = 60) { y ->
+        listOf(
+            "fill 4 ${y - 2} -2 16 ${y - 2} 2 stone",
+            "fill 5 ${y - 1} -1 11 ${y - 1} 1 air",
+            "fill 5 ${y - 1} -1 5 ${y - 1} 1 water",
+        )
+    },
+    Course("upward bubble column launch", jump = true, sprint = true, ticks = 70) { y ->
+        listOf(
+            "fill 4 ${y - 4} -2 14 ${y - 1} 2 stone",
+            "fill 5 ${y - 3} -1 9 ${y - 3} 1 soul_sand",
+            "fill 5 ${y - 2} -1 9 ${y - 1} 1 bubble_column[drag=false]",
+        )
+    },
+    Course("downward bubble column pull", sprint = true, ticks = 60) { y ->
+        listOf(
+            "fill 4 ${y - 4} -2 14 ${y - 1} 2 stone",
+            "fill 5 ${y - 3} -1 9 ${y - 3} 1 magma_block",
+            "fill 5 ${y - 2} -1 9 ${y - 1} 1 bubble_column[drag=true]",
+        )
+    },
+    Course("sneaking over magma blocks", sneak = true, ticks = 40, build = floor("magma_block")),
 )

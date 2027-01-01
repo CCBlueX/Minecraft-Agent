@@ -69,22 +69,30 @@ internal fun Round.middleChests(): List<BlockPos> {
  * no real player opened.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
 internal fun Round.lootable(chests: List<BlockPos>, leftovers: Boolean): List<BlockPos> {
     val loot = agent.skills.loot ?: return emptyList()
-    val level = agent.body.level
-    return chests.filter { pos ->
-        if (pos in unreachable || loot.chests.isOpened(pos) || isAvoided(pos)) return@filter false
-        if (level.isLoaded(pos) && level.getBlockEntity(pos) != BlockEntityType.CHEST) return@filter false
-        if (!leftovers && (senses.isChestInUse(pos) || senses.ticksSinceChestClosed(pos) != null)) return@filter false
-        val freeAt = freeAt(pos)
-        if (freeAt > ticks) {
-            chestFreeAt = minOf(chestFreeAt, freeAt)
-            false
-        } else {
-            true
-        }
+    return chests.filter { pos -> isLootableNow(pos, loot, leftovers) }
+}
+
+private fun Round.isLootableNow(pos: BlockPos, loot: Loot, leftovers: Boolean): Boolean {
+    if (pos in unreachable || loot.chests.isOpened(pos) || isAvoided(pos)) return false
+    if (!isLootContainer(pos)) return false
+    if (!leftovers && (senses.isChestInUse(pos) || senses.ticksSinceChestClosed(pos) != null)) return false
+    val freeAt = freeAt(pos)
+    if (freeAt > ticks) {
+        chestFreeAt = minOf(chestFreeAt, freeAt)
+        return false
     }
+    return true
+}
+
+private fun Round.isLootContainer(pos: BlockPos): Boolean {
+    val level = agent.body.level
+    if (!level.isLoaded(pos)) return true
+    val type = level.getBlockEntity(pos)
+    return type == BlockEntityType.CHEST || type == BlockEntityType.CONTAINER
 }
 
 /**

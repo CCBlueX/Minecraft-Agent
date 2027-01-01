@@ -18,9 +18,14 @@
  */
 
 mod error;
+mod fields;
+mod flight;
+mod glide;
 mod memory;
+mod numbers;
 mod player;
 mod registry;
+mod run;
 mod search;
 mod shapes;
 mod terrain;
@@ -32,5 +37,5 @@ mod tests;
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
 pub extern "C" fn ma_abi_version() -> u32 {
-    2
+    6
 }

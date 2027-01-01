@@ -77,6 +77,7 @@ internal class Follower(
     val dive get() = movement.dive
     val isPlainWalk get() = movement.isPlainWalk
     val safeWalk get() = movement.safeWalk
+    val isJumping: Boolean get() = route.step?.jump != null
     val building: Boolean get() = route.building
     val nextBlock: BlockPos? get() = route.nextBlock
     val view: ViewRotation? get() = crossing.view
@@ -106,13 +107,19 @@ internal class Follower(
     fun clear() {
         movement = Movement.NONE
         stuckAt = null
+        stride.resetSample()
         hops.clear()
         bridgeLine = null
         crossing.clear()
         route.clear()
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
+     */
     fun positionCorrected() {
+        stride.reset()
         hops.clear()
         route.resetProgress()
     }
@@ -335,6 +342,7 @@ internal class Follower(
         return when {
             step.isUnderWater -> water.swim(keys, frameYRot, step)
             step.move == Move.CLIMB_UP -> context.climbUp(keys, frameYRot, step)
+            step.move == Move.CLIMB_DOWN -> context.climbDown(keys, frameYRot, step)
             jump != null && abilities != null -> {
                 context.leap(keys, frameYRot, step, jump, abilities, route.progress.leap, stride)
             }
@@ -345,6 +353,7 @@ internal class Follower(
     /**
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun walkStep(keys: MovementKeys, frameYRot: Float, step: Step): Movement {
         val position = player.position()
@@ -358,7 +367,9 @@ internal class Follower(
         keys.directionalInput = centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
         val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
-        keys.jump = shouldJump(step, player, hopping)
+        val next = path?.steps?.getOrNull(route.index + 1)
+        keys.jump = hopping || shouldJump(step, player) ||
+            next != null && shouldJumpAhead(step, next, player, context.body.movementYRot)
         return Movement(aim, sprint = !step.shift, isPlainWalk = step.isLevelWalk, safeWalk = step.edge)
     }
 

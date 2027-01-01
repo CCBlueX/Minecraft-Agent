@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod flight;
 mod player;
+mod run;
 mod search;
 mod world;
 

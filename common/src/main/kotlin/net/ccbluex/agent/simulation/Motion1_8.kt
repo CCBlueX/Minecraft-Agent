@@ -27,7 +27,6 @@ import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HEIGHT
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.JUMP_DELAY
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.SPRINT_JUMP_BOOST
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
@@ -46,7 +45,6 @@ private const val Z = 2
 private const val SNEAK_INPUT = 0.3f
 private const val MIN_MOTION = 0.005
 
-private const val SPRINT_MODIFIER = 0.30000001192092896
 
 /**
  * One 1.8 tick: the keys as a 1.8 client sends them, then the server's aiStep.
@@ -97,8 +95,8 @@ private fun PlayerMotion.jump1_8(yRot: Float) {
     deltaY = traits.jumpStrength.toDouble() + traits.jumpBoostPower
     if (isSprinting) {
         val angle = yRot * Mth.DEG_TO_RAD
-        deltaX -= Mth.sin1_8(angle) * SPRINT_JUMP_BOOST
-        deltaZ += Mth.cos1_8(angle) * SPRINT_JUMP_BOOST
+        deltaX -= Mth.sin1_8(angle) * 0.2f
+        deltaZ += Mth.cos1_8(angle) * 0.2f
     }
 }
 
@@ -108,11 +106,7 @@ private fun PlayerMotion.jump1_8(yRot: Float) {
 private fun PlayerMotion.travel1_8(yRot: Float, strafe: Float, forward: Float) {
     val friction = if (onGround) frictionBelow() * BASE_HORIZONTAL_AIR_DRAG else BASE_HORIZONTAL_AIR_DRAG
     val speed = if (onGround) {
-        val walking = if (isSprinting) {
-            (traits.walkingSpeed * (1.0 + SPRINT_MODIFIER)).toFloat()
-        } else {
-            traits.walkingSpeed
-        }
+        val walking = if (isSprinting) traits.sprintingSpeed else traits.walkingSpeed
         walking * (0.16277136f / (friction * friction * friction))
     } else if (airSprint) {
         (AIR_SPEED + AIR_SPEED * 0.3).toFloat()
@@ -174,7 +168,7 @@ private fun PlayerMotion.move1_8(wantedX: Double, wantedY: Double, wantedZ: Doub
     if (dx == 0.0 && dy == 0.0 && dz == 0.0) {
         horizontalCollision = false
         onGround = false
-        updateSupport(Vec3.ZERO)
+        updateSupport(0.0, 0.0)
         peakY = maxOf(peakY, y)
         return
     }
@@ -278,7 +272,7 @@ private fun PlayerMotion.finishMove1_8(box: AABB, moved: Vec3, wanted: Vec3) {
     val vertical = wanted.y != moved.y
     val wasOnGround = onGround
     onGround = vertical && wanted.y < 0.0
-    updateSupport(moved)
+    updateSupport(moved.x, moved.z)
     val landed = landedOn()
     updateGroundHeight1_8(wasOnGround, landed)
     if (wanted.x != moved.x) deltaX = 0.0

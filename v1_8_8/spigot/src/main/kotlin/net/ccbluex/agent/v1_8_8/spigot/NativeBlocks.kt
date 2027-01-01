@@ -71,6 +71,7 @@ public fun nativeRegistry(): NativeRegistry {
 private fun nativeBlock(block: McBlock, agent: Block) = NativeBlock(
     kinds = agent.kinds,
     nativeKinds = buildSet {
+        if (block.material.isSolid) add(NativeKind.BLOCKS_FLUID_FLOW)
         when (block) {
             is BlockFluids -> if (block.material == Material.WATER) add(NativeKind.WATER)
             is BlockIce, is BlockPackedIce -> add(NativeKind.ICE)

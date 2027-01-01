@@ -90,7 +90,10 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
     /** @agent gemini-4-neon */
     override fun tick(agent: Agent) {
         val pos = chest ?: return
-        if (!stillWanted()) {
+        val busy = agent.skills.fight?.target != null || agent.skills.voidRescue?.isRescuing == true
+        if (busy || !stillWanted()) {
+            chest = null
+            asked = false
             if (agent.body.containerMenu != null) agent.body.closeContainer()
             return
         }

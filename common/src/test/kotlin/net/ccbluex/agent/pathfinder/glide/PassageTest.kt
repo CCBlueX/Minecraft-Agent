@@ -22,7 +22,9 @@ package net.ccbluex.agent.pathfinder.glide
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.pathfinder.Flyer
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.Pilot
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.advanceToEnd
 import net.ccbluex.agent.pathfinder.flight.Route
@@ -46,7 +48,9 @@ import kotlin.test.assertTrue
  *
  * @agent claude-opus-5-5
  */
-class PassageTest {
+open class PassageTest {
+
+    protected open val flyer: Flyer get() = Flyer.KOTLIN
 
     companion object {
         init {
@@ -127,10 +131,11 @@ class PassageTest {
         goals: (tick: Int) -> Vec3,
     ): Flight {
         val terrain = world.terrain()
+        val copy = flyer.terrain(world)
         var position = start
         var deltaMovement = motion
         var goal = goals(0)
-        var passage = Passage(goal, Rockets(0, 0), CLEARANCE, landsAtTarget) { terrain }
+        var passage = flyer.passage(copy, goal, CLEARANCE, landsAtTarget)
         var searchedAt = Int.MIN_VALUE / 2
         var length = 0.0
         var leastRoom = Double.MAX_VALUE
@@ -140,11 +145,11 @@ class PassageTest {
             val next = goals(tick)
             if (next != goal) {
                 goal = next
-                passage = Passage(goal, Rockets(0, 0), CLEARANCE, landsAtTarget) { terrain }
+                passage = flyer.passage(copy, goal, CLEARANCE, landsAtTarget)
                 searchedAt = Int.MIN_VALUE / 2
             }
             if (shouldReSearch(tick, searchedAt, passage)) {
-                passage.follow(search(terrain, position, goal))
+                passage.follow(search(copy, position, goal))
                 searchedAt = tick
             }
             val controls = passage.steer(position, deltaMovement)
@@ -176,8 +181,8 @@ class PassageTest {
         goals: (Int) -> Vec3,
     ): Boolean = !landsAtTarget && position.distanceTo(goal) <= RADIUS && goals(tick + 1) == goal
 
-    private fun shouldReSearch(tick: Int, searchedAt: Int, passage: Passage): Boolean =
-        tick - searchedAt >= 40 || passage.drift > 4.0 || passage.remaining < 32.0 && tick - searchedAt >= 10
+    private fun shouldReSearch(tick: Int, searchedAt: Int, passage: Pilot): Boolean =
+        tick - searchedAt >= 40 || passage.drift() > 4.0 || passage.remaining() < 32.0 && tick - searchedAt >= 10
 
     private fun findTouchPoint(terrain: Terrain, position: Vec3, deltaMovement: Vec3): Vec3? {
         for (step in 1..4) {
@@ -201,7 +206,7 @@ class PassageTest {
     }
 
     private fun search(terrain: Terrain, start: Vec3, goal: Vec3): Route {
-        val result = AirwaySearch(
+        val result = flyer.airway(
             terrain, start, NearDestination(goal, RADIUS + CLEARANCE + 1.0), CLEARANCE,
             Limits(512.0, maxVisitedNodes = 60_000, visitedNodesPerSlice = 60_000, maxComputeNanos = Long.MAX_VALUE),
         ).advanceToEnd()

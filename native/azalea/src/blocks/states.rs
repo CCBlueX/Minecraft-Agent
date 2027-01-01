@@ -141,6 +141,10 @@ fn flags(state: block::BlockState) -> BlockFlags {
             BlockFlag::Unstable,
             has("bottom", "true") && !has("distance", "0"),
         ),
+        (
+            BlockFlag::Stalagmite,
+            has("vertical_direction", "up") && has("thickness", "tip"),
+        ),
     ];
     let set: Vec<BlockFlag> = flags
         .into_iter()

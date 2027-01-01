@@ -57,6 +57,7 @@ private val NOT_FOR_BUILDING = setOf(Blocks.OBSIDIAN, Blocks.RESPAWN_ANCHOR, Blo
 
 internal val ItemStack.isSword: Boolean get() = item in SWORDS
 internal val ItemStack.isAxe: Boolean get() = item in AXES
+internal val ItemStack.isBlade: Boolean get() = isSword || isAxe
 internal val ItemStack.isSpear: Boolean get() = item in SPEARS
 internal val ItemStack.isShovel: Boolean get() = item in SHOVELS
 

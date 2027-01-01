@@ -21,6 +21,8 @@ package net.ccbluex.agent.navigation
 
 import it.unimi.dsi.fastutil.longs.LongSet
 import it.unimi.dsi.fastutil.longs.LongSets
+import kotlin.math.min
+import net.ccbluex.agent.navigation.run.Speedrun
 
 /**
  * What a [Navigator] may do on its way and how it looks; read every tick, so a new copy takes effect at once.
@@ -128,7 +130,7 @@ public data class Options(
 
     /**
      * Whether the player eats the best plain food it carries once hungry, walking or riding, but never while it
-     * places or digs blocks on the way.
+     * places or digs blocks on the way or runs, see [speedrun].
      */
     public val canEat: Boolean = false,
 
@@ -137,11 +139,29 @@ public data class Options(
      * those a build is still to fill.
      */
     public val reserved: LongSet = LongSets.EMPTY_SET,
+
+    /**
+     * How the player runs without a stop to goals it cannot walk straight to, as speedrunners do, null to walk: it
+     * stands while every tick of the run is worked out, then sprint jumps there. It walks to goals that move, where no
+     * run is found and while a [net.ccbluex.agent.skills.Agent] moves it.
+     */
+    public val speedrun: Speedrun? = null,
 ) {
+
+    /**
+     * [glideClearance] as far as a search can keep it.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val glideRoom: Double = if (glideClearance > 0.0) min(glideClearance, MAX_GLIDE_ROOM) else 0.0
 
     /**
      * Longest route searched, in blocks along the path.
      */
     internal val maxLength: Double
         get() = pathRange.toDouble()
+
+    private companion object {
+        const val MAX_GLIDE_ROOM = 16.0
+    }
 }

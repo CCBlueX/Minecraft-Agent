@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "change": "fix(skills): guard outnumbered melee footwork and visible block interactions",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": { "input": 701584, "cachedInput": 33740848, "cacheWrite": 0, "output": 124796 },
+      "usd": 9.65
+    }
+  ]
+}

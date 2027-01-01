@@ -149,6 +149,7 @@ internal class Crossing(private val switch: FlightSwitch, private val options: O
             position.z + half,
         )
         val ground = !terrain.isClear(box)
+        val momentumSafe = !overVoid && !carriesIntoVoid(terrain, position, player.deltaMovement)
         flight.crossedVoid = flight.crossedVoid || overVoid
         flight.airborne = flight.airborne || !player.onGround()
         val near = position.horizontalDistanceTo(flight.goal) <= LANDING_RADIUS
@@ -158,7 +159,7 @@ internal class Crossing(private val switch: FlightSwitch, private val options: O
         val reason = when {
             flight.airborne && player.onGround() -> "grounded"
             !flight.airborne && elapsed > LIFT_TICKS -> "no lift"
-            ground && flight.crossedVoid || near && !overVoid -> "landed"
+            ground && flight.crossedVoid && momentumSafe || near && momentumSafe -> "landed"
             player.y < flight.startY - MAX_FALL -> "falling"
             elapsed > 2 * maxTicks -> "timeout"
             else -> null
@@ -175,7 +176,16 @@ internal class Crossing(private val switch: FlightSwitch, private val options: O
         return true
     }
 
+    /** @agent gemini-4-neon */
+    private fun carriesIntoVoid(terrain: Terrain, position: Vec3, velocity: Vec3): Boolean {
+        val horiz = velocity.horizontal()
+        if (horiz.lengthSqr() < 1e-4) return false
+        val ahead = position.add(horiz.scale(MOMENTUM_LEAD))
+        return WayCost.isVoidBelow(terrain, ahead.x, position.y, ahead.z)
+    }
+
     private companion object {
+        const val MOMENTUM_LEAD = 2.0
         const val TICKS_PER_SECOND = 20
         const val CHECK_TICKS = 10
 

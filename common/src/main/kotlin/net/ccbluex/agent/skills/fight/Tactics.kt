@@ -1,0 +1,40 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.fight
+
+/** @agent claude-opus-5-6 */
+public class Tactics private constructor(
+    public val moves: List<Score<Move>>,
+    public val targets: List<Score<Opponent>>,
+    public val blasts: List<Score<Blast>>,
+) {
+
+    public fun withMoves(moves: List<Score<Move>>): Tactics = Tactics(moves.toList(), targets, blasts)
+
+    public fun withTargets(targets: List<Score<Opponent>>): Tactics = Tactics(moves, targets.toList(), blasts)
+
+    public fun withBlasts(blasts: List<Score<Blast>>): Tactics = Tactics(moves, targets, blasts.toList())
+
+    public companion object {
+
+        @JvmField
+        public val DEFAULT: Tactics = Tactics(Moves.DEFAULT, Opponents.DEFAULT, Blasts.DEFAULT)
+    }
+}

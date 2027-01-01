@@ -26,10 +26,13 @@ use crate::pathfinder::terrain::STEP_HEIGHT;
 impl Moves<'_> {
     pub(super) fn climb(&self, changes: &mut Changes, offer: &mut impl FnMut(Edge, &Changes)) {
         let around = &self.around;
+        changes.clear();
         if !around.is(HERE, 0, |special| special.climb) {
+            if around.is_hang(HERE, -1) && self.terrain.carries(self.pos(HERE, -1)) {
+                self.emit(HERE, -1, Move::ClimbDown, costs::CLIMB_DOWN, changes, offer);
+            }
             return;
         }
-        changes.clear();
         let can_climb_up =
             self.abilities.jump_climbs || self.terrain.climb_side(self.from).is_some();
         if can_climb_up && (around.is_hang(HERE, 1) || around.is_stand(HERE, 1)) {

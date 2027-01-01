@@ -17,10 +17,12 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod elytra;
 mod fast;
 mod fluids;
 mod input;
 mod inside;
+mod leftover;
 mod legacy;
 mod motion;
 mod movement;
@@ -33,7 +35,9 @@ mod tick;
 mod traits;
 mod travel;
 
+pub use elytra::{Pitch, wrap_degrees, x_rot_towards, y_rot_towards};
 pub use input::{Input, LedgeStop};
+pub use leftover::{Change, Drift, Leftover};
 pub use motion::Motion;
 pub use player::Player;
 pub use pose::{Pose, Stuck};
