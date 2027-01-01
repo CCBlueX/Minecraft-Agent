@@ -49,6 +49,7 @@ pub(crate) struct Hop {
     pub run: u8,
     pub held: u8,
     pub jumps: bool,
+    pub lead: f32,
     pub launch: f32,
     pub curve: Curve,
 }
@@ -99,6 +100,7 @@ impl Hop {
             run: 0,
             held: 0,
             jumps: false,
+            lead: 0.0,
             launch: 0.0,
             curve: Curve::straight(0.0, 0.0),
         }
@@ -118,6 +120,7 @@ impl Hop {
             run: run as u8,
             held: ALWAYS,
             jumps: jump.is_some(),
+            lead: wrap(heading(0) - launch),
             launch: wrap(launch),
             curve: Curve::straight(from, from + wrap(later(usize::from(TURNING)) - from)),
         }
@@ -125,7 +128,8 @@ impl Hop {
 
     fn step(&self, tick: u8, is_afloat: bool) -> Step {
         let heading = if tick <= self.run {
-            self.launch
+            let early = f32::from(self.run - tick) / f32::from(self.run.max(1));
+            self.launch + self.lead * early
         } else {
             self.launch + self.curve.at(tick - self.run)
         };
@@ -211,6 +215,11 @@ impl Hop {
             held: match self.held {
                 ALWAYS => ALWAYS,
                 held => (held + random.below(3) as u8).saturating_sub(1),
+            },
+            lead: if self.run > 0 && random.one_in(3) {
+                wrap(self.lead + random.spread(width * 3.0))
+            } else {
+                self.lead
             },
             launch: wrap(self.launch + turn),
             curve: Curve {

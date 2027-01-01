@@ -152,6 +152,7 @@ impl Aim {
             },
             held: ALWAYS,
             jumps: self.can_jump && !random.one_in(4),
+            lead: 0.0,
             launch: direction([to.x - pos.x, to.z - pos.z]) + random.spread(width * 6.0),
             curve: Curve::straight(random.spread(width * 4.0), random.spread(width * 6.0)),
         })
@@ -270,6 +271,7 @@ impl<'a> Hops<'a> {
             run: 0,
             held: ALWAYS,
             jumps: self.aim.can_jump,
+            lead: 0.0,
             launch: direction([way.x, way.z]) + random.spread(7.0),
             curve: Curve::straight(random.spread(4.0), random.spread(7.0)),
         }
@@ -296,6 +298,7 @@ impl<'a> Hops<'a> {
                 run: run as u8,
                 held: ALWAYS,
                 jumps,
+                lead: 0.0,
                 launch: direction(way) - direction(made),
                 curve,
             })
@@ -327,6 +330,11 @@ impl<'a> Hops<'a> {
                 ALWAYS
             },
             jumps: self.aim.can_jump && !random.one_in(10),
+            lead: if random.one_in(2) {
+                random.spread(60.0)
+            } else {
+                0.0
+            },
             launch: direction(way) + lead - curve + random.spread(12.0),
             curve: Curve::straight(from, from + curve * 2.0 + random.spread(12.0)),
         }
