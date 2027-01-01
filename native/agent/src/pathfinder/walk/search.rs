@@ -115,6 +115,11 @@ impl Search {
         search
     }
 
+    pub fn with_field(mut self, field: Arc<Field>) -> Self {
+        self.follow(field);
+        self
+    }
+
     fn begin(&mut self) {
         let pos = start_node(&self.terrain, self.start);
         if self.goal.is_goal(pos) {
@@ -218,10 +223,13 @@ impl Search {
     }
 
     fn follow_field(&mut self) {
-        let Some(field) = self.flood.take().map(Flood::into_field) else {
-            return;
-        };
-        if !field.reaches(self.nodes.pos(START)) {
+        if let Some(flood) = self.flood.take() {
+            self.follow(Arc::new(flood.into_field()));
+        }
+    }
+
+    fn follow(&mut self, field: Arc<Field>) {
+        if self.outcome.is_some() || !field.reaches(self.nodes.pos(START)) {
             return;
         }
         let mut open = std::mem::take(&mut self.open).into_vec();
@@ -238,7 +246,7 @@ impl Search {
             !node.is_closed
         });
         self.open = open.into();
-        self.field = Some(Arc::new(field));
+        self.field = Some(field);
     }
 
     fn visit(&mut self, terrain: &Terrain, abilities: &Abilities, index: u32) {

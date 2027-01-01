@@ -291,19 +291,32 @@ fn one_field_serves_many_starts() {
     let starts: Vec<_> = (1..46).step_by(11).map(|z| IVec3::new(3, 4, z)).collect();
     let goal = block(40, 16);
     let field = Field::new(&terrain, &abilities, &goal, &starts).expect("blocks are a place");
+    let field = Arc::new(field);
     for start in starts {
         assert!(field.reaches(start));
-        let feet = terrain.feet(start);
         let search = Search::new(
             Arc::clone(&terrain),
             Arc::default(),
-            feet,
+            terrain.feet(start),
             Arc::new(goal.clone()),
             Limits::default(),
         );
+        let mut alone = Search::new(
+            Arc::clone(&terrain),
+            Arc::default(),
+            terrain.feet(start),
+            Arc::new(goal.clone()),
+            Limits::default(),
+        );
+        alone.advance(u32::MAX);
+        let search = search.with_field(Arc::clone(&field));
         let Outcome::Found(route) = search.run() else {
             panic!("no route from {start}");
         };
+        let Some(Outcome::Found(other)) = alone.into_outcome() else {
+            panic!("no route from {start}");
+        };
+        assert!((route.cost() - other.cost()).abs() < 1.0E-6);
         let bound = field.cost(start);
         assert!(
             bound <= route.cost() + 1.0E-6 && bound > route.cost() * 0.9,
