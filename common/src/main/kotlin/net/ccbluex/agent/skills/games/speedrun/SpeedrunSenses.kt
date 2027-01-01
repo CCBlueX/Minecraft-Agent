@@ -77,6 +77,7 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
             items = items,
             food = stacks.filter(Eat::isFood).sumOf { it.count },
             foodLevel = player.foodData.foodLevel,
+            isBadlyHurt = player.health <= BADLY_HURT,
             isNight = level.isDarkOutside,
             tableNear = findTable(feet) != null,
             furnaceNear = hasNear(feet, Blocks.FURNACE),
@@ -192,6 +193,7 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
 
     private companion object {
         const val PREY_RANGE = 24.0
+        const val BADLY_HURT = 10f
         const val CHEST_DEPTH = 10
         const val SHALLOW = 8.0
         const val NEAR_TICKS = 800.0

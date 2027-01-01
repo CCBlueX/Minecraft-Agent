@@ -38,6 +38,7 @@ public data class SpeedrunState(
     public val items: Map<Item, Int> = emptyMap(),
     public val food: Int = 0,
     public val foodLevel: Int = 20,
+    public val isBadlyHurt: Boolean = false,
     public val isNight: Boolean = false,
     public val preyNear: Boolean = false,
     public val tableNear: Boolean = false,

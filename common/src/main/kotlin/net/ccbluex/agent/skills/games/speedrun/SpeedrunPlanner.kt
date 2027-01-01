@@ -19,6 +19,7 @@
 package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.navigation.FED
 import net.ccbluex.agent.skills.craft.nextStep
 import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.skills.eat.Eat
@@ -148,11 +149,13 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         state.gravelNear && !hasIgniter && state.count(GOOD_PICKAXES) > 0 && state.count(WEAPONS) > 0
     }
 
+    private val cannotHeal get() = state.isBadlyHurt && state.foodLevel < FED
+
     private fun food(): SpeedrunGoal? = when {
         state.food >= MEALS -> null
         state.count(Items.HAY_BLOCK) > 0 -> obtain(setOf(Items.BREAD), BREAD_PER_HAY)
         state.preyNear && state.count(WEAPONS) > 0 ||
-            state.food == 0 && state.foodLevel <= Eat.HUNGRY && !state.isNight ->
+            state.food == 0 && !state.isNight && (state.foodLevel <= Eat.HUNGRY || cannotHeal) ->
             SpeedrunGoal.Obtain(CraftStep.Hunt(Prey.FOOD))
         else -> null
     }

@@ -100,6 +100,8 @@ class SpeedrunPlannerTest {
         val hungry = SpeedrunState(items = castGear, foodLevel = 8)
         assertEquals(hunt, first(hungry).goal)
         assertFalse(hunt in goals(hungry.copy(isNight = true)))
+        assertFalse(hunt in goals(hungry.copy(foodLevel = 16)))
+        assertEquals(hunt, first(hungry.copy(foodLevel = 16, isBadlyHurt = true)).goal)
     }
 
     @Test
