@@ -21,6 +21,7 @@ mod agent;
 mod build;
 mod danger;
 mod farm;
+mod flight;
 mod gear;
 mod loot;
 mod night;

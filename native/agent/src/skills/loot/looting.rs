@@ -80,6 +80,27 @@ impl Agent {
         .await
     }
 
+    pub async fn look_into(&self, chest: BlockPos) -> Result<u32, Obstacle> {
+        let looked = self.move_stacks(chest, |_| None).await;
+        if looked.is_err() {
+            self.sources(|sources| sources.see_chest(chest, Vec::new()));
+        }
+        looked
+    }
+
+    fn see_chest(&self, chest: BlockPos) {
+        let items = self.read(|body| {
+            let menu = body.menu();
+            let own = menu.own_slots().map(|slot| &menu.slots[slot]);
+            let own = own.filter(|stack| !stack.is_empty());
+            let items = own.map(|stack| (stack.item, stack.count)).collect();
+            (menu.kind == MenuKind::Container).then_some(items)
+        });
+        if let Some(items) = items {
+            self.sources(|sources| sources.see_chest(chest, items));
+        }
+    }
+
     async fn move_stacks(
         &self,
         chest: BlockPos,
@@ -115,6 +136,7 @@ impl Agent {
             }
         };
         within(CHEST_TICKS, moving).await;
+        self.see_chest(chest);
         self.close_menu();
         Ok(moved)
     }

@@ -32,6 +32,7 @@ pub struct StateText {
 pub struct Palette {
     states: Vec<StateText>,
     blocks: FxHashMap<Box<str>, Range<u16>>,
+    defaults: FxHashMap<Box<str>, u16>,
 }
 
 impl StateText {
@@ -58,7 +59,21 @@ impl Palette {
             let ids = blocks.entry(state.name.clone()).or_insert(id..id);
             ids.end = id + 1;
         }
-        Self { states, blocks }
+        Self {
+            states,
+            blocks,
+            defaults: FxHashMap::default(),
+        }
+    }
+
+    pub fn with_defaults(self, ids: impl IntoIterator<Item = u16>) -> Self {
+        let named = ids
+            .into_iter()
+            .filter_map(|id| Some((self.get(id)?.name.clone(), id)));
+        Self {
+            defaults: named.collect(),
+            ..self
+        }
     }
 
     pub fn get(&self, state: u16) -> Option<&StateText> {
@@ -70,11 +85,16 @@ impl Palette {
     }
 
     pub fn find(&self, text: &StateText) -> Option<u16> {
+        let default = self.defaults.get(&text.name).and_then(|id| self.get(*id));
         self.states_of(&text.name).max_by_key(|id| {
             let state = &self.states[usize::from(*id)];
-            let fits = |(key, value): &&(Box<str>, Box<str>)| state.get(key) == Some(value);
-            let count = text.values.iter().filter(fits).count();
-            (count, u16::MAX - id)
+            let count = |text: &StateText| {
+                let values = text.values.iter();
+                values
+                    .filter(|(key, value)| state.get(key) == Some(value))
+                    .count()
+            };
+            (count(text), default.map_or(0, count), u16::MAX - id)
         })
     }
 }

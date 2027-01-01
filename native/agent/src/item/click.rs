@@ -170,8 +170,8 @@ impl<S: Stack, F: Fn(&S) -> u32> Table<'_, S, F> {
                 self.move_to(slot, 1..10, false);
                 self.move_to(slot, across, false);
             }
-            MenuKind::Furnace if is_own => self.move_to(slot, main, slot == 2),
-            MenuKind::Furnace => {}
+            MenuKind::Furnace | MenuKind::Merchant if is_own => self.move_to(slot, main, slot == 2),
+            MenuKind::Furnace | MenuKind::Merchant => {}
             MenuKind::Container if is_own => self.move_to(slot, main, true),
             MenuKind::Container => self.move_to(slot, own, false),
         }

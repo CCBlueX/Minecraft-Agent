@@ -88,6 +88,11 @@ impl Blueprint {
         self.designs.get(&(pos.y, pos.x, pos.z))
     }
 
+    pub fn reserved(&self) -> impl Iterator<Item = BlockPos> {
+        let parts = self.parts.iter().copied();
+        self.cells().map(|(pos, _)| pos).chain(parts)
+    }
+
     pub fn is_reserved(&self, pos: BlockPos) -> bool {
         self.get(pos).is_some() || self.parts.contains(&pos)
     }

@@ -73,6 +73,16 @@ fn a_wrong_block_is_replaced_when_digging_is_allowed() {
 
 /// @agent claude-opus-5-6
 #[test]
+fn a_hanging_block_is_propped_up() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(0, "cobblestone", 16)]);
+    let blueprint = blueprint(catalog(), &[(3, 14, 0), (3, 14, 1)]);
+    let built = built(&mut theater, &blueprint, 4000);
+    assert_eq!(built, Built::default(), "{:#?}", theater.agent.take_steps());
+}
+
+/// @agent claude-opus-5-6
+#[test]
 fn what_is_missing_is_told() {
     let mut theater = Theater::on_stone();
     theater.give(&[(0, "cobblestone", 1)]);

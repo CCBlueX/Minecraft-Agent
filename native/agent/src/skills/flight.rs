@@ -1,0 +1,245 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::blocks::is_open;
+use super::farm::can_see_sky;
+use super::{Agent, Hand, Obstacle, armor_score};
+use crate::item::{Click, EquipmentSlot, Item};
+use crate::math::{BlockPos, DVec3, IVec3};
+use crate::navigation::{Ending, Flying, Gliding};
+use crate::pathfinder::route::{Goal, Near};
+use crate::pathfinder::terrain::Terrain;
+use crate::tick::{next_tick, wait_ticks};
+use std::sync::Arc;
+
+const TAKE_OFFS: u32 = 4;
+
+/// @agent claude-opus-5-6
+struct TakeOff {
+    terrain: Arc<Terrain>,
+    from: BlockPos,
+}
+
+impl Goal for TakeOff {
+    fn is_goal(&self, feet: BlockPos) -> bool {
+        let region = self.terrain.region();
+        let cells = (-1..=1).flat_map(|x| (-1..=1).map(move |z| feet + IVec3::new(x, 2, z)));
+        self.terrain.is_standable(feet)
+            && cells.clone().all(|cell| can_see_sky(region, cell))
+            && cells.clone().all(|cell| is_open(region, cell))
+    }
+
+    fn distance(&self, feet: BlockPos) -> f64 {
+        if self.is_goal(feet) { 0.0 } else { 1.0 }
+    }
+
+    fn bounds(&self) -> Option<(BlockPos, BlockPos)> {
+        let reach = IVec3::new(32, 24, 32);
+        Some((self.from - reach, self.from + reach))
+    }
+
+    fn estimate(&self, _: BlockPos, _: &dyn Fn(IVec3) -> f64) -> f64 {
+        0.0
+    }
+}
+
+impl Agent {
+    fn landing(&self, target: BlockPos) -> DVec3 {
+        let terrain = self.terrain();
+        if terrain.is_standable(target) || !terrain.is_known(target) {
+            return terrain.feet(target);
+        }
+        let region = terrain.region();
+        let columns =
+            (-24..=24).flat_map(|x| (-24..=24).map(move |z| target + IVec3::new(x, 0, z)));
+        let tops = columns.filter_map(|column| {
+            let mut cells = (region.min_y()..region.max_y())
+                .rev()
+                .map(|y| column.with_y(y));
+            let top = cells.find(|pos| !is_open(region, *pos))? + IVec3::Y;
+            terrain.is_standable(top).then_some(top)
+        });
+        let nearest = tops.min_by_key(|top| {
+            let way = (*top - target).abs();
+            (way.x.max(way.z), way.x + way.z)
+        });
+        terrain.feet(nearest.unwrap_or(target))
+    }
+
+    pub async fn fly_to(&self, target: BlockPos) -> Result<(), Obstacle> {
+        let can_fly = self.read(|body| body.motion().traits().can_fly);
+        if can_fly {
+            return self.fly(target).await;
+        }
+        let chestplate = self.wear_elytra()?;
+        let ended = self.glide(target).await;
+        if let Some(chestplate) = chestplate {
+            self.wear(chestplate);
+        }
+        ended
+    }
+
+    fn hovering(&self, target: BlockPos) -> DVec3 {
+        let terrain = self.terrain();
+        let region = terrain.region();
+        let is_free = [target, target + IVec3::Y]
+            .iter()
+            .all(|pos| is_open(region, *pos));
+        match is_free && terrain.is_known(target) {
+            true => terrain.feet(target),
+            false => self.landing(target),
+        }
+    }
+
+    async fn fly(&self, target: BlockPos) -> Result<(), Obstacle> {
+        let speed = self.read(|body| body.motion().traits().flying_speed);
+        let mut flight = Flying::new(self.hovering(target), 1.0, speed);
+        let mut is_known = self.terrain().is_known(target);
+        let mut search = None;
+        loop {
+            let (player, terrain) = (self.player(), self.terrain());
+            if !self.is_alive() {
+                return Err(Obstacle::Died);
+            }
+            if flight.is_lost() {
+                return Err(Obstacle::NoWay(target));
+            }
+            if flight.has_arrived(&player, &terrain) {
+                self.stand();
+                return Ok(());
+            }
+            if !is_known && terrain.is_known(target) {
+                is_known = true;
+                flight.aim_at(self.hovering(target));
+            }
+            if let Some(next) = flight.next_search(&player, &terrain) {
+                search = Some(self.compute(next));
+            }
+            if let Some(outcome) = search.as_ref().and_then(|search| search.take()) {
+                flight.accept(outcome, &player);
+            }
+            let rotation = self.read(|body| body.rotation());
+            self.press(flight.tick(&player, rotation, &terrain));
+            next_tick().await;
+        }
+    }
+
+    async fn glide(&self, target: BlockPos) -> Result<(), Obstacle> {
+        let options = self.digging();
+        for _ in 0..TAKE_OFFS {
+            let goal = TakeOff {
+                terrain: self.terrain(),
+                from: self.feet(),
+            };
+            if !goal.is_goal(self.feet())
+                && self.walk_with(goal, options.clone()).await != Ending::Arrived
+            {
+                return Err(Obstacle::NoPlace("take-off"));
+            }
+            self.glide_once(target).await?;
+            let center = self.landing(target);
+            let distance = center.distance(self.player().pos);
+            self.step(format!("landed {distance:.1} from {target}"));
+            if distance < 1.5 {
+                return Ok(());
+            }
+            let near = Near {
+                center,
+                radius: 1.0,
+            };
+            if distance < 64.0 && self.walk_with(near, options.clone()).await == Ending::Arrived {
+                return Ok(());
+            }
+        }
+        Err(Obstacle::NoWay(target))
+    }
+
+    async fn glide_once(&self, target: BlockPos) -> Result<(), Obstacle> {
+        let rocket: Vec<Item> = self.catalog().item("firework_rocket").into_iter().collect();
+        let mut flight = Gliding::new(self.landing(target), 1.0);
+        let mut is_known = self.terrain().is_known(target);
+        let mut search = None;
+        loop {
+            let (player, terrain) = (self.player(), self.terrain());
+            if !self.is_alive() {
+                return Err(Obstacle::Died);
+            }
+            if flight.is_lost() {
+                return Err(Obstacle::NoWay(target));
+            }
+            if flight.has_landed(&player) {
+                self.stand();
+                wait_ticks(5).await;
+                return Ok(());
+            }
+            if !is_known && terrain.is_known(target) {
+                is_known = true;
+                flight.aim_at(self.landing(target));
+            }
+            if let Some(next) = flight.next_search(&player, &terrain) {
+                search = Some(self.compute(next));
+            }
+            if let Some(outcome) = search.as_ref().and_then(|search| search.take()) {
+                flight.accept(outcome, &player);
+            }
+            let rockets = match self.hold(&rocket) {
+                true => self.read(|body| body.inventory().count(&rocket)),
+                false => 0,
+            };
+            self.press(flight.tick(&player, &terrain, rockets));
+            if flight.fires_rocket() {
+                self.act(|body| body.use_item(Hand::Main));
+            }
+            next_tick().await;
+        }
+    }
+
+    fn wear_elytra(&self) -> Result<Option<Item>, Obstacle> {
+        let missing = || Obstacle::Missing("elytra".into());
+        let elytra = self.catalog().item("elytra").ok_or_else(missing)?;
+        let worn = self.read(|body| {
+            let stack = body.inventory().get(EquipmentSlot::Chest.index());
+            let is_armor = armor_score(stack, body.catalog()).is_some();
+            (stack.item, is_armor)
+        });
+        if worn.0 == elytra {
+            return Ok(None);
+        }
+        self.close_menu();
+        match self.wear(elytra) {
+            true => Ok(worn.1.then_some(worn.0)),
+            false => Err(missing()),
+        }
+    }
+
+    fn wear(&self, item: Item) -> bool {
+        self.act(|body| {
+            let Some(slot) = body.inventory().slot_of(&[item]) else {
+                return false;
+            };
+            let menu = body.menu();
+            let from = menu.slot_of(slot);
+            let to = menu.slot_of(EquipmentSlot::Chest.index());
+            for slot in [from, to, from] {
+                body.click(Click::Left(slot));
+            }
+            true
+        })
+    }
+}

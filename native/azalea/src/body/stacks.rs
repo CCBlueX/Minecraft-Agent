@@ -95,6 +95,7 @@ fn kind(menu: &Menu) -> MenuKind {
         Menu::Player(_) => MenuKind::Inventory,
         Menu::Crafting { .. } => MenuKind::Crafting,
         Menu::Furnace { .. } | Menu::Smoker { .. } | Menu::BlastFurnace { .. } => MenuKind::Furnace,
+        Menu::Merchant { .. } => MenuKind::Merchant,
         _ => MenuKind::Container,
     }
 }

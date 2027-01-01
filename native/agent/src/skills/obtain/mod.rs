@@ -19,5 +19,7 @@
 
 mod obtaining;
 mod plan;
+mod sources;
 
 pub use plan::{Step, Stock};
+pub use sources::Sources;

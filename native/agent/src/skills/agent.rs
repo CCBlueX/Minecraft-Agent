@@ -18,6 +18,8 @@
  */
 
 use super::body::Body;
+use super::job::{Computing, Job};
+use super::obtain::Sources;
 use super::task::Tasks;
 use crate::item::Catalog;
 use crate::math::DVec3;
@@ -49,6 +51,8 @@ struct State {
     way: f64,
     ticks: u64,
     rests: u32,
+    jobs: Vec<Job>,
+    sources: Sources,
 }
 
 /// @agent claude-opus-5-6
@@ -106,6 +110,8 @@ impl Agent {
                 way: 0.0,
                 ticks: 0,
                 rests: 0,
+                jobs: Vec::new(),
+                sources: Sources::default(),
             }),
             tasks: Mutex::default(),
             scope: TickScope::default(),
@@ -217,6 +223,23 @@ impl Agent {
 
     pub fn step(&self, step: impl Into<String>) {
         self.state().steps.push(step.into());
+    }
+
+    pub(super) fn compute<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Computing<T> {
+        let (computing, job) = Computing::new(work);
+        self.state().jobs.push(job);
+        computing
+    }
+
+    pub fn take_jobs(&self) -> Vec<Job> {
+        mem::take(&mut self.state().jobs)
+    }
+
+    pub fn sources<T>(&self, change: impl FnOnce(&mut Sources) -> T) -> T {
+        change(&mut self.state().sources)
     }
 
     pub fn take_steps(&self) -> Vec<String> {

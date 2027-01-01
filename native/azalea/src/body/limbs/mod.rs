@@ -42,7 +42,7 @@ use azalea::protocol::packets::Packet;
 use azalea::protocol::packets::game::{ServerboundGamePacket, ServerboundSetCarriedItem};
 use azalea::registry::builtin::{Attribute, MobEffect};
 use azalea::{BlockPos, WalkDirection};
-use minecraft_agent::item::{self};
+use minecraft_agent::item::{self, Offer};
 use minecraft_agent::math::{self};
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
@@ -66,6 +66,7 @@ pub(crate) struct Limbs {
     vitals: Vitals,
     day_time: u64,
     cooldowns: Cooldowns,
+    offers: Vec<Offer>,
     attack_strength: f32,
     is_using_item: bool,
     is_sneaking: bool,
@@ -105,6 +106,7 @@ impl Default for Limbs {
             vitals: Vitals::default(),
             day_time: 0,
             cooldowns: Cooldowns::default(),
+            offers: Vec::new(),
             attack_strength: 1.0,
             is_using_item: false,
             is_sneaking: false,
@@ -161,6 +163,7 @@ impl Limbs {
         self.sent_slot = bot.sent_slot.as_ref().map(|sent| sent.slot);
         self.mining = bot.mining.map(|mining| mining.pos);
         self.cooldowns.clone_from(bot.cooldowns);
+        self.offers.clone_from(&bot.offers.0);
         self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
         let (health, absorption, hunger, active, bed, using, attributes) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);

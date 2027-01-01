@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::item::{Catalog, Inventory, Item, Recipe};
+use super::Sources;
+use crate::item::{Catalog, Inventory, Item, Offer, Recipe};
+use crate::math::BlockPos;
 use crate::skills::{Crop, Obstacle, Prey, Resource, burn_ticks, pickaxe_tier, smelted};
 use std::cmp::Reverse;
 use std::fmt::{self, Display, Formatter};
@@ -25,6 +27,7 @@ use strum::IntoEnumIterator;
 
 const MAX_DEPTH: u32 = 10;
 const SMELT_TICKS: u32 = 200;
+const MAX_TRADES: u32 = 4;
 const SPARE_LOGS: u32 = 3;
 
 /// @agent claude-opus-5-6
@@ -33,6 +36,13 @@ pub enum Step {
     Gather(Resource, u32),
     Hunt(Prey, Item, u32),
     Grow(Crop, u32),
+    Take(BlockPos, Item, u32),
+    Trade {
+        trader: i32,
+        index: usize,
+        result: Item,
+        times: u32,
+    },
     Craft(Recipe, u32),
     Smelt(Item, u32),
 }
@@ -42,6 +52,7 @@ pub enum Step {
 pub struct Stock<'a> {
     pub catalog: &'a Catalog,
     pub inventory: &'a Inventory,
+    pub sources: &'a Sources,
     pub has_table: bool,
     pub has_furnace: bool,
     pub is_below: bool,
@@ -51,7 +62,8 @@ impl Step {
     fn cost(&self) -> f64 {
         match self {
             Self::Craft(..) => 0.0,
-            Self::Smelt(..) => 1.0,
+            Self::Take(..) => 0.5,
+            Self::Smelt(..) | Self::Trade { .. } => 1.0,
             Self::Gather(resource, _) => resource.cost(),
             Self::Grow(..) => 30.0,
             Self::Hunt(..) => 25.0,
@@ -81,6 +93,12 @@ impl Display for Shown<'_> {
                 write!(f, "hunt {} for {count} {}", prey.name, name(*item))
             }
             Step::Grow(crop, count) => write!(f, "grow {count} {}", crop.names().2),
+            Step::Take(chest, item, count) => {
+                write!(f, "take {count} {} from {chest}", name(*item))
+            }
+            Step::Trade { result, times, .. } => {
+                write!(f, "trade for {times} {}", name(*result))
+            }
             Step::Craft(recipe, times) => {
                 write!(f, "craft {} {}", recipe.count * times, name(recipe.result))
             }
@@ -131,6 +149,59 @@ impl Stock<'_> {
             return Err(self.missing(items));
         }
         let missing = count - have;
+        if let Some(step) = self.take(items, missing) {
+            return Ok(Some(step));
+        }
+        if let Some(trade) = self.trade(items, missing, depth, true) {
+            return trade;
+        }
+        match self.make(items, missing, depth) {
+            Err(Obstacle::Missing(name)) => {
+                let trade = self.trade(items, missing, depth, false);
+                trade.unwrap_or(Err(Obstacle::Missing(name)))
+            }
+            made => made,
+        }
+    }
+
+    fn take(&self, items: &[Item], count: u32) -> Option<Step> {
+        let (chest, item, stored) = self.sources.store_of(items)?;
+        Some(Step::Take(chest, item, count.min(stored)))
+    }
+
+    fn trade(&self, items: &[Item], count: u32, depth: u32, is_payable: bool) -> Option<Next> {
+        if !is_payable && depth > MAX_TRADES {
+            return None;
+        }
+        let owned = |item: Item| self.count(&[item]) + self.sources.count(item);
+        let times = |offer: &Offer| {
+            let wanted = count.div_ceil(offer.result.count.max(1)).min(offer.left);
+            let costs = offer.costs.iter();
+            let most = costs.map(|cost| owned(cost.item) / cost.count.max(1)).min();
+            if is_payable {
+                wanted.min(most.unwrap_or(0))
+            } else {
+                wanted
+            }
+        };
+        let offers = self.sources.offers_of(items).into_iter();
+        let mut trades = offers.filter(|(.., offer)| times(offer) > 0);
+        trades.find_map(|(trader, index, offer)| {
+            let times = times(offer);
+            let costs = offer.costs.iter();
+            let needs = costs.map(|cost| self.obtain(&[cost.item], cost.count * times, depth + 1));
+            let trade = Step::Trade {
+                trader,
+                index,
+                result: offer.result.item,
+                times,
+            };
+            let need = self.cheapest(needs).ok()?;
+            Some(Ok(Some(need.unwrap_or(trade))))
+        })
+    }
+
+    fn make(&self, items: &[Item], missing: u32, depth: u32) -> Next {
         let catalog = self.catalog;
         let names = || items.iter().map(|item| (*item, catalog.name(*item)));
         let is_drop = |resource: &Resource| {
@@ -171,6 +242,10 @@ impl Stock<'_> {
         let tiers = carried.map(|(_, stack)| pickaxe_tier(self.catalog.name(stack.item)));
         if tiers.max().unwrap_or(0) >= tier {
             return Ok(None);
+        }
+        let better = self.named(|name| pickaxe_tier(name) >= tier);
+        if let Some(step) = self.take(&better, 1) {
+            return Ok(Some(step));
         }
         let name = match tier {
             1 => "wooden_pickaxe",
@@ -235,6 +310,12 @@ impl Stock<'_> {
             }
         });
         let missing = (count * SMELT_TICKS).saturating_sub(fuels.sum());
+        let coal = self.named(|name| matches!(name, "coal" | "charcoal"));
+        if missing > 0
+            && let Some(step) = self.take(&coal, missing.div_ceil(1600))
+        {
+            return Ok(Some(step));
+        }
         let logs = missing.div_ceil(300).max(Resource::Logs.batch());
         Ok((missing > 0).then_some(Step::Gather(Resource::Logs, logs)))
     }

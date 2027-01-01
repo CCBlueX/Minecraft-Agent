@@ -94,7 +94,8 @@ impl Trial {
     async fn run(self) {
         let seed = env::var("SURVIVAL_SEED").map_or(SEED, |seed| seed.parse().expect("a number"));
         let server = Server::start_natural(self.name, seed);
-        let rate = env::var("TICK_RATE").map_or(20, |rate| rate.parse().expect("a number"));
+        let haste = HastePlugin::from_env();
+        let rate = haste.rate;
         server
             .console
             .run(&format!("difficulty {}", self.difficulty));
@@ -102,12 +103,7 @@ impl Trial {
         for command in self.commands {
             server.console.run(command);
         }
-        let plugins = (
-            AgentPlugins,
-            DefaultSwarmPlugins,
-            CorrectionPlugin,
-            HastePlugin { rate },
-        );
+        let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin, haste);
         let work = move |bot, _| Box::pin(survive(bot, self.goal)) as _;
         let limit = Duration::from_millis(self.max_ticks * 1000 / u64::from(rate) + 20_000);
         let reports = join(&server, 1, plugins, limit, Arc::new(work)).await;
