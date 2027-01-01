@@ -56,10 +56,10 @@ public suspend fun Agent.digShaft(
 }
 
 private fun Agent.canDigDown(feet: BlockPos, mayOpen: Predicate<BlockPos>): Boolean =
-    mayOpen.test(feet.below()) && isSafeToDrop(body.level, feet.below())
+    mayOpen.test(feet.below()) && landingBelow(body.level, feet.below())?.let(mayOpen::test) == true
 
 private fun Agent.mayOpenTo(cell: BlockPos): Boolean =
-    mayBreak(cell) && (!isInCave(body.level, cell) || isInCave(body.level, body.player.blockPosition()))
+    mayBreak(cell) && !leadsIntoCave(body.level, body.player.blockPosition(), cell)
 
 private suspend fun Agent.digFloor(feet: BlockPos): Boolean {
     val centre = Vec3.atBottomCenterOf(feet)

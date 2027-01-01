@@ -69,7 +69,7 @@ internal suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: 
     val kept = cells.firstOrNull { !mayBreak(it) }
     val danger = when {
         kept != null -> "may not break ${level.getBlockState(kept)}"
-        isInCave(level, next) && !isInCave(level, body.player.blockPosition()) -> "a cave"
+        leadsIntoCave(level, body.player.blockPosition(), next) -> "a cave"
         hasFallingAbove(level, cells) -> "it would fall in"
         !isSafeToOpen(level, cells) -> "a fluid near"
         !bridges && !isSafeToDig(level, cells, floor) -> "no floor"

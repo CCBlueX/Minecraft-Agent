@@ -124,8 +124,10 @@ public class Speedrun @JvmOverloads constructor(
             isInLava(agent.body.player) && !isEscaping -> recovery = interrupt(agent) { agent.escapeLava() }
             recovery?.isActive == true -> if (!dangers.tick(agent, sheltered = true)) scope.tick()
             isBeaten(agent) -> {
-                nextRecovery = agent.ticks + RECOVERY_PAUSE
-                recovery = interrupt(agent) { if (!agent.recover()) nextRecovery = agent.ticks + RECOVERY_RETRY }
+                recovery = interrupt(agent) {
+                    val isStarving = agent.recover() && agent.body.player.health <= BEATEN_HEALTH
+                    nextRecovery = agent.ticks + if (isStarving) RECOVERY_PAUSE else RECOVERY_RETRY
+                }
             }
             agent.body.level.dimension() == Level.OVERWORLD && dangers.tick(agent, sheltered = false) -> Unit
             else -> scope.tick()
@@ -134,7 +136,7 @@ public class Speedrun @JvmOverloads constructor(
 
     private fun isBeaten(agent: Agent): Boolean {
         val player = agent.body.player
-        return player.health <= BEATEN_HEALTH && player.onGround() && !player.isInWater &&
+        return (player.health <= BEATEN_HEALTH || dangers.isOutnumbered) && player.onGround() && !player.isInWater &&
             (player.hurtTime > 0 || dangers.threat != null) && agent.ticks >= nextRecovery &&
             agent.body.level.dimension() != Level.END
     }

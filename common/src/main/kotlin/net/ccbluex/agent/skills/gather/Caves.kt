@@ -29,8 +29,18 @@ import net.ccbluex.agent.world.BlockGetter
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public fun isInCave(level: BlockGetter, pos: BlockPos): Boolean =
-    BlockPos.betweenClosed(pos.offset(-4, -2, -4), pos.offset(4, 2, 4))
-        .count { level.getBlockState(it).getCollisionShape(level, it).isEmpty } > OPEN_CELLS
+public fun isInCave(level: BlockGetter, pos: BlockPos): Boolean = openCells(level, pos) > CAVE
 
-private const val OPEN_CELLS = 70
+/**
+ * Whether the way from [from] to [to] goes into a cave or deeper into one.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun leadsIntoCave(level: BlockGetter, from: BlockPos, to: BlockPos): Boolean =
+    openCells(level, to).let { it > CAVE && it > openCells(level, from) }
+
+private fun openCells(level: BlockGetter, pos: BlockPos): Int =
+    BlockPos.betweenClosed(pos.offset(-4, -2, -4), pos.offset(4, 2, 4))
+        .count { level.getBlockState(it).getCollisionShape(level, it).isEmpty }
+
+private const val CAVE = 55

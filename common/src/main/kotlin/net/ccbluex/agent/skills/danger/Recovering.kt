@@ -22,6 +22,8 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.navigation.FED
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.eat.Eat
+import net.ccbluex.agent.skills.gather.depth
+import net.ccbluex.agent.skills.gather.digShaft
 import net.ccbluex.agent.skills.night.digIn
 import net.ccbluex.agent.skills.night.digOut
 import net.ccbluex.agent.skills.night.wallIn
@@ -30,7 +32,8 @@ import net.ccbluex.agent.world.entity.Inventory
 
 /**
  * Shuts itself in where it stands and waits until it has [health] again, or for a short while when it is too hungry to
- * heal, then digs itself free. False when it could not close the walls.
+ * heal, then digs on down where that is safe, out of reach of what waits outside, else itself free. False when it could
+ * not close the walls.
  *
  * @agent claude-opus-5-6
  */
@@ -45,7 +48,7 @@ public suspend fun Agent.recover(health: Float = 16f, maxTicks: Int = 1_200): Bo
         val limit = if (canHeal()) maxTicks else maxTicks / 6
         !player.isAlive || player.health >= health || ticks >= limit
     }
-    return digOut()
+    return depth() > ESCAPE_LEVELS && digShaft(ESCAPE_LEVELS) { true } > 0 || digOut()
 }
 
 private fun Agent.canHeal(): Boolean {
@@ -53,3 +56,5 @@ private fun Agent.canHeal(): Boolean {
     return player.foodData.foodLevel >= FED ||
         (0 until Inventory.INVENTORY_SIZE).any { Eat.isFood(player.inventory.getItem(it)) }
 }
+
+private const val ESCAPE_LEVELS = 6

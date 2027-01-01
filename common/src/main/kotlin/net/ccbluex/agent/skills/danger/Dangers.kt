@@ -58,6 +58,14 @@ public class Dangers {
     public var threat: Mob? = null
         private set
 
+    /**
+     * Whether more mobs are at the player than it can fight.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal var isOutnumbered: Boolean = false
+        private set
+
     private var calmTicks = 0
     private var engagedAt = 0L
     private var lastAir: Vec3? = null
@@ -98,6 +106,7 @@ public class Dangers {
         val hostiles = player.level().getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(ENGAGE_RANGE)) {
             it is Enemy && it.isAlive && !isPeaceful(it, player)
         }
+        isOutnumbered = hostiles.count(player::hasLineOfSight) >= GROUP
         val creeper = hostiles.filterIsInstance<Creeper>()
             .filter { it.distanceTo(player) < CREEPER_RANGE }
             .minByOrNull { it.distanceTo(player) }
@@ -138,7 +147,7 @@ public class Dangers {
         if (target == null) return threat != null && calm(agent)
         val outmatched = isOutmatched(agent, player, near, target)
         if (outmatched && near.isEmpty()) return threat != null && calm(agent)
-        if (outmatched && !sheltered) {
+        if (outmatched && !sheltered && !isCornered(player, target)) {
             val centre = near.fold(Vec3.ZERO) { sum, mob -> sum.add(mob.position()) }.scale(1.0 / near.size)
             agent.walkTo(player.position().add(away(player, centre)), 1.0)
             engage(agent, target, fight = false)
@@ -152,6 +161,15 @@ public class Dangers {
         !isArmed(player) || player.health <= RETREAT_HEALTH ||
             near.size > 1 && player.health < OUTNUMBERED_HEALTH ||
             threat === target && agent.ticks - engagedAt > FIGHT_TICKS
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun isCornered(player: Player, target: Mob): Boolean {
+        val feet = player.blockPosition()
+        return target.distanceTo(player) < CORNERED_RANGE &&
+            feet.y < player.level().getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, feet.x, feet.z) - 2
+    }
 
     private fun calm(agent: Agent): Boolean {
         if (++calmTicks < CALM_TICKS && threat?.isAlive == true) return true
@@ -267,6 +285,8 @@ public class Dangers {
         const val RETREAT_HEALTH = 8f
         const val OUTNUMBERED_HEALTH = 16f
         const val FIGHT_TICKS = 600
+        const val GROUP = 3
+        const val CORNERED_RANGE = 3.5
         const val SNOW_RANGE = 5
         const val AIR_RANGE = 8
     }

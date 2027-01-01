@@ -113,7 +113,7 @@ internal class SpeedrunSkills(
     }
 
     private suspend fun gather(step: Step.Gather): Boolean = agent.gather(step.resource, step.count) { cell ->
-        step.resource.depth == null || !isInCave(agent.body.level, cell)
+        step.resource == Resource.LOGS || !isInCave(agent.body.level, cell)
     }
 
     /**

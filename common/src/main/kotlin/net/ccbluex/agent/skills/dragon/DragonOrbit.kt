@@ -169,29 +169,6 @@ public object DragonOrbit {
     }
 
     /**
-     * Predicts the next [steps] holding-pattern [OrbitNode]s along [dragon]'s current ring and clockwise/counter-
-     * clockwise direction, matching `DragonHoldingPatternPhase.findNewTarget()`.
-     */
-    @JvmStatic
-    @JvmOverloads
-    public fun predictNextNodes(
-        dragon: EnderDragon,
-        steps: Int = 4,
-        origin: BlockPos = BlockPos.ZERO,
-        baseY: Int = DEFAULT_ORBIT_Y,
-    ): List<OrbitNode> {
-        val graph = nodes(origin, baseY)
-        val cw = isClockwise(dragon, origin)
-        var current = closestNode(dragon.position(), origin, baseY)
-        val predicted = ArrayList<OrbitNode>(steps)
-        repeat(steps.coerceAtLeast(0)) {
-            current = stepRingNode(current, cw)
-            predicted += graph[current]
-        }
-        return predicted
-    }
-
-    /**
      * Estimates ticks until [dragon] reaches [pillarTop] along its current orbit direction around [origin].
      */
     @JvmStatic
@@ -285,23 +262,6 @@ public object DragonOrbit {
                 !isBreathHazard(level, Vec3.atBottomCenterOf(cell))
         }
         return candidates.minByOrNull { it.distSqr(site.standPos) }
-    }
-
-    private fun stepRingNode(node: Int, clockwise: Boolean): Int = when {
-        node < OUTER_RING_COUNT -> {
-            val step = if (clockwise) 1 else OUTER_RING_COUNT - 1
-            (node + step) % OUTER_RING_COUNT
-        }
-        node < OUTER_RING_COUNT + MIDDLE_RING_COUNT -> {
-            val local = node - OUTER_RING_COUNT
-            val step = if (clockwise) 1 else MIDDLE_RING_COUNT - 1
-            OUTER_RING_COUNT + (local + step) % MIDDLE_RING_COUNT
-        }
-        else -> {
-            val local = node - OUTER_RING_COUNT - MIDDLE_RING_COUNT
-            val step = if (clockwise) 1 else INNER_RING_COUNT - 1
-            OUTER_RING_COUNT + MIDDLE_RING_COUNT + (local + step) % INNER_RING_COUNT
-        }
     }
 
     private fun hasIronBarCage(level: BlockGetter, pillarTop: BlockPos): Boolean {

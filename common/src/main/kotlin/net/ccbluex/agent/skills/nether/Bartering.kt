@@ -33,11 +33,9 @@ import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.InteractionHand
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.ItemEntity
 import net.ccbluex.agent.world.entity.Piglin
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 
 private const val PIGLIN_SEARCH_RANGE = 32.0
@@ -76,16 +74,6 @@ public data class BarterPit(
     public val standPos: BlockPos,
     public val piglinCount: Int,
 )
-
-/**
- * Whether [agent] currently wears any golden armour piece so nearby piglins remain neutral.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public fun Agent.isWearingGoldArmor(): Boolean =
-    listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
-        .any { body.player.getItemBySlot(it).item in GOLD_ARMOR }
 
 /**
  * Barters gold ingots in parallel with nearby adult piglins until [goals] are met, gold runs out, or [maxTrades]
@@ -380,6 +368,3 @@ private fun Agent.nearbyBarterDrops(center: Vec3): List<ItemEntity> =
 
 internal fun Agent.goldIngotSlot(): Int? =
     (0 until Inventory.INVENTORY_SIZE).firstOrNull { body.player.inventory.getItem(it).`is`(Items.GOLD_INGOT) }
-
-private val GOLD_ARMOR: Set<Item> =
-    setOf(Items.GOLDEN_HELMET, Items.GOLDEN_CHESTPLATE, Items.GOLDEN_LEGGINGS, Items.GOLDEN_BOOTS)

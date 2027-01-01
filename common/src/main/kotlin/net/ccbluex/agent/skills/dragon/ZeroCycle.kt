@@ -41,7 +41,6 @@ import kotlin.math.hypot
 
 private const val ZERO_CYCLE_MAX_HEAD_RANGE = 5.5
 private const val ZERO_CYCLE_CORE_RANGE = 4.2
-private const val ZERO_CYCLE_APPROACH_RANGE = 18.0
 private const val MAX_PILLAR_CLIMB_BLOCKS = 24
 
 /**
@@ -121,25 +120,6 @@ public object ZeroCycle {
     @JvmOverloads
     public fun predictHeadPosition(dragon: EnderDragon, ticksAhead: Int = 1): Vec3 =
         dragon.headPosition.add(dragon.deltaMovement.scale(ticksAhead.toDouble()))
-
-    /**
-     * Whether [dragon] is flying toward or turning directly over [bedCenter] within [approachRadius].
-     */
-    @JvmStatic
-    @JvmOverloads
-    public fun isApproachingPillar(
-        dragon: EnderDragon,
-        bedCenter: Vec3,
-        approachRadius: Double = ZERO_CYCLE_APPROACH_RANGE,
-    ): Boolean {
-        if (!dragon.isAlive || dragon.isDeadOrDying || dragon.phase == DragonPhase.DYING) return false
-        val toBed = bedCenter.subtract(dragon.headPosition)
-        val dist = toBed.length()
-        if (dist > approachRadius) return false
-        if (dist <= ZERO_CYCLE_MAX_HEAD_RANGE + 0.5) return true
-        val vel = dragon.deltaMovement
-        return vel.x * toBed.x + vel.z * toBed.z > 0.0
-    }
 
     /**
      * Whether detonating a pillar-top bed at [bedCenter] on this tick strikes [dragon]'s head at peak damage without

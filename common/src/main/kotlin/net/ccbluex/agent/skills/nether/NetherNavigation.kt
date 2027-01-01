@@ -26,9 +26,7 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.gather.nearestBlocks
-import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.skills.portal.PortalFrames
 import net.ccbluex.agent.skills.portal.PortalResult
 import net.ccbluex.agent.skills.portal.PortalSite
@@ -39,7 +37,6 @@ import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.MobEffects
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.hypot
 
 private const val STRUCTURE_MIN_SIGNATURE = 3
@@ -233,49 +230,6 @@ public suspend fun Agent.netherBlindTravel(
     val feet = body.player.blockPosition()
     val (tx, tz) = NetherStructures.blindTravelTarget(estimate, feet.x, feet.z)
     return netherBlindTravel(tx, tz, buildExitPortal)
-}
-
-/**
- * Safely bridges a short lava or magma hazard toward [target] using carried building blocks with safeWalk enabled.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-@JvmOverloads
-public suspend fun Agent.bridgeNetherGap(target: Vec3, maxBlocks: Int = 8): Boolean {
-    if (isNearFireHazard() && !body.player.hasEffect(MobEffects.FIRE_RESISTANCE)) {
-        drinkFireResistance()
-    }
-    val dir = cardinalDirectionTowards(target.subtract(body.player.position()))
-    body.safeWalk = true
-    var placed = 0
-    try {
-        repeat(maxBlocks) {
-            if (!body.player.isAlive) return placed > 0
-            val aheadFloor = body.player.blockPosition().relative(dir).below()
-            val stepped = coverGapAhead(aheadFloor) ?: return placed > 0
-            if (stepped) placed++
-            walkTo(Vec3.atBottomCenterOf(body.player.blockPosition().relative(dir)), 0.4)
-        }
-    } finally {
-        body.safeWalk = false
-    }
-    return placed > 0
-}
-
-private fun cardinalDirectionTowards(delta: Vec3): Direction = if (abs(delta.x) >= abs(delta.z)) {
-    if (delta.x >= 0.0) Direction.EAST else Direction.WEST
-} else {
-    if (delta.z >= 0.0) Direction.SOUTH else Direction.NORTH
-}
-
-private suspend fun Agent.coverGapAhead(aheadFloor: BlockPos): Boolean? {
-    val floorState = body.level.getBlockState(aheadFloor)
-    val hazard = floorState.canBeReplaced() || floorState.`is`(Blocks.LAVA) || floorState.`is`(Blocks.MAGMA_BLOCK)
-    if (!hazard) return false
-    val slot = body.player.inventory.buildingBlockSlot() ?: return null
-    val targetCell = if (floorState.`is`(Blocks.MAGMA_BLOCK)) aheadFloor.above() else aheadFloor
-    return placeBlock(slot, targetCell)
 }
 
 private suspend fun <T> Agent.walkNetherSafely(target: Vec3, arrivalRadius: Double, detect: () -> T?): T? {
