@@ -1,0 +1,145 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use parking_lot::Mutex;
+use std::env;
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+const PROPERTIES: &str = "online-mode=false
+white-list=false
+level-type=minecraft:flat
+generate-structures=false
+spawn-protection=0
+difficulty=peaceful
+gamemode=survival
+max-players=500
+view-distance=5
+simulation-distance=5
+allow-flight=true
+enforce-secure-profile=false
+pause-when-empty-seconds=-1
+sync-chunk-writes=false
+";
+
+/// @agent claude-opus-5-6
+pub struct Server {
+    process: Child,
+    input: Mutex<ChildStdin>,
+    lines: Arc<Mutex<Vec<String>>>,
+    folder: PathBuf,
+    pub port: u16,
+}
+
+impl Server {
+    pub fn start(name: &str) -> Self {
+        let jar = env::var("MINECRAFT_SERVER").expect("MINECRAFT_SERVER names the server's jar");
+        let jar = fs::canonicalize(jar).expect("the server's jar exists");
+        let port = TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port")
+            .port();
+        let folder = env::temp_dir().join(format!("minecraft-agent-{name}-{port}"));
+        fs::create_dir_all(&folder).expect("a folder for the server");
+        fs::write(folder.join("eula.txt"), "eula=true\n").expect("a folder for the server");
+        let properties = format!("{PROPERTIES}server-port={port}\n");
+        fs::write(folder.join("server.properties"), properties).expect("a folder for the server");
+        let libraries = jar.with_file_name("bundle");
+        let mut process = Command::new("java")
+            .arg("-Xmx2g")
+            .arg(format!("-DbundlerRepoDir={}", libraries.display()))
+            .arg("-jar")
+            .arg(&jar)
+            .arg("nogui")
+            .current_dir(&folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("java runs");
+        let input = process.stdin.take().expect("a piped input");
+        let output = process.stdout.take().expect("a piped output");
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let (is_done, done) = mpsc::channel();
+        let all = Arc::clone(&lines);
+        thread::spawn(move || {
+            for line in BufReader::new(output).lines().map_while(Result::ok) {
+                if line.contains("Done (") {
+                    let _ = is_done.send(());
+                }
+                all.lock().push(line);
+            }
+        });
+        let server = Self {
+            process,
+            input: Mutex::new(input),
+            lines,
+            folder,
+            port,
+        };
+        if done.recv_timeout(Duration::from_secs(120)).is_err() {
+            panic!("the server did not start: {:#?}", server.lines());
+        }
+        for rule in [
+            "advance_time false",
+            "advance_weather false",
+            "spawn_mobs false",
+            "random_tick_speed 0",
+            "fall_damage false",
+        ] {
+            server.run(&format!("gamerule {rule}"));
+        }
+        server
+    }
+
+    pub fn address(&self) -> String {
+        format!("127.0.0.1:{}", self.port)
+    }
+
+    pub fn run(&self, command: &str) {
+        writeln!(self.input.lock(), "{command}").expect("the server runs");
+    }
+
+    pub fn lines(&self) -> Vec<String> {
+        self.lines.lock().clone()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = writeln!(self.input.lock(), "stop");
+        let since = Instant::now();
+        while since.elapsed() < Duration::from_secs(20) {
+            if let Ok(Some(_)) = self.process.try_wait() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}

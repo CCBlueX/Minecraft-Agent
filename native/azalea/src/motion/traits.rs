@@ -1,0 +1,71 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::AttributeValues;
+use azalea::entity::inventory::Inventory;
+use azalea::entity::{ActiveEffects, PlayerAbilities};
+use azalea::local_player::Hunger;
+use azalea::registry::builtin::{Attribute, ItemKind, MobEffect};
+use azalea::registry::item::components::EquipmentSlot;
+use minecraft_agent::simulation::MotionTraits;
+
+/// @agent claude-opus-5-6
+pub(super) fn traits(
+    attributes: &AttributeValues,
+    effects: &ActiveEffects,
+    inventory: &Inventory,
+    hunger: &Hunger,
+    abilities: &PlayerAbilities,
+) -> MotionTraits {
+    let vanilla = MotionTraits::default();
+    let value = |attribute: Attribute, default: f32| {
+        let value = attributes.get(attribute);
+        value.map_or(default, |value| value as f32)
+    };
+    let speed = attributes.get(Attribute::MovementSpeed);
+    let has = |effect: MobEffect| effects.get(effect).is_some();
+    let boots = inventory.get_equipment(EquipmentSlot::Feet);
+    MotionTraits {
+        sneaking_speed: value(Attribute::SneakingSpeed, vanilla.sneaking_speed),
+        jump_strength: value(Attribute::JumpStrength, vanilla.jump_strength),
+        jump_boost: effects
+            .get_level(MobEffect::JumpBoost)
+            .map_or(0.0, |level| 0.1 * (level as f32 + 1.0)),
+        step_height: value(Attribute::StepHeight, vanilla.step_height),
+        gravity: attributes
+            .get(Attribute::Gravity)
+            .unwrap_or(vanilla.gravity),
+        friction_modifier: value(Attribute::FrictionModifier, vanilla.friction_modifier),
+        air_drag_modifier: value(Attribute::AirDragModifier, vanilla.air_drag_modifier),
+        water_efficiency: value(Attribute::WaterMovementEfficiency, vanilla.water_efficiency),
+        movement_efficiency: value(Attribute::MovementEfficiency, vanilla.movement_efficiency),
+        bounciness: attributes
+            .get(Attribute::Bounciness)
+            .unwrap_or(vanilla.bounciness),
+        scale: value(Attribute::Scale, vanilla.scale),
+        levitation: effects.get_level(MobEffect::Levitation),
+        has_slow_falling: has(MobEffect::SlowFalling),
+        has_dolphins_grace: has(MobEffect::DolphinsGrace),
+        has_weaving: has(MobEffect::Weaving),
+        walks_on_powder_snow: boots.is_some_and(|boots| boots.kind() == ItemKind::LeatherBoots),
+        can_sprint: hunger.is_enough_to_sprint() || abilities.can_fly,
+        ..vanilla
+    }
+    .with_speed(speed.unwrap_or(f64::from(0.1f32)))
+}
