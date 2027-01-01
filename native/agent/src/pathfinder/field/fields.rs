@@ -104,8 +104,6 @@ pub struct Fields {
     settings: Settings,
     spare: Mutex<Vec<Cpu>>,
     pace: Mutex<Pace>,
-    #[cfg(feature = "gpu")]
-    driver: Driver,
 }
 
 impl Fields {
@@ -125,9 +123,9 @@ impl Fields {
         self.settings
     }
 
-    #[cfg(feature = "gpu")]
-    pub fn driver(&self) -> &Driver {
-        &self.driver
+    pub fn stop_gpu() {
+        #[cfg(feature = "gpu")]
+        Driver::shared().stop();
     }
 
     pub fn fill(&self, flood: &Flood) -> Option<Filled> {
@@ -196,7 +194,7 @@ impl Fields {
         flood: &Flood,
         limit: Duration,
     ) -> Result<(Levels, Stages), Option<Reason>> {
-        self.driver.fill(self.settings, flood, limit)
+        Driver::shared().fill(self.settings, flood, limit)
     }
 
     #[cfg(not(feature = "gpu"))]

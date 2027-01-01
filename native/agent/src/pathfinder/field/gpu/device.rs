@@ -18,9 +18,11 @@
  */
 
 use super::GpuError;
+use crate::pathfinder::field::Settings;
+use std::sync::OnceLock;
 use wgpu::{
-    Adapter, Backends, Device, DeviceDescriptor, DeviceType, DownlevelFlags, Features, Instance,
-    InstanceDescriptor, InstanceFlags, Limits, Queue,
+    Adapter, AdapterInfo, Backends, Device, DeviceDescriptor, DeviceType, DownlevelFlags, Features,
+    Instance, InstanceDescriptor, InstanceFlags, Limits, Queue,
 };
 
 /// @agent claude-opus-5-6
@@ -30,13 +32,22 @@ pub struct Adapters {
     pub with_integrated: bool,
 }
 
-impl Adapters {
-    fn rank(self, adapter: &Adapter) -> Option<u32> {
-        let flags = adapter.get_downlevel_capabilities().flags;
-        if !flags.contains(DownlevelFlags::COMPUTE_SHADERS | DownlevelFlags::INDIRECT_EXECUTION) {
-            return None;
+impl From<Settings> for Adapters {
+    fn from(settings: Settings) -> Self {
+        Self {
+            with_software: settings.with_software,
+            with_integrated: settings.with_integrated,
         }
-        match adapter.get_info().device_type {
+    }
+}
+
+impl Adapters {
+    pub fn allow_more_than(self, other: Self) -> bool {
+        self.with_software && !other.with_software || self.with_integrated && !other.with_integrated
+    }
+
+    pub(super) fn rank(self, device: DeviceType) -> Option<u32> {
+        match device {
             DeviceType::DiscreteGpu => Some(0),
             DeviceType::VirtualGpu => Some(1),
             DeviceType::IntegratedGpu => self.with_integrated.then_some(2),
@@ -44,17 +55,33 @@ impl Adapters {
             DeviceType::Other => None,
         }
     }
+
+    fn rank_of(self, adapter: &Adapter) -> Option<u32> {
+        let flags = adapter.get_downlevel_capabilities().flags;
+        if !flags.contains(DownlevelFlags::COMPUTE_SHADERS | DownlevelFlags::INDIRECT_EXECUTION) {
+            return None;
+        }
+        self.rank(adapter.get_info().device_type)
+    }
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn request(adapters: Adapters) -> Result<(String, Device, Queue), GpuError> {
-    let mut descriptor = InstanceDescriptor::new_without_display_handle();
-    descriptor.flags -= InstanceFlags::VALIDATION_INDIRECT_CALL;
-    let instance = Instance::new(descriptor);
+fn instance() -> &'static Instance {
+    static INSTANCE: OnceLock<Instance> = OnceLock::new();
+    INSTANCE.get_or_init(|| {
+        let mut descriptor = InstanceDescriptor::new_without_display_handle();
+        descriptor.flags = InstanceFlags::empty();
+        Instance::new(descriptor)
+    })
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn request(adapters: Adapters) -> Result<(AdapterInfo, Device, Queue), GpuError> {
+    let instance = instance();
     let found = pollster::block_on(instance.enumerate_adapters(Backends::PRIMARY));
     let ranked = found
         .into_iter()
-        .filter_map(|adapter| Some((adapters.rank(&adapter)?, adapter)));
+        .filter_map(|adapter| Some((adapters.rank_of(&adapter)?, adapter)));
     let (_, adapter) = ranked
         .min_by_key(|(rank, _)| *rank)
         .ok_or(GpuError::Missing)?;
@@ -70,5 +97,5 @@ pub(super) fn request(adapters: Adapters) -> Result<(String, Device, Queue), Gpu
     };
     let (device, queue) = pollster::block_on(adapter.request_device(&descriptor))
         .map_err(|error| GpuError::Lost(error.to_string()))?;
-    Ok((adapter.get_info().name, device, queue))
+    Ok((adapter.get_info(), device, queue))
 }

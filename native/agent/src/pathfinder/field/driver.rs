@@ -20,69 +20,91 @@
 use super::fields::{Choice, Reason, Settings, lock};
 use super::gpu::{Adapters, Gpu, GpuError};
 use super::{Flood, Levels, Stages};
-use std::mem::replace;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::mem::{forget, replace};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread::Builder;
 use std::time::{Duration, Instant};
 
 /// @agent claude-opus-5-6
-#[derive(Debug, Default)]
+#[derive(Debug)]
 enum State {
-    #[default]
     Idle,
     Starting,
     Ready(Box<Gpu>),
     Busy,
     Lost(Instant),
-    Missing,
+    Missing(Adapters),
+    Stopped,
 }
 
 /// @agent claude-opus-5-6
-#[derive(Debug, Default)]
-struct Shared {
-    state: Mutex<State>,
-    has_started: Condvar,
-}
-
-/// @agent claude-opus-5-6
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Driver {
-    shared: Arc<Shared>,
+    state: Mutex<State>,
+    has_settled: Condvar,
     losses: Mutex<u32>,
 }
 
 impl Driver {
-    pub fn start(&self, settings: Settings) {
-        let mut state = lock(&self.shared.state);
+    pub fn shared() -> &'static Self {
+        static SHARED: Driver = Driver {
+            state: Mutex::new(State::Idle),
+            has_settled: Condvar::new(),
+            losses: Mutex::new(0),
+        };
+        &SHARED
+    }
+
+    pub fn start(&'static self, settings: Settings) {
+        let adapters = Adapters::from(settings);
+        let mut state = lock(&self.state);
         let can_start = match &*state {
             State::Idle => true,
             State::Lost(at) => *lock(&self.losses) < 2 && at.elapsed() > Duration::from_secs(5),
+            State::Missing(tried) => adapters.allow_more_than(*tried),
             _ => false,
         };
         if !can_start {
             return;
         }
         *state = State::Starting;
-        let shared = Arc::clone(&self.shared);
-        let adapters = Adapters {
-            with_software: settings.with_software,
-            with_integrated: settings.with_integrated,
-        };
         let started = Builder::new().name("Agent GPU".into()).spawn(move || {
             let gpu = std::panic::catch_unwind(|| Gpu::open(adapters));
-            *lock(&shared.state) = match gpu {
+            self.settle(match gpu {
                 Ok(Ok(gpu)) => State::Ready(Box::new(gpu)),
-                _ => State::Missing,
-            };
-            shared.has_started.notify_all();
+                _ => State::Missing(adapters),
+            });
         });
         if started.is_err() {
-            *state = State::Missing;
+            *state = State::Missing(adapters);
         }
     }
 
+    pub fn stop(&self) {
+        let state = lock(&self.state);
+        let limit = Duration::from_secs(2);
+        let is_working = |state: &mut State| matches!(state, State::Starting | State::Busy);
+        let waited = self
+            .has_settled
+            .wait_timeout_while(state, limit, is_working);
+        let (mut state, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        if let State::Ready(gpu) = replace(&mut *state, State::Stopped) {
+            forget(gpu);
+        }
+    }
+
+    fn settle(&self, next: State) {
+        let mut state = lock(&self.state);
+        if !matches!(*state, State::Stopped) {
+            *state = next;
+        } else if let State::Ready(gpu) = next {
+            forget(gpu);
+        }
+        self.has_settled.notify_all();
+    }
+
     pub fn adapter(&self) -> Option<String> {
-        match &*lock(&self.shared.state) {
+        match &*lock(&self.state) {
             State::Ready(gpu) => Some(gpu.name().to_owned()),
             _ => None,
         }
@@ -90,29 +112,38 @@ impl Driver {
 
     #[cfg(test)]
     pub fn lose(&self) {
-        if let State::Ready(gpu) = &*lock(&self.shared.state) {
+        if let State::Ready(gpu) = &*lock(&self.state) {
             gpu.lose();
         }
     }
 
+    #[cfg(test)]
+    pub fn recover(&self) {
+        let mut state = lock(&self.state);
+        if !matches!(*state, State::Ready(_)) {
+            *state = State::Idle;
+            *lock(&self.losses) = 0;
+        }
+    }
+
     pub(super) fn fill(
-        &self,
+        &'static self,
         settings: Settings,
         flood: &Flood,
         limit: Duration,
     ) -> Result<(Levels, Stages), Option<Reason>> {
         self.start(settings);
-        let mut gpu = self.take(settings.choice == Choice::Gpu).map_err(Some)?;
+        let mut gpu = self.take(settings).map_err(Some)?;
         let fill = std::panic::AssertUnwindSafe(|| gpu.fill(flood, limit));
         let filled = std::panic::catch_unwind(fill);
         let filled = filled.unwrap_or_else(|_| Err(GpuError::Lost("it panicked".into())));
-        let mut state = lock(&self.shared.state);
-        *state = if let Err(GpuError::Lost(_)) = filled {
+        self.settle(if let Err(GpuError::Lost(_)) = filled {
+            drop(gpu);
             *lock(&self.losses) += 1;
             State::Lost(Instant::now())
         } else {
             State::Ready(gpu)
-        };
+        });
         match filled {
             Ok(found) => Ok(found),
             Err(GpuError::Cancelled) => Err(None),
@@ -122,15 +153,17 @@ impl Driver {
         }
     }
 
-    fn take(&self, can_wait: bool) -> Result<Box<Gpu>, Reason> {
-        let state = lock(&self.shared.state);
+    fn take(&self, settings: Settings) -> Result<Box<Gpu>, Reason> {
+        let state = lock(&self.state);
+        let can_wait = settings.choice == Choice::Gpu;
         let is_starting = |state: &mut State| can_wait && matches!(state, State::Starting);
         let limit = Duration::from_secs(10);
-        let started = &self.shared.has_started;
-        let waited = started.wait_timeout_while(state, limit, is_starting);
+        let waited = self
+            .has_settled
+            .wait_timeout_while(state, limit, is_starting);
         let (mut state, _) = waited.unwrap_or_else(PoisonError::into_inner);
         match replace(&mut *state, State::Busy) {
-            State::Ready(gpu) => Ok(gpu),
+            State::Ready(gpu) if gpu.fits(Adapters::from(settings)) => Ok(gpu),
             other => {
                 let reason = match other {
                     State::Lost(_) => Reason::Lost,

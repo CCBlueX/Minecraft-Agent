@@ -83,3 +83,12 @@ pub unsafe extern "C" fn ma_fields_new(
 pub unsafe extern "C" fn ma_fields_free(fields: *mut Arc<Fields>) -> i32 {
     unsafe { free(fields) }
 }
+
+/// @agent claude-opus-5-6
+#[unsafe(no_mangle)]
+pub extern "C" fn ma_gpu_stop() -> i32 {
+    guard(|| {
+        Fields::stop_gpu();
+        Ok(0)
+    })
+}

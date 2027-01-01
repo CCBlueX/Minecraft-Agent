@@ -100,6 +100,16 @@ public class NativeFields(choice: FieldChoice, withSoftware: Boolean = false, wi
     private object Functions {
         val NEW = NativeLibrary.function("ma_fields_new", JAVA_BYTE, JAVA_BYTE, JAVA_BYTE, ADDRESS)
         val FREE = NativeLibrary.function("ma_fields_free", ADDRESS)
+        val STOP = NativeLibrary.function("ma_gpu_stop")
+
+        init {
+            // A driver cleans up when the process exits, which may crash while another thread still uses it
+            try {
+                Runtime.getRuntime().addShutdownHook(Thread({ STOP.invoke() }, "Agent GPU stop"))
+            } catch (_: IllegalStateException) {
+                STOP.invoke()
+            }
+        }
     }
 
     @InternalAgentApi

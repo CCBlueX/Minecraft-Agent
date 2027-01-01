@@ -43,7 +43,9 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
   faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
   (`testdata/floods.txt`: region, bricks, open cells, steps, ms on CPU and GPU, cells reached every 8 steps).
-  `-PnativeFeatures=gpu` builds the library with it.
+  `-PnativeFeatures=gpu` builds the library with it. All `Fields` share one device that is never closed: the Vulkan
+  loader crashes when one thread opens or closes a device while another names objects, opens one or makes a swapchain.
+  `ma_gpu_stop` ends its work before the host quits.
 - Gradle builds the library for this machine only; `-Pnatives=<dir>` takes `<target>/<file>` of all eight targets as the
   `natives` jobs of `build.yml` build them, and publishing to a repository fails without all of them. A new target goes
   into `agent.natives`, both matrices of `build.yml`, `about.toml` and `NativeTarget`.

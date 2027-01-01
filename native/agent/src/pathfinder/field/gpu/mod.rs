@@ -31,8 +31,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use wgpu::{
-    BufferAsyncError, CommandEncoder, ComputePassDescriptor, ComputePassTimestampWrites, Device,
-    MapMode, PollType, Queue,
+    AdapterInfo, BufferAsyncError, CommandEncoder, ComputePassDescriptor,
+    ComputePassTimestampWrites, Device, MapMode, PollType, Queue,
 };
 
 /// @agent claude-opus-5-6
@@ -60,7 +60,7 @@ struct Done {
 /// @agent claude-opus-5-6
 #[derive(Debug)]
 pub struct Gpu {
-    name: String,
+    info: AdapterInfo,
     device: Device,
     queue: Queue,
     kernel: Kernel,
@@ -73,7 +73,7 @@ pub struct Gpu {
 
 impl Gpu {
     pub fn open(adapters: Adapters) -> Result<Self, GpuError> {
-        let (name, device, queue) = device::request(adapters)?;
+        let (info, device, queue) = device::request(adapters)?;
         let is_lost = Arc::new(AtomicBool::new(false));
         let lost = Arc::clone(&is_lost);
         device.on_uncaptured_error(Arc::new(move |_| lost.store(true, Relaxed)));
@@ -81,7 +81,7 @@ impl Gpu {
         device.set_device_lost_callback(move |_, _| lost.store(true, Relaxed));
         let kernel = Kernel::new(&device);
         let mut gpu = Self {
-            name,
+            info,
             device,
             queue,
             kernel,
@@ -116,7 +116,11 @@ impl Gpu {
     }
 
     pub fn name(&self) -> &str {
-        &self.name
+        &self.info.name
+    }
+
+    pub fn fits(&self, adapters: Adapters) -> bool {
+        adapters.rank(self.info.device_type).is_some()
     }
 
     #[cfg(test)]

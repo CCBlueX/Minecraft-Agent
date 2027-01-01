@@ -21,11 +21,13 @@ use super::field::random_flood;
 use crate::math::IVec3;
 use crate::pathfinder::field::{Backend, Choice, Cpu, Fields, Flood, Reason, Settings};
 #[cfg(feature = "gpu")]
-use crate::pathfinder::field::{Filled, Pace, Stages, Work};
+use crate::pathfinder::field::{Driver, Filled, Pace, Stages, Work};
 use crate::pathfinder::space::Bricks;
 use fastrand::Rng;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+#[cfg(feature = "gpu")]
+use std::sync::{Mutex, MutexGuard, PoisonError};
 #[cfg(feature = "gpu")]
 use std::time::{Duration, Instant};
 
@@ -36,6 +38,15 @@ fn fields(choice: Choice) -> Fields {
         with_software: true,
         with_integrated: true,
     })
+}
+
+/// @agent claude-opus-5-6
+#[cfg(feature = "gpu")]
+fn take_gpu() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
+    Driver::shared().recover();
+    turn
 }
 
 /// @agent claude-opus-5-6
@@ -75,6 +86,8 @@ fn stays_on_the_cpu_when_asked_or_small() {
 
 #[test]
 fn stops_when_cancelled() {
+    #[cfg(feature = "gpu")]
+    let _turn = take_gpu();
     let mut flood = open_flood(IVec3::splat(4));
     flood.cancel = Some(Arc::new(AtomicBool::new(true)));
     for choice in [Choice::Cpu, Choice::Gpu, Choice::Auto] {
@@ -95,6 +108,7 @@ fn has_no_gpu() {
 #[cfg(feature = "gpu")]
 #[test]
 fn gpu_counts_like_the_cpu() {
+    let _turn = take_gpu();
     let fields = fields(Choice::Gpu);
     let mut random = Rng::with_seed(8);
     let mut cpu = Cpu::default();
@@ -113,12 +127,13 @@ fn gpu_counts_like_the_cpu() {
 #[cfg(feature = "gpu")]
 #[test]
 fn goes_on_when_the_device_is_lost() {
+    let _turn = take_gpu();
     let fields = fields(Choice::Gpu);
     let flood = open_flood(IVec3::new(9, 5, 7));
     let expected = Cpu::default().fill(&flood);
     let filled = fields.fill(&flood).expect("nothing cancels it");
     assert_eq!(filled.report.backend, Backend::Gpu);
-    fields.driver().lose();
+    Driver::shared().lose();
     for _ in 0..3 {
         let filled = fields.fill(&flood).expect("nothing cancels it");
         assert_eq!(filled.report.backend, Backend::Cpu);
@@ -130,6 +145,7 @@ fn goes_on_when_the_device_is_lost() {
 #[cfg(feature = "gpu")]
 #[test]
 fn refuses_software_adapters() {
+    let _turn = take_gpu();
     let fields = Fields::new(Settings {
         choice: Choice::Gpu,
         ..Settings::default()
@@ -144,7 +160,45 @@ fn refuses_software_adapters() {
 
 #[cfg(feature = "gpu")]
 #[test]
+fn many_fields_share_a_device() {
+    let _turn = take_gpu();
+    let flood = open_flood(IVec3::new(9, 5, 7));
+    let expected = Cpu::default().fill(&flood);
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                for _ in 0..50 {
+                    let filled = fields(Choice::Gpu)
+                        .fill(&flood)
+                        .expect("nothing cancels it");
+                    let reason = filled.report.reason;
+                    assert!(matches!(reason, Reason::Asked | Reason::Busy), "{reason:?}");
+                    assert_eq!(Some(&filled.levels), expected.as_ref());
+                }
+            });
+        }
+    });
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn stays_on_the_cpu_once_stopped() {
+    let _turn = take_gpu();
+    Driver::shared().start(fields(Choice::Gpu).settings());
+    Fields::stop_gpu();
+    let flood = open_flood(IVec3::new(9, 5, 7));
+    let filled = fields(Choice::Gpu)
+        .fill(&flood)
+        .expect("nothing cancels it");
+    assert_eq!(filled.report.backend, Backend::Cpu);
+    assert_eq!(filled.report.reason, Reason::Missing);
+    assert_eq!(Some(filled.levels), Cpu::default().fill(&flood));
+}
+
+#[cfg(feature = "gpu")]
+#[test]
 fn chooses_by_time() {
+    let _turn = take_gpu();
     let fields = fields(Choice::Auto);
     let flood = open_flood(IVec3::new(48, 32, 48));
     let mut reasons = Vec::new();
@@ -191,6 +245,7 @@ fn fill_handed_over(flood: &Flood, cpu: Duration, gpu: Duration) -> Filled {
 #[cfg(feature = "gpu")]
 #[test]
 fn hands_over_to_the_gpu() {
+    let _turn = take_gpu();
     let flood = open_flood(IVec3::new(24, 16, 24));
     let filled = fill_handed_over(&flood, Duration::from_secs(100), Duration::from_secs(5));
     assert_eq!(filled.report.backend, Backend::Gpu);
@@ -200,6 +255,7 @@ fn hands_over_to_the_gpu() {
 #[cfg(feature = "gpu")]
 #[test]
 fn goes_on_when_the_gpu_is_late() {
+    let _turn = take_gpu();
     let flood = open_flood(IVec3::new(24, 16, 24));
     let filled = fill_handed_over(&flood, Duration::from_secs(1), Duration::from_nanos(1));
     assert_eq!(filled.report.backend, Backend::Cpu);

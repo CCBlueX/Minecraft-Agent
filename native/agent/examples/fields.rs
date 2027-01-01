@@ -19,7 +19,7 @@
 
 use minecraft_agent::math::{BlockPos, IVec3};
 use minecraft_agent::pathfinder::field::{
-    Backend, Choice, Fields, Flood, Reason, Report, Settings,
+    Backend, Choice, Driver, Fields, Flood, Reason, Report, Settings,
 };
 use minecraft_agent::pathfinder::flight::Abilities;
 use minecraft_agent::pathfinder::space::{Bricks, Space};
@@ -167,6 +167,6 @@ fn main() {
 
     println!(
         "gpu: {}",
-        gpu.driver().adapter().as_deref().unwrap_or("none")
+        Driver::shared().adapter().as_deref().unwrap_or("none")
     );
 }
