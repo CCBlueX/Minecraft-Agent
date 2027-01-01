@@ -51,6 +51,7 @@ import net.ccbluex.agent.world.block.Fluid as AgentFluid
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack as AgentItemStack
+import net.minecraft.world.entity.player.Inventory.SLOT_OFFHAND
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -298,7 +299,12 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
         isUsingItem = false
     }
 
-    override fun swapWithOffhand(inventorySlot: Int) = Unit
+    override fun swapWithOffhand(inventorySlot: Int) {
+        val inventory = harness.mcPlayer.inventory
+        val offhand = inventory.getItem(SLOT_OFFHAND)
+        inventory.setItem(SLOT_OFFHAND, inventory.getItem(inventorySlot))
+        inventory.setItem(inventorySlot, offhand)
+    }
 
     override fun drop(inventorySlot: Int, wholeStack: Boolean) {
         val stack = harness.mcPlayer.inventory.getItem(inventorySlot)

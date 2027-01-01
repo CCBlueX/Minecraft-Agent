@@ -76,6 +76,7 @@ public suspend fun Agent.explore(): Boolean {
  */
 private suspend fun Agent.exploreTo(pos: BlockPos): Boolean {
     listener.step("exploring towards ${pos.toShortString()}")
+    if (depth() > DEEP) climbToSurface()
     val ending = goTo(Vec3.atBottomCenterOf(pos), 4.0)
     if (ending == Ending.UNREACHABLE) exploreAngle = (exploreAngle + PI / 2) % (PI * 2)
     return ending == Ending.ARRIVED
@@ -105,5 +106,11 @@ internal suspend fun Agent.walkToSurface(what: String, radius: Double, match: (B
     } ?: return false
     walkedTo += found
     listener.step("walking to $what at ${found.toShortString()}")
+    if (depth() > DEEP) climbToSurface()
     return goTo(Vec3.atBottomCenterOf(found.above()), radius) == Ending.ARRIVED
 }
+
+/**
+ * From here on down a walk to the surface starts straight up.
+ */
+private const val DEEP = 6

@@ -125,7 +125,7 @@ public class Speedrun @JvmOverloads constructor(
             recovery?.isActive == true -> if (!dangers.tick(agent, sheltered = true)) scope.tick()
             isBeaten(agent) -> {
                 nextRecovery = agent.ticks + RECOVERY_PAUSE
-                recovery = interrupt(agent) { agent.recover() }
+                recovery = interrupt(agent) { if (!agent.recover()) nextRecovery = agent.ticks + RECOVERY_RETRY }
             }
             agent.body.level.dimension() == Level.OVERWORLD && dangers.tick(agent, sheltered = false) -> Unit
             else -> scope.tick()
@@ -250,5 +250,6 @@ public class Speedrun @JvmOverloads constructor(
         const val NOT_STARTED = -1L
         const val BEATEN_HEALTH = 10f
         const val RECOVERY_PAUSE = 300
+        const val RECOVERY_RETRY = 20
     }
 }

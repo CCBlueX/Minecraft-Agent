@@ -31,23 +31,20 @@ import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.bestSlot
-import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.dragon.DragonTactics
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.gather.pickUpItems
+import net.ccbluex.agent.skills.gather.pillarUp
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
-import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.skills.useBlock
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
-import net.ccbluex.agent.world.Input
-import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BedPart
 import net.ccbluex.agent.world.block.BlockEntityType
@@ -60,7 +57,6 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 
-private const val PILLAR_STEP_TIMEOUT = 35
 private const val GOLEM_PILLAR_REACH = 4.6
 private const val CHEST_TAKE_INTERVAL = 2
 
@@ -189,30 +185,6 @@ public object OverworldStructures {
             else -> 0
         }
     }
-}
-
-/**
- * Pillars straight up [height] blocks by jumping and placing carried building blocks directly beneath the player's
- * feet; true once the player stands at least [height] blocks higher.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-@JvmOverloads
-public suspend fun Agent.pillarUp(height: Int = 3): Boolean {
-    if (height <= 0) return true
-    val startY = body.player.blockY
-    val targetY = startY + height
-    val center = Vec3.atBottomCenterOf(body.player.blockPosition())
-    if (body.player.position().distanceTo(center) > 0.25) {
-        goTo(center, 0.2)
-    }
-    var placed = 0
-    while (body.player.isAlive && body.player.blockY < targetY && placed < height + 2) {
-        if (!pillarOneBlock()) break
-        placed++
-    }
-    return body.player.blockY >= targetY
 }
 
 /**
@@ -352,44 +324,6 @@ private suspend fun Agent.killVillageGolemIfNeeded(site: VillageSite): Int {
     if (!ironNeeded) return 0
     val golem = site.ironGolems.firstOrNull { it.isAlive } ?: return 0
     return if (killIronGolemOnPillar(golem)) 1 else 0
-}
-
-private suspend fun Agent.pillarOneBlock(): Boolean {
-    val slot = body.player.inventory.buildingBlockSlot()
-        ?: return false
-    val level = body.level
-    val placePos = body.player.blockPosition()
-    val support = placePos.below()
-    if (!level.getBlockState(placePos.above(2)).canBeReplaced()) return false
-    var placed = false
-    try {
-        val hotbar = hold(slot)
-        tickUntil { elapsed ->
-            val player = body.player
-            if (!player.isAlive || elapsed >= PILLAR_STEP_TIMEOUT) return@tickUntil true
-            body.selectHotbarSlot(hotbar)
-            body.look(ViewRotation(player.yRot, 89f), LookPurpose.STEER)
-            if (!level.getBlockState(placePos).canBeReplaced()) {
-                placed = true
-                takeMovement()
-                return@tickUntil player.onGround() && player.blockY > placePos.y
-            }
-            press(Input.EMPTY.copy(jump = player.onGround() || player.deltaMovement.y > 0.0), exact = true)
-            placeUnderFeet(placePos, support)
-            false
-        }
-    } finally {
-        body.releaseHotbarSlot()
-    }
-    return placed && !level.getBlockState(placePos).canBeReplaced()
-}
-
-private fun Agent.placeUnderFeet(placePos: BlockPos, support: BlockPos) {
-    val player = body.player
-    if (player.y < placePos.y + 1.01 || player.boundingBox.intersects(AABB(placePos))) return
-    val hit = sentHit(support, Direction.UP) ?: return
-    navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
-    body.swing(InteractionHand.MAIN_HAND)
 }
 
 private suspend fun Agent.stepOffPillar(target: Vec3) {

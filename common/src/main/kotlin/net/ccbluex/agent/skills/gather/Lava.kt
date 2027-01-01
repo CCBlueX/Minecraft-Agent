@@ -35,6 +35,7 @@ import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.Blocks
+import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
@@ -64,9 +65,29 @@ public suspend fun Agent.fillLava(): Boolean {
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public suspend fun Agent.fillWater(): Boolean =
-    fillFluid(Blocks.WATER, Items.WATER_BUCKET) == true ||
+public suspend fun Agent.fillWater(): Boolean {
+    if (slotOfItem(Items.BUCKET) == null && slotOfItem(Items.WATER_BUCKET) == null && !pourLavaAway()) return false
+    return fillFluid(Blocks.WATER, Items.WATER_BUCKET) == true ||
         walkToSurface("water", 4.0) { it.`is`(Blocks.WATER) } || explore()
+}
+
+/**
+ * Empties a lava bucket two blocks ahead and walks away from it.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.pourLavaAway(): Boolean {
+    if (slotOfItem(Items.LAVA_BUCKET) == null) return false
+    val feet = body.player.blockPosition()
+    val level = body.level
+    return Direction.Plane.HORIZONTAL.any { side ->
+        val floor = feet.relative(side, 2).below()
+        val isOpen = level.getBlockState(feet.relative(side)).isAir && level.getBlockState(floor.above()).isAir
+        isOpen && level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) &&
+            pourBucket(Items.LAVA_BUCKET, floor, Direction.UP) { slotOfItem(Items.BUCKET) != null } &&
+            goTo(Vec3.atBottomCenterOf(feet.relative(side.opposite, 6)), 2.0) == Ending.ARRIVED
+    } || slotOfItem(Items.BUCKET) != null
+}
 
 /**
  * Goes where [isNear] finds lava: to a pool on the surface in sight, else down a shaft to the height where caves are

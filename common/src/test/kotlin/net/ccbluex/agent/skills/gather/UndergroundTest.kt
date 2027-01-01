@@ -1,0 +1,99 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.gather
+
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.danger.escapeLava
+import net.ccbluex.agent.skills.danger.isInLava
+import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
+import net.ccbluex.agent.skills.gear.Gear
+import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks
+import org.junit.jupiter.api.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * Shafts, the way back up, and what a player meets down there.
+ *
+ * @agent claude-opus-5-6
+ */
+class UndergroundTest {
+
+    private fun rock(): TestWorld = TestWorld().fill(-24, -40, -24, 24, 0, 24, Blocks.STONE.defaultBlockState())
+
+    private fun miner(world: TestWorld): SpeedrunHarness = SpeedrunHarness(world, BlockPos(0, 1, 0)).apply {
+        give(Items.STONE_PICKAXE)
+        give(Items.COBBLESTONE, 48)
+    }
+
+    @Test
+    fun `a shaft goes down and the climb comes back up`() {
+        val harness = miner(rock())
+        assertEquals(20, harness.run { digShaft(20) { true } })
+        assertEquals(-19, harness.mcPlayer.blockY)
+        assertTrue(harness.run { climbToSurface() })
+        assertEquals(1, harness.mcPlayer.blockY)
+        assertEquals(0f, harness.fallDamageTaken)
+    }
+
+    @Test
+    fun `a shaft goes round a cave`() {
+        val world = rock().fill(-5, -14, -5, 5, -8, 5, Blocks.AIR.defaultBlockState())
+        val harness = miner(world)
+        harness.run(maxTicks = 4_000) { digShaft(20) { true } }
+        assertEquals(-19, harness.mcPlayer.blockY)
+        assertEquals(0f, harness.fallDamageTaken)
+    }
+
+    @Test
+    fun `climbs past water overhead`() {
+        val world = rock().fill(0, -10, 0, 0, -9, 0, Blocks.AIR.defaultBlockState())
+            .set(0, -6, 0, Blocks.WATER.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -10, 0))
+        harness.give(Items.STONE_PICKAXE)
+        harness.give(Items.COBBLESTONE, 48)
+        assertTrue(harness.run { climbToSurface() })
+        assertEquals(1, harness.mcPlayer.blockY)
+    }
+
+    @Test
+    fun `gets out of lava`() {
+        val world = rock().fill(0, 0, 0, 2, 0, 2, Blocks.LAVA.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(1, 0, 1))
+        harness.give(Items.WATER_BUCKET)
+        assertTrue(harness.run { isInLava(body.player) })
+        assertTrue(harness.run(maxTicks = 200) { escapeLava() })
+        assertFalse(harness.run { isInLava(body.player) })
+    }
+
+    @Test
+    fun `carries a shield in the off hand`() {
+        val harness = miner(rock())
+        harness.give(Items.SHIELD)
+        val gear = Gear.builtIn()
+        harness.run {
+            repeat(3) { gear.tick(this) }
+        }
+        assertTrue(harness.mcPlayer.offhandItem.`is`(Items.SHIELD))
+    }
+}

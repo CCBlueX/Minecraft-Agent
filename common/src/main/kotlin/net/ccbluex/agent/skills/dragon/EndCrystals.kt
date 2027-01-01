@@ -32,7 +32,7 @@ import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
-import net.ccbluex.agent.skills.games.speedrun.pillarUp
+import net.ccbluex.agent.skills.gather.pillarUp
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter

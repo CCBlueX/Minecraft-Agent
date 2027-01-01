@@ -1,0 +1,142 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package net.ccbluex.agent.skills.gather
+
+import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.copy
+import net.ccbluex.agent.navigation.LookPurpose
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingBlockSlot
+import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.goTo
+import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.sentHit
+import net.ccbluex.agent.skills.useItemOn
+import net.ccbluex.agent.tick.tickUntil
+import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.world.Input
+import net.ccbluex.agent.world.InteractionHand
+
+/**
+ * Pillars straight up [height] blocks by jumping and placing carried building blocks directly beneath the player's
+ * feet; true once the player stands at least [height] blocks higher.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+@JvmOverloads
+public suspend fun Agent.pillarUp(height: Int = 3): Boolean {
+    if (height <= 0) return true
+    val startY = body.player.blockY
+    val targetY = startY + height
+    val center = Vec3.atBottomCenterOf(body.player.blockPosition())
+    if (body.player.position().distanceTo(center) > 0.25) {
+        goTo(center, 0.2)
+    }
+    var placed = 0
+    while (body.player.isAlive && body.player.blockY < targetY && placed < height + 2) {
+        if (!pillarOneBlock()) break
+        placed++
+    }
+    return body.player.blockY >= targetY
+}
+
+/**
+ * Gets out of the ground: digs up through what is overhead and pillars after it, or takes a staircase or a few steps
+ * aside where a fluid or loose blocks are above or the blocks ran out. Whether the player stands at the surface.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
+public suspend fun Agent.climbToSurface(): Boolean {
+    val player = body.player
+    repeat(depth() * 2) {
+        if (!player.isAlive || depth() <= 0) return player.isAlive
+        val isFurther = digUp(player.blockPosition()) || Direction.Plane.HORIZONTAL.any { digStairsUp(it, 1) == 1 } ||
+            Direction.Plane.HORIZONTAL.any { side -> digTunnel(side, 2) { true } == 2 }
+        if (!isFurther) return false
+    }
+    return depth() <= 0
+}
+
+/**
+ * How many blocks the lowest ground beside the player rises above it, so a shaft open to the sky counts as well.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Agent.depth(): Int {
+    val feet = body.player.blockPosition()
+    return Direction.Plane.HORIZONTAL.minOf { side ->
+        body.level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, feet.x + side.stepX, feet.z + side.stepZ)
+    } - feet.y
+}
+
+private suspend fun Agent.digUp(feet: BlockPos): Boolean {
+    if (body.player.inventory.buildingBlockSlot() == null) return false
+    val above = feet.above(2)
+    val isOpen = body.level.getBlockState(above).canBeReplaced() && body.level.getFluidState(above).isEmpty
+    val isSafe = isOpen || mayBreak(above) && isSafeToOpen(body.level, listOf(above))
+    return isSafe && (isOpen || dig(above, forDrops = false)) && pillarUp(1)
+}
+
+private suspend fun Agent.pillarOneBlock(): Boolean {
+    val slot = body.player.inventory.buildingBlockSlot()
+        ?: return false
+    val level = body.level
+    val placePos = body.player.blockPosition()
+    val support = placePos.below()
+    if (!level.getBlockState(placePos.above(2)).canBeReplaced()) return false
+    var placed = false
+    try {
+        val hotbar = hold(slot)
+        tickUntil { elapsed ->
+            val player = body.player
+            if (!player.isAlive || elapsed >= STEP_TICKS) return@tickUntil true
+            body.selectHotbarSlot(hotbar)
+            body.look(ViewRotation(player.yRot, 89f), LookPurpose.STEER)
+            if (!level.getBlockState(placePos).canBeReplaced()) {
+                placed = true
+                takeMovement()
+                return@tickUntil player.onGround() && player.blockY > placePos.y
+            }
+            press(Input.EMPTY.copy(jump = player.onGround() || player.deltaMovement.y > 0.0), exact = true)
+            placeUnderFeet(placePos, support)
+            false
+        }
+    } finally {
+        body.releaseHotbarSlot()
+    }
+    return placed && !level.getBlockState(placePos).canBeReplaced()
+}
+
+private fun Agent.placeUnderFeet(placePos: BlockPos, support: BlockPos) {
+    val player = body.player
+    if (player.y < placePos.y + 1.01 || player.boundingBox.intersects(AABB(placePos))) return
+    val hit = sentHit(support, Direction.UP) ?: return
+    navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
+    body.swing(InteractionHand.MAIN_HAND)
+}
+
+private const val STEP_TICKS = 35

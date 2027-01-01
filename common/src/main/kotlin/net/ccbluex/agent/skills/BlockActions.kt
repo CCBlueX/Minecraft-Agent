@@ -31,6 +31,7 @@ import net.ccbluex.agent.navigation.isToolFor
 import net.ccbluex.agent.navigation.isWearFree
 import net.ccbluex.agent.navigation.seenPoint
 import net.ccbluex.agent.pathfinder.walk.BreakTimes
+import net.ccbluex.agent.skills.gather.depth
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
@@ -111,8 +112,12 @@ public suspend fun Agent.goTo(goal: Vec3, radius: Double): Ending? {
  * The longest a walk to [goal] may take: a person walks a block in about 5 ticks; a way around or a dig takes longer.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-private fun Agent.walkTicks(goal: Vec3): Int = 200 + (body.player.position().distanceTo(goal) * 12).toInt()
+private fun Agent.walkTicks(goal: Vec3): Int {
+    val block = if (navigator.options.canBreak && depth() > 0) 50 else 12
+    return 200 + (body.player.position().distanceTo(goal) * block).toInt()
+}
 
 /**
  * Walks until [distance] from [goal] is within [radius]; false when the way was blocked or took too long.
