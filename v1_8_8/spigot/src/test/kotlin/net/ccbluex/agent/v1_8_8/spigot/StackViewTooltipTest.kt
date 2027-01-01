@@ -65,7 +65,7 @@ class StackViewTooltipTest {
         assertEquals("§bAuction Diamonds", view.hoverName)
         assertEquals(listOf("§aPrice: §f$1.6K", "§7Seller: §eLegacyMerchant"), view.lore)
 
-        val parsed = PriceParser.parseTooltip(view)
+        val parsed = PriceParser.DEFAULT.parseTooltip(view)
         assertEquals(1_600.0, parsed.price)
         assertEquals("LegacyMerchant", parsed.seller)
     }

@@ -19,40 +19,35 @@
 
 package net.ccbluex.agent.v26_4_1.paper
 
-import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.bukkit.SmpHost
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.SnapshotFile
+import net.ccbluex.agent.skills.games.smp.BasesSnapshot
 import net.ccbluex.agent.skills.games.smp.Commands
-import net.ccbluex.agent.skills.games.smp.LevelSenses
+import net.ccbluex.agent.skills.games.smp.FarmSource
+import net.ccbluex.agent.skills.games.smp.FarmYield
 import net.ccbluex.agent.skills.games.smp.MarketSnapshot
 import net.ccbluex.agent.skills.games.smp.PartyOptions
-import net.ccbluex.agent.skills.games.smp.PartySnapshot
-import net.ccbluex.agent.skills.games.smp.PortalSafety
-import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ServerEvent
+import net.ccbluex.agent.skills.games.smp.ShulkerEntry
+import net.ccbluex.agent.skills.games.smp.ShulkerKind
+import net.ccbluex.agent.skills.games.smp.ShulkerLocation
+import net.ccbluex.agent.skills.games.smp.SmpConfig
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
-import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
-import net.ccbluex.agent.skills.games.smp.StashSnapshot
 import net.ccbluex.agent.skills.games.smp.StashState
+import net.ccbluex.agent.skills.games.smp.StatusKind
+import net.ccbluex.agent.skills.games.smp.StatusRules
 import net.ccbluex.agent.skills.games.smp.TeleportCommands
-import net.ccbluex.agent.skills.market.AuctionBookSnapshot
-import net.ccbluex.agent.skills.market.FairValueSample
-import net.ccbluex.agent.skills.market.FairValueSnapshot
+import net.ccbluex.agent.skills.games.smp.randomTeleport
+import net.ccbluex.agent.skills.market.AuctionBook
+import net.ccbluex.agent.skills.market.FairValueTracker
 import net.ccbluex.agent.skills.market.MenuButton
-import net.ccbluex.agent.skills.market.PartialOrderProgress
-import net.ccbluex.agent.skills.market.TrackedAuction
-import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.skills.market.OwnAuction
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.LevelBlocks
-import net.ccbluex.agent.world.WorldBorder
-import net.ccbluex.agent.world.block.BlockEntityType
-import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.world.block.VoxelShape
-import net.ccbluex.agent.world.entity.Entity
-import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Items
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
-import java.util.function.Consumer
+import java.util.function.BiConsumer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -60,15 +55,15 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Verifies [SmpSnapshotCodec] disk persistence, multi-dimension [StashSnapshot] isolation, [PortalSafety] RTP
- * routing and [LevelSenses] Kotlin interop directly on the Paper module classpath alongside `common`.
+ * Snapshots, commands and the lines of a server on Paper.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 class SmpPaperInteropTest {
 
     @Test
-    fun `SmpSnapshotCodec atomic save and load round-trip multi-dimension state on Paper`(@TempDir dir: File) {
+    fun `a snapshot with bases in two dimensions reads back the same`(@TempDir dir: File) {
         val overworld = StashState(
             home = BlockPos(300, 12, 300),
             chest = BlockPos(301, 12, 300),
@@ -85,122 +80,92 @@ class SmpPaperInteropTest {
             sealPos = BlockPos(40, 66, 40),
             dimensionId = Level.NETHER,
         )
-        val original = sampleSnapshot(overworld, nether)
+        val original = snapshotOf(overworld, nether)
+        val failures = ArrayList<Exception>()
+        val file = SnapshotFile(
+            SmpSnapshot::class.java,
+            File(dir, "paper-smp-snapshot.json"),
+            BiConsumer { _, failure -> failures += failure },
+        )
+        file.save(original)
+        file.flush()
+        assertTrue(failures.isEmpty(), "saved: $failures")
+        assertTrue(file.file.isFile)
+        assertNull(dir.listFiles()?.firstOrNull { it.name.endsWith(".tmp") }, "left a .tmp file behind")
 
-        val file = File(dir, "paper-smp-snapshot.json")
-        SmpSnapshotCodec.save(file, original)
-        assertTrue(file.isFile, "snapshot file written")
-        assertNull(dir.listFiles()?.firstOrNull { it.name.endsWith(".tmp") }, "atomic move left no .tmp file")
+        val read = assertNotNull(file.load().join())
+        assertEquals(original, read)
+        assertEquals(overworld, read.bases.stashes[Level.OVERWORLD])
+        assertEquals(nether, read.bases.stashes[Level.NETHER])
 
-        val decoded = assertNotNull(SmpSnapshotCodec.load(file))
-        assertEquals(original, decoded)
-        assertEquals(overworld, decoded.stash.stashFor(Level.OVERWORLD))
-        assertEquals(nether, decoded.stash.stashFor(Level.NETHER))
-        assertNull(SmpSnapshotCodec.decode("{not-json"))
-        assertNull(SmpSnapshotCodec.decode("""{"schemaVersion": 999}"""))
+        file.file.writeText("{not-json")
+        assertNull(file.load().join())
     }
 
-    private fun sampleSnapshot(overworld: StashState, nether: StashState): SmpSnapshot = SmpSnapshot(
-        stash = StashSnapshot(
-            stash = overworld,
+    private fun snapshotOf(overworld: StashState, nether: StashState): SmpSnapshot = SmpSnapshot(
+        bases = BasesSnapshot(
+            stashes = mapOf(Level.OVERWORLD to overworld, Level.NETHER to nether),
             serverHome = overworld.home,
-            baseBuilt = true,
-            compromisedLocations = setOf(BlockPos(10, 10, 10)),
-            dimensionId = Level.OVERWORLD,
-            dimensionStashes = mapOf(Level.OVERWORLD to overworld, Level.NETHER to nether),
+            landing = BlockPos(280, 70, 280),
+            isBuilt = true,
+            compromised = setOf(BlockPos(10, 10, 10)),
         ),
-        auctions = AuctionBookSnapshot(
-            activeListings = listOf(TrackedAuction("own-ah-1", Items.DIAMOND, 4, 1_500.0, 100L)),
-            orders = listOf(PartialOrderProgress("ord-1", Items.DRIED_KELP_BLOCK, 240.0, 192, 64)),
-            realizedProfit = 4_200.0,
-            totalSales = 3,
+        auctions = AuctionBook.Snapshot(
+            auctions = listOf(OwnAuction(3, Items.DIAMOND, 4, 1_500.0, 100L)),
+            owed = mapOf("ord-1" to 128),
+            profit = 4_200.0,
+            sales = 3,
+            nextId = 4,
         ),
         market = MarketSnapshot(
-            fairValues = listOf(
-                FairValueSnapshot(
-                    itemId = Items.DIAMOND.id,
+            fairValues = mapOf(
+                Items.DIAMOND.id to FairValueTracker.History(
+                    samples = listOf(FairValueTracker.Sample("ah-1", 400.0, "SellerA", 80L)),
                     ewma = 395.0,
-                    samples = listOf(FairValueSample("ah-1", 400.0, "SellerA", 80L)),
-                    ewmaUpdatedTick = 80L,
+                    ewmaTick = 80L,
                 ),
             ),
-            liveBalance = 9_500.0,
-            categoryMultipliers = mapOf("crops" to 2.0),
+            balance = 9_500.0,
+            multipliers = mapOf("crops" to 2.0),
         ),
-        party = PartySnapshot(
-            role = Role.TRADER,
-            trustedTeammates = setOf("PaperAlly"),
-            sharedChest = BlockPos(302, 12, 300),
-        ),
-        savedAtTicks = 500L,
+        farmYields = mapOf(FarmSource.SPAWNER to FarmYield(1_200.0, 200L)),
+        shulkers = listOf(ShulkerEntry("goods-1", ShulkerKind.COMMODITY, ShulkerLocation.ENDER_CHEST, itemCount = 9)),
+        ticks = 500L,
     )
 
     @Test
-    fun `LevelSenses event ingestion and PortalSafety rtp routing work on Paper`() {
-        val commands = ArrayList<String>()
-        val profile = LevelSenses.Profile(
-            ownName = "PaperBot",
-            commands = Commands(
-                teleport = TeleportCommands(
-                    randomTeleport = "/rtp",
-                    randomTeleportMenu = listOf(MenuButton.ByName("Overworld")),
-                    dimensionRandomTeleport = mapOf(Level.NETHER to listOf(MenuButton.ByName("Nether Wild"))),
+    fun `a bot in the nether knows its menu for random teleports and reads the server's lines`(@TempDir dir: File) {
+        val netherWild = listOf(MenuButton.ByName("Nether Wild"))
+        val rules = StatusRules()
+            .with(StatusKind.BALANCE, """balance:\s*(?<value>.+)""")
+            .with(StatusKind.MULTIPLIER, """(?<category>\w+) multiplier:\s*(?<value>.+)""")
+            .with(StatusKind.COMBAT_TAG, """combat timer:\s*(?<value>.+)""")
+        val config = SmpConfig()
+            .withCommands(
+                Commands(
+                    teleport = TeleportCommands(
+                        randomTeleport = "/rtp",
+                        randomTeleportMenu = listOf(MenuButton.ByName("Overworld")),
+                        dimensionRandomTeleport = mapOf(Level.NETHER to netherWild),
+                    ),
                 ),
-            ),
-            party = PartyOptions(role = Role.GENERAL, trustedTeammates = setOf("PaperAlly")),
-        )
-        val senses = LevelSenses(StubPaperLevel(Level.NETHER), profile, Consumer(commands::add))
-        val rtp = assertNotNull(PortalSafety.dimensionRtpPlan(senses, Level.NETHER))
-        assertEquals("/rtp", rtp.command)
-        assertEquals(listOf(MenuButton.ByName("Nether Wild")), rtp.menuSteps)
-        val smp = senses.createGameMode()
+            )
+            .withParty(PartyOptions(trustedTeammates = setOf("PaperAlly")))
+            .withRules(rules)
+        val server = StubServer(StubLevel(Level.NETHER))
+        val bot = server.spawn("PaperBot")
+        val smp = SmpHost(dir, config).attach(bot)
         assertEquals("SMP", smp.name)
-        val board = smp.onScoreboard(listOf("§eBalance: §a$15.5K", "§bCrops Multiplier: §a2.5x"))
-        assertEquals(listOf(ServerEvent.BalanceUpdated(15_500.0), ServerEvent.MultiplierUpdated("crops", 2.5)), board)
-        assertEquals(listOf(ServerEvent.CombatTagUpdated(100)), smp.onActionBar("§cCombat Timer: 5s"))
-    }
 
-    private class StubPaperLevel(private val dim: String) : Level {
-        override val minY: Int = -64
-        override val height: Int = 384
-        override fun getBlockState(pos: BlockPos): BlockState = error("unused")
-        override fun getBlockEntity(pos: BlockPos): BlockEntityType? = null
-        override fun getFluidState(pos: BlockPos) = error("unused")
-        override fun players(): List<Player> = emptyList()
-        override fun getEntity(id: Int): Entity? = null
-        override fun getEntities(except: Entity?, area: AABB, predicate: (Entity) -> Boolean): List<Entity> =
-            emptyList()
-        override fun <T : Entity> getEntitiesOfClass(
-            type: Class<T>,
-            area: AABB,
-            predicate: (T) -> Boolean,
-        ): List<T> = emptyList()
-        override val worldBorder: WorldBorder = object : WorldBorder {
-            override val minX: Double = -1000.0
-            override val minZ: Double = -1000.0
-            override val maxX: Double = 1000.0
-            override val maxZ: Double = 1000.0
-            override val isShrinking: Boolean = false
-        }
-        override fun dimension(): String = dim
-        override fun hasCeiling(): Boolean = dim == Level.NETHER
-        override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = false
-        override fun getHeight(heightmap: Heightmap, x: Int, z: Int): Int = 64
-        override val isDarkOutside: Boolean = false
-        override val isBrightOutside: Boolean = true
-        override val dayTime: Long = 1000L
-        override fun getBlockCollisions(entity: Entity?, box: AABB): Iterable<VoxelShape> = emptyList()
-        override fun blockEntities(chunkX: Int, chunkZ: Int, type: BlockEntityType): List<BlockPos> = emptyList()
-        override fun findBlocks(
-            chunkX: Int,
-            chunkZ: Int,
-            minY: Int,
-            maxY: Int,
-            test: (BlockState) -> Boolean,
-        ): List<BlockPos> = emptyList()
-        override fun signs(chunkX: Int, chunkZ: Int): Map<BlockPos, List<String>> = emptyMap()
-        override val respawnPos: BlockPos = BlockPos(0, 64, 0)
-        override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
-            error("unused")
+        val early = smp.onScoreboard(listOf("§eBalance: §a$15.5K", "§bCrops Multiplier: §a2.5x"))
+        assertEquals(listOf(ServerEvent.BalanceUpdated(15_500.0), ServerEvent.MultiplierUpdated("crops", 2.5)), early)
+        val session = assertNotNull(server.begin(bot).session)
+        assertEquals(15_500.0, smp.snapshot()?.market?.balance, "what came before the session counts")
+        assertEquals(listOf(ServerEvent.CombatTagUpdated(100)), smp.onActionBar("§cCombat Timer: 5s"))
+        assertEquals(100, session.senses.combatTagTicks)
+
+        val teleport = assertNotNull(session.randomTeleport(Level.NETHER))
+        assertEquals("/rtp", teleport.command)
+        assertEquals(netherWild, teleport.menu)
     }
 }
