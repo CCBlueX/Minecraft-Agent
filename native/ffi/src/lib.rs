@@ -22,6 +22,7 @@ mod fields;
 mod flight;
 mod glide;
 mod memory;
+mod numbers;
 mod player;
 mod registry;
 mod search;

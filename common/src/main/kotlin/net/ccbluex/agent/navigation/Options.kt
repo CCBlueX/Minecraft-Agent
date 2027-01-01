@@ -21,6 +21,7 @@ package net.ccbluex.agent.navigation
 
 import it.unimi.dsi.fastutil.longs.LongSet
 import it.unimi.dsi.fastutil.longs.LongSets
+import kotlin.math.min
 
 /**
  * What a [Navigator] may do on its way and how it looks; read every tick, so a new copy takes effect at once.
@@ -140,8 +141,19 @@ public data class Options(
 ) {
 
     /**
+     * [glideClearance] as far as a search can keep it.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val glideRoom: Double = if (glideClearance > 0.0) min(glideClearance, MAX_GLIDE_ROOM) else 0.0
+
+    /**
      * Longest route searched, in blocks along the path.
      */
     internal val maxLength: Double
         get() = pathRange.toDouble()
+
+    private companion object {
+        const val MAX_GLIDE_ROOM = 16.0
+    }
 }

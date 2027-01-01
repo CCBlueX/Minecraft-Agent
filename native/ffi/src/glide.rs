@@ -20,8 +20,8 @@
 use crate::error::guard;
 use crate::flight::{Flight, Query, Search, Way};
 use crate::memory::{array, free, get, get_mut};
+use crate::numbers::{movement, position, within};
 use crate::search::Goal;
-use minecraft_agent::math::DVec3;
 use minecraft_agent::pathfinder::field::Fields;
 use minecraft_agent::pathfinder::glide::airway::{self, Airway};
 use minecraft_agent::pathfinder::glide::{self, Abilities, Passage, Rockets};
@@ -46,6 +46,7 @@ pub unsafe extern "C" fn ma_airway_new(
         let terrain = get(terrain, "the terrain")?;
         let fields = Arc::clone(get(fields, "the fields")?);
         let way = Way::read(query, goals, terrain)?;
+        let clearance = within(clearance, 0.0, 16.0);
         let room = Airway::room(clearance, way.start);
         let space = Arc::new(Space::new(Arc::clone(terrain), room));
         let search = airway::Search::new(
@@ -92,7 +93,7 @@ pub unsafe extern "C" fn ma_glide_new(
             rocket_ticks: glide.rocket_ticks,
             glide_ticks: glide.glide_ticks,
         };
-        let (start, goal) = (glide.start.into(), glide.goal.into());
+        let (start, goal) = (position(glide.start), position(glide.goal));
         let search = glide::Search::new(terrain, start, goal, glide.radius, abilities);
         let cancel = Arc::new(AtomicBool::new(false));
         let flight = Flight::new(cancel, Search::Glide(Box::new(search)));
@@ -129,7 +130,8 @@ pub unsafe extern "C" fn ma_passage_new(
 ) -> i32 {
     guard(|| unsafe {
         let out = get_mut(out, "the passage")?;
-        let target = DVec3::from_array(*get(target, "the target")?);
+        let target = position(*get(target, "the target")?);
+        let clearance = within(clearance, 0.0, 16.0);
         let passage = Passage::new(target, Rockets::default(), clearance, lands != 0);
         *out = Box::into_raw(Box::new(passage));
         Ok(0)
@@ -147,7 +149,7 @@ pub unsafe extern "C" fn ma_passage_follow(
     guard(|| unsafe {
         let passage = get_mut(passage, "the passage")?;
         let points = array(points, count, "the points")?.iter();
-        let points: Vec<_> = points.map(|point| DVec3::from_array(*point)).collect();
+        let points: Vec<_> = points.map(|point| position(*point)).collect();
         passage.follow(&points, reaches_target != 0);
         Ok(0)
     })
@@ -169,7 +171,11 @@ pub unsafe extern "C" fn ma_passage_steer(
             burn_ticks: steering.burn_ticks,
             boost_ticks: steering.boost_ticks,
         };
-        let controls = passage.steer(terrain, steering.position.into(), steering.delta.into());
+        let controls = passage.steer(
+            terrain,
+            position(steering.position),
+            movement(steering.delta),
+        );
         *steering = Steering {
             drift: passage.drift(),
             remaining: passage.remaining(),
@@ -202,7 +208,7 @@ pub unsafe extern "C" fn ma_elytra_tick(
     guard(|| unsafe {
         let delta = get_mut(delta, "the movement")?;
         let pitch = Pitch::new(x_rot);
-        let next = pitch.fall_fly(DVec3::from_array(*delta), y_rot, is_boosted != 0);
+        let next = pitch.fall_fly(movement(*delta), y_rot, is_boosted != 0);
         *delta = next.to_array();
         Ok(0)
     })

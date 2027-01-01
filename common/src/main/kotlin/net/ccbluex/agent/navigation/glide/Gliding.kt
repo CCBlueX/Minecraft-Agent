@@ -329,7 +329,7 @@ internal class Gliding(private val context: NavigationContext) {
         search.cancel()
         airways.reset()
         val rockets = existing?.takeIf { it.boostTicks > 0 } ?: Rockets(abilities.rockets, abilities.rocketTicks)
-        val clearance = context.options().glideClearance
+        val clearance = context.options().glideRoom
         val steering = Passage(goal, rockets, clearance, context.hasGlideGround(goal)) { Terrain.live(level) }
         return Glide(goal, steering, rockets).also {
             it.hasOpened = hasOpened

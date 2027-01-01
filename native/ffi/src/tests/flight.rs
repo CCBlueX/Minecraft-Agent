@@ -37,6 +37,7 @@ use minecraft_agent::world::Mechanics;
 use std::mem::{offset_of, size_of};
 use std::ptr::null_mut;
 use std::sync::Arc;
+use std::time::Instant;
 
 const START: [f64; 3] = [6.5, 40.0, 24.5];
 const ABILITIES: FlyAbilities = FlyAbilities {
@@ -204,4 +205,79 @@ fn keeps_the_layout_hosts_write() {
     assert_eq!(offset_of!(Steering, rockets), 64);
     assert_eq!(offset_of!(Steering, fires_rocket), 84);
     assert_eq!(offset_of!(Report, backend), 36);
+}
+
+#[test]
+fn bears_any_number() {
+    let (terrain, fields) = (terrain(), fields(1));
+    let odd = [f64::NAN, f64::INFINITY, -1.0, 0.0, 1.0E-300, 1.0E300];
+    for number in odd {
+        let abilities = FlyAbilities {
+            horizontal_speed: number,
+            vertical_speed: number,
+            ..ABILITIES
+        };
+        let goal = Goal {
+            radius: number,
+            ..GOAL
+        };
+        let query = Query {
+            stage_range: number,
+            ..QUERY
+        };
+        let lost = Query {
+            start: [number; 3],
+            ..QUERY
+        };
+        let glide = Glide {
+            start: START,
+            goal: GOAL.center,
+            radius: number,
+            rockets: u32::MAX,
+            rocket_ticks: u32::MAX,
+            glide_ticks: u32::MAX,
+            reserved: 0,
+        };
+        let out = |make: &dyn Fn(*mut *mut Flight) -> i32| {
+            let mut flight = null_mut();
+            assert_eq!(make(&raw mut flight), 0, "{number}");
+            flight
+        };
+        let flights = unsafe {
+            [
+                out(&|out| ma_flight_new(&terrain, fields, &abilities, &QUERY, &GOAL, out)),
+                out(&|out| ma_flight_new(&terrain, fields, &ABILITIES, &QUERY, &goal, out)),
+                out(&|out| ma_flight_new(&terrain, fields, &ABILITIES, &query, &GOAL, out)),
+                out(&|out| ma_flight_new(&terrain, fields, &ABILITIES, &lost, &GOAL, out)),
+                out(&|out| ma_airway_new(&terrain, fields, number, &QUERY, &GOAL, out)),
+                out(&|out| ma_airway_new(&terrain, fields, 1.0, &query, &goal, out)),
+                out(&|out| ma_airway_new(&terrain, fields, 1.0, &lost, &goal, out)),
+                out(&|out| ma_glide_new(&terrain, &glide, out)),
+            ]
+        };
+        for (index, flight) in flights.into_iter().enumerate() {
+            let began = Instant::now();
+            let mut status = 0;
+            while status == 0 {
+                status = unsafe { ma_flight_advance(flight, 1000) };
+                assert!(began.elapsed().as_secs() < 20, "{number}: {index}");
+            }
+            assert!(status > 0, "{number}: {index}: {}", last_error());
+            unsafe { ma_flight_free(flight) };
+        }
+        let mut passage = null_mut();
+        let mut steering = Steering {
+            position: START,
+            delta: [1.0, number, 0.0],
+            ..Steering::default()
+        };
+        unsafe {
+            ma_passage_new(&GOAL.center, number, 1, &raw mut passage);
+            ma_passage_follow(passage, [START, GOAL.center].as_ptr(), 2, 1);
+            assert_eq!(ma_passage_steer(passage, &terrain, &raw mut steering), 0);
+            assert!(steering.y_rot.is_finite() && steering.x_rot.is_finite());
+            ma_passage_free(passage);
+        }
+    }
+    unsafe { ma_fields_free(fields) };
 }

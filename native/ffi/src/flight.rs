@@ -20,6 +20,7 @@
 use crate::error::{Error, guard};
 use crate::fields::Report;
 use crate::memory::{array, array_mut, free, get, get_mut};
+use crate::numbers::{position, within};
 use crate::search::{Goal, goal};
 use minecraft_agent::math::DVec3;
 use minecraft_agent::pathfinder::field::{self, Fields};
@@ -49,8 +50,8 @@ impl From<&FlyAbilities> for Abilities {
             } else {
                 Acceleration::Momentum
             },
-            horizontal_speed: abilities.horizontal_speed,
-            vertical_speed: abilities.vertical_speed,
+            horizontal_speed: within(abilities.horizontal_speed, 1.0E-3, 1.0E3),
+            vertical_speed: within(abilities.vertical_speed, 1.0E-3, 1.0E3),
         }
     }
 }
@@ -191,7 +192,7 @@ impl Way {
         terrain: &Arc<Terrain>,
     ) -> Result<Self, Error> {
         let query = unsafe { get(query, "the query") }?;
-        let start = DVec3::from_array(query.start);
+        let start = position(query.start);
         let mut goal = goal(unsafe { array(goals, query.goal_count, "the goals") }?)?;
         let is_stage = query.stage_range.is_finite();
         if is_stage {

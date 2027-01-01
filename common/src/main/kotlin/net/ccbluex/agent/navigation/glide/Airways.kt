@@ -75,7 +75,7 @@ internal class Airways(private val context: NavigationContext) {
         }
 
         val start = context.body.player.position()
-        val clearance = context.options().glideClearance
+        val clearance = context.options().glideRoom
         // The search ends where the clearance lets the body come; feet on the ground are below that.
         val destination = NearDestination(goal, radius + clearance + 1.0)
         routes.request(start, destination, MAX_LENGTH, clearance) { terrain, searchGoal ->
