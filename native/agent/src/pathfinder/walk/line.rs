@@ -27,6 +27,7 @@ use crate::pathfinder::terrain::{Link, Rules};
 pub(super) struct Line {
     walk: f64,
     can_jump: bool,
+    max_drop: i32,
     has_discounts: bool,
     links: Vec<(Link, f64)>,
 }
@@ -37,6 +38,7 @@ impl Line {
         let mut line = Self {
             walk: abilities.walk() * if is_fast { 0.7 } else { 1.0 },
             can_jump: abilities.can_parkour,
+            max_drop: abilities.max_drop().max(abilities.safe_fall + 4),
             has_discounts: rules.has_discounts(),
             links: Vec::new(),
         };
@@ -62,7 +64,7 @@ impl Line {
     }
 
     fn between(&self, travel: IVec3) -> f64 {
-        costs::between(travel, self.walk, self.can_jump)
+        costs::between(travel, self.walk, self.can_jump, self.max_drop)
     }
 
     fn without_links(&self, pos: BlockPos, goal: &dyn Goal) -> f64 {
