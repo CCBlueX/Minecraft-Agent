@@ -104,12 +104,14 @@ impl Leftover {
         };
         self.on_ground = movement.y != delta.y && delta.y < 0.0;
 
-        let (ground_drag, speed_factor) = if touched & (SPECIAL | bits::FLUID) == 0 {
-            (PLAIN_DRAG, 1.0)
-        } else {
-            let friction = player.movement_block(&tick).friction;
-            (friction * 0.91, player.speed_factor(&tick))
-        };
+        let is_on_plain_ground = !player.on_ground || player.support.is_none();
+        let (ground_drag, speed_factor) =
+            if is_on_plain_ground && touched & (SPECIAL | bits::FLUID) == 0 {
+                (PLAIN_DRAG, 1.0)
+            } else {
+                let friction = player.movement_block(&tick).friction;
+                (friction * 0.91, player.speed_factor(&tick))
+            };
         let drag = if player.on_ground { ground_drag } else { 0.91 };
         let factor = f64::from(speed_factor).powi(2) * f64::from(drag);
         let slowed = |axis: usize| {

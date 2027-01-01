@@ -18,7 +18,7 @@
  */
 
 use super::region;
-use crate::math::DVec3;
+use crate::math::{BlockPos, DVec3};
 use crate::simulation::{Change, Input, LedgeStop, Leftover, Motion, MotionTraits, Player};
 use crate::testing::{AIR, ICE, STONE};
 use crate::world::{Mechanics, Region, bits};
@@ -101,6 +101,31 @@ fn slows_with_the_ground(#[case] ground: u16, #[case] friction: f64) {
     leftover.tick(&region, &motion, &still, change);
     let slowed = leftover.tick(&region, &motion, &still, change).movement.x;
     assert!((slowed - 0.1 * friction * 0.91).abs() < 1.0E-6, "{slowed}");
+}
+
+#[test]
+fn slides_past_the_edge_of_ice() {
+    let mechanics = Mechanics::V26_4_1;
+    let region = region(
+        mechanics,
+        |pos| if pos.y == 0 && pos.x < 5 { ICE } else { AIR },
+    );
+    let motion = Motion::new(mechanics, MotionTraits::default());
+    let player = Player {
+        delta_movement: DVec3::new(0.1, 0.0, 0.0),
+        support: Some(BlockPos::new(4, 0, 4)),
+        ..Player::standing_at(DVec3::new(5.35, 1.0, 4.5))
+    };
+    let mut leftover = Leftover::new(&player);
+    let change = Change {
+        before: &player,
+        after: &player,
+        y_rot: 0.0,
+    };
+    let still = Input::default();
+    leftover.tick(&region, &motion, &still, change);
+    let slowed = leftover.tick(&region, &motion, &still, change).movement.x;
+    assert!((slowed - 0.1 * 0.98 * 0.91).abs() < 1.0E-6, "{slowed}");
 }
 
 #[rstest]
