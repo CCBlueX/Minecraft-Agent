@@ -20,6 +20,7 @@
 package net.ccbluex.agent.bukkit
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.navigation.NavigationRuntime
 import org.bukkit.Chunk
 import org.bukkit.Location
 import org.bukkit.World
@@ -50,6 +51,11 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
     private var eventListener: BotEvents? = null
     private var task: BukkitTask? = null
     private var tick = 0L
+
+    /**
+     * Runs the navigator of every body spawned from now on.
+     */
+    public var runtime: NavigationRuntime = NavigationRuntime()
 
     public val all: List<Bot>
         get() = bots.values.toList()

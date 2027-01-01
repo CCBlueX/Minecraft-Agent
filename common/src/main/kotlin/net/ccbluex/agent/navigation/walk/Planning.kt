@@ -51,7 +51,12 @@ internal class Planning(
     private val unbreakable: LongSet,
 ) {
 
-    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, { Terrain(it, canOpenDoors = true) })
+    private val routes = Replanner<Route>(
+        { context.body.level },
+        VERTICAL_MARGIN,
+        { Terrain(it, canOpenDoors = true) },
+        context.runtime.searchExecutor,
+    )
     private val stuckSpots = StuckSpots()
 
     /**
@@ -205,10 +210,10 @@ internal class Planning(
                 maxLength,
                 maxVisitedNodes = PARKOUR_EXPANSIONS,
                 visitedNodesPerSlice = SLICE_EXPANSIONS,
-                maxComputeNanos = PARKOUR_COMPUTE_NANOS,
+                maxComputeNanos = COMPUTE_NANOS,
             )
         } else {
-            Limits(maxLength, visitedNodesPerSlice = SLICE_EXPANSIONS)
+            Limits(maxLength, visitedNodesPerSlice = SLICE_EXPANSIONS, maxComputeNanos = COMPUTE_NANOS)
         }
 
         routes.request(
@@ -228,6 +233,6 @@ internal class Planning(
         const val PARKOUR_EXPANSIONS = 40_000
         const val SLICE_EXPANSIONS = 5_000
         const val MAX_WIDENING = 2
-        val PARKOUR_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(2)
+        val COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(10)
     }
 }

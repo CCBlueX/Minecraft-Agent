@@ -59,7 +59,7 @@ internal class Riding(
     private val maxLength: () -> Double,
 ) {
 
-    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN)
+    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, executor = context.runtime.searchExecutor)
     private val steering = Steering(context.body)
 
     private var mount: Entity? = null

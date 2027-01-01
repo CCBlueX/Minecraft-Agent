@@ -47,10 +47,18 @@ internal class NavigatorEngine(
     private val body: Body,
     options: () -> Options,
     listener: Listener,
+    runtime: NavigationRuntime,
 ) {
 
-    val tickBody = TickBody(body, options = options)
-    val context = NavigationContext(tickBody, RouteReport(listener), options, listener, LoggerFactory.getLogger(LOGGER))
+    val tickBody = TickBody(body, runtime.nanoTime::getAsLong, options)
+    val context = NavigationContext(
+        tickBody,
+        RouteReport(listener),
+        options,
+        listener,
+        LoggerFactory.getLogger(LOGGER),
+        runtime,
+    )
     private val player get() = body.player
 
     private val lookAhead = LookAhead(context)

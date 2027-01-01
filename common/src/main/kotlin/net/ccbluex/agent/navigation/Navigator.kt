@@ -31,6 +31,7 @@ import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
+import java.util.Random
 import java.util.function.Consumer
 
 /**
@@ -57,6 +58,7 @@ public class Navigator @JvmOverloads constructor(
     body: Body,
     options: Options = Options(),
     listener: Listener = Listener.NONE,
+    runtime: NavigationRuntime = NavigationRuntime(),
 ) {
 
     /**
@@ -65,7 +67,9 @@ public class Navigator @JvmOverloads constructor(
     @Volatile
     public var options: Options = options
 
-    private val engine = NavigatorEngine(body, { this.options }, listener)
+    internal val random: Random = runtime.random
+
+    private val engine = NavigatorEngine(body, { this.options }, listener, runtime)
     private var walk: Walk? = null
 
     /**
