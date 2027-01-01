@@ -58,6 +58,13 @@ internal class BlockVerdicts(private val context: NavigationContext) {
 
     fun isDugUnconfirmed(pos: BlockPos) = pos in dug || digging == pos
 
+    /**
+     * Whether the block at [pos] is gone here, but maybe not for the server.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun isDug(pos: BlockPos) = pos in dug
+
     fun isOpenUnconfirmed(pos: BlockPos) = pos in unconfirmedOpens
 
     fun forgetRejections() {

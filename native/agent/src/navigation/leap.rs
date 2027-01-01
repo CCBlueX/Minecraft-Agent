@@ -102,21 +102,19 @@ impl Course<'_> {
         aim: DVec3,
         takeoff: Option<Takeoff>,
     ) -> Option<Rollout> {
-        let (mut player, mut inputs) = (*start, Vec::with_capacity(48));
+        let (mut player, mut ticks) = (*start, Vec::with_capacity(48));
         let mut view = self.view;
         let mut has_left = takeoff.is_none();
         let takeoff = takeoff.unwrap_or_default();
         let (mut hops, mut ground_ticks) = (takeoff.hops, 0);
         let lowest = step.feet.y.min(start.pos.y) - 1.0;
-        while inputs.len() < 90 {
+        while ticks.len() < 90 {
             let leaves = player.on_ground && !has_left;
             let is_hop = leaves && hops > 0;
             let jumps = leaves && (is_hop || takeoff.jumps && ground_ticks >= takeoff.ticks);
             let to = if leaves { aim } else { step.feet };
             let wanted = self.towards(&player, view, to, jumps, has_left);
-            let input = self.turning.steer(&mut view, &wanted);
-            player.tick(self.terrain.region(), self.motion, &input);
-            inputs.push(wanted);
+            ticks.push(self.tick(&mut player, &mut view, wanted));
             if is_hop {
                 hops -= 1;
             } else if leaves {
@@ -133,8 +131,8 @@ impl Course<'_> {
             if is_there || has_left && player.on_ground {
                 let feet = if is_there { step.feet } else { player.pos };
                 return self.settles(&player, feet).then_some(Rollout {
-                    score: inputs.len() as f64,
-                    inputs,
+                    score: ticks.len() as f64,
+                    ticks,
                     end: player,
                 });
             }

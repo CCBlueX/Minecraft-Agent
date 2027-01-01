@@ -22,15 +22,12 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
-import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
-import java.lang.foreign.Linker
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_DOUBLE
 import java.lang.foreign.ValueLayout.JAVA_INT
-import java.lang.invoke.MethodHandles
 
 /**
  * What the library asks of a player while it decides a tick, on the thread and inside the call that ticks it.
@@ -87,47 +84,11 @@ internal class NativeCandidate(private val segment: MemorySegment) {
 }
 
 /**
- * The functions behind the library's table of actions. All players share them: they act for the one whose [during] the
- * thread is in. Nothing may throw into the library, so an exception waits until the call is back.
+ * The table of a player's [NativeActions].
  *
  * @agent claude-opus-5-6
  */
-internal object Upcalls {
-    private class Call(val actions: NativeActions) {
-        var thrown: Throwable? = null
-    }
-
-    private val current = ThreadLocal<Call>()
-
-    /**
-     * Runs [call] of the library with [actions] for what it asks.
-     */
-    fun <T> during(actions: NativeActions, call: () -> T): T {
-        val outer = current.get()
-        val own = Call(actions)
-        current.set(own)
-        val result = try {
-            call()
-        } finally {
-            if (outer == null) current.remove() else current.set(outer)
-        }
-        own.thrown?.let { throw it }
-        return result
-    }
-
-    private inline fun <T> act(none: T, act: NativeActions.() -> T): T {
-        val call = current.get()
-        if (call == null || call.thrown != null) return none
-        return try {
-            call.actions.act()
-        } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
-            call.thrown = e
-            none
-        }
-    }
-
-    private fun flag(value: Boolean): Int = if (value) 1 else 0
-
+internal object ActionTable : Upcalls<NativeActions>() {
     @JvmStatic
     fun isOpponent(entity: Int): Int = act(0) { flag(isOpponent(entity)) }
 
@@ -151,14 +112,7 @@ internal object Upcalls {
         act(0) { useItem(if (hand == 0) InteractionHand.MAIN_HAND else InteractionHand.OFF_HAND).ordinal }
 
     @JvmStatic
-    fun useItemOn(hit: MemorySegment): Int = act(0) {
-        val block = hit.reinterpret(HIT)
-        flag(
-            useItemOn(
-                BlockHitResult(block.vector(0), Direction.entries[block.get(JAVA_INT, 36)], block.blockPos(24), false),
-            ),
-        )
-    }
+    fun useItemOn(hit: MemorySegment): Int = act(0) { flag(useItemOn(hit.reinterpret(HIT).blockHit())) }
 
     @JvmStatic
     fun releaseItem(): Unit = act(Unit) { releaseItem() }
@@ -174,13 +128,11 @@ internal object Upcalls {
             decided(entity.takeIf { it >= 0 }, score, name)
         }
 
-    private const val HIT = 40L
-
     /**
      * The table, as the library reads it.
      */
     val table: MemorySegment by lazy {
-        val stubs = listOf(
+        table(
             stub("isOpponent", FunctionDescriptor.of(JAVA_INT, JAVA_INT)),
             stub("isCooling", FunctionDescriptor.of(JAVA_INT, JAVA_INT)),
             stub("select", FunctionDescriptor.ofVoid(JAVA_INT)),
@@ -193,17 +145,15 @@ internal object Upcalls {
             stub("score", FunctionDescriptor.of(JAVA_DOUBLE, JAVA_INT, JAVA_INT, ADDRESS)),
             stub("decided", FunctionDescriptor.ofVoid(JAVA_INT, JAVA_DOUBLE, ADDRESS, JAVA_INT)),
         )
-        Arena.global().allocate(ADDRESS, stubs.size + 1L).also { table ->
-            stubs.forEachIndexed { index, stub -> table.setAtIndex(ADDRESS, index + 1L, stub) }
-        }
-    }
-
-    /**
-     * The [name]d function as the library calls it, with the table's context first.
-     */
-    private fun stub(name: String, descriptor: FunctionDescriptor): MemorySegment {
-        val function = MethodHandles.lookup().findStatic(Upcalls::class.java, name, descriptor.toMethodType())
-        val called = MethodHandles.dropArguments(function, 0, MemorySegment::class.java)
-        return Linker.nativeLinker().upcallStub(called, descriptor.insertArgumentLayouts(0, ADDRESS), Arena.global())
     }
 }
+
+/**
+ * A hit as the library writes it.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun MemorySegment.blockHit(): BlockHitResult =
+    BlockHitResult(vector(0), Direction.entries[get(JAVA_INT, 36)], blockPos(24), false)
+
+internal const val HIT = 40L
