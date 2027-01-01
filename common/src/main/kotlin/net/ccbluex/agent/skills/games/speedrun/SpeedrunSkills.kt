@@ -26,7 +26,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.craft.Step
 import net.ccbluex.agent.skills.craft.countOf
 import net.ccbluex.agent.skills.craft.craft
-import net.ccbluex.agent.skills.craft.smelt
+import net.ccbluex.agent.skills.craft.smeltSideBySide
 import net.ccbluex.agent.skills.dragon.DragonResult
 import net.ccbluex.agent.skills.dragon.fightEnderDragon
 import net.ccbluex.agent.skills.gather.Resource
@@ -111,7 +111,7 @@ internal class SpeedrunSkills(
         is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
         is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
         is Step.Smelt ->
-            (agent.smelt(step.input, step.count, step.fuels, { true }, stays = true) > 0).orFailed("could not smelt")
+            (agent.smeltSideBySide(step.input, step.count, step.fuels) > 0).orFailed("could not smelt")
         is Step.Stuck -> GoalResult.Failed(step.reason)
     }
 

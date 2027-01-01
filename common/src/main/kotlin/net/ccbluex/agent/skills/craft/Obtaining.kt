@@ -89,13 +89,23 @@ internal class Obtaining(
 
     private fun smelt(input: Set<Item>, count: Int, depth: Int): Step {
         obtain(input, count, depth + 1)?.let { return it }
-        if (!furnaceNear) obtain(setOf(Items.FURNACE), 1, depth + 1)?.let { return it }
+        if (!furnaceNear) obtain(setOf(Items.FURNACE), furnacesFor(count), depth + 1)?.let { return it }
         val amount = max(count, count(input))
         val fuels = fuelsFor(amount)
         if (fuels != null) return Step.Smelt(input, amount, fuels)
         val burnableLogs = GridRecipes.logs.filterTo(HashSet()) { burnTicks(it) > 0 }
         val logsNeeded = ceil(amount * SMELT_TICKS.toDouble() / burnTicks(Items.OAK_LOG)).toInt()
         return obtain(burnableLogs, logsNeeded, depth + 1) ?: Step.Stuck("no fuel")
+    }
+
+    /**
+     * One furnace, or more for a bigger batch as far as the carried stone goes.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun furnacesFor(count: Int): Int {
+        val affordable = count(Items.FURNACE) + count(Resource.STONE.drops) / FURNACE_STONES
+        return minOf(affordable, FURNACES, (count + 1) / 2).coerceAtLeast(1)
     }
 
     /**
@@ -132,3 +142,5 @@ internal class Obtaining(
 
     private fun names(items: Set<Item>) = items.take(3).joinToString("/") { it.id.removePrefix("minecraft:") }
 }
+
+private const val FURNACE_STONES = 8

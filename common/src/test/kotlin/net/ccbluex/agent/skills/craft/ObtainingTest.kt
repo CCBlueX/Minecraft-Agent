@@ -91,6 +91,16 @@ class ObtainingTest {
     }
 
     @Test
+    fun `a bigger batch gets more furnaces, as far as the stone goes`() {
+        fun furnaces(stones: Int): Int {
+            val carried = mapOf(Items.STONE_PICKAXE to 1, Items.RAW_IRON to 5, Items.COBBLESTONE to stones)
+            val step = nextStep(setOf(Items.IRON_INGOT), 5, carried, tableNear = true, furnaceNear = false)
+            return assertIs<Step.Craft>(step).times
+        }
+        assertEquals(listOf(1, 2, 3, 3), listOf(8, 16, 24, 64).map(::furnaces))
+    }
+
+    @Test
     fun `an ingot needs raw iron, a furnace and fuel, in that order`() {
         val pickaxe = Items.STONE_PICKAXE to 1
         val furnaceStep = next(
