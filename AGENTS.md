@@ -49,6 +49,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   `NativeFight` has the library play `Fight.builtIn` through `NativeActions`, a table of functions it calls while it
   ticks; `BuiltInFight` plays what it cannot (`canFight`). A changed fight is compared on `fightBenchmark` with the
   `duels` table; `JAVA_TOOL_OPTIONS=-Dnet.ccbluex.agent.native=none` runs it on Kotlin alone.
+  `NativeVoidRescue` does the same for `VoidRescue.builtIn`, with `VoidSafety` until the blocks are copied.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
   `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`). Its server
