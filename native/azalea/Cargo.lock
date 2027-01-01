@@ -2104,6 +2104,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_tasks",
  "eyre",
+ "fastrand",
  "flate2",
  "minecraft-agent",
  "parking_lot 0.13.0",

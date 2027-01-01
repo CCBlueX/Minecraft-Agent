@@ -23,6 +23,7 @@ mod building;
 mod courses;
 mod fights;
 mod flight;
+mod games;
 mod motion;
 mod navigation;
 mod server;

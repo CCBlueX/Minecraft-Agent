@@ -19,23 +19,26 @@
 
 use super::packets::{Fallen, Looks};
 use super::stacks::stack;
-use super::{Limbs, catalog, limbs::effects};
+use super::{Hud, Limbs, catalog, limbs::effects};
 use crate::navigation::Navigation;
 use crate::vec::dvec3;
+use azalea::core::game_type::GameMode;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::metadata::{
     AbstractAgeableBaby, AbstractEntityShiftKeyDown, AbstractLiving, AbstractLivingUsingItem,
-    CustomName, Health, ItemItem, PlayerAbsorption, SheepSheared, Sprinting,
+    CustomName, Health, Invisible, ItemItem, PlayerAbsorption, SheepSheared, Sprinting,
 };
 use azalea::entity::{
     ActiveEffects, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
 };
+use azalea::local_player::TabList;
+use azalea::player::GameProfileComponent;
 use minecraft_agent::item::{ItemKind, ItemStack};
 use minecraft_agent::math::Aabb;
 use minecraft_agent::navigation::Rotation;
-use minecraft_agent::skills::{self, Hand, Living};
+use minecraft_agent::skills::{self, Hand, Living, Profile, Screen};
 use std::mem::take;
 
 const SIGHT: f64 = 64.0;
@@ -59,6 +62,8 @@ pub(crate) struct Seen {
     look: Option<&'static LookDirection>,
     effects: &'static ActiveEffects,
     looks: Option<&'static Looks>,
+    profile: Option<&'static GameProfileComponent>,
+    is_invisible: Option<&'static Invisible>,
     is_living: Has<AbstractLiving>,
 }
 
@@ -102,6 +107,18 @@ impl SeenItem<'_, '_> {
         }
     }
 
+    fn player(&self, id: i32, hud: &Hud, players: Option<&TabList>) -> Option<Profile> {
+        let profile = &self.profile?.0;
+        let listed = players.and_then(|players| players.get(&profile.uuid));
+        Some(Profile {
+            id,
+            name: profile.name.clone(),
+            team: hud.team_of(&profile.name).map(str::to_owned),
+            is_spectator: listed.is_some_and(|listed| listed.gamemode == GameMode::Spectator),
+            is_invisible: self.is_invisible.is_some_and(|is_invisible| **is_invisible),
+        })
+    }
+
     fn entity(&self, id: i32) -> skills::Entity {
         let bounds = &self.physics.bounding_box;
         skills::Entity {
@@ -126,25 +143,40 @@ impl SeenItem<'_, '_> {
 /// @agent claude-opus-5-6
 pub(crate) fn look_around(
     mut bots: Query<
-        (Entity, &Navigation, &Position, &EntityIdIndex, &mut Fallen),
+        (
+            Entity,
+            &Navigation,
+            &Position,
+            &EntityIdIndex,
+            &mut Fallen,
+            &mut Hud,
+            Option<&TabList>,
+        ),
         With<LocalEntity>,
     >,
     entities: Query<Seen>,
 ) {
-    for (bot, navigation, position, index, mut fallen) in &mut bots {
+    for (bot, navigation, position, index, mut fallen, mut hud, players) in &mut bots {
         let fallen = take(&mut fallen.0);
         let agent = navigation.agent();
         if !agent.has_work() {
             continue;
         }
-        let near = entities.iter().filter(|seen| {
-            seen.entity != bot && seen.position.distance_squared_to(**position) < SIGHT * SIGHT
-        });
-        let near = near.filter_map(|seen| {
-            let id = index.get_by_ecs_entity(seen.entity)?;
-            Some(seen.entity(id.0))
-        });
-        let mut near: Vec<skills::Entity> = near.collect();
+        let in_sight = entities
+            .iter()
+            .filter(|seen| seen.position.distance_squared_to(**position) < SIGHT * SIGHT);
+        let mut screen = Screen::default();
+        hud.bypass_change_detection().show(&mut screen);
+        let mut near: Vec<skills::Entity> = Vec::new();
+        for seen in in_sight {
+            let Some(id) = index.get_by_ecs_entity(seen.entity) else {
+                continue;
+            };
+            screen.players.extend(seen.player(id.0, &hud, players));
+            if seen.entity != bot {
+                near.push(seen.entity(id.0));
+            }
+        }
         agent.body(|limbs: &mut Limbs| {
             let is_gone = |seen: &skills::Entity| near.iter().all(|other| other.id != seen.id);
             let gone = limbs
@@ -158,6 +190,7 @@ pub(crate) fn look_around(
                 }
             }
             limbs.entities = near;
+            limbs.screen = screen;
         });
     }
 }

@@ -31,7 +31,7 @@ use azalea::protocol::packets::game::{
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
 use minecraft_agent::item::{self, Catalog, Click, OFFHAND, Offer};
 use minecraft_agent::math::DVec3;
-use minecraft_agent::skills::{Body, Entity as Seen, Hand, Vitals};
+use minecraft_agent::skills::{Body, Entity as Seen, Hand, Screen, Vitals};
 use std::sync::Arc;
 
 impl Body for Limbs {
@@ -41,6 +41,10 @@ impl Body for Limbs {
 
     fn id(&self) -> i32 {
         self.id.0
+    }
+
+    fn screen(&self) -> &Screen {
+        &self.screen
     }
 
     fn vitals(&self) -> &Vitals {

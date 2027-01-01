@@ -23,8 +23,10 @@ use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
 use azalea::protocol::packets::game::c_set_display_objective::DisplaySlot;
 use azalea::protocol::packets::game::{c_set_objective, c_set_player_team};
+use minecraft_agent::skills::Screen;
 use rustc_hash::FxHashMap;
 use std::cmp::Reverse;
+use std::{iter, mem};
 
 const MAX_LINES: usize = 15;
 
@@ -52,6 +54,7 @@ pub struct Hud {
     sidebar: String,
     objectives: FxHashMap<String, Objective>,
     teams: FxHashMap<String, Team>,
+    chat: Vec<String>,
 }
 
 /// @agent claude-opus-5-6
@@ -81,12 +84,31 @@ impl Hud {
         })
     }
 
+    pub fn team_of(&self, name: &str) -> Option<&str> {
+        self.team(name).map(|(team, _)| team)
+    }
+
+    fn team(&self, name: &str) -> Option<(&str, &Team)> {
+        let is_member = |team: &Team| team.members.iter().any(|member| member == name);
+        let mut teams = self.teams.iter();
+        let (team, members) = teams.find(|(_, team)| is_member(team))?;
+        Some((team, members))
+    }
+
+    pub(super) fn show(&mut self, screen: &mut Screen) {
+        screen.title.clone_from(&self.title);
+        screen.subtitle.clone_from(&self.subtitle);
+        screen.action_bar.clone_from(&self.action_bar);
+        screen.sidebar = self.sidebar().map_or_else(Vec::new, |sidebar| {
+            iter::once(sidebar.title).chain(sidebar.lines).collect()
+        });
+        screen.chat = mem::take(&mut self.chat);
+    }
+
     pub fn name_of(&self, owner: &str) -> String {
-        let mut teams = self.teams.values();
-        let team = teams.find(|team| team.members.iter().any(|member| member == owner));
-        team.map_or_else(
+        self.team(owner).map_or_else(
             || owner.to_owned(),
-            |team| format!("{}{owner}{}", team.prefix, team.suffix),
+            |(_, team)| format!("{}{owner}{}", team.prefix, team.suffix),
         )
     }
 
@@ -96,6 +118,15 @@ impl Hud {
             ClientboundGamePacket::SetTitleText(packet) => self.title = text(&packet.text),
             ClientboundGamePacket::SetSubtitleText(packet) => self.subtitle = text(&packet.text),
             ClientboundGamePacket::SetActionBarText(packet) => self.action_bar = text(&packet.text),
+            ClientboundGamePacket::SystemChat(packet) if packet.overlay => {
+                self.action_bar = text(&packet.content);
+            }
+            ClientboundGamePacket::SystemChat(packet) => {
+                if self.chat.len() == 100 {
+                    self.chat.remove(0);
+                }
+                self.chat.push(text(&packet.content));
+            }
             ClientboundGamePacket::ClearTitles(_) => {
                 self.title.clear();
                 self.subtitle.clear();

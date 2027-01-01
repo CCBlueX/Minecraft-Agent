@@ -31,6 +31,7 @@ use minecraft_agent::math::BlockPos;
 use minecraft_agent::navigation::{Ending, Options};
 use minecraft_agent::pathfinder::route::Goal;
 use minecraft_agent::skills::fight::Fight;
+use minecraft_agent::skills::games::{GameMode, Host, Outcome};
 use minecraft_agent::skills::{Agent, Blueprint, Built, Obstacle};
 use minecraft_agent::tick::Run;
 use std::future::Future;
@@ -53,6 +54,8 @@ pub trait AgentClientExt {
     fn shoot_at(&self, target: Entity) -> Run<Result<(), Obstacle>>;
 
     fn defend(&self);
+
+    fn play(&self, mode: impl GameMode, host: Host) -> Run<Outcome>;
 
     fn with_fight<T>(&self, change: impl FnOnce(&mut Fight) -> T) -> T;
 
@@ -130,6 +133,10 @@ impl AgentClientExt for Client {
 
     fn defend(&self) {
         self.with_fight(|_| ());
+    }
+
+    fn play(&self, mode: impl GameMode, host: Host) -> Run<Outcome> {
+        self.run(|agent| async move { agent.play(mode, host).await })
     }
 
     fn with_fight<T>(&self, change_fight: impl FnOnce(&mut Fight) -> T) -> T {

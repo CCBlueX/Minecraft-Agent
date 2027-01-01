@@ -51,13 +51,14 @@ use minecraft_agent::item::{self, ItemKind, Offer};
 use minecraft_agent::math;
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
-use minecraft_agent::skills::{Effect, EffectKind, Entity as Seen, Vitals};
+use minecraft_agent::skills::{Effect, EffectKind, Entity as Seen, Screen, Vitals};
 use minecraft_agent::world::{BlockFlag, BlockKind, Mechanics};
 use std::mem;
 
 /// @agent claude-opus-5-6
 pub(crate) struct Limbs {
     pub entities: Vec<Seen>,
+    pub screen: Screen,
     id: MinecraftEntityId,
     player: Player,
     motion: Motion,
@@ -102,6 +103,7 @@ impl Default for Limbs {
     fn default() -> Self {
         Self {
             entities: Vec::new(),
+            screen: Screen::default(),
             id: MinecraftEntityId::default(),
             player: Player::default(),
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),

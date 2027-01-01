@@ -48,6 +48,13 @@ view-distance=5
 simulation-distance=5
 ";
 
+const VOID: &str = "level-type=minecraft:flat
+generate-structures=false
+generator-settings={\"biome\":\"minecraft:the_void\",\"layers\":[{\"block\":\"minecraft:air\",\"height\":1}]}
+view-distance=8
+simulation-distance=8
+";
+
 const STILL: [&str; 6] = [
     "advance_time false",
     "advance_weather false",
@@ -97,6 +104,14 @@ pub struct Server {
 impl Server {
     pub fn start(name: &str) -> Self {
         let server = Self::start_with(name, FLAT);
+        for rule in STILL {
+            server.console.run(&format!("gamerule {rule}"));
+        }
+        server
+    }
+
+    pub fn start_in_void(name: &str) -> Self {
+        let server = Self::start_with(name, VOID);
         for rule in STILL {
             server.console.run(&format!("gamerule {rule}"));
         }
