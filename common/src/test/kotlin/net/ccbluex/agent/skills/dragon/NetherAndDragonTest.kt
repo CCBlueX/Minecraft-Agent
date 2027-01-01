@@ -23,6 +23,8 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.world.entity.EnderDragon as AgentEnderDragon
+import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.nether.BarterGoals
 import net.ccbluex.agent.skills.nether.barterInPit
 import net.ccbluex.agent.skills.nether.barterWithPiglins
@@ -30,7 +32,6 @@ import net.ccbluex.agent.skills.nether.corralPiglinsInPit
 import net.ccbluex.agent.skills.nether.huntBlazes
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.entity.EnderDragon as AgentEnderDragon
 import net.minecraft.world.entity.AreaEffectCloud
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
@@ -161,7 +162,7 @@ class NetherAndDragonTest {
         harness.mcLevel.add(c2)
 
         assertNotNull(
-            EndCrystals.ballisticRotation(world, Vec3(0.5, 2.62, 0.5), Vec3(19.5, 16.0, 1.5), 3.0, 0.05),
+            Throws.hitRotation(world, Vec3(0.5, 2.62, 0.5), Vec3(19.5, 16.0, 1.5), 3.0, 0.05),
             "ballistic solver should find unobstructed arc to tall pillar crystal",
         )
 
@@ -173,7 +174,7 @@ class NetherAndDragonTest {
     }
 
     @Test
-    fun `ballisticRotation clears obsidian pillar lip from vanilla arrow spawn height`() {
+    fun `a shot clears obsidian pillar lip from vanilla arrow spawn height`() {
         val world = TestWorld().fill(184, 79, 184, 216, 79, 216, Blocks.END_STONE.defaultBlockState())
             .fill(210, 80, 199, 212, 88, 201, Blocks.OBSIDIAN.defaultBlockState())
         val harness = SpeedrunHarness(world, BlockPos(200, 80, 208), startDimension = Level.END)
@@ -183,7 +184,7 @@ class NetherAndDragonTest {
         harness.mcLevel.add(crystal)
 
         val launch = Vec3(200.5, 81.52, 208.5)
-        val rotation = EndCrystals.ballisticRotation(world, launch, Vec3(211.5, 90.0, 200.5), 3.0, 0.05)
+        val rotation = Throws.hitRotation(world, launch, Vec3(211.5, 90.0, 200.5), 3.0, 0.05)
         assertNotNull(rotation, "should find unobstructed direct arc above obsidian pillar lip")
         assertTrue(
             rotation.xRot < -34.5f,

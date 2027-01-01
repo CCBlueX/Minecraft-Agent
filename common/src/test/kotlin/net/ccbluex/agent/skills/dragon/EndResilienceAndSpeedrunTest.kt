@@ -28,6 +28,7 @@ import net.ccbluex.agent.skills.games.speedrun.SpeedrunListener
 import net.ccbluex.agent.skills.games.speedrun.SplitTiming
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunSplit
+import net.ccbluex.agent.skills.voidrescue.landInWater
 import net.ccbluex.agent.world.Level
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
@@ -42,8 +43,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * Benchmarks and tests for End fight resilience (water-bucket MLG on upward dragon knockback, ender-pearl void fling
- * rescue, caged End crystal pillaring + blast-shield detonation) and the full [Speedrun] GameMode telemetry loop.
+ * Benchmarks and tests for End fight resilience (a water landing after dragon knockback, caged End crystal pillaring + blast-shield detonation) and the full [Speedrun] GameMode telemetry loop.
  *
  * @agent gemini-4-neon
  */
@@ -56,33 +56,18 @@ class EndResilienceAndSpeedrunTest {
     }
 
     @Test
-    fun `waterBucketMlg catches high dragon knockback fall with zero fall damage and recovers bucket`() {
+    fun `landInWater ends a high fall unhurt and keeps the bucket`() {
         val world = TestWorld().fill(-10, 0, -10, 10, 0, 10, Blocks.END_STONE.defaultBlockState())
         val harness = SpeedrunHarness(world, BlockPos(0, 16, 0), startDimension = Level.END)
         harness.give(Items.WATER_BUCKET, 1)
         harness.launchPlayerUpward(vy = -0.45)
 
-        val saved = harness.run(maxTicks = 120) { recoverFromDragonKnockback() }
+        val saved = harness.run(maxTicks = 120) { landInWater() }
         assertTrue(saved, "water-bucket MLG should catch high fall")
         assertEquals(0f, harness.fallDamageTaken, "MLG water clutch must prevent all fall damage")
         assertTrue(harness.mlgSaves >= 1, "MLG save counter should record landing in water")
         assertEquals(1, harness.mcPlayer.inventory.countItem(Items.WATER_BUCKET), "water bucket should be recovered")
         logger.info("BENCHMARK End water-bucket MLG clutch (16-block drop): {} ticks", harness.totalTicks)
-    }
-
-    @Test
-    fun `enderPearlRescue recovers back to End island when flung over the void`() {
-        val world = TestWorld().fill(-8, 63, -8, 8, 63, 8, Blocks.END_STONE.defaultBlockState())
-        // Player flung off the edge over the void at x = 14, y = 66
-        val harness = SpeedrunHarness(world, BlockPos(14, 66, 0), startDimension = Level.END)
-        harness.give(Items.ENDER_PEARL, 2)
-        harness.launchPlayerUpward(vy = -0.5, vx = 0.2)
-
-        val saved = harness.run(maxTicks = 120) { recoverFromDragonKnockback(BlockPos(0, 63, 0)) }
-        assertTrue(saved, "ender pearl should teleport player safely back to End island")
-        assertTrue(harness.enderPearlsLanded >= 1)
-        assertTrue(harness.mcPlayer.x in -9.0..9.0 && harness.mcPlayer.z in -9.0..9.0)
-        logger.info("BENCHMARK End void-fling ender-pearl rescue: {} ticks", harness.totalTicks)
     }
 
     @Test

@@ -34,6 +34,8 @@ import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.stronghold.enterEndPortal
+import net.ccbluex.agent.skills.voidrescue.isFallingFar
+import net.ccbluex.agent.skills.voidrescue.landInWater
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
@@ -257,8 +259,8 @@ private suspend fun Agent.tryAutonomousZeroCycle(
 }
 
 private suspend fun Agent.tickDragonPhase(dragon: EnderDragon, fountain: FountainSite, remainingTicks: Int): Int {
-    if (EndRecovery.isDangerousFall(body.player, body.level)) {
-        recoverFromDragonKnockback(fountain.center)
+    if (isFallingFar(body.player)) {
+        if (!landInWater()) waitTicks(1)
         return 0
     }
     val hasBedReady = DragonTactics.bedCount(body.player.inventory) > 0 ||

@@ -28,6 +28,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
@@ -35,8 +36,6 @@ import net.ccbluex.agent.skills.games.speedrun.pillarUp
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
-import net.ccbluex.agent.world.ClipContext
-import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
@@ -51,12 +50,7 @@ private const val BOW_GRAVITY = 0.05
 private const val BOW_DRAW_TICKS = 22
 private const val THROW_SPEED = 1.5
 private const val THROW_GRAVITY = 0.03
-private const val PROJECTILE_DRAG = 0.99
 private const val PROJECTILE_EYE_OFFSET = 0.1
-private const val MAX_SIM_TICKS = 140
-private const val CRYSTAL_HIT_MARGIN = 0.9
-private const val PITCH_STEP = 0.25f
-private const val DIRECT_ARC_SLACK_TICKS = 10
 private const val MAX_SHOT_ATTEMPTS = 3
 
 /**
@@ -100,94 +94,6 @@ public object EndCrystals {
             .map { crystal -> CrystalTarget(crystal, isCaged(level, crystal), crystal.position().distanceTo(origin)) }
             .sortedWith(compareBy<CrystalTarget> { it.isCaged }.thenBy { it.distance })
     }
-
-    /**
-     * Computes the view rotation for a projectile launched from [eye] with [speed], [gravity] and [drag] to hit
-     * [target] without striking a solid block in [level]; null when unreachable or blocked.
-     */
-    @JvmStatic
-    @JvmOverloads
-    public fun ballisticRotation(
-        level: BlockGetter,
-        eye: Vec3,
-        target: Vec3,
-        speed: Double,
-        gravity: Double,
-        drag: Double = PROJECTILE_DRAG,
-    ): ViewRotation? {
-        val yRot = ViewRotation.fromVector(target.subtract(eye)).yRot
-        val targetBox = AABB(
-            target.x - CRYSTAL_HIT_MARGIN,
-            target.y - CRYSTAL_HIT_MARGIN,
-            target.z - CRYSTAL_HIT_MARGIN,
-            target.x + CRYSTAL_HIT_MARGIN,
-            target.y + CRYSTAL_HIT_MARGIN,
-            target.z + CRYSTAL_HIT_MARGIN,
-        )
-        val physics = ProjectilePhysics(speed, gravity, drag)
-        val hits = ArrayList<Pair<Float, Int>>()
-        for (pitchSteps in -350..180) {
-            val xRot = pitchSteps * PITCH_STEP
-            val hitTick = simulateHit(level, eye, ViewRotation(yRot, xRot), physics, targetBox, target.y - 4.0)
-            if (hitTick != null) hits += xRot to hitTick
-        }
-        if (hits.isEmpty()) return null
-        val minTick = hits.minOf { it.second }
-        val direct = hits.filter { it.second <= minTick + DIRECT_ARC_SLACK_TICKS }.map { it.first }
-        val band = widestPitchBand(direct)
-        return ViewRotation(yRot, (band.first + band.second) * 0.5f)
-    }
-
-    private fun widestPitchBand(pitches: List<Float>): Pair<Float, Float> {
-        var bestStart = pitches[0]
-        var bestEnd = pitches[0]
-        var bestCount = 1
-        var curStart = pitches[0]
-        var curEnd = pitches[0]
-        var curCount = 1
-        for (i in 1 until pitches.size) {
-            val pitch = pitches[i]
-            if (pitch - curEnd <= PITCH_STEP + 0.01f) {
-                curEnd = pitch
-                curCount++
-            } else {
-                curStart = pitch
-                curEnd = pitch
-                curCount = 1
-            }
-            if (curCount > bestCount) {
-                bestStart = curStart
-                bestEnd = curEnd
-                bestCount = curCount
-            }
-        }
-        return bestStart to bestEnd
-    }
-
-    private data class ProjectilePhysics(val speed: Double, val gravity: Double, val drag: Double)
-
-    private fun simulateHit(
-        level: BlockGetter,
-        eye: Vec3,
-        rotation: ViewRotation,
-        physics: ProjectilePhysics,
-        targetBox: AABB,
-        floorY: Double,
-    ): Int? {
-        var pos = eye
-        var vel = rotation.viewVector.scale(physics.speed)
-        for (tick in 1..MAX_SIM_TICKS) {
-            val next = pos.add(vel)
-            val hit = level.clip(ClipContext(pos, next, ClipContext.Block.COLLIDER, null))
-            val end = if (hit.type != HitResult.Type.MISS) hit.location else next
-            if (targetBox.clip(pos, end) != null) return tick
-            if (hit.type != HitResult.Type.MISS) return null
-            pos = next
-            vel = Vec3(vel.x * physics.drag, vel.y * physics.drag - physics.gravity, vel.z * physics.drag)
-            if (vel.y < 0.0 && pos.y < floorY) return null
-        }
-        return null
-    }
 }
 
 /**
@@ -225,7 +131,7 @@ private suspend fun Agent.destroyCrystal(target: CrystalTarget): Boolean {
 /**
  * Destroys a caged pillar [crystal]: walks to the obsidian pillar base, pillars up safely beside it, breaks an iron
  * bar, places a blast-shield block in front of feet to absorb explosion damage, detonates the crystal, and descends
- * safely with a water-bucket MLG or ender pearl rescue.
+ * into water.
  *
  * @agent gemini-4-neon
  */
@@ -267,7 +173,7 @@ private suspend fun Agent.shootWithBow(bowSlot: Int, crystal: EndCrystal): Boole
                 return@repeat
             }
             val launch = body.player.eyePosition.subtract(0.0, PROJECTILE_EYE_OFFSET, 0.0)
-            val rotation = EndCrystals.ballisticRotation(body.level, launch, target, BOW_SPEED, BOW_GRAVITY)
+            val rotation = Throws.hitRotation(body.level, launch, target, BOW_SPEED, BOW_GRAVITY)
                 ?: return false
             if (!aimRotation(rotation, hotbar, tolerance = 1.0f)) return false
             body.selectHotbarSlot(hotbar)
@@ -300,13 +206,7 @@ private suspend fun Agent.throwAtCrystal(slot: Int, crystal: EndCrystal): Boolea
                 return@repeat
             }
             val launch = body.player.eyePosition.subtract(0.0, PROJECTILE_EYE_OFFSET, 0.0)
-            val rotation = EndCrystals.ballisticRotation(
-                body.level,
-                launch,
-                target,
-                THROW_SPEED,
-                THROW_GRAVITY,
-            ) ?: return false
+            val rotation = Throws.hitRotation(body.level, launch, target, THROW_SPEED, THROW_GRAVITY) ?: return false
             if (!aimRotation(rotation, hotbar, tolerance = 1.0f)) return false
             body.selectHotbarSlot(hotbar)
             body.look(rotation, LookPurpose.AIM)

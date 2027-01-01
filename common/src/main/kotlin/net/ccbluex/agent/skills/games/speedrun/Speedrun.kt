@@ -29,10 +29,10 @@ import net.ccbluex.agent.skills.danger.Dangers
 import net.ccbluex.agent.skills.danger.escapeLava
 import net.ccbluex.agent.skills.danger.isInLava
 import net.ccbluex.agent.skills.danger.recover
-import net.ccbluex.agent.skills.dragon.EndRecovery
-import net.ccbluex.agent.skills.dragon.recoverFromDragonKnockback
 import net.ccbluex.agent.skills.games.GameMode
 import net.ccbluex.agent.skills.nether.tickNetherDefense
+import net.ccbluex.agent.skills.voidrescue.isFallingFar
+import net.ccbluex.agent.skills.voidrescue.landInWater
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
@@ -218,9 +218,7 @@ public class Speedrun @JvmOverloads constructor(
 
     private suspend fun handleReflexes(agent: Agent): Boolean = when (agent.body.level.dimension()) {
         Level.NETHER -> agent.tickNetherDefense()
-        Level.END -> EndRecovery.isDangerousFall(agent.body.player, agent.body.level).also {
-            if (it) agent.recoverFromDragonKnockback()
-        }
+        Level.END -> agent.skills.voidRescue?.isRescuing == true || isFallingFar(agent.body.player) && agent.landInWater()
         else -> false
     }
 

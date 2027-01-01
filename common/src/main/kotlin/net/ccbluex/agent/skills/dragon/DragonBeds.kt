@@ -32,6 +32,7 @@ import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.reach
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
+import net.ccbluex.agent.skills.voidrescue.isFallingFar
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockHitResult
@@ -141,7 +142,7 @@ private fun isDragonDying(dragon: EnderDragon): Boolean =
 private fun Agent.isBedChainDone(dragon: EnderDragon, elapsed: Int, limitTicks: Int): Boolean =
     !body.player.isAlive || !dragon.isAlive || dragon.isDeadOrDying ||
         dragon.phase == DragonPhase.DYING || elapsed >= limitTicks ||
-        EndRecovery.isDangerousFall(body.player, body.level)
+        isFallingFar(body.player)
 
 private fun Agent.detonateAimedBed(hit: BlockHitResult, bedPos: BlockPos): Boolean {
     navigator.useItemOn(InteractionHand.MAIN_HAND, hit)

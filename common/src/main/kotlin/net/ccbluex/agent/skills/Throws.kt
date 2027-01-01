@@ -33,10 +33,11 @@ import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Where to look to throw ender pearls so they land on a spot.
+ * Where to look to throw ender pearls so they land on a spot, and to shoot so that it hits one.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal object Throws {
 
@@ -70,6 +71,11 @@ internal object Throws {
      * Blocks below the point the thrower comes out at that are searched for ground to land on.
      */
     private const val GROUND_DEPTH = 3
+
+    /**
+     * Edge of the box around a point that counts as hit, a little less than an end crystal.
+     */
+    private const val HIT_SIZE = 1.8
 
     /**
      * Where a pearl puts its thrower, and after how many ticks of flight.
@@ -224,6 +230,39 @@ internal object Throws {
             }
             position = next
             if (velocity.y < 0 && position.y < lowest - GROUND_DEPTH || position.y < world.minY) return null
+        }
+        return null
+    }
+
+    /**
+     * The rotation that hits [target] from [from] with an arrow or a thrown item of [speed] and [gravity] past every
+     * block in the way; the middle of those that hit it about as soon as the quickest. Null when none does.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun hitRotation(world: BlockGetter, from: Vec3, target: Vec3, speed: Double, gravity: Double): ViewRotation? {
+        val yRot = ViewRotation.fromVector(target.subtract(from)).yRot
+        val box = AABB.ofSize(target, HIT_SIZE, HIT_SIZE, HIT_SIZE)
+        val hits = (MIN_X_ROT * 4..MAX_X_ROT * 4).map { it / 4f }.mapNotNull { xRot ->
+            val velocity = ViewRotation(yRot, xRot).viewVector.scale(speed)
+            ticksToHit(world, from, velocity, gravity, box)?.let { xRot to it }
+        }
+        val quickest = hits.minOfOrNull { it.second } ?: return null
+        val direct = hits.filter { it.second <= quickest + 10 }.map { it.first }
+        return ViewRotation(yRot, (direct.first() + direct.last()) / 2)
+    }
+
+    private fun ticksToHit(world: BlockGetter, from: Vec3, motion: Vec3, gravity: Double, box: AABB): Int? {
+        var position = from
+        var velocity = motion
+        for (tick in 1..MAX_FLIGHT_TICKS) {
+            val next = position.add(velocity)
+            val hit = world.clip(ClipContext(position, next, ClipContext.Block.COLLIDER, null))
+            val isBlocked = hit.type != HitResult.Type.MISS
+            if (box.clip(position, if (isBlocked) hit.location else next) != null) return tick
+            if (isBlocked || velocity.y < 0 && next.y < box.minY - GROUND_DEPTH) return null
+            position = next
+            velocity = velocity.scale(PEARL_DRAG).subtract(0.0, gravity, 0.0)
         }
         return null
     }
