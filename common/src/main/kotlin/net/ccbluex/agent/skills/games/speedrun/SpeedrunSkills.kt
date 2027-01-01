@@ -37,7 +37,7 @@ import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.fillWater
 import net.ccbluex.agent.skills.gather.findLava
 import net.ccbluex.agent.skills.gather.gather
-import net.ccbluex.agent.skills.gather.isHaunted
+import net.ccbluex.agent.skills.gather.leadsIntoCave
 import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.nether.BarterGoals
@@ -117,7 +117,9 @@ internal class SpeedrunSkills(
     private suspend fun gather(step: Step.Gather): Boolean {
         val isWood = step.resource == Resource.LOGS
         if (isWood && agent.depth() > TREE_DEPTH) agent.climbToSurface()
-        return agent.gather(step.resource, step.count) { isWood || !isHaunted(agent.body.level, it) }
+        return agent.gather(step.resource, step.count) { cell ->
+            isWood || !leadsIntoCave(agent.body.level, agent.body.player.blockPosition(), cell)
+        }
     }
 
     /**

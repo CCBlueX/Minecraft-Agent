@@ -27,6 +27,7 @@ import net.ccbluex.agent.navigation.NavigationRuntime
 import net.ccbluex.agent.navigation.Options
 import net.ccbluex.agent.skills.AgentListener
 import net.ccbluex.agent.skills.Personality
+import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.games.speedrun.Speedrun
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunOptions
 import net.ccbluex.agent.v26_4_1.paper.PaperBody
@@ -80,6 +81,7 @@ internal class SeedRun : JavaPlugin() {
             BotSettings(
                 respawns = false,
                 minigame = true,
+                skillLevel = SkillLevel.HARD,
                 personality = Personality.BALANCED,
                 navigation = Options(
                     canBreak = true,

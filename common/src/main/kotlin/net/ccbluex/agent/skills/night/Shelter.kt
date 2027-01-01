@@ -283,7 +283,8 @@ private suspend fun Agent.digHole(hole: List<BlockPos>): Boolean {
 private fun Agent.mayDigIn(top: BlockPos): Boolean {
     val level = body.level
     val breakable = navigator.options.breakableBlocks
-    return canDigIn(level, top, if (pickaxeTier() > 0) 3f else 2f) && (1..3).all { breakable.isBreakable(level.getBlockState(top.below(it))) }
+    return canDigIn(level, top, if (pickaxeTier() > 0) 3f else 2f) &&
+        (1..3).all { breakable.isBreakable(level.getBlockState(top.below(it))) }
 }
 
 /**

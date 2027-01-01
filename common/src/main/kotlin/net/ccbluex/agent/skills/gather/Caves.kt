@@ -42,7 +42,7 @@ internal fun leadsIntoCave(level: Level, from: BlockPos, to: BlockPos): Boolean 
  *
  * @agent claude-opus-5-6
  */
-internal fun isHaunted(level: Level, pos: BlockPos): Boolean = openCells(level, pos) > TUNNELS &&
+private fun isHaunted(level: Level, pos: BlockPos): Boolean = openCells(level, pos) > TUNNELS &&
     level.getEntitiesOfClass(Mob::class.java, AABB(pos).inflate(16.0, 6.0, 16.0)) { it is Enemy && it.isAlive }
         .isNotEmpty()
 
