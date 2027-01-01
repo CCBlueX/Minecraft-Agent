@@ -110,12 +110,13 @@ internal class Boating(private val context: NavigationContext) {
         if (slot < 0) {
             return false
         }
-        if (!Inventory.isHotbarSlot(slot) && !context.canClickInventory) {
-            context.shouldStand = true
+        val hotbar = context.toHotbar(slot)
+        if (hotbar == null) {
             isHoldingShore = true
             return true
         }
-        enter(Phase.Placing(water, hold(slot)))
+        context.body.selectHotbarSlot(hotbar)
+        enter(Phase.Placing(water, hotbar))
         return true
     }
 
@@ -219,20 +220,6 @@ internal class Boating(private val context: NavigationContext) {
     private fun boatSlot(): Int {
         val inventory = context.body.player.inventory
         return (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it).`is`(ItemTags.BOATS) } ?: -1
-    }
-
-    /**
-     * Holds inventory [slot] in a hotbar slot, swapping it in from the rest of the inventory; that hotbar slot.
-     */
-    private fun hold(slot: Int): Int {
-        val body = context.body
-        val hotbar = if (Inventory.isHotbarSlot(slot)) {
-            slot
-        } else {
-            body.player.inventory.suitableHotbarSlot.also { body.swapWithHotbar(slot, it) }
-        }
-        body.selectHotbarSlot(hotbar)
-        return hotbar
     }
 
     /**
