@@ -36,6 +36,7 @@ pub struct Puppet {
     motion: Motion,
     input: Input,
     pub turning: Turning,
+    pub drafts: bool,
     view: Rotation,
     destroying: Option<(BlockPos, u32)>,
     is_changed: bool,
@@ -44,7 +45,7 @@ pub struct Puppet {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Walked {
     pub ticks: usize,
     pub ending: Ending,
@@ -81,6 +82,7 @@ impl Puppet {
             abilities,
             input: Input::default(),
             turning: Turning::Instant,
+            drafts: false,
             view: Rotation::default(),
             destroying: None,
             is_changed: false,
@@ -105,6 +107,11 @@ impl Puppet {
                 navigator.accept(search.run(), &terrain);
             }
             navigator.tick(self, &terrain);
+            if self.drafts
+                && let Some(draft) = navigator.draft(self)
+            {
+                draft.run();
+            }
             self.tick();
             if let Some(Event::Ended(ending)) = navigator.take_events().pop() {
                 return Walked {

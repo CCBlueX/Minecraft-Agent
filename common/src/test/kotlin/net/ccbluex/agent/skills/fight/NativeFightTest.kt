@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.natives.NativeSnapshot
 import net.ccbluex.agent.navigation.TestBody
+import net.ccbluex.agent.navigation.walk.copyAtOnce
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.Agent
@@ -83,6 +84,7 @@ class NativeFightTest {
 
         init {
             (level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as NativeSnapshot).registry
+            level.toAgent().copyAtOnce()
             fight.engage(target)
             fight.damaged(agent, weak.toAgent())
         }

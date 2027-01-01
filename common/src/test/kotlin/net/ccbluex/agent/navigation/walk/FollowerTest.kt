@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.navigation.walk
 
-import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
@@ -163,7 +162,7 @@ internal open class FollowerTest {
         val context = body.context()
         val follower = Follower(context, BlockActions(context))
         follower.follow(path, 0)
-        (body.level as? NativeLevel)?.liveBlocks?.sliceNanos = 1_000_000_000_000
+        body.level.copyAtOnce()
 
         repeat(MAX_TICKS) { tick ->
             val keys = MovementKeys()

@@ -50,6 +50,7 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
     private var eventListener: BotEvents? = null
     private var task: BukkitTask? = null
     private var tick = 0L
+    private var searches = 0
 
     public val all: List<Bot>
         get() = bots.values.toList()
@@ -236,10 +237,19 @@ public class Bots internal constructor(private val plugin: Plugin, internal val 
     }
 
     /**
+     * Whether a bot may start to search its way in this tick; many at once take turns.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun canSearch(): Boolean = searches++ < maxOf(4, all.size / 10)
+
+    /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun tick() {
         tick++
+        searches = 0
         for (bot in all) {
             tickBot(bot)
         }

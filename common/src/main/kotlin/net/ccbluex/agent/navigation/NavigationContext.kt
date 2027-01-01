@@ -58,6 +58,11 @@ internal class NavigationContext(
     var guard: ((Input) -> Input)? = null
 
     /**
+     * As [Navigator.canSearch].
+     */
+    var canSearch: () -> Boolean = { true }
+
+    /**
      * Set by a part waiting for [canClickInventory]: the navigator presses no key this tick.
      */
     var shouldStand = false

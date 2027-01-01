@@ -37,6 +37,12 @@ internal class MovementKeys {
     var jump = false
     var sneak = false
 
+    fun release() {
+        directionalInput = Input.EMPTY
+        jump = false
+        sneak = false
+    }
+
     fun toInput(sprint: Boolean): Input = directionalInput.withKeys(jump, sneak, sprint)
 }
 

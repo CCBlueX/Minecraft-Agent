@@ -38,6 +38,7 @@ mod search;
 mod senses;
 mod shapes;
 mod terrain;
+mod worker;
 mod world;
 
 #[cfg(test)]
@@ -46,5 +47,5 @@ mod tests;
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
 pub extern "C" fn ma_abi_version() -> u32 {
-    8
+    9
 }

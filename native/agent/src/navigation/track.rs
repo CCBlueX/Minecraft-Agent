@@ -31,7 +31,7 @@ pub(super) struct Progress {
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default)]
 pub(super) struct Track {
-    start: DVec3,
+    points: Vec<DVec3>,
     pub steps: Vec<Step>,
     left: Vec<f64>,
 }
@@ -39,7 +39,7 @@ pub(super) struct Track {
 impl Track {
     pub fn new(route: Route) -> Self {
         let mut track = Self {
-            start: route.start,
+            points: vec![route.start],
             steps: route.steps,
             left: Vec::new(),
         };
@@ -54,6 +54,8 @@ impl Track {
             left += step.cost;
             *sum = left;
         }
+        self.points.truncate(1);
+        self.points.extend(self.steps.iter().map(|step| step.feet));
     }
 
     pub fn append(&mut self, kept: usize, route: Route) {
@@ -63,10 +65,7 @@ impl Track {
     }
 
     pub fn from(&self, index: usize) -> DVec3 {
-        match index.checked_sub(1) {
-            Some(before) => self.steps[before].feet,
-            None => self.start,
-        }
+        self.points[index]
     }
 
     pub fn last(&self) -> usize {
@@ -94,11 +93,11 @@ impl Track {
     }
 
     pub fn is_above(&self, pos: DVec3, index: usize) -> bool {
-        pos.y < self.from(index).y.min(self.steps[index].feet.y) - 0.7
+        pos.y < self.points[index].y.min(self.points[index + 1].y) - 0.7
     }
 
     fn progress_on(&self, pos: DVec3, index: usize) -> Progress {
-        let (from, to) = (self.from(index), self.steps[index].feet);
+        let (from, to) = (self.points[index], self.points[index + 1]);
         let way = (to - from).with_y(0.0);
         let (lowest, highest) = (from.y.min(to.y), from.y.max(to.y));
         let is_upright = way.length_squared() < 0.16;

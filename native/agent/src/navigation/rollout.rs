@@ -25,16 +25,52 @@ use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::{Abilities, costs};
 use crate::simulation::{Input, Motion, Player};
+use std::iter::once;
+use std::mem::take;
 
 const REFUSAL: f64 = 100.0;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub(super) struct Rollout {
-    pub inputs: Vec<Input>,
+    pub ticks: Vec<Tick>,
     pub end: Player,
     pub score: f64,
 }
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Tick {
+    pub wanted: Input,
+    pub pressed: Input,
+    pub view: Rotation,
+    pub pos: DVec3,
+    pub delta_movement: DVec3,
+    pub left: f64,
+}
+
+/// @agent claude-opus-5-6
+pub(super) type Try = (Gait, f64, bool);
+
+/// @agent claude-opus-5-6
+type Touched = (Option<BlockPos>, BlockPos, BlockPos);
+
+/// @agent claude-opus-5-6
+const FAST: [Try; 6] = [
+    (Gait::Hop, 6.0, true),
+    (Gait::Hop, 3.0, true),
+    (Gait::Sprint, 4.0, true),
+    (Gait::Sprint, 2.0, true),
+    (Gait::Sprint, 1.0, false),
+    (Gait::Sprint, 1.0, true),
+];
+
+/// @agent claude-opus-5-6
+const SLOW: [Try; 3] = [
+    (Gait::Walk, 1.5, true),
+    (Gait::Walk, 0.6, false),
+    (Gait::Sneak, 0.6, true),
+];
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -49,85 +85,128 @@ pub(super) struct Course<'a> {
 }
 
 impl Course<'_> {
-    pub fn plan(&self, player: &Player, progress: Progress) -> Option<Rollout> {
-        let can_sprint = self.abilities.can_sprint && self.motion.traits().can_sprint;
-        let fast = [
-            (Gait::Hop, 6.0, true),
-            (Gait::Hop, 3.0, true),
-            (Gait::Sprint, 4.0, true),
-            (Gait::Sprint, 2.0, true),
-            (Gait::Sprint, 1.0, false),
-            (Gait::Sprint, 1.0, true),
-        ];
-        let slow = [
-            (Gait::Walk, 1.5, true),
-            (Gait::Walk, 0.6, false),
-            (Gait::Sneak, 0.6, true),
-        ];
-        let fast = if can_sprint { &fast[..] } else { &[] };
-        let best = self.best_of(player, progress, fast);
-        let is_good = best.as_ref().is_some_and(|best| {
-            best.score < self.track.left(progress) + best.inputs.len() as f64 * 0.2
-        });
-        if is_good {
-            return best;
-        }
-        let careful = self.best_of(player, progress, &slow);
-        match (best, careful) {
-            (Some(best), Some(careful)) if careful.score < best.score => Some(careful),
-            (best, careful) => best.or(careful),
+    pub fn tick(&self, player: &mut Player, view: &mut Rotation, wanted: Input) -> Tick {
+        let pressed = self.turning.steer(view, &wanted);
+        player.tick(self.terrain.region(), self.motion, &pressed);
+        Tick {
+            wanted,
+            pressed,
+            view: *view,
+            pos: player.pos,
+            delta_movement: player.delta_movement,
+            left: 0.0,
         }
     }
 
-    fn best_of(
+    pub fn plan(
         &self,
         player: &Player,
         progress: Progress,
-        tries: &[(Gait, f64, bool)],
+        habit: &mut Option<Try>,
     ) -> Option<Rollout> {
-        let mut rollouts: Vec<Rollout> = tries
-            .iter()
-            .filter(|(gait, _, jumps_early)| {
-                *jumps_early || *gait != Gait::Sprint || self.has_rise(progress.index)
-            })
-            .filter_map(|&(gait, distance, jumps_early)| {
-                let pilot = Pilot {
-                    terrain: self.terrain,
-                    track: self.track,
-                    limit: self.limit,
-                    gait,
-                    distance,
-                    jumps_early,
-                    turning: self.turning,
-                    jump_climbs: self.abilities.jump_climbs,
-                };
-                self.simulate(player, progress, &pilot)
-            })
-            .collect();
-        rollouts.sort_by(|one, other| one.score.total_cmp(&other.score));
-        rollouts
-            .into_iter()
-            .find(|rollout| self.can_stop(&rollout.end))
+        let can_sprint = self.abilities.can_sprint && self.motion.traits().can_sprint;
+        let mut best = None;
+        if can_sprint {
+            let usual = habit.filter(|usual| FAST.contains(usual));
+            let others = FAST.iter().filter(|one| Some(**one) != usual);
+            self.improve(&mut best, player, progress, usual.iter().chain(others));
+        }
+        let is_good = |(_, best): &(Try, Rollout)| self.is_good(best, progress);
+        if !best.as_ref().is_some_and(is_good) {
+            self.improve(&mut best, player, progress, SLOW.iter());
+        }
+        let (usual, rollout) = best?;
+        *habit = Some(usual);
+        Some(rollout)
     }
 
-    fn simulate(&self, player: &Player, mut progress: Progress, pilot: &Pilot) -> Option<Rollout> {
-        let (mut player, mut inputs) = (*player, Vec::with_capacity(32));
+    pub fn plan_hastily(
+        &self,
+        player: &Player,
+        progress: Progress,
+        habit: Option<Try>,
+    ) -> Option<Rollout> {
+        if !self.abilities.can_sprint || !self.motion.traits().can_sprint {
+            return None;
+        }
+        habit.iter().chain(&FAST).find_map(|one| {
+            let mut best = None;
+            self.improve(&mut best, player, progress, once(one));
+            let rollout = best.map(|(_, rollout)| rollout);
+            rollout.filter(|rollout| self.is_good(rollout, progress))
+        })
+    }
+
+    fn is_good(&self, rollout: &Rollout, progress: Progress) -> bool {
+        rollout.score < self.track.left(progress) + rollout.ticks.len() as f64 * 0.2
+    }
+
+    fn improve<'a>(
+        &self,
+        best: &mut Option<(Try, Rollout)>,
+        player: &Player,
+        progress: Progress,
+        tries: impl Iterator<Item = &'a Try>,
+    ) {
+        let mut spare = Vec::new();
+        for &(gait, distance, jumps_early) in tries {
+            if !jumps_early && gait == Gait::Sprint && !self.has_rise(progress.index) {
+                continue;
+            }
+            let pilot = Pilot {
+                terrain: self.terrain,
+                track: self.track,
+                limit: self.limit,
+                gait,
+                distance,
+                jumps_early,
+                turning: self.turning,
+                jump_climbs: self.abilities.jump_climbs,
+            };
+            let mut ticks = take(&mut spare);
+            ticks.clear();
+            let rival = best.as_ref().map(|(_, rollout)| rollout);
+            let end = self.simulate(player, progress, &pilot, rival, &mut ticks);
+            let is_best = end.as_ref().is_some_and(|(end, score)| {
+                rival.is_none_or(|rival| *score < rival.score) && self.can_stop(end)
+            });
+            if let Some((end, score)) = end.filter(|_| is_best) {
+                let rollout = Rollout { ticks, end, score };
+                let beaten = best.replace(((gait, distance, jumps_early), rollout));
+                spare = beaten.map_or_else(Vec::new, |(_, rollout)| rollout.ticks);
+            } else {
+                spare = ticks;
+            }
+        }
+    }
+
+    fn simulate(
+        &self,
+        player: &Player,
+        mut progress: Progress,
+        pilot: &Pilot,
+        rival: Option<&Rollout>,
+        ticks: &mut Vec<Tick>,
+    ) -> Option<(Player, f64)> {
+        let mut player = *player;
         let mut view = self.view;
-        let was_hurt = self.is_hurt(&player);
+        let mut touched = self.touched(&player);
+        let was_hurt = self.hurts(&touched);
         let first = progress.index;
         let mut harm = 0.0;
-        while inputs.len() < 14 || !self.is_supported(&player) {
-            if inputs.len() >= 70 {
+        while ticks.len() < 14 || !self.is_supported(&player) {
+            if ticks.len() >= 70 {
                 return None;
             }
             let wanted = pilot.input(&player, progress, view);
-            let input = self.turning.steer(&mut view, &wanted);
             let (region, before) = (self.terrain.region(), player);
-            player.tick(region, self.motion, &input);
-            inputs.push(wanted);
+            let mut tick = self.tick(&mut player, &mut view, wanted);
             let has_landed =
                 player.on_ground && before.fall_distance > self.max_fall(first, progress.index);
-            if has_landed || !was_hurt && self.is_hurt(&player) {
+            let touches = self.touched(&player);
+            let is_hurt = touches != touched && !was_hurt && self.hurts(&touches);
+            touched = touches;
+            if has_landed || is_hurt {
                 return None;
             }
             if before.is_refused(player.pos, region, self.motion) {
@@ -144,16 +223,19 @@ impl Course<'_> {
             if progress.off > 1.5 || is_below {
                 return None;
             }
+            tick.left = self.track.left(progress) + harm;
+            let faster = rival.and_then(|rival| rival.ticks.get(ticks.len()));
+            if ticks.len() >= 10 && faster.is_some_and(|faster| faster.left + 2.0 < tick.left) {
+                return None;
+            }
+            ticks.push(tick);
             if self.is_supported(&player) && self.is_at_end(&player) {
                 break;
             }
         }
         let is_off = progress.off > 0.8 && !self.terrain.is_standable(block_pos(player.pos));
-        (!is_off).then(|| Rollout {
-            score: inputs.len() as f64 + self.track.left(progress) + harm,
-            inputs,
-            end: player,
-        })
+        let score = ticks.len() as f64 + self.track.left(progress) + harm;
+        (!is_off).then_some((player, score))
     }
 
     pub fn is_plain(&self, from: usize) -> bool {
@@ -177,7 +259,7 @@ impl Course<'_> {
             sneak: true,
             ..Input::default()
         };
-        if !player.on_ground || self.is_at_end(&player) {
+        if !player.on_ground || self.is_at_end(&player) || self.is_open(&player) {
             return true;
         }
         for _ in 0..8 {
@@ -190,6 +272,19 @@ impl Course<'_> {
             }
         }
         true
+    }
+
+    fn is_open(&self, player: &Player) -> bool {
+        let feet = block_pos(player.pos);
+        let is_level = player.pos.y - f64::from(feet.y) < 1.0E-3;
+        is_level
+            && (-1..=1).all(|x| {
+                (-1..=1).all(|z| {
+                    let cell = feet + BlockPos::new(x, 0, z);
+                    !self.terrain.has_hazard(cell - BlockPos::Y, cell)
+                        && (self.terrain.is_standable(cell) || self.terrain.is_solid(cell))
+                })
+            })
     }
 
     pub fn is_at_end(&self, player: &Player) -> bool {
@@ -211,6 +306,16 @@ impl Course<'_> {
     }
 
     fn is_hurt(&self, player: &Player) -> bool {
+        let touched = self.touched(player);
+        self.hurts(&touched)
+    }
+
+    fn hurts(&self, (support, low, high): &Touched) -> bool {
+        support.is_some_and(|support| self.terrain.has_hazard(support, support))
+            || self.terrain.has_hazard(*low, *high)
+    }
+
+    fn touched(&self, player: &Player) -> Touched {
         let bounds = player.bounds(self.motion);
         let (low, high) = (
             block_pos(bounds.min + DVec3::splat(1.0E-7)),
@@ -218,7 +323,6 @@ impl Course<'_> {
         );
         let floor = block_pos(player.pos - DVec3::Y * 0.2);
         let support = player.support.unwrap_or(floor);
-        player.on_ground && self.terrain.has_hazard(support, support)
-            || self.terrain.has_hazard(low, high)
+        (player.on_ground.then_some(support), low, high)
     }
 }

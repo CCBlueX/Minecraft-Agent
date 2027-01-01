@@ -68,6 +68,7 @@ internal class NavigatorEngine(
 
     var lastInput: Input = Input.EMPTY
         private set
+    private val keys = MovementKeys()
     private val keystrokes = Keystrokes()
     private val setbacks = Setbacks()
     private var ticks = 0L
@@ -112,10 +113,11 @@ internal class NavigatorEngine(
      * @agent claude-opus-5-6
      */
     fun navigate(destination: Destination): Boolean {
-        startTick()
-        val keys = MovementKeys()
+        val looksLater = follower.look != null && !body.traits.navigatesInMovementTick
+        startTick(looksNow = !looksLater)
+        keys.release()
         val plainWalk = course.move(keys, destination)
-        if (follower.look != null && !body.traits.navigatesInMovementTick) heading.lookAlongPath()
+        if (looksLater || follower.look != null && !body.traits.navigatesInMovementTick) heading.lookAlongPath()
         snacking.tick(isBuilding || course.isRunning)
         strandedTicks = if (course.isStranded) strandedTicks + 1 else 0
         val pressed = tickBody.takePressed()
@@ -201,7 +203,7 @@ internal class NavigatorEngine(
 
     fun canClick(pos: BlockPos, face: Direction): Boolean = tickBody.canClick(pos, face)
 
-    private fun startTick() {
+    private fun startTick(looksNow: Boolean = true) {
         ticks++
         context.shouldStand = false
         context.gaze.tick()
@@ -215,7 +217,7 @@ internal class NavigatorEngine(
         }
         actions.tick()
         actions.aim()
-        heading.lookAlongPath()
+        if (looksNow) heading.lookAlongPath()
     }
 
     private fun clearWalk() {

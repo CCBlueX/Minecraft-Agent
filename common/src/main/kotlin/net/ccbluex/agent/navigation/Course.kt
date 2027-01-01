@@ -66,6 +66,12 @@ internal class Course(
      */
     private var straight = false
     private var straightGoal: Vec3? = null
+
+    /**
+     * When the way straight to the goal was last looked at, and when the game last had nothing in it.
+     */
+    private var checkedAt = 0
+    private var clearAt = 0
     private var failed = false
 
     /**
@@ -114,7 +120,9 @@ internal class Course(
         arrived = false
 
         val options = context.options()
-        if (player.onGround()) {
+        val isKnown = if (straight) straightGoal == goal else follower.path != null
+        if (player.onGround() && !(isKnown && player.tickCount - checkedAt in 0 until CHECK_TICKS)) {
+            checkedAt = player.tickCount
             straight = position.distanceToSqr(goal) <= Mth.square(options.maxLength) &&
                 isStraight(position, goal, destination.radius)
         }
@@ -133,7 +141,7 @@ internal class Course(
     }
 
     /**
-     * The library finds out quickly what is in the way; that nothing is, is asked of the game.
+     * The library finds out quickly what is in the way; that nothing is, is asked of the game, but not every tick.
      *
      * @agent claude-opus-5-6
      */
@@ -142,12 +150,20 @@ internal class Course(
         val isBlocked = try {
             val blocks = (body.level as? NativeLevel)?.liveBlocks
             val terrain = blocks?.terrainAt(player.blockPosition(), canSprint = true)
-            terrain?.isStraightWalkBlocked(from, goal, stopDistance, safeFall) == true
+            terrain?.isStraightWalkBlocked(from, goal, stopDistance, safeFall)
         } catch (e: NativeException) {
             context.logger.warn("The native library did not check the way", e)
-            false
+            null
         }
-        return !isBlocked && isStraightWalkable(Terrain.live(body.level), from, goal, stopDistance, safeFall)
+        if (isBlocked == true) return false
+        val wasClear = straightGoal?.closerThan(goal, 1.0) == true && player.tickCount - clearAt in 0 until CLEAR_TICKS
+        if (isBlocked == false && wasClear) return true
+        val isLong = isBlocked == false && !from.closerThan(goal, 8.0)
+        val near = if (isLong) from.add(goal.subtract(from).normalize().scale(8.0)) else goal
+        val distance = if (isLong) 3.0 else stopDistance
+        val isClear = isStraightWalkable(Terrain.live(body.level), from, near, distance, safeFall)
+        if (isClear) clearAt = player.tickCount
+        return isClear
     }
 
     /**
@@ -325,4 +341,15 @@ internal class Course(
 
     private val straightProgress = TargetProgress(body, { straightGoal != null }) { straightGoal }
 
+    private companion object {
+        /**
+         * Ticks between two looks at the way straight to a goal that does not move.
+         */
+        const val CHECK_TICKS = 5
+
+        /**
+         * Ticks a way without anything in it counts as such, while the library sees nothing in it either.
+         */
+        const val CLEAR_TICKS = 10
+    }
 }

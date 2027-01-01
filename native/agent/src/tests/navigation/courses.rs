@@ -220,6 +220,36 @@ fn reaches_the_goal(
 
 /// @agent claude-opus-5-6
 #[rstest]
+#[case::flat(flat, [0, 10, 40])]
+#[case::diagonal(flat, [30, 10, 20])]
+#[case::walls(walls, [0, 10, 20])]
+#[case::steps(steps, [0, 20, 14])]
+#[case::stairs(stairs, [0, 20, -20])]
+#[case::narrow(narrow, [6, 10, 24])]
+#[case::gaps(gaps, [0, 10, 22])]
+#[case::pillars(pillars, [0, 10, 18])]
+#[case::platforms(platforms, [0, 11, 24])]
+#[case::drops(drops, [0, 1, 20])]
+#[case::ladder(ladder, [0, 18, 8])]
+#[case::pool(pool, [0, 10, 18])]
+#[case::slow(slow, [0, 10, 32])]
+#[case::lava(lava, [5, 10, 22])]
+fn walks_the_same_way_with_drafts(
+    #[case] state_at: fn([i32; 3]) -> u16,
+    #[case] goal: [i32; 3],
+    #[values(Turning::Instant, Turning::Paced(EASED))] turning: Turning,
+) {
+    let [walked, drafted] = [false, true].map(|drafts| {
+        let mut puppet = Puppet::new(START, able(), |pos| state_at(pos.to_array()));
+        puppet.turning = turning;
+        puppet.drafts = drafts;
+        puppet.walk(goal.into(), 1000)
+    });
+    assert_eq!(walked, drafted);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
 fn climbs_a_ladder_as_1_8_does(
     #[values(Turning::Instant, Turning::Paced(Pace::linear(20.0)))] turning: Turning,
 ) {

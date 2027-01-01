@@ -19,34 +19,39 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.natives.LiveBlocks
 import net.ccbluex.agent.natives.NativeBody
 import net.ccbluex.agent.natives.NativeException
 import net.ccbluex.agent.natives.NativeFollower
+import net.ccbluex.agent.natives.NativeHands
 import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.natives.NativeMover
 import net.ccbluex.agent.natives.NativeStatus
+import net.ccbluex.agent.natives.breakTicks
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.navigation.walkingPace
+import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.simulation.SimulationHooks
 
 /**
- * The steps of a route the library walks, as it simulates the next ticks of each way to press the keys. It stops at
- * steps that change blocks, which [BlockActions] and [Crossing] then walk; a player it cannot foresee is theirs too.
+ * The steps of a route the library walks, as it simulates the next ticks of each way to press the keys. It breaks,
+ * opens and pillars with [hands], and stops at bridges, which [Crossing] walks; a player it cannot foresee is not its.
  *
  * @agent claude-opus-5-6
  */
-internal class NativeWalk(private val context: NavigationContext) {
+internal class NativeWalk(private val context: NavigationContext, private val hands: NativeHands) {
 
     private val body get() = context.body
     private val moved by lazy { NativeBody() }
     private var follower: NativeFollower? = null
     private var later = 0
+    private var height = -1
     private var ticks = 0
     private var restTicks = 0
     private var rests = 0
@@ -67,6 +72,11 @@ internal class NativeWalk(private val context: NavigationContext) {
         private set
 
     /**
+     * Where to aim at the block of this tick, null without one.
+     */
+    val aim: ViewRotation? get() = moved.look.takeIf { moved.isWorking }
+
+    /**
      * The step at which the last route was cut; that route is left to Kotlin until there is a new one.
      */
     var cut: Step? = null
@@ -79,7 +89,7 @@ internal class NativeWalk(private val context: NavigationContext) {
     fun tick(keys: MovementKeys, frameYRot: Float, route: Route, from: Int): NativeStatus? {
         val wasWalking = isWalking
         isWalking = false
-        val isOurs = route !== cutRoute && canWalk() && (wasWalking || !route.changesBlocks(from))
+        val isOurs = route !== cutRoute && canWalk() && (wasWalking || !route.bridgesSoon(from))
         val blocks = if (isOurs) blocks() else null
         if (blocks == null) return null
         return try {
@@ -105,10 +115,10 @@ internal class NativeWalk(private val context: NavigationContext) {
     }
 
     /**
-     * Whether a step soon after the one at [from] breaks, places or opens something.
+     * Whether a step soon after the one at [from] belongs to a bridge.
      */
-    private fun Route.changesBlocks(from: Int): Boolean =
-        (from..minOf(from + 2, steps.lastIndex)).any { steps[it].builds || steps[it].opens.isNotEmpty() }
+    private fun Route.bridgesSoon(from: Int): Boolean =
+        (from..minOf(from + 2, steps.lastIndex)).any { steps[it].places.isNotEmpty() && steps[it].move != Move.PILLAR }
 
     private fun blocks(): LiveBlocks? = (body.level as? NativeLevel)?.liveBlocks.takeIf { body.player is NativeMover }
 
@@ -117,13 +127,15 @@ internal class NativeWalk(private val context: NavigationContext) {
         refresh(blocks, route, from, wasWalking)
         val terrain = blocks.terrainAt(body.player.blockPosition(), route.abilities.canSprint) ?: return null
         val last = follower?.takeIf { it.route === route }
-        val follower = last ?: NativeFollower(route, blocks, terrain).also { follower = it }
+        val follower = last ?: NativeFollower(route, blocks.breakTicks(route, body.level), terrain)
+        this.follower = follower
         if (last == null || !wasWalking || index != from) follower.skipTo(from)
         player.copyTo(moved.player)
-        if (!wasWalking || moved.surprises > 0 || ticks++ % 4 == 0) player.nativeTraits().write(moved.traits)
+        if (!wasWalking || moved.surprises > 0 || ticks++ % 10 == 0) player.nativeTraits().write(moved.traits)
         val pace = (body.turning ?: Turning.linear(Turning.CALM_TURN)).walkingPace()
-        moved.setView(body.movementYRot, body.sentRotation.xRot, pace, body.viewStep, context.gaze.yRot)
-        val status = follower.tick(terrain, moved)
+        val reach = body.player.blockInteractionRange()
+        moved.setView(body.movementYRot, body.sentRotation.xRot, pace, body.viewStep, context.gaze.yRot, reach)
+        val status = follower.tick(terrain, moved, hands)
         when (status) {
             NativeStatus.ARRIVED -> index = route.steps.size
             NativeStatus.CUT -> {
@@ -137,12 +149,17 @@ internal class NativeWalk(private val context: NavigationContext) {
     }
 
     /**
-     * Compares the blocks of one of the next steps with the game, each in its turn.
+     * Compares a block one of the next steps stands on or goes through with the game, each in its turn.
      */
     private fun refresh(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean) {
         val last = route.steps.lastIndex
-        later = if (later in from..<minOf(from + 12, last)) later + 1 else from
-        blocks.refresh(route.steps[later])
+        if (height == 1 || later !in from..last) {
+            later = if (later in from..<minOf(from + 8, last)) later + 1 else from
+            height = -1
+        } else {
+            height++
+        }
+        blocks.refresh(route.steps[later].to.above(height))
         if (wasWalking && moved.surprises == 1) blocks.refreshAround(body.player.blockPosition())
     }
 
@@ -156,7 +173,7 @@ internal class NativeWalk(private val context: NavigationContext) {
             sprint = moved.isSprinting,
             dive = step?.isUnderWater == true,
             isPlainWalk = step?.isLevelWalk == true && !moved.isFlying,
-            look = moved.look,
+            look = moved.look.takeIf { !moved.isWorking },
             safeWalk = staysLevel && step?.edge == true,
         )
     }

@@ -47,7 +47,19 @@ import net.minecraft.world.item.BlockItem
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.level.block.state.properties.BlockStateProperties
+import java.util.concurrent.Executor
 import net.minecraft.core.BlockPos as McBlockPos
+
+/**
+ * Copies all blocks for the library in one tick, so a walk does not depend on how fast that goes.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Level.copyAtOnce() {
+    val blocks = (this as? NativeLevel)?.liveBlocks ?: return
+    blocks.sliceNanos = 1_000_000_000_000
+    blocks.executor = Executor(Runnable::run)
+}
 
 /**
  * A player in [testLevel] the game itself moves by the keys and looks of the last tick, as a bot on a server is. It
@@ -85,13 +97,6 @@ internal class SimulatedBody(
     fun confirm(navigator: Navigator) {
         for (pos in unconfirmed) navigator.blockConfirmed(pos.toAgent(), testLevel.getBlockState(pos).toAgent())
         unconfirmed.clear()
-    }
-
-    /**
-     * Copies all blocks for the library in one tick, so a walk does not depend on how fast that goes.
-     */
-    fun copyAtOnce() {
-        (level as? NativeLevel)?.liveBlocks?.sliceNanos = 1_000_000_000_000
     }
 
     fun turn() {
