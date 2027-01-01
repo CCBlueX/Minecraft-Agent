@@ -34,7 +34,6 @@ import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.navigation.walkingPace
-import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.simulation.SimulationHooks
@@ -89,7 +88,7 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
     fun tick(keys: MovementKeys, frameYRot: Float, route: Route, from: Int): NativeStatus? {
         val wasWalking = isWalking
         isWalking = false
-        val isOurs = route !== cutRoute && canWalk() && (wasWalking || !route.bridgesSoon(from))
+        val isOurs = route !== cutRoute && canWalk() && (wasWalking || !route.placesSoon(from))
         val blocks = if (isOurs) blocks() else null
         if (blocks == null) return null
         return try {
@@ -115,10 +114,10 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
     }
 
     /**
-     * Whether a step soon after the one at [from] belongs to a bridge.
+     * Whether a step soon after the one at [from] belongs to a bridge or a pillar.
      */
-    private fun Route.bridgesSoon(from: Int): Boolean =
-        (from..minOf(from + 2, steps.lastIndex)).any { steps[it].places.isNotEmpty() && steps[it].move != Move.PILLAR }
+    private fun Route.placesSoon(from: Int): Boolean =
+        (from..minOf(from + 2, steps.lastIndex)).any { steps[it].places.isNotEmpty() }
 
     private fun blocks(): LiveBlocks? = (body.level as? NativeLevel)?.liveBlocks.takeIf { body.player is NativeMover }
 

@@ -163,7 +163,7 @@ impl Body for Limbs<'_> {
     }
 
     fn works_on(&self, step: &walk::Step) -> bool {
-        self.hands.is_some() && (step.places.is_empty() || step.kind == Move::Pillar)
+        self.hands.is_some() && step.places.is_empty()
     }
 
     fn hold_tool(&mut self, pos: BlockPos) {
