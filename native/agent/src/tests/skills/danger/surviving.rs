@@ -80,6 +80,25 @@ fn a_bot_comes_up_for_air(#[values(6, 20)] shaft: i32) {
 
 /// @agent claude-opus-5-6
 #[test]
+fn work_goes_on_near_a_creeper_that_never_comes() {
+    let feet = BlockPos::new(0, 11, 0);
+    let mut theater = Theater::new(feet, |pos| match (pos.x, pos.y, pos.z) {
+        (0..=6, 11..=12, 0) => AIR,
+        (_, 9, _) => WATER,
+        (_, 0..=18, _) => STONE,
+        _ => AIR,
+    });
+    theater.puppet(|puppet| puppet.meet(CREEPER, DVec3::new(6.5, 11.0, 0.5)));
+    theater.play(2000, |agent| async move {
+        agent.survive(wait_ticks(5)).await;
+    });
+    let steps = theater.agent.take_steps();
+    let refuges = steps.iter().filter(|step| step.starts_with("shut in"));
+    assert_eq!(refuges.count(), 3, "{steps:?}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
 fn a_bot_makes_a_sword_at_its_own_table() {
     let mut theater = Theater::on_stone();
     theater.give(&[
