@@ -61,7 +61,7 @@ internal class NativeFighter(
         val level = local.allocateFrom(JAVA_DOUBLE, *skillLevel.numbers())
         val allowed = local.allocate(RULES, Long.SIZE_BYTES.toLong()).also { write(rules, personality, it) }
         create(Arena.ofAuto(), FREE) { out ->
-            NEW.invoke(senses.segment, Upcalls.table, level, allowed, seed, out)
+            NEW.invoke(senses.segment, ActionTable.table, level, allowed, seed, out)
         }
     }
 
@@ -106,7 +106,7 @@ internal class NativeFighter(
     }
 
     fun tick(terrain: MemorySegment): NativeStep {
-        val status = Upcalls.during(actions) {
+        val status = ActionTable.during(actions) {
             NativeLibrary.check(
                 TICK.invoke(
                     segment, senses.segment, terrain, body.traits, body.player.segment, body.view, stance,
@@ -121,7 +121,7 @@ internal class NativeFighter(
      * Ends what it was doing.
      */
     fun rest() {
-        Upcalls.during(actions) { NativeLibrary.check(REST.invoke(segment) as Int) }
+        ActionTable.during(actions) { NativeLibrary.check(REST.invoke(segment) as Int) }
         bout.fill(0)
     }
 

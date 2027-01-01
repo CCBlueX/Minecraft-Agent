@@ -99,6 +99,17 @@ public class Navigator internal constructor(
             engine.context.safeBridges = value
         }
 
+    /**
+     * Whether a search for a way may start in this tick, asked only when one is due.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal var canSearch: () -> Boolean
+        get() = engine.context.canSearch
+        set(value) {
+            engine.context.canSearch = value
+        }
+
     public val isActing: Boolean
         get() = engine.isActing
 

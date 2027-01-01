@@ -19,14 +19,17 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.natives.LiveBlocks
 import net.ccbluex.agent.natives.NativeBody
 import net.ccbluex.agent.natives.NativeException
 import net.ccbluex.agent.natives.NativeFollower
+import net.ccbluex.agent.natives.NativeHands
 import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.natives.NativeMover
 import net.ccbluex.agent.natives.NativeStatus
+import net.ccbluex.agent.natives.breakTicks
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Turning
@@ -36,12 +39,12 @@ import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.simulation.SimulationHooks
 
 /**
- * The steps of a route the library walks, as it simulates the next ticks of each way to press the keys. It stops at
- * steps that change blocks, which [BlockActions] and [Crossing] then walk; a player it cannot foresee is theirs too.
+ * The steps of a route the library walks, as it simulates the next ticks of each way to press the keys. It breaks,
+ * opens and pillars with [hands], and stops at bridges, which [Crossing] walks; a player it cannot foresee is not its.
  *
  * @agent claude-opus-5-6
  */
-internal class NativeWalk(private val context: NavigationContext) {
+internal class NativeWalk(private val context: NavigationContext, private val hands: NativeHands) {
 
     private val body get() = context.body
     private val moved by lazy { NativeBody() }
@@ -67,6 +70,11 @@ internal class NativeWalk(private val context: NavigationContext) {
         private set
 
     /**
+     * Where to aim at the block of this tick, null without one.
+     */
+    val aim: ViewRotation? get() = moved.look.takeIf { moved.isWorking }
+
+    /**
      * The step at which the last route was cut; that route is left to Kotlin until there is a new one.
      */
     var cut: Step? = null
@@ -79,7 +87,7 @@ internal class NativeWalk(private val context: NavigationContext) {
     fun tick(keys: MovementKeys, frameYRot: Float, route: Route, from: Int): NativeStatus? {
         val wasWalking = isWalking
         isWalking = false
-        val isOurs = route !== cutRoute && canWalk() && (wasWalking || !route.changesBlocks(from))
+        val isOurs = route !== cutRoute && canWalk() && (wasWalking || !route.placesSoon(from))
         val blocks = if (isOurs) blocks() else null
         if (blocks == null) return null
         return try {
@@ -105,25 +113,28 @@ internal class NativeWalk(private val context: NavigationContext) {
     }
 
     /**
-     * Whether a step soon after the one at [from] breaks, places or opens something.
+     * Whether a step soon after the one at [from] belongs to a bridge or a pillar.
      */
-    private fun Route.changesBlocks(from: Int): Boolean =
-        (from..minOf(from + 2, steps.lastIndex)).any { steps[it].builds || steps[it].opens.isNotEmpty() }
+    private fun Route.placesSoon(from: Int): Boolean =
+        (from..minOf(from + 2, steps.lastIndex)).any { steps[it].places.isNotEmpty() }
 
     private fun blocks(): LiveBlocks? = (body.level as? NativeLevel)?.liveBlocks.takeIf { body.player is NativeMover }
 
     private fun walk(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean): NativeStatus? {
         val player = body.player as NativeMover
-        refresh(blocks, route, from, wasWalking)
+        ticks++
         val terrain = blocks.terrainAt(body.player.blockPosition(), route.abilities.canSprint) ?: return null
+        if (!refresh(blocks, route, from, isNew = !wasWalking || follower?.route !== route)) return null
         val last = follower?.takeIf { it.route === route }
-        val follower = last ?: NativeFollower(route, blocks, terrain).also { follower = it }
+        val follower = last ?: NativeFollower(route, blocks.breakTicks(route, body.level), terrain)
+        this.follower = follower
         if (last == null || !wasWalking || index != from) follower.skipTo(from)
         player.copyTo(moved.player)
-        if (!wasWalking || moved.surprises > 0 || ticks++ % 4 == 0) player.nativeTraits().write(moved.traits)
+        if (!wasWalking || moved.surprises > 0 || ticks % 20 == 0) player.nativeTraits().write(moved.traits)
         val pace = (body.turning ?: Turning.linear(Turning.CALM_TURN)).walkingPace()
-        moved.setView(body.movementYRot, body.sentRotation.xRot, pace, body.viewStep, context.gaze.yRot)
-        val status = follower.tick(terrain, moved)
+        val reach = body.player.blockInteractionRange()
+        moved.setView(body.movementYRot, body.sentRotation.xRot, pace, body.viewStep, context.gaze.yRot, reach)
+        val status = follower.tick(terrain, moved, hands)
         when (status) {
             NativeStatus.ARRIVED -> index = route.steps.size
             NativeStatus.CUT -> {
@@ -137,13 +148,25 @@ internal class NativeWalk(private val context: NavigationContext) {
     }
 
     /**
-     * Compares the blocks of one of the next steps with the game, each in its turn.
+     * Compares the blocks of each of the next steps of [route] with the game before the library gets there, and now and
+     * then those of the next one; false while one has to be copied again.
+     *
+     * @agent claude-opus-5-6
      */
-    private fun refresh(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean) {
-        val last = route.steps.lastIndex
-        later = if (later in from..<minOf(from + 12, last)) later + 1 else from
-        blocks.refresh(route.steps[later])
-        if (wasWalking && moved.surprises == 1) blocks.refreshAround(body.player.blockPosition())
+    private fun refresh(blocks: LiveBlocks, route: Route, from: Int, isNew: Boolean): Boolean {
+        val end = minOf(from + STEPS_AHEAD, route.steps.size)
+        if (isNew) {
+            later = from
+            while (later < end) if (!blocks.refresh(route.steps[later++])) return false
+            return true
+        }
+        later = maxOf(later, from)
+        when {
+            later < end -> if (blocks.refresh(route.steps[later])) later++
+            ticks % 4 == 0 -> blocks.refresh(route.steps[minOf(from + 1, route.steps.lastIndex)])
+        }
+        if (moved.surprises == 1) blocks.refreshAround(body.player.blockPosition())
+        return true
     }
 
     private fun press(keys: MovementKeys, frameYRot: Float, route: Route) {
@@ -156,7 +179,7 @@ internal class NativeWalk(private val context: NavigationContext) {
             sprint = moved.isSprinting,
             dive = step?.isUnderWater == true,
             isPlainWalk = step?.isLevelWalk == true && !moved.isFlying,
-            look = moved.look,
+            look = moved.look.takeIf { !moved.isWorking },
             safeWalk = staysLevel && step?.edge == true,
         )
     }
@@ -180,6 +203,7 @@ internal class NativeWalk(private val context: NavigationContext) {
 
     private companion object {
         const val MAX_SURPRISES = 3
+        const val STEPS_AHEAD = 12
         const val REST_TICKS = 100
     }
 }

@@ -51,6 +51,13 @@ internal class SpigotPlatform : Platform {
         plugin.server.pluginManager.registerEvents(BlockFeed(bots), plugin)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun prepare() {
+        LevelSnapshot.REGISTRIES.registry().prepare()
+    }
+
     override fun spawn(plugin: Plugin, location: Location, name: String, skin: BotSkin?): BotBody =
         SpigotBody(spawnBotPlayer(plugin, location, name, skin))
 

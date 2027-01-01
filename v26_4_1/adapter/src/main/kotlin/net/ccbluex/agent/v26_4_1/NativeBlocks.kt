@@ -97,6 +97,14 @@ internal fun nativeStates(): List<NativeState> {
 }
 
 /**
+ * The [nativeRegistry] every level shares until a data pack reload.
+ *
+ * @agent claude-opus-5-6
+ */
+@InternalAgentApi
+public fun lastingRegistry(): NativeRegistry = NativeBlocks.registry()
+
+/**
  * The registry for the tags bound now, made once per data pack.
  *
  * @agent claude-opus-5-6

@@ -20,6 +20,7 @@
 use super::sight::Hit;
 use super::turning::Turning;
 use crate::math::{BlockPos, DVec3, wrap_degrees};
+use crate::pathfinder::walk::Step;
 use crate::simulation::{Input, Motion, Player};
 
 /// @agent claude-opus-5-6
@@ -105,7 +106,7 @@ pub trait Body {
 
     fn press(&mut self, input: &Input);
 
-    fn has_hands(&self) -> bool {
+    fn works_on(&self, _step: &Step) -> bool {
         true
     }
 

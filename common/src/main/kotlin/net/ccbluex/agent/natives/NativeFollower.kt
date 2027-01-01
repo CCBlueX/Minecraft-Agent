@@ -25,6 +25,7 @@ import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.PacedTurning
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.world.Input
+import net.ccbluex.agent.world.Level
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
@@ -45,10 +46,10 @@ internal enum class NativeStatus { MOVING, BLOCKED, ARRIVED, LOST, STUCK, CUT }
  *
  * @agent claude-opus-5-6
  */
-internal class NativeFollower(val route: Route, blocks: LiveBlocks, terrain: MemorySegment) {
+internal class NativeFollower(val route: Route, breakTicks: FloatArray, terrain: MemorySegment) {
 
     private val segment: MemorySegment = Arena.ofConfined().use { arena ->
-        val with = NativeAbilities(arena, route.abilities, canOpenDoors = true, blocks.breakTicks(route))
+        val with = NativeAbilities(arena, route.abilities, canOpenDoors = true, breakTicks)
         val changed = route.steps.changedBlocks()
         val cells = arena.allocate(JAVA_INT, changed.size * 3L)
         changed.forEachIndexed { index, pos -> cells.setBlockPos(index * BLOCK_POS, pos) }
@@ -65,12 +66,20 @@ internal class NativeFollower(val route: Route, blocks: LiveBlocks, terrain: Mem
         NativeLibrary.check(SKIP_TO.invoke(segment, index) as Int)
     }
 
-    fun tick(terrain: MemorySegment, body: NativeBody): NativeStatus {
-        val status = TICK.invoke(
-            segment, terrain, body.traits, body.player.segment, body.view, MemorySegment.NULL, body.pressed,
-        ) as Int
+    /**
+     * One tick of [body], which changes blocks with [hands]; without them it stops in front of such steps.
+     */
+    fun tick(terrain: MemorySegment, body: NativeBody, hands: NativeHands? = null): NativeStatus {
+        val status = if (hands == null) {
+            tick(terrain, body, MemorySegment.NULL)
+        } else {
+            HandTable.during(hands) { tick(terrain, body, HandTable.table) }
+        }
         return NativeStatus.entries[NativeLibrary.check(status)]
     }
+
+    private fun tick(terrain: MemorySegment, body: NativeBody, hands: MemorySegment): Int =
+        TICK.invoke(segment, terrain, body.traits, body.player.segment, body.view, hands, body.pressed) as Int
 
     private companion object {
         val NEW = NativeLibrary.function(
@@ -86,15 +95,18 @@ internal class NativeFollower(val route: Route, blocks: LiveBlocks, terrain: Mem
 }
 
 /**
- * How long the blocks [route] breaks take; the library takes any other block for one that stays.
+ * How long the blocks [route] breaks take in [level]; the library takes any other block for one that stays.
  *
  * @agent claude-opus-5-6
  */
-private fun LiveBlocks.breakTicks(route: Route): FloatArray {
+internal fun LiveBlocks.breakTicks(route: Route, level: Level): FloatArray {
     val broken = route.steps.flatMap { it.breaks }
     if (broken.isEmpty()) return FloatArray(0)
     val ticks = FloatArray(registry.stateCount) { Float.POSITIVE_INFINITY }
-    for ((_, id) in stateIds(broken)) ticks[id] = 1f
+    for ((pos, id) in stateIds(broken)) {
+        val needed = route.abilities.breakTicks.applyAsDouble(level.getBlockState(pos))
+        ticks[id] = if (needed.isFinite()) needed.toFloat() else 1f
+    }
     return ticks
 }
 
@@ -115,7 +127,8 @@ internal class NativeBody {
      * The keys act along [yRot], and the next tick along where [turning] gets from there in steps of [viewStep];
      * [stray] is how far a look strays from the way walked.
      */
-    fun setView(yRot: Float, xRot: Float, turning: PacedTurning, viewStep: Float, stray: Float) {
+    fun setView(yRot: Float, xRot: Float, turning: PacedTurning, viewStep: Float, stray: Float, reach: Double = 0.0) {
+        view.set(JAVA_DOUBLE, 0, reach)
         view.set(JAVA_FLOAT, 8, yRot)
         view.set(JAVA_FLOAT, 12, xRot)
         view.set(JAVA_FLOAT, 16, yRot)
@@ -164,6 +177,11 @@ internal class NativeBody {
         keys.jump = pressed.get(JAVA_BYTE, 10).toInt() != 0
         keys.sneak = pressed.get(JAVA_BYTE, 11).toInt() != 0
     }
+
+    /**
+     * Whether [look] aims at a block to change.
+     */
+    val isWorking: Boolean get() = pressed.get(JAVA_BYTE, 32).toInt() == 2
 
     val isSprinting: Boolean get() = pressed.get(JAVA_BYTE, 12).toInt() != 0
 

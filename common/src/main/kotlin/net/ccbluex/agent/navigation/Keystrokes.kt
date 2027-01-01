@@ -29,6 +29,7 @@ import net.ccbluex.agent.world.Input
  */
 internal class Keystrokes {
 
+    private val wanted = BooleanArray(KEYS)
     private val down = BooleanArray(KEYS)
 
     /**
@@ -40,9 +41,12 @@ internal class Keystrokes {
      * [input] shaped for [minPress] and [minRelease] ticks, unless [exact].
      */
     fun press(input: Input, exact: Boolean, minPress: Int, minRelease: Int): Input {
-        val wanted = booleanArrayOf(
-            input.forward, input.backward, input.left, input.right, input.shift, input.jump,
-        )
+        wanted[FORWARD] = input.forward
+        wanted[BACKWARD] = input.backward
+        wanted[LEFT] = input.left
+        wanted[RIGHT] = input.right
+        wanted[SNEAK] = input.shift
+        wanted[JUMP] = input.jump
         val keys = if (exact || minPress <= 0 && minRelease <= 0) wanted else shape(wanted, minPress, minRelease)
         for (key in 0 until KEYS) {
             if (keys[key] == down[key]) {

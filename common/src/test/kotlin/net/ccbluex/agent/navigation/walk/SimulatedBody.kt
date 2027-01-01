@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.navigation.walk
 
-import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
@@ -85,13 +84,6 @@ internal class SimulatedBody(
     fun confirm(navigator: Navigator) {
         for (pos in unconfirmed) navigator.blockConfirmed(pos.toAgent(), testLevel.getBlockState(pos).toAgent())
         unconfirmed.clear()
-    }
-
-    /**
-     * Copies all blocks for the library in one tick, so a walk does not depend on how fast that goes.
-     */
-    fun copyAtOnce() {
-        (level as? NativeLevel)?.liveBlocks?.sliceNanos = 1_000_000_000_000
     }
 
     fun turn() {

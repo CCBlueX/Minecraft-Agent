@@ -39,6 +39,13 @@ internal interface Platform {
      */
     fun start(plugin: Plugin, bots: Bots)
 
+    /**
+     * Makes what the native library knows of the game, off the server's thread.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun prepare()
+
     fun spawn(plugin: Plugin, location: Location, name: String, skin: BotSkin?): BotBody
 
     fun toAgent(entity: org.bukkit.entity.Entity): AgentEntity

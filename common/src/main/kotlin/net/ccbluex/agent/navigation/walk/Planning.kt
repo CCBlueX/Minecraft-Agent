@@ -197,7 +197,10 @@ internal class Planning(
 
         val needed = (path == null && !settled) || routes.hasGoalMoved(goal) || offPath || finishedShort || stuck ||
             nearStage
-        if (needed && routes.isDue(urgent = newStuckSpot || leftPath)) {
+        if (!needed || !routes.isDue(urgent = newStuckSpot || leftPath)) return
+        if (!context.canSearch()) {
+            wasOffPath = offPath && !leftPath
+        } else {
             request(destination, goal, position)
             stuck = false
             newStuckSpot = false

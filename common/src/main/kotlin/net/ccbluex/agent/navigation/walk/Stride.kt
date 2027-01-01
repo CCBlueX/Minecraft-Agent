@@ -95,6 +95,20 @@ internal class Stride {
     }
 
     /**
+     * Follows [player] without measuring its speed, for a tick that is not timed with it.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun skip(player: Player) {
+        val position = player.position()
+        val last = lastPosition
+        moved = if (last != null && player.tickCount == lastTick + 1) position.subtract(last) else Vec3.ZERO
+        lastPosition = position
+        lastTick = player.tickCount
+        wasOnGround = false
+    }
+
+    /**
      * Drops the previous tick's sample so an intervening teleport is not measured, while keeping [factor].
      *
      * @agent gemini-4-neon

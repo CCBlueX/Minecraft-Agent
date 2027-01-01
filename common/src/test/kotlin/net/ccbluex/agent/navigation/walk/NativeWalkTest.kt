@@ -22,6 +22,7 @@ package net.ccbluex.agent.navigation.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeLibrary
+import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.Navigator
@@ -89,7 +90,7 @@ internal class NativeWalkTest {
             navigator.moveTo(BlockDestination(listOf(course.goal.offset(0, WalkCourse.GROUND, 0)))) { ending = it }
             repeat(MAX_TICKS) { tick ->
                 each(tick)
-                body.copyAtOnce()
+                body.level.copyAtOnce()
                 body.confirm(navigator)
                 body.turn()
                 navigator.tick()

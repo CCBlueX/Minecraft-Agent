@@ -20,6 +20,7 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.world.Level
+import java.util.concurrent.Executor
 
 /**
  * Makes the library's copy of this level at once instead of in slices, so nothing depends on how fast that goes.
@@ -27,6 +28,9 @@ import net.ccbluex.agent.world.Level
  * @agent claude-opus-5-6
  */
 internal fun Level.copyAtOnce() {
-    (snapshot(0, 0, 0, 0, 0, 0) as NativeSnapshot).registry
-    checkNotNull((this as NativeLevel).liveBlocks).sliceNanos = 1_000_000_000_000
+    if (!NativeLibrary.isAvailable) return
+    (snapshot(0, 0, 0, 0, 0, 0) as? NativeSnapshot)?.registry
+    val blocks = (this as? NativeLevel)?.liveBlocks ?: return
+    blocks.sliceNanos = 1_000_000_000_000
+    blocks.executor = Executor(Runnable::run)
 }

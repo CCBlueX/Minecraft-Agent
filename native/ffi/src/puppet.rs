@@ -26,6 +26,7 @@ use crate::senses::Senses;
 use minecraft_agent::item::{Catalog, Click, Inventory, Item, Menu, OFFHAND};
 use minecraft_agent::math::{BlockPos, DVec3};
 use minecraft_agent::navigation::{self, LookPurpose, Pace, Rotation, Turning};
+use minecraft_agent::pathfinder::walk::Step;
 use minecraft_agent::simulation::{Input, Motion, MotionTraits as Traits, Player};
 use minecraft_agent::skills::{Body, Entity, Hand, Vitals};
 use minecraft_agent::world::Mechanics;
@@ -206,7 +207,7 @@ impl navigation::Body for Puppet {
         self.pressed.input = input.into();
     }
 
-    fn has_hands(&self) -> bool {
+    fn works_on(&self, _: &Step) -> bool {
         false
     }
 

@@ -61,7 +61,7 @@ internal class Follower(
     private val overshoot = Overshoot(context)
     private val crossing = Crossing(context, actions, check, stride)
     private val route = FollowerRoute(context, check)
-    private val native = NativeWalk(context)
+    private val native = NativeWalk(context, actions)
 
     val path: Route? get() = route.path
     val isFinished: Boolean get() = route.isFinished
@@ -73,6 +73,7 @@ internal class Follower(
         private set
 
     private var movement = Movement.NONE
+    private var isClear = true
 
     val target get() = movement.target
     val sprint get() = movement.sprint
@@ -104,6 +105,7 @@ internal class Follower(
      */
     fun follow(path: Route, startIndex: Int) {
         stuckAt = null
+        isClear = false
         route.follow(path, startIndex)
     }
 
@@ -112,6 +114,8 @@ internal class Follower(
      * @agent gemini-4-neon
      */
     fun clear() {
+        if (isClear) return
+        isClear = true
         movement = Movement.NONE
         stuckAt = null
         stride.resetSample()
@@ -141,7 +145,7 @@ internal class Follower(
      * @agent claude-opus-5-6
      */
     fun tick(keys: MovementKeys, frameYRot: Float): FollowState {
-        stride.tick(player, pressedSprint = movement.sprint)
+        if (native.isWalking) stride.skip(player) else stride.tick(player, pressedSprint = movement.sprint)
         movement = Movement.NONE
         return walkNatively(keys, frameYRot) ?: tickStep(keys, frameYRot)
     }
@@ -155,15 +159,21 @@ internal class Follower(
         if (!native.isWalking) route.advance()
         val step = route.step
         val needsAir = water.breathes() || step?.isUnderWater == true && water.isShortOfAir()
-        if (step == null || actions.isActive || needsAir) return null
+        val isTaken = actions.isActive && !actions.isGuided || step != null && actions.awaitsAnswer(step)
+        if (step == null || isTaken || needsAir) return null
         val status = route.path?.let { native.tick(keys, frameYRot, it, route.index) }
         if (status != null && status != NativeStatus.CUT) route.skipTo(native.index)
         return when (status) {
             NativeStatus.MOVING, NativeStatus.ARRIVED -> {
-                actions.idle()
+                val aim = native.aim
+                if (aim == null) actions.idle() else actions.guide(step.to, aim)
                 bridgeLine = null
                 movement = native.movement
-                if (status == NativeStatus.ARRIVED) FollowState.FINISHED else FollowState.WALKING
+                when {
+                    status == NativeStatus.ARRIVED -> FollowState.FINISHED
+                    aim != null -> FollowState.ACTING
+                    else -> FollowState.WALKING
+                }
             }
             NativeStatus.STUCK -> {
                 standStill(keys)

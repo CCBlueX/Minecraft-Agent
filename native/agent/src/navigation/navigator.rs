@@ -18,6 +18,7 @@
  */
 
 use super::body::Body;
+use super::draft::Draft;
 use super::follower::{Follower, Status};
 use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::route::{Failure, Goal, Limits, Outcome, Stage};
@@ -156,6 +157,10 @@ impl Navigator {
         ))
     }
 
+    pub fn draft(&mut self, body: &(impl Body + ?Sized)) -> Option<Arc<Draft>> {
+        self.follower.as_mut()?.draft(body)
+    }
+
     fn kept_steps(follower: &Follower) -> Option<usize> {
         let steps = &follower.track.steps;
         let last = steps.len().min(follower.index() + KEPT_STEPS);
@@ -188,8 +193,9 @@ impl Navigator {
             }
             Outcome::AlreadyThere => match (&mut self.follower, kept) {
                 (Some(follower), Some(kept)) => {
-                    follower.track.steps.truncate(kept);
-                    follower.track.sum();
+                    let track = Arc::make_mut(&mut follower.track);
+                    track.steps.truncate(kept);
+                    track.sum();
                     self.is_partial = !goal.is_goal(follower.track.end());
                 }
                 _ => self.end(Ending::Arrived),

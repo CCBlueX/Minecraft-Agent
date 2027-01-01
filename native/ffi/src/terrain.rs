@@ -173,6 +173,15 @@ pub unsafe extern "C" fn ma_terrain_update(
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn ma_terrain_build(terrain: *const Arc<Terrain>) -> i32 {
+    guard(|| unsafe {
+        get(terrain, "the terrain")?.build();
+        Ok(0)
+    })
+}
+
+/// @agent claude-opus-5-6
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn ma_terrain_is_straight_walk_blocked(
     terrain: *const Arc<Terrain>,
     from: *const [f64; 3],

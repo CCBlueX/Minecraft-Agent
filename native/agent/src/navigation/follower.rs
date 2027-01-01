@@ -18,7 +18,8 @@
  */
 
 use super::body::{Body, LookPurpose, Rotation};
-use super::rollout::{Course, Rollout};
+use super::draft::{Draft, Drafted, Planned};
+use super::rollout::{Course, Rollout, Tick, Try};
 use super::track::{Progress, Track};
 use super::turning::{press, press_towards};
 use super::work::{Hands, is_in_step, stand_clear};
@@ -45,14 +46,21 @@ pub enum Status {
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub struct Follower {
-    pub(super) track: Track,
+    pub(super) track: Arc<Track>,
     pub(super) abilities: Arc<Abilities>,
-    terrain: Arc<Terrain>,
-    progress: Progress,
-    plan: VecDeque<Input>,
+    pub(super) terrain: Arc<Terrain>,
+    pub(super) progress: Progress,
+    plan: VecDeque<Tick>,
+    pub(super) habit: Option<Try>,
+    pub(super) draft: Option<Arc<Draft>>,
+    pub(super) planned: Option<Planned>,
+    pub(super) is_ahead: bool,
+    pub is_drafted: bool,
+    is_hasty: bool,
     is_flying: bool,
-    plan_age: u32,
-    expected: Option<(Player, Rotation)>,
+    pub(super) plan_age: u32,
+    pub(super) expected: Option<Tick>,
+    checked: usize,
     surprises: u32,
     hands: Hands,
     least_left: f64,
@@ -62,14 +70,21 @@ pub struct Follower {
 impl Follower {
     pub fn new(route: Route, abilities: Arc<Abilities>, terrain: Arc<Terrain>) -> Self {
         Self {
-            track: Track::new(route),
+            track: Arc::new(Track::new(route)),
             abilities,
             terrain,
             progress: Progress::default(),
             plan: VecDeque::new(),
+            habit: None,
+            draft: None,
+            planned: None,
+            is_ahead: false,
+            is_drafted: false,
+            is_hasty: false,
             is_flying: false,
             plan_age: 0,
             expected: None,
+            checked: 0,
             surprises: 0,
             hands: Hands::default(),
             least_left: f64::INFINITY,
@@ -92,6 +107,7 @@ impl Follower {
         };
         self.least_left = f64::INFINITY;
         self.expected = None;
+        self.checked = 0;
     }
 
     pub fn surprises(&self) -> u32 {
@@ -107,9 +123,11 @@ impl Follower {
     }
 
     pub fn append(&mut self, kept: usize, route: Route, abilities: Arc<Abilities>) {
-        self.track.append(kept, route);
+        Arc::make_mut(&mut self.track).append(kept, route);
+        self.draft = None;
         self.abilities = abilities;
         self.least_left = f64::INFINITY;
+        self.checked = self.checked.min(kept);
     }
 
     pub fn tick(
@@ -120,17 +138,19 @@ impl Follower {
     ) -> Status {
         if !Arc::ptr_eq(&self.terrain, terrain) {
             self.terrain = Arc::clone(terrain);
-            if !self.is_flying {
-                self.plan.clear();
-            }
-            if let Some(index) = self.update_steps(body.player()) {
-                self.rest(body);
-                return Status::Cut(index);
+            self.checked = 0;
+            match self.update_steps(body.player()) {
+                Ok(is_changed) if is_changed && !self.is_flying => self.plan.clear(),
+                Ok(_) => {}
+                Err(index) => {
+                    self.rest(body);
+                    return Status::Cut(index);
+                }
             }
         }
         let player = *body.player();
         let motion = body.motion().clone();
-        let track = std::mem::take(&mut self.track);
+        let track = Arc::clone(&self.track);
         let abilities = Arc::clone(&self.abilities);
         let mut course = Course {
             terrain,
@@ -146,13 +166,13 @@ impl Follower {
         if step.jump.is_some() && from < track.last() && course.has_arrived(&player, step) {
             from += 1;
         }
-        let next = (from..track.steps.len().min(from + 24))
-            .find(|index| is_special(&course, &track.steps[*index]));
+        let end = track.steps.len().min(from + 24);
+        let next =
+            (self.checked.max(from)..end).find(|index| is_special(&course, &track.steps[*index]));
+        self.checked = next.unwrap_or(end);
         course.limit = next.unwrap_or(track.steps.len());
         self.progress = track.locate(player.pos, from, 8, course.limit);
-        let status = self.tick_on(body, &course, &player, is_final);
-        self.track = track;
-        status
+        self.tick_on(body, &course, &player, is_final)
     }
 
     fn tick_on(
@@ -162,10 +182,14 @@ impl Follower {
         player: &Player,
         is_final: bool,
     ) -> Status {
-        let is_supported = course.is_supported(player);
         if !self.is_expected(course, player) {
             self.plan.clear();
+            self.draft = None;
+        } else if self.is_on_plan(course) && !self.is_stuck(false, course, player) {
+            self.press_next(body, course, player);
+            return Status::Moving;
         }
+        let is_supported = course.is_supported(player);
         self.is_flying &= !self.plan.is_empty();
         if self.plan.is_empty()
             && !is_supported
@@ -204,7 +228,7 @@ impl Follower {
                 || self.progress.index + 1 == course.limit && is_in_step(player.pos, step))
         {
             self.plan.clear();
-            if !body.has_hands() {
+            if !body.works_on(step) {
                 let is_clear = stand_clear(body, player, step);
                 return if is_clear {
                     Status::Blocked
@@ -219,7 +243,13 @@ impl Follower {
             self.hands.rest(body);
         }
         if is_supported && let Some((step, jump)) = next_jump(course, self.progress) {
-            if let Some(rollout) = course.leap(player, step, jump) {
+            let leap = match self.drafted(course, player, true) {
+                Drafted::Now(planned) => Some(planned.rollout),
+                Drafted::Later => None,
+                Drafted::Nothing => course.leap(player, step, jump),
+            };
+            if let Some(rollout) = leap {
+                self.remember(course, player, &rollout, true);
                 self.start(rollout, true);
                 self.press_next(body, course, player);
                 return Status::Moving;
@@ -232,7 +262,9 @@ impl Follower {
                 return Status::Moving;
             }
         }
-        let keeps_for = if course.is_plain(self.progress.index) {
+        let keeps_for = if self.is_hasty {
+            1
+        } else if course.is_plain(self.progress.index) {
             8
         } else {
             4
@@ -244,32 +276,58 @@ impl Follower {
         Status::Moving
     }
 
+    fn is_on_plan(&self, course: &Course) -> bool {
+        let keeps_for = if self.is_hasty { 1 } else { 4 };
+        self.plan_age < keeps_for
+            && !self.is_flying
+            && !self.plan.is_empty()
+            && self.hands.is_idle()
+            && self.progress.index + 2 < course.limit
+    }
+
     fn is_expected(&mut self, course: &Course, player: &Player) -> bool {
-        let Some((expected, view)) = self.expected.take() else {
+        let Some(expected) = self.expected.take() else {
             return false;
         };
         let is_moved_so = expected.pos.abs_diff_eq(player.pos, 1.0E-9)
             && expected
                 .delta_movement
                 .abs_diff_eq(player.delta_movement, 1.0E-9);
-        let turned = wrap_degrees(view.y_rot - course.view.y_rot).abs();
+        let turned = wrap_degrees(expected.view.y_rot - course.view.y_rot).abs();
         let is_expected = is_moved_so && (!course.turning.is_paced() || turned < 1.0E-3);
         self.surprises = if is_expected { 0 } else { self.surprises + 1 };
         is_expected
     }
 
     fn plan_again(&mut self, course: &Course, player: &Player) {
-        let Some(rollout) = course.plan(player, self.progress) else {
+        if let Drafted::Now(planned) = self.drafted(course, player, false) {
+            self.habit = planned.habit;
+            self.start(planned.rollout, false);
+            return;
+        }
+        let can_hurry = self.is_drafted && player.on_ground && course.is_plain(self.progress.index);
+        let hasty = can_hurry
+            .then(|| course.plan_hastily(player, self.progress, self.habit))
+            .flatten();
+        if let Some(rollout) = hasty {
+            self.start(rollout, false);
+            self.is_hasty = true;
+            return;
+        }
+        let Some(rollout) = course.plan(player, self.progress, &mut self.habit) else {
             self.plan_age = 0;
             return;
         };
+        self.remember(course, player, &rollout, false);
         self.start(rollout, false);
     }
 
     fn start(&mut self, rollout: Rollout, is_flying: bool) {
-        self.plan = rollout.inputs.into();
+        self.plan = rollout.ticks.into();
         self.is_flying = is_flying;
+        self.is_hasty = false;
         self.plan_age = 0;
+        self.draft = None;
     }
 
     fn press_next(&mut self, body: &mut (impl Body + ?Sized), course: &Course, player: &Player) {
@@ -278,12 +336,15 @@ impl Follower {
             sneak: player.on_ground,
             ..Input::default()
         };
-        let wanted = self.plan.pop_front().unwrap_or(careful);
+        let planned = self.plan.pop_front();
         self.plan_age += 1;
-        let (input, view) = press(body, &wanted, LookPurpose::Movement);
-        let mut expected = *player;
-        expected.tick(course.terrain.region(), course.motion, &input);
-        self.expected = Some((expected, view));
+        let wanted = planned.map_or(careful, |tick| tick.wanted);
+        let (pressed, _) = press(body, &wanted, LookPurpose::Movement);
+        let planned = planned.filter(|tick| tick.pressed == pressed);
+        self.expected = planned.or_else(|| {
+            let mut view = course.view;
+            Some(course.tick(&mut player.clone(), &mut view, wanted))
+        });
     }
 
     pub fn rest(&mut self, body: &mut (impl Body + ?Sized)) {
@@ -325,28 +386,35 @@ impl Follower {
         self.idle_ticks > patience
     }
 
-    fn update_steps(&mut self, player: &Player) -> Option<usize> {
+    fn update_steps(&mut self, player: &Player) -> Result<bool, usize> {
         let first = self.progress.index;
         let step = &self.track.steps[first];
         if block_pos(player.pos) == step.from
             && self.terrain.is_known(step.to)
             && step.update(&self.terrain, &self.abilities).is_none()
         {
-            return (!self.is_working_on(first)).then_some(first);
+            return self.is_working_on(first).then_some(true).ok_or(first);
         }
         let last = self.track.steps.len().min(first + 24);
+        let mut is_changed = false;
         for index in first + 1..last {
-            if !self.terrain.is_known(self.track.steps[index].to) {
+            let step = &self.track.steps[index];
+            if !self.terrain.is_known(step.to) {
                 break;
             }
-            let Some(step) = self.track.steps[index].update(&self.terrain, &self.abilities) else {
-                let is_next = index == first + 1;
-                return (!(is_next && self.is_working_on(index))).then_some(index);
+            let Some(updated) = step.update(&self.terrain, &self.abilities) else {
+                let is_next = index == first + 1 && self.is_working_on(index);
+                return is_next.then_some(true).ok_or(index);
             };
-            self.track.steps[index] = step;
+            if *step != updated {
+                is_changed = true;
+                Arc::make_mut(&mut self.track).steps[index] = updated;
+            }
         }
-        self.track.sum();
-        None
+        if is_changed {
+            Arc::make_mut(&mut self.track).sum();
+        }
+        Ok(is_changed)
     }
 
     fn is_working_on(&self, index: usize) -> bool {

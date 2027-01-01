@@ -23,6 +23,7 @@ use crate::numbers::position;
 use crate::player::{Input, MotionTraits, Player};
 use crate::registry::value;
 use crate::search::{Abilities, Step, read_abilities};
+use crate::worker::{hand_over, has_worker};
 use minecraft_agent::math::BlockPos;
 use minecraft_agent::navigation::{self, Body, LookPurpose, Pace, Rotation, Status, Turning};
 use minecraft_agent::pathfinder::terrain::Terrain;
@@ -161,8 +162,8 @@ impl Body for Limbs<'_> {
         self.pressed.input = input.into();
     }
 
-    fn has_hands(&self) -> bool {
-        self.hands.is_some()
+    fn works_on(&self, step: &walk::Step) -> bool {
+        self.hands.is_some() && step.places.is_empty()
     }
 
     fn hold_tool(&mut self, pos: BlockPos) {
@@ -334,7 +335,14 @@ pub unsafe extern "C" fn ma_follower_tick(
             hands,
             pressed,
         };
+        follower.is_drafted = has_worker();
         let status = follower.tick(&mut limbs, terrain, true);
+        if status == Status::Moving
+            && follower.is_drafted
+            && let Some(draft) = follower.draft(&limbs)
+        {
+            hand_over(draft);
+        }
         pressed.index = follower.index() as u32;
         pressed.surprises = follower.surprises();
         pressed.is_flying = follower.is_flying().into();

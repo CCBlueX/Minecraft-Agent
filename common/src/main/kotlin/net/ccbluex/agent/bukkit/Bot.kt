@@ -259,6 +259,7 @@ public class Bot internal constructor(
     internal fun attach(body: BotBody) {
         this.body = body
         val navigator = Navigator(body, settings.navigation, navigationListeners)
+        navigator.canSearch = bots::canSearch
         this.navigator = navigator
         agent = newAgent(body, navigator, null, null)
         level = body.level

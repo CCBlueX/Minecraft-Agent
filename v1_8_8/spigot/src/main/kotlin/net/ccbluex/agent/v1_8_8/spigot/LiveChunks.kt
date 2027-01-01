@@ -50,11 +50,9 @@ internal class LiveChunks private constructor(
 
     override fun newWorld(registry: NativeRegistry): NativeWorld = world.toNative(registry)
 
-    override fun putSection(world: NativeWorld, x: Int, y: Int, z: Int): Boolean {
-        val chunk = (this.world as WorldServer).chunkProviderServer.getChunkIfLoaded(x, z) ?: return false
-        if (y !in chunk.sections.indices) return false
-        world.putSection(chunk, y)
-        return true
+    override fun copySection(x: Int, y: Int, z: Int): ((NativeWorld) -> Unit)? {
+        val chunk = (world as WorldServer).chunkProviderServer.getChunkIfLoaded(x, z) ?: return null
+        return if (y in chunk.sections.indices) copySection(chunk, y) else null
     }
 
     override fun putBlock(world: NativeWorld, pos: BlockPos) {

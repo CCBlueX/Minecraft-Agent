@@ -55,7 +55,7 @@ internal class NativeShooter(val senses: NativeSenses, private val host: NativeA
     private val position = arena.allocate(JAVA_DOUBLE, 3)
     val body = NativeBody()
     private val segment: MemorySegment = create(Arena.ofAuto(), FREE) { out ->
-        NEW.invoke(senses.segment, Upcalls.table, aimHeight ?: Double.NaN, out)
+        NEW.invoke(senses.segment, ActionTable.table, aimHeight ?: Double.NaN, out)
     }
 
     /**
@@ -82,7 +82,7 @@ internal class NativeShooter(val senses: NativeSenses, private val host: NativeA
      * Where [target] is in [ticks], null if nobody can tell.
      */
     fun positionInTicks(target: Int, ticks: Double): Vec3? {
-        val status = Upcalls.during(host) { EXPECT.invoke(segment, senses.segment, target, ticks, position) as Int }
+        val status = ActionTable.during(host) { EXPECT.invoke(segment, senses.segment, target, ticks, position) as Int }
         return if (NativeLibrary.check(status) == 0) null else position.vector(0)
     }
 
@@ -98,7 +98,7 @@ internal class NativeShooter(val senses: NativeSenses, private val host: NativeA
         mixture: Mixture?,
     ): Aim? {
         write(target, shot, stance, clearance, delay)
-        val status = Upcalls.during(host) {
+        val status = ActionTable.during(host) {
             AIM_AT.invoke(segment, senses.segment, request, write(mixture), aim) as Int
         }
         if (NativeLibrary.check(status) == 0) return null
@@ -118,7 +118,7 @@ internal class NativeShooter(val senses: NativeSenses, private val host: NativeA
         overdrawnTicks: Int,
     ): Boolean {
         write(target, shot, stance, Clearance.ANY, delay = 0)
-        val status = Upcalls.during(host) {
+        val status = ActionTable.during(host) {
             SHOULD_SHOOT.invoke(
                 segment, senses.segment, request, write(mixture), view.yRot, view.xRot, overdrawnTicks,
             ) as Int
@@ -131,7 +131,7 @@ internal class NativeShooter(val senses: NativeSenses, private val host: NativeA
      */
     fun isSteady(target: Int, shot: Shot, stance: Stance, view: ViewRotation, overdrawnTicks: Int): Boolean {
         write(target, shot, stance, Clearance.ANY, delay = 0)
-        val status = Upcalls.during(host) {
+        val status = ActionTable.during(host) {
             IS_STEADY.invoke(segment, senses.segment, request, view.yRot, view.xRot, overdrawnTicks) as Int
         }
         return NativeLibrary.check(status) != 0

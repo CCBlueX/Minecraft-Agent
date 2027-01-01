@@ -36,7 +36,7 @@ internal class NativeRescuer(val senses: NativeSenses, private val actions: Nati
     private val keys = arena.allocate(NativeInput.SIZE, Int.SIZE_BYTES.toLong())
     val body = NativeBody()
     private val segment: MemorySegment =
-        create(Arena.ofAuto(), FREE) { out -> NEW.invoke(senses.segment, Upcalls.table, out) }
+        create(Arena.ofAuto(), FREE) { out -> NEW.invoke(senses.segment, ActionTable.table, out) }
 
     /**
      * Whether the player falls into the void; its keys and look for this tick are in [body] then. [spawn] is where
@@ -44,7 +44,7 @@ internal class NativeRescuer(val senses: NativeSenses, private val actions: Nati
      */
     fun tick(terrain: MemorySegment, isUsingItem: Boolean, spawn: Vec3?): Boolean {
         spawn?.let { home.setVector(0, it) }
-        val status = Upcalls.during(actions) {
+        val status = ActionTable.during(actions) {
             NativeLibrary.check(
                 TICK.invoke(
                     segment, senses.segment, terrain, body.traits, body.player.segment, body.view,

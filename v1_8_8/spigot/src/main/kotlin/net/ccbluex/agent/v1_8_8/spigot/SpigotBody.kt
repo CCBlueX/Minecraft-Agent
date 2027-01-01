@@ -63,8 +63,7 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
     override val entity: BukkitPlayer
         get() = handle.bukkitEntity
 
-    override val player: Player
-        get() = handle.toAgent()
+    override val player: Player = handle.toAgent()
 
     /**
      * The world's players and the other living bot bodies in it, which the world keeps out of its player list.

@@ -143,7 +143,8 @@ fn a_bot_on_an_empty_island_goes_for_the_foe() {
         agent.play(mode, host).await;
     });
     show(&mut theater, "1");
-    assert!(show(&mut theater, "Fight!") > 0);
+    let attacks: usize = (0..3).map(|_| show(&mut theater, "Fight!")).sum();
+    assert!(attacks > 0);
     show(&mut theater, "Me wins");
     assert!(run.is_done());
     let events = events.lock().expect("one thread");

@@ -71,10 +71,13 @@ internal class Hops(private val context: NavigationContext, private val stride: 
      * @agent claude-opus-5-6
      */
     private fun canHop(position: Vec3, aim: Vec3): Boolean {
-        val hop = if (player.isHeadClear(0.25)) Hop.OPEN else Hop.LOW
         val distance = position.horizontalDistanceTo(aim)
         val able = player.onGround() && player.isSprinting && player.foodData.foodLevel > HOP_FOOD
-        if (!able || distance < hop.distance) {
+        if (!able || distance < Hop.LOW.distance) {
+            return false
+        }
+        val hop = if (player.isHeadClear(0.25)) Hop.OPEN else Hop.LOW
+        if (distance < hop.distance) {
             return false
         }
         if (abs(Mth.wrapDegrees(aim.subtract(position).yRot - context.body.movementYRot)) > HOP_FACING) {
