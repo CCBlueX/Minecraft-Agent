@@ -357,10 +357,6 @@ class SmpPaperJavaInteropTest {
         assertTrue(config.getGrindstone().getEnabled());
         assertTrue(config.getNetheriteCrafting().getEnabled());
         assertTrue(config.getStasisRescue().getEnabled());
-        assertEquals(
-            "JavaAlly",
-            StasisRescue.parseSosTeammate("SOS RESCUE: JavaAlly ambushed - pull stasis", Set.of("JavaAlly"))
-        );
         assertEquals("minecraft:grindstone", GrindstoneLoop.GRINDSTONE_ITEM.getId());
         assertEquals("minecraft:netherite_scrap", NetheriteCrafting.NETHERITE_SCRAP.getId());
 

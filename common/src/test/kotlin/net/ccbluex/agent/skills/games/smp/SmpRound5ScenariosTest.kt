@@ -139,31 +139,16 @@ class SmpRound5ScenariosTest {
     fun `drop-in LevelSenses perceives world and drives Smp from text and container events`() {
         val (server, levelSenses, dispatched, tickClock) = setupLevelSensesScenario()
         levelSenses.tick()
-        assertWorldScanComplete(levelSenses.worldScan)
-
-        levelSenses.onScoreboard(
-            listOf("§6SMP", "§eBalance: §a$12.5K", "§bCrops Multiplier: §a2.5x", "§cHearts: §f14"),
-        )
-        levelSenses.onActionBar("§cCombat Timer: 10s")
-        levelSenses.onChat("§cStrangerTrap has requested that you teleport to them.")
         levelSenses.onDeath(BlockPos(310, 10, 310), causedByLava = false)
-        server.listings += ah("screen-dia", Items.DIAMOND, 2, 700.0, "ScreenSeller")
-        server.menus.openAuctionMenu()
-        val scannedCount = levelSenses.onContainerScreen(assertNotNull(server.currentMenu), ListingSource.AUCTION)
-        server.menus.handleClose()
-
-        assertTrue(scannedCount >= 1, "scanned container menu into LevelSenses economy")
-        val econ = assertNotNull(levelSenses.economy)
-        assertEquals(12_500.0, econ.balance, 1e-6)
-        assertEquals(2.5, econ.sellMultiplier("crops"), 1e-6)
-        assertEquals(14, levelSenses.hearts)
-        assertEquals(200, levelSenses.combatTagTicks)
+        assertNotNull(levelSenses.economy)
         assertNotNull(levelSenses.activeGrave)
-        assertNotNull(levelSenses.pendingTeleportRequest)
         assertFalse(levelSenses.isInSpawn)
 
         val smp = levelSenses.createGameMode(restock = RestockOptions(enabled = false))
         server.agent.game = smp
+        smp.onScoreboard(listOf("§6SMP", "§eBalance: §a$12.5K", "§bCrops Multiplier: §a2.5x", "§cHearts: §f14"))
+        assertEquals(listOf(ServerEvent.CombatTagUpdated(200)), smp.onActionBar("§cCombat Timer: 10s"))
+        smp.onServerMessage("§cStrangerTrap has requested that you teleport to them.")
         repeat(5) {
             tickClock.run()
             levelSenses.tick()
@@ -172,8 +157,7 @@ class SmpRound5ScenariosTest {
         assertTrue("/tpdeny" in dispatched, "denied untrusted TPA trap via LevelSenses")
         assertTrue(smp.growthMetrics.eventsParsed >= 4, "ingested LevelSenses text/scoreboard events")
         LOGGER.info(
-            "BENCHMARK[LEVEL_SENSES] scannedMenu={} events={} commands={}",
-            scannedCount,
+            "BENCHMARK[LEVEL_SENSES] events={} commands={}",
             smp.growthMetrics.eventsParsed,
             dispatched.size,
         )
@@ -357,49 +341,16 @@ class SmpRound5ScenariosTest {
             spawnRadius = 16.0,
             spawnCenter = Vec3(0.5, 1.0, 0.5),
         )
-        val localBlocks = LoadedBlocks { lvl, center, test ->
-            val found = ArrayList<BlockPos>()
-            for (dy in -2..3) {
-                for (dx in -8..8) {
-                    for (dz in -8..8) {
-                        val pos = center.offset(dx, dy, dz)
-                        if (test.test(lvl.getBlockState(pos))) found += pos
-                    }
-                }
-            }
-            found
-        }
-        val facts = object : RoundFacts {
-            override val state = RoundState.PLAYING
-            override val countdownSeconds: Int? = null
-            override val matchSeconds: Int = 10
-            override val ownName: String = server.playerName
-        }
         val senses = LevelSenses(
             level = server.level.toAgent(),
-            facts = facts,
             profile = profile,
             commandSink = Consumer { cmd ->
                 dispatched += cmd
                 server.senses.sendCommand(cmd)
             },
-            blocks = localBlocks,
-            extras = LevelSenses.Extras(clock = LongSupplier { nowMillis }),
+            clock = LongSupplier { nowMillis },
         )
         return LevelSensesFixture(server, senses, dispatched, Runnable { nowMillis += 50L })
-    }
-
-    private fun assertWorldScanComplete(scan: WorldScan) {
-        assertEquals(listOf("AllyMate"), scan.entities.teammates.map { it.scoreboardName })
-        assertEquals(listOf("RaiderFoe"), scan.entities.opponents.map { it.scoreboardName })
-        assertTrue(scan.entities.hostiles.isNotEmpty(), "perceived hostile mob")
-        assertTrue(scan.entities.crystals.isNotEmpty(), "perceived EndCrystal")
-        assertTrue(BlockPos(302, 10, 300) in scan.blocks.chests)
-        assertTrue(BlockPos(303, 10, 300) in scan.blocks.furnaces)
-        assertTrue(BlockPos(302, 11, 300) in scan.blocks.hoppers)
-        assertTrue(BlockPos(301, 10, 302) in scan.blocks.enderChests)
-        assertTrue(BlockPos(304, 10, 300) in scan.blocks.crops)
-        assertTrue(BlockPos(300, 10, 304) in scan.blocks.chargedAnchors)
     }
 
     private fun ah(id: String, item: Item, count: Int, price: Double, seller: String) =

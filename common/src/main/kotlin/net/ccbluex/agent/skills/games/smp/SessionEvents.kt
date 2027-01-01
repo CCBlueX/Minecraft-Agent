@@ -26,30 +26,6 @@ import net.ccbluex.agent.world.item.Items
 import java.util.Locale
 
 /**
- * Live server-message polling, scoreboard diffing and [ServerEvent] feedback routing for [Session].
- *
- * @agent gemini-4-neon
- */
-internal fun Session.pollServerFeedback() {
-    if (liveCombatTagTicks > 0) liveCombatTagTicks--
-    val drained = senses.drainServerLines()
-    if (drained.isNotEmpty()) {
-        for (event in StatusParser.parseAll(drained, statusRules)) {
-            applyServerEvent(event)
-        }
-    }
-    val board = senses.scoreboardLines
-    if (board.isNotEmpty() && board != lastScoreboardLines) {
-        val changed = board.filter { it !in lastScoreboardSet }
-        lastScoreboardLines = board.toList()
-        lastScoreboardSet = board.toHashSet()
-        for (event in StatusParser.parseAll(changed, statusRules)) {
-            applyServerEvent(event)
-        }
-    }
-}
-
-/**
  * Applies one live [event] to [Session] and [MarketCache], invalidating raced listings, updating multipliers,
  * syncing combat tags and hearts, aborting cancelled warmups and filtering live TPA requests.
  *
@@ -90,12 +66,12 @@ private fun Session.handleLiveTpaOffer(offer: ServerEvent.TpaOffer) {
 
 private const val SOS_RESCUE_TPA_WINDOW_TICKS = 600L
 
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
 private fun Session.handleTeamAlert(alert: ServerEvent.TeamAlert) {
-    val mate = if (stasisOptions.enabled) {
-        StasisRescue.parseSosTeammate(alert.message, partyOptions.trustedTeammates)
-    } else {
-        null
-    }
+    val mate = alert.sender.takeIf { stasisOptions.enabled && StasisRescue.isCallForHelp(alert.message) }
     if (mate != null) {
         upgrades.activeSosAllies[mate.lowercase(Locale.ROOT)] = ticks + SOS_RESCUE_TPA_WINDOW_TICKS
         if (partyOptions.role == Role.WATCHER) {
@@ -141,7 +117,7 @@ internal fun Session.liveSenses(): Senses = object : Senses by senses {
 
     override fun isTeammate(entity: Entity): Boolean =
         senses.isTeammate(entity) ||
-            (entity is Player && partyOptions.trustedTeammates.any { it.equals(entity.scoreboardName, true) })
+            (entity is Player && partyOptions.isTrusted(entity.scoreboardName))
 
     override fun isOpponent(entity: Entity): Boolean = !isTeammate(entity) && senses.isOpponent(entity)
 }

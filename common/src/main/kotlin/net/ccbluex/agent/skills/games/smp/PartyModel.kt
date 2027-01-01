@@ -61,7 +61,9 @@ public data class PartyOptions @JvmOverloads constructor(
     public val patrolRadius: Double = 10.0,
     public val raidCalloutCooldownTicks: Long = 100L,
     public val sharedConsumables: SharedConsumableTargets = SharedConsumableTargets(),
-)
+) {
+    internal fun isTrusted(name: String): Boolean = trustedTeammates.any { it.equals(name, ignoreCase = true) }
+}
 
 /**
  * Security decision produced by [Party.evaluateTpaOffer] for an incoming [ServerEvent.TpaOffer].

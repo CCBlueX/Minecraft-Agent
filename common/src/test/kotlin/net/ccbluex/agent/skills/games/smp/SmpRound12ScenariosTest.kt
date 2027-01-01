@@ -230,7 +230,7 @@ class SmpRound12ScenariosTest {
             farmer.commandLog.forEachIndexed { idx, cmd ->
                 if (idx !in forwarded && cmd.startsWith("/tc ")) {
                     forwarded += idx
-                    watcher.round3.emitMessage(cmd.removePrefix("/tc "))
+                    watcher.round3.emitChat(farmer.playerName, cmd.removePrefix("/tc "))
                 }
             }
             watcher.tick()

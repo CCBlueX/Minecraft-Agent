@@ -28,6 +28,7 @@ import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.PartySnapshot
 import net.ccbluex.agent.skills.games.smp.PortalSafety
 import net.ccbluex.agent.skills.games.smp.Role
+import net.ccbluex.agent.skills.games.smp.ServerEvent
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
 import net.ccbluex.agent.skills.games.smp.StashSnapshot
@@ -149,17 +150,14 @@ class SmpPaperInteropTest {
             party = PartyOptions(role = Role.GENERAL, trustedTeammates = setOf("PaperAlly")),
         )
         val senses = LevelSenses(StubPaperLevel(Level.NETHER), profile, Consumer(commands::add))
-        senses.onScoreboard(listOf("§eBalance: §a$15.5K", "§bCrops Multiplier: §a2.5x"))
-        senses.onActionBar("§cCombat Timer: 5s")
         val rtp = assertNotNull(PortalSafety.dimensionRtpPlan(senses, Level.NETHER))
         assertEquals("/rtp", rtp.command)
         assertEquals(listOf(MenuButton.ByName("Nether Wild")), rtp.menuSteps)
-        assertEquals(15_500.0, assertNotNull(senses.economy).balance, 1e-6)
-        assertEquals(2.5, assertNotNull(senses.economy).sellMultiplier("crops"), 1e-6)
-        assertEquals(100, senses.combatTagTicks)
-
         val smp = senses.createGameMode()
         assertEquals("SMP", smp.name)
+        val board = smp.onScoreboard(listOf("§eBalance: §a$15.5K", "§bCrops Multiplier: §a2.5x"))
+        assertEquals(listOf(ServerEvent.BalanceUpdated(15_500.0), ServerEvent.MultiplierUpdated("crops", 2.5)), board)
+        assertEquals(listOf(ServerEvent.CombatTagUpdated(100)), smp.onActionBar("§cCombat Timer: 5s"))
     }
 
     private class StubPaperLevel(private val dim: String) : Level {

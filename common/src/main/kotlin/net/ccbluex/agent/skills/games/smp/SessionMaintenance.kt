@@ -40,7 +40,7 @@ private const val SNIPE_RETRY_TICKS = 20L
  * @agent gemini-4-neon
  */
 internal data class SessionConfig(
-    val statusRules: StatusRules = StatusRules(),
+    val statusRules: StatusRules = sampleRules,
     val restock: RestockOptions = RestockOptions(),
     val partyOptions: PartyOptions = PartyOptions(),
     val kitRenewal: KitRenewalOptions = KitRenewalOptions.DISABLED,
@@ -186,7 +186,6 @@ internal fun Session.restore(snapshot: SmpSnapshot) {
     marketCache.restore(snapshot.market)
     partyOptions = partyOptions.copy(
         role = snapshot.party.role,
-        trustedTeammates = partyOptions.trustedTeammates + snapshot.party.trustedTeammates,
         sharedChest = snapshot.party.sharedChest ?: partyOptions.sharedChest,
     )
     pendingTpaOffers.clear()

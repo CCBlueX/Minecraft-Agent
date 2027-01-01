@@ -68,7 +68,7 @@ class SmpFormatStressTest {
             "§7￦ §fᴇᴠᴇɴᴛ ᴍᴜʟᴛɪᴘʟɪᴇʀ: §d1.5x",
             "§7￦ §fᴄʀᴏᴘꜱ ᴍᴜʟᴛɪᴘʟɪᴇʀ: §a1.5x * 2.0x",
         )
-        val events = StatusParser.parseAll(sidebar)
+        val events = sampleRules.parseBoard(sidebar)
         assertTrue(ServerEvent.BalanceUpdated(1_250_000_000.0) in events, "1.25B balance: $events")
         assertTrue(ServerEvent.SecondaryCurrencyUpdated(999_900.0) in events, "999.9k shards: $events")
         assertTrue(ServerEvent.MultiplierUpdated("blocks", 2.5) in events, "additive 2.5x blocks: $events")
@@ -97,21 +97,21 @@ class SmpFormatStressTest {
             "§7• §cᴄᴏᴍʙᴀᴛ ᴛɪᴍᴇʀ:",
             "§f14.5ꜱ",
         )
-        val events = StatusParser.parseAll(multiLineSidebar)
+        val events = sampleRules.parseBoard(multiLineSidebar)
         assertTrue(ServerEvent.HeartsUpdated(14) in events, "hearts: $events")
         assertTrue(ServerEvent.CombatTagUpdated(290) in events, "multi-line combat 14.5s: $events")
 
-        val actionbar = StatusParser.parseLine("§c⚔ §eᴄᴏᴍʙᴀᴛ ᴛɪᴍᴇʀ: §c0:15 §c⚔")
+        val actionbar = sampleRules.parseBoard(listOf("§c⚔ §eᴄᴏᴍʙᴀᴛ ᴛɪᴍᴇʀ: §c0:15 §c⚔"))
         assertEquals(listOf(ServerEvent.CombatTagUpdated(300)), actionbar)
 
-        val saleChat = StatusParser.parseLine("§aBuyerOne bought your auction for $999.9k!")
+        val saleChat = sampleRules.parse("§aBuyerOne bought your auction for $999.9k!")
         assertEquals(listOf(ServerEvent.SaleCompleted(999_900.0, "auction")), saleChat)
 
-        val expiredChat = StatusParser.parseLine("§eYour listing has expired! Claim it in /ah expired.")
+        val expiredChat = sampleRules.parse("§eYour listing has expired! Claim it in /ah expired.")
         assertTrue(expiredChat.any { it is ServerEvent.AuctionExpired }, "expired notice: $expiredChat")
 
-        val alertChat = StatusParser.parseLine("§c[Team] RAID ALERT: IntruderX near 300, 10, 300 - evacuate base")
-        assertTrue(alertChat.any { it is ServerEvent.TeamAlert }, "team alert: $alertChat")
+        val alert = StatusRules.PlayerChat("Mate", "§cRAID ALERT: IntruderX near 300, 10, 300 - evacuate base")
+        assertEquals(1, sampleRules.parseChat(alert).size)
     }
 
     @Test

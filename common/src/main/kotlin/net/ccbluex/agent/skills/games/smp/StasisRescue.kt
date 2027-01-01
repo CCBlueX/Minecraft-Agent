@@ -31,7 +31,6 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
-import java.util.Locale
 import java.util.function.BooleanSupplier
 
 /**
@@ -107,20 +106,7 @@ public object StasisRescue {
         return true
     }
 
-    /**
-     * Extracts the requesting trusted teammate's name from a team-chat SOS [message], or null when [message] is not an
-     * SOS rescue callout or does not match any member of [trustedTeammates].
-     */
-    @JvmStatic
-    public fun parseSosTeammate(message: String, trustedTeammates: Set<String>): String? {
-        if (trustedTeammates.isEmpty()) return null
-        val lower = message.lowercase(Locale.ROOT)
-        if (SOS_KEYWORDS.none { it in lower }) return null
-        return trustedTeammates.firstOrNull { mate ->
-            mate.isNotBlank() &&
-                Regex("""\b${Regex.escape(mate)}\b""", RegexOption.IGNORE_CASE).containsMatchIn(message)
-        }
-    }
+    internal fun isCallForHelp(message: String): Boolean = SOS_KEYWORDS.any { message.contains(it, ignoreCase = true) }
 
     /**
      * Looks up a registered [StasisChamber] for [teammate] in [dimensionId] under [options], or null when absent.

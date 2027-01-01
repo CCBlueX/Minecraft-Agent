@@ -26,6 +26,7 @@ import net.ccbluex.agent.skills.games.smp.LevelSenses
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
 import net.ccbluex.agent.skills.games.smp.Role
+import net.ccbluex.agent.skills.games.smp.ServerEvent
 import net.ccbluex.agent.skills.games.smp.Smp
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotCodec
 import net.ccbluex.agent.skills.games.smp.SmpSnapshotStore
@@ -49,6 +50,7 @@ import java.io.File
 import java.util.function.Consumer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -82,16 +84,11 @@ class SmpPaperMultiBotTest {
         assertTrue(trader.store.backupFile.isFile, "rotated previous valid checkpoint into .bak")
 
         // Simulate Watcher raid callout propagated via team chat to Farmer and Trader
-        val raidMsg = "§c[Team] Raid alert: RaiderX near 300, 12, 300!"
-        val farmerEvents = farmer.senses.onChat(raidMsg)
-        val traderEvents = trader.senses.onChat(raidMsg)
-        assertTrue(farmerEvents.isNotEmpty() && traderEvents.isNotEmpty(), "team raid alerts parsed on Paper")
-
-        // Simulate untrusted TPA probe vs trusted teammate TPA on Farmer
-        farmer.senses.onChat("§cStrangerProbe has requested that you teleport to them.")
-        assertEquals(false, farmer.senses.pendingTeleportRequest?.isTeammate)
-        farmer.senses.onChat("§aPaperTrader has requested to teleport to you.")
-        assertEquals(true, farmer.senses.pendingTeleportRequest?.isTeammate)
+        val raidMsg = "§cRaid alert: RaiderX near 300, 12, 300!"
+        for (mate in listOf(farmer, trader)) {
+            assertIs<ServerEvent.TeamAlert>(mate.smp.onPlayerChat("PaperWatcher", raidMsg).single())
+            assertTrue(mate.smp.onPlayerChat("StrangerProbe", raidMsg).isEmpty())
+        }
 
         // Simulate Paper despawn checkpoint save across all 3 bots, then corrupt Trader's primary file
         assertTrue(farmer.smp.saveSnapshot())

@@ -116,13 +116,14 @@ public sealed interface ServerEvent {
     public data class AuctionExpired(public val detail: String) : ServerEvent
 
     /**
-     * Team warning or raid alert received via team chat ([message], optional [sender]).
+     * A warning the teammate [sender] wrote in chat ([message]).
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    public data class TeamAlert @JvmOverloads constructor(
+    public data class TeamAlert(
         public val message: String,
-        public val sender: String = "",
+        public val sender: String,
     ) : ServerEvent
 
     /**

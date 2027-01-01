@@ -51,6 +51,7 @@ import net.minecraft.world.level.block.Blocks as McBlocks
 internal class MockSmpRound3(private val server: MockSmpServer) {
 
     val serverMessages = ArrayDeque<String>()
+    private val playerChat = ArrayDeque<Pair<String, String>>()
     val scoreboardLines = ArrayList<String>()
     val racedListingIds = HashSet<String>()
     val shulkerContainers = HashMap<BlockPos, Array<McItemStack>>()
@@ -71,6 +72,12 @@ internal class MockSmpRound3(private val server: MockSmpServer) {
         val out = serverMessages.toList()
         serverMessages.clear()
         return out
+    }
+
+    fun drainChat(): List<Pair<String, String>> = playerChat.toList().also { playerChat.clear() }
+
+    fun emitChat(sender: String, text: String) {
+        playerChat.addLast(sender to text)
     }
 
     fun emitMessage(text: String) {

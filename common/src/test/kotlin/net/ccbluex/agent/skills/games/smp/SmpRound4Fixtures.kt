@@ -262,7 +262,7 @@ internal object SmpRound4Fixtures {
         val bots = listOf(farmer, trader, watcher)
         for (bot in bots) {
             bot.round4.onTeamChat = { msg ->
-                for (peer in bots) if (peer !== bot) peer.round3.emitMessage(msg)
+                for (peer in bots) if (peer !== bot) peer.round3.emitChat(bot.playerName, msg)
             }
         }
         configureTraderMarket(trader)

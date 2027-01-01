@@ -65,6 +65,8 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.core.component.DataComponents
 import net.minecraft.network.chat.Component
+import java.util.concurrent.ForkJoinPool
+import java.util.concurrent.TimeUnit
 import net.ccbluex.agent.navigation.Options as NavOptions
 import net.minecraft.world.entity.player.Player as McPlayer
 import net.minecraft.world.item.ItemStack as McItemStack
@@ -196,8 +198,6 @@ internal class MockSmpServer(
         }
         override fun canModify(pos: BlockPos): Boolean = !isInSpawn && pos !in protectedRegion
         override val clockMillis: Long get() = this@MockSmpServer.clockMillis
-        override fun drainServerLines(): List<String> = round3.drainMessages()
-        override val scoreboardLines: List<String> get() = round3.scoreboardLines.toList()
         override val commands: Commands = Commands(
             teleport = TeleportCommands(
                 randomTeleport = "/rtp",
@@ -313,7 +313,13 @@ internal class MockSmpServer(
         round4.tickAuctions()
         round7.tick()
         menus.tickSmelting()
+        (agent.game as? Smp)?.let { smp ->
+            round3.drainMessages().forEach(smp::onServerMessage)
+            round3.drainChat().forEach { (sender, text) -> smp.onPlayerChat(sender, text) }
+            smp.onScoreboard(round3.scoreboardLines)
+        }
         agent.tick()
+        ForkJoinPool.commonPool().awaitQuiescence(50L, TimeUnit.MILLISECONDS)
     }
 
     fun triggerTotemPop(attacker: McPlayer) {

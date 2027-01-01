@@ -55,7 +55,6 @@ internal class Session(
     config: SessionConfig = SessionConfig(),
 ) {
 
-    val statusRules: StatusRules = config.statusRules
     val restock: RestockOptions = config.restock
     var partyOptions: PartyOptions = config.partyOptions
         internal set
@@ -127,8 +126,6 @@ internal class Session(
     internal var teleportCancelledSignal = false
     internal var liveCombatTagTicks = 0
     internal var liveHearts: Int? = null
-    internal var lastScoreboardLines: List<String> = emptyList()
-    internal var lastScoreboardSet: Set<String> = emptySet()
     internal var hadOffhandTotem = false
     internal var everCarriedMultipleTotems = false
     internal var totemPoppedInFight = false
@@ -229,7 +226,7 @@ internal class Session(
 
     fun tick() {
         ticks++
-        pollServerFeedback()
+        if (liveCombatTagTicks > 0) liveCombatTagTicks--
         if (senses.state != RoundState.PLAYING || senses.isSpectator) {
             enterPhase("Waiting")
             dropJob()

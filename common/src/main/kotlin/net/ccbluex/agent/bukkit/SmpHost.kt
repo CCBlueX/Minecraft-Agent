@@ -348,23 +348,36 @@ public class SmpHost @JvmOverloads constructor(
     }
 
     /**
-     * Forwards a server chat line to [name]'s [LevelSenses] and returns parsed [ServerEvent]s.
+     * Passes a line the server wrote to the bot [name].
+     *
+     * @agent claude-opus-5-6
      */
-    public fun onChat(name: String, text: String): List<ServerEvent> =
-        managed[key(name)]?.senses?.onChat(text).orEmpty()
+    public fun onServerMessage(name: String, text: String): List<ServerEvent> =
+        managed[key(name)]?.smp?.onServerMessage(text).orEmpty()
 
     /**
-     * Forwards an actionbar line to [name]'s [LevelSenses] and returns parsed [ServerEvent]s.
+     * Passes what the player [sender] wrote to the bot [name].
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun onPlayerChat(name: String, sender: String, text: String): List<ServerEvent> =
+        managed[key(name)]?.smp?.onPlayerChat(sender, text).orEmpty()
+
+    /**
+     * Passes the text above the hotbar to the bot [name].
+     *
+     * @agent claude-opus-5-6
      */
     public fun onActionBar(name: String, text: String): List<ServerEvent> =
-        managed[key(name)]?.senses?.onActionBar(text).orEmpty()
+        managed[key(name)]?.smp?.onActionBar(text).orEmpty()
 
     /**
-     * Forwards scoreboard sidebar [lines] to [name]'s [LevelSenses].
+     * Passes the lines of the sidebar to the bot [name].
+     *
+     * @agent claude-opus-5-6
      */
-    public fun onScoreboard(name: String, lines: List<String>) {
-        managed[key(name)]?.senses?.onScoreboard(lines)
-    }
+    public fun onScoreboard(name: String, lines: List<String>): List<ServerEvent> =
+        managed[key(name)]?.smp?.onScoreboard(lines).orEmpty()
 
     /**
      * Saves atomic checkpoints for every attached bot (for graceful server shutdown or reload); returns how many

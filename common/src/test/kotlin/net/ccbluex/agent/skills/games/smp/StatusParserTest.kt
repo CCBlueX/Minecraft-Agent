@@ -33,7 +33,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
- * Verifies [StatusParser] across scoreboard, actionbar and chat patterns, custom host [StatusRules], and live
+ * Verifies [StatusRules] across scoreboard, actionbar and chat patterns, custom host patterns, and live
  * [MarketCache] invalidation and multiplier feedback.
  *
  * @agent gemini-4-neon
@@ -57,7 +57,7 @@ class StatusParserTest {
             "§cListing already sold!",
             "§cYou cannot use that command while in combat!",
         )
-        val events = StatusParser.parseAll(lines)
+        val events = sampleRules.parseBoard(lines)
         assertTrue(ServerEvent.BalanceUpdated(1_200_000.0) in events, "balance parsed: $events")
         assertTrue(ServerEvent.SecondaryCurrencyUpdated(450.0) in events, "shards parsed: $events")
         assertTrue(ServerEvent.MultiplierUpdated("blocks", 2.8) in events, "blocks multiplier: $events")
@@ -70,48 +70,43 @@ class StatusParserTest {
 
     @Test
     fun `parses combat tags, tag expiry, teleport cancellation, hearts and TPA offers without false positives`() {
-        val tagEvents = StatusParser.parseLine("§cCombat: §f14s")
+        val tagEvents = sampleRules.parse("§cCombat: §f14s")
         assertEquals(listOf(ServerEvent.CombatTagUpdated(280)), tagEvents)
 
-        val clearedEvents = StatusParser.parseLine("§aYou are no longer in combat!")
+        val clearedEvents = sampleRules.parse("§aYou are no longer in combat!")
         assertEquals(listOf(ServerEvent.CombatTagUpdated(0)), clearedEvents)
 
-        val tpCancelled = StatusParser.parseLine("§cTeleportation cancelled! You moved.")
+        val tpCancelled = sampleRules.parse("§cTeleportation cancelled! You moved.")
         assertEquals(1, tpCancelled.size)
         assertIs<ServerEvent.TeleportCancelled>(tpCancelled.single())
 
-        val hearts = StatusParser.parseLine("§cHearts: §f12/20")
+        val hearts = sampleRules.parse("§cHearts: §f12/20")
         assertEquals(listOf(ServerEvent.HeartsUpdated(12)), hearts)
 
-        val tpa = StatusParser.parseLine("§eAllyPlayer has requested to teleport to you.")
+        val tpa = sampleRules.parse("§eAllyPlayer has requested to teleport to you.")
         assertEquals(listOf(ServerEvent.TpaOffer("AllyPlayer", isHere = false)), tpa)
 
-        val tpaHere = StatusParser.parseLine("§cTrapHost has requested that you teleport to them.")
+        val tpaHere = sampleRules.parse("§cTrapHost has requested that you teleport to them.")
         assertEquals(listOf(ServerEvent.TpaOffer("TrapHost", isHere = true)), tpaHere)
     }
 
     @Test
     fun `supports custom host-supplied StatusRules patterns`() {
-        val custom = StatusRules(
-            economy = EconomyStatusRules(
-                balancePatterns = listOf(Regex("""(?i)vault\s*=\s*(.+)""")),
-                listingUnavailableKeywords = listOf("sniped by another player"),
-            ),
-            survival = SurvivalStatusRules(
-                heartsPatterns = listOf(Regex("""(?i)lives:\s*([0-9]+)""")),
-            ),
-        )
+        val custom = StatusRules()
+            .with(StatusKind.BALANCE, """vault\s*=\s*(?<value>.+)""")
+            .with(StatusKind.LISTING_UNAVAILABLE, "item was sniped by another player")
+            .with(StatusKind.HEARTS, """lives:\s*(?<value>[0-9]+)""")
         assertEquals(
             listOf(ServerEvent.BalanceUpdated(25_000.0)),
-            StatusParser.parseLine("Vault = $25K", custom),
+            custom.parse("Vault = $25K"),
         )
         assertTrue(
-            StatusParser.parseLine("Item was sniped by another player!", custom)
+            custom.parse("Item was sniped by another player!")
                 .any { it is ServerEvent.ListingUnavailable },
         )
         assertEquals(
             listOf(ServerEvent.HeartsUpdated(7)),
-            StatusParser.parseLine("Lives: 7", custom),
+            custom.parse("Lives: 7"),
         )
     }
 

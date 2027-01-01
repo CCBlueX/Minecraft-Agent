@@ -40,7 +40,7 @@ public class Smp @JvmOverloads constructor(
     private val smpSenses: Senses,
     private val options: Options = Options(),
     private val initialStash: StashState = StashState(),
-    private val statusRules: StatusRules = StatusRules(),
+    private val statusRules: StatusRules = sampleRules,
     private val restock: RestockOptions = RestockOptions(),
     private val party: PartyOptions = PartyOptions(),
     private val kitRenewal: KitRenewalOptions = KitRenewalOptions.DISABLED,
@@ -61,6 +61,7 @@ public class Smp @JvmOverloads constructor(
     private var stasisOptions: StasisOptions = StasisOptions.DISABLED
     private var pendingSnapshot: SmpSnapshot? = null
     private val pendingEvents = ArrayDeque<ServerEvent>()
+    private var board: List<String> = emptyList()
 
     override val name: String
         get() = "SMP"
@@ -300,40 +301,52 @@ public class Smp @JvmOverloads constructor(
     }
 
     /**
-     * Parses a raw server chat message using [statusRules], feeds every extracted [ServerEvent] into the live
-     * session immediately, and returns the parsed events.
+     * Takes a line the server itself wrote. A line that [StatusRules] knows as player chat goes to [onPlayerChat].
+     *
+     * @agent claude-opus-5-6
      */
-    public fun onServerMessage(text: String): List<ServerEvent> = ingestLine(text)
-
-    /**
-     * Parses a raw actionbar update using [statusRules], feeds every extracted [ServerEvent] into the live session,
-     * and returns the parsed events.
-     */
-    public fun onActionBar(text: String): List<ServerEvent> = ingestLine(text)
-
-    /**
-     * Parses scoreboard sidebar [lines] using [statusRules], feeds extracted [ServerEvent]s into the live session,
-     * and returns the parsed events.
-     */
-    public fun onScoreboard(lines: Collection<String>): List<ServerEvent> {
-        val events = StatusParser.parseAll(lines, statusRules)
-        for (event in events) onServerEvent(event)
-        return events
+    public fun onServerMessage(text: String): List<ServerEvent> {
+        val chat = statusRules.chatIn(text) ?: return accept(statusRules.parse(text))
+        return onPlayerChat(chat.sender, chat.text)
     }
 
     /**
-     * Feeds a pre-parsed [event] directly into the live session (or queues it until the first [tick]).
+     * Takes what the player [sender] wrote. Only a warning of a trusted teammate has an effect.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun onPlayerChat(sender: String, text: String): List<ServerEvent> {
+        if (!party.isTrusted(sender)) return emptyList()
+        return accept(statusRules.parseChat(StatusRules.PlayerChat(sender, text)))
+    }
+
+    /**
+     * Takes the text above the hotbar.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun onActionBar(text: String): List<ServerEvent> = accept(statusRules.parseBoard(listOf(text)))
+
+    /**
+     * Takes the lines of the sidebar; the same lines again change nothing.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun onScoreboard(lines: Collection<String>): List<ServerEvent> {
+        if (lines == board) return emptyList()
+        board = lines.toList()
+        return accept(statusRules.parseBoard(board))
+    }
+
+    /**
+     * Takes an [event] the host knows from elsewhere, such as an economy plugin.
      */
     public fun onServerEvent(event: ServerEvent) {
         val current = session
         if (current != null) current.applyServerEvent(event) else pendingEvents.addLast(event)
     }
 
-    private fun ingestLine(text: String): List<ServerEvent> {
-        val events = StatusParser.parseLine(text, statusRules)
-        for (event in events) onServerEvent(event)
-        return events
-    }
+    private fun accept(events: List<ServerEvent>): List<ServerEvent> = events.onEach(::onServerEvent)
 
     override fun tick(agent: Agent) {
         val current = session?.takeIf { it.agent === agent }
