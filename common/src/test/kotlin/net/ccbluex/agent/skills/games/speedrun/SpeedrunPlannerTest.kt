@@ -104,13 +104,17 @@ class SpeedrunPlannerTest {
     }
 
     @Test
-    fun `makes a spare pickaxe while it has the wood`() {
+    fun `makes a spare pickaxe while it has the wood, and a third for the way down`() {
         val carried = carrying(
             Items.STONE_PICKAXE to 1, Items.STONE_SWORD to 1, Items.COBBLESTONE to 16, Items.STICK to 4,
         ).copy(tableNear = true)
         assertIs<Step.Craft>(assertIs<SpeedrunGoal.Obtain>(first(carried).goal).step)
         val withoutWood = carried.copy(items = carried.items - Items.STICK)
         assertIsNot<Step.Craft>(assertIs<SpeedrunGoal.Obtain>(first(withoutWood).goal).step)
+        val two = carried.copy(items = carried.items + (Items.STONE_PICKAXE to 2))
+        assertIsNot<Step.Craft>(assertIs<SpeedrunGoal.Obtain>(first(two).goal).step)
+        val readyForLava = two.copy(items = two.items + (Items.FLINT_AND_STEEL to 1))
+        assertIs<Step.Craft>(assertIs<SpeedrunGoal.Obtain>(first(readyForLava).goal).step)
     }
 
     @Test

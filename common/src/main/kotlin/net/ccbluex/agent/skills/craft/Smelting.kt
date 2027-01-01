@@ -137,13 +137,12 @@ private suspend fun Agent.prepareSmelt(menu: FurnaceMenu, input: Set<Item>, coun
     }
     val smelting = menu.slots[INPUT].item.count
     if (smelting == 0 || menu.slots[INPUT].item.item !in input) return 0
-    val fuel = fuels.firstOrNull { burnTicks(it) > 0 && countOf(setOf(it)) > 0 }
     val burning = menu.slots[FUEL].item.let { if (it.isEmpty) 0 else it.count * burnTicks(it.item) }
+    fun needed(fuel: Item) = ceil((smelting * SMELT_TICKS - burning).toDouble() / burnTicks(fuel)).toInt()
+    val usable = fuels.filter { burnTicks(it) > 0 && countOf(setOf(it)) > 0 }
+    val fuel = usable.firstOrNull { countOf(setOf(it)) >= needed(it) } ?: usable.firstOrNull()
     if (burning == 0 && fuel == null) return 0
-    if (fuel != null) {
-        val needed = ceil((smelting * SMELT_TICKS - burning).toDouble() / burnTicks(fuel)).toInt()
-        if (needed > 0) moveInto(menu, setOf(fuel), FUEL, needed)
-    }
+    if (fuel != null && needed(fuel) > 0) moveInto(menu, setOf(fuel), FUEL, needed(fuel))
     return smelting
 }
 

@@ -162,8 +162,6 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
             SpeedrunGoal.Obtain(CraftStep.Gather(Resource.LOGS, WOOD - wood()))
         state.count(WEAPONS) == 0 -> obtain(setOf(Items.STONE_SWORD), 1)
         sparePickaxe != null -> sparePickaxe
-        state.count(MOLD_BLOCKS) < WALL_BLOCKS && state.count(PICKAXES) > 0 && state.count(IRON) < ironMissing() ->
-            SpeedrunGoal.Obtain(CraftStep.Gather(Resource.STONE, WALL_BLOCKS))
         ironMissing() > 0 -> iron(ironMissing())
         state.count(Items.SHIELD) == 0 -> obtain(setOf(Items.SHIELD), 1)
         !hasBucket && !hasPortalObsidian -> obtain(setOf(Items.BUCKET), 1)
@@ -224,11 +222,9 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
         const val BLAZE_RODS = 7
         const val ONE_CYCLE_BEDS = 5
         const val MOLD_BLOCK_COUNT = 12
-        const val WALL_BLOCKS = 8
         const val BARTER_GOLD = 12
         const val BREAD_PER_HAY = 3
         const val MEALS = 4
-        val IRON = setOf(Items.RAW_IRON, Items.IRON_INGOT)
         const val WOOD = 12
         const val TABLE_PLANKS = 4
         val GOOD_PICKAXES = setOf(Items.STONE_PICKAXE, Items.IRON_PICKAXE)
