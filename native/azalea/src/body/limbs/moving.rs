@@ -26,7 +26,7 @@ use azalea::protocol::packets::game::ServerboundUseItemOn;
 use azalea::protocol::packets::game::s_interact::InteractionHand;
 use minecraft_agent::math;
 use minecraft_agent::navigation::{self, Hit, Rotation};
-use minecraft_agent::simulation::{Input, Motion, Player};
+use minecraft_agent::simulation::{Input, LedgeStop, Motion, Player};
 use minecraft_agent::skills::Body;
 
 impl navigation::Body for Limbs {
@@ -47,8 +47,9 @@ impl navigation::Body for Limbs {
             y_rot: input.y_rot,
             x_rot: input.x_rot,
         };
-        self.is_sneaking = input.sneak;
-        self.orders.input = Some(*input);
+        let sneak = input.sneak || input.ledge_stop == LedgeStop::Always;
+        self.is_sneaking = sneak;
+        self.orders.input = Some(Input { sneak, ..*input });
     }
 
     fn hold_tool(&mut self, pos: math::BlockPos) {

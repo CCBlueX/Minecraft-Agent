@@ -80,6 +80,11 @@ impl VoidRescue {
 
     fn watch(&mut self, body: &dyn Body, region: &Region) {
         let (player, still) = (body.player(), body.rotation().still());
+        if !body.vitals().is_alive() || player.is_flying {
+            self.is_falling = false;
+            self.safe_ground = None;
+            return;
+        }
         if player.on_ground {
             let slips = self.safe_ground.is_some()
                 && is_moving(player.delta_movement)
