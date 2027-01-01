@@ -18,7 +18,7 @@
  */
 
 use super::BODY_SIZE;
-use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
+use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor, nearest_on};
 use crate::pathfinder::field::{Fields, Levels, Report};
 use crate::pathfinder::flight::Route;
 use crate::pathfinder::route::{Failure, Goal, Limits, Outcome};
@@ -130,16 +130,35 @@ impl Goal for Lowered {
         true
     }
 
+    fn remaining(&self, pos: BlockPos) -> f64 {
+        self.goal.remaining(pos + self.lift)
+    }
+
+    fn remaining_steps(&self, pos: BlockPos) -> u32 {
+        self.goal.remaining_steps(pos + self.lift)
+    }
+
     fn estimate(&self, pos: BlockPos, cost: &dyn Fn(IVec3) -> f64) -> f64 {
         self.goal.estimate(pos + self.lift, cost)
     }
 }
 
 /// @agent claude-opus-5-6
+struct Kept {
+    points: Vec<DVec3>,
+    found: Vec<DVec3>,
+    longer: space::Search<Airway>,
+}
+
+/// @agent claude-opus-5-6
 pub struct Search {
     clearance: f64,
     start: DVec3,
+    space: Arc<Space>,
+    way: Way,
     search: space::Search<Airway>,
+    old: Vec<DVec3>,
+    kept: Option<Kept>,
     outcome: Option<Outcome<Route>>,
 }
 
@@ -173,11 +192,15 @@ impl Search {
         let ends = goal.ends(block_pos(lowered)).into_iter();
         let mut ends = ends.map(|end| Airway.point(&space, end));
         let end = ends.find(|end| space.cross(&Airway, lowered, *end).is_some());
-        let search = space::Search::new(space, Airway, way, entry);
+        let search = space::Search::new(Arc::clone(&space), Airway, way.clone(), entry);
         let mut search = Self {
             clearance,
             start,
+            space,
+            way,
             search,
+            old: Vec::new(),
+            kept: None,
             outcome: None,
         };
         search.outcome = if is_there {
@@ -186,6 +209,11 @@ impl Search {
             end.map(|end| search.found(vec![lowered, end], true))
         };
         search
+    }
+
+    pub fn keep(&mut self, points: &[DVec3]) {
+        let lowered = points.iter().map(|point| point - DVec3::Y * self.clearance);
+        self.old = lowered.collect();
     }
 
     pub fn guide(&mut self, levels: Arc<Levels>) {
@@ -226,19 +254,95 @@ impl Search {
     }
 
     pub fn advance(&mut self, nodes: u32) -> Option<&Outcome<Route>> {
-        if self.outcome.is_none() {
-            let end = self.search.advance(nodes)?.clone();
-            self.outcome = Some(match end {
-                Ok(points) => self.found(self.search.straighten(&points, true), true),
-                Err(failure) => self.closest_or(failure),
-            });
+        if self.outcome.is_some() {
+            return self.outcome.as_ref();
         }
+        if self.kept.is_none() {
+            let end = self.search.advance(nodes)?.clone();
+            match end.map(|points| self.search.straighten(&points, true)) {
+                Ok(found) => match self.lengthen(found) {
+                    Ok(kept) => self.kept = Some(kept),
+                    Err(found) => self.outcome = Some(self.found(found, true)),
+                },
+                Err(failure) => self.outcome = Some(self.closest_or(failure)),
+            }
+            return self.outcome.as_ref();
+        }
+        let end = self.kept.as_mut()?.longer.advance(nodes)?.clone();
+        let Kept { points, found, .. } = self.kept.take()?;
+        self.outcome = Some(match end {
+            Ok(longer) => {
+                let kept: Vec<_> = points
+                    .into_iter()
+                    .chain(longer.into_iter().skip(1))
+                    .collect();
+                let kept = self.search.straighten(&kept, true);
+                let is_better = self.rating(&found) + 24.0 < self.rating(&kept);
+                self.found(if is_better { found } else { kept }, true)
+            }
+            Err(Failure::Cancelled) => Outcome::Failed(Failure::Cancelled),
+            Err(_) => self.found(found, true),
+        });
         self.outcome.as_ref()
+    }
+
+    fn lengthen(&self, found: Vec<DVec3>) -> Result<Kept, Vec<DVec3>> {
+        let old = self.ahead();
+        let is_beside = |point: &DVec3| {
+            let ways = found.windows(2);
+            ways.map(|ends| nearest_on(ends, *point).distance_squared(*point))
+                .any(|distance| distance < 64.0)
+        };
+        let is_clear = |ends: &[DVec3]| self.space.cross(&Airway, ends[0], ends[1]).is_some();
+        if old.is_empty() || old.iter().all(is_beside) || !old.windows(2).all(is_clear) {
+            return Err(found);
+        }
+        let end = old[old.len() - 1];
+        let way = Way {
+            start: end,
+            ..self.way.clone()
+        };
+        let entry = self.space.entry(end);
+        let levels = self.levels().filter(|levels| {
+            let level = entry.and_then(|entry| levels.at(entry));
+            level.is_some()
+        });
+        let mut longer = space::Search::new(Arc::clone(&self.space), Airway, way, entry);
+        if let Some(levels) = levels {
+            longer.guide(Arc::clone(levels));
+        }
+        Ok(Kept {
+            points: [&[self.way.start], &old[..]].concat(),
+            found,
+            longer,
+        })
+    }
+
+    fn ahead(&self) -> Vec<DVec3> {
+        let ways = self.old.windows(2).enumerate();
+        let spots = ways.map(|(way, ends)| (way, nearest_on(ends, self.way.start)));
+        let far = |spot: &(usize, DVec3)| spot.1.distance_squared(self.way.start);
+        let nearest = spots.min_by(|one, other| far(one).total_cmp(&far(other)));
+        nearest.map_or_else(Vec::new, |(way, spot)| {
+            [&[spot], &self.old[way + 1..]].concat()
+        })
+    }
+
+    fn rating(&self, points: &[DVec3]) -> f64 {
+        let ways = points.windows(2).map(|ends| {
+            let cost = self.space.cross(&Airway, ends[0], ends[1]);
+            cost.unwrap_or_else(|| Airway.cost(ends[1] - ends[0]))
+        });
+        let end = block_pos(points[points.len() - 1]);
+        ways.sum::<f64>() + self.way.goal.remaining(end)
     }
 
     pub fn stop(&mut self) {
         if self.outcome.is_none() {
-            self.outcome = Some(self.closest_or(Failure::TooComplex));
+            self.outcome = Some(match self.kept.take() {
+                Some(kept) => self.found(kept.found, true),
+                None => self.closest_or(Failure::TooComplex),
+            });
         }
     }
 

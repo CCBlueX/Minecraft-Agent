@@ -50,7 +50,7 @@ struct Cell {
 pub(super) struct Grid {
     levels: Option<Arc<Levels>>,
     moves: Vec<Move>,
-    rate: f64,
+    pace: f64,
     lift: f64,
     sink: f64,
     min: BlockPos,
@@ -70,9 +70,15 @@ impl Grid {
         levels: Option<Arc<Levels>>,
     ) -> Option<Self> {
         let level = match &levels {
-            Some(levels) => levels.at(entry)?,
+            Some(levels) => {
+                let way = levels.way(entry)?;
+                let end = goal.remaining_steps(way[way.len() - 1]);
+                way.len() as u32 - 1 + end.saturating_sub(levels.least())
+            }
             None => 0,
         };
+        let steps = f64::from(goal.remaining_steps(entry)).max(1.0);
+        let pace = (goal.remaining(entry) / steps).min(1.0) * travel.cost(DVec3::X);
         let moves = moves(travel);
         let steps = |way: &Move| f64::from(way.delta.abs().element_sum());
         let rate = moves.iter().map(|way| way.cost / steps(way));
@@ -85,7 +91,7 @@ impl Grid {
         let size: IVec3 = (space.terrain().size() + 15) >> 4;
         let mut grid = Self {
             levels,
-            rate,
+            pace: pace.max(rate),
             lift: excess(1),
             sink: excess(-1),
             moves,
@@ -137,6 +143,15 @@ impl Grid {
     }
 
     #[inline(always)]
+    fn ends_at(&self, goal: &dyn Goal, pos: BlockPos, level: u32) -> bool {
+        let least = self
+            .levels
+            .as_ref()
+            .map_or(u32::MAX, |levels| levels.least());
+        self.is_goal(goal, pos) && level >= goal.remaining_steps(pos).saturating_sub(least)
+    }
+
+    #[inline(always)]
     fn cell(&mut self, key: u32) -> &mut Cell {
         let page = self.pages[(key >> 12) as usize].get_or_insert_with(|| {
             Box::new(
@@ -181,7 +196,7 @@ impl Grid {
             return Progress::Searching;
         }
         let pos = self.pos(open.node);
-        if self.is_goal(goal, pos) {
+        if self.ends_at(goal, pos, cell.level) {
             let path = self.path(open.node);
             let points = path.iter().map(|pos| travel.point(space, *pos));
             return Progress::Found(points.collect());
@@ -235,8 +250,8 @@ impl Grid {
     }
 
     fn estimate(&self, travel: &impl Travel, goal: &dyn Goal, pos: BlockPos, level: u32) -> f64 {
-        if self.is_goal(goal, pos) {
-            return 0.0;
+        if self.ends_at(goal, pos, level) {
+            return goal.remaining(pos) * travel.cost(DVec3::X);
         }
         let line = goal.estimate(pos, &|delta| {
             let delta = delta.as_dvec3();
@@ -252,7 +267,8 @@ impl Grid {
             let up = f64::from(pos.y.clamp(min.y, max.y) - pos.y);
             up.max(0.0) * self.lift + (-up).max(0.0) * self.sink
         });
-        let field = f64::from(level) * self.rate + climb;
+        let least = self.levels.as_ref().map_or(0, |levels| levels.least());
+        let field = f64::from(level + least) * self.pace + climb;
         if goal.bounds().is_some() {
             line.max(field)
         } else {

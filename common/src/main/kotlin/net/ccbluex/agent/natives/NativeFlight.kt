@@ -67,7 +67,7 @@ internal fun nativeFlight(
 
 /**
  * A native search for the same route as [net.ccbluex.agent.pathfinder.glide.AirwaySearch]; null where
- * [nativeFlight] is.
+ * [nativeFlight] is. It stays on the way along [kept] unless another is clearly cheaper.
  *
  * @agent claude-opus-5-6
  */
@@ -78,11 +78,15 @@ internal fun nativeAirway(
     clearance: Double,
     limits: Limits,
     fields: NativeFields? = null,
+    kept: List<Vec3> = emptyList(),
 ): NativeFlight<FlightRoute>? = lines(
     terrain, start, goal, limits, SlicedSearch.SLICE_NANOS,
     { AirwaySearch(terrain, start, goal, clearance, limits) },
 ) { blocks, query, goals, out ->
-    NativeFlight.NEW_AIRWAY.invoke(blocks, (fields ?: NativeFields.shared).segment, clearance, query, goals, out) as Int
+    val points = allocate(VECTOR * kept.size, NativePlayer.ALIGNMENT)
+    kept.forEachIndexed { index, point -> points.setVector(VECTOR * index, point) }
+    val shared = (fields ?: NativeFields.shared).segment
+    NativeFlight.NEW_AIRWAY.invoke(blocks, shared, clearance, query, goals, points, kept.size, out) as Int
 }
 
 /**
@@ -207,7 +211,7 @@ internal class NativeFlight<T>(
         val NEW_FLIGHT =
             NativeLibrary.function("ma_flight_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
         val NEW_AIRWAY =
-            NativeLibrary.function("ma_airway_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS, ADDRESS, ADDRESS)
+            NativeLibrary.function("ma_airway_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
         val NEW_GLIDE = NativeLibrary.function("ma_glide_new", ADDRESS, ADDRESS, ADDRESS)
         val FREE: MethodHandle = NativeLibrary.function("ma_flight_free", ADDRESS)
         private val FUNCTIONS = Functions(

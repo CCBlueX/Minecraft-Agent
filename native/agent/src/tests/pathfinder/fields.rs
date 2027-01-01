@@ -65,7 +65,7 @@ fn open_flood(bricks: IVec3) -> Flood {
     goals.set(IVec3::ONE);
     Flood {
         open: Arc::new(open),
-        goals,
+        goals: goals.into(),
         until: None,
         cancel: None,
     }

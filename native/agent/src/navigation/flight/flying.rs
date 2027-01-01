@@ -19,7 +19,7 @@
 
 use super::FlightSearch;
 use super::replanner::Replanner;
-use crate::math::{Aabb, DVec3, block_pos};
+use crate::math::{Aabb, DVec3, block_pos, nearest_on};
 use crate::navigation::Rotation;
 use crate::pathfinder::flight::{Abilities, Route, Search};
 use crate::pathfinder::route::{Near, Outcome};
@@ -32,13 +32,6 @@ use std::sync::Arc;
 const LOOK_AHEAD: f64 = 4.0;
 const FINAL_REACH: f64 = 0.35;
 const HELD: u32 = 10;
-
-/// @agent claude-opus-5-6
-fn nearest_on(ends: &[DVec3], pos: DVec3) -> DVec3 {
-    let way = ends[1] - ends[0];
-    let share = (pos - ends[0]).dot(way) / way.length_squared().max(1.0E-9);
-    ends[0] + way * share.clamp(0.0, 1.0)
-}
 
 /// @agent claude-opus-5-6
 fn is_clear(region: &Region, from: DVec3, to: DVec3) -> bool {
