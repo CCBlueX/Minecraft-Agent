@@ -99,10 +99,7 @@ public class Leap {
     }
 
     /**
-     * Jumps a tick before the last take-off where that lands well too, as running on may end a little past the edge.
-     *
      * @agent gemini-4-neon
-     * @agent claude-opus-5-6
      */
     private fun decideOnGround(
         state: PlayerMotion,
@@ -130,8 +127,7 @@ public class Leap {
         return when {
             now != null -> {
                 target = now.aim
-                val isLastChance = now.takeoff == 1 && jumps.takingOffNow(state, yRot, step.to, step.feet.y) != null
-                LeapInput(1, 0, jump = now.jumps && (now.takeoff == 0 || isLastChance), sprint = jumps.canSprint)
+                LeapInput(1, 0, jump = now.jumps && now.takeoff == 0, sprint = jumps.canSprint)
             }
             hopsMade < jump.hops && (hopsMade > 0 || ready) -> {
                 hopsMade++

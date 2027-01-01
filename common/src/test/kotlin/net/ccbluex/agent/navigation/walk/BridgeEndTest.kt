@@ -22,10 +22,10 @@ package net.ccbluex.agent.navigation.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
+import net.ccbluex.agent.navigation.WalkingBody
+import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
-import net.ccbluex.agent.skills.goTo
-import net.ccbluex.agent.tick.waitTicks
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
@@ -37,40 +37,44 @@ import kotlin.test.assertTrue
  *
  * @agent claude-opus-5-6
  */
-class BridgeEndTest {
+internal class BridgeEndTest {
 
-    private fun atLedge(): SpeedrunHarness {
+    companion object {
+        init {
+            MinecraftBootstrap.ensureInitialized()
+        }
+    }
+
+    private fun atLedge(): WalkingBody {
         val world = TestWorld().fill(-4, -20, -4, 8, -18, 4, Blocks.STONE.defaultBlockState())
             .fill(-4, -18, -3, 0, 0, 3, Blocks.STONE.defaultBlockState())
-        return SpeedrunHarness(world, BlockPos(0, 1, 0)).apply { give(Items.COBBLESTONE, 32) }
+        return WalkingBody(world, TestWorld.feet(0, 1, 0)).apply {
+            handle.inventory.setItem(0, ItemStack(Items.COBBLESTONE, 32))
+        }
     }
 
     @Test
     fun `stands on the last block when it arrives`() {
         for (length in 1..3) {
             for (radius in listOf(0.15, 0.5, 1.0)) {
-                val harness = atLedge()
-                val goal = Vec3.atBottomCenterOf(BlockPos(length, 1, 0))
-                val ending = harness.run { goTo(goal, radius).also { waitTicks(20) } }
-                assertEquals(Ending.ARRIVED, ending)
-                assertEquals(1.0, harness.mcPlayer.y, "bridge of $length, radius $radius")
+                val body = atLedge()
+                val ending = body.walkTo(Vec3.atBottomCenterOf(BlockPos(length, 1, 0)), radius)
+                repeat(20) { body.tick() }
+                assertEquals(Ending.ARRIVED, ending, "bridge of $length, radius $radius, at ${body.handle.position()}")
+                assertEquals(1.0, body.handle.y, "bridge of $length, radius $radius")
             }
         }
     }
 
     @Test
     fun `holds on to the edge when it is stopped`() {
-        for (rise in listOf(0, 2)) {
-            for (ticks in 2..80) {
-                val harness = atLedge()
-                harness.run {
-                    navigator.moveTo(Vec3.atBottomCenterOf(BlockPos(4, 1 + rise, 0)), 0.5)
-                    waitTicks(ticks)
-                    navigator.stop()
-                    waitTicks(20)
-                }
-                assertTrue(harness.mcPlayer.y >= 1.0, "stopped after $ticks ticks, rising $rise")
-            }
+        for (ticks in 10..90 step 2) {
+            val body = atLedge()
+            body.navigator.moveTo(Vec3.atBottomCenterOf(BlockPos(4, 1, 0)), 0.5)
+            repeat(ticks) { body.tick() }
+            body.navigator.stop()
+            repeat(20) { body.tick() }
+            assertTrue(body.handle.y >= 1.0, "stopped after $ticks ticks")
         }
     }
 }

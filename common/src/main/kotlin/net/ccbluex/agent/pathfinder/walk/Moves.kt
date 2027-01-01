@@ -301,10 +301,13 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
     }
 
     /**
-     * Whether the move to [to] goes level past a deadly drop.
+     * Whether the move to [to] goes level past a deadly drop or jumps up beside one.
+     *
+     * @agent claude-opus-5-6
      */
     private fun isAtEdge(to: BlockPos, move: Move): Boolean {
         val (x, y, z) = from
+        if (move == Move.ASCEND) return !nodes.swims(x, y, z) && nodes.isNearDrop(x, y, z, fromHeight)
         val level = move == Move.TRAVERSE || move == Move.DIAGONAL
         if (!level || nodes.swims(x, y, z) || nodes.swims(to.x, to.y, to.z)) {
             return false

@@ -309,10 +309,10 @@ public class Jumps(
      */
     private fun runToEdge(firstYRot: Float?): Boolean {
         for (tick in 0 until MAX_GROUND_TICKS) {
-            ground += snapshot()
-            if (course.isOverLava(motion)) {
+            if (tick > 0 && course.isOverLava(motion)) {
                 return false
             }
+            ground += snapshot()
             run.tick(run.yRotAt(tick, firstYRot))
             if (motion.horizontalCollision && motion.horizontalSpeed < STOPPED_SPEED) {
                 return false

@@ -45,6 +45,8 @@ private const val RISE_MARGIN = 0.01
 private const val JUMP_REACH = 1.5
 private const val PREDICT_TICKS = 20
 private const val FLOAT_HEIGHT = 1.0
+private const val SLOW_SPEED = 0.05
+private const val HEADS_THERE = 0.8
 
 /**
  * Whether [mover] jumps on [step]: up a rise in reach, up ladders and out of water level with it; never up stairs,
@@ -69,6 +71,17 @@ internal fun shouldJump(step: Step, mover: Player, hopping: Boolean): Boolean {
         return !mover.onGround() || mover.isHeadClear(maxOf(0.0, step.feet.y - mover.y))
     }
     return hopping && (!mover.onGround() || mover.isHeadClear(1.0))
+}
+
+/**
+ * Whether this player moves too fast in another direction to jump up [step].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Player.driftsPast(step: Step): Boolean {
+    val motion = deltaMovement.multiply(1.0, 0.0, 1.0)
+    val way = step.feet.subtract(position()).multiply(1.0, 0.0, 1.0)
+    return motion.length() > SLOW_SPEED && motion.dot(way) < motion.length() * way.length() * HEADS_THERE
 }
 
 /**
