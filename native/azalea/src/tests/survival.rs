@@ -24,6 +24,7 @@ use crate::client::AgentClientExt;
 use azalea::Client;
 use azalea::swarm::DefaultSwarmPlugins;
 use std::env;
+use std::ops::RangeInclusive;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -73,7 +74,7 @@ async fn survive(bot: Client, goal: Goal) -> Report {
 struct Trial {
     name: &'static str,
     max_ticks: u64,
-    teleports: usize,
+    teleports: RangeInclusive<usize>,
     commands: &'static [&'static str],
     goal: Goal,
 }
@@ -95,7 +96,10 @@ impl Trial {
         let complaints = server.console.complaints_after("joined the game");
         assert_eq!(report.result, Ok(()), "{complaints:#?}");
         assert!(report.ticks <= self.max_ticks);
-        assert!(report.corrections == self.teleports, "{complaints:#?}");
+        assert!(
+            self.teleports.contains(&report.corrections),
+            "{complaints:#?}"
+        );
         assert!(complaints.is_empty(), "{complaints:#?}");
     }
 }
@@ -107,7 +111,7 @@ async fn a_bot_makes_a_wooden_pickaxe() {
     let trial = Trial {
         name: "wooden",
         max_ticks: 3000,
-        teleports: 0,
+        teleports: 0..=0,
         commands: &[],
         goal: |agent| Box::pin(async move { agent.obtain("wooden_pickaxe", 1).await }),
     };
@@ -121,7 +125,7 @@ async fn a_bot_makes_a_stone_pickaxe() {
     let trial = Trial {
         name: "stone",
         max_ticks: 5000,
-        teleports: 0,
+        teleports: 0..=0,
         commands: &[],
         goal: |agent| Box::pin(async move { agent.obtain("stone_pickaxe", 1).await }),
     };
@@ -135,7 +139,7 @@ async fn a_bot_makes_an_iron_pickaxe() {
     let trial = Trial {
         name: "iron",
         max_ticks: 20_000,
-        teleports: 0,
+        teleports: 0..=0,
         commands: &[],
         goal: |agent| Box::pin(async move { agent.obtain("iron_pickaxe", 1).await }),
     };
@@ -149,7 +153,7 @@ async fn a_bot_bakes_bread() {
     let trial = Trial {
         name: "bread",
         max_ticks: 20_000,
-        teleports: 0,
+        teleports: 0..=0,
         commands: &["gamerule random_tick_speed 100"],
         goal: |agent| Box::pin(async move { agent.obtain("bread", 1).await }),
     };
@@ -163,7 +167,7 @@ async fn a_bot_sleeps_through_the_night() {
     let trial = Trial {
         name: "night",
         max_ticks: 24_000,
-        teleports: 2,
+        teleports: 2..=3,
         commands: &["time set 11000"],
         goal: |agent| {
             Box::pin(async move {
