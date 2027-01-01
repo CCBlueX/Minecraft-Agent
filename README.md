@@ -15,6 +15,14 @@ builds on.
   - `navigation`: follows routes
   - `skills`: fighting, looting, mining, crafting, farming, hunting, sleeping, building, game modes
 - `adapter`: the libraries on Minecraft 26.4.1
+- `natives`: the library written in Rust for Windows, Linux and macOS, which the platforms below load by themselves
+
+Start Java with `--enable-native-access=ALL-UNNAMED`. A mod on a release that leaves out `natives` can download the
+library instead, before its first `ClientNavigation`:
+
+```kotlin
+NativeLibrary.load(directory, canDownload = true)
+```
 
 ## Platforms
 
@@ -27,7 +35,7 @@ The local player as a body, for Fabric mods. With [Litematica](https://modrinth.
 dependencies {
     implementation("net.ccbluex:minecraft-agent-fabric:1.0.0-SNAPSHOT")
     // Jar-in-jar is not transitive: every module goes into the mod jar
-    for (module in listOf("common", "adapter", "fabric")) {
+    for (module in listOf("common", "adapter", "fabric", "natives")) {
         include("net.ccbluex:minecraft-agent-$module:1.0.0-SNAPSHOT")
     }
 }

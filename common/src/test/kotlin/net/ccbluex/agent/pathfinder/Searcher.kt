@@ -21,7 +21,7 @@ package net.ccbluex.agent.pathfinder
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeSearch
+import net.ccbluex.agent.natives.nativeSearch
 import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Search
@@ -30,6 +30,7 @@ import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.RouteSearch
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import org.junit.jupiter.api.Assumptions.assumeTrue
+import kotlin.io.path.Path
 import kotlin.test.assertNotNull
 
 /**
@@ -60,8 +61,8 @@ enum class Searcher {
             abilities: WalkAbilities,
             limits: Limits,
         ): Search<Route> {
-            assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
-            return assertNotNull(NativeSearch.orNull(terrain, start, goal, abilities, limits))
+            assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
+            return assertNotNull(nativeSearch(terrain, start, goal, abilities, limits))
         }
     }, ;
 

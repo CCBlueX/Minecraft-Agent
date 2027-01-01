@@ -38,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import kotlin.io.path.Path
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -68,7 +69,7 @@ class NativeWorldTest {
 
     @BeforeEach
     fun `needs the library`() {
-        assumeTrue(NativeLibrary.isAvailable, "the native library is not built")
+        assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
     }
 
     @Test
