@@ -77,6 +77,7 @@ public class Speedrun @JvmOverloads constructor(
     private val timings = ArrayList<SplitTiming>()
     private var startedAt = NOT_STARTED
     private var splitStartedAt = 0L
+    private var movedAt = 0L
     private var view: SpeedrunSenses? = null
     private var nextRecovery = 0L
     private var placeable: PlaceableBlocks? = null
@@ -189,11 +190,10 @@ public class Speedrun @JvmOverloads constructor(
             if (step.goal == SpeedrunGoal.Done) return end(agent, true, "dragon beaten")
             goal = step.goal.label
             listener.goalStarted(step.goal)
-            val before = agent.ticks
             val result = attempt(agent, skills, step)
             val isProgress = result == GoalResult.Reached && senses.read { true }.items != state.items
             val reason = limits.count(
-                step.goal, result, (agent.ticks - before).toInt(), isProgress,
+                step.goal, result, (agent.ticks - movedAt).toInt(), isProgress,
                 state.dimension, agent.body.player.position(),
             )
             if (reason != null) {
@@ -213,7 +213,16 @@ public class Speedrun @JvmOverloads constructor(
         step: SpeedrunStep,
     ): GoalResult = supervisorScope {
         val attempt = async { options.skills[step.split]?.play(agent, step.goal) ?: skills.play(step.goal) }
-        tickUntil { ticks -> attempt.isCompleted || ticks >= options.maxGoalTicks }
+        val player = agent.body.player
+        var from = player.position()
+        movedAt = agent.ticks
+        tickUntil {
+            if (player.position().distanceTo(from) > NEW_GROUND) {
+                from = player.position()
+                movedAt = agent.ticks
+            }
+            attempt.isCompleted || agent.ticks - movedAt >= options.maxGoalTicks
+        }
         if (!attempt.isCompleted) {
             attempt.cancelAndJoin()
             agent.navigator.stop()
@@ -260,6 +269,7 @@ public class Speedrun @JvmOverloads constructor(
         const val BEATEN_HEALTH = 12f
         const val DYING_HEALTH = 6f
         const val GROUP = 3
+        const val NEW_GROUND = 32.0
         const val RECOVERY_PAUSE = 300
         const val RECOVERY_RETRY = 20
     }

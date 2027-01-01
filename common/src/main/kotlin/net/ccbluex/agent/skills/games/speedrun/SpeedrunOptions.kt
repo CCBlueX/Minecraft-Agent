@@ -25,7 +25,8 @@ import net.ccbluex.agent.tick.tickUntil
 
 /**
  * How a [Speedrun] is played. [planner] orders the goals and [structures] tells it of places it cannot see. A goal is
- * dropped for a while after [maxAttempts] failures or [maxGoalTicks] with nothing to show.
+ * dropped for a while after [maxAttempts] failures or [maxGoalTicks] on
+ * the same ground with nothing to show.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6

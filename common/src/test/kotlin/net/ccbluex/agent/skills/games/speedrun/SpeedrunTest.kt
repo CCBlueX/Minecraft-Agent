@@ -19,10 +19,12 @@
 package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.craft.Step
 import net.ccbluex.agent.skills.gather.Resource
+import net.ccbluex.agent.skills.goTo
 import net.minecraft.core.Direction
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.animal.golem.IronGolem
@@ -123,6 +125,21 @@ class SpeedrunTest {
         harness.play(options, 200)
         assertNotNull(dropped[logs])
         assertTrue(harness.totalTicks < 50)
+    }
+
+    @Test
+    fun `a goal that keeps reaching new ground has time`() {
+        val world = TestWorld().fill(-4, 0, -4, 100, 0, 4, Blocks.STONE.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0))
+        val far = SpeedrunSkill { agent, _ ->
+            agent.goTo(Vec3(90.5, 1.0, 0.5), 1.0)
+            GoalResult.Failed("there")
+        }
+        val options = SpeedrunOptions(maxGoalTicks = 260)
+            .withPlanner { listOf(SpeedrunStep(SpeedrunSplit.OVERWORLD_GEAR, logs)) }
+            .withSkill(SpeedrunSplit.OVERWORLD_GEAR, far)
+        harness.play(options, 1_000)
+        assertEquals("there", dropped[logs])
     }
 
     @Test
