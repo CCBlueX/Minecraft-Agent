@@ -84,14 +84,11 @@ private const val ASIDE = 16
 private const val MAX_ASIDES = 8
 
 /**
- * Whether a player can fall into [cell] once it is dug out: no fluid in or around it, nothing above falls in, and a
- * dry floor at most three blocks below.
+ * Where a player falling into [cell] lands once it is dug out: on a dry floor at most three blocks below, with no fluid
+ * around and nothing above that falls in; null where it may not.
  *
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-public fun isSafeToDrop(level: BlockGetter, cell: BlockPos): Boolean = landingBelow(level, cell) != null
-
 private fun landingBelow(level: BlockGetter, cell: BlockPos): BlockPos? =
     (0 until MAX_DROP).map { cell.below(it) }.takeWhile { isSafeToOpen(level, listOf(it)) }
         .firstOrNull { level.getBlockState(it.below()).isFaceSturdy(level, it.below(), Direction.UP) }

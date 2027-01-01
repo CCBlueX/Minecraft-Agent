@@ -198,54 +198,6 @@ public suspend fun Agent.boxUpForBastionAction(
 }
 
 /**
- * Safely loots a Bastion Remnant chest at [chestPos]: approaches adjacent to it, boxes up to block piglin and brute
- * line of sight before opening, then takes all speedrun-priority items. Returns stacks taken.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-@JvmOverloads
-public suspend fun Agent.lootBastionChestSafely(
-    chestPos: BlockPos,
-    threatRadius: Double = DEFAULT_THREAT_RADIUS,
-): Int {
-    if (!approachBastionTarget(chestPos)) return 0
-    boxUpForBastionAction(chestPos, threatRadius)
-    return lootSpeedrunChest(chestPos)
-}
-
-/**
- * Mines up to [targetBlocks] Bastion gold blocks (or gilded blackstone when gold blocks are absent or unharvestable)
- * within [radius], boxing up to block piglin and brute line of sight before breaking any gold block. Returns the
- * number of gold blocks and gilded blackstone mined.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-@JvmOverloads
-public suspend fun Agent.mineBastionGold(
-    targetBlocks: Int = 4,
-    radius: Int = 24,
-    threatRadius: Double = DEFAULT_THREAT_RADIUS,
-): Int {
-    val level = body.level
-    val center = body.player.blockPosition()
-    val gold = level.nearestBlocks(center, radius, 12, targetBlocks) { _, s ->
-        s.`is`(Blocks.GOLD_BLOCK) && canHarvest(s)
-    }
-    val gilded = if (gold.size < targetBlocks) {
-        level.nearestBlocks(center, radius, 12, targetBlocks - gold.size) { _, s ->
-            s.`is`(Blocks.GILDED_BLACKSTONE) && canHarvest(s)
-        }
-    } else {
-        emptyList()
-    }
-    val (mined, _) = mineBastionBatch(gold + gilded, Int.MAX_VALUE, threatRadius, targetBlocks)
-    craftGoldBlocksToIngots()
-    return mined
-}
-
-/**
  * Full Bastion Remnant gold-routing split: classifies the Bastion archetype via [BastionRegions.classifyArchetype],
  * safely boxes up against nearby piglins and brutes, prioritizes gold piles on Treasure/Bridge bastions or chests on
  * Stables/Housing bastions, mines gilded blackstone if needed, and crafts mined gold blocks into gold ingots up to

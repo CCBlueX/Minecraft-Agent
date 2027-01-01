@@ -20,10 +20,6 @@ package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.skills.nether.NetherRegion
-import net.ccbluex.agent.skills.nether.NetherRegions
-import net.ccbluex.agent.skills.nether.NetherStructure
-import java.util.Random
 
 /**
  * A structure a run can use.
@@ -48,7 +44,7 @@ public enum class StructureKind {
 public data class KnownStructure(public val kind: StructureKind, public val pos: BlockPos)
 
 /**
- * Tells a run where structures are, as a host that knows the seed or the map can. A wrong place costs the walk there:
+ * Tells a run where structures are, as a host that knows the map can. A wrong place costs the walk there:
  * every place is visited once.
  *
  * @agent claude-opus-5-6
@@ -66,56 +62,9 @@ public fun interface StructureLocator {
         @JvmField
         public val NONE: StructureLocator = StructureLocator { _, _ -> emptyList() }
 
-        /**
-         * The fortresses and bastions of the world with [seed]; the other kinds depend on its biomes too.
-         */
-        @JvmStatic
-        public fun fromSeed(seed: Long): StructureLocator = NetherComplexes(seed)
-
         @JvmStatic
         public fun of(structures: Collection<KnownStructure>): StructureLocator = StructureLocator { kind, near ->
             structures.filter { it.kind == kind }.map { it.pos }.sortedBy { it.distSqr(near) }
         }
-    }
-}
-
-/**
- * Where the game generates fortresses and bastions: one of them in every square of 27 chunks, two fortresses to three
- * bastions.
- *
- * @agent claude-opus-5-6
- */
-@OptIn(ExperimentalAgentApi::class)
-private class NetherComplexes(private val seed: Long) : StructureLocator {
-
-    override fun locate(kind: StructureKind, near: BlockPos): List<BlockPos> {
-        val wanted = when (kind) {
-            StructureKind.FORTRESS -> NetherStructure.FORTRESS
-            StructureKind.BASTION -> NetherStructure.BASTION
-            else -> return emptyList()
-        }
-        val home = NetherRegions.regionOf(near)
-        return (-REGIONS..REGIONS).flatMap { dx ->
-            (-REGIONS..REGIONS).map { dz -> complex(NetherRegion(home.regionX + dx, home.regionZ + dz)) }
-        }.mapNotNull { (found, x, z) -> BlockPos(x, near.y, z).takeIf { found == wanted } }
-            .sortedBy { it.distSqr(near) }
-    }
-
-    private fun complex(region: NetherRegion): Triple<NetherStructure, Int, Int> {
-        val band = NetherRegions.SPACING_CHUNKS - NetherRegions.SEPARATION_CHUNKS
-        val place = Random(region.regionX * REGION_X + region.regionZ * REGION_Z + seed + SALT)
-        val chunkX = region.regionX * NetherRegions.SPACING_CHUNKS + place.nextInt(band)
-        val chunkZ = region.regionZ * NetherRegions.SPACING_CHUNKS + place.nextInt(band)
-        val world = Random(seed)
-        val choice = Random(chunkX * world.nextLong() xor chunkZ * world.nextLong() xor seed)
-        val kind = if (choice.nextInt(5) < 2) NetherStructure.FORTRESS else NetherStructure.BASTION
-        return Triple(kind, chunkX * 16 + 8, chunkZ * 16 + 8)
-    }
-
-    private companion object {
-        const val REGIONS = 2
-        const val REGION_X = 341873128712L
-        const val REGION_Z = 132897987541L
-        const val SALT = 30084232L
     }
 }
