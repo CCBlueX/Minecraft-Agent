@@ -13,3 +13,15 @@ codegen-units = 1
 lto = "fat"
 panic = "unwind"
 strip = true
+
+[profile.release.package.naga]
+opt-level = "s"
+
+[profile.release.package.wgpu]
+opt-level = "s"
+
+[profile.release.package.wgpu-core]
+opt-level = "s"
+
+[profile.release.package.wgpu-hal]
+opt-level = "s"

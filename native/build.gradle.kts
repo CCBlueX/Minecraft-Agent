@@ -21,16 +21,20 @@ val platform = when {
 val hasCargo = System.getenv("PATH").split(File.pathSeparator)
     .any { File(it, system.getExecutableName("cargo")).canExecute() }
 
+val hasGpu = providers.gradleProperty("nativeGpu").map { it != "false" }.orElse(false)
+
 val cargoBuild = tasks.register<Exec>("cargoBuild") {
     description = "Builds the native library for this machine."
     group = "build"
     onlyIf("Rust is installed") { hasCargo }
     inputs.files(fileTree(".") {
-        include("**/*.rs", "**/Cargo.toml", "Cargo.lock")
+        include("**/*.rs", "**/*.wgsl", "**/Cargo.toml", "Cargo.lock")
         exclude("target", "build")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file("target/release/${system.getSharedLibraryName("minecraft_agent_ffi")}")
     commandLine("cargo", "build", "--release", "--locked", "--package", "minecraft-agent-ffi")
+    if (hasGpu.get()) args("--features", "gpu")
+    inputs.property("hasGpu", hasGpu)
 }
 
 val natives = tasks.register<Sync>("natives") {
