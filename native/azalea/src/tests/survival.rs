@@ -45,7 +45,8 @@ struct Report {
 
 /// @agent claude-opus-5-6
 async fn survive(bot: Client, goal: Goal) -> Report {
-    bot.wait_ticks(40).await;
+    let rate = HastePlugin::from_env().rate as usize;
+    bot.wait_ticks(2 * rate).await;
     let agent = bot.agent();
     let corrections = || bot.component::<Corrections>().map_or(0, |count| count.0);
     let before = corrections();
