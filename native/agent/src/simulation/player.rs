@@ -88,6 +88,22 @@ impl Player {
         motion.bounds_at(self.pos, self.pose)
     }
 
+    pub fn is_refused(&self, to: DVec3, region: &Region, motion: &Motion) -> bool {
+        if self.pose != Pose::Swimming {
+            return false;
+        }
+        let tick = Tick {
+            region,
+            motion,
+            input: &Input::default(),
+        };
+        let mut seen = *self;
+        seen.is_swimming &= seen.is_sprinting && seen.update_fluids(&tick).water > 0.0;
+        seen.update_pose(&tick);
+        seen.pos = to;
+        !seen.fits(&tick, seen.pose)
+    }
+
     pub fn eye(&self, motion: &Motion) -> DVec3 {
         let mut eye = self.pos;
         eye.y += f64::from(motion.eye_height(self.pose));

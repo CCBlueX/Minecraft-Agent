@@ -264,6 +264,7 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun fall(tx: Int, tz: Int) {
         val y = from.y
@@ -281,9 +282,9 @@ internal class Moves(internal val terrain: Terrain, internal val abilities: Walk
 
         val landing = nodes.landing(tx, y - 1, tz, fromHeight, changes.breaks) ?: return
         val blocks = ceil(landing.drop).toInt()
-        val bounce = Costs.bounce(nodes.floorBlock(tx, tz, fromHeight - landing.drop), blocks)
+        val landingCost = Costs.landing(nodes.floorBlock(tx, tz, fromHeight - landing.drop), landing.drop)
         val hurtCost = landing.damage * Costs.HURT
-        val cost = walk * fromFloorFactor + Costs.fall(blocks) + bounce + hurtCost + changes.breakCost
+        val cost = walk * fromFloorFactor + Costs.fall(blocks) + landingCost + hurtCost + changes.breakCost
         emit(tx, landing.y, tz, Move.FALL, cost)
     }
 

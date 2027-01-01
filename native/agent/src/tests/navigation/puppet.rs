@@ -24,7 +24,7 @@ use crate::pathfinder::terrain::{Rules, Terrain};
 use crate::pathfinder::walk::Abilities;
 use crate::simulation::{Input, Motion, Player};
 use crate::testing::{AIR, STONE, world};
-use crate::world::{Mechanics, World};
+use crate::world::{BlockKind, Mechanics, World};
 use std::sync::Arc;
 
 /// @agent claude-opus-5-6
@@ -37,6 +37,8 @@ pub struct Puppet {
     input: Input,
     destroying: Option<(BlockPos, u32)>,
     is_changed: bool,
+    trampled: usize,
+    refused: usize,
 }
 
 /// @agent claude-opus-5-6
@@ -45,6 +47,8 @@ pub struct Walked {
     pub ticks: usize,
     pub ending: Ending,
     pub pos: BlockPos,
+    pub trampled: usize,
+    pub refused: usize,
 }
 
 const MIN: BlockPos = BlockPos::new(-32, 0, -32);
@@ -67,6 +71,8 @@ impl Puppet {
             input: Input::default(),
             destroying: None,
             is_changed: false,
+            trampled: 0,
+            refused: 0,
         }
     }
 
@@ -86,6 +92,8 @@ impl Puppet {
                     ticks,
                     ending,
                     pos: block_pos(self.player.pos),
+                    trampled: self.trampled,
+                    refused: self.refused,
                 };
             }
         }
@@ -98,7 +106,16 @@ impl Puppet {
             self.terrain = Arc::new(self.terrain.update(self.world.region(MIN, MAX)));
         }
         let region = self.terrain.region();
+        let before = self.player;
         self.player.tick(region, &self.motion, &self.input);
+        if before.is_refused(self.player.pos, region, &self.motion) {
+            self.refused += 1;
+        }
+        let fallen = before.fall_distance + before.pos.y - self.player.pos.y;
+        let below = region.block(block_pos(self.player.pos - DVec3::Y * 0.2));
+        if self.player.on_ground && fallen > 0.5 && below.is(BlockKind::Farmland) {
+            self.trampled += 1;
+        }
     }
 
     fn set_block(&mut self, pos: BlockPos, state: u16) {

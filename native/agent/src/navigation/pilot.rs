@@ -72,6 +72,9 @@ impl Pilot<'_> {
             let rise = height + 0.2 - player.pos.y;
             input.jump = rise > 0.1;
             input.sneak = rise < -0.2 && !input.sprint;
+            if player.is_swimming && !input.sprint {
+                (input.forward, input.sneak) = (0, false);
+            }
             if player.is_swimming || input.sprint && player.is_eye_in_water {
                 let level = distance.max(0.5);
                 input.x_rot = -rise.atan2(level).to_degrees() as f32;

@@ -69,7 +69,11 @@ impl Jumps {
         feet.y = terrain.height(from);
         let (to, height) = (target.pos, target.height);
         let jump = self.planner.plan(terrain, feet, to, height)?;
-        let cost = jump.ticks(feet) + self.targets.penalty() + terrain.extra_cost(to);
+        let floor = terrain.block(terrain.floor_block(to.x, to.z, height));
+        let cost = jump.ticks(feet)
+            + self.targets.penalty()
+            + costs::trample(floor)
+            + terrain.extra_cost(to);
         self.jumps.insert((from, to), (jump, cost));
         Some(cost)
     }

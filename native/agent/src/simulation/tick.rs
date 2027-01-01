@@ -189,7 +189,7 @@ impl Player {
         }
     }
 
-    fn update_pose(&mut self, tick: &Tick) {
+    pub(super) fn update_pose(&mut self, tick: &Tick) {
         let wanted = if self.is_swimming {
             Pose::Swimming
         } else if tick.input.sneak {

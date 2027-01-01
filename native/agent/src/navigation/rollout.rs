@@ -19,10 +19,12 @@
 
 use super::pilot::{Gait, Pilot};
 use super::track::{Progress, Track};
-use crate::math::{DVec3, IVec3, block_pos};
+use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::pathfinder::terrain::Terrain;
-use crate::pathfinder::walk::Abilities;
+use crate::pathfinder::walk::{Abilities, costs};
 use crate::simulation::{Input, Motion, Player};
+
+const REFUSAL: f64 = 100.0;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
@@ -103,17 +105,28 @@ impl Course<'_> {
         let (mut player, mut inputs) = (*player, Vec::with_capacity(32));
         let was_hurt = self.is_hurt(&player);
         let first = progress.index;
+        let mut harm = 0.0;
         while inputs.len() < 14 || !self.is_supported(&player) {
             if inputs.len() >= 70 {
                 return None;
             }
             let input = pilot.input(&player, progress);
-            let fallen = player.fall_distance;
-            player.tick(self.terrain.region(), self.motion, &input);
+            let (region, before) = (self.terrain.region(), player);
+            player.tick(region, self.motion, &input);
             inputs.push(input);
-            let has_landed = player.on_ground && fallen > self.max_fall(first, progress.index);
+            let has_landed =
+                player.on_ground && before.fall_distance > self.max_fall(first, progress.index);
             if has_landed || !was_hurt && self.is_hurt(&player) {
                 return None;
+            }
+            if before.is_refused(player.pos, region, self.motion) {
+                harm += REFUSAL;
+            }
+            let fallen = before.fall_distance + (before.pos.y - player.pos.y).max(0.0);
+            if player.on_ground && fallen > 0.5 {
+                let BlockPos { x, z, .. } = block_pos(player.pos);
+                let floor = self.terrain.floor_block(x, z, player.pos.y);
+                harm += costs::trample(self.terrain.block(floor));
             }
             progress = self.track.locate(player.pos, progress.index, self.limit);
             if progress.off > 1.5 {
@@ -125,7 +138,7 @@ impl Course<'_> {
         }
         let is_off = progress.off > 0.8 && !self.terrain.is_standable(block_pos(player.pos));
         (!is_off).then(|| Rollout {
-            score: inputs.len() as f64 + self.track.left(progress),
+            score: inputs.len() as f64 + self.track.left(progress) + harm,
             inputs,
             end: player,
         })

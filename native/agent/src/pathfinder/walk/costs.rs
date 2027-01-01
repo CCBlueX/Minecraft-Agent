@@ -34,6 +34,7 @@ pub const BREAK_OVERHEAD: f64 = 2.0;
 pub const JUMP_PENALTY: f64 = 20.0;
 pub const OPEN: f64 = 10.0;
 pub const HURT: f64 = 100.0;
+pub const TRAMPLE: f64 = 60.0;
 
 static FALLS: LazyLock<[f64; 257]> = LazyLock::new(|| {
     let mut ticks = [0.0; 257];
@@ -71,9 +72,20 @@ pub fn floor_factor(block: &Block) -> f64 {
 }
 
 /// @agent claude-opus-5-6
-pub fn bounce(block: &Block, blocks: i32) -> f64 {
+pub fn trample(block: &Block) -> f64 {
+    if block.is(BlockKind::Farmland) {
+        TRAMPLE
+    } else {
+        0.0
+    }
+}
+
+/// @agent claude-opus-5-6
+pub fn landing(block: &Block, drop: f64) -> f64 {
     if block.is(BlockKind::Slime) {
-        4.0 * fall(blocks)
+        4.0 * fall(drop.ceil() as i32)
+    } else if drop > 0.5 {
+        trample(block)
     } else {
         0.0
     }
