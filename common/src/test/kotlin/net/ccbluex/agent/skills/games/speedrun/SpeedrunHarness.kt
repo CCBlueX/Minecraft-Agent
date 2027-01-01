@@ -335,6 +335,9 @@ internal class SpeedrunHarness @JvmOverloads constructor(
                     ItemEntity(mcLevel, pos.x + 0.5, pos.y + 0.5, pos.z + 0.5, ItemStack(Items.GOLD_INGOT, 1)),
                 )
             }
+            state.`is`(AgentBlocks.NETHERRACK) -> mcLevel.add(
+                ItemEntity(mcLevel, pos.x + 0.5, pos.y + 0.5, pos.z + 0.5, ItemStack(Items.NETHERRACK, 1)),
+            )
             state.`is`(AgentBlocks.HAY_BLOCK) -> mcLevel.add(
                 ItemEntity(mcLevel, pos.x + 0.5, pos.y + 0.5, pos.z + 0.5, ItemStack(Items.HAY_BLOCK, 1)),
             )

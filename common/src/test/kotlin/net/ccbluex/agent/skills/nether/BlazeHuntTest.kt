@@ -30,6 +30,7 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * @agent claude-opus-5-6
@@ -52,5 +53,15 @@ class BlazeHuntTest {
         var hasRod = false
         harness.run { hasRod = huntBlazes(targetRods = 1, timeoutTicks = 2_000) }
         assertEquals(true, hasRod)
+    }
+
+    @Test
+    fun `digs blocks to bridge with before it sets off`() {
+        val world = TestWorld().fill(-6, 0, -6, 6, 6, 6, Blocks.NETHERRACK.defaultBlockState())
+            .fill(-1, 1, -1, 1, 2, 1, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 1, 0), Level.NETHER)
+        harness.give(Items.IRON_PICKAXE)
+        harness.run { digBridgeBlocks() }
+        assertTrue(harness.mcPlayer.inventory.countItem(Items.NETHERRACK) >= 48)
     }
 }

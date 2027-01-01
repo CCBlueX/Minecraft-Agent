@@ -5337,6 +5337,7 @@ public final class net/ccbluex/agent/world/block/Blocks {
 	public static final field MELON Lnet/ccbluex/agent/world/block/Block;
 	public static final field MOSSY_STONE_BRICKS Lnet/ccbluex/agent/world/block/Block;
 	public static final field MOVING_PISTON Lnet/ccbluex/agent/world/block/Block;
+	public static final field NETHERRACK Lnet/ccbluex/agent/world/block/Block;
 	public static final field NETHER_BRICKS Lnet/ccbluex/agent/world/block/Block;
 	public static final field NETHER_BRICK_FENCE Lnet/ccbluex/agent/world/block/Block;
 	public static final field NETHER_GOLD_ORE Lnet/ccbluex/agent/world/block/Block;

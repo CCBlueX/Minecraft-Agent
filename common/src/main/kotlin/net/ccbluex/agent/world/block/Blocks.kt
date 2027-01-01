@@ -159,6 +159,9 @@ public object Blocks {
     public val NETHER_BRICK_FENCE: Block = Block.of("nether_brick_fence")
 
     @JvmField
+    public val NETHERRACK: Block = Block.of("netherrack")
+
+    @JvmField
     public val NETHER_BRICKS: Block = Block.of("nether_bricks")
 
     @JvmField

@@ -177,6 +177,7 @@ public suspend fun Agent.searchNetherStructure(
         NetherRegions.detectExcludedRegion(body.level, feet, structure, scanRadius)?.let(excluded::add)
         walkedTo += feet
         val next = NetherRegions.nextSearchPoint(feet, walkedTo, excluded, stepDistance) ?: break
+        digBridgeBlocks()
         listener.step("searching ${structure.name.lowercase(Locale.ROOT)} towards ${next.toShortString()}")
         walkNetherSafely(Vec3.atBottomCenterOf(next), arrivalRadius = 12.0, ::detect)?.let { return it }
         if (!body.player.isAlive) break
