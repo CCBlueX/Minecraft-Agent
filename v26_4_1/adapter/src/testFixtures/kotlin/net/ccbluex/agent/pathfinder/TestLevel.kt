@@ -179,15 +179,15 @@ public class TestLevel @JvmOverloads constructor(
         chunks.getOrPut(ChunkPos(chunkX, chunkZ)) { copyChunk(chunkX, chunkZ) }
 
     /**
-     * Changes a block for everything in this level, as a host tells its library.
+     * Changes a block for everything in this level, as a host tells its library unless it is not [isReported].
      *
      * @agent claude-opus-5-6
      */
-    public fun change(pos: BlockPos, state: BlockState) {
+    public fun change(pos: BlockPos, state: BlockState, isReported: Boolean = true) {
         world.set(pos.x, pos.y, pos.z, state)
         chunks[ChunkPos(pos.x shr 4, pos.z shr 4)]?.getSection(getSectionIndex(pos.y))
             ?.setBlockState(pos.x and 15, pos.y and 15, pos.z and 15, state)
-        SectionCache.blockChanged(this, pos)
+        if (isReported) SectionCache.blockChanged(this, pos)
     }
 
     private fun copyChunk(chunkX: Int, chunkZ: Int): ChunkAccess {

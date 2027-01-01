@@ -22,6 +22,9 @@ package net.ccbluex.agent.navigation
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.natives.NativeException
+import net.ccbluex.agent.natives.NativeLevel
+import net.ccbluex.agent.natives.isStraightWalkBlocked
 import net.ccbluex.agent.navigation.ride.Boating
 import net.ccbluex.agent.navigation.walk.BlockActions
 import net.ccbluex.agent.navigation.walk.Follower
@@ -113,7 +116,7 @@ internal class Course(
         val options = context.options()
         if (player.onGround()) {
             straight = position.distanceToSqr(goal) <= Mth.square(options.maxLength) &&
-                isStraightWalkable(Terrain.live(body.level), position, goal, destination.radius, context.safeFall())
+                isStraight(position, goal, destination.radius)
         }
 
         if (moveTransport(keys, destination, goal)) {
@@ -127,6 +130,24 @@ internal class Course(
         }
 
         return followPlannedPath(keys, destination, goal, position)
+    }
+
+    /**
+     * The library finds out quickly what is in the way; that nothing is, is asked of the game.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isStraight(from: Vec3, goal: Vec3, stopDistance: Double): Boolean {
+        val safeFall = context.safeFall()
+        val isBlocked = try {
+            val blocks = (body.level as? NativeLevel)?.liveBlocks
+            val terrain = blocks?.terrainAt(player.blockPosition(), canSprint = true)
+            terrain?.isStraightWalkBlocked(from, goal, stopDistance, safeFall) == true
+        } catch (e: NativeException) {
+            context.logger.warn("The native library did not check the way", e)
+            false
+        }
+        return !isBlocked && isStraightWalkable(Terrain.live(body.level), from, goal, stopDistance, safeFall)
     }
 
     /**

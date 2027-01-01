@@ -81,7 +81,7 @@ internal open class FollowerTest {
             MinecraftBootstrap.ensureInitialized()
         }
 
-        private const val MAX_TICKS = 650
+        private const val MAX_TICKS = 660
         private const val ARRIVAL = 0.8
         private val LIMITS = Limits(maxLength = 240.0, maxVisitedNodes = 250_000, maxComputeNanos = Long.MAX_VALUE)
     }

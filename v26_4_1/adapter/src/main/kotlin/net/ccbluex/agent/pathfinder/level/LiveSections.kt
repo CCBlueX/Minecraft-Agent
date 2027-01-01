@@ -55,6 +55,8 @@ internal class LiveSections(private val source: WeakReference<Level>, registry: 
         return true
     }
 
+    override fun sectionMissed(x: Int, y: Int, z: Int) = SectionCache.sectionChanged(level, x, y, z)
+
     override fun putBlock(world: NativeWorld, pos: BlockPos) {
         val at = pos.toMinecraft()
         world.setBlock(at, level.getBlockState(at))

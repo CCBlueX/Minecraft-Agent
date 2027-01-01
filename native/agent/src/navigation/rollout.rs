@@ -21,7 +21,7 @@ use super::body::Rotation;
 use super::pilot::{Gait, Pilot};
 use super::track::{Progress, Track};
 use super::turning::Turning;
-use crate::math::{BlockPos, DVec3, IVec3, block_pos};
+use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::{Abilities, costs};
 use crate::simulation::{Input, Motion, Player};
@@ -87,6 +87,9 @@ impl Course<'_> {
     ) -> Option<Rollout> {
         let mut rollouts: Vec<Rollout> = tries
             .iter()
+            .filter(|(gait, _, jumps_early)| {
+                *jumps_early || *gait != Gait::Sprint || self.has_rise(progress.index)
+            })
             .filter_map(|&(gait, distance, jumps_early)| {
                 let pilot = Pilot {
                     terrain: self.terrain,
@@ -96,6 +99,7 @@ impl Course<'_> {
                     distance,
                     jumps_early,
                     turning: self.turning,
+                    jump_climbs: self.abilities.jump_climbs,
                 };
                 self.simulate(player, progress, &pilot)
             })
@@ -135,7 +139,7 @@ impl Course<'_> {
                 let floor = self.terrain.floor_block(x, z, player.pos.y);
                 harm += costs::trample(self.terrain.block(floor));
             }
-            progress = self.track.locate(player.pos, progress.index, self.limit);
+            progress = self.track.locate(player.pos, progress.index, 3, self.limit);
             if progress.off > 1.5 {
                 return None;
             }
@@ -151,6 +155,21 @@ impl Course<'_> {
         })
     }
 
+    pub fn is_plain(&self, from: usize) -> bool {
+        let steps = &self.track.steps;
+        let last = steps.len().min(from + 8);
+        last <= self.limit
+            && steps[from..last]
+                .iter()
+                .all(|step| step.to.y == step.from.y && !self.terrain.is_water(step.to))
+    }
+
+    fn has_rise(&self, from: usize) -> bool {
+        let last = self.limit.min(self.track.steps.len());
+        let steps = &self.track.steps[from.min(last)..last.min(from + 8)];
+        steps.iter().any(|step| step.to.y > step.from.y)
+    }
+
     pub fn can_stop(&self, player: &Player) -> bool {
         let mut player = *player;
         let brake = Input {
@@ -162,6 +181,9 @@ impl Course<'_> {
         }
         for _ in 0..8 {
             player.tick(self.terrain.region(), self.motion, &brake);
+            if player.on_ground && player.delta_movement.with_y(0.0).length_squared() < 1.0E-3 {
+                return !self.is_hurt(&player);
+            }
             if !player.on_ground && player.fall_distance > 0.7 || self.is_hurt(&player) {
                 return false;
             }
@@ -193,13 +215,9 @@ impl Course<'_> {
             block_pos(bounds.min + DVec3::splat(1.0E-7)),
             block_pos(bounds.max - DVec3::splat(1.0E-7)),
         );
-        let is_hazard = |pos| self.terrain.is_known(pos) && !self.terrain.is_harmless(pos);
         let floor = block_pos(player.pos - DVec3::Y * 0.2);
-        if player.on_ground && is_hazard(player.support.unwrap_or(floor)) {
-            return true;
-        }
-        (low.x..=high.x).any(|x| {
-            (low.z..=high.z).any(|z| (low.y..=high.y).any(|y| is_hazard(IVec3::new(x, y, z))))
-        })
+        let support = player.support.unwrap_or(floor);
+        player.on_ground && self.terrain.has_hazard(support, support)
+            || self.terrain.has_hazard(low, high)
     }
 }

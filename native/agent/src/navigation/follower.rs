@@ -29,7 +29,6 @@ use crate::simulation::{Input, Player, wrap_degrees};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-const REPLAN_TICKS: u32 = 4;
 const STUCK_TICKS: u32 = 40;
 
 /// @agent claude-opus-5-6
@@ -39,6 +38,7 @@ pub enum Status {
     Blocked,
     Arrived,
     Lost,
+    Cut(usize),
     Stuck,
 }
 
@@ -123,9 +123,9 @@ impl Follower {
             if !self.is_flying {
                 self.plan.clear();
             }
-            if !self.update_steps(body.player()) {
+            if let Some(index) = self.update_steps(body.player()) {
                 self.rest(body);
-                return Status::Lost;
+                return Status::Cut(index);
             }
         }
         let player = *body.player();
@@ -149,7 +149,7 @@ impl Follower {
         let next = (from..track.steps.len().min(from + 24))
             .find(|index| is_special(&course, &track.steps[*index]));
         course.limit = next.unwrap_or(track.steps.len());
-        self.progress = track.locate(player.pos, from, course.limit);
+        self.progress = track.locate(player.pos, from, 8, course.limit);
         let status = self.tick_on(body, &course, &player, is_final);
         self.track = track;
         status
@@ -231,7 +231,12 @@ impl Follower {
                 return Status::Moving;
             }
         }
-        if self.plan.is_empty() || self.plan_age >= REPLAN_TICKS && is_supported {
+        let keeps_for = if course.is_plain(self.progress.index) {
+            8
+        } else {
+            4
+        };
+        if self.plan.is_empty() || self.plan_age >= keeps_for && is_supported {
             self.plan_again(course, player);
         }
         self.press_next(body, course, player);
@@ -319,14 +324,14 @@ impl Follower {
         self.idle_ticks > patience
     }
 
-    fn update_steps(&mut self, player: &Player) -> bool {
+    fn update_steps(&mut self, player: &Player) -> Option<usize> {
         let first = self.progress.index;
         let step = &self.track.steps[first];
         if block_pos(player.pos) == step.from
             && self.terrain.is_known(step.to)
             && step.update(&self.terrain, &self.abilities).is_none()
         {
-            return self.is_working_on(first);
+            return (!self.is_working_on(first)).then_some(first);
         }
         let last = self.track.steps.len().min(first + 24);
         for index in first + 1..last {
@@ -334,12 +339,13 @@ impl Follower {
                 break;
             }
             let Some(step) = self.track.steps[index].update(&self.terrain, &self.abilities) else {
-                return index == first + 1 && self.is_working_on(index);
+                let is_next = index == first + 1;
+                return (!(is_next && self.is_working_on(index))).then_some(index);
             };
             self.track.steps[index] = step;
         }
         self.track.sum();
-        true
+        None
     }
 
     fn is_working_on(&self, index: usize) -> bool {

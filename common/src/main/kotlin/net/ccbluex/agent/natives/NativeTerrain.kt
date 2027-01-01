@@ -19,14 +19,20 @@
 
 package net.ccbluex.agent.natives
 
+import net.ccbluex.agent.math.Vec3
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.lang.foreign.ValueLayout.JAVA_DOUBLE
+import java.lang.foreign.ValueLayout.JAVA_INT
 
 private val NEW = NativeLibrary.function("ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, ADDRESS)
 private val UPDATE = NativeLibrary.function("ma_terrain_update", ADDRESS, ADDRESS)
 private val FREE = NativeLibrary.function("ma_terrain_free", ADDRESS)
+private val IS_STRAIGHT_WALK_BLOCKED = NativeLibrary.critical(
+    "ma_terrain_is_straight_walk_blocked", ADDRESS, ADDRESS, ADDRESS, JAVA_DOUBLE, JAVA_INT,
+)
 
 /**
  * What a route search asks about these blocks, gone once [arena] closes.
@@ -66,4 +72,16 @@ internal fun NativeSnapshot.updateTerrain(terrain: MemorySegment) {
  */
 internal fun NativeRegion.updateTerrain(terrain: MemorySegment) {
     NativeLibrary.check(UPDATE.invoke(terrain, segment) as Int)
+}
+
+/**
+ * Whether nobody walks straight from [from] to within [stopDistance] of [to] over these blocks, as far as they are
+ * known.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun MemorySegment.isStraightWalkBlocked(from: Vec3, to: Vec3, stopDistance: Double, safeFall: Int): Boolean {
+    val start = MemorySegment.ofArray(doubleArrayOf(from.x, from.y, from.z))
+    val goal = MemorySegment.ofArray(doubleArrayOf(to.x, to.y, to.z))
+    return NativeLibrary.check(IS_STRAIGHT_WALK_BLOCKED.invoke(this, start, goal, stopDistance, safeFall) as Int) != 0
 }
