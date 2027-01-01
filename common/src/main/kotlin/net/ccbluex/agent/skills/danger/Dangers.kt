@@ -23,10 +23,13 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.getDirectionalInputTowards
+import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Creeper
@@ -37,12 +40,13 @@ import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Spider
 import net.ccbluex.agent.world.item.ItemTags
+import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs
 
 /**
  * A survival player's reflexes, ticked by the game mode before its plan: swim to air before drowning, climb out of
- * powder snow, back away from a creeper about to blow and from pillagers, which come in patrols and shoot from afar,
- * and fight the nearest hostile mob that comes close, or is at a teammate nearby
+ * powder snow, take a creeper's blast on the shield or back away from it, back away from pillagers, which come in
+ * patrols and shoot from afar, and fight the nearest hostile mob that comes close, or is at a teammate nearby
  * ([net.ccbluex.agent.skills.games.RoundSenses.isTeammate]), while armed and not outmatched, else back away, as also
  * from one it fought for half a minute in vain. While it is busy with one, the plan waits.
  *
@@ -66,6 +70,7 @@ public class Dangers {
     internal var inSight: Int = 0
         private set
 
+    private var isGuarding = false
     private var calmTicks = 0
     private var engagedAt = 0L
     private var lastAir: Vec3? = null
@@ -107,10 +112,15 @@ public class Dangers {
             it is Enemy && it.isAlive && !isPeaceful(it, player)
         }
         inSight = hostiles.count(player::hasLineOfSight)
+        if (isGuarding) {
+            isGuarding = false
+            if (hostiles.none { it is Creeper && it.distanceTo(player) < CREEPER_RANGE }) agent.body.releaseUsingItem()
+        }
         val creeper = hostiles.filterIsInstance<Creeper>()
             .filter { it.distanceTo(player) < CREEPER_RANGE && player.hasLineOfSight(it) }
             .minByOrNull { it.distanceTo(player) }
         if (creeper != null && !sheltered) {
+            if (guard(agent, creeper)) return true
             agent.walkTo(player.position().add(away(player, creeper.position())), 1.0)
             engage(agent, creeper, fight = false)
             return true
@@ -123,6 +133,23 @@ public class Dangers {
             return true
         }
         return engageOrRetreat(agent, player, hostiles, sheltered)
+    }
+
+    /**
+     * Takes the blast of [creeper] on a raised shield; false without one or when the blast does not come.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun guard(agent: Agent, creeper: Creeper): Boolean {
+        val body = agent.body
+        val hasShield = body.player.offhandItem.`is`(Items.SHIELD) && !body.player.cooldowns.isOnCooldown(Items.SHIELD)
+        if (!hasShield || threat === creeper && agent.ticks - engagedAt > GUARD_TICKS) return false
+        engage(agent, creeper, fight = false)
+        agent.takeMovement()
+        body.look(ViewRotation.fromVector(creeper.eyePosition.subtract(body.player.eyePosition)), LookPurpose.AIM)
+        if (!body.isUsingItem) body.startUsingItem(InteractionHand.OFF_HAND)
+        isGuarding = true
+        return true
     }
 
     private fun findRaiders(player: Player): List<Mob> {
@@ -278,6 +305,7 @@ public class Dangers {
         const val GUARD_RANGE = 16f
         const val SHELTERED_RANGE = 4.0
         const val CREEPER_RANGE = 5.0
+        const val GUARD_TICKS = 100
         const val FLEE_DISTANCE = 8.0
         const val PATROL_RANGE = 24.0
         const val RAIDER_DY = 8.0
