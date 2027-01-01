@@ -31,6 +31,10 @@ const GROWTH: u32 = 36_000;
 
 impl Agent {
     pub async fn farm(&self, farm: &Farm) -> u32 {
+        self.farm_until(farm, || false).await
+    }
+
+    async fn farm_until(&self, farm: &Farm, has_enough: impl Fn() -> bool) -> u32 {
         let catalog = self.catalog();
         let mut skipped = FxHashSet::default();
         let mut tries: FxHashMap<Work, u32> = FxHashMap::default();
@@ -39,7 +43,7 @@ impl Agent {
                 || matches!(name, "melon_slice" | "pumpkin" | "sugar_cane" | "cactus")
         });
         let mut harvested = 0;
-        while self.is_alive() {
+        while self.is_alive() && !has_enough() {
             if let Some(chest) = farm.chest
                 && !self.has_room()
             {
@@ -124,7 +128,7 @@ impl Agent {
         self.step(format!("farm {seed} around {}", farm.area.min));
         let since = self.ticks();
         while self.ticks() - since < u64::from(GROWTH) {
-            self.farm(&farm).await;
+            self.farm_until(&farm, || self.has(&wanted, count)).await;
             if self.has(&wanted, count) {
                 return Ok(());
             }

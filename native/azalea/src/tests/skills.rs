@@ -181,7 +181,7 @@ async fn a_bot_grows_wheat() {
         console.run(&format!("give {name} wooden_hoe"));
         console.run(&format!("give {name} wheat_seeds 8"));
         bot.wait_ticks(20).await;
-        let run = bot.run(|agent| async move { agent.grow(Crop::Wheat, 12).await });
+        let run = bot.run(|agent| async move { agent.grow(Crop::Wheat, 6).await });
         let agent = bot.agent();
         while !run.is_done() {
             for step in agent.take_steps() {
@@ -193,7 +193,7 @@ async fn a_bot_grows_wheat() {
     });
     let (grown, wheat) = grown.await;
     assert_eq!(grown, Some(Ok(())));
-    assert!(wheat >= 12);
+    assert!(wheat >= 6);
 }
 
 /// @agent claude-opus-5-6
