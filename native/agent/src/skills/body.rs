@@ -18,7 +18,7 @@
  */
 
 use super::entity::{Entity, Vitals};
-use crate::item::{Catalog, Click, Inventory, Menu};
+use crate::item::{Catalog, Click, Inventory, Item, Menu};
 use crate::math::DVec3;
 use crate::navigation;
 use std::any::Any;
@@ -33,6 +33,8 @@ pub enum Hand {
 
 /// @agent claude-opus-5-6
 pub trait Body: navigation::Body + Any + Send {
+    fn id(&self) -> i32;
+
     fn catalog(&self) -> &Arc<Catalog>;
 
     fn vitals(&self) -> &Vitals;
@@ -47,7 +49,13 @@ pub trait Body: navigation::Body + Any + Send {
 
     fn attack_strength(&self) -> f32;
 
+    fn attack_reach(&self) -> f64 {
+        3.0
+    }
+
     fn is_using_item(&self) -> bool;
+
+    fn is_on_cooldown(&self, item: Item) -> bool;
 
     fn destroy_ticks(&self, slot: usize, state: u16) -> f32;
 

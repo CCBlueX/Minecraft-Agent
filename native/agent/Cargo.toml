@@ -9,6 +9,7 @@ repository.workspace = true
 testing = []
 
 [dependencies]
+fastrand = "2"
 glam = { version = "0.34", default-features = false, features = ["std", "f64", "i32"] }
 rustc-hash = "2"
 libm = "0.2"
@@ -20,7 +21,6 @@ thiserror = "2"
 minecraft-agent = { path = ".", features = ["testing"] }
 allocation-counter = "0.8"
 divan = "0.1"
-fastrand = "2"
 proptest = { version = "1", default-features = false, features = ["std"] }
 rstest = { version = "0.29", default-features = false }
 

@@ -24,6 +24,7 @@ use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::metadata::Sheep;
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::{ClientboundGamePacket, ClientboundSetEquipment};
+use azalea::registry::builtin::EntityKind;
 use azalea::registry::data::WorldClock;
 use azalea::registry::item::components::EquipmentSlot;
 use minecraft_agent::item::ItemStack;
@@ -43,11 +44,17 @@ impl Clock {
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
+pub(crate) struct Cooldowns(pub Vec<(Box<str>, u32)>);
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Component, Debug, Default)]
 pub(crate) struct Looks {
     pub armor: [ItemStack; 4],
     pub main_hand: ItemStack,
     pub off_hand: ItemStack,
     pub hurt_time: u8,
+    pub hurt_by: Option<i32>,
+    pub owner: Option<i32>,
     pub wool_color: Option<u8>,
 }
 
@@ -69,9 +76,23 @@ impl Looks {
 }
 
 /// @agent claude-opus-5-6
+fn is_projectile(kind: EntityKind) -> bool {
+    matches!(
+        kind,
+        EntityKind::Arrow
+            | EntityKind::SpectralArrow
+            | EntityKind::Trident
+            | EntityKind::EnderPearl
+            | EntityKind::FishingBobber
+            | EntityKind::WindCharge
+            | EntityKind::Snowball
+    )
+}
+
+/// @agent claude-opus-5-6
 pub(crate) fn update_senses(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
-    mut bots: Query<(&EntityIdIndex, Option<&mut Clock>)>,
+    mut bots: Query<(&EntityIdIndex, Option<&mut Clock>, &mut Cooldowns)>,
     mut looks: Query<&mut Looks>,
     sheep: Query<(), With<Sheep>>,
     mut commands: Commands,
@@ -79,7 +100,7 @@ pub(crate) fn update_senses(
     for event in packets.read() {
         let (id, change): (_, Box<dyn Fn(&mut Looks) + Send + Sync>) = match &*event.packet {
             ClientboundGamePacket::SetTime(packet) => {
-                if let (Ok((_, clock)), Some(state)) = (
+                if let (Ok((_, clock, _)), Some(state)) = (
                     bots.get_mut(event.entity),
                     packet.clock_updates.get(&WorldClock::Overworld),
                 ) {
@@ -101,7 +122,24 @@ pub(crate) fn update_senses(
                 (packet.entity_id, Box::new(move |looks| looks.wear(&packet)))
             }
             ClientboundGamePacket::DamageEvent(packet) => {
-                (packet.entity_id, Box::new(|looks| looks.hurt_time = 10))
+                let hurt_by = packet.source_cause_id.0.map(|id| id.0);
+                let hurt = move |looks: &mut Looks| {
+                    looks.hurt_time = 10;
+                    looks.hurt_by = hurt_by;
+                };
+                (packet.entity_id, Box::new(hurt))
+            }
+            ClientboundGamePacket::AddEntity(packet) if is_projectile(packet.entity_type) => {
+                let owner = Some(packet.data);
+                (packet.id, Box::new(move |looks| looks.owner = owner))
+            }
+            ClientboundGamePacket::Cooldown(packet) => {
+                let name = packet.cooldown_group.path();
+                if let Ok((_, _, mut cooldowns)) = bots.get_mut(event.entity) {
+                    cooldowns.0.retain(|(group, _)| &**group != name);
+                    cooldowns.0.push((name.into(), packet.duration));
+                }
+                continue;
             }
             ClientboundGamePacket::HurtAnimation(packet) => {
                 (packet.id, Box::new(|looks| looks.hurt_time = 10))
@@ -117,7 +155,7 @@ pub(crate) fn update_senses(
             _ => continue,
         };
         let entity = bots.get(event.entity).ok();
-        let entity = entity.and_then(|(index, _)| index.get_by_minecraft_entity(id));
+        let entity = entity.and_then(|(index, ..)| index.get_by_minecraft_entity(id));
         let Some(entity) = entity else {
             continue;
         };
@@ -137,7 +175,17 @@ pub(crate) fn update_senses(
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn tick_senses(mut clocks: Query<&mut Clock>, mut looks: Query<&mut Looks>) {
+pub(crate) fn tick_senses(
+    mut clocks: Query<&mut Clock>,
+    mut looks: Query<&mut Looks>,
+    mut cooldowns: Query<&mut Cooldowns>,
+) {
+    for mut cooldowns in &mut cooldowns {
+        cooldowns.0.retain_mut(|(_, ticks)| {
+            *ticks = ticks.saturating_sub(1);
+            *ticks > 0
+        });
+    }
     for mut clock in &mut clocks {
         clock.ticks += f64::from(clock.rate);
     }

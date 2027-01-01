@@ -354,6 +354,10 @@ impl navigation::Body for Puppet {
 }
 
 impl Body for Puppet {
+    fn id(&self) -> i32 {
+        0
+    }
+
     fn catalog(&self) -> &Arc<Catalog> {
         catalog()
     }
@@ -384,6 +388,10 @@ impl Body for Puppet {
 
     fn is_using_item(&self) -> bool {
         self.using.is_some()
+    }
+
+    fn is_on_cooldown(&self, _: Item) -> bool {
+        false
     }
 
     fn destroy_ticks(&self, _: usize, _: u16) -> f32 {

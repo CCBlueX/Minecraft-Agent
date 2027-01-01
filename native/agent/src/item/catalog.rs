@@ -17,23 +17,27 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Item, Recipes};
+use super::{Item, ItemKind, Recipes};
 use crate::world::BlockState;
 use rustc_hash::FxHashMap;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemFacts {
     pub name: Box<str>,
     pub max_stack: u32,
     pub max_damage: u32,
     pub nutrition: u8,
+    pub attack_damage: f32,
+    pub attack_speed: f32,
+    pub is_building_block: bool,
 }
 
 /// @agent claude-opus-5-6
 #[derive(Debug)]
 pub struct Catalog {
     items: Box<[ItemFacts]>,
+    kinds: Box<[ItemKind]>,
     by_name: FxHashMap<Box<str>, Item>,
     blocks: Box<[Box<str>]>,
     entities: Box<[Box<str>]>,
@@ -50,6 +54,7 @@ impl Catalog {
             .collect();
         Self {
             recipes: Recipes::new(&by_name),
+            kinds: items.iter().map(ItemKind::of).collect(),
             items: items.into(),
             by_name,
             blocks: blocks.into(),
@@ -67,6 +72,11 @@ impl Catalog {
 
     pub fn facts(&self, item: Item) -> Option<&ItemFacts> {
         self.items.get(usize::from(item.0))
+    }
+
+    pub fn kind(&self, item: Item) -> ItemKind {
+        let kind = self.kinds.get(usize::from(item.0));
+        kind.copied().unwrap_or_default()
     }
 
     pub fn name(&self, item: Item) -> &str {

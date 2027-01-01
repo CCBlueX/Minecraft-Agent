@@ -23,5 +23,6 @@ mod navigation;
 mod pathfinder;
 mod simulation;
 mod skills;
+mod testing;
 mod tick;
 mod world;

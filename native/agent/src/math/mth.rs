@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use fastrand::Rng;
 use glam::DVec3;
+use std::f64::consts::TAU;
 
 /// @agent claude-opus-5-6
 #[inline(always)]
@@ -41,4 +43,22 @@ pub fn normalize(vector: DVec3) -> DVec3 {
     } else {
         vector / length
     }
+}
+
+/// @agent claude-opus-5-6
+pub fn wrap_degrees(angle: f32) -> f32 {
+    let wrapped = angle % 360.0;
+    if wrapped >= 180.0 {
+        wrapped - 360.0
+    } else if wrapped < -180.0 {
+        wrapped + 360.0
+    } else {
+        wrapped
+    }
+}
+
+/// @agent claude-opus-5-6
+pub fn gaussian(random: &mut Rng) -> f64 {
+    let radius = (-2.0 * libm::log(1.0 - random.f64())).sqrt();
+    radius * libm::cos(TAU * random.f64())
 }

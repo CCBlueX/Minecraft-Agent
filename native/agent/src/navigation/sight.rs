@@ -30,7 +30,21 @@ pub struct Hit {
 
 /// @agent claude-opus-5-6
 pub fn pick(region: &Region, eye: DVec3, view: DVec3, reach: f64) -> Option<Hit> {
-    let to = eye + view * reach;
+    trace(region, eye, eye + view * reach, outline)
+}
+
+/// @agent claude-opus-5-6
+pub fn clip(region: &Region, from: DVec3, to: DVec3) -> Option<Hit> {
+    trace(region, from, to, collision)
+}
+
+/// @agent claude-opus-5-6
+fn trace(
+    region: &Region,
+    eye: DVec3,
+    to: DVec3,
+    shape: fn(&Region, BlockPos) -> &[Aabb],
+) -> Option<Hit> {
     let travel = to - eye;
     let mut pos = block_pos(eye);
     let mut next = DVec3::MAX;
@@ -48,7 +62,7 @@ pub fn pick(region: &Region, eye: DVec3, view: DVec3, reach: f64) -> Option<Hit>
         }
     }
     loop {
-        if let Some(hit) = clip(region, pos, eye, to) {
+        if let Some(hit) = clip_block(shape(region, pos), pos, eye, to) {
             return Some(hit);
         }
         let axis = match next {
@@ -120,9 +134,14 @@ fn outline(region: &Region, pos: BlockPos) -> &[Aabb] {
 }
 
 /// @agent claude-opus-5-6
-fn clip(region: &Region, pos: BlockPos, eye: DVec3, to: DVec3) -> Option<Hit> {
+fn collision(region: &Region, pos: BlockPos) -> &[Aabb] {
+    region.collision_shape(pos).boxes()
+}
+
+/// @agent claude-opus-5-6
+fn clip_block(shape: &[Aabb], pos: BlockPos, eye: DVec3, to: DVec3) -> Option<Hit> {
     let corner = pos.as_dvec3();
-    let hits = outline(region, pos).iter().filter_map(|part| {
+    let hits = shape.iter().filter_map(|part| {
         let part = part.moved(corner);
         let point = part.clip(eye, to)?;
         Some((point, part))
@@ -145,4 +164,19 @@ fn clip(region: &Region, pos: BlockPos, eye: DVec3, to: DVec3) -> Option<Hit> {
         .filter(|side| side.step().as_dvec3().dot(to - eye) < 0.0);
     let side = facing.min_by(|one, other| gap(one).total_cmp(&gap(other)))?;
     Some(Hit { pos, side, point })
+}
+
+/// @agent claude-opus-5-6
+pub fn can_hit(region: &Region, eye: DVec3, view: DVec3, reach: f64, bounds: &Aabb) -> bool {
+    let point = if bounds.contains(eye) {
+        Some(eye)
+    } else {
+        bounds.clip(eye, eye + view * reach)
+    };
+    point.is_some_and(|point| pick(region, eye, view, eye.distance(point)).is_none())
+}
+
+/// @agent claude-opus-5-6
+pub fn has_line_of_sight(region: &Region, from: DVec3, to: DVec3) -> bool {
+    clip(region, from, to).is_none()
 }

@@ -47,7 +47,7 @@ use azalea::protocol::packets::game::{
 };
 use azalea::registry::builtin::{Attribute, MobEffect};
 use azalea::{BlockPos, WalkDirection, core::direction};
-use minecraft_agent::item::{self, Catalog, Click};
+use minecraft_agent::item::{self, Catalog, Click, ItemKind, OFFHAND};
 use minecraft_agent::math::{self, DVec3};
 use minecraft_agent::navigation::{self, Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
@@ -73,6 +73,9 @@ pub(crate) struct Limbs {
     day_time: u64,
     attack_strength: f32,
     is_using_item: bool,
+    expects_use: Option<(bool, u8)>,
+    cooldowns: Vec<(Box<str>, u32)>,
+    held: item::Item,
     is_sneaking: bool,
     predictions: BlockStatePredictionHandler,
     sent_slot: Option<u8>,
@@ -111,6 +114,9 @@ impl Default for Limbs {
             day_time: 0,
             attack_strength: 1.0,
             is_using_item: false,
+            expects_use: None,
+            cooldowns: Vec::new(),
+            held: item::Item::AIR,
             is_sneaking: false,
             predictions: BlockStatePredictionHandler::default(),
             sent_slot: None,
@@ -135,8 +141,12 @@ pub(super) fn effects(effects: &ActiveEffects) -> Vec<Effect> {
         (MobEffect::Absorption, EffectKind::Absorption),
     ];
     let active = kinds.into_iter().filter_map(|(effect, kind)| {
-        let amplifier = effects.get_level(effect)?.clamp(0, 255) as u8;
-        Some(Effect { kind, amplifier })
+        let data = effects.get(effect)?;
+        Some(Effect {
+            kind,
+            amplifier: data.amplifier.clamp(0, 255) as u8,
+            duration: data.duration.max(0) as u32,
+        })
     });
     active.collect()
 }
@@ -174,8 +184,18 @@ impl Limbs {
             food_level: hunger.food.min(20) as u8,
             effects: effects(active),
             is_sleeping: bed.is_some(),
+            hurt_time: bot.looks.map_or(0, |looks| looks.hurt_time),
+            last_hurt_by: bot.looks.and_then(|looks| looks.hurt_by),
         };
-        self.is_using_item = ***using;
+        self.expects_use = self.expects_use.and_then(|(is_using, ticks)| {
+            (is_using != ***using && ticks > 0).then(|| (is_using, ticks - 1))
+        });
+        self.is_using_item = self.expects_use.map_or(***using, |(is_using, _)| is_using);
+        self.cooldowns.clone_from(&bot.cooldowns.0);
+        let held = self.items.held().item;
+        if mem::replace(&mut self.held, held) != held {
+            **bot.attacked = 0;
+        }
         self.is_sneaking = bot.movement.trying_to_crouch;
         let speed = attributes.get(Attribute::AttackSpeed).unwrap_or(4.0);
         let ticks = f64::from(**bot.attacked) + 0.5;
@@ -186,6 +206,7 @@ impl Limbs {
         let entity = bot.entity;
         *bot.predictions = mem::take(&mut self.predictions);
         let orders = mem::take(&mut self.orders);
+        bot.state.is_using_item = self.is_using_item;
         if orders.changes_inventory {
             *bot.inventory = self.inventory.clone();
             self.inventory_tick = None;
@@ -236,6 +257,28 @@ impl Limbs {
         P: Into<ServerboundGamePacket>,
     {
         self.orders.packets.push(packet.into_variant().into());
+    }
+
+    fn punch(&mut self) {
+        self.send(ServerboundPunch);
+        self.orders.has_attacked = true;
+        self.attack_strength = 0.0;
+    }
+
+    fn has_use(&self, stack: &item::ItemStack) -> bool {
+        let is_arrow = |stack: &item::ItemStack| catalog().kind(stack.item) == ItemKind::Arrow;
+        match catalog().kind(stack.item) {
+            ItemKind::Bow => self.items.slots.iter().any(is_arrow),
+            ItemKind::Crossbow
+            | ItemKind::GoldenApple
+            | ItemKind::Shield
+            | ItemKind::Spear
+            | ItemKind::Trident => true,
+            _ => {
+                let facts = catalog().facts(stack.item);
+                facts.is_some_and(|facts| facts.nutrition > 0) && self.vitals.food_level < 20
+            }
+        }
     }
 
     fn send_slot(&mut self) {
@@ -374,7 +417,7 @@ impl navigation::Body for Limbs {
             block_hit: (&clicked).into(),
             seq,
         });
-        self.send(ServerboundPunch);
+        self.punch();
         self.predict_placed(hit);
         true
     }
@@ -383,6 +426,15 @@ impl navigation::Body for Limbs {
 impl Body for Limbs {
     fn catalog(&self) -> &Arc<Catalog> {
         catalog()
+    }
+
+    fn id(&self) -> i32 {
+        self.id.0
+    }
+
+    fn is_on_cooldown(&self, item: item::Item) -> bool {
+        let name = catalog().facts(item).map_or("", |facts| &*facts.name);
+        self.cooldowns.iter().any(|(group, _)| &**group == name)
     }
 
     fn vitals(&self) -> &Vitals {
@@ -457,10 +509,8 @@ impl Body for Limbs {
         self.send(ServerboundAttack {
             entity_id: MinecraftEntityId(entity),
         });
-        self.send(ServerboundPunch);
         self.orders.is_slowed |= self.player.is_sprinting && self.attack_strength > 0.9;
-        self.orders.has_attacked = true;
-        self.attack_strength = 0.0;
+        self.punch();
     }
 
     fn interact(&mut self, entity: i32, point: DVec3) {
@@ -473,7 +523,7 @@ impl Body for Limbs {
             location: vec3(point - pos).into(),
             using_secondary_action: false,
         });
-        self.send(ServerboundPunch);
+        self.punch();
     }
 
     fn use_item(&mut self, hand: Hand) -> bool {
@@ -488,6 +538,14 @@ impl Body for Limbs {
             y_rot: self.rotation.y_rot,
             x_rot: self.rotation.x_rot,
         });
+        let held = match hand {
+            Hand::Main => self.items.held(),
+            Hand::Off => self.items.get(OFFHAND),
+        };
+        if self.has_use(held) && !self.is_on_cooldown(held.item) {
+            self.is_using_item = true;
+            self.expects_use = Some((true, 10));
+        }
         true
     }
 
@@ -498,10 +556,12 @@ impl Body for Limbs {
             direction: direction::Direction::Down,
             seq: 0,
         });
+        self.is_using_item = false;
+        self.expects_use = Some((false, 10));
     }
 
     fn swing(&mut self) {
-        self.send(ServerboundPunch);
+        self.punch();
     }
 
     fn leave_bed(&mut self) {

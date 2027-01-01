@@ -29,4 +29,4 @@ pub(crate) use bot::Bot;
 pub(crate) use catalog::catalog;
 pub(crate) use entities::look_around;
 pub(crate) use limbs::Limbs;
-pub(crate) use packets::{tick_senses, update_senses};
+pub(crate) use packets::{Cooldowns, tick_senses, update_senses};

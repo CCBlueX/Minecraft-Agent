@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+pub mod arena;
 mod records;
 
 pub use records::{Record, RecordedStep, read_records};
@@ -50,6 +51,10 @@ pub const WATER: u16 = 18;
 pub const LAVA: u16 = 34;
 pub const FIRE: u16 = 50;
 pub const MAGMA: u16 = 51;
+pub const OBSIDIAN: u16 = 52;
+pub const RESPAWN_ANCHOR: u16 = 53;
+pub const CHARGED_ANCHOR: u16 = 54;
+pub const PLANKS: u16 = 55;
 
 /// @agent claude-opus-5-6
 pub fn registry(mechanics: Mechanics) -> Registry {
@@ -204,6 +209,16 @@ pub fn registry(mechanics: Mechanics) -> Registry {
             kinds: BlockKinds::of(&[kind]),
             ..Block::default()
         });
+    }
+    for _ in [OBSIDIAN, RESPAWN_ANCHOR, CHARGED_ANCHOR, PLANKS] {
+        states.push(BlockState {
+            block: blocks.len() as u16,
+            collision_shape: 1,
+            outline_shape: 1,
+            sturdy_faces: 63,
+            ..BlockState::default()
+        });
+        blocks.push(Block::default());
     }
     for id in [SLAB, TOP_SLAB, ICE, BLUE_ICE, SLIME, SOUL_SAND] {
         let face = if id == SLAB {

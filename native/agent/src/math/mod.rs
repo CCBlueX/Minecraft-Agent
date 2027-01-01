@@ -25,7 +25,7 @@ mod trig;
 pub use aabb::Aabb;
 pub use direction::{Axis, Direction};
 pub use glam::{DVec3, IVec3};
-pub use mth::{ceil, floor, normalize};
+pub use mth::{ceil, floor, gaussian, normalize, wrap_degrees};
 pub use trig::Trig;
 
 pub type BlockPos = IVec3;
