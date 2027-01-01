@@ -72,7 +72,7 @@ public class Smp @JvmOverloads constructor(
      * Saves without waiting for the disk.
      */
     public fun save() {
-        session?.snapshot()?.let { file?.save(it) }
+        snapshot()?.let { file?.save(it) }
     }
 
     /**

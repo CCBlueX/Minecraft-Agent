@@ -22,6 +22,8 @@ package net.ccbluex.agent.skills.stations
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.tick.waitTicks
+import java.util.function.BiPredicate
 import java.util.function.BooleanSupplier
 
 /**
@@ -42,4 +44,28 @@ public interface Station {
      * Does one round of work and returns how much came out of it, 0 when nothing did or [abort] said to stop.
      */
     public suspend fun use(agent: Agent, center: BlockPos, abort: BooleanSupplier): Int
+
+    public companion object {
+        /**
+         * A station for callers without coroutines: [tick] runs every tick until it returns true.
+         */
+        @JvmStatic
+        public fun ticking(
+            name: String,
+            canUse: BiPredicate<Agent, BlockPos>,
+            tick: BiPredicate<Agent, BlockPos>,
+        ): Station = object : Station {
+            override val name = name
+
+            override fun canUse(agent: Agent, center: BlockPos) = canUse.test(agent, center)
+
+            override suspend fun use(agent: Agent, center: BlockPos, abort: BooleanSupplier): Int {
+                while (!abort.asBoolean) {
+                    if (tick.test(agent, center)) return 1
+                    waitTicks(1)
+                }
+                return 0
+            }
+        }
+    }
 }

@@ -135,4 +135,13 @@ class SmpRestartTest {
         file.file.writeText("{broken")
         assertNull(file.load().join())
     }
+
+    @Test
+    fun `saves what it was given even when it never played`(@TempDir folder: File) {
+        val file = snapshotFile(File(folder, "bot.json"))
+        val smp = smpOf(MockSmpServer().senses, file = file)
+        smp.restore(SmpSnapshot(ticks = 42L))
+        smp.save()
+        assertEquals(42L, file.load().join()?.ticks)
+    }
 }

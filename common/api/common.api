@@ -5552,9 +5552,15 @@ public final class net/ccbluex/agent/skills/stations/StasisChamber {
 }
 
 public abstract interface class net/ccbluex/agent/skills/stations/Station {
+	public static final field Companion Lnet/ccbluex/agent/skills/stations/Station$Companion;
 	public abstract fun canUse (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;)Z
 	public abstract fun getName ()Ljava/lang/String;
+	public static fun ticking (Ljava/lang/String;Ljava/util/function/BiPredicate;Ljava/util/function/BiPredicate;)Lnet/ccbluex/agent/skills/stations/Station;
 	public abstract fun use (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/function/BooleanSupplier;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class net/ccbluex/agent/skills/stations/Station$Companion {
+	public final fun ticking (Ljava/lang/String;Ljava/util/function/BiPredicate;Ljava/util/function/BiPredicate;)Lnet/ccbluex/agent/skills/stations/Station;
 }
 
 public final class net/ccbluex/agent/skills/stations/VillagerTrades : net/ccbluex/agent/skills/stations/Station {
