@@ -68,7 +68,12 @@ async fn fly(bot: Client, console: Console, gear: Arc<[&'static str]>) -> Report
         for step in agent.take_steps() {
             println!("{:>6} {} {step}", agent.ticks(), agent.feet());
         }
-        health = health.min(agent.read(|body| body.vitals().health));
+        let now = agent.read(|body| body.vitals().health);
+        if now < health {
+            let player = agent.player();
+            println!("{:>6} health {now} at {:.1}", agent.ticks(), player.pos);
+        }
+        health = health.min(now);
         if agent.ticks() % 20 == 0 {
             let player = agent.player();
             let speed = player.delta_movement.length();
