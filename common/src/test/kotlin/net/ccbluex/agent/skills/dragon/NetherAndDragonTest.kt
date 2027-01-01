@@ -248,7 +248,7 @@ class NetherAndDragonTest {
             .fill(-1, 1, -1, 1, 10, 1, Blocks.OBSIDIAN.defaultBlockState())
             .fill(0, 1, 2, 0, 9, 2, Blocks.OBSIDIAN.defaultBlockState())
         val pillarTop = BlockPos(0, 10, 0)
-        val site = assertNotNull(ZeroCycle.findPillarTopSite(world, BlockPos(0, 10, 2), radius = 8))
+        val site = ZeroCycle.findAllPillarTopSites(world, BlockPos(0, 10, 2), radius = 8).first()
         val harness = SpeedrunHarness(world, site.standPos, startDimension = Level.END)
         val dragon = EnderDragon(EntityTypes.ENDER_DRAGON, harness.mcLevel)
         dragon.setPos(0.5, 13.0, 0.5)
@@ -274,7 +274,6 @@ class NetherAndDragonTest {
     @Test
     fun `DragonOrbit ranks uncaged pillars, predicts 24-node orbit, and autonomousZeroCycle dodges breath cloud`() {
         assertEquals(24, DragonOrbit.nodes().size)
-        assertTrue(DragonOrbit.neighborsOf(0).isNotEmpty())
         val world = TestWorld().fill(-24, 0, -24, 24, 0, 24, Blocks.END_STONE.defaultBlockState())
             // Closer caged pillar at (-6, 1..10, 0) — must be penalized behind uncaged pillar
             .fill(-7, 1, -1, -5, 10, 1, Blocks.OBSIDIAN.defaultBlockState())

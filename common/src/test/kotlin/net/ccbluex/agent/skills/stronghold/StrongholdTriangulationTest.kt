@@ -83,13 +83,13 @@ class StrongholdTriangulationTest {
 
     @Test
     fun `triangulation rejects near-parallel rays and intersections behind origin`() {
-        val a = EyeThrow.fromYaw(0.0, 0.0, -90f)
-        val bParallel = EyeThrow.fromYaw(0.0, 10.0, -90.2f)
+        val a = bearing(0.0, 0.0, -90.0)
+        val bParallel = bearing(0.0, 10.0, -90.2)
         assertNull(StrongholdTriangulation.estimate(listOf(a, bParallel), minParallaxDegrees = 1.5))
 
         // Rays pointing away from their intersection behind both origins
-        val divergeA = EyeThrow.fromYaw(0.0, 0.0, 45f)
-        val divergeB = EyeThrow.fromYaw(50.0, 0.0, -45f)
+        val divergeA = bearing(0.0, 0.0, 45.0)
+        val divergeB = bearing(50.0, 0.0, -45.0)
         assertNull(StrongholdTriangulation.estimate(listOf(divergeA, divergeB)))
     }
 
@@ -274,6 +274,9 @@ class StrongholdTriangulationTest {
         logger.info("BENCHMARK fillEndPortal (10 empty frames) + enterEnd: {} ticks", harness.totalTicks)
     }
 
+    private fun bearing(x: Double, z: Double, yaw: Double): EyeThrow =
+        EyeThrow(x, z, -sin(Math.toRadians(yaw)), cos(Math.toRadians(yaw)))
+
     private fun rayTowards(ox: Double, oz: Double, tx: Double, tz: Double): EyeThrow =
-        assertNotNull(EyeThrow.fromPositions(Vec3(ox, 64.0, oz), Vec3(tx, 64.0, tz)))
+        assertNotNull(EyeThrow.fromSamples(listOf(Vec3(ox, 64.0, oz), Vec3(tx, 64.0, tz))))
 }

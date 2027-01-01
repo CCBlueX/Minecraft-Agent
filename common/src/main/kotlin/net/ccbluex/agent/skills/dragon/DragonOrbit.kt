@@ -87,16 +87,6 @@ public data class PillarCandidate(
 public object DragonOrbit {
 
     /**
-     * Exact 24-node adjacency bitmasks from Minecraft `EnderDragon.findClosestNode()`.
-     */
-    @JvmField
-    public val NODE_ADJACENCY: IntArray = intArrayOf(
-        6146, 8197, 8202, 16404, 32808, 32848, 65696, 131392,
-        131712, 263424, 526848, 525313, 1581057, 3166214, 2138120, 6373424,
-        4358208, 12910976, 9044480, 9706496, 15216640, 13688832, 11763712, 8257536,
-    )
-
-    /**
      * Builds the 24 dragon orbit nodes around [origin] (offset to the End arena center) at minimum altitude [baseY].
      */
     @JvmStatic
@@ -123,16 +113,6 @@ public object DragonOrbit {
             list += OrbitNode(i, BlockPos(origin.x + x, maxOf(baseY, origin.y + yOffset), origin.z + z), ring)
         }
         return list
-    }
-
-    /**
-     * Returns adjacent node indices of [nodeIndex] in Minecraft's 24-node dragon flight graph.
-     */
-    @JvmStatic
-    public fun neighborsOf(nodeIndex: Int): List<Int> {
-        if (nodeIndex !in 0 until 24) return emptyList()
-        val mask = NODE_ADJACENCY[nodeIndex]
-        return (0 until 24).filter { bit -> (mask and (1 shl bit)) != 0 }
     }
 
     /**

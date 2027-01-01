@@ -89,18 +89,6 @@ public object ZeroCycle {
     }
 
     /**
-     * Scans within [radius] of [searchCenter] for an obsidian pillar top suitable for pillar-top zero-cycle bed
-     * bombing and returns its bed, shield, and standing ledge coordinates; null when no obsidian pillar top exists.
-     */
-    @JvmStatic
-    @JvmOverloads
-    public fun findPillarTopSite(
-        level: BlockGetter,
-        searchCenter: BlockPos,
-        radius: Int = 24,
-    ): PillarZeroCycleSite? = findAllPillarTopSites(level, searchCenter, radius).firstOrNull()
-
-    /**
      * Selects the optimal front/back obsidian pillar for autonomous zero-cycle based on [dragon]'s 24-node orbit
      * heading, arrival ETA, iron-bar cage absence, and climb distance from [searchCenter].
      */

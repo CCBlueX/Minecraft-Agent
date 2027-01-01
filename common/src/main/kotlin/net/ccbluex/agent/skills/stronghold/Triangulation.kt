@@ -54,19 +54,6 @@ public data class EyeThrow(
         private const val FAST_OVERHEAD_DROP_LIMIT = -0.25
 
         /**
-         * Builds a bearing from two positions along an eye's flight; null when the eye moved almost purely vertically.
-         */
-        @JvmStatic
-        @JvmOverloads
-        public fun fromPositions(start: Vec3, end: Vec3, weight: Double = 1.0): EyeThrow? {
-            val dx = end.x - start.x
-            val dz = end.z - start.z
-            val length = hypot(dx, dz)
-            if (length < MIN_HORIZONTAL_DISPLACEMENT) return null
-            return EyeThrow(start.x, start.z, dx / length, dz / length, weight)
-        }
-
-        /**
          * Fits a high-precision horizontal bearing from multiple position [samples] along an eye's early flight using
          * 2D total-least-squares (principal axis) regression; null when horizontal travel is below threshold.
          */
@@ -116,16 +103,6 @@ public data class EyeThrow(
             } / samples.size
             val sigmaDeg = Math.toDegrees(sqrt(meanSqPerp) / span)
             return sigmaDeg.coerceIn(0.0007, 1.0)
-        }
-
-        /**
-         * Builds a bearing from a throw origin and Minecraft horizontal yaw [yRot] in degrees (0 south, -90 east).
-         */
-        @JvmStatic
-        @JvmOverloads
-        public fun fromYaw(originX: Double, originZ: Double, yRot: Float, weight: Double = 1.0): EyeThrow {
-            val rad = Math.toRadians(yRot.toDouble())
-            return EyeThrow(originX, originZ, -sin(rad), cos(rad), weight)
         }
 
         /**
