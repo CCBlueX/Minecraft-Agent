@@ -182,7 +182,7 @@ internal fun isSafeToOpen(level: BlockGetter, cells: List<BlockPos>): Boolean {
     }
 }
 
-private fun hasFallingAbove(level: BlockGetter, cells: List<BlockPos>): Boolean =
+internal fun hasFallingAbove(level: BlockGetter, cells: List<BlockPos>): Boolean =
     cells.groupBy { it.x to it.z }.values.any { column ->
         level.getBlockState(column.maxBy { it.y }.above()).`is`(BlockKind.FALLING)
     }

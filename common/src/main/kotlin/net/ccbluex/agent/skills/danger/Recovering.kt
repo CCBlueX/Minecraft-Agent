@@ -19,12 +19,21 @@
 package net.ccbluex.agent.skills.danger
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.FED
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gather.depth
 import net.ccbluex.agent.skills.gather.digShaft
+import net.ccbluex.agent.skills.gather.hasFallingAbove
+import net.ccbluex.agent.skills.gather.isSafeToOpen
+import net.ccbluex.agent.skills.gather.mayBreak
 import net.ccbluex.agent.skills.gather.pickaxeTier
+import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.night.digIn
 import net.ccbluex.agent.skills.night.digOut
 import net.ccbluex.agent.skills.night.waitForMorning
@@ -63,9 +72,31 @@ public suspend fun Agent.recover(health: Float = 16f, maxTicks: Int = 1_200): Bo
 private suspend fun Agent.shutIn(): Boolean {
     val feet = body.player.blockPosition()
     val isInTunnel = wallCells(body.level, listOf(feet)).size <= TUNNEL_ENDS
-    if (isInTunnel && wallIn(listOf(feet)) || pickaxeTier() > 0 && digIn()) return true
+    if (isInTunnel && wallIn(listOf(feet)) || pickaxeTier() > 0 && (burrow() || digIn())) return true
     val stand = body.player.blockPosition()
     return wallIn(listOf(stand)) || wallCells(body.level, listOf(stand)).all { it.y > stand.y + 1 }
+}
+
+/**
+ * Digs into a wall it stands at and closes the rock behind itself, as the edge of a cave has no ground to dig into and
+ * nothing to build against.
+ *
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.burrow(): Boolean {
+    val feet = body.player.blockPosition()
+    val cell = Direction.Plane.HORIZONTAL.map(feet::relative).firstOrNull(::canBurrow) ?: return false
+    return dig(cell.above(), forDrops = false) && dig(cell, forDrops = false) &&
+        goTo(Vec3.atBottomCenterOf(cell), 0.3) == Ending.ARRIVED && wallIn(listOf(cell))
+}
+
+private fun Agent.canBurrow(cell: BlockPos): Boolean {
+    val level = body.level
+    val cells = listOf(cell, cell.above())
+    val feet = body.player.blockPosition()
+    return cells.all { level.getBlockState(it).isFaceSturdy(level, it, Direction.UP) && mayBreak(it) } &&
+        !hasFallingAbove(level, cells) && isSafeToOpen(level, cells) &&
+        wallCells(level, listOf(cell)).all { it == feet || it == feet.above() }
 }
 
 private fun Agent.canHeal(): Boolean {

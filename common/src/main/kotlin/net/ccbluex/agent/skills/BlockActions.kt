@@ -237,22 +237,27 @@ internal suspend fun Agent.useItemOn(slot: Int, pos: BlockPos, face: Direction?,
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
-public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean {
+public suspend fun Agent.placeBlock(slot: Int, pos: BlockPos): Boolean = placeBlock(slot, pos, walks = true)
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.placeBlock(slot: Int, pos: BlockPos, walks: Boolean): Boolean {
     val level = body.level
     if (!level.getBlockState(pos).canBeReplaced()) return false
     if (body.player.boundingBox.intersects(AABB(pos))) return false
-    val support = findSupport(pos) ?: return false
+    val support = findSupport(pos, walks) ?: return false
     val against = pos.relative(support)
     val face = support.opposite
     return placeAgainst(slot, pos, against, face)
 }
 
-private suspend fun Agent.findSupport(pos: BlockPos): Direction? {
+private suspend fun Agent.findSupport(pos: BlockPos, walks: Boolean): Direction? {
     val level = body.level
     val supports = (listOf(Direction.DOWN) + Direction.Plane.HORIZONTAL + Direction.UP)
         .filter { !level.getBlockState(pos.relative(it)).getCollisionShape(level, pos.relative(it)).isEmpty }
     fun seenSupport() = supports.firstOrNull { seenPoint(pos.relative(it), it.opposite) != null }
-    return seenSupport() ?: supports.firstOrNull { reach(pos.relative(it), it.opposite) }?.let { seenSupport() }
+    return seenSupport() ?: supports.firstOrNull { walks && reach(pos.relative(it), it.opposite) }?.let { seenSupport() }
 }
 
 private suspend fun Agent.placeAgainst(slot: Int, pos: BlockPos, against: BlockPos, face: Direction): Boolean {

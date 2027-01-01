@@ -239,6 +239,17 @@ class UndergroundTest {
     }
 
     @Test
+    fun `digs into the wall to heal where a ledge has no ground to dig into`() {
+        val world = rock().fill(-8, -30, -8, 8, -10, 8, Blocks.AIR.defaultBlockState())
+            .fill(7, -13, 0, 8, -13, 0, Blocks.STONE.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(8, -12, 0))
+        harness.give(Items.STONE_PICKAXE)
+        harness.give(Items.COBBLESTONE, 16)
+        assertTrue(harness.run(maxTicks = 1_200) { recover(health = 30f, maxTicks = 1) })
+        assertTrue(harness.mcPlayer.blockX == 9, "ended at ${harness.mcPlayer.position()}")
+    }
+
+    @Test
     fun `digs to water behind the rock and closes it again`() {
         val world = rock().fill(0, -30, 0, 0, -29, 0, Blocks.AIR.defaultBlockState())
             .fill(8, -33, 2, 9, -32, 3, Blocks.WATER.defaultBlockState())

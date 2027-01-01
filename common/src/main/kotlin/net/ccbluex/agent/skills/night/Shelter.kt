@@ -121,7 +121,7 @@ internal suspend fun Agent.wallIn(room: List<BlockPos>): Boolean {
     for (round in 1..3) {
         open = open.filter { gap ->
             val block = sealingBlockSlot()
-            block < 0 || !placeBlock(block, gap)
+            block < 0 || !placeBlock(block, gap, walks = room.size > 1)
         }
         if (open.isEmpty() || !body.player.isAlive) break
     }
