@@ -32,18 +32,26 @@ fn step_to(terrain: &Terrain, pos: BlockPos) -> Option<BlockPos> {
 }
 
 /// @agent claude-opus-5-6
-fn run_from(terrain: &Terrain, feet: BlockPos, heading: f64) -> BlockPos {
+fn is_dry(terrain: &Terrain, pos: BlockPos) -> bool {
+    terrain.region().fluid_state(pos).is_empty()
+}
+
+/// @agent claude-opus-5-6
+fn run_from(terrain: &Terrain, feet: BlockPos, heading: f64, can_swim: bool) -> BlockPos {
     let start = feet.as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
     let way = DVec3::new(heading.cos(), 0.0, heading.sin());
-    let mut stand = feet;
+    let (mut pos, mut end) = (feet, feet);
     for step in 1..=STEPS {
-        let next = block_pos(start + way * f64::from(step)).with_y(stand.y);
+        let next = block_pos(start + way * f64::from(step)).with_y(pos.y);
         let Some(next) = step_to(terrain, next) else {
             break;
         };
-        stand = next;
+        pos = next;
+        if can_swim || is_dry(terrain, pos) {
+            end = pos;
+        }
     }
-    stand
+    end
 }
 
 /// @agent claude-opus-5-6
@@ -52,8 +60,11 @@ pub fn way_out(terrain: &Terrain, feet: BlockPos, dangers: &[DVec3]) -> Option<B
         let distances = dangers.iter().map(|danger| danger.distance(pos.as_dvec3()));
         distances.fold(f64::INFINITY, f64::min)
     };
-    let headings = (0..HEADINGS).map(|index| TAU * f64::from(index) / f64::from(HEADINGS));
-    let ends = headings.map(|heading| run_from(terrain, feet, heading));
-    let best = ends.max_by(|one, other| nearest(*one).total_cmp(&nearest(*other)))?;
-    (nearest(best) > nearest(feet) + 3.0).then_some(best)
+    let farthest = |can_swim: bool| {
+        let headings = (0..HEADINGS).map(|index| TAU * f64::from(index) / f64::from(HEADINGS));
+        let ends = headings.map(|heading| run_from(terrain, feet, heading, can_swim));
+        let best = ends.max_by(|one, other| nearest(*one).total_cmp(&nearest(*other)))?;
+        (nearest(best) > nearest(feet) + 3.0).then_some(best)
+    };
+    farthest(false).or_else(|| farthest(!is_dry(terrain, feet)))
 }

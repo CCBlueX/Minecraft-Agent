@@ -22,12 +22,36 @@ use super::work::{Farm, Work, hoes, next_work};
 use crate::item::Item;
 use crate::math::{BlockPos, Direction, IVec3};
 use crate::pathfinder::route::{Cuboid, Goal, Near};
+use crate::pathfinder::terrain::Terrain;
 use crate::skills::{Agent, Obstacle, Scan};
 use crate::tick::{tick_within, wait_ticks};
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::sync::Arc;
 
 const MAX_TRIES: u32 = 3;
 const GROWTH: u32 = 200_000;
+
+/// @agent claude-opus-5-6
+struct Shore {
+    near: Near,
+    terrain: Arc<Terrain>,
+}
+
+impl Goal for Shore {
+    fn is_goal(&self, pos: BlockPos) -> bool {
+        let is_dry = self.terrain.region().fluid_state(pos).is_empty();
+        let is_land = is_dry && self.terrain.is_standable(pos);
+        self.near.is_goal(pos) && (is_land || !self.terrain.is_known(pos))
+    }
+
+    fn distance(&self, pos: BlockPos) -> f64 {
+        self.near.distance(pos)
+    }
+
+    fn bounds(&self) -> Option<(BlockPos, BlockPos)> {
+        self.near.bounds()
+    }
+}
 
 impl Agent {
     pub async fn farm(&self, farm: &Farm) -> u32 {
@@ -127,14 +151,18 @@ impl Agent {
             .ok_or(Obstacle::NoPlace("field"))?;
         self.step(format!("farm {seed} around {}", farm.area.min));
         let Cuboid { min, max } = farm.area;
-        let near = Near {
-            center: (min.as_dvec3() + max.as_dvec3()) / 2.0,
-            radius: 16.0,
-        };
+        let center = (min.as_dvec3() + max.as_dvec3()) / 2.0;
         let since = self.ticks();
         while self.ticks() - since < u64::from(GROWTH) {
-            if !near.is_goal(self.feet()) {
-                self.walk_with(near, self.digging()).await;
+            let shore = Shore {
+                near: Near {
+                    center,
+                    radius: 16.0,
+                },
+                terrain: self.terrain(),
+            };
+            if !shore.is_goal(self.feet()) {
+                self.walk_with(shore, self.digging()).await;
             }
             self.farm_until(&farm, || self.has(&wanted, count)).await;
             if self.has(&wanted, count) {

@@ -19,7 +19,7 @@
 
 use crate::math::{BlockPos, DVec3};
 use crate::skills::way_out;
-use crate::testing::{AIR, STONE};
+use crate::testing::{AIR, STONE, WATER};
 use crate::tests::skills::puppet::Theater;
 
 /// @agent claude-opus-5-6
@@ -30,6 +30,20 @@ fn the_way_out_leads_away() {
     let danger = DVec3::new(4.5, 11.0, 0.5);
     let to = way_out(&theater.terrain, feet, &[danger]).expect("open ground");
     assert!(to.x <= -12, "{to}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn the_way_out_ends_on_land() {
+    let feet = BlockPos::new(0, 11, 0);
+    let theater = Theater::new(feet, |pos| match pos.y {
+        11.. => AIR,
+        8..=10 if pos.x < -2 => WATER,
+        _ => STONE,
+    });
+    let danger = DVec3::new(4.5, 11.0, 0.5);
+    let to = way_out(&theater.terrain, feet, &[danger]).expect("the shore");
+    assert!(to.x >= -2 && to.z.abs() > 8, "{to}");
 }
 
 /// @agent claude-opus-5-6
