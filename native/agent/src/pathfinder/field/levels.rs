@@ -26,14 +26,16 @@ pub struct Levels {
     shape: Bricks,
     planes: Box<[[u64; 2]]>,
     count: u32,
+    reached: usize,
 }
 
 impl Levels {
-    pub(super) fn new(open: &Bricks, planes: Box<[[u64; 2]]>, count: u32) -> Self {
+    pub(super) fn new(open: &Bricks, planes: Box<[[u64; 2]]>, count: u32, reached: usize) -> Self {
         Self {
             shape: open.without_cells(),
             planes,
             count,
+            reached,
         }
     }
 
@@ -42,9 +44,7 @@ impl Levels {
     }
 
     pub fn reached(&self) -> usize {
-        let bricks = self.planes.iter();
-        let counts = bricks.map(|[low, high]| (low | high).count_ones() as usize);
-        counts.sum()
+        self.reached
     }
 
     #[inline(always)]

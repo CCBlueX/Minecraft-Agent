@@ -41,7 +41,8 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
 - Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
   field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
-  faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`). `-PnativeGpu` builds the library with it.
+  faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
+  (`testdata/floods.txt`: region, bricks, open cells, steps, ms on CPU and GPU, cells reached every 8 steps). `-PnativeGpu` builds the library with it.
 - The 1.8.8 server jar is not published: pass a local one as `-PserverJar=<jar>` to `runServer`/`runSmoke`
   and never commit or name it.
 - Dependency repositories are in `agent.kotlin`, not in settings: Loom and paperweight add project repositories,

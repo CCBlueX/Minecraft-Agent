@@ -19,7 +19,7 @@
 
 use super::fields::{Choice, Reason, Settings, lock};
 use super::gpu::{Adapters, Gpu, GpuError};
-use super::{Flood, Levels};
+use super::{Flood, Levels, Stages};
 use std::mem::replace;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::Builder;
@@ -100,13 +100,11 @@ impl Driver {
         settings: Settings,
         flood: &Flood,
         limit: Duration,
-    ) -> Result<(Levels, Duration), Option<Reason>> {
+    ) -> Result<(Levels, Stages), Option<Reason>> {
         self.start(settings);
         let mut gpu = self.take(settings.choice == Choice::Gpu).map_err(Some)?;
-        let began = Instant::now();
         let fill = std::panic::AssertUnwindSafe(|| gpu.fill(flood, limit));
         let filled = std::panic::catch_unwind(fill);
-        let took = began.elapsed();
         let filled = filled.unwrap_or_else(|_| Err(GpuError::Lost("it panicked".into())));
         let mut state = lock(&self.shared.state);
         *state = if let Err(GpuError::Lost(_)) = filled {
@@ -116,7 +114,7 @@ impl Driver {
             State::Ready(gpu)
         };
         match filled {
-            Ok(levels) => Ok((levels, took)),
+            Ok(found) => Ok(found),
             Err(GpuError::Cancelled) => Err(None),
             Err(GpuError::Late) => Err(Some(Reason::Late)),
             Err(GpuError::Missing) => Err(Some(Reason::Missing)),

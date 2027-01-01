@@ -28,46 +28,91 @@ const HIGH_Z: u64 = LOW_Z << 12;
 const LOW_Y: u64 = 0xFFFF;
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Progress {
+    Working,
+    Done,
+    Cancelled,
+}
+
+/// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct Cpu {
     front: Vec<u64>,
     next: Vec<u64>,
     active: Vec<u32>,
     touched: Vec<u32>,
+    planes: Vec<[u64; 2]>,
+    reached: Vec<usize>,
 }
 
 impl Cpu {
     pub fn fill(&mut self, flood: &Flood) -> Option<Levels> {
+        self.start(flood);
+        match self.advance(flood, usize::MAX) {
+            Progress::Done => Some(self.finish(flood)),
+            _ => None,
+        }
+    }
+
+    pub(super) fn start(&mut self, flood: &Flood) {
+        for brick in self.active.drain(..) {
+            self.front[brick as usize] = 0;
+        }
+        let count = flood.open.cells().len();
+        self.front.resize(count, 0);
+        self.next.resize(count, 0);
+        self.planes = vec![[0; 2]; count];
+        let mut reached = 0;
+        for (brick, cells) in flood.first() {
+            self.front[brick] = cells;
+            self.planes[brick][0] = cells;
+            self.active.push(brick as u32);
+            reached += cells.count_ones() as usize;
+        }
+        self.reached.clear();
+        self.reached.push(reached);
+    }
+
+    pub(super) fn reached(&self) -> &[usize] {
+        &self.reached
+    }
+
+    pub(super) fn finish(&mut self, flood: &Flood) -> Levels {
+        let reached = self.reached.last().copied().unwrap_or(0);
+        let last = self.reached.partition_point(|cells| *cells < reached);
+        let planes = take(&mut self.planes).into();
+        Levels::new(
+            &flood.open,
+            planes,
+            last.next_multiple_of(4) as u32,
+            reached,
+        )
+    }
+
+    pub(super) fn advance(&mut self, flood: &Flood, cells: usize) -> Progress {
         let open = flood.open.cells();
         let size = flood.open.size();
         let (row, layer) = (size.x as usize, (size.x * size.z) as usize);
-        let first = flood.first();
         let (end, end_cell) = flood.end();
-        self.front.clear();
-        self.front.extend_from_slice(&first);
-        self.next.clear();
-        self.next.resize(open.len(), 0);
-        self.active.clear();
-        let bricks = first.iter().enumerate();
-        let bricks = bricks.filter(|(_, cells)| **cells != 0);
-        self.active.extend(bricks.map(|(brick, _)| brick as u32));
-        self.touched.clear();
-        let mut planes: Box<[_]> = first.iter().map(|cells| [*cells, 0]).collect();
-        let (mut level, mut count) = (0, 0);
+        let mut reached = self.reached.last().copied().unwrap_or(0);
         while !self.active.is_empty() {
-            let [low, high] = planes[end];
+            let level = self.reached.len() - 1;
+            let [low, high] = self.planes[end];
             if level % 4 == 0 && (low | high) & end_cell != 0 {
                 break;
             }
             if flood.is_cancelled() {
-                return None;
+                return Progress::Cancelled;
             }
-            level += 1;
+            if reached >= cells {
+                return Progress::Working;
+            }
             for &brick in &self.active {
                 let brick = brick as usize;
                 let front = take(&mut self.front[brick]);
                 let mut put = |brick: usize, cells: u64| {
-                    let [low, high] = planes[brick];
+                    let [low, high] = self.planes[brick];
                     let cells = cells & open[brick] & !(low | high);
                     if cells != 0 {
                         let next = &mut self.next[brick];
@@ -102,24 +147,22 @@ impl Cpu {
                     put(brick + layer, front >> 48);
                 }
             }
-            if !self.touched.is_empty() {
-                count = level;
-            }
-            let phase = level % 3 + 1;
-            let low = u64::from(phase & 1).wrapping_neg();
-            let high = u64::from(phase >> 1).wrapping_neg();
+            let phase = (level + 1) % 3 + 1;
+            let low = (phase as u64 & 1).wrapping_neg();
+            let high = (phase as u64 >> 1).wrapping_neg();
             for &brick in &self.touched {
                 let cells = self.next[brick as usize];
-                let planes = &mut planes[brick as usize];
+                let planes = &mut self.planes[brick as usize];
                 planes[0] |= cells & low;
                 planes[1] |= cells & high;
+                reached += cells.count_ones() as usize;
             }
+            self.reached.push(reached);
             swap(&mut self.front, &mut self.next);
             swap(&mut self.active, &mut self.touched);
             self.touched.clear();
         }
-        let count = u32::next_multiple_of(count, 4);
-        Some(Levels::new(&flood.open, planes, count))
+        Progress::Done
     }
 }
 

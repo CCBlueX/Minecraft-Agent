@@ -17,109 +17,135 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::Flood;
+use super::{Flood, Stages};
 use crate::math::IVec3;
+use std::cell::OnceCell;
 use std::time::Duration;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Work {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Work {
+    pub bricks: f64,
     pub cells: f64,
-    pub rounds: f64,
-    pub tiles: f64,
+    pub steps: f64,
 }
 
-impl Work {
-    pub fn expected(flood: &Flood) -> Self {
+/// @agent claude-opus-5-6
+#[derive(Debug)]
+pub(crate) struct Forecast {
+    pub bricks: f64,
+    pub way: f64,
+    pub open: OnceCell<f64>,
+}
+
+impl Forecast {
+    pub fn new(flood: &Flood) -> Self {
         let size = flood.open.size();
-        let volume = (flood.open.cells().len() * 64) as f64;
-        let open = flood.open.count() as f64;
         let way = flood.until.and_then(|until| {
             let at: IVec3 = (until - flood.open.min()) >> 2;
-            let goals = flood.goals.cells().iter().enumerate();
-            let goals = goals.filter(|(_, cells)| **cells != 0);
-            let steps = goals.map(|(brick, _)| {
-                let brick = brick as i32;
-                let row = brick / size.x;
-                let goal = IVec3::new(brick % size.x, row / size.z, row % size.z);
+            let steps = flood.first().map(|(brick, _)| {
+                let (brick, layer) = (brick as i32, size.x * size.z);
+                let goal = IVec3::new(brick % size.x, brick / layer, brick % layer / size.x);
                 (goal - at).abs().element_sum() * 4
             });
             steps.min()
         });
-        let way = way.unwrap_or((size * 4).element_sum());
-        let levels = 1.5 * f64::from(way) + 4.0;
-        let ball = 4.0 / 3.0 * levels.powi(3) * open / volume.max(1.0);
         Self {
-            cells: open.min(ball),
-            rounds: levels / 4.0,
-            tiles: Self::tiles(size),
+            bricks: flood.open.cells().len() as f64,
+            way: 1.5 * f64::from(way.unwrap_or(0)),
+            open: OnceCell::new(),
         }
     }
 
-    pub fn done(flood: &Flood, cells: usize, levels: u32) -> Self {
-        Self {
-            cells: cells as f64,
-            rounds: f64::from(levels) / 4.0,
-            tiles: Self::tiles(flood.open.size()),
+    pub fn rest(&self, reached: &[usize], open: impl FnOnce() -> usize) -> Work {
+        let steps = reached.len() as f64 - 1.0;
+        let cells = reached[reached.len() - 1] as f64;
+        let before = reached[reached.len() / 2].max(1) as f64;
+        let growth = (cells / before).log2().clamp(1.0, 3.0);
+        let more = if steps < self.way {
+            self.way - steps
+        } else {
+            steps
+        };
+        let rest = cells * ((1.0 + more / steps.max(1.0)).powf(growth) - 1.0);
+        let left = self.open.get_or_init(|| open() as f64) - cells;
+        Work {
+            bricks: self.bricks,
+            cells: rest.min(left.max(0.0)),
+            steps: more * (left / rest).clamp(0.0, 1.0),
         }
-    }
-
-    fn tiles(size: IVec3) -> f64 {
-        f64::from(((size + 3) / 4).element_product())
     }
 }
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Pace {
-    cpu_cell: f64,
-    gpu_start: f64,
-    gpu_tile: f64,
+struct Costs([f64; 2]);
+
+impl Costs {
+    fn time(&self, amounts: [f64; 2]) -> f64 {
+        self.0[0] * amounts[0] + self.0[1] * amounts[1]
+    }
+
+    fn learn(&mut self, amounts: [f64; 2], took: Duration) {
+        let parts = [self.0[0] * amounts[0], self.0[1] * amounts[1]];
+        let missing = took.as_secs_f64() - self.time(amounts);
+        let squares = parts[0] * parts[0] + parts[1] * parts[1];
+        for (cost, part) in self.0.iter_mut().zip(parts) {
+            *cost *= (1.0 + missing * part / squares.max(1.0E-18) / 3.0).clamp(0.5, 2.0);
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Pace {
+    cpu: Costs,
+    transfer: Costs,
+    flooding: Costs,
+    delay: f64,
 }
 
 impl Default for Pace {
     fn default() -> Self {
         Self {
-            cpu_cell: 7.0E-9,
-            gpu_start: 1.5E-3,
-            gpu_tile: 2.0E-8,
+            cpu: Costs([6.5E-9, 1.0E-9]),
+            transfer: Costs([6.0E-4, 1.0E-9]),
+            flooding: Costs([4.0E-6, 1.0E-9]),
+            delay: 1.0,
         }
     }
 }
 
 impl Pace {
     pub fn cpu(&self, work: &Work) -> Duration {
-        Duration::from_secs_f64(self.cpu_cell * work.cells)
+        Duration::from_secs_f64(self.cpu.time([work.cells, 0.0]))
     }
 
     pub fn gpu(&self, work: &Work) -> Duration {
-        Duration::from_secs_f64(self.gpu_start + self.gpu_tile * work.rounds * work.tiles)
+        let transfer = self.transfer.time([1.0, work.bricks]);
+        let flooding = self.flooding.time([work.steps, work.cells]);
+        Duration::from_secs_f64(self.delay * (transfer + flooding))
     }
 
     pub fn learn_cpu(&mut self, work: &Work, took: Duration) {
         if work.cells >= 10_000.0 {
-            let cell = took.as_secs_f64() / work.cells;
-            self.cpu_cell += (cell - self.cpu_cell) / 4.0;
+            self.cpu.learn([work.cells, work.bricks], took);
         }
     }
 
-    pub fn learn_gpu(&mut self, work: &Work, took: Duration) {
-        let steps = work.rounds * work.tiles;
-        let rest = took.as_secs_f64() - self.gpu_start;
-        if steps < 64.0 {
-            self.gpu_start += (took.as_secs_f64() - self.gpu_start) / 4.0;
-        } else if rest > 0.0 {
-            self.gpu_tile += (rest / steps - self.gpu_tile) / 4.0;
-        } else {
-            self.gpu_start = took.as_secs_f64() / 2.0;
-        }
+    pub fn learn_gpu(&mut self, work: &Work, stages: &Stages) {
+        let transfer = stages.upload + stages.readback;
+        self.transfer.learn([1.0, work.bricks], transfer);
+        let flooding = [work.steps, work.cells];
+        self.flooding.learn(flooding, stages.flooding);
+        self.delay = 1.0;
     }
 
     pub fn learn_late(&mut self) {
-        self.gpu_tile *= 4.0;
+        self.delay *= 4.0;
     }
 
     pub fn forget(&mut self) {
-        self.gpu_tile *= 0.99;
+        self.delay *= 0.99;
     }
 }

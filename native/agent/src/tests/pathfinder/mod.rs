@@ -23,6 +23,7 @@ mod flight;
 mod glide;
 mod goals;
 mod jumps;
+mod pace;
 mod reference;
 mod space;
 mod steps;

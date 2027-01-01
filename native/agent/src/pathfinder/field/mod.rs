@@ -29,8 +29,13 @@ mod pace;
 pub use cpu::Cpu;
 #[cfg(feature = "gpu")]
 pub use driver::Driver;
-pub use fields::{Backend, Choice, Fields, Filled, Reason, Report, Settings};
+pub use fields::{Backend, Choice, Fields, Filled, Reason, Report, Settings, Stages};
 pub use levels::Levels;
+#[cfg(test)]
+pub(crate) use {
+    fields::Guess,
+    pace::{Forecast, Pace, Work},
+};
 
 use crate::math::BlockPos;
 use crate::pathfinder::space::Bricks;
@@ -57,8 +62,10 @@ impl Flood {
         end.map_or((0, 0), |(brick, bit)| (brick, 1 << bit))
     }
 
-    fn first(&self) -> Box<[u64]> {
-        let cells = self.goals.cells().iter().zip(self.open.cells());
-        cells.map(|(goals, open)| goals & open).collect()
+    fn first(&self) -> impl Iterator<Item = (usize, u64)> {
+        let goals = self.goals.cells().iter().enumerate();
+        let goals = goals.filter(|(_, goals)| **goals != 0);
+        let cells = goals.map(|(brick, goals)| (brick, goals & self.open.cells()[brick]));
+        cells.filter(|(_, cells)| *cells != 0)
     }
 }

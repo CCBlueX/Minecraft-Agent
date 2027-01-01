@@ -20,10 +20,14 @@
 use super::field::random_flood;
 use crate::math::IVec3;
 use crate::pathfinder::field::{Backend, Choice, Cpu, Fields, Flood, Reason, Settings};
+#[cfg(feature = "gpu")]
+use crate::pathfinder::field::{Filled, Pace, Stages, Work};
 use crate::pathfinder::space::Bricks;
 use fastrand::Rng;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+#[cfg(feature = "gpu")]
+use std::time::{Duration, Instant};
 
 /// @agent claude-opus-5-6
 fn fields(choice: Choice) -> Fields {
@@ -148,8 +152,56 @@ fn chooses_by_time() {
         let filled = fields.fill(&flood).expect("nothing cancels it");
         assert_eq!(Some(filled.levels), Cpu::default().fill(&flood));
         reasons.push(filled.report.reason);
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(100));
     }
     assert!(!reasons.contains(&Reason::Asked), "{reasons:?}");
     assert!(!reasons.contains(&Reason::Missing), "{reasons:?}");
+}
+
+/// @agent claude-opus-5-6
+#[cfg(feature = "gpu")]
+fn fill_handed_over(flood: &Flood, cpu: Duration, gpu: Duration) -> Filled {
+    let fields = fields(Choice::Auto);
+    let cells = flood.open.count() as f64;
+    let work = Work {
+        bricks: flood.open.cells().len() as f64,
+        cells,
+        steps: f64::from((flood.open.size() * 4).element_sum()),
+    };
+    let stages = Stages {
+        flooding: gpu,
+        ..Stages::default()
+    };
+    let began = Instant::now();
+    loop {
+        *fields.pace() = Pace::default();
+        for _ in 0..40 {
+            fields.pace().learn_cpu(&work, cpu);
+            fields.pace().learn_gpu(&work, &stages);
+        }
+        let filled = fields.fill(flood).expect("nothing cancels it");
+        assert_eq!(Some(&filled.levels), Cpu::default().fill(flood).as_ref());
+        if filled.report.reason != Reason::Starting || began.elapsed() > Duration::from_secs(20) {
+            return filled;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn hands_over_to_the_gpu() {
+    let flood = open_flood(IVec3::new(24, 16, 24));
+    let filled = fill_handed_over(&flood, Duration::from_secs(100), Duration::from_secs(5));
+    assert_eq!(filled.report.backend, Backend::Gpu);
+    assert_eq!(filled.report.reason, Reason::Faster);
+}
+
+#[cfg(feature = "gpu")]
+#[test]
+fn goes_on_when_the_gpu_is_late() {
+    let flood = open_flood(IVec3::new(24, 16, 24));
+    let filled = fill_handed_over(&flood, Duration::from_secs(1), Duration::from_nanos(1));
+    assert_eq!(filled.report.backend, Backend::Cpu);
+    assert_eq!(filled.report.reason, Reason::Late);
 }
