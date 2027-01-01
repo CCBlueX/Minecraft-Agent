@@ -159,7 +159,7 @@ async fn run<M>(name: &str, plugins: impl Plugins<M>, is_agent: bool) -> Vec<Wal
 }
 
 /// @agent claude-opus-5-6
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
 async fn the_agent_reaches_every_goal() {
     let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin);
@@ -171,7 +171,7 @@ async fn the_agent_reaches_every_goal() {
 }
 
 /// @agent claude-opus-5-6
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
 async fn azalea_walks_the_same_courses() {
     let plugins = (

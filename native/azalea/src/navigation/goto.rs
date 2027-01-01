@@ -60,14 +60,14 @@ pub(super) fn listen_to_goto(
         pathfinder.goal = Some(Arc::clone(&event.goal));
         pathfinder.opts = Some(event.opts.clone());
         pathfinder.is_calculating = true;
-        navigation.options.can_break = allows_mining(&event.opts);
         let passage = navigation.options.passage();
         let pos = block_pos(state.player.pos);
         let goal = Foreign {
             goal: Arc::clone(&event.goal),
-            terrain: terrains.at(world, &navigation.rules, passage, pos),
+            terrain: terrains.at(world, &navigation.rules.0, passage, pos),
         };
         navigation.walk_to(Arc::new(goal));
+        navigation.allows_mining = Some(allows_mining(&event.opts));
     }
 }
 

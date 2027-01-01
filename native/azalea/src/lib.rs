@@ -29,7 +29,7 @@ pub use client::AgentClientExt;
 pub use minecraft_agent as agent;
 pub use motion::PlayerState;
 pub use navigation::{NavigationEvent, Options};
-pub use rules::{RuleTable, Rules};
+pub use rules::{RuleTable, Rules, SharedRules};
 pub use world::SharedWorld;
 
 use azalea::DefaultPlugins;

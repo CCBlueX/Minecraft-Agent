@@ -84,13 +84,19 @@ impl<T: Rules> Host for Server<'_, T> {
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn compile(rules: &impl Rules) -> Arc<terrain::Rules> {
-    Arc::new(terrain::Rules::new(registry(), &Server(rules)))
+#[derive(Clone, Debug)]
+pub struct SharedRules(pub(crate) Arc<terrain::Rules>);
+
+impl SharedRules {
+    pub fn new(rules: &impl Rules) -> Self {
+        Self(Arc::new(terrain::Rules::new(registry(), &Server(rules))))
+    }
 }
 
-/// @agent claude-opus-5-6
-pub(crate) fn vanilla() -> Arc<terrain::Rules> {
-    static VANILLA: LazyLock<Arc<terrain::Rules>> =
-        LazyLock::new(|| Arc::new(terrain::Rules::vanilla(registry())));
-    Arc::clone(&VANILLA)
+impl Default for SharedRules {
+    fn default() -> Self {
+        static VANILLA: LazyLock<Arc<terrain::Rules>> =
+            LazyLock::new(|| Arc::new(terrain::Rules::vanilla(registry())));
+        Self(Arc::clone(&VANILLA))
+    }
 }

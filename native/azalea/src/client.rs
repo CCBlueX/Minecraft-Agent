@@ -18,7 +18,7 @@
  */
 
 use crate::navigation::{Navigation, Options};
-use crate::rules::{Rules, compile};
+use crate::rules::SharedRules;
 use azalea::Client;
 use azalea::ecs::prelude::*;
 use minecraft_agent::navigation::Ending;
@@ -39,7 +39,7 @@ pub trait AgentClientExt {
 
     fn is_walking(&self) -> bool;
 
-    fn set_rules(&self, rules: &impl Rules);
+    fn set_rules(&self, rules: &SharedRules);
 
     fn set_options(&self, options: Options);
 }
@@ -81,9 +81,8 @@ impl AgentClientExt for Client {
         navigation.is_ok_and(|navigation| !navigation.navigator.is_done())
     }
 
-    fn set_rules(&self, rules: &impl Rules) {
-        let rules = compile(rules);
-        change(self, |navigation| navigation.rules = rules);
+    fn set_rules(&self, rules: &SharedRules) {
+        change(self, |navigation| navigation.rules = rules.clone());
     }
 
     fn set_options(&self, options: Options) {

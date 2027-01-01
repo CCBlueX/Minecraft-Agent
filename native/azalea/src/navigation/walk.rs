@@ -20,7 +20,7 @@
 use super::body::{Bot, Limbs};
 use super::options::Options;
 use super::terrains::Terrains;
-use crate::rules::vanilla;
+use crate::rules::SharedRules;
 use crate::vec::dvec3;
 use azalea::ecs::prelude::*;
 use azalea::entity::{HasClientLoaded, LocalEntity, Position};
@@ -29,7 +29,6 @@ use bevy_tasks::{AsyncComputeTaskPool, Task, block_on};
 use minecraft_agent::math::{DVec3, block_pos};
 use minecraft_agent::navigation::{Ending, Event, Navigator};
 use minecraft_agent::pathfinder::route::{Goal, Near, Outcome};
-use minecraft_agent::pathfinder::terrain::Rules;
 use minecraft_agent::pathfinder::walk::{Route, Search};
 use std::mem;
 use std::sync::Arc;
@@ -44,12 +43,13 @@ pub struct NavigationEvent {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Component)]
+#[derive(Component, Default)]
 pub(crate) struct Navigation {
     pub navigator: Navigator,
     pub options: Options,
-    pub rules: Arc<Rules>,
+    pub rules: SharedRules,
     pub following: Option<Following>,
+    pub allows_mining: Option<bool>,
     walks: u64,
     ending: Option<Ending>,
     search: Option<Task<Outcome<Route>>>,
@@ -63,25 +63,12 @@ pub(crate) struct Following {
     pub seen_at: Option<DVec3>,
 }
 
-impl Default for Navigation {
-    fn default() -> Self {
-        Self {
-            navigator: Navigator::default(),
-            options: Options::default(),
-            rules: vanilla(),
-            following: None,
-            walks: 0,
-            ending: None,
-            search: None,
-        }
-    }
-}
-
 impl Navigation {
     pub fn walk_to(&mut self, goal: Arc<dyn Goal>) -> u64 {
         self.following = None;
         self.search = None;
         self.ending = None;
+        self.allows_mining = None;
         self.walks += 1;
         self.navigator.walk_to(goal);
         self.walks
@@ -169,14 +156,18 @@ pub(super) fn navigate(
         let player = bot.state.player;
         let pos = block_pos(player.pos);
         let passage = navigation.options.passage();
-        let terrain = terrains.at(bot.world, &navigation.rules, passage, pos);
+        let terrain = terrains.at(bot.world, &navigation.rules.0, passage, pos);
         let navigator = &mut navigation.navigator;
         if navigation.search.as_ref().is_some_and(Task::is_finished)
             && let Some(search) = navigation.search.take()
         {
             navigator.accept(block_on(search), &terrain);
         }
-        let options = &navigation.options;
+        let can_break = navigation.options.can_break;
+        let options = Options {
+            can_break: navigation.allows_mining.unwrap_or(can_break),
+            ..navigation.options.clone()
+        };
         let abilities = || options.abilities(bot.inventory, bot.state.motion.traits());
         if let Some(search) = navigator.next_search(&player, &terrain, abilities) {
             match start(search) {

@@ -221,7 +221,7 @@ async fn walk(bot: Client, lane: usize, console: Console) -> (usize, DVec3) {
 }
 
 /// @agent claude-opus-5-6
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
 async fn the_server_corrects_no_move() {
     let server = Server::start("motion");

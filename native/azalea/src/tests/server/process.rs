@@ -39,6 +39,7 @@ gamemode=survival
 max-players=500
 view-distance=5
 simulation-distance=5
+entity-broadcast-range-percentage=10
 allow-flight=true
 enforce-secure-profile=false
 pause-when-empty-seconds=-1
@@ -137,6 +138,7 @@ impl Server {
             "spawn_mobs false",
             "random_tick_speed 0",
             "fall_damage false",
+            "locator_bar false",
         ] {
             server.console.run(&format!("gamerule {rule}"));
         }

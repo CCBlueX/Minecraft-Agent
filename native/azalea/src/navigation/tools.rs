@@ -37,7 +37,7 @@ const KEPT_TABLES: usize = 16;
 static TABLES: Mutex<Vec<(Vec<ItemStack>, Arc<[f32]>)>> = Mutex::new(Vec::new());
 
 /// @agent claude-opus-5-6
-pub(super) fn break_ticks(inventory: &Inventory) -> Arc<[f32]> {
+pub(crate) fn break_ticks(inventory: &Inventory) -> Arc<[f32]> {
     let menu = &inventory.inventory_menu;
     let hotbar = hotbar(menu);
     let mut tables = TABLES.lock();
@@ -64,12 +64,12 @@ pub(super) fn break_ticks(inventory: &Inventory) -> Arc<[f32]> {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn hotbar(menu: &Menu) -> Vec<ItemStack> {
+pub(crate) fn hotbar(menu: &Menu) -> Vec<ItemStack> {
     menu.slots()[menu.hotbar_slots_range()].to_vec()
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn placed_state(item: &ItemStack) -> Option<BlockState> {
+pub(crate) fn placed_state(item: &ItemStack) -> Option<BlockState> {
     static PLACEABLE: LazyLock<HashMap<ItemKind, BlockState>> = LazyLock::new(|| {
         let count = registry().states().len() as u32;
         let states = (0..count).filter_map(|id| BlockState::try_from(id).ok());
@@ -112,7 +112,7 @@ fn is_plain(state: u16) -> bool {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn count_placeable(inventory: &Inventory) -> u32 {
+pub(crate) fn count_placeable(inventory: &Inventory) -> u32 {
     let items = hotbar(&inventory.inventory_menu);
     let counts = items.iter().filter(|item| placed_state(item).is_some());
     counts.map(|item| item.count() as u32).sum()

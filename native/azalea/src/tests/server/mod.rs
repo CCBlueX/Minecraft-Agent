@@ -25,6 +25,7 @@ pub use swarm::{bot_name, join};
 
 use azalea::ClientInformation;
 use azalea::app::{App, Plugin, Update};
+use azalea::ecs::error::{FallbackErrorHandler, warn};
 use azalea::ecs::prelude::*;
 use azalea::entity::LocalEntity;
 use azalea::packet::game::ReceiveGamePacketEvent;
@@ -56,6 +57,7 @@ pub struct CorrectionPlugin;
 
 impl Plugin for CorrectionPlugin {
     fn build(&self, app: &mut App) {
+        app.insert_resource(FallbackErrorHandler(warn));
         app.add_systems(Update, (add_corrections, count_corrections).chain());
     }
 }

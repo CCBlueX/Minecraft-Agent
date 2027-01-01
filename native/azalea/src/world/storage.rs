@@ -50,7 +50,7 @@ impl WatchedChunks {
         };
         for pos in watched.chunks() {
             if let Some(chunk) = watched.chunks.get(pos) {
-                watched.copy(*pos, &chunk.read());
+                watched.copy(*pos, &chunk.read(), None);
             }
         }
         watched.columns = watched.chunks().into_iter().copied().collect();
@@ -61,18 +61,26 @@ impl WatchedChunks {
         &self.world
     }
 
-    fn copy(&self, pos: ChunkPos, chunk: &Chunk) {
+    fn copy(&self, pos: ChunkPos, chunk: &Chunk, known: Option<&Chunk>) {
         let min_section = self.chunks.min_y() >> 4;
         let sections = chunk
             .sections
             .iter()
-            .zip(min_section..)
-            .map(|(section, y)| {
+            .enumerate()
+            .filter(|(index, section)| {
+                let known = known.and_then(|known| known.sections.get(*index));
+                known.is_none_or(|known| known.states != section.states)
+            })
+            .map(|(index, section)| {
+                let y = min_section + index as i32;
                 let pos = SectionPos::new(pos.x, y, pos.z);
                 let (palette, placed) = copy_section(section, pos);
                 (pos, palette, placed)
             });
         let sections: Vec<_> = sections.collect();
+        if sections.is_empty() {
+            return;
+        }
         let mut world = self.world.write();
         for (pos, palette, placed) in sections {
             if let Err(error) = world.put_section(pos, &palette, placed) {
@@ -111,7 +119,12 @@ impl ChunkStorageTrait for WatchedChunks {
     }
 
     fn upsert(&mut self, pos: ChunkPos, chunk: Chunk) -> Arc<RwLock<Chunk>> {
-        self.copy(pos, &chunk);
+        let known = self.chunks.get(&pos);
+        self.copy(
+            pos,
+            &chunk,
+            known.as_ref().map(|known| known.read()).as_deref(),
+        );
         let chunk = self.chunks.upsert(pos, chunk);
         if self.columns.insert(pos) {
             self.sweep();

@@ -20,4 +20,6 @@
 mod blocks;
 mod courses;
 mod motion;
+mod navigation;
 mod server;
+mod swarm;

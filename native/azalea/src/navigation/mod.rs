@@ -22,7 +22,7 @@ mod goals;
 mod goto;
 mod options;
 mod terrains;
-mod tools;
+pub(crate) mod tools;
 mod walk;
 
 pub(crate) use walk::Navigation;
