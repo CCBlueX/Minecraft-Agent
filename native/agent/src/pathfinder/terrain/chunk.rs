@@ -63,23 +63,14 @@ pub(crate) struct Specials {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Page {
     columns: [Column; COLUMNS],
     specials: Option<Box<Specials>>,
     edges: OnceLock<Box<Edges>>,
 }
 
-static NOTHING: Page = Page {
-    columns: [Column {
-        clear: 0,
-        solid: 0,
-        stand: 0,
-        node: 0,
-    }; COLUMNS],
-    specials: None,
-    edges: OnceLock::new(),
-};
+static NOTHING: Page = Page::empty();
 
 static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
     Arc::new(Page {
@@ -93,6 +84,20 @@ static AIR: LazyLock<Arc<Page>> = LazyLock::new(|| {
 });
 
 impl Page {
+    const fn empty() -> Self {
+        let column = Column {
+            clear: 0,
+            solid: 0,
+            stand: 0,
+            node: 0,
+        };
+        Self {
+            columns: [column; COLUMNS],
+            specials: None,
+            edges: OnceLock::new(),
+        }
+    }
+
     pub fn nothing() -> &'static Self {
         &NOTHING
     }
@@ -191,7 +196,7 @@ impl Chunk {
             })
             .collect();
         let words = height.div_ceil(4);
-        let mut pages: Vec<Page> = vec![NOTHING.clone(); words];
+        let mut pages: Vec<Page> = (0..words).map(|_| Page::empty()).collect();
         let mut column = vec![Cells::default(); words];
         for index in 0..COLUMNS {
             let (x, z) = ((index / WIDTH) as i32 - 1, (index % WIDTH) as i32 - 1);

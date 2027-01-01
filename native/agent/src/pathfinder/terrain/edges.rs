@@ -29,7 +29,7 @@ pub(crate) struct Edge {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Edges {
     columns: [Edge; 256],
     takeoffs: Spots,
@@ -37,7 +37,7 @@ pub(crate) struct Edges {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub(crate) struct Spots {
     columns: [u64; 256],
     any: u64,
