@@ -71,10 +71,6 @@ fn is_moving(motion: DVec3) -> bool {
 }
 
 impl VoidRescue {
-    pub fn is_rescuing(&self) -> bool {
-        self.is_falling
-    }
-
     fn watch(&mut self, body: &dyn Body, region: &Region) {
         let (player, still) = (body.player(), body.rotation().still());
         if player.on_ground {
