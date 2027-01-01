@@ -164,7 +164,8 @@ public class Leap {
      */
     private fun takeOffNow(state: PlayerMotion, yRot: Float, step: Step, best: Jump?, jumps: Jumps): Jump? {
         val runsOff = best != null && !best.jumps && best.margin >= Jumps.GOOD_MARGIN
-        val isAcrossGap = step.feet.horizontalDistanceToSqr(state.x, state.z) > 4.0 && faces(state, yRot, step.feet)
+        val distance = step.feet.horizontalDistanceToSqr(state.x, state.z)
+        val isAcrossGap = distance > Mth.square(GAP_DISTANCE) && faces(state, yRot, step.feet)
         return if (isAcrossGap && !runsOff) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
     }
 
@@ -266,6 +267,11 @@ public class Leap {
         const val READY_SPEED = 0.03
         const val STILL_TICKS = 5
         const val LIVE_MARGIN = 0.35
+
+        /**
+         * From how far a jump over one block, started in the middle of the last, takes off at once.
+         */
+        const val GAP_DISTANCE = 1.7
         const val TIGHT_MARGIN = 0.05
 
         /**
