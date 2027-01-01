@@ -156,7 +156,7 @@ internal suspend fun Agent.findLava(digs: Boolean, isNear: (BlockPos) -> Boolean
     return Direction.Plane.HORIZONTAL.filter { it != facing.opposite }.sortedBy { it != facing }.any { direction ->
         listener.step("tunnelling for lava towards $direction at y=${body.player.blockY}")
         digTunnel(direction, 48, ::goesOn) > 0
-    } || explore()
+    } || crossCave(start.relative(facing, CAVE_WIDTH)) || explore()
 }
 
 /**
