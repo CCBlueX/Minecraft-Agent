@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "change": "feat(native): entity and inventory views",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 171, "cachedInput": 25823683, "cacheWrite": 628276, "output": 102418 },
+      "usd": 12.24
+    }
+  ]
+}
