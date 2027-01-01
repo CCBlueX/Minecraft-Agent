@@ -1,0 +1,6 @@
+name: SeedRun
+version: "${version}"
+main: net.ccbluex.agent.v26_4_1.paper.speedrun.SeedRun
+api-version: "26.4.1"
+description: Plays one speedrun on this world's seed and stops the server
+libraries: ${libraries}
