@@ -100,6 +100,22 @@ fn traits() -> impl Strategy<Value = MotionTraits> {
 
 proptest! {
     #[test]
+    fn ticks_without_allocating(columns in columns(), keys in keys()) {
+        let region = terrain(Mechanics::V26_4_1, &columns);
+        let motion = Motion::new(Mechanics::V26_4_1, MotionTraits::default());
+        let mut player = Player::standing_at(DVec3::new(8.5, 10.0, 8.5));
+        player.tick(&region, &motion, &Input::default());
+        let counted = allocation_counter::measure(|| {
+            for (input, ticks) in &keys {
+                for _ in 0..*ticks {
+                    player.tick_anywhere(&region, &motion, input);
+                }
+            }
+        });
+        prop_assert_eq!(counted.count_total, 0);
+    }
+
+    #[test]
     fn plain_ground_moves_as_any_ground(
         columns in columns(),
         keys in keys(),

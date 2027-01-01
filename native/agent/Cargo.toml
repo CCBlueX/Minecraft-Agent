@@ -17,5 +17,16 @@ thiserror = "2"
 
 [dev-dependencies]
 minecraft-agent = { path = ".", features = ["testing"] }
+allocation-counter = "0.8"
+divan = "0.1"
+fastrand = "2"
 proptest = { version = "1", default-features = false, features = ["std"] }
 rstest = { version = "0.29", default-features = false }
+
+[[bench]]
+name = "player"
+harness = false
+
+[[bench]]
+name = "world"
+harness = false
