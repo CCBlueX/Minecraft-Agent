@@ -31,12 +31,14 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
 
 /**
- * Digs netherrack around until it carries enough blocks to bridge a lava lake, or none is left in reach.
+ * Digs netherrack around until it carries enough blocks to bridge a lava lake, or none is left in reach. It does not
+ * beside a portal, which would take it back.
  *
  * @agent claude-opus-5-6
  */
 @OptIn(ExperimentalAgentApi::class)
 internal suspend fun Agent.digBridgeBlocks() {
+    if (isByPortal()) return
     repeat(MAX_ROUNDS) {
         val cells = if (bridgeBlocks() < BRIDGE_BLOCKS) netherrackInReach() else emptyList()
         if (cells.isEmpty() || !body.player.isAlive) return
@@ -47,6 +49,12 @@ internal suspend fun Agent.digBridgeBlocks() {
         pickUpItems(body.player.position(), radius = PICKUP_RANGE, limitTicks = PICKUP_TICKS)
     }
 }
+
+@OptIn(ExperimentalAgentApi::class)
+private fun Agent.isByPortal(): Boolean =
+    body.level.nearestBlocks(body.player.blockPosition(), PORTAL_RANGE, PORTAL_RANGE, 1) { _, state ->
+        state.`is`(Blocks.NETHER_PORTAL)
+    }.isNotEmpty()
 
 private fun Agent.bridgeBlocks(): Int {
     val inventory = body.player.inventory
@@ -62,7 +70,8 @@ private fun Agent.netherrackInReach(): List<BlockPos> {
     }
 }
 
-private const val BRIDGE_BLOCKS = 96
+private const val BRIDGE_BLOCKS = 64
+private const val PORTAL_RANGE = 6
 private const val BATCH = 24
 private const val MAX_ROUNDS = 6
 private const val PICKUP_RANGE = 5.0

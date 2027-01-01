@@ -34,6 +34,7 @@ import net.ccbluex.agent.skills.portal.castNetherPortal
 import net.ccbluex.agent.skills.stronghold.StrongholdEstimate
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.MobEffects
 import java.util.Locale
@@ -181,7 +182,7 @@ public suspend fun Agent.searchNetherStructure(
         digBridgeBlocks()
         listener.step("searching ${structure.name.lowercase(Locale.ROOT)} towards ${next.toShortString()}")
         walkNetherSafely(Vec3.atBottomCenterOf(next), arrivalRadius = 12.0, ::detect)?.let { return it }
-        if (!body.player.isAlive) break
+        if (!body.player.isAlive || body.level.dimension() != Level.NETHER) return null
         walkedTo += next
     }
     return detect()
@@ -271,7 +272,8 @@ private suspend fun <T> Agent.walkNetherSafely(target: Vec3, arrivalRadius: Doub
     try {
         tickUntil { elapsed ->
             if (elapsed % DETECT_TICKS == 0) found = detect()
-            found != null || !body.player.isAlive || elapsed >= WAYPOINT_TICK_LIMIT || isOver()
+            found != null || !body.player.isAlive || body.level.dimension() != Level.NETHER ||
+                elapsed >= WAYPOINT_TICK_LIMIT || isOver()
         }
     } finally {
         navigator.stop()
