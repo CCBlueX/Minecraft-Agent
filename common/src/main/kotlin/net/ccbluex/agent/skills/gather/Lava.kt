@@ -81,7 +81,7 @@ public suspend fun Agent.fillWater(): Boolean {
  */
 private suspend fun Agent.digToWater(): Boolean = depth() > WATER_DEPTH && digToPool(
     Blocks.WATER,
-    isNear = { it.y < body.player.blockY + WATER_RISE },
+    isNear = { ticksToDig(it) < depth() * STAIR_TICKS },
     goesOn = { waterBeside(it) == null },
 )
 
@@ -198,7 +198,6 @@ private fun Agent.findPools(fluid: Block, isGood: (BlockPos) -> Boolean): Sequen
 private const val POOL_RADIUS = 64
 private const val MAX_POOL_TICKS = 4_000.0
 private const val WATER_DEPTH = 16
-private const val WATER_RISE = 24
 private const val WALL = 8
 private const val POOLS = 24
 private const val MAX_POOLS = 2

@@ -103,7 +103,7 @@ internal fun Agent.ticksToDig(target: BlockPos): Double {
 
 private fun ticksToDig(feet: BlockPos, start: BlockPos, target: BlockPos): Double =
     hypot((start.x - feet.x).toDouble(), (start.z - feet.z).toDouble()) * WALK_TICKS +
-        abs(start.y - target.y) * SHAFT_TICKS +
+        if (target.y > start.y) { (target.y - start.y) * STAIR_TICKS } else { (start.y - target.y) * SHAFT_TICKS } +
         (abs(start.x - target.x) + abs(start.z - target.z)) * TUNNEL_TICKS
 
 /**
@@ -132,6 +132,7 @@ private const val BESIDE = 4
 private const val FARTHER = 12
 private const val WALK_TICKS = 6.0
 private const val SHAFT_TICKS = 21.0
+internal const val STAIR_TICKS = 60.0
 private const val TUNNEL_TICKS = 40.0
 private const val DETOUR = 4
 private const val MAX_STALLS = 4

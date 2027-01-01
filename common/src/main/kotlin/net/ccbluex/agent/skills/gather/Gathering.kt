@@ -163,9 +163,9 @@ internal fun Agent.isTree(pos: BlockPos): Boolean {
 }
 
 /**
- * Looks further where none of [resource] is in sight: walks to trees farther off or on to new ground for them, mines
- * down a staircase for stone and a shaft for ores above their height, and tunnels along at the ore's height until one
- * shows in a wall. It digs on the way it faces, as along the tunnel it dug before, and turns to another side where
+ * Looks further where none of [resource] is in sight: walks to trees or gravel farther off or on to new ground for them,
+ * mines down a staircase for stone and a shaft for ores above their height, and tunnels along at the ore's height until
+ * one shows in a wall. It digs on the way it faces, as along the tunnel it dug before, and turns to another side where
  * that is blocked. Whether it got anywhere.
  *
  * @agent claude-opus-5-5
@@ -178,7 +178,7 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
     val name = resource.name.lowercase(Locale.ROOT)
     val height = resource.depth
     return when {
-        resource == Resource.GRAVEL && depth() <= SHALLOW ->
+        resource == Resource.GRAVEL ->
             walkToSurface("gravel", 3.0) { it.`is`(Blocks.GRAVEL) } || explore()
         resource == Resource.LOGS -> walkToSurface("trees", 8.0) { it.`is`(BlockTags.LEAVES) } || explore()
         resource == Resource.STONE -> directions.any { direction ->
@@ -211,20 +211,20 @@ private suspend fun Agent.crossCave(direction: Direction): Boolean {
 }
 
 /**
- * Less deep than this, new ground above shows more than a tunnel.
+ * Less deep than this, a block is walked to, not dug to.
  */
 private const val SHALLOW = 8
 
 private const val CAVE_WIDTH = 16
 
-private const val FAR = 40
+private const val FAR = 64
 private const val FAR_DEPTH = 80
 private const val MAX_DIG_TICKS = 2_500.0
 
 /**
  * How many blocks farther off, the soonest dug to first, it thinks about.
  */
-private const val CANDIDATES = 48
+private const val CANDIDATES = 128
 
 /**
  * From this near, the way to a block is part of mining it.
