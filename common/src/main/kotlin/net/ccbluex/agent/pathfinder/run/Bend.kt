@@ -61,29 +61,19 @@ internal class Bend(private val curve: Curve, air: Int) {
      * @agent gemini-4-neon
      */
     fun flight(distance: Double, push: Double, gain: Double): Flight? {
-        val distSqr = distance * distance
-        var part = -1
-        for (candidate in 1..PARTS) {
-            val wx = wayX[candidate] * gain
-            val wz = wayZ[candidate] * gain + push
-            if (wx * wx + wz * wz <= distSqr) {
-                part = candidate
-                break
-            }
-        }
-        if (part < 0) {
-            return null
-        }
-        val fx = wayX[part - 1] * gain
-        val fz = wayZ[part - 1] * gain + push
-        val ex = wayX[part] * gain
-        val ez = wayZ[part] * gain + push
-        val furtherDist = Mth.length(fx, fz)
-        val endDist = Mth.length(ex, ez)
-        val excess = furtherDist - endDist
-        val back = ((distance - endDist) / maxOf(excess, TOLERANCE)).coerceAtMost(1.0)
-        return Flight(bent(part - back), Vec3(Mth.lerp(back, ex, fx), 0.0, Mth.lerp(back, ez, fz)))
+        val part = (1..PARTS).firstOrNull { reach(it, push, gain) <= distance } ?: return null
+        val end = reach(part, push, gain)
+        val back = ((distance - end) / maxOf(reach(part - 1, push, gain) - end, TOLERANCE)).coerceAtMost(1.0)
+        val way = Vec3(
+            Mth.lerp(back, wayX[part], wayX[part - 1]) * gain,
+            0.0,
+            Mth.lerp(back, wayZ[part], wayZ[part - 1]) * gain + push,
+        )
+        return Flight(bent(part - back), way)
     }
+
+    private fun reach(part: Int, push: Double, gain: Double): Double =
+        Mth.length(wayX[part] * gain, wayZ[part] * gain + push)
 
     companion object {
         private const val PARTS = 32
