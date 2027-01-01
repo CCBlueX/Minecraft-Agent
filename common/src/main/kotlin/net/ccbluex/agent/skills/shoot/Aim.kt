@@ -29,26 +29,11 @@ import net.ccbluex.agent.math.ViewRotation
  * @agent claude-opus-5-6
  */
 public class Aim internal constructor(
-    internal val launch: Launch,
-    internal val target: Target,
-    private val hitMap: HitMap,
-    internal val flight: Flight,
-) {
-    public val rotation: ViewRotation get() = flight.rotation
-
-    public val hitChance: Double = hitMap.hitChance(launch.arrivalOf(flight))
+    public val rotation: ViewRotation,
+    public val hitChance: Double,
 
     /**
      * Ticks the arrow flies until it gets there.
      */
-    public val flightTicks: Double get() = flight.ticks
-
-    internal val distance: Double get() = launch.eye.distanceTo(target.pos)
-
-    internal val visibleShare: Double get() = hitMap.visibleShare(launch::isVisible)
-
-    /**
-     * The same arrow along [view] instead.
-     */
-    internal fun along(view: ViewRotation): Aim = Aim(launch, target, hitMap, Flight(view, flight.ticks))
-}
+    public val flightTicks: Double,
+)

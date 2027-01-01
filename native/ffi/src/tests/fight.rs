@@ -28,7 +28,7 @@ use crate::fight::{
 use crate::follower::{Hit, Pressed, View};
 use crate::item::ItemStack;
 use crate::player::Player;
-use crate::puppet::{Actions, Candidate};
+use crate::puppet::{Actions, Candidate, Offset};
 use crate::rules::{Rules, SkillLevel};
 use crate::senses::ma_senses_free;
 use crate::terrain::ma_terrain_free;
@@ -159,6 +159,34 @@ const STANCE: Stance = Stance {
 };
 
 /// @agent claude-opus-5-6
+extern "C" fn are_allies(_: *mut c_void, one: i32, other: i32) -> i32 {
+    (one == other).into()
+}
+
+/// @agent claude-opus-5-6
+extern "C" fn required_hit_chance(_: *mut c_void, _: f64, _: u32) -> f64 {
+    0.5
+}
+
+/// @agent claude-opus-5-6
+extern "C" fn offsets_after(_: *mut c_void, ticks: f64, out: *mut Offset, capacity: u32) -> u32 {
+    assert!(capacity >= 1);
+    let offset = Offset {
+        offset: [0.0, 0.0, 0.2 * ticks],
+        deviation: [0.1; 3],
+        weight: 1.0,
+        correlation: 0.0,
+    };
+    unsafe { *out = offset };
+    1
+}
+
+/// @agent claude-opus-5-6
+extern "C" fn offset_after(_: *mut c_void, ticks: f64, out: *mut [f64; 3]) {
+    unsafe { *out = [0.0, 0.0, 0.2 * ticks] };
+}
+
+/// @agent claude-opus-5-6
 pub(super) fn actions(seen: &mut Seen) -> Actions {
     Actions {
         context: ptr::from_mut(seen).cast(),
@@ -173,6 +201,10 @@ pub(super) fn actions(seen: &mut Seen) -> Actions {
         release_item: nothing,
         score: backwards,
         decide,
+        are_allies,
+        required_hit_chance,
+        offsets_after,
+        offset_after,
     }
 }
 
@@ -266,7 +298,7 @@ fn lays_out_what_kotlin_writes() {
         (size_of::<Candidate>(), offset_of!(Candidate, entity)),
         (56, 40)
     );
-    assert_eq!(size_of::<Actions>(), 12 * size_of::<usize>());
+    assert_eq!(size_of::<Actions>(), 16 * size_of::<usize>());
 }
 
 #[test]

@@ -21,11 +21,16 @@ mod archer;
 pub(crate) mod hit_map;
 mod launch;
 mod launcher;
+mod mixture;
 mod pearl;
 mod release;
+mod request;
 mod shooting;
+mod trust;
 
 pub use archer::{Aim, Archer, required_hit_chance};
 pub use launch::Clearance;
 pub use launcher::Launcher;
+pub use mixture::Mixture;
 pub use pearl::{Landing, Pearl};
+pub use request::{Request, Stance};

@@ -23,20 +23,26 @@ use crate::world::Region;
 const HALF_WIDTH: f64 = 0.295;
 
 /// @agent claude-opus-5-6
-fn is_in_block(region: &Region, bounds: &Aabb) -> bool {
+fn blocks(region: &Region, bounds: &Aabb) -> impl Iterator<Item = Aabb> {
     let (low, high) = (block_pos(bounds.min - DVec3::Y), block_pos(bounds.max));
-    for x in low.x..=high.x {
-        for z in low.z..=high.z {
-            for y in low.y..=high.y {
-                let pos = BlockPos::new(x, y, z);
-                let mut parts = region.collision_shape(pos).boxes().iter();
-                if parts.any(|part| part.moved(pos.as_dvec3()).intersects(bounds)) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
+    let columns = (low.x..=high.x).flat_map(move |x| (low.z..=high.z).map(move |z| (x, z)));
+    let cells =
+        columns.flat_map(move |(x, z)| (low.y..=high.y).map(move |y| BlockPos::new(x, y, z)));
+    let parts = cells.flat_map(|pos| {
+        let parts = region.collision_shape(pos).boxes().iter();
+        parts.map(move |part| part.moved(pos.as_dvec3()))
+    });
+    parts.filter(|part| part.intersects(bounds))
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn is_in_block(region: &Region, bounds: &Aabb) -> bool {
+    blocks(region, bounds).next().is_some()
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn top_in_block(region: &Region, bounds: &Aabb) -> f64 {
+    blocks(region, bounds).fold(f64::NEG_INFINITY, |top, part| top.max(part.max.y))
 }
 
 /// @agent claude-opus-5-6

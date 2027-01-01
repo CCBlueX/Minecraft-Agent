@@ -21,6 +21,7 @@ package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.world.entity.Creeper
 import net.ccbluex.agent.world.entity.Entity
@@ -57,15 +58,16 @@ public class NativeSenses(registry: NativeRegistry) {
         create(Arena.ofAuto(), FREE) { out -> NEW.invoke(catalog.segment, out) }
 
     /**
-     * Replaces everything shown before with [player] and the entities [near] it.
+     * Replaces everything shown before with [player] and the entities [near] it, where they are or [isAsSent], where
+     * the server last had them.
      */
-    public fun show(player: Player, near: Iterable<Entity>) {
+    public fun show(player: Player, near: Iterable<Entity>, isAsSent: Boolean = false) {
         stacks.clear()
         entities.clear()
         val inventory = player.inventory
         for (slot in 0..Inventory.SLOT_OFFHAND) stacks.add(inventory.getItem(slot))
         write(player)
-        for (entity in near) write(entity, entities.add())
+        for (entity in near) write(entity, entities.add(), isAsSent)
         NativeLibrary.check(
             SHOW.invoke(
                 segment, vitals, inventory.selectedSlot, entities.segment, entities.count,
@@ -88,17 +90,20 @@ public class NativeSenses(registry: NativeRegistry) {
         vitals.set(JAVA_BYTE, 27, flag(player.isSleeping))
     }
 
-    private fun write(entity: Entity, offset: Long) {
+    private fun write(entity: Entity, offset: Long, isAsSent: Boolean) {
         val to = entities.segment
         val owner = (entity as? Projectile)?.owner
         val item = (entity as? ItemEntity)?.item
-        val box = entity.boundingBox
-        write(entity.position(), to, offset)
+        val pos = if (isAsSent) entity.serverPosition else entity.position()
+        val sent = (entity as? Player)?.takeIf { isAsSent }?.serverRotation
+        val rotation = sent ?: ViewRotation(entity.yRot, entity.xRot)
+        val box = entity.boundingBox.move(pos.subtract(entity.position()))
+        write(pos, to, offset)
         write(entity.deltaMovement, to, offset + 24)
         write(Vec3(box.minX, box.minY, box.minZ), to, offset + 48)
         write(Vec3(box.maxX, box.maxY, box.maxZ), to, offset + 72)
-        to.set(JAVA_FLOAT, offset + 96, entity.yRot)
-        to.set(JAVA_FLOAT, offset + 100, entity.xRot)
+        to.set(JAVA_FLOAT, offset + 96, rotation.yRot)
+        to.set(JAVA_FLOAT, offset + 100, rotation.xRot)
         to.set(JAVA_INT, offset + 104, entity.id)
         to.set(JAVA_INT, offset + 108, owner?.id ?: 0)
         to.set(JAVA_INT, offset + 112, item?.let(stacks::add) ?: 0)

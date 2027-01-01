@@ -31,6 +31,7 @@ fn hit_map(places: &[(f64, f64)]) -> HitMap {
             weight: *weight,
             feet: DVec3::new(*x, 0.0, 20.0),
             deviation: DVec3::splat(0.3),
+            correlation: 0.0,
         })
         .collect();
     let shape = Shape {

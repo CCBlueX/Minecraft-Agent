@@ -20,6 +20,7 @@ package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
 import java.lang.foreign.Arena
@@ -40,13 +41,13 @@ import java.lang.invoke.MethodHandles
 internal interface NativeActions {
     fun isOpponent(entity: Int): Boolean = false
     fun isCooling(item: Int): Boolean = false
-    fun select(slot: Int)
-    fun swap(slot: Int, hotbar: Int)
+    fun select(slot: Int) {}
+    fun swap(slot: Int, hotbar: Int) {}
     fun attack(entity: Int) {}
     fun swing() {}
-    fun useItem(hand: InteractionHand): NativeUse
-    fun useItemOn(hit: BlockHitResult): Boolean
-    fun releaseItem()
+    fun useItem(hand: InteractionHand): NativeUse = NativeUse.REFUSED
+    fun useItemOn(hit: BlockHitResult): Boolean = false
+    fun releaseItem() {}
 
     /**
      * What the host's score at [index] of the list [kind] gives [candidate].
@@ -57,6 +58,18 @@ internal interface NativeActions {
      * It hits [entity] first from now on, or moves another way if that is null, mostly for [reason].
      */
     fun decided(entity: Int?, score: Double, reason: String) {}
+
+    /**
+     * Whether two players are on the same side.
+     */
+    fun areAllies(first: Int, second: Int): Boolean = false
+
+    fun requiredHitChance(distance: Double, overdrawnTicks: Int): Double = 0.0
+
+    /**
+     * Where someone goes by what the host knows, while the library asks for it.
+     */
+    fun mixture(): Mixture? = null
 }
 
 /**
@@ -174,7 +187,35 @@ internal object Upcalls {
             decided(entity.takeIf { it >= 0 }, score, name)
         }
 
+    @JvmStatic
+    fun areAllies(first: Int, second: Int): Int = act(0) { flag(areAllies(first, second)) }
+
+    @JvmStatic
+    fun requiredHitChance(distance: Double, overdrawnTicks: Int): Double =
+        act(1.0) { requiredHitChance(distance, overdrawnTicks) }
+
+    @JvmStatic
+    fun offsetsAfter(ticks: Double, offsets: MemorySegment, capacity: Int): Int = act(0) {
+        val mixture = mixture() ?: return@act 0
+        val count = minOf(capacity, mixture.modeCount)
+        val to = offsets.reinterpret(count * OFFSET)
+        for (mode in 0 until count) {
+            val offset = mode * OFFSET
+            to.setVector(offset, mixture.offsetAt(mode, ticks))
+            to.setVector(offset + 24, mixture.deviationAt(mode, ticks))
+            to.set(JAVA_DOUBLE, offset + 48, mixture.weight(mode))
+            to.set(JAVA_DOUBLE, offset + 56, mixture.correlationAt(mode, ticks))
+        }
+        count
+    }
+
+    @JvmStatic
+    fun offsetAfter(ticks: Double, offset: MemorySegment): Unit =
+        act(Unit) { mixture()?.let { offset.reinterpret(VECTOR).setVector(0, it.offsetAt(ticks)) } }
+
     private const val HIT = 40L
+    private const val OFFSET = 64L
+    private const val VECTOR = 24L
 
     /**
      * The table, as the library reads it.
@@ -192,6 +233,10 @@ internal object Upcalls {
             stub("releaseItem", FunctionDescriptor.ofVoid()),
             stub("score", FunctionDescriptor.of(JAVA_DOUBLE, JAVA_INT, JAVA_INT, ADDRESS)),
             stub("decided", FunctionDescriptor.ofVoid(JAVA_INT, JAVA_DOUBLE, ADDRESS, JAVA_INT)),
+            stub("areAllies", FunctionDescriptor.of(JAVA_INT, JAVA_INT, JAVA_INT)),
+            stub("requiredHitChance", FunctionDescriptor.of(JAVA_DOUBLE, JAVA_DOUBLE, JAVA_INT)),
+            stub("offsetsAfter", FunctionDescriptor.of(JAVA_INT, JAVA_DOUBLE, ADDRESS, JAVA_INT)),
+            stub("offsetAfter", FunctionDescriptor.ofVoid(JAVA_DOUBLE, ADDRESS)),
         )
         Arena.global().allocate(ADDRESS, stubs.size + 1L).also { table ->
             stubs.forEachIndexed { index, stub -> table.setAtIndex(ADDRESS, index + 1L, stub) }

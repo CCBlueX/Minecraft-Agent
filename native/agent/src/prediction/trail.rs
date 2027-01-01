@@ -73,6 +73,14 @@ impl Trail {
         self.last().tick - self.moved.tick
     }
 
+    pub fn is_fresh(&self) -> bool {
+        self.stale_ticks() == 0 || self.is_at_rest()
+    }
+
+    pub fn is_at_rest(&self) -> bool {
+        self.stale_ticks() >= 4
+    }
+
     pub fn is_hovering(&self) -> bool {
         let recent = || self.samples.iter().rev().take(15);
         let heights = || recent().map(|sample| sample.pos.y);

@@ -53,7 +53,7 @@ class ReleaseTest {
         world: TestWorld = TestWorld.flat(),
         distance: Int = 20,
         movement: Movement = Movement(),
-    ): Aim {
+    ): Found {
         val launch = launch(world)
         movement.pos = TestWorld.feet(0, 1, distance)
         return assertNotNull(AimSearch(movement.target(world), launch, aimHeight = null).find(Clearance.ANY))
@@ -64,7 +64,7 @@ class ReleaseTest {
     private fun expect(ahead: Int, rotation: ViewRotation) = release.expect(target, TICK - ahead, ahead, rotation)
 
     private fun isDue(
-        aim: Aim = this.aim,
+        aim: Found = this.aim,
         view: ViewRotation = aim.rotation,
         overdrawnTicks: Int = 0,
     ) = release.isDue(target, TICK, aim, view, overdrawnTicks)
@@ -72,7 +72,7 @@ class ReleaseTest {
     /**
      * Whether it is let go once [aim] stayed the same for two ticks.
      */
-    private fun isDueWhenSteady(aim: Aim): Boolean {
+    private fun isDueWhenSteady(aim: Found): Boolean {
         expect(ahead = 2, aim.rotation)
         expect(ahead = 1, aim.rotation)
         return isDue(aim)

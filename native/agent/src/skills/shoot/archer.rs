@@ -19,9 +19,13 @@
 
 use super::hit_map::HitMap;
 use super::launch::{Clearance, Launch};
+use super::mixture::{Anchored, Mixture};
 use super::release::Release;
+use super::request::Request;
+use super::trust::{Guess, Trust};
 use crate::math::{BlockPos, DVec3, right_of};
 use crate::navigation::Rotation;
+use crate::prediction::trail::Trail;
 use crate::prediction::{Places, Prediction, Trails};
 use crate::simulation::{Flight, Shot};
 use crate::skills::{Body, Entity};
@@ -43,6 +47,7 @@ pub(super) struct Found {
     pub hit_map: HitMap,
     pub distance: f64,
     pub is_standing: bool,
+    pub has_mixture: bool,
 }
 
 /// From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L57-L231)
@@ -50,9 +55,10 @@ pub(super) struct Found {
 pub struct Archer {
     pub aim_height: Option<f64>,
     pub lag: f64,
-    pub required_hit_chance: fn(f64, u32) -> f64,
-    pub are_allies: fn(i32, i32) -> bool,
+    pub required_hit_chance: Box<dyn Fn(f64, u32) -> f64 + Send>,
+    pub are_allies: Box<dyn Fn(i32, i32) -> bool + Send>,
     trails: Trails,
+    trust: Trust,
     release: Release,
     predictions: Vec<(i32, Option<Prediction>)>,
     tick: u64,
@@ -80,9 +86,10 @@ impl Default for Archer {
         Self {
             aim_height: None,
             lag: 0.0,
-            required_hit_chance,
-            are_allies: |_, _| false,
+            required_hit_chance: Box::new(required_hit_chance),
+            are_allies: Box::new(|_, _| false),
             trails: Trails::default(),
+            trust: Trust::default(),
             release: Release::default(),
             predictions: Vec::new(),
             tick: 0,
@@ -105,6 +112,7 @@ impl Archer {
         self.tick += 1;
         self.predictions.clear();
         self.trails.record(body, region, self.tick);
+        self.trust.update(&self.trails, self.tick);
     }
 
     pub fn block_placed(&mut self, pos: BlockPos) {
@@ -114,6 +122,7 @@ impl Archer {
     pub fn clear(&mut self) {
         self.predictions.clear();
         self.trails.clear();
+        self.trust.clear();
         self.release.clear();
     }
 
@@ -128,10 +137,11 @@ impl Archer {
         target: i32,
         ticks: f64,
     ) -> Option<DVec3> {
-        let entity = body.entities().iter().find(|entity| entity.id == target)?;
-        let places = self.places(body, region, target, ticks)?;
-        let (height, half_width) = (height(entity), half_width(entity));
-        Some(HitMap::likeliest_feet(&places, height, half_width))
+        let entity = entity(body, target)?;
+        let lag = self.lag;
+        let prediction = self.prediction(body, region, target)?;
+        let ahead = prediction.kinematics().age() + lag + ticks;
+        Some(likeliest(entity, &prediction.places_after(region, ahead)))
     }
 
     pub fn aim_at(
@@ -142,11 +152,29 @@ impl Archer {
         shot: Shot,
         clearance: Clearance,
     ) -> Option<Aim> {
-        let launch = launch(body, region, target, shot, 1.0)?;
-        let aim = self.find(body, &launch, target, clearance, 1.0)?.aim;
-        self.release.expect(target, self.tick, 1, aim.rotation);
-        if let Some(next) = self.find(body, &launch, target, Clearance::Any, 2.0) {
-            self.release.expect(target, self.tick, 2, next.aim.rotation);
+        self.aim(body, region, &Request::new(target, shot, clearance))
+    }
+
+    pub fn aim(&mut self, body: &dyn Body, region: &Region, request: &Request) -> Option<Aim> {
+        let launch = request.launch(body, region)?;
+        let aim = self.find(body, &launch, request)?.aim;
+        if request.delay != 1 {
+            return Some(aim);
+        }
+        if let Some(mixture) = request.mixture {
+            self.guess(body, region, request.target, mixture);
+        }
+        self.release
+            .expect(request.target, self.tick, 1, aim.rotation);
+        let later = Request {
+            clearance: Clearance::Any,
+            delay: 2,
+            ..*request
+        };
+        let launch = later.launch(body, region)?;
+        if let Some(next) = self.find(body, &launch, &later) {
+            self.release
+                .expect(request.target, self.tick, 2, next.aim.rotation);
         }
         Some(aim)
     }
@@ -159,84 +187,129 @@ impl Archer {
         shot: Shot,
         overdrawn: u32,
     ) -> bool {
-        let view = body.rotation();
-        let found = launch(body, region, target, shot, 0.0).and_then(|launch| {
-            let found = self.find(body, &launch, target, Clearance::Any, 0.0)?;
-            Some((launch, found))
-        });
-        found.is_some_and(|(launch, found)| {
-            let flight = launch.along(view, found.aim.flight_ticks);
-            let chance = found.hit_map.hit_chance(launch.arrival(flight));
-            chance >= (self.required_hit_chance)(found.distance, overdrawn)
-                && self
-                    .release
-                    .is_steady(target, self.tick, &found, &launch, view, overdrawn)
-        })
+        let request = Request::new(target, shot, Clearance::Any);
+        self.is_due(body, region, &request, overdrawn, body.rotation())
     }
 
-    pub(crate) fn is_steady(
+    pub fn is_due(
         &mut self,
         body: &dyn Body,
         region: &Region,
-        target: i32,
-        shot: Shot,
+        request: &Request,
         overdrawn: u32,
         view: Rotation,
     ) -> bool {
-        launch(body, region, target, shot, 0.0).is_some_and(|launch| {
-            let found = self.find(body, &launch, target, Clearance::Any, 0.0);
-            found.is_some_and(|found| {
-                self.release
-                    .is_steady(target, self.tick, &found, &launch, view, overdrawn)
+        self.find_now(body, region, request)
+            .is_some_and(|(launch, found)| {
+                let flight = launch.along(view, found.aim.flight_ticks);
+                let chance = found.hit_map.hit_chance(launch.arrival(flight));
+                chance >= (self.required_hit_chance)(found.distance, overdrawn)
+                    && self.release.is_steady(
+                        request.target,
+                        self.tick,
+                        &found,
+                        &launch,
+                        view,
+                        overdrawn,
+                    )
             })
-        })
     }
 
-    fn places(
+    pub fn is_steady(
+        &mut self,
+        body: &dyn Body,
+        region: &Region,
+        request: &Request,
+        overdrawn: u32,
+        view: Rotation,
+    ) -> bool {
+        self.find_now(body, region, request)
+            .is_some_and(|(launch, found)| {
+                self.release
+                    .is_steady(request.target, self.tick, &found, &launch, view, overdrawn)
+            })
+    }
+
+    fn find_now<'a>(
+        &mut self,
+        body: &dyn Body,
+        region: &'a Region,
+        request: &Request,
+    ) -> Option<(Launch<'a>, Found)> {
+        let now = Request {
+            clearance: Clearance::Any,
+            delay: 0,
+            ..*request
+        };
+        let launch = now.launch(body, region)?;
+        let found = self.find(body, &launch, &now)?;
+        Some((launch, found))
+    }
+
+    fn prediction(
         &mut self,
         body: &dyn Body,
         region: &Region,
         target: i32,
-        ticks: f64,
-    ) -> Option<Places> {
+    ) -> Option<&mut Prediction> {
         let known = self.predictions.iter().position(|(id, _)| *id == target);
         let index = known.unwrap_or_else(|| {
             let eye = body.player().pos;
-            let kinematics = self.trails.kinematics(target, eye, self.are_allies);
+            let kinematics = self.trails.kinematics(target, eye, &self.are_allies);
             let kinematics = kinematics.filter(|_| self.trails.can_predict(target));
             let prediction = kinematics.map(|kinematics| Prediction::new(region, kinematics));
             self.predictions.push((target, prediction));
             self.predictions.len() - 1
         });
-        let prediction = self.predictions[index].1.as_mut()?;
-        let ahead = prediction.age() + self.lag + ticks;
-        Some(prediction.places_after(region, ahead))
+        self.predictions[index].1.as_mut()
+    }
+
+    fn guess(&mut self, body: &dyn Body, region: &Region, target: i32, mixture: &dyn Mixture) {
+        let (Some(entity), tick) = (entity(body, target), self.tick) else {
+            return;
+        };
+        if self.trust.has_guessed(target, tick) {
+            return;
+        }
+        let Some(prediction) = self.prediction(body, region, target) else {
+            return;
+        };
+        let age = f64::from(mixture.age());
+        let origin = entity.pos - mixture.offset_after(age);
+        let guesses = Trust::TICKS.map(|ticks| Guess {
+            own: likeliest(entity, &prediction.places_after(region, ticks as f64)),
+            host: origin + mixture.offset_after(age + ticks as f64),
+        });
+        self.trust.record(target, tick, guesses);
     }
 
     /// From LiquidBounce: [AutoBowAiAimSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiAimSolver.kt#L59-L340)
-    fn find(
-        &mut self,
-        body: &dyn Body,
-        launch: &Launch,
-        target: i32,
-        clearance: Clearance,
-        delay: f64,
-    ) -> Option<Found> {
-        let entity = body.entities().iter().find(|entity| entity.id == target)?;
+    fn find(&mut self, body: &dyn Body, launch: &Launch, request: &Request) -> Option<Found> {
+        let (target, region) = (request.target, launch.region);
+        let entity = entity(body, target)?;
         let (height, half_width) = (height(entity), half_width(entity));
         let aside = DVec3::Y * self.aim_height.map_or(0.0, |at| (at - 0.5) * height);
+        let (lag, trust) = (self.lag, self.trust.share(target));
+        let is_at_rest = self.trails.of(target).is_some_and(Trail::is_at_rest);
+        let mixture = request
+            .mixture
+            .map(|mixture| Anchored::new(mixture, entity.pos, height, trust, is_at_rest));
+        let mut prediction = self.prediction(body, region, target);
+        let age = match &prediction {
+            Some(prediction) => prediction.kinematics().age(),
+            None => f64::from(request.mixture?.stale_ticks()),
+        };
+        let lead = age + lag + f64::from(request.delay) + 0.5;
         let mut flight = launch.flight_to(entity.pos + DVec3::Y * 0.5 * height)?;
         for last in [false, false, true] {
-            let ahead = delay + 0.5 + flight.ticks;
-            let places = self.places(body, launch.region, target, ahead)?;
+            let ticks = flight.ticks;
+            let own = prediction.as_deref_mut();
+            let places = places(region, own, mixture.as_ref(), ticks, lead);
             let hit_map = launch.hit_map(flight, &places, height, half_width);
             let best = hit_map.best_point() + aside;
-            let ticks = flight.ticks;
             flight = launch.flight_to(best)?;
             if last || (flight.ticks - ticks).abs() < 0.3 {
-                let flight = pick(launch, &hit_map, flight, best, height, clearance)?;
-                let prediction = self.predictions.iter().find(|(id, _)| *id == target);
-                let prediction = prediction.and_then(|(_, prediction)| prediction.as_ref());
+                let flight = pick(launch, &hit_map, flight, best, height, request.clearance)?;
                 return Some(Found {
                     aim: Aim {
                         rotation: Rotation::towards(DVec3::ZERO, flight.velocity),
@@ -245,7 +318,8 @@ impl Archer {
                     },
                     hit_map,
                     distance: launch.eye.distance(entity.pos),
-                    is_standing: prediction.is_some_and(Prediction::is_standing),
+                    is_standing: prediction.is_some_and(|own| own.is_standing()),
+                    has_mixture: mixture.is_some(),
                 });
             }
         }
@@ -254,27 +328,34 @@ impl Archer {
 }
 
 /// @agent claude-opus-5-6
-fn launch<'a>(
-    body: &dyn Body,
-    region: &'a Region,
-    target: i32,
-    shot: Shot,
-    delay: f64,
-) -> Option<Launch<'a>> {
-    let target = body.entities().iter().find(|entity| entity.id == target)?;
-    let player = body.player();
-    let mut carried = player.delta_movement;
-    if player.on_ground {
-        carried.y = 0.0;
-    }
-    let eye = player.eye(body.motion()) + carried * delay;
-    Some(Launch {
-        region,
-        eye,
-        source: Launch::source(eye, target.pos - eye, region.mechanics()),
-        shot,
-        carried,
-    })
+fn entity(body: &dyn Body, id: i32) -> Option<&Entity> {
+    body.entities().iter().find(|entity| entity.id == id)
+}
+
+/// @agent claude-opus-5-6
+fn likeliest(entity: &Entity, places: &Places) -> DVec3 {
+    HitMap::likeliest_feet(places, height(entity), half_width(entity))
+}
+
+/// @agent claude-opus-5-6
+fn places(
+    region: &Region,
+    own: Option<&mut Prediction>,
+    mixture: Option<&Anchored>,
+    ticks: f64,
+    lead: f64,
+) -> Places {
+    let Some(mixture) = mixture else {
+        return own.map_or_else(Places::new, |own| own.places_after(region, lead + ticks));
+    };
+    let share = own
+        .as_ref()
+        .map_or(0.0, |own| mixture.own_share(ticks, own));
+    let own = own.map(|own| own.places_after(region, lead + ticks));
+    let own = own.into_iter().flatten().map(|place| place.weighed(share));
+    let others = mixture.places_after(region, lead + ticks);
+    own.chain(others.into_iter().map(|place| place.weighed(1.0 - share)))
+        .collect()
 }
 
 /// @agent claude-opus-5-6

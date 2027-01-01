@@ -25,10 +25,20 @@ pub struct Place {
     pub weight: f64,
     pub feet: DVec3,
     pub deviation: DVec3,
+    pub correlation: f64,
 }
 
 impl Place {
+    pub(crate) fn weighed(self, share: f64) -> Self {
+        Self {
+            weight: self.weight * share,
+            ..self
+        }
+    }
+
     pub fn variance_along(&self, way: DVec3) -> f64 {
-        (way * self.deviation).length_squared()
+        let along = way * self.deviation;
+        let correlation = self.correlation.clamp(-0.98, 0.98);
+        along.length_squared() + 2.0 * along.x * along.z * correlation
     }
 }

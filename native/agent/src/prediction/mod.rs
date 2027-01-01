@@ -32,6 +32,7 @@ pub use place::Place;
 pub use sample::Sample;
 pub use trails::Trails;
 
+pub(crate) use floor::{is_in_block, top_in_block};
 pub(crate) use kinematics::Kinematics;
 
 use crate::math::DVec3;
@@ -76,8 +77,8 @@ impl Prediction {
         self.kinematics.is_standing()
     }
 
-    pub(crate) fn age(&self) -> f64 {
-        self.kinematics.age()
+    pub(crate) fn kinematics(&self) -> &Kinematics {
+        &self.kinematics
     }
 
     pub fn places_after(&mut self, region: &Region, ticks: f64) -> Places {
@@ -92,6 +93,7 @@ impl Prediction {
                 weight: way.mode.weight,
                 feet,
                 deviation: way.mode.deviation_after(ticks),
+                correlation: 0.0,
             }
         });
         places.collect()

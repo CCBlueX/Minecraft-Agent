@@ -59,7 +59,7 @@ impl Trails {
         self.placed.clear();
     }
 
-    pub(super) fn of(&self, id: i32) -> Option<&Trail> {
+    pub(crate) fn of(&self, id: i32) -> Option<&Trail> {
         self.trails.iter().find(|trail| trail.id == id)
     }
 
@@ -71,7 +71,7 @@ impl Trails {
         &self,
         target: i32,
         shooter: DVec3,
-        are_allies: impl Fn(i32, i32) -> bool,
+        are_allies: &dyn Fn(i32, i32) -> bool,
     ) -> Option<Kinematics> {
         let trail = self.of(target).filter(|trail| trail.len() >= 2)?;
         let pos = trail.last().pos;

@@ -22,15 +22,11 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.natives.NativeException
 import net.ccbluex.agent.prediction.Mixture
-import net.ccbluex.agent.prediction.Place
-import net.ccbluex.agent.prediction.PlayerPrediction
-import net.ccbluex.agent.prediction.Trail
-import net.ccbluex.agent.prediction.Trails
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.world.entity.Player
-import java.util.UUID
 
 /**
  * Aims the bow of [body] at players and tells when to let go. Where a player is once the arrow gets there follows from
@@ -44,11 +40,8 @@ public class Archer @JvmOverloads constructor(
     private val body: AgentBody,
     private val options: ArcherOptions = ArcherOptions.DEFAULT,
 ) {
-    private val trails = Trails()
-    private val sources = AnchoredMixture.trust()
-    private val release = Release(options.requiredHitChance)
-    private val predictions = HashMap<UUID, PlayerPrediction>()
-    private var tick = 0
+    private val builtIn = BuiltInArcher(body, options)
+    private val native = NativeArcher(body, options)
 
     /**
      * Looks at [players], all who may be shot at or are close to them; once a tick, before anything else is asked.
@@ -56,10 +49,8 @@ public class Archer @JvmOverloads constructor(
      */
     @JvmOverloads
     public fun tick(players: List<Player> = body.players()) {
-        tick++
-        predictions.clear()
-        trails.record(players, tick)
-        sources.update(trails, tick)
+        builtIn.tick(players)
+        native.tick(players)
     }
 
     /**
@@ -67,31 +58,29 @@ public class Archer @JvmOverloads constructor(
      * fight, this goes by who sneaks or looks down.
      */
     public fun blockPlaced(pos: BlockPos) {
-        trails.blockPlaced(pos, tick)
+        builtIn.blockPlaced(pos)
+        native.blockPlaced(pos)
     }
 
     /**
      * Forgets everything, for another level or a break.
      */
     public fun clear() {
-        predictions.clear()
-        trails.clear()
-        sources.clear()
-        release.clear()
+        builtIn.clear()
+        native.clear()
     }
 
     /**
      * Whether this can tell where [target] goes once it was seen twice: not while it rides, glides or hovers.
      */
-    public fun canPredict(target: Player): Boolean =
-        !target.isPassenger && !target.isFallFlying && trails[target.uuid]?.isHovering != true
+    public fun canPredict(target: Player): Boolean = builtIn.canPredict(target)
 
     /**
      * Where to expect the feet of [target] when something that leaves now gets there after [ticks]. Null when this
      * cannot predict it ([canPredict]) or saw it less than twice.
      */
     public fun positionInTicks(target: Player, ticks: Double): Vec3? =
-        prediction(target)?.let { expected(target, it.placesAfter(lead(it) + ticks)) }
+        ask(target, { positionInTicks(target, ticks) }) { positionInTicks(target, ticks) }
 
     /**
      * The view that brings an arrow to [target] from a bow drawn for [drawTicks] when it leaves, which is in [delay]
@@ -117,16 +106,8 @@ public class Archer @JvmOverloads constructor(
         clearance: Clearance = Clearance.CLEAR,
         delay: Int = 1,
         mixture: Mixture? = null,
-    ): Aim? {
-        val aim = find(target, shot, clearance, delay, mixture) ?: return null
-        if (delay == 1) {
-            mixture?.let { remember(target, it) }
-            release.expect(target.uuid, tick, ahead = 1, aim.rotation)
-            find(target, shot, Clearance.ANY, delay = 2, mixture)?.let {
-                release.expect(target.uuid, tick, ahead = 2, it.rotation)
-            }
-        }
-        return aim
+    ): Aim? = ask(target, { aimAt(target, shot, clearance, delay, mixture) }) {
+        aimAt(target, shot, clearance, delay, mixture)
     }
 
     /**
@@ -146,99 +127,29 @@ public class Archer @JvmOverloads constructor(
      * As for a bow, for anything else that flies as [shot] says and could have left [overdrawnTicks] ago.
      */
     @JvmOverloads
-    public fun shouldShoot(target: Player, shot: Shot, overdrawnTicks: Int, mixture: Mixture? = null): Boolean {
-        if (overdrawnTicks < 0) {
-            return false
+    public fun shouldShoot(target: Player, shot: Shot, overdrawnTicks: Int, mixture: Mixture? = null): Boolean =
+        overdrawnTicks >= 0 && ask(target, { shouldShoot(target, shot, overdrawnTicks, mixture) }) {
+            shouldShoot(target, shot, overdrawnTicks, mixture)
         }
-        val aim = find(target, shot, Clearance.ANY, delay = 0, mixture) ?: return false
-        return release.isDue(target.uuid, tick, aim, view = body.sentRotation, overdrawnTicks = overdrawnTicks)
-    }
 
     internal fun isSteady(target: Player, drawTicks: Int, overdrawnTicks: Int, view: ViewRotation): Boolean {
         val shot = Shot.bow(drawTicks) ?: return false
-        val aim = find(target, shot, Clearance.ANY, delay = 0, mixture = null) ?: return false
-        return release.isSteady(target.uuid, tick, aim, view = view, overdrawnTicks = overdrawnTicks)
-    }
-
-    private fun find(target: Player, shot: Shot, clearance: Clearance, delay: Int, mixture: Mixture?): Aim? {
-        val prediction = prediction(target)
-        if (prediction == null && mixture == null) {
-            return null
+        return ask(target, { isSteady(target, shot, overdrawnTicks, view) }) {
+            isSteady(target, shot, overdrawnTicks, view)
         }
-        val lead = prediction?.let(::lead) ?: (latencyTicks + (mixture?.staleTicks ?: 0))
-        return AimSearch(
-            target = Target(
-                pos = target.serverPosition,
-                height = target.bbHeight.toDouble(),
-                halfWidth = target.bbWidth / 2.0,
-                lead = lead + delay + HALF_A_TICK,
-                prediction = prediction,
-                mixture = mixture?.let { anchored(target, it) },
-            ),
-            launch = launch(target, shot, delay),
-            aimHeight = options.aimHeight,
-        ).find(clearance)
-    }
-
-    private fun anchored(target: Player, mixture: Mixture) = AnchoredMixture(
-        mixture = mixture,
-        level = body.level,
-        player = target,
-        pos = target.serverPosition,
-        ownTrust = sources[target.uuid]?.first() ?: 0.5,
-        isAtRest = (trails[target.uuid]?.staleTicks ?: 0) >= Trail.REST_TICKS,
-    )
-
-    private fun launch(target: Player, shot: Shot, delay: Int): Launch {
-        val eye = body.eyePositionInTicks(delay)
-        return Launch(
-            level = body.level,
-            shooter = body.player,
-            eye = eye,
-            source = Launch.sourceOf(eye, target.position().subtract(eye), body.level.mechanics),
-            shot = shot,
-            movement = body.launchMovement,
-        )
     }
 
     /**
-     * Keeps what is expected of [target], to see later how much of it came true.
+     * Has the library answer about [target] when it has seen as much of it as Kotlin.
      */
-    private fun remember(target: Player, mixture: Mixture) {
-        val prediction = prediction(target) ?: return
-        val origin = target.serverPosition.subtract(mixture.offsetAt(mixture.age.toDouble()))
-        sources.record(target.uuid, tick) { ticks ->
-            val ahead = ticks.toDouble()
-            arrayOf(
-                expected(target, prediction.placesAfter(ahead)),
-                origin.add(mixture.offsetAt(mixture.age + ahead)),
-            )
+    private fun <T> ask(target: Player, native: NativeArcher.() -> T, builtIn: BuiltInArcher.() -> T): T {
+        if (this.native.sees(target) && canPredict(target)) {
+            try {
+                return this.native.native()
+            } catch (e: NativeException) {
+                this.native.stop(e)
+            }
         }
-    }
-
-    private fun expected(target: Player, places: List<Place>): Vec3 =
-        HitMap.likeliestFeet(places, target.bbHeight.toDouble(), target.bbWidth / 2.0)
-
-    private fun prediction(target: Player): PlayerPrediction? {
-        if (!canPredict(target)) {
-            return null
-        }
-        predictions[target.uuid]?.let { return it }
-        val kinematics = trails.kinematics(target, shooter = body.player, options.teams) ?: return null
-        return PlayerPrediction.of(body.level, target, kinematics).also { predictions[target.uuid] = it }
-    }
-
-    /**
-     * Ticks between the last known position of the player and what the server does with an arrow that leaves now.
-     */
-    private fun lead(prediction: PlayerPrediction): Double = prediction.kinematics.age + latencyTicks
-
-    private val latencyTicks: Double get() = body.latencyMillis / 50.0
-
-    private companion object {
-        /**
-         * An arrow that gets there within a tick meets who moved on for all of it.
-         */
-        const val HALF_A_TICK = 0.5
+        return this.builtIn.builtIn()
     }
 }

@@ -81,7 +81,11 @@ impl Release {
         let flight = launch.along(view, found.aim.flight_ticks);
         let hit_chance = found.hit_map.hit_chance(launch.arrival(flight));
         let limit = angle_limit(distance, overdrawn, hit_chance);
-        let waits = if distance >= 14.0 { 2 } else { 1 };
+        let waits = match distance {
+            14.0.. => 2,
+            _ if found.has_mixture && hit_chance >= 0.72 => 0,
+            _ => 1,
+        };
         let is_expected = match self.expected(target, tick, 2) {
             Some(expected) => expected.is_near(aim, limit),
             None => overdrawn >= waits,

@@ -133,6 +133,16 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
     }
 
     /**
+     * Whether the terrain at [pos] has the blocks at [other].
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun hasCopied(pos: BlockPos, other: BlockPos): Boolean {
+        val isInside = areas.any { it.isAround(pos) && it.contains(other) }
+        return isInside && section(other.x shr SECTION, other.y shr SECTION, other.z shr SECTION) in sections
+    }
+
+    /**
      * The library's ids of the blocks at [cells], as far as they are copied.
      */
     internal fun stateIds(cells: List<BlockPos>): List<Pair<BlockPos, Int>> =

@@ -49,6 +49,16 @@ pub struct Candidate {
 }
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, Default)]
+#[repr(C)]
+pub struct Offset {
+    pub offset: [f64; 3],
+    pub deviation: [f64; 3],
+    pub weight: f64,
+    pub correlation: f64,
+}
+
+/// @agent claude-opus-5-6
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Actions {
@@ -64,6 +74,10 @@ pub struct Actions {
     pub release_item: extern "C" fn(*mut c_void),
     pub score: extern "C" fn(*mut c_void, u32, u32, *const Candidate) -> f64,
     pub decide: extern "C" fn(*mut c_void, i32, f64, *const u8, u32),
+    pub are_allies: extern "C" fn(*mut c_void, i32, i32) -> i32,
+    pub required_hit_chance: extern "C" fn(*mut c_void, f64, u32) -> f64,
+    pub offsets_after: extern "C" fn(*mut c_void, f64, *mut Offset, u32) -> u32,
+    pub offset_after: extern "C" fn(*mut c_void, f64, *mut [f64; 3]),
 }
 
 unsafe impl Send for Actions {}
@@ -75,6 +89,14 @@ impl Actions {
 
     pub fn score(&self, kind: u32, index: u32, candidate: &Candidate) -> f64 {
         (self.score)(self.context, kind, index, candidate)
+    }
+
+    pub fn are_allies(&self, one: i32, other: i32) -> bool {
+        (self.are_allies)(self.context, one, other) != 0
+    }
+
+    pub fn required_hit_chance(&self, distance: f64, overdrawn: u32) -> f64 {
+        (self.required_hit_chance)(self.context, distance, overdrawn)
     }
 
     pub fn decide(&self, entity: i32, score: f64, reason: &str) {

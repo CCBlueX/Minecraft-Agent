@@ -23,8 +23,10 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.games.playerNamed
+import net.ccbluex.agent.skills.shoot.Clearance
 import net.ccbluex.agent.v26_4_1.toAgent
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import kotlin.io.path.Path
@@ -39,9 +41,13 @@ import kotlin.test.assertTrue
 /**
  * @agent claude-opus-5-6
  */
-class NativeArcherTest {
+class NativeShooterTest {
 
-    private val arrow = NativeShot(speed = 3.0, gravity = 0.05, drag = 0.99, slowsFirst = true)
+    private object Host : NativeActions {
+        override fun requiredHitChance(distance: Double, overdrawnTicks: Int) = 0.3
+    }
+
+    private val arrow = Shot(speed = 3.0)
 
     @BeforeTest
     fun load() {
@@ -58,30 +64,39 @@ class NativeArcherTest {
             it.copyAtOnce()
             assertNotNull((it as NativeLevel).liveBlocks)
         }
-        val archer = NativeArcher(NativeSenses(blocks.registry))
+        val shooter = NativeShooter(NativeSenses(blocks.registry), Host, aimHeight = null)
+        private val stance get() = Stance(me.eyePosition, Vec3.ZERO, Vec3.ZERO)
+        private var view = ViewRotation.ZERO
 
         fun tick(speed: Double, view: ViewRotation = ViewRotation(-90f, 0f)) {
             walker.setPos(walker.x, walker.y, walker.z + speed)
             walker.setDeltaMovement(0.0, 0.0, speed)
-            archer.senses.show(me, listOf(walker.toAgent()))
+            shooter.senses.show(me, listOf(walker.toAgent()))
             (me as NativeMover).let {
-                it.copyTo(archer.body.player)
-                it.nativeTraits().write(archer.body.traits)
+                it.copyTo(shooter.body.player)
+                it.nativeTraits().write(shooter.body.traits)
             }
-            archer.body.setView(view, view.yRot, 4.5)
-            archer.tick(assertNotNull(blocks.terrainAt(me.blockPosition())), lag = 0.0)
+            shooter.body.setView(view, view.yRot, 4.5)
+            shooter.tick(assertNotNull(blocks.terrainAt(me.blockPosition())), lag = 0.0)
+            this.view = view
         }
+
+        fun aim(id: Int = target) =
+            shooter.aimAt(id, arrow, stance, Clearance.CLEAR, delay = 1, mixture = null)
+
+        fun isDue(overdrawnTicks: Int) =
+            shooter.shouldShoot(target, arrow, stance, mixture = null, view, overdrawnTicks)
     }
 
     @Test
     fun `aims ahead of who walks`() {
         val range = Range()
-        assertNull(range.archer.aimAt(range.target, arrow, clearance = 1))
+        assertNull(range.aim())
         repeat(20) { range.tick(speed = 0.1) }
 
-        val later = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
+        val later = assertNotNull(range.shooter.positionInTicks(range.target, 5.0))
         assertTrue(abs(later.z) < 0.3 && abs(later.x - 15.5) < 1.0, "$later")
-        val aim = assertNotNull(range.archer.aimAt(range.target, arrow, clearance = 1))
+        val aim = assertNotNull(range.aim())
         assertTrue(aim.rotation.yRot in -93f..-90f, "${aim.rotation}")
         assertTrue(aim.hitChance in 0.05..1.0 && aim.flightTicks in 3.0..10.0, "${aim.hitChance} ${aim.flightTicks}")
     }
@@ -90,21 +105,21 @@ class NativeArcherTest {
     fun `shoots at who stands still`() {
         val range = Range()
         repeat(20) { range.tick(speed = 0.0) }
-        assertFalse(range.archer.shouldShoot(range.target, arrow, overdrawnTicks = 0))
+        assertFalse(range.isDue(overdrawnTicks = 0))
 
-        val aim = assertNotNull(range.archer.aimAt(range.target, arrow, clearance = 1))
+        val aim = assertNotNull(range.aim())
         range.tick(speed = 0.0, aim.rotation)
-        assertTrue(range.archer.shouldShoot(range.target, arrow, overdrawnTicks = 40))
-        assertNull(range.archer.aimAt(range.target + 1000, arrow, clearance = 1))
+        assertTrue(range.isDue(overdrawnTicks = 40))
+        assertNull(range.aim(range.target + 1000))
     }
 
     @Test
     fun `forgets whom it saw`() {
         val range = Range()
         repeat(5) { range.tick(speed = 0.0) }
-        range.archer.blockPlaced(BlockPos(3, 64, 0))
-        range.archer.clear()
+        range.shooter.blockPlaced(BlockPos(3, 64, 0))
+        range.shooter.clear()
 
-        assertNull(range.archer.positionInTicks(range.target, 5.0))
+        assertNull(range.shooter.positionInTicks(range.target, 5.0))
     }
 }

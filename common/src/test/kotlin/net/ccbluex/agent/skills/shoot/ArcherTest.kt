@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.prediction.Mixture
@@ -53,7 +54,12 @@ import net.minecraft.world.phys.Vec3 as McVec3
  * An [Archer] at (0, 1, 0) who watches a player and shoots at it with a drawn bow, the arrows flown by
  * [SimulatedArrow].
  */
-class ArcherTest {
+open class ArcherTest {
+
+    /**
+     * Whether the native library aims.
+     */
+    protected open val isNative = false
 
     companion object {
         init {
@@ -92,7 +98,7 @@ class ArcherTest {
         }
     }
 
-    private class Range(
+    private inner class Range(
         world: TestWorld = TestWorld.flat(),
         feet: Vec3 = TestWorld.feet(-10, 1, 22),
         private val mechanics: Mechanics = Mechanics.MODERN,
@@ -102,7 +108,11 @@ class ArcherTest {
         private val shooter = level.player(TestWorld.feet(0, 1, 0))
         val runner = level.player(feet, yRot = -90f).apply { isSprinting = true }
         val handle = TestAgentBody(shooter)
-        val body = if (mechanics == Mechanics.V1_8) OldBody(handle) else handle
+        val body = when {
+            mechanics == Mechanics.V1_8 -> OldBody(handle)
+            isNative -> handle.also { it.level.copyAtOnce() }
+            else -> KotlinBody(handle)
+        }
         val archer = Archer(body, options)
         val target = runner.toAgent()
 
@@ -413,7 +423,9 @@ class ArcherTest {
             range.watch(ticks)
             val pos = range.target.position()
             val aim = assertNotNull(range.aim(mixture = Ways(pos, Way(1.0, SPRINT))))
-            assertEquals(pos.x + SPRINT.x * (1.5 + aim.flight.ticks), aim.launch.arrivalOf(aim.flight).x, 0.1)
+            val flight = Flight(aim.rotation, aim.flightTicks)
+            val arrival = launch(eye = range.body.eyePositionInTicks(1)).arrivalOf(flight)
+            assertEquals(pos.x + SPRINT.x * (1.5 + aim.flightTicks), arrival.x, 0.1)
             assertTrue(range.hits(aim.rotation))
         }
     }

@@ -23,7 +23,7 @@ use crate::navigation::Rotation;
 use crate::simulation::Shot;
 use crate::skills::Pace;
 use crate::skills::fight::scene::Scene;
-use crate::skills::shoot::{Clearance, Launcher};
+use crate::skills::shoot::{Clearance, Launcher, Request};
 
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
@@ -151,6 +151,12 @@ impl Bow {
         let (archer, body) = (&mut *scene.archer, &*scene.body);
         (overdrawn as f64) < 40.0 * scene.patience
             && archer.can_predict(target)
-            && !archer.is_steady(body, region, target, shot, overdrawn as u32, view)
+            && !archer.is_steady(
+                body,
+                region,
+                &Request::new(target, shot, Clearance::Any),
+                overdrawn as u32,
+                view,
+            )
     }
 }
