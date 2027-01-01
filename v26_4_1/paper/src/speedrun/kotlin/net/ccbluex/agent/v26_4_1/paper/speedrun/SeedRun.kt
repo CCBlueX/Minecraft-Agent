@@ -110,7 +110,8 @@ internal class SeedRun : JavaPlugin() {
         if (player.health < health - 0.5) {
             logger.info("RUN $ticks [${position(player)}] hurt to ${player.health.toInt()} by ${player.hurtBy()}, " +
                 "${player.getNearbyEntities(8.0, 4.0, 8.0).count { it is Enemy }} near, " +
-                "holds ${player.inventory.itemInMainHand.type}")
+                "holds ${player.inventory.itemInMainHand.type} and ${player.inventory.itemInOffHand.type}" +
+                if (player.isBlocking) ", blocking" else "")
         }
         health = player.health
         val doing = bot.game?.goal
