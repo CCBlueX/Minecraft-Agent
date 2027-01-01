@@ -27,7 +27,8 @@ use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::{Ending, Flying, Gliding};
 use crate::pathfinder::route::{Goal, Near};
 use crate::pathfinder::terrain::Terrain;
-use crate::tick::{next_tick, wait_ticks};
+use crate::simulation::Input;
+use crate::tick::next_tick;
 use std::sync::Arc;
 
 const TAKE_OFFS: u32 = 4;
@@ -261,8 +262,13 @@ impl Agent {
                 return Err(Obstacle::NoWay(target));
             }
             if flight.has_landed(&player, &terrain) {
+                let sneak = player.on_ground;
+                for _ in 0..5 {
+                    let still = self.read(|body| body.rotation().still());
+                    self.press(Input { sneak, ..still });
+                    next_tick().await;
+                }
                 self.stand();
-                wait_ticks(5).await;
                 return Ok(());
             }
             if !is_settled && terrain.is_known(target) && self.ticks().is_multiple_of(10) {
