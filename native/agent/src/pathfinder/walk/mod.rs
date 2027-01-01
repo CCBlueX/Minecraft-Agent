@@ -21,6 +21,7 @@ mod abilities;
 mod around;
 mod changes;
 pub mod costs;
+mod field;
 mod line;
 mod moves;
 mod route;
@@ -28,5 +29,6 @@ mod search;
 mod vertical;
 
 pub use abilities::Abilities;
+pub use field::Field;
 pub use route::{Jump, Move, Route, Step};
 pub use search::Search;

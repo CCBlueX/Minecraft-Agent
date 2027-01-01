@@ -31,6 +31,7 @@ pub(super) struct Edge {
     pub to: BlockPos,
     pub kind: Move,
     pub cost: f64,
+    pub is_underwater: bool,
     pub jump: Option<Jump>,
 }
 
@@ -57,8 +58,8 @@ impl<'a> Moves<'a> {
     pub fn new(terrain: &'a Terrain, abilities: &'a Abilities, from: BlockPos) -> Self {
         let around = Around::new(terrain, from);
         let is_odd =
-            around.has(HERE, 0, |column| column.odd) || around.has(HERE, -1, |column| column.odd);
-        let is_plain = around.has(HERE, 0, |column| column.stand & !column.raised);
+            around.is(HERE, 0, |special| special.odd) || around.is(HERE, -1, |special| special.odd);
+        let is_plain = around.is_stand(HERE, 0) && !around.is(HERE, 0, |special| special.raised);
         let height = if is_plain {
             f64::from(from.y)
         } else {
@@ -77,7 +78,7 @@ impl<'a> Moves<'a> {
             floor_factor: 1.0,
             can_jump: true,
         };
-        if is_odd && !around.has(HERE, 0, |column| column.swim | column.hang) {
+        if is_odd && !around.is(HERE, 0, |special| special.swim | special.hang) {
             let floor = terrain.block(terrain.floor_block(from.x, from.z, height));
             moves.floor_factor = costs::floor_factor(floor);
             moves.can_jump = floor.jump_factor >= 1.0;
@@ -134,7 +135,9 @@ impl<'a> Moves<'a> {
             if is_standing {
                 self.fall(side, changes, offer);
             }
-            self.swim_into(side, 0, changes, offer);
+            if around.is_special {
+                self.swim_into(side, 0, changes, offer);
+            }
             if swims {
                 self.swim_out(side, changes, offer);
             }
@@ -144,9 +147,11 @@ impl<'a> Moves<'a> {
                 self.diagonal(side, changes, offer);
             }
         }
-        self.swim_into(HERE, 1, changes, offer);
-        self.swim_into(HERE, -1, changes, offer);
-        self.climb(changes, offer);
+        if around.is_special {
+            self.swim_into(HERE, 1, changes, offer);
+            self.swim_into(HERE, -1, changes, offer);
+            self.climb(changes, offer);
+        }
         if is_standing {
             self.pillar(changes, offer);
             self.downward(changes, offer);
@@ -163,6 +168,7 @@ impl<'a> Moves<'a> {
                         to: link.to,
                         kind: Move::Link,
                         cost: link.cost.max(0.0),
+                        is_underwater: self.terrain.is_underwater(link.to),
                         jump: None,
                     },
                     changes,
@@ -315,7 +321,9 @@ impl<'a> Moves<'a> {
         if head_breaks > 0
             || !changes.breaks.is_empty()
             || self.height > f64::from(self.from.y) + 1.0E-6
-            || self.around.has(HERE, 0, |column| column.swim | column.hang)
+            || self
+                .around
+                .is(HERE, 0, |special| special.swim | special.hang)
             || !self.can_place(below)
         {
             return false;
@@ -381,23 +389,31 @@ impl<'a> Moves<'a> {
         changes: &Changes,
         offer: &mut impl FnMut(Edge, &Changes),
     ) {
-        if self.around.has(side, up, |column| column.bowl) {
-            return;
-        }
         let to = self.pos(side, up);
-        let doors = if self.abilities.can_open_doors && self.around.has_closed(side) {
-            self.opens(to).len() as f64 * costs::OPEN
-        } else {
-            0.0
-        };
-        let extra = self.terrain.extra_cost(to);
-        let edge = Edge {
+        let mut edge = Edge {
             to,
             kind,
-            cost: (cost + doors + extra).max(0.0),
+            cost,
+            is_underwater: false,
             jump: None,
         };
+        if self.around.is_special || up <= Around::LOWEST {
+            if self.terrain.is_bowl(to) {
+                return;
+            }
+            if self.abilities.can_open_doors && self.is_near_closed(side, up) {
+                edge.cost += self.opens(to).len() as f64 * costs::OPEN;
+            }
+            edge.cost = (edge.cost + self.terrain.extra_cost(to)).max(0.0);
+            edge.is_underwater = self.terrain.is_underwater(to);
+        }
         offer(edge, changes);
+    }
+
+    fn is_near_closed(&self, side: usize, up: i32) -> bool {
+        let closed = |side: usize| self.around.specials(side, |special| special.closed);
+        let sides = [HERE, side, side / 3 * 3 + 1, 3 + side % 3];
+        up <= Around::LOWEST || sides.iter().any(|side| closed(*side) != 0)
     }
 
     pub(super) fn opens(&self, to: BlockPos) -> SmallVec<[BlockPos; 2]> {
@@ -421,7 +437,7 @@ impl<'a> Moves<'a> {
 
     #[inline(always)]
     fn top(&self, side: usize, up: i32) -> f64 {
-        if self.around.has(side, up, |column| column.raised) {
+        if self.around.is(side, up, |special| special.raised) {
             self.terrain.raised_height(self.pos(side, up))
         } else {
             f64::from(self.from.y + up)
@@ -433,7 +449,7 @@ impl<'a> Moves<'a> {
         if is_wet {
             return costs::SWIM;
         }
-        let is_odd = (-1..=1).any(|up| self.around.has(side, up, |column| column.odd));
+        let is_odd = self.around.specials(side, |special| special.odd) & 0b1110 != 0;
         let factor = if is_odd {
             let to = self.pos(side, 0);
             let floor = self.terrain.floor_block(to.x, to.z, top);
@@ -464,7 +480,7 @@ impl<'a> Moves<'a> {
         }
         let up = floor(height) - self.from.y;
         let is_plain = |side: usize| {
-            self.around.is_open(side, up) && !self.around.has(side, up - 1, |column| column.shaped)
+            self.around.is_open(side, up) && !self.around.is(side, up - 1, |special| special.shaped)
         };
         let is_level = f64::from(self.from.y + up) == height;
         let is_cornered = side.is_multiple_of(2);

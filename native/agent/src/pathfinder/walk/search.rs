@@ -17,9 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::field::Flood;
 use super::line::Line;
 use super::moves::Moves;
-use super::{Abilities, Route, costs};
+use super::{Abilities, Field, Route, costs};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::route::{Failure, Goal, Limits, Node, Nodes, Outcome, START};
 use crate::pathfinder::terrain::Terrain;
@@ -27,6 +28,9 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
+
+const NODES_WITHOUT_FIELD: u32 = 200;
+const CELLS_PER_NODE: u32 = 8;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -73,6 +77,8 @@ pub struct Search {
     open: BinaryHeap<Open>,
     nearest: (f64, u32),
     visited: u32,
+    flood: Option<Flood>,
+    field: Option<Arc<Field>>,
     outcome: Option<Outcome<Route>>,
 }
 
@@ -95,6 +101,8 @@ impl Search {
             open: BinaryHeap::new(),
             nearest: (f64::INFINITY, START),
             visited: 0,
+            flood: None,
+            field: None,
             outcome: None,
         };
         search.begin();
@@ -163,6 +171,13 @@ impl Search {
                 self.outcome = Some(Outcome::Failed(Failure::Cancelled));
                 break;
             }
+            if let Some(flood) = &mut self.flood {
+                let cells = left.saturating_mul(CELLS_PER_NODE);
+                if !flood.advance(&terrain, &abilities, cells) {
+                    break;
+                }
+                self.follow_field();
+            }
             let Some(open) = self.open.pop() else {
                 self.outcome = Some(self.closest_or(Failure::NoPath));
                 break;
@@ -176,9 +191,30 @@ impl Search {
             }
             self.visited += 1;
             left -= 1;
+            if self.visited == NODES_WITHOUT_FIELD && self.field.is_none() {
+                let start = [self.nodes.pos(START)];
+                self.flood = Flood::new(&terrain, &abilities, &*self.goal, &start);
+            }
             self.visit(&terrain, &abilities, open.node);
         }
         self.outcome.as_ref()
+    }
+
+    fn follow_field(&mut self) {
+        let Some(field) = self.flood.take().map(Flood::into_field) else {
+            return;
+        };
+        if !field.reaches(self.nodes.pos(START)) {
+            return;
+        }
+        let mut open = std::mem::take(&mut self.open).into_vec();
+        open.retain_mut(|open| {
+            let node = self.nodes.get(open.node);
+            open.estimate = node.cost + field.cost(self.nodes.pos(open.node));
+            !node.is_closed
+        });
+        self.open = open.into();
+        self.field = Some(Arc::new(field));
     }
 
     fn visit(&mut self, terrain: &Terrain, abilities: &Abilities, index: u32) {
@@ -197,10 +233,11 @@ impl Search {
             return;
         }
         let max_dive = moves_underwater(300) as u16;
-        let (nodes, open, line) = (&mut self.nodes, &mut self.open, &self.line);
+        let (nodes, open) = (&mut self.nodes, &mut self.open);
+        let (line, field) = (&self.line, self.field.as_deref());
         Moves::new(terrain, abilities, pos).for_each(&mut |edge, changes| {
             let to = edge.to;
-            let is_under = terrain.is_underwater(to);
+            let is_under = edge.is_underwater;
             let is_up = (to.x, to.z) == (pos.x, pos.z) && to.y > pos.y;
             let placed = node.placed + changes.places.len() as u32;
             if node.dive >= max_dive && is_under && !is_up
@@ -215,10 +252,10 @@ impl Search {
                 let next: &mut Node = nodes.get_mut(reached);
                 next.placed = placed;
                 next.dive = if is_under { node.dive + 1 } else { 0 };
-                let left = if goal.is_goal(to) {
-                    goal.remaining(to) * abilities.walk()
-                } else {
-                    line.estimate(to, goal)
+                let left = match field {
+                    Some(field) => field.cost(to),
+                    None if goal.is_goal(to) => goal.remaining(to) * abilities.walk(),
+                    None => line.estimate(to, goal),
                 };
                 open.push(Open {
                     estimate: cost + left,

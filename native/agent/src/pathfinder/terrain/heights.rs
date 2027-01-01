@@ -17,66 +17,46 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Column, HALF_WIDTH, STEP_HEIGHT, Terrain};
-use crate::math::{Aabb, BlockPos, IVec3, floor};
+use super::{HALF_WIDTH, STEP_HEIGHT};
+use crate::math::{Aabb, floor};
 use crate::world::VoxelShape;
 
 /// @agent claude-opus-5-6
-pub(super) struct Body<'a> {
-    pub terrain: &'a Terrain,
-    pub column: &'a [Column],
-    pub at: BlockPos,
-    pub y: i32,
-    pub broken: &'a [BlockPos],
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Fill<'a> {
+    Clear,
+    Solid,
+    Shaped(&'a VoxelShape),
+    Barred,
 }
 
-impl<'a> Body<'a> {
-    fn has(&self, y: i32, class: fn(&Column) -> u64) -> bool {
-        if !self.broken.is_empty() && self.broken.contains(&(self.at + IVec3::Y * y)) {
-            let clear = Column {
-                clear: 1,
-                ..Column::default()
-            };
-            return class(&clear) != 0;
-        }
-        let word = self.column.get(y as usize >> 6);
-        y >= 0 && word.is_some_and(|word| class(word) >> (y & 63) & 1 != 0)
-    }
+/// @agent claude-opus-5-6
+pub(super) struct Body<'a, F> {
+    pub y: i32,
+    pub fill: &'a F,
+}
 
-    fn shape(&self, y: i32) -> &'a VoxelShape {
-        let region = &self.terrain.region;
-        let pos = self.at + IVec3::Y * y;
-        if self.has(y, |word| word.closed) {
-            let registry = region.registry();
-            registry.collision_shape(region.block_state(pos).toggled)
-        } else {
-            region.collision_shape(pos)
-        }
-    }
-
+impl<'a, F: Fn(i32) -> Fill<'a>> Body<'a, F> {
     pub fn top(&self, height: f64) -> Option<f64> {
-        let y = self.y;
-        if !self.has(y - 1, Column::harmless) || !self.has(y, |word| word.clear | word.shaped) {
-            return None;
-        }
-        let from_y = f64::from(y);
-        let mut top = None;
-        if self.has(y - 1, |word| word.solid) {
-            top = Some(from_y);
-        } else if self.has(y - 1, |word| word.shaped) {
-            top = top_of(self.shape(y - 1), y - 1, from_y);
-        }
-        if self.has(y, |word| word.shaped) {
-            for part in self.shape(y).boxes() {
-                let part_top = from_y + part.max.y;
-                if !is_underfoot(part) {
-                    continue;
+        let y = f64::from(self.y);
+        let mut top = match (self.fill)(self.y - 1) {
+            Fill::Clear => None,
+            Fill::Solid => Some(y),
+            Fill::Shaped(below) => top_of(below, self.y - 1, y),
+            Fill::Barred => return None,
+        };
+        match (self.fill)(self.y) {
+            Fill::Clear => {}
+            Fill::Shaped(shape) => {
+                for part in shape.boxes().iter().filter(|part| is_underfoot(part)) {
+                    let part_top = y + part.max.y;
+                    if part_top >= y + 1.0 {
+                        return None;
+                    }
+                    top = Some(top.map_or(part_top, |top| top.max(part_top)));
                 }
-                if part_top >= from_y + 1.0 {
-                    return None;
-                }
-                top = Some(top.map_or(part_top, |top| top.max(part_top)));
             }
+            Fill::Solid | Fill::Barred => return None,
         }
         top.filter(|top| self.fits(*top, height))
     }
@@ -84,24 +64,23 @@ impl<'a> Body<'a> {
     pub fn fits(&self, from: f64, height: f64) -> bool {
         let to = from + height;
         (floor(from + 1.0E-7) - 1..=floor(to - 1.0E-7)).all(|y| {
-            if self.has(y, |word| word.clear) {
-                return true;
-            }
             let bottom = f64::from(y);
-            if !self.has(y, |word| word.shaped) {
-                return from >= bottom + 1.0;
+            match (self.fill)(y) {
+                Fill::Clear => true,
+                Fill::Solid | Fill::Barred => from >= bottom + 1.0,
+                Fill::Shaped(shape) => !shape.boxes().iter().any(|part| {
+                    is_underfoot(part) && from < bottom + part.max.y && to > bottom + part.min.y
+                }),
             }
-            !self.shape(y).boxes().iter().any(|part| {
-                is_underfoot(part) && from < bottom + part.max.y && to > bottom + part.min.y
-            })
         })
     }
 
     pub fn is_bowl(&self, top: f64) -> bool {
         let y = f64::from(self.y);
         let is_high = |part: &Aabb| y + part.max.y > top + STEP_HEIGHT;
-        top > y && self.has(self.y, |word| word.shaped) && {
-            self.shape(self.y).boxes().iter().any(is_high)
+        match (self.fill)(self.y) {
+            Fill::Shaped(shape) => top > y && shape.boxes().iter().any(is_high),
+            _ => false,
         }
     }
 }

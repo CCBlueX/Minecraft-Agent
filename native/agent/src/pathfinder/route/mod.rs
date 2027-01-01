@@ -17,9 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod distances;
 mod goal;
 mod nodes;
 
+pub(crate) use distances::{Buckets, Distances, UNSETTLED};
 pub use goal::{Any, Away, Blocks, Cuboid, Goal, Near, Stage};
 pub(crate) use nodes::{Node, Nodes, START};
 

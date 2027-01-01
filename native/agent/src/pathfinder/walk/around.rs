@@ -18,7 +18,7 @@
  */
 
 use crate::math::{BlockPos, IVec3};
-use crate::pathfinder::terrain::{Column, Terrain};
+use crate::pathfinder::terrain::{Column, Page, Special, Terrain, WIDTH, column_index};
 
 pub(super) const HERE: usize = 4;
 pub(super) const CARDINAL: [usize; 4] = [3, 7, 5, 1];
@@ -27,8 +27,11 @@ pub(super) const DIAGONAL: [usize; 4] = [8, 6, 2, 0];
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy)]
 pub(super) struct Around<'a> {
-    columns: [&'a [Column]; 9],
-    y: i32,
+    columns: [Column; 9],
+    pages: [&'a Page; 2],
+    first: usize,
+    shift: u32,
+    pub is_special: bool,
 }
 
 /// @agent claude-opus-5-6
@@ -37,25 +40,62 @@ pub(super) fn offset(side: usize) -> IVec3 {
 }
 
 impl<'a> Around<'a> {
+    pub const LOWEST: i32 = -2;
+
+    #[inline(always)]
     pub fn new(terrain: &'a Terrain, pos: BlockPos) -> Self {
-        let mut columns: [&[Column]; 9] = [&[]; 9];
+        let lowest = pos.y - terrain.min().y + Self::LOWEST;
+        let pages = [0, 1].map(|next| terrain.page(pos.x, pos.z, (lowest >> 6) + next));
+        let (first, shift) = (column_index(pos.x, pos.z) - WIDTH - 1, (lowest & 63) as u32);
+        let rows = |low: u64, high: u64| low >> shift | high << 1 << (63 - shift);
+        let mut columns = [Column::default(); 9];
         for (side, column) in columns.iter_mut().enumerate() {
-            let at = pos + offset(side);
-            *column = terrain.column(at.x, at.z).unwrap_or(&[]);
+            let [low, high] = pages.map(|page| page.column(first + side / 3 * WIDTH + side % 3));
+            *column = Column {
+                clear: rows(low.clear, high.clear),
+                solid: rows(low.solid, high.solid),
+                stand: rows(low.stand, high.stand),
+                node: rows(low.node, high.node),
+            };
         }
         Self {
             columns,
-            y: pos.y - terrain.min().y,
+            first,
+            shift,
+            is_special: pages.iter().any(|page| page.has_specials()),
+            pages,
         }
     }
 
     #[inline(always)]
-    pub fn has(&self, side: usize, up: i32, class: impl Fn(&Column) -> u64) -> bool {
-        let y = self.y + up;
-        match self.columns[side].get((y >> 6) as usize) {
-            Some(word) => class(word) >> (y & 63) & 1 != 0,
-            None => false,
+    fn index(&self, side: usize) -> usize {
+        self.first + side / 3 * WIDTH + side % 3
+    }
+
+    #[inline(always)]
+    pub fn rows(&self, side: usize, class: impl Fn(&Column) -> u64) -> u64 {
+        class(&self.columns[side])
+    }
+
+    #[inline(always)]
+    pub fn specials(&self, side: usize, class: impl Fn(&Special) -> u64) -> u64 {
+        if !self.is_special {
+            return 0;
         }
+        let [low, high] = self
+            .pages
+            .map(|page| page.special(self.index(side), &class));
+        low >> self.shift | high << 1 << (63 - self.shift)
+    }
+
+    #[inline(always)]
+    pub fn has(&self, side: usize, up: i32, class: impl Fn(&Column) -> u64) -> bool {
+        self.rows(side, class) >> (up - Self::LOWEST) & 1 != 0
+    }
+
+    #[inline(always)]
+    pub fn is(&self, side: usize, up: i32, class: impl Fn(&Special) -> u64) -> bool {
+        self.is_special && self.specials(side, class) >> (up - Self::LOWEST) & 1 != 0
     }
 
     #[inline(always)]
@@ -70,7 +110,7 @@ impl<'a> Around<'a> {
 
     #[inline(always)]
     pub fn is_water(&self, side: usize, up: i32) -> bool {
-        self.has(side, up, |column| column.water)
+        self.is(side, up, |special| special.water)
     }
 
     #[inline(always)]
@@ -80,46 +120,16 @@ impl<'a> Around<'a> {
 
     #[inline(always)]
     pub fn is_crouch(&self, side: usize, up: i32) -> bool {
-        self.has(side, up, |column| column.crouch)
+        self.is(side, up, |special| special.crouch)
     }
 
     #[inline(always)]
     pub fn is_swim(&self, side: usize, up: i32) -> bool {
-        self.has(side, up, |column| column.swim)
+        self.is(side, up, |special| special.swim)
     }
 
     #[inline(always)]
     pub fn is_hang(&self, side: usize, up: i32) -> bool {
-        self.has(side, up, |column| column.hang)
-    }
-
-    pub fn has_closed(&self, side: usize) -> bool {
-        let sides = [HERE, side, side / 3 * 3 + 1, 3 + side % 3];
-        sides
-            .iter()
-            .any(|side| self.columns[*side].iter().any(|word| word.closed != 0))
-    }
-
-    pub fn first_stop(&self, side: usize, up: i32) -> Option<i32> {
-        let y = self.y + up;
-        let words = self.columns[side];
-        if y < 0 || words.is_empty() {
-            return None;
-        }
-        let mut index = (y >> 6) as usize;
-        let mut mask = u64::MAX >> (63 - (y & 63));
-        if index >= words.len() {
-            return None;
-        }
-        loop {
-            let word = &words[index];
-            let stops = (!word.clear | word.stand | word.swim | word.hang) & mask;
-            if stops != 0 {
-                let at = (index << 6) as i32 + 63 - stops.leading_zeros() as i32;
-                return Some(at - self.y);
-            }
-            index = index.checked_sub(1)?;
-            mask = u64::MAX;
-        }
+        self.is(side, up, |special| special.hang)
     }
 }

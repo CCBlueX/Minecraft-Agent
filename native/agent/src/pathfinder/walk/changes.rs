@@ -20,7 +20,7 @@
 use super::around::{Around, CARDINAL, offset};
 use super::{Abilities, costs};
 use crate::math::{BlockPos, Direction, IVec3};
-use crate::pathfinder::terrain::Terrain;
+use crate::pathfinder::terrain::{Terrain, column_index};
 use crate::world::{BlockFlag, BlockKind};
 use smallvec::SmallVec;
 
@@ -124,7 +124,7 @@ impl Site<'_> {
         if self.around.has(side, up - 1, |column| column.solid) {
             return Some(f64::from(self.from.y + up));
         }
-        if !self.around.has(side, up - 1, |column| column.shaped) {
+        if !self.around.is(side, up - 1, |special| special.shaped) {
             return None;
         }
         self.terrain.floor_top(self.pos(side, up))
@@ -139,7 +139,7 @@ impl Site<'_> {
     ) -> Option<Landing> {
         let lowest = up - self.abilities.max_drop();
         if broken.is_empty() {
-            let stop = self.around.first_stop(side, up)?;
+            let stop = self.first_stop(side, up)?;
             return if stop < lowest {
                 None
             } else {
@@ -149,18 +149,41 @@ impl Site<'_> {
         for up in (lowest..=up).rev() {
             let pos = self.pos(side, up);
             let is_broken = broken.contains(&pos);
-            let is_passed = is_broken || self.around.is_clear(side, up);
-            let is_node = !is_broken
-                && self
-                    .around
-                    .has(side, up, |column| column.swim | column.hang)
-                || self.terrain.stand_height_without(pos, broken).is_some();
-            if is_node {
+            let is_wet_or_climb =
+                !is_broken && (self.terrain.is_swim(pos) || self.terrain.is_hang(pos));
+            if is_wet_or_climb || self.terrain.stand_height_without(pos, broken).is_some() {
                 return self.land(side, up, height, broken);
             }
+            let is_passed = is_broken || self.terrain.is_passable(pos);
             if !is_passed || pos.y <= self.terrain.region().min_y() {
                 return None;
             }
+        }
+        None
+    }
+
+    fn first_stop(&self, side: usize, up: i32) -> Option<i32> {
+        let clear = self.around.rows(side, |column| column.clear);
+        let nodes = self.around.rows(side, |column| column.node);
+        let crouches = self.around.specials(side, |special| special.crouch);
+        let near = (!clear | nodes & !crouches) & ((2 << (up - Around::LOWEST)) - 1);
+        if near != 0 {
+            return Some(Around::LOWEST + 63 - near.leading_zeros() as i32);
+        }
+        let below = self.pos(side, Around::LOWEST - 1);
+        let y = below.y - self.terrain.min().y;
+        let index = column_index(below.x, below.z);
+        let mut mask = u64::MAX >> (63 - (y & 63));
+        for word in (0..=y >> 6).rev() {
+            let page = self.terrain.page(below.x, below.z, word);
+            let crouches = page.special(index, |special| special.crouch);
+            let column = page.column(index);
+            let found = (!column.clear | column.node & !crouches) & mask;
+            if found != 0 {
+                let at = (word << 6) + 63 - found.leading_zeros() as i32;
+                return Some(at - y + Around::LOWEST - 1);
+            }
+            mask = u64::MAX;
         }
         None
     }
@@ -169,7 +192,7 @@ impl Site<'_> {
         let pos = self.pos(side, up);
         let drop = height - f64::from(pos.y);
         let is_broken = broken.contains(&pos);
-        if !is_broken && self.around.is_swim(side, up) {
+        if !is_broken && self.terrain.is_swim(pos) {
             let is_shallow = drop <= f64::from(self.abilities.water_fall);
             return is_shallow.then_some(Landing {
                 up,
@@ -183,7 +206,7 @@ impl Site<'_> {
             let is_survived = damage <= self.abilities.max_damage();
             return is_survived.then_some(Landing { up, drop, damage });
         }
-        (!is_broken && self.around.is_hang(side, up)).then_some(Landing {
+        (!is_broken && self.terrain.is_hang(pos)).then_some(Landing {
             up,
             drop,
             damage: 0,
@@ -198,7 +221,7 @@ impl Site<'_> {
         };
         CARDINAL.iter().any(|&beside| {
             let around = &near.around;
-            if !around.has(beside, 0, |column| column.known()) {
+            if !self.terrain.is_known(near.pos(beside, 0)) {
                 return true;
             }
             let is_open = around.is_open(beside, 0)
@@ -216,8 +239,8 @@ impl Site<'_> {
     }
 
     pub fn is_low(&self, side: usize, up: i32) -> bool {
-        let is_plain =
-            self.around.is_open(side, up) && !self.around.has(side, up - 1, |column| column.shaped);
+        let is_plain = self.around.is_open(side, up)
+            && !self.around.is(side, up - 1, |special| special.shaped);
         !is_plain && !self.terrain.has_room(self.pos(side, up))
     }
 }

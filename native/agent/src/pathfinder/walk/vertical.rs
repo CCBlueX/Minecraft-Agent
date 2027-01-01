@@ -26,13 +26,13 @@ use crate::pathfinder::terrain::STEP_HEIGHT;
 impl Moves<'_> {
     pub(super) fn climb(&self, changes: &mut Changes, offer: &mut impl FnMut(Edge, &Changes)) {
         let around = &self.around;
-        if !around.has(HERE, 0, |column| column.climb) {
+        if !around.is(HERE, 0, |special| special.climb) {
             return;
         }
         changes.clear();
         let can_climb_up =
             self.abilities.jump_climbs || self.terrain.climb_side(self.from).is_some();
-        if can_climb_up && around.has(HERE, 1, |column| column.hang | column.stand) {
+        if can_climb_up && (around.is_hang(HERE, 1) || around.is_stand(HERE, 1)) {
             self.emit(HERE, 1, Move::ClimbUp, costs::CLIMB_UP, changes, offer);
         }
         if around.is_hang(HERE, -1) {
@@ -84,9 +84,7 @@ impl Moves<'_> {
     pub(super) fn crouch(&self, changes: &mut Changes, offer: &mut impl FnMut(Edge, &Changes)) {
         changes.clear();
         for side in CARDINAL {
-            let fits = self
-                .around
-                .has(side, 0, |column| column.stand | column.crouch);
+            let fits = self.around.is_stand(side, 0) || self.around.is_crouch(side, 0);
             if fits && self.terrain.raised_height(self.pos(side, 0)) - self.height <= STEP_HEIGHT {
                 self.emit(side, 0, Move::Traverse, costs::SNEAK, changes, offer);
             }

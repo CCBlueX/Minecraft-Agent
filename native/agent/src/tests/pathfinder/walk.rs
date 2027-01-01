@@ -18,6 +18,7 @@
  */
 
 use crate::pathfinder::route::Outcome;
+use crate::pathfinder::walk::Field;
 use crate::testing::{Record, read_records};
 use rstest::rstest;
 
@@ -61,4 +62,30 @@ fn is_never_dearer_than_kotlin(#[case] text: &str) {
             check(&record);
         }
     }
+}
+
+#[rstest]
+#[case::tests(include_str!("../../../testdata/walk-tests.txt"))]
+#[case::random(include_str!("../../../testdata/walk-random.txt"))]
+fn field_never_exceeds_the_cost_left(#[case] text: &str) {
+    let mut checked = 0;
+    for record in read_records(text) {
+        let Outcome::Found(route) = record.search().run() else {
+            continue;
+        };
+        let goal = record.goal();
+        let starts: Vec<_> = route.steps.iter().map(|step| step.from).collect();
+        let field = Field::new(&record.terrain, &record.abilities, &*goal, &starts);
+        let Some(field) = field.filter(|_| route.can_reach) else {
+            continue;
+        };
+        let mut left = 0.0;
+        for step in route.steps.iter().rev() {
+            left += step.cost;
+            let bound = field.cost(step.from);
+            assert!(bound <= left + 1.0E-6, "{}: {bound} > {left}", record.name);
+            checked += 1;
+        }
+    }
+    assert!(checked > 300, "{checked} steps");
 }

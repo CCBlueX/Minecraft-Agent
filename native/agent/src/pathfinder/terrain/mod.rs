@@ -18,16 +18,17 @@
  */
 
 mod chunk;
+mod derive;
 mod heights;
 mod rules;
 
-pub(crate) use chunk::Column;
+pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
 use crate::math::{Aabb, BlockPos, DVec3, Direction, IVec3, floor};
 use crate::world::{Block, BlockFlag, BlockKind, Region, VoxelShape};
 use chunk::Chunk;
-use heights::Body;
+use heights::{Body, Fill};
 use rules::class;
 use smallvec::SmallVec;
 use std::sync::{Arc, OnceLock};
@@ -53,7 +54,6 @@ pub struct Terrain {
     passage: Passage,
     min: BlockPos,
     size: BlockPos,
-    words: usize,
     chunks: Box<[OnceLock<Arc<Chunk>>]>,
 }
 
@@ -73,7 +73,6 @@ impl Terrain {
             passage,
             min,
             size,
-            words: (size.y as usize).div_ceil(64),
             chunks: (0..count).map(|_| OnceLock::new()).collect(),
         }
     }
@@ -90,8 +89,8 @@ impl Terrain {
             let old = self
                 .chunk_index(corner.x, corner.z)
                 .and_then(|old| self.chunks[old].get());
-            if let Some(chunk) = old.and_then(|old| old.update(&next, corner)) {
-                next.chunks[index] = OnceLock::from(chunk);
+            if let Some(old) = old {
+                next.chunks[index] = OnceLock::from(old.update(&next, corner));
             }
         }
         next
@@ -140,21 +139,44 @@ impl Terrain {
     }
 
     #[inline(always)]
-    pub(crate) fn column(&self, x: i32, z: i32) -> Option<&[Column]> {
-        self.chunk(x, z).map(|chunk| chunk.column(x, z))
+    pub(crate) fn page(&self, x: i32, z: i32, word: i32) -> &Page {
+        self.chunk(x, z)
+            .map_or(Page::nothing(), |chunk| chunk.page(word))
     }
 
     #[inline(always)]
     fn has(&self, pos: BlockPos, class: impl Fn(&Column) -> u64) -> bool {
         let y = pos.y - self.min.y;
-        y as u32 >> 6 < self.words as u32
-            && self
-                .column(pos.x, pos.z)
-                .is_some_and(|column| class(&column[y as usize >> 6]) >> (y & 63) & 1 != 0)
+        let page = self.page(pos.x, pos.z, y >> 6);
+        class(page.column(column_index(pos.x, pos.z))) >> (y & 63) & 1 != 0
+    }
+
+    #[inline(always)]
+    fn is(&self, pos: BlockPos, class: impl Fn(&Special) -> u64) -> bool {
+        let y = pos.y - self.min.y;
+        let page = self.page(pos.x, pos.z, y >> 6);
+        page.special(column_index(pos.x, pos.z), class) >> (y & 63) & 1 != 0
+    }
+
+    fn fill(&self, pos: BlockPos) -> Fill<'_> {
+        if self.is_passable(pos) {
+            Fill::Clear
+        } else if self.has(pos, |column| column.solid) {
+            Fill::Solid
+        } else if self.is(pos, |special| special.shaped) {
+            Fill::Shaped(self.shape(pos))
+        } else {
+            Fill::Barred
+        }
+    }
+
+    pub fn bytes(&self) -> usize {
+        let built = self.chunks.iter().filter_map(OnceLock::get);
+        built.map(|chunk| chunk.bytes()).sum::<usize>() + size_of_val(&*self.chunks)
     }
 
     pub fn is_known(&self, pos: BlockPos) -> bool {
-        self.has(pos, Column::known)
+        self.is_harmless(pos) || self.is(pos, |special| special.hazard)
     }
 
     pub fn is_passable(&self, pos: BlockPos) -> bool {
@@ -162,11 +184,11 @@ impl Terrain {
     }
 
     pub fn is_water(&self, pos: BlockPos) -> bool {
-        self.has(pos, |column| column.water)
+        self.is(pos, |special| special.water)
     }
 
     pub fn is_climbable(&self, pos: BlockPos) -> bool {
-        self.has(pos, |column| column.climb)
+        self.is(pos, |special| special.climb)
     }
 
     pub fn is_standable(&self, pos: BlockPos) -> bool {
@@ -174,20 +196,33 @@ impl Terrain {
     }
 
     pub fn is_node(&self, pos: BlockPos) -> bool {
-        self.has(pos, Column::nodes)
+        self.has(pos, |column| column.node)
+    }
+
+    pub(crate) fn is_swim(&self, pos: BlockPos) -> bool {
+        self.is(pos, |special| special.swim)
+    }
+
+    pub(crate) fn is_hang(&self, pos: BlockPos) -> bool {
+        self.is(pos, |special| special.hang)
+    }
+
+    pub(crate) fn is_bowl(&self, pos: BlockPos) -> bool {
+        self.is(pos, |special| special.bowl)
     }
 
     pub(crate) fn is_underwater(&self, pos: BlockPos) -> bool {
         let above = pos + IVec3::Y;
-        self.has(pos, |column| column.swim) && (self.is_water(above) || !self.is_passable(above))
+        self.is(pos, |special| special.swim) && (self.is_water(above) || !self.is_passable(above))
     }
 
     pub(crate) fn is_solid(&self, pos: BlockPos) -> bool {
-        self.has(pos, |column| column.solid | column.shaped)
+        self.has(pos, |column| column.solid) || self.is(pos, |special| special.shaped)
     }
 
     pub(crate) fn is_harmless(&self, pos: BlockPos) -> bool {
-        self.has(pos, Column::harmless)
+        self.has(pos, |column| column.clear | column.solid)
+            || self.is(pos, |special| special.shaped)
     }
 
     pub fn stand_height(&self, pos: BlockPos) -> Option<f64> {
@@ -195,10 +230,9 @@ impl Terrain {
     }
 
     pub(crate) fn raised_height(&self, pos: BlockPos) -> f64 {
-        let y = (pos.y - self.min.y) as usize;
-        let raise = self
-            .chunk(pos.x, pos.z)
-            .map_or(0.0, |chunk| chunk.raise(pos.x, y, pos.z));
+        let y = pos.y - self.min.y;
+        let page = self.page(pos.x, pos.z, y >> 6);
+        let raise = page.raise(column_index(pos.x, pos.z), (y & 63) as u32);
         f64::from(pos.y) + f64::from(raise)
     }
 
@@ -206,7 +240,7 @@ impl Terrain {
         let middle = DVec3::new(0.5, 0.0, 0.5);
         let mut feet = pos.as_dvec3() + middle;
         feet.y = self.height(pos);
-        if self.has(pos, |column| column.hang & !column.clear) {
+        if self.is(pos, |special| special.hang) && !self.is_passable(pos) {
             let shape = self.shape(pos);
             for axis in [0, 2] {
                 let bounds = |side: fn(f64, f64) -> f64, start: f64, of: fn(&Aabb) -> DVec3| {
@@ -238,20 +272,25 @@ impl Terrain {
         if !broken.iter().any(is_near) {
             return self.stand_height(pos);
         }
-        let body = Body {
-            terrain: self,
-            column: self.column(pos.x, pos.z)?,
-            at: BlockPos::new(pos.x, self.min.y, pos.z),
-            y: pos.y - self.min.y,
-            broken,
+        let fill = |y: i32| {
+            let cell = BlockPos::new(pos.x, y, pos.z);
+            if broken.contains(&cell) {
+                Fill::Clear
+            } else {
+                self.fill(cell)
+            }
         };
-        body.top(HEIGHT).map(|top| top + f64::from(self.min.y))
+        let body = Body {
+            y: pos.y,
+            fill: &fill,
+        };
+        body.top(HEIGHT)
     }
 
     pub(crate) fn height(&self, pos: BlockPos) -> f64 {
-        if self.has(pos, |column| column.stand | column.crouch) {
+        if self.has(pos, |column| column.stand) || self.is(pos, |special| special.crouch) {
             self.raised_height(pos)
-        } else if self.has(pos, |column| column.swim | column.hang) {
+        } else if self.is(pos, |special| special.swim | special.hang) {
             f64::from(pos.y)
         } else {
             self.floor_top(pos).unwrap_or(f64::from(pos.y))
@@ -263,7 +302,7 @@ impl Terrain {
         if self.has(below, |column| column.solid) {
             return Some(f64::from(pos.y));
         }
-        if !self.has(below, |column| column.shaped) {
+        if !self.is(below, |special| special.shaped) {
             return None;
         }
         heights::top_of(self.shape(below), below.y, f64::from(pos.y))
@@ -284,8 +323,8 @@ impl Terrain {
     }
 
     pub(crate) fn extra_cost(&self, pos: BlockPos) -> f64 {
-        let is_costly = self.has(pos, |column| column.costly)
-            || self.has(pos - IVec3::Y, |column| column.costly);
+        let is_costly = self.is(pos, |special| special.costly)
+            || self.is(pos - IVec3::Y, |special| special.costly);
         if !is_costly {
             return 0.0;
         }
@@ -308,7 +347,11 @@ impl Terrain {
     }
 
     pub fn shape(&self, pos: BlockPos) -> &VoxelShape {
-        if self.has(pos, |column| column.closed) {
+        self.shape_of(pos, self.is(pos, |special| special.closed))
+    }
+
+    fn shape_of(&self, pos: BlockPos, is_closed: bool) -> &VoxelShape {
+        if is_closed {
             let registry = self.region.registry();
             registry.collision_shape(self.region.block_state(pos).toggled)
         } else {
@@ -323,14 +366,14 @@ impl Terrain {
 
     pub fn is_clear(&self, bounds: &Aabb) -> bool {
         !cells_in(bounds).any(|pos| {
-            !self.is_passable(pos)
-                && (!self.has(pos, |column| column.shaped) && {
-                    bounds.intersects(&Aabb::BLOCK.moved(pos.as_dvec3()))
-                } || self.has(pos, |column| column.shaped) && {
-                    let at = pos.as_dvec3();
-                    let is_hit = |part: &Aabb| bounds.intersects(&part.moved(at));
-                    self.shape(pos).boxes().iter().any(is_hit)
-                })
+            !self.is_passable(pos) && {
+                let at = pos.as_dvec3();
+                let is_hit = |part: &Aabb| bounds.intersects(&part.moved(at));
+                match self.fill(pos) {
+                    Fill::Shaped(shape) => shape.boxes().iter().any(is_hit),
+                    _ => is_hit(&Aabb::BLOCK),
+                }
+            }
         })
     }
 
@@ -341,7 +384,7 @@ impl Terrain {
         opens: &mut SmallVec<[BlockPos; 2]>,
     ) {
         for pos in cells_in(bounds) {
-            if !self.has(pos, |column| column.closed) {
+            if !self.is(pos, |special| special.closed) {
                 continue;
             }
             let shape = self.region.collision_shape(pos);
