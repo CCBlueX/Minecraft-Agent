@@ -1,0 +1,168 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::{course, course_with, effort, solve};
+use crate::math::{BlockPos, DVec3, block_pos};
+use crate::pathfinder::route::{Failure, Outcome};
+use crate::pathfinder::run::{Effort, Progress, search};
+use crate::pathfinder::terrain::{Area, BlockRule, Host};
+use crate::testing::{AIR, STONE, WATER};
+use crate::world::Mechanics;
+use rstest::rstest;
+
+const FINISH: DVec3 = DVec3::new(1.0, 10.0, 19.0);
+
+/// @agent claude-opus-5-6
+fn pads(pos: BlockPos) -> u16 {
+    let is_floor =
+        pos.y == 9 && (0..=1).contains(&pos.x) && (0..=19).contains(&pos.z) && pos.z % 6 < 2;
+    if is_floor { STONE } else { AIR }
+}
+
+/// @agent claude-opus-5-6
+fn floor(pos: BlockPos) -> u16 {
+    if pos.y == 9 { STONE } else { AIR }
+}
+
+#[rstest]
+fn finds_the_same_run_on_any_number_of_threads() {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let found = [1, 3].map(|threads| {
+        let progress = Progress::default();
+        let effort = Effort {
+            threads,
+            ..effort(6_000_000)
+        };
+        (search(&course, &effort, &progress), progress.ticks())
+    });
+    assert!(matches!(found[0].0, Outcome::Found(_)));
+    assert_eq!(found[0], found[1]);
+}
+
+#[rstest]
+fn stops_when_cancelled() {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let progress = Progress::default();
+    progress.cancel();
+    let outcome = search(&course, &effort(1_000_000), &progress);
+    assert_eq!(outcome, Outcome::Failed(Failure::Cancelled));
+    assert_eq!(progress.ticks(), 0);
+}
+
+#[rstest]
+fn says_that_the_budget_was_too_small() {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let outcome = search(&course, &effort(10), &Progress::default());
+    assert_eq!(outcome, Outcome::Failed(Failure::TooComplex));
+}
+
+#[rstest]
+#[case(90.0, 0.0)]
+#[case(50.0, 0.0)]
+#[case(30.0, 0.15)]
+fn turns_no_further_than_allowed(#[case] max_turn: f32, #[case] view_step: f32) {
+    let mut course = course(Mechanics::V26_4_1, pads, FINISH);
+    course.turning.first_turn = max_turn;
+    course.turning.max_turn = max_turn;
+    course.turning.view_step = view_step;
+    let run = solve(&course, 4_000_000);
+    let mut y_rot = course.y_rot;
+    for input in &run.inputs {
+        let turn = input.y_rot - y_rot;
+        assert!(turn.abs() <= max_turn + 1.0E-3, "{turn}");
+        if view_step > 0.0 {
+            let steps = turn / view_step;
+            assert!((steps - steps.round()).abs() < 1.0E-2, "{steps}");
+        }
+        y_rot = input.y_rot;
+    }
+}
+
+#[rstest]
+fn keeps_to_the_moves_allowed() {
+    let blocks = |pos: BlockPos| match (pos.x, pos.y, pos.z) {
+        (.., ..=8, _) | (3.., 9, _) | (_, 9, ..=3 | 8..) => STONE,
+        (_, 9, _) => WATER,
+        _ => AIR,
+    };
+    let mut course = course(Mechanics::V26_4_1, blocks, DVec3::new(0.5, 10.0, 12.5));
+    course.moves.can_jump = false;
+    course.moves.can_swim = false;
+    let run = solve(&course, 4_000_000);
+    assert!(run.inputs.iter().all(|input| !input.jump));
+    let region = course.terrain.region();
+    assert!(
+        run.path
+            .iter()
+            .all(|player| { region.fluid_state(block_pos(player.pos)).is_empty() })
+    );
+}
+
+/// @agent claude-opus-5-6
+struct Fenced(BlockRule);
+
+impl Host for Fenced {
+    fn areas(&self) -> Vec<Area> {
+        vec![Area {
+            min: BlockPos::new(-3, 9, 8),
+            max: BlockPos::new(3, 12, 10),
+            rule: self.0,
+        }]
+    }
+}
+
+#[rstest]
+#[case(BlockRule { can_enter: false, ..BlockRule::default() })]
+#[case(BlockRule { cost: 40.0, ..BlockRule::default() })]
+fn goes_around_an_area(#[case] rule: BlockRule) {
+    let finish = DVec3::new(0.5, 10.0, 20.5);
+    let course = course_with(Mechanics::V26_4_1, floor, finish, &Fenced(rule));
+    let run = solve(&course, 6_000_000);
+    assert_eq!(run.cost, 0.0);
+    assert!(run.path.iter().all(|player| {
+        let BlockPos { x, z, .. } = block_pos(player.pos);
+        !((-3..=3).contains(&x) && (8..=10).contains(&z))
+    }));
+}
+
+#[rstest]
+#[case(0, false)]
+#[case(4, true)]
+fn falls_as_deep_as_the_damage_allowed(#[case] max_damage: u32, #[case] is_found: bool) {
+    let blocks = |pos: BlockPos| match (pos.y, pos.z) {
+        (9, ..=1) | (3, 2..) => STONE,
+        _ => AIR,
+    };
+    let mut course = course(Mechanics::V26_4_1, blocks, DVec3::new(0.5, 4.0, 9.5));
+    course.max_damage = max_damage;
+    let outcome = search(&course, &effort(2_000_000), &Progress::default());
+    assert_eq!(matches!(outcome, Outcome::Found(_)), is_found);
+}
+
+#[rstest]
+fn needs_little_memory() {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let progress = Progress::default();
+    search(&course, &effort(4_000_000), &progress);
+    assert!(
+        progress.most_bytes() < 32 << 20,
+        "{}",
+        progress.most_bytes()
+    );
+}

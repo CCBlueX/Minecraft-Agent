@@ -19,6 +19,7 @@
 
 mod goals;
 mod jumps;
+mod run;
 mod steps;
 mod terrain;
 mod walk;

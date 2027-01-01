@@ -41,7 +41,6 @@ pub(crate) struct Spot {
     pub left: f32,
     pub next: u32,
     pub is_done: bool,
-    pub delay: f32,
 }
 
 impl Spot {

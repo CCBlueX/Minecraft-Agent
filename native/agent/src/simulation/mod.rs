@@ -21,6 +21,7 @@ mod fast;
 mod fluids;
 mod input;
 mod inside;
+mod leftover;
 mod legacy;
 mod motion;
 mod movement;
@@ -33,6 +34,7 @@ mod traits;
 mod travel;
 
 pub use input::{Input, LedgeStop};
+pub use leftover::{Change, Drift, Leftover};
 pub use motion::Motion;
 pub use player::Player;
 pub use pose::{Pose, Stuck};

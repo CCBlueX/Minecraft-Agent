@@ -63,7 +63,7 @@ pub(crate) struct Aim {
 pub(crate) struct Hops<'a> {
     aim: &'a Aim,
     field: &'a Field,
-    runner: &'a Runner,
+    runner: Runner,
     from: &'a Spot,
     targets: &'a [Target],
     sums: Vec<f32>,
@@ -162,7 +162,7 @@ impl<'a> Hops<'a> {
     pub fn new(
         aim: &'a Aim,
         field: &'a Field,
-        runner: &'a Runner,
+        runner: Runner,
         from: u32,
         course: &Course,
     ) -> Option<Self> {
@@ -178,12 +178,12 @@ impl<'a> Hops<'a> {
             targets,
             sums: Vec::with_capacity(targets.len()),
         };
-        let is_afloat = course.is_afloat(&runner.player);
+        let is_afloat = course.is_afloat(&runner);
         let totals: Vec<f32> = targets
             .iter()
             .map(|target| {
                 let ticks = if is_afloat { 0.0 } else { hops.ticks(target) };
-                ticks + field.spot(target.spot).left
+                ticks + target.doubt + field.spot(target.spot).left
             })
             .collect();
         let least = totals.iter().copied().fold(f32::INFINITY, f32::min);
@@ -243,7 +243,7 @@ impl<'a> Hops<'a> {
         })
     }
 
-    pub fn next(&self, random: &mut Random) -> Hop {
+    pub fn next(&self, random: &mut Random) -> (Hop, u32) {
         let at = random.unit() * self.sums[self.sums.len() - 1];
         let picked = self.sums.partition_point(|&sum| sum < at);
         let target = &self.targets[picked.min(self.targets.len() - 1)];
@@ -253,14 +253,15 @@ impl<'a> Hops<'a> {
         if self.from.can_boost && is_slow && random.one_in(2)
             || self.from.room < LOW_ROOM && to.pos.y == self.from.pos.y && random.one_in(3)
         {
-            return self.straight(to, random);
+            return (self.straight(to, random), target.spot);
         }
         let exact = if random.below(5) < 3 {
             self.exact(target, random)
         } else {
             None
         };
-        exact.unwrap_or_else(|| self.rough(target, random))
+        let hop = exact.unwrap_or_else(|| self.rough(target, random));
+        (hop, target.spot)
     }
 
     fn straight(&self, to: &Spot, random: &mut Random) -> Hop {

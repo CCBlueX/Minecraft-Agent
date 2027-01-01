@@ -18,8 +18,10 @@
  */
 
 use crate::math::{BlockPos, IVec3};
-use crate::world::{BlockFlag, BlockKind, BlockKinds, Fluid, Registry, VoxelShape};
+use crate::world::{BlockFlag, BlockKind, BlockKinds, Fluid, Registry, VoxelShape, bits};
 
+pub(crate) const LOUD: u8 =
+    bits::INSIDE | bits::FLUID | bits::CLIMBABLE | bits::SURFACE | bits::UNKNOWN;
 const HAZARDS: BlockKinds = BlockKinds::of(&[
     BlockKind::Fire,
     BlockKind::Cobweb,
@@ -111,6 +113,7 @@ pub struct Rules {
     areas: Box<[Area]>,
     links: Box<[Link]>,
     has_costs: bool,
+    has_quiet_hazards: bool,
 }
 
 /// @agent claude-opus-5-6
@@ -130,12 +133,17 @@ impl Rules {
         links.retain(|link| link.cost.is_finite());
         links.sort_by_key(|link| link.from.to_array());
         let areas = host.areas();
+        let classes: Box<[u16]> = (0..count)
+            .map(|state| class_of(registry, state, &rules[usize::from(state)]))
+            .collect();
+        let is_quiet = |state: usize| registry.bits(state as u16) & LOUD == 0;
         Self {
+            has_quiet_hazards: areas.iter().any(|area| !area.rule.can_enter)
+                || (0..classes.len())
+                    .any(|state| classes[state] & class::HAZARD != 0 && is_quiet(state)),
             has_costs: rules.iter().any(|rule| rule.cost != 0.0)
                 || areas.iter().any(|area| area.rule.cost != 0.0),
-            classes: (0..count)
-                .map(|state| class_of(registry, state, &rules[usize::from(state)]))
-                .collect(),
+            classes,
             costs: rules.iter().map(|rule| rule.cost).collect(),
             areas: areas.into(),
             links: links.into(),
@@ -171,6 +179,11 @@ impl Rules {
     #[inline(always)]
     pub(crate) fn has_costs(&self) -> bool {
         self.has_costs
+    }
+
+    #[inline(always)]
+    pub(crate) fn has_quiet_hazards(&self) -> bool {
+        self.has_quiet_hazards
     }
 
     pub(crate) fn has_discounts(&self) -> bool {

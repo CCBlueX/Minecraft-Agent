@@ -26,10 +26,11 @@ mod shapes;
 
 pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
 pub(crate) use edges::{Edge, Part, Spots};
+pub(crate) use rules::LOUD;
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
-use crate::math::{Aabb, BlockPos, DVec3, IVec3};
-use crate::world::Region;
+use crate::math::{Aabb, BlockPos, DVec3, IVec3, floor};
+use crate::world::{Fluid, Region};
 use chunk::Chunk;
 use edges::NearEdges;
 use heights::{Body, Fill};
@@ -278,7 +279,15 @@ impl Terrain {
     }
 
     #[inline]
-    pub(crate) fn is_harmful(&self, bounds: &Aabb) -> bool {
+    pub(crate) fn is_harmful(&self, bounds: &Aabb, touched: u8) -> bool {
+        let is_quiet = touched & LOUD == 0
+            && !self.rules.has_quiet_hazards()
+            && !self.region.is_near_border()
+            && bounds.min.y >= f64::from(self.min.y);
+        !is_quiet && self.is_in_hazard(bounds)
+    }
+
+    fn is_in_hazard(&self, bounds: &Aabb) -> bool {
         let low = (bounds.min + 1.0E-7).to_array().map(floor);
         let high = (bounds.max - 1.0E-7).to_array().map(floor);
         let (from, to) = (low[1] - self.min.y, high[1] - self.min.y);
@@ -296,11 +305,25 @@ impl Terrain {
                         let page = self.page(x, z, (from >> 6) + word as i32);
                         let Column { clear, solid, .. } = page.column(index);
                         let rest = rows & !(clear | solid);
-                        rest & !page.special(index, |special| special.shaped) != 0
+                        let mut rest = rest & !page.special(index, |special| special.shaped);
+                        let low = self.min.y + (((from >> 6) + word as i32) << 6);
+                        while rest != 0 {
+                            let y = low + rest.trailing_zeros() as i32;
+                            if !self.is_over_lava(BlockPos::new(x, y, z), bounds.min.y) {
+                                return true;
+                            }
+                            rest &= rest - 1;
+                        }
+                        false
                     }
                 })
             })
         })
+    }
+
+    fn is_over_lava(&self, pos: BlockPos, bottom: f64) -> bool {
+        self.region.fluid_state(pos).fluid == Fluid::Lava
+            && f64::from(pos.y) + f64::from(self.region.fluid_height(pos)) <= bottom
     }
 
     pub fn stand_height(&self, pos: BlockPos) -> Option<f64> {

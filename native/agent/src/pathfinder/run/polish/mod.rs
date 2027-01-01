@@ -54,7 +54,7 @@ const WIDTH: usize = 4;
 const REFINED: usize = 24;
 const SPARE: f64 = 1.5;
 const CHUNK: usize = 64;
-const WORK_PER_TICK: u64 = 600;
+const WORK_PER_TICK: u64 = 1300;
 
 /// @agent claude-opus-5-6
 pub(crate) struct Polisher<'a> {

@@ -33,7 +33,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   Its plugin jar bundles Kotlin and coroutines (1.8 has no `libraries`), and SLF4J relocated: servers that ship
   SLF4J 1.7 would otherwise load their own API, which never finds the bundled provider.
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
-  `simulation` (the player tick), `pathfinder` (walking routes), `testing` (small worlds for tests and benches).
+  `simulation` (the player tick), `pathfinder` (walking routes, parkour runs in `run`), `testing` (small worlds for tests and benches).
   `ffi` is its C ABI, which only converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and

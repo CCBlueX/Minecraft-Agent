@@ -64,7 +64,9 @@ impl Progress {
 
     pub(crate) fn publish(&self, run: &Arc<Run>) {
         let mut best = self.best.lock().unwrap_or_else(PoisonError::into_inner);
-        *best = Some(Arc::clone(run));
+        if best.as_ref().is_none_or(|best| run.total() < best.total()) {
+            *best = Some(Arc::clone(run));
+        }
     }
 }
 

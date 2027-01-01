@@ -19,9 +19,9 @@
 
 use super::finish::Finish;
 use super::keys::{Step, Turning};
-use crate::math::{BlockPos, DVec3, block_pos, floor};
-use crate::pathfinder::terrain::Terrain;
-use crate::simulation::{Input, Motion, Player, Pose};
+use crate::math::{Aabb, BlockPos, DVec3, block_pos, floor};
+use crate::pathfinder::terrain::{LOUD, Terrain};
+use crate::simulation::{Change, Input, Leftover, Motion, Player, Pose};
 use crate::world::{BlockFlag, BlockKind, Mechanics, Region, bits};
 use std::sync::Arc;
 
@@ -78,6 +78,11 @@ impl Run {
         self.inputs.len()
     }
 
+    pub(crate) fn landings(&self) -> impl Iterator<Item = usize> {
+        (1..self.ticks())
+            .filter(|&tick| !self.path[tick - 1].on_ground && self.path[tick].on_ground)
+    }
+
     pub fn total(&self) -> f64 {
         self.time + self.cost
     }
@@ -89,6 +94,8 @@ pub(crate) struct Runner {
     pub player: Player,
     pub y_rot: f32,
     pub is_first: bool,
+    pub touched: u8,
+    pub leftover: Leftover,
 }
 
 /// @agent claude-opus-5-6
@@ -127,10 +134,16 @@ impl Course {
     }
 
     pub(crate) fn runner(&self) -> Runner {
+        self.runner_at(self.start, self.y_rot, true)
+    }
+
+    pub(crate) fn runner_at(&self, player: Player, y_rot: f32, is_first: bool) -> Runner {
         Runner {
-            player: self.start,
-            y_rot: self.y_rot,
-            is_first: true,
+            player,
+            y_rot,
+            is_first,
+            touched: self.region().bits_in(&player.bounds(&self.motion)),
+            leftover: Leftover::new(&player),
         }
     }
 
@@ -159,15 +172,12 @@ impl Course {
         None
     }
 
-    pub fn harm(&self, inputs: &[Input]) -> bool {
-        let mut runner = self.runner();
-        inputs
-            .iter()
-            .any(|input| self.advance(&mut runner, input) == Moved::Harmed)
-    }
-
     pub(crate) fn press(&self, runner: &Runner, step: Step) -> Input {
         let trig = self.motion.mechanics().trig();
+        let step = Step {
+            jumps: step.jumps && self.moves.can_jump,
+            ..step
+        };
         self.turning
             .press(trig, runner.y_rot, step, runner.is_first)
     }
@@ -176,9 +186,11 @@ impl Course {
     pub(crate) fn advance(&self, runner: &mut Runner, input: &Input) -> Moved {
         let before = runner.player;
         runner.player.tick(self.region(), &self.motion, input);
+        let bounds = runner.player.bounds(&self.motion);
+        let is_harmed = self.is_harmed_by_leftover(runner, input, &before, &bounds);
         runner.y_rot = input.y_rot;
         runner.is_first = false;
-        if self.is_harmed(&before, &runner.player) {
+        if is_harmed || self.is_harmed(&before, &runner.player, &bounds, runner.touched) {
             return Moved::Harmed;
         }
         let after = &runner.player;
@@ -189,9 +201,13 @@ impl Course {
         Moved::On
     }
 
-    pub(crate) fn is_afloat(&self, player: &Player) -> bool {
-        let BlockPos { x, y, z } = block_pos(player.pos);
-        self.region().bits(x, y, z) & (bits::CLIMBABLE | bits::FLUID) != 0
+    #[inline(always)]
+    pub(crate) fn is_afloat(&self, runner: &Runner) -> bool {
+        let wanted = bits::CLIMBABLE | bits::FLUID;
+        runner.touched & wanted != 0 && {
+            let BlockPos { x, y, z } = block_pos(runner.player.pos);
+            self.region().bits(x, y, z) & wanted != 0
+        }
     }
 
     pub(crate) fn max_fall(&self) -> f64 {
@@ -203,9 +219,8 @@ impl Course {
         }
     }
 
-    fn is_harmed(&self, before: &Player, after: &Player) -> bool {
-        let bounds = after.bounds(&self.motion);
-        if self.terrain.is_harmful(&bounds) {
+    fn is_harmed(&self, before: &Player, after: &Player, bounds: &Aabb, touched: u8) -> bool {
+        if self.terrain.is_harmful(bounds, touched) {
             return true;
         }
         let Moves {
@@ -215,23 +230,16 @@ impl Course {
             ..
         } = self.moves;
         let region = self.region();
-        if !can_swim && region.bits_in(&bounds) & bits::FLUID != 0
-            || !can_climb && self.is_on_climbable(after)
-        {
+        if !can_swim && touched & bits::FLUID != 0 || !can_climb && self.is_on_climbable(after) {
             return true;
         }
         if !after.on_ground {
             return false;
         }
-        let floor_at = |down: f64| {
-            let y = floor(after.pos.y - down);
-            after
-                .support
-                .map(|support| BlockPos::new(support.x, y, support.z))
-                .unwrap_or_else(|| BlockPos::new(floor(after.pos.x), y, floor(after.pos.z)))
-        };
-        let below = floor_at(0.2);
-        if self.terrain.is_hazard(below) {
+        let below = self.floor(after, 0.2);
+        let is_held =
+            after.support.is_some() || region.bits(below.x, below.y, below.z) & bits::SOLID != 0;
+        if is_held && self.terrain.is_hazard(below) {
             return true;
         }
         let block = region.block(below);
@@ -246,8 +254,47 @@ impl Course {
         if before.on_ground || fallen <= SAFE_FALL || block.is(BlockKind::Slime) {
             return false;
         }
-        let is_wet = region.bits_in(&bounds) & bits::FLUID != 0;
+        let is_wet = touched & bits::FLUID != 0;
         !is_wet && self.fall_damage(fallen, block.fall_distance_reduction) > self.max_damage
+    }
+
+    #[inline]
+    fn is_harmed_by_leftover(
+        &self,
+        runner: &mut Runner,
+        input: &Input,
+        before: &Player,
+        bounds: &Aabb,
+    ) -> bool {
+        let (region, motion) = (self.region(), &self.motion);
+        let change = Change {
+            before,
+            after: &runner.player,
+            y_rot: runner.y_rot,
+        };
+        let drift = runner.leftover.tick(region, motion, input, change);
+        runner.touched = if drift.touched & LOUD == 0 {
+            0
+        } else {
+            region.bits_in(bounds)
+        };
+        if drift.touched & (bits::INSIDE | bits::FLUID) == 0 {
+            return false;
+        }
+        let is_swept = |bounds: &Aabb| self.terrain.is_harmful(bounds, drift.touched);
+        drift.sweeps(motion).iter().any(is_swept)
+            || runner.leftover.is_on_ground() && !input.sneak && {
+                let landed = drift.landed(region, motion);
+                self.terrain.is_hazard(self.floor(&landed, 0.2))
+            }
+    }
+
+    fn floor(&self, player: &Player, down: f64) -> BlockPos {
+        let y = floor(player.pos.y - down);
+        player
+            .support
+            .map(|support| BlockPos::new(support.x, y, support.z))
+            .unwrap_or_else(|| BlockPos::new(floor(player.pos.x), y, floor(player.pos.z)))
     }
 
     fn fall_damage(&self, fallen: f64, reduction: f32) -> u32 {
@@ -265,20 +312,17 @@ impl Course {
     }
 
     fn can_stop(&self, player: &Player) -> bool {
-        let mut runner = Runner {
-            player: *player,
-            y_rot: 0.0,
-            is_first: false,
-        };
+        let mut player = *player;
         for tick in 0..SETTLING {
-            let before = runner.player;
-            let player = &mut runner.player;
+            let before = player;
             player.tick(self.region(), &self.motion, &Input::default());
-            if self.is_harmed(&before, player) {
+            let bounds = player.bounds(&self.motion);
+            let touched = self.region().bits_in(&bounds);
+            if self.is_harmed(&before, &player, &bounds, touched) {
                 return false;
             }
             let is_held = player.on_ground && player.delta_movement.y <= 0.0
-                || self.is_afloat(player) && !player.is_eye_in_water;
+                || touched & (bits::CLIMBABLE | bits::FLUID) != 0 && !player.is_eye_in_water;
             if tick >= RESTING && is_held {
                 return true;
             }

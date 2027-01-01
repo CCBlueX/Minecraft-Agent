@@ -19,11 +19,12 @@
 
 use super::spot::{NOWHERE, Spot};
 use crate::math::{Aabb, BlockPos, DVec3, IVec3, floor};
-use crate::pathfinder::run::course::{Course, Moves};
+use crate::pathfinder::run::course::Moves;
 use crate::pathfinder::run::flights::OPEN;
-use crate::pathfinder::terrain::{HEIGHT, Terrain, body_at, column_index};
+use crate::pathfinder::terrain::{HEIGHT, Page, Terrain, body_at, column_index};
 use crate::world::{BlockFlag, BlockKind};
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::ops::Range;
 
 const PLAIN: f32 = 0.6;
 const LOW_ROOM: f64 = 0.55;
@@ -54,17 +55,17 @@ struct Support {
 }
 
 impl Spots {
-    pub fn new(course: &Course, jump_height: f64) -> Self {
+    pub fn new(moves: Moves, jump_height: f64) -> Self {
         Self {
             all: Vec::new(),
             columns: FxHashMap::default(),
             cushions: FxHashSet::default(),
             jump_height,
-            moves: course.moves,
+            moves,
         }
     }
 
-    pub fn column(&mut self, terrain: &Terrain, x: i32, z: i32) -> std::ops::Range<usize> {
+    pub fn column(&mut self, terrain: &Terrain, x: i32, z: i32) -> Range<usize> {
         if let Some(&(from, to)) = self.columns.get(&(x, z)) {
             return from as usize..to as usize;
         }
@@ -150,7 +151,7 @@ impl Spots {
             let index = column_index(x, z);
             let page = terrain.page(x, z, word);
             let column = page.column(index);
-            let solid = |page: &crate::pathfinder::terrain::Page| {
+            let solid = |page: &Page| {
                 page.column(index).solid | page.special(index, |special| special.shaped)
             };
             let below = terrain.page(x, z, word - 1);
@@ -225,7 +226,6 @@ impl Spots {
             left: f32::MAX,
             next: NOWHERE,
             is_done: false,
-            delay: 0.0,
         });
     }
 

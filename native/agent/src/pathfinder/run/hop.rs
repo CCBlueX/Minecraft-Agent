@@ -104,6 +104,25 @@ impl Hop {
         }
     }
 
+    pub fn of(inputs: &[Input]) -> Self {
+        let heading = |tick: usize| {
+            let input = &inputs[tick.min(inputs.len() - 1)];
+            input.y_rot - 45.0 * f32::from(input.left)
+        };
+        let jump = inputs.iter().position(|input| input.jump);
+        let run = jump.unwrap_or(0);
+        let launch = heading(run);
+        let later = |tick: usize| wrap(heading(run + tick) - launch);
+        let from = later(1);
+        Self {
+            run: run as u8,
+            held: ALWAYS,
+            jumps: jump.is_some(),
+            launch: wrap(launch),
+            curve: Curve::straight(from, from + wrap(later(usize::from(TURNING)) - from)),
+        }
+    }
+
     fn step(&self, tick: u8, is_afloat: bool) -> Step {
         let heading = if tick <= self.run {
             self.launch
@@ -119,7 +138,7 @@ impl Hop {
     }
 
     pub fn input(&self, course: &Course, runner: &Runner, tick: u8) -> Input {
-        let is_afloat = course.is_afloat(&runner.player);
+        let is_afloat = course.is_afloat(runner);
         course.press(runner, self.step(tick, is_afloat))
     }
 
@@ -144,7 +163,7 @@ impl Hop {
                 }
                 Moved::On => {}
             }
-            let is_afloat = course.is_afloat(player);
+            let is_afloat = course.is_afloat(runner);
             if player.horizontal_collision && !is_afloat {
                 let speed = |speed: DVec3| speed.x * speed.x + speed.z * speed.z;
                 let (old, new) = (speed(before.delta_movement), speed(player.delta_movement));
