@@ -34,7 +34,7 @@ use std::mem::{offset_of, size_of};
 use std::ptr;
 use std::sync::Arc;
 
-const TRAITS: MotionTraits = MotionTraits {
+pub const TRAITS: MotionTraits = MotionTraits {
     gravity: 0.08,
     bounciness: 0.0,
     walking_speed: 0.1,
@@ -86,7 +86,7 @@ const GOAL: Goal = Goal {
 };
 
 /// @agent claude-opus-5-6
-fn walled_terrain(links: &[Link]) -> *mut Arc<Terrain> {
+pub fn walled_terrain(links: &[Link]) -> *mut Arc<Terrain> {
     let world = world();
     let cells = (0..4096u16).map(|cell| {
         let (x, y, z) = (cell & 15, cell >> 8, cell >> 4 & 15);

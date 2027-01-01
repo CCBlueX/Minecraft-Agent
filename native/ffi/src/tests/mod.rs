@@ -18,6 +18,7 @@
  */
 
 mod player;
+mod run;
 mod search;
 mod world;
 
