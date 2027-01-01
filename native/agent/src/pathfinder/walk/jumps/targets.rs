@@ -72,12 +72,12 @@ impl Targets {
     pub fn new(abilities: &Abilities) -> Self {
         let (traits, plain) = (&abilities.traits, MotionTraits::default());
         let extra_height = jump_height(traits) - jump_height(&plain);
-        let (max_drop, penalty) = if abilities.risky_jumps {
-            (abilities.safe_fall + 3, 0.0)
+        let (extra_drop, penalty) = if abilities.risky_jumps {
+            (3, 0.0)
         } else {
-            (abilities.safe_fall + 1, costs::JUMP_PENALTY)
+            (1, costs::JUMP_PENALTY)
         };
-        let max_drop = max_drop.min(48);
+        let max_drop = abilities.safe_fall.saturating_add(extra_drop).clamp(0, 48);
         let max_rise = MAX_RISE + extra_height;
         let speed = f64::from(traits.walking_speed) / f64::from(plain.walking_speed);
         Self {
@@ -256,7 +256,7 @@ pub(super) fn shape_index(x: i32, z: i32) -> usize {
 }
 
 /// @agent claude-opus-5-6
-fn jump_height(traits: &MotionTraits) -> f64 {
+pub(super) fn jump_height(traits: &MotionTraits) -> f64 {
     let mut speed = f64::from(traits.jump_strength + traits.jump_boost);
     let mut height = 0.0;
     while speed > 0.0 {
