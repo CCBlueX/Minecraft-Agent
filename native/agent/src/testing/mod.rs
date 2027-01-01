@@ -17,6 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod records;
+
+pub use records::{Record, RecordedStep, read_records};
+
 use crate::math::{Aabb, BlockPos, DVec3, Direction};
 use crate::world::{
     Block, BlockFlag, BlockFlags, BlockKind, BlockKinds, BlockState, CELLS, Fluid, FluidState,
