@@ -42,6 +42,10 @@ loom.runs.named("clientGameTest") {
     providers.gradleProperty("gameTestOnly").orNull?.let {
         systemProperties.put("gametest.only", it)
     }
+    for (name in listOf("Runs", "Load")) {
+        val property = "gametest.parkour.${name.lowercase()}"
+        providers.gradleProperty("parkour$name").orNull?.let { systemProperties.put(property, it) }
+    }
 }
 
 tasks.named("runClientGameTest") {
