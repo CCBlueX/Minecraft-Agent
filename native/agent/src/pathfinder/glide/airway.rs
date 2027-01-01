@@ -227,14 +227,26 @@ impl Search {
             let end = self.search.advance(nodes)?.clone();
             self.outcome = Some(match end {
                 Ok(points) => self.found(self.search.straighten(&points, true), true),
-                Err(Failure::Cancelled) => Outcome::Failed(Failure::Cancelled),
-                Err(failure) => match self.search.closest() {
-                    Some(points) => self.found(self.search.straighten(&points, false), false),
-                    None => Outcome::Failed(failure),
-                },
+                Err(failure) => self.closest_or(failure),
             });
         }
         self.outcome.as_ref()
+    }
+
+    pub fn stop(&mut self) {
+        if self.outcome.is_none() {
+            self.outcome = Some(self.closest_or(Failure::TooComplex));
+        }
+    }
+
+    fn closest_or(&self, failure: Failure) -> Outcome<Route> {
+        if failure == Failure::Cancelled {
+            return Outcome::Failed(failure);
+        }
+        match self.search.closest() {
+            Some(points) => self.found(self.search.straighten(&points, false), false),
+            None => Outcome::Failed(failure),
+        }
     }
 
     fn raised(&self, mut points: Vec<DVec3>) -> Vec<DVec3> {

@@ -120,6 +120,12 @@ impl Search {
         self.outcome.as_ref()
     }
 
+    pub fn stop(&mut self) {
+        if self.outcome.is_none() {
+            self.outcome = Some(self.closest_or(Failure::TooComplex));
+        }
+    }
+
     fn found(&self, points: Vec<DVec3>, can_reach: bool) -> Outcome<Route> {
         Outcome::Found(Route {
             start: self.start,

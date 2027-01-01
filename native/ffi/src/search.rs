@@ -113,7 +113,7 @@ impl Progress {
 }
 
 /// @agent claude-opus-5-6
-fn goal(goals: &[Goal]) -> Result<Arc<dyn RouteGoal>, Error> {
+pub fn goal(goals: &[Goal]) -> Result<Arc<dyn RouteGoal>, Error> {
     let mut blocks = Vec::new();
     let mut all: Vec<Arc<dyn RouteGoal>> = Vec::new();
     for goal in goals {

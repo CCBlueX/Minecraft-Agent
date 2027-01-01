@@ -21,13 +21,14 @@ use super::reference::{cost_of, cut_like_kotlin, find_like_kotlin};
 use crate::math::{BlockPos, DVec3, IVec3};
 use crate::pathfinder::field::{Fields, Settings};
 use crate::pathfinder::flight::{Abilities, Route, Search};
-use crate::pathfinder::route::{Blocks, Failure, Goal, Limits, Near, Outcome};
+use crate::pathfinder::route::{Blocks, Failure, Goal, Limits, Near, Outcome, Stage, cells};
 use crate::pathfinder::space::{Space, center};
 use crate::pathfinder::terrain::{Passage, Rules, Terrain};
 use crate::testing::{AIR, Landscape, STONE, WATER, world};
 use crate::world::{Mechanics, World};
 use fastrand::Rng;
 use rstest::rstest;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -242,4 +243,31 @@ fn reaches_one_of_many_blocks() {
         panic!("{outcome:?}");
     };
     assert_eq!(route.end(), DVec3::new(40.5, 3.0, 8.5));
+}
+
+#[test]
+fn stages_visit_every_cell_a_search_can_reach_first() {
+    let size = IVec3::splat(48);
+    let world = world(Mechanics::V26_4_1, IVec3::ZERO, size - 1, |_| AIR);
+    let region = world.region(IVec3::ZERO, size - 1);
+    let rules = Arc::new(Rules::vanilla(region.registry()));
+    let terrain = Arc::new(Terrain::new(region, rules, Passage::default()));
+    let start = DVec3::new(10.5, 20.0, 22.5);
+    let goal = Near {
+        center: DVec3::new(300.0, 20.0, 20.0),
+        radius: 2.0,
+    };
+    let stage = Stage::new(Arc::new(goal), start, 24.0, terrain);
+    let mut visited = HashSet::new();
+    stage.visit(IVec3::ZERO, size - 1, &mut |pos| {
+        visited.insert(pos);
+    });
+    assert!(visited.iter().all(|pos| stage.is_goal(*pos)));
+    for pos in cells(IVec3::ZERO, size - 1) {
+        let is_in = center(pos).distance(start) < 25.0;
+        assert!(
+            !is_in || stage.is_goal(pos) == visited.contains(&pos),
+            "{pos}"
+        );
+    }
 }

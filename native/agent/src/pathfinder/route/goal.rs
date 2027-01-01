@@ -236,6 +236,45 @@ impl Stage {
         }
     }
 
+    fn shell(&self, low: BlockPos, high: BlockPos, visit: &mut dyn FnMut(BlockPos)) {
+        let (near, far) = (self.range * self.range, (self.range + 2.0).powi(2));
+        for x in low.x..=high.x {
+            for z in low.z..=high.z {
+                let aside = DVec3::new(f64::from(x) + 0.5, self.start.y, f64::from(z) + 0.5);
+                let aside = aside.distance_squared(self.start);
+                if aside < far {
+                    let is_in = |y: &i32| {
+                        let up = f64::from(*y) - self.start.y;
+                        (near..far).contains(&(aside + up * up))
+                    };
+                    let heights = (low.y..=high.y).filter(is_in);
+                    heights.for_each(|y| visit(BlockPos::new(x, y, z)));
+                }
+            }
+        }
+    }
+
+    fn edges(&self, low: BlockPos, high: BlockPos, visit: &mut dyn FnMut(BlockPos)) {
+        let region = self.terrain.region();
+        let heights = region.min_y()..=region.max_y();
+        for section in cells(low >> 4, high >> 4) {
+            let (first, last) = (section << 4, (section << 4) + 15);
+            if !self.terrain.is_known(first) {
+                continue;
+            }
+            for step in [IVec3::X, IVec3::Y, IVec3::Z] {
+                for side in [first - step, last + step] {
+                    if !heights.contains(&side.y) || self.terrain.is_known(side) {
+                        continue;
+                    }
+                    let face = side.clamp(first, last) * step;
+                    let (min, max) = (first * (1 - step) + face, last * (1 - step) + face);
+                    cells(min.max(low), max.min(high)).for_each(&mut *visit);
+                }
+            }
+        }
+    }
+
     fn is_stage(&self, pos: BlockPos) -> bool {
         let feet = pos.as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
         if feet.distance_squared(self.start) >= self.range * self.range {
@@ -262,6 +301,18 @@ impl Goal for Stage {
 
     fn ends(&self, near: BlockPos) -> Vec<BlockPos> {
         self.goal.ends(near)
+    }
+
+    fn visit(&self, low: BlockPos, high: BlockPos, visit: &mut dyn FnMut(BlockPos)) -> bool {
+        self.goal.visit(low, high, visit);
+        let mut visit_near = |pos: BlockPos| {
+            if self.goal.distance(pos) <= self.max_distance {
+                visit(pos);
+            }
+        };
+        self.shell(low, high, &mut visit_near);
+        self.edges(low, high, &mut visit_near);
+        true
     }
 
     fn remaining(&self, pos: BlockPos) -> f64 {

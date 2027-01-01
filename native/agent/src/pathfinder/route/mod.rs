@@ -48,6 +48,16 @@ pub enum Outcome<T> {
     Failed(Failure),
 }
 
+impl<T> Outcome<T> {
+    pub fn map<U>(self, change: impl FnOnce(T) -> U) -> Outcome<U> {
+        match self {
+            Self::Found(route) => Outcome::Found(change(route)),
+            Self::AlreadyThere => Outcome::AlreadyThere,
+            Self::Failed(failure) => Outcome::Failed(failure),
+        }
+    }
+}
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub struct Limits {
