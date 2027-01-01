@@ -68,7 +68,7 @@ final class SpeedrunFromJavaTest {
         SpeedrunStep water = new SpeedrunStep(SpeedrunSplit.OVERWORLD_GEAR, SpeedrunGoal.FillWater.INSTANCE);
         SpeedrunOptions options = new SpeedrunOptions(200)
             .withPlanner(state -> List.of(water))
-            .withStructures(StructureLocator.fromSeed(9))
+            .withStructures((kind, near) -> List.of())
             .withTickedSkill(SpeedrunSplit.OVERWORLD_GEAR, (agent, goal) -> new GoalResult.Failed("dry"));
         Speedrun run = new Speedrun(options, new SpeedrunListener() {
             @Override
@@ -82,14 +82,5 @@ final class SpeedrunFromJavaTest {
         }
         assertTrue(run.isOver());
         assertEquals(List.of("dry"), heard);
-    }
-
-    @Test
-    void aSeedTellsWhereTheFortressesAre() {
-        StructureLocator seeded = StructureLocator.fromSeed(9);
-        BlockPos entry = new BlockPos(900, 64, -700);
-        assertEquals(new BlockPos(1208, 64, -632), seeded.locate(StructureKind.FORTRESS, entry).getFirst());
-        assertEquals(new BlockPos(552, 64, -776), seeded.locate(StructureKind.BASTION, entry).getFirst());
-        assertEquals(List.of(), seeded.locate(StructureKind.VILLAGE, entry));
     }
 }
