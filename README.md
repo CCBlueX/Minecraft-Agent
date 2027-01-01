@@ -65,6 +65,25 @@ val bot = MinecraftAgent.bots().spawn(location, "Steve")
 bot.moveTo(target, 1.0)
 ```
 
+### azalea
+
+Bots in Rust on [azalea](https://github.com/azalea-rs/azalea), on the nightly toolchain that
+[`native/azalea`](native/azalea) pins. `AgentPlugins` replaces azalea's pathfinder and physics: `bot.goto(goal)` and its
+goals stay, `AgentClientExt` adds `walk_to`, `follow`, rules and options. The
+[examples](native/azalea/examples) run with `cargo run --release --example goto localhost`.
+
+```toml
+minecraft-agent-azalea = { git = "https://github.com/CCBlueX/Minecraft-Agent" }
+```
+
+```rust
+ClientBuilder::new_without_plugins()
+    .add_plugins(AgentPlugins)
+    .set_handler(handle)
+    .start(Account::offline("walker"), "localhost")
+    .await
+```
+
 [SKILL.md](SKILL.md) covers the rest: game modes, options and the Kotlin coroutine API.
 
 ## Navigation
