@@ -73,10 +73,12 @@ struct TakeOff {
 impl Goal for TakeOff {
     fn is_goal(&self, feet: BlockPos) -> bool {
         let region = self.terrain.region();
-        let mut cells = ring(0).chain(ring(1)).map(|way| feet + way + IVec3::Y);
+        let is_free = |cell| is_open(region, cell) && can_see_sky(region, cell);
+        let mut around = ring(0).chain(ring(1)).map(|way| feet + way);
         self.terrain.is_standable(feet)
             && region.fluid_state(feet).is_empty()
-            && cells.all(|cell| can_see_sky(region, cell) && is_open(region, cell))
+            && is_free(feet + IVec3::Y * 3)
+            && around.all(|pos| (1..=2).all(|y| is_free(pos + IVec3::Y * y)))
     }
 
     fn distance(&self, feet: BlockPos) -> f64 {
