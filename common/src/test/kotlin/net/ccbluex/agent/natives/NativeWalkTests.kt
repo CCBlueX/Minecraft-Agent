@@ -20,10 +20,15 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.navigation.walk.FollowerTest
+import net.ccbluex.agent.navigation.walk.ParkourRunTest
 import net.ccbluex.agent.pathfinder.Searcher
+import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.WalkJumpTest
 import net.ccbluex.agent.pathfinder.WalkRoutingTest
 import net.ccbluex.agent.pathfinder.WalkStageTest
+import net.ccbluex.agent.world.LevelBlocks
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import kotlin.io.path.Path
 
 /**
  * @agent claude-opus-5-6
@@ -51,4 +56,14 @@ class NativeWalkStageTest : WalkStageTest() {
  */
 internal class NativeFollowerTest : FollowerTest() {
     override val searcher get() = Searcher.NATIVE
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal class NativeParkourRunTest : ParkourRunTest() {
+    override fun blocks(world: TestWorld): LevelBlocks {
+        assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
+        return world.snapshot()
+    }
 }

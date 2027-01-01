@@ -26,6 +26,7 @@ use crate::world::{BlockKind, CollisionContext};
 
 pub(super) const GOOD_MARGIN: f64 = 0.45;
 const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
+const SPARE_WEIGHT: f64 = 3.0;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -154,8 +155,11 @@ impl Flight<'_> {
         })
     }
 
+    /// Flies on to the ground; the margin of the landing on the target and the ticks in the air. The game moves a player
+    /// down before it moves it on, so what a landing has to spare is the footing it had the tick before.
     fn land(&mut self, is_enough: bool) -> Option<(f64, i32)> {
         let course = self.course;
+        let mut last = self.runner.player.pos;
         let lowest = course.middle.y.min(course.from.y) - 4.0;
         let mut ticks = 1;
         while !self.runner.player.on_ground
@@ -169,6 +173,7 @@ impl Flight<'_> {
             if course.is_catch && course.is_in_target(player.pos) {
                 return Some((course.margin(player.pos), ticks));
             }
+            last = player.pos;
             let is_far = !course.is_catch && course.overshoots(player.pos, player.delta_movement);
             self.tick(&Input {
                 y_rot: self.y_rot_to(course.middle),
@@ -182,9 +187,10 @@ impl Flight<'_> {
         if course.is_catch || !has_landed || self.runner.is_hurt {
             return None;
         }
+        let spare = self.footing_at(last).unwrap_or(f64::MAX) * SPARE_WEIGHT;
         let touchdown = self.footing();
         if let Some(margin) = touchdown.filter(|margin| is_enough && *margin >= GOOD_MARGIN) {
-            return Some((margin, ticks));
+            return Some((margin.min(spare), ticks));
         }
         self.runner.player.is_sprinting = false;
         for _ in 0..3 {
@@ -203,17 +209,21 @@ impl Flight<'_> {
             (Some(touchdown), Some(settled)) => touchdown.max(settled),
             _ => touchdown.or(settled)?,
         };
-        Some((margin, ticks))
+        Some((margin.min(spare), ticks))
     }
 
     fn footing(&self) -> Option<f64> {
+        self.footing_at(self.runner.player.pos)
+    }
+
+    fn footing_at(&self, pos: DVec3) -> Option<f64> {
         let player = &self.runner.player;
         let (target, height) = (self.course.target, self.course.middle.y);
         let find = || support(self.terrain, self.motion, player);
         let support = player.support.or_else(find).filter(|_| player.on_ground)?;
         let is_on_target = support == target || support == target - IVec3::Y;
         let is_level = (player.pos.y - height).abs() <= 1.0E-3;
-        (is_on_target && is_level).then(|| self.footing_on(support, player.pos))
+        (is_on_target && is_level).then(|| self.footing_on(support, pos))
     }
 
     fn footing_on(&self, support: BlockPos, pos: DVec3) -> f64 {
