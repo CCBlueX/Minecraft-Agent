@@ -51,6 +51,10 @@ public object SectionCache {
         val native = NativeCopies(level.minY, level.height)
     }
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
     public fun capture(level: Level, region: BlockRegion): LevelSnapshot {
         val copies = levels.getOrPut(level) { Copies(level) }
         val minSectionY = SectionPos.blockToSectionCoord(max(region.minY, level.minY))
@@ -68,7 +72,7 @@ public object SectionCache {
             }
         }
 
-        while (copies.sections.size > MAX_SECTIONS) {
+        while (copies.sections.size > max(MAX_SECTIONS, sections.size)) {
             copies.sections.removeFirst()
         }
 
@@ -95,9 +99,12 @@ public object SectionCache {
 
     /**
      * The level was left or replaced.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     public fun forget(level: Level) {
-        levels.remove(level)
+        levels.remove(level)?.native?.close()
     }
 
     private fun Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>.copyOf(

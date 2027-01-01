@@ -79,15 +79,42 @@ class NativeCopiesTest {
         }
     }
 
+    @Test
+    fun `keeps a region of any size and drops what lies outside`() {
+        val (near, far) = List(1100) { it to floor } to List(1100) { it + 2000 to floor }
+        region(near).close()
+        region(near) { world -> assertEquals(true, near.all { (x) -> world.getBlock(x * 16, 0, 0) != null }) }.close()
+        region(far).close()
+        region(far) { world ->
+            assertEquals(true, far.all { (x) -> world.getBlock(x * 16, 0, 0) != null })
+            assertEquals(true, near.all { (x) -> world.getBlock(x * 16, 0, 0) == null })
+        }.close()
+    }
+
+    @Test
+    fun `gives the memory back when closed`() {
+        val worlds = ArrayList<NativeWorld>()
+        region(around + (1 to floor)) { worlds += it }.use { before ->
+            copies.close()
+            assertEquals(true, stands(before))
+        }
+        region(around + (1 to floor)) { worlds += it }.use { late -> assertEquals(true, stands(late)) }
+        assertEquals(2, worlds.distinct().size)
+        assertEquals(listOf(null, null), worlds.map { it.getBlock(16, 0, 0) })
+    }
+
     private fun section(): PalettedContainer<BlockState> =
         LevelChunkSection(level.palettedContainerFactory()).apply {
             for (x in 0..15) for (z in 0..15) setBlockState(x, 0, z, Blocks.STONE.defaultBlockState())
         }.states
 
-    private fun region(sections: List<Pair<Int, PalettedContainer<BlockState>?>>): NativeRegion {
+    private fun region(
+        sections: List<Pair<Int, PalettedContainer<BlockState>?>>,
+        look: (NativeWorld) -> Unit = {},
+    ): NativeRegion {
         val at = Long2ObjectOpenHashMap<PalettedContainer<BlockState>?>()
         for ((x, states) in sections) at.put(SectionPos.asLong(x, 0, 0), states)
-        return copies.region(at) {}
+        return copies.region(at, look)
     }
 
     private fun stands(sections: List<Pair<Int, PalettedContainer<BlockState>?>>): Boolean =
