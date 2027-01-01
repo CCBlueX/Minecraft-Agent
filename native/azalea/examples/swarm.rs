@@ -31,7 +31,7 @@ struct Place(u32);
 /// @agent claude-opus-5-6
 #[tokio::main]
 async fn main() -> AppExit {
-    let address = env::args().nth(1).unwrap_or_else(|| "localhost".to_owned());
+    let address = env::args().nth(1).unwrap_or_else(|| "127.0.0.1".to_owned());
     let mut swarm = SwarmBuilder::new_without_plugins()
         .add_plugins((AgentPlugins, DefaultSwarmPlugins))
         .set_handler(handle);

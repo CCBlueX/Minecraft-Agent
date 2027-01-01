@@ -52,7 +52,7 @@ fn print_events(mut events: MessageReader<NavigationEvent>) {
 /// @agent claude-opus-5-6
 #[tokio::main]
 async fn main() -> AppExit {
-    let address = env::args().nth(1).unwrap_or_else(|| "localhost".to_owned());
+    let address = env::args().nth(1).unwrap_or_else(|| "127.0.0.1".to_owned());
     ClientBuilder::new_without_plugins()
         .add_plugins((AgentPlugins, PrintPlugin))
         .set_handler(handle)
