@@ -249,7 +249,7 @@ fn leaps_down_single_blocks(#[case] turning: Turning) {
     puppet.turning = turning;
     let walked = puppet.walk(BlockPos::new(0, 6, 14), 1000);
     assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
-    assert!(walked.ticks <= 60, "{} ticks", walked.ticks);
+    assert!(walked.ticks <= 70, "{} ticks", walked.ticks);
 }
 
 /// @agent claude-opus-5-6

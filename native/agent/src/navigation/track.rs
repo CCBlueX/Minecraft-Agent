@@ -93,6 +93,10 @@ impl Track {
         best
     }
 
+    pub fn is_above(&self, pos: DVec3, index: usize) -> bool {
+        pos.y < self.from(index).y.min(self.steps[index].feet.y) - 0.7
+    }
+
     fn progress_on(&self, pos: DVec3, index: usize) -> Progress {
         let (from, to) = (self.from(index), self.steps[index].feet);
         let way = (to - from).with_y(0.0);

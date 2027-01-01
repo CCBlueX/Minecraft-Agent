@@ -40,6 +40,12 @@ const RIPE: u16 = 5;
 
 /// @agent claude-opus-5-6
 fn field(crop: u16, soil: u16, (x, water): (i32, u16), roof: u16) -> Region {
+    let cells = [(4, 1, crop), (4, 0, soil), (x, 0, water), (4, 9, roof)];
+    field_of(&cells.map(|(x, y, state)| (BlockPos::new(x, y, 4), state)))
+}
+
+/// @agent claude-opus-5-6
+fn field_of(cells: &[(BlockPos, u16)]) -> Region {
     let state = |block: u16, shape: u16| BlockState {
         block,
         collision_shape: shape,
@@ -77,8 +83,8 @@ fn field(crop: u16, soil: u16, (x, water): (i32, u16), roof: u16) -> Region {
     let empty = Palette::Cells(Box::new([AIR; CELLS]));
     let put = world.put_section(BlockPos::ZERO, &empty, Vec::new());
     put.expect("the section is inside the world");
-    for (x, y, state) in [(4, 1, crop), (4, 0, soil), (x, 0, water), (4, 9, roof)] {
-        let set = world.set_block(BlockPos::new(x, y, 4), state, None);
+    for (pos, state) in cells {
+        let set = world.set_block(*pos, *state, None);
         set.expect("the block is inside the world");
     }
     world.region(BlockPos::ZERO, BlockPos::splat(15))
@@ -127,4 +133,46 @@ fn the_work(
     };
     assert_eq!(next(&FxHashSet::default()), work);
     assert_eq!(next(&work.into_iter().collect()), None);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case((3, 5), FARMLAND, None)]
+#[case((4, 4), DIRT, Some(Work::Till(BlockPos::new(3, 0, 4))))]
+#[case((6, 4), DIRT, None)]
+fn a_row_is_tilled_around_its_plants(
+    #[case] (x, z): (i32, i32),
+    #[case] soil: u16,
+    #[case] work: Option<Work>,
+) {
+    let mut inventory = Inventory::default();
+    let item = if soil == DIRT {
+        "wooden_hoe"
+    } else {
+        "wheat_seeds"
+    };
+    inventory.slots[0] = stack(item, 1);
+    let farm = Farm {
+        in_rows: true,
+        ..Farm::new(Cuboid {
+            min: BlockPos::new(3, 0, 4),
+            max: BlockPos::new(3, 1, 4),
+        })
+    };
+    let states = [
+        (BlockPos::new(x, 1, z), YOUNG),
+        (BlockPos::new(3, 0, 4), soil),
+        (BlockPos::new(3, 0, 7), WATER),
+    ];
+    let region = field_of(&states);
+    let feet = BlockPos::new(4, 1, 2);
+    let next = next_work(
+        &farm,
+        &region,
+        &catalog(),
+        &inventory,
+        feet,
+        &FxHashSet::default(),
+    );
+    assert_eq!(next, work);
 }

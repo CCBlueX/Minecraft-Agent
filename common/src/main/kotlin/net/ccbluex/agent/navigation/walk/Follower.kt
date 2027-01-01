@@ -138,9 +138,10 @@ internal class Follower(
     /**
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun tick(keys: MovementKeys, frameYRot: Float): FollowState {
-        stride.tick(player)
+        stride.tick(player, pressedSprint = movement.sprint)
         movement = Movement.NONE
         return walkNatively(keys, frameYRot) ?: tickStep(keys, frameYRot)
     }

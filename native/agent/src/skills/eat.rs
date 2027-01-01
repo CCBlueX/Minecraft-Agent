@@ -95,6 +95,9 @@ pub fn choose_food(
 
 impl Eat {
     fn start(&mut self, agent: &Agent) {
+        if !agent.hostiles(6.0).is_empty() {
+            return;
+        }
         let food = agent.read(|body| {
             let is_free = !body.menu().is_open() && !body.is_using_item();
             let is_steady = body.player().on_ground && body.vitals().is_alive();

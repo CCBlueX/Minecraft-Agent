@@ -112,10 +112,10 @@ internal class NativeWalk(private val context: NavigationContext) {
 
     private fun blocks(): LiveBlocks? = (body.level as? NativeLevel)?.liveBlocks.takeIf { body.player is NativeMover }
 
-    private fun walk(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean): NativeStatus {
+    private fun walk(blocks: LiveBlocks, route: Route, from: Int, wasWalking: Boolean): NativeStatus? {
         val player = body.player as NativeMover
         refresh(blocks, route, from, wasWalking)
-        val terrain = blocks.terrainAt(body.player.blockPosition(), route.abilities.canSprint)
+        val terrain = blocks.terrainAt(body.player.blockPosition(), route.abilities.canSprint) ?: return null
         val last = follower?.takeIf { it.route === route }
         val follower = last ?: NativeFollower(route, blocks, terrain).also { follower = it }
         if (last == null || !wasWalking || index != from) follower.skipTo(from)

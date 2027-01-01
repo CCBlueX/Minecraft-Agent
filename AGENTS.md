@@ -51,8 +51,9 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   `duels` table; `JAVA_TOOL_OPTIONS=-Dnet.ccbluex.agent.native=none` runs it on Kotlin alone.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
-  `skills::Body`. Its server tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` plays
-  a natural world (`SURVIVAL_SEED`).
+  `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`). Its server
+  tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` plays a natural world
+  (`SURVIVAL_SEED`).
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
@@ -108,6 +109,7 @@ flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :co
   tests run with `GAMETEST_SERVER_ADDRESS` and `GAMETEST_SERVER_ANTICHEAT`. Count the `✓`/`✗` lines or read the
   `N passed, M failed` summary (`ResultsGameTest` prints them); the exit status alone proves nothing.
   They walk with the native library; `JAVA_TOOL_OPTIONS=-Dnet.ccbluex.agent.native=none` runs them on Kotlin alone.
+  `-PparkourRuns=50` repeats every parkour course and logs its falls as `SOAK` lines; `-PparkourLoad=8` slows the client.
   `-PgameTestLitematica` runs them with Litematica installed (it is `compileOnly` otherwise, loaded only when present).
 - Kotlin and Fabric Language Kotlin follow LiquidBounce's `gradle/libs.versions.toml`; LiquidBounce consumes the
   published modules. `publish` takes `-PmavenUrl`, `-PmavenUsername`, `-PmavenPassword`; `publishToMavenLocal`

@@ -45,6 +45,8 @@ internal class LiveSections(private val source: WeakReference<Level>, registry: 
 
     override val border: WorldBorder get() = level.toAgent().worldBorder
 
+    override val gameTime: Long get() = level.gameTime
+
     override fun newWorld(registry: NativeRegistry): NativeWorld = level.toNative(registry)
 
     override fun putSection(world: NativeWorld, x: Int, y: Int, z: Int): Boolean {

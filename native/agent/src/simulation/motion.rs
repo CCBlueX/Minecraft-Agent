@@ -28,8 +28,8 @@ pub struct Motion {
     mechanics: Mechanics,
     traits: MotionTraits,
     half_width: f64,
-    heights: [f64; 3],
-    eye_heights: [f32; 3],
+    heights: [f64; 4],
+    eye_heights: [f32; 4],
     impulses: [Impulses; 2],
     pub(super) plain: Plain,
 }
@@ -47,7 +47,12 @@ pub(super) struct Plain {
 
 impl Motion {
     pub fn new(mechanics: Mechanics, traits: MotionTraits) -> Self {
-        let poses = [Pose::Standing, Pose::Crouching, Pose::Swimming];
+        let poses = [
+            Pose::Standing,
+            Pose::Crouching,
+            Pose::Swimming,
+            Pose::FallFlying,
+        ];
         let friction = modified(0.6, traits.friction_modifier);
         let air_drag = modified(0.91, traits.air_drag_modifier);
         Self {

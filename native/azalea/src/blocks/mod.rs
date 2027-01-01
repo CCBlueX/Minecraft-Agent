@@ -18,8 +18,10 @@
  */
 
 mod kinds;
+mod palette;
 mod shapes;
 mod states;
 
+pub use palette::palette;
 pub use shapes::placed_shape;
 pub use states::registry;

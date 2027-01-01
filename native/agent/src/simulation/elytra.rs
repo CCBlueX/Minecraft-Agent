@@ -53,10 +53,19 @@ impl Pitch {
 
     pub fn fall_fly(&self, delta: DVec3, y_rot: f32, is_boosted: bool) -> DVec3 {
         let look = self.look(y_rot);
+        let next = self.glide(delta, look, 0.08);
+        if is_boosted {
+            boosted(next, look)
+        } else {
+            next
+        }
+    }
+
+    pub(super) fn glide(&self, delta: DVec3, look: DVec3, gravity: f64) -> DVec3 {
         let look_across = (look.x * look.x + look.z * look.z).sqrt();
         let across = (delta.x * delta.x + delta.z * delta.z).sqrt();
         let mut next = delta;
-        next.y += 0.08 * (-1.0 + self.lift * 0.75);
+        next.y += gravity * (-1.0 + self.lift * 0.75);
         if look_across > 0.0 {
             if next.y < 0.0 {
                 let convert = next.y * -0.1 * self.lift;
@@ -76,11 +85,13 @@ impl Pitch {
         next.x *= f64::from(0.99f32);
         next.y *= f64::from(0.98f32);
         next.z *= f64::from(0.99f32);
-        if is_boosted {
-            next += look * 0.1 + (look * 1.5 - next) * 0.5;
-        }
         next
     }
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn boosted(delta: DVec3, look: DVec3) -> DVec3 {
+    delta + (look * 0.1 + (look * 1.5 - delta) * 0.5)
 }
 
 /// @agent claude-opus-5-6

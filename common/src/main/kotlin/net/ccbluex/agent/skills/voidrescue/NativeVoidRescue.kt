@@ -101,6 +101,7 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Na
     private fun watch(agent: Agent, blocks: LiveBlocks) {
         val body = agent.body
         val player = body.player
+        val terrain = blocks.terrainAt(player.blockPosition()) ?: return leaveToKotlin(agent)
         val rescuer = rescuer(blocks.registry)
         if (!player.onGround()) {
             val near = body.players().filter { it !== player && it.distanceToSqr(player) < NEAR * NEAR }
@@ -111,7 +112,7 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Na
             it.nativeTraits().write(rescuer.body.traits)
         }
         rescuer.body.setView(body.sentRotation, body.inputYRot, Clutch.PLACE_REACH)
-        if (!rescuer.tick(blocks.terrainAt(player.blockPosition()), body.isUsingItem, agent.senses?.ownSpawn)) {
+        if (!rescuer.tick(terrain, body.isUsingItem, agent.senses?.ownSpawn)) {
             return endFall(agent)
         }
         if (!isFalling) agent.logger.debug("Falling into the void at {}", player.position())
@@ -143,7 +144,8 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Na
         val sprinting = with(input) { Input(forward, backward, left, right, jump, shift, isSprinting) }
         val keys = NativeInput(sprinting, body.inputYRot, body.sentRotation.xRot)
         val held = try {
-            rescuer.guard(blocks.terrainAt(player.blockPosition()), keys)
+            val terrain = blocks.terrainAt(player.blockPosition()) ?: return kotlin.guard(agent, input)
+            rescuer.guard(terrain, keys)
         } catch (e: NativeException) {
             agent.logger.warn("The native library stopped watching for the void", e)
             hasFailed = true

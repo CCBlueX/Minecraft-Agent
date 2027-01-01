@@ -9,14 +9,18 @@ repository = "https://github.com/CCBlueX/Minecraft-Agent"
 azalea = { git = "https://github.com/azalea-rs/azalea", rev = "b707eea66a79a2808b9bde3b781317799667cd25", default-features = false, features = ["online-mode"] }
 bevy_ecs = { version = "0.20.1", default-features = false }
 bevy_tasks = { version = "0.20.1", default-features = false }
+flate2 = { version = "1", features = ["zlib-rs"] }
 minecraft-agent = { path = "../agent" }
 parking_lot = "0.13"
 rustc-hash = "2"
+simdnbt = { git = "https://github.com/azalea-rs/simdnbt", version = "0.11.0" }
+thiserror = "2"
 tokio = { version = "1", features = ["sync"] }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 eyre = "0.6"
+rstest = { version = "0.29", default-features = false }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 
 [profile.release]

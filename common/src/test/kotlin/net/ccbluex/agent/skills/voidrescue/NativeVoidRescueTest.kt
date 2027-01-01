@@ -20,7 +20,7 @@ package net.ccbluex.agent.skills.voidrescue
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeSnapshot
+import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.navigation.TestBody
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
@@ -69,7 +69,7 @@ class NativeVoidRescueTest {
         val looked get() = backing.looked
 
         init {
-            (level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as NativeSnapshot).registry
+            level.toAgent().copyAtOnce()
             me.inventory.setItem(3, ItemStack(Items.STONE, 64))
         }
 

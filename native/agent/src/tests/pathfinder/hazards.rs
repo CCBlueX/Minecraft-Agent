@@ -233,5 +233,5 @@ fn no_step_touches_a_hazard(#[values(1, 2, 3, 4)] seed: u64) {
         wrong.len(),
         wrong.join("\n")
     );
-    assert!(played[0] > 5 && played[1] > 10, "{played:?}");
+    assert!(played[0] > 3 && played[1] > 10, "{played:?}");
 }

@@ -51,7 +51,7 @@ pub(super) fn is_open(region: &Region, pos: BlockPos) -> bool {
 }
 
 /// @agent claude-opus-5-6
-fn spare_slot(inventory: &Inventory, body: &dyn Body) -> usize {
+pub(super) fn spare_slot(inventory: &Inventory, body: &dyn Body) -> usize {
     let worth = |slot: &usize| {
         let stack = inventory.get(*slot);
         let facts = body.catalog().facts(stack.item);
@@ -124,7 +124,7 @@ impl Agent {
         let digging = Digging(self);
         let mut hidden = 0;
         let ticks = ticks * self.player().destroy_slowdown();
-        let is_broken = within(ticks as u32 + 40, async {
+        let is_broken = within((ticks * 3.0) as u32 + 40, async {
             loop {
                 if self.terrain().region().state_id(pos) != state {
                     return true;
@@ -151,7 +151,11 @@ impl Agent {
     }
 
     pub async fn place_block(&self, pos: BlockPos, items: &[Item]) -> bool {
-        if !self.hold(items) {
+        self.place(pos, || self.hold(items)).await
+    }
+
+    pub(super) async fn place(&self, pos: BlockPos, hold: impl Fn() -> bool) -> bool {
+        if !hold() {
             return false;
         }
         let before = self.terrain().region().state_id(pos);

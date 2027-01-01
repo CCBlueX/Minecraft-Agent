@@ -54,9 +54,9 @@ class NativeArcherTest {
         private val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).toAgent()
         private val walker = level.playerNamed("Walker", Vec3(15.5, 64.0, -2.5))
         val target = walker.toAgent().id
-        private val blocks = (level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as NativeSnapshot).let {
-            it.registry
-            assertNotNull((level.toAgent() as NativeLevel).liveBlocks)
+        private val blocks = level.toAgent().let {
+            it.copyAtOnce()
+            assertNotNull((it as NativeLevel).liveBlocks)
         }
         val archer = NativeArcher(NativeSenses(blocks.registry))
 
@@ -69,7 +69,7 @@ class NativeArcherTest {
                 it.nativeTraits().write(archer.body.traits)
             }
             archer.body.setView(view, view.yRot, 4.5)
-            archer.tick(blocks.terrainAt(me.blockPosition()), lag = 0.0)
+            archer.tick(assertNotNull(blocks.terrainAt(me.blockPosition())), lag = 0.0)
         }
     }
 

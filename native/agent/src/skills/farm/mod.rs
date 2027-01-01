@@ -22,4 +22,5 @@ mod farming;
 mod work;
 
 pub use crop::Crop;
+pub(super) use crop::can_see_sky;
 pub use work::{Farm, Work, next_work};

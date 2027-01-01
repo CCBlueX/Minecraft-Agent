@@ -44,19 +44,42 @@ internal class StrideTest {
 
     @Test
     fun `a move across a change of speed is not measured`() {
+        assertEquals(1.0, factorAfter(push = 0.1, isSprinting = true, pressedSprint = true))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a sprint the server ended after the move is not measured`() {
+        assertEquals(1.0, factorAfter(push = 0.13, isSprinting = false, pressedSprint = true))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a faster walk is measured`() {
+        assertEquals(1.15, factorAfter(push = 0.13, isSprinting = false, pressedSprint = false), 1.0E-6)
+    }
+
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    private fun factorAfter(push: Double, isSprinting: Boolean, pressedSprint: Boolean): Double {
         val player = TestLevel(TestWorld.flat()).player(Vec3(0.5, 1.0, 0.5))
         val stride = Stride()
         player.setOnGround(true)
         player.deltaMovement = McVec3(0.2, 0.0, 0.0)
         player.tickCount = 1
-        stride.tick(player.toAgent())
+        stride.tick(player.toAgent(), pressedSprint = false)
 
-        player.setPos(player.x + 0.2 + 0.1 * 0.98, player.y, player.z)
-        player.isSprinting = true
+        player.setPos(player.x + 0.2 + push * 0.98, player.y, player.z)
+        player.isSprinting = isSprinting
         player.tickCount = 2
-        stride.tick(player.toAgent())
-
-        assertEquals(1.0, stride.factor)
+        stride.tick(player.toAgent(), pressedSprint)
+        return stride.factor
     }
 
     @Test
@@ -66,11 +89,11 @@ internal class StrideTest {
         player.setOnGround(true)
         player.deltaMovement = McVec3(0.0, -0.0784, 0.0)
         player.tickCount = 1
-        stride.tick(player.toAgent())
+        stride.tick(player.toAgent(), pressedSprint = false)
 
         player.setPos(40.5, 1.0, 0.5)
         player.tickCount = 2
-        stride.tick(player.toAgent())
+        stride.tick(player.toAgent(), pressedSprint = false)
 
         assertEquals(1.0, stride.factor)
     }
@@ -82,12 +105,12 @@ internal class StrideTest {
         player.setOnGround(true)
         player.deltaMovement = McVec3(0.0, -0.0784, 0.0)
         player.tickCount = 1
-        stride.tick(player.toAgent())
+        stride.tick(player.toAgent(), pressedSprint = false)
 
         player.setPos(0.85, 1.0, 0.5)
         player.hurtTime = 9
         player.tickCount = 2
-        stride.tick(player.toAgent())
+        stride.tick(player.toAgent(), pressedSprint = false)
 
         assertEquals(1.0, stride.factor)
     }

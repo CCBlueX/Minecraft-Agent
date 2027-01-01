@@ -20,7 +20,7 @@
 package net.ccbluex.agent.skills.fight.arena
 
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeSnapshot
+import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.v26_4_1.toAgent
 import java.util.Locale
@@ -36,11 +36,10 @@ fun main(args: Array<String>) {
     val names = args.drop(1)
     val scenarios = Scenario.ALL.filter { names.isEmpty() || it.name in names }
     val isNative = NativeLibrary.load(Path(""))
-    if (isNative) makeRegistry(Arena(scenarios.first(), 0L))
     val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
     val started = System.nanoTime()
     val played = scenarios.map { scenario ->
-        (1L..seeds).map { seed -> pool.submit<Bout> { Arena(scenario, seed).fight() } }
+        (1L..seeds).map { seed -> pool.submit<Bout> { arena(scenario, seed, isNative).fight() } }
     }
     out.println("| scenario | wins | draws | void deaths | their void deaths | health | their health | ticks |")
     out.println("|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -62,8 +61,10 @@ fun main(args: Array<String>) {
  *
  * @agent claude-opus-5-6
  */
-private fun makeRegistry(arena: Arena) {
-    (arena.level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as NativeSnapshot).registry
+private fun arena(scenario: Scenario, seed: Long, isNative: Boolean): Arena {
+    val arena = Arena(scenario, seed)
+    if (isNative) arena.level.toAgent().copyAtOnce()
+    return arena
 }
 
 private fun row(name: String, bouts: List<Bout>): String {

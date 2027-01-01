@@ -18,15 +18,15 @@
  */
 
 use super::course::{Course, LANDING_PROBE, MAX_AIR_TICKS};
-use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
+use crate::math::{Aabb, BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::Jump;
 use crate::simulation::{Input, Motion, Player};
-use crate::world::BlockKind;
+use crate::world::{BlockKind, CollisionContext};
 
 pub(super) const GOOD_MARGIN: f64 = 0.45;
-pub(super) const RISKY_MARGIN: f64 = 0.15;
 const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
+const SPARE_WEIGHT: f64 = 3.0;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -50,7 +50,7 @@ pub(super) struct Flight<'a> {
 impl Runner {
     pub fn new(terrain: &Terrain, motion: &Motion, feet: DVec3) -> Self {
         let mut player = Player::standing_at(feet);
-        player.support = player.standing_on(terrain.region(), motion);
+        player.support = support(terrain, motion, &player);
         player.on_ground_without_blocks = player.support.is_none();
         Self {
             player,
@@ -141,8 +141,9 @@ impl Flight<'_> {
         &mut self,
         run_up: DVec3,
         (takeoff, jumps, hops): (i32, bool, i32),
+        is_enough: bool,
     ) -> Option<Jump> {
-        let (margin, air_ticks) = self.land()?;
+        let (margin, air_ticks) = self.land(is_enough)?;
         Some(Jump {
             run_up,
             takeoff,
@@ -154,11 +155,13 @@ impl Flight<'_> {
         })
     }
 
-    fn land(&mut self) -> Option<(f64, i32)> {
+    /// Flies on to the ground; the margin of the landing on the target and the ticks in the air. The game moves a player
+    /// down before it moves it on, so what a landing has to spare is the footing it had the tick before.
+    fn land(&mut self, is_enough: bool) -> Option<(f64, i32)> {
         let course = self.course;
+        let mut last = self.runner.player.pos;
         let lowest = course.middle.y.min(course.from.y) - 4.0;
         let mut ticks = 1;
-        let mut last = self.runner.player.pos;
         while !self.runner.player.on_ground
             && self.runner.player.pos.y > lowest
             && ticks < MAX_AIR_TICKS
@@ -184,9 +187,10 @@ impl Flight<'_> {
         if course.is_catch || !has_landed || self.runner.is_hurt {
             return None;
         }
+        let spare = self.footing_at(last).unwrap_or(f64::MAX) * SPARE_WEIGHT;
         let touchdown = self.footing();
-        if self.runner.player.delta_movement.y > 0.0 {
-            return Some((touchdown?, ticks));
+        if let Some(margin) = touchdown.filter(|margin| is_enough && *margin >= GOOD_MARGIN) {
+            return Some((margin.min(spare), ticks));
         }
         self.runner.player.is_sprinting = false;
         for _ in 0..3 {
@@ -197,34 +201,29 @@ impl Flight<'_> {
                 ..Input::default()
             });
         }
-        if self.runner.is_hurt || !self.is_level() {
+        if self.runner.is_hurt {
             return None;
         }
         let settled = self.footing();
         let margin = match (touchdown, settled) {
-            (Some(touchdown), Some(settled)) => settled.min((touchdown + settled) / 2.0),
+            (Some(touchdown), Some(settled)) => touchdown.max(settled),
             _ => touchdown.or(settled)?,
         };
-        let overlap = course.margin(last) + HALF_WIDTH;
-        let is_grazed = (0.0..=0.002).contains(&overlap);
-        Some((
-            margin.min(if is_grazed { RISKY_MARGIN } else { 1.0 }),
-            ticks,
-        ))
-    }
-
-    fn is_level(&self) -> bool {
-        let player = &self.runner.player;
-        player.on_ground && (player.pos.y - self.course.middle.y).abs() <= 1.0E-3
+        Some((margin.min(spare), ticks))
     }
 
     fn footing(&self) -> Option<f64> {
+        self.footing_at(self.runner.player.pos)
+    }
+
+    fn footing_at(&self, pos: DVec3) -> Option<f64> {
         let player = &self.runner.player;
-        let target = self.course.target;
-        let support = player.standing_on(self.terrain.region(), self.motion);
-        let support = support.filter(|_| self.is_level())?;
+        let (target, height) = (self.course.target, self.course.middle.y);
+        let find = || support(self.terrain, self.motion, player);
+        let support = player.support.or_else(find).filter(|_| player.on_ground)?;
         let is_on_target = support == target || support == target - IVec3::Y;
-        is_on_target.then(|| self.footing_on(support, player.pos))
+        let is_level = (player.pos.y - height).abs() <= 1.0E-3;
+        (is_on_target && is_level).then(|| self.footing_on(support, pos))
     }
 
     fn footing_on(&self, support: BlockPos, pos: DVec3) -> f64 {
@@ -243,12 +242,25 @@ impl Flight<'_> {
 }
 
 /// @agent claude-opus-5-6
+fn support(terrain: &Terrain, motion: &Motion, player: &Player) -> Option<BlockPos> {
+    let body = player.bounds(motion);
+    let top = DVec3::new(body.max.x, body.min.y, body.max.z);
+    let below = Aabb::new(body.min - DVec3::Y * 1.0E-6, top);
+    let context = CollisionContext {
+        pos: player.pos,
+        ..CollisionContext::default()
+    };
+    terrain.region().supporting_block(&below, &context)
+}
+
+/// @agent claude-opus-5-6
 fn is_hurt(terrain: &Terrain, motion: &Motion, player: &Player, before: DVec3) -> bool {
     let passed = player.bounds(motion).expand_towards(before - player.pos);
     let is_burnt = |pos: BlockPos| !terrain.is_harmless(pos);
     !terrain.is_harmless_in(&passed)
         || player.on_ground
             && player
-                .standing_on(terrain.region(), motion)
+                .support
+                .or_else(|| support(terrain, motion, player))
                 .is_some_and(is_burnt)
 }

@@ -140,7 +140,7 @@ fn a_swelling_creeper_is_left(#[case] swell: u8, #[case] stays: bool) {
     let pos = start + DVec3::Z * 2.5;
     theater.puppet(|puppet| {
         let mut creeper = cow(pos, 20.0);
-        creeper.kind = 3;
+        creeper.kind = 4;
         creeper.living.as_mut().expect("it lives").swell = swell;
         puppet.entities = vec![creeper];
     });

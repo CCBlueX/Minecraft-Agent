@@ -33,5 +33,5 @@ pub use body::{Body, LookPurpose, Rotation};
 pub use follower::{Follower, Status};
 pub use navigator::{Ending, Event, Navigator};
 pub use options::Options;
-pub use sight::{Hit, can_hit, clip, find_visible, has_line_of_sight, pick};
+pub use sight::{Hit, can_hit, clip, find_visible, has_line_of_sight, outline_bounds, pick};
 pub use turning::{Pace, Turning};

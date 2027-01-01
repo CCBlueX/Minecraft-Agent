@@ -18,8 +18,11 @@
  */
 
 use super::agent::Agent;
+use super::blocks::spare_slot;
 use super::task::Task;
-use crate::item::{Catalog, Click, Enchantment, EquipmentSlot, Inventory, ItemStack, OFFHAND};
+use crate::item::{
+    Catalog, Click, Enchantment, EquipmentSlot, HOTBAR, Inventory, ItemStack, OFFHAND,
+};
 
 const ARMOR: [(&str, [u8; 4]); 7] = [
     ("leather", [1, 2, 3, 1]),
@@ -91,6 +94,44 @@ pub fn choose_gear(inventory: &Inventory, catalog: &Catalog) -> Option<(usize, u
     best.map(|(from, to, _)| (from, to)).or_else(shield)
 }
 
+/// @agent claude-opus-5-6
+fn tool_score(kind: &str, stack: &ItemStack, catalog: &Catalog) -> f64 {
+    let name = catalog.name(stack.item);
+    let (material, tool) = name.split_once('_').unwrap_or(("", name));
+    if kind == "block" {
+        return match name {
+            "dirt" | "cobblestone" | "cobbled_deepslate" | "netherrack" => 1.0,
+            _ => 0.0,
+        };
+    }
+    let materials = [
+        "golden",
+        "wooden",
+        "copper",
+        "stone",
+        "iron",
+        "diamond",
+        "netherite",
+    ];
+    let rank = materials.iter().position(|name| *name == material);
+    match rank {
+        Some(rank) if tool == kind => rank as f64 + 1.0,
+        _ => 0.0,
+    }
+}
+
+/// @agent claude-opus-5-6
+pub fn choose_tool(inventory: &Inventory, catalog: &Catalog) -> Option<usize> {
+    let kinds = ["pickaxe", "sword", "axe", "shovel", "block"].into_iter();
+    let mut better = kinds.filter_map(|kind| {
+        let score = |slot: usize| tool_score(kind, inventory.get(slot), catalog);
+        let best = inventory.best_slot(|stack| tool_score(kind, stack, catalog))?;
+        let at_hand = HOTBAR.map(score).fold(0.0, f64::max);
+        (score(best) > at_hand).then_some(best)
+    });
+    better.next()
+}
+
 impl Task for Gear {
     fn tick(&mut self, agent: &Agent) {
         if self.wait > 0 {
@@ -104,6 +145,11 @@ impl Task for Gear {
                 return;
             }
             let Some((from, to)) = choose_gear(body.inventory(), body.catalog()) else {
+                if let Some(slot) = choose_tool(body.inventory(), body.catalog()) {
+                    let hotbar = spare_slot(body.inventory(), body);
+                    let slot = menu.slot_of(slot);
+                    body.click(Click::Swap { slot, hotbar });
+                }
                 return;
             };
             let (from, to) = (menu.slot_of(from), menu.slot_of(to));

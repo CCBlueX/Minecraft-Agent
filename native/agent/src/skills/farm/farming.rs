@@ -27,7 +27,7 @@ use crate::tick::{tick_within, wait_ticks};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 const MAX_TRIES: u32 = 3;
-const GROWTH: u32 = 36_000;
+const GROWTH: u32 = 200_000;
 
 impl Agent {
     pub async fn farm(&self, farm: &Farm) -> u32 {
@@ -121,7 +121,7 @@ impl Agent {
         let (_, seed, produce) = crop.names();
         let wanted = [catalog.item(produce).ok_or_else(|| missing(produce))?];
         let seeds = [crop.seed(&catalog).ok_or_else(|| missing(seed))?];
-        let plants = self.read(|body| body.inventory().count(&seeds)).min(count);
+        let plants = self.read(|body| body.inventory().count(&seeds));
         let farm = self
             .find_field(plants.max(1) as usize)
             .ok_or(Obstacle::NoPlace("field"))?;
@@ -170,7 +170,10 @@ impl Agent {
                 };
                 let max = max + IVec3::Y;
                 let has_room = cells.filter(is_soil).count() >= plants;
-                has_room.then(|| Farm::new(Cuboid { min, max }))
+                has_room.then(|| Farm {
+                    in_rows: true,
+                    ..Farm::new(Cuboid { min, max })
+                })
             })
     }
 }

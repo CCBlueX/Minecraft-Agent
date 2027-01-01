@@ -39,6 +39,7 @@ fn next(wanted: &str, items: &[(&str, u32)], has_stations: bool) -> String {
         inventory: &inventory(items),
         has_table: has_stations,
         has_furnace: has_stations,
+        is_below: true,
     };
     match stock.next_step(&[item(wanted)], 1) {
         Ok(Some(step)) => step.show(catalog()).to_string(),
@@ -62,7 +63,7 @@ fn next(wanted: &str, items: &[(&str, u32)], has_stations: bool) -> String {
 #[case("iron_pickaxe", &[("stone_pickaxe", 1), ("furnace", 1), ("crafting_table", 1), ("stick", 4), ("coal", 1)], "gather 3 iron")]
 #[case("iron_pickaxe", &[("furnace", 1), ("crafting_table", 1), ("stick", 4), ("coal", 1), ("raw_iron", 3)], "smelt 3 raw_iron")]
 #[case("bread", &[], "gather 6 logs")]
-#[case("bread", &[("wooden_hoe", 1), ("crafting_table", 1)], "gather 3 grass")]
+#[case("bread", &[("wooden_hoe", 1), ("crafting_table", 1)], "gather 9 grass")]
 #[case("bread", &[("wooden_hoe", 1), ("crafting_table", 1), ("wheat_seeds", 3)], "grow 3 wheat")]
 #[case("bread", &[("crafting_table", 1), ("wheat", 3)], "craft 1 bread")]
 #[case("white_bed", &[("oak_planks", 3), ("crafting_table", 1)], "hunt sheep for 3 white_wool")]
