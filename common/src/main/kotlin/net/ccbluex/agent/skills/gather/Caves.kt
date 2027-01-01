@@ -19,41 +19,40 @@
 
 package net.ccbluex.agent.skills.gather
 
-import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Mob
-
-/**
- * Whether [pos] lies in the open, as in a cave where mobs walk, and not just beside a tunnel or a shaft.
- *
- * @agent claude-opus-5-6
- */
-@ExperimentalAgentApi
-public fun isInCave(level: BlockGetter, pos: BlockPos): Boolean = openCells(level, pos) > CAVE
 
 /**
  * Whether the way from [from] to [to] goes into a cave, deeper into one or to where monsters are in one.
  *
  * @agent claude-opus-5-6
  */
-internal fun leadsIntoCave(level: Level, from: BlockPos, to: BlockPos): Boolean =
-    openCells(level, to).let { it > CAVE && (it > openCells(level, from) || isHaunted(level, to)) }
+internal fun leadsIntoCave(level: Level, from: BlockPos, to: BlockPos): Boolean {
+    if (to.y >= level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, to.x, to.z) - 2) return false
+    return openCells(level, to).let { it > CAVE && it > openCells(level, from) } || isHaunted(level, to)
+}
 
 /**
- * Whether monsters are around [pos], seen or not.
+ * Whether [pos] lies in the open or at its edge with monsters around, seen or not.
  *
  * @agent claude-opus-5-6
  */
-internal fun isHaunted(level: Level, pos: BlockPos): Boolean =
+internal fun isHaunted(level: Level, pos: BlockPos): Boolean = openCells(level, pos) > TUNNELS &&
     level.getEntitiesOfClass(Mob::class.java, AABB(pos).inflate(16.0, 6.0, 16.0)) { it is Enemy && it.isAlive }
         .isNotEmpty()
 
 private fun openCells(level: BlockGetter, pos: BlockPos): Int =
     BlockPos.betweenClosed(pos.offset(-4, -2, -4), pos.offset(4, 2, 4))
         .count { level.getBlockState(it).getCollisionShape(level, it).isEmpty }
+
+/**
+ * More open cells around than the player's own tunnels and shafts leave.
+ */
+private const val TUNNELS = 30
 
 private const val CAVE = 55

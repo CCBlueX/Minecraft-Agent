@@ -37,7 +37,6 @@ import net.ccbluex.agent.skills.gather.fillWater
 import net.ccbluex.agent.skills.gather.findLava
 import net.ccbluex.agent.skills.gather.gather
 import net.ccbluex.agent.skills.gather.isHaunted
-import net.ccbluex.agent.skills.gather.isInCave
 import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.nether.BarterGoals
@@ -115,8 +114,7 @@ internal class SpeedrunSkills(
     }
 
     private suspend fun gather(step: Step.Gather): Boolean = agent.gather(step.resource, step.count) { cell ->
-        step.resource == Resource.LOGS || !isInCave(agent.body.level, cell) ||
-            !isHaunted(agent.body.level, cell)
+        step.resource == Resource.LOGS || !isHaunted(agent.body.level, cell)
     }
 
     /**
