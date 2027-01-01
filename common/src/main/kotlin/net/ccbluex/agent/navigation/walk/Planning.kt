@@ -51,7 +51,9 @@ internal class Planning(
     private val unbreakable: LongSet,
 ) {
 
-    private val routes = Replanner<Route>({ context.body.level }, VERTICAL_MARGIN, { Terrain(it, canOpenDoors = true) })
+    private val routes = Replanner<Route>(
+        { context.body.level }, VERTICAL_MARGIN, { Terrain(it, canOpenDoors = true) }, context.executor,
+    )
     private val stuckSpots = StuckSpots()
 
     /**
@@ -195,6 +197,7 @@ internal class Planning(
      * @agent claude-fable-5-2
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun request(goal: Vec3, radius: Double, start: Vec3) {
         settledAt = null
@@ -204,21 +207,12 @@ internal class Planning(
         val widening = 1 shl min(failures, MAX_WIDENING)
         val maxLength = context.options().maxLength * widening
         val abilities = context.captureWalk(stuckSpots.blocks, unbreakable)
-        val limits = if (abilities.canParkour) {
-            Limits(
-                maxLength,
-                maxVisitedNodes = PARKOUR_EXPANSIONS,
-                visitedNodesPerSlice = SLICE_EXPANSIONS,
-                maxComputeNanos = PARKOUR_COMPUTE_NANOS,
-            )
-        } else {
-            Limits(
-                maxLength,
-                maxVisitedNodes = min(BASE_EXPANSIONS * widening, PARKOUR_EXPANSIONS),
-                visitedNodesPerSlice = SLICE_EXPANSIONS,
-                maxComputeNanos = BASE_COMPUTE_NANOS * widening,
-            )
-        }
+        val limits = Limits(
+            maxLength,
+            maxVisitedNodes = if (abilities.canParkour) MAX_NODES else min(NODES * widening, MAX_NODES),
+            visitedNodesPerSlice = NODES_PER_SLICE,
+            maxComputeNanos = MAX_COMPUTE_NANOS,
+        )
 
         routes.request(
             start, NearDestination(goal, radius), maxLength, stuckSpots.version, stageRange = maxLength * 0.75,
@@ -234,11 +228,10 @@ internal class Planning(
     private companion object {
         const val VERTICAL_MARGIN = 32
         const val SETTLE_TICKS = 100
-        const val BASE_EXPANSIONS = 8_000
-        const val PARKOUR_EXPANSIONS = 40_000
-        const val SLICE_EXPANSIONS = 5_000
+        const val NODES = 8_000
+        const val MAX_NODES = 40_000
+        const val NODES_PER_SLICE = 5_000
         const val MAX_WIDENING = 2
-        val BASE_COMPUTE_NANOS = TimeUnit.MILLISECONDS.toNanos(150)
-        val PARKOUR_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(2)
+        val MAX_COMPUTE_NANOS = TimeUnit.SECONDS.toNanos(2)
     }
 }
