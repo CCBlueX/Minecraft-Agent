@@ -195,6 +195,8 @@ internal class NavigatorEngine(
 
     fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean = tickBody.useItemOn(hand, hit)
 
+    fun isOwn(pos: BlockPos, state: BlockState): Boolean = tickBody.ownBlocks.contains(pos, state)
+
     fun startDestroy(pos: BlockPos, face: Direction): Boolean = tickBody.startDestroy(pos, face)
 
     fun continueDestroy(pos: BlockPos, face: Direction): Boolean = tickBody.continueDestroy(pos, face)

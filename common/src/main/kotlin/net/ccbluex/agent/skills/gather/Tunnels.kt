@@ -146,14 +146,16 @@ public suspend fun Agent.digTunnel(direction: Direction, length: Int, onStep: Pr
 }
 
 /**
- * Whether the navigator's options let the agent break [cell] unless it is open already; grass, flowers and snow a
- * step goes through are no player's build.
+ * Whether the navigator's options let the agent break [cell] unless it is open already or its own block; grass,
+ * flowers and snow a step goes through are no player's build.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun Agent.mayBreak(cell: BlockPos): Boolean {
     val state = body.level.getBlockState(cell)
-    return state.isAir || state.canBeReplaced() || navigator.options.breakableBlocks.isBreakable(state)
+    return state.isAir || state.canBeReplaced() || navigator.options.breakableBlocks.isBreakable(state) ||
+        navigator.isOwn(cell, state)
 }
 
 /**

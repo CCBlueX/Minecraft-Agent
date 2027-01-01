@@ -255,6 +255,13 @@ public class Navigator(body: Body, options: Options, listener: Listener, runtime
     public fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean = engine.useItemOn(hand, hit)
 
     /**
+     * Whether the player itself placed the block [state] at [pos].
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun isOwn(pos: BlockPos, state: BlockState): Boolean = engine.isOwn(pos, state)
+
+    /**
      * [Body.startDestroy], refused as [useItemOn] is.
      *
      * @agent claude-opus-5-5
