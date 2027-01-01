@@ -35,30 +35,27 @@ pub struct Shape {
 pub struct Shapes<'a> {
     shapes: &'a [Shape],
     numbers: &'a [f64],
-    full: &'a [u8],
 }
 
 impl<'a> Shapes<'a> {
     pub unsafe fn of(
         shapes: (*const Shape, u32),
         numbers: (*const f64, u32),
-        full: (*const u8, u32),
     ) -> Result<Self, Error> {
         unsafe {
             Ok(Self {
                 shapes: array(shapes.0, shapes.1, "the shapes")?,
                 numbers: array(numbers.0, numbers.1, "the numbers of the shapes")?,
-                full: array(full.0, full.1, "the cells of the shapes")?,
             })
         }
     }
 
     pub fn read(self) -> Result<Vec<VoxelShape>, Error> {
-        let (mut numbers, mut full) = (self.numbers, self.full);
+        let mut numbers = self.numbers;
         self.shapes
             .iter()
             .map(|shape| {
-                let boxes: Vec<Aabb> = take(&mut numbers, usize::from(shape.boxes) * 6, "numbers")?
+                let boxes: Vec<Aabb> = take(&mut numbers, usize::from(shape.boxes) * 6)?
                     .as_chunks::<6>()
                     .0
                     .iter()
@@ -72,25 +69,17 @@ impl<'a> Shapes<'a> {
                     return Ok(VoxelShape::from_boxes(&boxes));
                 }
                 let coords = [
-                    take(&mut numbers, x, "numbers")?,
-                    take(&mut numbers, y, "numbers")?,
-                    take(&mut numbers, z, "numbers")?,
+                    take(&mut numbers, x)?,
+                    take(&mut numbers, y)?,
+                    take(&mut numbers, z)?,
                 ];
-                let cells = [x, y, z]
-                    .map(|count| count.saturating_sub(1))
-                    .iter()
-                    .product();
-                let cells: Vec<bool> = take(&mut full, cells, "cells")?
-                    .iter()
-                    .map(|cell| *cell != 0)
-                    .collect();
-                Ok(VoxelShape::new(&boxes, coords, &cells)?)
+                Ok(VoxelShape::new(&boxes, coords)?)
             })
             .collect()
     }
 }
 
 /// @agent claude-opus-5-6
-fn take<'a, T>(from: &mut &'a [T], count: usize, name: &'static str) -> Result<&'a [T], Error> {
-    from.split_off(..count).ok_or(Error::Shapes(name))
+fn take<'a>(from: &mut &'a [f64], count: usize) -> Result<&'a [f64], Error> {
+    from.split_off(..count).ok_or(Error::Shapes)
 }

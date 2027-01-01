@@ -34,8 +34,8 @@ pub enum Error {
     Pointer(&'static str),
     #[error("{value} is no {what}")]
     Value { what: &'static str, value: i64 },
-    #[error("the shapes name more {0} than there are")]
-    Shapes(&'static str),
+    #[error("the shapes name more numbers than there are")]
+    Shapes,
     #[error(transparent)]
     Registry(#[from] RegistryError),
     #[error(transparent)]

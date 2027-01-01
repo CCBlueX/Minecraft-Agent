@@ -108,8 +108,6 @@ pub unsafe extern "C" fn ma_world_put_section(
     shape_count: u32,
     numbers: *const f64,
     number_count: u32,
-    full: *const u8,
-    full_count: u32,
 ) -> i32 {
     guard(|| unsafe {
         let world = get_mut(world, "the world")?;
@@ -125,11 +123,7 @@ pub unsafe extern "C" fn ma_world_put_section(
                 });
             }
         };
-        let shapes = Shapes::of(
-            (shapes, shape_count),
-            (numbers, number_count),
-            (full, full_count),
-        )?;
+        let shapes = Shapes::of((shapes, shape_count), (numbers, number_count))?;
         let shapes: Vec<_> = shapes.read()?.into_iter().map(Arc::new).collect();
         let placed = array(placed, placed_count, "the placed shapes")?
             .iter()
@@ -174,13 +168,11 @@ pub unsafe extern "C" fn ma_world_set_block(
     shape: *const Shape,
     numbers: *const f64,
     number_count: u32,
-    full: *const u8,
-    full_count: u32,
 ) -> i32 {
     guard(|| unsafe {
         let world = get_mut(world, "the world")?;
         let count = u32::from(!shape.is_null());
-        let shapes = Shapes::of((shape, count), (numbers, number_count), (full, full_count))?;
+        let shapes = Shapes::of((shape, count), (numbers, number_count))?;
         let shape = shapes.read()?.pop().map(Arc::new);
         let is_set = world.set_block(BlockPos::new(x, y, z), state, shape)?;
         Ok(i32::from(is_set))

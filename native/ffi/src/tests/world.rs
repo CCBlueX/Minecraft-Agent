@@ -85,8 +85,6 @@ fn registry(states: &[BlockState], numbers: &[f64]) -> Result<*mut Arc<Registry>
             2,
             numbers.as_ptr(),
             numbers.len() as u32,
-            ptr::null(),
-            0,
             &raw mut registry,
         )
     };
@@ -126,8 +124,6 @@ fn put(world: *mut World, format: u32, data: &[u8], placed: &[Placed], numbers: 
             count,
             numbers.as_ptr(),
             numbers.len() as u32,
-            ptr::null(),
-            0,
         )
     }
 }
@@ -170,7 +166,7 @@ fn sets_blocks_in_known_sections_only() {
     let world = world();
     let set = |x: i32, state: u16| unsafe {
         let none = ptr::null();
-        ma_world_set_block(world, x, 2, 3, state, ptr::null(), none, 0, ptr::null(), 0)
+        ma_world_set_block(world, x, 2, 3, state, ptr::null(), none, 0)
     };
     assert_eq!(set(1, 1), 0);
     assert_eq!(put(world, 0, &[], &[], &[]), 0);

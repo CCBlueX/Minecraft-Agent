@@ -59,7 +59,7 @@ impl WorldBorder {
         let xs = [min, self.min_x.floor(), self.max_x.ceil(), max];
         let zs = [min, self.min_z.floor(), self.max_z.ceil(), max];
         let full = [true, true, true, true, false, true, true, true, true];
-        VoxelShape::new(&[], [&xs, &[min, max], &zs], &full).expect("the border is a shape")
+        VoxelShape::from_cells([&xs, &[min, max], &zs], &full)
     }
 }
 

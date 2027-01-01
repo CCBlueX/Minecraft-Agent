@@ -21,12 +21,8 @@ use crate::math::{Aabb, DVec3};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ShapeError {
-    #[error("a shape needs its coordinates in ascending order")]
-    Unsorted,
-    #[error("a shape of {expected} cells came with {found}")]
-    Cells { expected: usize, found: usize },
-}
+#[error("a shape needs its coordinates in ascending order")]
+pub struct ShapeError;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -37,25 +33,11 @@ pub struct VoxelShape {
 }
 
 impl VoxelShape {
-    pub fn new(boxes: &[Aabb], coords: [&[f64]; 3], full: &[bool]) -> Result<Self, ShapeError> {
+    pub fn new(boxes: &[Aabb], coords: [&[f64]; 3]) -> Result<Self, ShapeError> {
         if coords.iter().any(|axis| !axis.is_sorted()) {
-            return Err(ShapeError::Unsorted);
+            return Err(ShapeError);
         }
-        let expected = coords
-            .iter()
-            .map(|axis| axis.len().saturating_sub(1))
-            .product();
-        if full.len() != expected {
-            return Err(ShapeError::Cells {
-                expected,
-                found: full.len(),
-            });
-        }
-        Ok(Self {
-            boxes: boxes.into(),
-            coords: coords.map(Into::into),
-            full: full.into(),
-        })
+        Ok(Self::on_grid(boxes, coords.map(Into::into)))
     }
 
     pub fn from_boxes(boxes: &[Aabb]) -> Self {
@@ -66,8 +48,20 @@ impl VoxelShape {
                 .collect();
             edges.sort_unstable_by(f64::total_cmp);
             edges.dedup();
-            edges
+            edges.into()
         });
+        Self::on_grid(boxes, coords)
+    }
+
+    pub(super) fn from_cells(coords: [&[f64]; 3], full: &[bool]) -> Self {
+        Self {
+            boxes: [].into(),
+            coords: coords.map(Into::into),
+            full: full.into(),
+        }
+    }
+
+    fn on_grid(boxes: &[Aabb], coords: [Box<[f64]>; 3]) -> Self {
         let mut full = Vec::new();
         for x in middles(&coords[0]) {
             for y in middles(&coords[1]) {
@@ -79,7 +73,7 @@ impl VoxelShape {
         }
         Self {
             boxes: boxes.into(),
-            coords: coords.map(Into::into),
+            coords,
             full: full.into(),
         }
     }
@@ -94,19 +88,7 @@ impl VoxelShape {
                 .map(|at| f64::from(at) / f64::from(parts))
                 .collect::<Box<[f64]>>()
         });
-        let mut full = Vec::new();
-        for x in middles(&coords[0]) {
-            for y in middles(&coords[1]) {
-                for z in middles(&coords[2]) {
-                    full.push(bounds.contains(DVec3::new(x, y, z)));
-                }
-            }
-        }
-        Self {
-            boxes: [bounds].into(),
-            coords,
-            full: full.into(),
-        }
+        Self::on_grid(&[bounds], coords)
     }
 
     pub fn empty() -> Self {

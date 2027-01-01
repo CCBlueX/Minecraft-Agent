@@ -44,17 +44,13 @@ fn knows_shapes_that_leave_their_block() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn refuses_broken_grids() {
+fn takes_the_grid_of_the_host() {
+    let half = Aabb::new(DVec3::ZERO, DVec3::new(1.0, 0.5, 1.0));
     let edges = [0.0, 1.0];
-    assert_eq!(
-        VoxelShape::new(&[Aabb::BLOCK], [&edges, &edges, &edges], &[]),
-        Err(ShapeError::Cells {
-            expected: 1,
-            found: 0
-        })
-    );
-    assert_eq!(
-        VoxelShape::new(&[Aabb::BLOCK], [&[1.0, 0.0], &edges, &edges], &[true]),
-        Err(ShapeError::Unsorted)
-    );
+    let heights = [0.0, 0.25, 0.5, 1.0];
+    let shape = VoxelShape::new(&[half], [&edges, &heights, &edges]).unwrap();
+    assert_eq!(shape.coords(1), heights);
+    assert_eq!(shape.full(), [true, true, false]);
+    let falling = VoxelShape::new(&[half], [&[1.0, 0.0], &edges, &edges]);
+    assert_eq!(falling, Err(ShapeError));
 }

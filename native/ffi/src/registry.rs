@@ -114,8 +114,6 @@ pub unsafe extern "C" fn ma_registry_new(
     shape_count: u32,
     numbers: *const f64,
     number_count: u32,
-    full: *const u8,
-    full_count: u32,
     out: *mut *mut Arc<Registry>,
 ) -> i32 {
     guard(|| unsafe {
@@ -123,11 +121,7 @@ pub unsafe extern "C" fn ma_registry_new(
         let mechanics = value("mechanics", mechanics, Mechanics::from_repr(mechanics))?;
         let blocks = array(blocks, block_count, "the blocks")?;
         let states = array(states, state_count, "the states")?;
-        let shapes = Shapes::of(
-            (shapes, shape_count),
-            (numbers, number_count),
-            (full, full_count),
-        )?;
+        let shapes = Shapes::of((shapes, shape_count), (numbers, number_count))?;
         let registry = Registry::new(
             mechanics,
             blocks.iter().map(Into::into).collect(),
