@@ -21,7 +21,7 @@ use super::{motion, region};
 use crate::math::{BlockPos, DVec3};
 use crate::simulation::{Input, Motion, MotionTraits, Player, Pose, Stuck};
 use crate::testing::{
-    AIR, BUBBLES_UP, COBWEB, LADDER, POWDER_SNOW, SCAFFOLDING, SLIME, STONE, WATER,
+    AIR, BUBBLES_UP, COBWEB, LADDER, POWDER_SNOW, SCAFFOLDING, SLIME, STONE, WATER, world,
 };
 use crate::world::{Mechanics, Region};
 use rstest::rstest;
@@ -236,7 +236,7 @@ fn more_colliders_than_fit_on_the_stack_still_collide() {
 #[test]
 fn the_border_stops_the_player() {
     let (min, max) = (BlockPos::new(-16, 0, -16), BlockPos::new(31, 31, 31));
-    let mut world = crate::testing::world(Mechanics::V26_4_1, min, max, |pos| {
+    let mut world = world(Mechanics::V26_4_1, min, max, |pos| {
         if pos.y == 0 { STONE } else { AIR }
     });
     world.border.max_z = 4.0;

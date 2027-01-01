@@ -18,9 +18,11 @@
  */
 
 use crate::math::{DVec3, Trig};
+use std::f64::consts::PI;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, FromRepr)]
 #[repr(u8)]
 pub enum LedgeStop {
     #[default]
@@ -52,7 +54,7 @@ impl Input {
     }
 
     pub(super) fn heading(&self, trig: Trig) -> Heading {
-        let angle = self.y_rot * (std::f64::consts::PI / 180.0) as f32;
+        let angle = self.y_rot * (PI / 180.0) as f32;
         Heading {
             sin: trig.sin(angle),
             cos: trig.cos(angle),

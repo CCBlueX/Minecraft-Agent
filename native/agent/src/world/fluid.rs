@@ -19,9 +19,10 @@
 
 use super::{BlockKind, Region};
 use crate::math::{BlockPos, DVec3, Direction, IVec3, normalize};
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, FromRepr)]
 #[repr(u8)]
 pub enum Fluid {
     #[default]

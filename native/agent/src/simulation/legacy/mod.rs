@@ -24,6 +24,7 @@ use super::Player;
 use super::input::Heading;
 use super::player::Tick;
 use crate::math::{BlockPos, DVec3, floor};
+use std::f32::consts::PI;
 
 impl Player {
     pub(super) fn tick_legacy(&mut self, tick: &Tick) {
@@ -104,7 +105,7 @@ impl Player {
         }
         let scale = speed / length.sqrt().max(1.0);
         let (strafe, forward) = (strafe * scale, forward * scale);
-        let angle = tick.input.y_rot * std::f32::consts::PI / 180.0;
+        let angle = tick.input.y_rot * PI / 180.0;
         let trig = tick.motion.trig();
         let (sin, cos) = (trig.sin(angle), trig.cos(angle));
         self.delta_movement += DVec3::new(

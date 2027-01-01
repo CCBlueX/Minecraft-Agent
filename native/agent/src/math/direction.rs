@@ -18,6 +18,7 @@
  */
 
 use glam::IVec3;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,7 +30,7 @@ pub enum Axis {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, FromRepr)]
 #[repr(u8)]
 pub enum Direction {
     Down,

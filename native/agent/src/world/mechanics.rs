@@ -18,9 +18,10 @@
  */
 
 use crate::math::Trig;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, FromRepr)]
 #[repr(u8)]
 pub enum Mechanics {
     V1_8,

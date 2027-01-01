@@ -24,6 +24,7 @@ use super::player::Tick;
 use super::{Player, Pose};
 use crate::math::{DVec3, block_pos};
 use crate::world::{BlockKind, Mechanics};
+use std::f64::consts::PI;
 
 impl Player {
     pub(super) fn effective_gravity(&self, tick: &Tick, dy: f64) -> f64 {
@@ -55,7 +56,7 @@ impl Player {
         fluids: &Fluids,
     ) -> Moved {
         if self.is_swimming {
-            let look = tick.input.x_rot * (std::f64::consts::PI / 180.0) as f32;
+            let look = tick.input.x_rot * (PI / 180.0) as f32;
             let look = f64::from(-tick.motion.trig().sin(look));
             let scale = if look < -0.2 { 0.085 } else { 0.06 };
             let head = DVec3::new(self.pos.x, self.pos.y + 1.0 - 0.1, self.pos.z);

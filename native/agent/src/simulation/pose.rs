@@ -18,9 +18,10 @@
  */
 
 use crate::math::DVec3;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, FromRepr)]
 #[repr(u8)]
 pub enum Pose {
     #[default]
@@ -48,7 +49,7 @@ impl Pose {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, FromRepr)]
 #[repr(u8)]
 pub enum Stuck {
     #[default]
