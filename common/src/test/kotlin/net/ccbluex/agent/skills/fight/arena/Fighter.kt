@@ -41,6 +41,7 @@ import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.fight.BuiltInFight
+import net.ccbluex.agent.skills.fight.NativeFight
 import net.ccbluex.agent.skills.fight.isSword
 import net.ccbluex.agent.skills.voidrescue.VoidRescue
 import net.ccbluex.agent.v26_4_1.toAgent
@@ -116,8 +117,11 @@ internal class Fighter(
                 fight = if (side.isScripted) {
                     Sparring(arena, this, side.skillLevel, Random(random.nextLong()))
                 } else {
-                    BuiltInFight(
-                        this, side.skillLevel, personality, rules, Random(random.nextLong()), { arena.tick * 50L },
+                    NativeFight(
+                        BuiltInFight(
+                            this, side.skillLevel, personality, rules, Random(random.nextLong()),
+                            { arena.tick * 50L },
+                        ),
                     )
                 },
                 voidRescue = VoidRescue.builtIn(),

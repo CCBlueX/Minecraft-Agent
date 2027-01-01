@@ -34,7 +34,7 @@ pub use blast::Blast;
 pub use footwork::Move;
 pub use ground::Ground;
 pub use opponent::{Foe, Opponent};
-pub use rules::{Rules, Strafe};
+pub use rules::{Area, Rules, Strafe};
 pub use scene::{Scene, Tactics};
 pub use score::{Pick, Score, Scores};
 pub use technique::{Skill, Technique, Techniques};
@@ -45,7 +45,7 @@ use super::shoot::{Archer, Launcher};
 use super::{Agent, Body, Entity, Pace, Personality, SkillLevel, Task, Walk};
 use crate::item::{ItemKind, MAIN, OFFHAND};
 use crate::math::{DVec3, gaussian};
-use crate::navigation::{Ending, Rotation};
+use crate::navigation::{Ending, LookPurpose, Rotation, Turning};
 use crate::pathfinder::route::Near;
 use crate::simulation::Input;
 use crate::world::Region;
@@ -60,14 +60,15 @@ use targets::Targets;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Decision {
     Target(i32),
-    Focus(i32, &'static str),
-    Move(i8, i8, &'static str),
+    Focus(i32, f64, &'static str),
+    Move(i8, i8, f64, &'static str),
     Use(Skill),
     Over(i32),
 }
 
 /// @agent claude-opus-5-6
-enum Step {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
     Stand,
     Press(Input),
     Chase(DVec3),
@@ -90,7 +91,7 @@ pub struct Fight {
     target: Option<i32>,
     focus: Option<i32>,
     seen_ticks: u32,
-    last_move: (i8, i8),
+    last_move: Option<(i8, i8)>,
     hurt_time: u8,
     had_totem: bool,
     popped_at: Option<u64>,
@@ -114,7 +115,7 @@ impl Fight {
             target: None,
             focus: None,
             seen_ticks: 0,
-            last_move: (0, 0),
+            last_move: None,
             hurt_time: 0,
             had_totem: false,
             popped_at: None,
@@ -130,7 +131,7 @@ impl Fight {
         self.failed_walks = 0;
     }
 
-    fn leave(&mut self, entity: i32) {
+    pub fn leave(&mut self, entity: i32) {
         if self.targets.engaged == Some(entity) {
             self.targets.engaged = None;
         }
@@ -158,6 +159,10 @@ impl Fight {
         self.target
     }
 
+    pub fn skill(&self) -> Option<Skill> {
+        self.techniques.active().map(|active| active.skill)
+    }
+
     pub fn is_healing(&self) -> bool {
         self.techniques.active().is_some_and(|active| active.heals)
     }
@@ -168,7 +173,13 @@ impl Fight {
         }
     }
 
-    fn fight(&mut self, body: &mut dyn Body, region: &Region, tick: u64, is_eating: bool) -> Step {
+    pub fn step(
+        &mut self,
+        body: &mut dyn Body,
+        region: &Region,
+        tick: u64,
+        is_eating: bool,
+    ) -> Step {
         let was_hurt = body.vitals().hurt_time > self.hurt_time;
         self.hurt_time = body.vitals().hurt_time;
         self.watch_totem(body, tick);
@@ -231,17 +242,18 @@ impl Fight {
             used = self.techniques.run(&mut scene, has_reacted);
         }
         let focused = scene.focus(self.techniques.active().is_some());
-        let aim = scene.aim(has_reacted);
+        let (aim, heading) = scene.aim(has_reacted);
         let is_chasing =
             !scene.holds_keys && scene.look.is_none() && self.footwork.is_chasing(&scene);
         let mut moved = None;
         if !scene.holds_keys && !is_chasing {
-            let (options, best) = self.footwork.tick(&mut scene, aim);
+            let (options, best) = self.footwork.tick(&mut scene, heading);
             let (forward, left) = (options[best].forward, options[best].left);
-            if self.listener.is_some() && self.last_move != (forward, left) {
+            if self.listener.is_some() && self.last_move != Some((forward, left)) {
                 let reason = scene.tactics.moves.reason(&scene, &options, best);
-                moved = Some(Decision::Move(forward, left, reason));
-                self.last_move = (forward, left);
+                let score = scene.tactics.moves.of(&scene, &options[best]);
+                moved = Some(Decision::Move(forward, left, score, reason));
+                self.last_move = Some((forward, left));
             }
         }
         let is_dying = scene.body.vitals().health <= 4.0 && scene.target.distance <= 3.5;
@@ -258,7 +270,7 @@ impl Fight {
             }
         }
         let keys = Input {
-            y_rot: aim.y_rot,
+            y_rot: heading.y_rot,
             x_rot: aim.x_rot,
             sprint: scene.keys.sprint && scene.keys.forward > 0,
             ..scene.keys
@@ -266,10 +278,10 @@ impl Fight {
         if let Some(skill) = used {
             self.decide(Decision::Use(skill));
         }
-        if let Some((id, reason)) = focused.filter(|(id, _)| self.focus != Some(*id)) {
-            self.decide(Decision::Focus(id, reason));
+        if let Some((id, score, reason)) = focused.filter(|(id, ..)| self.focus != Some(*id)) {
+            self.decide(Decision::Focus(id, score, reason));
         }
-        self.focus = focused.map(|(id, _)| id);
+        self.focus = focused.map(|(id, ..)| id);
         if let Some(moved) = moved {
             self.decide(moved);
         }
@@ -299,7 +311,7 @@ impl Fight {
         self.had_totem = has_totem;
     }
 
-    fn stand(&mut self, agent: &Agent) {
+    pub fn rest(&mut self, body: &mut dyn Body) {
         if let Some(target) = self.target.take() {
             self.decide(Decision::Over(target));
         }
@@ -311,11 +323,13 @@ impl Fight {
         self.techniques.forget();
         self.footwork.stop();
         self.archer.clear();
-        agent.act(|body| {
-            if body.is_using_item() {
-                body.release_item();
-            }
-        });
+        if body.is_using_item() {
+            body.release_item();
+        }
+    }
+
+    fn stand(&mut self, agent: &Agent) {
+        agent.act(|body| self.rest(body));
         self.stop_chasing(agent);
     }
 
@@ -358,7 +372,7 @@ impl Task for Fight {
             return self.stand(agent);
         }
         let (terrain, tick) = (agent.terrain(), agent.ticks());
-        let step = agent.act(|body| self.fight(body, terrain.region(), tick, is_eating));
+        let step = agent.act(|body| self.step(body, terrain.region(), tick, is_eating));
         match step {
             Step::Stand => return self.stand(agent),
             Step::Press(keys) => {
@@ -377,23 +391,37 @@ impl Scene<'_> {
         [&self.target].into_iter().chain(&self.others)
     }
 
-    fn aim(&mut self, has_reacted: bool) -> Rotation {
+    fn aim(&mut self, has_reacted: bool) -> (Rotation, Rotation) {
         let target = &self.target;
         let (lowest, highest) = (target.bounds.min.y + 0.5, target.bounds.max.y - 0.2);
         let point = target.pos.with_y(self.eye.y.min(highest).max(lowest));
         let at_target = || (Rotation::towards(self.eye, point), Pace::Aim);
         let rotation = self.body.rotation();
         let wanted = self.look.or_else(|| has_reacted.then(at_target));
+        let turning = self.body.turning();
+        let heading = match turning {
+            Turning::Instant => rotation,
+            Turning::Paced(_) => self.body.view(),
+        };
         let Some((mut aim, pace)) = wanted else {
-            return rotation;
+            return (rotation, heading);
         };
         let noise = self.skill_level.noise;
         aim.y_rot += (gaussian(self.random) * noise) as f32;
         aim.x_rot += (gaussian(self.random) * noise * 0.5) as f32;
-        self.skill_level.turn(rotation, aim, pace)
+        if turning != Turning::Instant {
+            let purpose = match pace {
+                Pace::Aim => LookPurpose::Aim,
+                Pace::Flick => LookPurpose::Steer,
+            };
+            self.body.look(aim, purpose);
+            return (aim, heading);
+        }
+        let aim = self.skill_level.turn(rotation, aim, pace);
+        (aim, aim)
     }
 
-    fn focus(&mut self, is_using_skill: bool) -> Option<(i32, &'static str)> {
+    fn focus(&mut self, is_using_skill: bool) -> Option<(i32, f64, &'static str)> {
         if self.skill_level.technique < 0.5 || is_using_skill || self.others.is_empty() {
             return None;
         }
@@ -408,10 +436,10 @@ impl Scene<'_> {
                 best = Some(Pick { index, score });
             }
         }
-        let index = best.filter(|best| best.index > 0)?.index;
+        let Pick { index, score } = best.filter(|best| best.index > 0)?;
         let reason = self.tactics.targets.reason(self, &options, index);
         self.others[index - 1] = self.target;
         self.target = options[index];
-        Some((self.target.id, reason))
+        Some((self.target.id, score, reason))
     }
 }

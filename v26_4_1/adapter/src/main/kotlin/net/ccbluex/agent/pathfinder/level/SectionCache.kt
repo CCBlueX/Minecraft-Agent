@@ -32,6 +32,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection
 import net.minecraft.world.level.chunk.PalettedContainer
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import java.lang.ref.WeakReference
+import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
@@ -48,7 +49,7 @@ public object SectionCache {
 
     private const val MAX_SECTIONS = 4096
 
-    private val levels = WeakHashMap<Level, Copies>()
+    private val levels = Collections.synchronizedMap(WeakHashMap<Level, Copies>())
 
     private class Copies(level: Level) {
         val sections = Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>()

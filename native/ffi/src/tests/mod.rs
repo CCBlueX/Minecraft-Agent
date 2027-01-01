@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod fight;
 mod flight;
 mod follower;
 mod player;

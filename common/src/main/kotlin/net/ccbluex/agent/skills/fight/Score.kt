@@ -30,6 +30,8 @@ public class Score<T>(
 
     public fun withWeight(weight: Double): Score<T> = Score(name, weight, value)
 
+    internal fun isSameAs(other: Score<T>): Boolean = value === other.value
+
     public fun of(option: T): Double = weight * value.applyAsDouble(option)
 }
 

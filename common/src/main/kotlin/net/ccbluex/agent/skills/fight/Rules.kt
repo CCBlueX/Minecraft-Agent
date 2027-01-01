@@ -92,3 +92,12 @@ public data class Rules @JvmOverloads constructor(
      */
     public enum class Strafe { FREE, LEFT, RIGHT }
 }
+
+/**
+ * A fight that keeps to [rules] other skills may ask about.
+ *
+ * @agent claude-opus-5-6
+ */
+internal interface RuledFight : Fight {
+    val rules: Rules
+}

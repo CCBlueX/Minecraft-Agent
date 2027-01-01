@@ -76,7 +76,11 @@ impl Targets {
         let attacker = self.attacker.filter(|_| rules.retaliates);
         let hitter = attacker.and_then(|(id, _)| living(id)).filter(in_area);
         let is_fresh = attacker.is_some_and(|(_, at)| tick - at <= 40);
-        let Some(is_opponent) = self.is_opponent.as_ref().filter(|_| !is_fresh) else {
+        let Some(is_opponent) = self
+            .is_opponent
+            .as_ref()
+            .filter(|_| rules.hunts && !is_fresh)
+        else {
             return hitter.map(|hitter| hitter.id);
         };
         let distance = |entity: &Entity| entity.pos.distance(pos);

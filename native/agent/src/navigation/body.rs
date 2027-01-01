@@ -78,6 +78,7 @@ impl Rotation {
 pub enum LookPurpose {
     Movement,
     Aim,
+    Steer,
 }
 
 /// @agent claude-opus-5-6

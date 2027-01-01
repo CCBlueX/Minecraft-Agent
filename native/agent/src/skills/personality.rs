@@ -19,9 +19,11 @@
 
 use crate::math::gaussian;
 use fastrand::Rng;
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, FromRepr)]
+#[repr(u8)]
 pub enum FightingStyle {
     #[default]
     None,

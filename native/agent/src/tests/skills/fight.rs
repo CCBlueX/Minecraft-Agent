@@ -18,12 +18,14 @@
  */
 
 use super::puppet::Theater;
-use crate::math::{Aabb, DVec3};
+use crate::math::{Aabb, BlockPos, DVec3};
 use crate::navigation::{Body, Rotation};
-use crate::skills::fight::{Decision, Fight, Skill};
+use crate::skills::fight::{Decision, Fight, Ground, Skill};
 use crate::skills::void_rescue::VoidRescue;
 use crate::skills::{Agent, Eat, Entity, Living, Obstacle, SkillLevel, Tasks};
 use crate::testing::arena::{Arena, Scenario};
+use crate::testing::{AIR, STONE, world};
+use crate::world::Mechanics;
 use rstest::rstest;
 use std::sync::{Arc, Mutex};
 
@@ -171,10 +173,10 @@ fn a_listener_hears_why() {
     let heard = heard.lock().expect("one thread");
     let has = |is: fn(&Decision) -> bool| heard.iter().any(is);
     assert!(has(|decision| matches!(decision, Decision::Target(_))));
-    assert!(has(|decision| matches!(decision, Decision::Focus(_, _))));
+    assert!(has(|decision| matches!(decision, Decision::Focus(..))));
     assert!(has(|decision| matches!(
         decision,
-        Decision::Move(_, _, "danger")
+        Decision::Move(.., "danger")
     )));
 }
 
@@ -218,4 +220,16 @@ fn a_forbidden_skill_stays_unused() {
     arena.fight();
     let used = used.lock().expect("one thread");
     assert!(!used.is_empty() && !used.contains(&Skill::Bow), "{used:?}");
+}
+
+#[test]
+fn a_drop_below_the_copied_blocks_is_void() {
+    let (min, max) = (BlockPos::new(-16, 0, -16), BlockPos::new(15, 95, 15));
+    let world = world(Mechanics::V26_4_1, min, max, |pos| {
+        if pos.y == 64 && pos.x < 0 { STONE } else { AIR }
+    });
+    let region = world.region(min.with_y(32), max);
+    let ground = Ground::new(&region, DVec3::new(-2.0, 65.0, 0.0));
+    assert!(ground.has_floor(DVec3::new(-1.5, 65.0, 0.5)));
+    assert!(!ground.has_floor(DVec3::new(1.5, 65.0, 0.5)));
 }

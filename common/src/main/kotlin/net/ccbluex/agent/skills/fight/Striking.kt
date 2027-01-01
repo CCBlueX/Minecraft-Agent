@@ -39,8 +39,6 @@ import kotlin.math.roundToLong
  */
 internal class Striking(private val fight: BuiltInFight) {
 
-    private class Pending(val entity: LivingEntity, val at: Long, val life: Double, var hurtTime: Int)
-
     var lastAttack = Long.MIN_VALUE / 2
         private set
     var nextAttack = 0L
@@ -66,7 +64,7 @@ internal class Striking(private val fight: BuiltInFight) {
      */
     var hitBackUntil = 0L
 
-    private var pending: Pending? = null
+    private var landing: Landing? = null
 
     private val body get() = fight.body
     private val player get() = fight.player
@@ -225,7 +223,7 @@ internal class Striking(private val fight: BuiltInFight) {
         val tick = fight.tick
         val living = entity as? LivingEntity
         if (living != null && (living === fight.target || living in fight.flankers)) {
-            pending = Pending(living, tick, life(living), living.hurtTime)
+            landing = Landing(living, tick)
         }
         body.attack(entity)
         lastAttack = tick
@@ -241,18 +239,12 @@ internal class Striking(private val fight: BuiltInFight) {
      * A hurt animation starting on the target soon after the strike is a landed hit.
      */
     fun watchLanding() {
-        val hit = pending ?: return
-        if (fight.tick - hit.at > LANDING_TICKS || !hit.entity.isAlive && hit.entity.hurtTime == 0) {
-            pending = null
-            return
-        }
-        if (hit.entity.hurtTime > hit.hurtTime) {
-            pending = null
-            fight.tally.hit(max(0.0, hit.life - life(hit.entity)))
+        val hit = landing ?: return
+        hit.damage()?.let { damage ->
+            fight.tally.hit(damage)
             if (fight.random.nextDouble() < fight.wtapChance) fight.footwork.startWtap()
-            return
         }
-        hit.hurtTime = hit.entity.hurtTime
+        if (hit.isOver(fight.tick)) landing = null
     }
 
     /**
@@ -291,7 +283,6 @@ internal class Striking(private val fight: BuiltInFight) {
         private const val CRIT_SAFE_HURT = 3
         private const val CRIT_FACE_DEGREES = 65.0
         private const val CRIT_RISE_ABORT = 0.08
-        private const val LANDING_TICKS = 10
         private const val INTERVAL_NOISE = 0.2
 
         /**

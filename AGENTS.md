@@ -46,6 +46,9 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
   `NativeSenses` shows it a player's inventory, state and the entities around it from the types of `world`, so a new
   field of `skills::Entity` needs its place in `ffi::entity` and there.
+  `NativeFight` has the library play `Fight.builtIn` through `NativeActions`, a table of functions it calls while it
+  ticks; `BuiltInFight` plays what it cannot (`canFight`). A changed fight is compared on `fightBenchmark` with the
+  `duels` table; `JAVA_TOOL_OPTIONS=-Dnet.ccbluex.agent.native=none` runs it on Kotlin alone.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
   `skills::Body`. Its server tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` plays

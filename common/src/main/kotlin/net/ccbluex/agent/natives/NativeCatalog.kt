@@ -63,6 +63,8 @@ internal class NativeCatalog(blocks: List<String>, entityTypes: List<String>) {
      */
     fun idOf(item: Item): Int = itemIds[item] ?: 0
 
+    fun item(id: Int): Item = items.getOrElse(id) { Item.AIR }
+
     /**
      * The number of an entity type, one past the last for one the game does not name.
      */

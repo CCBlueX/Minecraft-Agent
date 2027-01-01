@@ -19,10 +19,14 @@
 
 package net.ccbluex.agent.skills.fight.arena
 
+import net.ccbluex.agent.natives.NativeLibrary
+import net.ccbluex.agent.natives.NativeSnapshot
 import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.v26_4_1.toAgent
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import kotlin.io.path.Path
 
 /** @agent claude-opus-5-6 */
 fun main(args: Array<String>) {
@@ -31,6 +35,8 @@ fun main(args: Array<String>) {
     val seeds = args.firstOrNull()?.toLong() ?: 200L
     val names = args.drop(1)
     val scenarios = Scenario.ALL.filter { names.isEmpty() || it.name in names }
+    val isNative = NativeLibrary.load(Path(""))
+    if (isNative) makeRegistry(Arena(scenarios.first(), 0L))
     val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
     val started = System.nanoTime()
     val played = scenarios.map { scenario ->
@@ -48,6 +54,16 @@ fun main(args: Array<String>) {
     out.println(row("all", all))
     val seconds = (System.nanoTime() - started) / 1_000_000_000
     out.println("\n$seeds bouts per scenario in $seconds s, checksum ${all.hashCode()}")
+    out.println(if (isNative) "Fought by the native library" else "Fought by Kotlin")
+}
+
+/**
+ * A fight is native once the library knows the blocks, in a game since the first search.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun makeRegistry(arena: Arena) {
+    (arena.level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as NativeSnapshot).registry
 }
 
 private fun row(name: String, bouts: List<Bout>): String {

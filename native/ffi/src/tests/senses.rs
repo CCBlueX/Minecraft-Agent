@@ -68,7 +68,7 @@ fn new_catalog(item_names: &str) -> Result<*mut Arc<Catalog>, String> {
 }
 
 /// @agent claude-opus-5-6
-fn senses() -> *mut Senses {
+pub(super) fn senses() -> *mut Senses {
     let catalog = new_catalog("air\ndiamond_sword\nstone\n").expect("the names fit");
     let mut senses = null_mut();
     unsafe {
@@ -79,7 +79,12 @@ fn senses() -> *mut Senses {
 }
 
 /// @agent claude-opus-5-6
-fn show(senses: *mut Senses, entities: &[Entity], stacks: &[ItemStack], kind: u8) -> i32 {
+pub(super) fn show(
+    senses: *mut Senses,
+    entities: &[Entity],
+    stacks: &[ItemStack],
+    kind: u8,
+) -> i32 {
     let enchantments = [Enchantment { kind, level: 5 }];
     let effects = [Effect {
         duration: 90,
@@ -110,7 +115,7 @@ fn show(senses: *mut Senses, entities: &[Entity], stacks: &[ItemStack], kind: u8
 }
 
 /// @agent claude-opus-5-6
-fn sword() -> ItemStack {
+pub(super) fn sword() -> ItemStack {
     ItemStack {
         item: 1,
         count: 1,

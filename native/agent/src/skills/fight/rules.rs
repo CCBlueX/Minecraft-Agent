@@ -19,9 +19,18 @@
 
 use super::technique::Skill;
 use crate::math::{Aabb, DVec3};
+use strum::FromRepr;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Area {
+    Box(Aabb),
+    Sphere(DVec3, f64),
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, FromRepr)]
+#[repr(u8)]
 pub enum Strafe {
     #[default]
     Free,
@@ -41,9 +50,10 @@ pub struct Rules {
     pub always_guards: bool,
     pub guards_edges: bool,
     pub retaliates: bool,
+    pub hunts: bool,
     pub blast_weight: f64,
     pub ring_center: Option<DVec3>,
-    pub area: Option<Aabb>,
+    pub area: Option<Area>,
     pub range: f64,
     pub strafe: Strafe,
     pub cps: f64,
@@ -54,7 +64,10 @@ pub struct Rules {
 
 impl Rules {
     pub fn is_inside(&self, pos: DVec3) -> bool {
-        self.area.is_none_or(|area| area.contains(pos))
+        self.area.is_none_or(|area| match area {
+            Area::Box(bounds) => bounds.contains(pos),
+            Area::Sphere(center, radius) => center.distance(pos) <= radius,
+        })
     }
 }
 
@@ -70,6 +83,7 @@ impl Default for Rules {
             always_guards: false,
             guards_edges: true,
             retaliates: true,
+            hunts: true,
             blast_weight: 0.0,
             ring_center: None,
             area: None,

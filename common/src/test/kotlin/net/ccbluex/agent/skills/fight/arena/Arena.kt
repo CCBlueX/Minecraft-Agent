@@ -130,7 +130,7 @@ internal class Arena(private val scenario: Scenario, seed: Long) {
     }
 
     fun setBlock(pos: BlockPos, state: BlockState) {
-        world.set(pos.x, pos.y, pos.z, state)
+        level.change(pos.toMinecraft(), state)
         terrain.invalidate(pos, state.toAgent())
         for (fighter in fighters) fighter.blockChanged(pos)
     }
