@@ -23,4 +23,4 @@ mod wait;
 
 pub use run::Run;
 pub use scope::TickScope;
-pub use wait::{next_tick, requires, tick_until, tick_within, unchanged, wait_ticks};
+pub use wait::{next_tick, requires, tick_until, tick_within, unchanged, wait_ticks, within};

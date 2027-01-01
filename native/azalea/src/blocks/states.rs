@@ -135,6 +135,7 @@ fn flags(state: block::BlockState) -> BlockFlags {
         ),
         (BlockFlag::Open, has("open", "true")),
         (BlockFlag::UpperHalf, has("half", "upper")),
+        (BlockFlag::MaxAge, is_max_age(state)),
         (BlockFlag::DragsDown, has("drag", "true")),
         (
             BlockFlag::Unstable,
@@ -146,6 +147,21 @@ fn flags(state: block::BlockState) -> BlockFlags {
         .filter_map(|(flag, is_set)| is_set.then_some(flag))
         .collect();
     BlockFlags::of(&set)
+}
+
+/// @agent claude-opus-5-6
+fn is_max_age(state: block::BlockState) -> bool {
+    let max_age = match state.as_block_kind() {
+        builtin::BlockKind::Wheat | builtin::BlockKind::Carrots | builtin::BlockKind::Potatoes => {
+            "7"
+        }
+        builtin::BlockKind::Beetroots
+        | builtin::BlockKind::NetherWart
+        | builtin::BlockKind::SweetBerryBush => "3",
+        builtin::BlockKind::Cocoa => "2",
+        _ => return false,
+    };
+    state.get_property("age") == Some(max_age)
 }
 
 /// @agent claude-opus-5-6

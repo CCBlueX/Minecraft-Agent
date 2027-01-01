@@ -220,6 +220,25 @@ impl Puppet {
         self.menu = menu;
     }
 
+    fn take_all(&mut self) {
+        while let Some((_, mut cells)) = self.menu.kind.grid()
+            && !self.menu.slots[0].is_empty()
+        {
+            let made = self.menu.slots[0].clone();
+            let name = catalog().name(made.item);
+            (0..made.count).for_each(|_| self.add(name));
+            for slot in cells.by_ref() {
+                let count = self.menu.slots[slot].count.saturating_sub(1);
+                let item = self.menu.slots[slot].item;
+                self.menu.slots[slot] = match count {
+                    0 => ItemStack::default(),
+                    count => ItemStack::new(item, count),
+                };
+            }
+            self.craft();
+        }
+    }
+
     fn craft(&mut self) {
         let Some((width, cells)) = self.menu.kind.grid() else {
             return;
@@ -384,6 +403,10 @@ impl Body for Puppet {
     }
 
     fn click(&mut self, click: Click) {
+        if click == Click::QuickMove(0) && self.menu.kind.grid().is_some() {
+            self.take_all();
+            return;
+        }
         self.menu.click(click, catalog());
         for slot in MAIN {
             self.inventory.slots[slot] = self.menu.slots[self.menu.slot_of(slot)].clone();
@@ -397,8 +420,10 @@ impl Body for Puppet {
     }
 
     fn close_menu(&mut self) {
-        self.open(MenuKind::Inventory, 0);
-        self.menu.slots = vec![ItemStack::default(); OFFHAND + 6];
+        self.menu = Menu {
+            slots: vec![ItemStack::default(); OFFHAND + 6],
+            ..Menu::default()
+        };
         for slot in 0..=OFFHAND {
             let shown = self.menu.slot_of(slot);
             self.menu.slots[shown] = self.inventory.get(slot).clone();

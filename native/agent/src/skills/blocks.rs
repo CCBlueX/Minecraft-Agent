@@ -1,0 +1,275 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::agent::Agent;
+use super::body::Body;
+use super::travel::Reach;
+use crate::item::{Click, HOTBAR, Inventory, Item};
+use crate::math::{Aabb, BlockPos, Direction, block_pos};
+use crate::navigation::{Ending, Hit, find_visible, pick};
+use crate::pathfinder::route::{Goal, Near};
+use crate::tick::{next_tick, tick_within, within};
+use crate::world::{BlockFlag, BlockKind, Region};
+
+/// @agent claude-opus-5-6
+enum Aim {
+    On(Hit),
+    Turning,
+    Hidden,
+}
+
+/// @agent claude-opus-5-6
+struct Digging<'a>(&'a Agent);
+
+impl Drop for Digging<'_> {
+    fn drop(&mut self) {
+        self.0.act(|body| body.stop_destroying());
+    }
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn is_open(region: &Region, pos: BlockPos) -> bool {
+    let state = region.block_state(pos);
+    state.is(BlockFlag::Air) || state.is(BlockFlag::Replaceable)
+}
+
+/// @agent claude-opus-5-6
+fn spare_slot(inventory: &Inventory, body: &dyn Body) -> usize {
+    let worth = |slot: &usize| {
+        let stack = inventory.get(*slot);
+        let facts = body.catalog().facts(stack.item);
+        match facts {
+            _ if stack.is_empty() => 0,
+            Some(facts) if facts.max_damage > 0 => 3,
+            Some(facts) if facts.nutrition > 0 => 2,
+            _ => 1,
+        }
+    };
+    HOTBAR.min_by_key(worth).unwrap_or(0)
+}
+
+impl Agent {
+    pub fn feet(&self) -> BlockPos {
+        block_pos(self.player().pos)
+    }
+
+    pub fn hold(&self, items: &[Item]) -> bool {
+        self.act(|body| {
+            let inventory = body.inventory();
+            let Some(slot) = inventory.slot_of(items) else {
+                return false;
+            };
+            if HOTBAR.contains(&slot) {
+                body.select(slot);
+                return true;
+            }
+            if body.menu().is_open() {
+                return false;
+            }
+            let hotbar = spare_slot(inventory, body);
+            let slot = body.menu().slot_of(slot);
+            body.click(Click::Swap { slot, hotbar });
+            body.select(hotbar);
+            true
+        })
+    }
+
+    fn aim(&self, is_wanted: impl Fn(&Hit) -> bool, targets: &[(BlockPos, &[Direction])]) -> Aim {
+        let (terrain, eye) = (self.terrain(), self.eye());
+        let (view, reach) = self.read(|body| (body.rotation().view(), body.reach()));
+        let region = terrain.region();
+        if let Some(hit) = pick(region, eye, view, reach).filter(is_wanted) {
+            self.stand();
+            return Aim::On(hit);
+        }
+        let hits = targets
+            .iter()
+            .filter_map(|(pos, sides)| find_visible(region, eye, *pos, sides, reach));
+        let nearest = hits.min_by(|one, other| {
+            let distance = |hit: &Hit| hit.point.distance_squared(eye);
+            distance(one).total_cmp(&distance(other))
+        });
+        nearest.map_or(Aim::Hidden, |hit| {
+            self.look_at(hit.point);
+            Aim::Turning
+        })
+    }
+
+    pub async fn break_block(&self, pos: BlockPos) -> bool {
+        let state = self.terrain().region().state_id(pos);
+        let ticks = self.read(|body| {
+            let slots = HOTBAR.map(|slot| body.destroy_ticks(slot, state));
+            slots.fold(f32::INFINITY, f32::min)
+        });
+        if !ticks.is_finite() {
+            return false;
+        }
+        let digging = Digging(self);
+        let mut hidden = 0;
+        let is_broken = within(ticks as u32 + 40, async {
+            loop {
+                if self.terrain().region().state_id(pos) != state {
+                    return true;
+                }
+                match self.aim(|hit| hit.pos == pos, &[(pos, &Direction::ALL)]) {
+                    Aim::On(hit) => self.act(|body| {
+                        body.hold_tool(pos);
+                        body.destroy(&hit);
+                    }),
+                    Aim::Turning => {}
+                    Aim::Hidden => {
+                        hidden += 1;
+                        if hidden > 3 {
+                            return false;
+                        }
+                    }
+                }
+                next_tick().await;
+            }
+        });
+        let is_broken = is_broken.await;
+        drop(digging);
+        is_broken.unwrap_or(false)
+    }
+
+    pub async fn place_block(&self, pos: BlockPos, items: &[Item]) -> bool {
+        if !self.hold(items) {
+            return false;
+        }
+        let before = self.terrain().region().state_id(pos);
+        let is_placed = within(30, async {
+            let mut delay = 0;
+            loop {
+                let terrain = self.terrain();
+                let region = terrain.region();
+                if region.state_id(pos) != before {
+                    return true;
+                }
+                let supports = Direction::ALL.map(|side| (pos + side.step(), [side.opposite()]));
+                let is_support = |pos: BlockPos| {
+                    !is_open(region, pos) && !region.block(pos).is(BlockKind::Interactive)
+                };
+                let mut targets: Vec<(BlockPos, &[Direction])> = supports
+                    .iter()
+                    .filter(|(beside, _)| is_support(*beside))
+                    .map(|(beside, sides)| (*beside, &sides[..]))
+                    .collect();
+                targets.push((pos, &Direction::ALL));
+                let is_wanted = |hit: &Hit| {
+                    hit.pos == pos || hit.pos + hit.side.step() == pos && is_support(hit.pos)
+                };
+                let cell = Aabb::BLOCK.moved(pos.as_dvec3());
+                let is_free =
+                    self.read(|body| !body.player().bounds(body.motion()).intersects(&cell));
+                let aim = self.aim(is_wanted, &targets);
+                if let (Aim::On(hit), true, 0) = (&aim, is_free, delay) {
+                    self.act(|body| body.use_item_on(hit));
+                    delay = 8;
+                }
+                delay = delay.max(1) - 1;
+                next_tick().await;
+            }
+        });
+        is_placed.await.unwrap_or(false)
+    }
+
+    pub async fn use_block(&self, pos: BlockPos, sides: &[Direction]) -> bool {
+        let is_used = within(10, async {
+            loop {
+                let is_wanted = |hit: &Hit| hit.pos == pos && sides.contains(&hit.side);
+                if let Aim::On(hit) = self.aim(is_wanted, &[(pos, sides)]) {
+                    return self.act(|body| body.use_item_on(&hit));
+                }
+                next_tick().await;
+            }
+        });
+        is_used.await.unwrap_or(false)
+    }
+
+    pub async fn open_block(&self, pos: BlockPos) -> bool {
+        if !self.walk_into_reach(pos).await {
+            return false;
+        }
+        for _ in 0..4 {
+            let is_shown = || self.read(|body| body.menu().is_open());
+            if self.use_block(pos, &Direction::ALL).await && tick_within(10, is_shown).await {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn close_menu(&self) {
+        self.act(|body| {
+            if body.menu().is_open() {
+                body.close_menu();
+            }
+        });
+    }
+
+    pub async fn pick_up(&self, items: &[Item], radius: f64) -> u32 {
+        let count = || self.read(|body| body.inventory().count(items));
+        let before = count();
+        let mut skipped = Vec::new();
+        loop {
+            let pos = self.player().pos;
+            let found = self.read(|body| {
+                let wanted = body.entities().iter().filter(|entity| {
+                    let item = entity.item.as_ref();
+                    let fits = |item| body.inventory().has_room_for(item, body.catalog());
+                    entity.distance_to(pos) < radius
+                        && !skipped.contains(&entity.id)
+                        && item.is_some_and(|item| items.contains(&item.item) && fits(item))
+                });
+                let nearest = wanted
+                    .min_by(|one, other| one.distance_to(pos).total_cmp(&other.distance_to(pos)));
+                nearest.map(|entity| (entity.id, entity.pos))
+            });
+            let Some((id, center)) = found else {
+                return count().saturating_sub(before);
+            };
+            let near = Near {
+                center,
+                radius: 0.9,
+            };
+            let is_there = near.is_goal(self.feet());
+            let is_taken =
+                || self.read(|body| body.entities().iter().all(|entity| entity.id != id));
+            let walk = self.walk_with(near, self.digging());
+            if !is_there && within(200, walk).await != Some(Ending::Arrived)
+                || !tick_within(30, is_taken).await
+            {
+                skipped.push(id);
+            }
+        }
+    }
+
+    pub fn has(&self, items: &[Item], count: u32) -> bool {
+        self.read(|body| body.inventory().count(items)) >= count
+    }
+
+    pub fn has_room(&self) -> bool {
+        self.read(|body| body.inventory().empty_slots() > 0)
+    }
+
+    pub fn can_reach(&self, pos: BlockPos) -> bool {
+        let terrain = self.terrain();
+        Reach { pos, terrain }.is_goal(self.feet())
+    }
+}

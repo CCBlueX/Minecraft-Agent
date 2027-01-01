@@ -346,11 +346,11 @@ impl navigation::Body for Limbs {
     fn hold_block(&mut self) -> bool {
         let items = tools::hotbar(&self.inventory);
         let held = usize::from(self.inventory.selected_hotbar_slot);
-        if tools::placed_state(&items[held]).is_some() {
+        if tools::is_spare(&items[held]) {
             return true;
         }
         let most = (0..items.len())
-            .filter(|slot| tools::placed_state(&items[*slot]).is_some())
+            .filter(|slot| tools::is_spare(&items[*slot]))
             .max_by_key(|slot| items[*slot].count());
         if let Some(slot) = most {
             self.select(slot);

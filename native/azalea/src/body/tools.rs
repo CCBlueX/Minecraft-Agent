@@ -149,6 +149,16 @@ pub(crate) fn placed_state(item: &ItemStack) -> Option<BlockState> {
 }
 
 /// @agent claude-opus-5-6
+pub(crate) fn is_spare(item: &ItemStack) -> bool {
+    let name = item.kind().to_string();
+    let is_material = [
+        "_log", "_wood", "_stem", "_planks", "_ore", "_wool", "_block",
+    ];
+    let is_kept = is_material.iter().any(|end| name.ends_with(end));
+    (!is_kept || name.ends_with("grass_block")) && placed_state(item).is_some()
+}
+
+/// @agent claude-opus-5-6
 fn item_of(kind: BlockKind) -> Option<ItemKind> {
     ItemKind::from_str(&kind.to_string()).ok()
 }
@@ -170,6 +180,6 @@ fn is_plain(state: u16) -> bool {
 
 /// @agent claude-opus-5-6
 pub(crate) fn count_placeable(items: &[ItemStack]) -> u32 {
-    let counts = items.iter().filter(|item| placed_state(item).is_some());
+    let counts = items.iter().filter(|item| is_spare(item));
     counts.map(|item| item.count() as u32).sum()
 }

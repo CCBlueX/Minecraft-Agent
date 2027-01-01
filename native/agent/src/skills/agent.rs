@@ -46,6 +46,7 @@ struct State {
     events: Vec<Event>,
     is_busy: bool,
     steps: Vec<String>,
+    way: f64,
     ticks: u64,
 }
 
@@ -84,6 +85,7 @@ impl Agent {
                 events: Vec::new(),
                 is_busy: false,
                 steps: Vec::new(),
+                way: 0.0,
                 ticks: 0,
             }),
             tasks: Mutex::default(),
@@ -205,6 +207,14 @@ impl Agent {
             .as_ref()
             .unwrap_or(&state.options)
             .clone()
+    }
+
+    pub(super) fn way(&self) -> f64 {
+        self.state().way
+    }
+
+    pub(super) fn set_way(&self, way: f64) {
+        self.state().way = way;
     }
 
     pub fn start_walk(&self, goal: Arc<dyn Goal>, options: Option<Options>) -> Walk {

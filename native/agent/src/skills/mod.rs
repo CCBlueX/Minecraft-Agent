@@ -18,11 +18,34 @@
  */
 
 mod agent;
+mod blocks;
 mod body;
+mod craft;
+mod eat;
 mod entity;
+mod farm;
+mod gather;
+mod gear;
+mod loot;
+mod obstacle;
+mod obtain;
+mod scan;
+mod sleep;
 mod task;
+mod travel;
 
 pub use agent::{Agent, Walk};
 pub use body::{Body, Hand};
+pub use craft::{burn_ticks, smelted};
+pub use eat::{Eat, choose_food};
 pub use entity::{Effect, EffectKind, Entity, Living, Vitals};
+pub use farm::{Crop, Farm, Work, next_work};
+pub use gather::{Prey, Resource, pickaxe_tier};
+pub use gear::{Gear, armor_score, choose_gear, weapon_score};
+pub use loot::{Chests, Wanted};
+pub use obstacle::Obstacle;
+pub use obtain::{Step, Stock};
+pub use scan::{Scan, is_dry, is_exposed, surface};
+pub use sleep::bed_places;
 pub use task::{Task, Tasks};
+pub use travel::{Depth, Reach};

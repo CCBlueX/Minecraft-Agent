@@ -86,3 +86,13 @@ pub async fn unchanged<T, V: PartialEq>(
     let initial = read();
     requires(|| read() == initial, run).await
 }
+
+/// @agent claude-opus-5-6
+pub async fn within<T>(ticks: u32, run: impl Future<Output = T>) -> Option<T> {
+    let mut polls = 0;
+    let holds = || {
+        polls += 1;
+        polls <= ticks + 1
+    };
+    requires(holds, run).await
+}

@@ -18,4 +18,7 @@
  */
 
 mod agent;
+mod gear;
+mod plan;
 mod puppet;
+mod work;

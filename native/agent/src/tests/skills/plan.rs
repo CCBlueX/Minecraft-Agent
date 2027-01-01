@@ -1,0 +1,94 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::puppet::Theater;
+use crate::item::{Inventory, Item};
+use crate::skills::{Obstacle, Stock};
+use crate::tests::item::{catalog, item, stack};
+use rstest::rstest;
+
+/// @agent claude-opus-5-6
+fn inventory(items: &[(&str, u32)]) -> Inventory {
+    let mut inventory = Inventory::default();
+    for (slot, (name, count)) in items.iter().enumerate() {
+        inventory.slots[slot] = stack(name, *count);
+    }
+    inventory
+}
+
+/// @agent claude-opus-5-6
+fn next(wanted: &str, items: &[(&str, u32)], has_stations: bool) -> String {
+    let stock = Stock {
+        catalog: catalog(),
+        inventory: &inventory(items),
+        has_table: has_stations,
+        has_furnace: has_stations,
+    };
+    match stock.next_step(&[item(wanted)], 1) {
+        Ok(Some(step)) => step.show(catalog()).to_string(),
+        Ok(None) => "done".into(),
+        Err(obstacle) => obstacle.to_string(),
+    }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case("wooden_pickaxe", &[], "gather 6 logs")]
+#[case("wooden_pickaxe", &[("birch_log", 6)], "craft 4 birch_planks")]
+#[case("wooden_pickaxe", &[("birch_planks", 7)], "craft 4 stick")]
+#[case("wooden_pickaxe", &[("birch_planks", 7), ("stick", 2)], "craft 1 crafting_table")]
+#[case("wooden_pickaxe", &[("oak_planks", 3), ("stick", 2), ("crafting_table", 1)], "craft 1 wooden_pickaxe")]
+#[case("wooden_pickaxe", &[("wooden_pickaxe", 1)], "done")]
+#[case("stone_pickaxe", &[("wooden_pickaxe", 1), ("stick", 2), ("crafting_table", 1)], "gather 16 stone")]
+#[case("stone_pickaxe", &[("wooden_pickaxe", 1)], "gather 6 logs")]
+#[case("iron_pickaxe", &[("stone_pickaxe", 1), ("cobblestone", 20), ("crafting_table", 1), ("stick", 4)], "craft 1 furnace")]
+#[case("iron_pickaxe", &[("stone_pickaxe", 1), ("furnace", 1), ("crafting_table", 1), ("stick", 4)], "gather 6 logs")]
+#[case("iron_pickaxe", &[("stone_pickaxe", 1), ("furnace", 1), ("crafting_table", 1), ("stick", 4), ("coal", 1)], "gather 3 iron")]
+#[case("iron_pickaxe", &[("furnace", 1), ("crafting_table", 1), ("stick", 4), ("coal", 1), ("raw_iron", 3)], "smelt 3 raw_iron")]
+#[case("bread", &[], "gather 6 logs")]
+#[case("bread", &[("wooden_hoe", 1), ("crafting_table", 1)], "gather 3 grass")]
+#[case("bread", &[("wooden_hoe", 1), ("crafting_table", 1), ("wheat_seeds", 3)], "grow 3 wheat")]
+#[case("bread", &[("crafting_table", 1), ("wheat", 3)], "craft 1 bread")]
+#[case("white_bed", &[("oak_planks", 3), ("crafting_table", 1)], "hunt sheep for 3 white_wool")]
+#[case("white_bed", &[("oak_planks", 3), ("crafting_table", 1), ("string", 12)], "craft 3 white_wool")]
+#[case("charcoal", &[("oak_log", 1), ("coal", 1), ("furnace", 1)], "smelt 1 oak_log")]
+#[case("cooked_beef", &[("furnace", 1), ("coal", 1)], "hunt cow for 1 beef")]
+#[case("golden_apple", &[], "golden_apple is missing")]
+fn the_next_step(#[case] wanted: &str, #[case] items: &[(&str, u32)], #[case] step: &str) {
+    assert_eq!(next(wanted, items, false), step);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn stations_near_by_are_used() {
+    let items = [("oak_planks", 3), ("stick", 2)];
+    assert_eq!(
+        next("wooden_pickaxe", &items, true),
+        "craft 1 wooden_pickaxe"
+    );
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn an_unknown_item_is_missing() {
+    let mut theater = Theater::on_stone();
+    let result = theater.play(10, |agent| async move { agent.obtain("dragon", 1).await });
+    assert_eq!(result, Err(Obstacle::Missing("dragon".into())));
+    assert_eq!(catalog().item("dragon"), None::<Item>);
+}

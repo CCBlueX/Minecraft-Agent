@@ -44,7 +44,7 @@ class BlockRecordsTest {
             MinecraftBootstrap.ensureInitialized()
         }
 
-        private val UNREAD = setOf(NativeFlag.SOLID_RENDER, NativeFlag.OCCLUDES, NativeFlag.MAX_AGE)
+        private val UNREAD = setOf(NativeFlag.SOLID_RENDER, NativeFlag.OCCLUDES)
     }
 
     @Test
