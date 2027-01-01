@@ -33,9 +33,11 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.AbstractSkeleton
+import net.ccbluex.agent.world.entity.Blaze
 import net.ccbluex.agent.world.entity.Creeper
 import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
+import net.ccbluex.agent.world.entity.Ghast
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.entity.Player
@@ -324,11 +326,14 @@ public class Dangers {
 
     private fun isPeaceful(mob: Mob, player: Player): Boolean = when (mob) {
         is Enderman -> !mob.isCreepy
+        is Blaze, is Ghast -> true
         is Spider -> player.level().isBrightOutside && mob.distanceTo(player) > SPIDER_RANGE
-        else -> false
+        else -> mob.typeId == MAGMA_CUBE || mob.typeId == ZOMBIFIED_PIGLIN && player.lastHurtByMob != mob
     }
 
     private companion object {
+        const val MAGMA_CUBE = "minecraft:magma_cube"
+        const val ZOMBIFIED_PIGLIN = "minecraft:zombified_piglin"
         const val SURFACE_RISE = 4.0
         const val ENGAGE_RANGE = 10.0
         const val GUARD_RANGE = 16f

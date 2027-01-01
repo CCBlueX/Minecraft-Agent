@@ -134,14 +134,14 @@ public class Speedrun @JvmOverloads constructor(
             isBuried(agent.body.player) && !isEscaping -> {
                 recovery = interrupt(agent, isEscape = true) { agent.digHeadFree() }
             }
-            recovery?.isActive == true -> if (!dangers.tick(agent, sheltered = true)) scope.tick()
+            recovery?.isActive == true -> if (isEscaping || !dangers.tick(agent, sheltered = true)) scope.tick()
             isBeaten(agent) -> {
                 recovery = interrupt(agent) {
                     val isStarving = agent.recover() && agent.body.player.health <= BEATEN_HEALTH
                     nextRecovery = agent.ticks + if (isStarving) RECOVERY_PAUSE else RECOVERY_RETRY
                 }
             }
-            agent.body.level.dimension() == Level.OVERWORLD && dangers.tick(agent, sheltered = false) -> Unit
+            agent.body.level.dimension() != Level.END && dangers.tick(agent, sheltered = false) -> Unit
             else -> scope.tick()
         }
     }
@@ -150,9 +150,10 @@ public class Speedrun @JvmOverloads constructor(
         val player = agent.body.player
         val isLosing = dangers.inSight >= GROUP || dangers.isShotAt || player.health <= DYING_HEALTH ||
             player.health <= BEATEN_HEALTH && dangers.inSight != 1
-        return isLosing && player.onGround() && !player.isInWater &&
-            (player.hurtTime > 0 || dangers.threat != null) && agent.ticks >= nextRecovery &&
-            agent.body.level.dimension() != Level.END
+        val dimension = agent.body.level.dimension()
+        val isInDanger = player.hurtTime > 0 || dangers.threat != null || dimension == Level.NETHER
+        return isLosing && isInDanger && player.onGround() && !player.isInWater && agent.ticks >= nextRecovery &&
+            dimension != Level.END
     }
 
     private fun interrupt(agent: Agent, isEscape: Boolean = false, rescue: suspend () -> Unit): Job {
