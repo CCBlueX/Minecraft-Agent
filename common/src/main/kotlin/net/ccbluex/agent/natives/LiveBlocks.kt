@@ -336,8 +336,9 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         }
 
         fun terrain(pos: BlockPos): MemorySegment? {
-            val isSettled = isComplete && missing.isEmpty() && copying.isEmpty()
-            if (isSettled && isCurrent && !hasNew && !isBuilding && !isWaiting && !isWrong) return terrain
+            val isCopied = isComplete && missing.isEmpty() && copying.isEmpty()
+            val isChanging = hasNew || isBuilding || isWaiting || isWrong
+            if (isCopied && isCurrent && !isChanging) return terrain
             if (!isComplete) findMissing(pos)
             if (copyMissing()) collect()
             if (isWrong && !startAgain()) return null
