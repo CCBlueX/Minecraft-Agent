@@ -18,6 +18,7 @@
  */
 
 mod bedwars;
+mod blitz;
 mod bridge;
 mod odds;
 mod playing;

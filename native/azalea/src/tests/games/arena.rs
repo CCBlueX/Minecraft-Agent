@@ -175,6 +175,9 @@ pub fn signs() -> Signs {
         (Meaning::Lost, Place::Title, "Defeat"),
         (Meaning::Draw, Place::Title, "Draw"),
         (Meaning::Refilled, Place::Chat, "The chests are full again"),
+        (Meaning::RefillsIn, Place::Sidebar, "Refill in {}"),
+        (Meaning::DeathmatchIn, Place::Sidebar, "Deathmatch in {}"),
+        (Meaning::Deathmatch, Place::Title, "Deathmatch"),
     ])
 }
 

@@ -19,6 +19,8 @@
 
 mod arena;
 mod bed_wars;
+mod blitz;
 mod duels;
+mod loot;
 mod series;
 mod sky_wars;

@@ -47,6 +47,8 @@ pub struct Round {
     pub refills: u32,
     pub seconds_to_refill: Option<u32>,
     pub is_doom: bool,
+    pub seconds_to_deathmatch: Option<u32>,
+    pub is_deathmatch: bool,
 }
 
 /// @agent claude-opus-5-6

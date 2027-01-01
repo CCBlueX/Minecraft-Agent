@@ -18,6 +18,7 @@
  */
 
 pub mod bedwars;
+pub mod blitz;
 mod bridge;
 mod duels;
 mod game;

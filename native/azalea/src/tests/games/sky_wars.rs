@@ -19,72 +19,24 @@
 
 use super::super::server::{Server, bot_name};
 use super::arena::{Arena, Umpire, clear, rounds, series};
+use super::loot::{RARE, chest, some};
 use fastrand::Rng;
 use minecraft_agent::skills::games::skywars::SkyWars;
 
 const FLOOR: i32 = -30;
 const FAR: i32 = 22;
 const STARTS: [(i32, i32); 4] = [(-FAR, 0), (FAR, 0), (0, -FAR), (0, FAR)];
-const LOOT: [(&str, u32); 22] = [
-    ("iron_sword", 1),
-    ("stone_sword", 1),
-    ("stone_axe", 1),
-    ("iron_helmet", 1),
-    ("iron_chestplate", 1),
-    ("iron_leggings", 1),
-    ("iron_boots", 1),
-    ("leather_chestplate", 1),
-    ("chainmail_leggings", 1),
-    ("bow", 1),
-    ("arrow", 12),
-    ("cobblestone", 32),
-    ("oak_planks", 32),
-    ("cobblestone", 48),
-    ("golden_apple", 1),
-    ("cooked_beef", 6),
-    ("bread", 5),
-    ("ender_pearl", 1),
-    ("snowball", 8),
-    ("egg", 8),
-    ("fishing_rod", 1),
-    ("shield", 1),
-];
 
 /// @agent claude-opus-5-6
 struct Islands;
 
 /// @agent claude-opus-5-6
-fn chest(x: i32, z: i32, items: &[(&str, u32)], random: &mut Rng) -> String {
-    let mut slots: Vec<u32> = (0..27).collect();
-    random.shuffle(&mut slots);
-    let items = items.iter().zip(slots);
-    let items = items.map(|((name, count), slot)| {
-        format!("{{Slot:{slot}b,id:\"minecraft:{name}\",count:{count}}}")
-    });
-    let items: Vec<String> = items.collect();
-    let y = FLOOR + 1;
-    format!("setblock {x} {y} {z} chest{{Items:[{}]}}", items.join(","))
-}
-
-/// @agent claude-opus-5-6
-fn some(count: usize, random: &mut Rng) -> Vec<(&'static str, u32)> {
-    random.choose_multiple(LOOT, count)
-}
-
-/// @agent claude-opus-5-6
 fn middle(random: &mut Rng) -> Vec<String> {
-    let rare = [
-        ("diamond_sword", 1),
-        ("diamond_chestplate", 1),
-        ("diamond_leggings", 1),
-        ("ender_pearl", 2),
-        ("golden_apple", 2),
-    ];
     let chests = [(-3, -3), (3, -3), (-3, 3), (3, 3)];
     let chests = chests.iter().map(|(x, z)| {
         let mut items = some(5, random);
-        items.extend(random.choose_multiple(rare, 2));
-        chest(*x, *z, &items, random)
+        items.extend(random.choose_multiple(RARE, 2));
+        chest((*x, FLOOR + 1, *z), &items, random)
     });
     chests.collect()
 }
@@ -111,7 +63,7 @@ impl Arena for Islands {
             for (kit, (side_x, side_z)) in kits.iter().zip([(-3, -3), (3, -3), (-3, 3)]) {
                 let mut items = kit.to_vec();
                 items.extend(some(3, random));
-                commands.push(chest(x + side_x, z + side_z, &items, random));
+                commands.push(chest((x + side_x, FLOOR + 1, z + side_z), &items, random));
             }
             let (low, high) = (FLOOR + 3, FLOOR + 7);
             commands.push(format!(

@@ -44,6 +44,8 @@ pub enum Meaning {
     Refilled,
     RefillsIn,
     Doom,
+    DeathmatchIn,
+    Deathmatch,
 }
 
 /// @agent claude-opus-5-6
@@ -69,7 +71,10 @@ impl Signs {
         signs.into_iter().find_map(|(meaning, _, text)| {
             let found = captured(&text.replace("{me}", own_name), line.trim())?;
             let number = found.first().and_then(|found| seconds(found));
-            let needs_number = matches!(meaning, Meaning::Countdown | Meaning::RefillsIn);
+            let needs_number = matches!(
+                meaning,
+                Meaning::Countdown | Meaning::RefillsIn | Meaning::DeathmatchIn
+            );
             (number.is_some() || !needs_number).then_some((*meaning, number))
         })
     }
@@ -118,6 +123,8 @@ impl Meaning {
             Self::Refilled => round.refills += 1,
             Self::RefillsIn => round.seconds_to_refill = number,
             Self::Doom => round.is_doom = true,
+            Self::DeathmatchIn => round.seconds_to_deathmatch = number,
+            Self::Deathmatch => round.is_deathmatch = true,
         }
     }
 }
