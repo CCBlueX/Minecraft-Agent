@@ -204,6 +204,11 @@ impl Agent {
         self.state().input = Some(input);
     }
 
+    pub(super) fn is_unguided(&self) -> bool {
+        let state = self.state();
+        state.input.is_none() && state.navigator.is_idle()
+    }
+
     pub(super) fn is_resting(&self) -> bool {
         self.state().rests > 0
     }

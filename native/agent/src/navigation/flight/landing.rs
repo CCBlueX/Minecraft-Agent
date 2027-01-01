@@ -18,7 +18,7 @@
  */
 
 use super::swerving;
-use crate::math::DVec3;
+use crate::math::{DVec3, block_pos};
 use crate::navigation::Rotation;
 use crate::simulation::{Input, Motion, Player};
 use crate::world::Region;
@@ -96,6 +96,9 @@ impl Descent {
             harm += swerving::harm(speed, &player);
             if harm * 20.0 > most {
                 return f64::INFINITY;
+            }
+            if !region.fluid_state(block_pos(player.pos)).is_empty() {
+                return harm * 20.0 + 4.0 + player.pos.distance(target) + f64::from(tick) * 0.02;
             }
             if player.on_ground {
                 harm += (fallen - 2.5).max(0.0);

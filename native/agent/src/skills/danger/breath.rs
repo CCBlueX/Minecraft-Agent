@@ -22,8 +22,8 @@ use crate::navigation::Options;
 use crate::pathfinder::route::Goal;
 use crate::pathfinder::terrain::Terrain;
 use crate::simulation::Input;
-use crate::skills::Agent;
 use crate::skills::blocks::is_open;
+use crate::skills::{Agent, Task};
 use crate::tick::{tick_within, within};
 use std::sync::Arc;
 
@@ -42,6 +42,20 @@ impl Goal for Breath {
 
     fn distance(&self, _: BlockPos) -> f64 {
         0.0
+    }
+}
+
+/// @agent claude-opus-5-6
+pub(in crate::skills) struct Afloat;
+
+impl Task for Afloat {
+    fn tick(&mut self, agent: &Agent) {
+        if agent.is_unguided() && agent.player().is_eye_in_water {
+            agent.press(Input {
+                jump: true,
+                ..agent.read(|body| body.rotation().still())
+            });
+        }
     }
 }
 

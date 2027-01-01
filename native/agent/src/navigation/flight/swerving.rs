@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::math::DVec3;
 use crate::simulation::{Input, Motion, Player};
 use crate::world::Region;
 
@@ -32,12 +33,47 @@ pub(super) fn harm(speed: f64, player: &Player) -> f64 {
 }
 
 /// @agent claude-opus-5-6
-fn harm_ahead(mut player: Player, input: &Input, region: &Region, motion: &Motion) -> f64 {
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Shadow {
+    delta: DVec3,
+    input: Input,
+}
+
+impl Shadow {
+    pub fn press(&mut self, input: Input) {
+        self.input = input;
+    }
+
+    pub fn follow(&mut self, player: &Player, region: &Region, motion: &Motion) -> f64 {
+        if !player.is_fall_flying || player.on_ground {
+            self.delta = player.delta_movement;
+            return 0.0;
+        }
+        let mut next = Player {
+            delta_movement: self.delta,
+            ..*player
+        };
+        let speed = self.delta.with_y(0.0).length();
+        next.tick(region, motion, &self.input);
+        self.delta = next.delta_movement;
+        harm(speed, &next)
+    }
+}
+
+/// @agent claude-opus-5-6
+fn harm_ahead(
+    mut player: Player,
+    mut shadow: Shadow,
+    input: &Input,
+    region: &Region,
+    motion: &Motion,
+) -> f64 {
     let mut total = 0.0;
+    shadow.press(*input);
     for _ in 0..AHEAD {
         let speed = player.delta_movement.with_y(0.0).length();
         player.tick(region, motion, input);
-        total += harm(speed, &player);
+        total += harm(speed, &player) + shadow.follow(&player, region, motion);
         if player.on_ground {
             break;
         }
@@ -46,8 +82,14 @@ fn harm_ahead(mut player: Player, input: &Input, region: &Region, motion: &Motio
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn swerve(input: Input, player: &Player, region: &Region, motion: &Motion) -> Input {
-    let harm = harm_ahead(*player, &input, region, motion);
+pub(super) fn swerve(
+    input: Input,
+    player: &Player,
+    shadow: Shadow,
+    region: &Region,
+    motion: &Motion,
+) -> Input {
+    let harm = harm_ahead(*player, shadow, &input, region, motion);
     if harm <= 0.0 {
         return input;
     }
@@ -59,7 +101,7 @@ pub(super) fn swerve(input: Input, player: &Player, region: &Region, motion: &Mo
                 x_rot,
                 ..input
             };
-            let harm = harm_ahead(*player, &other, region, motion);
+            let harm = harm_ahead(*player, shadow, &other, region, motion);
             if harm < best.1 {
                 best = (other, harm);
             }

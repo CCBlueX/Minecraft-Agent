@@ -20,8 +20,8 @@
 use super::FlightSearch;
 use super::landing::Landing;
 use super::replanner::Replanner;
-use super::swerving::swerve;
-use crate::math::{DVec3, IVec3, block_pos};
+use super::swerving::{Shadow, swerve};
+use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::Rotation;
 use crate::pathfinder::flight::Route;
 use crate::pathfinder::glide::airway::{Airway, Search};
@@ -36,10 +36,17 @@ const CLEARANCE: f64 = 1.0;
 const APPROACH: i32 = 12;
 
 /// @agent claude-opus-5-6
+fn can_land(terrain: &Terrain, pos: BlockPos) -> bool {
+    terrain.is_standable(pos) || terrain.is_water(pos)
+}
+
+/// @agent claude-opus-5-6
 pub struct Gliding {
     target: DVec3,
     passage: Passage,
     landing: Landing,
+    shadow: Shadow,
+    boosts_in: u32,
     y_rot: f32,
     replanner: Replanner,
     has_route: bool,
@@ -57,6 +64,8 @@ impl Gliding {
             target,
             passage: Passage::new(target, rockets, CLEARANCE, false),
             landing: Landing::default(),
+            shadow: Shadow::default(),
+            boosts_in: 0,
             y_rot: 0.0,
             replanner: Replanner::new(Near {
                 center: target,
@@ -86,7 +95,7 @@ impl Gliding {
 
     fn overhead(&self, terrain: &Terrain) -> DVec3 {
         let pos = block_pos(self.target);
-        if terrain.stand_height(pos).is_none() {
+        if !can_land(terrain, pos) {
             return self.target;
         }
         let region = terrain.region();
@@ -103,11 +112,13 @@ impl Gliding {
     }
 
     pub fn is_lost(&self) -> bool {
-        !self.has_route && self.replanner.failures() > 2
+        let tries = if self.replanner.ends_at_stage { 10 } else { 2 };
+        !self.has_route && self.replanner.failures() > tries
     }
 
-    pub fn has_landed(&self, player: &Player) -> bool {
-        self.has_opened && player.on_ground && !player.is_fall_flying
+    pub fn has_landed(&self, player: &Player, terrain: &Terrain) -> bool {
+        let is_on_land = player.on_ground && !player.is_fall_flying;
+        self.has_opened && (is_on_land || terrain.is_water(block_pos(player.pos)))
     }
 
     pub fn next_search(&mut self, player: &Player, terrain: &Arc<Terrain>) -> Option<FlightSearch> {
@@ -156,6 +167,27 @@ impl Gliding {
         terrain: &Terrain,
         rockets: u32,
     ) -> Input {
+        self.boosts_in = self.boosts_in.saturating_sub(1);
+        let mut player = *player;
+        if self.boosts_in > 0 {
+            player.rockets = player.rockets.max(1);
+        }
+        self.shadow.follow(&player, terrain.region(), motion);
+        let input = self.steer(&player, motion, terrain, rockets);
+        self.shadow.press(input);
+        if self.fires_rocket {
+            self.boosts_in = 5;
+        }
+        input
+    }
+
+    fn steer(
+        &mut self,
+        player: &Player,
+        motion: &Motion,
+        terrain: &Terrain,
+        rockets: u32,
+    ) -> Input {
         self.fires_rocket = false;
         let target = self.target;
         let ahead = Input {
@@ -165,7 +197,7 @@ impl Gliding {
         };
         if player.is_fall_flying && !player.on_ground {
             self.has_opened = true;
-            let lands = terrain.stand_height(block_pos(target)).is_some();
+            let lands = can_land(terrain, block_pos(target));
             self.passage.lands = lands && self.passage.target == target;
             let above = player.pos - target;
             let aside = above.x.hypot(above.z);
@@ -176,7 +208,7 @@ impl Gliding {
                 let input = self
                     .landing
                     .steer(player, target, region, motion, self.y_rot);
-                let input = swerve(input, player, region, motion);
+                let input = swerve(input, player, self.shadow, region, motion);
                 self.y_rot = input.y_rot;
                 return input;
             }
@@ -195,7 +227,9 @@ impl Gliding {
                 x_rot: controls.x_rot,
                 ..ahead
             };
-            let input = swerve(input, player, terrain.region(), motion);
+            let mut boosted = *player;
+            boosted.rockets = player.rockets.max(u8::from(self.fires_rocket));
+            let input = swerve(input, &boosted, self.shadow, terrain.region(), motion);
             self.y_rot = input.y_rot;
             return input;
         }

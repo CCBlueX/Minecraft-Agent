@@ -18,10 +18,12 @@
  */
 
 use super::blocks::is_open;
+use super::danger::Afloat;
 use super::farm::can_see_sky;
+use super::job::Computing;
 use super::{Agent, Hand, Obstacle, armor_score};
 use crate::item::{Click, EquipmentSlot, Item};
-use crate::math::{BlockPos, DVec3, IVec3};
+use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::{Ending, Flying, Gliding};
 use crate::pathfinder::route::{Goal, Near};
 use crate::pathfinder::terrain::Terrain;
@@ -29,6 +31,39 @@ use crate::tick::{next_tick, wait_ticks};
 use std::sync::Arc;
 
 const TAKE_OFFS: u32 = 4;
+const SHORE: i32 = 64;
+
+/// @agent claude-opus-5-6
+fn is_above_water(terrain: &Terrain, feet: BlockPos) -> bool {
+    let region = terrain.region();
+    terrain.is_standable(feet) && region.fluid_state(feet + IVec3::Y).is_empty()
+}
+
+/// @agent claude-opus-5-6
+fn highest(terrain: &Terrain, column: BlockPos, max_y: i32) -> Option<BlockPos> {
+    let region = terrain.region();
+    let mut cells = (region.min_y()..max_y).rev().map(|y| column.with_y(y));
+    cells.find(|pos| !is_open(region, *pos) || !region.fluid_state(*pos).is_empty())
+}
+
+/// @agent claude-opus-5-6
+fn has_room(terrain: &Terrain, spot: BlockPos, max_y: i32) -> bool {
+    let mut columns = (0..=2).flat_map(ring).map(|way| spot + way);
+    columns.all(|column| highest(terrain, column, max_y).is_none_or(|top| top.y <= spot.y + 1))
+}
+
+/// @agent claude-opus-5-6
+fn ring(radius: i32) -> impl Iterator<Item = IVec3> {
+    (-radius..=radius).flat_map(move |x| {
+        let step = match x.abs() == radius {
+            true => 1,
+            false => 2 * radius.max(1),
+        };
+        (-radius..=radius)
+            .step_by(step as usize)
+            .map(move |z| IVec3::new(x, 0, z))
+    })
+}
 
 /// @agent claude-opus-5-6
 struct TakeOff {
@@ -39,10 +74,12 @@ struct TakeOff {
 impl Goal for TakeOff {
     fn is_goal(&self, feet: BlockPos) -> bool {
         let region = self.terrain.region();
-        let cells = (-1..=1).flat_map(|x| (-1..=1).map(move |z| feet + IVec3::new(x, 2, z)));
+        let is_free = |cell| is_open(region, cell) && can_see_sky(region, cell);
+        let mut around = ring(0).chain(ring(1)).map(|way| feet + way);
         self.terrain.is_standable(feet)
-            && cells.clone().all(|cell| can_see_sky(region, cell))
-            && cells.clone().all(|cell| is_open(region, cell))
+            && region.fluid_state(feet).is_empty()
+            && is_free(feet + IVec3::Y * 3)
+            && around.all(|pos| (1..=2).all(|y| is_free(pos + IVec3::Y * y)))
     }
 
     fn distance(&self, feet: BlockPos) -> f64 {
@@ -59,27 +96,58 @@ impl Goal for TakeOff {
     }
 }
 
-impl Agent {
-    fn landing(&self, target: BlockPos) -> DVec3 {
-        let terrain = self.terrain();
-        if terrain.is_standable(target) || !terrain.is_known(target) {
-            return terrain.feet(target);
+/// @agent claude-opus-5-6
+fn landing(terrain: &Terrain, target: BlockPos) -> DVec3 {
+    if is_above_water(terrain, target) || !terrain.is_known(target) {
+        return terrain.feet(target);
+    }
+    let max_y = terrain.region().max_y();
+    let surface = highest(terrain, target, max_y).filter(|top| terrain.is_water(*top));
+    let (max_y, patience) = match surface {
+        Some(surface) => (max_y.min(surface.y + 64), 24),
+        None => (max_y, 6),
+    };
+    let mut nearest = None;
+    for radius in 0..=SHORE {
+        if nearest.is_some_and(|(found, _)| radius > found + patience) {
+            break;
         }
-        let region = terrain.region();
-        let columns =
-            (-24..=24).flat_map(|x| (-24..=24).map(move |z| target + IVec3::new(x, 0, z)));
-        let tops = columns.filter_map(|column| {
-            let mut cells = (region.min_y()..region.max_y())
-                .rev()
-                .map(|y| column.with_y(y));
-            let top = cells.find(|pos| !is_open(region, *pos))? + IVec3::Y;
-            terrain.is_standable(top).then_some(top)
+        let tops = ring(radius).filter_map(|way| {
+            let top = highest(terrain, target + way, max_y)?;
+            let mut spots = [top + IVec3::Y, top].into_iter();
+            spots.find(|spot| is_above_water(terrain, *spot))
         });
-        let nearest = tops.min_by_key(|top| {
-            let way = (*top - target).abs();
-            (way.x.max(way.z), way.x + way.z)
+        let mut spots: Vec<_> = tops
+            .filter(|spot| can_see_sky(terrain.region(), *spot))
+            .collect();
+        spots.sort_by_key(|spot| {
+            let way = (*spot - target).abs();
+            way.x + way.z
         });
-        terrain.feet(nearest.unwrap_or(target))
+        let open = spots.iter().find(|spot| has_room(terrain, **spot, max_y));
+        if let Some(open) = open {
+            return terrain.feet(*open);
+        }
+        nearest = nearest.or(spots.first().map(|spot| (radius, *spot)));
+    }
+    let shore = nearest.map(|(_, spot)| spot);
+    terrain.feet(shore.or(surface).unwrap_or(target))
+}
+
+impl Agent {
+    fn seek_landing(&self, target: BlockPos) -> Computing<DVec3> {
+        let terrain = self.terrain();
+        self.compute(move || landing(&terrain, target))
+    }
+
+    async fn landing(&self, target: BlockPos) -> DVec3 {
+        let landing = self.seek_landing(target);
+        loop {
+            if let Some(landing) = landing.take() {
+                return landing;
+            }
+            next_tick().await;
+        }
     }
 
     pub async fn fly_to(&self, target: BlockPos) -> Result<(), Obstacle> {
@@ -103,7 +171,7 @@ impl Agent {
             .all(|pos| is_open(region, *pos));
         match is_free && terrain.is_known(target) {
             true => terrain.feet(target),
-            false => self.landing(target),
+            false => landing(&terrain, target),
         }
     }
 
@@ -141,6 +209,11 @@ impl Agent {
     }
 
     async fn glide(&self, target: BlockPos) -> Result<(), Obstacle> {
+        self.tasks(|tasks| {
+            if tasks.position::<Afloat>().is_none() {
+                tasks.push(Afloat);
+            }
+        });
         let options = self.digging();
         for _ in 0..TAKE_OFFS {
             let goal = TakeOff {
@@ -153,7 +226,7 @@ impl Agent {
                 return Err(Obstacle::NoPlace("take-off"));
             }
             self.glide_once(target).await?;
-            let center = self.landing(target);
+            let center = self.landing(target).await;
             let distance = center.distance(self.player().pos);
             self.step(format!("landed {distance:.1} from {target}"));
             if distance < 1.5 {
@@ -172,9 +245,9 @@ impl Agent {
 
     async fn glide_once(&self, target: BlockPos) -> Result<(), Obstacle> {
         let rocket: Vec<Item> = self.catalog().item("firework_rocket").into_iter().collect();
-        let mut flight = Gliding::new(self.landing(target), 1.0);
-        let mut is_known = self.terrain().is_known(target);
-        let mut search = None;
+        let mut flight = Gliding::new(self.landing(target).await, 1.0);
+        let mut is_settled = is_above_water(&self.terrain(), target);
+        let (mut search, mut shore) = (None, None);
         loop {
             let (player, terrain) = (self.player(), self.terrain());
             if !self.is_alive() {
@@ -183,14 +256,17 @@ impl Agent {
             if flight.is_lost() {
                 return Err(Obstacle::NoWay(target));
             }
-            if flight.has_landed(&player) {
+            if flight.has_landed(&player, &terrain) {
                 self.stand();
                 wait_ticks(5).await;
                 return Ok(());
             }
-            if !is_known && terrain.is_known(target) {
-                is_known = true;
-                flight.aim_at(self.landing(target));
+            if !is_settled && terrain.is_known(target) && self.ticks().is_multiple_of(10) {
+                shore = Some(self.seek_landing(target));
+            }
+            if let Some(landing) = shore.as_ref().and_then(|shore| shore.take()) {
+                is_settled = terrain.is_standable(block_pos(landing));
+                flight.aim_at(landing);
             }
             if let Some(next) = flight.next_search(&player, &terrain) {
                 search = Some(self.compute(next));

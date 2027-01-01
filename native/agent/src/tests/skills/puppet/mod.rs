@@ -201,6 +201,7 @@ impl Puppet {
     fn tick(&mut self) {
         let region = self.world.region(MIN, MAX);
         self.player.tick(&region, &self.motion, &self.input);
+        self.player.is_fall_flying &= !self.player.on_ground;
         self.day_time += 1;
         let air = &mut self.vitals.air_supply;
         *air = match self.player.is_eye_in_water {

@@ -22,5 +22,6 @@ mod escape;
 mod hostile;
 mod surviving;
 
+pub(super) use breath::Afloat;
 pub use escape::way_out;
 pub use hostile::{Hostile, Menace, sees};
