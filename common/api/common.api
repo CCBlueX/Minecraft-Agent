@@ -2278,7 +2278,6 @@ public final class net/ccbluex/agent/skills/dragon/DragonFightOptions {
 
 public final class net/ccbluex/agent/skills/dragon/DragonOrbit {
 	public static final field INSTANCE Lnet/ccbluex/agent/skills/dragon/DragonOrbit;
-	public static final field NODE_ADJACENCY [I
 	public static final fun closestNode (Lnet/ccbluex/agent/math/Vec3;)I
 	public static final fun closestNode (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/BlockPos;)I
 	public static final fun closestNode (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/BlockPos;I)I
@@ -2289,7 +2288,6 @@ public final class net/ccbluex/agent/skills/dragon/DragonOrbit {
 	public static final fun isClockwise (Lnet/ccbluex/agent/world/entity/EnderDragon;)Z
 	public static final fun isClockwise (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/BlockPos;)Z
 	public static synthetic fun isClockwise$default (Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/BlockPos;ILjava/lang/Object;)Z
-	public static final fun neighborsOf (I)Ljava/util/List;
 	public static final fun nodes ()Ljava/util/List;
 	public static final fun nodes (Lnet/ccbluex/agent/math/BlockPos;)Ljava/util/List;
 	public static final fun nodes (Lnet/ccbluex/agent/math/BlockPos;I)Ljava/util/List;
@@ -2443,9 +2441,6 @@ public final class net/ccbluex/agent/skills/dragon/ZeroCycle {
 	public static final fun findBestPillarSite (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
 	public static final fun findBestPillarSite (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
 	public static synthetic fun findBestPillarSite$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/world/entity/EnderDragon;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
-	public static final fun findPillarTopSite (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
-	public static final fun findPillarTopSite (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;I)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
-	public static synthetic fun findPillarTopSite$default (Lnet/ccbluex/agent/world/BlockGetter;Lnet/ccbluex/agent/math/BlockPos;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/dragon/PillarZeroCycleSite;
 	public static final fun predictHeadPosition (Lnet/ccbluex/agent/world/entity/EnderDragon;)Lnet/ccbluex/agent/math/Vec3;
 	public static final fun predictHeadPosition (Lnet/ccbluex/agent/world/entity/EnderDragon;I)Lnet/ccbluex/agent/math/Vec3;
 	public static synthetic fun predictHeadPosition$default (Lnet/ccbluex/agent/world/entity/EnderDragon;IILjava/lang/Object;)Lnet/ccbluex/agent/math/Vec3;
@@ -4593,12 +4588,8 @@ public final class net/ccbluex/agent/skills/stronghold/EyeThrow {
 	public final fun copy (DDDDD)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow;DDDDDILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public fun equals (Ljava/lang/Object;)Z
-	public static final fun fromPositions (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
-	public static final fun fromPositions (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;D)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static final fun fromSamples (Ljava/util/List;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static final fun fromSamples (Ljava/util/List;D)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
-	public static final fun fromYaw (DDF)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
-	public static final fun fromYaw (DDFD)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun getDirX ()D
 	public final fun getDirZ ()D
 	public final fun getOriginX ()D
@@ -4612,15 +4603,9 @@ public final class net/ccbluex/agent/skills/stronghold/EyeThrow {
 
 public final class net/ccbluex/agent/skills/stronghold/EyeThrow$Companion {
 	public final fun angularScatterDegrees (Ljava/util/List;)D
-	public final fun fromPositions (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
-	public final fun fromPositions (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;D)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
-	public static synthetic fun fromPositions$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow$Companion;Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;DILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun fromSamples (Ljava/util/List;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun fromSamples (Ljava/util/List;D)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public static synthetic fun fromSamples$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow$Companion;Ljava/util/List;DILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
-	public final fun fromYaw (DDF)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
-	public final fun fromYaw (DDFD)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
-	public static synthetic fun fromYaw$default (Lnet/ccbluex/agent/skills/stronghold/EyeThrow$Companion;DDFDILjava/lang/Object;)Lnet/ccbluex/agent/skills/stronghold/EyeThrow;
 	public final fun isOverhead (Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;)Z
 	public final fun isOverheadFlight (Ljava/util/List;)Z
 }
