@@ -42,15 +42,16 @@ internal suspend fun Agent.digTowards(target: BlockPos, isThere: Predicate<Block
     val start = digStart(target)
     if (start != player.blockPosition() && goTo(Vec3.atBottomCenterOf(start), 1.0) != Ending.ARRIVED) return false
     repeat(MAX_CAVES) {
-        if (digOn(target, isThere)) return true
-        val feet = player.blockPosition()
-        if (isHaunted(body.level, feet) || isHaunted(body.level, target)) return false
-        if (feet.closerThan(target, CAVE_WIDTH.toDouble())) {
-            goTo(Vec3.atBottomCenterOf(target.above()), 3.0)
-            return isThere.test(player.blockPosition())
-        }
-        if (!crossCave(target)) return false
+        if (digOn(target, isThere) || !walkOn(target)) return isThere.test(player.blockPosition())
     }
+    return false
+}
+
+private suspend fun Agent.walkOn(target: BlockPos): Boolean {
+    val feet = body.player.blockPosition()
+    if (isHaunted(body.level, feet) || isHaunted(body.level, target)) return false
+    if (!feet.closerThan(target, CAVE_WIDTH.toDouble())) return crossCave(target)
+    goTo(Vec3.atBottomCenterOf(target.above()), 3.0)
     return false
 }
 
@@ -116,7 +117,7 @@ internal fun Agent.ticksToDig(target: BlockPos): Double {
 
 private fun ticksToDig(feet: BlockPos, start: BlockPos, target: BlockPos): Double =
     hypot((start.x - feet.x).toDouble(), (start.z - feet.z).toDouble()) * WALK_TICKS +
-        if (target.y > start.y) { (target.y - start.y) * STAIR_TICKS } else { (start.y - target.y) * SHAFT_TICKS } +
+        abs(start.y - target.y) * (if (target.y > start.y) STAIR_TICKS else SHAFT_TICKS) +
         (abs(start.x - target.x) + abs(start.z - target.z)) * TUNNEL_TICKS
 
 /**

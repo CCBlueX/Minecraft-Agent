@@ -3206,43 +3206,6 @@ public final class net/ccbluex/agent/skills/games/skywars/SkyWars : net/ccbluex/
 	public fun tick (Lnet/ccbluex/agent/skills/Agent;)V
 }
 
-public final class net/ccbluex/agent/skills/games/speedrun/BuriedTreasure {
-	public static final field INSTANCE Lnet/ccbluex/agent/skills/games/speedrun/BuriedTreasure;
-	public static final fun findCandidateSite (Lnet/ccbluex/agent/world/BlockGetter;II)Lnet/ccbluex/agent/skills/games/speedrun/BuriedTreasureSite;
-	public static final fun findCandidateSite (Lnet/ccbluex/agent/world/BlockGetter;III)Lnet/ccbluex/agent/skills/games/speedrun/BuriedTreasureSite;
-	public static synthetic fun findCandidateSite$default (Lnet/ccbluex/agent/world/BlockGetter;IIIILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/speedrun/BuriedTreasureSite;
-	public static final fun isTreasureColumn (Lnet/ccbluex/agent/math/BlockPos;)Z
-	public static final fun treasureColumn (II)Lkotlin/Pair;
-}
-
-public final class net/ccbluex/agent/skills/games/speedrun/BuriedTreasureKt {
-	public static final fun excavateBuriedTreasure (Lnet/ccbluex/agent/skills/Agent;IIILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun excavateBuriedTreasure (Lnet/ccbluex/agent/skills/Agent;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun excavateBuriedTreasure$default (Lnet/ccbluex/agent/skills/Agent;IIILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-}
-
-public final class net/ccbluex/agent/skills/games/speedrun/BuriedTreasureSite {
-	public fun <init> (IIIIIZ)V
-	public final fun component1 ()I
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun component4 ()I
-	public final fun component5 ()I
-	public final fun component6 ()Z
-	public final fun copy (IIIIIZ)Lnet/ccbluex/agent/skills/games/speedrun/BuriedTreasureSite;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/speedrun/BuriedTreasureSite;IIIIIZILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/speedrun/BuriedTreasureSite;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getChunkX ()I
-	public final fun getChunkZ ()I
-	public final fun getColumnX ()I
-	public final fun getColumnZ ()I
-	public final fun getSurfacePos ()Lnet/ccbluex/agent/math/BlockPos;
-	public final fun getSurfaceY ()I
-	public fun hashCode ()I
-	public final fun isBeachOverburden ()Z
-	public fun toString ()Ljava/lang/String;
-}
-
 public abstract interface class net/ccbluex/agent/skills/games/speedrun/GoalResult {
 }
 
@@ -3386,19 +3349,6 @@ public final class net/ccbluex/agent/skills/games/speedrun/SpeedrunGoal$EnterRet
 	public static final field INSTANCE Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunGoal$EnterReturnPortal;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getLabel ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class net/ccbluex/agent/skills/games/speedrun/SpeedrunGoal$ExcavateBuriedTreasure : net/ccbluex/agent/skills/games/speedrun/SpeedrunGoal$Place {
-	public fun <init> (Lnet/ccbluex/agent/math/BlockPos;)V
-	public final fun component1 ()Lnet/ccbluex/agent/math/BlockPos;
-	public final fun copy (Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunGoal$ExcavateBuriedTreasure;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunGoal$ExcavateBuriedTreasure;Lnet/ccbluex/agent/math/BlockPos;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunGoal$ExcavateBuriedTreasure;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun getAt ()Lnet/ccbluex/agent/math/BlockPos;
-	public fun getLabel ()Ljava/lang/String;
-	public fun getSpacing ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -3631,25 +3581,24 @@ public final class net/ccbluex/agent/skills/games/speedrun/SpeedrunSplit : java/
 
 public final class net/ccbluex/agent/skills/games/speedrun/SpeedrunState {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/util/Map;IIZZZLnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;IZZZZLkotlin/Pair;Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;ZZZZZZ)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;IIZZZLnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;IZZZZLkotlin/Pair;Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;ZZZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;IIZZZLnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;IZZZZLkotlin/Pair;Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;ZZZZZZ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;IIZZZLnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;IZZZZLkotlin/Pair;Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;ZZZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
-	public final fun component10 ()Lnet/ccbluex/agent/math/BlockPos;
-	public final fun component11 ()Ljava/util/List;
-	public final fun component12 ()I
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()I
+	public final fun component12 ()Z
 	public final fun component13 ()Z
 	public final fun component14 ()Z
 	public final fun component15 ()Z
-	public final fun component16 ()Z
-	public final fun component17 ()Lkotlin/Pair;
-	public final fun component18 ()Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
+	public final fun component16 ()Lkotlin/Pair;
+	public final fun component17 ()Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;
+	public final fun component18 ()Z
 	public final fun component19 ()Z
 	public final fun component2 ()Ljava/util/Map;
 	public final fun component20 ()Z
 	public final fun component21 ()Z
 	public final fun component22 ()Z
 	public final fun component23 ()Z
-	public final fun component24 ()Z
 	public final fun component3 ()I
 	public final fun component4 ()I
 	public final fun component5 ()Z
@@ -3657,14 +3606,13 @@ public final class net/ccbluex/agent/skills/games/speedrun/SpeedrunState {
 	public final fun component7 ()Z
 	public final fun component8 ()Lnet/ccbluex/agent/math/BlockPos;
 	public final fun component9 ()Lnet/ccbluex/agent/math/BlockPos;
-	public final fun copy (Ljava/lang/String;Ljava/util/Map;IIZZZLnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;IZZZZLkotlin/Pair;Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;ZZZZZZ)Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunState;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunState;Ljava/lang/String;Ljava/util/Map;IIZZZLnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;IZZZZLkotlin/Pair;Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;ZZZZZZILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunState;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;IIZZZLnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;IZZZZLkotlin/Pair;Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;ZZZZZZ)Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunState;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunState;Ljava/lang/String;Ljava/util/Map;IIZZZLnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/BlockPos;Ljava/util/List;IZZZZLkotlin/Pair;Lnet/ccbluex/agent/skills/stronghold/StrongholdEstimate;ZZZZZZILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/speedrun/SpeedrunState;
 	public final fun count (Ljava/util/Collection;)I
 	public final fun count (Lnet/ccbluex/agent/world/item/Item;)I
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAboveStronghold ()Z
 	public final fun getBastionNear ()Z
-	public final fun getBuriedTreasure ()Lnet/ccbluex/agent/math/BlockPos;
 	public final fun getDimension ()Ljava/lang/String;
 	public final fun getDragonAlive ()Z
 	public final fun getDragonBeaten ()Z
@@ -3721,7 +3669,6 @@ public final class net/ccbluex/agent/skills/games/speedrun/SplitTiming {
 
 public final class net/ccbluex/agent/skills/games/speedrun/StructureKind : java/lang/Enum {
 	public static final field BASTION Lnet/ccbluex/agent/skills/games/speedrun/StructureKind;
-	public static final field BURIED_TREASURE Lnet/ccbluex/agent/skills/games/speedrun/StructureKind;
 	public static final field FORTRESS Lnet/ccbluex/agent/skills/games/speedrun/StructureKind;
 	public static final field RUINED_PORTAL Lnet/ccbluex/agent/skills/games/speedrun/StructureKind;
 	public static final field STRONGHOLD Lnet/ccbluex/agent/skills/games/speedrun/StructureKind;
@@ -4424,9 +4371,7 @@ public final class net/ccbluex/agent/skills/portal/PortalFrames {
 }
 
 public final class net/ccbluex/agent/skills/portal/PortalKind : java/lang/Enum {
-	public static final field LAVA_POOL Lnet/ccbluex/agent/skills/portal/PortalKind;
 	public static final field PILLAR Lnet/ccbluex/agent/skills/portal/PortalKind;
-	public static final field RAVINE Lnet/ccbluex/agent/skills/portal/PortalKind;
 	public static final field ROCK Lnet/ccbluex/agent/skills/portal/PortalKind;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lnet/ccbluex/agent/skills/portal/PortalKind;
@@ -6273,6 +6218,7 @@ public final class net/ccbluex/agent/world/item/Items {
 	public static final field WOODEN_SPEAR Lnet/ccbluex/agent/world/item/Item;
 	public static final field WOODEN_SWORD Lnet/ccbluex/agent/world/item/Item;
 	public static final field WOOL Ljava/util/List;
+	public final fun getGRAVEL ()Lnet/ccbluex/agent/world/item/Item;
 }
 
 public final class net/ccbluex/agent/world/item/UseEffects {

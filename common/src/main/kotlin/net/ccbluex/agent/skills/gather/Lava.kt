@@ -170,7 +170,9 @@ private suspend fun Agent.digToPool(
     goesOn: (BlockPos) -> Boolean,
 ): Boolean {
     if (pickaxeTier() == 0) return false
-    val pools = findPools(fluid) { pool -> walkedTo.none { it.closerThan(pool, 16.0) } && isNear(pool) && !goesOn(pool) }
+    val pools = findPools(fluid) { pool ->
+        walkedTo.none { it.closerThan(pool, 16.0) } && isNear(pool) && !goesOn(pool)
+    }
     return pools.take(MAX_POOLS).any { pool ->
         walkedTo += pool
         listener.step("digging to ${fluid.id.removePrefix("minecraft:")} at ${pool.toShortString()}")

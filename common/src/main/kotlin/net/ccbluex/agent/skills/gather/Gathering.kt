@@ -175,6 +175,7 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
     val player = body.player
     val facing = Direction.fromYRot(player.yRot.toDouble())
     val directions = listOf(facing) + Direction.Plane.HORIZONTAL.filter { it != facing }.shuffled(navigator.random)
+    val beyond = player.blockPosition().relative(facing, CAVE_WIDTH)
     val name = resource.name.lowercase(Locale.ROOT)
     val height = resource.depth
     return when {
@@ -188,12 +189,12 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
         height != null && player.blockY > height + 4 -> {
             listener.step("mining down for $name from y=${player.blockY}")
             digShaft(player.blockY - height) { findBlock(resource, emptySet(), allows) == null } > 0 ||
-                directions.any { digStairsDown(it, 6) > 0 } || crossCave(player.blockPosition().relative(facing, CAVE_WIDTH))
+                directions.any { digStairsDown(it, 6) > 0 } || crossCave(beyond)
         }
         else -> directions.any { direction ->
             listener.step("tunnelling for $name towards $direction at y=${player.blockY}")
             digTunnel(direction, 32) { findBlock(resource, emptySet(), allows) == null } > 0
-        } || crossCave(player.blockPosition().relative(facing, CAVE_WIDTH))
+        } || crossCave(beyond)
     }
 }
 
