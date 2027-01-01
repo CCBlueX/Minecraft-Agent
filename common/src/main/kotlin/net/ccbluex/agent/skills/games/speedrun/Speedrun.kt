@@ -16,42 +16,29 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
-
 package net.ccbluex.agent.skills.games.speedrun
 
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
-import net.ccbluex.agent.skills.dragon.DragonFightOptions
+import net.ccbluex.agent.skills.danger.recover
 import net.ccbluex.agent.skills.dragon.EndRecovery
 import net.ccbluex.agent.skills.dragon.recoverFromDragonKnockback
 import net.ccbluex.agent.skills.games.GameMode
-import net.ccbluex.agent.skills.nether.NetherRegion
 import net.ccbluex.agent.skills.nether.tickNetherDefense
-import net.ccbluex.agent.skills.speedrun.SpeedrunGoal
-import net.ccbluex.agent.skills.speedrun.SpeedrunPlanner
-import net.ccbluex.agent.skills.speedrun.SpeedrunSplit
-import net.ccbluex.agent.skills.stronghold.StrongholdEstimate
 import net.ccbluex.agent.tick.TickScope
+import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.Level
 import org.slf4j.LoggerFactory
-import java.util.function.Consumer
 
 /**
- * Result returned after executing one planned [SpeedrunGoal].
- *
- * @agent gemini-4-neon
- */
-@OptIn(ExperimentalAgentApi::class)
-internal data class GoalOutcome(
-    val estimate: StrongholdEstimate? = null,
-    val dragonBeaten: Boolean = false,
-)
-
-/**
- * Recorded tick timing for one completed or active [SpeedrunSplit].
+ * When a run was in [split], in ticks of the agent.
  *
  * @agent gemini-4-neon
  */
@@ -59,166 +46,197 @@ internal data class GoalOutcome(
 public data class SplitTiming(
     public val split: SpeedrunSplit,
     public val startTick: Long,
-    public val endTick: Long?,
+    public val endTick: Long,
 ) {
-    /**
-     * Elapsed ticks spent in this split once [endTick] is known, else 0.
-     */
     public val durationTicks: Long
-        get() = endTick?.let { (it - startTick).coerceAtLeast(0L) } ?: 0L
+        get() = endTick - startTick
 }
 
 /**
- * Tuning options for the full end-to-end [Speedrun] game mode.
+ * Plays Minecraft from spawn to the dead Ender Dragon: asks the planner for the next goal, plays it, and drops goals
+ * that come to nothing. The round is over once the dragon is beaten, the player died, the time is up or no goal is
+ * left.
  *
  * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class SpeedrunOptions(
-    public val dragonOptions: DragonFightOptions = DragonFightOptions(),
-    public val useNetherBlindTravel: Boolean = true,
-    public val enableVillageShortcut: Boolean = true,
-    public val maxRunTicks: Long = 36000L,
-    public val enableBuriedTreasureShortcut: Boolean = true,
-    public val enableZeroCycle: Boolean = true,
-)
-
-/**
- * Full end-to-end Any% Minecraft speedrun [GameMode]: continuously senses inventory and world structures, queries
- * [SpeedrunPlanner] for the shortest next split action (village/chest opening, inline lava-pool portal cast, Nether
- * fortress/bastion search, blaze hunt, piglin bartering, Nether `/8` blind travel, two-throw stronghold triangulation,
- * safe 2x1 descent, corridor search, spawner neutralization, End portal activation, and one-cycle Ender Dragon fight),
- * and emits live split-timing telemetry through [splitTimings] and [onSplit].
- *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public class Speedrun @JvmOverloads constructor(
     private val options: SpeedrunOptions = SpeedrunOptions(),
-    private val onSplit: Consumer<SplitTiming>? = null,
+    private val listener: SpeedrunListener = SpeedrunListener.NONE,
 ) : GameMode {
 
     private val scope = TickScope(LoggerFactory.getLogger("Agent/Speedrun"))
     private val dangers = Dangers()
+    private val limits = GoalLimits(options.maxAttempts, options.maxGoalTicks)
     private val timings = ArrayList<SplitTiming>()
-    private var started = false
-    private var activeSplit: SpeedrunSplit? = null
-    private var activeStartTick = 0L
-    private var strongholdEstimate: StrongholdEstimate? = null
-    private var dragonBeaten = false
-    private val excludedFortressRegions = HashSet<NetherRegion>()
-    private val excludedBastionRegions = HashSet<NetherRegion>()
+    private var startedAt = NOT_STARTED
+    private var splitStartedAt = 0L
+    private var view: SpeedrunSenses? = null
+    private var nextRecovery = 0L
+    private var playing: Job? = null
+    private var recovery: Job? = null
 
-    override val name: String
-        get() = "Speedrun"
-
-    override var phase: String = SpeedrunSplit.OVERWORLD_GEAR.name
-        private set
-
-    override var goal: String? = null
+    /**
+     * Whether the run is over, won or lost.
+     */
+    public var isOver: Boolean = false
         private set
 
     /**
-     * Current speedrun split being executed.
+     * Whether the Ender Dragon is dead and the player back from the End.
      */
-    public val currentSplit: SpeedrunSplit
-        get() = activeSplit ?: SpeedrunSplit.OVERWORLD_GEAR
+    public var isComplete: Boolean = false
+        private set
+
+    public var currentSplit: SpeedrunSplit = SpeedrunSplit.OVERWORLD_GEAR
+        private set
 
     /**
-     * Whether the Ender Dragon has been defeated and the return portal entered.
-     */
-    public val isComplete: Boolean
-        get() = dragonBeaten
-
-    /**
-     * Snapshot of recorded split timings in execution order.
+     * The splits that ended, in the order they were played.
      */
     public val splitTimings: List<SplitTiming>
         get() = timings.toList()
 
+    override val name: String
+        get() = "Speedrun"
+
+    override val phase: String
+        get() = currentSplit.name
+
+    override var goal: String? = null
+        private set
+
     override fun tick(agent: Agent) {
-        if (!started) {
-            started = true
-            scope.launch { play(agent) }
+        if (isOver) return
+        if (startedAt == NOT_STARTED) {
+            startedAt = agent.ticks
+            splitStartedAt = agent.ticks
+            agent.listener.phase(phase)
+            playing = scope.launch { play(agent) }
         }
-        scope.tick()
+        when {
+            !agent.body.player.isAlive -> end(agent, false, "died")
+            agent.ticks - startedAt >= options.maxRunTicks -> end(agent, false, "out of time")
+            recovery?.isActive == true -> if (!dangers.tick(agent, sheltered = true)) scope.tick()
+            isBeaten(agent) -> recovery = recover(agent)
+            agent.body.level.dimension() == Level.OVERWORLD && dangers.tick(agent, sheltered = false) -> Unit
+            else -> scope.tick()
+        }
+    }
+
+    private fun isBeaten(agent: Agent): Boolean {
+        val player = agent.body.player
+        return player.health <= BEATEN_HEALTH && player.onGround() && !player.isInWater &&
+            player.hurtTime > 0 && agent.ticks >= nextRecovery && agent.body.level.dimension() != Level.END
+    }
+
+    private fun recover(agent: Agent): Job {
+        nextRecovery = agent.ticks + RECOVERY_PAUSE
+        agent.skills.fight?.disengage()
+        playing?.cancel()
+        return scope.launch {
+            agent.recover()
+            playing = scope.launch { play(agent) }
+        }
     }
 
     override fun stop(agent: Agent) {
+        if (startedAt != NOT_STARTED && !isOver && !agent.body.player.isAlive) end(agent, false, "died")
         scope.cancel()
         agent.skills.fight?.disengage()
     }
 
     private suspend fun play(agent: Agent) {
-        val runStart = agent.ticks
-        while (agent.body.player.isAlive && !dragonBeaten && agent.ticks - runStart < options.maxRunTicks) {
+        val senses = view ?: SpeedrunSenses(agent, options).also { view = it }
+        val skills = SpeedrunSkills(agent, options, senses)
+        while (true) {
             if (handleReflexes(agent)) {
                 waitTicks(1)
                 continue
             }
-            val state = senseSpeedrunState(
-                agent = agent,
-                options = options,
-                estimate = strongholdEstimate,
-                dragonBeaten = dragonBeaten,
-                excludedFortressRegions = excludedFortressRegions,
-                excludedBastionRegions = excludedBastionRegions,
+            val state = senses.read { isOpen(agent, it) }
+            val step = options.planner.plan(state).firstOrNull { isOpen(agent, it.goal) }
+            if (step == null) return end(agent, false, "no goal left")
+            enter(agent, step.split)
+            if (step.goal == SpeedrunGoal.Done) return end(agent, true, "dragon beaten")
+            goal = step.goal.label
+            listener.goalStarted(step.goal)
+            val before = agent.ticks
+            val result = attempt(agent, skills, step)
+            val isProgress = result == GoalResult.Reached && senses.read { true }.items != state.items
+            val reason = limits.count(
+                step.goal, result, (agent.ticks - before).toInt(), isProgress,
+                state.dimension, agent.body.player.position(),
             )
-            val step = SpeedrunPlanner.plan(state)
-            enterSplit(agent, step.split)
-            goal = describeGoal(step.goal)
-            if (step.goal == SpeedrunGoal.Done) {
-                completeRun(agent)
-                return
-            }
-            val outcome = executeSpeedrunGoal(
-                agent = agent,
-                goal = step.goal,
-                options = options,
-                estimate = strongholdEstimate,
-                excludedFortressRegions = excludedFortressRegions,
-                excludedBastionRegions = excludedBastionRegions,
-            )
-            outcome.estimate?.let { strongholdEstimate = it }
-            if (outcome.dragonBeaten) {
-                completeRun(agent)
-                return
+            if (reason != null) {
+                agent.listener.step("dropped ${step.goal.label}: $reason")
+                listener.goalDropped(step.goal, reason)
             }
             waitTicks(1)
         }
     }
 
-    private fun completeRun(agent: Agent) {
-        enterSplit(agent, SpeedrunSplit.COMPLETE)
-        finishActiveSplit(agent.ticks)
-        dragonBeaten = true
-        agent.listener.roundEnded(true)
-    }
+    private fun isOpen(agent: Agent, goal: SpeedrunGoal): Boolean =
+        limits.allows(goal, agent.body.level.dimension(), agent.body.player.position())
 
-    private suspend fun handleReflexes(agent: Agent): Boolean {
-        val dim = agent.body.level.dimension()
-        if (dim == Level.NETHER && agent.tickNetherDefense()) return true
-        if (dim == Level.END && EndRecovery.isDangerousFall(agent.body.player, agent.body.level)) {
-            agent.recoverFromDragonKnockback()
-            return true
+    private suspend fun attempt(agent: Agent, skills: SpeedrunSkills, step: SpeedrunStep): GoalResult = supervisorScope {
+        val skill = options.skills[step.split]
+        if (skill != null) {
+            var result: GoalResult? = null
+            tickUntil { ticks ->
+                result = skill.tick(agent, step.goal)
+                result != null || ticks >= options.maxGoalTicks
+            }
+            return@supervisorScope result ?: GoalResult.Failed("took too long")
         }
-        if (dim == Level.OVERWORLD && dangers.tick(agent, sheltered = false)) return true
-        return false
+        val attempt = async { skills.play(step.goal) }
+        tickUntil { ticks -> attempt.isCompleted || ticks >= options.maxGoalTicks }
+        if (!attempt.isCompleted) {
+            attempt.cancelAndJoin()
+            agent.navigator.stop()
+            return@supervisorScope GoalResult.Failed("took too long")
+        }
+        val error = attempt.getCompletionExceptionOrNull() ?: return@supervisorScope attempt.await()
+        agent.logger.warn("{} failed", step.goal.label, error)
+        GoalResult.Failed(error.toString())
     }
 
-    private fun enterSplit(agent: Agent, next: SpeedrunSplit) {
-        if (activeSplit == next) return
-        if (activeSplit != null) finishActiveSplit(agent.ticks)
-        activeSplit = next
-        activeStartTick = agent.ticks
-        phase = next.name
+    private suspend fun handleReflexes(agent: Agent): Boolean = when (agent.body.level.dimension()) {
+        Level.NETHER -> agent.tickNetherDefense()
+        Level.END -> EndRecovery.isDangerousFall(agent.body.player, agent.body.level).also {
+            if (it) agent.recoverFromDragonKnockback()
+        }
+        else -> false
+    }
+
+    private fun enter(agent: Agent, next: SpeedrunSplit) {
+        if (currentSplit == next) return
+        endSplit(agent)
+        currentSplit = next
         agent.listener.phase(next.name)
     }
 
-    private fun finishActiveSplit(now: Long) {
-        val split = activeSplit ?: return
-        val record = SplitTiming(split, activeStartTick, now)
-        timings += record
-        onSplit?.accept(record)
+    private fun endSplit(agent: Agent) {
+        val timing = SplitTiming(currentSplit, splitStartedAt, agent.ticks)
+        timings += timing
+        splitStartedAt = agent.ticks
+        listener.splitEnded(timing)
+    }
+
+    private fun end(agent: Agent, won: Boolean, reason: String) {
+        if (isOver) return
+        isOver = true
+        isComplete = won
+        endSplit(agent)
+        agent.listener.step("the run is over: $reason")
+        agent.navigator.stop()
+        agent.listener.roundEnded(won)
+    }
+
+    private companion object {
+        const val NOT_STARTED = -1L
+        const val BEATEN_HEALTH = 10f
+        const val RECOVERY_PAUSE = 300
     }
 }

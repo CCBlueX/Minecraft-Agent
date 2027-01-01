@@ -24,7 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.portal.PortalResult
-import net.ccbluex.agent.skills.speedrun.SpeedrunHarness
+import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.skills.stronghold.StrongholdEstimate
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.Level

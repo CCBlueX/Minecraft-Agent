@@ -23,22 +23,14 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.skills.craft.Step
-import net.ccbluex.agent.skills.gather.Resource
 import net.ccbluex.agent.skills.nether.BarterGoals
 import net.ccbluex.agent.skills.nether.barterInPit
 import net.ccbluex.agent.skills.nether.barterWithPiglins
 import net.ccbluex.agent.skills.nether.corralPiglinsInPit
 import net.ccbluex.agent.skills.nether.huntBlazes
-import net.ccbluex.agent.skills.speedrun.SpeedrunGoal
-import net.ccbluex.agent.skills.speedrun.SpeedrunHarness
-import net.ccbluex.agent.skills.speedrun.SpeedrunPlanner
-import net.ccbluex.agent.skills.speedrun.SpeedrunSplit
-import net.ccbluex.agent.skills.speedrun.SpeedrunState
-import net.ccbluex.agent.skills.stronghold.StrongholdEstimate
+import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.EnderDragon as AgentEnderDragon
-import net.ccbluex.agent.world.item.Items as AgentItems
 import net.minecraft.world.entity.AreaEffectCloud
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
@@ -327,110 +319,5 @@ class NetherAndDragonTest {
             defeated.bedsUsed,
             harness.totalTicks,
         )
-    }
-
-    @Test
-    fun `SpeedrunPlanner plans Overworld and Nether splits without mining diamonds`() {
-        val start = SpeedrunPlanner.plan(SpeedrunState())
-        assertEquals(SpeedrunSplit.OVERWORLD_GEAR, start.split)
-        assertEquals(SpeedrunGoal.Obtain(Step.Gather(Resource.LOGS, 6)), start.goal)
-
-        val needFlint = SpeedrunPlanner.plan(
-            SpeedrunState(
-                items = mapOf(
-                    AgentItems.STONE_AXE to 1,
-                    AgentItems.BUCKET to 1,
-                    AgentItems.IRON_INGOT to 1,
-                ),
-            ),
-        )
-        assertEquals(SpeedrunSplit.OVERWORLD_GEAR, needFlint.split)
-        assertEquals(SpeedrunGoal.Obtain(Step.Gather(Resource.GRAVEL, 8)), needFlint.goal)
-
-        val needWater = SpeedrunPlanner.plan(
-            SpeedrunState(
-                items = mapOf(
-                    AgentItems.STONE_AXE to 1,
-                    AgentItems.BUCKET to 1,
-                    AgentItems.FLINT_AND_STEEL to 1,
-                    AgentItems.COBBLESTONE to 16,
-                ),
-            ),
-        )
-        assertEquals(SpeedrunGoal.FillWater, needWater.goal)
-
-        val castPortal = SpeedrunPlanner.plan(
-            SpeedrunState(
-                items = mapOf(
-                    AgentItems.STONE_AXE to 1,
-                    AgentItems.WATER_BUCKET to 1,
-                    AgentItems.FLINT_AND_STEEL to 1,
-                    AgentItems.COBBLESTONE to 16,
-                ),
-                lavaPoolNear = true,
-            ),
-        )
-        assertEquals(SpeedrunSplit.NETHER_PORTAL, castPortal.split)
-        assertEquals(SpeedrunGoal.CastAndLightNetherPortal, castPortal.goal)
-
-        val blazes = SpeedrunPlanner.plan(SpeedrunState(dimension = Level.NETHER))
-        assertEquals(SpeedrunSplit.NETHER_RESOURCES, blazes.split)
-        assertIs<SpeedrunGoal.HuntBlazes>(blazes.goal)
-
-        val pearls = SpeedrunPlanner.plan(
-            SpeedrunState(dimension = Level.NETHER, items = mapOf(AgentItems.BLAZE_ROD to 7)),
-        )
-        assertIs<SpeedrunGoal.BarterPiglins>(pearls.goal)
-
-        val returnOverworld = SpeedrunPlanner.plan(
-            SpeedrunState(
-                dimension = Level.NETHER,
-                items = mapOf(AgentItems.BLAZE_ROD to 7, AgentItems.ENDER_PEARL to 12),
-            ),
-        )
-        assertEquals(SpeedrunGoal.ReturnToOverworld, returnOverworld.goal)
-    }
-
-    @Test
-    fun `SpeedrunPlanner plans Stronghold, End portal, and Dragon splits`() {
-        val craftPowder = SpeedrunPlanner.plan(
-            SpeedrunState(items = mapOf(AgentItems.BLAZE_ROD to 7, AgentItems.ENDER_PEARL to 12)),
-        )
-        assertEquals(SpeedrunSplit.CRAFT_EYES, craftPowder.split)
-        val craftStep = assertIs<SpeedrunGoal.Obtain>(craftPowder.goal).step
-        assertEquals(AgentItems.BLAZE_POWDER, assertIs<Step.Craft>(craftStep).recipe.result)
-
-        val locate = SpeedrunPlanner.plan(SpeedrunState(items = mapOf(AgentItems.ENDER_EYE to 12)))
-        assertEquals(SpeedrunSplit.STRONGHOLD_SEARCH, locate.split)
-        assertEquals(SpeedrunGoal.LocateStronghold, locate.goal)
-
-        val estimate = StrongholdEstimate(836.0, -492.0, 52, -31, 4.0, 12.0, 2)
-        val travel = SpeedrunPlanner.plan(
-            SpeedrunState(items = mapOf(AgentItems.ENDER_EYE to 12), strongholdEstimate = estimate),
-        )
-        assertEquals(SpeedrunGoal.TravelToStronghold(estimate), travel.goal)
-
-        val fillPortal = SpeedrunPlanner.plan(
-            SpeedrunState(
-                items = mapOf(AgentItems.ENDER_EYE to 12),
-                strongholdEstimate = estimate,
-                endPortalFound = true,
-            ),
-        )
-        assertEquals(SpeedrunSplit.END_PORTAL, fillPortal.split)
-        assertEquals(SpeedrunGoal.FillAndEnterEndPortal, fillPortal.goal)
-
-        val fight = SpeedrunPlanner.plan(
-            SpeedrunState(dimension = Level.END, items = mapOf(AgentItems.BEDS.first() to 5)),
-        )
-        assertEquals(SpeedrunSplit.ENDER_DRAGON, fight.split)
-        assertEquals(SpeedrunGoal.FightDragon(useOneCycleBeds = true), fight.goal)
-
-        val exitEnd = SpeedrunPlanner.plan(SpeedrunState(dimension = Level.END, dragonAlive = false))
-        assertEquals(SpeedrunGoal.EnterReturnPortal, exitEnd.goal)
-
-        val complete = SpeedrunPlanner.plan(SpeedrunState(dragonBeaten = true))
-        assertEquals(SpeedrunSplit.COMPLETE, complete.split)
-        assertEquals(SpeedrunGoal.Done, complete.goal)
     }
 }

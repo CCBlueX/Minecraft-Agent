@@ -1,0 +1,169 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.ccbluex.agent.skills.games.speedrun
+
+import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Ending
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.craft.Step
+import net.ccbluex.agent.skills.craft.craft
+import net.ccbluex.agent.skills.craft.smelt
+import net.ccbluex.agent.skills.dragon.DragonResult
+import net.ccbluex.agent.skills.dragon.fightEnderDragon
+import net.ccbluex.agent.skills.gather.explore
+import net.ccbluex.agent.skills.gather.fillWater
+import net.ccbluex.agent.skills.gather.findLavaPool
+import net.ccbluex.agent.skills.gather.gather
+import net.ccbluex.agent.skills.gather.huntFor
+import net.ccbluex.agent.skills.goTo
+import net.ccbluex.agent.skills.nether.BarterGoals
+import net.ccbluex.agent.skills.nether.BastionRouting
+import net.ccbluex.agent.skills.nether.NetherStructure
+import net.ccbluex.agent.skills.nether.barterWithPiglins
+import net.ccbluex.agent.skills.nether.huntBlazes
+import net.ccbluex.agent.skills.nether.netherBlindTravel
+import net.ccbluex.agent.skills.nether.raidBastionForGold
+import net.ccbluex.agent.skills.nether.searchNetherStructure
+import net.ccbluex.agent.skills.portal.PortalResult
+import net.ccbluex.agent.skills.portal.castAndLightNetherPortal
+import net.ccbluex.agent.skills.portal.enterNetherPortal
+import net.ccbluex.agent.skills.stronghold.digDownTwoByOne
+import net.ccbluex.agent.skills.stronghold.enterEndPortal
+import net.ccbluex.agent.skills.stronghold.locateStronghold
+import net.ccbluex.agent.skills.stronghold.prepareAndEnterEndPortal
+import net.ccbluex.agent.skills.stronghold.searchStrongholdForPortalRoom
+import net.ccbluex.agent.world.item.Items
+
+/**
+ * Plays every [SpeedrunGoal] with the skill made for it.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+@OptIn(ExperimentalAgentApi::class)
+internal class SpeedrunSkills(
+    private val agent: Agent,
+    private val options: SpeedrunOptions,
+    private val senses: SpeedrunSenses,
+) {
+
+    suspend fun play(goal: SpeedrunGoal): GoalResult = when (goal) {
+        is SpeedrunGoal.Obtain -> obtain(goal.step)
+        is SpeedrunGoal.LootVillage -> agent.lootVillage().tookAnything.orFailed("nothing to take")
+        is SpeedrunGoal.LootChest -> (agent.lootSpeedrunChest(goal.at) > 0).orFailed("nothing to take")
+        is SpeedrunGoal.ExcavateBuriedTreasure -> excavate(goal.at)
+        is SpeedrunGoal.VisitStructure -> travelTo(goal.at.x, goal.at.z, 12.0)
+        SpeedrunGoal.Explore -> agent.explore().orFailed("no way on")
+        SpeedrunGoal.FindLava -> agent.findLavaPool().orFailed("no way on")
+        SpeedrunGoal.FillWater -> agent.fillWater().orFailed("no water reached")
+        SpeedrunGoal.CastNetherPortal -> agent.castAndLightNetherPortal().toGoalResult()
+        SpeedrunGoal.EnterNetherPortal, SpeedrunGoal.ReturnToOverworld ->
+            agent.enterNetherPortal().orFailed("no portal entered")
+        is SpeedrunGoal.SearchNether -> search(goal.structure)
+        is SpeedrunGoal.HuntBlazes -> agent.huntBlazes(targetRods = goal.rods).orFailed("too few rods")
+        is SpeedrunGoal.BarterPiglins -> barter(goal.pearls)
+        is SpeedrunGoal.BlindTravel -> blindTravel(goal)
+        SpeedrunGoal.LocateStronghold -> locateStronghold()
+        is SpeedrunGoal.TravelToStronghold -> travelTo(goal.estimate.staircaseX, goal.estimate.staircaseZ, 6.0)
+        is SpeedrunGoal.DescendToStronghold ->
+            (agent.digDownTwoByOne() != null).orFailed("the shaft was not safe to dig")
+        SpeedrunGoal.SearchPortalRoom ->
+            (agent.searchStrongholdForPortalRoom() != null).orFailed("no portal room found")
+        SpeedrunGoal.EnterEndPortal -> agent.prepareAndEnterEndPortal().orFailed("End portal not entered")
+        SpeedrunGoal.FightDragon -> fightDragon()
+        SpeedrunGoal.EnterReturnPortal -> leaveEnd()
+        SpeedrunGoal.Done -> GoalResult.Reached
+    }
+
+    private suspend fun obtain(step: Step): GoalResult = when (step) {
+        is Step.Gather -> agent.gather(step.resource, step.count).orFailed("none in reach")
+        is Step.Hunt -> agent.huntFor(step.prey).orFailed("none in reach")
+        is Step.Craft -> (agent.craft(step.recipe, step.times) > 0).orFailed("could not craft")
+        is Step.Smelt -> (agent.smelt(step.input, step.count, step.fuels) > 0).orFailed("could not smelt")
+        is Step.Stuck -> GoalResult.Failed(step.reason)
+    }
+
+    private suspend fun excavate(at: BlockPos): GoalResult {
+        val walk = travelTo(at.x, at.z, 24.0)
+        if (walk is GoalResult.Failed) return walk
+        return (agent.excavateBuriedTreasure(at.x shr 4, at.z shr 4) > 0).orFailed("no chest there")
+    }
+
+    private suspend fun travelTo(x: Int, z: Int, radius: Double): GoalResult {
+        val goal = Vec3(x + 0.5, agent.body.player.y, z + 0.5)
+        return (agent.goTo(goal, radius) == Ending.ARRIVED).orFailed("no way there")
+    }
+
+    private suspend fun search(structure: NetherStructure): GoalResult {
+        val excluded = when (structure) {
+            NetherStructure.FORTRESS -> senses.regionsWithoutFortress
+            NetherStructure.BASTION -> senses.regionsWithoutBastion
+        }
+        return (agent.searchNetherStructure(structure, excludedRegions = excluded) != null).orFailed("none found")
+    }
+
+    private suspend fun barter(pearls: Int): GoalResult {
+        val body = agent.body
+        if (body.player.inventory.countItem(Items.GOLD_INGOT) < pearls &&
+            BastionRouting.scan(body.level, body.player.blockPosition(), radius = 24) != null
+        ) {
+            agent.raidBastionForGold()
+        }
+        return agent.barterWithPiglins(BarterGoals(enderPearls = pearls)).orFailed("too few pearls")
+    }
+
+    private suspend fun blindTravel(goal: SpeedrunGoal.BlindTravel): GoalResult {
+        val exit = agent.netherBlindTravel(goal.netherX, goal.netherZ)
+        return if (exit is PortalResult.Lit) {
+            agent.enterNetherPortal().orFailed("no portal entered")
+        } else {
+            exit.toGoalResult()
+        }
+    }
+
+    private suspend fun locateStronghold(): GoalResult {
+        val estimate = agent.locateStronghold() ?: return GoalResult.Failed("the eyes gave no bearing")
+        senses.stronghold = estimate
+        return GoalResult.Reached
+    }
+
+    private suspend fun fightDragon(): GoalResult = when (val result = agent.fightEnderDragon(options.dragonOptions)) {
+        is DragonResult.Defeated -> {
+            senses.dragonBeaten = result.enteredReturnPortal
+            GoalResult.Reached
+        }
+        is DragonResult.Failed -> GoalResult.Failed(result.reason)
+    }
+
+    private suspend fun leaveEnd(): GoalResult {
+        senses.dragonBeaten = agent.enterEndPortal(radius = 16)
+        return senses.dragonBeaten.orFailed("return portal not entered")
+    }
+
+    private fun Boolean.orFailed(reason: String): GoalResult =
+        if (this) GoalResult.Reached else GoalResult.Failed(reason)
+
+    private fun PortalResult.toGoalResult(): GoalResult = when (this) {
+        is PortalResult.Lit -> GoalResult.Reached
+        is PortalResult.Built -> GoalResult.Failed("the frame did not light")
+        is PortalResult.Failed -> GoalResult.Failed(reason)
+    }
+}

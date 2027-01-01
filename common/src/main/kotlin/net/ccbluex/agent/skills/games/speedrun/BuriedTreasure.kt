@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.speedrun
+package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
@@ -98,31 +98,6 @@ public object BuriedTreasure {
         return BuriedTreasureSite(chunkX, chunkZ, x, z, surfaceY, isBeach)
     }
 
-    /**
-     * Candidate chunk-`(9, 9)` columns within [chunkRadius] chunks of [origin], prioritizing beach/ocean overburden
-     * and nearest distance.
-     */
-    @JvmStatic
-    @JvmOverloads
-    public fun findNearbySites(
-        level: BlockGetter,
-        origin: BlockPos,
-        chunkRadius: Int = 1,
-    ): List<BuriedTreasureSite> {
-        val baseCx = origin.x shr 4
-        val baseCz = origin.z shr 4
-        val sites = ArrayList<BuriedTreasureSite>()
-        for (cx in (baseCx - chunkRadius)..(baseCx + chunkRadius)) {
-            for (cz in (baseCz - chunkRadius)..(baseCz + chunkRadius)) {
-                findCandidateSite(level, cx, cz, origin.y)?.let(sites::add)
-            }
-        }
-        return sites.sortedWith(
-            compareByDescending<BuriedTreasureSite> { it.isBeachOverburden }
-                .thenBy { it.surfacePos.distSqr(origin) },
-        )
-    }
-
     internal fun findSurfaceY(level: BlockGetter, x: Int, z: Int, referenceY: Int): Int? {
         for (y in (referenceY + VERTICAL_SCAN_RANGE) downTo (referenceY - VERTICAL_SCAN_RANGE)) {
             val pos = BlockPos(x, y, z)
@@ -161,24 +136,6 @@ public suspend fun Agent.excavateBuriedTreasure(
     }
     val chest = digColumnForChest(site.surfacePos, maxDepth) ?: return 0
     return lootSpeedrunChest(chest)
-}
-
-/**
- * Probes nearby chunk-`(9, 9)` columns within [chunkRadius] chunks for a buried treasure chest and loots it; returns
- * the number of speedrun stacks taken.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-@JvmOverloads
-public suspend fun Agent.excavateNearestBuriedTreasure(chunkRadius: Int = 1, maxDepth: Int = 10): Int {
-    val sites = BuriedTreasure.findNearbySites(body.level, body.player.blockPosition(), chunkRadius)
-    for (site in sites) {
-        if (!body.player.isAlive) break
-        val taken = excavateBuriedTreasure(site.chunkX, site.chunkZ, maxDepth)
-        if (taken > 0) return taken
-    }
-    return 0
 }
 
 private suspend fun Agent.digColumnForChest(top: BlockPos, maxDepth: Int): BlockPos? {

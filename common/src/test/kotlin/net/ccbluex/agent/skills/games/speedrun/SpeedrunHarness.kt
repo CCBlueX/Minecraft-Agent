@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.speedrun
+package net.ccbluex.agent.skills.games.speedrun
 
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
@@ -26,6 +26,8 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.forwardImpulse
 import net.ccbluex.agent.math.strafeImpulse
 import net.ccbluex.agent.navigation.BreakableBlocks
+import net.ccbluex.agent.navigation.Listener
+import net.ccbluex.agent.navigation.NavigationRuntime
 import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.navigation.Options
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
@@ -36,6 +38,7 @@ import net.ccbluex.agent.simulation.BlockGrid
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentListener
+import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.games.GameMode
 import net.ccbluex.agent.tick.TickScope
@@ -67,8 +70,7 @@ import net.minecraft.world.item.alchemy.PotionContents
 import net.minecraft.world.item.alchemy.Potions
 import net.minecraft.world.level.block.Blocks
 import org.slf4j.LoggerFactory
-import java.util.concurrent.ForkJoinPool
-import java.util.concurrent.TimeUnit
+import java.util.Random
 import net.minecraft.world.level.block.state.BlockState as McBlockState
 import net.minecraft.world.phys.Vec3 as McVec3
 
@@ -99,6 +101,8 @@ internal class SpeedrunHarness(
         private set
     var mlgSaves: Int = 0
         private set
+
+    val roundsEnded = ArrayList<Boolean>()
 
     internal val chests = HashMap<BlockPos, MutableList<ItemStack>>()
     internal var openChestPos: BlockPos? = null
@@ -139,15 +143,22 @@ internal class SpeedrunHarness(
     val body: HarnessBody = HarnessBody(this)
     val navigator: Navigator = Navigator(
         body,
-        options = Options(canBreak = true, canPlace = true, breakableBlocks = BreakableBlocks.NATURAL),
+        Options(canBreak = true, canPlace = true, breakableBlocks = BreakableBlocks.NATURAL),
+        Listener.NONE,
+        NavigationRuntime.ticked(Random(0)) { totalTicks.toLong() },
     )
     val agent: Agent = Agent(
         body,
         navigator,
         Skills(),
+        Personality.BALANCED,
         listener = object : AgentListener {
             override fun step(description: String) {
                 LoggerFactory.getLogger("SpeedrunHarness").info("AGENT STEP: {}", description)
+            }
+
+            override fun roundEnded(won: Boolean) {
+                roundsEnded += won
             }
         },
     )
@@ -227,7 +238,6 @@ internal class SpeedrunHarness(
         try {
             while (!done() && elapsed < maxTicks) {
                 agent.tick()
-                ForkJoinPool.commonPool().awaitQuiescence(50, TimeUnit.MILLISECONDS)
                 stepWorldTick()
                 elapsed++
                 totalTicks++
@@ -257,7 +267,6 @@ internal class SpeedrunHarness(
         while (!done && elapsed < maxTicks) {
             scope.tick()
             agent.tick()
-            ForkJoinPool.commonPool().awaitQuiescence(50, TimeUnit.MILLISECONDS)
             stepWorldTick()
             elapsed++
             totalTicks++

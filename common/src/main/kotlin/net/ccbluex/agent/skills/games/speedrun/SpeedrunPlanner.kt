@@ -1,0 +1,208 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+package net.ccbluex.agent.skills.games.speedrun
+
+import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.craft.nextStep
+import net.ccbluex.agent.skills.eat.Eat
+import net.ccbluex.agent.skills.gather.Prey
+import net.ccbluex.agent.skills.gather.Resource
+import net.ccbluex.agent.skills.nether.NetherStructure
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.Items
+import net.ccbluex.agent.skills.craft.Step as CraftStep
+
+/**
+ * Chooses what a run does next.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
+public fun interface SpeedrunPlanner {
+
+    /**
+     * What to do in [state], the best first. The run plays the first one it has not dropped; with none left it ends.
+     */
+    public fun plan(state: SpeedrunState): List<SpeedrunStep>
+
+    public companion object {
+
+        /**
+         * The shortest way to the dragon; the list it returns can be added to, thinned out or put in another order.
+         */
+        @JvmField
+        public val ANY_PERCENT: SpeedrunPlanner = SpeedrunPlanner { AnyPercentPlan(it).steps() }
+    }
+}
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+@OptIn(ExperimentalAgentApi::class)
+private class AnyPercentPlan(private val state: SpeedrunState) {
+
+    private val eyes = state.count(Items.ENDER_EYE)
+    private val powder = state.count(Items.BLAZE_POWDER) + state.count(Items.BLAZE_ROD) * 2
+    private val pearls = state.count(Items.ENDER_PEARL)
+    private val hasBucket = state.count(BUCKETS) > 0
+    private val hasIgniter = state.count(IGNITERS) > 0
+    private val hasPortalObsidian = state.count(Items.OBSIDIAN) >= PORTAL_OBSIDIAN
+
+    fun steps(): List<SpeedrunStep> = when {
+        state.dragonBeaten -> SpeedrunSplit.COMPLETE.of(SpeedrunGoal.Done)
+        state.dimension == Level.END -> end()
+        state.dimension == Level.NETHER -> nether()
+        else -> overworld()
+    }
+
+    private fun end() = SpeedrunSplit.ENDER_DRAGON.of(
+        if (state.dragonAlive) SpeedrunGoal.FightDragon else SpeedrunGoal.EnterReturnPortal,
+    )
+
+    private fun nether(): List<SpeedrunStep> {
+        val missing = (EYES - eyes).coerceAtLeast(0)
+        return when {
+            powder < missing && !state.fortressNear ->
+                SpeedrunSplit.NETHER_RESOURCES.of(
+                    known(StructureKind.FORTRESS), SpeedrunGoal.SearchNether(NetherStructure.FORTRESS),
+                    SpeedrunGoal.Explore,
+                )
+            powder < missing -> {
+                val rods = (missing - state.count(Items.BLAZE_POWDER) + 1) / 2
+                SpeedrunSplit.NETHER_RESOURCES.of(
+                    SpeedrunGoal.HuntBlazes(maxOf(rods, BLAZE_RODS)), SpeedrunGoal.Explore,
+                )
+            }
+            pearls < missing -> SpeedrunSplit.NETHER_RESOURCES.of(
+                SpeedrunGoal.BarterPiglins(missing).takeIf {
+                    state.bastionNear || state.count(Items.GOLD_INGOT) >= BARTER_GOLD
+                },
+                known(StructureKind.BASTION),
+                SpeedrunGoal.SearchNether(NetherStructure.BASTION),
+                SpeedrunGoal.Explore,
+            )
+            else -> SpeedrunSplit.CRAFT_EYES.of(blindTravel(), SpeedrunGoal.ReturnToOverworld, SpeedrunGoal.Explore)
+        }
+    }
+
+    private fun blindTravel(): SpeedrunGoal? {
+        if (!hasPortalObsidian || !hasIgniter) return null
+        val target = state.strongholdEstimate?.let { it.netherX to it.netherZ } ?: state.netherBlindTarget
+        return target?.let { (x, z) -> SpeedrunGoal.BlindTravel(x, z) }
+    }
+
+    private fun overworld(): List<SpeedrunStep> {
+        val explore = SpeedrunSplit.OVERWORLD_GEAR.of(SpeedrunGoal.Explore)
+        if (state.endPortalLit) return SpeedrunSplit.END_PORTAL.of(SpeedrunGoal.EnterEndPortal) + explore
+        if (eyes + minOf(powder, pearls) >= EYES) return stronghold() + explore
+        val gear = gear()
+        val next = when {
+            state.netherPortalLit && hasIgniter && state.count(WEAPONS) > 0 ->
+                SpeedrunSplit.NETHER_PORTAL.of(SpeedrunGoal.EnterNetherPortal)
+            gear != null -> SpeedrunSplit.OVERWORLD_GEAR.of(gear)
+            else -> SpeedrunSplit.NETHER_PORTAL.of(
+                SpeedrunGoal.CastNetherPortal.takeIf {
+                    state.ruinedPortalNear || state.lavaPoolNear || state.magmaRavineNear || hasPortalObsidian
+                },
+                known(StructureKind.RUINED_PORTAL),
+                SpeedrunGoal.FindLava,
+            )
+        }
+        return SpeedrunSplit.OVERWORLD_GEAR.of(food()) + SpeedrunSplit.OVERWORLD_GEAR.of(*shortcuts()) + next + explore
+    }
+
+    private fun food(): SpeedrunGoal? = when {
+        state.food >= MEALS -> null
+        state.count(Items.HAY_BLOCK) > 0 -> obtain(setOf(Items.BREAD), BREAD_PER_HAY)
+        state.preyNear || state.food == 0 && state.foodLevel <= Eat.HUNGRY -> SpeedrunGoal.Obtain(CraftStep.Hunt(Prey.FOOD))
+        else -> null
+    }
+
+    private fun shortcuts(): Array<SpeedrunGoal?> {
+        val needsGear = !hasBucket || !hasIgniter
+        if (!needsGear && state.count(Items.BEDS) >= ONE_CYCLE_BEDS && state.food > 0) return emptyArray()
+        return arrayOf(
+            state.village?.let(SpeedrunGoal::LootVillage),
+            state.buriedTreasure?.takeIf { needsGear }?.let(SpeedrunGoal::ExcavateBuriedTreasure),
+            state.lootChest?.takeIf { needsGear }?.let(SpeedrunGoal::LootChest),
+            known(StructureKind.VILLAGE).takeIf { needsGear },
+        )
+    }
+
+    private fun gear(): SpeedrunGoal? = when {
+        state.count(WEAPONS) == 0 -> obtain(setOf(Items.STONE_AXE), 1)
+        ironMissing() > 0 -> obtain(setOf(Items.IRON_INGOT), ironMissing())
+        !hasBucket && !state.ruinedPortalNear -> obtain(setOf(Items.BUCKET), 1)
+        state.count(Items.SHIELD) == 0 && !state.ruinedPortalNear -> obtain(setOf(Items.SHIELD), 1)
+        !hasIgniter -> obtain(setOf(Items.FLINT_AND_STEEL), 1)
+        hasPortalObsidian || state.ruinedPortalNear -> null
+        state.count(Items.WATER_BUCKET) == 0 && !state.magmaRavineNear -> SpeedrunGoal.FillWater
+        state.count(MOLD_BLOCKS) < MOLD_BLOCK_COUNT -> obtain(Resource.STONE.drops, MOLD_BLOCK_COUNT)
+        else -> null
+    }
+
+    private fun ironMissing(): Int {
+        if (state.ruinedPortalNear) return 0
+        val needed = (if (hasBucket) 0 else 3) + (if (state.count(Items.SHIELD) > 0) 0 else 1) + (if (hasIgniter) 0 else 1)
+        return if (state.count(Items.IRON_INGOT) < needed) needed else 0
+    }
+
+    private fun stronghold(): List<SpeedrunStep> {
+        if (eyes < EYES) obtain(setOf(Items.ENDER_EYE), EYES)?.let { return SpeedrunSplit.CRAFT_EYES.of(it) }
+        if (state.endPortalFound) return SpeedrunSplit.END_PORTAL.of(SpeedrunGoal.EnterEndPortal)
+        val estimate = state.strongholdEstimate
+        return SpeedrunSplit.STRONGHOLD_SEARCH.of(
+            when {
+                state.inStronghold -> SpeedrunGoal.SearchPortalRoom
+                estimate == null -> SpeedrunGoal.LocateStronghold
+                state.aboveStronghold -> SpeedrunGoal.DescendToStronghold(estimate)
+                else -> SpeedrunGoal.TravelToStronghold(estimate)
+            },
+        )
+    }
+
+    private fun known(kind: StructureKind): SpeedrunGoal? =
+        state.knownStructures.firstOrNull { it.kind == kind }?.let { SpeedrunGoal.VisitStructure(kind, it.pos) }
+
+    private fun obtain(items: Set<Item>, count: Int): SpeedrunGoal? =
+        nextStep(items, count, state.items, state.tableNear, state.furnaceNear)?.let(SpeedrunGoal::Obtain)
+
+    private fun SpeedrunSplit.of(vararg goals: SpeedrunGoal?): List<SpeedrunStep> =
+        goals.filterNotNull().map { SpeedrunStep(this, it) }
+
+    private companion object {
+        const val EYES = 12
+        const val BLAZE_RODS = 7
+        const val ONE_CYCLE_BEDS = 5
+        const val MOLD_BLOCK_COUNT = 12
+        const val BARTER_GOLD = 12
+        const val PORTAL_OBSIDIAN = 10
+        const val BREAD_PER_HAY = 3
+        const val MEALS = 4
+        val WEAPONS = setOf(
+            Items.STONE_AXE, Items.STONE_SWORD, Items.IRON_AXE, Items.IRON_SWORD,
+            Items.DIAMOND_AXE, Items.DIAMOND_SWORD, Items.NETHERITE_AXE, Items.NETHERITE_SWORD,
+        )
+        val BUCKETS = setOf(Items.BUCKET, Items.WATER_BUCKET, Items.LAVA_BUCKET)
+        val IGNITERS = setOf(Items.FLINT_AND_STEEL, Items.FIRE_CHARGE)
+        val MOLD_BLOCKS = setOf(Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.BLACKSTONE)
+    }
+}

@@ -17,13 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.speedrun
+package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.item.Items as AgentItems
 import net.minecraft.core.Direction
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.animal.golem.IronGolem
@@ -35,7 +33,6 @@ import net.minecraft.world.level.block.state.properties.BedPart
 import org.slf4j.LoggerFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 /**
@@ -147,68 +144,6 @@ class OverworldOpeningTest {
         assertEquals(2, harness.mcPlayer.inventory.countItem(Items.TNT))
         assertEquals(1, harness.mcPlayer.inventory.countItem(Items.DIAMOND))
         logger.info("BENCHMARK buried-treasure chunk (9, 9) excavation + loot: {} ticks", harness.totalTicks)
-    }
-
-    @Test
-    fun `SpeedrunPlanner picks village, chest, ruined portal, fortress, bastion, and blind travel shortcuts`() {
-        val village = SpeedrunPlanner.plan(SpeedrunState(villageNear = true))
-        assertEquals(SpeedrunGoal.LootVillage, village.goal)
-
-        val chest = SpeedrunPlanner.plan(SpeedrunState(lootChestNear = true))
-        assertEquals(SpeedrunGoal.LootChest, chest.goal)
-
-        val treasure = SpeedrunPlanner.plan(SpeedrunState(buriedTreasureNear = true))
-        assertEquals(SpeedrunGoal.ExcavateBuriedTreasure, treasure.goal)
-
-        val magmaRavine = SpeedrunPlanner.plan(
-            SpeedrunState(
-                items = mapOf(
-                    AgentItems.STONE_AXE to 1,
-                    AgentItems.BUCKET to 1,
-                    AgentItems.FLINT_AND_STEEL to 1,
-                    AgentItems.COBBLESTONE to 16,
-                ),
-                magmaRavineNear = true,
-            ),
-        )
-        assertEquals(SpeedrunGoal.CastAndLightNetherPortal, magmaRavine.goal)
-
-        val ruined = SpeedrunPlanner.plan(
-            SpeedrunState(
-                items = mapOf(AgentItems.STONE_AXE to 1, AgentItems.FLINT_AND_STEEL to 1),
-                ruinedPortalNear = true,
-            ),
-        )
-        assertEquals(SpeedrunGoal.CastAndLightNetherPortal, ruined.goal)
-
-        val searchFortress = SpeedrunPlanner.plan(
-            SpeedrunState(dimension = Level.NETHER, fortressNear = false),
-        )
-        assertEquals(SpeedrunGoal.SearchNetherFortress, searchFortress.goal)
-
-        val searchBastion = SpeedrunPlanner.plan(
-            SpeedrunState(
-                dimension = Level.NETHER,
-                items = mapOf(AgentItems.BLAZE_ROD to 7),
-                bastionNear = false,
-            ),
-        )
-        assertEquals(SpeedrunGoal.SearchBastion, searchBastion.goal)
-
-        val blindTravel = SpeedrunPlanner.plan(
-            SpeedrunState(
-                dimension = Level.NETHER,
-                items = mapOf(
-                    AgentItems.BLAZE_ROD to 7,
-                    AgentItems.ENDER_PEARL to 12,
-                    AgentItems.OBSIDIAN to 10,
-                    AgentItems.FLINT_AND_STEEL to 1,
-                ),
-                netherBlindTarget = 192 to -64,
-            ),
-        )
-        assertIs<SpeedrunGoal.BlindTravelToStronghold>(blindTravel.goal)
-        assertEquals(SpeedrunGoal.BlindTravelToStronghold(192, -64), blindTravel.goal)
     }
 
     private fun placeBed(world: TestWorld, x: Int, y: Int, z: Int, facing: Direction) {

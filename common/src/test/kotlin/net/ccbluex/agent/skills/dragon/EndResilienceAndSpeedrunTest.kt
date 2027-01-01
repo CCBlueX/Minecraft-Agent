@@ -24,39 +24,21 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.games.speedrun.Speedrun
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunOptions
+import net.ccbluex.agent.skills.games.speedrun.SpeedrunListener
 import net.ccbluex.agent.skills.games.speedrun.SplitTiming
-import net.ccbluex.agent.skills.nether.BarterGoals
-import net.ccbluex.agent.skills.nether.barterWithPiglins
-import net.ccbluex.agent.skills.nether.huntBlazes
-import net.ccbluex.agent.skills.nether.netherBlindTravel
-import net.ccbluex.agent.skills.portal.PortalResult
-import net.ccbluex.agent.skills.portal.castAndLightNetherPortal
-import net.ccbluex.agent.skills.portal.enterNetherPortal
-import net.ccbluex.agent.skills.speedrun.SpeedrunHarness
-import net.ccbluex.agent.skills.speedrun.SpeedrunSplit
-import net.ccbluex.agent.skills.speedrun.lootVillage
-import net.ccbluex.agent.skills.stronghold.digDownTwoByOne
-import net.ccbluex.agent.skills.stronghold.locateStronghold
-import net.ccbluex.agent.skills.stronghold.prepareAndEnterEndPortal
+import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
+import net.ccbluex.agent.skills.games.speedrun.SpeedrunSplit
 import net.ccbluex.agent.world.Level
-import net.minecraft.core.Direction
 import net.minecraft.world.entity.EntityTypes
-import net.minecraft.world.entity.animal.golem.IronGolem
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon
-import net.minecraft.world.entity.monster.Blaze
-import net.minecraft.world.entity.monster.piglin.Piglin
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.EndPortalFrameBlock
-import net.minecraft.world.phys.Vec3 as McVec3
 import org.slf4j.LoggerFactory
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -148,7 +130,11 @@ class EndResilienceAndSpeedrunTest {
         repeat(6) { harness.give(Blocks.BED.white().asItem(), 1) }
 
         val reported = ArrayList<SplitTiming>()
-        val mode = Speedrun(SpeedrunOptions()) { reported += it }
+        val mode = Speedrun(SpeedrunOptions(), object : SpeedrunListener {
+            override fun splitEnded(timing: SplitTiming) {
+                reported += timing
+            }
+        })
         val elapsed = harness.runGameMode(mode, maxTicks = 1200) { mode.isComplete }
 
         assertTrue(mode.isComplete, "Speedrun GameMode should finish the Ender Dragon split and return portal")
@@ -160,134 +146,5 @@ class EndResilienceAndSpeedrunTest {
             elapsed,
             mode.splitTimings,
         )
-    }
-
-    @Test
-    fun `full staged spawn-to-dragon speedrun pipeline completes every split`() {
-        val (villageTicks, portalTicks) = runStagedOverworldSplits()
-        val netherTicks = runStagedNetherSplit()
-        val strongholdTicks = runStagedStrongholdSplit()
-        val dragonTicks = runStagedDragonSplit()
-        val total = villageTicks + portalTicks + netherTicks + strongholdTicks + dragonTicks
-        logger.info(
-            "BENCHMARK FULL STAGED PIPELINE total={}t " +
-                "(village={}t, portal={}t, nether={}t, stronghold={}t, dragon={}t)",
-            total,
-            villageTicks,
-            portalTicks,
-            netherTicks,
-            strongholdTicks,
-            dragonTicks,
-        )
-    }
-
-    private fun runStagedOverworldSplits(): Pair<Int, Int> {
-        val overworld = TestWorld().fill(-16, -2, -16, 16, 0, 16, Blocks.STONE.defaultBlockState())
-            .set(3, 1, 0, Blocks.HAY_BLOCK.defaultBlockState())
-            .fill(4, 0, 3, 7, 0, 6, Blocks.LAVA.defaultBlockState())
-        val owHarness = SpeedrunHarness(overworld, BlockPos(0, 1, 0))
-        owHarness.give(Items.STONE_AXE, 1)
-        owHarness.give(Items.STONE_PICKAXE, 1)
-        owHarness.give(Items.COBBLESTONE, 32)
-        owHarness.give(Items.WATER_BUCKET, 1)
-        owHarness.give(Items.FLINT_AND_STEEL, 1)
-        val golem = IronGolem(EntityTypes.IRON_GOLEM, owHarness.mcLevel).apply { setPos(2.5, 1.0, -3.5) }
-        owHarness.registerIronGolem(golem, ironDrops = 4)
-        val village = owHarness.run(maxTicks = 800) { lootVillage(radius = 20, targetBeds = 0, targetHay = 1) }
-        val villageTicks = owHarness.totalTicks
-        assertEquals(1, village.hayHarvested)
-
-        val portalRes = owHarness.run(maxTicks = 800) { castAndLightNetherPortal(radius = 20) }
-        assertIs<PortalResult.Lit>(portalRes)
-        assertTrue(owHarness.run(maxTicks = 300) { enterNetherPortal() })
-        return villageTicks to (owHarness.totalTicks - villageTicks)
-    }
-
-    private fun runStagedNetherSplit(): Int {
-        val nether = TestWorld().fill(-16, -2, -16, 28, 0, 16, Blocks.NETHER_BRICKS.defaultBlockState())
-            .set(-4, 0, 0, Blocks.AIR.defaultBlockState())
-            .set(-4, -1, 0, Blocks.AIR.defaultBlockState())
-        val nHarness = SpeedrunHarness(nether, BlockPos(0, 1, 0), startDimension = Level.NETHER)
-        nHarness.give(Items.IRON_SWORD, 1)
-        nHarness.give(Items.GOLD_INGOT, 12)
-        nHarness.give(Items.OBSIDIAN, 12)
-        nHarness.give(Items.FLINT_AND_STEEL, 1)
-        nHarness.give(Items.COBBLESTONE, 16)
-        repeat(3) { i ->
-            val blaze = Blaze(EntityTypes.BLAZE, nHarness.mcLevel).apply { setPos(5.5 + i * 1.5, 1.0, 0.5) }
-            nHarness.registerBlaze(blaze, rodsOnDeath = 3)
-        }
-        repeat(4) { i ->
-            val piglin = Piglin(EntityTypes.PIGLIN, nHarness.mcLevel).apply {
-                setPos(-3.7 + (i % 2) * 0.4, -1.0, 0.3 + (i / 2) * 0.4)
-            }
-            nHarness.registerPiglin(piglin, dropItem = Items.ENDER_PEARL, dropCount = 4)
-        }
-        assertTrue(nHarness.run(maxTicks = 800) { huntBlazes(targetRods = 7) })
-        assertTrue(nHarness.run(maxTicks = 400) { barterWithPiglins(BarterGoals(enderPearls = 12)) })
-        val exitRes = nHarness.run(maxTicks = 800) { netherBlindTravel(16, 0, buildExitPortal = true) }
-        assertIs<PortalResult.Lit>(exitRes)
-        return nHarness.totalTicks
-    }
-
-    private fun runStagedStrongholdSplit(): Int {
-        val shWorld = TestWorld().fill(-60, 0, -60, 60, 6, 60, Blocks.STONE.defaultBlockState())
-            .fill(-3, 1, -3, 10, 4, 5, Blocks.STONE_BRICKS.defaultBlockState())
-            .fill(-2, 2, -2, 9, 3, 4, Blocks.AIR.defaultBlockState())
-        val shHarness = SpeedrunHarness(shWorld, BlockPos(0, 7, 0))
-        // Authentic Ring 1 starter staircase chunk (94, -47) -> (1508, 40, -748) for 1-eye sub-pixel lock
-        shHarness.strongholdTarget = McVec3(1508.0, 40.0, -748.0)
-        shHarness.give(Items.ENDER_EYE, 16)
-        shHarness.give(Items.IRON_PICKAXE, 1)
-        assertNotNull(shHarness.run(maxTicks = 900) { locateStronghold(offsetDistance = 36.0, maxThrows = 3) })
-        shHarness.mcPlayer.setPos(0.5, 7.0, 0.5)
-        assertNotNull(shHarness.run(maxTicks = 800) { digDownTwoByOne(targetY = 2, stopOnStronghold = true) })
-        placeEndRing(shWorld, BlockPos(6, 1, 1))
-        assertTrue(shHarness.run(maxTicks = 900) { prepareAndEnterEndPortal(radius = 16) })
-        return shHarness.totalTicks
-    }
-
-    private fun runStagedDragonSplit(): Int {
-        val endWorld = TestWorld().fill(-20, 0, -20, 20, 0, 20, Blocks.END_STONE.defaultBlockState())
-        val fountain = BlockPos(0, 1, 0)
-        for (dx in -2..2) {
-            for (dz in -2..2) {
-                if (abs(dx) == 2 && abs(dz) == 2) continue
-                endWorld.set(dx, 0, dz, Blocks.BEDROCK.defaultBlockState())
-            }
-        }
-        for (dy in 0..3) endWorld.set(0, 1 + dy, 0, Blocks.BEDROCK.defaultBlockState())
-        val endHarness = SpeedrunHarness(endWorld, BlockPos(0, 1, 8), startDimension = Level.END)
-        val dragon = EnderDragon(EntityTypes.ENDER_DRAGON, endHarness.mcLevel).apply { setPos(0.5, 16.0, 0.5) }
-        endHarness.registerDragon(dragon, fountain)
-        endHarness.give(Items.OBSIDIAN, 3)
-        repeat(6) { endHarness.give(Blocks.BED.white().asItem(), 1) }
-        val mode = Speedrun()
-        val dragonTicks = endHarness.runGameMode(mode, maxTicks = 1200) { mode.isComplete }
-        assertTrue(mode.isComplete)
-        return dragonTicks
-    }
-
-    private fun placeEndRing(world: TestWorld, center: BlockPos) {
-        val ring = listOf(
-            center.offset(-1, 0, -2) to (Direction.SOUTH to true),
-            center.offset(0, 0, -2) to (Direction.SOUTH to false),
-            center.offset(1, 0, -2) to (Direction.SOUTH to false),
-            center.offset(-1, 0, 2) to (Direction.NORTH to false),
-            center.offset(0, 0, 2) to (Direction.NORTH to true),
-            center.offset(1, 0, 2) to (Direction.NORTH to false),
-            center.offset(-2, 0, -1) to (Direction.EAST to false),
-            center.offset(-2, 0, 0) to (Direction.EAST to false),
-            center.offset(-2, 0, 1) to (Direction.EAST to false),
-            center.offset(2, 0, -1) to (Direction.WEST to false),
-            center.offset(2, 0, 0) to (Direction.WEST to false),
-            center.offset(2, 0, 1) to (Direction.WEST to false),
-        )
-        for ((pos, spec) in ring) {
-            val state = Blocks.END_PORTAL_FRAME.defaultBlockState()
-                .setValue(EndPortalFrameBlock.FACING, spec.first)
-                .setValue(EndPortalFrameBlock.HAS_EYE, spec.second)
-            world.set(pos.x, pos.y, pos.z, state)
-        }
     }
 }

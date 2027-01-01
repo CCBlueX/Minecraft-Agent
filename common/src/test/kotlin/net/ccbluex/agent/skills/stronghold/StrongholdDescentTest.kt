@@ -23,7 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction as AgentDirection
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.skills.speedrun.SpeedrunHarness
+import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks as AgentBlocks
 import net.minecraft.core.Direction

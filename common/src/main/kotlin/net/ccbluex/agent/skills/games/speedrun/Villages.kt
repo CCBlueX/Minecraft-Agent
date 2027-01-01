@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.speedrun
+package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.AABB
@@ -78,8 +78,13 @@ public data class VillageSite(
     public val chests: List<BlockPos>,
     public val ironGolems: List<IronGolem>,
 ) {
-    public val isEmpty: Boolean
-        get() = hayBlocks.isEmpty() && beds.isEmpty() && chests.isEmpty() && ironGolems.isEmpty()
+    /**
+     * What stands nearest to where the village was looked for.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val center: BlockPos
+        get() = (hayBlocks + beds + chests).firstOrNull() ?: ironGolems.first().blockPosition()
 }
 
 /**
@@ -93,7 +98,10 @@ public data class VillageLootResult(
     public val bedsCollected: Int,
     public val chestItemsTaken: Int,
     public val ironGolemsKilled: Int,
-)
+) {
+    public val tookAnything: Boolean
+        get() = hayHarvested + bedsCollected + chestItemsTaken + ironGolemsKilled > 0
+}
 
 /**
  * Scans Overworld structures (villages, shipwrecks, buried treasure, ruined portals) and prioritizes speedrun chest

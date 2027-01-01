@@ -37,8 +37,8 @@ import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.seenPoint
-import net.ccbluex.agent.skills.speedrun.OverworldStructures
-import net.ccbluex.agent.skills.speedrun.lootSpeedrunChest
+import net.ccbluex.agent.skills.games.speedrun.OverworldStructures
+import net.ccbluex.agent.skills.games.speedrun.lootSpeedrunChest
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.ClipContext
