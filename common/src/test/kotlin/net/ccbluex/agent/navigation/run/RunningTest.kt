@@ -18,12 +18,14 @@
  */
 package net.ccbluex.agent.navigation.run
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.turned
 import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.navigation.BodyTraits
+import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.navigation.Options
@@ -33,6 +35,9 @@ import net.ccbluex.agent.navigation.tickInput
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.pathfinder.route.BoxDestination
+import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockState
@@ -42,6 +47,7 @@ import net.minecraft.world.item.Items
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -92,9 +98,12 @@ internal class RunningTest {
         val hasStarted: Boolean
             get() = position.distanceTo(START) > 0.05
 
-        fun tick(goal: Vec3 = GOAL) {
+        /**
+         * Moves to [destination], without one on with what the navigator was told.
+         */
+        fun tick(destination: Destination? = NearDestination(GOAL, RADIUS)) {
             if (!isClient) player.yRot = view
-            navigator.navigate(goal, RADIUS)
+            if (destination == null) navigator.tick() else navigator.navigate(destination)
             val pressedYRot = player.yRot
             if (isClient) player.yRot = view
             motion.tickInput(player.yRot, base.pressed.turned(pressedYRot, player.yRot))
@@ -115,10 +124,14 @@ internal class RunningTest {
             navigator.blockChanged(pos)
         }
 
-        fun tickUntil(what: String, goal: Vec3 = GOAL, isDone: () -> Boolean): Int {
+        fun tickUntil(
+            what: String,
+            destination: Destination? = NearDestination(GOAL, RADIUS),
+            isDone: () -> Boolean,
+        ): Int {
             repeat(MAX_TICKS) { tick ->
                 if (isDone()) return tick
-                tick(goal)
+                tick(destination)
                 assertTrue(position.y > -0.5, "Fell at $position")
             }
             error("Never $what, at $position")
@@ -157,7 +170,18 @@ internal class RunningTest {
         val host = Host()
         host.tickUntil("jumped off") { host.position.x > 2 && host.position.y > 1 }
         val other = TestWorld.feet(8, 1, 0)
-        host.tickUntil("arrived", other) { host.position.closerThan(other, RADIUS) }
+        host.tickUntil("arrived", NearDestination(other, RADIUS)) { host.position.closerThan(other, RADIUS) }
+    }
+
+    @Test
+    fun `the player touches a box in the air`() {
+        val host = Host()
+        val box = BoxDestination(AABB(18.0, 3.2, 0.0, 19.0, 4.0, 1.0))
+        var ending: Ending? = null
+        host.navigator.moveTo(box) { ending = it }
+        host.tickUntil("arrived", destination = null) { ending != null }
+        assertEquals(Ending.ARRIVED, ending)
+        assertTrue(box.isReached(host.position))
     }
 
     @Test
@@ -203,8 +227,8 @@ internal class RunningTest {
         repeat(3) { host.tick() }
         assertFalse(host.hasStarted)
         val moved = GOAL.add(-2.0, 0.0, 0.0)
-        val ticks = host.tickUntil("started", moved) { host.hasStarted }
+        val ticks = host.tickUntil("started", NearDestination(moved, RADIUS)) { host.hasStarted }
         assertTrue(ticks < 20, "Stood for $ticks ticks")
-        host.tickUntil("arrived", moved) { host.position.closerThan(moved, RADIUS) }
+        host.tickUntil("arrived", NearDestination(moved, RADIUS)) { host.position.closerThan(moved, RADIUS) }
     }
 }

@@ -22,13 +22,13 @@ package net.ccbluex.agent.simulation
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.world.block.FluidState
 import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.MIN_MOVEMENT_DISTANCE
 import kotlin.math.abs
-import kotlin.math.sqrt
 
 internal const val FLUID_JUMP_THRESHOLD = 0.4
 internal const val WATER_VERTICAL_IMPULSE = 0.04f.toDouble()
@@ -44,7 +44,7 @@ private const val WATER_FLOW_SCALE = 0.014
 private const val MIN_FLOW = 1.0E-5f.toDouble()
 private const val MIN_FLOW_IMPULSE = 0.0045000000000000005
 private const val FALLING_FLOW_Y = -6.0
-private const val FLOW_UNIT = 8.0 / 9.0
+private const val FLOW_UNIT = 0.8888889f
 private const val EYE_STANDING = 1.62
 private const val EYE_CROUCHING = 1.27
 private const val EYE_SWIMMING = 0.4
@@ -53,79 +53,71 @@ private val HORIZ_DX = intArrayOf(1, -1, 0, 0)
 private val HORIZ_DZ = intArrayOf(0, 0, 1, -1)
 
 /**
- * Accumulates water submersion, eye-in-water, and current flow across intersecting fluid cells.
+ * How deep a player is in the water around it, whether its eyes are, and how the water moves it.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private class WaterScan(private val terrain: BlockGrid) {
-    var maxHeight = 0.0
-    var currentHeight = 0.0
+    private var flow = Vec3.ZERO
+    private var flowCount = 0
+    var height = 0.0
+        private set
     var eyeInWater = false
-    var flowX = 0.0
-    var flowY = 0.0
-    var flowZ = 0.0
-    var flowCount = 0
+        private set
+
+    /**
+     * How all the blocks push a player.
+     */
+    private val impulse: Vec3
+        get() = if (flowCount == 0 || flow.lengthSqr() < MIN_FLOW) {
+            Vec3.ZERO
+        } else {
+            flow.scale(1.0 / flowCount).scale(WATER_FLOW_SCALE)
+        }
 
     fun scanCell(motion: PlayerMotion, bx: Int, by: Int, bz: Int, minY: Double, eyeY: Double) {
         val fluid = terrain.state(bx, by, bz).fluidState
         if (!fluid.type.isSame(Fluids.WATER)) return
-        val height = waterBlockHeight(terrain = terrain, bx = bx, by = by, bz = bz, fluid = fluid)
-        if (by + height < minY) return
-        val sub = by + height - motion.y
-        if (sub > maxHeight) maxHeight = sub
+        val top = waterBlockHeight(terrain = terrain, bx = bx, by = by, bz = bz, fluid = fluid)
+        if (by + top < minY) return
         if (bx == Mth.floor(motion.x) && bz == Mth.floor(motion.z) && eyeY >= by &&
-            eyeY <= by + waterCameraHeight(bx = bx, by = by, bz = bz, fluid = fluid, height = height)
+            eyeY <= by + waterCameraHeight(bx = bx, by = by, bz = bz, fluid = fluid, height = top)
         ) {
             eyeInWater = true
         }
-        if (maxHeight > currentHeight) currentHeight = maxHeight
-        val flowScale = if (currentHeight < FLUID_JUMP_THRESHOLD) currentHeight else 1.0
+        height = maxOf(height, by + top - motion.y)
         if (!isStillPool(bx, by, bz, fluid)) {
-            addCellFlow(bx = bx, by = by, bz = bz, fluid = fluid, flowScale = flowScale)
+            flow = flow.add(flow(bx, by, bz, fluid).scale(if (height < FLUID_JUMP_THRESHOLD) height else 1.0))
         }
         flowCount++
     }
 
-    private fun addCellFlow(bx: Int, by: Int, bz: Int, fluid: FluidState, flowScale: Double) {
-        val fx = flowDelta(bx = bx, by = by, bz = bz, fluid = fluid, dx = 1, dz = 0) -
-            flowDelta(bx = bx, by = by, bz = bz, fluid = fluid, dx = -1, dz = 0)
-        val fz = flowDelta(bx = bx, by = by, bz = bz, fluid = fluid, dx = 0, dz = 1) -
-            flowDelta(bx = bx, by = by, bz = bz, fluid = fluid, dx = 0, dz = -1)
-        val lenSqr = fx * fx + fz * fz
-        var nx = if (lenSqr > 0.0) fx / sqrt(lenSqr) else 0.0
-        var ny = 0.0
-        var nz = if (lenSqr > 0.0) fz / sqrt(lenSqr) else 0.0
-        if (isFallingWater(bx, by, bz, fluid)) {
-            val total = sqrt(nx * nx + FALLING_FLOW_Y * FALLING_FLOW_Y + nz * nz)
-            nx /= total
-            ny = FALLING_FLOW_Y / total
-            nz /= total
+    /**
+     * FlowingFluid.getFlow.
+     */
+    private fun flow(bx: Int, by: Int, bz: Int, fluid: FluidState): Vec3 {
+        var x = 0.0
+        var z = 0.0
+        for (i in HORIZ_DX.indices) {
+            val drop = drop(bx = bx + HORIZ_DX[i], by = by, bz = bz + HORIZ_DZ[i], own = fluid.amount / 9f)
+            x += HORIZ_DX[i] * drop
+            z += HORIZ_DZ[i] * drop
         }
-        flowX += nx * flowScale
-        flowY += ny * flowScale
-        flowZ += nz * flowScale
+        val level = Vec3(x, 0.0, z).normalize()
+        return if (isFallingWater(bx, by, bz, fluid)) level.add(0.0, FALLING_FLOW_Y, 0.0).normalize() else level
     }
 
     fun applyCurrent(motion: PlayerMotion) {
-        if (flowCount == 0) return
-        val lenSqr = flowX * flowX + flowY * flowY + flowZ * flowZ
-        if (lenSqr < MIN_FLOW) return
-        val scale = WATER_FLOW_SCALE / flowCount
-        var ix = flowX * scale
-        var iy = flowY * scale
-        var iz = flowZ * scale
-        if (Mth.lengthSquared(motion.deltaX + ix, motion.deltaZ + iz) < MIN_HORIZONTAL_SQR) {
-            val len = sqrt(ix * ix + iy * iy + iz * iz)
-            if (len > MIN_FLOW && len < MIN_FLOW_IMPULSE) {
-                val boost = MIN_FLOW_IMPULSE / len
-                ix *= boost
-                iy *= boost
-                iz *= boost
-            }
+        var impulse = impulse
+        if (Mth.lengthSquared(motion.deltaX + impulse.x, motion.deltaZ + impulse.z) < MIN_HORIZONTAL_SQR &&
+            impulse.length() > MIN_FLOW && impulse.length() < MIN_FLOW_IMPULSE
+        ) {
+            impulse = impulse.normalize().scale(MIN_FLOW_IMPULSE)
         }
-        motion.deltaX += ix
-        motion.deltaY += iy
-        motion.deltaZ += iz
+        motion.deltaX += impulse.x
+        motion.deltaY += impulse.y
+        motion.deltaZ += impulse.z
     }
 
     private fun waterCameraHeight(bx: Int, by: Int, bz: Int, fluid: FluidState, height: Double): Double {
@@ -143,21 +135,16 @@ private class WaterScan(private val terrain: BlockGrid) {
         return true
     }
 
-    private fun flowDelta(bx: Int, by: Int, bz: Int, fluid: FluidState, dx: Int, dz: Int): Double {
-        val own = (fluid.amount / 9f).toDouble()
-        val nx = bx + dx
-        val nz = bz + dz
-        val nf = terrain.state(nx, by, nz).fluidState
-        if (nf.type.isSame(Fluids.WATER) && nf.amount > 0) {
-            return own - (nf.amount / 9f).toDouble()
-        }
-        if (!nf.isEmpty) return 0.0
-        if (!terrain.shape(nx, by, nz).isEmpty) return 0.0
-        val below = terrain.state(nx, by - 1, nz).fluidState
-        return if (below.type.isSame(Fluids.WATER) && below.amount > 0) {
-            own - ((below.amount / 9f).toDouble() - FLOW_UNIT)
-        } else {
-            0.0
+    /**
+     * How much lower the water at [bx] [by] [bz] is than [own], also where it falls into the block below.
+     */
+    private fun drop(bx: Int, by: Int, bz: Int, own: Float): Float {
+        val beside = terrain.state(bx, by, bz).fluidState
+        val below = terrain.state(bx, by - 1, bz).fluidState
+        return when {
+            beside.type.isSame(Fluids.WATER) -> own - beside.amount / 9f
+            !beside.isEmpty || !terrain.shape(bx, by, bz).isEmpty || !below.type.isSame(Fluids.WATER) -> 0f
+            else -> own - (below.amount / 9f - FLOW_UNIT)
         }
     }
 
@@ -199,8 +186,8 @@ internal fun PlayerMotion.updateFluidInteraction() {
         }
     }
     eyeInWater = scan.eyeInWater
-    waterHeight = scan.maxHeight
-    isInWater = scan.maxHeight > 0.0
+    waterHeight = scan.height
+    isInWater = scan.height > 0.0
     if (isInWater) {
         peakY = y
         scan.applyCurrent(this)

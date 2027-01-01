@@ -319,9 +319,6 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double): Sur
         updateSupport(movedX, movedZ)
     }
     val post = surroundings()
-    if (!isInWater && post.hasFluid) {
-        updateFluidInteraction()
-    }
 
     if (xCollision) {
         deltaX = 0.0
@@ -342,14 +339,18 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double): Sur
 }
 
 /**
+ * Water breaks a fall in the tick the player gets into it, before it is in the water for anything else.
+ *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private fun PlayerMotion.updateFallState(wasOnGround: Boolean, post: Surroundings) {
+    val touchesWater = isInWater || post.hasFluid && probeWaterHeight() > 0.0
     if (onGround) {
-        if (!wasOnGround) landingFall = if (isInWater) 0.0 else (peakY - y) * fallScale(post)
+        if (!wasOnGround) landingFall = if (touchesWater) 0.0 else (peakY - y) * fallScale(post)
         peakY = y
     } else {
-        peakY = if (isInWater) y else maxOf(peakY, y)
+        peakY = if (touchesWater) y else maxOf(peakY, y)
     }
 }
 
