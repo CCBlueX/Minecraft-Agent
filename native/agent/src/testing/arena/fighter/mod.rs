@@ -103,7 +103,7 @@ impl Fighter {
             },
             inventory,
             entities: Vec::new(),
-            deeds: Vec::new(),
+            deeds: Vec::with_capacity(8),
             random,
             armor: kit.armor,
             damage_cooldown: 0,

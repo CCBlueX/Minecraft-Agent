@@ -21,6 +21,7 @@ use crate::skills::shoot::Launcher;
 use crate::testing::arena::{Doing, hits};
 use rstest::rstest;
 
+/// @agent claude-opus-5-6
 #[rstest]
 #[case(Launcher::Bow)]
 #[case(Launcher::Crossbow)]

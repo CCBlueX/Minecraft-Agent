@@ -22,6 +22,7 @@ use crate::prediction::Sample;
 use crate::prediction::trail::Trail;
 use rstest::rstest;
 
+/// @agent claude-opus-5-6
 fn trail(ticks: u64, pos: impl Fn(u64) -> DVec3) -> Trail {
     let sample = |tick| Sample {
         tick,
@@ -34,6 +35,7 @@ fn trail(ticks: u64, pos: impl Fn(u64) -> DVec3) -> Trail {
     trail
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn who_runs_to_and_fro_gets_nowhere() {
     let on = trail(40, |tick| DVec3::X * 0.28 * tick as f64).average();
@@ -42,6 +44,7 @@ fn who_runs_to_and_fro_gets_nowhere() {
     assert!(to_and_fro.average().length() < 0.03);
 }
 
+/// @agent claude-opus-5-6
 #[rstest]
 #[case(45, 0)]
 #[case(25, 2)]
@@ -54,6 +57,7 @@ fn jumps_of_the_last_two_seconds_count(#[case] since: u64, #[case] jumps: usize)
     assert_eq!(hopping.jumps(), jumps);
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn who_waits_was_still_since_it_stopped() {
     let waiting = trail(40, |tick| DVec3::X * 0.28 * tick.min(20) as f64);

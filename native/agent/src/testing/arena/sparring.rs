@@ -46,6 +46,7 @@ pub struct Sparring {
     walk_goal: Option<DVec3>,
 }
 
+/// @agent claude-opus-5-6
 fn has_floor(region: &Region, pos: DVec3) -> bool {
     let feet = pos.floor().as_ivec3();
     (0..=3).any(|drop| {
@@ -180,6 +181,7 @@ impl Sparring {
     }
 }
 
+/// @agent claude-opus-5-6
 fn hold(body: &mut dyn Body, worth: impl Fn(&dyn Body, usize) -> f32) -> bool {
     let best = (0..9).rev().max_by(|one, other| {
         let worth = |slot: &usize| worth(body, *slot);

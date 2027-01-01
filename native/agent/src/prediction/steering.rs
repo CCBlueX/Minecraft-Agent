@@ -23,11 +23,13 @@ use super::rollout::Rollout;
 use crate::math::{DVec3, floor, right_of};
 use crate::world::Region;
 
+/// @agent claude-opus-5-6
 fn is_open(region: &Region, pos: DVec3, drop: f64, rise: f64) -> bool {
     let floor = floor_below(region, pos, drop, rise);
     floor.is_some_and(|floor| !collides(region, pos.with_y(pos.y.max(floor))))
 }
 
+/// @agent claude-opus-5-6
 fn best_way(
     heading: DVec3,
     look: DVec3,
@@ -47,7 +49,6 @@ fn best_way(
     best.map(|(_, way)| way)
 }
 
-/// @agent claude-opus-5-6
 impl Rollout {
     pub fn avoid_dead_end(&mut self, region: &Region, kinematics: &Kinematics) {
         let is_heading = self.speed() > 0.1 && kinematics.alignment() > 0.35;

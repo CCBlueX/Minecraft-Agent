@@ -123,20 +123,24 @@ pub fn catalog() -> &'static Arc<Catalog> {
     &CATALOG
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn kind(item: Item) -> ItemKind {
     catalog().kind(item)
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn attack_damage(item: Item) -> f32 {
     let facts = catalog().facts(item);
     facts.map_or(0.0, |facts| facts.attack_damage)
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn attack_speed(item: Item) -> f32 {
     let facts = catalog().facts(item);
     facts.map_or(0.0, |facts| facts.attack_speed)
 }
 
+/// @agent claude-opus-5-6
 pub(super) fn item(name: &str) -> Item {
     catalog().item(name).expect("the arena knows its items")
 }

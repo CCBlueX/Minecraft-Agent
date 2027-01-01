@@ -25,11 +25,13 @@ use crate::world::{Mechanics, Region};
 
 const START: DVec3 = DVec3::new(0.5, 1.0, 0.5);
 
+/// @agent claude-opus-5-6
 fn floor(state_at: impl Fn(BlockPos) -> u16) -> Region {
     let (min, max) = (BlockPos::new(-16, 0, -16), BlockPos::new(31, 31, 31));
     world(Mechanics::V26_4_1, min, max, state_at).region(min, max)
 }
 
+/// @agent claude-opus-5-6
 fn kinematics(pace: f64) -> Kinematics {
     let sample = |tick: u64| Sample {
         tick,
@@ -45,12 +47,14 @@ fn kinematics(pace: f64) -> Kinematics {
     trail.kinematics(f64::INFINITY, false)
 }
 
+/// @agent claude-opus-5-6
 fn middle(places: &[Place]) -> DVec3 {
     let weight: f64 = places.iter().map(|place| place.weight).sum();
     let sum: DVec3 = places.iter().map(|place| place.feet * place.weight).sum();
     sum / weight
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn who_stands_is_expected_where_it_stands() {
     let region = floor(|pos| if pos.y == 0 { STONE } else { AIR });
@@ -59,6 +63,7 @@ fn who_stands_is_expected_where_it_stands() {
     assert_eq!(middle(&prediction.places_after(&region, 15.0)), START);
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn a_runner_goes_on_the_way_it_runs() {
     let region = floor(|pos| if pos.y == 0 { STONE } else { AIR });
@@ -68,6 +73,7 @@ fn a_runner_goes_on_the_way_it_runs() {
     assert!((later.z - START.z).abs() < 0.2, "{later}");
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn nobody_runs_into_the_void() {
     let region = floor(|pos| match pos {
@@ -81,6 +87,7 @@ fn nobody_runs_into_the_void() {
     }
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn a_wall_stops_a_runner() {
     let region = floor(|pos| match pos {

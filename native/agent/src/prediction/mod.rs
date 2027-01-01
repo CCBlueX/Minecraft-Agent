@@ -48,7 +48,8 @@ pub type Places = SmallVec<[Place; 5]>;
 struct Way {
     mode: Mode,
     rollout: Rollout,
-    places: Vec<DVec3>,
+    places: [DVec3; MAX_TICKS + 1],
+    known: usize,
 }
 
 /// @agent claude-opus-5-6
@@ -61,7 +62,8 @@ impl Prediction {
     pub(crate) fn new(region: &Region, kinematics: Kinematics) -> Self {
         let ways = Mode::of(&kinematics).into_iter().map(|mode| Way {
             rollout: Rollout::new(region, &kinematics),
-            places: Vec::new(),
+            places: [DVec3::ZERO; MAX_TICKS + 1],
+            known: 0,
             mode,
         });
         Self {
@@ -98,13 +100,13 @@ impl Prediction {
 
 impl Way {
     fn pos_at(&mut self, region: &Region, kinematics: &Kinematics, tick: usize) -> DVec3 {
-        while self.places.len() <= tick {
-            let next = self.places.len();
+        for next in self.known..=tick {
             if next > 0 {
                 self.rollout.advance(region, kinematics, &self.mode, next);
             }
-            self.places.push(self.rollout.pos);
+            self.places[next] = self.rollout.pos;
         }
+        self.known = self.known.max(tick + 1);
         self.places[tick]
     }
 

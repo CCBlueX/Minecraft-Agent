@@ -58,22 +58,27 @@ impl Default for Momentum {
     }
 }
 
+/// @agent claude-opus-5-6
 pub(crate) fn drag(on_ground: bool) -> f64 {
     if on_ground { AIR_DRAG * 0.6 } else { AIR_DRAG }
 }
 
+/// @agent claude-opus-5-6
 pub(crate) fn push(on_ground: bool) -> f64 {
     if on_ground { 0.1274 } else { 0.0255 }
 }
 
+/// @agent claude-opus-5-6
 pub(crate) fn fall(velocity: f64) -> f64 {
     (velocity - GRAVITY) * VERTICAL_DRAG
 }
 
+/// @agent claude-opus-5-6
 fn is_rounded(pos: DVec3) -> bool {
     [pos.x, pos.z].iter().all(|at| (at * 32.0).fract() == 0.0)
 }
 
+/// @agent claude-opus-5-6
 fn after_jump(rise: f64, ticks: i64) -> f64 {
     let after_one = fall(JUMP_POWER);
     let after_two = fall(after_one);
@@ -88,6 +93,7 @@ fn after_jump(rise: f64, ticks: i64) -> f64 {
     }
 }
 
+/// @agent claude-opus-5-6
 fn after_fall(rise: f64, ticks: i64) -> f64 {
     match ticks {
         1 => fall(rise),

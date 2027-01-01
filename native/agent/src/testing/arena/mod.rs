@@ -148,6 +148,10 @@ impl Arena {
     }
 
     pub fn step(&mut self) {
+        self.step_with(|_, tick| tick());
+    }
+
+    pub fn step_with(&mut self, mut watch: impl FnMut(usize, &dyn Fn())) {
         let count = self.agents.len();
         let is_reversed = self.tick % 2 == 1;
         let order = |place: usize| match is_reversed {
@@ -156,7 +160,7 @@ impl Arena {
         };
         for index in (0..count).map(order) {
             if self.is_alive(index) {
-                self.think(index);
+                self.think(index, &mut watch);
             }
         }
         for index in (0..count).map(order) {
@@ -172,14 +176,17 @@ impl Arena {
         self.tick += 1;
     }
 
-    fn think(&mut self, index: usize) {
+    fn think(&mut self, index: usize, watch: &mut impl FnMut(usize, &dyn Fn())) {
         self.look_around(index);
         let agent = self.agents[index].clone();
-        agent.tick(&self.terrain, |_, search| Some(search.run()));
-        let deeds = self.fighter(index, |fighter| std::mem::take(&mut fighter.deeds));
-        for (aim, deed) in deeds {
+        watch(index, &|| {
+            agent.tick(&self.terrain, |_, search| Some(search.run()));
+        });
+        let mut deeds = self.fighter(index, |fighter| std::mem::take(&mut fighter.deeds));
+        for (aim, deed) in deeds.drain(..) {
             self.perform(index, aim, deed);
         }
+        self.fighter(index, |fighter| fighter.deeds = deeds);
     }
 
     fn perform(&mut self, index: usize, aim: Rotation, deed: Deed) {

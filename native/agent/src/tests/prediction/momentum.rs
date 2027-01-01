@@ -25,6 +25,7 @@ use rstest::rstest;
 const FORWARD: DVec3 = DVec3::X;
 const ASIDE: DVec3 = DVec3::new(0.0, 0.0, -0.8);
 
+/// @agent claude-opus-5-6
 fn sample(tick: u64, pos: DVec3) -> Sample {
     Sample {
         tick,
@@ -34,6 +35,7 @@ fn sample(tick: u64, pos: DVec3) -> Sample {
     }
 }
 
+/// @agent claude-opus-5-6
 fn momentum(samples: &[Sample]) -> Momentum {
     let steps = samples.windows(2);
     steps.fold(Momentum::default(), |momentum, step| {
@@ -41,6 +43,7 @@ fn momentum(samples: &[Sample]) -> Momentum {
     })
 }
 
+/// @agent claude-opus-5-6
 fn walk(ticks: u64, every: u64, keys_at: impl Fn(u64) -> DVec3) -> Vec<Sample> {
     let (mut pos, mut delta) = (DVec3::ZERO, DVec3::ZERO);
     let mut samples = vec![sample(0, pos)];
@@ -54,6 +57,7 @@ fn walk(ticks: u64, every: u64, keys_at: impl Fn(u64) -> DVec3) -> Vec<Sample> {
     samples
 }
 
+/// @agent claude-opus-5-6
 #[rstest]
 #[case(1)]
 #[case(2)]
@@ -64,6 +68,7 @@ fn the_held_keys_are_known_however_late_a_step_comes(#[case] every: u64) {
     assert!((momentum.delta.x - 0.2806).abs() < 1.0e-3, "{momentum:?}");
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn other_keys_are_known_as_soon_as_they_move_the_player() {
     let samples = walk(21, 1, |tick| if tick <= 20 { FORWARD } else { ASIDE });
@@ -72,6 +77,7 @@ fn other_keys_are_known_as_soon_as_they_move_the_player() {
     assert!(momentum.delta.x > 0.1, "{momentum:?}");
 }
 
+/// @agent claude-opus-5-6
 #[test]
 fn no_key_throws_a_player_back() {
     let mut samples = walk(10, 1, |_| FORWARD);
@@ -81,6 +87,7 @@ fn no_key_throws_a_player_back() {
     assert!(momentum.delta.x < -0.4, "{momentum:?}");
 }
 
+/// @agent claude-opus-5-6
 #[rstest]
 #[case(1)]
 #[case(2)]

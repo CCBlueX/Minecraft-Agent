@@ -29,6 +29,7 @@ impl Crystal {
     }
 }
 
+/// @agent claude-opus-5-6
 fn smash_bonus(fall: f64) -> f64 {
     match fall {
         fall if fall <= 3.0 => 4.0 * fall,
@@ -37,6 +38,7 @@ fn smash_bonus(fall: f64) -> f64 {
     }
 }
 
+/// @agent claude-opus-5-6
 fn back(aim: Rotation) -> DVec3 {
     let angle = f64::from(aim.y_rot).to_radians();
     DVec3::new(angle.sin(), 0.0, -angle.cos())

@@ -80,6 +80,7 @@ impl Table {
     }
 }
 
+/// @agent claude-opus-5-6
 fn row(name: &str, bouts: &[Bout], formatter: &mut Formatter) -> Result {
     let count = bouts.len().max(1) as f64;
     let mean = |value: &dyn Fn(&Bout) -> f64| bouts.iter().map(value).sum::<f64>() / count;

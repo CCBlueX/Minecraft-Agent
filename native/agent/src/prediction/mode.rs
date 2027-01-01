@@ -114,6 +114,7 @@ impl Mode {
     }
 }
 
+/// @agent claude-opus-5-6
 fn hop_chance(kinematics: &Kinematics) -> f64 {
     let sample = &kinematics.sample;
     let is_held_back =

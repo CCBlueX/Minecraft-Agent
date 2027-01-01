@@ -27,6 +27,7 @@ use crate::skills::{Body, Entity, Hand, Vitals};
 use crate::testing::{AIR, CHARGED_ANCHOR, COBWEB, OBSIDIAN, PLANKS, RESPAWN_ANCHOR, STONE};
 use std::sync::Arc;
 
+/// @agent claude-opus-5-6
 fn block(name: &str) -> Option<u16> {
     Some(match name {
         "obsidian" => OBSIDIAN,
