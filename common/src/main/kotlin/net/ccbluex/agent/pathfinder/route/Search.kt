@@ -46,6 +46,13 @@ public interface Search<out T> {
     public fun cancel() {
     }
 
+    /**
+     * Whether the search reads blocks its terrain does not know of, so any change in the region may concern it.
+     *
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    public val readsAhead: Boolean get() = false
 }
 
 /**

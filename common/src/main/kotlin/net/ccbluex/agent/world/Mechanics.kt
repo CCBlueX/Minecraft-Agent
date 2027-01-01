@@ -47,6 +47,13 @@ public enum class Mechanics(public val maxPacketsPerTick: Int, public val isMove
     V1_8(Int.MAX_VALUE, false);
 
     /**
+     * Whether a player crouches or swims lower than it stands.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val hasLowPoses: Boolean get() = this != V1_8
+
+    /**
      * The order the server moves a player along the axes of [movement]: 26.4.1 moves y, then the longer of x and z
      * first; 1.8 moves y, x, z.
      *

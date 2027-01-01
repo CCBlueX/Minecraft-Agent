@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.natives.NativeRegion
+import net.ccbluex.agent.natives.NativeRegistries
 import net.ccbluex.agent.natives.NativeRegistry
 import net.ccbluex.agent.natives.NativeSnapshot
 import net.ccbluex.agent.natives.NativeWorld
@@ -49,6 +50,7 @@ import net.minecraft.server.v1_8_R3.TileEntityChest
 import net.minecraft.server.v1_8_R3.TileEntitySign
 import net.minecraft.server.v1_8_R3.World
 import net.minecraft.server.v1_8_R3.WorldServer
+import java.util.BitSet
 import java.util.concurrent.ConcurrentMap
 
 /**
@@ -284,11 +286,22 @@ internal class LevelSnapshot(
     fun placedShape(pos: BlockPos, state: StateView): VoxelShape? =
         if (state.isPlaced) shapes.get(pos.asLong()) else null
 
-    override val registry: NativeRegistry get() = REGISTRY
+    override val registry: NativeRegistry get() = REGISTRIES.registry()
 
     override val stateCount: Int get() = GameTypes.states().size
 
     override fun stateById(id: Int): BlockState = GameTypes.state(id)
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun stateIds(): BitSet {
+        val ids = BitSet()
+        ids.set(0)
+        for (states in sections.values) states?.forEach { ids.set(it.code) }
+        ids.clear(stateCount, ids.length().coerceAtLeast(stateCount))
+        return ids
+    }
 
     /**
      * @agent claude-opus-5-6
@@ -320,7 +333,7 @@ internal class LevelSnapshot(
         }
 
     companion object {
-        private val REGISTRY by lazy { nativeRegistry() }
+        private val REGISTRIES = NativeRegistries(::nativeRegistry)
 
         fun sectionKey(chunkX: Int, sectionY: Int, chunkZ: Int): Long = BlockPos.asLong(chunkX, sectionY, chunkZ)
     }

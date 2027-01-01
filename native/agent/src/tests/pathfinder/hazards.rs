@@ -119,22 +119,26 @@ fn jumps_past_a_hazard(
 }
 
 #[rstest]
-#[case(STONE, true)]
-#[case(MAGMA, false)]
-fn runs_up_over_harmless_blocks_only(#[case] floor: u16, #[case] is_found: bool) {
-    let (start, goal) = (IVec3::new(10, 10, 20), IVec3::new(15, 10, 20));
-    let way = route(
-        Mechanics::V26_4_1,
-        parkour(true),
-        start,
-        goal,
-        |pos| match pos.to_array() {
-            [10, 9, 20] | [15, 9, 20] => STONE,
-            [2..=9, 9, 20] => floor,
-            _ => AIR,
-        },
-    );
-    assert_eq!(way.is_some(), is_found);
+#[case::run_up_needed(2, [true, false, false])]
+#[case::no_run_up_needed(0, [true; 3])]
+fn runs_up_over_harmless_blocks_only(#[case] aside: i32, #[case] is_found: [bool; 3]) {
+    let (start, goal) = (IVec3::new(10, 10, 20), IVec3::new(15, 10, 20 + aside));
+    let found = [STONE, MAGMA, AIR].map(|floor| {
+        let way = route(
+            Mechanics::V26_4_1,
+            parkour(true),
+            start,
+            goal,
+            |pos| match pos.to_array() {
+                [10, 9, 20] => STONE,
+                [2..=9, 9, 17..=20] => floor,
+                _ if pos == goal - IVec3::Y => STONE,
+                _ => AIR,
+            },
+        );
+        way.is_some()
+    });
+    assert_eq!(found, is_found);
 }
 
 #[rstest]

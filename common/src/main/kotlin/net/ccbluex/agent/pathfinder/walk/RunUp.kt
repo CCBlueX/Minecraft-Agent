@@ -68,7 +68,11 @@ internal class RunUp(
     }
 
     /**
-     * Makes [motion] hop [hops] times in a row; the ticks it took, or -1 when a hop leaves the floor before the edge.
+     * Makes [motion] hop [hops] times in a row; the ticks it took, or -1 when a hop leaves the floor before the edge or
+     * ends on a hazard.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     fun hop(hops: Int): Int {
         var ticks = 0
@@ -79,7 +83,8 @@ internal class RunUp(
                 air++
             } while (!motion.onGround && air < MAX_AIR_TICKS)
             val progress = (motion.x - course.fromX) * course.dirX + (motion.z - course.fromZ) * course.dirZ
-            if (!motion.onGround || abs(motion.y - course.fromY) > LANDING_PROBE || progress > course.edge) {
+            val isLevel = motion.onGround && abs(motion.y - course.fromY) <= LANDING_PROBE
+            if (!isLevel || progress > course.edge || course.isOnHazard(motion.position)) {
                 return -1
             }
             ticks += air

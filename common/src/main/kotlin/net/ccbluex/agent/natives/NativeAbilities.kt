@@ -40,30 +40,33 @@ internal class NativeAbilities(arena: Arena, abilities: WalkAbilities, canOpenDo
     val numbers: MemorySegment = arena.allocate(SIZE, NativePlayer.ALIGNMENT)
     val traits: MemorySegment = abilities.motion.toNative(abilities.canSprint).write(arena)
     val breakCount = if (abilities.canBreak) blocks.stateCount else 0
-    val breakTicks: MemorySegment = arena.allocate(JAVA_FLOAT, breakCount.toLong())
+    val breakTicks: MemorySegment
     val cells: MemorySegment
 
     init {
         numbers.set(JAVA_DOUBLE, 0, abilities.bridgeTicks)
         numbers.set(JAVA_FLOAT, 8, abilities.health)
-        val sets = listOf(abilities.avoid, abilities.unbreakable, abilities.reserved)
+        val sets = listOf(abilities.avoid, abilities.unbreakable, abilities.reserved).map(LongSet::toLongArray)
         intArrayOf(
             abilities.safeFall, abilities.waterFall, abilities.air,
             if (abilities.canPlace) abilities.placeableBlocks else 0,
-            *sets.map(LongSet::size).toIntArray(),
+            *sets.map(LongArray::size).toIntArray(),
         ).forEachIndexed { index, number -> numbers.set(JAVA_INT, 12L + index * Int.SIZE_BYTES, number) }
         booleanArrayOf(
             abilities.safeBridges, abilities.canParkour, abilities.riskyJumps, abilities.canSprint, canOpenDoors,
             abilities.jumpClimbs,
         ).forEachIndexed { index, flag -> numbers.set(JAVA_BYTE, 40L + index, if (flag) 1 else 0) }
 
-        for (id in 0 until breakCount) {
-            val ticks = abilities.breakTicks.applyAsDouble(blocks.stateById(id))
-            breakTicks.setAtIndex(JAVA_FLOAT, id.toLong(), ticks.toFloat())
+        val ticks = FloatArray(breakCount) { Float.POSITIVE_INFINITY }
+        if (abilities.canBreak) {
+            for (id in blocks.stateIds().stream()) {
+                ticks[id] = abilities.breakTicks.applyAsDouble(blocks.stateById(id)).toFloat()
+            }
         }
+        breakTicks = arena.allocateFrom(JAVA_FLOAT, *ticks)
 
-        cells = arena.allocate(JAVA_INT, sets.sumOf(LongSet::size) * 3L)
-        sets.flatMap { it.toLongArray().asIterable() }.forEachIndexed { index, packed ->
+        cells = arena.allocate(JAVA_INT, sets.sumOf(LongArray::size) * 3L)
+        sets.flatMap(LongArray::asIterable).forEachIndexed { index, packed ->
             val pos = BlockPos.of(packed)
             intArrayOf(pos.x, pos.y, pos.z).forEachIndexed { axis, at ->
                 cells.setAtIndex(JAVA_INT, index * 3L + axis, at)

@@ -23,6 +23,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import it.unimi.dsi.fastutil.longs.LongSet
 import net.ccbluex.agent.pathfinder.walk.BreakTimes
 import net.ccbluex.agent.pathfinder.walk.Costs
+import net.ccbluex.agent.pathfinder.walk.MAX_FALL
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.entity.Attributes
@@ -44,6 +45,7 @@ internal const val MIN_SPRINT_FOOD = 6
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet): WalkAbilities {
     val options = options()
@@ -79,7 +81,7 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
         },
         unbreakable = LongOpenHashSet(unbreakable),
         health = player.health,
-        reserved = options.reserved,
+        reserved = LongOpenHashSet(options.reserved),
     ).also { it.safeBridges = safeBridges }
 }
 
@@ -91,10 +93,12 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent claude-opus-5-6
  */
 internal fun NavigationContext.safeFall(): Int {
     val safeFallDistance = floor(body.player.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)).toInt()
-    return options().maxFall + max(0, safeFallDistance - BASE_SAFE_FALL_DISTANCE)
+    val extraFall = max(0, safeFallDistance - BASE_SAFE_FALL_DISTANCE)
+    return (options().maxFall.toLong() + extraFall).coerceAtMost(MAX_FALL.toLong()).toInt()
 }
 
 /**
