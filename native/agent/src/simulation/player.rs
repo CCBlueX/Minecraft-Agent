@@ -104,6 +104,14 @@ impl Player {
         !seen.fits(&tick, seen.pose)
     }
 
+    pub fn destroy_slowdown(&self) -> f32 {
+        let causes = [self.is_eye_in_water, !self.on_ground];
+        causes
+            .iter()
+            .filter(|applies| **applies)
+            .fold(1.0, |slow, _| slow * 5.0)
+    }
+
     pub fn eye(&self, motion: &Motion) -> DVec3 {
         let mut eye = self.pos;
         eye.y += f64::from(motion.eye_height(self.pose));
