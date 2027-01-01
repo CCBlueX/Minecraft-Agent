@@ -94,6 +94,19 @@ impl Player {
         eye
     }
 
+    pub(crate) fn standing_on(&self, region: &Region, motion: &Motion) -> Option<BlockPos> {
+        self.support.or_else(|| {
+            let body = self.bounds(motion);
+            let top = DVec3::new(body.max.x, body.min.y, body.max.z);
+            let below = Aabb::new(body.min - DVec3::Y * 1.0E-6, top);
+            let context = CollisionContext {
+                pos: self.pos,
+                ..CollisionContext::default()
+            };
+            region.supporting_block(&below, &context)
+        })
+    }
+
     pub(super) fn context(&self, tick: &Tick) -> CollisionContext {
         CollisionContext {
             pos: self.pos,

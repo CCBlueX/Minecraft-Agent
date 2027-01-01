@@ -1,0 +1,251 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use super::puppet::Puppet;
+use crate::math::BlockPos;
+use crate::navigation::Ending;
+use crate::pathfinder::walk::Abilities;
+use crate::testing::{AIR, HONEY, ICE, LADDER, LAVA, SLAB, SLIME, SOUL_SAND, STAIRS, STONE, WATER};
+use rstest::rstest;
+use std::sync::Arc;
+
+const START: BlockPos = BlockPos::new(0, 10, 0);
+
+/// @agent claude-opus-5-6
+fn able() -> Abilities {
+    Abilities {
+        can_parkour: true,
+        ..Abilities::default()
+    }
+}
+
+/// @agent claude-opus-5-6
+fn building() -> Abilities {
+    Abilities {
+        placeable_blocks: 32,
+        break_ticks: Some(Arc::from(vec![11.0; 64])),
+        ..able()
+    }
+}
+
+/// @agent claude-opus-5-6
+fn floor(y: i32) -> u16 {
+    if y < 10 { STONE } else { AIR }
+}
+
+/// @agent claude-opus-5-6
+fn flat([_, y, _]: [i32; 3]) -> u16 {
+    floor(y)
+}
+
+/// @agent claude-opus-5-6
+fn walls([x, y, z]: [i32; 3]) -> u16 {
+    let is_wall = (z == 6 && x < 5 || z == 12 && x > -5) && y < 13;
+    if is_wall { STONE } else { floor(y) }
+}
+
+/// @agent claude-opus-5-6
+fn steps([x, y, z]: [i32; 3]) -> u16 {
+    if x.abs() < 2 && z > 2 && y < 8 + z.min(12) {
+        return STONE;
+    }
+    floor(y)
+}
+
+/// @agent claude-opus-5-6
+fn stairs([x, y, z]: [i32; 3]) -> u16 {
+    let top = 7 - z;
+    match z {
+        -12..=-3 if x.abs() < 2 && y == top => STAIRS,
+        -12..=-3 if x.abs() < 2 && y < top => STONE,
+        ..=-13 if y < 20 => STONE,
+        _ => floor(y),
+    }
+}
+
+/// @agent claude-opus-5-6
+fn narrow([x, y, z]: [i32; 3]) -> u16 {
+    let is_path = match z {
+        ..=0 | 20.. => true,
+        1..=10 => x == 0,
+        11 => (0..=6).contains(&x),
+        _ => x == 6,
+    };
+    if is_path || y < 2 { floor(y) } else { AIR }
+}
+
+/// @agent claude-opus-5-6
+fn gaps([_, y, z]: [i32; 3]) -> u16 {
+    let is_gap = matches!(z, 4..=5 | 9..=11 | 15..=17);
+    if is_gap && y > 6 { AIR } else { floor(y) }
+}
+
+/// @agent claude-opus-5-6
+fn pillars([x, y, z]: [i32; 3]) -> u16 {
+    let is_pillar = z <= 0 || z >= 16 || x == 0 && z % 4 == 0;
+    if is_pillar || y < 7 { floor(y) } else { AIR }
+}
+
+/// @agent claude-opus-5-6
+fn platforms([x, y, z]: [i32; 3]) -> u16 {
+    let top = match (x, z) {
+        (_, ..=2) => 9,
+        (0, 5..=6 | 13..=14 | 18..=19) => 9,
+        (1, 9..=10) | (_, 22..) => 10,
+        _ => 7,
+    };
+    if y == top || y < 7 { STONE } else { AIR }
+}
+
+/// @agent claude-opus-5-6
+fn drops([_, y, z]: [i32; 3]) -> u16 {
+    if y < 10 - (z / 4).clamp(0, 3) * 3 {
+        STONE
+    } else {
+        AIR
+    }
+}
+
+/// @agent claude-opus-5-6
+fn ladder([x, y, z]: [i32; 3]) -> u16 {
+    match (x, y, z) {
+        (0, 10..=17, 4) => LADDER,
+        (_, ..=17, 5..) => STONE,
+        _ => floor(y),
+    }
+}
+
+/// @agent claude-opus-5-6
+fn pool([_, y, z]: [i32; 3]) -> u16 {
+    if (4..=14).contains(&z) && (5..10).contains(&y) {
+        WATER
+    } else {
+        floor(y)
+    }
+}
+
+/// @agent claude-opus-5-6
+fn slow([_, y, z]: [i32; 3]) -> u16 {
+    match (y, z) {
+        (9, 3..=7) => SOUL_SAND,
+        (9, 9..=12) => HONEY,
+        (9, 14..=17) => SLIME,
+        (9, 19..=24) => ICE,
+        (10, 26..=27) => SLAB,
+        _ => floor(y),
+    }
+}
+
+/// @agent claude-opus-5-6
+fn lava([x, y, z]: [i32; 3]) -> u16 {
+    if y == 9 && (x - z / 4).abs() > 0 && (3..18).contains(&z) {
+        LAVA
+    } else {
+        floor(y)
+    }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::flat(flat, [0, 10, 40], 160)]
+#[case::diagonal(flat, [30, 10, 20], 150)]
+#[case::walls(walls, [0, 10, 20], 200)]
+#[case::steps(steps, [0, 20, 14], 110)]
+#[case::stairs(stairs, [0, 20, -20], 90)]
+#[case::narrow(narrow, [6, 10, 24], 220)]
+#[case::gaps(gaps, [0, 10, 22], 140)]
+#[case::pillars(pillars, [0, 10, 18], 120)]
+#[case::platforms(platforms, [0, 11, 24], 140)]
+#[case::drops(drops, [0, 1, 20], 120)]
+#[case::ladder(ladder, [0, 18, 8], 140)]
+#[case::pool(pool, [0, 10, 18], 220)]
+#[case::slow(slow, [0, 10, 32], 300)]
+#[case::lava(lava, [5, 10, 22], 250)]
+fn reaches_the_goal(
+    #[case] state_at: fn([i32; 3]) -> u16,
+    #[case] goal: [i32; 3],
+    #[case] max_ticks: usize,
+) {
+    let mut puppet = Puppet::new(START, able(), |pos| state_at(pos.to_array()));
+    let walked = puppet.walk(goal.into(), 1000);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert_eq!(walked.pos, BlockPos::from(goal));
+    assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+}
+
+/// @agent claude-opus-5-6
+fn chasm([_, y, z]: [i32; 3]) -> u16 {
+    if (3..=12).contains(&z) && y > 0 {
+        AIR
+    } else {
+        floor(y)
+    }
+}
+
+/// @agent claude-opus-5-6
+fn cliff([_, y, z]: [i32; 3]) -> u16 {
+    if z > 4 && y < 15 { STONE } else { floor(y) }
+}
+
+/// @agent claude-opus-5-6
+fn hall([x, y, z]: [i32; 3]) -> u16 {
+    if x.abs() > 2 || z > 5 && y < 14 {
+        STONE
+    } else {
+        floor(y)
+    }
+}
+
+/// @agent claude-opus-5-6
+fn well([x, y, z]: [i32; 3]) -> u16 {
+    if (x != 0 || z != 0) && y < 16 {
+        STONE
+    } else {
+        floor(y)
+    }
+}
+
+/// @agent claude-opus-5-6
+fn hill([_, y, z]: [i32; 3]) -> u16 {
+    if (3..=7).contains(&z) && y < 40 {
+        STONE
+    } else {
+        floor(y)
+    }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::bridge(chasm, [0, 10, 16], 500)]
+#[case::pillar(cliff, [0, 15, 8], 300)]
+#[case::hall(hall, [0, 14, 14], 300)]
+#[case::well(well, [3, 16, 0], 300)]
+#[case::tunnel(hill, [0, 10, 12], 300)]
+#[case::shaft(flat, [0, 6, 0], 120)]
+fn changes_blocks_on_its_way(
+    #[case] state_at: fn([i32; 3]) -> u16,
+    #[case] goal: [i32; 3],
+    #[case] max_ticks: usize,
+) {
+    let mut puppet = Puppet::new(START, building(), |pos| state_at(pos.to_array()));
+    let walked = puppet.walk(goal.into(), 1000);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert_eq!(walked.pos, BlockPos::from(goal));
+    assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+}

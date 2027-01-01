@@ -60,6 +60,7 @@ pub fn registry(mechanics: Mechanics) -> Registry {
         BlockState {
             block: 1,
             collision_shape: 1,
+            outline_shape: 1,
             sturdy_faces: 63,
             ..BlockState::default()
         },
@@ -77,6 +78,7 @@ pub fn registry(mechanics: Mechanics) -> Registry {
         states.push(BlockState {
             block: blocks.len() as u16,
             collision_shape: shapes.len() as u16,
+            outline_shape: shapes.len() as u16,
             ..BlockState::default()
         });
         blocks.push(block);

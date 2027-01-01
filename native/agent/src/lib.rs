@@ -18,6 +18,7 @@
  */
 
 pub mod math;
+pub mod navigation;
 pub mod pathfinder;
 pub mod simulation;
 #[cfg(any(test, feature = "testing"))]

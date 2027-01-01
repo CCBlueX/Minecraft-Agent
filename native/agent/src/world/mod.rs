@@ -68,6 +68,7 @@ pub struct World {
     uniform: FxHashMap<u16, Arc<Section>>,
     void: Arc<Section>,
     unknown: Arc<Section>,
+    revision: u64,
 }
 
 impl World {
@@ -81,6 +82,7 @@ impl World {
             uniform: FxHashMap::default(),
             void: Arc::new(Section::uniform(&registry, 0)),
             unknown: Arc::new(Section::unknown()),
+            revision: 0,
             registry,
         }
     }
@@ -95,6 +97,10 @@ impl World {
 
     pub fn height(&self) -> i32 {
         (self.max_section - self.min_section + 1) << 4
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn put_section(
@@ -130,6 +136,7 @@ impl World {
             }
         };
         self.sections.insert(pos, section);
+        self.revision += 1;
         for direction in Direction::ALL {
             let beside = pos + direction.step();
             self.mark_border(pos, beside, direction);
@@ -139,6 +146,7 @@ impl World {
     }
 
     pub fn remove_column(&mut self, x: i32, z: i32) {
+        self.revision += 1;
         for y in self.min_section..=self.max_section {
             self.sections.remove(&SectionPos::new(x, y, z));
         }
@@ -156,6 +164,7 @@ impl World {
         let Some(section) = self.sections.get_mut(&section_pos(pos)) else {
             return Ok(false);
         };
+        self.revision += 1;
         let cell = Cell::of(pos);
         let section = Arc::make_mut(section);
         section.set(&self.registry, cell, state, shape);

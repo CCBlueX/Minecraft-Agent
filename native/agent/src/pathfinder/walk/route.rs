@@ -17,7 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::moves::Moves;
+use super::{Abilities, costs};
 use crate::math::{BlockPos, DVec3};
+use crate::pathfinder::terrain::Terrain;
+use smallvec::SmallVec;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -63,6 +67,24 @@ pub struct Step {
     pub edge: bool,
     pub is_underwater: bool,
     pub jump: Option<Jump>,
+}
+
+impl Step {
+    pub(crate) fn update(&self, terrain: &Terrain, abilities: &Abilities) -> Option<Self> {
+        if self.jump.is_some() {
+            return terrain.is_node(self.to).then(|| self.clone());
+        }
+        let step = Moves::new(terrain, abilities, self.from).step(self.to, None)?;
+        (step.cost <= self.cost + costs::OPEN).then_some(step)
+    }
+
+    pub(crate) fn closed(
+        &self,
+        terrain: &Terrain,
+        abilities: &Abilities,
+    ) -> SmallVec<[BlockPos; 2]> {
+        Moves::new(terrain, abilities, self.from).opens(self.to)
+    }
 }
 
 /// @agent claude-opus-5-6
