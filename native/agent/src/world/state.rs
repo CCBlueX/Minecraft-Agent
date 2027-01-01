@@ -34,6 +34,7 @@ pub enum BlockFlag {
     MaxAge,
     DragsDown,
     Unstable,
+    Stalagmite,
 }
 
 /// @agent claude-opus-5-6

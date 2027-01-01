@@ -110,6 +110,7 @@ pub struct Rules {
     costs: Box<[f32]>,
     areas: Box<[Area]>,
     links: Box<[Link]>,
+    has_costs: bool,
 }
 
 /// @agent claude-opus-5-6
@@ -128,12 +129,15 @@ impl Rules {
         let mut links = host.links();
         links.retain(|link| link.cost.is_finite());
         links.sort_by_key(|link| link.from.to_array());
+        let areas = host.areas();
         Self {
+            has_costs: rules.iter().any(|rule| rule.cost != 0.0)
+                || areas.iter().any(|area| area.rule.cost != 0.0),
             classes: (0..count)
                 .map(|state| class_of(registry, state, &rules[usize::from(state)]))
                 .collect(),
             costs: rules.iter().map(|rule| rule.cost).collect(),
-            areas: host.areas().into(),
+            areas: areas.into(),
             links: links.into(),
         }
     }
@@ -162,6 +166,11 @@ impl Rules {
 
     pub(super) fn cost(&self, state: u16) -> f64 {
         f64::from(self.costs[usize::from(state)])
+    }
+
+    #[inline(always)]
+    pub(crate) fn has_costs(&self) -> bool {
+        self.has_costs
     }
 
     pub(crate) fn has_discounts(&self) -> bool {

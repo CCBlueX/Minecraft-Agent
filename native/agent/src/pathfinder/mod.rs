@@ -18,5 +18,6 @@
  */
 
 pub mod route;
+pub mod run;
 pub mod terrain;
 pub mod walk;

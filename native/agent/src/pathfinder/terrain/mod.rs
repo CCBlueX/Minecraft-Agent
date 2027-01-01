@@ -225,6 +225,36 @@ impl Terrain {
             || self.is(pos, |special| special.shaped)
     }
 
+    pub(crate) fn is_hazard(&self, pos: BlockPos) -> bool {
+        self.is(pos, |special| special.hazard)
+    }
+
+    #[inline]
+    pub(crate) fn is_harmful(&self, bounds: &Aabb) -> bool {
+        let low = (bounds.min + 1.0E-7).to_array().map(floor);
+        let high = (bounds.max - 1.0E-7).to_array().map(floor);
+        let (from, to) = (low[1] - self.min.y, high[1] - self.min.y);
+        let to = to.min(self.size.y - 1);
+        if from < 0 || from > to {
+            return from < 0;
+        }
+        let rows = ((2u128 << (to - from)) - 1) << (from & 63);
+        let words = [rows as u64, (rows >> 64) as u64];
+        (low[0]..=high[0]).any(|x| {
+            (low[2]..=high[2]).any(|z| {
+                let index = column_index(x, z);
+                words.iter().enumerate().any(|(word, &rows)| {
+                    rows != 0 && {
+                        let page = self.page(x, z, (from >> 6) + word as i32);
+                        let Column { clear, solid, .. } = page.column(index);
+                        let rest = rows & !(clear | solid);
+                        rest & !page.special(index, |special| special.shaped) != 0
+                    }
+                })
+            })
+        })
+    }
+
     pub fn stand_height(&self, pos: BlockPos) -> Option<f64> {
         self.is_standable(pos).then(|| self.raised_height(pos))
     }
