@@ -27,9 +27,9 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.gather.meetsFluidSource
 import net.ccbluex.agent.skills.hold
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.tick.tickConditional
@@ -270,8 +270,7 @@ internal suspend fun Agent.placeCrystalBlastShield(crystalPos: BlockPos) {
     }
     val shieldPos = feet.relative(dir)
     if (!body.level.getBlockState(shieldPos).canBeReplaced()) return
-    val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { isBuildingBlock(body.player.inventory.getItem(it)) }
-        ?: return
+    val slot = body.player.inventory.buildingBlockSlot() ?: return
     placeBlock(slot, shieldPos)
 }
 

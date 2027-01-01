@@ -26,18 +26,17 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.gather.nearestBlocks
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.skills.portal.PortalFrames
 import net.ccbluex.agent.skills.portal.PortalResult
 import net.ccbluex.agent.skills.portal.PortalSite
-import net.ccbluex.agent.skills.portal.buildAndLightPortal
+import net.ccbluex.agent.skills.portal.castNetherPortal
 import net.ccbluex.agent.skills.stronghold.StrongholdEstimate
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffects
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -239,7 +238,7 @@ public suspend fun Agent.netherBlindTravel(
     val existing = PortalFrames.findExisting(body.level, body.player.blockPosition(), radius = 16)
     val site = existing ?: findObsidianPortalSite(body.level, body.player.blockPosition())
         ?: return PortalResult.Failed("no clear 4x5 space for exit portal at ($targetNetherX, $targetNetherZ)")
-    return buildAndLightPortal(site, lavaRadius = 8)
+    return castNetherPortal(site, lavaRadius = 8)
 }
 
 /**
@@ -296,9 +295,7 @@ private suspend fun Agent.coverGapAhead(aheadFloor: BlockPos): Boolean? {
     val floorState = body.level.getBlockState(aheadFloor)
     val hazard = floorState.canBeReplaced() || floorState.`is`(Blocks.LAVA) || floorState.`is`(Blocks.MAGMA_BLOCK)
     if (!hazard) return false
-    val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull {
-        isBuildingBlock(body.player.inventory.getItem(it))
-    } ?: return null
+    val slot = body.player.inventory.buildingBlockSlot() ?: return null
     val targetCell = if (floorState.`is`(Blocks.MAGMA_BLOCK)) aheadFloor.above() else aheadFloor
     return placeBlock(slot, targetCell)
 }

@@ -27,6 +27,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.aimAt
+import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.canHarvest
 import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.skills.craft.craft
@@ -35,7 +36,6 @@ import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.gather.pickUpItems
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.games.speedrun.OverworldStructures
 import net.ccbluex.agent.skills.games.speedrun.lootSpeedrunChest
@@ -191,7 +191,7 @@ public suspend fun Agent.boxUpForBastionAction(
     for (cell in walls) {
         if (!body.level.getBlockState(cell).canBeReplaced()) continue
         if (body.level.getBlockEntity(cell.below()) == BlockEntityType.CHEST) continue
-        val slot = bastionBuildingSlot() ?: break
+        val slot = body.player.inventory.buildingBlockSlot() ?: break
         if (placeBoxBlockInPlace(slot, cell)) placedAny = true
     }
     return placedAny || !BastionRouting.hasThreatLineOfSight(body.level, body.player, threatRadius)
@@ -393,8 +393,3 @@ private suspend fun Agent.craftGoldBlocksToIngots() {
 
 private fun totalGoldIngotEquivalent(inv: Inventory): Int =
     inv.countItem(Items.GOLD_INGOT) + inv.countItem(Items.GOLD_BLOCK) * 9
-
-private fun Agent.bastionBuildingSlot(): Int? = (0 until Inventory.INVENTORY_SIZE).firstOrNull { slot ->
-    val stack = body.player.inventory.getItem(slot)
-    !stack.`is`(Items.GOLD_BLOCK) && !stack.`is`(Items.OBSIDIAN) && isBuildingBlock(stack)
-}

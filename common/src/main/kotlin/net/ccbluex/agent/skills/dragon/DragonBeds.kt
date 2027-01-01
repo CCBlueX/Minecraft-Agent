@@ -27,8 +27,8 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.aimAt
+import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.hold
-import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.reach
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
@@ -231,7 +231,7 @@ internal fun Agent.findDragon(): EnderDragon? {
 internal fun Agent.shieldBlockSlot(): Int? {
     val inventory = body.player.inventory
     val obsidian = (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it).`is`(Items.OBSIDIAN) }
-    return obsidian ?: (0 until Inventory.INVENTORY_SIZE).firstOrNull { isBuildingBlock(inventory.getItem(it)) }
+    return obsidian ?: inventory.buildingBlockSlot()
 }
 
 internal fun Agent.bedSlot(): Int? =

@@ -29,9 +29,9 @@ import net.ccbluex.agent.skills.dragon.autonomousZeroCycle
 import net.ccbluex.agent.skills.nether.BarterGoals
 import net.ccbluex.agent.skills.nether.barterWithPiglins
 import net.ccbluex.agent.skills.portal.PortalFrames
+import net.ccbluex.agent.skills.portal.PortalKind
 import net.ccbluex.agent.skills.portal.PortalResult
-import net.ccbluex.agent.skills.portal.castMagmaRavinePortal
-import net.ccbluex.agent.skills.portal.findMagmaRavineSite
+import net.ccbluex.agent.skills.portal.castNetherPortal
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.entity.EnderDragon as AgentEnderDragon
 import net.ccbluex.agent.world.entity.ItemEntity as AgentItemEntity
@@ -50,7 +50,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.phys.Vec3
 
 /**
- * Verifies live 26.3 parallel 4-piglin pit bartering: summons four real adult piglins into a 1x1x2 enclosed pit,
+ * Verifies live parallel 4-piglin pit bartering: summons four real adult piglins into a 1x1x2 enclosed pit,
  * wears golden armor, runs `barterWithPiglins(maxTrades = 4)`, and checks that all four piglins admire in one
  * parallel wave (<= 220 ticks) and produce real barter loot.
  *
@@ -101,8 +101,8 @@ internal fun GameTestScope.verifyLiveParallelPiglinBarterPit() {
 }
 
 /**
- * Verifies live 26.3 magma-ravine underwater portal casting with zero water bucket: builds a water-curtain ocean
- * magma ravine with real bubble columns over magma and lava beneath, runs `castMagmaRavinePortal`, and asserts a
+ * Verifies live magma-ravine underwater portal casting with zero water bucket: builds a water-curtain ocean
+ * magma ravine with real bubble columns over magma and lava beneath, runs `castNetherPortal`, and asserts a
  * lit `minecraft:nether_portal` with an oak door air pocket.
  *
  * @agent gemini-4-neon
@@ -118,19 +118,20 @@ internal fun GameTestScope.verifyLiveMagmaRavinePortalCast() {
     moveTo(Vec3(2.5, -59.0, 2.5))
 
     val ravine = context.fromClient { mc ->
-        PortalFrames.findMagmaRavineSite(checkNotNull(mc.level).toAgent(), AgentBlockPos(2, -59, 1), radius = 12)
+        PortalFrames.findSites(checkNotNull(mc.level).toAgent(), AgentBlockPos(2, -59, 1), radius = 12)
+            .firstOrNull { it.kind == PortalKind.RAVINE }
     }
-    check(ravine != null) { "PortalFrames.findMagmaRavineSite did not detect live 26.3 magma ravine" }
+    check(ravine != null) { "PortalFrames.findSites did not find the magma ravine" }
 
     val agent = context.fromClient { TestAgent(SURVIVAL_OPTIONS) }
     try {
         val startTick = context.fromClient { checkNotNull(it.player).tickCount }
-        val result = agent.run(context, 2200, "Did not cast and light live 26.3 magma-ravine portal") {
-            castMagmaRavinePortal(ravine, lavaRadius = 12)
+        val result = agent.run(context, 2200, "Did not cast and light live magma-ravine portal") {
+            castNetherPortal(ravine, lavaRadius = 12)
         }
         val elapsed = context.fromClient { checkNotNull(it.player).tickCount } - startTick
         val lit = result as? PortalResult.Lit
-            ?: error("Expected PortalResult.Lit on live 26.3 magma ravine, got $result")
+            ?: error("Expected PortalResult.Lit on live magma ravine, got $result")
         val interior = lit.site.interior.first()
         awaitServer("block ${interior.x} ${interior.y} ${interior.z} minecraft:nether_portal")
         logTicks("speedrun_live_magma_ravine_portal", elapsed)
@@ -142,7 +143,7 @@ internal fun GameTestScope.verifyLiveMagmaRavinePortalCast() {
 }
 
 /**
- * Verifies live 26.3 autonomous pillar-top `ZeroCycle` against a real `minecraft:ender_dragon` in `minecraft:the_end`:
+ * Verifies live autonomous pillar-top `ZeroCycle` against a real `minecraft:ender_dragon` in `minecraft:the_end`:
  * confirms `DragonOrbit.rankZeroCyclePillars` picks the uncaged obsidian pillar and `autonomousZeroCycle` places and
  * detonates a pillar-top bed cleanly.
  *

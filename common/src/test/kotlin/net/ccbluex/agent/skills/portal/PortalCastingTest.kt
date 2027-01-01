@@ -66,7 +66,7 @@ class PortalCastingTest {
         harness.give(Items.FLINT_AND_STEEL, 1)
         harness.give(Items.STONE_PICKAXE, 1)
 
-        val result = harness.run(maxTicks = 1200) { castAndLightNetherPortal(radius = 20) }
+        val result = harness.run(maxTicks = 1200) { castNetherPortal(radius = 20) }
         val castTicks = harness.totalTicks
         val lit = assertIs<PortalResult.Lit>(result, "portal cast failed: $result")
 
@@ -92,7 +92,7 @@ class PortalCastingTest {
     }
 
     @Test
-    fun `castMagmaRavinePortal creates underwater door air pocket and casts lit portal without water bucket`() {
+    fun `a ravine cast creates underwater door air pocket and casts lit portal without water bucket`() {
         val world = TestWorld()
             .fill(-12, -2, -12, 12, -1, 12, McBlocks.STONE.defaultBlockState())
             .fill(-12, 0, -12, 12, 0, 12, McBlocks.STONE.defaultBlockState())
@@ -110,9 +110,8 @@ class PortalCastingTest {
             .fill(1, 1, 2, 4, 8, 3, McBlocks.AIR.defaultBlockState())
             .set(3, 1, 1, McBlocks.AIR.defaultBlockState())
             .set(3, 2, 1, McBlocks.AIR.defaultBlockState())
-        val site = PortalSite(BlockPos(1, 0, 0), Direction.EAST, Direction.SOUTH)
-        val ravine = MagmaRavineSite(site, airPocketPos = BlockPos(2, 1, 1), lavaFloorY = -1)
-        assertNotNull(PortalFrames.findMagmaRavineSite(world, BlockPos(2, 1, 1), radius = 12))
+        val site = PortalSite(BlockPos(1, 0, 0), Direction.EAST, Direction.SOUTH, PortalKind.RAVINE)
+        assertTrue(PortalFrames.findSites(world, BlockPos(2, 1, 1), radius = 12).any { it.kind == PortalKind.RAVINE })
         val harness = SpeedrunHarness(world, BlockPos(2, 1, 2))
         harness.give(Items.BUCKET, 1)
         harness.give(Items.OAK_DOOR, 2)
@@ -120,12 +119,12 @@ class PortalCastingTest {
         harness.give(Items.FLINT_AND_STEEL, 1)
         harness.give(Items.STONE_PICKAXE, 1)
 
-        val result = harness.run(maxTicks = 1800) { castMagmaRavinePortal(ravine, lavaRadius = 12) }
+        val result = harness.run(maxTicks = 1800) { castNetherPortal(site, lavaRadius = 12) }
         val lit = assertIs<PortalResult.Lit>(result, "magma ravine portal cast failed: $result")
         assertTrue(lit.site.isFrameComplete(world), "all 10 underwater obsidian frame blocks should form")
         assertTrue(lit.site.isLit(world), "underwater magma ravine portal should be dried and lit")
         assertTrue(
-            world.getBlockState(ravine.airPocketPos).`is`(BlockKind.DOOR),
+            world.getBlockState(site.at(1, 1, 1)).`is`(BlockKind.DOOR),
             "should place door air pocket on ravine floor",
         )
         logger.info("BENCHMARK magma-ravine underwater portal cast+light: {} ticks", harness.totalTicks)
@@ -134,14 +133,15 @@ class PortalCastingTest {
     @Test
     fun `fallback overhead water-curtain cast works when pool has no inline corner shore`() {
         val world = lavaPoolWorld()
-        val fallbackSite = assertNotNull(PortalFrames.findLavaPoolSite(world, BlockPos(0, 1, 0), radius = 20))
+        val fallbackSite = PortalFrames.findSites(world, BlockPos(0, 1, 0), radius = 20)
+            .first { it.kind == PortalKind.PILLAR }
         val harness = SpeedrunHarness(world, BlockPos(0, 1, 0))
         harness.give(Items.WATER_BUCKET, 1)
         harness.give(Items.COBBLESTONE, 24)
         harness.give(Items.FLINT_AND_STEEL, 1)
         harness.give(Items.STONE_PICKAXE, 1)
 
-        val result = harness.run(maxTicks = 2400) { buildAndLightPortal(fallbackSite, lavaRadius = 20) }
+        val result = harness.run(maxTicks = 2400) { castNetherPortal(fallbackSite, lavaRadius = 20) }
         val lit = assertIs<PortalResult.Lit>(result, "fallback overhead cast failed: $result")
         assertTrue(lit.site.isFrameComplete(world))
         assertTrue(lit.site.isLit(world))
@@ -167,7 +167,7 @@ class PortalCastingTest {
         harness.give(Items.FLINT_AND_STEEL, 1)
         harness.give(Items.STONE_PICKAXE, 1)
 
-        val result = harness.run(maxTicks = 1800) { castAndLightNetherPortal(radius = 20) }
+        val result = harness.run(maxTicks = 1800) { castNetherPortal(radius = 20) }
         val lit = assertIs<PortalResult.Lit>(result, "ruined portal repair failed: $result")
         assertTrue(lit.site.isFrameComplete(world))
         assertTrue(lit.site.isLit(world))
@@ -175,11 +175,31 @@ class PortalCastingTest {
     }
 
     @Test
+    fun `casts in solid rock beside the lava of a cave`() {
+        val world = TestWorld()
+            .fill(-14, -12, -14, 14, 6, 14, McBlocks.STONE.defaultBlockState())
+            .fill(-1, 0, 4, 6, 3, 10, McBlocks.AIR.defaultBlockState())
+            .fill(0, -1, 5, 5, -1, 9, McBlocks.LAVA.defaultBlockState())
+            .fill(0, 0, 0, 0, 1, 4, McBlocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, 0, 0))
+        harness.give(Items.WATER_BUCKET, 1)
+        harness.give(Items.COBBLESTONE, 24)
+        harness.give(Items.FLINT_AND_STEEL, 1)
+        harness.give(Items.STONE_PICKAXE, 1)
+        val site = PortalFrames.findSites(world, BlockPos(0, 0, 0)).first { it.kind == PortalKind.ROCK }
+
+        val result = harness.run(maxTicks = 4000) { castNetherPortal(site) }
+        val lit = assertIs<PortalResult.Lit>(result, "rock cast failed: $result")
+        assertTrue(lit.site.isLit(world))
+        logger.info("BENCHMARK rock cast+light: {} ticks", harness.totalTicks)
+    }
+
+    @Test
     fun `site finder rejects small pools and crying obsidian frames`() {
         val tinyPool = TestWorld()
             .fill(-10, -1, -10, 10, 0, 10, McBlocks.STONE.defaultBlockState())
             .fill(2, 0, 2, 3, 0, 3, McBlocks.LAVA.defaultBlockState())
-        assertNull(PortalFrames.findLavaPoolSite(tinyPool, BlockPos(0, 1, 0), radius = 16))
+        assertTrue(PortalFrames.findSites(tinyPool, BlockPos(0, 1, 0), radius = 16).isEmpty())
 
         val cryingRuined = TestWorld().fill(-10, -1, -10, 10, 0, 10, McBlocks.STONE.defaultBlockState())
         val site = PortalSite(BlockPos(0, 0, 0), Direction.EAST, Direction.SOUTH)

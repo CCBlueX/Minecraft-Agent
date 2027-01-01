@@ -29,7 +29,7 @@ import net.ccbluex.agent.skills.dragon.EndCrystals
 import net.ccbluex.agent.skills.dragon.destroyEndCrystals
 import net.ccbluex.agent.skills.dragon.fightEnderDragon
 import net.ccbluex.agent.skills.portal.PortalResult
-import net.ccbluex.agent.skills.portal.castAndLightNetherPortal
+import net.ccbluex.agent.skills.portal.castNetherPortal
 import net.ccbluex.agent.skills.stronghold.EyeThrow
 import net.ccbluex.agent.skills.stronghold.fillEndPortal
 import net.ccbluex.agent.tick.tickUntil
@@ -134,7 +134,7 @@ private fun GameTestScope.verifyLiveLavaPoolPortalCast() {
     try {
         val startTick = context.fromClient { checkNotNull(it.player).tickCount }
         val result = agent.run(context, 1800, "Did not cast and light Nether portal from lava pool") {
-            castAndLightNetherPortal(radius = 20)
+            castNetherPortal(radius = 20)
         }
         val elapsed = context.fromClient { checkNotNull(it.player).tickCount } - startTick
         val lit = result as? PortalResult.Lit
