@@ -29,6 +29,7 @@ fn is_open(region: &Region, pos: DVec3, drop: f64, rise: f64) -> bool {
     floor.is_some_and(|floor| !collides(region, pos.with_y(pos.y.max(floor))))
 }
 
+/// From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L347-L379)
 /// @agent claude-opus-5-6
 fn best_way(
     heading: DVec3,
@@ -50,6 +51,7 @@ fn best_way(
 }
 
 impl Rollout {
+    /// From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L32-L77)
     pub fn avoid_dead_end(&mut self, region: &Region, kinematics: &Kinematics) {
         let is_heading = self.speed() > 0.1 && kinematics.alignment() > 0.35;
         if !self.on_ground || kinematics.is_bridging() || !is_heading {
@@ -69,6 +71,7 @@ impl Rollout {
         }
     }
 
+    /// From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L79-L116)
     pub fn move_across(&mut self, region: &Region, kinematics: &Kinematics) {
         let (speed, alignment) = (self.speed(), kinematics.alignment());
         let is_walking = self.on_ground && !kinematics.is_bridging();
@@ -91,6 +94,7 @@ impl Rollout {
         }
     }
 
+    /// From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L118-L176)
     pub fn move_in_air(&mut self, region: &Region, kinematics: &Kinematics) {
         let next = self.pos.y + self.motion.y;
         if self.motion.y > 0.0 && collides(region, self.pos.with_y(next)) {

@@ -28,6 +28,7 @@ use crate::skills::{Body, Entity};
 use crate::world::Region;
 use smallvec::SmallVec;
 
+/// From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L46-L49)
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Aim {
@@ -44,6 +45,7 @@ pub(super) struct Found {
     pub is_standing: bool,
 }
 
+/// From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L57-L231)
 /// @agent claude-opus-5-6
 pub struct Archer {
     pub aim_height: Option<f64>,
@@ -56,6 +58,7 @@ pub struct Archer {
     tick: u64,
 }
 
+/// From LiquidBounce: [AutoBowMotionBayes.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionBayes.kt#L212-L231)
 /// @agent claude-opus-5-6
 pub fn required_hit_chance(distance: f64, overdrawn: u32) -> f64 {
     let (wanted, lowest): (f64, f64) = match distance {
@@ -210,6 +213,7 @@ impl Archer {
         Some(prediction.places_after(region, ahead))
     }
 
+    /// From LiquidBounce: [AutoBowAiAimSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiAimSolver.kt#L59-L340)
     fn find(
         &mut self,
         body: &dyn Body,

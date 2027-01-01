@@ -73,6 +73,7 @@ enum Step {
     Chase(DVec3),
 }
 
+/// From LiquidBounce: [HurtTimeSync.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/killaura/features/HurtTimeSync.kt#L56-L72)
 /// @agent claude-opus-5-6
 pub struct Fight {
     pub skill_level: SkillLevel,

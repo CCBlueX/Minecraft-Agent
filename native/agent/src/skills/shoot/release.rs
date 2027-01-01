@@ -30,6 +30,7 @@ struct Expected {
     aim: Rotation,
 }
 
+/// From LiquidBounce: [AutoBowShotGate.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowShotGate.kt#L31-L208), [AutoBowAiShotGate.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiShotGate.kt#L31-L203)
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub(super) struct Release {

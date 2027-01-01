@@ -34,6 +34,7 @@ use crate::world::Region;
 use clutch::{Support, support};
 use hold::falls_into_void;
 
+/// From LiquidBounce: [VoidSafety.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/VoidSafety.kt#L67-L73)
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct VoidRescue {

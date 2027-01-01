@@ -57,6 +57,7 @@ pub(super) fn is_grounded(region: &Region, pos: DVec3) -> bool {
     is_in_block(region, &Aabb::new(pos - low, pos + high))
 }
 
+/// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
 /// @agent claude-opus-5-6
 pub(super) fn floor_below(region: &Region, pos: DVec3, drop: f64, rise: f64) -> Option<f64> {
     let mut top = f64::NEG_INFINITY;
@@ -68,6 +69,7 @@ pub(super) fn floor_below(region: &Region, pos: DVec3, drop: f64, rise: f64) -> 
     top.is_finite().then_some(top)
 }
 
+/// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
 /// @agent claude-opus-5-6
 pub(super) fn floor_around(region: &Region, pos: DVec3, drop: f64, rise: f64) -> Option<DVec3> {
     let mut best: Option<(DVec3, f64)> = None;

@@ -78,6 +78,7 @@ fn is_rounded(pos: DVec3) -> bool {
     [pos.x, pos.z].iter().all(|at| (at * 32.0).fract() == 0.0)
 }
 
+/// From LiquidBounce: [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L27-L221)
 /// @agent claude-opus-5-6
 fn after_jump(rise: f64, ticks: i64) -> f64 {
     let after_one = fall(JUMP_POWER);
@@ -93,6 +94,7 @@ fn after_jump(rise: f64, ticks: i64) -> f64 {
     }
 }
 
+/// From LiquidBounce: [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L27-L221)
 /// @agent claude-opus-5-6
 fn after_fall(rise: f64, ticks: i64) -> f64 {
     match ticks {

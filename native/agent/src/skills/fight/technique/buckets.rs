@@ -28,6 +28,7 @@ use crate::skills::fight::opponent::flat_distance;
 use crate::skills::fight::scene::{Scene, top};
 use crate::world::{Fluid, Region};
 
+/// From LiquidBounce: [GameBotBedWars.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBedWars.kt#L150-L180)
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct WaterClutch {
@@ -35,6 +36,7 @@ pub struct WaterClutch {
     since: u64,
 }
 
+/// From LiquidBounce: [GameBotBedWars.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBedWars.kt#L150-L180)
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct WebEscape {

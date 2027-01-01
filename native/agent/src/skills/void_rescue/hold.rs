@@ -22,6 +22,7 @@ use crate::simulation::{Input, LedgeStop};
 use crate::skills::Body;
 use crate::world::Region;
 
+/// From LiquidBounce: [VoidSafety.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/VoidSafety.kt#L197-L213)
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EdgeHold {

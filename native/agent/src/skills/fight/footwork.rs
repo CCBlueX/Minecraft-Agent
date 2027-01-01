@@ -45,6 +45,7 @@ pub struct Move {
     pub room: f64,
 }
 
+/// From LiquidBounce: [Outnumbered.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/Outnumbered.kt#L60-L60)
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Footwork {

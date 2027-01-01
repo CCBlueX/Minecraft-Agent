@@ -35,6 +35,7 @@ struct Trail {
     places: [DVec3; 3],
 }
 
+/// From LiquidBounce: [Opponents.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/Opponents.kt#L75-L196)
 /// @agent claude-opus-5-6
 #[derive(Default)]
 pub(super) struct Targets {

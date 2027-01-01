@@ -22,6 +22,7 @@ use crate::math::{DVec3, block_pos};
 use crate::skills::Entity;
 use crate::world::{BlockKind, Region};
 
+/// From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L41-L65)
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Sample {
@@ -38,6 +39,7 @@ pub struct Sample {
 }
 
 impl Sample {
+    /// From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L255-L278)
     pub fn of(entity: &Entity, region: &Region, catalog: &Catalog, tick: u64) -> Self {
         let feet = block_pos(entity.pos);
         let is_climbing = region.block(feet).is(BlockKind::Climbable);

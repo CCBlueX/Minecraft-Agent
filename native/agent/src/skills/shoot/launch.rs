@@ -24,6 +24,7 @@ use crate::prediction::{MAX_TICKS, Place};
 use crate::simulation::{Flight, Shot};
 use crate::world::{Mechanics, Region};
 
+/// From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L34-L38)
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clearance {
@@ -32,6 +33,7 @@ pub enum Clearance {
     Wide,
 }
 
+/// From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L33-L152)
 /// @agent claude-opus-5-6
 pub(super) struct Launch<'a> {
     pub region: &'a Region,
@@ -60,6 +62,7 @@ impl Launch<'_> {
         self.is_clear(self.eye, point)
     }
 
+    /// From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L180-L262)
     pub fn flight_to(&self, point: DVec3) -> Option<Flight> {
         let offset = point - self.source;
         self.shot.flight_to(offset, self.carried, MAX_TICKS as f64)
@@ -100,6 +103,7 @@ impl Launch<'_> {
         HitMap::new(way.normalize(), places, shape)
     }
 
+    /// From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L70-L164)
     pub fn clearance(&self, flight: Flight, below: f64) -> f64 {
         let mut velocity = self.shot.start(flight.velocity + self.carried);
         let right = right_of(velocity);

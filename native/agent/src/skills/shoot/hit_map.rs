@@ -49,6 +49,7 @@ pub(crate) struct Shape {
     pub spread: f64,
 }
 
+/// From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L54-L173)
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub(crate) struct HitMap {

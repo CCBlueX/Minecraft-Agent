@@ -38,6 +38,7 @@ enum Phase {
     Detonate,
 }
 
+/// From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L904-L935)
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct Crystal {
@@ -50,6 +51,7 @@ pub struct Crystal {
     is_breaking_shield: bool,
 }
 
+/// From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L128-L128)
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct Anchor {
