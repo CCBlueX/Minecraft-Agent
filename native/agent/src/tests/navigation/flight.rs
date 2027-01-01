@@ -71,7 +71,7 @@ fn glide(terrain: &Arc<Terrain>, mut player: Player, target: DVec3) -> Glide {
     let mut gliding = Gliding::new(target, 1.0);
     let (mut rockets, mut burns, mut ticks, mut hurt) = (16, 0, 0, 0.0f64);
     let mut fallen = 0.0;
-    while !gliding.has_landed(&player) {
+    while !gliding.has_landed(&player, terrain) {
         if let Some(search) = gliding.next_search(&player, terrain) {
             gliding.accept(search(), &player);
         }
