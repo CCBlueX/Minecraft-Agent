@@ -24,8 +24,12 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gather.Prey
+import net.ccbluex.agent.skills.gather.Resource
 import net.ccbluex.agent.skills.gather.depth
+import net.ccbluex.agent.skills.gather.digStart
+import net.ccbluex.agent.skills.gather.findFarBlock
 import net.ccbluex.agent.skills.gather.nearestBlocks
+import net.ccbluex.agent.skills.gather.passesCave
 import net.ccbluex.agent.skills.nether.NetherRegion
 import net.ccbluex.agent.skills.nether.NetherRegions
 import net.ccbluex.agent.skills.nether.NetherStructures
@@ -104,6 +108,7 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
                 ) { it.isAlive && !it.isBaby && Prey.FOOD.matches(it) }.isNotEmpty(),
             village = OverworldStructures.findVillage(level, feet, radius = 40)?.center
                 ?.takeIf { isOpen(SpeedrunGoal.LootVillage(it)) },
+            gravelNear = agent.findFarBlock(Resource.GRAVEL, emptySet(), ::staysClear, NEAR_TICKS) != null,
             lootChest = OverworldStructures.findLootChests(level, feet, radius = 24)
                 .filter { level.getHeight(it.x, it.z) - it.y <= CHEST_DEPTH }
                 .firstOrNull { isOpen(SpeedrunGoal.LootChest(it)) },
@@ -136,6 +141,11 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
             netherBlindTarget = NetherStructures.blindTravelTarget(stronghold, feet.x, feet.z),
         )
     }
+
+    /**
+     * Whether the way dug to [cell] passes no cave.
+     */
+    fun staysClear(cell: BlockPos): Boolean = !passesCave(level, agent.digStart(cell), cell)
 
     private fun known(
         feet: BlockPos,
@@ -183,5 +193,6 @@ internal class SpeedrunSenses(private val agent: Agent, private val options: Spe
         const val PREY_RANGE = 24.0
         const val CHEST_DEPTH = 10
         const val SHALLOW = 8.0
+        const val NEAR_TICKS = 800.0
     }
 }

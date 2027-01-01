@@ -136,7 +136,16 @@ private class AnyPercentPlan(private val state: SpeedrunState) {
                 SpeedrunGoal.FindLava,
             )
         }
-        return SpeedrunSplit.OVERWORLD_GEAR.of(food()) + SpeedrunSplit.OVERWORLD_GEAR.of(*shortcuts()) + next + explore
+        return SpeedrunSplit.OVERWORLD_GEAR.of(food(), *shortcuts(), flint()) + next + explore
+    }
+
+    /**
+     * Gravel it comes by before it needs the flint, as it is rare where it digs for iron.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun flint(): SpeedrunGoal? = obtain(setOf(Items.FLINT), 1).takeIf {
+        state.gravelNear && !hasIgniter && state.count(GOOD_PICKAXES) > 0 && state.count(WEAPONS) > 0
     }
 
     private fun food(): SpeedrunGoal? = when {

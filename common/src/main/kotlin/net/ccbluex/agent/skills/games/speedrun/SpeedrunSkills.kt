@@ -19,7 +19,6 @@
 package net.ccbluex.agent.skills.games.speedrun
 
 import net.ccbluex.agent.ExperimentalAgentApi
-import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
@@ -39,7 +38,6 @@ import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.fillWater
 import net.ccbluex.agent.skills.gather.findLava
 import net.ccbluex.agent.skills.gather.gather
-import net.ccbluex.agent.skills.gather.passesCave
 import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.agent.skills.goTo
@@ -121,7 +119,7 @@ internal class SpeedrunSkills(
     private suspend fun gather(step: Step.Gather): Boolean {
         if (step.resource == Resource.LOGS && agent.depth() > TREE_DEPTH) agent.climbToSurface()
         return agent.gather(step.resource, step.count) { cell ->
-            step.resource == Resource.LOGS || staysClear(cell)
+            step.resource == Resource.LOGS || senses.staysClear(cell)
         }
     }
 
@@ -130,7 +128,7 @@ internal class SpeedrunSkills(
      */
     private suspend fun goOverIron() {
         repeat(IRON_SEARCHES) {
-            val iron = agent.findFarBlock(Resource.IRON, emptySet(), ::staysClear)
+            val iron = agent.findFarBlock(Resource.IRON, emptySet(), senses::staysClear)
             if (iron != null) {
                 agent.goTo(Vec3.atBottomCenterOf(agent.digStart(iron)), 1.0)
                 return
@@ -139,7 +137,6 @@ internal class SpeedrunSkills(
         }
     }
 
-    private fun staysClear(cell: BlockPos) = !passesCave(agent.body.level, agent.digStart(cell), cell)
 
     /**
      * Digs straight down for stone where iron shows below, as both are on the way then, and lava as well.

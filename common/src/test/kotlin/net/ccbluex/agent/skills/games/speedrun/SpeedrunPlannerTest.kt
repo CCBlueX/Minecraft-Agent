@@ -95,6 +95,17 @@ class SpeedrunPlannerTest {
     }
 
     @Test
+    fun `takes the gravel it comes by before the iron`() {
+        val armed = carrying(Items.STONE_PICKAXE to 2, Items.STONE_SWORD to 1).copy(gravelNear = true)
+        val gravel = Step.Gather(Resource.GRAVEL, 3)
+        assertEquals(SpeedrunGoal.Obtain(gravel), first(armed).goal)
+        for (enough in listOf(Items.FLINT, Items.FLINT_AND_STEEL)) {
+            val state = armed.copy(items = armed.items + (enough to 1))
+            assertFalse(goals(state).any { it is SpeedrunGoal.Obtain && it.step is Step.Gather && it.step == gravel })
+        }
+    }
+
+    @Test
     fun `smelts the iron it needs, not all it mined`() {
         val mined = carrying(
             Items.STONE_PICKAXE to 2, Items.STONE_SWORD to 1, Items.COBBLESTONE to 24, Items.RAW_IRON to 12,

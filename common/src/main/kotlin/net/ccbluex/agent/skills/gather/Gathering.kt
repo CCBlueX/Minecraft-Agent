@@ -126,7 +126,7 @@ internal fun Agent.findBlock(resource: Resource, skipped: Set<BlockPos>, allows:
 }
 
 /**
- * The ore or gravel in the caves farther off that it digs to soonest; null for logs and stone.
+ * The ore or gravel in the caves farther off that it digs to soonest, within [ticks]; null for logs and stone.
  *
  * @agent claude-opus-5-6
  */
@@ -134,10 +134,11 @@ internal fun Agent.findFarBlock(
     resource: Resource,
     skipped: Set<BlockPos>,
     allows: Predicate<BlockPos>,
+    ticks: Double = MAX_DIG_TICKS,
 ): BlockPos? {
     if (resource == Resource.LOGS || resource == Resource.STONE) return null
     return findBlocks(resource, FAR, FAR_DEPTH, skipped).map { it to ticksToDig(it) }
-        .filter { it.second < MAX_DIG_TICKS }.sortedBy { it.second }.take(CANDIDATES)
+        .filter { it.second < ticks }.sortedBy { it.second }.take(CANDIDATES)
         .firstOrNull { allows.test(it.first) }?.first
 }
 
