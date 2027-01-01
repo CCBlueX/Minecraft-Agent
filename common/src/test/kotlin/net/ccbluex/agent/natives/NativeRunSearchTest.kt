@@ -25,14 +25,19 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.Searcher
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.pathfinder.advanceToEnd
 import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.Outcome
+import net.ccbluex.agent.pathfinder.route.Search
+import net.ccbluex.agent.world.LevelBlocks
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -52,15 +57,25 @@ class NativeRunSearchTest {
 
     private val traits = NativeTraits()
     private val blocks by lazy {
-        Searcher.NATIVE.terrain(TestWorld.flat().fill(5, 1, -30, 5, 2, 3)).level as NativeSnapshot
+        Searcher.NATIVE.terrain(TestWorld.flat().fill(5, 1, -30, 5, 2, 3)).level
     }
 
-    private fun search(finish: NativeFinish = FINISH, rules: NativeRules = blocks.registry.rules): NativeRunSearch {
-        val start = NativePlayer()
-        start.pos = Vec3(0.5, 1.0, 0.5)
-        start.onGround = true
-        return NativeRunSearch(blocks, traits, NativeCourse(start, finish), rules)
+    private fun start(): NativePlayer = NativePlayer().apply {
+        pos = Vec3(0.5, 1.0, 0.5)
+        onGround = true
     }
+
+    private fun search(
+        finish: NativeFinish = FINISH,
+        effort: NativeEffort = EFFORT,
+        rules: NativeRules? = null,
+        blocks: LevelBlocks = this.blocks,
+        start: NativePlayer = start(),
+        maxComputeNanos: Long = Long.MAX_VALUE,
+        newKotlinSearch: () -> Search<NativeRun> = { error("the library can do it") },
+    ): NativeRunSearch<NativeRun> = assertNotNull(
+        nativeRun(blocks, traits, NativeCourse(start, finish), effort, rules, maxComputeNanos, newKotlinSearch) { it },
+    )
 
     @BeforeEach
     fun `needs the library`() {
@@ -70,36 +85,62 @@ class NativeRunSearchTest {
     @Test
     fun `finds a run the simulation repeats`() {
         val search = search()
-        assertNull(search.best())
-        val run = assertIs<Outcome.Found<NativeRun>>(search.search(EFFORT)).value
+        assertNull(search.best)
+        assertNull(search.preview())
+        val run = assertIs<Outcome.Found<NativeRun>>(search.advanceToEnd()).value
         assertTrue(search.ticks >= EFFORT.ticks)
-        val player = NativePlayer()
-        player.pos = Vec3(0.5, 1.0, 0.5)
-        player.onGround = true
-        val path = blocks.toNative().use { it.path(player, traits, run.inputs) }
+        assertEquals(run.path.map { it.pos }, search.preview())
+        val path = (blocks as NativeSnapshot).toNative().use { it.path(start(), traits, run.inputs) }
         assertEquals(run.path.map { it.pos }, path.map { it.pos })
         assertTrue(path.last().pos.x > 11.6, "${path.last().pos}")
-        assertEquals(run, run.copy(time = run.time))
+    }
+
+    @Test
+    fun `starts where the player was`() {
+        val start = start()
+        val search = search(start = start)
+        start.pos = Vec3(-9.5, 1.0, -9.5)
+        val run = assertIs<Outcome.Found<NativeRun>>(search.advanceToEnd()).value
+        assertTrue(run.path.first().pos.distanceTo(start().pos) < 0.5)
     }
 
     @Test
     fun `ends within the radius`() {
         val center = Vec3(-6.5, 1.0, 4.5)
-        val run = assertIs<Outcome.Found<NativeRun>>(search(NativeFinish.Near(center, radius = 0.5)).search(EFFORT))
-        assertTrue(run.value.path.last().pos.distanceTo(center) <= 0.5)
+        val outcome = search(NativeFinish.Near(center, radius = 0.5)).advanceToEnd()
+        val run = assertIs<Outcome.Found<NativeRun>>(outcome).value
+        assertTrue(run.path.last().pos.distanceTo(center) <= 0.5)
     }
 
     @Test
     fun `keeps out of an area`() {
         val closed = NativeArea(BlockPos(4, 0, -30), BlockPos(6, 4, 30), NativeBlockRule(canEnter = false))
-        val rules = NativeRules(blocks.registry, areas = listOf(closed))
-        assertIs<Outcome.Failed>(search(rules = rules).search(EFFORT))
+        val rules = NativeRules((blocks as NativeSnapshot).registry, areas = listOf(closed))
+        assertIs<Outcome.Failed>(search(rules = rules).advanceToEnd())
     }
 
     @Test
-    fun `stops when cancelled`() {
+    fun `ends with the best run in time`() {
+        val endless = NativeEffort(ticks = Long.MAX_VALUE, landings = 40)
+        val search = search(effort = endless, maxComputeNanos = TimeUnit.SECONDS.toNanos(3))
+        assertIs<Outcome.Found<NativeRun>>(search.advanceToEnd())
+    }
+
+    @Test
+    fun `finds nothing once cancelled`() {
         val search = search()
         search.cancel()
-        assertEquals(Outcome.Failed(Failure.NO_PATH), search.search(EFFORT))
+        assertEquals(Outcome.Failed(Failure.NO_PATH), search.advanceToEnd())
+    }
+
+    @Test
+    fun `goes on in Kotlin where the library refuses`() {
+        val refused = object : LevelBlocks by blocks, NativeSnapshot by blocks as NativeSnapshot {
+            override val registry: NativeRegistry get() = error("too many states")
+        }
+        val kotlin = object : Search<NativeRun> {
+            override fun advance(): Outcome<NativeRun> = Outcome.AlreadyThere
+        }
+        assertEquals(Outcome.AlreadyThere, search(blocks = refused, newKotlinSearch = { kotlin }).advanceToEnd())
     }
 }

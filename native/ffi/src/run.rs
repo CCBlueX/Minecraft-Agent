@@ -19,13 +19,14 @@
 
 use crate::error::{Error, guard};
 use crate::memory::{array_mut, free, get, get_mut};
+use crate::numbers::{movement, position, within};
 use crate::player::{Input, MotionTraits, Player};
-use minecraft_agent::math::{Aabb, DVec3};
+use minecraft_agent::math::Aabb;
 use minecraft_agent::pathfinder::route::{Failure, Near, Outcome};
-use minecraft_agent::pathfinder::run::{self, Finish, Moves, Progress, Run, Turning};
+use minecraft_agent::pathfinder::run::{self, Finish, Moves, Progress, Run, Search, Turning};
 use minecraft_agent::pathfinder::terrain::Terrain;
-use minecraft_agent::simulation::Motion;
-use std::sync::Arc;
+use minecraft_agent::simulation::{self, Motion};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -64,26 +65,66 @@ pub struct Effort {
 
 /// @agent claude-opus-5-6
 pub struct RunSearch {
-    course: run::Course,
-    progress: Progress,
+    progress: Arc<Progress>,
+    search: Mutex<Search>,
+}
+
+impl RunSearch {
+    fn work(&self) -> MutexGuard<'_, Search> {
+        self.search.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 impl Course {
     fn finish(&self) -> Result<Finish, Error> {
         match self.finish {
             0 => Ok(Finish::Inside(Aabb::new(
-                DVec3::from_array(self.finish_min),
-                DVec3::from_array(self.finish_max),
+                position(self.finish_min),
+                position(self.finish_max),
             ))),
             1 => Ok(Finish::Near(Near {
-                center: DVec3::from_array(self.center),
-                radius: self.radius,
+                center: position(self.center),
+                radius: within(self.radius, 0.0, 6.0E7),
             })),
             finish => Err(Error::Value {
                 what: "finish",
                 value: i64::from(finish),
             }),
         }
+    }
+
+    fn start(&self) -> Result<simulation::Player, Error> {
+        let start = simulation::Player::try_from(&self.start)?;
+        Ok(simulation::Player {
+            pos: position(self.start.pos),
+            delta_movement: movement(self.start.delta_movement),
+            fall_distance: within(start.fall_distance, 0.0, 1.0E4),
+            ..start
+        })
+    }
+
+    fn turning(&self) -> Turning {
+        Turning {
+            max_turn: degrees(self.max_turn, 0.0, 180.0),
+            first_turn: degrees(self.first_turn, 0.0, 180.0),
+            view_step: degrees(self.view_step, 0.0, 90.0),
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
+fn degrees(angle: f32, low: f64, high: f64) -> f32 {
+    within(f64::from(angle), low, high) as f32
+}
+
+/// @agent claude-opus-5-6
+fn status(outcome: &Outcome<Arc<Run>>) -> i32 {
+    match outcome {
+        Outcome::Found(_) => 1,
+        Outcome::AlreadyThere => 3,
+        Outcome::Failed(Failure::NoPath) => 4,
+        Outcome::Failed(Failure::TooComplex) => 5,
+        Outcome::Failed(Failure::Cancelled) => 6,
     }
 }
 
@@ -92,10 +133,10 @@ impl From<&Effort> for run::Effort {
         Self {
             ticks: effort.ticks,
             seed: effort.seed,
-            threads: effort.threads as usize,
-            max_ticks: effort.max_ticks as usize,
-            landings: effort.landings as usize,
-            starts: effort.starts as usize,
+            threads: effort.threads.min(256) as usize,
+            max_ticks: effort.max_ticks.clamp(1, 60_000) as usize,
+            landings: effort.landings.clamp(1, 1 << 16) as usize,
+            starts: effort.starts.clamp(1, 1 << 16) as usize,
         }
     }
 }
@@ -106,6 +147,7 @@ pub unsafe extern "C" fn ma_run_new(
     terrain: *const Arc<Terrain>,
     traits: *const MotionTraits,
     course: *const Course,
+    effort: *const Effort,
     out: *mut *mut RunSearch,
 ) -> i32 {
     guard(|| unsafe {
@@ -114,15 +156,10 @@ pub unsafe extern "C" fn ma_run_new(
         let from = get(course, "the course")?;
         let mechanics = terrain.region().mechanics();
         let motion = Motion::new(mechanics, get(traits, "the traits")?.into());
-        let start = (&from.start).try_into()?;
         let course = run::Course {
-            y_rot: from.y_rot,
+            y_rot: degrees(from.y_rot, -1.0E6, 1.0E6),
             must_stop: from.must_stop != 0,
-            turning: Turning {
-                max_turn: from.max_turn,
-                first_turn: from.first_turn,
-                view_step: from.view_step,
-            },
+            turning: from.turning(),
             moves: Moves {
                 can_jump: from.can_jump != 0,
                 can_swim: from.can_swim != 0,
@@ -130,28 +167,30 @@ pub unsafe extern "C" fn ma_run_new(
                 can_bounce: from.can_bounce != 0,
             },
             max_damage: from.max_damage,
-            ..run::Course::new(terrain, motion, start, from.finish()?)
+            ..run::Course::new(terrain, motion, from.start()?, from.finish()?)
         };
-        let progress = Progress::default();
-        *out = Box::into_raw(Box::new(RunSearch { course, progress }));
+        let search = Search::new(course, get(effort, "the effort")?.into());
+        *out = Box::into_raw(Box::new(RunSearch {
+            progress: Arc::clone(search.progress()),
+            search: Mutex::new(search),
+        }));
         Ok(0)
     })
 }
 
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn ma_run_search(search: *const RunSearch, effort: *const Effort) -> i32 {
+pub unsafe extern "C" fn ma_run_advance(search: *const RunSearch, ticks: u32) -> i32 {
     guard(|| unsafe {
-        let RunSearch { course, progress } = get(search, "the run")?;
-        let effort = get(effort, "the effort")?.into();
-        Ok(match run::search(course, &effort, progress) {
-            Outcome::Found(_) => 1,
-            Outcome::AlreadyThere => 3,
-            Outcome::Failed(Failure::NoPath) => 4,
-            Outcome::Failed(Failure::TooComplex) => 5,
-            Outcome::Failed(Failure::Cancelled) => 6,
-        })
+        let mut work = get(search, "the run")?.work();
+        Ok(work.advance(u64::from(ticks)).map_or(0, status))
     })
+}
+
+/// @agent claude-opus-5-6
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ma_run_stop(search: *const RunSearch) -> i32 {
+    guard(|| unsafe { Ok(status(get(search, "the run")?.work().stop())) })
 }
 
 /// @agent claude-opus-5-6

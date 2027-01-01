@@ -40,8 +40,8 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
-- `SlicedSearch` is what walking and flying searches of the library share: slices of time, and Kotlin going on when the
-  library fails. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
+- `SlicedSearch` is what walking, flying and parkour searches of the library share: slices of time, and Kotlin going on
+  when the library fails. A parkour search (`nativeRun`) works on threads of its own, its slices only wait for them. `LivePassage` steers an elytra natively over copies of the blocks around the player, else in Kotlin.
 - Flights and airways share `pathfinder/space` (open cells, the search) and `pathfinder/field` (steps to a goal). The
   field fills on the CPU or, with the cargo feature `gpu`, in a shader: both give the same numbers and `Fields` takes the
   faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays

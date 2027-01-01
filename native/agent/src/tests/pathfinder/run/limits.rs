@@ -20,7 +20,7 @@
 use super::{course, course_with, effort, solve};
 use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::route::{Failure, Outcome};
-use crate::pathfinder::run::{Effort, Progress, search};
+use crate::pathfinder::run::{Effort, Progress, Search, search};
 use crate::pathfinder::terrain::{Area, BlockRule, Host};
 use crate::simulation::{Input, Player};
 use crate::testing::{AIR, HONEY, STONE, WATER};
@@ -206,6 +206,15 @@ fn keeps_to_the_budget(#[case] ticks: u64) {
         "{}",
         progress.ticks()
     );
+}
+
+#[test]
+fn finds_the_same_in_slices() {
+    let course = course(Mechanics::V26_4_1, pads, FINISH);
+    let whole = search(&course, &effort(1_000_000), &Progress::default());
+    let mut sliced = Search::new(course, effort(1_000_000));
+    while sliced.advance(20_000).is_none() {}
+    assert_eq!(sliced.outcome(), Some(&whole));
 }
 
 #[test]

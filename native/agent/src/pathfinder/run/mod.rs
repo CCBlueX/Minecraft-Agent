@@ -39,4 +39,4 @@ pub use course::{Course, Moves, Run};
 pub use finish::Finish;
 pub use keys::Turning;
 pub use progress::Progress;
-pub use search::{Effort, search};
+pub use search::{Effort, Search, search};

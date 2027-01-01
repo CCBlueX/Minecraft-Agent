@@ -21,8 +21,8 @@ use super::last_error;
 use super::search::{TRAITS, walled_terrain};
 use crate::player::{Input, Player};
 use crate::run::{
-    Course, Effort, RunSearch, ma_run_best, ma_run_cancel, ma_run_free, ma_run_new, ma_run_search,
-    ma_run_ticks,
+    Course, Effort, RunSearch, ma_run_advance, ma_run_best, ma_run_cancel, ma_run_free, ma_run_new,
+    ma_run_stop, ma_run_ticks,
 };
 use crate::terrain::ma_terrain_free;
 use minecraft_agent::math::DVec3;
@@ -63,11 +63,20 @@ fn course() -> Course {
 }
 
 /// @agent claude-opus-5-6
-fn new(course: &Course) -> Result<*mut RunSearch, i32> {
+fn finish(search: *const RunSearch) -> i32 {
+    let mut status = 0;
+    while status == 0 {
+        status = unsafe { ma_run_advance(search, 50_000) };
+    }
+    status
+}
+
+/// @agent claude-opus-5-6
+fn new(course: &Course, effort: &Effort) -> Result<*mut RunSearch, i32> {
     let terrain = walled_terrain(&[]);
     let mut search = ptr::null_mut();
     let status = unsafe {
-        let status = ma_run_new(terrain, &TRAITS, course, &raw mut search);
+        let status = ma_run_new(terrain, &TRAITS, course, effort, &raw mut search);
         assert_eq!(ma_terrain_free(terrain), 0);
         status
     };
@@ -86,7 +95,7 @@ fn lays_out_what_kotlin_writes() {
 
 #[test]
 fn finds_a_run_around_a_wall() {
-    let search = new(&course()).unwrap();
+    let search = new(&course(), &EFFORT).unwrap();
     let mut inputs = [Input {
         y_rot: 0.0,
         x_rot: 0.0,
@@ -103,7 +112,7 @@ fn finds_a_run_around_a_wall() {
     unsafe {
         let none = ma_run_best(search, ptr::null_mut(), ptr::null_mut(), 0, &raw mut time);
         assert_eq!(none, 0);
-        assert_eq!(ma_run_search(search, &EFFORT), 1, "{}", last_error());
+        assert_eq!(finish(search), 1, "{}", last_error());
         let count = ma_run_best(
             search,
             inputs.as_mut_ptr(),
@@ -123,11 +132,97 @@ fn finds_a_run_around_a_wall() {
 
 #[test]
 fn stops_when_cancelled() {
-    let search = new(&course()).unwrap();
+    let search = new(&course(), &EFFORT).unwrap();
     unsafe {
         assert_eq!(ma_run_cancel(search), 0);
-        assert_eq!(ma_run_search(search, &EFFORT), 6);
+        assert_eq!(finish(search), 6);
         assert_eq!(ma_run_free(search), 0);
+    }
+}
+
+#[test]
+fn gives_the_best_run_when_stopped() {
+    let long = Effort {
+        ticks: u64::MAX,
+        ..EFFORT
+    };
+    let search = new(&course(), &long).unwrap();
+    let mut time = 0.0;
+    unsafe {
+        while ma_run_best(search, ptr::null_mut(), ptr::null_mut(), 0, &raw mut time) == 0 {
+            assert_eq!(ma_run_advance(search, 50_000), 0, "{}", last_error());
+        }
+        assert_eq!(ma_run_stop(search), 1);
+        assert_eq!(ma_run_advance(search, 50_000), 1);
+        assert_eq!(ma_run_free(search), 0);
+        let search = new(&course(), &long).unwrap();
+        assert_eq!(ma_run_stop(search), 5);
+        assert_eq!(ma_run_free(search), 0);
+    }
+}
+
+/// @agent claude-opus-5-6
+fn odd_courses(number: f64) -> [Course; 5] {
+    let (plain, short) = (course(), number as f32);
+    let ending = |finish| Course {
+        finish_min: [number; 3],
+        center: [number; 3],
+        radius: number,
+        finish,
+        ..plain
+    };
+    [
+        ending(0),
+        ending(1),
+        Course {
+            start: Player {
+                pos: [number; 3],
+                ..plain.start
+            },
+            ..plain
+        },
+        Course {
+            start: Player {
+                delta_movement: [number; 3],
+                fall_distance: number,
+                ..plain.start
+            },
+            ..plain
+        },
+        Course {
+            y_rot: short,
+            max_turn: short,
+            first_turn: short,
+            view_step: short,
+            max_damage: u32::MAX,
+            must_stop: 1,
+            ..plain
+        },
+    ]
+}
+
+#[test]
+fn bears_any_number() {
+    let most = Effort {
+        max_ticks: u32::MAX,
+        landings: u32::MAX,
+        starts: u32::MAX,
+        ticks: 200_000,
+        ..EFFORT
+    };
+    let brief = Effort {
+        ticks: 200_000,
+        ..EFFORT
+    };
+    for number in [f64::NAN, f64::INFINITY, -1.0, 0.0, 1.0E-300, 1.0E300] {
+        for (index, course) in odd_courses(number).iter().enumerate() {
+            for effort in [brief, most] {
+                let search = new(course, &effort).unwrap();
+                let status = finish(search);
+                assert!(status > 0, "{number}: {index}: {}", last_error());
+                assert_eq!(unsafe { ma_run_free(search) }, 0);
+            }
+        }
     }
 }
 
@@ -137,6 +232,6 @@ fn refuses_an_unknown_finish() {
         finish: 7,
         ..course()
     };
-    assert_eq!(new(&unknown).unwrap_err(), -2);
+    assert_eq!(new(&unknown, &EFFORT).unwrap_err(), -2);
     assert_eq!(last_error(), "7 is no finish");
 }

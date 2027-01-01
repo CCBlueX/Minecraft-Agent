@@ -20,8 +20,10 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.InternalAgentApi
-import net.ccbluex.agent.pathfinder.route.Failure
-import net.ccbluex.agent.pathfinder.route.Outcome
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.route.Limits
+import net.ccbluex.agent.pathfinder.route.Search
+import net.ccbluex.agent.world.LevelBlocks
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
@@ -81,59 +83,96 @@ public data class NativeEffort(
 public data class NativeRun(val inputs: List<NativeInput>, val path: List<NativePlayer>, val time: Double)
 
 /**
- * Looks for the fastest run over the copied [NativeSnapshot]. Any thread may ask for [ticks] and the [best] run so
- * far, or [cancel], while another one searches.
+ * A native search for the fastest run along [course] over copied [blocks]; null while the library is not loaded, or
+ * where only the JVM knows the blocks. It ends with the best run so far once [effort] or [maxComputeNanos] is spent.
+ * [read] makes a run what the host works with, as [newKotlinSearch] finds it when the library fails. [rules] are those
+ * of every block unless given.
  *
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeRunSearch(
-    blocks: NativeSnapshot,
+public fun <T> nativeRun(
+    blocks: LevelBlocks,
     traits: NativeTraits,
     course: NativeCourse,
-    rules: NativeRules = blocks.registry.rules,
-) {
-    private val segment: MemorySegment = Arena.ofConfined().use { arena ->
-        val terrain = blocks.toTerrain(arena, canSprint = traits.canSprint, rules = rules)
-        create(Arena.ofAuto(), FREE) { out -> NEW.invoke(terrain, traits.write(arena), course.write(arena), out) }
-    }
+    effort: NativeEffort = NativeEffort.BRIEF,
+    rules: NativeRules? = null,
+    maxComputeNanos: Long = Long.MAX_VALUE,
+    newKotlinSearch: () -> Search<T>,
+    read: (NativeRun) -> T,
+): NativeRunSearch<T>? {
+    val snapshot = (blocks as? NativeSnapshot)?.takeIf { NativeLibrary.isAvailable } ?: return null
+    val limits = Limits(
+        Double.MAX_VALUE, visitedNodesPerSlice = NativeRunSearch.TICKS_PER_CALL, maxComputeNanos = maxComputeNanos,
+    )
+    return NativeRunSearch(snapshot, traits, course, effort, rules, limits, newKotlinSearch, read)
+}
+
+/**
+ * A search of the native library for the fastest run, on threads of its own from the first [advance] on. Any thread may
+ * ask for [ticks] and the [best] run so far.
+ *
+ * @agent claude-opus-5-6
+ */
+@InternalAgentApi
+public class NativeRunSearch<T> internal constructor(
+    private val blocks: NativeSnapshot,
+    private val traits: NativeTraits,
+    course: NativeCourse,
+    private val effort: NativeEffort,
+    private val rules: NativeRules?,
+    limits: Limits,
+    newKotlinSearch: () -> Search<T>,
+    private val read: (NativeRun) -> T,
+) : SlicedSearch<T>(limits, SLICE_NANOS, newKotlinSearch) {
+
+    /**
+     * Written at once, as the player at the start moves on.
+     */
+    private val course = course.write(Arena.ofAuto())
+
+    override val functions: Functions get() = FUNCTIONS
 
     /**
      * How many ticks were simulated so far.
      */
     public val ticks: Long
-        get() = Arena.ofConfined().use { arena ->
-            val out = arena.allocate(JAVA_LONG)
-            NativeLibrary.check(TICKS.invoke(segment, out) as Int)
-            out.get(JAVA_LONG, 0)
-        }
+        get() = ask { segment ->
+            Arena.ofConfined().use { arena ->
+                val out = arena.allocate(JAVA_LONG)
+                NativeLibrary.check(TICKS.invoke(segment, out) as Int)
+                out.get(JAVA_LONG, 0)
+            }
+        } ?: 0
 
     /**
-     * Searches on this thread until [effort] is spent or [cancel] is called. A later call goes on from the best run,
-     * with another seed on other ways.
+     * The best run so far, null without one.
      */
-    public fun search(effort: NativeEffort): Outcome<NativeRun> {
-        val status = Arena.ofConfined().use { arena ->
-            NativeLibrary.check(SEARCH.invoke(segment, effort.write(arena)) as Int)
-        }
-        return when (status) {
-            FOUND -> Outcome.Found(checkNotNull(best()) { "A found run is the best one" })
-            ALREADY_THERE -> Outcome.AlreadyThere
-            TOO_COMPLEX -> Outcome.Failed(Failure.TOO_COMPLEX)
-            else -> Outcome.Failed(Failure.NO_PATH)
+    public val best: T?
+        get() = ask { best(it) }?.let(read)
+
+    override fun begin(arena: Arena): MemorySegment {
+        val terrain = blocks.toTerrain(
+            arena, canSprint = traits.canSprint, rules = rules ?: blocks.registry.rules,
+        )
+        return create(Arena.ofAuto(), FREE) { out ->
+            NEW.invoke(terrain, traits.write(arena), course, effort.write(arena), out)
         }
     }
 
-    public fun best(): NativeRun? = best(TYPICAL)
+    override fun points(segment: MemorySegment): List<Vec3> = best(segment)?.path.orEmpty().map { it.pos }
 
-    private fun best(capacity: Int): NativeRun? = Arena.ofConfined().use { arena ->
+    override fun route(segment: MemorySegment, canReach: Boolean): T =
+        read(checkNotNull(best(segment)) { "A found run is the best one" })
+
+    private fun best(segment: MemorySegment, capacity: Int = TYPICAL): NativeRun? = Arena.ofConfined().use { arena ->
         val time = arena.allocate(JAVA_DOUBLE)
         val inputs = arena.allocate(NativeInput.SIZE * capacity, NativePlayer.ALIGNMENT)
         val path = Arena.ofAuto().allocate(NativePlayer.SIZE * capacity, NativePlayer.ALIGNMENT)
         val count = NativeLibrary.check(BEST.invoke(segment, inputs, path, capacity, time) as Int)
         when {
             count == 0 -> null
-            count > capacity -> best(count)
+            count > capacity -> best(segment, count)
             else -> NativeRun(
                 List(count) { NativeInput.read(inputs, it * NativeInput.SIZE) },
                 List(count) { NativePlayer(path.asSlice(it * NativePlayer.SIZE, NativePlayer.SIZE)) },
@@ -142,21 +181,18 @@ public class NativeRunSearch(
         }
     }
 
-    public fun cancel() {
-        NativeLibrary.check(CANCEL.invoke(segment) as Int)
-    }
+    internal companion object {
+        const val TICKS_PER_CALL = 50_000
+        private const val TYPICAL = 400
 
-    private companion object {
-        const val FOUND = 1
-        const val ALREADY_THERE = 3
-        const val TOO_COMPLEX = 5
-        const val TYPICAL = 400
-
-        val NEW = NativeLibrary.function("ma_run_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS)
-        val FREE = NativeLibrary.function("ma_run_free", ADDRESS)
-        val SEARCH = NativeLibrary.function("ma_run_search", ADDRESS, ADDRESS)
-        val CANCEL = NativeLibrary.function("ma_run_cancel", ADDRESS)
-        val TICKS = NativeLibrary.function("ma_run_ticks", ADDRESS, ADDRESS)
-        val BEST = NativeLibrary.function("ma_run_best", ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
+        private val NEW = NativeLibrary.function("ma_run_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
+        private val FREE = NativeLibrary.function("ma_run_free", ADDRESS)
+        private val TICKS = NativeLibrary.function("ma_run_ticks", ADDRESS, ADDRESS)
+        private val BEST = NativeLibrary.function("ma_run_best", ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
+        private val FUNCTIONS = Functions(
+            advance = NativeLibrary.function("ma_run_advance", ADDRESS, JAVA_INT),
+            stop = NativeLibrary.function("ma_run_stop", ADDRESS),
+            cancel = NativeLibrary.function("ma_run_cancel", ADDRESS),
+        )
     }
 }
