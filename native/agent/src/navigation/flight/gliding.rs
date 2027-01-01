@@ -121,7 +121,9 @@ impl Gliding {
 
     pub fn has_landed(&self, player: &Player, terrain: &Terrain) -> bool {
         let is_on_land = player.on_ground && !player.is_fall_flying;
-        self.has_opened && (is_on_land || terrain.is_water(block_pos(player.pos)))
+        let is_afloat =
+            self.boosts_in == 0 && player.rockets == 0 && terrain.is_water(block_pos(player.pos));
+        self.has_opened && (is_on_land || is_afloat)
     }
 
     pub fn next_search(&mut self, player: &Player, terrain: &Arc<Terrain>) -> Option<FlightSearch> {

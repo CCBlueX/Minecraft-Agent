@@ -156,7 +156,7 @@ impl Agent {
             return self.fly(target).await;
         }
         let chestplate = self.wear_elytra()?;
-        let ended = self.glide(target).await;
+        let ended = self.glide(target, chestplate).await;
         if let Some(chestplate) = chestplate {
             self.wear(chestplate);
         }
@@ -208,7 +208,7 @@ impl Agent {
         }
     }
 
-    async fn glide(&self, target: BlockPos) -> Result<(), Obstacle> {
+    async fn glide(&self, target: BlockPos, chestplate: Option<Item>) -> Result<(), Obstacle> {
         self.tasks(|tasks| {
             if tasks.position::<Afloat>().is_none() {
                 tasks.push(Afloat);
@@ -216,6 +216,7 @@ impl Agent {
         });
         let options = self.digging();
         for _ in 0..TAKE_OFFS {
+            self.wear_elytra()?;
             let goal = TakeOff {
                 terrain: self.terrain(),
                 from: self.feet(),
@@ -226,6 +227,9 @@ impl Agent {
                 return Err(Obstacle::NoPlace("take-off"));
             }
             self.glide_once(target).await?;
+            if self.player().is_fall_flying {
+                self.doff_elytra(chestplate);
+            }
             let center = self.landing(target).await;
             let distance = center.distance(self.player().pos);
             self.step(format!("landed {distance:.1} from {target}"));
@@ -302,6 +306,16 @@ impl Agent {
         match self.wear(elytra) {
             true => Ok(worn.1.then_some(worn.0)),
             false => Err(missing()),
+        }
+    }
+
+    fn doff_elytra(&self, chestplate: Option<Item>) {
+        self.close_menu();
+        if !chestplate.is_some_and(|chestplate| self.wear(chestplate)) {
+            self.act(|body| {
+                let slot = body.menu().slot_of(EquipmentSlot::Chest.index());
+                body.click(Click::QuickMove(slot));
+            });
         }
     }
 

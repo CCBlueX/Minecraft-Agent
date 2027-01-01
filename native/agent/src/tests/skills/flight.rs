@@ -91,5 +91,6 @@ fn a_glider_never_ends_under_water(#[case] island: Option<i32>, #[case] end: Blo
         theater.tick();
     }
     let player = theater.agent.player();
+    assert!(!player.is_fall_flying);
     assert!(player.pos.y > 19.0, "{}", player.pos);
 }

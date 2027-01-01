@@ -21,7 +21,9 @@ mod theater;
 
 pub use theater::Theater;
 
-use crate::item::{Catalog, Click, Inventory, Item, ItemStack, MAIN, Menu, MenuKind, OFFHAND};
+use crate::item::{
+    Catalog, Click, EquipmentSlot, Inventory, Item, ItemStack, MAIN, Menu, MenuKind, OFFHAND,
+};
 use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
@@ -197,7 +199,8 @@ impl Puppet {
     fn tick(&mut self) {
         let region = self.world.region(MIN, MAX);
         self.player.tick(&region, &self.motion, &self.input);
-        self.player.is_fall_flying &= !self.player.on_ground;
+        let chest = self.inventory.get(EquipmentSlot::Chest.index()).item;
+        self.player.is_fall_flying &= !self.player.on_ground && chest == item("elytra");
         self.day_time += 1;
         let air = &mut self.vitals.air_supply;
         *air = match self.player.is_eye_in_water {
