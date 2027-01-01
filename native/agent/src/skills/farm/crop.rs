@@ -95,11 +95,18 @@ pub(super) fn is_watered(region: &Region, soil: BlockPos) -> bool {
 }
 
 /// @agent claude-opus-5-6
+fn is_shore(region: &Region, soil: BlockPos) -> bool {
+    let mut sides = (-1..=1).flat_map(|x| (-1..=1).map(move |z| soil + IVec3::new(x, 0, z)));
+    sides.any(|pos| region.fluid_state(pos).fluid == Fluid::Water)
+}
+
+/// @agent claude-opus-5-6
 pub(super) fn is_tillable(region: &Region, catalog: &Catalog, soil: BlockPos) -> bool {
     let name = catalog.block_name(region.block_state(soil));
     let is_dirt = matches!(name, "dirt" | "grass_block" | "dirt_path");
     let is_free = region.block_state(soil + IVec3::Y).is(BlockFlag::Air);
-    is_dirt && is_free && is_watered(region, soil) && can_see_sky(region, soil + IVec3::Y)
+    let is_wet = is_watered(region, soil) && !is_shore(region, soil);
+    is_dirt && is_free && is_wet && can_see_sky(region, soil + IVec3::Y)
 }
 
 /// @agent claude-opus-5-6
