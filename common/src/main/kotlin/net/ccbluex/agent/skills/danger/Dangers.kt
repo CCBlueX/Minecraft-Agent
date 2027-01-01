@@ -32,6 +32,7 @@ import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
+import net.ccbluex.agent.world.entity.AbstractSkeleton
 import net.ccbluex.agent.world.entity.Creeper
 import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
@@ -122,7 +123,7 @@ public class Dangers {
         inSight = hostiles.count(player::hasLineOfSight)
         isShotAt = player.hurtTime > 0 &&
             player.level().getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(ARCHER_RANGE)) {
-                it.typeId in ARCHERS && it !in hostiles && it.isAlive && player.hasLineOfSight(it)
+                it is AbstractSkeleton && it !in hostiles && it.isAlive && player.hasLineOfSight(it)
             }.isNotEmpty()
         if (isGuarding) {
             isGuarding = false
@@ -209,9 +210,16 @@ public class Dangers {
     }
 
     private fun isOutmatched(agent: Agent, player: Player, near: List<Mob>, target: Mob): Boolean =
-        !isArmed(player) || player.health <= RETREAT_HEALTH ||
+        !isArmed(player) && !isLoneArcher(near, target) || player.health <= RETREAT_HEALTH ||
             near.size > 2 && player.health < OUTNUMBERED_HEALTH ||
             threat === target && agent.ticks - engagedAt > FIGHT_TICKS
+
+    /**
+     * Whether [target] alone shoots at the player, which hits whoever runs away but loses even to bare hands.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isLoneArcher(near: List<Mob>, target: Mob): Boolean = near.size == 1 && target is AbstractSkeleton
 
     /**
      * Underground there is no outrunning them: it fights the only one and any that is at it.
@@ -331,7 +339,6 @@ public class Dangers {
         const val RAIDER_DY = 8.0
         val RAIDERS = setOf("minecraft:pillager", "minecraft:vindicator", "minecraft:evoker", "minecraft:ravager")
         const val ARCHER_RANGE = 20.0
-        val ARCHERS = setOf("minecraft:skeleton", "minecraft:stray", "minecraft:bogged", "minecraft:parched")
         const val SPIDER_RANGE = 3.0
         const val CALM_TICKS = 40
         const val RETREAT_HEALTH = 8f
