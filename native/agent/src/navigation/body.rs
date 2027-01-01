@@ -18,7 +18,7 @@
  */
 
 use super::sight::Hit;
-use crate::math::DVec3;
+use crate::math::{BlockPos, DVec3};
 use crate::simulation::{Input, Motion, Player};
 
 /// @agent claude-opus-5-6
@@ -35,6 +35,14 @@ impl Rotation {
         Self {
             y_rot: way.z.atan2(way.x).to_degrees() as f32 - 90.0,
             x_rot: -way.y.atan2(level).to_degrees() as f32,
+        }
+    }
+
+    pub fn still(self) -> Input {
+        Input {
+            y_rot: self.y_rot,
+            x_rot: self.x_rot,
+            ..Input::default()
         }
     }
 
@@ -58,6 +66,8 @@ pub trait Body {
     }
 
     fn press(&mut self, input: &Input);
+
+    fn hold_tool(&mut self, pos: BlockPos);
 
     fn destroy(&mut self, hit: &Hit);
 

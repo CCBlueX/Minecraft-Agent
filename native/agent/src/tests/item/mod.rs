@@ -1,0 +1,97 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+mod click;
+mod recipes;
+
+use crate::item::{Catalog, Item, ItemFacts, ItemStack};
+use std::sync::{Arc, LazyLock};
+
+const ITEMS: [(&str, u32, u32, u8); 41] = [
+    ("air", 64, 0, 0),
+    ("oak_log", 64, 0, 0),
+    ("oak_planks", 64, 0, 0),
+    ("birch_log", 64, 0, 0),
+    ("birch_planks", 64, 0, 0),
+    ("stick", 64, 0, 0),
+    ("cobblestone", 64, 0, 0),
+    ("raw_iron", 64, 0, 0),
+    ("iron_ingot", 64, 0, 0),
+    ("coal", 64, 0, 0),
+    ("charcoal", 64, 0, 0),
+    ("diamond", 64, 0, 0),
+    ("wheat", 64, 0, 0),
+    ("wheat_seeds", 64, 0, 0),
+    ("bread", 64, 0, 5),
+    ("beef", 64, 0, 3),
+    ("cooked_beef", 64, 0, 8),
+    ("rotten_flesh", 64, 0, 4),
+    ("golden_apple", 64, 0, 4),
+    ("crafting_table", 64, 0, 0),
+    ("furnace", 64, 0, 0),
+    ("chest", 64, 0, 0),
+    ("torch", 64, 0, 0),
+    ("wooden_pickaxe", 1, 59, 0),
+    ("stone_pickaxe", 1, 131, 0),
+    ("iron_pickaxe", 1, 250, 0),
+    ("diamond_pickaxe", 1, 1561, 0),
+    ("wooden_sword", 1, 59, 0),
+    ("iron_sword", 1, 250, 0),
+    ("wooden_hoe", 1, 59, 0),
+    ("iron_helmet", 1, 165, 0),
+    ("leather_helmet", 1, 55, 0),
+    ("diamond_helmet", 1, 363, 0),
+    ("shield", 1, 336, 0),
+    ("white_wool", 64, 0, 0),
+    ("black_wool", 64, 0, 0),
+    ("white_bed", 1, 0, 0),
+    ("black_bed", 1, 0, 0),
+    ("string", 64, 0, 0),
+    ("arrow", 64, 0, 0),
+    ("water_bucket", 1, 0, 0),
+];
+
+/// @agent claude-opus-5-6
+pub fn catalog_with(blocks: Vec<Box<str>>, entities: &[&str]) -> Arc<Catalog> {
+    let facts = ITEMS.map(|(name, max_stack, max_damage, nutrition)| ItemFacts {
+        name: name.into(),
+        max_stack,
+        max_damage,
+        nutrition,
+    });
+    let entities = entities.iter().map(|name| (*name).into()).collect();
+    Arc::new(Catalog::new(facts.into(), blocks, entities))
+}
+
+/// @agent claude-opus-5-6
+pub fn catalog() -> &'static Arc<Catalog> {
+    static CATALOG: LazyLock<Arc<Catalog>> = LazyLock::new(|| catalog_with(Vec::new(), &[]));
+    &CATALOG
+}
+
+/// @agent claude-opus-5-6
+pub fn item(name: &str) -> Item {
+    let item = catalog().item(name);
+    item.unwrap_or_else(|| panic!("{name} is no test item"))
+}
+
+/// @agent claude-opus-5-6
+pub fn stack(name: &str, count: u32) -> ItemStack {
+    ItemStack::new(item(name), count)
+}

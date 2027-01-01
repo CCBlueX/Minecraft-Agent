@@ -21,6 +21,7 @@ mod body;
 mod follower;
 mod leap;
 mod navigator;
+mod options;
 mod pilot;
 mod rollout;
 mod sight;
@@ -29,4 +30,5 @@ mod work;
 
 pub use body::{Body, Rotation};
 pub use navigator::{Ending, Event, Navigator};
+pub use options::Options;
 pub use sight::{Hit, find_visible, pick};

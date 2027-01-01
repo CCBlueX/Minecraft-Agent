@@ -62,7 +62,7 @@ impl Hands {
         !self.is_destroying
     }
 
-    pub fn rest(&mut self, body: &mut impl Body) {
+    pub fn rest(&mut self, body: &mut (impl Body + ?Sized)) {
         self.use_delay = self.use_delay.saturating_sub(1);
         if self.is_destroying {
             self.is_destroying = false;
@@ -70,7 +70,13 @@ impl Hands {
         }
     }
 
-    pub fn work(&mut self, body: &mut impl Body, course: &Course, step: &Step, change: Change) {
+    pub fn work(
+        &mut self,
+        body: &mut (impl Body + ?Sized),
+        course: &Course,
+        step: &Step,
+        change: Change,
+    ) {
         self.use_delay = self.use_delay.saturating_sub(1);
         if !matches!(change, Change::Break(_)) && self.is_destroying {
             self.rest(body);
@@ -82,12 +88,19 @@ impl Hands {
         }
     }
 
-    fn destroy(&mut self, body: &mut impl Body, course: &Course, step: &Step, pos: BlockPos) {
+    fn destroy(
+        &mut self,
+        body: &mut (impl Body + ?Sized),
+        course: &Course,
+        step: &Step,
+        pos: BlockPos,
+    ) {
         let region = course.terrain.region();
         let eye = body.player().eye(body.motion());
         let seen = pick(region, eye, body.rotation().view(), body.reach());
         let hit = seen.filter(|hit| hit.pos == pos);
         if let Some(hit) = &hit {
+            body.hold_tool(pos);
             body.destroy(hit);
             self.is_destroying = true;
         }
@@ -102,7 +115,13 @@ impl Hands {
         self.stand(body, standing(step), look, false);
     }
 
-    fn open(&mut self, body: &mut impl Body, course: &Course, step: &Step, pos: BlockPos) {
+    fn open(
+        &mut self,
+        body: &mut (impl Body + ?Sized),
+        course: &Course,
+        step: &Step,
+        pos: BlockPos,
+    ) {
         let region = course.terrain.region();
         let eye = body.player().eye(body.motion());
         let seen = pick(region, eye, body.rotation().view(), body.reach());
@@ -118,7 +137,13 @@ impl Hands {
         self.stand(body, standing(step), look, false);
     }
 
-    fn place(&mut self, body: &mut impl Body, course: &Course, step: &Step, pos: BlockPos) {
+    fn place(
+        &mut self,
+        body: &mut (impl Body + ?Sized),
+        course: &Course,
+        step: &Step,
+        pos: BlockPos,
+    ) {
         if !body.hold_block() {
             self.stand(body, standing(step), pos.as_dvec3() + 0.5, true);
             return;
@@ -157,7 +182,12 @@ impl Hands {
         self.stand(body, to, look, true);
     }
 
-    fn support_of(&self, body: &impl Body, course: &Course, pos: BlockPos) -> Option<DVec3> {
+    fn support_of(
+        &self,
+        body: &(impl Body + ?Sized),
+        course: &Course,
+        pos: BlockPos,
+    ) -> Option<DVec3> {
         let region = course.terrain.region();
         let eye = self.eye_after(body);
         let hits = Direction::ALL.into_iter().filter_map(|side| {
@@ -175,7 +205,7 @@ impl Hands {
         nearest.map(|hit| hit.point)
     }
 
-    fn pillar(&self, body: &mut impl Body, middle: DVec3) {
+    fn pillar(&self, body: &mut (impl Body + ?Sized), middle: DVec3) {
         let pos = body.player().pos;
         let way = (middle - pos).with_y(0.0);
         let is_centred = way.length() < 0.25;
@@ -191,7 +221,7 @@ impl Hands {
         body.press(&input);
     }
 
-    fn stand(&self, body: &mut impl Body, to: DVec3, look: DVec3, sneak: bool) {
+    fn stand(&self, body: &mut (impl Body + ?Sized), to: DVec3, look: DVec3, sneak: bool) {
         let way = (to - body.player().pos).with_y(0.0);
         let rotation = Rotation::towards(self.eye_after(body), look);
         let mut input = Input {
@@ -207,7 +237,7 @@ impl Hands {
         body.press(&input);
     }
 
-    fn eye_after(&self, body: &impl Body) -> DVec3 {
+    fn eye_after(&self, body: &(impl Body + ?Sized)) -> DVec3 {
         let player = body.player();
         player.eye(body.motion()) + player.delta_movement.with_y(0.0)
     }

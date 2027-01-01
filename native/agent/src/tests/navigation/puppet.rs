@@ -128,6 +128,8 @@ impl Body for Puppet {
         self.input = *input;
     }
 
+    fn hold_tool(&mut self, _: BlockPos) {}
+
     fn destroy(&mut self, hit: &Hit) {
         let ticks = match self.destroying {
             Some((pos, ticks)) if pos == hit.pos => ticks + 1,

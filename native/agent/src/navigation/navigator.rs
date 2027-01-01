@@ -207,7 +207,7 @@ impl Navigator {
         }
     }
 
-    pub fn tick(&mut self, body: &mut impl Body, terrain: &Arc<Terrain>) {
+    pub fn tick(&mut self, body: &mut (impl Body + ?Sized), terrain: &Arc<Terrain>) {
         let Some(follower) = &mut self.follower else {
             return;
         };

@@ -17,8 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod item;
 mod math;
 mod navigation;
 mod pathfinder;
 mod simulation;
+mod skills;
+mod tick;
 mod world;

@@ -95,7 +95,12 @@ impl Follower {
         self.least_left = f64::INFINITY;
     }
 
-    pub fn tick(&mut self, body: &mut impl Body, terrain: &Arc<Terrain>, is_final: bool) -> Status {
+    pub fn tick(
+        &mut self,
+        body: &mut (impl Body + ?Sized),
+        terrain: &Arc<Terrain>,
+        is_final: bool,
+    ) -> Status {
         if !Arc::ptr_eq(&self.terrain, terrain) {
             self.terrain = Arc::clone(terrain);
             if !self.is_flying {
@@ -133,7 +138,7 @@ impl Follower {
 
     fn tick_on(
         &mut self,
-        body: &mut impl Body,
+        body: &mut (impl Body + ?Sized),
         course: &Course,
         player: &Player,
         is_final: bool,
@@ -216,7 +221,7 @@ impl Follower {
         self.plan_age = 0;
     }
 
-    fn press_next(&mut self, body: &mut impl Body, course: &Course, player: &Player) {
+    fn press_next(&mut self, body: &mut (impl Body + ?Sized), course: &Course, player: &Player) {
         let careful = Input {
             y_rot: body.rotation().y_rot,
             sneak: player.on_ground,
@@ -230,7 +235,7 @@ impl Follower {
         body.press(&input);
     }
 
-    pub fn rest(&mut self, body: &mut impl Body) {
+    pub fn rest(&mut self, body: &mut (impl Body + ?Sized)) {
         self.plan.clear();
         self.is_flying = false;
         self.hands.rest(body);
@@ -298,7 +303,7 @@ fn next_jump<'a>(course: &Course<'a>, progress: Progress) -> Option<(&'a Step, &
 }
 
 /// @agent claude-opus-5-6
-fn run_up(body: &mut impl Body, player: &Player, to: DVec3) {
+fn run_up(body: &mut (impl Body + ?Sized), player: &Player, to: DVec3) {
     let way = (to - player.pos).with_y(0.0);
     let mut input = Input {
         y_rot: Rotation::towards(player.pos, to).y_rot,
