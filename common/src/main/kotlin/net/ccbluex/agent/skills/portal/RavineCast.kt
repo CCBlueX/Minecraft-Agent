@@ -27,6 +27,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingSlot
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.gather.canSeeFluidFromHere
 import net.ccbluex.agent.skills.gather.nearestBlocks

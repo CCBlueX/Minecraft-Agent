@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.world.block.BlockTags
+import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
 import java.util.Locale
 import java.util.function.Predicate
@@ -116,16 +117,18 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
     val facing = Direction.fromYRot(player.yRot.toDouble())
     val directions = listOf(facing) + Direction.Plane.HORIZONTAL.filter { it != facing }.shuffled(navigator.random)
     val name = resource.name.lowercase(Locale.ROOT)
-    val depth = resource.depth
+    val height = resource.depth
     return when {
+        resource == Resource.GRAVEL && depth() <= SHALLOW ->
+            walkToSurface("gravel", 3.0) { it.`is`(Blocks.GRAVEL) } || explore()
         resource == Resource.LOGS -> walkToSurface("trees", 8.0) { it.`is`(BlockTags.LEAVES) } || explore()
         resource == Resource.STONE -> directions.any { direction ->
             listener.step("mining down for stone towards $direction")
             digStairsDown(direction, 6) > 0
         }
-        depth != null && player.blockY > depth + 4 -> {
+        height != null && player.blockY > height + 4 -> {
             listener.step("mining down for $name from y=${player.blockY}")
-            digShaft(player.blockY - depth) { findBlock(resource, emptySet(), allows) == null } > 0 ||
+            digShaft(player.blockY - height) { findBlock(resource, emptySet(), allows) == null } > 0 ||
                 directions.any { digStairsDown(it, 6) > 0 }
         }
         else -> directions.any { direction ->
@@ -136,9 +139,14 @@ internal suspend fun Agent.search(resource: Resource, allows: Predicate<BlockPos
 }
 
 /**
+ * Less deep than this, new ground above shows more than a tunnel.
+ */
+private const val SHALLOW = 8
+
+/**
  * How many blocks out of reach it tries before it looks elsewhere.
  */
-private const val MAX_SKIPPED = 4
+private const val MAX_SKIPPED = 2
 
 /**
  * Blocks this near one out of reach are not tried either.

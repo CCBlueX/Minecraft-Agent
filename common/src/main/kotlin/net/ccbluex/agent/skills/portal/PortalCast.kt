@@ -27,6 +27,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingSlot
 import net.ccbluex.agent.skills.gather.canSeeFluidFromHere
 import net.ccbluex.agent.skills.gather.pourBucket
 import net.ccbluex.agent.skills.gather.scoopFluidAt

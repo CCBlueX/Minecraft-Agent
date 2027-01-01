@@ -25,7 +25,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.buildingBlockSlot
+import net.ccbluex.agent.skills.buildingSlot
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.placeBlock
@@ -65,7 +65,7 @@ internal suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: 
     val level = body.level
     val feet = body.player.blockPosition()
     val floor = next.below()
-    val block = body.player.inventory.buildingBlockSlot()
+    val block = buildingSlot()
     val bridges = level.getBlockState(floor).canBeReplaced() && level.getFluidState(floor).isEmpty && block != null
     val kept = cells.firstOrNull { !mayBreak(it) }
     val danger = when {
@@ -89,7 +89,7 @@ internal suspend fun Agent.digStep(cells: List<BlockPos>, next: BlockPos, what: 
 
 private suspend fun Agent.bridgeStepFloor(next: BlockPos, floor: BlockPos, what: String): Boolean {
     val level = body.level
-    val slot = body.player.inventory.buildingBlockSlot()
+    val slot = buildingSlot()
     val ok = slot != null && placeBlock(slot, floor) &&
         level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)
     if (!ok) listener.step("stopped the $what before ${next.toShortString()}: could not close the floor")

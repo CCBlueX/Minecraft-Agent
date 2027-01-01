@@ -25,7 +25,6 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.aimAt
-import net.ccbluex.agent.skills.buildingBlockSlot
 import net.ccbluex.agent.skills.buildingBlocks
 import net.ccbluex.agent.skills.gather.fillFluid
 import net.ccbluex.agent.skills.hold
@@ -86,8 +85,6 @@ internal suspend fun Agent.validateWaterBucket(): String? {
     val filled = inventory.countItem(Items.BUCKET) > 0 && fillFluid(Blocks.WATER, Items.WATER_BUCKET) == true
     return if (filled) null else "no water bucket"
 }
-
-internal fun Agent.buildingSlot(): Int? = body.player.inventory.buildingBlockSlot()
 
 internal fun Agent.countBuildingBlocks(): Int = body.player.inventory.buildingBlocks()
 

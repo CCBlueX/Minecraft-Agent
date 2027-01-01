@@ -101,7 +101,7 @@ internal class SpeedrunSkills(
     }
 
     private suspend fun findLava(): Boolean =
-        agent.findLava(digs = ++senses.lavaSearches > SURFACE_SEARCHES) {
+        agent.findLava(digs = ++senses.lavaSearches > SURFACE_SEARCHES || agent.depth() > TREE_DEPTH) {
             PortalFrames.findSites(agent.body.level, it).isNotEmpty()
         }
 
@@ -115,10 +115,9 @@ internal class SpeedrunSkills(
     }
 
     private suspend fun gather(step: Step.Gather): Boolean {
-        val isWood = step.resource == Resource.LOGS
-        if (isWood && agent.depth() > TREE_DEPTH) agent.climbToSurface()
+        if (step.resource == Resource.LOGS && agent.depth() > TREE_DEPTH) agent.climbToSurface()
         return agent.gather(step.resource, step.count) { cell ->
-            isWood || !leadsIntoCave(agent.body.level, agent.body.player.blockPosition(), cell)
+            step.resource.depth == null || !leadsIntoCave(agent.body.level, agent.body.player.blockPosition(), cell)
         }
     }
 

@@ -105,9 +105,11 @@ internal suspend fun Agent.findLava(digs: Boolean, isNear: (BlockPos) -> Boolean
     val depth = body.player.blockY - LAVA_HEIGHT
     if (depth > 0) {
         listener.step("digging down for lava from y=${body.player.blockY}")
-        if (digShaft(depth, onStep = ::goesOn) > 0) return true
+        val dug = digShaft(depth, { mayBreak(it) && !isHaunted(body.level, it) }, ::goesOn)
+        if (dug > 0) return true
     }
-    return Direction.Plane.HORIZONTAL.any { direction ->
+    val facing = Direction.fromYRot(body.player.yRot.toDouble())
+    return Direction.Plane.HORIZONTAL.filter { it != facing.opposite }.sortedBy { it != facing }.any { direction ->
         listener.step("tunnelling for lava towards $direction at y=${body.player.blockY}")
         digTunnel(direction, 48, ::goesOn) > 0
     } || explore()

@@ -115,7 +115,7 @@ public suspend fun Agent.goTo(goal: Vec3, radius: Double): Ending? {
  * @agent claude-opus-5-6
  */
 private fun Agent.walkTicks(goal: Vec3): Int {
-    val block = if (navigator.options.canBreak && depth() > 0) 50 else 12
+    val block = if (navigator.options.canBreak && depth() > 0) 30 else 12
     return 200 + (body.player.position().distanceTo(goal) * block).toInt()
 }
 

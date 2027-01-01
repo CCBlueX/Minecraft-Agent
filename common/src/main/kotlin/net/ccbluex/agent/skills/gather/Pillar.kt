@@ -28,7 +28,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.buildingBlockSlot
+import net.ccbluex.agent.skills.buildingSlot
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
@@ -72,11 +72,17 @@ public suspend fun Agent.pillarUp(height: Int = 3): Boolean {
 @ExperimentalAgentApi
 public suspend fun Agent.climbToSurface(): Boolean {
     val player = body.player
+    val sides = Direction.Plane.HORIZONTAL.toMutableList()
     repeat(depth() * 2) {
         if (!player.isAlive || depth() <= 0) return player.isAlive
-        val isFurther = digUp(player.blockPosition()) || Direction.Plane.HORIZONTAL.any { digStairsUp(it, 1) == 1 } ||
-            Direction.Plane.HORIZONTAL.any { side -> digTunnel(side, 2) { true } == 2 }
-        if (!isFurther) return false
+        if (!digUp(player.blockPosition()) && Direction.Plane.HORIZONTAL.none { digStairsUp(it, 1) == 1 }) {
+            val side = sides.firstOrNull { side ->
+                digTunnel(side, ASIDE) { !isSafeToOpen(body.level, listOf(it.above(2), it.above(3))) } > 0
+            } ?: return false
+            sides -= setOf(side, side.opposite)
+            sides.addAll(0, listOf(side))
+            sides += side.opposite
+        }
     }
     return depth() <= 0
 }
@@ -94,7 +100,7 @@ internal fun Agent.depth(): Int {
 }
 
 private suspend fun Agent.digUp(feet: BlockPos): Boolean {
-    if (body.player.inventory.buildingBlockSlot() == null) return false
+    if (buildingSlot() == null) return false
     val opened = (2..minOf(DIG_REACH, depth() + 1)).map(feet::above).takeWhile { cell ->
         val state = body.level.getBlockState(cell)
         state.canBeReplaced() && state.fluidState.isEmpty ||
@@ -104,7 +110,7 @@ private suspend fun Agent.digUp(feet: BlockPos): Boolean {
 }
 
 private suspend fun Agent.pillarOneBlock(): Boolean {
-    val slot = body.player.inventory.buildingBlockSlot()
+    val slot = buildingSlot()
         ?: return false
     val level = body.level
     val placePos = body.player.blockPosition()
@@ -144,6 +150,7 @@ private fun Agent.placeUnderFeet(placePos: BlockPos, support: BlockPos) {
 /**
  * The highest cell over the feet a player digs without a step up.
  */
+private const val ASIDE = 8
 private const val DIG_REACH = 5
 
 private const val STEP_TICKS = 35

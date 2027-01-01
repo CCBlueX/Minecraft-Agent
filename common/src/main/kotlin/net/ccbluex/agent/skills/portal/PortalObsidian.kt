@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.buildingSlot
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.gather.slotOfItem
 import net.ccbluex.agent.skills.goTo

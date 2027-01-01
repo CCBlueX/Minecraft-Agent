@@ -94,9 +94,18 @@ internal fun Inventory.buildingBlocks(): Int = count { isBuildingBlock(it) && it
  *
  * @agent claude-opus-5-6
  */
-internal fun Inventory.buildingBlockSlot(): Int? = (0 until Inventory.INVENTORY_SIZE)
-    .filter { slot -> getItem(slot).let { isBuildingBlock(it) && it.item !in KEPT_BLOCKS } }
-    .minByOrNull { slot -> if (PlaceableBlocks.DEFAULT.isUnfavourable(getItem(slot))) 1 else 0 }
+internal fun Inventory.buildingBlockSlot(blocks: PlaceableBlocks = PlaceableBlocks.DEFAULT): Int? =
+    (0 until Inventory.INVENTORY_SIZE)
+        .filter { slot -> getItem(slot).let { !it.isEmpty && blocks.isPlaceable(it) && it.item !in KEPT_BLOCKS } }
+        .minByOrNull { slot -> if (blocks.isUnfavourable(getItem(slot))) 1 else 0 }
+
+/**
+ * [buildingBlockSlot] of the blocks the navigator's options let the agent place.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Agent.buildingSlot(): Int? =
+    body.player.inventory.buildingBlockSlot(navigator.options.placeableBlocks)
 
 private val KEPT_BLOCKS by lazy { setOf(Items.OBSIDIAN, Items.GOLD_BLOCK) }
 
