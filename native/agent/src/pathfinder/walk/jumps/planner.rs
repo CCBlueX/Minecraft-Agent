@@ -31,6 +31,7 @@ const RUN_UP_SPACING: f64 = 0.3;
 const HOP_REACH: f64 = 6.2;
 const MAX_HOP_RUN_UP: f64 = 8.0;
 const MAX_GROUND_TICKS: usize = 16;
+const EQUAL_MARGIN: f64 = 0.05;
 const TRIED_TAKEOFFS: usize = 4;
 
 /// @agent claude-opus-5-6
@@ -93,13 +94,27 @@ impl Planner {
         if !self.safe_fall.is_none_or(is_safe) {
             return None;
         }
+        let min_margin = self.min_margin;
+        let cheaper = |one: Option<Jump>, other: Option<Jump>| match (&one, &other) {
+            (Some(best), Some(jump))
+                if best.margin.min(jump.margin) >= min_margin
+                    && (best.margin - jump.margin).abs() < EQUAL_MARGIN =>
+            {
+                if jump.ticks(from) < best.ticks(from) {
+                    other
+                } else {
+                    one
+                }
+            }
+            _ => better(one, other),
+        };
         let mut best = self.attempt(flight, from, 0);
         if !has(&best, GOOD_MARGIN) {
             let longest = flight.course.run_up_length(terrain, MAX_RUN_UP);
             let mut back = RUN_UP_SPACING;
             while back < longest + RUN_UP_SPACING && !has(&best, GOOD_MARGIN) {
                 let run_up = flight.course.behind(back.min(longest));
-                best = better(best, self.attempt(flight, run_up, 0));
+                best = cheaper(best, self.attempt(flight, run_up, 0));
                 back += RUN_UP_SPACING;
             }
         }
@@ -107,11 +122,12 @@ impl Planner {
             best = better(best, self.hopped(flight));
         }
         for offset in [0.3, -0.3] {
-            if has(&best, self.min_margin) {
+            let is_standing = best.as_ref().is_some_and(|jump| jump.run_up == from);
+            if has(&best, GOOD_MARGIN) || is_standing && has(&best, self.min_margin) {
                 break;
             }
             flight.course.aim_beside(offset);
-            best = better(best, self.attempt(flight, from, 0));
+            best = cheaper(best, self.attempt(flight, from, 0));
         }
         best.filter(|jump| jump.margin >= self.min_margin)
     }
