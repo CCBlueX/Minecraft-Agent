@@ -61,6 +61,7 @@ impl Search {
         goal: Arc<dyn Goal>,
         limits: Limits,
     ) -> Self {
+        let abilities = abilities.within(terrain.size().y);
         let jumps = abilities.can_parkour;
         let mut search = Self {
             jumps: jumps.then(|| Jumps::new(&terrain, &abilities)),
@@ -151,8 +152,10 @@ impl Search {
         let terrain = Arc::clone(&self.terrain);
         let abilities = Arc::clone(&self.abilities);
         let mut left = nodes;
+        let mut turns = 0u32;
         while self.outcome.is_none() && left > 0 {
-            let is_cancelled = self.visited.is_multiple_of(64) && {
+            turns = turns.wrapping_add(1);
+            let is_cancelled = turns & 15 == 1 && {
                 let cancel = self.limits.cancel.as_ref();
                 cancel.is_some_and(|cancel| cancel.load(Relaxed))
             };
