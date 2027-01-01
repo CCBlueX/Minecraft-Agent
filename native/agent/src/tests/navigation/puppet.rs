@@ -89,6 +89,12 @@ impl Puppet {
         }
     }
 
+    pub fn knows_from(mut self, y: i32) -> Self {
+        let region = self.world.region(MIN.with_y(y), MAX);
+        self.terrain = Arc::new(self.terrain.update(region));
+        self
+    }
+
     pub fn walk(&mut self, to: BlockPos, max_ticks: usize) -> Walked {
         let mut navigator = Navigator::default();
         navigator.walk_to(Arc::new(Blocks(vec![to])));

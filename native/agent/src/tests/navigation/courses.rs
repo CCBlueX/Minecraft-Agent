@@ -253,6 +253,25 @@ fn leaps_down_single_blocks(#[case] turning: Turning) {
 }
 
 /// @agent claude-opus-5-6
+fn ledges([x, y, z]: [i32; 3]) -> u16 {
+    let is_ledge = x == 0 && (0..=12).contains(&z) || z == 12 && (0..=12).contains(&x);
+    if y == 32 && is_ledge { STONE } else { AIR }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::instant(Turning::Instant)]
+#[case::linear(Turning::Paced(Pace::linear(180.0)))]
+#[case::eased(Turning::Paced(EASED))]
+fn stays_up_above_unknown_blocks(#[case] turning: Turning) {
+    let start = BlockPos::new(0, 33, 0);
+    let mut puppet = Puppet::new(start, able(), |pos| ledges(pos.to_array())).knows_from(32);
+    puppet.turning = turning;
+    let walked = puppet.walk(BlockPos::new(12, 33, 12), 200);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+}
+
+/// @agent claude-opus-5-6
 fn field([_, y, z]: [i32; 3]) -> u16 {
     match (y, z) {
         (9, 2..) => FARMLAND,
