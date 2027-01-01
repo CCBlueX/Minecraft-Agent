@@ -29,7 +29,7 @@ use crate::simulation::{Input, Player};
 use crate::world::{CollisionContext, Region};
 use std::sync::Arc;
 
-const LOOK_AHEAD: f64 = 3.0;
+const LOOK_AHEAD: f64 = 4.0;
 const FINAL_REACH: f64 = 0.35;
 const HELD: u32 = 10;
 
@@ -300,7 +300,7 @@ impl Flying {
             },
             x_rot: 0.0,
             forward: i8::from(moves),
-            sprint: aside > 3.0,
+            sprint: aside > 2.0,
             jump: error.y > tolerance,
             sneak: error.y < -tolerance,
             ..still

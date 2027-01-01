@@ -217,6 +217,7 @@ fn a_creative_player_lands_at_its_target(#[case] x: i32, #[case] z: i32) {
     let terrain = terrain(IVec3::new(512, 160, 96));
     let target = ground(&terrain, x, z);
     let (player, ticks) = fly(&terrain, ground(&terrain, 20, 40), target).expect("a way");
-    assert!(ticks < 1200);
+    let far = target.distance(ground(&terrain, 20, 40));
+    assert!(f64::from(ticks) < 80.0 + far / 0.8, "{ticks}");
     assert!(player.pos.distance(target) < 1.5, "{} {target}", player.pos);
 }
