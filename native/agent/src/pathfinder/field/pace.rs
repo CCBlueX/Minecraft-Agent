@@ -109,8 +109,8 @@ impl Default for Pace {
     fn default() -> Self {
         Self {
             cpu: Costs([6.5E-9, 1.0E-9]),
-            transfer: Costs([6.0E-4, 1.0E-9]),
-            flooding: Costs([4.0E-6, 1.0E-9]),
+            transfer: Costs([2.5E-4, 8.0E-9]),
+            flooding: Costs([4.5E-6, 4.0E-10]),
             delay: 1.0,
         }
     }
@@ -142,10 +142,10 @@ impl Pace {
     }
 
     pub fn learn_late(&mut self) {
-        self.delay *= 4.0;
+        self.delay *= 2.0;
     }
 
     pub fn forget(&mut self) {
-        self.delay *= 0.99;
+        self.delay *= 0.97;
     }
 }

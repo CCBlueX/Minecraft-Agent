@@ -80,7 +80,7 @@ impl Gpu {
         let lost = Arc::clone(&is_lost);
         device.set_device_lost_callback(move |_, _| lost.store(true, Relaxed));
         let kernel = Kernel::new(&device);
-        let gpu = Self {
+        let mut gpu = Self {
             name,
             device,
             queue,
@@ -91,8 +91,28 @@ impl Gpu {
             ticket: 0,
             round_time: Duration::from_micros(60),
         };
-        gpu.check()?;
+        gpu.warm_up()?;
         Ok(gpu)
+    }
+
+    fn warm_up(&mut self) -> Result<(), GpuError> {
+        let size = IVec3::splat(64);
+        let mut open = Bricks::empty(IVec3::ZERO, size);
+        for cell in 0..size.element_product() {
+            open.set(IVec3::new(cell & 63, cell >> 6 & 63, cell >> 12));
+        }
+        let mut goals = Bricks::empty(IVec3::ZERO, size);
+        goals.set(IVec3::ZERO);
+        let flood = Flood {
+            open: Arc::new(open),
+            goals,
+            until: None,
+            cancel: None,
+        };
+        for _ in 0..3 {
+            self.fill(&flood, Duration::from_secs(1))?;
+        }
+        self.check()
     }
 
     pub fn name(&self) -> &str {

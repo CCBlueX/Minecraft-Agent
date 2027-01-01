@@ -99,7 +99,7 @@ impl Cpu {
         while !self.active.is_empty() {
             let level = self.reached.len() - 1;
             let [low, high] = self.planes[end];
-            if level % 4 == 0 && (low | high) & end_cell != 0 {
+            if level.is_multiple_of(4) && (low | high) & end_cell != 0 {
                 break;
             }
             if flood.is_cancelled() {

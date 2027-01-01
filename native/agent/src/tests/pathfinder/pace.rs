@@ -112,7 +112,7 @@ fn hands_over_floods_the_gpu_fills_faster() {
                 took <= cpu.mul_f64(1.2),
                 "{name}: {step:?} {took:?} {cpu:?}"
             );
-            if cpu > Duration::from_millis(1) && gpu * 3 <= cpu {
+            if cpu > Duration::from_millis(10) && gpu * 3 <= cpu {
                 assert!(step.is_some(), "{name}: {cpu:?} {gpu:?}");
             }
         }

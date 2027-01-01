@@ -168,7 +168,8 @@ impl Fields {
             }
             let pace = *lock(&self.pace);
             if guess.consider(&pace, &forecast, cpu.reached(), || flood.open.count()) {
-                match self.fill_on_gpu(flood, guess.gpu_time * 2) {
+                let limit = guess.gpu_time * 2 + Duration::from_millis(5);
+                match self.fill_on_gpu(flood, limit) {
                     Ok(found) => {
                         guess.reason = Reason::Faster;
                         return Some(self.filled_on_gpu(flood, guess, found, began));
@@ -263,7 +264,8 @@ impl Guess {
         self.cpu_time = pace.cpu(&all);
         self.gpu_time = pace.gpu(&all);
         let rest = pace.cpu(&rest);
-        rest > self.gpu_time.mul_f64(1.5) + (self.cpu_time - rest) / 2
+        let least = Duration::from_millis(3);
+        rest > self.gpu_time.mul_f64(1.5) + (self.cpu_time - rest) / 2 + least
     }
 
     fn report(&self, backend: Backend, levels: &Levels, began: Instant) -> Report {
