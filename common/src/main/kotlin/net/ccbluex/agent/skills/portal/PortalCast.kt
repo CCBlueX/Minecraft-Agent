@@ -172,7 +172,7 @@ internal abstract class PortalCast(
 
     private fun shoreOf(source: BlockPos, near: BlockPos, cell: BlockPos): BlockPos? =
         (-3..3).flatMap { dx -> (-3..3).map { dz -> source.offset(dx, 1, dz) } }
-            .filter { it != site.standPos && it !in site.interior && it !in site.frame }
+            .filter { it != site.standPos && it !in site.interior && it !in site.frame && it.below() !in mold }
             .filter { isShore(it, source) || isNiche(it, source) }
             .minByOrNull { it.distSqr(near) + it.distSqr(cell) * CELL_WEIGHT + if (isByLava(it)) LAVA_PENALTY else 0.0 }
 

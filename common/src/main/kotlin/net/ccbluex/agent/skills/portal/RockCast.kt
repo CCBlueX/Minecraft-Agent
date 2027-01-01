@@ -94,7 +94,7 @@ internal class RockCast(agent: Agent, site: PortalSite, lavaRadius: Int) : Pilla
         if (feet == lowStep) walk(topStep, 0.3)
     }
 
-    override fun drain(column: Int): BlockPos? = null
+    override fun drains(column: Int): List<BlockPos> = emptyList()
 }
 
 private const val SEARCH_RANGE = 9

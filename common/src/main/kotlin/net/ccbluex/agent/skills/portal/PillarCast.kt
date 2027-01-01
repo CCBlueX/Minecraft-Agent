@@ -50,7 +50,7 @@ internal fun findPillarSite(level: BlockGetter, center: BlockPos, lava: List<Blo
 
 /**
  * Casts on any dry ground: a stair in front of the frame, and water that falls through one half of it and then the
- * other from behind the top.
+ * other from behind the top, into holes that keep it from running to the lava.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
@@ -70,7 +70,7 @@ internal open class PillarCast(
         ?: castHalf(2)
 
     protected open suspend fun buildMold(): String? {
-        mold = stair.blocks + site.frame
+        mold = stair.blocks + site.frame + drains(1) + drains(2)
         val (low, front) = stair.low.partition { it !in stair.front }
         return checkSupplies(stair.blocks.count { level.getBlockState(it).canBeReplaced() })
             ?: build(low, site.at(2, 1, 1))
@@ -85,7 +85,7 @@ internal open class PillarCast(
             ?: climbed(1)
             ?: build(stair.high, site.at(2, 1, 2))
             ?: climbed(2)
-            ?: build(listOf(stair.end), stair.top)
+            ?: build(stair.end, stair.top)
     }
 
     private suspend fun climbed(column: Int): String? = if (climb(column)) null else "could not get to the top"
@@ -105,16 +105,19 @@ internal open class PillarCast(
     /**
      * Gets to where the lower blocks of the frame are in reach.
      */
-    protected open suspend fun standLow(): Boolean = walk(site.standPos, 1.0)
+    protected open suspend fun standLow(): Boolean = walk(stair.beside, 0.4)
 
-    protected open fun drain(column: Int): BlockPos? = site.at(column, 0, -1)
+    /**
+     * Holes the water of the half at [column] falls into, as it runs on over level ground.
+     */
+    protected open fun drains(column: Int): List<BlockPos> = listOf(site.at(column, 0, -1), site.at(column, 0, 1))
 
     private suspend fun castHalf(column: Int): String? {
         val outer = if (column == 1) 0 else 3
         val cells = (listOf(site.at(column, 0)) + (1..3).map { site.at(outer, it) } + site.at(column, 4))
             .filterNot(::isCast)
         if (cells.isEmpty()) return null
-        for (cell in listOfNotNull(drain(column), site.at(column, 0))) {
+        for (cell in drains(column) + site.at(column, 0)) {
             if (isCast(cell) || level.getBlockState(cell).isAir) continue
             val isOpen = (1..2).any {
                 standLow()
@@ -151,7 +154,7 @@ internal open class PillarCast(
     )
 
     override suspend fun leave(towards: BlockPos) {
-        if (feet.y > site.origin.y + 1) walk(site.standPos, 1.0)
+        if (feet.y > site.origin.y + 1) walk(stair.beside, 1.0)
     }
 }
 
@@ -173,8 +176,9 @@ private class PillarStair(site: PortalSite) {
     ) + front
     val step: BlockPos = site.at(1, 3, 2)
     val sides = listOf(site.at(0, 3, -1), site.at(3, 3, -1))
-    val high = listOf(site.at(0, 4, -1), site.at(0, 5, -1), site.at(1, 5, -1), site.at(2, 3, 2))
-    val end: BlockPos = site.at(2, 5, -1)
+    val high = listOf(site.at(0, 4, -1), site.at(0, 5, -1), site.at(1, 5, -1), site.at(0, 5), site.at(2, 3, 2))
+    val end = listOf(site.at(2, 5, -1), site.at(3, 4, -1), site.at(3, 5, -1), site.at(3, 5))
+    val beside = site.at(3, 1, 1)
 
     val blocks = low + step + sides + high + end
 
@@ -183,8 +187,9 @@ private class PillarStair(site: PortalSite) {
         (0..3).flatMap { column -> (1..4).map { site.at(column, it) } + (1..2).map { site.at(column, it, 1) } }
 
     val floor = (0..3).map { site.at(it, 0, 1) } + listOf(
-        site.at(1, 0, 2), site.at(1, 0, 3), site.at(2, 0, 3), site.at(0, 0, -1), site.at(3, 0, -1),
-        site.at(1, -1), site.at(2, -1),
+        site.at(1, 0, 2), site.at(2, 0, 2), site.at(3, 0, 2), site.at(1, 0, 3), site.at(2, 0, 3),
+        site.at(0, 0, -1), site.at(3, 0, -1), site.at(1, 0, -2), site.at(2, 0, -2),
+        site.at(1, -1), site.at(2, -1), site.at(1, -1, 1), site.at(2, -1, 1),
     )
 }
 
