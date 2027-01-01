@@ -20,7 +20,9 @@
 use super::server::{Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join};
 use crate::AgentPlugins;
 use crate::agent::item::{EquipmentSlot, Item};
-use crate::agent::skills::{Agent, Eat, Gear, Obstacle, Wanted};
+use crate::agent::navigation::{Ending, Options};
+use crate::agent::pathfinder::route::Blocks;
+use crate::agent::skills::{Agent, Crop, Eat, Gear, Obstacle, Wanted};
 use crate::client::AgentClientExt;
 use azalea::Client;
 use azalea::swarm::DefaultSwarmPlugins;
@@ -163,4 +165,83 @@ async fn a_bot_eats_when_it_is_hungry() {
     println!("{meal:?}");
     assert!(meal.hungry < 14 && meal.fed >= 14);
     assert!(meal.bread < 8);
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_grows_wheat() {
+    let commands = [
+        "forceload add 0 0 15 15".to_owned(),
+        format!("setblock 6 {} 6 water", GROUND - 1),
+        "gamerule random_tick_speed 1000".to_owned(),
+    ];
+    let grown = play("field", &commands, |bot, console| async move {
+        let name = bot_name(0);
+        console.run(&format!("give {name} wooden_hoe"));
+        console.run(&format!("give {name} wheat_seeds 8"));
+        bot.wait_ticks(20).await;
+        let run = bot.run(|agent| async move { agent.grow(Crop::Wheat, 12).await });
+        let agent = bot.agent();
+        while !run.is_done() {
+            for step in agent.take_steps() {
+                println!("{:>6} {:.1} {step}", agent.ticks(), agent.player().pos);
+            }
+            bot.wait_ticks(5).await;
+        }
+        (run.await, count(&agent, "wheat"))
+    });
+    let (grown, wheat) = grown.await;
+    assert_eq!(grown, Some(Ok(())));
+    assert!(wheat >= 12);
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_digs_under_water() {
+    let (from, to) = (GROUND, GROUND + 3);
+    let commands = [
+        "forceload add -3 -3 3 3".to_owned(),
+        format!("fill -3 {from} -3 3 {to} 3 glass"),
+        format!("fill -2 {from} -2 2 {to} 2 water"),
+        format!("setblock 1 {from} 0 dirt"),
+    ];
+    let dug = play("dig", &commands, |bot, _| async move {
+        let run = bot.run(|agent| async move {
+            let since = agent.ticks();
+            let is_broken = agent.break_block(BlockPos::new(1, GROUND, 0)).await;
+            (is_broken, agent.ticks() - since)
+        });
+        run.await
+    });
+    let (is_broken, ticks) = dug.await.expect("the bot lives");
+    assert!(is_broken);
+    assert!((70..100).contains(&ticks), "{ticks}");
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_digs_on_a_slow_server() {
+    let (low, high) = (GROUND, GROUND + 1);
+    let mut commands = vec![
+        "forceload add -3 -3 34 3".to_owned(),
+        format!("fill -1 {} -1 31 {} 1 bedrock", low - 1, high + 1),
+        format!("fill 0 {low} 0 30 {high} 0 air"),
+    ];
+    let leaves = "oak_leaves[persistent=true]";
+    let plugs = (3..28).step_by(2);
+    commands.extend(plugs.map(|x| format!("fill {x} {low} 0 {x} {high} 0 {leaves}")));
+    let ending = play("slow", &commands, |bot, console| async move {
+        console.run("tick rate 5");
+        bot.wait_ticks(20).await;
+        bot.set_options(Options {
+            can_break: true,
+            ..Options::default()
+        });
+        bot.walk_to(Blocks(vec![BlockPos::new(30, GROUND, 0)]))
+            .await
+    });
+    assert_eq!(ending.await, Ending::Arrived);
 }

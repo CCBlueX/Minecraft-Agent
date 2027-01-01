@@ -306,6 +306,13 @@ impl Limbs {
         world.map_or(0, |world| world.0.read().state_id(pos))
     }
 
+    fn is_dug(&self, pos: math::BlockPos) -> bool {
+        self.holder.as_ref().is_some_and(|holder| {
+            let known = holder.shared.read().get_block_state(azalea_pos(pos));
+            known.is_some_and(|known| known.id() != self.state_at(pos))
+        })
+    }
+
     fn predict_placed(&mut self, hit: &Hit) {
         let clicked = self.state_at(hit.pos);
         let is_used = registry().block(clicked).is(BlockKind::Interactive) && !self.is_sneaking;
