@@ -90,6 +90,9 @@ impl Theater {
     pub fn tick(&mut self) {
         self.agent
             .tick(&self.terrain, |_, search| Some(search.run()));
+        for job in self.agent.take_jobs() {
+            job();
+        }
         let revision = self.puppet(|puppet| {
             puppet.tick();
             let region = puppet.world.region(MIN, MAX);

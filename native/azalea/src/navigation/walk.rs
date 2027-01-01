@@ -180,6 +180,10 @@ pub(super) fn navigate(
                 None
             }
         });
+        for job in agent.take_jobs() {
+            let job = async move { job() };
+            AsyncComputeTaskPool::get().spawn(job).detach();
+        }
         agent.body(|limbs: &mut Limbs| limbs.finish(&mut bot, &mut commands));
         let entity = bot.entity;
         events.write_batch(

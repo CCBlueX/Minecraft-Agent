@@ -21,6 +21,7 @@ mod blocks;
 mod body;
 mod building;
 mod courses;
+mod flight;
 mod motion;
 mod navigation;
 mod server;

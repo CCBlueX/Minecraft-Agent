@@ -18,5 +18,6 @@
  */
 
 mod courses;
+mod flight;
 mod puppet;
 mod sight;

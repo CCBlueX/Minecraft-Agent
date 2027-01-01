@@ -77,7 +77,11 @@ pub fn weapon_score(stack: &ItemStack, catalog: &Catalog) -> f64 {
 /// @agent claude-opus-5-6
 pub fn choose_gear(inventory: &Inventory, catalog: &Catalog) -> Option<(usize, usize)> {
     let worn = |slot: EquipmentSlot| {
-        let score = armor_score(inventory.get(slot.index()), catalog);
+        let stack = inventory.get(slot.index());
+        if catalog.name(stack.item) == "elytra" {
+            return f64::INFINITY;
+        }
+        let score = armor_score(stack, catalog);
         score.map_or(0.0, |(_, score)| score)
     };
     let armor = inventory.carried().filter_map(|(from, stack)| {
