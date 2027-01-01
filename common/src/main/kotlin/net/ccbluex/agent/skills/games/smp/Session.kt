@@ -21,395 +21,230 @@ package net.ccbluex.agent.skills.games.smp
 
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
 import net.ccbluex.agent.skills.games.RoundState
+import net.ccbluex.agent.skills.games.bedwars.fight
 import net.ccbluex.agent.skills.market.AuctionBook
-import net.ccbluex.agent.skills.market.PartyMarketLedger
+import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.night.isShutIn
-import net.ccbluex.agent.skills.night.shelter
-import net.ccbluex.agent.skills.night.waitForMorning
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.entity.Entity
-import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
-import net.ccbluex.agent.world.item.Item
-import net.ccbluex.agent.world.item.Items
+import java.util.EnumMap
 import java.util.function.BooleanSupplier
 
 /**
- * Stateful tick runner backing [Smp]: coordinates combat-tag survival, crystal/anchor/mace hazard defense, automatic
- * offhand totem restock, raid evacuation, warmups, hidden base setup, live menu scanning, economy trading, fair-value
- * sniping, auto-smelter servicing, kit renewal and farming.
+ * One bot playing on a survival server, as its tasks see it.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-internal class Session(
-    val agent: Agent,
-    val senses: Senses,
-    val options: Options,
-    initialStash: StashState = StashState(),
-    config: SessionConfig = SessionConfig(),
+@ExperimentalAgentApi
+public class Session internal constructor(
+    public val agent: Agent,
+    hostSenses: Senses,
+    public val config: SmpConfig,
+    private val save: (SmpSnapshot) -> Unit = {},
 ) {
+    public val options: Options get() = config.options
 
-    val restock: RestockOptions = config.restock
-    var partyOptions: PartyOptions = config.partyOptions
+    public var ticks: Long = 0L
+        private set
+
+    public var phase: String = "Waiting"
+        private set
+
+    public var goal: String? = null
         internal set
-    val kitRenewalOptions: KitRenewalOptions = config.kitRenewal
-    val snapshotStore: SmpSnapshotStore? = config.snapshotStore
-    val checkpointOptions: SnapshotCheckpointOptions = config.checkpoint
-    val marketLedger: PartyMarketLedger? = config.marketLedger
-    val brewOptions: BrewOptions = config.brewOptions
-    val villagerOptions: VillagerOptions = config.villagerOptions
-    val anvilOptions: AnvilOptions = config.anvilOptions
-    val smithingOptions: SmithingOptions = config.smithingOptions
-    val enchantingOptions: EnchantingOptions = config.enchantingOptions
-    val grindstoneOptions: GrindstoneOptions = config.grindstoneOptions
-    val netheriteCraftOptions: NetheriteCraftOptions = config.netheriteCraftOptions
-    val stasisOptions: StasisOptions = config.stasisOptions
-    internal val upgrades = UpgradeStats()
 
+    internal val name = agent.body.player.scoreboardName
+    internal val role get() = config.party.role
     private val scope = TickScope(agent.logger)
     private val dangers = Dangers()
-    internal val farmRanker = FarmRanker()
-    internal val marketCache = MarketCache(
-        fairValueOptions = config.fairValue,
-        ledger = config.marketLedger,
-        memberName = agent.body.player.scoreboardName,
-    )
-    internal val auctionBook = AuctionBook(
-        maxAuctionSlots = options.economy.live.auction.maxSlots,
-        defaultTtlTicks = options.economy.live.auction.listingTtlTicks,
-        ownerName = agent.body.player.scoreboardName,
-    ).also { config.marketLedger?.registerMember(agent.body.player.scoreboardName) }
     private var job: Job? = null
-    internal var attacker: Player? = null
-    internal var attackedAt = -1000L
-    internal var ticks = 0L
-        internal set
-    internal var teleportFailures = 0
+    private var hasNews = false
+    private var savedAt = 0L
+    private val restingUntil = HashMap<String, Long>()
+    private val done = HashMap<String, Int>()
+    private val counts = EnumMap<Stat, Int>(Stat::class.java)
+    internal var isHit = false
     internal var graveTries = 0
-    internal var graveRetryAt = 0L
-    internal var tradeRetryAt = 0L
-    internal var auctionRetryAt = 0L
-    internal var orderRestockRetryAt = 0L
-    internal var orderPostRetryAt = 0L
-    internal var sharedChestRetryAt = 0L
-    internal var consumableStockRetryAt = 0L
-    internal var farmerExpandRetryAt = 0L
-    internal var smelterRetryAt = 0L
-    internal var kitRenewalRetryAt = 0L
-    internal var dimensionHarvestRetryAt = 0L
-    internal var prePortalStashRetryAt = 0L
-    internal var postedClaimRetryAt = 0L
-    internal var grinderRetryAt = 0L
-    internal var shulkerUnpackRetryAt = 0L
-    internal var lastShulkerPackedAt = -1000L
-    internal var lastPackedMultiplierShifts = 0
-    internal var brewRetryAt = 0L
-    internal var pendingPostedClaims = 0
-    internal var lastCheckpointTick = 0L
-    internal var lastDimensionId: String = agent.body.level.dimension()
-    internal var lastSafeGround: Vec3? = null
-    internal var wasInVoidRecovery = false
-    internal var lastRaidCalloutTick = -1000L
-    internal var lastUnderKittedFleeTick = -100L
-    internal var patrolIndex = 0
-    internal var sharedConsumablesSatisfied = false
-    internal var dryRetryAt = 0L
-    internal var overflowRetryAt = 0L
-    internal var landingPos: BlockPos? = null
-    internal var hitSignal = false
-    internal var teleportCancelledSignal = false
-    internal var liveCombatTagTicks = 0
-    internal var liveHearts: Int? = null
-    internal var hadOffhandTotem = false
-    internal var everCarriedMultipleTotems = false
-    internal var totemPoppedInFight = false
-    internal var wasInTrap = false
-    internal var wasInPortalTrap = false
-    internal var activePortalTrap: PortalTrap? = null
-    internal var lastBuffCountTick = -100L
-    internal var pendingEmergencyHome = false
-    internal var evacuating = false
-    internal var pendingShieldFollowUp: Player? = null
-    internal var pendingFollowUpSlot = -1
-    internal val pendingTpaOffers = ArrayDeque<PendingTpa>()
-    internal val compromisedLocations = LinkedHashSet<BlockPos>()
-    internal val snipedItems = LinkedHashSet<Item>()
-    internal val snipedCostByItem = LinkedHashMap<Item, Double>()
-    internal val dimensionStashes = LinkedHashMap<String, StashState>().apply {
-        if (initialStash.home != null || initialStash.chest != null) put(initialStash.dimensionId, initialStash)
+
+    /**
+     * The host's senses with what the server told the bot since.
+     */
+    public val senses: Senses = LiveSenses(this, hostSenses)
+
+    internal val bases = Bases(this)
+    internal val trader = Trader(this)
+    internal val farming = Farming(this)
+    internal val defense = Defense(this)
+    internal val team = Team(this)
+    internal val shulkers = ShulkerCatalog()
+
+    /**
+     * The market as far as the bot knows it.
+     */
+    public val economy: Economy? get() = senses.economy
+
+    /**
+     * The bot's own auctions and orders.
+     */
+    public val auctions: AuctionBook get() = trader.book
+
+    public val stash: StashState get() = bases.here
+
+    /**
+     * Where the bot works: its base, or where it stands without one.
+     */
+    public val center: BlockPos get() = bases.home ?: agent.body.player.blockPosition()
+
+    /**
+     * Whether a running task has to stop, as in a fight.
+     */
+    public val abort: BooleanSupplier = BooleanSupplier {
+        isHit || senses.isCombatTagged || !agent.body.player.isAlive || bases.isEvacuating
     }
-    private var announced = "Waiting"
 
-    var phase = "Waiting"
-        private set
-    var goal: String? = null
-        internal set
-    internal var stashState = initialStash
+    /**
+     * How much the task or station named [task] got done.
+     */
+    public fun done(task: String): Int = done[task] ?: 0
 
-    internal var teleportsCompleted = 0
-    internal var teleportsAborted = 0
-    internal var blockedCommandsPrevented = 0
-    internal var flipsExecuted = 0
-    internal var itemsSold = 0
-    internal var itemsBought = 0
-    internal var itemsStashed = 0
-    internal var baseBuilt = initialStash.home != null && (initialStash.isSealed || initialStash.chest != null)
-    internal var heartsWithdrawn = 0
-    internal var gravesRecovered = 0
-    internal var tpaTrapsDenied = 0
-    internal var cropsHarvested = 0
-    internal var totemsRestocked = 0
-    internal var basesEvacuated = 0
-    internal var menuScansCompleted = 0
-    internal var menuPagesScanned = 0
-    internal var auctionsListed = 0
-    internal var kelpDried = 0
-    internal var restocksCompleted = 0
-    internal var shulkersEvacuated = 0
-    internal var cropsPlanted = 0
-    internal var overflowStashed = 0
-    internal var chainsExecuted = 0
-    internal var eventsParsed = 0
-    internal var trapsEscaped = 0
-    internal var buffsUsed = 0
-    internal var blastCoversPlaced = 0
-    internal var shieldsDisabled = 0
-    internal var elytraEscapes = 0
-    internal var auctionsRepriced = 0
-    internal var auctionsReclaimed = 0
-    internal var ordersPosted = 0
-    internal var tpaAccepted = 0
-    internal var tpaExpired = 0
-    internal var sharedDeposited = 0
-    internal var sharedPulled = 0
-    internal var consumablesStocked = 0
-    internal var teamAlertsSent = 0
-    internal var snipesExecuted = 0
-    internal var snipeExpectedProfit = 0.0
-    internal var smelterItemsCollected = 0
-    internal var smeltersRefueled = 0
-    internal var kitItemsRestoredFromStorage = 0
-    internal var kitItemsBought = 0
-    internal var underKittedFlees = 0
-    internal var portalTrapsEscaped = 0
-    internal var portalTeleportsExecuted = 0
-    internal var dimensionResourcesGathered = 0
-    internal var chainArbitragesExecuted = 0
-    internal var prePortalStashes = 0
-    internal var voidRescuesCompleted = 0
-    internal var xpBottlesThrown = 0
-    internal var chestSwaps = 0
-    internal var spawnerMobsKilled = 0
-    internal var bulkShulkerItemsPacked = 0
-    internal var bulkShulkersUnpacked = 0
-    internal var suppliesCrafted = 0
-    internal var potionsBrewed = 0
-    internal var kitShulkersUnpacked = 0
-    internal var duplicateBidsPrevented = 0
-    var hazardsEvaded = 0
-        internal set
+    internal val doneTasks: Map<String, Int> get() = done.toMap()
 
-    internal val isEffectivelyCombatTagged: Boolean
-        get() = senses.isCombatTagged || liveCombatTagTicks > 0
+    public fun count(stat: Stat): Int = counts[stat] ?: 0
 
-    internal val effectiveHearts: Int?
-        get() = liveHearts ?: senses.hearts
+    @JvmOverloads
+    public fun record(stat: Stat, amount: Int = 1) {
+        if (amount <= 0) return
+        counts.merge(stat, amount, Int::plus)
+        hasNews = true
+    }
 
-    internal val hasActiveJob: Boolean
-        get() = job?.isActive == true
+    /**
+     * Keeps the task named [task] from running for [ticks].
+     */
+    public fun rest(task: String, ticks: Int) {
+        restingUntil[task] = this.ticks + ticks
+    }
 
-    fun tick() {
+    public fun isResting(task: String): Boolean = ticks < (restingUntil[task] ?: 0L)
+
+    internal fun tick() {
         ticks++
-        if (liveCombatTagTicks > 0) liveCombatTagTicks--
-        if (senses.state != RoundState.PLAYING || senses.isSpectator) {
-            enterPhase("Waiting")
-            dropJob()
-            return
-        }
         val player = agent.body.player
+        if (senses.state != RoundState.PLAYING || senses.isSpectator) {
+            dropJob()
+            return enterPhase("Waiting")
+        }
         if (!player.isAlive || player.isDeadOrDying) {
             dropJob()
             agent.body.respawn()
             return
         }
-        if (player.onGround() && !PortalSafety.isOverVoid(agent.body.level, player.blockPosition())) {
-            lastSafeGround = player.position()
-        }
-        syncMarketLedger()
-        tickCheckpoints()
-        maintainTotemState()
-        handleIncomingRequests()
-        checkWatcherPerimeter()
-        checkBaseCompromise()
-        if (tickPvpAndCombatTag()) {
-            scope.tick()
-            return
-        }
-        val sheltered = agent.isShutIn()
-        val skipDangers = shouldPreferBlazeHarvest() || shouldPreferGrinderSweep()
-        if (!skipDangers && dangers.tick(agent, sheltered)) {
-            if (!sheltered) dropJob()
-            enterPhase("Dangers")
-            scope.tick()
-            return
-        }
-        if (job?.isActive != true) launchNextTask()
+        trader.report()
+        if (bases.enteredDimension() || ticks - savedAt >= options.saveIntervalTicks) save()
+        team.tick()
+        bases.checkForRaid()
+        if (!defense.tick() && !avoidDangers() && !isBusy) startTask()
         scope.tick()
     }
 
-    fun damaged(source: Entity?) {
-        hitSignal = true
-        if (source is Player) {
-            attacker = source
-            attackedAt = ticks
-        }
+    internal val isBusy: Boolean get() = job?.isActive == true
+
+    private fun avoidDangers(): Boolean {
+        if (farming.isHunting()) return false
+        val isSheltered = agent.isShutIn()
+        if (!dangers.tick(agent, isSheltered)) return false
+        if (!isSheltered) dropJob()
+        enterPhase("Dangers")
+        return true
     }
 
-    fun stop() {
+    private fun startTask() {
+        isHit = false
+        val task = config.tasks.firstOrNull {
+            role in it.roles && !isResting(it.name) && it.canUse(this)
+        }
+        if (task == null) start("Idle") { waitTicks(10) } else start(task.name) { run(task) }
+    }
+
+    private suspend fun run(task: Task) {
+        val amount = task.run(this)
+        if (amount > 0) {
+            done.merge(task.name, amount, Int::plus)
+            hasNews = true
+        } else {
+            rest(task.name, task.retryTicks)
+        }
+        if (hasNews) save()
+    }
+
+    internal fun start(phase: String, block: suspend () -> Unit) {
         dropJob()
-        agent.skills.fight?.disengage()
-        scope.cancel()
-    }
-
-    internal fun abortCheck(): BooleanSupplier = BooleanSupplier {
-        hitSignal || isEffectivelyCombatTagged || !agent.body.player.isAlive || evacuating
-    }
-
-    private fun maintainTotemState() {
-        val player = agent.body.player
-        val offhandTotem = player.inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.TOTEM_OF_UNDYING)
-        if (hadOffhandTotem && !offhandTotem) {
-            totemPoppedInFight = true
-            if (Combat.restockOffhandTotem(agent)) totemsRestocked++
-            if (Combat.countTotems(player) <= 1) pendingEmergencyHome = true
-        }
-        if (Combat.countTotems(player) >= 2) everCarriedMultipleTotems = true
-        hadOffhandTotem = player.inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.TOTEM_OF_UNDYING)
-    }
-
-    private fun checkBaseCompromise() {
-        val currentStash = activeStash()
-        if (evacuating || currentStash.home == null && senses.serverHome == null) return
-        if (!baseBuilt && currentStash.chest == null && !currentStash.isSealed) return
-        val compromise = Evacuation.detectCompromise(agent, liveSenses(), currentStash, options) ?: return
-        evacuating = true
-        goal = compromise.reason.name
-        dropJob()
-    }
-
-    private fun handleIncomingRequests() {
-        processPendingTpaOffers()
-        val accepted = Teleports.handleTeleportRequest(liveSenses(), options.mode) ?: return
-        if (accepted) tpaAccepted++ else tpaTrapsDenied++
-    }
-
-    private fun launchNextTask() {
-        hitSignal = false
-        val home = activeDimensionHome()
-        when {
-            evacuating -> launch("Evacuating") { evacuateBase() }
-            needsStasisTriggerNow() -> launch("TriggeringStasis") { runStasisTrigger() }
-            needsEmergencyHome(home) -> launch("RetreatHome") { retreatHome() }
-            needsHeartWithdrawal() -> launch("BankingHearts") { withdrawAndStashHeart() }
-            shouldLeaveSpawn() -> launch("LeavingSpawn") { leaveSpawn() }
-            shouldRecoverGrave() -> launch("RecoveringGrave") { recoverGrave() }
-            needsHiddenBase(home) -> launch("BuildingBase") { buildHiddenBase() }
-            needsKitRenewal() -> launch("RenewingKit") { renewCombatKit() }
-            needsGrindstoneNow() -> launch("GrindstoneDisenchanting") { runGrindstoneLoop() }
-            needsNetheriteCraftingNow() -> launch("CraftingNetherite") { runNetheriteCrafting() }
-            needsSmithingUpgradeNow() -> launch("SmithingUpgrading") { runSmithingUpgrade() }
-            needsEnchantingNow() -> launch("TableEnchanting") { runEnchantingLoop() }
-            needsAnvilUpgradeNow() -> launch("AnvilUpgrading") { runAnvilUpgrade() }
-            needsVillagerHallNow() -> launch("VillagerTrading") { tradeAtVillagerHall() }
-            needsBrewingNow() -> launch("BrewingPotions") { brewCombatPotions() }
-            needsBackupKitPackNow() -> launch("PackingKitShulker") { packBackupKitShulker() }
-            needsPrePortalStashNow() -> launch("PrePortalStash") { quickStashBeforePortal() }
-            launchRoleSpecificTask() -> Unit
-            else -> launchGeneralTask()
-        }
-    }
-
-    private fun launchGeneralTask() {
-        when {
-            needsShulkerLiquidation() -> launch("UnpackingShulker") { unpackCommodityShulkerForSale() }
-            shouldStashNow() -> launch("Stashing") { stashValuables() }
-            needsMarketScan() -> launch("ScanningMarket") { scanLiveMarket() }
-            needsAuctionMaintenance() -> launch("RepricingAuction") { maintainAuctionBook() }
-            needsPostedOrderClaim() -> launch("ClaimingOrder") { claimAndProcessPostedOrder() }
-            canChainArbitrageNow() -> launch("ChainArbitrage") { executeChainArbitrage() }
-            canFlipNow() -> launch("Flipping") { executeBestFlip() }
-            canSnipeNow() -> launch("SnipingAuction") { executeBestSnipe() }
-            needsOrderTripRestock() -> launch("RestockingOrder") { pullForPartialOrder() }
-            canDryKelpNow() -> launch("DryingKelp") { dryFarmedKelp() }
-            hasAuctionableInventory() -> launch("ListingAuction") { listBestAuction() }
-            hasSellableInventory() -> launch("Trading") { sellBestInventory() }
-            canPostProfitOrder() -> launch("PostingOrder") { postProfitOrder() }
-            wantsUpgradePurchase() -> launch("Shopping") { buyNextUpgrade() }
-            needsFarmOverflow() -> launch("StoringOverflow") { storeFarmOverflow() }
-            launchBestRankedFarmTask() -> Unit
-            hasExpandableFarm() -> launch("ExpandingFarm") { expandFarmCrops() }
-            agent.body.level.isDarkOutside && !agent.isShutIn() -> launch("Sheltering") {
-                if (agent.shelter()) agent.waitForMorning()
-            }
-            else -> launch("Idle") { waitTicks(10) }
-        }
-    }
-
-    internal fun launch(nextPhase: String, block: suspend () -> Unit) {
-        enterPhase(nextPhase)
-        goal = nextPhase
+        enterPhase(phase)
         job = scope.launch { block() }
     }
-
-    internal fun needsEmergencyHome(home: BlockPos?): Boolean {
-        if (home == null || senses.commands.teleport.home == null) return false
-        val sameDimension = activeStash().home == home || stashState.dimensionId == currentDimension()
-        if (sameDimension && home.closerToCenterThan(agent.body.player.position(), HOME_NEAR_DISTANCE)) {
-            pendingEmergencyHome = false
-            return false
-        }
-        if (pendingEmergencyHome) return true
-        if (options.mode != Mode.LIFESTEAL) return false
-        val hearts = effectiveHearts ?: return false
-        return hearts <= options.lifesteal.criticalHearts
-    }
-
-    private fun needsHeartWithdrawal(): Boolean =
-        options.mode == Mode.LIFESTEAL &&
-            (effectiveHearts ?: Int.MIN_VALUE) > options.lifesteal.safeHeartBuffer &&
-            senses.commands.utility.withdrawHeart != null
-
-    private fun shouldLeaveSpawn(): Boolean =
-        senses.isInSpawn && teleportFailures < options.teleport.maxAttempts
-
-    private fun shouldRecoverGrave(): Boolean =
-        senses.activeGrave?.let {
-            ticks >= graveRetryAt && Graves.skipReason(it, senses.clockMillis, graveTries, options.grave) == null
-        } == true
-
-    private fun needsHiddenBase(home: BlockPos?): Boolean =
-        home == null && !senses.isInSpawn && landingPos != null && !baseBuilt
 
     internal fun dropJob() {
         job?.cancel()
         job = null
     }
 
-    internal fun enterPhase(next: String) {
+    internal fun enterPhase(next: String, goal: String? = next) {
+        this.goal = goal
+        if (phase == next) return
         phase = next
-        if (announced != next) {
-            announced = next
-            agent.listener.phase(next)
-        }
+        agent.listener.phase(next)
     }
 
-    private companion object {
-        const val HOME_NEAR_DISTANCE = 16.0
+    internal fun onEvent(event: ServerEvent) {
+        record(Stat.SERVER_EVENTS)
+        trader.onEvent(event)
+        defense.onEvent(event)
+        config.tasks.forEach { it.onEvent(this, event) }
+        team.onEvent(event)
+    }
+
+    internal fun damaged(source: Entity?) {
+        isHit = true
+        if (source is Player) defense.attackedBy(source)
+    }
+
+    internal fun stop() {
+        save()
+        dropJob()
+        agent.skills.fight?.disengage()
+        scope.cancel()
+    }
+
+    private fun save() {
+        hasNews = false
+        savedAt = ticks
+        save(snapshot())
+    }
+
+    internal fun snapshot(): SmpSnapshot = SmpSnapshot(
+        bases = bases.snapshot(),
+        auctions = trader.book.snapshot(),
+        market = trader.market.snapshot(),
+        farmYields = farming.ranker.snapshot(),
+        shulkers = shulkers.snapshot(),
+        ticks = ticks,
+    )
+
+    internal fun restore(snapshot: SmpSnapshot) {
+        ticks = maxOf(ticks, snapshot.ticks)
+        savedAt = ticks
+        bases.restore(snapshot.bases)
+        trader.book.restore(snapshot.auctions)
+        trader.market.restore(snapshot.market)
+        farming.ranker.restore(snapshot.farmYields)
+        shulkers.restore(snapshot.shulkers)
     }
 }

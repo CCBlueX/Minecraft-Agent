@@ -22,117 +22,60 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.ExperimentalAgentApi
 
 /**
- * Typed live state event parsed from a server's scoreboard sidebar, actionbar or chat stream.
+ * What the server, or for the last two a trusted teammate, told the bot.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public sealed interface ServerEvent {
-
-    /**
-     * Primary currency balance reported as [balance].
-     *
-     * @agent gemini-4-neon
-     */
     public data class BalanceUpdated(public val balance: Double) : ServerEvent
 
-    /**
-     * Secondary currency (shards, tokens or gems) balance reported as [balance].
-     *
-     * @agent gemini-4-neon
-     */
     public data class SecondaryCurrencyUpdated(public val balance: Double) : ServerEvent
 
     /**
-     * Category sell multiplier updated to [multiplier] for [category] (`"all"` when server-wide).
-     *
-     * @agent gemini-4-neon
+     * Sell prices of [category] changed; a boost multiplies on top of that.
      */
-    public data class MultiplierUpdated(
+    public data class MultiplierUpdated @JvmOverloads constructor(
         public val category: String,
         public val multiplier: Double,
+        public val isBoost: Boolean = false,
     ) : ServerEvent
 
-    /**
-     * Remaining PvP combat-tag duration updated to [remainingTicks] ticks (`0` when combat tag cleared).
-     *
-     * @agent gemini-4-neon
-     */
     public data class CombatTagUpdated(public val remainingTicks: Int) : ServerEvent
 
-    /**
-     * A dispatched command was rejected by the server with message [reason].
-     *
-     * @agent gemini-4-neon
-     */
+    public data class HeartsUpdated(public val hearts: Int) : ServerEvent
+
     public data class CommandRejected(public val reason: String) : ServerEvent
 
-    /**
-     * An attempted auction listing or buy order is already sold, filled or expired ([detail]).
-     *
-     * @agent gemini-4-neon
-     */
-    public data class ListingUnavailable(public val detail: String) : ServerEvent
-
-    /**
-     * A market sale or order delivery completed for [amount] through [channel].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class SaleCompleted(
-        public val amount: Double,
-        public val channel: String,
-    ) : ServerEvent
-
-    /**
-     * An in-flight teleport warmup was cancelled by the server ([reason]).
-     *
-     * @agent gemini-4-neon
-     */
     public data class TeleportCancelled(public val reason: String) : ServerEvent
 
     /**
-     * Heart-stealing server heart count reported as [hearts].
-     *
-     * @agent gemini-4-neon
+     * The listing or order the bot is at is gone.
      */
-    public data class HeartsUpdated(public val hearts: Int) : ServerEvent
+    public data class ListingUnavailable(public val detail: String) : ServerEvent
 
-    /**
-     * Incoming player teleport request from [sender]; [isHere] is true when requesting to pull the agent to them.
-     *
-     * @agent gemini-4-neon
-     */
-    public data class TpaOffer(
-        public val sender: String,
-        public val isHere: Boolean,
-    ) : ServerEvent
+    public data class SaleCompleted(public val amount: Double) : ServerEvent
 
-    /**
-     * One of the agent's own auction listings expired and awaits reclaim ([detail]).
-     *
-     * @agent gemini-4-neon
-     */
+    public data class AuctionSold(public val amount: Double) : ServerEvent
+
     public data class AuctionExpired(public val detail: String) : ServerEvent
 
-    /**
-     * A warning the teammate [sender] wrote in chat ([message]).
-     *
-     * @agent gemini-4-neon
-     * @agent claude-opus-5-6
-     */
-    public data class TeamAlert(
-        public val message: String,
-        public val sender: String,
-    ) : ServerEvent
-
-    /**
-     * One of the agent's own posted buy orders filled and awaits claiming from the order menu ([detail]).
-     *
-     * @agent gemini-4-neon
-     */
     public data class PostedOrderFilled @JvmOverloads constructor(
         public val detail: String,
         public val quantity: Int = 0,
     ) : ServerEvent
+
+    public data class TpaOffer(public val sender: String, public val isHere: Boolean) : ServerEvent
+
+    public data class TeamAlert(public val message: String, public val sender: String) : ServerEvent
+
+    public data class CallForHelp(public val message: String, public val sender: String) : ServerEvent
+
+    public companion object {
+        /**
+         * The category of a multiplier for everything the server buys.
+         */
+        public const val ALL_CATEGORIES: String = "all"
+    }
 }

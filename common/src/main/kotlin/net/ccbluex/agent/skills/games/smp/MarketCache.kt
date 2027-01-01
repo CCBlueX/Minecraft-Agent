@@ -19,293 +19,152 @@
 
 package net.ccbluex.agent.skills.games.smp
 
+import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.skills.market.BuyOrder
-import net.ccbluex.agent.skills.market.Conversion
 import net.ccbluex.agent.skills.market.Economy
-import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.skills.market.FairValueTracker
 import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.ListingSource
-import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.SellQuote
-import net.ccbluex.agent.skills.market.scanBuyOrders
-import net.ccbluex.agent.skills.market.scanListings
-import net.ccbluex.agent.skills.market.scanShopQuotes
-import java.util.Locale
 
 /**
- * Stale-aware live market cache for [Session]: merges tooltip-scanned auction listings, buy orders and shop sell
- * quotes with the host's [Economy], applies real-time [ServerEvent] balance/multiplier updates, tracks rolling
- * median + EWMA fair-value baselines via [FairValueTracker], and immediately blacklists raced or sold-out listings
- * and filled orders so the bot never loops on stale entries.
+ * What the server said about money, and the fair values learned so far.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-internal class MarketCache(
-    fairValueOptions: FairValueOptions = FairValueOptions(),
-    private val ledger: PartyMarketLedger? = null,
-    private val memberName: String = "",
-) {
+@ExperimentalAgentApi
+public data class MarketSnapshot @JvmOverloads constructor(
+    public val fairValues: Map<String, FairValueTracker.History> = emptyMap(),
+    public val balance: Double? = null,
+    public val secondaryBalance: Double? = null,
+    public val multipliers: Map<String, Double> = emptyMap(),
+    public val boosts: Map<String, Double> = emptyMap(),
+)
 
-    internal val fairValue: FairValueTracker = ledger?.fairValue ?: FairValueTracker(fairValueOptions)
-    private var scannedListings: MutableList<Listing> = ArrayList()
-    private var scannedOrders: MutableList<BuyOrder> = ArrayList()
-    private var scannedQuotes: MutableList<SellQuote> = ArrayList()
-    private val blacklistedListings = LinkedHashMap<String, Long>()
-    private val blacklistedOrders = LinkedHashMap<String, Long>()
-    private val liveMultipliers = LinkedHashMap<String, Double>()
-    private val stackedMultipliers = LinkedHashMap<String, Double>()
-    private var globalMultiplier: Double? = null
-    private var liveBalance: Double? = null
-    private var liveSecondaryBalance: Double? = null
-    private var lastAttemptedListingId: String? = null
-    private var lastAttemptedOrderId: String? = null
+/**
+ * The market as the host's economy, the scanned menus and the server's messages show it, without what others took.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal class MarketCache(private val session: Session) {
+    private val ledger = session.config.ledger
+    private val blockedUntil = HashMap<String, Long>()
+    private var known = MarketSnapshot()
+    private var listings: List<Listing> = emptyList()
+    private var orders: List<BuyOrder> = emptyList()
+    private var quotes: List<SellQuote> = emptyList()
+    private var attempt: String? = null
+    private var scannedAt = -1L
+    private var observedAt = -1L
+    val fairValue = ledger?.fairValue ?: FairValueTracker(session.options.economy.fairValue)
 
-    var lastScanTick: Long = -1L
+    /**
+     * How often a sell multiplier changed.
+     */
+    var multiplierShifts = 0
         private set
-    var listingsInvalidated: Int = 0
-        private set
-    var multiplierShifts: Int = 0
-        private set
 
-    fun needsScan(nowTicks: Long, base: Economy, commands: MarketCommands, intervalTicks: Int): Boolean {
-        if (intervalTicks <= 0) return false
-        val hasScannableMenu = commands.auction != null || commands.orders != null || commands.shop != null
-        if (!hasScannableMenu) return false
-        val baseHasNoMarket = base.listings.isEmpty() && base.buyOrders.isEmpty() && base.sellQuotes.isEmpty()
-        if (lastScanTick < 0L) return baseHasNoMarket
-        return nowTicks - lastScanTick >= intervalTicks
+    val invalidated: Int get() = blockedUntil.size
+
+    fun needsScan(base: Economy): Boolean {
+        val interval = session.options.economy.scanIntervalTicks
+        val menus = session.senses.commands.market
+        if (interval <= 0 || listOfNotNull(menus.auction, menus.orders, menus.shop).isEmpty()) return false
+        if (scannedAt >= 0) return session.ticks - scannedAt >= interval
+        return base.listings.isEmpty() && base.buyOrders.isEmpty() && base.sellQuotes.isEmpty()
     }
 
-    fun update(
-        nowTicks: Long,
-        listings: List<Listing>,
-        orders: List<BuyOrder>,
-        quotes: List<SellQuote>,
-    ) {
-        lastScanTick = nowTicks
-        pruneBlacklists(nowTicks)
-        if (listings.isNotEmpty()) {
-            val active = listings.filter { it.id !in blacklistedListings }
-            scannedListings = active.toMutableList()
-            fairValue.observeAll(active, nowTicks)
-        }
-        if (orders.isNotEmpty()) {
-            scannedOrders = orders.filter { it.id !in blacklistedOrders }.toMutableList()
-        }
-        if (quotes.isNotEmpty()) scannedQuotes = quotes.toMutableList()
+    fun scanned(listings: List<Listing>, orders: List<BuyOrder>, quotes: List<SellQuote>) {
+        scannedAt = session.ticks
+        if (listings.isNotEmpty()) this.listings = listings
+        if (orders.isNotEmpty()) this.orders = orders
+        if (quotes.isNotEmpty()) this.quotes = quotes
+        fairValue.observe(listings, session.ticks)
     }
 
-    fun observe(listings: Collection<Listing>, nowTicks: Long) {
-        if (listings.isNotEmpty()) fairValue.observeAll(listings, nowTicks)
+    /**
+     * Remembers what the bot is buying or delivering, for when the server says it is gone.
+     */
+    fun attempt(id: String) {
+        attempt = id
     }
 
-    fun snapshot(): MarketSnapshot = MarketSnapshot(
-        fairValues = fairValue.snapshot(),
-        liveBalance = liveBalance,
-        liveSecondaryBalance = liveSecondaryBalance,
-        globalMultiplier = globalMultiplier,
-        categoryMultipliers = liveMultipliers.toMap(),
-        stackedMultipliers = stackedMultipliers.toMap(),
-    )
-
-    fun restore(snapshot: MarketSnapshot) {
-        fairValue.restore(snapshot.fairValues)
-        liveBalance = snapshot.liveBalance
-        liveSecondaryBalance = snapshot.liveSecondaryBalance
-        globalMultiplier = snapshot.globalMultiplier
-        liveMultipliers.clear()
-        liveMultipliers.putAll(snapshot.categoryMultipliers)
-        stackedMultipliers.clear()
-        stackedMultipliers.putAll(snapshot.stackedMultipliers)
-    }
-
-    fun markScannedEmpty(nowTicks: Long) {
-        lastScanTick = nowTicks
-    }
-
-    fun recordAttemptedListing(listing: Listing) {
-        lastAttemptedListingId = listing.id
-    }
-
-    fun recordAttemptedOrder(order: BuyOrder) {
-        lastAttemptedOrderId = order.id
-    }
-
-    fun markListingBought(listing: Listing, nowTicks: Long = 0L) {
-        if (lastAttemptedListingId == listing.id) lastAttemptedListingId = null
+    fun bought(listing: Listing) {
+        attempt = null
         if (listing.source != ListingSource.AUCTION) return
-        scannedListings.removeAll { it.id == listing.id }
-        ledger?.markListingBought(listing.id, nowTicks)
+        listings = listings.filter { it.id != listing.id }
+        ledger?.block(listing.id, session.ticks)
     }
 
-    fun blacklistListing(id: String, nowTicks: Long) {
-        if (blacklistedListings.put(id, nowTicks + BLACKLIST_TICKS) == null) listingsInvalidated++
-        scannedListings.removeAll { it.id == id }
-        if (lastAttemptedListingId == id) lastAttemptedListingId = null
-        ledger?.blacklistListing(id, nowTicks)
+    fun delivered(order: BuyOrder, count: Int) {
+        attempt = null
+        orders = orders.map { if (it.id == order.id) it.copy(remaining = it.remaining - count) else it }
+            .filter { it.remaining > 0 }
     }
 
-    fun blacklistOrder(id: String, nowTicks: Long) {
-        if (blacklistedOrders.put(id, nowTicks + BLACKLIST_TICKS) == null) listingsInvalidated++
-        scannedOrders.removeAll { it.id == id }
-        if (lastAttemptedOrderId == id) lastAttemptedOrderId = null
-        ledger?.blacklistOrder(id, nowTicks)
+    fun block(id: String) {
+        attempt = null
+        blockedUntil[id] = session.ticks + BLOCKED_TICKS
+        ledger?.block(id, session.ticks)
     }
 
-    fun markOrderDelivered(order: BuyOrder, delivered: Int) {
-        if (lastAttemptedOrderId == order.id) lastAttemptedOrderId = null
-        if (delivered <= 0) return
-        val index = scannedOrders.indexOfFirst { it.id == order.id }
-        if (index < 0) return
-        val left = (scannedOrders[index].remaining - delivered).coerceAtLeast(0)
-        if (left == 0) {
-            scannedOrders.removeAt(index)
-        } else {
-            scannedOrders[index] = scannedOrders[index].copy(remaining = left)
-        }
-    }
-
-    fun applyEvent(event: ServerEvent, nowTicks: Long) {
+    fun onEvent(event: ServerEvent) {
         when (event) {
-            is ServerEvent.BalanceUpdated -> liveBalance = event.balance
-            is ServerEvent.SecondaryCurrencyUpdated -> liveSecondaryBalance = event.balance
+            is ServerEvent.BalanceUpdated -> known = known.copy(balance = event.balance)
+            is ServerEvent.SecondaryCurrencyUpdated -> known = known.copy(secondaryBalance = event.balance)
             is ServerEvent.MultiplierUpdated -> {
-                val key = event.category.lowercase(Locale.ROOT)
-                when {
-                    key == "all" -> globalMultiplier = event.multiplier
-                    key in STACK_CATEGORIES -> stackedMultipliers[key] = event.multiplier
-                    else -> liveMultipliers[key] = event.multiplier
+                val change = event.category.lowercase() to event.multiplier
+                known = if (event.isBoost) {
+                    known.copy(boosts = known.boosts + change)
+                } else {
+                    known.copy(multipliers = known.multipliers + change)
                 }
                 multiplierShifts++
             }
-            is ServerEvent.ListingUnavailable -> invalidateFromDetail(event.detail, nowTicks)
-            is ServerEvent.CommandRejected -> invalidateFromDetail(event.reason, nowTicks)
+            is ServerEvent.ListingUnavailable, is ServerEvent.CommandRejected -> attempt?.let(::block)
             else -> Unit
         }
     }
 
-    fun view(base: Economy, nowTicks: Long = 0L): Economy {
-        pruneBlacklists(nowTicks)
-        if (base.listings.isNotEmpty()) fairValue.observeAll(base.listings, nowTicks)
-        val hasOverrides = ledger != null || scannedListings.isNotEmpty() || scannedOrders.isNotEmpty() ||
-            scannedQuotes.isNotEmpty() || blacklistedListings.isNotEmpty() ||
-            blacklistedOrders.isNotEmpty() || liveMultipliers.isNotEmpty() ||
-            stackedMultipliers.isNotEmpty() || globalMultiplier != null ||
-            liveBalance != null || liveSecondaryBalance != null
-        if (!hasOverrides) return base
-        return object : Economy {
-            override val balance: Double get() = liveBalance ?: base.balance
-            override val secondaryBalance: Double get() = liveSecondaryBalance ?: base.secondaryBalance
-            override fun sellMultiplier(category: String): Double {
-                val baseMult = liveMultipliers[category.lowercase(Locale.ROOT)]
-                    ?: globalMultiplier
-                    ?: base.sellMultiplier(category)
-                val boost = stackedMultipliers.values.fold(1.0) { acc, value -> acc * value }
-                return baseMult * boost
+    fun view(base: Economy): Economy {
+        if (observedAt != session.ticks) {
+            observedAt = session.ticks
+            fairValue.observe(base.listings, session.ticks)
+        }
+        return View(base)
+    }
+
+    fun snapshot(): MarketSnapshot = if (ledger == null) known.copy(fairValues = fairValue.snapshot()) else known
+
+    fun restore(snapshot: MarketSnapshot) {
+        known = snapshot.copy(fairValues = emptyMap())
+        if (ledger == null) fairValue.restore(snapshot.fairValues)
+    }
+
+    private fun isBlocked(id: String): Boolean =
+        (blockedUntil[id] ?: -1L) > session.ticks || ledger?.isBlocked(id, session.ticks) == true
+
+    private inner class View(private val base: Economy) : Economy by base {
+        override val balance: Double get() = known.balance ?: base.balance
+        override val secondaryBalance: Double get() = known.secondaryBalance ?: base.secondaryBalance
+        override val sellQuotes: List<SellQuote> get() = base.sellQuotes.ifEmpty { quotes }
+        override val buyOrders: List<BuyOrder>
+            get() = base.buyOrders.ifEmpty { orders }.filter { !isBlocked(it.id) }
+        override val listings: List<Listing>
+            get() = base.listings.ifEmpty { this@MarketCache.listings }.filter {
+                !isBlocked(it.id) && ledger?.isBlocked(it, session.name, session.ticks) != true
             }
-            override val conversions: List<Conversion> get() = base.conversions
-            override val listings: List<Listing>
-                get() {
-                    val source = if (base.listings.isNotEmpty()) base.listings else scannedListings
-                    return source.filter {
-                        it.id !in blacklistedListings &&
-                            ledger?.isListingBlockedFor(memberName, it, nowTicks) != true
-                    }
-                }
-            override val buyOrders: List<BuyOrder>
-                get() {
-                    val source = if (base.buyOrders.isNotEmpty()) base.buyOrders else scannedOrders
-                    return source.filter {
-                        it.id !in blacklistedOrders && ledger?.isOrderBlocked(it.id, nowTicks) != true
-                    }
-                }
-            override val sellQuotes: List<SellQuote>
-                get() = if (base.sellQuotes.isNotEmpty()) base.sellQuotes else scannedQuotes.toList()
-        }
-    }
 
-    private fun invalidateFromDetail(detail: String, nowTicks: Long) {
-        val lower = detail.lowercase(Locale.ROOT)
-        val orderCue = "order" in lower
-        val listingId = lastAttemptedListingId
-        val orderId = lastAttemptedOrderId
-        if (orderCue && orderId != null) {
-            blacklistOrder(orderId, nowTicks)
-        } else if (listingId != null) {
-            blacklistListing(listingId, nowTicks)
-        } else if (orderId != null) {
-            blacklistOrder(orderId, nowTicks)
+        override fun sellMultiplier(category: String): Double {
+            val own = known.multipliers[category.lowercase()] ?: known.multipliers[ServerEvent.ALL_CATEGORIES]
+            return known.boosts.values.fold(own ?: base.sellMultiplier(category), Double::times)
         }
-    }
-
-    private fun pruneBlacklists(nowTicks: Long) {
-        if (nowTicks <= 0L) return
-        blacklistedListings.entries.removeIf { it.value <= nowTicks }
-        blacklistedOrders.entries.removeIf { it.value <= nowTicks }
     }
 
     private companion object {
-        const val BLACKLIST_TICKS = 600L
-        val STACK_CATEGORIES = setOf("booster", "event", "global_boost")
+        const val BLOCKED_TICKS = 600L
     }
-}
-
-/**
- * @agent gemini-4-neon
- */
-internal fun Session.needsMarketScan(): Boolean {
-    if (ticks < tradeRetryAt) return false
-    val base = senses.economy ?: return false
-    return marketCache.needsScan(ticks, base, senses.commands.market, options.economy.live.scanIntervalTicks)
-}
-
-/**
- * @agent gemini-4-neon
- */
-internal suspend fun Session.scanLiveMarket() {
-    if (senses.isCombatTagged) {
-        blockedCommandsPrevented++
-        return
-    }
-    val market = senses.commands.market
-    var pages = 0
-    val listings = ArrayList<Listing>()
-    val orders = ArrayList<BuyOrder>()
-    val quotes = ArrayList<SellQuote>()
-    if (market.auction != null) {
-        val result = agent.scanListings(
-            openCommand = { senses.sendCommand(market.auction) },
-            source = ListingSource.AUCTION,
-            spec = options.economy.shopMenu,
-            abort = abortCheck(),
-        )
-        pages += result.pagesScanned
-        listings += result.entries
-    }
-    if (market.orders != null && !abortCheck().asBoolean) {
-        val result = agent.scanBuyOrders(
-            openCommand = { senses.sendCommand(market.orders) },
-            spec = options.economy.orderMenu,
-            abort = abortCheck(),
-        )
-        pages += result.pagesScanned
-        orders += result.entries
-    }
-    if (market.shop != null && !abortCheck().asBoolean) {
-        val result = agent.scanShopQuotes(
-            openCommand = { senses.sendCommand(market.shop) },
-            spec = options.economy.shopMenu,
-            abort = abortCheck(),
-        )
-        pages += result.pagesScanned
-        quotes += result.entries
-    }
-    if (listings.isNotEmpty() || orders.isNotEmpty() || quotes.isNotEmpty()) {
-        marketCache.update(ticks, listings, orders, quotes)
-    } else {
-        marketCache.markScannedEmpty(ticks)
-    }
-    menuScansCompleted++
-    menuPagesScanned += pages
 }

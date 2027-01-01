@@ -23,21 +23,25 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.ItemMatch
+import net.ccbluex.agent.skills.build.use
+import net.ccbluex.agent.skills.depositStacks
+import net.ccbluex.agent.skills.isOffered
 import net.ccbluex.agent.skills.standStill
+import net.ccbluex.agent.skills.withdrawStacks
 import net.ccbluex.agent.tick.TickScope
+import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
-import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.Slot
 import java.util.function.BooleanSupplier
 import java.util.function.Consumer
 
 /**
- * Opens a menu via [openCommand] and clicks each button in [steps] in order, waiting for the menu contents to
- * populate and refresh between clicks. Closes the menu cleanly on failure or interruption.
+ * Opens a server's menu and clicks one button after another.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
@@ -46,27 +50,16 @@ public suspend fun Agent.clickMenuSteps(
     steps: List<MenuButton>,
     spec: MenuSpec = MenuSpec(),
     abort: BooleanSupplier = BooleanSupplier { false },
-): MenuOutcome {
-    if (steps.isEmpty()) return MenuOutcome.Succeeded(0)
-    if (abort.asBoolean || !body.player.isAlive) return MenuOutcome.Interrupted("aborted")
-    standStill()
-    openCommand.run()
-    var clicks = 0
-    return runMenuSession(abort) {
-        for (step in steps) {
-            val menu = waitPopulatedMenu(spec, abort) ?: return@runMenuSession interruptedOrTimeout(abort, "open")
-            val slot = findButton(menu, step) ?: return@runMenuSession MenuOutcome.NotFound(1)
-            val before = slotFingerprint(menu)
-            body.clickContainer(slot.index, 0, ContainerInput.PICKUP)
-            clicks++
-            waitMenuRefresh(menu, before, spec.pageDelayTicks, abort)
-        }
-        MenuOutcome.Succeeded(clicks)
+): MenuOutcome = inMenu(openCommand, spec, abort) {
+    for (step in steps) {
+        val slot = findButton(openedMenu(spec, abort), step) ?: throw MenuClosed(MenuOutcome.NotFound(1))
+        clickButton(slot, spec, abort)
     }
+    MenuOutcome.Succeeded(steps.size)
 }
 
 /**
- * Java-callable [clickMenuSteps] launched on [scope].
+ * [clickMenuSteps] for callers without coroutines; [done] gets the outcome.
  *
  * @agent gemini-4-neon
  */
@@ -82,10 +75,10 @@ public fun Agent.clickMenuSteps(
 ): Job = scope.launch { done?.accept(clickMenuSteps(openCommand, steps, spec, abort)) }
 
 /**
- * Opens a paged shop, auction or order menu via [openCommand], clicks an optional [category] tab, scans up to
- * [MenuSpec.maxPages] for [target], clicks it and confirms through [MenuSpec.confirm] when shown.
+ * Buys [target] from a menu, through its [category] when it has one, on whichever page it is.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
@@ -95,244 +88,175 @@ public suspend fun Agent.buyFromMenu(
     target: MenuButton,
     spec: MenuSpec = MenuSpec(),
     abort: BooleanSupplier = BooleanSupplier { false },
-): MenuOutcome {
-    if (abort.asBoolean || !body.player.isAlive) return MenuOutcome.Interrupted("aborted")
-    standStill()
-    openCommand.run()
-    return runMenuSession(abort) {
-        var clicks = 0
-        var menu = waitPopulatedMenu(spec, abort) ?: return@runMenuSession interruptedOrTimeout(abort, "open")
-        if (category != null) {
-            val categorySlot = findButton(menu, category) ?: return@runMenuSession MenuOutcome.NotFound(1)
-            val before = slotFingerprint(menu)
-            body.clickContainer(categorySlot.index, 0, ContainerInput.PICKUP)
-            clicks++
-            waitMenuRefresh(menu, before, spec.pageDelayTicks, abort)
-            menu = waitPopulatedMenu(spec, abort) ?: return@runMenuSession interruptedOrTimeout(abort, "category")
-        }
-        val selected = selectPagedTarget(menu, target, spec, abort)
-        if (selected !is MenuOutcome.Succeeded) return@runMenuSession selected
-        clicks += selected.clicks
-        val confirmed = clickConfirmIfShown(spec, abort)
-        MenuOutcome.Succeeded(clicks + confirmed)
-    }
+): MenuOutcome = inMenu(openCommand, spec, abort) {
+    val isInCategory = openCategory(category, spec, abort)
+    val clicks = clickOnAnyPage(target, spec, abort) + clickConfirm(spec)
+    MenuOutcome.Succeeded(if (isInCategory) clicks + 1 else clicks)
 }
 
 /**
- * Java-callable [buyFromMenu] launched on [scope].
+ * Puts up to [maxCount] of [items] into a menu that takes items, as for selling them.
  *
  * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-@JvmOverloads
-public fun Agent.buyFromMenu(
-    openCommand: Runnable,
-    category: MenuButton?,
-    target: MenuButton,
-    scope: TickScope,
-    spec: MenuSpec = MenuSpec(),
-    abort: BooleanSupplier = BooleanSupplier { false },
-    done: Consumer<MenuOutcome>? = null,
-): Job = scope.launch { done?.accept(buyFromMenu(openCommand, category, target, spec, abort)) }
-
-/**
- * Opens a sell, order-delivery or virtual-storage chest GUI via [openCommand], quick-moves up to [maxCount] items
- * matching [items] from the player's inventory into the container, clicks [MenuSpec.confirm] when present, and closes
- * the menu (triggering close-to-sell menus cleanly).
- *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.depositToMenu(
     openCommand: Runnable,
-    items: ItemMatch,
     maxCount: Int = Int.MAX_VALUE,
     spec: MenuSpec = MenuSpec(confirm = null),
     abort: BooleanSupplier = BooleanSupplier { false },
-): MenuOutcome {
-    if (maxCount <= 0) return MenuOutcome.Succeeded(0, 0)
-    if (abort.asBoolean || !body.player.isAlive) return MenuOutcome.Interrupted("aborted")
-    standStill()
-    openCommand.run()
-    return runMenuSession(abort) {
-        val menu = waitOpenMenu(spec.openTimeoutTicks, abort)
-            ?: return@runMenuSession interruptedOrTimeout(abort, "open")
-        waitTicks(1)
-        depositMatchingSlots(menu, items, maxCount, spec, abort)
-    }
-}
+    items: (Slot) -> Boolean,
+): MenuOutcome = inMenu(openCommand, spec, abort) { deposit(maxCount, spec, abort, items) }
 
 /**
- * Java-callable [depositToMenu] launched on [scope].
+ * Takes up to [maxCount] of [items] out of a menu.
  *
  * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-@JvmOverloads
-public fun Agent.depositToMenu(
-    openCommand: Runnable,
-    items: ItemMatch,
-    scope: TickScope,
-    maxCount: Int = Int.MAX_VALUE,
-    spec: MenuSpec = MenuSpec(confirm = null),
-    abort: BooleanSupplier = BooleanSupplier { false },
-    done: Consumer<MenuOutcome>? = null,
-): Job = scope.launch { done?.accept(depositToMenu(openCommand, items, maxCount, spec, abort)) }
-
-/**
- * Opens a storage container via [openCommand], quick-moves up to [maxCount] items matching [items] from the top
- * container into the player's inventory, and closes the menu cleanly.
- *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.withdrawFromMenu(
     openCommand: Runnable,
-    items: ItemMatch,
     maxCount: Int = Int.MAX_VALUE,
     spec: MenuSpec = MenuSpec(confirm = null),
     abort: BooleanSupplier = BooleanSupplier { false },
-): MenuOutcome {
-    if (maxCount <= 0) return MenuOutcome.Succeeded(0, 0)
-    if (abort.asBoolean || !body.player.isAlive) return MenuOutcome.Interrupted("aborted")
-    standStill()
-    openCommand.run()
-    return runMenuSession(abort) {
-        val menu = waitPopulatedMenu(spec, abort)
-            ?: return@runMenuSession interruptedOrTimeout(abort, "open")
-        waitTicks(1)
-        withdrawMatchingSlots(menu, items, maxCount, abort)
-    }
+    items: (Slot) -> Boolean,
+): MenuOutcome = inMenu(openCommand, spec, abort) {
+    val moved = withdrawStacks(openedMenu(spec, abort), abort, maxCount, wanted = items)
+    MenuOutcome.Succeeded(moved, moved)
 }
 
 /**
- * Java-callable [withdrawFromMenu] launched on [scope].
+ * Selects [order] in the list of orders and delivers up to [maxCount] of [items] to it.
  *
  * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-@JvmOverloads
-public fun Agent.withdrawFromMenu(
-    openCommand: Runnable,
-    items: ItemMatch,
-    scope: TickScope,
-    maxCount: Int = Int.MAX_VALUE,
-    spec: MenuSpec = MenuSpec(confirm = null),
-    abort: BooleanSupplier = BooleanSupplier { false },
-    done: Consumer<MenuOutcome>? = null,
-): Job = scope.launch { done?.accept(withdrawFromMenu(openCommand, items, maxCount, spec, abort)) }
-
-/**
- * Opens a paged order-book menu via [openCommand], scans up to [MenuSpec.maxPages] for [orderTarget], clicks it to
- * enter the delivery chest GUI, quick-moves up to [maxCount] items matching [items] into the container, clicks
- * [MenuSpec.confirm] when present, and closes the menu.
- *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.fulfillOrderInMenu(
     openCommand: Runnable,
-    orderTarget: MenuButton,
-    items: ItemMatch,
+    order: MenuButton,
     maxCount: Int = Int.MAX_VALUE,
     spec: MenuSpec = MenuSpec(),
     abort: BooleanSupplier = BooleanSupplier { false },
+    items: (Slot) -> Boolean,
+): MenuOutcome = inMenu(openCommand, spec, abort) {
+    clickOnAnyPage(order, spec, abort)
+    deposit(maxCount, spec, abort, items)
+}
+
+private class MenuClosed(val outcome: MenuOutcome) : Exception()
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.inMenu(
+    openCommand: Runnable,
+    spec: MenuSpec,
+    abort: BooleanSupplier,
+    use: suspend () -> MenuOutcome,
 ): MenuOutcome {
-    if (maxCount <= 0) return MenuOutcome.Succeeded(0, 0)
     if (abort.asBoolean || !body.player.isAlive) return MenuOutcome.Interrupted("aborted")
     standStill()
     openCommand.run()
-    return runMenuSession(abort) {
-        val menu = waitPopulatedMenu(spec, abort) ?: return@runMenuSession interruptedOrTimeout(abort, "open")
-        val selected = selectPagedTarget(menu, orderTarget, spec, abort)
-        if (selected !is MenuOutcome.Succeeded) return@runMenuSession selected
-        val delivery = waitOpenMenu(spec.openTimeoutTicks, abort)
-            ?: return@runMenuSession interruptedOrTimeout(abort, "delivery")
-        waitTicks(1)
-        val deposited = depositMatchingSlots(delivery, items, maxCount, spec, abort)
-        if (deposited is MenuOutcome.Succeeded) {
-            MenuOutcome.Succeeded(selected.clicks + deposited.clicks, deposited.itemsMoved)
-        } else {
-            deposited
+    return try {
+        val isTimedOut = tickConditional(spec.openTimeoutTicks) {
+            takeMovement()
+            abort.asBoolean || !body.player.isAlive || body.containerMenu != null
         }
+        val outcome = if (isTimedOut) MenuOutcome.TimedOut("open") else use()
+        if (abort.asBoolean) MenuOutcome.Interrupted("aborted") else outcome
+    } catch (closed: MenuClosed) {
+        if (abort.asBoolean) MenuOutcome.Interrupted("aborted") else closed.outcome
+    } finally {
+        if (body.containerMenu != null) body.closeContainer()
     }
 }
 
 /**
- * Java-callable [fulfillOrderInMenu] launched on [scope].
+ * The menu once the server has filled it.
  *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-@JvmOverloads
-public fun Agent.fulfillOrderInMenu(
-    openCommand: Runnable,
-    orderTarget: MenuButton,
-    items: ItemMatch,
-    scope: TickScope,
-    maxCount: Int = Int.MAX_VALUE,
-    spec: MenuSpec = MenuSpec(),
-    done: Consumer<MenuOutcome>? = null,
-): Job = scope.launch { done?.accept(fulfillOrderInMenu(openCommand, orderTarget, items, maxCount, spec)) }
+internal suspend fun Agent.openedMenu(spec: MenuSpec, abort: BooleanSupplier): ContainerMenu {
+    tickConditional(spec.fillGraceTicks) {
+        takeMovement()
+        abort.asBoolean || !body.player.isAlive || body.containerMenu?.slots?.any { it.isOffered } ?: true
+    }
+    return body.containerMenu ?: throw MenuClosed(MenuOutcome.Interrupted("menu closed"))
+}
 
-private suspend fun Agent.depositMatchingSlots(
-    menu: ContainerMenu,
-    items: ItemMatch,
+/**
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.openCategory(category: MenuButton?, spec: MenuSpec, abort: BooleanSupplier): Boolean {
+    if (category == null) return false
+    val slot = findButton(openedMenu(spec, abort), category) ?: throw MenuClosed(MenuOutcome.NotFound(1))
+    clickButton(slot, spec, abort)
+    return true
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal fun findButton(menu: ContainerMenu, button: MenuButton): Slot? = menu.slots.firstOrNull(button::matches)
+
+/**
+ * Clicks and waits for the menu to change; false when it stays the same.
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.clickButton(slot: Slot, spec: MenuSpec, abort: BooleanSupplier): Boolean {
+    val menu = body.containerMenu ?: return false
+    val before = contentsOf(menu)
+    body.clickContainer(slot.index, 0, ContainerInput.PICKUP)
+    return !tickConditional(spec.pageDelayTicks * 3) {
+        takeMovement()
+        val current = body.containerMenu
+        abort.asBoolean || !body.player.isAlive || current !== menu || contentsOf(current) != before
+    }
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal fun contentsOf(menu: ContainerMenu): List<Any?> = menu.slots
+    .filter { !it.isPlayerInventory }
+    .map { listOf(it.item.item, it.item.count, it.item.hoverName, it.item.lore) }
+
+private suspend fun Agent.clickOnAnyPage(target: MenuButton, spec: MenuSpec, abort: BooleanSupplier): Int {
+    for (page in 1..spec.maxPages) {
+        val menu = openedMenu(spec, abort)
+        val slot = findButton(menu, target)
+        if (slot != null) {
+            clickButton(slot, spec, abort)
+            return page
+        }
+        val next = findButton(menu, spec.nextPage)
+        if (next == null || !clickButton(next, spec, abort)) throw MenuClosed(MenuOutcome.NotFound(page))
+    }
+    throw MenuClosed(MenuOutcome.NotFound(spec.maxPages))
+}
+
+private suspend fun Agent.deposit(
     maxCount: Int,
     spec: MenuSpec,
     abort: BooleanSupplier,
+    items: (Slot) -> Boolean,
 ): MenuOutcome {
-    var clicks = 0
-    var moved = 0
-    val candidates = menu.slots.filter { slot ->
-        slot.isPlayerInventory && slot.containerSlot < Inventory.INVENTORY_SIZE &&
-            !slot.item.isEmpty && items.matches(slot.item)
-    }
-    for (slot in candidates) {
-        if (abort.asBoolean || !body.player.isAlive) return MenuOutcome.Interrupted("aborted")
-        if (body.containerMenu !== menu) return MenuOutcome.Interrupted("menu closed")
-        val stack = slot.item
-        if (stack.isEmpty || moved >= maxCount || !hasFreeContainerSlot(menu)) break
-        if (moved == 0 || moved + stack.count <= maxCount) {
-            val countBefore = stack.count
-            body.clickContainer(slot.index, 0, ContainerInput.QUICK_MOVE)
-            clicks++
-            waitTicks(1)
-            val countAfter = body.player.inventory.getItem(slot.containerSlot).count
-            moved += (countBefore - countAfter).coerceAtLeast(0)
-        }
-    }
-    clicks += clickConfirmIfShown(spec, abort)
-    return MenuOutcome.Succeeded(clicks, moved)
+    waitTicks(1)
+    val menu = body.containerMenu ?: return MenuOutcome.Interrupted("menu closed")
+    val moved = depositStacks(menu, abort, maxCount, items)
+    return MenuOutcome.Succeeded(moved + clickConfirm(spec), moved)
 }
 
-private suspend fun Agent.withdrawMatchingSlots(
-    menu: ContainerMenu,
-    items: ItemMatch,
-    maxCount: Int,
-    abort: BooleanSupplier,
-): MenuOutcome {
-    var clicks = 0
-    var moved = 0
-    val candidates = menu.slots.filter { slot ->
-        !slot.isPlayerInventory && !slot.item.isEmpty && items.matches(slot.item)
-    }
-    for (slot in candidates) {
-        if (abort.asBoolean || !body.player.isAlive) return MenuOutcome.Interrupted("aborted")
-        if (body.containerMenu !== menu) return MenuOutcome.Interrupted("menu closed")
-        val stack = slot.item
-        if (stack.isEmpty || moved >= maxCount || !hasFreeInventorySlot(this)) break
-        if (moved == 0 || moved + stack.count <= maxCount) {
-            val countBefore = stack.count
-            body.clickContainer(slot.index, 0, ContainerInput.QUICK_MOVE)
-            clicks++
-            waitTicks(1)
-            val countAfter = menu.slots.firstOrNull { it.index == slot.index }?.item?.count ?: 0
-            moved += (countBefore - countAfter).coerceAtLeast(0)
-        }
-    }
-    return MenuOutcome.Succeeded(clicks, moved)
+private suspend fun Agent.clickConfirm(spec: MenuSpec): Int {
+    val slot = body.containerMenu?.let { menu -> spec.confirm?.let { findButton(menu, it) } } ?: return 0
+    body.clickContainer(slot.index, 0, ContainerInput.PICKUP)
+    waitTicks(2)
+    return 1
 }

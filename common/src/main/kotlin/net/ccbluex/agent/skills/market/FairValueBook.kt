@@ -19,222 +19,140 @@
 
 package net.ccbluex.agent.skills.market
 
-import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.math.copy
+import net.ccbluex.agent.skills.market.FairValueTracker.History
+import net.ccbluex.agent.skills.market.FairValueTracker.Sample
 import java.util.Locale
+import kotlin.math.pow
 
 /**
- * Per-item time-weighted rolling quote book backing [FairValueTracker].
+ * The prices of one item. Every seller counts as one quote and none of them as more than the others together.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-internal class FairValueBook(
-    private val item: Item,
-    private val options: FairValueOptions,
-) {
-    private val window = ArrayDeque<FairValueSample>()
-    private val seenIds = HashSet<String>()
-    private val fillTicks = ArrayDeque<Long>()
-    private var ewma: Double = 0.0
-    private var ewmaUpdatedTick: Long = 0L
-    private var initialized = false
-    var latestObservedTick: Long = 0L
+internal class FairValueBook(private val options: FairValueOptions, history: History = History()) {
+    var history = history
         private set
+    private val saleTicks = ArrayDeque<Long>()
 
-    fun recordFill(nowTicks: Long) {
-        val tick = maxOf(nowTicks, latestObservedTick)
-        latestObservedTick = tick
-        fillTicks.addLast(tick)
-        val cap = options.windowSize.coerceAtLeast(4)
-        while (fillTicks.size > cap) fillTicks.removeFirst()
+    private class Quote(val price: Double, val weight: Double)
+
+    private class Quotes(val sorted: List<Quote>, val sellers: Int, val freshSellers: Int)
+
+    fun recordSale(tick: Long) {
+        saleTicks.addLast(tick)
+        if (saleTicks.size > options.windowSize) saleTicks.removeFirst()
     }
 
-    fun liquidity(nowTicks: Long): LiquidityProfile {
-        if (window.isEmpty() && fillTicks.isEmpty()) {
-            return LiquidityProfile(item, 0.0, 0, 0, 0.0)
-        }
-        val now = maxOf(nowTicks, latestObservedTick)
-        val reps = sellerRepresentatives(now)
-        val hasTimestamps = now > 0L || window.any { it.observedAtTick > 0L } || fillTicks.any { it > 0L }
-        if (!hasTimestamps) {
-            return LiquidityProfile(item, 1.0, reps.distinctSellers, fillTicks.size, 1.0)
-        }
-        val halfLife = if (options.halfLifeTicks > 0L) options.halfLifeTicks else DEFAULT_VELOCITY_HALF_LIFE
-        val obsWeight = window.sumOf { decayWeight(now - it.observedAtTick, halfLife) }
-        val fillWeight = fillTicks.sumOf { decayWeight(now - it, halfLife) }
-        val earliest = (window.map { it.observedAtTick } + fillTicks).minOrNull() ?: now
-        val spanMinutes = maxOf(now - earliest, MIN_VELOCITY_SPAN_TICKS) / TICKS_PER_MINUTE
-        val obsPerMin = obsWeight / spanMinutes
-        val minSellers = options.minDistinctSellers.coerceAtLeast(1)
-        val sellerFactor = (reps.freshSellers.toDouble() / minSellers).coerceIn(0.25, 1.25)
-        val velocity = if (fillTicks.isNotEmpty()) {
-            val cadence = (obsWeight / 6.0).coerceIn(0.0, 0.9) * sellerFactor
-            val fillBoost = (fillWeight * 0.45).coerceAtMost(1.1)
-            (cadence + fillBoost).coerceIn(MIN_VELOCITY_SCORE, MAX_VELOCITY_SCORE)
-        } else {
-            (obsWeight * 0.12 * sellerFactor).coerceIn(MIN_VELOCITY_SCORE, 1.25)
-        }
-        return LiquidityProfile(item, obsPerMin, reps.distinctSellers, fillTicks.size, velocity)
+    fun velocity(now: Long): Double {
+        val seen = history.samples.sumOf { decay(now - it.tick) }
+        val sold = saleTicks.sumOf { decay(now - it) }
+        val sellers = (quotes(now).freshSellers.toDouble() / options.minDistinctSellers).coerceIn(0.25, 1.25)
+        if (saleTicks.isEmpty()) return (seen * 0.12 * sellers).coerceIn(0.05, 1.25)
+        return ((seen / 6.0).coerceAtMost(0.9) * sellers + (sold * 0.45).coerceAtMost(1.1)).coerceIn(0.05, 2.0)
     }
 
-    fun add(sample: FairValueSample): Boolean {
-        if (sample.listingId.isNotEmpty() && !seenIds.add(sample.listingId)) return false
-        val now = maxOf(sample.observedAtTick, latestObservedTick)
-        val prior = if (initialized) computeEstimate(now) else null
-        window.addLast(sample)
-        latestObservedTick = now
-        val cap = options.windowSize.coerceAtLeast(4)
-        while (window.size > cap) {
-            val dropped = window.removeFirst()
-            if (dropped.listingId.isNotEmpty() && window.none { it.listingId == dropped.listingId }) {
-                seenIds.remove(dropped.listingId)
-            }
+    fun add(sample: Sample): Boolean {
+        val samples = history.samples
+        if (sample.listingId.isNotEmpty() && samples.any { it.listingId == sample.listingId }) return false
+        val before = estimate(sample.tick)
+        val old = history
+        history = old.copy(samples = (samples + sample).takeLast(options.windowSize))
+
+        val quotes = quotes(sample.tick)
+        val median = percentile(quotes.sorted, 0.5)
+        if (before == null || !before.isConfident) {
+            history = history.copy(ewma = median, ewmaTick = sample.tick)
+            return true
         }
-        updateEwma(sample.unitPrice, now, prior)
+        if (sample.unitPrice > maxOf(before.fairValue, median) * options.maxSpikeRatio) return true
+        val fenced = sample.unitPrice.coerceIn(
+            minOf(before.lower, median * (1.0 - MIN_SPREAD)),
+            maxOf(before.upper, median * (1.0 + MIN_SPREAD)),
+        )
+        val ewma = options.ewmaAlpha * fenced + (1.0 - options.ewmaAlpha) * ewmaAt(sample.tick, median)
+        val isThin = quotes.sellers < options.minDistinctSellers
+        history = history.copy(ewma = if (isThin) minOf(ewma, median) else ewma, ewmaTick = sample.tick)
         return true
     }
 
-    fun estimate(nowTicks: Long): FairValueEstimate? =
-        if (window.isEmpty()) null else computeEstimate(maxOf(nowTicks, latestObservedTick))
-
-    fun looksLikeManipulationTrap(listing: Listing, unitPrice: Double): Boolean {
-        if (window.isEmpty()) return false
-        val sellerKey = listing.seller.trim().lowercase(Locale.ROOT)
-        val sameSellerCount = if (sellerKey.isNotEmpty()) {
-            window.count { it.seller.equals(sellerKey, ignoreCase = true) }
-        } else {
-            0
-        }
-        val minSeen = window.minOf { it.unitPrice }
-        val maxSeen = window.maxOf { it.unitPrice }
-        val wideSpread = minSeen > 0.0 && maxSeen / minSeen >= TRAP_SPREAD_RATIO
-        return sameSellerCount >= 2 || (wideSpread && unitPrice >= minSeen)
-    }
-
-    fun snapshot(): FairValueSnapshot = FairValueSnapshot(
-        itemId = item.id,
-        ewma = ewma,
-        samples = window.toList(),
-        ewmaUpdatedTick = ewmaUpdatedTick,
-    )
-
-    fun restore(snapshot: FairValueSnapshot) {
-        window.clear()
-        seenIds.clear()
-        val cap = options.windowSize.coerceAtLeast(4)
-        for (sample in snapshot.samples.takeLast(cap)) {
-            window.addLast(sample)
-            if (sample.listingId.isNotEmpty()) seenIds.add(sample.listingId)
-        }
-        latestObservedTick = window.maxOfOrNull { it.observedAtTick } ?: 0L
-        ewma = snapshot.ewma
-        ewmaUpdatedTick = if (snapshot.ewmaUpdatedTick > 0L) snapshot.ewmaUpdatedTick else latestObservedTick
-        initialized = window.isNotEmpty() && ewma > 0.0
-        if (!initialized && window.isNotEmpty()) {
-            ewma = weightedMedian(sellerRepresentatives(latestObservedTick).quotes)
-            initialized = true
-        }
-    }
-
-    private fun updateEwma(price: Double, nowTicks: Long, prior: FairValueEstimate?) {
-        val reps = sellerRepresentatives(nowTicks)
-        val med = weightedMedian(reps.quotes)
-        if (!initialized || prior == null || !prior.isConfident) {
-            ewma = med
-            ewmaUpdatedTick = nowTicks
-            initialized = true
-            return
-        }
-        if (price > maxOf(prior.fairValue, med) * options.maxSpikeRatio) return
-        val decayed = decayedEwmaAt(nowTicks, med)
-        val lower = minOf(prior.bounds.lowerFence, med * (1.0 - MIN_SPREAD_RATIO)).coerceAtLeast(0.0)
-        val upper = maxOf(prior.bounds.upperFence, med * (1.0 + MIN_SPREAD_RATIO))
-        val clamped = price.coerceIn(lower, upper)
-        val alpha = options.ewmaAlpha.coerceIn(0.05, 0.9)
-        ewma = alpha * clamped + (1.0 - alpha) * decayed
-        ewmaUpdatedTick = maxOf(ewmaUpdatedTick, nowTicks)
-        if (reps.distinctSellers < options.minDistinctSellers) ewma = minOf(ewma, med)
-    }
-
-    private fun computeEstimate(nowTicks: Long): FairValueEstimate {
-        val reps = sellerRepresentatives(nowTicks)
-        val sorted = reps.quotes.sortedBy { it.price }
-        val med = weightedPercentile(sorted, 0.5)
-        val bounds = computeBounds(sorted, med)
-        val currentEwma = if (initialized && ewma > 0.0) decayedEwmaAt(nowTicks, med) else med
-        val confident = sorted.size >= options.minSamples &&
-            reps.distinctSellers >= options.minDistinctSellers &&
-            reps.freshSellers >= options.minDistinctSellers
+    fun estimate(now: Long): FairValueEstimate? {
+        if (history.samples.isEmpty()) return null
+        val quotes = quotes(now)
+        val median = percentile(quotes.sorted, 0.5)
+        val isWide = quotes.sorted.size >= 4
+        val low = if (isWide) percentile(quotes.sorted, 0.25) else median
+        val high = if (isWide) percentile(quotes.sorted, 0.75) else median
+        val margin = maxOf((high - low) * options.iqrMultiplier, median * MIN_SPREAD)
         return FairValueEstimate(
-            item = item,
-            median = med,
-            ewma = currentEwma,
-            bounds = bounds,
-            sampleCount = sorted.size,
-            distinctSellers = reps.distinctSellers,
-            isConfident = confident,
+            median = median,
+            ewma = ewmaAt(now, median),
+            lower = (low - margin).coerceAtLeast(0.0),
+            upper = high + margin,
+            sampleCount = quotes.sorted.size,
+            distinctSellers = quotes.sellers,
+            isConfident = quotes.sorted.size >= options.minSamples &&
+                minOf(quotes.sellers, quotes.freshSellers) >= options.minDistinctSellers,
         )
     }
 
-    private fun decayedEwmaAt(nowTicks: Long, med: Double): Double {
-        val elapsed = (nowTicks - ewmaUpdatedTick).coerceAtLeast(0L)
-        if (options.halfLifeTicks <= 0L || elapsed <= 0L) return ewma
-        val decay = 1.0 - decayWeight(elapsed, options.halfLifeTicks)
-        return ewma * (1.0 - decay) + med * decay
+    /**
+     * Whether a listing comes from a seller who sets the price alone, or is the high end of a wide spread.
+     */
+    fun isSuspicious(listing: Listing): Boolean {
+        val prices = history.samples.map { it.unitPrice }
+        val low = prices.minOrNull() ?: return false
+        val bySeller = history.samples.count { listing.isBy(it.seller) }
+        return bySeller >= 2 || prices.max() >= low * 2.0 && listing.unitPrice >= low
     }
 
-    private fun sellerRepresentatives(nowTicks: Long): SellerSummary {
-        val halfLife = options.halfLifeTicks
-        val hasNamedSellers = window.any { it.seller.isNotBlank() }
-        if (!hasNamedSellers) {
-            val quotes = window.map {
-                WeightedQuote(it.unitPrice, decayWeight(nowTicks - it.observedAtTick, halfLife))
+    private fun ewmaAt(now: Long, median: Double): Double {
+        val kept = decay(now - history.ewmaTick)
+        return history.ewma * kept + median * (1.0 - kept)
+    }
+
+    private fun quotes(now: Long): Quotes {
+        val isNamed = history.samples.any { it.seller.isNotEmpty() }
+        val quotes = history.samples
+            .groupBy { if (isNamed) it.seller.lowercase(Locale.ROOT) else it }
+            .values.map { samples ->
+                val own = samples.map { Quote(it.unitPrice, decay(now - it.tick)) }
+                Quote(percentile(own.sortedBy { it.price }, 0.5), own.maxOf { it.weight })
             }
-            val fresh = quotes.count { it.weight >= STALE_WEIGHT_FLOOR }
-            return SellerSummary(capSingleSellerWeights(quotes), quotes.size, fresh)
+        val total = quotes.sumOf { it.weight }
+        val capped = if (quotes.size < 2) {
+            quotes
+        } else {
+            quotes.map { Quote(it.price, minOf(it.weight, (total - it.weight) * MAX_SHARE)) }
         }
-        val bySeller = LinkedHashMap<String, MutableList<WeightedQuote>>()
-        for (sample in window) {
-            val key = sample.seller.trim().lowercase(Locale.ROOT).ifEmpty { ANONYMOUS_SELLER }
-            val weight = decayWeight(nowTicks - sample.observedAtTick, halfLife)
-            bySeller.computeIfAbsent(key) { ArrayList() }.add(WeightedQuote(sample.unitPrice, weight))
-        }
-        val rawReps = bySeller.values.map { list ->
-            WeightedQuote(weightedMedian(list), list.maxOf { it.weight })
-        }
-        val fresh = rawReps.count { it.weight >= STALE_WEIGHT_FLOOR }
-        return SellerSummary(capSingleSellerWeights(rawReps), bySeller.size, fresh)
+        return Quotes(capped.sortedBy { it.price }, quotes.size, quotes.count { it.weight >= FRESH_WEIGHT })
     }
 
-    private fun computeBounds(sorted: List<WeightedQuote>, med: Double): PriceBounds {
-        if (sorted.size < 4) {
-            val margin = med * MIN_SPREAD_RATIO
-            return PriceBounds((med - margin).coerceAtLeast(0.0), med + margin)
+    private fun percentile(sorted: List<Quote>, share: Double): Double {
+        val total = sorted.sumOf { it.weight }
+        if (total <= 0.0) return sorted.getOrNull(sorted.size / 2)?.price ?: 0.0
+        var below = 0.0
+        var previous: Pair<Double, Double>? = null
+        for (quote in sorted) {
+            val center = (below + quote.weight / 2.0) / total
+            if (share <= center) {
+                val (lowCenter, lowPrice) = previous ?: return quote.price
+                val fraction = (share - lowCenter) / (center - lowCenter).coerceAtLeast(1.0E-12)
+                return lowPrice + (quote.price - lowPrice) * fraction
+            }
+            below += quote.weight
+            previous = center to quote.price
         }
-        val q1 = weightedPercentile(sorted, 0.25)
-        val q3 = weightedPercentile(sorted, 0.75)
-        val iqr = (q3 - q1).coerceAtLeast(0.0)
-        val margin = maxOf(iqr * options.iqrMultiplier, med * MIN_SPREAD_RATIO)
-        return PriceBounds(
-            lowerFence = (q1 - margin).coerceAtLeast(0.0),
-            upperFence = q3 + margin,
-        )
+        return sorted.last().price
     }
 
-    private data class SellerSummary(
-        val quotes: List<WeightedQuote>,
-        val distinctSellers: Int,
-        val freshSellers: Int,
-    )
+    private fun decay(age: Long): Double =
+        if (age <= 0L || options.halfLifeTicks <= 0L) 1.0 else 0.5.pow(age.toDouble() / options.halfLifeTicks)
 
     private companion object {
-        const val ANONYMOUS_SELLER = "_anonymous"
-        const val MIN_SPREAD_RATIO = 0.25
-        const val TRAP_SPREAD_RATIO = 2.0
-        const val STALE_WEIGHT_FLOOR = 0.05
-        const val DEFAULT_VELOCITY_HALF_LIFE = 1_200L
-        const val MIN_VELOCITY_SPAN_TICKS = 120L
-        const val TICKS_PER_MINUTE = 1_200.0
-        const val MIN_VELOCITY_SCORE = 0.05
-        const val MAX_VELOCITY_SCORE = 2.0
+        const val MIN_SPREAD = 0.25
+        const val MAX_SHARE = 0.45
+        const val FRESH_WEIGHT = 0.05
     }
 }

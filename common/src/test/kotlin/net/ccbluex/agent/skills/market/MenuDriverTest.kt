@@ -32,7 +32,6 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.games.FakeAgentBody
-import net.ccbluex.agent.skills.games.testAgent
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
@@ -56,10 +55,8 @@ import net.minecraft.world.entity.player.Player as McPlayer
 import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
- * Tests multi-page chest GUI navigation, empty-menu fill delays, confirmation clicks, close-to-sell deposits, order
- * delivery and clean mid-menu combat interruption.
- *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 class MenuDriverTest {
 
@@ -86,7 +83,7 @@ class MenuDriverTest {
         harness.runTicks(scope, 80)
 
         val ok = assertIs<MenuOutcome.Succeeded>(outcome)
-        assertEquals(5, ok.clicks) // category + next(p2) + next(p3) + sword + confirm
+        assertEquals(5, ok.clicks, "category, two next pages, sword and confirm")
         assertTrue(harness.purchased)
         assertNull(harness.body.containerMenu)
     }
@@ -124,10 +121,9 @@ class MenuDriverTest {
         scope.launch {
             outcome = harness.agent.depositToMenu(
                 openCommand = { harness.openSellChest() },
-                items = ItemMatch.of(Items.BAMBOO_BLOCK),
                 maxCount = 64,
                 spec = MenuSpec(confirm = null),
-            )
+            ) { it.item.`is`(Items.BAMBOO_BLOCK) }
         }
         harness.runTicks(scope, 40)
 
@@ -149,11 +145,10 @@ class MenuDriverTest {
         scope.launch {
             outcome = harness.agent.fulfillOrderInMenu(
                 openCommand = { harness.openOrderBook() },
-                orderTarget = MenuButton.ByItem(ItemMatch.of(Items.DRIED_KELP_BLOCK)),
-                items = ItemMatch.of(Items.DRIED_KELP_BLOCK),
+                order = MenuButton.ByItem(ItemMatch.of(Items.DRIED_KELP_BLOCK)),
                 maxCount = 20,
                 spec = MenuSpec(pageDelayTicks = 2),
-            )
+            ) { it.item.`is`(Items.DRIED_KELP_BLOCK) }
         }
         harness.runTicks(scope, 60)
 
@@ -288,7 +283,7 @@ class MenuDriverTest {
                 return
             }
             val clicked = menuSlots.getOrNull(slotIndex) ?: return
-            val label = clicked.hoverName?.let(::stripFormatting).orEmpty()
+            val label = clicked.hoverName?.let(PriceParser::stripFormatting).orEmpty()
             when (screenKind) {
                 "shop-root", "shop-combat", "shop-confirm" -> handleShopClick(clicked, label)
                 "two-page" -> if (label.contains("Next") && page < 2) {

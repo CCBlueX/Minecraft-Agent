@@ -20,12 +20,13 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.ExperimentalAgentApi
-import net.ccbluex.agent.skills.market.ExposureLimits
-import net.ccbluex.agent.skills.market.MenuButton
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.ItemMatch
+import net.ccbluex.agent.skills.market.EconomyOptions
 import net.ccbluex.agent.skills.market.MenuSpec
 
 /**
- * High-level SMP scenario style that drives priorities between economy scaling, heart preservation and co-op play.
+ * The kind of server: [LIFESTEAL] guards its hearts, [COOP] follows teammates who ask it to come.
  *
  * @agent gemini-4-neon
  */
@@ -37,9 +38,10 @@ public enum class Mode {
 }
 
 /**
- * Tuning options for [Smp], grouped by subsystem.
+ * How a bot plays on a survival server. Without a [kit] it fights with whatever it has.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public data class Options @JvmOverloads constructor(
@@ -50,11 +52,12 @@ public data class Options @JvmOverloads constructor(
     public val lifesteal: LifestealOptions = LifestealOptions(),
     public val grave: GraveOptions = GraveOptions(),
     public val farm: FarmOptions = FarmOptions(),
+    public val restock: RestockOptions = RestockOptions(),
+    public val kit: KitOptions? = null,
+    public val saveIntervalTicks: Int = 600,
 )
 
 /**
- * Warmup stillness and arrival settlement settings for server teleports.
- *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
@@ -67,64 +70,11 @@ public data class TeleportOptions @JvmOverloads constructor(
 )
 
 /**
- * Reserve, arbitrage threshold and menu controls for virtual-economy trading.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class EconomyOptions @JvmOverloads constructor(
-    public val reserveBalance: Double = 500.0,
-    public val minFlipMargin: Double = 0.15,
-    public val minFlipProfit: Double = 50.0,
-    public val sellMenu: MenuSpec = MenuSpec(confirm = null),
-    public val shopMenu: MenuSpec = MenuSpec(),
-    public val orderMenu: MenuSpec = MenuSpec(),
-    public val live: LiveMarketOptions = LiveMarketOptions(),
-)
-
-/**
- * Stale-cache live menu scanning, active auction undercutting and slot lifecycle settings.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class LiveMarketOptions @JvmOverloads constructor(
-    public val scanIntervalTicks: Int = 600,
-    public val auctionTaxRate: Double = 0.05,
-    public val auctionUndercutRatio: Double = 0.05,
-    public val minAuctionPremium: Double = 0.25,
-    public val minAuctionPrice: Double = 100.0,
-    public val auctionCooldownTicks: Int = 40,
-    public val auction: AuctionOptions = AuctionOptions(),
-    public val exposure: ExposureLimits = ExposureLimits(),
-)
-
-/**
- * Per-player `/ah` slot cap, expiry/repricing cadence and buy-order creation controls.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class AuctionOptions @JvmOverloads constructor(
-    public val maxSlots: Int = 5,
-    public val listingTtlTicks: Long = 12_000L,
-    public val repriceCooldownTicks: Int = 40,
-    public val minOrderPostMargin: Double = 0.25,
-    public val maxPostedOrders: Int = 2,
-    public val manageButton: MenuButton = MenuButton.ByName("My Auctions"),
-    public val expiredButton: MenuButton = MenuButton.ByName("Expired"),
-    public val claimOrdersButton: MenuButton = MenuButton.ByName("Claim"),
-)
-
-/**
- * Concealed underground base, raid-detection, shulker-packing and valuables-stashing settings.
- *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public data class StashOptions @JvmOverloads constructor(
     public val minBaseOffset: Double = 12.0,
-    public val baseDepth: Int = 4,
     public val minStashItems: Int = 4,
     public val enderChestMenu: MenuSpec = MenuSpec(confirm = null),
     public val raidDetectRadius: Double = 24.0,
@@ -132,20 +82,16 @@ public data class StashOptions @JvmOverloads constructor(
 )
 
 /**
- * Risk thresholds and heart-banking settings for heart-stealing servers.
- *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public data class LifestealOptions @JvmOverloads constructor(
     public val criticalHearts: Int = 4,
     public val safeHeartBuffer: Int = 12,
-    public val withdrawAmount: Int = 1,
+    public val heartItem: ItemMatch? = null,
 )
 
 /**
- * Expiration and safety limits for death grave recovery.
- *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
@@ -156,8 +102,6 @@ public data class GraveOptions @JvmOverloads constructor(
 )
 
 /**
- * Multi-row cash-crop farming, stalk preservation, plot expansion, chest overflow and kelp-drying settings.
- *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
@@ -172,17 +116,77 @@ public data class FarmOptions @JvmOverloads constructor(
 )
 
 /**
- * Autonomous minimum reserve targets for critical SMP consumables, fuel and utility tools.
+ * What the bot buys more of when it carries less.
  *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public data class RestockOptions @JvmOverloads constructor(
-    public val enabled: Boolean = true,
     public val minTotems: Int = 2,
     public val minEnderPearls: Int = 4,
     public val minGoldenApples: Int = 4,
     public val minFood: Int = 16,
     public val minFuel: Int = 8,
     public val restockTools: Boolean = true,
+) {
+    public companion object {
+        @JvmField
+        public val NONE: RestockOptions = RestockOptions(0, 0, 0, 0, 0, restockTools = false)
+    }
+}
+
+/**
+ * The gear a bot keeps ready for a fight. Below it the bot avoids players and fetches, crafts or buys what is missing.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
+public data class KitOptions @JvmOverloads constructor(
+    public val minArmorDurabilityRatio: Double = 0.25,
+    public val minTotems: Int = 2,
+    public val minGoldenApples: Int = 4,
+    public val minEnderPearls: Int = 4,
+    public val minFireworkRockets: Int = 8,
+    public val minObsidian: Int = 8,
+    public val minFood: Int = 16,
+    public val requireFullArmor: Boolean = true,
+    public val avoidPvpWhenUnderKitted: Boolean = true,
+    public val maxAuctionOverpayRatio: Double = 1.25,
+    public val mendWithXpBottles: Boolean = true,
+    public val mendTriggerRatio: Double = 0.60,
+    public val mendTargetRatio: Double = 0.90,
 )
+
+/**
+ * What a bot of a team does.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public enum class Role {
+    GENERAL,
+    FARMER,
+    TRADER,
+    WATCHER,
+}
+
+/**
+ * The team a bot plays in. Only [trustedTeammates] can call it, raise an alarm or make it accept a teleport.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class PartyOptions @JvmOverloads constructor(
+    public val role: Role = Role.GENERAL,
+    public val trustedTeammates: Set<String> = emptySet(),
+    public val sharedChest: BlockPos? = null,
+    public val tpaExpiryTicks: Long = 600L,
+    public val patrolRadius: Double = 10.0,
+    public val raidCalloutCooldownTicks: Long = 100L,
+    public val sharedTotems: Int = 2,
+    public val sharedEnderPearls: Int = 4,
+    public val sharedFuel: Int = 16,
+) {
+    internal fun isTrusted(name: String): Boolean = trustedTeammates.any { it.equals(name, ignoreCase = true) }
+}

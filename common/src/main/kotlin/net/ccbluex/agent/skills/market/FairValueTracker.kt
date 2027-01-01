@@ -23,291 +23,189 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.world.item.Item
 
 /**
- * Manipulation-resistant, time-weighted fair-value tracker for player auction economies: collapses multi-listing spam
- * per seller, decays stale quotes by [FairValueOptions.halfLifeTicks] so sudden market crashes or surges adapt within
- * a few scans without letting any single seller hijack the baseline, clamps EWMA updates against spoof spikes, snipes
- * genuine underpriced listings once confidence is met, and rejects single-seller or spike manipulation traps.
+ * When a price counts as known and how far a listing may be from it. Old prices weigh half after [halfLifeTicks].
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
+public data class FairValueOptions @JvmOverloads constructor(
+    public val windowSize: Int = 24,
+    public val ewmaAlpha: Double = 0.25,
+    public val minSamples: Int = 3,
+    public val minDistinctSellers: Int = 3,
+    public val minSnipeMargin: Double = 0.20,
+    public val halfLifeTicks: Long = 6_000L,
+    public val iqrMultiplier: Double = 1.5,
+    public val maxSpikeRatio: Double = 2.5,
+)
+
+/**
+ * What an item usually sells for; prices outside of [lower] to [upper] are outliers.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class FairValueEstimate(
+    public val median: Double,
+    public val ewma: Double,
+    public val lower: Double,
+    public val upper: Double,
+    public val sampleCount: Int,
+    public val distinctSellers: Int,
+    public val isConfident: Boolean,
+) {
+    public val fairValue: Double get() = minOf(median, ewma)
+}
+
+/**
+ * A listing below its fair value, worth [expectedProfit] after the resale.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class Snipe(
+    public val listing: Listing,
+    public val estimate: FairValueEstimate,
+    public val expectedProfit: Double,
+    public val velocity: Double,
+)
+
+/**
+ * Learns the fair value of items from the auctions of many sellers, so that one seller cannot fake a price.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public class FairValueTracker @JvmOverloads constructor(
     public val options: FairValueOptions = FairValueOptions(),
 ) {
+    /**
+     * One seen price of an item.
+     */
+    public data class Sample(
+        public val listingId: String,
+        public val unitPrice: Double,
+        public val seller: String,
+        public val tick: Long,
+    )
+
+    /**
+     * All that is known of an item's price.
+     */
+    public data class History @JvmOverloads constructor(
+        public val samples: List<Sample> = emptyList(),
+        public val ewma: Double = 0.0,
+        public val ewmaTick: Long = 0L,
+    )
 
     private val books = LinkedHashMap<Item, FairValueBook>()
-    private val rejectedBaitIds = LinkedHashSet<String>()
-    private var clockTick: Long = 0L
+    private val baits = HashSet<String>()
+    private var now = 0L
+
+    public val trackedItems: Int get() = books.size
 
     /**
-     * Number of distinct items with at least one recorded market observation.
+     * How many listings looked cheap and were a trap.
      */
-    public val trackedItemCount: Int
-        get() = books.size
+    public val rejectedBaits: Int get() = baits.size
 
     /**
-     * Number of distinct suspicious bait or spoof-spike listings rejected so far.
+     * Learns from the auctions among [listings] and returns how many of them are new.
      */
-    public val rejectedBaitCount: Int
-        get() = rejectedBaitIds.size
+    @JvmOverloads
+    public fun observe(listings: Collection<Listing>, nowTicks: Long = now): Int {
+        now = maxOf(now, nowTicks)
+        return listings.filter { it.source == ListingSource.AUCTION && it.isBuyable }
+            .sortedBy { it.unitPrice }
+            .count { book(it.stack.item).add(Sample(it.id, it.unitPrice, it.seller.trim(), nowTicks)) }
+    }
 
-    /**
-     * Advances the tracker's reference tick to [nowTicks] for half-life decay queries when no new listing arrives.
-     */
-    public fun advanceTo(nowTicks: Long) {
-        if (nowTicks > clockTick) clockTick = nowTicks
+    @JvmOverloads
+    public fun recordSale(item: Item, nowTicks: Long = now) {
+        now = maxOf(now, nowTicks)
+        book(item).recordSale(now)
     }
 
     /**
-     * Records a completed sale or fill for [item] at [nowTicks] to strengthen its fill-velocity score.
+     * How fast auctions of an item sell, from 0 (never seen) to 2.
+     */
+    public fun velocity(item: Item): Double = books[item]?.velocity(now) ?: 0.0
+
+    @JvmOverloads
+    public fun estimate(item: Item, nowTicks: Long = now): FairValueEstimate? =
+        books[item]?.estimate(maxOf(now, nowTicks))
+
+    /**
+     * Whether a listing costs more than [maxRatio] of what is known to be fair.
      */
     @JvmOverloads
-    public fun recordFill(item: Item, nowTicks: Long = -1L) {
-        val tick = if (nowTicks >= 0L) effectiveTick(nowTicks) else clockTick
-        val book = books.computeIfAbsent(item) { FairValueBook(it, options) }
-        book.recordFill(tick)
+    public fun isOverpriced(listing: Listing, maxRatio: Double = 1.25): Boolean {
+        if (listing.source != ListingSource.AUCTION || !listing.isBuyable) return false
+        val known = estimate(listing.stack.item)?.takeIf { it.isConfident } ?: return false
+        return listing.unitPrice > minOf(known.upper, known.fairValue * minOf(maxRatio, options.maxSpikeRatio))
     }
 
     /**
-     * Observed liquidity and fill-velocity profile for [item] at [nowTicks].
+     * The listings worth buying to sell them again, the best first.
      */
     @JvmOverloads
-    public fun liquidity(item: Item, nowTicks: Long = -1L): LiquidityProfile {
-        val book = books[item] ?: return LiquidityProfile(item, 0.0, 0, 0, 0.0)
-        val tick = queryTick(nowTicks, book.latestObservedTick)
-        return book.liquidity(tick)
-    }
-
-    /**
-     * Records one primary-currency auction [listing] if not already observed; returns true when newly added.
-     */
-    @JvmOverloads
-    public fun observeListing(listing: Listing, nowTicks: Long = 0L): Boolean {
-        if (listing.source != ListingSource.AUCTION || listing.secondaryCurrency) return false
-        if (listing.stack.isEmpty || listing.price <= 0.0) return false
-        val unitPrice = listing.price / listing.stack.count
-        if (!unitPrice.isFinite() || unitPrice <= 0.0) return false
-        val tick = effectiveTick(nowTicks)
-        val book = books.computeIfAbsent(listing.stack.item) { FairValueBook(it, options) }
-        return book.add(FairValueSample(listing.id, unitPrice, listing.seller.trim(), tick))
-    }
-
-    /**
-     * Records a batch of [listings], ordering non-duplicate auction quotes by unit price so initial spoofs cannot
-     * bias cold-start baselines; returns how many new observations were recorded.
-     */
-    @JvmOverloads
-    public fun observeAll(listings: Collection<Listing>, nowTicks: Long = 0L): Int {
-        val tick = effectiveTick(nowTicks)
-        var added = 0
-        val auctionListings = listings
-            .asSequence()
-            .filter {
-                it.source == ListingSource.AUCTION && !it.secondaryCurrency && !it.stack.isEmpty && it.price > 0.0
-            }
-            .sortedBy { it.price / it.stack.count }
-        for (listing in auctionListings) {
-            if (observeListing(listing, tick)) added++
-        }
-        return added
-    }
-
-    /**
-     * Current time-weighted fair-value estimate for [item] at [nowTicks] (defaulting to the latest observed tick), or
-     * null when no observations exist.
-     */
-    @JvmOverloads
-    public fun estimate(item: Item, nowTicks: Long = -1L): FairValueEstimate? {
-        val book = books[item] ?: return null
-        val tick = queryTick(nowTicks, book.latestObservedTick)
-        return book.estimate(tick)
-    }
-
-    /**
-     * Whether [unitPrice] exceeds the item's upper IQR fence or spike multiple for a confident baseline.
-     */
-    @JvmOverloads
-    public fun isSpoofSpike(item: Item, unitPrice: Double, nowTicks: Long = -1L): Boolean {
-        val est = estimate(item, nowTicks) ?: return false
-        if (!est.isConfident) return false
-        return unitPrice > est.bounds.upperFence || unitPrice > est.fairValue * options.maxSpikeRatio
-    }
-
-    /**
-     * Whether [listing] is overpriced relative to learned fair value (for guarding `/ah` purchases against bait).
-     */
-    @JvmOverloads
-    public fun isListingOverpriced(
-        listing: Listing,
-        maxOverpayRatio: Double = 1.25,
-        nowTicks: Long = -1L,
-    ): Boolean {
-        if (listing.source != ListingSource.AUCTION || listing.stack.isEmpty || listing.price <= 0.0) return false
-        val unitPrice = listing.price / listing.stack.count
-        val est = estimate(listing.stack.item, nowTicks) ?: return false
-        if (!est.isConfident) return false
-        return unitPrice > est.fairValue * maxOverpayRatio.coerceAtLeast(1.0)
-    }
-
-    /**
-     * Evaluates a single [listing] as a fair-value snipe opportunity; returns null when confidence, liquidity,
-     * shop-ceiling, velocity, margin or profit gates are not met.
-     */
-    @JvmOverloads
-    public fun evaluateSnipe(
-        listing: Listing,
+    public fun snipes(
         economy: Economy,
-        spendable: Double,
-        taxRate: Double = 0.05,
-        undercutRatio: Double = 0.05,
-        minProfit: Double = 50.0,
-        ownerName: String = "",
-        exposure: ExposureLimits = ExposureLimits.UNLIMITED,
-        committedByItem: Map<Item, Double> = emptyMap(),
-    ): SnipeOpportunity? {
-        val item = listing.stack.item
-        val itemBudget = if (exposure == ExposureLimits.UNLIMITED && committedByItem.isEmpty()) {
-            spendable
-        } else {
-            minOf(
-                spendable,
-                MarketExposure.availableBudgetFor(item, economy.balance, 0.0, committedByItem, exposure),
-            )
-        }
-        if (!isBasicSnipeCandidate(listing, itemBudget, ownerName)) return null
-        val unitPrice = listing.price / listing.stack.count
-        val book = books[item]
-        val tick = queryTick(-1L, book?.latestObservedTick ?: 0L)
-        val est = book?.estimate(tick)
-        if (est == null || !est.isConfident) {
-            if (book != null && book.looksLikeManipulationTrap(listing, unitPrice)) {
-                rejectedBaitIds += listing.id
-            }
-            return null
-        }
-        if (isSpoofOrBait(est, unitPrice)) {
-            rejectedBaitIds += listing.id
-            return null
-        }
-        val liq = book.liquidity(tick)
-        if (!MarketExposure.passesVelocityFloor(SaleChannel.AUCTION_HOUSE, liq, exposure)) return null
-        val shopUnit = cheapestShopUnit(economy, item)
-        if (shopUnit != null && unitPrice >= shopUnit) {
-            rejectedBaitIds += listing.id
-            return null
-        }
-        val effectiveFair = shopUnit?.let { minOf(est.fairValue, it) } ?: est.fairValue
-        val clampedTax = taxRate.coerceIn(0.0, 0.9)
-        val clampedUndercut = undercutRatio.coerceIn(0.0, 0.5)
-        val resaleUnit = effectiveFair * (1.0 - clampedUndercut)
-        val netResaleUnit = resaleUnit * (1.0 - clampedTax)
-        val expectedNetProfit = (netResaleUnit - unitPrice) * listing.stack.count
-        val margin = (netResaleUnit - unitPrice) / unitPrice
-        if (expectedNetProfit < minProfit || margin < options.minSnipeMargin) return null
-        return SnipeOpportunity(
-            listing = listing,
-            estimate = est,
-            expectedResalePrice = resaleUnit * listing.stack.count,
-            expectedNetProfit = expectedNetProfit,
-            margin = margin,
-            velocityScore = liq.velocityScore,
-        )
-    }
-
-    /**
-     * Observes [economy]'s current auction listings at [nowTicks] and returns all verified snipe opportunities sorted
-     * by velocity-weighted expected profit descending while keeping [reserveBalance] and [exposure] caps intact.
-     */
-    @JvmOverloads
-    public fun bestSnipes(
-        economy: Economy,
-        reserveBalance: Double = 0.0,
-        taxRate: Double = 0.05,
-        undercutRatio: Double = 0.05,
-        minProfit: Double = 50.0,
-        ownerName: String = "",
-        nowTicks: Long = -1L,
-        exposure: ExposureLimits = ExposureLimits.UNLIMITED,
-        committedByItem: Map<Item, Double> = emptyMap(),
-    ): List<SnipeOpportunity> {
-        val observeTick = if (nowTicks >= 0L) nowTicks else 0L
-        observeAll(economy.listings, observeTick)
-        if (nowTicks >= 0L) advanceTo(nowTicks)
-        val spendable = (economy.balance - reserveBalance).coerceAtLeast(0.0)
-        if (spendable <= 0.0) return emptyList()
+        options: EconomyOptions = EconomyOptions(),
+        owner: String = "",
+        committed: Map<Item, Double> = emptyMap(),
+        nowTicks: Long = now,
+    ): List<Snipe> {
+        observe(economy.listings, nowTicks)
         return economy.listings
-            .mapNotNull { listing ->
-                evaluateSnipe(
-                    listing = listing,
-                    economy = economy,
-                    spendable = spendable,
-                    taxRate = taxRate,
-                    undercutRatio = undercutRatio,
-                    minProfit = minProfit,
-                    ownerName = ownerName,
-                    exposure = exposure,
-                    committedByItem = committedByItem,
-                )
+            .filter { it.source == ListingSource.AUCTION && it.isBuyable && !it.isBy(owner) }
+            .filter {
+                val item = it.stack.item
+                it.price <= options.exposure.budgetFor(item, economy.balance, options.reserveBalance, committed)
             }
-            .sortedWith(
-                compareByDescending<SnipeOpportunity> { it.velocityAdjustedProfit }
-                    .thenByDescending { it.expectedNetProfit }
-                    .thenByDescending { it.margin },
-            )
+            .mapNotNull { snipe(it, economy, options) }
+            .sortedWith(compareBy({ -it.expectedProfit * it.velocity }, { -it.expectedProfit }))
+    }
+
+    private fun snipe(listing: Listing, economy: Economy, options: EconomyOptions): Snipe? {
+        val book = books[listing.stack.item] ?: return null
+        val known = book.estimate(now) ?: return null
+        val unit = listing.unitPrice
+        val shop = economy.listings
+            .filter { it.source == ListingSource.SHOP && it.isBuyable && it.stack.item == listing.stack.item }
+            .minOfOrNull { it.unitPrice } ?: Double.MAX_VALUE
+        val isBait = if (known.isConfident) {
+            unit > minOf(known.upper, known.fairValue * BAIT_RATIO) || unit >= shop
+        } else {
+            book.isSuspicious(listing)
+        }
+        if (isBait) baits += listing.id
+        val velocity = book.velocity(now)
+        if (isBait || !known.isConfident || velocity < options.exposure.minVelocity) return null
+        val resale = minOf(known.fairValue, shop) * (1.0 - options.auctionUndercutRatio)
+        val profit = resale * (1.0 - options.auctionTaxRate) - unit
+        val total = profit * listing.stack.count
+        if (total < options.minProfit || profit < unit * this.options.minSnipeMargin) return null
+        return Snipe(listing, known, total, velocity)
     }
 
     /**
-     * Captures an immutable snapshot of all learned per-item fair-value baselines for session persistence.
+     * The history of every item, by its id.
      */
-    public fun snapshot(): List<FairValueSnapshot> = books.values.map { it.snapshot() }
+    public fun snapshot(): Map<String, History> = books.entries.associate { it.key.id to it.value.history }
 
-    /**
-     * Restores learned fair-value baselines from [snapshots], replacing prior state cleanly.
-     */
-    public fun restore(snapshots: Collection<FairValueSnapshot>) {
-        books.clear()
-        clockTick = 0L
-        for (snap in snapshots) {
-            if (snap.samples.isEmpty()) continue
-            val item = Item.of(snap.itemId)
-            val book = FairValueBook(item, options)
-            book.restore(snap)
-            books[item] = book
-            clockTick = maxOf(clockTick, book.latestObservedTick)
+    public fun restore(histories: Map<String, History>) {
+        for ((id, history) in histories) {
+            books[Item.of(id)] = FairValueBook(options, history)
+            now = maxOf(now, history.samples.maxOfOrNull { it.tick } ?: 0L)
         }
     }
 
-    private fun effectiveTick(nowTicks: Long): Long {
-        if (nowTicks > 0L) {
-            if (nowTicks > clockTick) clockTick = nowTicks
-            return nowTicks
-        }
-        return clockTick
-    }
-
-    private fun queryTick(nowTicks: Long, bookLatest: Long): Long =
-        if (nowTicks >= 0L) maxOf(nowTicks, bookLatest) else maxOf(clockTick, bookLatest)
-
-    private fun isBasicSnipeCandidate(listing: Listing, spendable: Double, ownerName: String): Boolean {
-        if (listing.source != ListingSource.AUCTION || listing.secondaryCurrency) return false
-        if (listing.stack.isEmpty || listing.price <= 0.0 || listing.price > spendable) return false
-        return ownerName.isEmpty() || !listing.seller.equals(ownerName, ignoreCase = true)
-    }
-
-    private fun isSpoofOrBait(est: FairValueEstimate, unitPrice: Double): Boolean =
-        unitPrice > est.bounds.upperFence ||
-            unitPrice > est.fairValue * options.maxSpikeRatio ||
-            unitPrice > est.fairValue * BAIT_OVERPAY_RATIO
-
-    private fun cheapestShopUnit(economy: Economy, item: Item): Double? = economy.listings
-        .asSequence()
-        .filter {
-            it.source == ListingSource.SHOP && !it.secondaryCurrency &&
-                !it.stack.isEmpty && it.stack.item == item && it.price > 0.0
-        }
-        .minOfOrNull { it.price / it.stack.count }
+    private fun book(item: Item) = books.getOrPut(item) { FairValueBook(options) }
 
     private companion object {
-        const val BAIT_OVERPAY_RATIO = 1.15
+        const val BAIT_RATIO = 1.15
     }
 }

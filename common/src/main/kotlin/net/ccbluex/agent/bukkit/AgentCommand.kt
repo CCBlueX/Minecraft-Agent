@@ -98,20 +98,20 @@ internal class AgentCommand(
     private fun attachSmp(sender: CommandSender, host: SmpHost, tail: List<String>) {
         val target = bot(sender, tail.first()) ?: return
         val roleText = tail.getOrNull(1) ?: Role.GENERAL.name
-        val role = SmpHostConfig.parseRole(roleText)
+        val role = Role.entries.firstOrNull { it.name.equals(roleText.trim(), ignoreCase = true) }
         if (role == null) {
             val choices = Role.entries.joinToString(", ") { it.name.lowercase(Locale.ROOT) }
             sender.sendMessage("Unknown SMP role $roleText (expected: $choices)")
             return
         }
-        host.attachRole(target, role)
+        host.attach(target, host.config.withRole(role))
         sender.sendMessage("${target.name} plays SMP (${role.name.lowercase(Locale.ROOT)})")
     }
 
     private fun statusSmp(sender: CommandSender, host: SmpHost, botName: String?) {
         if (botName != null) {
             val status = host.statusOf(botName)
-            sender.sendMessage(status?.formatLine() ?: "$botName is not running SMP")
+            sender.sendMessage(status?.toString() ?: "$botName is not running SMP")
             return
         }
         val all = host.statusAll()
@@ -119,7 +119,7 @@ internal class AgentCommand(
             sender.sendMessage("No active SMP bots")
             return
         }
-        all.forEach { sender.sendMessage(it.formatLine()) }
+        all.forEach { sender.sendMessage(it.toString()) }
     }
 
     private fun stopSmp(sender: CommandSender, host: SmpHost, botName: String?) {
@@ -128,7 +128,8 @@ internal class AgentCommand(
             return
         }
         val target = bot(sender, botName) ?: return
-        val stopped = host.stopBot(target)
+        val stopped = host.detach(target.name)
+        target.stop()
         sender.sendMessage(if (stopped) "Stopped SMP for ${target.name}" else "${target.name} was not running SMP")
     }
 
@@ -258,7 +259,7 @@ internal class AgentCommand(
                 "give" -> listOf("diamond_sword", "iron_sword", "shield", "bow", "golden_apple")
                 "goto" -> listOf("~")
                 "smp" -> when (args[1].lowercase(Locale.ROOT)) {
-                    "stop", "status" -> smpHost?.all?.map { it.name } ?: bots.all.map { it.name }
+                    "stop", "status" -> smpHost?.statusAll()?.map { it.name } ?: bots.all.map { it.name }
                     else -> Role.entries.map { it.name.lowercase(Locale.ROOT) }
                 }
                 else -> emptyList()

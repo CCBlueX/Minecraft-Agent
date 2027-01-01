@@ -20,14 +20,17 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.maps.stripFormatting
 import net.ccbluex.agent.skills.market.PriceParser
 import java.util.EnumMap
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * What a line of server text reports.
+ * What a line of the server can mean. Its pattern captures the amount, name or time as `value`, and for
+ * [MULTIPLIER] and [BOOST] the `category` it is for, if any.
  *
+ * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
@@ -35,28 +38,26 @@ public enum class StatusKind {
     BALANCE,
     SECONDARY_BALANCE,
     MULTIPLIER,
+    BOOST,
     COMBAT_TAG,
     COMBAT_TAG_CLEARED,
     COMMAND_REJECTED,
     LISTING_UNAVAILABLE,
     SALE_COMPLETED,
+    AUCTION_SOLD,
     AUCTION_EXPIRED,
     ORDER_FILLED,
     TELEPORT_CANCELLED,
     HEARTS,
     TELEPORT_REQUEST,
     TELEPORT_HERE_REQUEST,
-
-    /**
-     * Words a trusted teammate warns with; only ever read in player chat.
-     */
     TEAM_ALERT,
+    CALL_FOR_HELP,
 }
 
 /**
- * How one server words its messages. A pattern matches from the start of a line, ignoring case, and names what it
- * reads: `(?<value>...)` for an amount, a duration or a player, `(?<category>...)` for a multiplier or sale channel.
- * [withPlayerChat] names the lines in which the server shows player chat, so nobody can write a server message.
+ * The phrases of one server, as regular expressions that match a line from its start, without colors and in any case.
+ * Without any, the bot understands nothing but the alarms of its own teammates.
  *
  * @agent claude-opus-5-6
  */
@@ -67,9 +68,6 @@ public class StatusRules private constructor(
 ) {
     public constructor() : this(emptyMap(), emptyList())
 
-    /**
-     * Adds [patterns] for [kind].
-     */
     public fun with(kind: StatusKind, vararg patterns: String): StatusRules {
         val merged = EnumMap<StatusKind, List<Regex>>(StatusKind::class.java)
         merged.putAll(this.patterns)
@@ -78,7 +76,8 @@ public class StatusRules private constructor(
     }
 
     /**
-     * Adds [patterns] of whole lines that show player chat, with the groups `name` and `text`.
+     * Adds what a whole line of player chat looks like, with the groups `name` and `text`. Nothing a player writes
+     * counts as a line of the server.
      */
     public fun withPlayerChat(vararg patterns: String): StatusRules =
         StatusRules(this.patterns, playerChat + patterns.map(::compile))
@@ -93,17 +92,20 @@ public class StatusRules private constructor(
 
     internal fun parseChat(chat: PlayerChat): List<ServerEvent> {
         val clean = PriceParser.stripFormatting(chat.text).trim()
-        if ((of(StatusKind.TEAM_ALERT) + CALLOUTS).none { it.containsMatchIn(clean) }) return emptyList()
-        return listOf(ServerEvent.TeamAlert(clean, chat.sender))
+        fun means(kind: StatusKind, callout: String) =
+            clean.startsWith(callout, ignoreCase = true) || of(kind).any { it.containsMatchIn(clean) }
+        return when {
+            means(StatusKind.CALL_FOR_HELP, CALL_FOR_HELP) -> listOf(ServerEvent.CallForHelp(clean, chat.sender))
+            means(StatusKind.TEAM_ALERT, RAID_ALERT) -> listOf(ServerEvent.TeamAlert(clean, chat.sender))
+            else -> emptyList()
+        }
     }
 
     internal fun parse(line: String): List<ServerEvent> {
         val clean = PriceParser.stripFormatting(line).trim()
         if (clean.isEmpty()) return emptyList()
         return patterns.keys.mapNotNull { kind ->
-            of(kind).firstNotNullOfOrNull { pattern ->
-                pattern.matchAt(clean, 0)?.let { event(kind, it, clean) }
-            }
+            of(kind).firstNotNullOfOrNull { pattern -> pattern.matchAt(clean, 0)?.let { event(kind, it, clean) } }
         }
     }
 
@@ -126,26 +128,25 @@ public class StatusRules private constructor(
     private fun event(kind: StatusKind, match: MatchResult, line: String): ServerEvent? {
         val value = match.named("value").orEmpty()
         return when (kind) {
-            StatusKind.BALANCE -> PriceParser.parseLabelledAmount(value)?.let(ServerEvent::BalanceUpdated)
-            StatusKind.SECONDARY_BALANCE ->
-                PriceParser.parseLabelledAmount(value)?.let(ServerEvent::SecondaryCurrencyUpdated)
-            StatusKind.MULTIPLIER -> PriceParser.parseMultiplier(value)?.let {
-                ServerEvent.MultiplierUpdated(multiplierCategory(match.named("category")), it)
+            StatusKind.BALANCE -> amount(value)?.let(ServerEvent::BalanceUpdated)
+            StatusKind.SECONDARY_BALANCE -> amount(value)?.let(ServerEvent::SecondaryCurrencyUpdated)
+            StatusKind.MULTIPLIER, StatusKind.BOOST -> PriceParser.parseMultiplier(value)?.let {
+                val category = match.named("category")?.lowercase(Locale.ROOT) ?: ServerEvent.ALL_CATEGORIES
+                ServerEvent.MultiplierUpdated(category, it, isBoost = kind == StatusKind.BOOST)
             }
             StatusKind.COMBAT_TAG -> ticks(value)?.let(ServerEvent::CombatTagUpdated)
             StatusKind.COMBAT_TAG_CLEARED -> ServerEvent.CombatTagUpdated(0)
             StatusKind.COMMAND_REJECTED -> ServerEvent.CommandRejected(line)
             StatusKind.LISTING_UNAVAILABLE -> ServerEvent.ListingUnavailable(line)
-            StatusKind.SALE_COMPLETED -> PriceParser.parseAmount(value)?.let {
-                ServerEvent.SaleCompleted(it, saleChannel(match.named("category"), line))
-            }
+            StatusKind.SALE_COMPLETED -> amount(value)?.let(ServerEvent::SaleCompleted)
+            StatusKind.AUCTION_SOLD -> amount(value)?.let(ServerEvent::AuctionSold)
             StatusKind.AUCTION_EXPIRED -> ServerEvent.AuctionExpired(line)
             StatusKind.ORDER_FILLED -> ServerEvent.PostedOrderFilled(line, value.toIntOrNull() ?: 0)
             StatusKind.TELEPORT_CANCELLED -> ServerEvent.TeleportCancelled(line)
             StatusKind.HEARTS -> value.toIntOrNull()?.let(ServerEvent::HeartsUpdated)
-            StatusKind.TELEPORT_REQUEST -> ServerEvent.TpaOffer(value, isHere = false).takeIf { value.isNotEmpty() }
-            StatusKind.TELEPORT_HERE_REQUEST -> ServerEvent.TpaOffer(value, isHere = true).takeIf { value.isNotEmpty() }
-            StatusKind.TEAM_ALERT -> null
+            StatusKind.TELEPORT_REQUEST, StatusKind.TELEPORT_HERE_REQUEST ->
+                ServerEvent.TpaOffer(value, kind == StatusKind.TELEPORT_HERE_REQUEST).takeIf { value.isNotEmpty() }
+            StatusKind.TEAM_ALERT, StatusKind.CALL_FOR_HELP -> null
         }
     }
 
@@ -155,27 +156,17 @@ public class StatusRules private constructor(
         val DECORATION = Regex("""^[\s•▪▸▹»>\-*|\[\]⚔￦★⚡♦]+""")
         val BARE_HEADER = Regex("""^[A-Za-z][A-Za-z\s()\[\]_]{1,28}[:\-]$""")
         val CLOCK = Regex("""^(?:([0-9]+):)?([0-9]+(?:\.[0-9]+)?)""")
-        val CALLOUTS = listOf(compile("^(?:raid alert|sos rescue):"))
-        val OVERALL = setOf("sell", "global", "personal", "rank")
 
         fun compile(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
         fun MatchResult.named(name: String): String? =
             runCatching { groups[name]?.value?.trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
 
+        fun amount(text: String): Double? = PriceParser.DEFAULT.parseLeadingAmount(text)
+
         fun ticks(duration: String): Int? {
             val (minutes, seconds) = CLOCK.find(duration)?.destructured ?: return null
             return (((minutes.toIntOrNull() ?: 0) * 60 + seconds.toDouble()) * 20.0).roundToInt()
-        }
-
-        fun multiplierCategory(raw: String?): String =
-            raw?.lowercase(Locale.ROOT)?.takeIf { it !in OVERALL } ?: "all"
-
-        fun saleChannel(raw: String?, line: String): String = when {
-            raw != null -> raw.lowercase(Locale.ROOT)
-            line.contains("auction", ignoreCase = true) -> "auction"
-            line.contains("order", ignoreCase = true) -> "order"
-            else -> "sell"
         }
     }
 }

@@ -28,10 +28,10 @@ import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
-import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.games.FakeAgentBody
+import net.ccbluex.agent.skills.games.smp.samplePrices
 import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
@@ -55,10 +55,8 @@ import net.minecraft.world.entity.player.Player as McPlayer
 import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
- * Verifies paged [MenuScanner] (`scanListings`, `scanBuyOrders`, `scanShopQuotes`), circular page-fingerprint loop
- * termination, navigation slot filtering and [withdrawFromMenu].
- *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 class MenuScannerTest {
 
@@ -69,17 +67,16 @@ class MenuScannerTest {
     }
 
     @Test
-    fun `scanListings reads all pages, skips chrome and terminates cleanly on circular page wrap`() {
+    fun `reads every page of an auction menu once when the last page leads back to the first`() {
         val harness = ScannerHarness()
         val scope = TickScope()
         var result: ScanResult<Listing>? = null
 
         scope.launch {
-            result = harness.agent.scanListings(
-                openCommand = { harness.openCircularAuctionMenu() },
-                source = ListingSource.AUCTION,
-                spec = MenuSpec(maxPages = 8, pageDelayTicks = 2),
-            )
+            val spec = MenuSpec(maxPages = 8, pageDelayTicks = 2, prices = samplePrices)
+            result = harness.agent.scanMenu({ harness.openCircularAuctionMenu() }, spec) { menu, page ->
+                MenuScanner(spec).listings(menu, ListingSource.AUCTION, page = page)
+            }
         }
         harness.runTicks(scope, 80)
 
@@ -96,22 +93,20 @@ class MenuScannerTest {
     }
 
     @Test
-    fun `scanBuyOrders and scanShopQuotes parse paged lore tooltips accurately`() {
+    fun `reads buy orders across pages and what the shop pays`() {
         val harness = ScannerHarness()
         val scope = TickScope()
         var orderResult: ScanResult<BuyOrder>? = null
         var quoteResult: ScanResult<SellQuote>? = null
 
         scope.launch {
-            orderResult = harness.agent.scanBuyOrders(
-                openCommand = { harness.openPagedOrders() },
-                spec = MenuSpec(maxPages = 5, pageDelayTicks = 2),
-            )
-            quoteResult = harness.agent.scanShopQuotes(
-                openCommand = { harness.openShopQuotes() },
-                categoryName = "crops",
-                spec = MenuSpec(maxPages = 5, pageDelayTicks = 2),
-            )
+            val spec = MenuSpec(maxPages = 5, pageDelayTicks = 2)
+            orderResult = harness.agent.scanMenu({ harness.openPagedOrders() }, spec) { menu, page ->
+                MenuScanner(spec).buyOrders(menu, page)
+            }
+            quoteResult = harness.agent.scanMenu({ harness.openShopQuotes() }, spec) { menu, _ ->
+                MenuScanner(spec).sellQuotes(menu, "crops")
+            }
         }
         harness.runTicks(scope, 100)
 
@@ -141,10 +136,9 @@ class MenuScannerTest {
         scope.launch {
             outcome = harness.agent.withdrawFromMenu(
                 openCommand = { harness.openStashChest() },
-                items = ItemMatch.of(Items.DIAMOND),
                 maxCount = 24,
                 spec = MenuSpec(confirm = null, pageDelayTicks = 2),
-            )
+            ) { it.item.`is`(Items.DIAMOND) }
         }
         harness.runTicks(scope, 40)
 

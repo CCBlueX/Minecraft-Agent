@@ -24,52 +24,29 @@ import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 
 /**
- * A server's virtual economy as the host reads it from scoreboards, chat or menu scans: balances, category sell
- * multipliers, direct sell quotes, player buy orders, shop or auction listings and known processing conversions.
+ * What a server's market offers right now.
  *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public interface Economy {
-
-    /**
-     * Primary currency balance.
-     */
     public val balance: Double
 
-    /**
-     * Secondary currency balance, such as shards or tokens; 0 when the server has none.
-     */
     public val secondaryBalance: Double get() = 0.0
 
-    /**
-     * Multiplier applied to direct sales in [category], such as `blocks` or `crops`.
-     */
     public fun sellMultiplier(category: String): Double = 1.0
 
-    /**
-     * Base direct-sale prices before category multipliers.
-     */
     public val sellQuotes: List<SellQuote> get() = emptyList()
 
-    /**
-     * Open player buy orders that can be fulfilled for primary currency.
-     */
     public val buyOrders: List<BuyOrder> get() = emptyList()
 
-    /**
-     * Items currently offered for purchase in server shops or player auctions.
-     */
     public val listings: List<Listing> get() = emptyList()
 
-    /**
-     * Crafting or smelting conversions between raw commodities and processed goods.
-     */
     public val conversions: List<Conversion> get() = emptyList()
 }
 
 /**
- * One base direct-sale price in [category], scaled by [Economy.sellMultiplier].
+ * What the server itself pays for one item, before its category's multiplier.
  *
  * @agent gemini-4-neon
  */
@@ -81,7 +58,7 @@ public data class SellQuote @JvmOverloads constructor(
 )
 
 /**
- * One open player buy order paying [unitPrice] per item for up to [remaining] items.
+ * A player's standing offer to buy an item.
  *
  * @agent gemini-4-neon
  */
@@ -95,8 +72,6 @@ public data class BuyOrder @JvmOverloads constructor(
 )
 
 /**
- * Where a purchasable [Listing] comes from.
- *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
@@ -106,7 +81,7 @@ public enum class ListingSource {
 }
 
 /**
- * One item stack offered for purchase at [price].
+ * A stack for sale; [price] is for all of it.
  *
  * @agent gemini-4-neon
  */
@@ -119,11 +94,16 @@ public data class Listing @JvmOverloads constructor(
     public val category: String? = null,
     public val secondaryCurrency: Boolean = false,
     public val seller: String = "",
-)
+) {
+    public val unitPrice: Double get() = price / stack.count.coerceAtLeast(1)
+
+    public val isBuyable: Boolean get() = !secondaryCurrency && !stack.isEmpty && price > 0.0
+
+    internal fun isBy(name: String): Boolean = name.isNotEmpty() && seller.equals(name, ignoreCase = true)
+}
 
 /**
- * One crafting or smelting conversion turning [inputCount] of [input] into [outputCount] of [output] at an extra
- * [processingCost] (fuel, bone meal or station overhead) per batch.
+ * Turning one item into another, by crafting or smelting.
  *
  * @agent gemini-4-neon
  */
@@ -137,8 +117,6 @@ public data class Conversion @JvmOverloads constructor(
 )
 
 /**
- * Which sale channel liquidates items.
- *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
@@ -149,86 +127,8 @@ public enum class SaleChannel {
 }
 
 /**
- * A concrete market action picked by [Trading].
- *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-public sealed interface TradePlan {
-
-    /**
-     * Deliver [quantity] items into [order], beating direct sale by [marginOverDirect].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class FulfillOrder(
-        public val order: BuyOrder,
-        public val quantity: Int,
-        public val expectedRevenue: Double,
-        public val marginOverDirect: Double,
-    ) : TradePlan
-
-    /**
-     * Liquidate [quantity] of [item] directly through the server's sell command or sell chest.
-     *
-     * @agent gemini-4-neon
-     */
-    public data class DirectSell(
-        public val item: Item,
-        public val quantity: Int,
-        public val unitPrice: Double,
-        public val expectedRevenue: Double,
-    ) : TradePlan
-
-    /**
-     * Convert [batches] of [conversion] before selling through [channel], when net profit exceeds [rawAlternative].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class ProcessAndSell @JvmOverloads constructor(
-        public val conversion: Conversion,
-        public val batches: Int,
-        public val channel: SaleChannel,
-        public val expectedNetProfit: Double,
-        public val rawAlternative: Double,
-        public val order: BuyOrder? = null,
-    ) : TradePlan
-
-    /**
-     * Buy [listing] and deliver [quantity] into [order] for an immediate arbitrage [expectedProfit].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class Flip(
-        public val listing: Listing,
-        public val order: BuyOrder,
-        public val quantity: Int,
-        public val expectedProfit: Double,
-    ) : TradePlan
-
-    /**
-     * Buy [listing] from the shop or auction house for [reason].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class Buy(
-        public val listing: Listing,
-        public val reason: String,
-    ) : TradePlan
-
-    /**
-     * List [quantity] of [item] on the auction house at [listPrice], undercutting [marketUnitPrice] after [taxRate]
-     * when expected net revenue [expectedNetRevenue] significantly beats [directAlternative].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class ListAuction(
-        public val item: Item,
-        public val quantity: Int,
-        public val listPrice: Double,
-        public val expectedNetRevenue: Double,
-        public val directAlternative: Double,
-        public val marketUnitPrice: Double,
-        public val taxRate: Double,
-    ) : TradePlan
-}
+internal fun Economy.cheapestAuction(item: Item, owner: String = ""): Listing? = listings
+    .filter { it.source == ListingSource.AUCTION && it.isBuyable && it.stack.item == item && !it.isBy(owner) }
+    .minByOrNull { it.unitPrice }

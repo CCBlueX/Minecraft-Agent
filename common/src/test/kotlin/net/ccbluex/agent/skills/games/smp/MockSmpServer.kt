@@ -43,10 +43,9 @@ import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.Conversion
 import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.Listing
-import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.market.Trading
-import net.ccbluex.agent.skills.market.stripFormatting
+import net.ccbluex.agent.skills.market.PriceParser
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
@@ -78,6 +77,7 @@ import net.minecraft.world.level.block.Blocks as McBlocks
  * withdrawals, TPA requests, `/ah sell` undercutting and smokers/furnaces. GUI chest menus live in [MockSmpMenus].
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal class MockSmpServer(
     val mode: Mode = Mode.ECONOMY,
@@ -127,7 +127,7 @@ internal class MockSmpServer(
     val listings = ArrayList<Listing>()
     val conversions = ArrayList<Conversion>()
     val auctionSalesLog = ArrayList<Pair<Item, Double>>()
-    val enderChest = Array(27) { McItemStack.EMPTY }
+    val enderChest = emptyContainer()
     val chests: HashMap<BlockPos, Array<McItemStack>> = sharedEnv?.chests ?: HashMap()
     val graveLoot = HashMap<BlockPos, Array<McItemStack>>()
 
@@ -149,12 +149,12 @@ internal class MockSmpServer(
     internal var awaitingSetHomeConfirm = false
     private var lastInput: Input = Input.EMPTY
     internal val menus = MockSmpMenus(this)
-    internal val round3 = MockSmpRound3(this)
-    internal val round4 = MockSmpRound4(this)
-    internal val round7 = MockSmpRound7(this)
-    internal val round10 = MockSmpRound10(this)
-    internal val round11 = MockSmpRound11(this)
-    internal val round12 = MockSmpRound12(this)
+    internal val chat = MockSmpChat(this)
+    internal val items = MockSmpItems(this)
+    internal val market = MockSmpMarket(this)
+    internal val combat = MockSmpCombat(this)
+    internal val villagers = MockSmpVillagers(this)
+    internal val stations = MockSmpStations(this)
 
     val economy: Economy = object : Economy {
         override val balance: Double get() = this@MockSmpServer.balance
@@ -185,7 +185,8 @@ internal class MockSmpServer(
         override val economy: Economy get() = this@MockSmpServer.economy
         override val hearts: Int? get() = this@MockSmpServer.hearts
         override val heartItem: ItemMatch = ItemMatch { stack ->
-            !stack.isEmpty && stack.hoverName?.let(::stripFormatting)?.contains("Heart", ignoreCase = true) == true
+            val name = PriceParser.stripFormatting(stack.hoverName.orEmpty())
+            !stack.isEmpty && name.contains("Heart", ignoreCase = true)
         }
         override val activeGrave: Grave? get() = this@MockSmpServer.activeGrave
         override fun onGraveCleared(grave: Grave) {
@@ -198,36 +199,9 @@ internal class MockSmpServer(
         }
         override fun canModify(pos: BlockPos): Boolean = !isInSpawn && pos !in protectedRegion
         override val clockMillis: Long get() = this@MockSmpServer.clockMillis
-        override val commands: Commands = Commands(
-            teleport = TeleportCommands(
-                randomTeleport = "/rtp",
-                randomTeleportMenu = listOf(MenuButton.ByName("Overworld")),
-                home = "/home base",
-                setHome = "/sethome base",
-                confirmSetHomeTwice = true,
-            ),
-            market = MarketCommands(
-                sell = "/sell",
-                shop = "/shop",
-                orders = "/orders",
-                auction = "/ah",
-                auctionSell = "/ah sell {price}",
-                auctionManage = "/ah manage",
-                postOrder = "/order create {item} {qty} {price}",
-                claimOrders = "/orders claim",
-            ),
-            utility = UtilityCommands(
-                enderChest = "/ec",
-                graves = "/graves",
-                gravesMenu = listOf(MenuButton.ByName("Grave"), MenuButton.ByName("Teleport")),
-                withdrawHeart = "/withdraw 1",
-                acceptTeleport = "/tpaccept",
-                denyTeleport = "/tpdeny",
-                teamChat = "/tc {message}",
-            ),
-        )
+        override val commands: Commands = mockCommands
 
-        override fun sendCommand(command: String) = dispatchCommand(command)
+        override fun sendCommand(command: String) = chat.command(command)
     }
 
     private val testBody = TestBody(mcPlayer, canDestroy = true)
@@ -243,7 +217,7 @@ internal class MockSmpServer(
 
     val body: AgentBody = object : AgentBody by fakeBody {
         override val containerMenu: ContainerMenu? get() = currentMenu
-        override val isCombat1_8: Boolean get() = round7.isCombat1_8
+        override val isCombat1_8: Boolean get() = combat.isCombat1_8
 
         override fun press(input: Input, exact: Boolean) {
             lastInput = input
@@ -257,27 +231,27 @@ internal class MockSmpServer(
         override fun startDestroy(pos: BlockPos, face: Direction): Boolean = breakBlockAt(pos)
         override fun continueDestroy(pos: BlockPos, face: Direction): Boolean = breakBlockAt(pos)
         override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean = handleUseBlock(hit)
-        override fun useItem(hand: InteractionHand): Boolean = round4.handleFireworkRocket(hand) || handleUseItem()
-        override fun interact(entity: Entity, hand: InteractionHand): Boolean = round10.handleInteract(entity)
-        override fun selectMerchantTrade(index: Int) = round10.selectMerchantTrade(index)
-        override fun clickMenuButton(buttonId: Int) = round11.handleEnchantButton(buttonId)
-        override fun attack(target: Entity) = round4.handleAttack(target)
+        override fun useItem(hand: InteractionHand): Boolean =
+            combat.fireRocket(heldItem(hand)) || handleUseItem()
+        override fun interact(entity: Entity, hand: InteractionHand): Boolean = villagers.interact(entity)
+        override fun selectMerchantTrade(index: Int) = villagers.select(index)
+        override fun clickMenuButton(buttonId: Int) = stations.enchantingTable.press(buttonId)
+        override fun attack(target: Entity) = combat.attack(target)
         override fun startUsingItem(hand: InteractionHand): Boolean {
-            val slot = if (hand == InteractionHand.OFF_HAND) Inventory.SLOT_OFFHAND else mcPlayer.inventory.selectedSlot
-            val stack = mcPlayer.inventory.getItem(slot)
+            val stack = heldItem(hand)
             if (stack.item == Items.SHIELD.toMinecraft()) {
                 isShieldRaised = true
                 shieldRaisedCount++
                 return true
             }
-            return round3.tryStartConsumable(slot) || fakeBody.startUsingItem(hand)
+            return items.startConsuming(stack) || fakeBody.startUsingItem(hand)
         }
         override fun releaseUsingItem() {
             isShieldRaised = false
-            round3.cancelConsumable()
+            items.stopConsuming()
             fakeBody.releaseUsingItem()
         }
-        override val isUsingItem: Boolean get() = isShieldRaised || round3.isUsingConsumable || fakeBody.isUsingItem
+        override val isUsingItem: Boolean get() = isShieldRaised || items.isConsuming || fakeBody.isUsingItem
         override fun swapWithOffhand(inventorySlot: Int) {
             val prev = mcPlayer.inventory.getItem(Inventory.SLOT_OFFHAND)
             mcPlayer.inventory.setItem(Inventory.SLOT_OFFHAND, mcPlayer.inventory.getItem(inventorySlot))
@@ -309,15 +283,12 @@ internal class MockSmpServer(
         lastInput = Input.EMPTY
         applyMovementPhysics(input)
         tickPendingTeleport()
-        round3.tickConsumable()
-        round4.tickAuctions()
-        round7.tick()
-        menus.tickSmelting()
-        (agent.game as? Smp)?.let { smp ->
-            round3.drainMessages().forEach(smp::onServerMessage)
-            round3.drainChat().forEach { (sender, text) -> smp.onPlayerChat(sender, text) }
-            smp.onScoreboard(round3.scoreboardLines)
-        }
+        items.tick()
+        market.tick()
+        combat.tick()
+        villagers.tick()
+        menus.tick()
+        (agent.game as? Smp)?.let(chat::deliver)
         agent.tick()
         ForkJoinPool.commonPool().awaitQuiescence(50L, TimeUnit.MILLISECONDS)
     }
@@ -383,10 +354,19 @@ internal class MockSmpServer(
 
     fun placeGrave(pos: BlockPos, loot: List<McItemStack>, causedByLava: Boolean = false) {
         world.set(pos.x, pos.y, pos.z, McBlocks.PLAYER_HEAD.defaultBlockState())
-        val slots = Array(27) { McItemStack.EMPTY }
+        val slots = emptyContainer()
         loot.forEachIndexed { idx, stack -> if (idx < slots.size) slots[idx] = stack.copy() }
         graveLoot[pos] = slots
         activeGrave = Grave(pos, clockMillis, causedByLava)
+    }
+
+    internal fun heldItem(hand: InteractionHand = InteractionHand.MAIN_HAND): McItemStack = mcPlayer.inventory.getItem(
+        if (hand == InteractionHand.OFF_HAND) Inventory.SLOT_OFFHAND else mcPlayer.inventory.selectedSlot,
+    )
+
+    internal fun earn(amount: Double) {
+        balance += amount
+        totalEarned += amount
     }
 
     internal fun startWarmup(destination: Vec3) {

@@ -33,6 +33,7 @@ import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
+import java.util.function.BooleanSupplier
 import java.util.function.Predicate
 import kotlin.math.ceil
 
@@ -76,7 +77,7 @@ public suspend fun Agent.smelt(
 /**
  * @agent gemini-4-neon
  */
-private suspend fun Agent.prepareSmelt(menu: FurnaceMenu, input: Set<Item>, count: Int, fuels: List<Item>): Int {
+internal suspend fun Agent.prepareSmelt(menu: FurnaceMenu, input: Set<Item>, count: Int, fuels: List<Item>): Int {
     val existing = menu.slots[INPUT].item
     if (existing.isEmpty) {
         moveInto(menu, input, INPUT, count)
@@ -114,13 +115,21 @@ private suspend fun Agent.keepBusySmelting(
     return reopened
 }
 
-private suspend fun Agent.waitSmeltAndRefill(menu: FurnaceMenu, fuels: List<Item>) {
-    while (body.player.isAlive && body.containerMenu === menu && !menu.slots[INPUT].item.isEmpty) {
+/**
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.waitSmeltAndRefill(
+    menu: FurnaceMenu,
+    fuels: List<Item>,
+    abort: BooleanSupplier = BooleanSupplier { false },
+) {
+    while (!abort.asBoolean && body.player.isAlive && body.containerMenu === menu && !menu.slots[INPUT].item.isEmpty) {
         val remaining = menu.slots[INPUT].item.count
         val beforeResult = menu.slots[RESULT].item.count
         val timedOut = tickConditional(SMELT_TICKS + 100) {
             takeMovement()
-            !body.player.isAlive ||
+            abort.asBoolean ||
+                !body.player.isAlive ||
                 body.containerMenu !== menu ||
                 menu.slots[INPUT].item.count < remaining ||
                 menu.slots[RESULT].item.count > beforeResult
@@ -144,7 +153,7 @@ private suspend fun Agent.waitSmeltAndRefill(menu: FurnaceMenu, fuels: List<Item
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-private fun Agent.moveInto(menu: ContainerMenu, items: Set<Item>, target: Int, amount: Int): Int {
+internal fun Agent.moveInto(menu: ContainerMenu, items: Set<Item>, target: Int, amount: Int): Int {
     var left = amount
     while (left > 0) {
         val source = carried(menu).firstOrNull { it.item.item in items } ?: break
@@ -162,7 +171,7 @@ private fun Agent.moveInto(menu: ContainerMenu, items: Set<Item>, target: Int, a
     return amount - left
 }
 
-private fun Agent.takeResult(menu: FurnaceMenu): Int {
+internal fun Agent.takeResult(menu: FurnaceMenu): Int {
     val result = menu.slots[RESULT].item
     if (result.isEmpty) return 0
     val count = result.count
@@ -200,8 +209,8 @@ public fun burnTicks(fuel: Item): Int {
     }
 }
 
-private const val INPUT = 0
-private const val FUEL = 1
+internal const val INPUT = 0
+internal const val FUEL = 1
 private const val RESULT = 2
 
 /**

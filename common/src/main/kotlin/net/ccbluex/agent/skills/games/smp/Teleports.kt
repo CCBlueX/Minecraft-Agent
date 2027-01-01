@@ -19,10 +19,7 @@
 
 package net.ccbluex.agent.skills.games.smp
 
-import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.market.MenuButton
 import net.ccbluex.agent.skills.market.MenuOutcome
 import net.ccbluex.agent.skills.market.MenuSpec
@@ -32,233 +29,69 @@ import net.ccbluex.agent.tick.tickConditional
 import java.util.function.BooleanSupplier
 
 /**
- * Why a teleport command was refused before dispatch.
- *
  * @agent gemini-4-neon
  */
-@ExperimentalAgentApi
-public enum class BlockReason {
-    COMBAT_TAGGED,
-    COOLDOWN,
-    NO_COMMAND,
+internal fun Session.setServerHome(pos: BlockPos) {
+    val command = senses.commands.teleport.setHome ?: return
+    if (senses.isCombatTagged) return
+    senses.sendCommand(command)
+    if (senses.commands.teleport.confirmSetHomeTwice) senses.sendCommand(command)
+    senses.onHomeSet(pos)
 }
 
 /**
- * Why an in-flight teleport warmup was aborted.
- *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-public enum class AbortReason {
-    DAMAGED,
-    COMBAT_TAGGED,
-    MOVED,
-    DEAD,
-    CANCELLED,
+internal fun Session.canTeleport(command: String?): Boolean {
+    if (command.isNullOrBlank() || senses.teleportCooldownTicks > 0) return false
+    if (senses.isCombatTagged) record(Stat.COMMANDS_HELD_BACK)
+    return !senses.isCombatTagged
 }
 
 /**
- * Result of running a server teleport command with warmup stillness discipline.
+ * Sends [command], clicks through its [menu] and stands still until the server moves the bot; false when it does not.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-public sealed interface TeleportOutcome {
-
-    /**
-     * Arrived at [to] from [from] after waiting [waitedTicks] ticks and letting the destination settle.
-     *
-     * @agent gemini-4-neon
-     */
-    public data class Arrived(
-        public val from: Vec3,
-        public val to: Vec3,
-        public val waitedTicks: Int,
-    ) : TeleportOutcome
-
-    /**
-     * Refused before sending the command because of [reason].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class Blocked(public val reason: BlockReason) : TeleportOutcome
-
-    /**
-     * Warmup was aborted after [waitedTicks] ticks because of [reason].
-     *
-     * @agent gemini-4-neon
-     */
-    public data class Aborted(
-        public val reason: AbortReason,
-        public val waitedTicks: Int,
-    ) : TeleportOutcome
-
-    /**
-     * Warmup window elapsed without moving to a new destination.
-     *
-     * @agent gemini-4-neon
-     */
-    public data object TimedOut : TeleportOutcome
-}
-
-/**
- * Warmup-disciplined server teleports, home registration and incoming teleport-request filtering. Never issues
- * teleport commands while combat-tagged or on cooldown.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public object Teleports {
-
-    /**
-     * Checks whether a teleport command is currently blocked; null when clear to dispatch.
-     */
-    @JvmStatic
-    public fun blockReason(senses: Senses, command: String?): BlockReason? = when {
-        command.isNullOrBlank() -> BlockReason.NO_COMMAND
-        senses.isCombatTagged -> BlockReason.COMBAT_TAGGED
-        senses.teleportCooldownTicks > 0 -> BlockReason.COOLDOWN
-        else -> null
+internal suspend fun Session.teleport(command: String?, menu: List<MenuButton> = emptyList()): Boolean {
+    if (command == null || !canTeleport(command)) return false
+    val player = agent.body.player
+    val origin = player.position()
+    val health = player.health
+    defense.isTeleportCancelled = false
+    val isAborted = BooleanSupplier {
+        isHit || defense.isTeleportCancelled || senses.isCombatTagged || !player.isAlive || player.health < health
     }
-
-    /**
-     * Saves the server home at [pos], sending the command twice when the server asks for overwrite confirmation.
-     * Returns false when combat-tagged or when no home-set command is configured.
-     */
-    @JvmStatic
-    public fun setServerHome(senses: Senses, pos: BlockPos): Boolean {
-        val command = senses.commands.teleport.setHome ?: return false
-        if (senses.isCombatTagged) return false
+    agent.standStill()
+    val isSent = if (menu.isEmpty()) {
         senses.sendCommand(command)
-        if (senses.commands.teleport.confirmSetHomeTwice) senses.sendCommand(command)
-        senses.onHomeSet(pos)
-        return true
+        true
+    } else {
+        val open = Runnable { senses.sendCommand(command) }
+        agent.clickMenuSteps(open, menu, MenuSpec(confirm = null), isAborted) is MenuOutcome.Succeeded
     }
-
-    /**
-     * Handles any pending incoming teleport request: denies non-teammate requests to avoid teleport traps, and accepts
-     * trusted teammate requests when not combat-tagged. Returns true if accepted, false if denied, null if none pending.
-     */
-    @JvmStatic
-    public fun handleTeleportRequest(senses: Senses, mode: Mode): Boolean? {
-        val request = senses.pendingTeleportRequest ?: return null
-        val trusted = request.isTeammate && !senses.isCombatTagged && (!request.isHere || mode == Mode.COOP)
-        val utility = senses.commands.utility
-        if (trusted && utility.acceptTeleport != null) {
-            senses.sendCommand(utility.acceptTeleport)
-            senses.onTeleportRequestHandled(request, accepted = true)
-            return true
-        }
-        utility.denyTeleport?.let(senses::sendCommand)
-        senses.onTeleportRequestHandled(request, accepted = false)
-        return false
-    }
-
-    /**
-     * Sends [command], clicks any [menuSteps] the server opens, holds completely still during the warmup countdown,
-     * aborts immediately on damage or combat tag, and waits briefly for the destination chunks and ground to settle.
-     */
-    @JvmStatic
-    @JvmOverloads
-    public suspend fun teleport(
-        agent: Agent,
-        senses: Senses,
-        command: String?,
-        menuSteps: List<MenuButton> = emptyList(),
-        options: TeleportOptions = TeleportOptions(),
-        hitOccurred: BooleanSupplier = BooleanSupplier { false },
-        cancelled: BooleanSupplier = BooleanSupplier { false },
-    ): TeleportOutcome {
-        blockReason(senses, command)?.let { return TeleportOutcome.Blocked(it) }
-        val targetCommand = command ?: return TeleportOutcome.Blocked(BlockReason.NO_COMMAND)
-        agent.standStill()
-        val player = agent.body.player
-        val origin = player.position()
-        val startHealth = player.health
-        val menuAbort = BooleanSupplier {
-            hitOccurred.asBoolean || cancelled.asBoolean || senses.isCombatTagged ||
-                !player.isAlive || player.health < startHealth
-        }
-        if (menuSteps.isNotEmpty()) {
-            val outcome = agent.clickMenuSteps(
-                openCommand = { senses.sendCommand(targetCommand) },
-                steps = menuSteps,
-                spec = MenuSpec(confirm = null),
-                abort = menuAbort,
-            )
-            if (outcome !is MenuOutcome.Succeeded) {
-                return abortFromMenu(
-                    senses,
-                    player.health < startHealth || hitOccurred.asBoolean,
-                    cancelled.asBoolean,
-                    player.isAlive,
-                )
-            }
-        } else {
-            senses.sendCommand(targetCommand)
-        }
-        return awaitWarmup(agent, senses, origin, startHealth, options, hitOccurred, cancelled)
-    }
-
-    private fun abortFromMenu(
-        senses: Senses,
-        damaged: Boolean,
-        cancelled: Boolean,
-        alive: Boolean,
-    ): TeleportOutcome = when {
-        !alive -> TeleportOutcome.Aborted(AbortReason.DEAD, 0)
-        senses.isCombatTagged -> TeleportOutcome.Aborted(AbortReason.COMBAT_TAGGED, 0)
-        damaged -> TeleportOutcome.Aborted(AbortReason.DAMAGED, 0)
-        cancelled -> TeleportOutcome.Aborted(AbortReason.CANCELLED, 0)
-        else -> TeleportOutcome.TimedOut
-    }
-
-    private suspend fun awaitWarmup(
-        agent: Agent,
-        senses: Senses,
-        origin: Vec3,
-        startHealth: Float,
-        options: TeleportOptions,
-        hitOccurred: BooleanSupplier,
-        cancelled: BooleanSupplier,
-    ): TeleportOutcome {
-        val player = agent.body.player
-        var waited = 0
-        var aborted: AbortReason? = null
-        var arrived = false
-        val budget = options.warmupTicks + 60
-        tickConditional(budget) {
+    var hasArrived = false
+    if (isSent) {
+        tickConditional(options.teleport.warmupTicks + 60) {
             agent.takeMovement()
-            waited++
-            val dist = player.position().distanceTo(origin)
-            when {
-                !player.isAlive -> aborted = AbortReason.DEAD
-                senses.isCombatTagged -> aborted = AbortReason.COMBAT_TAGGED
-                hitOccurred.asBoolean || player.health < startHealth -> aborted = AbortReason.DAMAGED
-                cancelled.asBoolean -> aborted = AbortReason.CANCELLED
-                dist >= options.arrivalDistance -> arrived = true
-                dist > options.moveTolerance -> aborted = AbortReason.MOVED
-            }
-            arrived || aborted != null
+            val distance = player.position().distanceTo(origin)
+            hasArrived = distance >= options.teleport.arrivalDistance && !isAborted.asBoolean
+            hasArrived || isAborted.asBoolean || distance > options.teleport.moveTolerance
         }
-        aborted?.let { return TeleportOutcome.Aborted(it, waited) }
-        if (!arrived) return TeleportOutcome.TimedOut
-        settleArrival(agent, options.settleTicks)
-        return TeleportOutcome.Arrived(origin, player.position(), waited)
     }
+    record(if (hasArrived) Stat.TELEPORTS else Stat.TELEPORTS_ABORTED)
+    if (hasArrived) settle()
+    return hasArrived
+}
 
-    private suspend fun settleArrival(agent: Agent, settleTicks: Int) {
-        if (settleTicks <= 0) return
-        val player = agent.body.player
-        var grounded = 0
-        tickConditional(settleTicks * 2) {
-            agent.takeMovement()
-            if (player.onGround() && agent.body.level.isLoaded(player.blockPosition())) {
-                grounded++
-            } else {
-                grounded = 0
-            }
-            !player.isAlive || grounded >= settleTicks
-        }
+private suspend fun Session.settle() {
+    val player = agent.body.player
+    var grounded = 0
+    tickConditional(options.teleport.settleTicks * 2) {
+        agent.takeMovement()
+        val isGrounded = player.onGround() && agent.body.level.isLoaded(player.blockPosition())
+        grounded = if (isGrounded) grounded + 1 else 0
+        !player.isAlive || grounded >= options.teleport.settleTicks
     }
 }

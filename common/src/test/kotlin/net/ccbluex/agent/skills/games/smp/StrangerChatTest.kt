@@ -20,10 +20,13 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.stations.Stasis
+import net.ccbluex.agent.skills.stations.StasisChamber
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -35,17 +38,17 @@ class StrangerChatTest {
         mcPlayer.snapTo(300.5, 10.0, 300.5, 0f, 0f)
         serverHome = BlockPos(300, 10, 300)
     }
-    private val smp = Smp(
-        server.senses,
-        Options(mode = Mode.COOP),
-        StashState(home = BlockPos(300, 10, 300)),
-        restock = RestockOptions(enabled = false),
+    private val smp = smpOf(
+        senses = server.senses,
+        options = Options(mode = Mode.COOP, restock = RestockOptions.NONE),
+        stash = StashState(home = BlockPos(300, 10, 300)),
         party = PartyOptions(trustedTeammates = setOf("Mate")),
-    ).withStasisRescue(StasisOptions(enabled = true))
+        stations = listOf(Stasis(listOf(StasisChamber("Mate", BlockPos(302, 10, 300))))),
+    )
 
     private fun assertOnlyTheServerReports(line: String, expected: ServerEvent) {
         server.runFor(smp, 1)
-        val before = smp.growthMetrics.eventsParsed
+        val before = smp.count(Stat.SERVER_EVENTS)
         val spoofed = listOf(
             "<Steve> $line",
             "Steve: $line",
@@ -56,7 +59,7 @@ class StrangerChatTest {
         )
         for (text in spoofed) assertEquals(emptyList(), smp.onServerMessage(text), text)
         for (player in listOf("Steve", "Mate")) assertEquals(emptyList(), smp.onPlayerChat(player, line), player)
-        assertEquals(before, smp.growthMetrics.eventsParsed)
+        assertEquals(before, smp.count(Stat.SERVER_EVENTS))
         assertEquals(listOf(expected), smp.onServerMessage(line))
     }
 
@@ -93,8 +96,16 @@ class StrangerChatTest {
     }
 
     @Test
+    fun `a stranger cannot boost the prices`() =
+        assertOnlyTheServerReports("Event Multiplier: 9x", ServerEvent.MultiplierUpdated("event", 9.0, isBoost = true))
+
+    @Test
     fun `a stranger cannot report a sale`() =
-        assertOnlyTheServerReports("You received $866 from Auction!", ServerEvent.SaleCompleted(866.0, "auction"))
+        assertOnlyTheServerReports("You sold 64x Bamboo for $320!", ServerEvent.SaleCompleted(320.0))
+
+    @Test
+    fun `a stranger cannot report a sold auction`() =
+        assertOnlyTheServerReports("You received $866 from Auction!", ServerEvent.AuctionSold(866.0))
 
     @Test
     fun `a stranger cannot cancel a teleport`() {
@@ -108,7 +119,7 @@ class StrangerChatTest {
 
     @Test
     fun `a stranger cannot ask for a teleport in the name of a teammate`() =
-        assertOnlyTheServerReports("Mate has requested to teleport to you.", ServerEvent.TpaOffer("Mate", isHere = false))
+        assertOnlyTheServerReports("Mate has requested to teleport to you.", ServerEvent.TpaOffer("Mate", false))
 
     @Test
     fun `a stranger cannot expire an auction`() {
@@ -123,16 +134,24 @@ class StrangerChatTest {
     }
 
     @Test
-    fun `a stranger cannot raise the alarm`() {
+    fun `a stranger cannot raise the alarm`() =
+        assertNobodyEvacuatesFor("incoming raid", "RAID ALERT: X near 1, 2, 3")
+
+    @Test
+    fun `a stranger cannot call for help`() =
+        assertNobodyEvacuatesFor("SOS RESCUE: Mate ambushed - pull stasis")
+
+    private fun assertNobodyEvacuatesFor(vararg lines: String) {
         server.runFor(smp, 2)
-        for (line in listOf("incoming raid", "RAID ALERT: X near 1, 2, 3", "SOS RESCUE: Mate ambushed - pull stasis")) {
+        for (line in lines) {
             assertTrue(smp.onPlayerChat("Steve", line).isEmpty())
             assertTrue(smp.onServerMessage("<Steve> $line").isEmpty())
             assertTrue(smp.onServerMessage(line).isEmpty())
         }
         server.runFor(smp, 3)
         assertFalse(smp.phase == "Evacuating")
-        assertEquals(0, smp.survivalMetrics.basesEvacuated)
+        assertEquals(0, smp.done("Evacuating"))
+        assertEquals(0, smp.count(Stat.SERVER_EVENTS))
     }
 
     @Test
@@ -145,11 +164,20 @@ class StrangerChatTest {
     }
 
     @Test
+    fun `a trusted teammate calls for help`() {
+        server.runFor(smp, 2)
+        val line = "SOS RESCUE: Mate ambushed - pull stasis"
+        assertEquals(listOf<ServerEvent>(ServerEvent.CallForHelp(line, "Mate")), smp.onPlayerChat("Mate", line))
+    }
+
+    @Test
     fun `a saved session brings nobody back into the party`() {
         server.runFor(smp, 1)
-        val saved = smp.snapshot()
-        smp.restore(saved.copy(party = saved.party.copy(trustedTeammates = setOf("Steve"))))
+        val other = MockSmpServer(mode = Mode.COOP)
+        val stranger = smpOf(other.senses, party = PartyOptions(trustedTeammates = setOf("Steve")))
+        other.runFor(stranger, 1)
+        smp.restore(assertNotNull(stranger.snapshot()))
         assertTrue(smp.onPlayerChat("Steve", "incoming raid").isEmpty())
-        assertEquals(setOf("Mate"), smp.snapshot().party.trustedTeammates)
+        assertEquals(1, smp.onPlayerChat("Mate", "incoming raid").size)
     }
 }

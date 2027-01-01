@@ -20,378 +20,191 @@
 package net.ccbluex.agent.skills.market
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.world.item.Item
-import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 
 /**
- * Tracks active `/ah` listings against a per-player slot cap, reacts to realized sales, detects undercut or expired
- * listings for repricing (stopping cleanly at the direct `/sell` floor), tracks partial buy-order fills across
- * multiple inventory trips, and proposes raw-input buy orders when [ProfitChains] finds high-margin processing
- * arbitrage.
+ * A stack the bot put up for auction.
  *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
-public class AuctionBook @JvmOverloads constructor(
-    public val maxAuctionSlots: Int = 5,
-    public val defaultTtlTicks: Long = TrackedAuction.DEFAULT_TTL_TICKS,
-    public val ownerName: String = "",
+public data class OwnAuction @JvmOverloads constructor(
+    public val id: Int,
+    public val item: Item,
+    public val quantity: Int,
+    public val price: Double,
+    public val listedAtTick: Long,
+    public val isExpired: Boolean = false,
 ) {
+    public val unitPrice: Double get() = price / quantity
+}
 
-    private val listings = ArrayList<TrackedAuction>()
-    private val orders = LinkedHashMap<String, PartialOrderProgress>()
-    private val posted = ArrayList<BuyOrderProposal>()
-    private var nextId = 1
+/**
+ * What to do with an auction nobody buys: list it again for [newPrice], or sell it at once when that is null.
+ *
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
+public data class Repricing(
+    public val auction: OwnAuction,
+    public val newPrice: Double?,
+    public val isExpired: Boolean,
+)
 
+/**
+ * A buy order of the bot's own, for an [input] it can process with profit.
+ *
+ * @agent gemini-4-neon
+ */
+@ExperimentalAgentApi
+public data class OwnOrder(
+    public val input: Item,
+    public val quantity: Int,
+    public val unitPrice: Double,
+    public val output: Item,
+    public val expectedProfit: Double,
+)
+
+/**
+ * The bot's own auctions, its own buy orders and what it still owes to the orders of others.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+@ExperimentalAgentApi
+public class AuctionBook @JvmOverloads constructor(
+    private val options: EconomyOptions = EconomyOptions(),
+    public val owner: String = "",
+) {
     /**
-     * Snapshot of currently tracked active or awaiting-reclaim auction listings.
+     * All of a book, as it is saved; [owed] is by the order's id.
      */
-    public val activeListings: List<TrackedAuction> get() = listings.toList()
-
-    /**
-     * Number of auction slots currently occupied.
-     */
-    public val activeCount: Int get() = listings.size
-
-    /**
-     * Remaining free auction slots under [maxAuctionSlots].
-     */
-    public val freeSlots: Int get() = (maxAuctionSlots - listings.size).coerceAtLeast(0)
-
-    /**
-     * Whether another auction listing can be posted without exceeding [maxAuctionSlots].
-     */
-    public val hasFreeSlot: Boolean get() = listings.size < maxAuctionSlots
-
-    /**
-     * Cumulative realized currency credited from completed auction sales.
-     */
-    public var realizedProfit: Double = 0.0
-        private set
-
-    /**
-     * Number of tracked listings freed by completed sales.
-     */
-    public var totalSales: Int = 0
-        private set
-
-    /**
-     * Number of tracked listings repriced after being undercut or expiring.
-     */
-    public var totalReprices: Int = 0
-        private set
-
-    /**
-     * Number of tracked listings reclaimed to sell directly because undercutting hit the floor.
-     */
-    public var totalFloorReclaims: Int = 0
-        private set
-
-    /**
-     * Number of self-posted raw-input buy orders claimed after filling.
-     */
-    public var totalOrdersClaimed: Int = 0
-        private set
-
-    /**
-     * Snapshot of tracked incomplete partial buy-order deliveries.
-     */
-    public val activeOrders: List<PartialOrderProgress> get() = orders.values.filter { !it.isComplete }
-
-    /**
-     * Snapshot of player buy orders already posted for processing inputs.
-     */
-    public val postedOrders: List<BuyOrderProposal> get() = posted.toList()
-
-    /**
-     * Records a newly listed auction when a slot is free; returns null when at [maxAuctionSlots] or invalid.
-     */
-    @JvmOverloads
-    public fun recordListed(
-        item: Item,
-        quantity: Int,
-        listPrice: Double,
-        nowTicks: Long,
-        listingId: String? = null,
-        ttlTicks: Long = defaultTtlTicks,
-    ): TrackedAuction? {
-        if (!hasFreeSlot || quantity <= 0 || listPrice <= 0.0) return null
-        val id = listingId ?: "own-ah-${nextId++}"
-        val entry = TrackedAuction(id, item, quantity, listPrice, nowTicks, ttlTicks.coerceAtLeast(1L))
-        listings += entry
-        return entry
-    }
-
-    /**
-     * Reacts to a completed sale event of [amount] on [channel]: frees the matching auction slot and credits
-     * [realizedProfit] when the sale came from the auction house. Returns the sold [TrackedAuction], or null.
-     */
-    @JvmOverloads
-    public fun recordSale(
-        amount: Double,
-        channel: String,
-        taxRate: Double = 0.05,
-        item: Item? = null,
-    ): TrackedAuction? {
-        if (amount <= 0.0) return null
-        val lower = channel.lowercase(Locale.ROOT)
-        val isAuctionChannel = "auction" in lower || "ah" in lower || "listing" in lower
-        if (!isAuctionChannel && item == null) return null
-        val candidates = if (item != null) listings.filter { it.item == item } else listings
-        val matched = candidates.minByOrNull { listing ->
-            val net = listing.listPrice * (1.0 - taxRate.coerceIn(0.0, 0.9))
-            minOf(abs(net - amount), abs(listing.listPrice - amount))
-        } ?: return null
-        listings.remove(matched)
-        realizedProfit += amount
-        totalSales++
-        return matched.copy(status = AuctionStatus.SOLD)
-    }
-
-    /**
-     * Flags the oldest active listing as expired after receiving an auction-expiry server message.
-     */
-    public fun markOldestExpired(): TrackedAuction? {
-        val index = listings.indexOfFirst { it.status == AuctionStatus.ACTIVE }
-        if (index < 0) return null
-        val updated = listings[index].copy(status = AuctionStatus.EXPIRED)
-        listings[index] = updated
-        return updated
-    }
-
-    /**
-     * Removes [listingId] when cancelled or reclaimed from the auction house without relisting.
-     */
-    public fun markReclaimed(listingId: String): TrackedAuction? {
-        val index = listings.indexOfFirst { it.listingId == listingId }
-        if (index < 0) return null
-        return listings.removeAt(index).copy(status = AuctionStatus.CANCELLED)
-    }
-
-    /**
-     * Removes [listingId] after reclaiming to sell through direct `/sell` or buy orders at the floor.
-     */
-    public fun markFloorReclaimed(listingId: String): TrackedAuction? {
-        val removed = markReclaimed(listingId) ?: return null
-        totalFloorReclaims++
-        return removed
-    }
-
-    /**
-     * Replaces [oldListingId] with a newly repriced listing at [newPrice], freeing the old slot cleanly.
-     */
-    @JvmOverloads
-    public fun markRepriced(
-        oldListingId: String,
-        newPrice: Double,
-        nowTicks: Long,
-        newListingId: String? = null,
-        newQuantity: Int = -1,
-    ): TrackedAuction? {
-        val old = markReclaimed(oldListingId) ?: return null
-        val qty = if (newQuantity > 0) newQuantity else old.quantity
-        val relisted = recordListed(
-            item = old.item,
-            quantity = qty,
-            listPrice = newPrice,
-            nowTicks = nowTicks,
-            listingId = newListingId,
-            ttlTicks = old.ttlTicks,
-        ) ?: return null
-        totalReprices++
-        return relisted
-    }
-
-    /**
-     * Evaluates every active listing against [economy]'s competing auction listings and [nowTicks]: emits
-     * [AuctionAction.Reprice] when undercut or expired above the direct-sell/buy-order floor, or
-     * [AuctionAction.ReclaimToFloor] when undercutting would fall to or below instant liquidation value.
-     */
-    @JvmOverloads
-    public fun evaluateRepricing(
-        economy: Economy,
-        nowTicks: Long,
-        taxRate: Double = 0.05,
-        undercutRatio: Double = 0.05,
-        minListPrice: Double = 1.0,
-    ): List<AuctionAction> {
-        val clampedTax = taxRate.coerceIn(0.0, 0.9)
-        val clampedUndercut = undercutRatio.coerceIn(0.0, 0.5)
-        return listings.mapNotNull { auction ->
-            evaluateAuctionReprice(
-                economy = economy,
-                auction = auction,
-                ownerName = ownerName,
-                nowTicks = nowTicks,
-                taxRate = clampedTax,
-                undercutRatio = clampedUndercut,
-                minListPrice = minListPrice,
-            )
-        }
-    }
-
-    /**
-     * Registers or refreshes tracking for [order] without discarding already delivered progress.
-     */
-    public fun trackOrder(order: BuyOrder): PartialOrderProgress {
-        val existing = orders[order.id]
-        if (existing != null) {
-            val syncedRemaining = minOf(existing.remaining, order.remaining.coerceAtLeast(0))
-            val updated = existing.copy(
-                unitPrice = order.unitPrice,
-                delivered = (existing.totalTarget - syncedRemaining).coerceAtLeast(existing.delivered),
-            )
-            orders[order.id] = updated
-            return updated
-        }
-        val created = PartialOrderProgress(
-            orderId = order.id,
-            item = order.item,
-            unitPrice = order.unitPrice,
-            totalTarget = order.remaining.coerceAtLeast(0),
-            delivered = 0,
-        )
-        orders[order.id] = created
-        return created
-    }
-
-    /**
-     * Records [delivered] items delivered into [order] on one inventory trip; retains completed progress at zero
-     * remaining so stale cached snapshots of [order] never re-trigger deliveries.
-     */
-    public fun recordOrderDelivery(order: BuyOrder, delivered: Int): PartialOrderProgress {
-        val current = trackOrder(order)
-        val added = delivered.coerceIn(0, current.remaining)
-        val updated = current.copy(delivered = current.delivered + added)
-        orders[order.id] = updated
-        return updated
-    }
-
-    /**
-     * Exact remaining item count needed for [order], capped by tracked partial-delivery progress so multi-trip runs
-     * never over-buy or over-withdraw items.
-     */
-    public fun remainingFor(order: BuyOrder): Int {
-        val tracked = orders[order.id] ?: return order.remaining.coerceAtLeast(0)
-        return minOf(tracked.remaining, order.remaining.coerceAtLeast(0))
-    }
-
-    /**
-     * Exact item count to pull or carry on the next delivery trip for [order], bounded by [carryCapacity].
-     */
-    public fun nextTripQuantity(order: BuyOrder, carryCapacity: Int): Int =
-        minOf(remainingFor(order), carryCapacity.coerceAtLeast(0))
-
-    /**
-     * Returns all partially delivered orders that still have undelivered items remaining.
-     */
-    public fun activeIncompleteOrders(): List<PartialOrderProgress> =
-        orders.values.filter { !it.isComplete }
-
-    /**
-     * Evaluates raw [candidates] through [ProfitChains] and proposes a player buy order for the highest-profit raw
-     * processing input whose post-processing margin clears [minMargin] within [reserveBalance] and [exposure] caps.
-     */
-    @JvmOverloads
-    public fun proposeInputBuyOrder(
-        economy: Economy,
-        candidates: Collection<Item>,
-        reserveBalance: Double = 0.0,
-        minMargin: Double = 0.25,
-        maxPostedOrders: Int = 2,
-        targetBatches: Int = 4,
-        exposure: ExposureLimits = ExposureLimits.UNLIMITED,
-        fairValue: FairValueTracker? = null,
-    ): BuyOrderProposal? {
-        if (posted.size >= maxPostedOrders) return null
-        val committed = MarketExposure.committedByItem(this)
-        val steps = ProfitChains.catalogFor(economy)
-        val postedItems = posted.map { it.inputItem }.toHashSet()
-        return candidates
-            .asSequence()
-            .filter { it !in postedItems }
-            .mapNotNull { input ->
-                val budget = MarketExposure.availableBudgetFor(
-                    input,
-                    economy.balance,
-                    reserveBalance,
-                    committed,
-                    exposure,
-                )
-                if (budget <= 0.0) return@mapNotNull null
-                evaluateInputOrderProposal(
-                    economy,
-                    input,
-                    steps,
-                    budget,
-                    minMargin,
-                    targetBatches,
-                    fairValue,
-                    exposure,
-                )
-            }
-            .maxByOrNull { it.expectedNetProfit }
-    }
-
-    /**
-     * Records a posted raw-input buy order so duplicate orders are not spammed.
-     */
-    public fun recordPostedOrder(proposal: BuyOrderProposal) {
-        posted += proposal
-    }
-
-    /**
-     * Marks a filled posted raw-input buy order for [inputItem] as claimed and removes it from [postedOrders] so the
-     * next processing cycle can post fresh orders cleanly.
-     */
-    public fun markPostedOrderClaimed(inputItem: Item): BuyOrderProposal? {
-        val index = posted.indexOfFirst { it.inputItem == inputItem }
-        if (index < 0) return null
-        totalOrdersClaimed++
-        return posted.removeAt(index)
-    }
-
-    /**
-     * Captures an immutable [AuctionBookSnapshot] of active listings, all tracked order progress (including finished
-     * entries), posted input orders and cumulative counters.
-     */
-    public fun snapshot(): AuctionBookSnapshot = AuctionBookSnapshot(
-        activeListings = listings.toList(),
-        orders = orders.values.toList(),
-        postedOrders = posted.toList(),
-        realizedProfit = realizedProfit,
-        totalSales = totalSales,
-        totalReprices = totalReprices,
-        totalFloorReclaims = totalFloorReclaims,
-        totalOrdersClaimed = totalOrdersClaimed,
+    public data class Snapshot @JvmOverloads constructor(
+        public val auctions: List<OwnAuction> = emptyList(),
+        public val orders: List<OwnOrder> = emptyList(),
+        public val owed: Map<String, Int> = emptyMap(),
+        public val profit: Double = 0.0,
+        public val sales: Int = 0,
+        public val nextId: Int = 1,
     )
 
+    private var state = Snapshot()
+
+    public val auctions: List<OwnAuction> get() = state.auctions
+
+    public val orders: List<OwnOrder> get() = state.orders
+
+    public val profit: Double get() = state.profit
+
+    public val sales: Int get() = state.sales
+
+    public val hasFreeSlot: Boolean get() = auctions.size < options.auctionSlots
+
+    public val committed: Map<Item, Double>
+        get() = (auctions.map { it.item to it.price } + orders.map { it.input to it.quantity * it.unitPrice })
+            .groupingBy { it.first }
+            .fold(0.0) { sum, (_, money) -> sum + money }
+
+    public fun list(item: Item, quantity: Int, price: Double, nowTicks: Long): OwnAuction {
+        val auction = OwnAuction(state.nextId, item, quantity, price, nowTicks)
+        state = state.copy(auctions = auctions + auction, nextId = state.nextId + 1)
+        return auction
+    }
+
     /**
-     * Restores active listings, partial order progress, posted orders and counters from [snapshot], replacing prior
-     * state and advancing the local id sequence past restored listings to prevent duplicate ids.
+     * Removes the auction that best fits a payment of [amount]; null when none is open.
      */
-    public fun restore(snapshot: AuctionBookSnapshot) {
-        listings.clear()
-        val seenIds = HashSet<String>()
-        for (entry in snapshot.activeListings) {
-            if (listings.size >= maxAuctionSlots) break
-            if (seenIds.add(entry.listingId)) listings += entry
-        }
-        orders.clear()
-        for (progress in snapshot.orders) {
-            orders[progress.orderId] = progress
-        }
-        posted.clear()
-        posted += snapshot.postedOrders
-        realizedProfit = snapshot.realizedProfit
-        totalSales = snapshot.totalSales
-        totalReprices = snapshot.totalReprices
-        totalFloorReclaims = snapshot.totalFloorReclaims
-        totalOrdersClaimed = snapshot.totalOrdersClaimed
-        val maxSuffix = listings
-            .mapNotNull { it.listingId.removePrefix("own-ah-").toIntOrNull() }
-            .maxOrNull() ?: 0
-        nextId = maxOf(nextId, maxSuffix + 1, listings.size + 1)
+    public fun sold(amount: Double): OwnAuction? {
+        val auction = auctions.minByOrNull {
+            minOf(abs(it.price * (1.0 - options.auctionTaxRate) - amount), abs(it.price - amount))
+        } ?: return null
+        state = state.copy(auctions = auctions - auction, profit = profit + amount, sales = sales + 1)
+        return auction
+    }
+
+    public fun expireOldest() {
+        val oldest = auctions.firstOrNull { !it.isExpired } ?: return
+        state = state.copy(auctions = auctions.map { if (it == oldest) it.copy(isExpired = true) else it })
+    }
+
+    public fun remove(auction: OwnAuction) {
+        state = state.copy(auctions = auctions.filter { it.id != auction.id })
+    }
+
+    /**
+     * The auctions that ran out or that somebody undercut.
+     */
+    public fun repricings(economy: Economy, nowTicks: Long): List<Repricing> = auctions.mapNotNull { auction ->
+        val isExpired = auction.isExpired || nowTicks - auction.listedAtTick >= options.listingTtlTicks
+        val rival = economy.cheapestAuction(auction.item, owner)?.unitPrice
+        val isUndercut = rival != null && rival < auction.unitPrice - 1.0E-6
+        if (!isExpired && !isUndercut) return@mapNotNull null
+        val price = options.undercut(minOf(auction.price, (rival ?: auction.unitPrice) * auction.quantity))
+        val instant = Trading.instantSale(economy, auction.item, auction.quantity).revenue
+        val isWorthIt = price >= options.minAuctionPrice && price * (1.0 - options.auctionTaxRate) > instant
+        Repricing(auction, price.takeIf { isWorthIt }, isExpired && !isUndercut)
+    }
+
+    public fun remaining(order: BuyOrder): Int = minOf(state.owed[order.id] ?: Int.MAX_VALUE, order.remaining)
+
+    public fun delivered(order: BuyOrder, count: Int) {
+        state = state.copy(owed = state.owed + (order.id to (remaining(order) - count).coerceAtLeast(0)))
+    }
+
+    /**
+     * The most profitable order for one of the [inputs] that the bot can afford to post.
+     */
+    @JvmOverloads
+    public fun proposeOrder(
+        economy: Economy,
+        inputs: Collection<Item>,
+        fairValue: FairValueTracker? = null,
+    ): OwnOrder? {
+        if (orders.size >= options.maxPostedOrders) return null
+        val steps = ProfitChains.catalogFor(economy)
+        return inputs.filter { input -> orders.none { it.input == input } }
+            .mapNotNull { propose(economy, it, steps, fairValue) }
+            .maxByOrNull { it.expectedProfit }
+    }
+
+    private fun propose(
+        economy: Economy,
+        input: Item,
+        steps: List<ConversionStep>,
+        fairValue: FairValueTracker?,
+    ): OwnOrder? {
+        val chain = ProfitChains.bestChain(economy, input, PROBE, steps)?.takeIf { it.steps.isNotEmpty() }
+            ?: return null
+        val isSlow = (fairValue?.velocity(chain.output) ?: 1.0) < options.exposure.minVelocity
+        if (chain.sale.channel == SaleChannel.AUCTION_HOUSE && isSlow) return null
+        val rival = Trading.bestOrderFor(economy, input, PROBE)?.unitPrice ?: 0.0
+        val bid = ceil(maxOf(Trading.directUnitPrice(economy, input), rival * 1.05, 1.0))
+        val earned = chain.netProfit / chain.consumed - bid
+        val budget = options.exposure.budgetFor(input, economy.balance, options.reserveBalance, committed)
+        val batch = chain.steps.first().conversion.inputCount
+        val quantity = minOf(chain.consumed, (budget / bid).toInt()) / batch * batch
+        if (earned <= 0.0 || earned < bid * options.minOrderMargin || quantity <= 0) return null
+        return OwnOrder(input, quantity, bid, chain.output, quantity * earned)
+    }
+
+    public fun post(order: OwnOrder) {
+        state = state.copy(orders = orders + order)
+    }
+
+    public fun claim(order: OwnOrder) {
+        state = state.copy(orders = orders - order)
+    }
+
+    public fun snapshot(): Snapshot = state
+
+    public fun restore(snapshot: Snapshot) {
+        state = snapshot
+    }
+
+    private companion object {
+        const val PROBE = 36
     }
 }

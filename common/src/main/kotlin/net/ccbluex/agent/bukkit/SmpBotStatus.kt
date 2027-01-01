@@ -22,102 +22,65 @@ package net.ccbluex.agent.bukkit
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ShulkerKind
+import net.ccbluex.agent.skills.games.smp.Smp
 import java.util.Locale
 
 /**
- * Immutable live ops telemetry snapshot for one SMP bot managed by [SmpHost], backing `/agent smp status [bot]` and
- * Java/Kotlin server inspection APIs.
+ * What one SMP bot is at and what it got done.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public data class SmpBotStatus @JvmOverloads constructor(
+public data class SmpBotStatus(
     public val name: String,
     public val role: Role,
     public val phase: String,
-    public val dimensionId: String,
-    public val balance: Double = 0.0,
-    public val netProfitPerMin: Double = 0.0,
-    public val activeListings: Int = 0,
-    public val salesCompleted: Int = 0,
-    public val shulkerCatalogCount: Int = 0,
-    public val kitShulkers: Int = 0,
-    public val commodityShulkers: Int = 0,
-    public val smithingUpgrades: Int = 0,
-    public val tableEnchants: Int = 0,
-    public val grindstoneDisenchants: Int = 0,
-    public val netheriteCrafted: Int = 0,
-    public val villagerTrades: Int = 0,
-    public val stasisRescues: Int = 0,
-    public val restoreCount: Int = 0,
+    public val dimension: String,
+    public val balance: Double,
+    public val profitPerMinute: Double,
+    public val auctions: Int,
+    public val sales: Int,
+    public val kitShulkers: Int,
+    public val goodsShulkers: Int,
+    public val done: Map<String, Int>,
 ) {
-    /**
-     * Compact single-line summary formatted for server chat and console output.
-     */
-    public fun formatLine(): String {
-        val roleTag = role.name.lowercase(Locale.ROOT)
-        val shortDim = dimensionId.removePrefix("minecraft:")
-        return String.format(
-            Locale.ROOT,
-            "%s [%s] %s (%s) bal=$%.0f $/m=%.0f ah=%d/%d shulkers=%d(%dk/%dc) " +
-                "prog=sm:%d/en:%d/gs:%d/ni:%d/vt:%d/st:%d restores=%d",
-            name,
-            roleTag,
-            phase,
-            shortDim,
-            balance,
-            netProfitPerMin,
-            activeListings,
-            salesCompleted,
-            shulkerCatalogCount,
-            kitShulkers,
-            commodityShulkers,
-            smithingUpgrades,
-            tableEnchants,
-            grindstoneDisenchants,
-            netheriteCrafted,
-            villagerTrades,
-            stasisRescues,
-            restoreCount,
-        )
-    }
+    override fun toString(): String = String.format(
+        Locale.ROOT,
+        "%s [%s] %s (%s) bal=$%.0f $/m=%.0f ah=%d/%d shulkers=%dk/%dc %s",
+        name,
+        role.name.lowercase(Locale.ROOT),
+        phase,
+        dimension.removePrefix("minecraft:"),
+        balance,
+        profitPerMinute,
+        auctions,
+        sales,
+        kitShulkers,
+        goodsShulkers,
+        done.entries.joinToString(" ") { "${it.key}:${it.value}" },
+    ).trim()
 
-    public companion object {
+    internal companion object {
         private const val TICKS_PER_MINUTE = 1_200.0
 
-        /**
-         * Captures a live [SmpBotStatus] snapshot from [entry].
-         */
-        @JvmStatic
-        public fun from(entry: SmpHost.ManagedBot): SmpBotStatus {
-            val smp = entry.smp
-            val snap = smp.snapshot()
-            val auctions = smp.auctionMetrics
-            val renewal = smp.renewalMetrics
-            val party = smp.partyMetrics
-            val catalog = smp.shulkerCatalog()
-            val ticks = smp.ticksElapsed
-            val realized = auctions.realizedProfit + snap.farmYields.sumOf { it.realizedValue }
-            val perMin = if (ticks > 0L) realized / (ticks.toDouble() / TICKS_PER_MINUTE) else 0.0
+        fun of(name: String, smp: Smp): SmpBotStatus {
+            val session = smp.session
+            val snapshot = smp.snapshot()
+            val profit = snapshot?.let { it.auctions.profit + it.farmYields.values.sumOf { farm -> farm.value } } ?: 0.0
+            val shulkers = snapshot?.shulkers.orEmpty()
             return SmpBotStatus(
-                name = entry.name,
-                role = snap.party.role,
+                name = name,
+                role = smp.config.party.role,
                 phase = smp.phase,
-                dimensionId = smp.activeDimension,
-                balance = smp.currentBalance,
-                netProfitPerMin = perMin,
-                activeListings = auctions.activeSlots,
-                salesCompleted = auctions.salesCompleted,
-                shulkerCatalogCount = catalog.size,
-                kitShulkers = catalog.count { it.kind == ShulkerKind.PVP_KIT },
-                commodityShulkers = catalog.count { it.kind == ShulkerKind.COMMODITY },
-                smithingUpgrades = renewal.smithingUpgrades,
-                tableEnchants = renewal.tableEnchants,
-                grindstoneDisenchants = renewal.grindstoneDisenchants,
-                netheriteCrafted = renewal.netheriteIngotsCrafted + renewal.templatesDuplicated,
-                villagerTrades = renewal.villagerTrades,
-                stasisRescues = party.stasisRescues,
-                restoreCount = entry.restoreCount,
+                dimension = session?.stash?.dimensionId ?: smp.config.stash.dimensionId,
+                balance = session?.economy?.balance ?: snapshot?.market?.balance ?: 0.0,
+                profitPerMinute = profit * TICKS_PER_MINUTE / (snapshot?.ticks ?: 0L).coerceAtLeast(1L),
+                auctions = snapshot?.auctions?.auctions.orEmpty().size,
+                sales = snapshot?.auctions?.sales ?: 0,
+                kitShulkers = shulkers.count { it.kind == ShulkerKind.PVP_KIT },
+                goodsShulkers = shulkers.count { it.kind == ShulkerKind.COMMODITY },
+                done = session?.doneTasks.orEmpty(),
             )
         }
     }

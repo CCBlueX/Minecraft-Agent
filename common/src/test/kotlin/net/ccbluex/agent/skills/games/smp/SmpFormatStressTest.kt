@@ -44,11 +44,8 @@ import kotlin.test.assertTrue
 import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
- * Multi-profile format stress suite covering authentic Economy, Lifesteal and Co-op SMP scoreboard, actionbar, chat
- * and chest-menu tooltip variations: abbreviated scales (`1.25B`, `999.9k`, `2.5T`), Unicode small-caps & MiniMessage
- * gradients, stacked multipliers, multi-line combat timers, expired AH claim menus and strict TPA security matrices.
- *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 class SmpFormatStressTest {
 
@@ -59,7 +56,7 @@ class SmpFormatStressTest {
     }
 
     @Test
-    fun `economy profile handles abbreviated balances, small caps, MiniMessage tags and stacked multipliers`() {
+    fun `reads scaled balances, small capitals, gradients and stacked multipliers off a scoreboard`() {
         val sidebar = listOf(
             "<gradient:#ff6f61:#d92323>ᴇᴄᴏɴᴏᴍʏ ꜱᴍᴘ</gradient>",
             "§7￦ §fᴍᴏɴᴇʏ: §a$1.25ʙ",
@@ -72,16 +69,19 @@ class SmpFormatStressTest {
         assertTrue(ServerEvent.BalanceUpdated(1_250_000_000.0) in events, "1.25B balance: $events")
         assertTrue(ServerEvent.SecondaryCurrencyUpdated(999_900.0) in events, "999.9k shards: $events")
         assertTrue(ServerEvent.MultiplierUpdated("blocks", 2.5) in events, "additive 2.5x blocks: $events")
-        assertTrue(ServerEvent.MultiplierUpdated("event", 1.5) in events, "event stack 1.5x: $events")
+        assertTrue(ServerEvent.MultiplierUpdated("event", 1.5, isBoost = true) in events, "event stack 1.5x: $events")
         assertTrue(ServerEvent.MultiplierUpdated("crops", 3.0) in events, "multiplicative 3.0x crops: $events")
 
         val base = object : Economy {
             override val balance: Double = 0.0
             override fun sellMultiplier(category: String): Double = 1.0
         }
-        val cache = MarketCache()
-        for (event in events) cache.applyEvent(event, nowTicks = 10L)
-        val view = cache.view(base, nowTicks = 11L)
+        val server = MockSmpServer()
+        val smp = smpOf(server.senses)
+        server.runFor(smp, 1)
+        val market = assertNotNull(smp.session).trader.market
+        assertEquals(events, smp.onScoreboard(sidebar))
+        val view = market.view(base)
         assertEquals(1_250_000_000.0, view.balance, 1e-3)
         assertEquals(999_900.0, view.secondaryBalance, 1e-3)
         assertEquals(3.75, view.sellMultiplier("blocks"), 1e-6)
@@ -89,7 +89,7 @@ class SmpFormatStressTest {
     }
 
     @Test
-    fun `lifesteal profile parses multi-line combat timers, mm-ss timers, unicode actionbar and hearts`() {
+    fun `reads combat timers and hearts in every form and a sale, an expiry and an alarm in the chat`() {
         val multiLineSidebar = listOf(
             "§c§lʟɪꜰᴇꜱᴛᴇᴀʟ",
             "§7• §fʜᴇᴀʀᴛꜱ:",
@@ -105,7 +105,7 @@ class SmpFormatStressTest {
         assertEquals(listOf(ServerEvent.CombatTagUpdated(300)), actionbar)
 
         val saleChat = sampleRules.parse("§aBuyerOne bought your auction for $999.9k!")
-        assertEquals(listOf(ServerEvent.SaleCompleted(999_900.0, "auction")), saleChat)
+        assertEquals(listOf(ServerEvent.AuctionSold(999_900.0)), saleChat)
 
         val expiredChat = sampleRules.parse("§eYour listing has expired! Claim it in /ah expired.")
         assertTrue(expiredChat.any { it is ServerEvent.AuctionExpired }, "expired notice: $expiredChat")
@@ -115,7 +115,7 @@ class SmpFormatStressTest {
     }
 
     @Test
-    fun `menu scanner filters small-caps chrome and classifies expired auction claim slots`() {
+    fun `reads listings and orders in small capitals and leaves buttons and expired auctions out`() {
         val expiredStack = tooltipStack(
             Items.DRIED_KELP_BLOCK,
             count = 16,
@@ -146,50 +146,56 @@ class SmpFormatStressTest {
                 slot(26, navNext),
             ),
         )
-        val listings = MenuScanner.readListings(menu, ListingSource.AUCTION)
+        val listings = MenuScanner().listings(menu, ListingSource.AUCTION)
         assertTrue(
             listings.any { it.stack.`is`(Items.BAMBOO_BLOCK) && it.price == 999_900.0 && it.seller == "MerchantTwo" },
             "parsed small-caps 999.9k listing: $listings",
         )
         assertFalse(listings.any { it.stack.`is`(Items.ARROW) || it.stack.`is`(Items.CHEST) }, "filtered nav chrome")
 
-        val orders = MenuScanner.readBuyOrders(menu)
+        val orders = MenuScanner().buyOrders(menu)
         val order = assertNotNull(orders.firstOrNull { it.item == Items.SUGAR_CANE })
         assertEquals(1250.0, order.unitPrice, 1e-6)
         assertEquals(128, order.remaining)
         assertEquals("BulkBuyer", order.buyer)
 
-        val expiredSlots = MenuScanner.readExpiredSlots(menu)
-        assertEquals(listOf(0), expiredSlots.map { it.index })
-        assertEquals(2_500_000_000_000.0, PriceParser.parseAmount("$2.5T"))
+        assertFalse(listings.any { it.stack.`is`(Items.DRIED_KELP_BLOCK) }, "an expired auction is not for sale")
+        assertEquals(2_500_000_000_000.0, PriceParser.DEFAULT.parseAmount("$2.5T"))
     }
 
     @Test
-    fun `party TPA guard enforces allowlist, combat-tag, unbanked-loot and expiry matrix`() {
+    fun `accepts only a teammate's teleport, in time, outside of fights and without loot`() {
         val server = MockSmpServer(mode = Mode.COOP)
         val party = PartyOptions(role = Role.WATCHER, trustedTeammates = setOf("TrustedAlly"), tpaExpiryTicks = 200L)
-        val untrusted = ServerEvent.TpaOffer("RandomTrapper", isHere = true)
+        val smp = smpOf(server.senses, Options(mode = Mode.COOP), party = party)
+        server.runFor(smp, 1)
+        val team = assertNotNull(smp.session).team
         val trusted = ServerEvent.TpaOffer("TrustedAlly", isHere = true)
-        fun eval(offer: ServerEvent.TpaOffer, nowTicks: Long = 20L): TpaVerdict = Party.evaluateTpaOffer(
-            offer = offer,
-            receivedAtTick = 10L,
-            nowTicks = nowTicks,
-            agent = server.agent,
-            senses = server.senses,
-            mode = Mode.COOP,
-            options = party,
-        )
 
-        assertEquals(TpaVerdict.DENY_UNTRUSTED, eval(untrusted))
-        assertEquals(TpaVerdict.ACCEPT, eval(trusted))
-        assertEquals(TpaVerdict.EXPIRED, eval(trusted, nowTicks = 220L))
+        assertFalse(team.isWelcome(ServerEvent.TpaOffer("RandomTrapper", isHere = true)))
+        assertTrue(team.isWelcome(trusted))
 
         server.combatTagTicks = 80
-        assertEquals(TpaVerdict.DENY_COMBAT_TAGGED, eval(trusted))
+        assertFalse(team.isWelcome(trusted))
         server.combatTagTicks = 0
+        assertTrue(team.isWelcome(trusted))
 
         server.giveItem(Items.DIAMOND, 16)
-        assertEquals(TpaVerdict.DENY_UNBANKED_LOOT, eval(trusted))
+        assertFalse(team.isWelcome(trusted))
+    }
+
+    @Test
+    fun `a teleport request runs out`() {
+        val answers = mapOf(1L to Stat.TELEPORT_REQUESTS_EXPIRED, 200L to Stat.TELEPORT_REQUESTS_ACCEPTED)
+        for ((expiryTicks, answer) in answers) {
+            val server = MockSmpServer(mode = Mode.COOP)
+            val party = PartyOptions(trustedTeammates = setOf("TrustedAlly"), tpaExpiryTicks = expiryTicks)
+            val smp = smpOf(server.senses, Options(mode = Mode.COOP), party = party)
+            server.runFor(smp, 1)
+            smp.onServerEvent(ServerEvent.TpaOffer("TrustedAlly", isHere = true))
+            server.runFor(smp, 1)
+            assertEquals(1, smp.count(answer), "after $expiryTicks ticks")
+        }
     }
 
     private fun tooltipStack(

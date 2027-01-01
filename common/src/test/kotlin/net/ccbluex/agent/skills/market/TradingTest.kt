@@ -25,16 +25,13 @@ import net.ccbluex.agent.world.item.Items
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * Verifies profit decisions over virtual economies: category multipliers, order-book depth limits, raw-versus-processed
- * margin traps, arbitrage flips, buy-versus-mine trade-offs and cash-crop selection.
- *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 class TradingTest {
 
@@ -59,7 +56,7 @@ class TradingTest {
     }
 
     @Test
-    fun `processing trap avoids negative kelp margin at low multiplier and flips profitable at high multiplier`() {
+    fun `packs dried kelp only when the blocks pay more than their cost`() {
         val conversion = Conversion(
             input = Items.DRIED_KELP,
             inputCount = 9,
@@ -71,35 +68,34 @@ class TradingTest {
             SellQuote(Items.DRIED_KELP, 10.0, "crops"),
             SellQuote(Items.DRIED_KELP_BLOCK, 120.0, "blocks"),
         )
-        // At 1.5x blocks multiplier: block pays 180 - 120 cost = 60 net < 9 * 10 = 90 raw -> sell raw!
-        val lowMult = TestEconomy(
+        val low = TestEconomy(
             balance = 500.0,
             multipliers = mapOf("blocks" to 1.5, "crops" to 1.0),
             sellQuotes = quotes,
             conversions = listOf(conversion),
         )
-        val rawPlan = Trading.bestSalePlan(lowMult, Items.DRIED_KELP, 90)
-        assertIs<TradePlan.DirectSell>(rawPlan)
-        assertEquals(Items.DRIED_KELP, rawPlan.item)
-        assertEquals(900.0, rawPlan.expectedRevenue)
+        val raw = assertNotNull(ProfitChains.bestChain(low, Items.DRIED_KELP, 90))
+        assertTrue(raw.steps.isEmpty())
+        assertEquals(Items.DRIED_KELP, raw.output)
+        assertEquals(SaleChannel.DIRECT_SELL, raw.sale.channel)
+        assertEquals(900.0, raw.netProfit, 1e-6)
 
-        // At 2.8x blocks multiplier: block pays 336 - 120 cost = 216 net > 90 raw -> process into blocks!
-        val highMult = TestEconomy(
+        val high = TestEconomy(
             balance = 500.0,
             multipliers = mapOf("blocks" to 2.8, "crops" to 1.0),
             sellQuotes = quotes,
             conversions = listOf(conversion),
         )
-        val processed = Trading.bestSalePlan(highMult, Items.DRIED_KELP, 90)
-        assertIs<TradePlan.ProcessAndSell>(processed)
-        assertEquals(10, processed.batches)
-        assertEquals(SaleChannel.DIRECT_SELL, processed.channel)
-        assertEquals(2160.0, processed.expectedNetProfit, 1e-6)
-        assertEquals(900.0, processed.rawAlternative, 1e-6)
+        val processed = assertNotNull(ProfitChains.bestChain(high, Items.DRIED_KELP, 90))
+        assertEquals(listOf(conversion), processed.steps.map { it.conversion })
+        assertEquals(10, processed.produced)
+        assertEquals(SaleChannel.DIRECT_SELL, processed.sale.channel)
+        assertEquals(2160.0, processed.netProfit, 1e-6)
+        assertEquals(900.0, Trading.instantSale(high, Items.DRIED_KELP, processed.consumed).revenue, 1e-6)
     }
 
     @Test
-    fun `bestSalePlan prefers open buy orders over direct sell while ignoring exhausted orders`() {
+    fun `sells to the best open order first and the rest to the server`() {
         val economy = TestEconomy(
             balance = 200.0,
             sellQuotes = listOf(SellQuote(Items.BAMBOO_BLOCK, 60.0, "blocks")),
@@ -108,16 +104,15 @@ class TradingTest {
                 BuyOrder("active", Items.BAMBOO_BLOCK, 95.0, remaining = 40),
             ),
         )
-        val plan = Trading.bestSalePlan(economy, Items.BAMBOO_BLOCK, 64)
-        assertIs<TradePlan.FulfillOrder>(plan)
-        assertEquals("active", plan.order.id)
-        assertEquals(40, plan.quantity)
-        assertEquals(3800.0, plan.expectedRevenue)
-        assertEquals(1400.0, plan.marginOverDirect)
+        val sale = Trading.instantSale(economy, Items.BAMBOO_BLOCK, 64)
+        assertEquals(SaleChannel.BUY_ORDER, sale.channel)
+        assertEquals("active", sale.order?.id)
+        assertEquals(3800.0 + 24 * 60.0, sale.revenue)
+        assertEquals(1400.0, sale.revenue - 64 * Trading.directUnitPrice(economy, Items.BAMBOO_BLOCK))
     }
 
     @Test
-    fun `bestFlips ranks profitable auction-to-order arbitrage while keeping reserve balance intact`() {
+    fun `finds listings that an open order pays more for and keeps the reserve`() {
         val economy = TestEconomy(
             balance = 2000.0,
             buyOrders = listOf(
@@ -136,52 +131,31 @@ class TradingTest {
                 Listing("no-margin", TestInventories.stack(Items.BAMBOO_BLOCK, 16), 1250.0, ListingSource.SHOP),
             ),
         )
-        val flips = Trading.bestFlips(
-            economy = economy,
-            minMargin = 0.2,
-            minProfit = 100.0,
-            reserveBalance = 500.0,
-        )
-        assertEquals(2, flips.size)
-        assertEquals("cheap-kelp", flips[0].listing.id)
-        assertEquals(820.0, flips[0].expectedProfit)
-        assertEquals("cheap-bamboo", flips[1].listing.id)
-        assertEquals(480.0, flips[1].expectedProfit)
+        val options = EconomyOptions(reserveBalance = 500.0, minMargin = 0.2, minProfit = 100.0)
+        val flips = Arbitrage.find(economy, options, steps = emptyList())
+        assertEquals(listOf("cheap-kelp", "cheap-bamboo"), flips.map { it.listing.id })
+        assertEquals(listOf(820.0, 480.0), flips.map { it.netProfit })
+        assertTrue(flips.all { it.plan.steps.isEmpty() && it.plan.sale.channel == SaleChannel.BUY_ORDER })
     }
 
     @Test
-    fun `shouldBuyInsteadOfMine compares purchase price against opportunity cost`() {
+    fun `buys the cheapest match that leaves the reserve alone`() {
         val economy = TestEconomy(
-            balance = 5000.0,
+            balance = 2500.0,
             listings = listOf(
+                Listing("dear", TestInventories.stack(Items.DIAMOND_PICKAXE, 1), 1700.0, ListingSource.AUCTION),
                 Listing("pick", TestInventories.stack(Items.DIAMOND_PICKAXE, 1), 1500.0, ListingSource.SHOP),
+                Listing("sword", TestInventories.stack(Items.DIAMOND_SWORD, 1), 10.0, ListingSource.SHOP),
             ),
         )
-        // Earning $20/s: 120s of mining costs $2400 > $1500 -> buy!
-        val buy = Trading.shouldBuyInsteadOfMine(
-            economy = economy,
-            match = ItemMatch.of(Items.DIAMOND_PICKAXE),
-            miningSeconds = 120.0,
-            earningRatePerSecond = 20.0,
-            reserveBalance = 1000.0,
-        )
-        assertNotNull(buy)
-        assertEquals("pick", buy.listing.id)
-
-        // Earning $5/s: 120s costs $600 < $1500 -> mine instead!
-        val mine = Trading.shouldBuyInsteadOfMine(
-            economy = economy,
-            match = ItemMatch.of(Items.DIAMOND_PICKAXE),
-            miningSeconds = 120.0,
-            earningRatePerSecond = 5.0,
-            reserveBalance = 1000.0,
-        )
-        assertNull(mine)
+        val pickaxe = ItemMatch.of(Items.DIAMOND_PICKAXE)
+        assertEquals("pick", Trading.bestPurchase(economy, pickaxe, reserveBalance = 1000.0)?.id)
+        assertNull(Trading.bestPurchase(economy, pickaxe, reserveBalance = 1001.0))
     }
 
     @Test
-    fun `bestCropToFarm tracks active buy orders and multipliers`() {
-        val candidates = listOf(Items.BAMBOO, Items.SUGAR_CANE, Items.WHEAT)
+    fun `a crop is worth what its best product sells for`() {
+        val yields = mapOf(Items.BAMBOO to 4.0, Items.SUGAR_CANE to 2.0, Items.WHEAT to 1.0)
         val economy = TestEconomy(
             balance = 1000.0,
             multipliers = mapOf("blocks" to 2.0, "crops" to 1.0),
@@ -193,18 +167,18 @@ class TradingTest {
             ),
             conversions = listOf(Conversion(Items.BAMBOO, 9, Items.BAMBOO_BLOCK, 1, 0.0)),
         )
-        // Bamboo -> 45*2 / 9 = 10/unit * yield 4 = 40/harvest vs Sugar Cane 8 * 2 = 16/harvest
-        val pick = Trading.bestCropToFarm(
-            economy = economy,
-            candidates = candidates,
-            yieldPerHarvest = mapOf(Items.BAMBOO to 4.0, Items.SUGAR_CANE to 2.0, Items.WHEAT to 1.0),
-        )
-        assertEquals(Items.BAMBOO, pick)
-        assertTrue(Trading.bestSalePlan(economy, Items.BAMBOO, 27) is TradePlan.ProcessAndSell)
+        val harvests = yields.mapValues { (crop, count) ->
+            val plan = assertNotNull(ProfitChains.bestChain(economy, crop, 27))
+            plan.netProfit / plan.consumed * count
+        }
+        assertEquals(Items.BAMBOO, harvests.maxBy { it.value }.key)
+        assertEquals(40.0, harvests.getValue(Items.BAMBOO), 1e-6)
+        assertEquals(16.0, harvests.getValue(Items.SUGAR_CANE), 1e-6)
+        assertEquals(1, ProfitChains.bestChain(economy, Items.BAMBOO, 27)?.steps?.size)
     }
 
     @Test
-    fun `bestAuctionListing undercuts cheapest auction after tax and rejects when direct sell wins`() {
+    fun `undercuts the cheapest auction unless selling at once pays more after tax`() {
         val highAh = TestEconomy(
             balance = 500.0,
             sellQuotes = listOf(SellQuote(Items.BAMBOO_BLOCK, 50.0, "blocks")),
@@ -213,38 +187,20 @@ class TradingTest {
                 Listing("ah-2", TestInventories.stack(Items.BAMBOO_BLOCK, 16), 4000.0, ListingSource.AUCTION),
             ),
         )
-        // Market cheapest unit is $200/block -> 16 blocks = $3200; 5% undercut = $3040; after 5% tax = $2888 >> $800 direct
-        val plan = assertNotNull(
-            Trading.bestAuctionListing(
-                economy = highAh,
-                item = Items.BAMBOO_BLOCK,
-                quantity = 16,
-                taxRate = 0.05,
-                undercutRatio = 0.05,
-                minPremiumOverDirect = 0.25,
-            ),
-        )
-        assertEquals(3040.0, plan.listPrice, 1e-6)
-        assertEquals(2888.0, plan.expectedNetRevenue, 1e-6)
-        assertEquals(800.0, plan.directAlternative, 1e-6)
-        assertEquals(200.0, plan.marketUnitPrice, 1e-6)
+        val options = EconomyOptions(auctionTaxRate = 0.05, auctionUndercutRatio = 0.05, minAuctionPremium = 0.25)
+        val sale = assertNotNull(Trading.auctionSale(highAh, Items.BAMBOO_BLOCK, 16, options))
+        assertEquals(SaleChannel.AUCTION_HOUSE, sale.channel)
+        assertEquals(3040.0, assertNotNull(sale.listPrice), 1e-6)
+        assertEquals(2888.0, sale.revenue, 1e-6)
+        assertEquals(800.0, Trading.instantSale(highAh, Items.BAMBOO_BLOCK, 16).revenue, 1e-6)
+        assertEquals(200.0, highAh.cheapestAuction(Items.BAMBOO_BLOCK)?.unitPrice)
 
-        // When direct sell ($190 * 16 = $3040) beats after-tax AH ($2888), reject auction listing
         val highDirect = TestEconomy(
             balance = 500.0,
             sellQuotes = listOf(SellQuote(Items.BAMBOO_BLOCK, 190.0, "blocks")),
             listings = highAh.listings,
         )
-        assertNull(
-            Trading.bestAuctionListing(
-                economy = highDirect,
-                item = Items.BAMBOO_BLOCK,
-                quantity = 16,
-                taxRate = 0.05,
-                undercutRatio = 0.05,
-                minPremiumOverDirect = 0.25,
-            ),
-        )
+        assertNull(Trading.auctionSale(highDirect, Items.BAMBOO_BLOCK, 16, options))
     }
 
     private class TestEconomy(

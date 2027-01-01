@@ -20,80 +20,20 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.ExperimentalAgentApi
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.skills.market.AuctionBookSnapshot
-import net.ccbluex.agent.skills.market.FairValueSnapshot
+import net.ccbluex.agent.skills.market.AuctionBook
 
 /**
- * Immutable persistence record of base, vault and compromised coordinates across reconnects and dimensions.
+ * What a bot still knows after a restart.
  *
  * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class StashSnapshot @JvmOverloads constructor(
-    public val stash: StashState = StashState(),
-    public val serverHome: BlockPos? = null,
-    public val landingPos: BlockPos? = null,
-    public val baseBuilt: Boolean = false,
-    public val compromisedLocations: Set<BlockPos> = emptySet(),
-    public val dimensionId: String = stash.dimensionId,
-    public val dimensionStashes: Map<String, StashState> = emptyMap(),
-) {
-    /**
-     * Returns the saved [StashState] for [dimension], falling back to [stash] when its [StashState.dimensionId]
-     * matches; null when no vault is recorded in [dimension].
-     */
-    public fun stashFor(dimension: String): StashState? =
-        dimensionStashes[dimension] ?: stash.takeIf { it.dimensionId == dimension }
-}
-
-/**
- * Immutable persistence record of learned fair-value baselines, live balances and category multipliers.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class MarketSnapshot @JvmOverloads constructor(
-    public val fairValues: List<FairValueSnapshot> = emptyList(),
-    public val liveBalance: Double? = null,
-    public val liveSecondaryBalance: Double? = null,
-    public val globalMultiplier: Double? = null,
-    public val categoryMultipliers: Map<String, Double> = emptyMap(),
-    public val stackedMultipliers: Map<String, Double> = emptyMap(),
-)
-
-/**
- * Immutable persistence record of co-op party role, trusted roster, shared chest and pending TPA queue.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class PartySnapshot @JvmOverloads constructor(
-    public val role: Role = Role.GENERAL,
-    public val trustedTeammates: Set<String> = emptySet(),
-    public val sharedChest: BlockPos? = null,
-    public val pendingTpaOffers: List<PendingTpa> = emptyList(),
-)
-
-/**
- * Reconnect-resilient immutable snapshot of an [Smp] session: captures concealed base/vault and compromised
- * coordinates, active `/ah` slots and partial multi-trip buy-order progress, learned fair-value baselines, and the
- * co-op party roster so a fresh session resumes mid-run with zero duplicated listings or stranded items.
- *
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public data class SmpSnapshot @JvmOverloads constructor(
-    public val stash: StashSnapshot = StashSnapshot(),
-    public val auctions: AuctionBookSnapshot = AuctionBookSnapshot(),
+    public val bases: BasesSnapshot = BasesSnapshot(),
+    public val auctions: AuctionBook.Snapshot = AuctionBook.Snapshot(),
     public val market: MarketSnapshot = MarketSnapshot(),
-    public val party: PartySnapshot = PartySnapshot(),
-    public val savedAtTicks: Long = 0L,
-    public val version: Int = CURRENT_VERSION,
-    public val farmYields: List<FarmYieldReport> = emptyList(),
-    public val shulkerCatalog: List<ShulkerEntry> = emptyList(),
-) {
-    public companion object {
-        public const val CURRENT_VERSION: Int = 4
-    }
-}
+    public val farmYields: Map<FarmSource, FarmYield> = emptyMap(),
+    public val shulkers: List<ShulkerEntry> = emptyList(),
+    public val ticks: Long = 0L,
+)

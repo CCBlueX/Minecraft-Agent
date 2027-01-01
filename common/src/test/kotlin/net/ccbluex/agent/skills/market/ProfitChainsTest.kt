@@ -29,10 +29,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * Verifies [ProfitChains] multi-hop crafting/smelting optimization, fuel cost accounting, throughput (`$/min`)
- * comparison, finite buy-order depth capping and dynamic strategy pivots under multiplier shifts.
- *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 class ProfitChainsTest {
 
@@ -44,7 +42,7 @@ class ProfitChainsTest {
     }
 
     @Test
-    fun `evaluates 2-hop kelp to dried kelp block chain and pivots dynamically on multiplier shift`() {
+    fun `smokes and packs kelp only while the blocks pay more than fast bamboo`() {
         val quotes = listOf(
             SellQuote(Items.KELP, 8.0, "crops"),
             SellQuote(Items.DRIED_KELP, 12.0, "crops"),
@@ -52,51 +50,32 @@ class ProfitChainsTest {
             SellQuote(Items.BAMBOO, 10.0, "crops"),
             SellQuote(Items.BAMBOO_BLOCK, 20.0, "crops"),
         )
-        val coalListing = Listing("shop-coal", TestInventories.stack(Items.COAL, 8), 64.0, ListingSource.SHOP)
+        val coal = Listing("shop-coal", TestInventories.stack(Items.COAL, 8), 64.0, ListingSource.SHOP)
+        val plain = ChainEconomy(sellQuotes = quotes, listings = listOf(coal))
+        val boosted = ChainEconomy(multipliers = mapOf("blocks" to 2.8), sellQuotes = quotes, listings = listOf(coal))
 
-        // At 1.0x blocks: fast raw bamboo ($708/min) beats slow-smoked kelp block ($398/min)
-        val lowMult = ChainEconomy(
-            multipliers = mapOf("blocks" to 1.0, "crops" to 1.0),
-            sellQuotes = quotes,
-            listings = listOf(coalListing),
-        )
-        val lowStrategy = assertNotNull(
-            ProfitChains.bestStrategy(
-                economy = lowMult,
-                candidates = listOf(Items.BAMBOO, Items.KELP),
-                yieldPerMinute = mapOf(Items.BAMBOO to 72, Items.KELP to 72),
-            ),
-        )
-        assertEquals(Items.BAMBOO, lowStrategy.input, "at 1.0x, fast bamboo beats slow-smoked kelp in $/min")
+        val kelp = assertNotNull(ProfitChains.bestChain(boosted, Items.KELP, 36))
+        assertEquals(listOf(Items.DRIED_KELP, Items.DRIED_KELP_BLOCK), kelp.steps.map { it.conversion.output })
+        assertEquals(Items.DRIED_KELP_BLOCK, kelp.output)
+        assertEquals(4, kelp.produced)
+        assertTrue(kelp.netProfit > Trading.instantSale(boosted, Items.KELP, 36).revenue * 4.0, "$kelp")
 
-        // Blocks multiplier shifts to 2.8x -> kelp -> dried_kelp -> dried_kelp_block jumps to $980/block ($1110/min)!
-        val highMult = ChainEconomy(
-            multipliers = mapOf("blocks" to 2.8, "crops" to 1.0),
-            sellQuotes = quotes,
-            listings = listOf(coalListing),
-        )
-        val kelpChain = assertNotNull(ProfitChains.bestChain(highMult, Items.KELP, 36))
-        assertEquals(2, kelpChain.steps.size, "selected 2-hop kelp -> dried_kelp -> dried_kelp_block chain")
-        assertEquals(Items.DRIED_KELP_BLOCK, kelpChain.output)
-        assertEquals(4, kelpChain.economics.outputProduced)
-        assertTrue(
-            kelpChain.economics.expectedNetProfit > kelpChain.economics.rawAlternative * 4.0,
-            "2-hop kelp block chain greatly beats raw kelp: ${kelpChain.economics}",
-        )
-
-        val highStrategy = assertNotNull(
-            ProfitChains.bestStrategy(
-                economy = highMult,
-                candidates = listOf(Items.BAMBOO, Items.KELP),
-                yieldPerMinute = mapOf(Items.BAMBOO to 72, Items.KELP to 72),
-            ),
-        )
-        assertEquals(Items.DRIED_KELP_BLOCK, highStrategy.output, "pivoted to dried kelp block at 2.8x")
-        assertTrue(highStrategy.economics.profitPerMinute > lowStrategy.economics.profitPerMinute)
+        val before = bestHarvest(plain)
+        val after = bestHarvest(boosted)
+        assertEquals(Items.BAMBOO, before.input)
+        assertEquals(Items.DRIED_KELP_BLOCK, after.output)
+        assertTrue(profitPerMinuteOfFarming(after) > profitPerMinuteOfFarming(before))
     }
 
+    private fun bestHarvest(economy: Economy): ChainPlan = listOf(Items.BAMBOO, Items.KELP)
+        .mapNotNull { ProfitChains.bestChain(economy, it, 72) }
+        .maxBy(::profitPerMinuteOfFarming)
+
+    private fun profitPerMinuteOfFarming(plan: ChainPlan): Double =
+        plan.netProfit * TICKS_PER_MINUTE / (TICKS_PER_MINUTE + plan.ticks)
+
     @Test
-    fun `evaluates raw iron to iron block, sugar cane to paper, and wheat to hay or bread chains`() {
+    fun `finds the best product of iron, sugar cane and wheat`() {
         val economy = ChainEconomy(
             multipliers = mapOf("blocks" to 2.0, "crops" to 1.0),
             sellQuotes = listOf(
@@ -110,52 +89,49 @@ class ProfitChainsTest {
                 SellQuote(Items.BREAD, 45.0, "crops"),
             ),
         )
-        val ironPlan = assertNotNull(ProfitChains.bestChain(economy, Items.RAW_IRON, 18))
-        assertEquals(2, ironPlan.steps.size)
-        assertEquals(ironBlock, ironPlan.output)
-        assertEquals(2, ironPlan.economics.outputProduced)
-        assertEquals(880.0, ironPlan.economics.expectedNetProfit, 1e-6)
+        val iron = assertNotNull(ProfitChains.bestChain(economy, Items.RAW_IRON, 18))
+        assertEquals(2, iron.steps.size)
+        assertEquals(ironBlock, iron.output)
+        assertEquals(2, iron.produced)
+        assertEquals(880.0, iron.netProfit, 1e-6)
 
-        val canePlan = assertNotNull(ProfitChains.bestChain(economy, Items.SUGAR_CANE, 24))
-        assertEquals(Items.PAPER, canePlan.output)
-        assertEquals(24, canePlan.economics.outputProduced)
-        assertEquals(384.0, canePlan.economics.expectedNetProfit, 1e-6)
+        val cane = assertNotNull(ProfitChains.bestChain(economy, Items.SUGAR_CANE, 24))
+        assertEquals(Items.PAPER, cane.output)
+        assertEquals(24, cane.produced)
+        assertEquals(384.0, cane.netProfit, 1e-6)
 
-        // 9 wheat -> 3 bread ($135) beats 1 hay block ($100 at 2x)
-        val wheatPlan = assertNotNull(ProfitChains.bestChain(economy, Items.WHEAT, 18))
-        assertEquals(Items.BREAD, wheatPlan.output)
-        assertEquals(6, wheatPlan.economics.outputProduced)
-        assertEquals(270.0, wheatPlan.economics.expectedNetProfit, 1e-6)
+        val wheat = assertNotNull(ProfitChains.bestChain(economy, Items.WHEAT, 18))
+        assertEquals(Items.BREAD, wheat.output)
+        assertEquals(6, wheat.produced)
+        assertEquals(270.0, wheat.netProfit, 1e-6)
     }
 
     @Test
-    fun `accounts for finite buy-order depth and fuel costs`() {
-        val expensiveCoal = Listing("coal", TestInventories.stack(Items.COAL, 1), 80.0, ListingSource.SHOP)
+    fun `sells kelp raw when the fuel costs more than smoking earns`() {
         val economy = ChainEconomy(
             sellQuotes = listOf(
                 SellQuote(Items.KELP, 12.0, "crops"),
                 SellQuote(Items.DRIED_KELP, 15.0, "crops"),
             ),
-            buyOrders = listOf(
-                BuyOrder("ord-paper", Items.PAPER, 40.0, remaining = 6),
-            ),
-            listings = listOf(expensiveCoal),
+            listings = listOf(Listing("coal", TestInventories.stack(Items.COAL, 1), 80.0, ListingSource.SHOP)),
         )
-        // Fuel cost is $10/item in both furnace and smoker, so $15 dried - $10 = $5 < $12 raw -> keep raw kelp!
-        val kelpPlan = assertNotNull(ProfitChains.bestChain(economy, Items.KELP, 16))
-        assertTrue(kelpPlan.steps.isEmpty(), "rejects negative-margin smoke chain after fuel cost")
+        val kelp = assertNotNull(ProfitChains.bestChain(economy, Items.KELP, 16))
+        assertTrue(kelp.steps.isEmpty(), "$kelp")
+        assertEquals(192.0, kelp.netProfit, 1e-6)
+    }
 
-        // Sugar cane -> paper: 12 sugar cane makes 12 paper; only 6 fill the $40 order ($240) and remaining 6 sell at $0
-        val partialEconomy = ChainEconomy(
+    @Test
+    fun `sells to an order only what it still wants`() {
+        val economy = ChainEconomy(
             sellQuotes = listOf(
                 SellQuote(Items.SUGAR_CANE, 10.0, "crops"),
                 SellQuote(Items.PAPER, 5.0, "crops"),
             ),
             buyOrders = listOf(BuyOrder("ord-paper", Items.PAPER, 40.0, remaining = 6)),
         )
-        val paperPlan = assertNotNull(ProfitChains.bestChain(partialEconomy, Items.SUGAR_CANE, 12))
-        assertEquals(SaleChannel.BUY_ORDER, paperPlan.economics.channel)
-        assertEquals(270.0, paperPlan.economics.expectedNetProfit, 1e-6)
+        val paper = assertNotNull(ProfitChains.bestChain(economy, Items.SUGAR_CANE, 12))
+        assertEquals(SaleChannel.BUY_ORDER, paper.sale.channel)
+        assertEquals(270.0, paper.netProfit, 1e-6)
     }
 
     private class ChainEconomy(

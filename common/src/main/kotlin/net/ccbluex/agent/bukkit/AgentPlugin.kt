@@ -22,6 +22,7 @@
 package net.ccbluex.agent.bukkit
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.games.smp.SmpConfig
 import net.ccbluex.agent.skills.market.PartyMarketLedger
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
@@ -39,7 +40,8 @@ internal class AgentPlugin : JavaPlugin() {
 
     override fun onEnable() {
         MinecraftAgent.start(this)
-        val host = SmpHost.create(MinecraftAgent.bots(), File(dataFolder, "smp"), ledger = PartyMarketLedger())
+        val host = SmpHost(File(dataFolder, "smp"), SmpConfig().withLedger(PartyMarketLedger()))
+            .bind(MinecraftAgent.bots())
         smpHost = host
         val command = AgentCommand(MinecraftAgent.bots(), Skins(this), host)
         getCommand("agent")?.let {

@@ -24,7 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.Level
 
 /**
- * Functional role of a cataloged shulker box in [ShulkerCatalog].
+ * What a shulker box in the [ShulkerCatalog] holds.
  *
  * @agent gemini-4-neon
  */
@@ -36,7 +36,7 @@ public enum class ShulkerKind {
 }
 
 /**
- * Storage location where a cataloged shulker box currently resides.
+ * Where a shulker box in the [ShulkerCatalog] is.
  *
  * @agent gemini-4-neon
  */
@@ -49,8 +49,7 @@ public enum class ShulkerLocation {
 }
 
 /**
- * Immutable catalog record of one labeled kit, commodity or valuables shulker box persisted in schema v4
- * [SmpSnapshot]s across reconnects and restarts.
+ * One packed shulker box, known by its [label].
  *
  * @agent gemini-4-neon
  */
@@ -66,10 +65,10 @@ public data class ShulkerEntry @JvmOverloads constructor(
 )
 
 /**
- * Tracks labeled PvP-kit, commodity and valuables shulker boxes across inventory, `/ec`, vault chests and dimensions
- * so sessions never lose track of backup kits or bulk stock across restarts.
+ * The shulker boxes the bot packed, so that it still knows them after a restart.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public class ShulkerCatalog {
@@ -77,48 +76,25 @@ public class ShulkerCatalog {
     private val entries = LinkedHashMap<String, ShulkerEntry>()
 
     /**
-     * Number of currently cataloged shulker boxes.
-     */
-    public val size: Int
-        get() = entries.size
-
-    /**
-     * Records or updates [entry] keyed by its [ShulkerEntry.label].
+     * Adds [entry], in place of the one with the same label.
      */
     public fun record(entry: ShulkerEntry) {
         if (entry.label.isNotBlank()) entries[entry.label] = entry
     }
 
     /**
-     * Removes the shulker entry named [label]; returns true when an entry was removed.
+     * Forgets the shulker box named [label]; false when it was not known.
      */
     public fun remove(label: String): Boolean = entries.remove(label) != null
 
-    /**
-     * Returns all cataloged shulker entries matching [kind].
-     */
-    public fun byKind(kind: ShulkerKind): List<ShulkerEntry> = entries.values.filter { it.kind == kind }
+    public fun kitShulkers(): List<ShulkerEntry> = entries.values.filter { it.kind == ShulkerKind.PVP_KIT }
 
-    /**
-     * Returns all cataloged backup PvP-kit shulker entries.
-     */
-    public fun kitShulkers(): List<ShulkerEntry> = byKind(ShulkerKind.PVP_KIT)
+    public fun commodityShulkers(): List<ShulkerEntry> = entries.values.filter { it.kind == ShulkerKind.COMMODITY }
 
-    /**
-     * Returns all cataloged bulk commodity shulker entries.
-     */
-    public fun commodityShulkers(): List<ShulkerEntry> = byKind(ShulkerKind.COMMODITY)
-
-    /**
-     * Immutable list copy of all cataloged shulker entries for schema v4 [SmpSnapshot] persistence.
-     */
     public fun snapshot(): List<ShulkerEntry> = entries.values.toList()
 
-    /**
-     * Replaces this catalog with [saved] entries from an [SmpSnapshot].
-     */
     public fun restore(saved: List<ShulkerEntry>) {
         entries.clear()
-        for (entry in saved) record(entry)
+        saved.forEach(::record)
     }
 }

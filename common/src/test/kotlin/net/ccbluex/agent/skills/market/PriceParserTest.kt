@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.market
 
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.games.smp.samplePrices
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.item.Item
@@ -39,10 +40,8 @@ import kotlin.test.assertTrue
 import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
- * Verifies [PriceParser] against real server tooltip formats: legacy `§x` and hex color codes, currency symbols and
- * suffixes (`K`/`M`/`B`, `coins`, `shards`), labelled fields, delivery ratios, multipliers and dual buy/sell shops.
- *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 class PriceParserTest {
 
@@ -61,15 +60,15 @@ class PriceParserTest {
 
     @Test
     fun `parseAmount supports currency symbols, commas, suffixes and coin words`() {
-        assertEquals(1_250.0, PriceParser.parseAmount("$1,250"))
-        assertEquals(4_500.0, PriceParser.parseAmount("$4.5K"))
-        assertEquals(1_250_000.0, PriceParser.parseAmount("$1.25M"))
-        assertEquals(2_000_000_000.0, PriceParser.parseAmount("$2B"))
-        assertEquals(500.0, PriceParser.parseAmount("500 coins"))
-        assertEquals(12_500.0, PriceParser.parseAmount("12.5k"))
-        assertEquals(750.0, PriceParser.parseAmount("§x§5§5§F§F§5§5$750 each"))
-        assertNull(PriceParser.parseAmount("Expires in 12m 30s"))
-        assertNull(PriceParser.parseAmount("Page 2/5"))
+        assertEquals(1_250.0, PriceParser.DEFAULT.parseAmount("$1,250"))
+        assertEquals(4_500.0, PriceParser.DEFAULT.parseAmount("$4.5K"))
+        assertEquals(1_250_000.0, PriceParser.DEFAULT.parseAmount("$1.25M"))
+        assertEquals(2_000_000_000.0, PriceParser.DEFAULT.parseAmount("$2B"))
+        assertEquals(500.0, samplePrices.parseAmount("500 coins"))
+        assertEquals(12_500.0, PriceParser.DEFAULT.parseAmount("12.5k"))
+        assertEquals(750.0, PriceParser.DEFAULT.parseAmount("§x§5§5§F§F§5§5$750 each"))
+        assertNull(PriceParser.DEFAULT.parseAmount("Expires in 12m 30s"))
+        assertNull(PriceParser.DEFAULT.parseAmount("Page 2/5"))
     }
 
     @Test
@@ -84,7 +83,7 @@ class PriceParserTest {
                 "§7• §7Expires in 14m 20s",
             ),
         )
-        val listing = assertNotNull(PriceParser.toListing(stack, "ah-1", ListingSource.AUCTION))
+        val listing = assertNotNull(PriceParser.DEFAULT.toListing(stack, "ah-1", ListingSource.AUCTION))
         assertEquals(1_200.0, listing.price, 1e-6)
         assertEquals(16, listing.stack.count)
         assertEquals("TraderOne", listing.seller)
@@ -96,7 +95,7 @@ class PriceParserTest {
             name = "§dTotem",
             lore = listOf("§7Price: §d250 shards"),
         )
-        val shardListing = assertNotNull(PriceParser.toListing(shardStack, "shard-1", ListingSource.SHOP))
+        val shardListing = assertNotNull(samplePrices.toListing(shardStack, "shard-1", ListingSource.SHOP))
         assertEquals(250.0, shardListing.price, 1e-6)
         assertTrue(shardListing.secondaryCurrency)
     }
@@ -113,7 +112,7 @@ class PriceParserTest {
                 "§7Buyer: §fBuilder42",
             ),
         )
-        val order = assertNotNull(PriceParser.toBuyOrder(activeStack, "ord-1"))
+        val order = assertNotNull(PriceParser.DEFAULT.toBuyOrder(activeStack, "ord-1"))
         assertEquals(Items.DRIED_KELP_BLOCK, order.item)
         assertEquals(260.0, order.unitPrice, 1e-6)
         assertEquals(64, order.remaining)
@@ -125,7 +124,7 @@ class PriceParserTest {
             name = "§7Completed Order",
             lore = listOf("Unit: $120", "Delivered: 128/128"),
         )
-        assertNull(PriceParser.toBuyOrder(filledStack, "ord-done"))
+        assertNull(PriceParser.DEFAULT.toBuyOrder(filledStack, "ord-done"))
     }
 
     @Test
@@ -140,15 +139,15 @@ class PriceParserTest {
                 "§bMultiplier: §a2.4x",
             ),
         )
-        val parsed = PriceParser.parseTooltip(shopStack)
+        val parsed = PriceParser.DEFAULT.parseTooltip(shopStack)
         assertEquals(140.0, parsed.price)
         assertEquals(50.0, parsed.sellPrice)
         assertEquals(2.4, parsed.multiplier)
 
-        val listing = assertNotNull(PriceParser.toListing(shopStack, "shop-bamboo", ListingSource.SHOP, "Blocks"))
+        val listing = assertNotNull(PriceParser.DEFAULT.toListing(shopStack, "shop-1", ListingSource.SHOP, "Blocks"))
         assertEquals(140.0, listing.price, 1e-6)
 
-        val quote = assertNotNull(PriceParser.toSellQuote(shopStack, "blocks"))
+        val quote = assertNotNull(PriceParser.DEFAULT.toSellQuote(shopStack, "blocks"))
         assertEquals(50.0, quote.unitPrice, 1e-6)
         assertEquals("blocks", quote.category)
 
@@ -158,8 +157,8 @@ class PriceParserTest {
             name = "§aSugar Cane",
             lore = listOf("§eSell: §f$18 each"),
         )
-        assertNull(PriceParser.toListing(sellOnly, "sell-only", ListingSource.SHOP))
-        assertEquals(18.0, assertNotNull(PriceParser.toSellQuote(sellOnly, "crops")).unitPrice, 1e-6)
+        assertNull(PriceParser.DEFAULT.toListing(sellOnly, "sell-only", ListingSource.SHOP))
+        assertEquals(18.0, assertNotNull(PriceParser.DEFAULT.toSellQuote(sellOnly, "crops")).unitPrice, 1e-6)
     }
 
     @Test
@@ -170,7 +169,7 @@ class PriceParserTest {
             name = "§aEmerald Order",
             lore = listOf("Unit: 1.5k", "Quantity: 120"),
         )
-        val order = assertNotNull(PriceParser.toBuyOrder(stack, "ord-em"))
+        val order = assertNotNull(PriceParser.DEFAULT.toBuyOrder(stack, "ord-em"))
         assertEquals(1_500.0, order.unitPrice, 1e-6)
         assertEquals(120, order.remaining)
     }

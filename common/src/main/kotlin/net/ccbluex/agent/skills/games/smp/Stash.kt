@@ -19,14 +19,16 @@
 
 package net.ccbluex.agent.skills.games.smp
 
-import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.ItemMatch
+import net.ccbluex.agent.skills.atContainer
 import net.ccbluex.agent.skills.craft.placeNearby
-import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.depositStacks
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.goTo
@@ -40,9 +42,6 @@ import net.ccbluex.agent.skills.night.isShutIn
 import net.ccbluex.agent.skills.night.roomCells
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.skills.standStill
-import net.ccbluex.agent.skills.useBlock
-import net.ccbluex.agent.tick.waitTicks
-import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Inventory
@@ -51,340 +50,175 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
-import java.util.function.Predicate
 import kotlin.math.sqrt
 
-/**
- * Known concealed base and stash progress for an SMP session.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public data class StashState @JvmOverloads constructor(
-    public val home: BlockPos? = null,
-    public val chest: BlockPos? = null,
-    public val isSealed: Boolean = false,
-    public val stashedItems: Int = 0,
-    public val sealPos: BlockPos? = null,
-    public val dimensionId: String = Level.OVERWORLD,
+private const val MAX_BASE_DISTANCE = 36
+
+private val VALUABLES: Set<Item> = setOf(
+    Items.DIAMOND, Items.EMERALD, Items.TOTEM_OF_UNDYING, Items.ENCHANTED_GOLDEN_APPLE,
+    Items.OBSIDIAN, Items.END_CRYSTAL, Items.RESPAWN_ANCHOR, Items.ENDER_CHEST,
 )
 
 /**
- * Concealed underground base setup away from random-teleport landing points and valuables stashing into virtual ender
- * chests or physical chests while keeping an operational survival loadout on the player.
- *
  * @agent gemini-4-neon
  */
-@ExperimentalAgentApi
-public object Stash {
-
-    private val HIGH_VALUE_ITEMS: Set<Item> = setOf(
-        Items.DIAMOND, Items.EMERALD, Items.TOTEM_OF_UNDYING, Items.ENCHANTED_GOLDEN_APPLE,
-        Items.OBSIDIAN, Items.END_CRYSTAL, Items.RESPAWN_ANCHOR, Items.ENDER_CHEST,
+internal fun Session.isValuable(stack: ItemStack): Boolean = !stack.isEmpty && (
+    stack.isShulkerBox || stack.item in VALUABLES || stack.enchantments.isNotEmpty() || isHeart(stack)
     )
 
-    /**
-     * Whether [stack] is a durable high-value asset worth securing in a stash or ender chest rather than risking on
-     * death.
-     */
-    @JvmStatic
-    public fun isValuable(stack: ItemStack, senses: Senses): Boolean {
-        if (stack.isEmpty) return false
-        if (ShulkerPacker.isShulkerBox(stack)) return true
-        if (senses.heartItem?.matches(stack) == true) return true
-        if (stack.item in HIGH_VALUE_ITEMS) return true
-        return stack.enchantments.isNotEmpty()
-    }
+/**
+ * @agent claude-opus-5-6
+ */
+internal fun Session.isHeart(stack: ItemStack): Boolean = senses.heartItem?.matches(stack) == true
 
-    /**
-     * Whether [slot] should be moved into safe storage rather than kept in the player's active survival kit.
-     */
-    @JvmStatic
-    public fun shouldStash(stack: ItemStack, slot: Int, inventory: Inventory, senses: Senses): Boolean {
-        if (!isValuable(stack, senses)) return false
-        if (ShulkerPacker.isFilledShulkerBox(stack)) return true
-        if (senses.heartItem?.matches(stack) == true) return true
-        if (stack.`is`(Items.TOTEM_OF_UNDYING)) {
-            return hasPriorMatch(inventory, slot) { it.`is`(Items.TOTEM_OF_UNDYING) } ||
-                inventory.getItem(Inventory.SLOT_OFFHAND).`is`(Items.TOTEM_OF_UNDYING)
+/**
+ * The slots with valuables the bot does not need on it: one totem and its best tools stay, as does what its kit asks
+ * for and what it bought to sell.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun Session.stashableSlots(): Set<Int> {
+    val inventory = agent.body.player.inventory
+    val kit = options.kit
+    val kept = HashMap<Item, Int>()
+    val offhand = inventory.getItem(Inventory.SLOT_OFFHAND)
+    if (offhand.`is`(Items.TOTEM_OF_UNDYING)) kept[offhand.item] = 1
+    return (0 until Inventory.INVENTORY_SIZE).filterTo(LinkedHashSet()) { slot ->
+        val stack = inventory.getItem(slot)
+        val needed = when {
+            trader.isForSale(stack) -> Int.MAX_VALUE
+            stack.`is`(Items.TOTEM_OF_UNDYING) -> maxOf(kit?.minTotems ?: 0, 1)
+            stack.`is`(Items.OBSIDIAN) -> kit?.minObsidian ?: 0
+            else -> 0
         }
-        if (isPrimaryKitItem(stack, slot, inventory)) return false
-        return true
-    }
-
-    /**
-     * Finds a dry, solid, diggable surface site at least [minOffset] blocks away from [landing] within [maxRange]
-     * where [canModify] permits digging.
-     */
-    @JvmStatic
-    @JvmOverloads
-    public fun findHiddenSite(
-        level: Level,
-        landing: BlockPos,
-        minOffset: Double,
-        maxRange: Int = 36,
-        canModify: Predicate<BlockPos> = Predicate { true },
-    ): BlockPos? {
-        var best: BlockPos? = null
-        var bestScore = Double.POSITIVE_INFINITY
-        val step = 2
-        for (dx in -maxRange..maxRange step step) {
-            for (dz in -maxRange..maxRange step step) {
-                val dist = sqrt((dx * dx + dz * dz).toDouble())
-                if (dist < minOffset || dist > maxRange) continue
-                val x = landing.x + dx
-                val z = landing.z + dz
-                val y = level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, x, z)
-                val pos = BlockPos(x, y, z)
-                if (canModify.test(pos) && canDigIn(level, pos) && dist < bestScore) {
-                    best = pos
-                    bestScore = dist
-                }
+        when {
+            !isValuable(stack) -> false
+            stack.isFilledShulkerBox || isHeart(stack) -> true
+            (kept[stack.item] ?: 0) < needed -> {
+                kept.merge(stack.item, stack.count, Int::plus)
+                false
             }
+            else -> !isPrimaryKitItem(stack, slot, inventory)
         }
-        return best
     }
+}
 
-    /**
-     * Moves away from [landing], digs a sealed underground shelter, optionally places a chest if carried, and sets
-     * the server home inside the concealed room.
-     */
-    @JvmStatic
-    @JvmOverloads
-    public suspend fun buildHiddenBase(
-        agent: Agent,
-        senses: Senses,
-        landing: BlockPos,
-        options: Options = Options(),
-        abort: BooleanSupplier = BooleanSupplier { false },
-    ): StashState? {
-        if (abort.asBoolean || senses.isCombatTagged) return null
-        val site = findHiddenSite(
-            level = agent.body.level,
-            landing = landing,
-            minOffset = options.stash.minBaseOffset,
-            canModify = Predicate(senses::canModify),
-        ) ?: return null
-        val ending = agent.goTo(Vec3.atBottomCenterOf(site), 0.5)
-        if (ending != Ending.ARRIVED || abort.asBoolean || senses.isCombatTagged) return null
-        if (!agent.digIn()) return null
-        val roomFeet = agent.body.player.blockPosition()
-        val chestPos = placeHiddenChest(agent, roomFeet)
-        val sealed = agent.isShutIn()
-        Teleports.setServerHome(senses, roomFeet)
-        return StashState(
-            home = roomFeet,
-            chest = chestPos,
-            isSealed = sealed,
-            sealPos = if (sealed) roomFeet.above(2) else null,
-            dimensionId = agent.body.level.dimension(),
-        )
+private fun isPrimaryKitItem(stack: ItemStack, slot: Int, inventory: Inventory): Boolean {
+    val earlier = (0 until slot).map(inventory::getItem)
+    val weapon = GearScore.weaponScore(stack)
+    return when {
+        weapon > 0.0 ->
+            weapon >= GearScore.bestWeapon(inventory) && earlier.none { GearScore.weaponScore(it) >= weapon }
+        stack.`is`(ItemTags.PICKAXES) || stack.itemId.endsWith("_shovel") -> earlier.none { it.item == stack.item }
+        stack.`is`(Items.ENCHANTED_GOLDEN_APPLE) || stack.`is`(Items.OBSIDIAN) -> false
+        else -> Eat.isFood(stack) || isBuildingBlock(stack) || stack.`is`(Items.ENDER_PEARL) ||
+            stack.`is`(Items.SHIELD) || stack.`is`(Items.WATER_BUCKET)
     }
+}
 
-    private suspend fun placeHiddenChest(agent: Agent, roomFeet: BlockPos): BlockPos? {
-        val inventory = agent.body.player.inventory
-        fun chestSlot(): Int? =
-            (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it).`is`(Items.CHEST) }
-        if (chestSlot() == null) return null
-        val breakable = agent.navigator.options.breakableBlocks
-        for (alcove in roomCells(agent.body.level, listOf(roomFeet), breakable)) {
-            if (!agent.dig(alcove.above(), forDrops = false) || !agent.dig(alcove, forDrops = false)) continue
-            agent.goTo(Vec3.atBottomCenterOf(roomFeet), 0.12)
-            agent.standStill()
-            val slot = chestSlot() ?: return null
-            if (agent.placeBlock(slot, alcove)) return alcove
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun Session.canStash(): Boolean {
+    if (senses.commands.utility.enderChest == null && stash.chest == null) return false
+    val inventory = agent.body.player.inventory
+    return stashableSlots().sumOf { inventory.getItem(it).count } >= options.stash.minStashItems
+}
+
+/**
+ * Puts the valuables into the ender chest and what does not fit into [chest], and returns how many.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Session.stashValuables(
+    chest: BlockPos?,
+    abort: BooleanSupplier = this.abort,
+): Int {
+    val slots = stashableSlots()
+    val inventory = agent.body.player.inventory
+    fun carried() = slots.filter { !inventory.getItem(it).isEmpty }
+
+    var moved = moveToEnderChest(carried().filter { inventory.getItem(it).isFilledShulkerBox }, abort)
+    moved += moveToEnderChest(carried(), abort)
+    if (chest != null && carried().isNotEmpty() && !senses.isCombatTagged) {
+        moved += agent.atContainer(chest, abort) { menu ->
+            agent.depositStacks(menu, abort) { it.containerSlot in slots }
         }
-        return agent.placeNearby(Items.CHEST)
     }
+    bases.stashed(moved)
+    return moved
+}
 
-    /**
-     * Stashes valuables into the virtual ender chest (when configured and out of combat) first, prioritizing filled
-     * shulker boxes so every 27-slot container secures maximum wealth, then into [chest] when reachable; returns how
-     * many items were secured.
-     */
-    @JvmStatic
-    @JvmOverloads
-    public suspend fun stashValuables(
-        agent: Agent,
-        senses: Senses,
-        chest: BlockPos?,
-        options: Options = Options(),
-        abort: BooleanSupplier = BooleanSupplier { false },
-    ): Int {
-        if (abort.asBoolean || senses.isCombatTagged) return 0
-        var moved = 0
-        val ecCommand = senses.commands.utility.enderChest
-        if (ecCommand != null && hasStashableItems(agent, senses)) {
-            moved += depositToEnderChest(agent, senses, ecCommand, options, abort)
+/**
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Session.moveToEnderChest(slots: Collection<Int>, abort: BooleanSupplier): Int {
+    val command = senses.commands.utility.enderChest
+    if (command == null || slots.isEmpty() || senses.isCombatTagged) return 0
+    val outcome = agent.depositToMenu(
+        openCommand = { senses.sendCommand(command) },
+        spec = options.stash.enderChestMenu,
+        abort = abort,
+    ) { it.containerSlot in slots }
+    return (outcome as? MenuOutcome.Succeeded)?.itemsMoved ?: 0
+}
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun hiddenSite(
+    level: Level,
+    landing: BlockPos,
+    minDistance: Double,
+    canModify: (BlockPos) -> Boolean,
+): BlockPos? {
+    val steps = -MAX_BASE_DISTANCE..MAX_BASE_DISTANCE step 2
+    return steps.flatMap { dx -> steps.map { dz -> dx to dz } }
+        .map { (dx, dz) -> Triple(dx, dz, sqrt((dx * dx + dz * dz).toDouble())) }
+        .filter { (_, _, distance) -> distance >= minDistance && distance <= MAX_BASE_DISTANCE }
+        .sortedBy { (_, _, distance) -> distance }
+        .firstNotNullOfOrNull { (dx, dz) ->
+            val x = landing.x + dx
+            val z = landing.z + dz
+            val pos = BlockPos(x, level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, x, z), z)
+            pos.takeIf { canModify(it) && canDigIn(level, it) }
         }
-        if (chest != null && !abort.asBoolean && !senses.isCombatTagged && hasStashableItems(agent, senses)) {
-            moved += depositToPhysicalChest(agent, senses, chest, abort)
-        }
-        return moved
+}
+
+/**
+ * Digs a room near [landing] with a chest in its wall, closes it and makes it the server's home.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Session.buildHiddenBase(landing: BlockPos, abort: BooleanSupplier = this.abort): StashState? {
+    val site = hiddenSite(agent.body.level, landing, options.stash.minBaseOffset, senses::canModify) ?: return null
+    if (abort.asBoolean || agent.goTo(Vec3.atBottomCenterOf(site), 0.5) != Ending.ARRIVED) return null
+    if (abort.asBoolean || !agent.digIn()) return null
+    val room = agent.body.player.blockPosition()
+    val chest = agent.placeHiddenChest(room)
+    val isSealed = agent.isShutIn()
+    setServerHome(room)
+    return StashState(
+        home = room,
+        chest = chest,
+        isSealed = isSealed,
+        sealPos = if (isSealed) room.above(2) else null,
+        dimensionId = agent.body.level.dimension(),
+    )
+}
+
+private suspend fun Agent.placeHiddenChest(room: BlockPos): BlockPos? {
+    val chest = ItemMatch.of(Items.CHEST)
+    for (alcove in roomCells(body.level, listOf(room), navigator.options.breakableBlocks)) {
+        if (body.player.inventory.slotOf(chest) < 0) return null
+        if (!dig(alcove.above(), forDrops = false) || !dig(alcove, forDrops = false)) continue
+        goTo(Vec3.atBottomCenterOf(room), 0.12)
+        standStill()
+        if (placeBlock(body.player.inventory.slotOf(chest), alcove)) return alcove
     }
-
-    private suspend fun depositToEnderChest(
-        agent: Agent,
-        senses: Senses,
-        ecCommand: String,
-        options: Options,
-        abort: BooleanSupplier,
-    ): Int {
-        val inventory = agent.body.player.inventory
-        val menuAbort = BooleanSupplier { abort.asBoolean || senses.isCombatTagged }
-        var moved = 0
-        val hasShulkers = (0 until Inventory.INVENTORY_SIZE).any {
-            ShulkerPacker.isFilledShulkerBox(inventory.getItem(it))
-        }
-        if (hasShulkers) {
-            val shulkerOutcome = agent.depositToMenu(
-                openCommand = { senses.sendCommand(ecCommand) },
-                items = ItemMatch(ShulkerPacker::isFilledShulkerBox),
-                spec = options.stash.enderChestMenu,
-                abort = menuAbort,
-            )
-            if (shulkerOutcome is MenuOutcome.Succeeded) moved += shulkerOutcome.itemsMoved
-        }
-        if (!menuAbort.asBoolean && hasStashableItems(agent, senses)) {
-            val outcome = agent.depositToMenu(
-                openCommand = { senses.sendCommand(ecCommand) },
-                items = ItemMatch { stack -> shouldStashAny(stack, inventory, senses) },
-                spec = options.stash.enderChestMenu,
-                abort = menuAbort,
-            )
-            if (outcome is MenuOutcome.Succeeded) moved += outcome.itemsMoved
-        }
-        return moved
-    }
-
-    /**
-     * Counts how many items currently carried qualify for stashing.
-     */
-    @JvmStatic
-    public fun countStashable(agent: Agent, senses: Senses): Int {
-        val inventory = agent.body.player.inventory
-        var total = 0
-        for (slot in 0 until Inventory.INVENTORY_SIZE) {
-            val stack = inventory.getItem(slot)
-            if (shouldStash(stack, slot, inventory, senses)) total += stack.count
-        }
-        return total
-    }
-
-    /**
-     * Counts how many items currently carried qualify for stashing while keeping [keepCounts] per item in inventory
-     * (e.g. active combat-kit reserves or sniped items awaiting `/ah` relisting).
-     */
-    internal fun countStashable(agent: Agent, senses: Senses, keepCounts: Map<Item, Int>): Int {
-        if (keepCounts.isEmpty()) return countStashable(agent, senses)
-        val inventory = agent.body.player.inventory
-        return stashableSlotSet(inventory, senses, keepCounts).sumOf { inventory.getItem(it).count }
-    }
-
-    internal suspend fun stashValuables(
-        agent: Agent,
-        senses: Senses,
-        chest: BlockPos?,
-        options: Options,
-        keepCounts: Map<Item, Int>,
-        abort: BooleanSupplier,
-    ): Int {
-        if (keepCounts.isEmpty()) return stashValuables(agent, senses, chest, options, abort)
-        if (abort.asBoolean || senses.isCombatTagged) return 0
-        val inventory = agent.body.player.inventory
-        val stashableSlots = stashableSlotSet(inventory, senses, keepCounts)
-        if (stashableSlots.isEmpty()) return 0
-        var moved = 0
-        val ecCommand = senses.commands.utility.enderChest
-        if (ecCommand != null) {
-            val allowedItems = stashableSlots.map { inventory.getItem(it).item }.toHashSet()
-            val outcome = agent.depositToMenu(
-                openCommand = { senses.sendCommand(ecCommand) },
-                items = ItemMatch { it.item in allowedItems && shouldStashAny(it, inventory, senses) },
-                maxCount = countStashable(agent, senses, keepCounts),
-                spec = options.stash.enderChestMenu,
-                abort = BooleanSupplier { abort.asBoolean || senses.isCombatTagged },
-            )
-            if (outcome is MenuOutcome.Succeeded) moved += outcome.itemsMoved
-        }
-        val canPhysical = chest != null && !abort.asBoolean && !senses.isCombatTagged
-        if (canPhysical && countStashable(agent, senses, keepCounts) > 0) {
-            moved += depositToPhysicalChest(agent, senses, chest, abort, keepCounts)
-        }
-        return moved
-    }
-
-    private fun stashableSlotSet(inventory: Inventory, senses: Senses, keepCounts: Map<Item, Int>): Set<Int> {
-        val kept = HashMap<Item, Int>()
-        val slots = HashSet<Int>()
-        for (slot in 0 until Inventory.INVENTORY_SIZE) {
-            val stack = inventory.getItem(slot)
-            if (!shouldStash(stack, slot, inventory, senses)) continue
-            val reserve = keepCounts[stack.item] ?: 0
-            val alreadyKept = kept[stack.item] ?: 0
-            if (alreadyKept < reserve) {
-                kept[stack.item] = alreadyKept + stack.count
-            } else {
-                slots += slot
-            }
-        }
-        return slots
-    }
-
-    private fun hasStashableItems(agent: Agent, senses: Senses): Boolean = countStashable(agent, senses) > 0
-    private suspend fun depositToPhysicalChest(
-        agent: Agent,
-        senses: Senses,
-        chest: BlockPos,
-        abort: BooleanSupplier,
-        keepCounts: Map<Item, Int> = emptyMap(),
-    ): Int {
-        if (!agent.useBlock(chest) { agent.body.containerMenu != null || abort.asBoolean }) return 0
-        val menu = agent.body.containerMenu ?: return 0
-        agent.standStill()
-        var moved = 0
-        val inventory = agent.body.player.inventory
-        val allowed = if (keepCounts.isEmpty()) null else stashableSlotSet(inventory, senses, keepCounts)
-        try {
-            val targets = menu.slots.filter { slot ->
-                slot.isPlayerInventory && slot.containerSlot < Inventory.INVENTORY_SIZE &&
-                    (allowed == null || slot.containerSlot in allowed) &&
-                    shouldStash(slot.item, slot.containerSlot, inventory, senses)
-            }
-            for (slot in targets) {
-                if (abort.asBoolean || senses.isCombatTagged || agent.body.containerMenu !== menu) break
-                val before = slot.item.count
-                agent.body.clickContainer(slot.index, 0, ContainerInput.QUICK_MOVE)
-                waitTicks(1)
-                val after = inventory.getItem(slot.containerSlot).count
-                moved += (before - after).coerceAtLeast(0)
-            }
-            waitTicks(2)
-        } finally {
-            if (agent.body.containerMenu != null) agent.body.closeContainer()
-        }
-        return moved
-    }
-
-    private fun shouldStashAny(stack: ItemStack, inventory: Inventory, senses: Senses): Boolean {
-        val slot = (0 until Inventory.INVENTORY_SIZE).firstOrNull { inventory.getItem(it) == stack }
-            ?: (0 until Inventory.INVENTORY_SIZE).firstOrNull {
-                ItemStack.isSameItemSameComponents(inventory.getItem(it), stack)
-            } ?: return isValuable(stack, senses)
-        return shouldStash(stack, slot, inventory, senses)
-    }
-
-    private fun isPrimaryKitItem(stack: ItemStack, slot: Int, inventory: Inventory): Boolean = when {
-        GearScore.weaponScore(stack) > 0.0 -> GearScore.weaponScore(stack) >= GearScore.bestWeapon(inventory) &&
-            !hasPriorMatch(inventory, slot) { GearScore.weaponScore(it) >= GearScore.weaponScore(stack) }
-        stack.`is`(ItemTags.PICKAXES) || stack.itemId.endsWith("_shovel") ->
-            !hasPriorMatch(inventory, slot) { it.item == stack.item }
-        Eat.isFood(stack) && !stack.`is`(Items.ENCHANTED_GOLDEN_APPLE) -> true
-        isBuildingBlock(stack) && !stack.`is`(Items.OBSIDIAN) -> true
-        stack.`is`(Items.ENDER_PEARL) || stack.`is`(Items.SHIELD) || stack.`is`(Items.WATER_BUCKET) -> true
-        else -> false
-    }
-
-    private fun hasPriorMatch(inventory: Inventory, slot: Int, predicate: (ItemStack) -> Boolean): Boolean =
-        (0 until slot).any { predicate(inventory.getItem(it)) }
+    return placeNearby(Items.CHEST)
 }
