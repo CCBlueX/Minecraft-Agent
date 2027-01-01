@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.BodyTraits
 import net.ccbluex.agent.navigation.LookPurpose
+import net.ccbluex.agent.navigation.rank
 import net.ccbluex.agent.navigation.Teleporter
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
@@ -82,6 +83,7 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
     override val minAttackReach: Double = 0.0
     override val maxAttackReach: Double = 3.5
     override val isCombat1_8: Boolean = false
+    private var requested: Pair<ViewRotation, LookPurpose>? = null
     private val playerCrafting = FakeInventoryCraftingMenu(harness)
     override val inventoryMenu: ContainerMenu get() = playerCrafting
     override val containerMenu: ContainerMenu?
@@ -93,6 +95,18 @@ internal class HarnessBody(private val harness: SpeedrunHarness) : AgentBody {
     }
 
     override fun look(rotation: ViewRotation, purpose: LookPurpose) {
+        if (requested.let { it != null && it.second.rank() > purpose.rank() }) return
+        requested = rotation to purpose
+    }
+
+    /**
+     * Sends the strongest look of the tick.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun turn() {
+        val (rotation, _) = requested ?: return
+        requested = null
         harness.mcPlayer.yRot = rotation.yRot
         harness.mcPlayer.xRot = rotation.xRot
     }

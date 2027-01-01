@@ -279,6 +279,7 @@ internal class SpeedrunHarness @JvmOverloads constructor(
     }
 
     private fun stepWorldTick() {
+        body.turn()
         stepPlayerMotion()
         stepDigging()
         entities.stepAll()
