@@ -24,6 +24,7 @@ import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.craft.placeNearby
 import net.ccbluex.agent.skills.danger.escapeLava
 import net.ccbluex.agent.skills.danger.isInLava
+import net.ccbluex.agent.skills.danger.recover
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
 import net.ccbluex.agent.skills.gear.Gear
 import net.minecraft.world.item.Items
@@ -117,6 +118,17 @@ class UndergroundTest {
         harness.give(Items.COBBLESTONE, 48)
         assertTrue(harness.run { climbToSurface() })
         assertEquals(1, harness.mcPlayer.blockY)
+    }
+
+    @Test
+    fun `shuts itself in and digs away from what waits outside`() {
+        val world = rock().fill(-4, -12, -4, 4, -10, 4, Blocks.AIR.defaultBlockState())
+        val harness = SpeedrunHarness(world, BlockPos(0, -12, 0))
+        harness.give(Items.STONE_PICKAXE)
+        harness.give(Items.COBBLESTONE, 16)
+        assertTrue(harness.run(maxTicks = 2_000) { recover() })
+        assertTrue(harness.mcPlayer.blockY <= -16)
+        assertFalse(harness.run { body.level.getBlockState(BlockPos(0, -13, 0)).isAir })
     }
 
     @Test
