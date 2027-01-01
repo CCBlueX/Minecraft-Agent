@@ -399,6 +399,45 @@ class FootworkTest {
         assertTrue(moved.z < 0.0, "Expected kiting near z=+13 void edge to steer inland (-Z), got moved=$moved")
     }
 
+    /** @agent claude-opus-5-6 */
+    private fun islandFight(rivalX: Double, rules: Rules): Pair<BuiltInFight, Agent> {
+        val world = TestWorld().fill(-12, 63, -6, 12, 63, 6)
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(-9.5, 64.0, 0.5)).apply { yRot = -90f; setOnGround(true) }
+        val rival = level.playerNamed("Rival", Vec3(rivalX, 64.0, 0.5)).apply { yRot = 90f; setOnGround(true) }
+        val body = FakeAgentBody(me).apply { instantLook = true }
+        val fight = BuiltInFight(
+            body, SkillLevel.HARD, Personality.BALANCED, rules.copy(reaction = 0.0, guardsEdges = true), Random(1),
+        )
+        val agent = testAgent(body)
+        fight.engage(rival.toAgent())
+        fight.damaged(agent, rival.toAgent())
+        return fight to agent
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `a hit near the void edge is met with a jump`() {
+        val jumps = (1..20).count {
+            val (fight, agent) = islandFight(rivalX = -6.5, rules = Kits.SUMO.rules)
+            repeat(it) { fight.random.nextDouble() }
+            fight.tick(agent)
+            fight.jump
+        }
+
+        assertTrue(jumps > 10, "Expected a jump after most hits, got $jumps of 20")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `a far fight near the void edge walks inland itself`() {
+        val (fight, agent) = islandFight(rivalX = 9.5, rules = Rules.DEFAULT)
+        fight.tick(agent)
+
+        assertFalse(fight.footwork.chasing)
+        assertEquals(1f, fight.forward)
+    }
+
     /**
      * @agent gemini-4-neon
      */

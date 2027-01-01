@@ -58,7 +58,8 @@ public class Situation internal constructor(
 internal object Moves {
 
     private const val CROWD_RANGE = 3.8
-    private const val KNOCKBACK = 3.0
+    private const val KNOCKBACK = 6.0
+    private const val CROWD_KNOCKBACK = 3.0
     private const val VOID_MARGIN = 2.0
     private const val BLAST_RANGE = 5.0
 
@@ -102,6 +103,7 @@ internal object Moves {
     private fun drop(situation: Situation, from: Vec3, at: Vec3): Double {
         val way = at.subtract(from).multiply(1.0, 0.0, 1.0)
         if (!situation.rules.guardsEdges || way.lengthSqr() < 1e-4) return 0.0
-        return KNOCKBACK - EdgeGuard.voidEdgeDistance(at, way.normalize(), KNOCKBACK, situation::hasGround)
+        val carry = if (situation.others.isEmpty()) KNOCKBACK else CROWD_KNOCKBACK
+        return carry - EdgeGuard.voidEdgeDistance(at, way.normalize(), carry, situation::hasGround)
     }
 }

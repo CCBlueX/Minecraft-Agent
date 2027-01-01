@@ -134,14 +134,15 @@ internal class Footwork(private val fight: BuiltInFight) {
         fight.forward = best.forward.toFloat()
         fight.strafe = best.strafe.toFloat()
         fight.sprint = fight.forward > 0
-        if (shouldStepJump(here, distance) || resetJump && !isCornered) fight.jump = true
+        if (shouldStepJump(here, distance) || resetJump) fight.jump = true
         blockHit()
     }
 
     /** @agent claude-opus-5-6 */
     private fun shouldChase(here: Vec3, target: LivingEntity, distance: Double): Boolean {
         val isCrowded = fight.flankers.any { Aiming.horizontal(here, it.position()) <= CHASE_RANGE }
-        if (!player.onGround() || isCrowded) return false
+        val isAtRim = fight.rules.guardsEdges && EdgeGuard.nearestVoidDistance(level, here, RIM) < RIM
+        if (!player.onGround() || isCrowded || isAtRim) return false
         val gap = distance > 2.5 && EdgeGuard.hasVoidGap(level, here, target.position())
         if (gap) return !fight.rules.guardsEdges
         return distance > maxOf(CHASE_RANGE, keep(target) + 2) || !fight.hasLineOfSight(target)
@@ -200,22 +201,22 @@ internal class Footwork(private val fight: BuiltInFight) {
         val stride = if (!player.onGround()) AIR_STRIDE else if (forward > 0) SPRINT_STRIDE else WALK_STRIDE
         val coast = if (player.onGround()) Vec3.ZERO else player.deltaMovement.horizontal().scale(AIR_TICKS)
         val step = if (way.lengthSqr() < 1e-4) Vec3.ZERO else way.normalize().scale(stride)
-        return Move(forward, side, here.add(coast).add(step), strafing && side == strafeDir, situation)
+        val isWeaving = strafing && side == strafeDir && (player.onGround() || player.hurtTime == 0)
+        return Move(forward, side, here.add(coast).add(step), isWeaving, situation)
     }
 
     /** @agent claude-opus-5-6 */
     private fun range(target: LivingEntity): Double {
         val keep = keep(target)
-        val close = fight.swingReach() - CLOSE
         val waiting = !fight.cpsMode && fight.skillLevel.technique >= 0.5 && fight.rules.ringCentre == null &&
             (target.hurtTime > 2 || fight.striking.charging())
         return when {
             fight.minReach() > 0 -> fight.minReach() + 0.5
             fight.tick < feintUntil -> KEEP_CHARGING
             keep > 0 -> keep
-            fight.rules.ringCentre != null -> fight.swingReach() - RING_CLOSE
             waiting -> fight.maxReach() + WAIT
-            else -> close
+            fight.flankers.isEmpty() -> PRESSING
+            else -> fight.swingReach() - if (fight.rules.ringCentre != null) RING_CLOSE else CLOSE
         }
     }
 
@@ -330,6 +331,8 @@ internal class Footwork(private val fight: BuiltInFight) {
         private const val KEEP_CHARGING = 3.5
         private const val CORNER_RANGE = 5.5
         private const val RING_CLOSE = 1.3
+        private const val PRESSING = 0.6
+        private const val RIM = 5.0
         private const val CLEAR_SIDE = 0.1
         private const val CLOSE = 0.3
         private const val WAIT = 0.1
