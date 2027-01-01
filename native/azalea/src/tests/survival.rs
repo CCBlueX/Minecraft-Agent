@@ -50,11 +50,20 @@ async fn survive(bot: Client, goal: Goal) -> Report {
     let agent = bot.agent();
     let corrections = || bot.component::<Corrections>().map_or(0, |count| count.0);
     let before = corrections();
-    let mut run = bot.run(goal);
+    let (mut run, mut shown) = (bot.run(goal), 0);
     let result = loop {
-        for step in agent.take_steps() {
-            let pos = agent.player().pos.as_ivec3();
-            println!("{:>6} {pos} {step}", agent.ticks());
+        let (pos, ticks) = (agent.player().pos.as_ivec3(), agent.ticks());
+        let (health, food) = agent.read(|body| {
+            let vitals = body.vitals();
+            (vitals.health, vitals.food_level)
+        });
+        let mut steps = agent.take_steps();
+        if steps.is_empty() && ticks >= shown + 1200 {
+            steps.push("goes on".into());
+        }
+        for step in steps {
+            shown = ticks;
+            println!("{ticks:>6} {pos} {health:>4.1} {food:>2} {step}");
         }
         tokio::select! {
             result = &mut run => {
