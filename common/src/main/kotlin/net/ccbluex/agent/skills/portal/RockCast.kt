@@ -77,10 +77,13 @@ internal class RockCast(agent: Agent, site: PortalSite, lavaRadius: Int) : Pilla
         return null
     }
 
-    private suspend fun step(pos: BlockPos): Boolean {
-        if (walk(pos, 0.3)) return true
-        waitTicks(20)
-        return walk(pos, 0.3)
+    /**
+     * Walks on to [pos]; where water and lava met on the steps, it digs out the stone they left.
+     */
+    private suspend fun step(pos: BlockPos): Boolean = (1..2).any {
+        listOf(pos.above(), pos).filter { level.getBlockState(it).isFaceSturdy(level, it, Direction.UP) }
+            .forEach { agent.dig(it, forDrops = false) }
+        walk(pos, 0.3).also { arrived -> if (!arrived) waitTicks(20) }
     }
 
     override suspend fun climb(column: Int): Boolean = feet == topStep || step(topStep)

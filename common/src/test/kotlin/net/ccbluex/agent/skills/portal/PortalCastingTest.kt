@@ -19,15 +19,20 @@
 
 package net.ccbluex.agent.skills.portal
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.skills.gather.fillWater
+import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.games.speedrun.SpeedrunHarness
+import net.ccbluex.agent.skills.gather.fillWater
+import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
 import net.minecraft.world.item.Items
+import net.minecraft.world.level.block.Blocks as McBlocks
 import org.slf4j.LoggerFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,7 +40,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import net.minecraft.world.level.block.Blocks as McBlocks
 
 /**
  * End-to-end single-bucket lava-pool Nether portal casting, ruined portal repair, water bucket filling, and portal
@@ -124,7 +128,22 @@ class PortalCastingTest {
         castInRock(world)
     }
 
-    private fun castInRock(world: TestWorld) {
+    @Test
+    fun `digs out the stone water and lava left on its steps`() {
+        val world = TestWorld()
+            .fill(-14, -12, -14, 14, 6, 14, McBlocks.STONE.defaultBlockState())
+            .fill(-1, 0, 4, 6, 3, 10, McBlocks.AIR.defaultBlockState())
+            .fill(0, -1, 5, 5, -1, 9, McBlocks.LAVA.defaultBlockState())
+            .fill(0, 0, 0, 0, 1, 4, McBlocks.AIR.defaultBlockState())
+        castInRock(world) { site ->
+            val (high, low) = site.at(1, 3, 2) to site.at(2, 2, 2)
+            tickUntil { body.player.blockPosition() == low }
+            tickUntil { body.player.blockPosition() == high }
+            world.set(low.x, low.y, low.z, McBlocks.COBBLESTONE.defaultBlockState())
+        }
+    }
+
+    private fun castInRock(world: TestWorld, meanwhile: suspend Agent.(PortalSite) -> Unit = {}) {
         val harness = SpeedrunHarness(world, BlockPos(0, 0, 0))
         harness.give(Items.WATER_BUCKET, 1)
         harness.give(Items.COBBLESTONE, 24)
@@ -132,7 +151,12 @@ class PortalCastingTest {
         harness.give(Items.STONE_PICKAXE, 1)
         val site = PortalFrames.findSites(world, BlockPos(0, 0, 0)).first { it.kind == PortalKind.ROCK }
 
-        val result = harness.run(maxTicks = 4000) { castNetherPortal(site) }
+        val result = harness.run(maxTicks = 4000) {
+            supervisorScope {
+                launch { meanwhile(site) }
+                castNetherPortal(site)
+            }
+        }
         val lit = assertIs<PortalResult.Lit>(result, "rock cast failed: $result")
         assertTrue(lit.site.isLit(world))
         logger.info("BENCHMARK rock cast+light: {} ticks", harness.totalTicks)
