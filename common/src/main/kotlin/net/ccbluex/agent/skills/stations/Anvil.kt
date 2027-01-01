@@ -33,6 +33,7 @@ import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
+import net.ccbluex.agent.world.item.durabilityRatio
 
 /**
  * Merges equal enchanted books, puts books on gear and repairs gear below [repairDurabilityThreshold] at an anvil.
@@ -48,6 +49,11 @@ public class Anvil @JvmOverloads constructor(
 ) : Station {
     override val name: String = "Anvil"
 
+    /**
+     * The level a job that failed needs, so the bot does not try it again and again.
+     */
+    private val neededLevels = HashMap<List<Any>, Int>()
+
     private val block = StationBlock(ANVILS, range, RESULT_SLOT) { it as? AnvilMenu }
 
     override fun canUse(agent: Agent, center: BlockPos): Boolean =
@@ -61,11 +67,17 @@ public class Anvil @JvmOverloads constructor(
                 place(slot, 0)
                 place(work.additionSlot, 1)
                 val isReady = await { !item(RESULT_SLOT).isEmpty && (player.isCreative || menu.cost > 0) }
-                val isAffordable = player.isCreative ||
-                    menu.cost in 1..maxLevelCost && player.experienceLevel >= menu.cost
-                if (isReady && isAffordable && take(RESULT_SLOT)) 1 else 0
+                val needed = if (isReady) neededLevel(player, menu.cost) else player.experienceLevel + 1
+                if (isOpen && !item(0).isEmpty && !item(1).isEmpty) neededLevels[work.ingredients] = needed
+                if (player.experienceLevel >= needed && take(RESULT_SLOT)) 1 else 0
             }
         }
+    }
+
+    private fun neededLevel(player: Player, cost: Int): Int = when {
+        player.isCreative -> 0
+        cost > maxLevelCost -> Int.MAX_VALUE
+        else -> cost
     }
 
     private fun nextWork(player: Player): Work? {
@@ -73,41 +85,43 @@ public class Anvil @JvmOverloads constructor(
         val inventory = player.inventory
         val books = inventory.stacks.withIndex()
             .filter { (_, stack) -> stack.`is`(ENCHANTED_BOOK) && stack.storedEnchantments.isNotEmpty() }
-        return merge(books) ?: books.firstNotNullOfOrNull { apply(inventory, it) }
-            ?: GEAR_SLOTS.firstNotNullOfOrNull { repair(inventory, it) }
+        return (merges(books) + books.asSequence().flatMap { uses(inventory, it) } + repairs(inventory))
+            .map { (slot, addition) -> Work(slot, addition, ingredients(inventory, slot, addition)) }
+            .firstOrNull { player.experienceLevel >= (neededLevels[it.ingredients] ?: 0) }
     }
 
-    private fun merge(books: List<IndexedValue<ItemStack>>): Work? {
-        for ((index, book) in books.withIndex()) {
-            val upgradable = book.value.storedEnchantments.filter { (type, level) -> level < maxLevel(type) }
-            val match = books.drop(index + 1).firstOrNull { (_, other) ->
-                upgradable.any { (type, level) -> other.storedEnchantments[type] == level }
-            }
-            if (match != null) return Work(book.index, match.index)
+    private fun merges(books: List<IndexedValue<ItemStack>>): Sequence<Pair<Int, Int>> =
+        books.asSequence().flatMapIndexed { position, (index, book) ->
+            val upgradable = book.storedEnchantments.filter { (type, level) -> level < maxLevel(type) }
+            books.drop(position + 1)
+                .filter { (_, other) -> upgradable.any { (type, level) -> other.storedEnchantments[type] == level } }
+                .map { index to it.index }
         }
-        return null
-    }
 
-    private fun apply(inventory: Inventory, book: IndexedValue<ItemStack>): Work? =
-        book.value.storedEnchantments.firstNotNullOfOrNull { (type, level) ->
-            GEAR_SLOTS.firstOrNull { slot ->
+    private fun uses(inventory: Inventory, book: IndexedValue<ItemStack>): Sequence<Pair<Int, Int>> =
+        book.value.storedEnchantments.asSequence().flatMap { (type, level) ->
+            GEAR_SLOTS.filter { slot ->
                 val gear = inventory.getItem(slot)
                 isCompatible(gear, type) && gear.getEnchantmentLevel(type) < level
-            }?.let { Work(it, book.index) }
+            }.map { it to book.index }
         }
 
-    private fun repair(inventory: Inventory, slot: Int): Work? {
+    private fun repairs(inventory: Inventory): Sequence<Pair<Int, Int>> = GEAR_SLOTS.asSequence().mapNotNull { slot ->
         val gear = inventory.getItem(slot)
-        if (!gear.isDamageableItem || gear.maxDamage <= 0) return null
-        if (1.0 - gear.damageValue.toDouble() / gear.maxDamage >= repairDurabilityThreshold) return null
+        if (!gear.isDamageableItem || gear.durabilityRatio >= repairDurabilityThreshold) return@mapNotNull null
         val stacks = inventory.stacks
         val twin = stacks.indices.firstOrNull { it != slot && stacks[it].`is`(gear.item) }
         val material = MATERIALS.entries.firstOrNull { (tier, _) -> gear.item.id.startsWith("minecraft:$tier") }?.value
         val addition = twin ?: stacks.indices.firstOrNull { material != null && stacks[it].`is`(material) }
-        return addition?.let { Work(slot, it) }
+        addition?.let { slot to it }
     }
 
-    private class Work(val slot: Int, val additionSlot: Int)
+    private fun ingredients(inventory: Inventory, vararg slots: Int): List<Any> = slots.map {
+        val stack = inventory.getItem(it)
+        listOf(stack.item, stack.count, stack.damageValue, stack.enchantments, stack.storedEnchantments)
+    }
+
+    private class Work(val slot: Int, val additionSlot: Int, val ingredients: List<Any>)
 
     internal companion object {
         private const val RESULT_SLOT = 2

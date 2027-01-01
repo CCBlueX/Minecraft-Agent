@@ -198,3 +198,16 @@ public class UseEffects(public val canSprint: Boolean, public val speedMultiplie
         public val DEFAULT: UseEffects = UseEffects(false, 0.2f)
     }
 }
+
+/**
+ * How much of its durability is left, from 0 to 1: 1 for what never breaks, 0 for nothing.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal val ItemStack.durabilityRatio: Double
+    get() = when {
+        isEmpty -> 0.0
+        !isDamageableItem || maxDamage <= 0 -> 1.0
+        else -> ((maxDamage - damageValue).toDouble() / maxDamage).coerceIn(0.0, 1.0)
+    }

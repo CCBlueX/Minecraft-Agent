@@ -33,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import net.ccbluex.agent.world.item.durabilityRatio
 import net.minecraft.world.entity.EquipmentSlot as McEquipmentSlot
 import net.minecraft.world.item.ItemStack as McItemStack
 import net.minecraft.world.item.enchantment.Enchantments as McEnchantments

@@ -26,7 +26,6 @@ import net.ccbluex.agent.skills.games.smp.MockSmpVillagers
 import net.ccbluex.agent.skills.games.smp.StashState
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
-import net.ccbluex.agent.skills.games.smp.durabilityRatio
 import net.ccbluex.agent.skills.games.smp.homeServer
 import net.ccbluex.agent.skills.games.smp.place
 import net.ccbluex.agent.skills.games.smp.quickOptions
@@ -39,9 +38,11 @@ import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
+import net.ccbluex.agent.world.item.durabilityRatio
 import net.minecraft.resources.ResourceKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import net.minecraft.world.entity.EquipmentSlot as McEquipmentSlot
 import net.minecraft.world.item.ItemStack as McItemStack
@@ -107,6 +108,26 @@ class AnvilTest {
         assertEquals(5, sword.levelOf("sharpness"), "merged IV and IV")
         assertEquals(4, smp.done("Anvil"), "merged two pairs and used both results")
         assertTrue(server.carried.none { it.`is`(ENCHANTED_BOOK) }, "used every book")
+    }
+
+    @Test
+    fun `leaves a job it cannot pay until it has the levels`() {
+        val server = homeServer(5_000.0)
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 1
+        server.wear(Items.DIAMOND_CHESTPLATE)
+        server.giveBook(McEnchantments.PROTECTION, 4)
+
+        val anvil = Anvil()
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(anvil))
+        server.runFor(smp, 120)
+        assertEquals(0, smp.done("Anvil"))
+        assertFalse(anvil.canUse(server.agent, HOME), "tries again without the levels")
+        assertTrue(server.worn(EquipmentSlot.CHEST).`is`(Items.DIAMOND_CHESTPLATE), "wears its chestplate again")
+
+        server.mcPlayer.experienceLevel = 30
+        server.runFor(smp, 120)
+        assertEquals(4, server.worn(EquipmentSlot.CHEST).levelOf("protection"))
     }
 
     private fun MockSmpServer.giveBook(enchantment: ResourceKey<McEnchantment>, level: Int) {

@@ -44,6 +44,7 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import java.util.EnumSet
 import java.util.function.BooleanSupplier
+import net.ccbluex.agent.world.item.durabilityRatio
 
 private const val MIN_STACKS = 3
 private val COMBAT_POTIONS = setOf("potion", "splash_potion")
