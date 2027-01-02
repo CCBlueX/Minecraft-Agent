@@ -127,7 +127,7 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
     }
 
     override fun end(fight: BuiltInFight) {
-        fight.body.releaseUsingItem()
+        fight.releaseItem()
         fight.hands.holdPrimary()
     }
 
@@ -165,7 +165,6 @@ internal abstract class Splash(kind: Skill, priority: Int, cooldown: Int) : Tech
     open fun targetRotation(fight: BuiltInFight): ViewRotation = ViewRotation(fight.yRot, xRot)
 
     override fun begin(fight: BuiltInFight) {
-        if (fight.body.isUsingItem) fight.body.releaseUsingItem()
         effect = potion(fight)
         xRot = fight.random.nextDouble(80.0, 90.0).toFloat()
         since = fight.tick

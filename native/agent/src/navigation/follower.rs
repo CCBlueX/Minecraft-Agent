@@ -338,8 +338,15 @@ impl Follower {
         };
         let planned = self.plan.pop_front();
         self.plan_age += 1;
-        let wanted = planned.map_or(careful, |tick| tick.wanted);
-        let (pressed, _) = press(body, &wanted, LookPurpose::Movement);
+        let mut wanted = planned.map_or(careful, |tick| tick.wanted);
+        let (mut pressed, _) = press(body, &wanted, LookPurpose::Movement);
+        let Rotation { y_rot, x_rot } = body.rotation();
+        let is_turned = wrap_degrees(y_rot - pressed.y_rot).abs() < 1.0E-3
+            && (x_rot - pressed.x_rot).abs() < 1.0E-3;
+        if is_turned && !course.turning.is_paced() {
+            (pressed.y_rot, pressed.x_rot) = (y_rot, x_rot);
+            wanted = pressed;
+        }
         let planned = planned.filter(|tick| tick.pressed == pressed);
         self.expected = planned.or_else(|| {
             let mut view = course.view;

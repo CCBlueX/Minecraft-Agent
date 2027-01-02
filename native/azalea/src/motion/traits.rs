@@ -18,6 +18,7 @@
  */
 
 use super::AttributeValues;
+use crate::body::Hands;
 use crate::body::stacks::component;
 use azalea::entity::inventory::Inventory;
 use azalea::entity::{ActiveEffects, PlayerAbilities};
@@ -30,8 +31,14 @@ use azalea::registry::item::components::{
 use minecraft_agent::simulation::{ItemUse, MotionTraits};
 
 /// @agent claude-opus-5-6
-fn item_use(held: &ItemStack) -> ItemUse {
-    let effects = component::<UseEffects>(held);
+fn item_use(used: &ItemStack) -> ItemUse {
+    let unread = UseEffects {
+        can_sprint: false,
+        interact_vibrations: false,
+        speed_multiplier: 0.0,
+    };
+    let effects = component::<UseEffects>(used);
+    let effects = effects.filter(|effects| **effects != unread);
     effects.map_or_else(ItemUse::default, |effects| ItemUse {
         speed: effects.speed_multiplier,
         can_sprint: effects.can_sprint,
@@ -56,7 +63,7 @@ pub(super) fn traits(
     inventory: &Inventory,
     hunger: &Hunger,
     abilities: &PlayerAbilities,
-    is_using_item: bool,
+    hands: &Hands,
 ) -> MotionTraits {
     let vanilla = MotionTraits::default();
     let value = |attribute: Attribute, default: f32| {
@@ -94,7 +101,7 @@ pub(super) fn traits(
         can_glide: chest.is_some_and(can_glide),
         flying_speed: abilities.flying_speed,
         can_sprint: hunger.is_enough_to_sprint() || abilities.can_fly,
-        item_use: is_using_item.then(|| item_use(inventory.held_item())),
+        item_use: hands.used().map(item_use),
         ..vanilla
     }
     .with_speed(speed.unwrap_or(f64::from(0.1f32)))

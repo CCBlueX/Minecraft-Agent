@@ -141,6 +141,10 @@ impl VoidRescue {
         let slot = clutch::slot_of(body, ItemKind::EnderPearl)?;
         let pearl = Pearl::new(body, region);
         let aim = pearl.to_ground(place)?;
+        if body.is_using_item() {
+            body.release_item();
+            return Some(aim);
+        }
         clutch::hold(body, slot);
         if pearl.landing(body.rotation(), pos.y).is_some() && body.use_item(Hand::Main) {
             self.pearl_at = tick + 40;

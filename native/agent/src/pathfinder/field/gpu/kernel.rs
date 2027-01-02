@@ -228,7 +228,9 @@ pub(super) struct Buffers {
 impl Buffers {
     pub fn largest(count: u64, tiles: u64, room: u64) -> u64 {
         let starts = room * size_of::<Start>() as u64;
-        (count * STATE).max(HEADER + tiles * 1028).max(starts)
+        let notes = HEADER + tiles * 8 + count * 4;
+        let result = HEADER * 2 + tiles * 1028;
+        (count * STATE).max(notes).max(result).max(starts)
     }
 
     pub fn new(device: &Device, kernel: &Kernel, count: u64, tiles: u64, room: u64) -> Self {
@@ -253,7 +255,7 @@ impl Buffers {
         };
         let open = storage(count * 8);
         let starts = storage(room * size_of::<Start>() as u64);
-        let notes = storage(HEADER + tiles * 8);
+        let notes = storage(HEADER + tiles * 8 + count * 4);
         let planes = storage(tiles * 1024);
         let rounds = buffer(
             device,

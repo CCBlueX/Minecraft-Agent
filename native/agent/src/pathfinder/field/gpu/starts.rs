@@ -25,7 +25,7 @@ use std::ops::Range;
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 #[repr(C)]
 pub(super) struct Start {
-    cells: u64,
+    cells: [u64; 4],
     brick: u32,
     round: u32,
 }
@@ -39,14 +39,29 @@ impl Starts {
         let nearest = flood.first().map(|(brick, cells)| (0, brick, cells));
         let later = flood.goals.later.iter().map(|later| {
             let cells = later.cells & flood.open.cells()[later.brick];
-            (later.level / 4, later.brick, cells)
+            (later.level, later.brick, cells)
         });
-        let starts = nearest.chain(later).map(|(round, brick, cells)| Start {
-            cells,
-            brick: brick as u32,
-            round,
+        let starts = nearest.chain(later).filter(|(_, _, cells)| *cells != 0);
+        let starts = starts.map(|(level, brick, cells)| {
+            let mut start = Start {
+                cells: [0; 4],
+                brick: brick as u32,
+                round: level / 4,
+            };
+            start.cells[level as usize % 4] = cells;
+            start
         });
-        Self(starts.filter(|start| start.cells != 0).collect())
+        let mut starts: Vec<_> = starts.collect();
+        starts.sort_by_key(|start| (start.round, start.brick));
+        starts.dedup_by(|next, kept| {
+            let is_same = (next.round, next.brick) == (kept.round, kept.brick);
+            if is_same {
+                let cells = kept.cells.iter_mut().zip(next.cells);
+                cells.for_each(|(kept, next)| *kept |= next);
+            }
+            is_same
+        });
+        Self(starts)
     }
 
     pub fn of(&self, round: u32) -> Range<u32> {

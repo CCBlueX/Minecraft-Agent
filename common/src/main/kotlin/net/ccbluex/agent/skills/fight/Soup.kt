@@ -55,7 +55,6 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
         (0 until Inventory.SELECTION_SIZE).count { isStew(fight.hands.stack(it)) }
 
     override fun begin(fight: BuiltInFight) {
-        if (fight.body.isUsingItem) fight.body.releaseUsingItem()
         if (hotbarStews(fight) == 0) {
             step(fight, Step.REFILL)
             refill = fight.slow(12, 40)
@@ -121,7 +120,7 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
     }
 
     override fun end(fight: BuiltInFight) {
-        if (step == Step.EAT) fight.body.releaseUsingItem()
+        if (step == Step.EAT) fight.releaseItem()
         fight.hands.holdPrimary()
     }
 

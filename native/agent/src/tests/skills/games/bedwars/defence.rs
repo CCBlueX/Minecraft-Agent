@@ -170,3 +170,17 @@ fn errands_count_apart_from_the_asking_bot() {
     plan.leave(1);
     assert_eq!(plan.rushers(3, 2), 0);
 }
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_rusher_waits_until_its_mate_is_ready() {
+    let mut plan = TeamPlan::new(Shape::Fort);
+    plan.does(1, Activity::Rush, Some(2));
+    assert!(plan.is_awaited(2, 1));
+    plan.does(2, Activity::Rush, Some(2));
+    assert!(plan.is_awaited(2, 1));
+    assert!(!plan.is_awaited(2, 2));
+    assert!(!plan.is_awaited(2, 1));
+    plan.does(2, Activity::Gear, None);
+    assert!(plan.is_awaited(2, 1));
+}

@@ -188,6 +188,7 @@ const IDLE: [&str; 4] = ["Waiting", "Countdown", "Out", "Ended"];
 struct Moves {
     still: u64,
     still_in: &'static str,
+    idle: u64,
     hurt_at: u64,
     grounded_at: u64,
     is_out: bool,
@@ -198,21 +199,32 @@ struct Moves {
 async fn watch(bot: &Client, phase: &Mutex<&'static str>, moves: &Mutex<Moves>) {
     let agent = bot.agent();
     let (mut anchor, mut since) = (DVec3::ZERO, agent.ticks());
+    let (mut pack, mut idle_since) = (0, since);
     loop {
         bot.wait_ticks(1).await;
         let (player, now) = (agent.player(), agent.ticks());
         if player.pos.distance(anchor) > 1.0 || IDLE.contains(&*phase.lock()) {
-            (anchor, since) = (player.pos, now);
+            (anchor, since, idle_since) = (player.pos, now, now);
+        }
+        let held = agent.read(|body| {
+            let slots = body.inventory().slots.iter();
+            slots.map(|stack| stack.count).sum::<u32>()
+        });
+        if held != pack {
+            (pack, idle_since) = (held, now);
         }
         if now % 200 == 0 || now - since == 400 {
             let blocks = agent.read(|body| body.placeable_blocks());
+            let health = agent.read(|body| body.vitals().health);
             let (pos, phase) = (player.pos, *phase.lock());
-            println!("{now:>6} {} {phase} {pos:.1} {blocks}", bot.username());
+            let name = bot.username();
+            println!("{now:>6} {name} {phase} {pos:.1} {health:.0} hp {blocks}");
         }
         let mut moves = moves.lock();
         if now - since > moves.still {
             (moves.still, moves.still_in) = (now - since, *phase.lock());
         }
+        moves.idle = moves.idle.max(now - idle_since);
         let is_dead = !agent.is_alive();
         if is_dead && !moves.is_out {
             let was_knocked = moves.hurt_at + 20 >= moves.grounded_at;
@@ -274,6 +286,7 @@ async fn sit<M: GameMode>(
             outcome: outcome.unwrap_or(Outcome::Draw),
             still: moves.still as f64 / 20.0,
             still_in: moves.still_in,
+            idle: moves.idle as f64 / 20.0,
             knocks: moves.knocks,
         });
     }

@@ -180,6 +180,7 @@ impl<'a> Campaign<'a> {
                 memory.chests.scan(terrain.region(), &agent.catalog(), scan);
                 *memory.visits.entry(area(pos)).or_default() += 1;
             }
+            memory.seen.retain(|id, _| agent.entity(*id).is_none());
             let seen = foes.iter().map(|foe| (foe.id, (foe.pos, now)));
             memory.seen.extend(seen);
             let last = memory.pos.replace(pos);

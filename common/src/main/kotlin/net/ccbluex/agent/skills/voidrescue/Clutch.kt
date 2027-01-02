@@ -67,6 +67,7 @@ internal object Clutch {
      * One tick of placing; false when nothing in reach can catch the fall.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun tick(agent: Agent): Boolean {
         val body = agent.body
@@ -87,11 +88,14 @@ internal object Clutch {
         val cells = placement.cells
         val aim = placement.aim
 
-        if (body.isUsingItem) body.releaseUsingItem()
-        body.hold(slot)
-        aimedFace(body, cells)?.let { hit ->
-            if (agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) {
-                agent.decide("Clutch block", 1.0, "falling at ${hit.blockPos.relative(hit.direction).y}")
+        if (body.isUsingItem) {
+            body.releaseUsingItem()
+        } else {
+            body.hold(slot)
+            aimedFace(body, cells)?.let { hit ->
+                if (agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)) {
+                    agent.decide("Clutch block", 1.0, "falling at ${hit.blockPos.relative(hit.direction).y}")
+                }
             }
         }
         body.look(ViewRotation.fromVector(aim.subtract(eyes)), LOOK)

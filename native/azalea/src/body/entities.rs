@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::interpolation::Interpolations;
 use super::packets::{Fallen, Looks};
 use super::stacks::{attack_reach, stack};
 use super::{Hud, Limbs, limbs::effects};
@@ -36,7 +37,7 @@ use azalea::entity::{
 };
 use azalea::local_player::TabList;
 use azalea::player::GameProfileComponent;
-use minecraft_agent::math::Aabb;
+use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::navigation::Rotation;
 use minecraft_agent::skills::{self, Hand, Living, Profile, Screen};
 use std::mem::take;
@@ -119,12 +120,13 @@ impl SeenItem<'_, '_> {
         })
     }
 
-    fn entity(&self, id: i32, players: Option<&TabList>) -> skills::Entity {
+    fn entity(&self, id: i32, pos: DVec3, players: Option<&TabList>) -> skills::Entity {
         let bounds = &self.physics.bounding_box;
+        let bounds = Aabb::new(dvec3(bounds.min), dvec3(bounds.max));
         skills::Entity {
             id,
             kind: self.kind.0 as u16,
-            pos: dvec3(**self.position),
+            pos,
             delta_movement: dvec3(self.physics.velocity),
             rotation: self.look.map_or_else(Rotation::default, |look| Rotation {
                 y_rot: look.y_rot(),
@@ -132,7 +134,7 @@ impl SeenItem<'_, '_> {
             }),
             on_ground: self.physics.on_ground(),
             owner: self.looks.and_then(|looks| looks.owner),
-            bounds: Aabb::new(dvec3(bounds.min), dvec3(bounds.max)),
+            bounds: bounds.moved(pos - dvec3(**self.position)),
             has_custom_name: self.name.is_some_and(|name| name.is_some()),
             item: self.item.map(|item| stack(item)),
             living: self.is_living.then(|| Box::new(self.living(players))),
@@ -150,13 +152,16 @@ pub(crate) fn look_around(
             &EntityIdIndex,
             &mut Fallen,
             &mut Hud,
+            &Interpolations,
             Option<&TabList>,
         ),
         With<LocalEntity>,
     >,
     entities: Query<Seen>,
 ) {
-    for (bot, navigation, position, index, mut fallen, mut hud, players) in &mut bots {
+    for (bot, navigation, position, index, mut fallen, mut hud, interpolations, players) in
+        &mut bots
+    {
         let fallen = take(&mut fallen.0);
         let agent = navigation.agent();
         if !agent.has_work() {
@@ -174,7 +179,9 @@ pub(crate) fn look_around(
             };
             screen.players.extend(seen.player(id.0, &hud, players));
             if seen.entity != bot {
-                near.push(seen.entity(id.0, players));
+                let pos = interpolations.pos(id.0);
+                let pos = pos.unwrap_or_else(|| dvec3(**seen.position));
+                near.push(seen.entity(id.0, pos, players));
             }
         }
         agent.body(|limbs: &mut Limbs| {

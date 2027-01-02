@@ -137,13 +137,14 @@ impl Bow {
     fn load(&mut self, scene: &mut Scene, elapsed: u64) {
         if self.launcher == Launcher::Crossbow && !self.is_loaded && elapsed >= self.quickest {
             self.is_loaded = scene.body.is_using_item();
-            scene.body.release_item();
+            scene.release();
         }
     }
 
     fn fire(&mut self, scene: &mut Scene) {
         if self.launcher != Launcher::Crossbow || self.is_loaded {
             self.launcher.fire(scene.body);
+            scene.has_released |= self.launcher != Launcher::Crossbow;
             self.is_loaded = false;
         }
     }

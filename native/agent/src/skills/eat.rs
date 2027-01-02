@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::Hand;
 use super::agent::Agent;
 use super::entity::Vitals;
 use super::task::Task;
@@ -119,18 +120,21 @@ impl Eat {
             return;
         }
         self.is_feeding = true;
-        agent.act(|body| {
+        agent.stand();
+        agent.pause_runs();
+        let is_used = agent.act(|body| {
             body.stop_destroying();
-            body.use_item(super::Hand::Main);
+            body.use_item(Hand::Main)
         });
+        if !is_used {
+            return;
+        }
         self.meal = Meal::Eating {
             ticks: 0,
             longest,
             has_started: false,
             held,
         };
-        agent.stand();
-        agent.pause_runs();
     }
 }
 

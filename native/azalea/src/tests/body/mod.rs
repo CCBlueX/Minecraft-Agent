@@ -21,5 +21,7 @@ mod catalog;
 mod components;
 mod digging;
 mod hud;
+mod packets;
+mod play;
 mod stacks;
 mod tools;

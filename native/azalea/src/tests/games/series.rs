@@ -47,6 +47,7 @@ pub struct Seat {
     pub outcome: Outcome,
     pub still: f64,
     pub still_in: &'static str,
+    pub idle: f64,
     pub knocks: Vec<bool>,
 }
 
@@ -138,7 +139,12 @@ impl Series {
         let wins: Vec<usize> = wins.collect();
         let still = self.seats.iter().flatten().map(|seat| seat.still);
         let still = still.fold(0.0, f64::max);
-        println!("causes {causes:?}, wins per start {wins:?}, longest still {still} s");
+        let idle = self.seats.iter().flatten().map(|seat| seat.idle);
+        let idle = idle.fold(0.0, f64::max);
+        println!(
+            "causes {causes:?}, wins per start {wins:?}, longest still {still} s, \
+             with nothing coming in {idle} s"
+        );
     }
 
     pub fn check(&self) {
@@ -154,7 +160,7 @@ impl Series {
                     bot_name(bot)
                 );
                 assert!(
-                    seats[round].still <= 20.0,
+                    seats[round].idle <= 20.0,
                     "round {round}, {}",
                     bot_name(bot)
                 );

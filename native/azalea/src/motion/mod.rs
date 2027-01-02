@@ -18,6 +18,7 @@
  */
 
 mod attributes;
+mod chunks;
 mod tick;
 mod traits;
 
@@ -28,12 +29,14 @@ use azalea::attack::handle_attack_queued;
 use azalea::core::tick::GameTick;
 use azalea::ecs::prelude::*;
 use azalea::entity::{EntityGeometryUpdateSystems, update_bounding_box, update_in_loaded_chunk};
+use azalea::loading::player_loaded_packet;
 use azalea::movement::{
     MoveEventsSystems, StartSprintEvent, StartWalkEvent, handle_knockback, handle_sprint,
     handle_walk, send_player_input_packet, send_position, send_sprinting_if_needed,
 };
 use azalea::physics::PhysicsSystems;
 use azalea::physics::collision_impl::entity_collisions::update_last_bounding_box;
+use chunks::wait_for_chunks;
 use tick::{add_state, tick_players};
 
 pub use tick::PlayerState;
@@ -60,6 +63,9 @@ impl Plugin for MotionPlugin {
             .add_systems(
                 GameTick,
                 (
+                    wait_for_chunks
+                        .after(update_in_loaded_chunk)
+                        .before(player_loaded_packet),
                     tick_players
                         .in_set(PhysicsSystems)
                         .after(update_in_loaded_chunk),

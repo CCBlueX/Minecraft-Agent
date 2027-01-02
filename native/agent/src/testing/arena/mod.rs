@@ -269,6 +269,10 @@ impl Arena {
         self.fighter(index, |fighter| fighter.vitals.is_alive())
     }
 
+    fn is_friend(&self, index: usize, other: usize) -> bool {
+        self.scenario.theirs > 0 && self.is_ours(index) == self.is_ours(other)
+    }
+
     fn is_ours(&self, index: usize) -> bool {
         index < self.scenario.ours
     }

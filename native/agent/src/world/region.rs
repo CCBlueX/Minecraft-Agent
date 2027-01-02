@@ -22,7 +22,7 @@ use super::{
     Block, BlockState, Cell, CollisionContext, Mechanics, Registry, Section, SectionPos,
     VoxelShape, World, WorldBorder, bits, section_pos, sections_between,
 };
-use crate::math::{Aabb, BlockPos, floor};
+use crate::math::{Aabb, BlockPos, IVec3, floor};
 use std::sync::{Arc, OnceLock};
 
 /// @agent claude-opus-5-6
@@ -179,6 +179,16 @@ impl Region {
     #[inline(always)]
     pub fn block(&self, pos: BlockPos) -> &Block {
         self.registry.block(self.state_id(pos))
+    }
+
+    pub fn set_block(&mut self, pos: BlockPos, state: u16, shape: Option<Arc<VoxelShape>>) {
+        let at = section_pos(pos) - self.min;
+        if at.cmplt(IVec3::ZERO).any() || at.cmpge(self.size).any() {
+            return;
+        }
+        let index = (at.x * self.size.z + at.z) * self.size.y + at.y;
+        let section = Arc::make_mut(&mut self.sections[index as usize]);
+        section.set(&self.registry, Cell::of(pos), state, shape);
     }
 
     pub fn collision_shape(&self, pos: BlockPos) -> &VoxelShape {

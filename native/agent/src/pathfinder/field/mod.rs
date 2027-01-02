@@ -63,7 +63,7 @@ impl Goals {
         let mut nearest = Bricks::empty(shape.min(), shape.size() * 4);
         let least = all.iter().map(|goal| goal.level).min().unwrap_or(0);
         for goal in &mut all {
-            goal.level = Self::start(goal.level, least);
+            goal.level -= least;
         }
         all.sort_unstable();
         let first = all.partition_point(|goal| goal.level == 0);
@@ -80,10 +80,6 @@ impl Goals {
             later: all,
             least,
         }
-    }
-
-    pub fn start(level: u32, least: u32) -> u32 {
-        level.saturating_sub(least) / 4 * 4
     }
 }
 

@@ -18,11 +18,15 @@
  */
 
 use super::Server;
+use super::process::anticheat;
+use crate::AgentClientExt;
 use azalea::app::Plugins;
 use azalea::ecs::prelude::*;
 use azalea::prelude::*;
 use azalea::swarm::SwarmBuilder;
 use azalea::{Client, Event};
+use minecraft_agent::math::{BlockPos, Direction};
+use minecraft_agent::tick::wait_ticks;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,11 +56,26 @@ impl<T: Send + 'static> Job for Lane<T> {
             return Box::pin(async {});
         }
         let (index, done) = (self.index, self.done.clone());
-        let work = (self.work)(bot, index);
+        let work = (self.work)(bot.clone(), index);
+        let is_first = index == 0 && anticheat().is_some();
         Box::pin(async move {
+            if is_first {
+                click_floor(&bot).await;
+            }
             let _ = done.send((index, work.await));
         })
     }
+}
+
+/// @agent claude-opus-5-6
+async fn click_floor(bot: &Client) {
+    bot.wait_ticks(20).await;
+    let click = bot.run(|agent| async move {
+        let floor = agent.feet() - BlockPos::Y;
+        agent.use_block(floor, &[Direction::Up]).await;
+        wait_ticks(5).await;
+    });
+    click.await;
 }
 
 /// @agent claude-opus-5-6

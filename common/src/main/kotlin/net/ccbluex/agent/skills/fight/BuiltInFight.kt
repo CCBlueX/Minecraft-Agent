@@ -206,7 +206,10 @@ internal class BuiltInFight(
         return (source as? LivingEntity)?.takeUnless { it === player || agent.senses?.isTeammate(it) == true }
     }
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(agent: Agent) {
         tick++
         navigator = agent.navigator
@@ -234,8 +237,9 @@ internal class BuiltInFight(
         this.focus = focus
         aim(focus, reacted)
         if (!moveControlled) footwork.move(agent, focus)
-        if (eatWanted && !(player.health <= MEAL_HP && distance() <= MEAL_RANGE)) attackHeld = true
+        if (eatWanted && (body.isUsingItem || player.health > MEAL_HP || distance() > MEAL_RANGE)) attackHeld = true
         if (!attackHeld && reacted && rules.attacks) striking.attack(focus)
+        if (!moveControlled && !footwork.chasing) footwork.blockHit()
         striking.watchLanding()
         apply(agent, focus)
         if (!eatWanted) hands.tick()
@@ -333,6 +337,17 @@ internal class BuiltInFight(
         if (entity === player || entity.isRemoved || !entity.isAlive || entity.level() !== body.level) return false
         if (entity is Player) return !entity.isSpectator && !entity.isCreative
         return true
+    }
+
+    /**
+     * Lets go of the item in use. The game's client takes no click in that tick, so the next hit waits for another.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun releaseItem() {
+        if (!body.isUsingItem) return
+        body.releaseUsingItem()
+        attackHeld = true
     }
 
     /**

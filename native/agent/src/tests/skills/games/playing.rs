@@ -20,8 +20,10 @@
 use crate::math::DVec3;
 use crate::skills::Profile;
 use crate::skills::fight::Fight;
+use crate::skills::games::blitz::Blitz;
 use crate::skills::games::skywars::SkyWars;
 use crate::skills::games::{Duels, Event, Host, Meaning, Outcome, Place, Signs};
+use crate::tests::item::altered;
 use crate::tests::skills::puppet::{Puppet, Theater, ZOMBIE};
 use std::sync::{Arc, Mutex};
 
@@ -149,4 +151,34 @@ pub fn a_bot_on_an_empty_island_goes_for_the_foe() {
     assert!(run.is_done());
     let events = events.lock().expect("one thread");
     assert!(events.contains(&Event::Phase("Fighting")), "{events:?}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_foe_last_seen_in_the_air_is_sought_on_the_ground() {
+    let mut theater = Theater::on_stone();
+    let (host, events) = duel(&theater);
+    theater.give(&[(4, "cobblestone", 64)]);
+    let sword = altered("stone_sword", |sword| sword.attack_damage = 15.5);
+    theater.puppet(|puppet| puppet.set_slot(3, sword));
+    let run = theater.agent.start(|agent| async move {
+        agent.play(Blitz::default(), host).await;
+    });
+    show(&mut theater, "1");
+    theater.puppet(|puppet| {
+        puppet.entities[0].pos = DVec3::new(14.5, 30.0, 0.5);
+        puppet.screen.title = "Fight!".into();
+    });
+    for _ in 0..16 {
+        theater.tick();
+    }
+    theater.puppet(|puppet| puppet.entities.clear());
+    let highest = (0..10).map(|_| {
+        show(&mut theater, "Fight!");
+        theater.agent.player().pos.y
+    });
+    assert!(highest.fold(0.0, f64::max) < 13.0);
+    let events = events.lock().expect("one thread");
+    assert!(events.contains(&Event::Phase("Seeking")), "{events:?}");
+    drop(run);
 }

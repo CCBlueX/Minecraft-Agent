@@ -155,7 +155,11 @@ impl Scene<'_> {
     }
 
     pub(super) fn attack(&mut self, target: &Opponent) {
+        if self.has_released {
+            return;
+        }
         let (tick, is_old) = (self.tick, self.rules.has_old_combat);
+        let is_using = self.body.is_using_item();
         let player = self.player;
         let has_come_down = |at: u64| player.on_ground && tick - at > 3;
         if self.striking.jumped_at.is_some_and(has_come_down) {
@@ -182,18 +186,19 @@ impl Scene<'_> {
             }
         }
         let is_ready = match is_old {
-            true => tick >= self.striking.next_attack,
+            true => tick + u64::from(is_using) >= self.striking.next_attack,
+            false if is_using => strength + self.charge_per_tick() >= threshold,
             false => strength >= threshold,
         };
         let is_safe = !is_old && self.skill_level.technique >= 0.5 && target.hurt_time > 0;
         if !is_ready || tick < self.striking.swing_after || is_safe || !self.can_strike(target) {
             return;
         }
+        if is_using {
+            return self.release();
+        }
         if drops_sprint || self.striking.jumped_at.is_some() && !is_old {
             self.keys.sprint = false;
-        }
-        if self.body.is_using_item() {
-            self.body.release_item();
         }
         if self.held().is_piercing || self.random.f64() >= self.skill_level.miss {
             return self.strike(target.id);

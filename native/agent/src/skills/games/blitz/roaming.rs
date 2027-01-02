@@ -37,7 +37,11 @@ impl Campaign<'_> {
         let middle = middle.filter(|middle| across(middle - pos) > 4.0);
         if let Some((at, _)) = sighting {
             self.game.phase("Seeking");
-            self.game.go(at, 6.0).await;
+            let above = at + DVec3::Y * 2.0;
+            let ground = ground_under(&self.agent.terrain(), above, 96);
+            if let Some(ground) = ground {
+                self.game.go(ground, 6.0).await;
+            }
             self.memory().seen.retain(|_, (known, _)| *known != at);
         } else if let Some(middle) = middle {
             self.game.phase("Seeking");
@@ -76,7 +80,7 @@ impl Campaign<'_> {
         let points = headings.filter_map(|(heading, distance)| {
             let (z, x) = heading.sin_cos();
             let above = pos + DVec3::new(x, 0.0, z) * distance + DVec3::Y * 16.0;
-            let point = ground_under(&terrain, above, 40)?;
+            let point = ground_under(&terrain, above, 96)?;
             let (x, z) = area(point);
             if self.is_avoided(Target::Area(x, z)) {
                 return None;

@@ -56,6 +56,7 @@ internal class ClientView(turning: Turning) {
     private var nextRotation: ViewRotation? = null
     private var nextPurpose: LookPurpose? = null
     private var camera: ViewRotation? = null
+    private var holdsRotation = false
 
     val activeRotation: ViewRotation?
         get() = nextRotation ?: rotation
@@ -77,12 +78,26 @@ internal class ClientView(turning: Turning) {
         pressedYRot = inputYRot
     }
 
+    /**
+     * Keeps [activeRotation] until the movement packet of the tick, as the game sends one rotation with both the use of
+     * an item and the move.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun holdRotation() {
+        holdsRotation = true
+    }
+
+    /** @agent claude-opus-5-6 */
     fun look(
         player: LocalPlayer,
         rotation: ViewRotation,
         purpose: LookPurpose,
         minecraft: Minecraft,
     ) {
+        if (holdsRotation) {
+            return
+        }
         when (purpose) {
             LookPurpose.VIEW -> {
                 player.yRot = rotation.yRot
@@ -110,6 +125,7 @@ internal class ClientView(turning: Turning) {
         }
     }
 
+    /** @agent claude-opus-5-6 */
     fun applyTick(
         player: LocalPlayer,
         input: ClientInput,
@@ -120,8 +136,10 @@ internal class ClientView(turning: Turning) {
         val view = ViewRotation(player.yRot, player.xRot)
         val last = this.rotation
         val rotation = nextRotation
+            ?: last?.takeIf { holdsRotation }
             ?: last?.let { pace(it, view, LookPurpose.MOVEMENT, minecraft) }
                 ?.takeUnless { it.reaches(view, viewStep(minecraft)) }
+        holdsRotation = false
         val viewFollows = rotation != null && !isMouseTurning() && !isRotationOverridden
         this.rotation = rotation.takeUnless { viewFollows }
         nextRotation = null
@@ -169,8 +187,10 @@ internal class ClientView(turning: Turning) {
         }
     }
 
+    /** @agent claude-opus-5-6 */
     fun release(minecraft: Minecraft) {
         pressed = null
+        holdsRotation = false
         restoreCamera(minecraft)
         val last = rotation
         rotation = null

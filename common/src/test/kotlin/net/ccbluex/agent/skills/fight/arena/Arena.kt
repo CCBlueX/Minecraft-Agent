@@ -56,7 +56,11 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal as McEndCrystal
 import net.minecraft.world.phys.AABB as McAABB
 
 /** @agent claude-opus-5-6 */
-internal class Arena(private val scenario: Scenario, seed: Long) {
+internal class Arena(
+    private val scenario: Scenario,
+    seed: Long,
+    val isNative: Boolean = NativeLibrary.isAvailable,
+) {
 
     val world: TestWorld = scenario.ground.build()
     val level = TestLevel(world)
@@ -71,7 +75,7 @@ internal class Arena(private val scenario: Scenario, seed: Long) {
     private val flights = Flights(this)
 
     init {
-        if (NativeLibrary.isAvailable) level.toAgent().copyAtOnce()
+        if (isNative) level.toAgent().copyAtOnce()
         val sides = List(scenario.ours) { scenario.us } + List(scenario.theirs) { scenario.them }
         fighters = sides.mapIndexed { index, side ->
             val ours = side === scenario.us

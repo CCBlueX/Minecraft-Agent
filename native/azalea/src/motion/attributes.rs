@@ -23,20 +23,54 @@ use azalea::ecs::prelude::*;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
+use azalea::protocol::packets::game::c_update_attributes::AttributeSnapshot;
 use azalea::registry::builtin::Attribute;
 use azalea::registry::item::components::AttributeModifier;
+use minecraft_agent::simulation::MotionTraits;
 use rustc_hash::FxHashMap;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
 pub(crate) struct AttributeValues {
     values: FxHashMap<Attribute, f64>,
+    has_sprint_boost: bool,
 }
 
 impl AttributeValues {
     pub(crate) fn get(&self, attribute: Attribute) -> Option<f64> {
         self.values.get(&attribute).copied()
     }
+
+    fn extend(&mut self, snapshots: &[AttributeSnapshot]) {
+        for snapshot in snapshots {
+            let modifiers = snapshot.modifiers.iter();
+            let lasting = modifiers
+                .clone()
+                .filter(|modifier| !is_sprint_boost(modifier));
+            let value = value(snapshot.attribute, snapshot.base, lasting);
+            self.values.insert(snapshot.attribute, value);
+            if snapshot.attribute == Attribute::MovementSpeed {
+                self.has_sprint_boost = modifiers.clone().any(is_sprint_boost);
+            }
+        }
+    }
+
+    pub(crate) fn set_sprinting(&mut self, is_sprinting: bool) {
+        self.has_sprint_boost = is_sprinting;
+    }
+
+    pub(super) fn boost(&self, traits: &mut MotionTraits, is_sprinting: bool) {
+        match (is_sprinting, self.has_sprint_boost) {
+            (true, false) => traits.sprinting_speed = traits.walking_speed,
+            (false, true) => traits.walking_speed = traits.sprinting_speed,
+            _ => {}
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
+fn is_sprint_boost(modifier: &AttributeModifier) -> bool {
+    modifier.id.path() == "sprinting"
 }
 
 /// @agent claude-opus-5-6
@@ -107,18 +141,12 @@ pub(super) fn update_attributes(
                 else {
                     continue;
                 };
-                let values = packet.values.iter().map(|snapshot| {
-                    let modifiers = snapshot.modifiers.iter();
-                    let lasting = modifiers.filter(|modifier| modifier.id.path() != "sprinting");
-                    let value = value(snapshot.attribute, snapshot.base, lasting);
-                    (snapshot.attribute, value)
-                });
                 if let Ok(mut attributes) = attributes.get_mut(entity) {
-                    attributes.values.extend(values);
+                    attributes.extend(&packet.values);
                 } else if let Ok(mut entity) = commands.get_entity(entity) {
-                    entity.insert(AttributeValues {
-                        values: values.collect(),
-                    });
+                    let mut attributes = AttributeValues::default();
+                    attributes.extend(&packet.values);
+                    entity.insert(attributes);
                 }
             }
             ClientboundGamePacket::Login(_) | ClientboundGamePacket::Respawn(_) => {

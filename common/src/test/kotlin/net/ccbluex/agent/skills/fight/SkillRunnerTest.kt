@@ -31,8 +31,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 /**
- * The skill scheduler: priorities, cutting in, use chance and cooldowns. The fight around it never touches its body
- * here, so the body is a proxy that fails on any call.
+ * The skill scheduler: priorities, cutting in, use chance and cooldowns. It only asks the body whether the hands are
+ * free, so the body is a proxy that fails on any other call.
  *
  * @agent claude-opus-5-5
  */
@@ -71,6 +71,7 @@ class SkillRunnerTest {
         val body = Proxy.newProxyInstance(
             AgentBody::class.java.classLoader, arrayOf(AgentBody::class.java),
         ) { _, method, _ ->
+            if (method.name == "isUsingItem") return@newProxyInstance false
             error("the scheduler does not touch the body: ${method.name}")
         } as AgentBody
         return BuiltInFight(

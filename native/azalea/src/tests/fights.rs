@@ -21,8 +21,9 @@ use super::server::{CorrectionPlugin, Corrections, GROUND, Server, bot_name, joi
 use crate::AgentPlugins;
 use crate::client::AgentClientExt;
 use azalea::Client;
-use azalea::app::{App, Plugin, Update};
+use azalea::app::{App, Plugin, PluginGroup, Update};
 use azalea::attack::{TicksSinceLastAttack, increment_ticks_since_last_attack};
+use azalea::auto_respawn::AutoRespawnPlugin;
 use azalea::core::tick::GameTick;
 use azalea::ecs::prelude::*;
 use azalea::entity::LocalEntity;
@@ -212,7 +213,7 @@ async fn play(
         }) as _
     };
     let plugins = (
-        AgentPlugins,
+        AgentPlugins.build().disable::<AutoRespawnPlugin>(),
         DefaultSwarmPlugins,
         CorrectionPlugin,
         StrikePlugin,
@@ -249,7 +250,7 @@ async fn duel(name: &str, kit: &'static [&'static str]) -> Vec<Report> {
     assert!(reports.iter().any(died));
     for report in &reports {
         assert!(report.result == Ok(()) || died(report));
-        assert!(report.corrections <= usize::from(died(report)));
+        assert_eq!(report.corrections, 0);
     }
     reports
 }

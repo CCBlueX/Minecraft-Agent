@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::testing::arena::{Arena, Scenario, duels};
+use crate::item::{Click, HOTBAR, ItemKind, OFFHAND};
+use crate::skills::{Agent, FightingStyle, SkillLevel};
+use crate::testing::arena::{Arena, Fighter, Ground, Kit, Scenario, duels};
 use rstest::rstest;
 
 /// @agent claude-opus-5-6
@@ -58,4 +60,81 @@ fn a_fight_goes_on_without_allocating(#[case] name: &str) {
     }
     let steady = counts.iter().skip(20);
     assert_eq!(steady.sum::<u64>(), 0);
+}
+
+/// @agent claude-opus-5-6
+fn shield_up(agent: &Agent) {
+    agent.act(|body| {
+        let slot = HOTBAR.clone().find(|slot| {
+            let stack = body.inventory().get(*slot);
+            body.catalog().kind(stack) == ItemKind::Shield
+        });
+        if let Some(slot) = slot {
+            let (slot, hotbar) = (body.menu().slot_of(slot), OFFHAND);
+            body.click(Click::Swap { slot, hotbar });
+        }
+    });
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::normal(SkillLevel::NORMAL)]
+#[case::hard(SkillLevel::HARD)]
+fn hands_click_a_tick_after_a_release(#[case] skill_level: SkillLevel) {
+    let shielded = Scenario {
+        name: "shield_1v2",
+        kit: Kit::new(&[("iron_sword", 1), ("shield", 1)]),
+        ..Scenario::named("sword_1v2").expect("the scenario exists")
+    };
+    let mut held = 0;
+    for scenario in Scenario::ALL.into_iter().chain([shielded]) {
+        for seed in 1..=4 {
+            let mut arena = Arena::new(scenario, seed);
+            let agent = arena.agents()[0].clone();
+            agent.with_fight(|fight| fight.skill_level = skill_level);
+            shield_up(&agent);
+            for _ in 0..2400 {
+                if arena.is_over() {
+                    break;
+                }
+                arena.step();
+                let clashes = agent.body(|fighter: &mut Fighter| fighter.clashes);
+                assert_eq!(clashes, Some(0), "{} {seed}", scenario.name);
+                held += u32::from(agent.read(|body| body.is_using_item()));
+            }
+        }
+    }
+    assert!(held > 1000, "{held}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::three_swords("sword_1v1", 3, FightingStyle::None)]
+#[case::two_kiters("uhc_1v1", 2, FightingStyle::Kiter)]
+fn foes_soon_settle_it(#[case] kit: &str, #[case] foes: usize, #[case] style: FightingStyle) {
+    let scenario = Scenario {
+        ours: foes,
+        theirs: 0,
+        ground: Ground::Walled,
+        ..Scenario::named(kit).expect("the scenario exists")
+    };
+    for seed in 1..=6 {
+        let mut arena = Arena::new(scenario, seed);
+        for agent in arena.agents() {
+            agent.with_fight(|fight| {
+                fight.personality.fighting = style;
+                fight.hunt(|entity| entity.living.is_some());
+            });
+        }
+        let is_settled = (0..1600).any(|_| {
+            arena.step();
+            arena
+                .agents()
+                .iter()
+                .filter(|agent| agent.is_alive())
+                .count()
+                <= 1
+        });
+        assert!(is_settled, "{seed}");
+    }
 }

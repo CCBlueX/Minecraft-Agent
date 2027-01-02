@@ -137,7 +137,7 @@ impl Arena {
         let pos = self.fighter(attacker, |fighter| fighter.player.pos);
         for other in 0..self.agents.len() {
             let is_swept = other != target
-                && self.is_ours(other) != self.is_ours(attacker)
+                && !self.is_friend(other, attacker)
                 && self.is_alive(other)
                 && self.fighter(other, |fighter| {
                     fighter.bounds().intersects(&bounds)
@@ -157,9 +157,8 @@ impl Arena {
         from: Option<DVec3>,
         is_armored: bool,
     ) -> bool {
-        let is_friendly = attacker.is_some_and(|attacker| {
-            attacker != target && self.is_ours(attacker) == self.is_ours(target)
-        });
+        let is_friendly =
+            attacker.is_some_and(|attacker| attacker != target && self.is_friend(attacker, target));
         if !self.is_alive(target) || is_friendly {
             return false;
         }
@@ -213,7 +212,7 @@ impl Arena {
             let (pos, bounds) =
                 self.fighter(target, |fighter| (fighter.player.pos, fighter.bounds()));
             let distance = pos.distance(at) / (radius * 2.0);
-            let is_friend = target != source && self.is_ours(target) == self.is_ours(source);
+            let is_friend = target != source && self.is_friend(target, source);
             if distance > 1.0 || is_friend {
                 continue;
             }

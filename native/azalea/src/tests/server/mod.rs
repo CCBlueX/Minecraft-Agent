@@ -22,7 +22,7 @@ mod process;
 mod swarm;
 
 pub use haste::HastePlugin;
-pub use process::{Console, Server};
+pub use process::{Console, Server, anticheat};
 pub use swarm::{bot_name, join};
 
 use azalea::ClientInformation;

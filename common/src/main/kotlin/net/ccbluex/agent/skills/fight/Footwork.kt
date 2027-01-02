@@ -80,7 +80,7 @@ internal class Footwork(private val fight: BuiltInFight) {
     /** @agent gemini-4-neon */
     fun releaseBlockHit() {
         if (blockHitUntil == 0L) return
-        blockHitUntil = 0L; fight.body.releaseUsingItem()
+        blockHitUntil = 0L; fight.releaseItem()
     }
 
     /** @agent gemini-4-neon */
@@ -135,7 +135,6 @@ internal class Footwork(private val fight: BuiltInFight) {
         fight.strafe = best.strafe.toFloat()
         fight.sprint = fight.forward > 0
         if (shouldStepJump(here, distance) || resetJump) fight.jump = true
-        blockHit()
     }
 
     /** @agent claude-opus-5-6 */
@@ -279,20 +278,21 @@ internal class Footwork(private val fight: BuiltInFight) {
     private fun key(share: Double): Float = if (share > 0.38) 1f else if (share < -0.38) -1f else 0f
 
     /**
-     * A short sword block right after a hit under 1.8 rules takes the edge off the return hit.
+     * A short sword block with a hit under 1.8 rules takes the edge off the return hit.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    private fun blockHit() {
+    fun blockHit() {
         if (fight.runner.active != null || !fight.cpsMode || !fight.hands.mainHand.isSword) {
             blockHitUntil = 0L; return
         }
         val tick = fight.tick
-        if (tick - fight.striking.lastAttack == 1L && fight.random.nextDouble() < 0.3 * fight.skillLevel.technique) {
+        if (tick == fight.striking.lastAttack && fight.random.nextDouble() < 0.3 * fight.skillLevel.technique) {
             blockHitUntil = tick + fight.random.nextInt(2, 5)
             fight.body.startUsingItem(InteractionHand.MAIN_HAND)
         } else if (blockHitUntil != 0L && tick >= blockHitUntil) {
-            blockHitUntil = 0; fight.body.releaseUsingItem()
+            blockHitUntil = 0; fight.releaseItem()
         }
     }
 

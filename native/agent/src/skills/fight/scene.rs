@@ -76,6 +76,7 @@ pub struct Scene<'a> {
     pub look: Option<(Rotation, Pace)>,
     pub holds_keys: bool,
     pub holds_attack: bool,
+    pub has_released: bool,
 }
 
 impl<'a> Scene<'a> {
@@ -177,6 +178,10 @@ impl<'a> Scene<'a> {
 
     pub fn use_held(&mut self) -> bool {
         self.body.use_item(Hand::Main)
+    }
+
+    pub fn charge_per_tick(&self) -> f64 {
+        f64::from(self.held().attack_speed) / 20.0
     }
 
     pub fn distance_to(&self, bounds: &Aabb) -> f64 {

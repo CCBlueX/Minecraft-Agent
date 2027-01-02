@@ -35,6 +35,7 @@ struct Errand {
     activity: Option<Activity>,
     target: Option<usize>,
     spot: Option<BlockPos>,
+    is_ready: bool,
 }
 
 /// @agent claude-opus-5-6
@@ -82,6 +83,7 @@ impl TeamPlan {
 
     pub fn does(&mut self, member: i32, activity: Activity, target: Option<usize>) {
         let errand = self.errands.entry(member).or_default();
+        errand.is_ready &= errand.target == target;
         errand.activity = Some(activity);
         errand.target = target;
         if activity != Activity::Cover {
@@ -110,6 +112,13 @@ impl TeamPlan {
         others
             .filter(|errand| errand.target == Some(target))
             .count()
+    }
+
+    pub fn is_awaited(&mut self, target: usize, member: i32) -> bool {
+        self.errands.entry(member).or_default().is_ready = true;
+        let others = self.others(member);
+        let mut others = others.filter(|errand| errand.target == Some(target));
+        !others.any(|errand| errand.is_ready)
     }
 
     fn open<'a>(&'a self, region: &'a Region) -> impl Iterator<Item = &'a Spot> {

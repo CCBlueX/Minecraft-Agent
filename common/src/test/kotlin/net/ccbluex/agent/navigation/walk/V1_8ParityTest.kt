@@ -259,12 +259,17 @@ internal class V1_8ParityTest {
             isCombat1_8 = true
         }
         val body = object : AgentBody by base {
+            override var isUsingItem = false
+                private set
+
             override fun startUsingItem(hand: InteractionHand): Boolean {
                 if (hand == InteractionHand.MAIN_HAND) blockStarts++
+                isUsingItem = true
                 return true
             }
 
             override fun releaseUsingItem() {
+                isUsingItem = false
                 blockReleases++
             }
         }

@@ -42,6 +42,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   them), `testing` (small worlds for tests and benches, `testing::arena` for fights against a scripted opponent).
   `skills::fight` picks moves, targets and blocks by `Scores`, which a host changes; what it does besides striking is a
   `Technique`. A change to it is compared with the `duels` table at the same seeds.
+  A tick that lets go of an item neither strikes nor uses one, as in the client; the tests of both arenas watch it.
   A skill is a pure choice plus an async run as an `Agent` method; what it does each tick is a `Task`.
   `requires`, `within` and `TickScope::start` box what they run: a run stays a few KB and fits the 512 KB stack of a host
   (`tests/skills/stack.rs`).
@@ -66,10 +67,11 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `NativeArcher` has the library aim for `Archer`; a host's own `Mixture` is asked through `NativeActions`.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
-  `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`). Its server
-  tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` and `flight` play a natural
-  world (`SURVIVAL_SEED`), `TICK_RATE=100` runs `survival` and `building` faster. `schematic` reads `.litematic`
-  and `.schem`.
+  `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`); only the
+  player tick sees it gone at once. `tests/body/packets.rs` checks without a server what a tick sends: the packets,
+  order and looks of the client. The server tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`;
+  `survival` and `flight` play a natural world (`SURVIVAL_SEED`), `TICK_RATE=100` runs `survival` and `building`
+  faster. `timer` runs all due ticks in one frame. `schematic` reads `.litematic` and `.schem`.
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
@@ -87,7 +89,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
   (`testdata/floods.txt`: region, bricks, open cells, steps, least steps with later goals, ms on CPU and GPU, cells
   reached every 8 steps).
-  Goals of a stage start the field at the steps left from them (`Later`), rounded down to the four steps of a round.
+  Goals of a stage start the field at the steps left from them (`Later`); the shader runs four steps a round.
   `-PnativeFeatures=gpu` builds the library with it. All `Fields` share one device that is never closed: the Vulkan
   loader crashes when one thread opens or closes a device while another names objects, opens one or makes a swapchain.
   `ma_gpu_stop` ends its work before the host quits.
@@ -157,6 +159,7 @@ cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
 cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea
 ROUNDS=10   # for the tests in games, else 2; at the normal TICK_RATE
+MINECRAFT_SERVER=<paper.jar> MINECRAFT_ANTICHEAT=<grim.jar> ...   # a test fails on an alert
 SWARM_SIZE=200 SWARM_OF=azalea   # for a_swarm_walks: more bots, or azalea's own pathfinder
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'
