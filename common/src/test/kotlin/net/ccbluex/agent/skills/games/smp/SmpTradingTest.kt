@@ -203,6 +203,24 @@ class SmpTradingTest {
         assertTrue(auctioned.netProfit > 600.0, "profit of ${auctioned.netProfit}")
     }
 
+    /** @agent gemini-4-neon */
+    @Test
+    fun `clears cached listings after an empty market scan`() {
+        val server = MockSmpServer(startingBalance = 2000.0, exposeRawEconomy = false).livingAt(HOME)
+        server.listings += auction("kelp", Items.DRIED_KELP_BLOCK, 16, 1200.0, "BulkSeller")
+        val economy = quickEconomy(pageDelayTicks = 2, scanIntervalTicks = 20).copy(reserveBalance = 2000.0)
+        val smp = smpOf(server.senses, Options(economy = economy, restock = RestockOptions.NONE))
+
+        server.runFor(smp, 80)
+        assertEquals(1, smp.running.economy?.listings?.size, "initial scan should cache the listing")
+
+        val scansBefore = smp.done("ScanningMarket")
+        server.listings.clear()
+        server.runFor(smp, 80)
+        assertTrue(smp.done("ScanningMarket") > scansBefore, "never ran a second market scan")
+        assertTrue(smp.running.economy?.listings.orEmpty().isEmpty(), "kept stale listings after an empty scan")
+    }
+
     private companion object {
         val DEALS = quickEconomy().copy(reserveBalance = 200.0, minMargin = 0.15, minProfit = 25.0)
     }

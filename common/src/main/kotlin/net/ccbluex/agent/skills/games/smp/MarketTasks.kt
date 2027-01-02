@@ -65,13 +65,15 @@ internal val scanMarket = task(
     1
 }
 
+/** @agent gemini-4-neon */
 private suspend fun <T> Session.scan(
     command: String?,
     spec: MenuSpec,
     read: (ContainerMenu, Int) -> List<T>,
-): List<T> {
-    if (command == null || abort.asBoolean) return emptyList()
-    return agent.scanMenu({ senses.sendCommand(command) }, spec, abort = abort, read = read).entries
+): List<T>? {
+    if (command == null || abort.asBoolean) return null
+    val result = agent.scanMenu({ senses.sendCommand(command) }, spec, abort = abort, read = read)
+    return result.entries.takeIf { result.completed }
 }
 
 /**

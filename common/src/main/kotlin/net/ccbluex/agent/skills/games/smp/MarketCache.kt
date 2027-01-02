@@ -77,12 +77,15 @@ internal class MarketCache(private val session: Session) {
         return base.listings.isEmpty() && base.buyOrders.isEmpty() && base.sellQuotes.isEmpty()
     }
 
-    fun scanned(listings: List<Listing>, orders: List<BuyOrder>, quotes: List<SellQuote>) {
+    /** @agent gemini-4-neon */
+    fun scanned(listings: List<Listing>?, orders: List<BuyOrder>?, quotes: List<SellQuote>?) {
         scannedAt = session.ticks
-        if (listings.isNotEmpty()) this.listings = listings
-        if (orders.isNotEmpty()) this.orders = orders
-        if (quotes.isNotEmpty()) this.quotes = quotes
-        fairValue.observe(listings, session.marketTicks)
+        if (listings != null) {
+            this.listings = listings
+            fairValue.observe(listings, session.marketTicks)
+        }
+        if (orders != null) this.orders = orders
+        if (quotes != null) this.quotes = quotes
     }
 
     /**
