@@ -117,6 +117,7 @@ pub struct Puppet {
     pub player: Player,
     pub motion: Motion,
     pub view: View,
+    pub eye_step: DVec3,
     pub attack_reach: f64,
     pub attack_strength: f32,
     pub is_using_item: bool,
@@ -134,6 +135,7 @@ impl Puppet {
             player: Player::default(),
             motion: Motion::new(Mechanics::V26_4_1, Traits::default()),
             view: View::default(),
+            eye_step: DVec3::ZERO,
             attack_reach: 3.0,
             attack_strength: 1.0,
             is_using_item: false,
@@ -141,6 +143,7 @@ impl Puppet {
             senses: Senses {
                 catalog,
                 vitals: Vitals::default(),
+                known_movement: DVec3::ZERO,
                 inventory: Inventory::default(),
                 entities: Vec::new(),
             },
@@ -237,6 +240,14 @@ impl Body for Puppet {
 
     fn vitals(&self) -> &Vitals {
         &self.senses.vitals
+    }
+
+    fn known_movement(&self) -> DVec3 {
+        self.senses.known_movement
+    }
+
+    fn eye_step(&self) -> DVec3 {
+        self.eye_step
     }
 
     fn inventory(&self) -> &Inventory {

@@ -17,8 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::aim_control::Found;
 use super::launch::Launch;
+use super::search::Found;
 use crate::navigation::Rotation;
 
 /// @agent claude-opus-5-6
@@ -87,16 +87,16 @@ impl Release {
             _ => 1,
         };
         let is_expected = match self.expected(target, tick, 2) {
-            Some(expected) => expected.is_near(aim, limit),
+            Some(expected) => expected.degrees_to(aim) <= limit,
             None => overdrawn >= waits,
         };
         let drift = (angle_of(0.36, distance.max(6.0)) + 0.2 * f64::from(overdrawn)).max(0.42);
         let last = self.expected(target, tick, 1);
         let last = last.filter(|_| overdrawn < 3 && distance >= 12.0);
-        view.is_near(aim, limit)
+        view.degrees_to(aim) <= limit
             && is_expected
-            && last.is_none_or(|last| last.is_near(aim, drift))
-            && launch.clearance(flight, 0.08) >= Launch::WIDE
+            && last.is_none_or(|last| last.degrees_to(aim) <= drift)
+            && launch.clearance(flight) >= Launch::WIDE
             && (found.is_standing
                 || overdrawn >= 6
                 || found

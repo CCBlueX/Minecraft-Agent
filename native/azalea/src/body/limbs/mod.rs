@@ -50,7 +50,7 @@ use azalea::protocol::packets::game::{
 };
 use azalea::registry::builtin::{Attribute, MobEffect};
 use minecraft_agent::item::{self, Offer};
-use minecraft_agent::math::{self, Aabb, Direction};
+use minecraft_agent::math::{self, Aabb, DVec3, Direction};
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
 use minecraft_agent::skills::{Body, Effect, EffectKind, Entity as Seen, Screen, Vitals};
@@ -65,6 +65,7 @@ pub(crate) struct Limbs {
     pub clicks: Clicks,
     id: MinecraftEntityId,
     player: Player,
+    known_movement: DVec3,
     motion: Motion,
     rotation: Rotation,
     world: Option<SharedWorld>,
@@ -125,6 +126,7 @@ impl Default for Limbs {
             clicks: Clicks::default(),
             id: MinecraftEntityId::default(),
             player: Player::default(),
+            known_movement: DVec3::ZERO,
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
             rotation: Rotation::default(),
             world: None,
@@ -189,6 +191,7 @@ impl Limbs {
         self.orders = Orders::default();
         self.id = *bot.id;
         self.player = bot.state.player;
+        self.known_movement = bot.state.known_movement;
         if self.motion.traits() != bot.state.motion.traits() {
             self.motion = bot.state.motion.clone();
         }

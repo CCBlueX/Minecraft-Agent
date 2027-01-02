@@ -42,6 +42,18 @@ pub trait Body: navigation::Body + Any + Send {
 
     fn vitals(&self) -> &Vitals;
 
+    fn known_movement(&self) -> DVec3 {
+        self.player().delta_movement
+    }
+
+    fn eye_step(&self) -> DVec3 {
+        let (player, step) = (self.player(), self.known_movement());
+        match player.on_ground {
+            true => step.with_y(0.0),
+            false => step,
+        }
+    }
+
     fn inventory(&self) -> &Inventory;
 
     fn menu(&self) -> &Menu;

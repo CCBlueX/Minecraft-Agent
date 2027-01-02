@@ -20,6 +20,7 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.entity.Animal
@@ -53,7 +54,7 @@ public class PlayerSenses(registry: BlockRegistry) {
     private val catalog = registry.catalog
     private val stacks = ItemStackBuffer(catalog)
     private val entities = RecordBuffer(ENTITY)
-    private val vitals = Arena.ofAuto().allocate(VITALS, Int.SIZE_BYTES.toLong())
+    private val vitals = Arena.ofAuto().allocate(VITALS, Long.SIZE_BYTES.toLong())
     internal val segment: MemorySegment =
         create(Arena.ofAuto(), FREE) { out -> NEW.invoke(catalog.segment, out) }
 
@@ -79,15 +80,16 @@ public class PlayerSenses(registry: BlockRegistry) {
 
     private fun write(player: Player) {
         val attacker = player.lastHurtByMob
-        vitals.set(JAVA_FLOAT, 0, player.health)
-        vitals.set(JAVA_FLOAT, 4, player.maxHealth)
-        vitals.set(JAVA_FLOAT, 8, player.absorptionAmount)
-        vitals.set(JAVA_INT, 12, attacker?.id ?: 0)
-        stacks.add(player.activeEffects, vitals, 16)
-        vitals.set(JAVA_BYTE, 24, flag(attacker != null))
-        vitals.set(JAVA_BYTE, 25, player.foodData.foodLevel.toByte())
-        vitals.set(JAVA_BYTE, 26, player.hurtTime.toByte())
-        vitals.set(JAVA_BYTE, 27, flag(player.isSleeping))
+        write(player.knownMovement, vitals, 0)
+        vitals.set(JAVA_FLOAT, 24, player.health)
+        vitals.set(JAVA_FLOAT, 28, player.maxHealth)
+        vitals.set(JAVA_FLOAT, 32, player.absorptionAmount)
+        vitals.set(JAVA_INT, 36, attacker?.id ?: 0)
+        stacks.add(player.activeEffects, vitals, 40)
+        vitals.set(JAVA_BYTE, 48, flag(attacker != null))
+        vitals.set(JAVA_BYTE, 49, player.foodData.foodLevel.toByte())
+        vitals.set(JAVA_BYTE, 50, player.hurtTime.toByte())
+        vitals.set(JAVA_BYTE, 51, flag(player.isSleeping))
     }
 
     private fun write(entity: Entity, offset: Long, isAsSent: Boolean) {
@@ -113,10 +115,10 @@ public class PlayerSenses(registry: BlockRegistry) {
         to.set(JAVA_BYTE, offset + 120, flag(entity.onGround()))
         to.set(JAVA_BYTE, offset + 121, flag(entity.customName != null))
         to.set(JAVA_BYTE, offset + 122, flag(entity is LivingEntity))
-        if (entity is LivingEntity) write(entity, to, offset + LIVING)
+        if (entity is LivingEntity) write(entity, to, offset + LIVING, isAsSent)
     }
 
-    private fun write(living: LivingEntity, to: MemorySegment, offset: Long) {
+    private fun write(living: LivingEntity, to: MemorySegment, offset: Long, isAsSent: Boolean) {
         val player = living as? Player
         val sheep = living as? Sheep
         to.set(JAVA_FLOAT, offset, living.health)
@@ -135,6 +137,11 @@ public class PlayerSenses(registry: BlockRegistry) {
         to.set(JAVA_BYTE, offset + 30, flag((living as? Animal)?.isBaby == true))
         to.set(JAVA_BYTE, offset + 31, flag(sheep?.isSheared == true))
         to.set(JAVA_BYTE, offset + 32, (sheep?.color?.ordinal ?: NO_COLOR).toByte())
+        to.set(JAVA_BYTE, offset + 33, living.updateInterval.coerceIn(1, 255).toByte())
+        to.set(JAVA_BYTE, offset + 34, flag(isAsSent && living.level().isClientSide))
+        val below = player?.blockPosBelowThatAffectsMyMovement
+            ?: BlockPos.containing(living.position().subtract(0.0, 0.500001f.toDouble(), 0.0))
+        to.set(JAVA_FLOAT, offset + 36, living.level().getBlockState(below).block.friction)
     }
 
     private fun write(vector: Vec3, to: MemorySegment, offset: Long) {
@@ -166,7 +173,7 @@ public class PlayerSenses(registry: BlockRegistry) {
     }
 
     private companion object {
-        const val VITALS = 28L
+        const val VITALS = 56L
         const val LIVING = 128L
         const val ENTITY = 168L
         const val SWING_TICKS = 6

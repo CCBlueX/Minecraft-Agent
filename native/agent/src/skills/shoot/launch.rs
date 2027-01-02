@@ -37,7 +37,7 @@ pub enum Clearance {
 
 /// From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L33-L152)
 /// @agent claude-opus-5-6
-pub(super) struct Launch<'a> {
+pub(crate) struct Launch<'a> {
     pub region: &'a Region,
     pub eye: DVec3,
     pub source: DVec3,
@@ -106,7 +106,7 @@ impl Launch<'_> {
     }
 
     /// From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L70-L164)
-    pub fn clearance(&self, flight: Flight, below: f64) -> f64 {
+    pub fn clearance(&self, flight: Flight) -> f64 {
         let mut velocity = self.shot.start(flight.velocity + self.carried);
         let right = right_of(velocity);
         let mut sides = [true; 4];
@@ -122,7 +122,7 @@ impl Launch<'_> {
                     _ => 0.0,
                 };
                 let asides = [
-                    DVec3::NEG_Y * spread.max(below),
+                    DVec3::NEG_Y * spread.max(0.12),
                     DVec3::Y * spread.max(0.08),
                     right * spread.max(0.06),
                     -right * spread.max(0.06),

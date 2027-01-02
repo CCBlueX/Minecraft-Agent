@@ -100,7 +100,8 @@ internal class NativeAimControl(private val body: AgentBody, private val options
         blocks = null
     }
 
-    fun sees(target: Player): Boolean = watched >= minOf(ticks, MEMORY) &&
+    fun sees(target: Player, mixture: Mixture?): Boolean = watched >= minOf(ticks, MEMORY) &&
+        target.id in players && (mixture?.modeCount ?: 0) <= MODES &&
         blocks?.hasCopied(body.player.blockPosition(), target.blockPosition()) == true
 
     fun blockPlaced(pos: BlockPos) {
@@ -155,6 +156,11 @@ internal class NativeAimControl(private val body: AgentBody, private val options
          * As many ticks as the library remembers of anyone.
          */
         const val MEMORY = 45
+
+        /**
+         * As many modes of a mixture as the library takes.
+         */
+        const val MODES = 32
         val LOGGER = LoggerFactory.getLogger(NativeAimControl::class.java)
     }
 }

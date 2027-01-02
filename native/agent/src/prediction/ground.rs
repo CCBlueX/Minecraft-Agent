@@ -20,7 +20,16 @@
 use crate::math::{Aabb, BlockPos, DVec3, block_pos, floor};
 use crate::world::Region;
 
-const HALF_WIDTH: f64 = 0.295;
+const STEPS: [(f64, f64); 8] = [
+    (0.55, 0.0),
+    (-0.55, 0.0),
+    (0.0, 0.55),
+    (0.0, -0.55),
+    (0.55, 0.55),
+    (0.55, -0.55),
+    (-0.55, 0.55),
+    (-0.55, -0.55),
+];
 
 /// @agent claude-opus-5-6
 fn blocks(region: &Region, bounds: &Aabb) -> impl Iterator<Item = Aabb> {
@@ -46,47 +55,58 @@ pub(crate) fn top_in_block(region: &Region, bounds: &Aabb) -> f64 {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn collides(region: &Region, pos: DVec3) -> bool {
-    let (low, high) = (
-        DVec3::new(HALF_WIDTH, -0.01, HALF_WIDTH),
-        DVec3::new(HALF_WIDTH, 1.78, HALF_WIDTH),
-    );
-    is_in_block(region, &Aabb::new(pos - low, pos + high))
+pub(crate) struct Ground<'a> {
+    region: &'a Region,
+    half_width: f64,
+    height: f64,
 }
 
-/// @agent claude-opus-5-6
-pub(super) fn is_grounded(region: &Region, pos: DVec3) -> bool {
-    let (low, high) = (
-        DVec3::new(0.305, 0.05, 0.305),
-        DVec3::new(0.305, 0.01, 0.305),
-    );
-    is_in_block(region, &Aabb::new(pos - low, pos + high))
-}
-
-/// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
-/// @agent claude-opus-5-6
-pub(super) fn floor_below(region: &Region, pos: DVec3, drop: f64, rise: f64) -> Option<f64> {
-    let mut top = f64::NEG_INFINITY;
-    for x in floor(pos.x - HALF_WIDTH)..=floor(pos.x + HALF_WIDTH) {
-        for z in floor(pos.z - HALF_WIDTH)..=floor(pos.z + HALF_WIDTH) {
-            top = top.max(column_top(region, x, z, pos.y - drop, pos.y + rise));
+impl<'a> Ground<'a> {
+    pub fn new(region: &'a Region, size: DVec3) -> Self {
+        Self {
+            region,
+            half_width: 0.5 * size.x - 0.005,
+            height: size.y - 0.02,
         }
     }
-    top.is_finite().then_some(top)
-}
 
-/// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
-/// @agent claude-opus-5-6
-pub(super) fn floor_around(region: &Region, pos: DVec3, drop: f64, rise: f64) -> Option<DVec3> {
-    let mut best: Option<(DVec3, f64)> = None;
-    for x in -1..=1 {
-        for z in -1..=1 {
-            let step = DVec3::new(f64::from(x), 0.0, f64::from(z)) * 0.55;
-            let Some(top) = floor_below(region, pos + step, drop, rise) else {
+    pub fn collides(&self, pos: DVec3) -> bool {
+        let wide = DVec3::new(self.half_width, 0.0, self.half_width);
+        let (low, high) = (wide.with_y(-0.01), wide.with_y(self.height));
+        is_in_block(self.region, &Aabb::new(pos - low, pos + high))
+    }
+
+    pub fn is_grounded(&self, pos: DVec3) -> bool {
+        let reach = self.half_width + 0.01;
+        let (low, high) = (
+            DVec3::new(reach, 0.05, reach),
+            DVec3::new(reach, 0.01, reach),
+        );
+        is_in_block(self.region, &Aabb::new(pos - low, pos + high))
+    }
+
+    /// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
+    pub fn floor_below(&self, pos: DVec3, drop: f64, rise: f64) -> Option<f64> {
+        let cells = |at: f64| floor(at - self.half_width)..=floor(at + self.half_width);
+        let mut top = f64::NEG_INFINITY;
+        for x in cells(pos.x) {
+            for z in cells(pos.z) {
+                top = top.max(column_top(self.region, x, z, pos.y - drop, pos.y + rise));
+            }
+        }
+        top.is_finite().then_some(top)
+    }
+
+    /// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
+    pub fn floor_around(&self, pos: DVec3, drop: f64, rise: f64) -> Option<DVec3> {
+        let mut best: Option<(DVec3, f64)> = None;
+        for (x, z) in STEPS {
+            let step = DVec3::new(x, 0.0, z);
+            let Some(top) = self.floor_below(pos + step, drop, rise) else {
                 continue;
             };
             let at = (pos + step).with_y(top);
-            if x == 0 && z == 0 || collides(region, at) {
+            if self.collides(at) {
                 continue;
             }
             let distance = step.length_squared();
@@ -97,8 +117,8 @@ pub(super) fn floor_around(region: &Region, pos: DVec3, drop: f64, rise: f64) ->
                 best = Some((at, distance));
             }
         }
+        best.map(|(at, _)| pos.lerp(at, 0.25).with_y(at.y))
     }
-    best.map(|(at, _)| pos.lerp(at, 0.25).with_y(at.y))
 }
 
 /// @agent claude-opus-5-6

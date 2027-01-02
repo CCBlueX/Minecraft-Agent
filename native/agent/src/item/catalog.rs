@@ -18,6 +18,7 @@
  */
 
 use super::{Item, ItemKind, Recipes};
+use crate::simulation::ShootSpeeds;
 use crate::world::BlockState;
 use rustc_hash::FxHashMap;
 
@@ -42,6 +43,7 @@ pub struct Catalog {
     blocks: Box<[Box<str>]>,
     entities: Box<[Box<str>]>,
     recipes: Recipes,
+    shoot_speeds: ShootSpeeds,
 }
 
 impl Catalog {
@@ -59,7 +61,19 @@ impl Catalog {
             by_name,
             blocks: blocks.into(),
             entities: entities.into(),
+            shoot_speeds: ShootSpeeds::default(),
         }
+    }
+
+    pub fn with_shoot_speeds(self, shoot_speeds: ShootSpeeds) -> Self {
+        Self {
+            shoot_speeds,
+            ..self
+        }
+    }
+
+    pub fn shoot_speeds(&self) -> &ShootSpeeds {
+        &self.shoot_speeds
     }
 
     pub fn recipes(&self) -> &Recipes {

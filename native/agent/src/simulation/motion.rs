@@ -22,6 +22,9 @@ use super::{Input, MotionTraits, Pose};
 use crate::math::{Aabb, DVec3, Trig};
 use crate::world::Mechanics;
 
+pub(crate) const PLAIN_FRICTION: f32 = 0.6;
+pub(crate) const SPRINT_AIR_SPEED: f32 = 0.025_999_999;
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub struct Motion {
@@ -53,7 +56,7 @@ impl Motion {
             Pose::Swimming,
             Pose::FallFlying,
         ];
-        let friction = modified(0.6, traits.friction_modifier);
+        let friction = modified(PLAIN_FRICTION, traits.friction_modifier);
         let air_drag = modified(0.91, traits.air_drag_modifier);
         Self {
             half_width: f64::from(0.6 * traits.scale / 2.0),
@@ -122,7 +125,7 @@ pub(super) fn modified(friction: f32, modifier: f32) -> f32 {
 
 /// @agent claude-opus-5-6
 #[inline]
-pub(super) fn grip(speed: f32, friction: f32) -> f32 {
+pub(crate) fn grip(speed: f32, friction: f32) -> f32 {
     if f64::from(friction) > 0.6 {
         speed * (0.216_000_02 / (friction * friction * friction))
     } else {

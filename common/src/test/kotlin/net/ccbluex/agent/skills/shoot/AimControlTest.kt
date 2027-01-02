@@ -481,6 +481,29 @@ open class AimControlTest {
     }
 
     /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `nothing is let go where no wide shot is found`() {
+        val wall = TestWorld.flat().fill(-5, 1, 7, 5, 2, 7)
+        var hidden = 0
+        for (distance in 20..56) {
+            val behind = Range(world = wall, feet = Vec3(0.5, 1.0, distance / 4.0 + 4.0))
+            behind.watch(ticks = 5, step = Vec3.ZERO)
+            if (behind.aim(Clearance.WIDE) != null) continue
+            val aim = behind.aim(Clearance.ANY) ?: continue
+            hidden++
+            for (up in 0..40) {
+                behind.look(ViewRotation(aim.rotation.yRot, aim.rotation.xRot - up / 20f))
+                behind.watch(ticks = 1, step = Vec3.ZERO)
+                val isLetGo = behind.aimControl.shouldShoot(behind.target, DRAWN, overdrawnTicks = 20)
+                assertFalse(isLetGo, "$distance quarters away, $up twentieths of a degree up")
+            }
+        }
+        assertTrue(hidden > 0)
+    }
+
+    /**
      * @agent gemini-4-neon
      */
     @Test

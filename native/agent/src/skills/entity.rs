@@ -21,6 +21,7 @@ use super::body::Hand;
 use crate::item::{Effect, EffectKind, ItemStack};
 use crate::math::{Aabb, DVec3};
 use crate::navigation::Rotation;
+use crate::simulation::PLAIN_FRICTION;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -47,7 +48,7 @@ impl Vitals {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Living {
     pub health: f32,
     pub max_health: f32,
@@ -65,6 +66,35 @@ pub struct Living {
     pub main_hand: ItemStack,
     pub off_hand: ItemStack,
     pub effects: Vec<Effect>,
+    pub friction: f32,
+    pub update_interval: u8,
+    pub is_client_side: bool,
+}
+
+impl Default for Living {
+    fn default() -> Self {
+        Self {
+            health: 0.0,
+            max_health: 0.0,
+            absorption: 0.0,
+            hurt_time: 0,
+            used_hand: None,
+            is_sneaking: false,
+            is_sprinting: false,
+            swing_time: 0,
+            swell: 0,
+            is_baby: false,
+            is_sheared: false,
+            wool_color: None,
+            armor: Default::default(),
+            main_hand: ItemStack::default(),
+            off_hand: ItemStack::default(),
+            effects: Vec::new(),
+            friction: PLAIN_FRICTION,
+            update_interval: 2,
+            is_client_side: false,
+        }
+    }
 }
 
 /// @agent claude-opus-5-6

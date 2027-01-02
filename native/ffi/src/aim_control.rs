@@ -19,7 +19,7 @@
 use crate::error::{Error, guard};
 use crate::follower::View;
 use crate::memory::{free, get, get_mut};
-use crate::numbers::{movement, position, within};
+use crate::numbers::{movement, position};
 use crate::player::{MotionTraits, Player};
 use crate::puppet::{Actions, Offset, Puppet};
 use crate::registry::value;
@@ -90,14 +90,12 @@ pub struct AimControl {
     terrain: Option<Arc<Terrain>>,
 }
 
-impl From<&Shot> for simulation::Shot {
-    fn from(shot: &Shot) -> Self {
-        Self {
-            speed: shot.speed,
-            gravity: shot.gravity,
-            drag: shot.drag,
-            slows_first: shot.slows_first != 0,
-        }
+impl TryFrom<&Shot> for simulation::Shot {
+    type Error = Error;
+
+    fn try_from(shot: &Shot) -> Result<Self, Error> {
+        let known = Self::new(shot.speed, shot.gravity, shot.drag, shot.slows_first != 0);
+        known.ok_or(Error::Shot(*shot))
     }
 }
 
@@ -120,7 +118,7 @@ impl shoot::Mixture for HostMixture {
         let count = ask(self.actions.context, ticks, offsets.as_mut_ptr(), 32);
         let offsets = offsets.iter().take(count as usize);
         let places = offsets.map(|offset| Place {
-            weight: within(offset.weight, 0.0, 1.0e9),
+            weight: offset.weight,
             feet: position(offset.offset),
             deviation: position(offset.deviation),
             correlation: movement([offset.correlation, 0.0, 0.0]).x,
@@ -345,7 +343,7 @@ impl AimControl {
         });
         let request = shoot::Request {
             target: request.target,
-            shot: (&request.shot).into(),
+            shot: (&request.shot).try_into()?,
             clearance: value("clearance", clearance, Clearance::from_repr(clearance))?,
             delay: request.delay.min(200),
             mixture: mixture

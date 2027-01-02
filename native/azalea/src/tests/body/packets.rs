@@ -36,7 +36,7 @@ use azalea::{BlockPos, Vec3};
 use minecraft_agent::math;
 use minecraft_agent::math::Direction;
 use minecraft_agent::simulation::{Input, ItemUse};
-use minecraft_agent::skills::Hand;
+use minecraft_agent::skills::{Body, Hand};
 use minecraft_agent::tick::{next_tick, wait_ticks};
 
 /// @agent claude-opus-5-6
@@ -364,4 +364,48 @@ fn opens_a_door_before_the_server_says_so() {
     assert_eq!(sent, ["UseItemOn"]);
     let state = play.simulation.get_block_state(door).expect("a door");
     assert_eq!(state.to_trait().get_property("open"), Some("true"));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn knows_how_far_it_moved() {
+    let mut play = Play::new();
+    play.ticks(1);
+    let run = play.agent().start(|agent| async move {
+        loop {
+            agent.press(Input {
+                forward: 1,
+                ..Input::default()
+            });
+            next_tick().await;
+        }
+    });
+    play.ticks(10);
+    let before = play.simulation.component::<PlayerState>().player.pos;
+    play.ticks(1);
+    let after = play.simulation.component::<PlayerState>().player.pos;
+    play.ticks(1);
+    let known = play.agent().read(Body::known_movement);
+    drop(run);
+    assert!(before.distance(after) > 0.1);
+    let now = play.simulation.component::<PlayerState>();
+    assert_eq!(now.known_movement, now.player.pos - after);
+    assert!([after - before, now.known_movement].contains(&known));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn sees_the_ground_a_player_slides_on_through_a_slab() {
+    let mut play = Play::new();
+    play.set_block(BlockPos::new(8, FLOOR, 11), BlockKind::Ice);
+    play.set_block(BlockPos::new(8, FLOOR + 1, 11), BlockKind::SmoothStoneSlab);
+    let pos = Vec3::new(8.5, f64::from(FLOOR) + 1.5, 11.5);
+    let target = make_basic_add_entity(EntityKind::Player, 7, pos);
+    play.simulation.receive_packet(target);
+    let run = play.agent().start(|_| wait_ticks(10));
+    play.ticks(3);
+    let seen = play.agent().read(|body| body.entities()[0].living.clone());
+    drop(run);
+    let living = seen.expect("it lives");
+    assert_eq!((living.friction, living.update_interval), (0.98, 2));
 }

@@ -145,6 +145,7 @@ const RULES: Rules = Rules {
 };
 
 const STANCE: Stance = Stance {
+    eye_step: [0.0; 3],
     attack_reach: 3.0,
     attack_strength: 1.0,
     id: 1,
@@ -291,7 +292,7 @@ fn lays_out_what_kotlin_writes() {
     );
     assert_eq!(
         (size_of::<Stance>(), offset_of!(Stance, has_engaged)),
-        (32, 24)
+        (56, 48)
     );
     assert_eq!((size_of::<Bout>(), offset_of!(Bout, has_target)), (32, 28));
     assert_eq!(

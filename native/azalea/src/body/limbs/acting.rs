@@ -38,6 +38,14 @@ use minecraft_agent::skills::{Body, Entity as Seen, Hand, Screen, Vitals};
 use std::sync::Arc;
 
 impl Body for Limbs {
+    fn known_movement(&self) -> DVec3 {
+        self.known_movement
+    }
+
+    fn eye_step(&self) -> DVec3 {
+        self.known_movement
+    }
+
     fn catalog(&self) -> &Arc<Catalog> {
         if self.spends_materials {
             spending_catalog()

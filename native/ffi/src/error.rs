@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::aim_control::Shot;
 use crate::memory::write;
 use minecraft_agent::world::{RegistryError, SectionError, ShapeError};
 use std::any::Any;
@@ -35,6 +36,8 @@ pub enum Error {
     Pointer(&'static str),
     #[error("{value} is no {what}")]
     Value { what: &'static str, value: i64 },
+    #[error("nothing flies like {0:?}")]
+    Shot(Shot),
     #[error("the shapes name more numbers than there are")]
     Shapes,
     #[error("part of the {0} is missing")]

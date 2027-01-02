@@ -34,12 +34,12 @@ pub struct Trails {
 
 impl Trails {
     pub fn record(&mut self, body: &dyn Body, region: &Region, tick: u64) {
-        let living = body.entities().iter().filter(|entity| {
-            let health = entity.living.as_ref().map(|living| living.health);
-            health.is_some_and(|health| health > 0.0)
+        let living = body.entities().iter().filter_map(|entity| {
+            let living = entity.living.as_deref()?;
+            (living.health > 0.0).then_some((entity, living))
         });
-        for entity in living {
-            let sample = Sample::of(entity, region, body.catalog(), tick);
+        for (entity, living) in living {
+            let sample = Sample::of(entity, living, region, body.catalog(), tick);
             let mut trails = self.trails.iter_mut();
             match trails.find(|trail| trail.id == entity.id) {
                 Some(trail) => trail.push(sample),

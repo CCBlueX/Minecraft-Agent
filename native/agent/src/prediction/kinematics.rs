@@ -40,7 +40,11 @@ pub(crate) struct Kinematics {
 
 impl Kinematics {
     pub fn age(&self) -> f64 {
-        match self.stale_ticks {
+        Self::age_of(self.stale_ticks)
+    }
+
+    pub fn age_of(stale_ticks: u64) -> f64 {
+        match stale_ticks {
             0 => 0.0,
             1 | 2 => 1.0,
             _ => 0.5,

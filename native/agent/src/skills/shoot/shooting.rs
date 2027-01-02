@@ -78,7 +78,8 @@ impl Agent {
             if !self.is_alive() {
                 return Err(Obstacle::Died);
             }
-            let shot = launcher.shot(drawn.clamp(8, 20));
+            let shot =
+                self.read(|body| launcher.shot(body.catalog().shoot_speeds(), drawn.clamp(8, 20)));
             let aim = shot.and_then(|shot| {
                 self.read(|body| aim_control.aim_at(body, region, target, shot, Clearance::Any))
             });

@@ -18,15 +18,14 @@
  */
 
 use super::Kinematics;
-use super::floor::{collides, floor_around, floor_below};
+use super::ground::Ground;
 use super::rollout::Rollout;
 use crate::math::{DVec3, floor, right_of};
-use crate::world::Region;
 
 /// @agent claude-opus-5-6
-fn is_open(region: &Region, pos: DVec3, drop: f64, rise: f64) -> bool {
-    let floor = floor_below(region, pos, drop, rise);
-    floor.is_some_and(|floor| !collides(region, pos.with_y(pos.y.max(floor))))
+fn is_open(ground: &Ground, pos: DVec3, drop: f64, rise: f64) -> bool {
+    let floor = ground.floor_below(pos, drop, rise);
+    floor.is_some_and(|floor| !ground.collides(pos.with_y(pos.y.max(floor))))
 }
 
 /// From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L347-L379)
@@ -52,18 +51,18 @@ fn best_way(
 
 impl Rollout {
     /// From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L32-L77)
-    pub fn avoid_dead_end(&mut self, region: &Region, kinematics: &Kinematics) {
+    pub fn avoid_dead_end(&mut self, ground: &Ground, kinematics: &Kinematics) {
         let is_heading = self.speed() > 0.1 && kinematics.alignment() > 0.35;
         if !self.on_ground || kinematics.is_bridging() || !is_heading {
             return;
         }
         let (pos, heading) = (self.pos, self.heading());
-        if is_open(region, pos + heading * 1.6, 2.5, 1.15) {
+        if is_open(ground, pos + heading * 1.6, 2.5, 1.15) {
             return;
         }
         let look = kinematics.look();
         let way = best_way(heading, look, [30.0, 55.0, 85.0], [0.65, 0.45], |way| {
-            is_open(region, pos + way * 1.6, 2.0, 1.0)
+            is_open(ground, pos + way * 1.6, 2.0, 1.0)
         });
         match way {
             Some(way) => self.turn_to(heading.lerp(way, 0.26), 1.0),
@@ -72,20 +71,20 @@ impl Rollout {
     }
 
     /// From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L79-L116)
-    pub fn move_across(&mut self, region: &Region, kinematics: &Kinematics) {
+    pub fn move_across(&mut self, ground: &Ground, kinematics: &Kinematics) {
         let (speed, alignment) = (self.speed(), kinematics.alignment());
         let is_walking = self.on_ground && !kinematics.is_bridging();
         let mut next = self.pos + self.motion.with_y(0.0);
         if is_walking && speed > 0.08 {
-            next += self.drift_to_middle(region, next);
+            next += self.drift_to_middle(ground, next);
         }
         if is_walking && speed > 0.14 && alignment > 0.45 {
-            self.jump_up_ahead(region);
+            self.jump_up_ahead(ground);
         }
-        if collides(region, next) {
-            self.climb_or_slide(region, next, alignment);
+        if ground.collides(next) {
+            self.climb_or_slide(ground, next, alignment);
         } else if is_walking && self.on_ground && speed > 0.04 {
-            self.walk(region, kinematics, next);
+            self.walk(ground, kinematics, next);
         } else {
             self.pos = next;
             if kinematics.is_bridging() {
@@ -95,21 +94,21 @@ impl Rollout {
     }
 
     /// From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L118-L176)
-    pub fn move_in_air(&mut self, region: &Region, kinematics: &Kinematics) {
+    pub fn move_in_air(&mut self, ground: &Ground, kinematics: &Kinematics) {
         let next = self.pos.y + self.motion.y;
-        if self.motion.y > 0.0 && collides(region, self.pos.with_y(next)) {
+        if self.motion.y > 0.0 && ground.collides(self.pos.with_y(next)) {
             self.motion.y = 0.0;
             return;
         }
         let has_landed = self.motion.y <= 0.0
-            && (self.lands(region, next) || self.stays_on_ground(region, kinematics, next));
+            && (self.lands(ground, next) || self.stays_on_ground(ground, kinematics, next));
         if !has_landed {
             self.fall_to(next);
         }
     }
 
-    fn lands(&mut self, region: &Region, next: f64) -> bool {
-        let floor = floor_below(region, self.pos, (0.15 - self.motion.y).max(0.4), 0.1);
+    fn lands(&mut self, ground: &Ground, next: f64) -> bool {
+        let floor = ground.floor_below(self.pos, (0.15 - self.motion.y).max(0.4), 0.1);
         let floor = floor.filter(|floor| next <= floor + 0.02);
         if let Some(floor) = floor {
             self.land(floor);
@@ -117,17 +116,17 @@ impl Rollout {
         floor.is_some()
     }
 
-    fn stays_on_ground(&mut self, region: &Region, kinematics: &Kinematics, next: f64) -> bool {
+    fn stays_on_ground(&mut self, ground: &Ground, kinematics: &Kinematics, next: f64) -> bool {
         let sample = &kinematics.sample;
         let is_falling_deep = !sample.on_ground && kinematics.momentum.delta.y < -0.32;
         let is_over_void = !is_falling_deep
             && next <= sample.pos.y + 0.05
-            && floor_below(region, self.pos, 4.5, 0.1).is_none();
+            && ground.floor_below(self.pos, 4.5, 0.1).is_none();
         if !is_over_void {
             return false;
         }
         let around = self.pos.with_y(sample.pos.y + 0.3);
-        let floor = floor_around(region, around, 0.9, 0.25);
+        let floor = ground.floor_around(around, 0.9, 0.25);
         if let Some(floor) = floor {
             self.pos = floor;
             self.land(floor.y);
@@ -135,10 +134,10 @@ impl Rollout {
         floor.is_some()
     }
 
-    fn drift_to_middle(&self, region: &Region, next: DVec3) -> DVec3 {
+    fn drift_to_middle(&self, ground: &Ground, next: DVec3) -> DVec3 {
         let left = right_of(self.motion);
-        let has_floor = |aside: f64| floor_below(region, next + left * aside, 2.0, 0.6).is_some();
-        if has_floor(1.0) || has_floor(-1.0) || floor_below(region, next, 1.5, 0.6).is_none() {
+        let has_floor = |aside: f64| ground.floor_below(next + left * aside, 2.0, 0.6).is_some();
+        if has_floor(1.0) || has_floor(-1.0) || ground.floor_below(next, 1.5, 0.6).is_none() {
             return DVec3::ZERO;
         }
         let middle = |at: f64| f64::from(floor(at)) + 0.5 - at;
@@ -146,23 +145,23 @@ impl Rollout {
         left * off * 0.35
     }
 
-    fn jump_up_ahead(&mut self, region: &Region) {
+    fn jump_up_ahead(&mut self, ground: &Ground) {
         let ahead = self.pos + self.heading() * 0.75;
-        if !collides(region, ahead) {
+        if !ground.collides(ahead) {
             return;
         }
-        let top = floor_below(region, ahead + DVec3::Y * 0.55, 0.6, 0.75);
+        let top = ground.floor_below(ahead + DVec3::Y * 0.55, 0.6, 0.75);
         let is_step = |top: &f64| {
-            (0.62..=1.25).contains(&(top - self.pos.y)) && !collides(region, ahead.with_y(*top))
+            (0.62..=1.25).contains(&(top - self.pos.y)) && !ground.collides(ahead.with_y(*top))
         };
         if top.as_ref().is_some_and(is_step) {
             self.jump();
         }
     }
 
-    fn walk(&mut self, region: &Region, kinematics: &Kinematics, next: DVec3) {
-        let Some(floor) = floor_below(region, next, 2.5, 0.65) else {
-            return self.leap_or_turn(region, kinematics, next);
+    fn walk(&mut self, ground: &Ground, kinematics: &Kinematics, next: DVec3) {
+        let Some(floor) = ground.floor_below(next, 2.5, 0.65) else {
+            return self.leap_or_turn(ground, kinematics, next);
         };
         self.pos = next;
         if floor < next.y - 0.62 {
@@ -172,9 +171,9 @@ impl Rollout {
         }
     }
 
-    fn climb_or_slide(&mut self, region: &Region, next: DVec3, alignment: f64) {
-        let top = floor_below(region, next + DVec3::Y * 0.55, 0.6, 0.65);
-        let top = top.filter(|top| !collides(region, next.with_y(*top)));
+    fn climb_or_slide(&mut self, ground: &Ground, next: DVec3, alignment: f64) {
+        let top = ground.floor_below(next + DVec3::Y * 0.55, 0.6, 0.65);
+        let top = top.filter(|top| !ground.collides(next.with_y(*top)));
         match top.map(|top| (top, top - self.pos.y)) {
             Some((top, rise)) if rise <= 0.62 => {
                 self.pos = next;
@@ -186,14 +185,14 @@ impl Rollout {
                 }
                 self.pos = next.with_y(top.min(self.pos.y + self.motion.y.max(0.3)));
             }
-            _ => self.slide(region, next),
+            _ => self.slide(ground, next),
         }
     }
 
-    fn slide(&mut self, region: &Region, next: DVec3) {
+    fn slide(&mut self, ground: &Ground, next: DVec3) {
         let along_x = DVec3::new(next.x, self.pos.y, self.pos.z);
         let along_z = DVec3::new(self.pos.x, self.pos.y, next.z);
-        match [along_x, along_z].map(|pos| !collides(region, pos)) {
+        match [along_x, along_z].map(|pos| !ground.collides(pos)) {
             [true, false] => {
                 self.pos = along_x;
                 self.motion *= DVec3::new(0.75, 1.0, 0.0);
@@ -206,11 +205,11 @@ impl Rollout {
         }
     }
 
-    fn leap_or_turn(&mut self, region: &Region, kinematics: &Kinematics, next: DVec3) {
+    fn leap_or_turn(&mut self, ground: &Ground, kinematics: &Kinematics, next: DVec3) {
         let (pos, speed, heading) = (self.pos, self.speed(), self.heading());
         let has_landing = |blocks: i32| {
             let ahead = pos + heading * f64::from(blocks) + DVec3::Y * 0.5;
-            floor_below(region, ahead, 2.5, 0.6).is_some()
+            ground.floor_below(ahead, 2.5, 0.6).is_some()
         };
         if speed > 0.16 && kinematics.alignment() > 0.4 && (2..=4).any(has_landing) {
             self.pos = next;
@@ -219,8 +218,8 @@ impl Rollout {
         let step = speed.max(0.35);
         let look = kinematics.look();
         let way = best_way(heading, look, [25.0, 50.0, 85.0], [0.7, 0.5], |way| {
-            is_open(region, pos + way * step, 1.5, 0.6)
-                && floor_below(region, pos + way * 0.9, 1.5, 0.6).is_some()
+            is_open(ground, pos + way * step, 1.5, 0.6)
+                && ground.floor_below(pos + way * 0.9, 1.5, 0.6).is_some()
         });
         match way {
             Some(way) => {

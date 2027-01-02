@@ -85,10 +85,12 @@ internal class FightHandle(
     }
 
     /**
-     * The player for the next tick: who it is, how far and how hard it hits now, and whom it was told to fight.
+     * The player for the next tick: who it is, how its eyes move, how far and how hard it hits now, and
+     * whom it was told to fight.
      */
     fun stand(
         id: Int,
+        eyeStep: Vec3,
         reach: Double,
         strength: Float,
         engaged: Int?,
@@ -97,12 +99,13 @@ internal class FightHandle(
         isUsingItem: Boolean,
         isEating: Boolean,
     ) {
-        stance.set(JAVA_DOUBLE, 0, reach)
-        stance.set(JAVA_FLOAT, 8, strength)
-        stance.set(JAVA_INT, 12, id)
-        stance.set(JAVA_INT, 16, engaged ?: 0)
-        stance.set(JAVA_INT, 20, attacker ?: 0)
-        stance.setFlags(24, engaged != null, attacker != null, isHurt, isUsingItem, isEating)
+        stance.setVector(0, eyeStep)
+        stance.set(JAVA_DOUBLE, 24, reach)
+        stance.set(JAVA_FLOAT, 32, strength)
+        stance.set(JAVA_INT, 36, id)
+        stance.set(JAVA_INT, 40, engaged ?: 0)
+        stance.set(JAVA_INT, 44, attacker ?: 0)
+        stance.setFlags(48, engaged != null, attacker != null, isHurt, isUsingItem, isEating)
     }
 
     fun tick(terrain: MemorySegment): FightStep {
@@ -131,7 +134,7 @@ internal class FightHandle(
     val isHealing: Boolean get() = bout.get(JAVA_BYTE, 30).toInt() != 0
 
     private companion object {
-        const val STANCE = 32L
+        const val STANCE = 56L
         const val BOUT = 32L
         const val RULES = 152L
         val NEW = NativeLibrary.function("ma_fight_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS)

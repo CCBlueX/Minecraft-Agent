@@ -21,7 +21,9 @@ use crate::entity::{Entity, Vitals};
 use crate::error::{Error, guard};
 use crate::item::{Effect, Enchantment, ItemStack, Span, Stacks};
 use crate::memory::{array, free, get, get_mut, write};
+use crate::numbers::movement;
 use minecraft_agent::item::{Catalog, Inventory, OFFHAND};
+use minecraft_agent::math::DVec3;
 use minecraft_agent::skills;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
@@ -30,6 +32,7 @@ use std::sync::Arc;
 pub struct Senses {
     pub catalog: Arc<Catalog>,
     pub vitals: skills::Vitals,
+    pub known_movement: DVec3,
     pub inventory: Inventory,
     pub entities: Vec<skills::Entity>,
 }
@@ -47,6 +50,7 @@ impl Senses {
             count: OFFHAND as u32 + 1,
         };
         vitals.show(stacks, &mut self.vitals)?;
+        self.known_movement = movement(vitals.known_movement);
         self.inventory.selected = selected as usize;
         let own = own.of(stacks.stacks, "inventory slots")?;
         for (stack, shown) in own.iter().zip(&mut self.inventory.slots) {
@@ -63,7 +67,7 @@ impl Senses {
 
 impl Display for Senses {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        writeln!(f, "{:?}", self.vitals)?;
+        writeln!(f, "{:?} moves by {}", self.vitals, self.known_movement)?;
         writeln!(f, "holds {}", self.inventory.selected)?;
         let slots = self.inventory.slots.iter().enumerate();
         for (slot, stack) in slots.filter(|(_, stack)| !stack.is_empty()) {
@@ -84,6 +88,7 @@ pub unsafe extern "C" fn ma_senses_new(catalog: *const Arc<Catalog>, out: *mut *
         let senses = Senses {
             catalog: get(catalog, "the catalog")?.clone(),
             vitals: skills::Vitals::default(),
+            known_movement: DVec3::ZERO,
             inventory: Inventory::default(),
             entities: Vec::new(),
         };

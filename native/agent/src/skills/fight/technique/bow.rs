@@ -90,14 +90,15 @@ impl Technique for Bow {
         let (elapsed, distance) = (scene.tick - self.since, scene.flat_distance());
         self.load(scene, elapsed);
         if distance < 5.0 || scene.has_other_within(5.0) {
-            let is_drawn = self.launcher.shot(elapsed as u32).is_some() && elapsed >= 10;
+            let is_drawn = self.shot(scene, elapsed).is_some() && elapsed >= 10;
             if is_drawn && self.view.is_some_and(|view| scene.is_aimed(view, 9.0)) {
                 self.fire(scene);
             }
             return false;
         }
-        let shot = self.launcher.shot(elapsed.clamp(8, 20) as u32);
-        let shot = shot.unwrap_or(Shot::TRIDENT);
+        let Some(shot) = self.shot(scene, elapsed.clamp(8, 20)) else {
+            return false;
+        };
         let waits = elapsed < self.draw || self.is_worth_waiting(scene, shot, elapsed - self.draw);
         let (region, target) = (scene.region(), scene.target.id);
         let (aim_control, body) = (&mut *scene.aim_control, &*scene.body);
@@ -121,6 +122,11 @@ impl Technique for Bow {
 }
 
 impl Bow {
+    fn shot(&self, scene: &Scene, elapsed: u64) -> Option<Shot> {
+        let speeds = scene.body.catalog().shoot_speeds();
+        self.launcher.shot(speeds, elapsed as u32)
+    }
+
     fn load(&mut self, scene: &mut Scene, elapsed: u64) {
         let is_drawn = elapsed >= u64::from(self.launcher.draw_ticks());
         if self.launcher == Launcher::Crossbow && !self.is_loaded && is_drawn {

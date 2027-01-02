@@ -35,6 +35,8 @@ pub(crate) struct Trail {
 }
 
 impl Trail {
+    pub const REST_TICKS: u64 = 4;
+
     pub fn new(id: i32, sample: Sample) -> Self {
         let mut samples = VecDeque::with_capacity(MAX_SAMPLES + 1);
         samples.push_back(sample);
@@ -74,11 +76,7 @@ impl Trail {
     }
 
     pub fn is_fresh(&self) -> bool {
-        self.stale_ticks() == 0 || self.is_at_rest()
-    }
-
-    pub fn is_at_rest(&self) -> bool {
-        self.stale_ticks() >= 4
+        self.stale_ticks() == 0 || self.stale_ticks() >= Self::REST_TICKS
     }
 
     pub fn is_hovering(&self) -> bool {

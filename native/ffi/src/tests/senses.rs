@@ -18,15 +18,22 @@
  */
 
 use super::last_error;
-use crate::catalog::{Item, ma_catalog_free, ma_catalog_new};
+use crate::catalog::{Item, ShootSpeeds, ma_catalog_free, ma_catalog_new};
 use crate::entity::{Entity, Living, Vitals};
 use crate::item::{Effect, Enchantment, ItemStack, Span};
 use crate::senses::{Senses, ma_senses_free, ma_senses_new, ma_senses_show, ma_senses_text};
 use minecraft_agent::item::{Catalog, ItemKind};
+use minecraft_agent::math::DVec3;
 use minecraft_agent::skills::Hand;
 use std::mem::{offset_of, size_of};
 use std::ptr::null_mut;
 use std::sync::Arc;
+
+static SPEEDS: ShootSpeeds = ShootSpeeds {
+    bow: [0.5; 21],
+    pearl: 1.25,
+    trident: 0.0,
+};
 
 /// @agent claude-opus-5-6
 const fn item(attack_damage: f32, is_building_block: bool) -> Item {
@@ -57,6 +64,7 @@ fn new_catalog(item_names: &str) -> Result<*mut Arc<Catalog>, String> {
             blocks.len() as u32,
             entities.as_ptr(),
             entities.len() as u32,
+            &raw const SPEEDS,
             &raw mut catalog,
         )
     };
@@ -93,6 +101,7 @@ pub(super) fn show(
         reserved: [0; 2],
     }];
     let vitals = Vitals {
+        known_movement: [0.1, 0.0, 0.2],
         health: 12.0,
         effects: Span { start: 0, count: 1 },
         ..Vitals::default()
@@ -134,6 +143,9 @@ fn creeper(equipment: u32) -> Entity {
             equipment,
             used_hand: 2,
             wool_color: 255,
+            update_interval: 3,
+            is_client_side: 1,
+            friction: 0.98,
             ..Living::default()
         },
         ..Entity::default()
@@ -147,8 +159,11 @@ fn has_the_layout_hosts_write() {
     assert_eq!(offset_of!(ItemStack, item), 24);
     assert_eq!(size_of::<Enchantment>(), 2);
     assert_eq!(size_of::<Effect>(), 8);
-    assert_eq!(size_of::<Vitals>(), 28);
-    assert_eq!(offset_of!(Vitals, has_attacker), 24);
+    assert_eq!(size_of::<Vitals>(), 56);
+    assert_eq!(offset_of!(Vitals, has_attacker), 48);
+    assert_eq!(size_of::<ShootSpeeds>(), 184);
+    assert_eq!(offset_of!(Living, update_interval), 33);
+    assert_eq!(offset_of!(Living, friction), 36);
     assert_eq!(size_of::<Living>(), 40);
     assert_eq!(offset_of!(Living, wool_color), 32);
     assert_eq!(size_of::<Entity>(), 168);
@@ -171,6 +186,12 @@ fn shows_what_the_host_wrote() {
     let held = seen.inventory.held();
     assert_eq!(seen.catalog.kind(held.item), ItemKind::Sword);
     let living = seen.entities[0].living.as_ref().expect("it lives");
+    assert_eq!((living.friction, living.update_interval), (0.98, 3));
+    assert!(living.is_client_side);
+    assert_eq!(seen.known_movement, DVec3::new(0.1, 0.0, 0.2));
+    let speeds = seen.catalog.shoot_speeds();
+    assert_eq!((speeds.bow, speeds.pearl), ([0.5; 21], 1.25));
+    assert_eq!(speeds.trident, None);
     assert_eq!(
         seen.catalog.kind(living.off_hand.item),
         ItemKind::BuildingBlock

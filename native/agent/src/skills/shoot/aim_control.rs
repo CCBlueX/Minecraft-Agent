@@ -22,33 +22,15 @@ use super::launch::{Clearance, Launch};
 use super::mixture::{Anchored, Mixture};
 use super::release::Release;
 use super::request::Request;
+use super::search::{Aim, Found, Target};
 use super::trust::{Guess, Trust};
-use crate::math::{BlockPos, DVec3, right_of};
+use crate::math::{BlockPos, DVec3};
 use crate::navigation::Rotation;
 use crate::prediction::trail::Trail;
-use crate::prediction::{Places, Prediction, Trails};
-use crate::simulation::{Flight, Shot};
+use crate::prediction::{Kinematics, Places, Prediction, Trails};
+use crate::simulation::Shot;
 use crate::skills::{Body, Entity};
 use crate::world::Region;
-use smallvec::SmallVec;
-
-/// From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L46-L49)
-/// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Aim {
-    pub rotation: Rotation,
-    pub hit_chance: f64,
-    pub flight_ticks: f64,
-}
-
-/// @agent claude-opus-5-6
-pub(super) struct Found {
-    pub aim: Aim,
-    pub hit_map: HitMap,
-    pub distance: f64,
-    pub is_standing: bool,
-    pub has_mixture: bool,
-}
 
 /// From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L57-L231)
 /// @agent claude-opus-5-6
@@ -98,13 +80,8 @@ impl Default for AimControl {
 }
 
 /// @agent claude-opus-5-6
-fn height(entity: &Entity) -> f64 {
-    entity.bounds.max.y - entity.bounds.min.y
-}
-
-/// @agent claude-opus-5-6
-fn half_width(entity: &Entity) -> f64 {
-    0.5 * (entity.bounds.max.x - entity.bounds.min.x)
+fn size(entity: &Entity) -> DVec3 {
+    entity.bounds.max - entity.bounds.min
 }
 
 impl AimControl {
@@ -141,7 +118,7 @@ impl AimControl {
         let lag = self.lag;
         let prediction = self.prediction(body, region, target)?;
         let ahead = prediction.kinematics().age() + lag + ticks;
-        Some(likeliest(entity, &prediction.places_after(region, ahead)))
+        likeliest(entity, &prediction.places_after(region, ahead))
     }
 
     pub fn aim_at(
@@ -157,17 +134,18 @@ impl AimControl {
 
     pub fn aim(&mut self, body: &dyn Body, region: &Region, request: &Request) -> Option<Aim> {
         let launch = request.launch(body, region)?;
-        let aim = self.find(body, &launch, request)?.aim;
+        let Found {
+            aim, has_mixture, ..
+        } = self.find(body, &launch, request)?;
         if request.delay != 1 {
             return Some(aim);
         }
-        if let Some(mixture) = request.mixture {
+        if let Some(mixture) = request.mixture.filter(|_| has_mixture) {
             self.guess(body, region, request.target, mixture);
         }
         self.release
             .expect(request.target, self.tick, 1, aim.rotation);
         let later = Request {
-            clearance: Clearance::Any,
             delay: 2,
             ..*request
         };
@@ -187,7 +165,7 @@ impl AimControl {
         shot: Shot,
         overdrawn: u32,
     ) -> bool {
-        let request = Request::new(target, shot, Clearance::Any);
+        let request = Request::new(target, shot, Clearance::Wide);
         self.is_due(body, region, &request, overdrawn, body.rotation())
     }
 
@@ -237,7 +215,7 @@ impl AimControl {
         request: &Request,
     ) -> Option<(Launch<'a>, Found)> {
         let now = Request {
-            clearance: Clearance::Any,
+            clearance: Clearance::Wide,
             delay: 0,
             ..*request
         };
@@ -257,7 +235,9 @@ impl AimControl {
             let eye = body.player().pos;
             let kinematics = self.trails.kinematics(target, eye, &self.are_allies);
             let kinematics = kinematics.filter(|_| self.trails.can_predict(target));
-            let prediction = kinematics.map(|kinematics| Prediction::new(region, kinematics));
+            let prediction = entity(body, target)
+                .zip(kinematics)
+                .map(|(entity, kinematics)| Prediction::new(region, size(entity), kinematics));
             self.predictions.push((target, prediction));
             self.predictions.len() - 1
         });
@@ -277,53 +257,35 @@ impl AimControl {
         let age = f64::from(mixture.age());
         let origin = entity.pos - mixture.offset_after(age);
         let guesses = Trust::TICKS.map(|ticks| Guess {
-            own: likeliest(entity, &prediction.places_after(region, ticks as f64)),
+            own: likeliest(entity, &prediction.places_after(region, ticks as f64))
+                .unwrap_or(entity.pos),
             host: origin + mixture.offset_after(age + ticks as f64),
         });
         self.trust.record(target, tick, guesses);
     }
 
-    /// From LiquidBounce: [AutoBowAiAimSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiAimSolver.kt#L59-L340)
     fn find(&mut self, body: &dyn Body, launch: &Launch, request: &Request) -> Option<Found> {
-        let (target, region) = (request.target, launch.region);
-        let entity = entity(body, target)?;
-        let (height, half_width) = (height(entity), half_width(entity));
-        let aside = DVec3::Y * self.aim_height.map_or(0.0, |at| (at - 0.5) * height);
-        let (lag, trust) = (self.lag, self.trust.share(target));
-        let is_at_rest = self.trails.of(target).is_some_and(Trail::is_at_rest);
+        let (id, region) = (request.target, launch.region);
+        let entity = entity(body, id)?;
+        let (size, lag, trust) = (size(entity), self.lag, self.trust.share(id));
+        let aside = self.aim_height.map_or(0.0, |at| (at - 0.5) * size.y);
+        let prediction = self.prediction(body, region, id);
+        let stale_ticks = match &prediction {
+            Some(own) => own.kinematics().stale_ticks,
+            None => u64::from(request.mixture?.stale_ticks()),
+        };
+        let is_at_rest = stale_ticks >= Trail::REST_TICKS;
         let mixture = request
             .mixture
-            .map(|mixture| Anchored::new(mixture, entity.pos, height, trust, is_at_rest));
-        let mut prediction = self.prediction(body, region, target);
-        let age = match &prediction {
-            Some(prediction) => prediction.kinematics().age(),
-            None => f64::from(request.mixture?.stale_ticks()),
+            .and_then(|mixture| Anchored::new(mixture, entity.pos, size, trust, is_at_rest));
+        let target = Target {
+            pos: entity.pos,
+            size,
+            lead: Kinematics::age_of(stale_ticks) + lag + f64::from(request.delay) + 0.5,
+            prediction,
+            mixture,
         };
-        let lead = age + lag + f64::from(request.delay) + 0.5;
-        let mut flight = launch.flight_to(entity.pos + DVec3::Y * 0.5 * height)?;
-        for last in [false, false, true] {
-            let ticks = flight.ticks;
-            let own = prediction.as_deref_mut();
-            let places = places(region, own, mixture.as_ref(), ticks, lead);
-            let hit_map = launch.hit_map(flight, &places, height, half_width);
-            let best = hit_map.best_point() + aside;
-            flight = launch.flight_to(best)?;
-            if last || (flight.ticks - ticks).abs() < 0.3 {
-                let flight = pick(launch, &hit_map, flight, best, height, request.clearance)?;
-                return Some(Found {
-                    aim: Aim {
-                        rotation: Rotation::towards(DVec3::ZERO, flight.velocity),
-                        hit_chance: hit_map.hit_chance(launch.arrival(flight)),
-                        flight_ticks: flight.ticks,
-                    },
-                    hit_map,
-                    distance: launch.eye.distance(entity.pos),
-                    is_standing: prediction.is_some_and(|own| own.is_standing()),
-                    has_mixture: mixture.is_some(),
-                });
-            }
-        }
-        None
+        target.find(launch, aside, request.clearance)
     }
 }
 
@@ -333,74 +295,7 @@ fn entity(body: &dyn Body, id: i32) -> Option<&Entity> {
 }
 
 /// @agent claude-opus-5-6
-fn likeliest(entity: &Entity, places: &Places) -> DVec3 {
-    HitMap::likeliest_feet(places, height(entity), half_width(entity))
-}
-
-/// @agent claude-opus-5-6
-fn places(
-    region: &Region,
-    own: Option<&mut Prediction>,
-    mixture: Option<&Anchored>,
-    ticks: f64,
-    lead: f64,
-) -> Places {
-    let Some(mixture) = mixture else {
-        return own.map_or_else(Places::new, |own| own.places_after(region, lead + ticks));
-    };
-    let share = own
-        .as_ref()
-        .map_or(0.0, |own| mixture.own_share(ticks, own));
-    let own = own.map(|own| own.places_after(region, lead + ticks));
-    let own = own.into_iter().flatten().map(|place| place.weighed(share));
-    let others = mixture.places_after(region, lead + ticks);
-    own.chain(others.into_iter().map(|place| place.weighed(1.0 - share)))
-        .collect()
-}
-
-/// @agent claude-opus-5-6
-fn pick(
-    launch: &Launch,
-    hit_map: &HitMap,
-    first: Flight,
-    point: DVec3,
-    height: f64,
-    clearance: Clearance,
-) -> Option<Flight> {
-    let free = launch.clearance(first, 0.12);
-    if free >= Launch::WIDE {
-        return Some(first);
-    }
-    let worth = |flight: Flight, free: f64| free * hit_map.hit_chance(launch.arrival(flight));
-    let least = if clearance == Clearance::Wide {
-        Launch::WIDE
-    } else {
-        0.0
-    };
-    let right = right_of(point - launch.source);
-    let around = [
-        (0.10, 0.0),
-        (0.20, 0.0),
-        (0.34, 0.0),
-        (-0.10, 0.0),
-        (0.04, 0.2),
-        (0.04, -0.2),
-        (0.20, 0.22),
-        (0.20, -0.22),
-    ];
-    let around = around.map(|(up, aside)| point + DVec3::Y * (height * up) + right * aside);
-    let elsewhere = hit_map.likeliest();
-    let elsewhere = elsewhere.filter(|spot| spot.distance_squared(point) > 0.09);
-    let elsewhere = elsewhere.flat_map(|spot| [spot, spot + DVec3::Y * (height * 0.18)]);
-    let spots: SmallVec<[DVec3; 12]> = around.into_iter().chain(elsewhere).collect();
-    let mut best = (free > least).then(|| (worth(first, free), first));
-    for flight in spots.iter().filter_map(|spot| launch.flight_to(*spot)) {
-        let free = launch.clearance(flight, 0.12);
-        let worth = worth(flight, free);
-        if free > least && best.is_none_or(|(most, _)| worth > most) {
-            best = Some((worth, flight));
-        }
-    }
-    let first = (clearance == Clearance::Any).then_some(first);
-    best.map(|(_, flight)| flight).or(first)
+fn likeliest(entity: &Entity, places: &Places) -> Option<DVec3> {
+    let size = size(entity);
+    HitMap::likeliest_feet(places, size.y, 0.5 * size.x)
 }

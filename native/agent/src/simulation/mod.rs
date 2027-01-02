@@ -42,5 +42,7 @@ pub use leftover::{Change, Drift, Leftover};
 pub use motion::Motion;
 pub use player::Player;
 pub use pose::{Pose, Stuck};
-pub use shot::{Flight, Shot};
+pub use shot::{Flight, ShootSpeeds, Shot};
 pub use traits::{ItemUse, MotionTraits};
+
+pub(crate) use motion::{PLAIN_FRICTION, SPRINT_AIR_SPEED, grip};

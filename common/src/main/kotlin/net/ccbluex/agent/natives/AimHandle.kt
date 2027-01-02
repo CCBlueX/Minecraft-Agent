@@ -153,8 +153,8 @@ internal class AimHandle(val senses: PlayerSenses, private val host: PlayerActio
     private fun write(from: Mixture?): MemorySegment {
         if (from == null) return MemorySegment.NULL
         mixture.setVector(0, from.origin)
-        mixture.set(JAVA_INT, 24, from.age)
-        mixture.set(JAVA_INT, 28, from.staleTicks)
+        mixture.set(JAVA_INT, 24, from.age.coerceAtLeast(0))
+        mixture.set(JAVA_INT, 28, from.staleTicks.coerceAtLeast(0))
         return mixture
     }
 

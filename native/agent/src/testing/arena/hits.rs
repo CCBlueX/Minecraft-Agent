@@ -20,7 +20,7 @@
 use super::{Fighter, Scenario};
 use crate::math::{BlockPos, DVec3};
 use crate::navigation::{Body, Rotation, clip};
-use crate::simulation::Input;
+use crate::simulation::{Input, ShootSpeeds};
 use crate::skills::shoot::{AimControl, Clearance, Launcher};
 use crate::testing::{AIR, STONE, world};
 use crate::world::{Mechanics, Region};
@@ -158,7 +158,8 @@ fn is_hit(region: &Region, launcher: Launcher, doing: Doing, distance: u32, seed
     let start = DVec3::new(0.0, 1.0, f64::from(distance));
     let mut target = Runner::new(doing, start, random.fork());
     let mut aim_control = AimControl::default();
-    let shot = launcher.shot(20).expect("the bow is drawn");
+    let shot = launcher.shot(&ShootSpeeds::default(), 20);
+    let shot = shot.expect("the bow is drawn");
     let mut aim = None;
     for tick in 0..40 {
         target.tick(region, tick);

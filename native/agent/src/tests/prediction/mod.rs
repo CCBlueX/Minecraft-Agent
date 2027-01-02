@@ -17,6 +17,17 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod ground;
 mod momentum;
 mod trail;
 mod trails;
+
+use crate::math::BlockPos;
+use crate::testing::world;
+use crate::world::{Mechanics, Region};
+
+/// @agent claude-opus-5-6
+fn region(state_at: impl Fn(BlockPos) -> u16) -> Region {
+    let (min, max) = (BlockPos::new(-16, 0, -16), BlockPos::new(31, 31, 31));
+    world(Mechanics::V26_4_1, min, max, state_at).region(min, max)
+}

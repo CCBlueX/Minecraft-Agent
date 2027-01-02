@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::request::Stance;
 use crate::math::{Aabb, BlockPos, DVec3, Direction, block_pos};
 use crate::navigation::{Rotation, clip};
 use crate::simulation::{Player, Shot};
@@ -36,7 +37,8 @@ pub struct Landing {
 pub struct Pearl<'a> {
     region: &'a Region,
     player: Player,
-    eye: DVec3,
+    shot: Option<Shot>,
+    stance: Stance,
     obstacles: SmallVec<[Aabb; 8]>,
 }
 
@@ -52,7 +54,8 @@ impl<'a> Pearl<'a> {
         Self {
             region,
             player,
-            eye: player.eye(body.motion()),
+            shot: body.catalog().shoot_speeds().pearl(region.mechanics()),
+            stance: Stance::of(body, region.mechanics()),
             obstacles: entities
                 .filter(|entity| entity.living.is_some())
                 .map(|entity| entity.bounds.inflate(DVec3::splat(0.3)))
@@ -61,7 +64,7 @@ impl<'a> Pearl<'a> {
     }
 
     pub fn landing(&self, aim: Rotation, lowest: f64) -> Option<Landing> {
-        self.fly(self.eye, aim, lowest)
+        self.fly(self.stance.eye, aim, lowest)
     }
 
     pub fn to(&self, place: DVec3) -> Option<Rotation> {
@@ -86,7 +89,7 @@ impl<'a> Pearl<'a> {
         least: f64,
         is_safe: impl Fn(DVec3) -> bool,
     ) -> Option<Rotation> {
-        let opposite = self.eye * 2.0 - from;
+        let opposite = self.stance.eye * 2.0 - from;
         self.best(opposite, 90, -40..=40, self.player.pos.y, |landing| {
             let distance = flat(landing.pos - from);
             (distance >= least && is_safe(landing.pos)).then_some(distance)
@@ -101,7 +104,7 @@ impl<'a> Pearl<'a> {
         lowest: f64,
         worth: impl Fn(Landing) -> Option<f64>,
     ) -> Option<Rotation> {
-        let eye = self.eye + self.player.delta_movement;
+        let eye = self.stance.eye + self.player.delta_movement;
         let straight = Rotation::towards(eye, towards);
         let step = if spread == 0 { 1.0 } else { 2.0 };
         let mut best: Option<(u32, f64, Rotation)> = None;
@@ -129,13 +132,9 @@ impl<'a> Pearl<'a> {
     }
 
     fn fly(&self, eye: DVec3, aim: Rotation, lowest: f64) -> Option<Landing> {
-        let mut carried = self.player.delta_movement;
-        if self.player.on_ground {
-            carried.y = 0.0;
-        }
-        let shot = Shot::PEARL;
+        let shot = self.shot?;
         let mut pos = eye - DVec3::Y * 0.1;
-        let mut velocity = shot.start(aim.view() * shot.speed + carried);
+        let mut velocity = shot.start(aim.view() * shot.speed + self.stance.movement);
         for ticks in 1..=200 {
             let next = pos + velocity;
             let hit = clip(self.region, pos, next);

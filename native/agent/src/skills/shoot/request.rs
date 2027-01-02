@@ -22,7 +22,7 @@ use super::mixture::Mixture;
 use crate::math::DVec3;
 use crate::simulation::Shot;
 use crate::skills::Body;
-use crate::world::Region;
+use crate::world::{Mechanics, Region};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -43,6 +43,23 @@ pub struct Request<'a> {
     pub stance: Option<Stance>,
 }
 
+impl Stance {
+    pub(crate) fn of(body: &dyn Body, mechanics: Mechanics) -> Self {
+        let (player, mut movement) = (body.player(), body.known_movement());
+        if player.on_ground {
+            movement.y = 0.0;
+        }
+        Self {
+            eye: player.eye(body.motion()),
+            step: body.eye_step(),
+            movement: match mechanics {
+                Mechanics::V1_8 => DVec3::ZERO,
+                _ => movement,
+            },
+        }
+    }
+}
+
 impl Request<'_> {
     pub fn new(target: i32, shot: Shot, clearance: Clearance) -> Self {
         Self {
@@ -60,22 +77,13 @@ impl Request<'_> {
             .entities()
             .iter()
             .find(|entity| entity.id == self.target)?;
-        let player = body.player();
         let Stance {
             eye,
             step,
             movement,
-        } = self.stance.unwrap_or_else(|| {
-            let mut movement = player.delta_movement;
-            if player.on_ground {
-                movement.y = 0.0;
-            }
-            Stance {
-                eye: player.eye(body.motion()),
-                step: movement,
-                movement,
-            }
-        });
+        } = self
+            .stance
+            .unwrap_or_else(|| Stance::of(body, region.mechanics()));
         let eye = eye + step * f64::from(self.delay);
         Some(Launch {
             region,

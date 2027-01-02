@@ -80,7 +80,7 @@ public class AimControl @JvmOverloads constructor(
      * cannot predict it ([canPredict]) or saw it less than twice.
      */
     public fun positionInTicks(target: Player, ticks: Double): Vec3? =
-        ask(target, { positionInTicks(target, ticks) }) { positionInTicks(target, ticks) }
+        ask(target, null, { positionInTicks(target, ticks) }) { positionInTicks(target, ticks) }
 
     /**
      * The view that brings an arrow to [target] from a bow drawn for [drawTicks] when it leaves, which is in [delay]
@@ -108,7 +108,7 @@ public class AimControl @JvmOverloads constructor(
         clearance: Clearance = Clearance.CLEAR,
         delay: Int = 1,
         mixture: Mixture? = null,
-    ): Aim? = ask(target, { aimAt(target, shot, clearance, delay, mixture) }) {
+    ): Aim? = ask(target, mixture, { aimAt(target, shot, clearance, delay, mixture) }) {
         aimAt(target, shot, clearance, delay, mixture)
     }
 
@@ -132,7 +132,7 @@ public class AimControl @JvmOverloads constructor(
      */
     @JvmOverloads
     public fun shouldShoot(target: Player, shot: Shot, overdrawnTicks: Int, mixture: Mixture? = null): Boolean =
-        overdrawnTicks >= 0 && ask(target, { shouldShoot(target, shot, overdrawnTicks, mixture) }) {
+        overdrawnTicks >= 0 && ask(target, mixture, { shouldShoot(target, shot, overdrawnTicks, mixture) }) {
             shouldShoot(target, shot, overdrawnTicks, mixture)
         }
 
@@ -141,7 +141,7 @@ public class AimControl @JvmOverloads constructor(
      */
     internal fun isSteady(target: Player, drawTicks: Int, overdrawnTicks: Int, view: ViewRotation): Boolean {
         val shot = Shot.bow(drawTicks) ?: return false
-        return ask(target, { isSteady(target, shot, overdrawnTicks, view) }) {
+        return ask(target, null, { isSteady(target, shot, overdrawnTicks, view) }) {
             isSteady(target, shot, overdrawnTicks, view)
         }
     }
@@ -149,8 +149,13 @@ public class AimControl @JvmOverloads constructor(
     /**
      * Has the library answer about [target] when it has seen as much of it as Kotlin.
      */
-    private fun <T> ask(target: Player, native: NativeAimControl.() -> T, builtIn: BuiltInAimControl.() -> T): T {
-        if (this.native.sees(target) && canPredict(target)) {
+    private fun <T> ask(
+        target: Player,
+        mixture: Mixture?,
+        native: NativeAimControl.() -> T,
+        builtIn: BuiltInAimControl.() -> T,
+    ): T {
+        if (this.native.sees(target, mixture) && canPredict(target)) {
             try {
                 return this.native.native()
             } catch (e: NativeException) {

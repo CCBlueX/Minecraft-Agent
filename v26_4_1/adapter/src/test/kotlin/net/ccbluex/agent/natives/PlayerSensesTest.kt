@@ -25,6 +25,7 @@ import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.v26_4_1.blockRegistry
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.minecraft.core.BlockPos
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.syncher.EntityDataAccessor
@@ -46,6 +47,7 @@ import net.minecraft.world.item.alchemy.PotionContents
 import net.minecraft.world.item.alchemy.Potions
 import net.minecraft.world.item.enchantment.Enchantment
 import net.minecraft.world.item.enchantment.Enchantments
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -154,6 +156,34 @@ class PlayerSensesTest {
         assertContains(arrowSeen, "living: None")
         assertContains(itemSeen, "item: Some(ItemStack")
         assertContains(itemSeen, "count: 3")
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `the ground a player slides on and how often the server sends it`() {
+        level.change(BlockPos(3, 0, 0), Blocks.BLUE_ICE.defaultBlockState())
+        val other = level.player(Vec3(3.5, 1.0, 0.5))
+        val creeper = creeper(swell = 0).also(level::add).also { it.setPos(5.5, 1.0, 0.5) }
+        for (isAsSent in listOf(false, true)) {
+            val senses = PlayerSenses(registry)
+            senses.show(player.toAgent(), listOf(other.toAgent(), creeper.toAgent()), isAsSent)
+            val (ice, stone) = senses.toString().lines().filter { it.isNotEmpty() }.takeLast(2)
+            assertContains(ice, "friction: 0.989, update_interval: 2, is_client_side: $isAsSent")
+            assertContains(stone, "friction: 0.6, update_interval: 3, is_client_side: $isAsSent")
+        }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `the way the server saw it move`() {
+        player.baseTick()
+        player.setPos(player.position().add(0.25, 0.0, 0.0))
+        player.baseTick()
+        assertContains(senses().first(), "moves by [0.25, 0, 0]")
     }
 
     @Test

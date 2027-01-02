@@ -36,9 +36,9 @@ pub trait Mixture {
 
 /// From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L175-L614)
 /// @agent claude-opus-5-6
-pub(super) struct Anchored<'a> {
+pub(crate) struct Anchored<'a> {
     mixture: &'a dyn Mixture,
-    height: f64,
+    size: DVec3,
     own_trust: f64,
     anchors: Places,
 }
@@ -47,25 +47,30 @@ impl<'a> Anchored<'a> {
     pub fn new(
         mixture: &'a dyn Mixture,
         pos: DVec3,
-        height: f64,
+        size: DVec3,
         own_trust: f64,
         is_at_rest: bool,
-    ) -> Self {
+    ) -> Option<Self> {
         let moved = pos - mixture.origin();
         let has_news = mixture.age() > 0 && (moved.length_squared() > 1.0e-6 || is_at_rest);
         let mut anchors = mixture.offsets_after(f64::from(mixture.age()));
+        let has_weights = anchors.iter().all(|anchor| anchor.weight >= 0.0);
+        let sum: f64 = anchors.iter().map(|anchor| anchor.weight).sum();
+        if !has_weights || !sum.is_finite() || sum <= 0.0 {
+            return None;
+        }
         for anchor in &mut anchors {
             if has_news {
                 anchor.weight *= fit(anchor, moved);
             }
             anchor.feet = pos - anchor.feet;
         }
-        Self {
+        Some(Self {
             mixture,
-            height,
+            size,
             own_trust,
             anchors,
-        }
+        })
     }
 
     pub fn places_after(&self, region: &Region, ticks: f64) -> Places {
@@ -94,16 +99,17 @@ impl<'a> Anchored<'a> {
 
     fn among_blocks(&self, region: &Region, place: Place) -> Place {
         let is_free = |rise: f64| {
-            let low = place.feet + DVec3::new(-0.26, 0.05 + rise, -0.26);
-            let high = place.feet + DVec3::new(0.26, self.height - 0.05 + rise, 0.26);
-            !is_in_block(region, &Aabb::new(low, high))
+            let wide = DVec3::new(0.5 * self.size.x - 0.04, 0.0, 0.5 * self.size.x - 0.04);
+            let (low, high) = (wide.with_y(-0.05), wide.with_y(self.size.y - 0.05));
+            let feet = place.feet + DVec3::Y * rise;
+            !is_in_block(region, &Aabb::new(feet - low, feet + high))
         };
         if is_free(0.0) {
             return place;
         }
-        let low = place.feet + DVec3::new(-0.16, 0.02, -0.16);
-        let high = place.feet + DVec3::new(0.16, 0.64, 0.16);
-        let rise = top_in_block(region, &Aabb::new(low, high)) - place.feet.y;
+        let step = DVec3::new(0.5 * self.size.x - 0.14, 0.31, 0.5 * self.size.x - 0.14);
+        let middle = place.feet + DVec3::Y * 0.33;
+        let rise = top_in_block(region, &Aabb::new(middle - step, middle + step)) - place.feet.y;
         if (0.0..=0.62).contains(&rise) && is_free(rise) {
             return Place {
                 feet: place.feet + DVec3::Y * rise,

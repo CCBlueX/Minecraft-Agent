@@ -18,15 +18,24 @@
  */
 
 use crate::math::DVec3;
+use crate::world::Mechanics;
 
 /// From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L211-L262), [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L103-L112)
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
-    pub speed: f64,
-    pub gravity: f64,
-    pub drag: f64,
-    pub slows_first: bool,
+    pub(crate) speed: f64,
+    pub(crate) gravity: f64,
+    pub(crate) drag: f64,
+    pub(crate) slows_first: bool,
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShootSpeeds {
+    pub bow: [f64; 21],
+    pub pearl: f64,
+    pub trident: Option<f64>,
 }
 
 /// @agent claude-opus-5-6
@@ -36,18 +45,57 @@ pub struct Flight {
     pub ticks: f64,
 }
 
+impl Default for ShootSpeeds {
+    fn default() -> Self {
+        let mut ticks = 0..;
+        Self {
+            bow: [(); 21].map(|()| {
+                let drawn = ticks.next().unwrap_or(20) as f32 / 20.0;
+                let power = ((drawn * drawn + drawn * 2.0) / 3.0).min(1.0);
+                if power < 0.1 {
+                    0.0
+                } else {
+                    f64::from(power) * 3.0
+                }
+            }),
+            pearl: 1.5,
+            trident: Some(2.5),
+        }
+    }
+}
+
+impl ShootSpeeds {
+    pub fn bow(&self, drawn: u32) -> Option<Shot> {
+        Self::arrow(self.bow[(drawn as usize).min(self.bow.len() - 1)])
+    }
+
+    pub fn trident(&self) -> Option<Shot> {
+        self.trident.and_then(Self::arrow)
+    }
+
+    pub fn pearl(&self, mechanics: Mechanics) -> Option<Shot> {
+        let Shot { gravity, drag, .. } = Shot::SNOWBALL;
+        Shot::new(self.pearl, gravity, drag, mechanics != Mechanics::V1_8)
+    }
+
+    fn arrow(speed: f64) -> Option<Shot> {
+        let Shot { gravity, drag, .. } = Shot::CROSSBOW;
+        Shot::new(speed, gravity, drag, false)
+    }
+}
+
 impl Shot {
-    pub const CROSSBOW: Self = Self::arrow(3.15);
-    pub const TRIDENT: Self = Self::arrow(2.5);
-    pub const PEARL: Self = Self {
+    pub const CROSSBOW: Self = Self {
+        speed: 3.15,
+        gravity: 0.05f32 as f64,
+        drag: 0.99,
+        slows_first: false,
+    };
+    pub const SNOWBALL: Self = Self {
         speed: 1.5,
         gravity: 0.03,
         drag: 0.99,
-        slows_first: true,
-    };
-    pub const SNOWBALL: Self = Self {
         slows_first: false,
-        ..Self::PEARL
     };
     pub const WIND_CHARGE: Self = Self {
         gravity: 0.0,
@@ -60,19 +108,19 @@ impl Shot {
         ..Self::SNOWBALL
     };
 
-    const fn arrow(speed: f64) -> Self {
-        Self {
+    pub fn new(speed: f64, gravity: f64, drag: f64, slows_first: bool) -> Option<Self> {
+        let is_possible = speed.is_finite()
+            && speed > 0.0
+            && gravity.is_finite()
+            && gravity >= 0.0
+            && drag > 0.0
+            && drag <= 1.0;
+        is_possible.then_some(Self {
             speed,
-            gravity: 0.05f32 as f64,
-            drag: 0.99,
-            slows_first: false,
-        }
-    }
-
-    pub fn bow(drawn: u32) -> Option<Self> {
-        let drawn = drawn as f32 / 20.0;
-        let power = ((drawn * drawn + drawn * 2.0) / 3.0).min(1.0);
-        (power >= 0.1).then(|| Self::arrow(f64::from(power) * 3.0))
+            gravity,
+            drag,
+            slows_first,
+        })
     }
 
     pub fn slow(&self, velocity: DVec3) -> DVec3 {

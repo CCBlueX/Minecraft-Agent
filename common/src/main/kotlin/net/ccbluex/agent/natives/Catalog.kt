@@ -20,6 +20,8 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.navigation.PlaceableBlocks
+import net.ccbluex.agent.simulation.Shot
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.Item
@@ -27,6 +29,7 @@ import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.lang.foreign.ValueLayout.JAVA_DOUBLE
 import java.lang.foreign.ValueLayout.JAVA_FLOAT
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.util.IdentityHashMap
@@ -53,7 +56,7 @@ internal class Catalog(blocks: List<String>, entityTypes: List<String>) {
         create(Arena.ofAuto(), FREE) { out ->
             NEW.invoke(
                 table, items.size, itemNames, names[0].size, blockNames, names[1].size, entityNames, names[2].size,
-                out,
+                shootSpeeds(arena), out,
             )
         }
     }
@@ -81,10 +84,21 @@ internal class Catalog(blocks: List<String>, entityTypes: List<String>) {
         to.set(JAVA_BYTE, offset + 17, if (PlaceableBlocks.DEFAULT.isPlaceable(stack)) 1 else 0)
     }
 
+    /**
+     * What a bow shoots with by the ticks it was drawn for, then a pearl and a trident; 0 is no shot.
+     */
+    private fun shootSpeeds(arena: Arena): MemorySegment {
+        val bow = List(DRAWN + 1) { Shot.bow(it) }
+        val speeds = (bow + Shot.pearl(Mechanics.MODERN) + Shot.trident()).map { it?.speed ?: 0.0 }
+        return arena.allocateFrom(JAVA_DOUBLE, *speeds.toDoubleArray())
+    }
+
     private companion object {
+        const val DRAWN = 20
         const val ITEM = 20L
         val NEW = NativeLibrary.function(
             "ma_catalog_new", ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS,
+            ADDRESS,
         )
         val FREE = NativeLibrary.function("ma_catalog_free", ADDRESS)
     }

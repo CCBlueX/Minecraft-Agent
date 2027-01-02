@@ -58,6 +58,7 @@ pub(crate) struct HitMap {
     up: DVec3,
     width: f64,
     rise: f64,
+    eyes: f64,
     spots: SmallVec<[Spot; 5]>,
 }
 
@@ -71,6 +72,7 @@ impl HitMap {
             let variance = place.variance_along(axis) + shape.spread * shape.spread;
             variance.sqrt().max(0.05)
         };
+        let places = if sum > 0.0 { places } else { &[] };
         let spots = places.iter().map(|place| {
             let middle = place.feet + DVec3::Y * (0.5 * shape.height);
             Spot {
@@ -88,18 +90,20 @@ impl HitMap {
             up,
             width,
             rise: (0.5 * shape.height + shape.margin) * way.x.hypot(way.z) + width * way.y.abs(),
+            eyes: shape.height.min(1.15) - 0.5 * shape.height,
             spots: spots.collect(),
         }
     }
 
-    pub fn likeliest_feet(places: &[Place], height: f64, half_width: f64) -> DVec3 {
+    pub fn likeliest_feet(places: &[Place], height: f64, half_width: f64) -> Option<DVec3> {
         let shape = Shape {
             height,
             half_width,
             margin: 0.3,
             spread: 0.0,
         };
-        Self::new(DVec3::NEG_Y, places, shape).best_point() - DVec3::Y * (0.5 * height)
+        let middle = Self::new(DVec3::NEG_Y, places, shape).best_point()?;
+        Some(middle - DVec3::Y * (0.5 * height))
     }
 
     pub fn hit_chance(&self, point: DVec3) -> f64 {
@@ -111,7 +115,7 @@ impl HitMap {
         let seen = self
             .spots
             .iter()
-            .filter(|spot| spot.weight >= 0.05 && is_visible(spot.middle + DVec3::Y * 0.25));
+            .filter(|spot| spot.weight >= 0.05 && is_visible(spot.middle + DVec3::Y * self.eyes));
         seen.map(|spot| spot.weight).sum()
     }
 
@@ -121,17 +125,19 @@ impl HitMap {
         spots.into_iter().take(2).map(|spot| spot.middle)
     }
 
-    pub fn best_point(&self) -> DVec3 {
+    pub fn best_point(&self) -> Option<DVec3> {
+        if self.spots.is_empty() {
+            return None;
+        }
         let mean =
             |at: fn(&Spot) -> f64| self.spots.iter().map(|spot| spot.weight * at(spot)).sum();
         let mean = self.point(mean(|spot| spot.x), mean(|spot| spot.y));
         let starts = self.spots.iter().map(|spot| self.point(spot.x, spot.y));
         let mut starts: SmallVec<[Point; 6]> = starts.chain([mean]).collect();
         starts.sort_by(|one, other| other.chance.total_cmp(&one.chance));
-        let tops = starts.iter().take(2).map(|start| self.climb(*start));
-        let best = tops.max_by(|one, other| one.chance.total_cmp(&other.chance));
-        let best = best.unwrap_or(mean);
-        self.across * best.x + self.up * best.y + self.way * self.depth_at(best)
+        let tops = starts.iter().take(2).rev().map(|start| self.climb(*start));
+        let best = tops.max_by(|one, other| one.chance.total_cmp(&other.chance))?;
+        Some(self.across * best.x + self.up * best.y + self.way * self.depth_at(best))
     }
 
     fn chance_at(&self, spot: &Spot, x: f64, y: f64) -> f64 {

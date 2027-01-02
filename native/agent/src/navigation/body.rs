@@ -59,6 +59,10 @@ impl Rotation {
         f64::from(turn.y_rot.abs().max(turn.x_rot.abs())) <= degrees
     }
 
+    pub fn degrees_to(self, other: Self) -> f64 {
+        self.view().angle_between(other.view()).to_degrees()
+    }
+
     pub fn still(self) -> Input {
         Input {
             y_rot: self.y_rot,

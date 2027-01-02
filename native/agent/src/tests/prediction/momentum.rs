@@ -44,17 +44,26 @@ fn momentum(samples: &[Sample]) -> Momentum {
 }
 
 /// @agent claude-opus-5-6
-fn walk(ticks: u64, every: u64, keys_at: impl Fn(u64) -> DVec3) -> Vec<Sample> {
+fn walk_on(friction: f32, ticks: u64, every: u64, keys_at: impl Fn(u64) -> DVec3) -> Vec<Sample> {
+    let sample = |tick: u64, pos: DVec3| Sample {
+        friction,
+        ..sample(tick, pos)
+    };
     let (mut pos, mut delta) = (DVec3::ZERO, DVec3::ZERO);
     let mut samples = vec![sample(0, pos)];
     for tick in 1..=ticks {
-        delta = delta * drag(true) + keys_at(tick) * push(true);
+        delta = delta * drag(true, friction) + keys_at(tick) * push(true, friction);
         pos += delta;
         if tick.is_multiple_of(every) {
             samples.push(sample(tick, pos));
         }
     }
     samples
+}
+
+/// @agent claude-opus-5-6
+fn walk(ticks: u64, every: u64, keys_at: impl Fn(u64) -> DVec3) -> Vec<Sample> {
+    walk_on(0.6, ticks, every, keys_at)
 }
 
 /// @agent claude-opus-5-6
@@ -106,4 +115,44 @@ fn a_jump_and_a_fall_are_known_however_late_they_come(#[case] gap: u64) {
     let drop = momentum(&[at(8, 8), at(9, 9), at(9 + gap, 9 + gap)]);
     assert!((jump.delta.y - speeds[gap as usize]).abs() < 1.0e-6);
     assert!((drop.delta.y - speeds[9 + gap as usize]).abs() < 1.0e-6);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn who_slides_over_ice_holds_no_keys() {
+    let keys = |tick| if tick <= 40 { FORWARD } else { DVec3::ZERO };
+    let momentum = momentum(&walk_on(0.98, 50, 1, keys));
+    assert!(momentum.keys.length() < 1.0e-3, "{momentum:?}");
+    assert!(momentum.delta.x > 0.08, "{momentum:?}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(2)]
+#[case(3)]
+fn a_step_after_a_rest_took_as_long_as_the_server_waits(#[case] update_interval: u8) {
+    let sent = |tick: u64, pos: DVec3| Sample {
+        update_interval,
+        is_client_side: true,
+        ..sample(tick, pos)
+    };
+    let steps = walk(u64::from(update_interval), 1, |_| FORWARD);
+    let (delta, pos) = (
+        steps[steps.len() - 1].pos - steps[steps.len() - 2].pos,
+        steps[steps.len() - 1].pos,
+    );
+    let momentum = momentum(&[sent(0, DVec3::ZERO), sent(13, pos)]);
+    assert!((momentum.delta.x - delta.x).abs() < 0.02, "{momentum:?}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_jump_after_a_pause_counts_the_ticks_it_moved() {
+    let jump = f64::from(0.42f32);
+    let leaves = sample(11, DVec3::new(0.1274, jump, 0.0));
+    let momentum = momentum(&[sample(0, DVec3::ZERO), leaves]);
+    assert!(
+        (momentum.delta.y - fall(jump)).abs() < 1.0e-6,
+        "{momentum:?}"
+    );
 }

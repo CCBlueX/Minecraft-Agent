@@ -18,8 +18,9 @@
  */
 
 use crate::error::{Error, guard};
-use crate::memory::{array, free, get_mut};
+use crate::memory::{array, free, get, get_mut};
 use minecraft_agent::item::{self, ItemFacts};
+use minecraft_agent::simulation;
 use std::str;
 use std::sync::Arc;
 
@@ -34,6 +35,25 @@ pub struct Item {
     pub nutrition: u8,
     pub is_building_block: u8,
     pub reserved: [u8; 2],
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug)]
+#[repr(C)]
+pub struct ShootSpeeds {
+    pub bow: [f64; 21],
+    pub pearl: f64,
+    pub trident: f64,
+}
+
+impl From<&ShootSpeeds> for simulation::ShootSpeeds {
+    fn from(speeds: &ShootSpeeds) -> Self {
+        Self {
+            bow: speeds.bow,
+            pearl: speeds.pearl,
+            trident: (speeds.trident > 0.0).then_some(speeds.trident),
+        }
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -57,6 +77,7 @@ pub unsafe extern "C" fn ma_catalog_new(
     block_names_length: u32,
     entity_names: *const u8,
     entity_names_length: u32,
+    shoot_speeds: *const ShootSpeeds,
     out: *mut *mut Arc<item::Catalog>,
 ) -> i32 {
     guard(|| unsafe {
@@ -82,7 +103,9 @@ pub unsafe extern "C" fn ma_catalog_new(
         }
         let blocks = names(block_names, block_names_length, "the block names")?;
         let entities = names(entity_names, entity_names_length, "the entity names")?;
-        let catalog = item::Catalog::new(facts, blocks.collect(), entities.collect());
+        let speeds = get(shoot_speeds, "the shoot speeds")?;
+        let catalog = item::Catalog::new(facts, blocks.collect(), entities.collect())
+            .with_shoot_speeds(speeds.into());
         *out = Box::into_raw(Box::new(Arc::new(catalog)));
         Ok(0)
     })

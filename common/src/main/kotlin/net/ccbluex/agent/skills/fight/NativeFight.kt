@@ -194,6 +194,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Playe
         fighter.body.setView(body.sentRotation, body.movementYRot, BLOCK_REACH)
         fighter.stand(
             id = player.id,
+            eyeStep = body.eyePositionInTicks(1).subtract(body.eyePositionInTicks(0)),
             reach = kotlin.maxReach(),
             strength = body.attackStrength,
             engaged = engaged?.id,

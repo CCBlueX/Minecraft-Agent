@@ -28,6 +28,7 @@ use minecraft_agent::skills::{self, Hand};
 #[derive(Clone, Copy, Debug, Default)]
 #[repr(C)]
 pub struct Vitals {
+    pub known_movement: [f64; 3],
     pub health: f32,
     pub max_health: f32,
     pub absorption: f32,
@@ -57,7 +58,10 @@ pub struct Living {
     pub is_baby: u8,
     pub is_sheared: u8,
     pub wool_color: u8,
-    pub reserved: [u8; 7],
+    pub update_interval: u8,
+    pub is_client_side: u8,
+    pub reserved: u8,
+    pub friction: f32,
 }
 
 /// @agent claude-opus-5-6
@@ -112,6 +116,9 @@ impl Living {
         shown.swell = self.swell;
         shown.is_baby = self.is_baby != 0;
         shown.is_sheared = self.is_sheared != 0;
+        shown.friction = self.friction;
+        shown.update_interval = self.update_interval.max(1);
+        shown.is_client_side = self.is_client_side != 0;
         shown.wool_color = (self.wool_color < 16).then_some(self.wool_color);
         let equipment = Span {
             start: self.equipment,

@@ -20,6 +20,7 @@
 use crate::error::{Error, guard};
 use crate::follower::{Pressed, View};
 use crate::memory::{array, free, get, get_mut};
+use crate::numbers::movement;
 use crate::player::{MotionTraits, Player};
 use crate::puppet::{Actions, Puppet};
 use crate::rules::{Rules, SkillLevel};
@@ -36,6 +37,7 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct Stance {
+    pub eye_step: [f64; 3],
     pub attack_reach: f64,
     pub attack_strength: f32,
     pub id: i32,
@@ -102,6 +104,7 @@ impl Fight {
 
     fn take(&mut self, stance: &Stance) {
         let puppet = &mut self.puppet;
+        puppet.eye_step = movement(stance.eye_step);
         puppet.attack_reach = stance.attack_reach;
         puppet.attack_strength = stance.attack_strength;
         puppet.is_using_item = stance.is_using_item != 0;

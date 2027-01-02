@@ -17,19 +17,14 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::math::{BlockPos, DVec3};
+use super::region;
+use crate::math::DVec3;
 use crate::prediction::trail::Trail;
 use crate::prediction::{Kinematics, Place, Prediction, Sample};
-use crate::testing::{AIR, STONE, world};
-use crate::world::{Mechanics, Region};
+use crate::testing::{AIR, STONE};
 
 const START: DVec3 = DVec3::new(0.5, 1.0, 0.5);
-
-/// @agent claude-opus-5-6
-fn floor(state_at: impl Fn(BlockPos) -> u16) -> Region {
-    let (min, max) = (BlockPos::new(-16, 0, -16), BlockPos::new(31, 31, 31));
-    world(Mechanics::V26_4_1, min, max, state_at).region(min, max)
-}
+const SIZE: DVec3 = DVec3::new(0.6, 1.8, 0.6);
 
 /// @agent claude-opus-5-6
 fn kinematics(pace: f64) -> Kinematics {
@@ -57,8 +52,8 @@ fn middle(places: &[Place]) -> DVec3 {
 /// @agent claude-opus-5-6
 #[test]
 fn who_stands_is_expected_where_it_stands() {
-    let region = floor(|pos| if pos.y == 0 { STONE } else { AIR });
-    let mut prediction = Prediction::new(&region, kinematics(0.0));
+    let region = region(|pos| if pos.y == 0 { STONE } else { AIR });
+    let mut prediction = Prediction::new(&region, SIZE, kinematics(0.0));
     assert!(prediction.is_standing());
     assert_eq!(middle(&prediction.places_after(&region, 15.0)), START);
 }
@@ -66,8 +61,8 @@ fn who_stands_is_expected_where_it_stands() {
 /// @agent claude-opus-5-6
 #[test]
 fn a_runner_goes_on_the_way_it_runs() {
-    let region = floor(|pos| if pos.y == 0 { STONE } else { AIR });
-    let mut prediction = Prediction::new(&region, kinematics(0.28));
+    let region = region(|pos| if pos.y == 0 { STONE } else { AIR });
+    let mut prediction = Prediction::new(&region, SIZE, kinematics(0.28));
     let later = middle(&prediction.places_after(&region, 6.0));
     assert!((1.2..2.4).contains(&(later.x - START.x)), "{later}");
     assert!((later.z - START.z).abs() < 0.2, "{later}");
@@ -76,11 +71,11 @@ fn a_runner_goes_on_the_way_it_runs() {
 /// @agent claude-opus-5-6
 #[test]
 fn nobody_runs_into_the_void() {
-    let region = floor(|pos| match pos {
+    let region = region(|pos| match pos {
         pos if pos.y == 0 && pos.x < 4 => STONE,
         _ => AIR,
     });
-    let mut prediction = Prediction::new(&region, kinematics(0.28));
+    let mut prediction = Prediction::new(&region, SIZE, kinematics(0.28));
     for place in prediction.places_after(&region, 30.0) {
         let is_likely = place.weight > 0.1;
         assert!(!is_likely || place.feet.y > 0.5, "{place:?}");
@@ -90,11 +85,11 @@ fn nobody_runs_into_the_void() {
 /// @agent claude-opus-5-6
 #[test]
 fn a_wall_stops_a_runner() {
-    let region = floor(|pos| match pos {
+    let region = region(|pos| match pos {
         pos if pos.y == 0 || pos.x == 4 => STONE,
         _ => AIR,
     });
-    let mut prediction = Prediction::new(&region, kinematics(0.28));
+    let mut prediction = Prediction::new(&region, SIZE, kinematics(0.28));
     for place in prediction.places_after(&region, 30.0) {
         assert!(place.feet.x < 4.0, "{place:?}");
     }

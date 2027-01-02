@@ -18,7 +18,7 @@
  */
 
 use crate::item::ItemKind;
-use crate::simulation::Shot;
+use crate::simulation::{ShootSpeeds, Shot};
 use crate::skills::{Body, Hand};
 use strum::{Display, VariantArray};
 
@@ -58,11 +58,11 @@ impl Launcher {
         }
     }
 
-    pub fn shot(self, drawn: u32) -> Option<Shot> {
+    pub fn shot(self, speeds: &ShootSpeeds, drawn: u32) -> Option<Shot> {
         match self {
-            Self::Bow => Shot::bow(drawn),
+            Self::Bow => speeds.bow(drawn),
             Self::Crossbow => Some(Shot::CROSSBOW),
-            Self::Trident => Some(Shot::TRIDENT),
+            Self::Trident => speeds.trident(),
         }
     }
 

@@ -19,18 +19,20 @@
 
 mod aim_control;
 pub(crate) mod hit_map;
-mod launch;
+pub(crate) mod launch;
 mod launcher;
-mod mixture;
+pub(crate) mod mixture;
 mod pearl;
 mod release;
 mod request;
+pub(crate) mod search;
 mod shooting;
 mod trust;
 
-pub use aim_control::{Aim, AimControl, required_hit_chance};
+pub use aim_control::{AimControl, required_hit_chance};
 pub use launch::Clearance;
 pub use launcher::Launcher;
 pub use mixture::Mixture;
 pub use pearl::{Landing, Pearl};
 pub use request::{Request, Stance};
+pub use search::Aim;

@@ -19,6 +19,7 @@
 
 use super::Sample;
 use crate::math::DVec3;
+use crate::simulation::{MotionTraits, PLAIN_FRICTION, SPRINT_AIR_SPEED, grip};
 
 const AIR_DRAG: f64 = 0.91f32 as f64;
 const VERTICAL_DRAG: f64 = 0.98f32 as f64;
@@ -30,7 +31,7 @@ pub(super) const JUMP_POWER: f64 = 0.42f32 as f64;
 pub(crate) struct Momentum {
     pub delta: DVec3,
     pub keys: DVec3,
-    pub was_on_ground: bool,
+    pub drag: f64,
     rise: f64,
     late_ticks: i64,
     last_gap: i64,
@@ -42,7 +43,7 @@ struct Steps {
     carried: f64,
     gained: f64,
     pushed: f64,
-    on_ground: bool,
+    drag: f64,
 }
 
 impl Default for Momentum {
@@ -50,7 +51,7 @@ impl Default for Momentum {
         Self {
             delta: DVec3::ZERO,
             keys: DVec3::ZERO,
-            was_on_ground: true,
+            drag: drag(true, PLAIN_FRICTION),
             rise: 0.0,
             late_ticks: 0,
             last_gap: 0,
@@ -59,13 +60,20 @@ impl Default for Momentum {
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn drag(on_ground: bool) -> f64 {
-    if on_ground { AIR_DRAG * 0.6 } else { AIR_DRAG }
+pub(crate) fn drag(on_ground: bool, friction: f32) -> f64 {
+    match on_ground {
+        true => AIR_DRAG * f64::from(friction),
+        false => AIR_DRAG,
+    }
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn push(on_ground: bool) -> f64 {
-    if on_ground { 0.1274 } else { 0.0255 }
+pub(crate) fn push(on_ground: bool, friction: f32) -> f64 {
+    let speed = match on_ground {
+        true => grip(MotionTraits::default().sprinting_speed, friction),
+        false => SPRINT_AIR_SPEED,
+    };
+    f64::from(speed * 0.98)
 }
 
 /// @agent claude-opus-5-6
@@ -130,14 +138,15 @@ impl Momentum {
         let gap = (to.tick - from.tick) as i64;
         let is_late = gap > 3;
         let is_rounded = is_rounded(from.pos) && is_rounded(to.pos);
+        let is_remote = is_rounded || from.is_client_side && to.is_client_side;
         let is_even = gap == self.last_gap && self.late_ticks == 0;
-        let moved = match is_rounded && !is_late && !is_even && self.speed() > 0.08 {
+        let moved = match is_remote && !is_late && !is_even && self.speed() > 0.08 {
             true => self.ticks_moved(from, to),
             false => gap,
         };
-        let (ticks, start) = match (is_late, is_rounded) {
+        let (ticks, start) = match (is_late, is_remote) {
             (false, _) => (moved, self.delta.with_y(0.0)),
-            (_, true) => (2, DVec3::ZERO),
+            (_, true) => (i64::from(to.update_interval), DVec3::ZERO),
             _ => (1, DVec3::ZERO),
         };
         let steps = self.steps(ticks, from, to);
@@ -146,9 +155,9 @@ impl Momentum {
         let rest = left - keys * steps.pushed;
         let velocity = start * steps.kept + keys * steps.gained + rest / ticks as f64;
         Self {
-            delta: velocity.with_y(self.fall_after(way.y, moved, to.on_ground)),
+            delta: velocity.with_y(self.fall_after(way.y, ticks, to.on_ground)),
             keys,
-            was_on_ground: steps.on_ground,
+            drag: steps.drag,
             rise: way.y,
             late_ticks: self.late_ticks + gap - moved,
             last_gap: gap,
@@ -161,15 +170,15 @@ impl Momentum {
             carried: 0.0,
             gained: 0.0,
             pushed: 0.0,
-            on_ground: self.was_on_ground,
+            drag: self.drag,
         };
         for tick in 0..ticks {
-            let drag = drag(steps.on_ground);
-            steps.on_ground = from.on_ground && (tick == 0 || to.on_ground);
-            steps.kept *= drag;
+            let on_ground = from.on_ground && (tick == 0 || to.on_ground);
+            steps.kept *= steps.drag;
             steps.carried += steps.kept;
-            steps.gained = steps.gained * drag + push(steps.on_ground);
+            steps.gained = steps.gained * steps.drag + push(on_ground, from.friction);
             steps.pushed += steps.gained;
+            steps.drag = drag(on_ground, from.friction);
         }
         steps
     }

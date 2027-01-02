@@ -18,11 +18,11 @@
  */
 
 use super::Kinematics;
-use super::floor::{collides, is_grounded};
+use super::ground::Ground;
 use super::mode::Mode;
 use super::momentum::{JUMP_POWER, drag, fall, push};
 use crate::math::DVec3;
-use crate::world::Region;
+use crate::simulation::PLAIN_FRICTION;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -32,33 +32,36 @@ pub(super) struct Rollout {
     pub keys: DVec3,
     pub on_ground: bool,
     look: DVec3,
-    was_on_ground: bool,
+    drag: f64,
 }
 
 impl Rollout {
-    pub fn new(region: &Region, kinematics: &Kinematics) -> Self {
+    pub fn new(ground: &Ground, kinematics: &Kinematics) -> Self {
         let momentum = &kinematics.momentum;
         let mut rollout = Self {
             pos: kinematics.sample.pos,
             motion: momentum.delta,
             keys: match kinematics.is_bridging() {
-                true => kinematics.average * (1.0 - drag(true)) / push(true),
+                true => {
+                    let pace = push(true, PLAIN_FRICTION) / (1.0 - drag(true, PLAIN_FRICTION));
+                    kinematics.average / pace
+                }
                 false => momentum.keys,
             },
             on_ground: kinematics.sample.on_ground,
             look: kinematics.look(),
-            was_on_ground: momentum.was_on_ground,
+            drag: momentum.drag,
         };
-        rollout.settle(region, kinematics);
+        rollout.settle(ground, kinematics);
         rollout
     }
 
-    fn settle(&mut self, region: &Region, kinematics: &Kinematics) {
+    fn settle(&mut self, ground: &Ground, kinematics: &Kinematics) {
         let sample = &kinematics.sample;
         if sample.is_slowed {
             return;
         }
-        let is_grounded = is_grounded(region, self.pos);
+        let is_grounded = ground.is_grounded(self.pos);
         if is_grounded && self.motion.y.abs() < 0.05 {
             self.on_ground = true;
             self.motion.y = 0.0;
@@ -71,21 +74,21 @@ impl Rollout {
         }
     }
 
-    pub fn advance(&mut self, region: &Region, kinematics: &Kinematics, mode: &Mode, tick: usize) {
+    pub fn advance(&mut self, ground: &Ground, kinematics: &Kinematics, mode: &Mode, tick: usize) {
         if kinematics.sample.is_slowed {
-            return self.drift(region);
+            return self.drift(ground);
         }
         self.turn(kinematics, tick);
         self.push(kinematics, mode);
         if tick >= 2 {
-            self.avoid_dead_end(region, kinematics);
+            self.avoid_dead_end(ground, kinematics);
         }
         if mode.hops && self.on_ground {
             self.leap(kinematics);
         }
-        self.move_across(region, kinematics);
+        self.move_across(ground, kinematics);
         if !self.on_ground {
-            self.move_in_air(region, kinematics);
+            self.move_in_air(ground, kinematics);
         }
     }
 
@@ -104,14 +107,15 @@ impl Rollout {
             let drive = (kinematics.speed() / 0.2).min(1.0);
             self.keys = mode.keys_after(self.keys, self.look * drive);
         }
-        let flat = self.motion * drag(self.was_on_ground) + self.keys * push(self.on_ground);
+        let friction = kinematics.sample.friction;
+        let flat = self.motion * self.drag + self.keys * push(self.on_ground, friction);
         self.motion = flat.with_y(self.motion.y);
-        self.was_on_ground = self.on_ground;
+        self.drag = drag(self.on_ground, friction);
     }
 
-    fn drift(&mut self, region: &Region) {
+    fn drift(&mut self, ground: &Ground) {
         self.motion *= 0.86;
-        if collides(region, self.pos + self.motion) {
+        if ground.collides(self.pos + self.motion) {
             self.motion *= 0.3;
         } else {
             self.pos += self.motion;

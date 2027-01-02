@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-mod floor;
+pub(crate) mod ground;
 mod kinematics;
 mod mode;
 pub(crate) mod momentum;
@@ -32,11 +32,12 @@ pub use place::Place;
 pub use sample::Sample;
 pub use trails::Trails;
 
-pub(crate) use floor::{is_in_block, top_in_block};
+pub(crate) use ground::{is_in_block, top_in_block};
 pub(crate) use kinematics::Kinematics;
 
 use crate::math::DVec3;
 use crate::world::Region;
+use ground::Ground;
 use mode::Mode;
 use rollout::Rollout;
 use smallvec::SmallVec;
@@ -57,12 +58,14 @@ struct Way {
 pub struct Prediction {
     kinematics: Kinematics,
     ways: SmallVec<[Way; 5]>,
+    size: DVec3,
 }
 
 impl Prediction {
-    pub(crate) fn new(region: &Region, kinematics: Kinematics) -> Self {
+    pub(crate) fn new(region: &Region, size: DVec3, kinematics: Kinematics) -> Self {
+        let ground = Ground::new(region, size);
         let ways = Mode::of(&kinematics).into_iter().map(|mode| Way {
-            rollout: Rollout::new(region, &kinematics),
+            rollout: Rollout::new(&ground, &kinematics),
             places: [DVec3::ZERO; MAX_TICKS + 1],
             known: 0,
             mode,
@@ -70,6 +73,7 @@ impl Prediction {
         Self {
             ways: ways.collect(),
             kinematics,
+            size,
         }
     }
 
@@ -82,12 +86,17 @@ impl Prediction {
     }
 
     pub fn places_after(&mut self, region: &Region, ticks: f64) -> Places {
-        let Self { kinematics, ways } = self;
+        let Self {
+            kinematics,
+            ways,
+            size,
+        } = self;
+        let ground = Ground::new(region, *size);
         let is_standing = kinematics.is_standing();
         let places = ways.iter_mut().map(|way| {
             let feet = match is_standing {
                 true => kinematics.sample.pos,
-                false => way.pos_after(region, kinematics, ticks),
+                false => way.pos_after(&ground, kinematics, ticks),
             };
             Place {
                 weight: way.mode.weight,
@@ -101,10 +110,10 @@ impl Prediction {
 }
 
 impl Way {
-    fn pos_at(&mut self, region: &Region, kinematics: &Kinematics, tick: usize) -> DVec3 {
+    fn pos_at(&mut self, ground: &Ground, kinematics: &Kinematics, tick: usize) -> DVec3 {
         for next in self.known..=tick {
             if next > 0 {
-                self.rollout.advance(region, kinematics, &self.mode, next);
+                self.rollout.advance(ground, kinematics, &self.mode, next);
             }
             self.places[next] = self.rollout.pos;
         }
@@ -112,14 +121,14 @@ impl Way {
         self.places[tick]
     }
 
-    fn pos_after(&mut self, region: &Region, kinematics: &Kinematics, ticks: f64) -> DVec3 {
+    fn pos_after(&mut self, ground: &Ground, kinematics: &Kinematics, ticks: f64) -> DVec3 {
         let ticks = ticks.clamp(0.0, MAX_TICKS as f64);
         let tick = ticks as usize;
-        let pos = self.pos_at(region, kinematics, tick);
+        let pos = self.pos_at(ground, kinematics, tick);
         if tick == MAX_TICKS {
             return pos;
         }
-        let next = self.pos_at(region, kinematics, tick + 1);
+        let next = self.pos_at(ground, kinematics, tick + 1);
         pos.lerp(next, ticks - tick as f64)
     }
 }
