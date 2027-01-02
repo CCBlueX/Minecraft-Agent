@@ -32,6 +32,7 @@ import net.ccbluex.agent.prediction.hasModes
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.launchMovement
 import java.util.UUID
 
 /**
@@ -214,7 +215,7 @@ public class AimControl @JvmOverloads constructor(
             eye = eye,
             source = Launch.sourceOf(eye, target.position().subtract(eye), body.level.mechanics),
             shot = shot,
-            movement = body.launchMovement,
+            movement = body.player.launchMovement,
         )
     }
 

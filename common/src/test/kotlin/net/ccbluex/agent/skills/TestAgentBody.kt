@@ -23,6 +23,8 @@ import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.TestBody
 import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.skills.games.FakeAgentBody
+import net.ccbluex.agent.world.BlockHitResult
+import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
@@ -69,6 +71,11 @@ internal class TestAgentBody private constructor(
 internal fun Player.withOldMechanics(): Player {
     val level = object : Level by level() {
         override val mechanics = Mechanics.V1_8
+        override fun clip(context: ClipContext): BlockHitResult {
+            val entity = context.entity?.let { this@withOldMechanics }
+            return this@withOldMechanics.level()
+                .clip(ClipContext(context.from, context.to, context.block, entity, context.fluid))
+        }
     }
     return object : Player by this {
         override fun level() = level

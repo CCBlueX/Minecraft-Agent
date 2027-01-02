@@ -33,13 +33,13 @@ import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.TestAgentBody
+import net.ccbluex.agent.skills.withOldMechanics
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
-import net.ccbluex.agent.world.entity.launchMovement
 import net.minecraft.world.entity.Pose
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -70,13 +70,8 @@ class AimControlTest {
      * [handle] in a level with 1.8 rules.
      */
     private class OldBody(handle: AgentBody) : AgentBody by handle {
-        override val level = object : Level by handle.level {
-            override val mechanics = Mechanics.V1_8
-        }
-        private val playerThere = object : Player by handle.player {
-            override fun level() = this@OldBody.level
-        }
-        override val launchMovement get() = playerThere.launchMovement
+        override val player = handle.player.withOldMechanics()
+        override val level = player.level()
     }
 
     /**

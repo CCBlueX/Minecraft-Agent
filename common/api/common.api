@@ -1888,7 +1888,6 @@ public abstract interface class net/ccbluex/agent/skills/AgentBody : net/ccbluex
 	public abstract fun getAttackStrength ()F
 	public abstract fun getContainerMenu ()Lnet/ccbluex/agent/world/ContainerMenu;
 	public fun getInventoryMenu ()Lnet/ccbluex/agent/world/ContainerMenu;
-	public fun getLaunchMovement ()Lnet/ccbluex/agent/math/Vec3;
 	public abstract fun getMaxAttackReach ()D
 	public abstract fun getMinAttackReach ()D
 	public abstract fun isCombat1_8 ()Z
