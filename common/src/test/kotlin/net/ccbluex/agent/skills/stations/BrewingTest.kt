@@ -27,6 +27,7 @@ import net.ccbluex.agent.skills.games.smp.Base
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
+import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.item.isPotionOf
 import net.ccbluex.agent.skills.games.smp.place
 import net.ccbluex.agent.skills.games.smp.quickOptions
@@ -167,6 +168,25 @@ class BrewingTest {
         val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(brewing))
         server.runFor(smp, 160)
         assertEquals(listOf("minecraft:long_poison"), server.carried.mapNotNull { it.potionId }.distinct())
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `plants the wart it harvests again and no other soil`() {
+        val server = homeServer()
+        server.place(McBlocks.BREWING_STAND, BlockPos(301, 10, 300))
+        for (x in 303..305) server.place(McBlocks.SOUL_SAND, BlockPos(x, 9, 300))
+        server.world.set(303, 10, 300, RIPE_WART)
+        server.giveItem(Item.of("magma_cream"), 1)
+        server.giveItem(Items.BLAZE_POWDER, 1)
+        server.giveWaterBottles(3)
+        val smp = smpOf(server.senses, quickOptions(), Base(HOME), stations = listOf(plainFireResistance()))
+        server.runFor(smp, 200)
+        assertTrue(server.fireResistances() >= 3, "brewed ${server.fireResistances()} potions")
+        val planted = (303..305).filter { x ->
+            server.world.getBlockState(BlockPos(x, 10, 300)).`is`(BlockKind.NETHER_WART)
+        }
+        assertEquals(listOf(303), planted)
     }
 
     private fun plainFireResistance() = Brewing(

@@ -173,7 +173,7 @@ public class Brewing @JvmOverloads constructor(
         val farm = Farm(
             area = AABB(center).inflate(range, 4.0, range),
             pickUp = ItemMatch.of(Items.NETHER_WART),
-            canHarvest = { pos, state ->
+            canWorkOn = { pos, state ->
                 state.`is`(BlockKind.NETHER_WART) && canModify.test(pos) && !abort.asBoolean &&
                     inventory.countItem(Items.NETHER_WART) < 4
             },

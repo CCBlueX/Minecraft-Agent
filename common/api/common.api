@@ -2312,13 +2312,13 @@ public final class net/ccbluex/agent/skills/farm/Farm {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArea ()Lnet/ccbluex/agent/math/AABB;
 	public final fun getBoneMealDelayTicks ()Lkotlin/ranges/IntRange;
-	public final fun getCanHarvest ()Ljava/util/function/BiPredicate;
 	public final fun getCanHydrate ()Z
 	public final fun getCanPlant ()Z
 	public final fun getCanTill ()Z
 	public final fun getCanUseBoneMeal ()Z
 	public final fun getCanWalk ()Z
 	public final fun getCanWalkToPlant ()Z
+	public final fun getCanWorkOn ()Ljava/util/function/BiPredicate;
 	public final fun getChest ()Lnet/ccbluex/agent/math/BlockPos;
 	public final fun getDelayTicks ()Lkotlin/ranges/IntRange;
 	public final fun getPickUp ()Lnet/ccbluex/agent/skills/ItemMatch;

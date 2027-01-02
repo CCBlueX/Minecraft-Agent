@@ -39,7 +39,7 @@ import net.ccbluex.agent.world.block.BlockState
  * @property chest where its harvest goes once the inventory is full; null keeps it.
  * @property delayTicks how long it waits after each click.
  * @property boneMealDelayTicks how long it waits between two uses of bone meal.
- * @property canHarvest which of the ripe crops it may harvest.
+ * @property canWorkOn which crops and soil it may harvest, sow, fertilize or till; what it harvested it sows again.
  * @agent claude-opus-5-5
  * @agent claude-opus-5-6
  */
@@ -58,5 +58,5 @@ public data class Farm @JvmOverloads constructor(
     public val chest: BlockPos? = null,
     public val delayTicks: IntRange = 2..4,
     public val boneMealDelayTicks: IntRange = 0..0,
-    public val canHarvest: BiPredicate<BlockPos, BlockState> = BiPredicate { _, _ -> true },
+    public val canWorkOn: BiPredicate<BlockPos, BlockState> = BiPredicate { _, _ -> true },
 )
