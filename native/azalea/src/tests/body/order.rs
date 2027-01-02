@@ -108,6 +108,25 @@ fn a_laid_grid_keeps_the_inventory_open() {
 #[test]
 fn a_new_slot_waits_for_the_next_tick() {
     let mut play = Play::new();
+    play.hold(0, ItemKind::Snowball);
+    play.hold(2, ItemKind::Egg);
+    let sent = sent(&mut play, 16, |agent| async move {
+        agent.act(|body| {
+            body.use_item(Hand::Main);
+            body.select(2);
+            body.use_item(Hand::Main)
+        });
+        next_tick().await;
+        agent.act(|body| body.use_item(Hand::Main));
+        next_tick().await;
+    });
+    assert_eq!(sent, [vec!["UseItem"], vec!["Slot 2", "UseItem"]]);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_release_leaves_no_time_for_a_use() {
+    let mut play = Play::new();
     play.hold(0, ItemKind::Bow);
     play.hold(1, ItemKind::Arrow);
     play.hold(2, ItemKind::Snowball);
