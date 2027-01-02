@@ -74,7 +74,8 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
   runs; wait for it.
 - Game tests: register each in `v26_4_1/fabric/src/gametest/resources/fabric.mod.json`, with
   `net.ccbluex.gametest.harness.ResultsGameTest` last. `-PgameTestOnly=WalkSneak,WalkSwim` runs only those. Server
-  tests run with `GAMETEST_SERVER_ADDRESS` and `GAMETEST_SERVER_ANTICHEAT`. Count the `✓`/`✗` lines or read the
+  tests run with `GAMETEST_SERVER_ADDRESS` and `GAMETEST_SERVER_ANTICHEAT`. The server is on 26.3, the client joins it
+  through ViaFabricPlus (`ServerVersion`). Count the `✓`/`✗` lines or read the
   `N passed, M failed` summary (`ResultsGameTest` prints them); the exit status alone proves nothing.
   `-PgameTestLitematica` runs them with Litematica installed (it is `compileOnly` otherwise, loaded only when present).
 - Kotlin and Fabric Language Kotlin follow LiquidBounce's `gradle/libs.versions.toml`; LiquidBounce consumes the
