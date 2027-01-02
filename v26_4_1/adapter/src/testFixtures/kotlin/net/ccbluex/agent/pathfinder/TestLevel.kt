@@ -65,6 +65,7 @@ import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import net.minecraft.world.level.entity.LevelEntityGetter
 import net.minecraft.world.level.gameevent.GameEvent
 import net.minecraft.world.level.levelgen.Heightmap
+import net.minecraft.world.level.lighting.LevelLightEngine
 import net.minecraft.world.level.material.Fluid
 import net.minecraft.world.level.material.FluidState
 import net.minecraft.world.level.saveddata.maps.MapId
@@ -77,6 +78,7 @@ import net.minecraft.world.scores.Scoreboard
 import net.minecraft.world.ticks.BlackholeTickAccess
 import net.minecraft.world.ticks.LevelTickAccess
 import java.util.UUID
+import java.util.function.BooleanSupplier
 import java.util.function.Predicate
 import net.ccbluex.agent.math.Vec3 as AgentVec3
 
@@ -105,6 +107,31 @@ public class TestLevel(private val world: TestWorld) : Level(
     private val plains: Holder<Biome> = registries.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS)
     private val tickRates = TickRateManager()
     private val attributes = EnvironmentAttributeSystem.builder().build()
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private val chunks = object : ChunkSource() {
+        override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean =
+            world.isKnown(chunkX shl 4, world.minY, chunkZ shl 4)
+
+        override fun getChunk(
+            chunkX: Int,
+            chunkZ: Int,
+            status: ChunkStatus,
+            loadOrGenerate: Boolean,
+        ): ChunkAccess? = null
+
+        override fun getLevel(): BlockGetter = this@TestLevel
+
+        override fun getLoadedChunksCount(): Int = 0
+
+        override fun gatherStats(): String = ""
+
+        override fun getLightEngine(): LevelLightEngine = unsupported()
+
+        override fun tick(hasTimeLeft: BooleanSupplier, tickChunks: Boolean) {}
+    }
 
     /**
      * Gives [entity] the next id and lets [getEntities] find it.
@@ -237,7 +264,10 @@ public class TestLevel(private val world: TestWorld) : Level(
 
     override fun environmentAttributes(): EnvironmentAttributeSystem = attributes
 
-    override fun getChunkSource(): ChunkSource = unsupported()
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun getChunkSource(): ChunkSource = chunks
 
     override fun getBlockTicks(): LevelTickAccess<Block> = BlackholeTickAccess.emptyLevelList()
 

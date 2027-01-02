@@ -105,15 +105,17 @@ internal fun isWalkableStair(state: BlockState): Boolean =
     state.block.`is`(BlockKind.STAIRS) && state.getValue(BlockStateProperties.HALF) == Half.BOTTOM
 
 /**
- * Whether a mover at [position], [stable] or [inWater], jumps on [step].
+ * Whether a mover at [position], [stable] or [inWater], jumps on [step]. Water that falls past the step would carry
+ * it up as long as it jumps, so it does not once it floats above the step.
  *
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L414-L427)
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun wantsJump(step: Step, position: Vec3, stable: Boolean, inWater: Boolean): Boolean {
-    val keepsLevel = step.to.y >= step.from.y
+    val keepsLevel = step.to.y >= step.from.y && position.y < step.feet.y + 1.0
     return when (step.move) {
         Move.SWIM -> keepsLevel
         Move.CLIMB_UP -> true
