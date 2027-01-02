@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.simulation
 
-import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
@@ -42,26 +41,13 @@ internal const val CLIMB_UP_SPEED: Double = 0.2
 
 private val SCAFFOLDING: Block = Block.of("scaffolding")
 private val CLIMBABLE_TAG: TagKey<Block> = TagKey.of("climbable")
-private val CLIMBABLE_BLOCKS = ReferenceOpenHashSet<Block>(
-    listOf(
-        Blocks.LADDER,
-        Blocks.VINE,
-        Blocks.WEEPING_VINES,
-        Blocks.WEEPING_VINES_PLANT,
-        Blocks.TWISTING_VINES,
-        Blocks.TWISTING_VINES_PLANT,
-        Blocks.CAVE_VINES,
-        Blocks.CAVE_VINES_PLANT,
-        SCAFFOLDING,
-    ),
-)
 
 /**
- * Whether [block] is directly climbable, either by vanilla block id or the climbable tag.
+ * Whether the game lets players climb [block].
  *
  * @agent gemini-4-neon
  */
-internal fun isClimbableBlock(block: Block): Boolean = block in CLIMBABLE_BLOCKS || block.`is`(CLIMBABLE_TAG)
+internal fun isClimbableBlock(block: Block): Boolean = block.`is`(CLIMBABLE_TAG)
 
 /**
  * LivingEntity.onClimbable: whether the player's block position is climbable or an open trapdoor above a matching
