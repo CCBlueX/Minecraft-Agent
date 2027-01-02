@@ -72,6 +72,7 @@ class NativeAimControlTest : AimControlTest() {
         private val target = runner.toAgent()
         private val every = if (isClientSide) runner.type.updateInterval() else 1
         private var delta = Vec3.ZERO
+        val pos: Vec3 get() = target.position()
         private var ticks = 0
 
         init {
@@ -83,9 +84,9 @@ class NativeAimControlTest : AimControlTest() {
         fun tick(keys: Vec3) {
             delta = delta.scale(Momentum.drag(onGround = true, friction))
                 .add(keys.scale(Momentum.push(onGround = true, friction)))
-            val pos = target.position().add(delta)
-            runner.setPos(pos.x, pos.y, pos.z)
-            if (ticks++ % every == 0) runner.syncPacketPositionCodec(pos.x, pos.y, pos.z)
+            val next = pos.add(delta)
+            runner.setPos(next.x, next.y, next.z)
+            if (ticks++ % every == 0) runner.syncPacketPositionCodec(next.x, next.y, next.z)
             controls.forEach { it.tick(listOf(shooter.player, target)) }
         }
 
@@ -130,6 +131,21 @@ class NativeAimControlTest : AimControlTest() {
         val late = watched.aims(arrived, Ways(arrived.position(), aside))
         val long = watched.aims(mixture = Ways(Vec3.ZERO, *Array(40) { if (it < 32) Way(0.0, Vec3.ZERO) else aside }))
         for ((native, kotlin) in listOf(late, long)) assertEquals(kotlin.rotation, native.rotation)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a mixture of an impossible age is as old as Kotlin takes it for`() {
+        val watched = Watched(Blocks.STONE, Pose.STANDING, isClientSide = false)
+        repeat(20) { watched.tick(KEYS[0]) }
+        val aside = Way(1.0, Vec3(0.0, 0.0, 0.2))
+        for (age in listOf(-1, 0, 1)) {
+            val (native, kotlin) = watched.aims(mixture = Ways(watched.pos, aside, age = age, staleTicks = age))
+            assertEquals(0f, native.rotation.yRot - kotlin.rotation.yRot, 0.001f, "$age")
+            assertEquals(0f, native.rotation.xRot - kotlin.rotation.xRot, 0.001f, "$age")
+        }
     }
 
     private companion object {

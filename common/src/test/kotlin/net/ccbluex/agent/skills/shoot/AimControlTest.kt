@@ -485,10 +485,11 @@ open class AimControlTest {
      */
     @Test
     fun `nothing is let go where no wide shot is found`() {
-        val wall = TestWorld.flat().fill(-5, 1, 7, 5, 2, 7)
+        val wall = TestWorld.flat().fill(-5, 1, 7, 5, 1, 7)
+            .fill(-5, 2, 7, 5, 2, 7, Blocks.STONE_SLAB.defaultBlockState())
         var hidden = 0
-        for (distance in 20..56) {
-            val behind = Range(world = wall, feet = Vec3(0.5, 1.0, distance / 4.0 + 4.0))
+        for (distance in 32..100) {
+            val behind = Range(world = wall, feet = Vec3(0.5, 1.0, distance / 4.0))
             behind.watch(ticks = 5, step = Vec3.ZERO)
             if (behind.aim(Clearance.WIDE) != null) continue
             val aim = behind.aim(Clearance.ANY) ?: continue
