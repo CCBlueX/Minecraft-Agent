@@ -92,7 +92,7 @@ private class WaterScan(private val terrain: BlockGrid) {
         var x = 0.0
         var z = 0.0
         for (side in Direction.Plane.HORIZONTAL) {
-            val drop = drop(bx = bx + side.stepX, by = by, bz = bz + side.stepZ, own = fluid.amount / 9f)
+            val drop = drop(bx = bx + side.stepX, by = by, bz = bz + side.stepZ, own = fluid.ownHeight)
             x += side.stepX * drop
             z += side.stepZ * drop
         }
@@ -133,9 +133,9 @@ private class WaterScan(private val terrain: BlockGrid) {
         val beside = terrain.state(bx, by, bz).fluidState
         val below = terrain.state(bx, by - 1, bz).fluidState
         return when {
-            beside.type.isSame(Fluids.WATER) -> own - beside.amount / 9f
+            beside.type.isSame(Fluids.WATER) -> own - beside.ownHeight
             !beside.isEmpty || terrain.state(bx, by, bz).`is`(BLOCKS_FLUID_FLOW) || !below.type.isSame(Fluids.WATER) -> 0f
-            else -> own - (below.amount / 9f - 0.8888889f)
+            else -> own - (below.ownHeight - 0.8888889f)
         }
     }
 
@@ -220,7 +220,7 @@ internal fun PlayerMotion.updateWater() {
  * @agent gemini-4-neon
  */
 private fun waterBlockHeight(terrain: BlockGrid, bx: Int, by: Int, bz: Int, fluid: FluidState): Double =
-    if (terrain.state(bx, by + 1, bz).fluidState.type.isSame(Fluids.WATER)) 1.0 else (fluid.amount / 9f).toDouble()
+    if (terrain.state(bx, by + 1, bz).fluidState.type.isSame(Fluids.WATER)) 1.0 else fluid.ownHeight.toDouble()
 
 /**
  * How deep the player is in water where it is now, without moving it.

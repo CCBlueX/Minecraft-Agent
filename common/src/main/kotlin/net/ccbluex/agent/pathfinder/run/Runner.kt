@@ -19,6 +19,7 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.simulation.FLUID_JUMP_THRESHOLD
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.isOverMagma
 import net.ccbluex.agent.world.Mechanics
@@ -91,5 +92,5 @@ internal class Runner(
         !isJumping && motion.traits.mechanics != Mechanics.V1_8 && motion.isOverMagma()
 
     private fun canStrafe(isForward: Boolean, jump: Boolean): Boolean =
-        isForward && (!jump || motion.isInWater && motion.waterHeight > 0.4)
+        isForward && (!jump || motion.isInWater && motion.waterHeight > FLUID_JUMP_THRESHOLD)
 }

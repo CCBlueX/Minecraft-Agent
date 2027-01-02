@@ -244,6 +244,13 @@ public class FluidState(public val type: Fluid, public val isSource: Boolean, pu
     public val isEmpty: Boolean get() = type == Fluid.EMPTY
 
     /**
+     * How high the fluid stands in its block with none of it above.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val ownHeight: Float get() = amount / 9f
+
+    /**
      * How high the fluid stands in its block, from 0 to 1: the whole block under more of the same fluid, else the
      * ninths its amount says.
      *
@@ -251,7 +258,7 @@ public class FluidState(public val type: Fluid, public val isSource: Boolean, pu
      */
     public fun getHeight(level: BlockGetter, pos: BlockPos): Float {
         if (isEmpty) return 0f
-        return if (level.getFluidState(pos.above()).type == type) 1f else amount / 9f
+        return if (level.getFluidState(pos.above()).type == type) 1f else ownHeight
     }
 
     override fun equals(other: Any?): Boolean =
