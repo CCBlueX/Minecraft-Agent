@@ -188,7 +188,8 @@ impl Limbs {
         self.cooldowns.clone_from(bot.cooldowns);
         self.offers.clone_from(&bot.offers.0);
         self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
-        let (health, absorption, hunger, air, active, bed, attributes) = &bot.vitals;
+        let attributes = &*bot.attributes;
+        let (health, absorption, hunger, air, active, bed) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
         let deaths = bot.looks.map_or(0, |looks| looks.deaths);
         self.dead_ticks = match mem::replace(&mut self.deaths, deaths) < deaths {
@@ -250,6 +251,7 @@ impl Limbs {
         if orders.is_slowed {
             bot.physics.velocity = bot.physics.velocity.multiply(0.6, 1.0, 0.6);
             **bot.sprinting = false;
+            bot.attributes.set_sprinting(false);
         }
         if let Some(input) = orders.input {
             *bot.look = LookDirection::new(input.y_rot, input.x_rot);

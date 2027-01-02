@@ -66,6 +66,6 @@ pub(crate) struct Bot {
         &'static AirSupply,
         &'static ActiveEffects,
         &'static SleepingPos,
-        &'static AttributeValues,
     ),
+    pub(super) attributes: &'static mut AttributeValues,
 }
