@@ -20,7 +20,9 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.skills.voidrescue.EdgeHold
 import net.ccbluex.agent.tick.waitTicks
+import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Items
@@ -107,6 +109,7 @@ internal class Defense(private val session: Session) {
 
     private fun countTotems() = player.inventory.countItem(Items.TOTEM_OF_UNDYING)
 
+    /** @agent claude-opus-5-6 */
     private fun tickVoid(): Boolean {
         val level = agent.body.level
         val feet = player.blockPosition()
@@ -119,6 +122,7 @@ internal class Defense(private val session: Session) {
             return false
         }
         if (!isFalling) return isOverVoid && safeGround?.let(flight::glideTo) ?: false
+        if (!isOverVoid && !fallsIntoVoid()) return false
         session.dropJob()
         isOverVoid = true
         val recovery = flight.leaveVoid(safeGround)
@@ -127,6 +131,9 @@ internal class Defense(private val session: Session) {
         session.enterPhase("VoidRescue", recovery.name)
         return true
     }
+
+    private fun fallsIntoVoid(): Boolean = !player.isFallFlying && !player.abilities.flying &&
+        EdgeHold.fallsIntoVoid(agent.body, Input.EMPTY, untilLanding = true)
 
     private fun landed() {
         safeGround = player.position()

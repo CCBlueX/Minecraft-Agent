@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.games.smp
 
+import kotlin.test.assertNotEquals
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.market.SellQuote
@@ -35,6 +36,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import net.minecraft.world.entity.monster.Blaze as McBlaze
 import net.minecraft.world.level.block.Blocks as McBlocks
+import net.minecraft.world.phys.Vec3 as McVec3
 
 /**
  * @agent gemini-4-neon
@@ -131,6 +133,27 @@ class SmpDimensionTest {
             if (harvestSmp.phase == "DimensionHarvest" && harvester.body.safeWalk) safeWalkedWhileHarvesting = true
         }
         assertTrue(safeWalkedWhileHarvesting, "safeWalk during End chorus harvest was overwritten by the navigator")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `jumps a gap in the End without calling it a fall`() {
+        val server = homeServer(env = endIsland("JumpBot"), home = END_HOME)
+        server.dimensionId = Level.END
+        for (y in 6..9) for (z in 290..300) server.place(McBlocks.AIR, BlockPos(300, y, z))
+        server.giveItem(Items.ELYTRA, 1)
+        server.giveItem(Items.FIREWORK_ROCKET, 4)
+        server.giveItem(Items.ENDER_PEARL, 2)
+        val smp = smpOf(server.senses, quickOptions(), StashState(END_HOME, dimensionId = Level.END))
+        server.runFor(smp, 2)
+
+        server.mcPlayer.snapTo(300.5, 11.0, 296.5, 0f, 0f)
+        server.mcPlayer.setOnGround(false)
+        server.mcPlayer.deltaMovement = McVec3(0.25, 0.1, 0.0)
+        server.agent.tick()
+        assertNotEquals("VoidRescue", smp.phase)
+        assertEquals(0, server.pearlsThrown)
+        assertEquals(0, server.combat.rocketsFired)
     }
 
     private fun prepareNether(server: MockSmpServer) {
