@@ -31,6 +31,7 @@ public class Move internal constructor(
     public val position: Vec3,
     public val isWeaving: Boolean,
     public val situation: Situation,
+    internal val danger: Double,
 ) {
     public fun distanceTo(entity: LivingEntity): Double =
         Aiming.horizontal(position, entity.position()) - entity.bbWidth / 2
@@ -48,9 +49,15 @@ public class Situation internal constructor(
 ) {
     public val opponents: List<LivingEntity> = others + target
     private val ground = HashMap<BlockPos, Boolean>()
+    private val walls = HashMap<BlockPos, Boolean>()
 
     public fun hasGround(point: Vec3): Boolean = ground.getOrPut(BlockPos.containing(point)) {
         EdgeGuard.hasFloor(level, point, EdgeGuard.VOID_DEPTH)
+    }
+
+    /** @agent gemini-4-neon */
+    internal fun isWall(point: Vec3): Boolean = walls.getOrPut(BlockPos.containing(point)) {
+        EdgeGuard.isWallAt(level, point)
     }
 }
 
@@ -58,7 +65,7 @@ public class Situation internal constructor(
 internal object Moves {
 
     private const val CROWD_RANGE = 3.8
-    private const val KNOCKBACK = 6.0
+    const val KNOCKBACK = 6.0
     private const val CROWD_KNOCKBACK = 3.0
     private const val VOID_MARGIN = 2.0
     private const val BLAST_RANGE = 5.0
@@ -66,6 +73,7 @@ internal object Moves {
     val DEFAULT: List<Score<Move>> = listOf(
         Score("range", 1.0, ::range),
         Score("crowd", 1.0, ::crowd),
+        Score("danger", 6.0) { move -> -move.danger },
         Score("edge", 2.0, ::edge),
         Score("void", 1.0, ::void),
         Score("push", 0.5, ::push),
@@ -94,16 +102,26 @@ internal object Moves {
     private fun push(move: Move): Double =
         drop(move.situation, move.position, move.situation.target.position())
 
+    /** @agent gemini-4-neon */
     private fun void(move: Move): Double {
         val situation = move.situation
         if (!situation.rules.guardsEdges) return 0.0
-        return EdgeGuard.nearestVoidDistance(move.position, VOID_MARGIN, situation::hasGround) - VOID_MARGIN
+        return EdgeGuard.nearestVoidDistance(
+            move.position, VOID_MARGIN, situation::hasGround, situation::isWall,
+        ) - VOID_MARGIN
     }
 
+    /** @agent gemini-4-neon */
     private fun drop(situation: Situation, from: Vec3, at: Vec3): Double {
         val way = at.subtract(from).multiply(1.0, 0.0, 1.0)
         if (!situation.rules.guardsEdges || way.lengthSqr() < 1e-4) return 0.0
         val carry = if (situation.others.isEmpty()) KNOCKBACK else CROWD_KNOCKBACK
-        return carry - EdgeGuard.voidEdgeDistance(at, way.normalize(), carry, situation::hasGround)
+        return carry - EdgeGuard.voidEdgeDistance(
+            here = at,
+            direction = way.normalize(),
+            maxDistance = carry,
+            hasGround = situation::hasGround,
+            isWall = situation::isWall,
+        )
     }
 }

@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.FollowState
+import net.ccbluex.agent.navigation.LedgeSneak
 import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
@@ -48,6 +49,8 @@ import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.pathfinder.walkAbilities
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.simulation.SimulatedInput
+import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.minecraft.world.entity.Pose
@@ -259,6 +262,26 @@ internal open class FollowerTest {
         assertTrue(shouldJump(step, inWater))
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `floats at a level step but does not swim up a waterfall on it`() {
+        val feet = TestWorld.feet(1, 1, 0)
+        val step = Step(
+            from = BlockPos(0, 1, 0),
+            to = BlockPos(1, 1, 0),
+            move = Move.TRAVERSE,
+            feet = feet,
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        assertTrue(wantsJump(step, feet, stable = false, inWater = true))
+        assertFalse(wantsJump(step, feet.add(0.0, 1.5, 0.0), stable = false, inWater = true))
+    }
+
     @Test
     fun `shouldJump only needs room to rise as high as the step`() {
         val world = TestWorld.flat().set(0, 4, 0, TestWorld.STONE)
@@ -428,5 +451,67 @@ internal open class FollowerTest {
         )
         val keys = MovementKeys().apply { jump = true }
         assertTrue(context.getsAhead(keys, -90f, step, Movement(step.feet, sprint = false)))
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `server-side body walks across a row of scaffolding without stuck or sneaking`() {
+        val scaffolding = Blocks.SCAFFOLDING.defaultBlockState()
+        val world = TestWorld()
+            .fill(0, 8, 0, 0, 8, 0)
+            .fill(1, 8, 0, 5, 8, 0, scaffolding)
+            .fill(6, 8, 0, 6, 8, 0)
+        val start = Vec3(0.5, 9.0, 0.5)
+        val goal = BlockPos(6, 9, 0)
+        val search = RouteSearch(world.terrain(), start, BlockDestination(listOf(goal)), walkAbilities(), LIMITS)
+        val path = completePath(search.advanceToEnd())
+        val player = TestLevel(world).player(start, -90f).apply {
+            setOnGround(true)
+            deltaMovement = PlayerMotion.RESTING.toMinecraft()
+        }
+        val body = TestBody(player)
+        val context = body.context()
+        val midStep = path.steps.first { it.from == BlockPos(2, 9, 0) }
+        val midPlayer = TestLevel(world).player(Vec3(2.5, 9.0, 0.5), -90f).apply {
+            setOnGround(true)
+            deltaMovement = PlayerMotion.RESTING.toMinecraft()
+        }
+        val midKeys = MovementKeys().apply {
+            directionalInput = centerInput(Vec3(2.5, 9.0, 0.5), midStep.feet, -90f)
+        }
+        assertTrue(
+            TestBody(midPlayer).context().getsAhead(midKeys, -90f, midStep, Movement(midStep.feet, sprint = true)),
+            "Expected motion prediction not to report stuck while standing on scaffolding",
+        )
+
+        val follower = Follower(context, BlockActions(context))
+        val ledge = LedgeSneak()
+        follower.follow(path, 0)
+
+        var reached = false
+        for (tick in 0 until 200) {
+            val keys = MovementKeys()
+            val state = follower.tick(keys, player.yRot)
+            if (state == FollowState.FINISHED) {
+                reached = true
+                break
+            }
+            assertFalse(state == FollowState.STUCK, "Server-side body got stuck on scaffolding at ${player.position()}")
+            val raw = keys.toInput(follower.sprint)
+            val pressed = if (follower.safeWalk) ledge.keys(body, raw) else raw.also { ledge.reset() }
+            assertFalse(pressed.shift, "Expected no sneak while walking across scaffolding at ${player.position()}")
+            val stepped = SimulatedPlayer.fromPlayer(player, SimulatedInput(pressed), false).apply {
+                yRot = player.yRot
+                tick()
+            }
+            player.setPos(stepped.predictedPos.toMinecraft())
+            player.deltaMovement = stepped.player.deltaMovement.toMinecraft()
+            player.setOnGround(stepped.player.onGround())
+            player.isSprinting = stepped.player.isSprinting
+            player.isShiftKeyDown = pressed.shift
+            player.tickCount++
+            assertTrue(player.y > 8.9, "Sank into scaffolding at tick $tick: ${player.position()}")
+        }
+        assertTrue(reached, "Did not finish walking across scaffolding, ended at ${player.position()}")
     }
 }

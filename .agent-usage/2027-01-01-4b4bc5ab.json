@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "change": "fix(fight): no pillar when low",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 17, "cachedInput": 2299956, "cacheWrite": 64643, "output": 12134 },
+      "usd": 1.22
+    }
+  ]
+}

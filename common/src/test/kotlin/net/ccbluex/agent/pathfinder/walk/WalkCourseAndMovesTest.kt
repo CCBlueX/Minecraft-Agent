@@ -155,4 +155,29 @@ class WalkCourseAndMovesTest {
         val route = completePath(search.advanceToEnd())
         assertTrue(route.steps.any { it.move == Move.FALL })
     }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `top of scaffolding supports feet and parkour takeoffs`() {
+        val scaffolding = Blocks.SCAFFOLDING.defaultBlockState()
+        val world = TestWorld()
+            .fill(0, 8, 1, 2, 8, 1, scaffolding)
+            .fill(4, 8, 1, 6, 8, 1)
+            .fill(0, 7, 1, 2, 7, 1)
+        val terrain = world.terrain()
+
+        assertTrue(terrain.isSupported(Vec3(2.5, 9.0, 1.5)), "Expected top of scaffolding to support feet")
+        assertFalse(terrain.isSupported(Vec3(2.5, 8.5, 1.5)), "Expected middle of scaffolding not to support feet")
+
+        val abilities = walkAbilities(canParkour = true, riskyJumps = true, safeFall = 3)
+        val course = Course(terrain, abilities)
+        course.set(2.5, 9.0, 1.5, BlockPos(4, 9, 1), 9.0)
+        assertTrue(course.canStandAt(Vec3(2.5, 9.0, 1.5)), "Expected takeoff stance on scaffolding to be accepted")
+        assertTrue(course.runUpLength(2.0) >= 1.5, "Expected scaffolding runway to allow run-up")
+        assertTrue(course.edgeLength() >= 0.4, "Expected scaffolding edge length to include block top")
+        assertNotNull(
+            Jumps(terrain, abilities).plan(BlockPos(2, 9, 1), 9.0, BlockPos(4, 9, 1), 9.0),
+            "Expected parkour jump taking off from scaffolding",
+        )
+    }
 }

@@ -56,9 +56,6 @@ internal fun BuiltInFight.aimedAtPoint(point: Vec3): Boolean {
     return aimed(Aiming.rotation(eye, point), tolerance)
 }
 
-internal fun BuiltInFight.throwAt(point: Vec3, speed: Double, gravity: Double): ViewRotation =
-    Aiming.throwAt(player.eyePosition, point, targetMotion(), speed, gravity)
-
 internal fun BuiltInFight.maxReach(): Double = if (rules.reach > 0) rules.reach else body.maxAttackReach
 
 internal fun BuiltInFight.minReach(): Double = if (rules.reach > 0) 0.0 else body.minAttackReach

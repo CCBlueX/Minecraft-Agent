@@ -101,23 +101,6 @@ internal object Aiming {
     fun horizontal(a: Vec3, b: Vec3): Double = hypot(a.x - b.x, a.z - b.z)
 
     /**
-     * The rotation that throws a projectile of [speed] and [gravity] (blocks a tick) from [eye] onto [point], led by
-     * the target's [motion] a tick over the flight; the low arc when it reaches, a straight line when not.
-     */
-    fun throwAt(eye: Vec3, point: Vec3, motion: Vec3, speed: Double, gravity: Double): ViewRotation {
-        val flight = hypot(point.x - eye.x, point.z - eye.z) / speed
-        val aimed = Vec3(point.x + motion.x * flight, point.y, point.z + motion.z * flight)
-        val straight = rotation(eye, aimed)
-        val x = hypot(aimed.x - eye.x, aimed.z - eye.z)
-        val y = aimed.y - eye.y
-        val v2 = speed * speed
-        val root = v2 * v2 - gravity * (gravity * x * x + 2 * y * v2)
-        if (root < 0 || x <= 0.5) return straight
-        val xRot = -Math.toDegrees(atan((v2 - sqrt(root)) / (gravity * x)))
-        return ViewRotation(straight.yRot, xRot.toFloat())
-    }
-
-    /**
      * Iterative ballistic lead for moving targets, accounting for projectile drag per tick.
      *
      * @agent gemini-4-neon
