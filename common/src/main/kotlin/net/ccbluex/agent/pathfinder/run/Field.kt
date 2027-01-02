@@ -18,6 +18,7 @@
  */
 package net.ccbluex.agent.pathfinder.run
 
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.pathfinder.Offset
 import net.ccbluex.agent.pathfinder.terrain.Terrain
@@ -205,9 +206,9 @@ internal class Field(
     }
 
     private fun expandWaterSides(to: Spot) {
-        for (i in 0 until 4) {
-            val nx = to.x + CARDINAL_DX[i]
-            val nz = to.z + CARDINAL_DZ[i]
+        for (side in Direction.Plane.HORIZONTAL) {
+            val nx = to.x + side.stepX
+            val nz = to.z + side.stepZ
             val from = spots.at(nx, to.y, nz)
                 ?: (if (!to.isSurfaceWater) spots.at(nx, to.y - 1, nz) else null)
                 ?: continue
@@ -393,7 +394,5 @@ internal class Field(
         private const val BUBBLE_UP_TICKS = 1.6f
         private const val SHORTEST_HOP = 2.0
         const val DEEPEST_HOP = 32
-        private val CARDINAL_DX = intArrayOf(1, -1, 0, 0)
-        private val CARDINAL_DZ = intArrayOf(0, 0, 1, -1)
     }
 }

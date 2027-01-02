@@ -138,8 +138,8 @@ internal class Spots(
 
     private fun overhangLedge(x: Int, y: Int, z: Int): Spot {
         if (!terrain.isKnown(x, y, z) || terrain.isHazard(x, y, z)) return NONE
-        for (i in 0 until 4) {
-            val spot = overhangFrom(x = x, y = y, z = z, dx = CARDINAL_DX[i], dz = CARDINAL_DZ[i])
+        for (side in Direction.Plane.HORIZONTAL) {
+            val spot = overhangFrom(x = x, y = y, z = z, dx = side.stepX, dz = side.stepZ)
             if (spot !== NONE) return spot
         }
         return NONE
@@ -266,9 +266,9 @@ internal class Spots(
     private fun launchFriction(x: Int, y: Int, belowY: Int, z: Int, friction: Float): Float {
         var best = friction
         if (best > PlayerMotion.PLAIN_FRICTION) return best
-        for (i in 0 until 4) {
-            val nx = x + CARDINAL_DX[i]
-            val nz = z + CARDINAL_DZ[i]
+        for (side in Direction.Plane.HORIZONTAL) {
+            val nx = x + side.stepX
+            val nz = z + side.stepZ
             val nf = terrain.state(nx, belowY, nz).block.friction
             if (nf > best && terrain.isPassable(nx, y, nz) && terrain.isPassable(nx, y + 1, nz)) {
                 best = nf
@@ -280,8 +280,6 @@ internal class Spots(
     private companion object {
         const val OVERHANG_SHIFT = 0.25
         const val TOLERANCE = 1.0E-4
-        val CARDINAL_DX = intArrayOf(1, -1, 0, 0)
-        val CARDINAL_DZ = intArrayOf(0, 0, 1, -1)
         val NONE = Spot(
             x = 0, y = 0, z = 0, top = Double.NaN, room = Double.NaN, friction = 0f, speedFactor = 1f,
         )
