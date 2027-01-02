@@ -108,7 +108,8 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         if (fight.tick - since > MAX_TICKS || !placing && !isAnchor(fight, anchor)) return false
-        if (Vec3.atCenterOf(anchor).distanceTo(fight.player.eyePosition) > PLACE_REACH + 0.8) return false
+        val reach = fight.player.blockInteractionRange() + 0.8
+        if (Vec3.atCenterOf(anchor).distanceTo(fight.player.eyePosition) > reach) return false
         if (fight.distance() < KEEP_BLAST_DIST) {
             fight.moveControlled = true
             fight.backOff()
@@ -202,7 +203,6 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     companion object {
         private const val RANGE = 5.5
         private const val PLACE_MIN_DIST = 3.2
-        private const val PLACE_REACH = 4.5
         private const val KEEP_BLAST_DIST = 3.6
         private const val SELF_BLAST_MIN_HP = 10.0
         private const val COVERED_MIN_HP = 6.0

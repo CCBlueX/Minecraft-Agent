@@ -41,6 +41,7 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
+import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -327,6 +328,29 @@ internal class DuelKitsTest {
         safeFight.engage(healthyRival.toAgent())
         safeFight.tick(testAgent(spotBody))
         assertEquals(Skill.ANCHOR, safeFight.runner.active?.kind, "Expected Anchor to activate on safe spot")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `anchor goes no further than the block interaction range`() {
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 8))
+            inventory.setItem(2, ItemStack(Items.GLOWSTONE, 16))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5))
+        val body = FakeAgentBody(me).apply { attackStrength = 0.2f }
+        val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        fight.engage(rival.toAgent())
+        fight.tick(testAgent(body))
+        assertEquals(Skill.ANCHOR, fight.runner.active?.kind)
+
+        me.getAttribute(Attributes.BLOCK_INTERACTION_RANGE)?.baseValue = 2.0
+        val shortFight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        shortFight.engage(rival.toAgent())
+        shortFight.tick(testAgent(body))
+        assertNotEquals(Skill.ANCHOR, shortFight.runner.active?.kind)
     }
 
     /** @agent gemini-4-neon */

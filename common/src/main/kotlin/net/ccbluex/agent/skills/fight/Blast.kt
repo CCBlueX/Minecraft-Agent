@@ -37,7 +37,6 @@ public class Blast internal constructor(
 internal object Blasts {
 
     const val SAFE_DISTANCE = 2.5
-    private const val PLACE_REACH = 4.5
 
     val DEFAULT: List<Score<Blast>> = listOf(
         Score("close", 1.0) { -it.targetDistance },
@@ -55,7 +54,7 @@ internal object Blasts {
         .maxByOrNull { (_, blast) -> fight.tactics.blasts.of(blast) + fight.placementNoise() }?.first
 
     private fun isSafe(fight: BuiltInFight, blast: Blast): Boolean = blast.selfDistance >= SAFE_DISTANCE &&
-        blast.position.distanceTo(fight.player.eyePosition) <= PLACE_REACH &&
+        blast.position.distanceTo(fight.player.eyePosition) <= fight.player.blockInteractionRange() &&
         (blast.isCovered || blast.targetDistance <= blast.selfDistance - 0.35) &&
         !throwsOff(fight, blast.position)
 

@@ -162,17 +162,20 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
 
     private fun tickObsidian(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.OBSIDIAN) }) return false
-        if (Building.top(base.below()).distanceTo(fight.player.eyePosition) > PLACE_REACH + 0.7) return false
+        if (!canReachTop(fight, base.below())) return false
         if (place(fight, base.below())) next(fight, Phase.PLACE)
         return true
     }
 
     private fun tickPlace(fight: BuiltInFight): Boolean {
         if (!fight.hands.hold { it.isOf(Items.END_CRYSTAL) }) return false
-        if (Building.top(base).distanceTo(fight.player.eyePosition) > PLACE_REACH + 0.7) return false
+        if (!canReachTop(fight, base)) return false
         if (place(fight, base)) next(fight, Phase.HIT)
         return true
     }
+
+    private fun canReachTop(fight: BuiltInFight, pos: BlockPos): Boolean =
+        Building.top(pos).distanceTo(fight.player.eyePosition) <= fight.player.blockInteractionRange() + 0.7
 
     private fun tickHit(fight: BuiltInFight, target: LivingEntity): Boolean {
         val crystal = existing(fight) ?: return fight.tick - phaseAt < 3
@@ -249,7 +252,6 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         const val RANGE = 5.5
         const val PLACE_MIN_DIST = 2.7
         const val FLAT_MELEE_SKIP_DIST = 3.9
-        const val PLACE_REACH = 4.5
         const val SAFE_DETONATE_DIST = 2.8
         const val BACK_OFF_DIST = 3.1
         const val KEEP_BLAST_DIST = 3.5
