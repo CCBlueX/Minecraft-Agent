@@ -75,8 +75,15 @@ public class Smithing @JvmOverloads constructor(
     }
 
     internal companion object {
-        internal val DIAMOND_TO_NETHERITE: Map<Item, Item> =
-            listOf("chestplate", "leggings", "helmet", "boots", "sword", "pickaxe", "axe", "shovel", "hoe")
-                .associate { Item.of("diamond_$it") to Item.of("netherite_$it") }
+        /**
+         * The diamond gear the game has a netherite kind of.
+         *
+         * @agent claude-opus-5-6
+         */
+        internal val DIAMOND_TO_NETHERITE: Map<Item, Item> by lazy {
+            Item.all().filter { it.id.startsWith("minecraft:diamond_") && it.getDefaultInstance().isDamageableItem }
+                .associateWith { Item.of(it.id.replaceFirst("diamond", "netherite")) }
+                .filterValues { it.isDefined }
+        }
     }
 }

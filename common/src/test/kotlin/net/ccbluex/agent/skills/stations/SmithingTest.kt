@@ -84,4 +84,16 @@ class SmithingTest {
         assertTrue(smp.done("Enchanting") >= 2)
         assertEquals(0.0, server.spent, 1e-6)
     }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `upgrades every kind of gear the game has in netherite`() {
+        val server = homeServer()
+        server.place(McBlocks.SMITHING_TABLE, BlockPos(301, 10, 300))
+        server.giveItem(Item.of("diamond_spear"), 1)
+        server.giveItem(NETHERITE_UPGRADE_TEMPLATE, 1)
+        server.giveItem(NETHERITE_INGOT, 1)
+        server.runFor(smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Smithing())), 80)
+        assertEquals(1, server.carried.count { it.itemId == "netherite_spear" })
+    }
 }
