@@ -135,7 +135,7 @@ internal class Flights(private val arena: Arena) {
         }
         val mechanics = if (thrower.isCombat1_8) Mechanics.V1_8 else Mechanics.MODERN
         val hook = FishingHook(thrower.handle, arena.level, 0, 0)
-        val flight = Flight(hook, thrower, mechanics.hookGravity, 0.92, 0.0) { at, hit ->
+        val flight = Flight(hook, thrower, mechanics.hookGravity, mechanics.hookDrag, 0.0) { at, hit ->
             if (hit != null && thrower.isCombat1_8) {
                 arena.hurt(hit, 0.0, thrower)
             }

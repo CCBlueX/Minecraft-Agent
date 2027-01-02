@@ -364,6 +364,11 @@ internal class RangedAndShieldTest {
     /** @agent claude-opus-5-6 */
     @Test
     fun `rod leaves the hook out long enough to cross its range`() {
+        assertReeledIn(isOldServer = false, after = 15)
+        assertReeledIn(isOldServer = true, after = 8)
+    }
+
+    private fun assertReeledIn(isOldServer: Boolean, after: Int) {
         val level = TestLevel(TestWorld.flat())
         val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
             inventory.setItem(0, ItemStack(Items.IRON_SWORD))
@@ -372,7 +377,7 @@ internal class RangedAndShieldTest {
         val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 7.5))
         val base = FakeAgentBody(me).apply {
             instantLook = true
-            isCombat1_8 = true
+            isCombat1_8 = isOldServer
         }
         var uses = 0
         val body = object : AgentBody by base {
@@ -389,7 +394,7 @@ internal class RangedAndShieldTest {
         while (uses == 0 && fight.tick < 20) fight.tick(agent)
         assertEquals(1, uses, "Expected Rod to cast")
 
-        repeat(14) { fight.tick(agent) }
+        repeat(after - 1) { fight.tick(agent) }
         assertEquals(1, uses, "Expected the hook to stay out while it flies")
         fight.tick(agent)
         assertEquals(2, uses, "Expected Rod to reel in a hook that hit nobody")

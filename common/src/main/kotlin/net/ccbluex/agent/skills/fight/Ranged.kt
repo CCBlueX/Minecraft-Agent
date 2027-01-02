@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
@@ -186,8 +187,8 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
     private fun tickCast(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
         val rotation = Aiming.leadThrow(
             eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
-            motion = fight.targetMotion(), speed = fight.mechanics.hookSpeed, gravity = fight.mechanics.hookGravity,
-            drag = 0.92,
+            motion = fight.targetMotion(), speed = fight.mechanics.hookSpeed,
+            gravity = fight.mechanics.hookGravity, drag = fight.mechanics.hookDrag,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         if (!fight.aimed(rotation, 4.5) && elapsed < 4) return true
@@ -203,7 +204,7 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         val caught = hook.hookedIn === target ||
             target.hurtTime > startHurtTime ||
             Aiming.nearestPoint(target, hook.position()).distanceToSqr(hook.position()) < 0.36
-        if (caught || hook.onGround() || elapsed >= 15) {
+        if (caught || hook.onGround() || elapsed >= if (fight.mechanics == Mechanics.V1_8) 8 else 15) {
             if (caught && fight.cpsMode) comboUntil = fight.tick + 36L
             if (!fight.cpsMode || !caught) fight.hands.use()
             return false

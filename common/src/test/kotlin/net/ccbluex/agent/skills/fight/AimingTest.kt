@@ -26,6 +26,7 @@ import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
+import net.ccbluex.agent.world.Mechanics
 import java.lang.reflect.Proxy
 import java.util.Random
 import kotlin.math.abs
@@ -153,25 +154,28 @@ class AimingTest {
     @Test
     fun `a cast hook meets a moving body at every range of the rod`() {
         for (range in listOf(5.0, 6.0, 7.0, 7.4)) {
-            for (motion in listOf(Vec3(0.28, 0.0, 0.0), Vec3(-0.2, 0.0, 0.0), Vec3(0.0, 0.0, -0.2))) {
-                assertTrue(hooks(1.1, 0.03, range, motion), "missed $motion at $range")
-                assertTrue(hooks(1.5, 0.04, range, motion), "missed $motion at $range on 1.8")
+            for (motion in listOf(Vec3(0.28, 0.0, 0.0), Vec3(-0.28, 0.0, 0.0), Vec3(0.0, 0.0, -0.2))) {
+                assertTrue(hooks(Mechanics.MODERN, range, motion), "missed $motion at $range")
+                assertTrue(hooks(Mechanics.V1_8, range, motion), "missed $motion at $range on 1.8")
             }
         }
     }
 
-    private fun hooks(speed: Double, gravity: Double, range: Double, motion: Vec3): Boolean {
+    private fun hooks(mechanics: Mechanics, range: Double, motion: Vec3): Boolean {
         val eye = Vec3(0.0, 1.62, 0.0)
         val feet = Vec3(0.0, 0.0, range)
         var movement = Aiming.leadThrow(
-            eye = eye, point = feet.add(0.0, 1.0, 0.0), motion = motion, speed = speed, gravity = gravity, drag = 0.92,
-        ).viewVector.scale(speed)
+            eye = eye, point = feet.add(0.0, 1.0, 0.0), motion = motion,
+            speed = mechanics.hookSpeed, gravity = mechanics.hookGravity, drag = mechanics.hookDrag,
+        ).viewVector.scale(mechanics.hookSpeed)
         var hook = eye
         return (1..15).any { tick ->
-            movement = movement.add(0.0, -gravity, 0.0)
+            val fall = Vec3(0.0, -mechanics.hookGravity, 0.0)
+            if (mechanics == Mechanics.MODERN) movement = movement.add(fall)
             val from = hook
             hook = hook.add(movement)
-            movement = movement.scale(0.92)
+            if (mechanics == Mechanics.V1_8) movement = movement.add(fall)
+            movement = movement.scale(mechanics.hookDrag)
             val body = feet.add(motion.scale(tick.toDouble()))
             val box = AABB(body.x - 0.3, 0.0, body.z - 0.3, body.x + 0.3, 1.8, body.z + 0.3)
             box.contains(from) || box.contains(hook) || box.clip(from, hook) != null
