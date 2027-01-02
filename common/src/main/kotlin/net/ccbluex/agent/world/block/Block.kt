@@ -118,6 +118,14 @@ public class Block private constructor(public val id: String) {
         private val blocks = ConcurrentHashMap<String, Block>()
 
         /**
+         * The slipperiness of the most slippery block, such as blue ice.
+         *
+         * @agent claude-opus-5-6
+         */
+        internal val highestFriction: Float
+            get() = blocks.values.maxOf(Block::friction)
+
+        /**
          * The block of [id]; `minecraft:` is assumed without a namespace.
          */
         @JvmStatic

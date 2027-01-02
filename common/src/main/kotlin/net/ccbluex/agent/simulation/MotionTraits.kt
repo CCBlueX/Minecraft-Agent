@@ -49,6 +49,14 @@ public class MotionTraits @JvmOverloads constructor(
     internal val sprintingSpeed: Float = (walkingSpeed * SPRINT_FACTOR).toFloat()
 
     /**
+     * How many times as fast as without effects the player walks.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val speedModifier: Double
+        get() = walkingSpeed.toDouble() / DEFAULT.walkingSpeed
+
+    /**
      * The upward motion of a jump from flat ground.
      */
     public val jumpPower: Double = (jumpStrength + jumpBoostPower).toDouble()
@@ -57,18 +65,6 @@ public class MotionTraits @JvmOverloads constructor(
      * How high a jump from flat ground gets the feet.
      */
     public val jumpHeight: Double = rise(jumpPower)
-
-    /**
-     * How far a sprint jump gets at most, from middle to middle, to a block [rise] higher.
-     */
-    internal fun jumpReach(rise: Double): Double {
-        val climb = rise - (jumpHeight - DEFAULT.jumpHeight)
-        return when {
-            climb > 0.0 -> 5.1
-            climb > -1.0 -> 5.8
-            else -> 5.8 - climb * 0.5
-        }
-    }
 
     public companion object {
         private const val SPRINT_FACTOR = 1.0 + 0.3f

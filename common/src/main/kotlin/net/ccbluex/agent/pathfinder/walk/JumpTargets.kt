@@ -21,6 +21,7 @@ package net.ccbluex.agent.pathfinder.walk
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.ifNaN
+import net.ccbluex.agent.pathfinder.Offset
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.terrain.hasRoom
 import net.ccbluex.agent.pathfinder.terrain.isOpen
@@ -28,7 +29,6 @@ import net.ccbluex.agent.simulation.MotionTraits
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
-import kotlin.math.sqrt
 
 /**
  * Spots worth a jump from a feet block: within reach across a gap or dip, where walking does not get as fast.
@@ -43,8 +43,9 @@ public class JumpTargets(
     private val traits: MotionTraits = MotionTraits.DEFAULT,
 ) {
 
-    private val maxRise = MAX_RISE + traits.jumpHeight - MotionTraits.DEFAULT.jumpHeight
-    private val reachScale = maxOf(1.0, traits.walkingSpeed.toDouble() / MotionTraits.DEFAULT.walkingSpeed)
+    private val extraHeight = traits.jumpHeight - MotionTraits.DEFAULT.jumpHeight
+    private val maxRise = MAX_RISE + extraHeight
+    private val reachScale = maxOf(1.0, traits.speedModifier)
 
     /**
      * @agent claude-opus-5-5
@@ -134,8 +135,7 @@ public class JumpTargets(
     ) = when {
         walkReaches(x, y, z, offset, ty - y) -> false
         bouncing -> ty > y || crossesGap(x, y, z, height, offset)
-        else -> offset.distance <= minOf(traits.jumpReach(rise) * reachScale, MAX_REACH.toDouble()) &&
-            leavesOverGap(x, y, z, height, offset, ty, around)
+        else -> offset.distance <= maxReach(rise) && leavesOverGap(x, y, z, height, offset, ty, around)
     }
 
     private fun catchHeight(x: Int, y: Int, z: Int) =
@@ -261,8 +261,14 @@ public class JumpTargets(
         else -> dy == 0 && terrain.isOpen(x + offset.x, y, z) && terrain.isOpen(x, y, z + offset.z)
     }
 
-    private class Offset(val x: Int, val z: Int) {
-        val distance = sqrt((x * x + z * z).toDouble())
+    private fun maxReach(rise: Double): Double {
+        val climb = rise - extraHeight
+        val reach = when {
+            climb > 0.0 -> 5.1
+            climb > -1.0 -> 5.8
+            else -> 5.8 - climb * 0.5
+        }
+        return minOf(reach * reachScale, MAX_REACH.toDouble())
     }
 
     private companion object {
@@ -284,17 +290,7 @@ public class JumpTargets(
         val DZ = intArrayOf(0, 0, 1, -1, 1, -1, 1, -1)
         const val SIDES = 4
 
-        val OFFSETS: Array<Offset> = buildList {
-            for (x in -MAX_BOUNCE_REACH..MAX_BOUNCE_REACH) {
-                for (z in -MAX_BOUNCE_REACH..MAX_BOUNCE_REACH) {
-                    val offset = Offset(x, z)
-                    if ((x != 0 || z != 0) && offset.distance <= MAX_BOUNCE_REACH) {
-                        add(offset)
-                    }
-                }
-            }
-            sortBy(Offset::distance)
-        }.toTypedArray()
+        val OFFSETS: Array<Offset> = Offset.within(MAX_BOUNCE_REACH.toDouble()).toTypedArray()
     }
 
 }

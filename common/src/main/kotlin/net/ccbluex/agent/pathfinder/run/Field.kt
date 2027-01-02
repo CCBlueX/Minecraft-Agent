@@ -19,6 +19,7 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.pathfinder.Offset
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Mechanics
@@ -53,6 +54,11 @@ internal class Field(
     private val canSwim = start.traits.mechanics != Mechanics.V1_8
     private val clearance = Clearance(terrain, maxRise, canClimb, canSwim, ground)
     private val spots = Spots(terrain, clearance, canClimb, canSwim)
+
+    /**
+     * The ticks a block takes at the speed of sprint jumps.
+     */
+    private val jumpPace = 2.85 / start.traits.speedModifier
 
     private val minRise = -minOf(ceil(maxDrop).toInt(), DEEPEST_HOP)
     private val maxRiseInt = ceil(maxRise).toInt()
@@ -95,7 +101,7 @@ internal class Field(
      * Searches again for a way around the spots a run got [stuck] on, or over them where any other takes much longer.
      */
     fun avoid(stuck: List<Spot>) {
-        stuck.forEach { it.delay += STUCK_DELAY }
+        stuck.forEach { it.delay += 30f }
         spots.reset()
         open.clear()
         isDone = false
@@ -107,7 +113,7 @@ internal class Field(
      */
     fun advance() {
         val entry = open.poll()
-        if (entry == null || entry.total > ticks + DETOUR) {
+        if (entry == null || entry.total > ticks + 30f) {
             isDone = true
         } else if (!entry.spot.isDone) {
             entry.spot.isDone = true
@@ -174,7 +180,7 @@ internal class Field(
         if (from == null || from.isDone || (from.bounce <= 0f && !from.isBubbleUp)) return
         val topRise = to.top - from.top
         if (topRise <= maxRise || topRise > Clearance.MAX_BOUNCE_RISE) return
-        val offset = Clearance.Offset(to.x - bx, to.z - bz)
+        val offset = Offset(to.x - bx, to.z - bz)
         val left = to.left + from.delay + ticks(from, to, offset.distance, dropLimit)
         if (left < from.left && clearance.canReach(from, to, offset, dropLimit)) offer(from, left, to)
     }
@@ -234,7 +240,7 @@ internal class Field(
         }
     }
 
-    private fun offerRise(from: Spot, to: Spot, offset: Clearance.Offset, dropLimit: Double) {
+    private fun offerRise(from: Spot, to: Spot, offset: Offset, dropLimit: Double) {
         if (from.isWater && (to.isWater || (!from.isBubbleUp && offset.distance > WATER_EXIT_REACH))) return
         val topRise = to.top - from.top
         val maxFromRise = when {
@@ -250,7 +256,7 @@ internal class Field(
     private fun offer(spot: Spot, left: Float, next: Spot?) {
         spot.left = left
         spot.next = next
-        val ahead = Mth.length(spot.centerX - start.x, spot.centerZ - start.z) * PACE
+        val ahead = Mth.length(spot.centerX - start.x, spot.centerZ - start.z) * jumpPace
         open += Open(spot, left + ahead.toFloat())
     }
 
@@ -355,7 +361,7 @@ internal class Field(
         val maxSqr = (Clearance.CUSHION_DROP_REACH * Clearance.CUSHION_DROP_REACH).toInt()
         if (distSqr < 4 || distSqr > maxSqr) return
         val dropLimit = maxDropTo(to)
-        val offset = Clearance.Offset(dx, dz)
+        val offset = Offset(dx, dz)
         if (to.left + ticks(from, to, offset.distance, dropLimit) <= from.left + LOSS &&
             clearance.canReach(from, to, offset, dropLimit)
         ) {
@@ -369,7 +375,7 @@ internal class Field(
     fun left(motion: PlayerMotion): Float? {
         val spot = spotOf(motion) ?: return null
         val target = generateSequence(spot) { it.next }
-            .firstOrNull { Mth.length(it.centerX - motion.x, it.centerZ - motion.z) >= AHEAD } ?: return spot.left
+            .firstOrNull { Mth.length(it.centerX - motion.x, it.centerZ - motion.z) >= 2.5 } ?: return spot.left
         val x = target.centerX - motion.x
         val z = target.centerZ - motion.z
         val distance = Mth.length(x, z)
@@ -379,11 +385,7 @@ internal class Field(
     }
 
     companion object {
-        const val PACE = 2.85
-        private const val DETOUR = 30f
-        private const val STUCK_DELAY = 30f
         private const val LOSS = 4f
-        private const val AHEAD = 2.5
         private const val MIN_SPEED_FACTOR = 0.25
         private const val WATER_ENTRY_TICKS = 4.0
         private const val WATER_EXIT_RISE_TICKS = 5.0

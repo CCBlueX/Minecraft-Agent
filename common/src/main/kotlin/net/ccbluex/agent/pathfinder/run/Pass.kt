@@ -56,7 +56,7 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
      * The ticks no run is expected to get below. A landing that promises more is likely a dead end, so it does not
      * decide which others are given up.
      */
-    private val leastTotal = if (best == null) 0f else best.ticks.size - Lane.SPEED_WORTH.toFloat() - MOST_GAIN
+    private val leastTotal = if (best == null) 0f else best.ticks.size - Lane.SPEED_WORTH.toFloat() - 3f
 
     init {
         val hop = Hop.none(course.start.yRot)
@@ -76,20 +76,20 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
      * The blocks closest to the goal that were landed on, where a pass without a [run] got stuck.
      */
     val stuck: List<Spot>
-        get() = reached.filter { it.left <= closest + STUCK_RANGE }
+        get() = reached.filter { it.left <= closest + 10f }
 
     /**
      * Goes on with the next tick something landed in; false once no run can get quicker any more, or none gets closer
-     * to the goal.
+     * to the goal. From the start it tries many times as many hops as from a landing.
      */
     fun advance(): Boolean {
         val (tick, landed) = landings.pollFirstEntry() ?: return false
         if (tick >= (end?.tick ?: Int.MAX_VALUE) || best == null && tick > closestTick + PATIENCE) {
             return false
         }
-        val quickest = (landings.headMap(tick + HORIZON).values + landed).minOf { it.total }
+        val quickest = (landings.headMap(tick + 48).values + landed).minOf { it.total }
         val slowest = maxOf(quickest, leastTotal) + slack
-        val chosen = if (tick == 0) List(STARTS) { landed.all.first() } else select(landed.all, slowest)
+        val chosen = if (tick == 0) List(32) { landed.all.first() } else select(landed.all, slowest)
         val expansions = chosen.map { Expansion(it, course.field, best, lane, slack, random.split()) }
         when {
             tick == 0 -> crew.forEach(expansions) { expansion, course -> expansion.expand(course, ticks = 1750) }
@@ -174,19 +174,11 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
 
     private companion object {
         const val AREA = 8.0
-        const val HORIZON = 48
 
         /**
          * How many of the landings of a tick are gone on from around a known run, by how many ticks of hops each.
          */
         val STAGES = listOf(60 to 56, 16 to 168, 8 to 700)
-        const val MOST_GAIN = 3f
         const val PATIENCE = 60
-        const val STUCK_RANGE = 10f
-
-        /**
-         * How many times as many hops are tried from the start as from a landing.
-         */
-        const val STARTS = 32
     }
 }

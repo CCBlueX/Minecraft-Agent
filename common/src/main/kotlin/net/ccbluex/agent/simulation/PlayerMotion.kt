@@ -331,6 +331,11 @@ public class PlayerMotion internal constructor(
         public const val INPUT_FRICTION: Float = 0.98f
 
         /**
+         * What a tick of sprinting forward in the air adds to the speed.
+         */
+        internal const val SPRINT_AIR_ACCELERATION = SPRINT_AIR_SPEED * INPUT_FRICTION
+
+        /**
          * Motion of a player standing still on the ground, which gravity keeps pulling down every tick.
          */
         @JvmField

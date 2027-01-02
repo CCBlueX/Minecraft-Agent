@@ -23,11 +23,11 @@ import it.unimi.dsi.fastutil.longs.LongArrayList
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.pathfinder.Offset
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.isBubbleColumnBlock
 import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.block.Shapes
-import kotlin.math.sqrt
 
 /**
  * Caches headroom and checks whether a hop arc between two [Spot]s clears blocks along its flight corridor.
@@ -42,12 +42,6 @@ internal class Clearance(
     private val canSwim: Boolean,
     private val ground: Ground?,
 ) {
-
-    class Offset(val x: Int, val z: Int) {
-        val distance = sqrt((x * x + z * z).toDouble())
-        val sideX = z / distance * SIDE
-        val sideZ = -x / distance * SIDE
-    }
 
     private val clearSections = Long2ObjectOpenHashMap<DoubleArray>()
     private val bounceSections = Long2ObjectOpenHashMap<LongArray>()
@@ -136,7 +130,8 @@ internal class Clearance(
 
     /**
      * Whether a hop from one spot to the other may get past what is in its way: a line, or an arc over it, that bends
-     * to the side as a flight can. Down the line drops as a player falls, so it clears the edge it leaves.
+     * to the side as a flight can. Down the line drops as a player falls, so it clears the edge it leaves. A point
+     * right on the border of two blocks counts to the further one, whichever way the hop goes.
      */
     fun canReach(from: Spot, to: Spot, offset: Offset, dropLimit: Double): Boolean {
         val rise = to.top - from.top
@@ -146,11 +141,11 @@ internal class Clearance(
         val samples = Mth.ceil(offset.distance * 2.0)
         var open = ALL_SIDES
         for (sample in 1 until samples) {
-            val along = (sample + PAST_BORDER) / samples
+            val along = (sample + 1.0E-6) / samples
             val x = from.centerX + offset.x * along
-            val y = from.top + rise * (if (rise < 0.0) along * along else along) + CLEARANCE
+            val y = from.top + rise * (if (rise < 0.0) along * along else along) + 0.7
             val z = from.centerZ + offset.z * along
-            val arc = y + ARC * along * (1.0 - along)
+            val arc = y + 2.4 * along * (1.0 - along)
             val allowed = (open or (open shl 1) or (open shr 1)) and ALL_SIDES
             open = openSides(
                 allowed = allowed, x = x, y = y, arc = arc, z = z, offset = offset, allowWater = allowWater,
@@ -174,8 +169,8 @@ internal class Clearance(
             val mask = 1 shl bit
             if ((allowed and mask) == 0) continue
             val side = bit - HALF_SIDES
-            val sideX = x + offset.sideX * side
-            val sideZ = z + offset.sideZ * side
+            val sideX = x + offset.sideX * SIDE * side
+            val sideZ = z + offset.sideZ * SIDE * side
             if (isOpen(sideX, y, sideZ, allowWater) || isOpen(sideX, arc, sideZ, allowWater)) next = next or mask
         }
         return next
@@ -229,8 +224,6 @@ internal class Clearance(
         const val CUSHION_DROP_REACH = 12.0
         const val MAX_BOUNCE_RISE = 8
         const val BOUNCE_HORIZ = 9
-        private const val CLEARANCE = 0.7
-        private const val ARC = 2.4
 
         /**
          * How many times [SIDE] blocks beside the line between two spots a hop from one to the other may be.
@@ -240,23 +233,9 @@ internal class Clearance(
         private const val ALL_SIDES = (1 shl SIDE_COUNT) - 1
         private const val SIDE = 0.21
 
-        /**
-         * Puts a point right on the border of two blocks into the further one, whichever way the hop goes.
-         */
-        private const val PAST_BORDER = 1.0E-6
-
         private val EMPTY_LONGS = LongArray(0)
 
-        val OFFSETS = buildList {
-            for (x in -9..9) for (z in -9..9) add(Offset(x, z))
-            removeIf { it.distance == 0.0 || it.distance > LONGEST_HOP }
-            sortBy(Offset::distance)
-        }
-
-        val DEEP_OFFSETS = buildList {
-            for (x in -12..12) for (z in -12..12) add(Offset(x, z))
-            removeIf { it.distance == 0.0 || it.distance > CUSHION_DROP_REACH }
-            sortBy(Offset::distance)
-        }
+        val OFFSETS = Offset.within(LONGEST_HOP)
+        val DEEP_OFFSETS = Offset.within(CUSHION_DROP_REACH)
     }
 }

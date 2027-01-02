@@ -23,7 +23,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.simulation.PlayerMotion
 import java.util.SplittableRandom
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.asin
 import kotlin.math.exp
 import kotlin.math.sqrt
@@ -41,11 +40,6 @@ internal class Aim(
     private val maxRise: Double,
     private val random: SplittableRandom,
 ) {
-
-    /**
-     * How far a jump gets by the speed before its run-up, [glide] times that, and by the [push] up to its first tick.
-     */
-    private class TakeOff(val glide: Double, val push: Double)
 
     /**
      * The ticks after the one of the jump until a player has to be over [to] to land there; below 0 where it does not
@@ -84,7 +78,7 @@ internal class Aim(
 
     /**
      * Hops for a player on [from] that moves as [motion], to [targets], the more to each the sooner the goal is reached
-     * by way of it.
+     * by way of it: about a third as many for 4 ticks more.
      */
     inner class Hops(private val motion: PlayerMotion, private val from: Spot, private val targets: List<Spot>) {
 
@@ -100,7 +94,7 @@ internal class Aim(
             }
             var sum = 0.0
             for (i in targets.indices) {
-                sum += exp((least - totals[i]) / WORSE)
+                sum += exp((least - totals[i]) / 4.0)
                 sums[i] = sum
             }
         }
@@ -156,7 +150,7 @@ internal class Aim(
         }
 
         private fun shortestRun(target: Spot, air: Int, gain: Double, jumps: Boolean): Int {
-            val list = takeOffs(from.friction, air, jumps)
+            val list = flights.takeOffs(from.friction, air, jumps)
             val straight = STRAIGHT[air] * gain
             val baseX = target.centerX - motion.x
             val baseZ = target.centerZ - motion.z
@@ -214,14 +208,14 @@ internal class Aim(
             if (mustDrop(from, target)) {
                 val dropAir = dropAirTicks(from, target)
                 return if (dropAir >= 0) {
-                    (1..TRIES).firstNotNullOfOrNull { exact(target, dropAir, jumps = false) }
+                    (1..3).firstNotNullOfOrNull { exact(target, dropAir, jumps = false) }
                 } else {
                     null
                 }
             }
             val bounceSpeed = if (from.bounce > 0f && motion.deltaY > 0.1) motion.deltaY else 0.0
             val air = airTicks(from, target, bounceSpeed)
-            return if (air < 0) null else (1..TRIES).firstNotNullOfOrNull { exact(target, air, jumps = true) }
+            return if (air < 0) null else (1..3).firstNotNullOfOrNull { exact(target, air, jumps = true) }
         }
 
         private fun exact(target: Spot, air: Int, jumps: Boolean): Hop? {
@@ -229,8 +223,9 @@ internal class Aim(
             val gain = if (side == 0) 1.0 else 1 / 0.98
             val soonest = shortestRun(target, air, gain, jumps)
             if (soonest < 0) return null
-            val run = if (random.nextInt(5) == 0) minOf(soonest + random.nextInt(1, 4), LONGEST_RUN) else soonest
-            val takeOff = takeOffs(from.friction, air, jumps)[run]
+            val later = if (random.nextInt(5) == 0) random.nextInt(1, 4) else 0
+            val run = minOf(soonest + later, Flights.LONGEST_RUN)
+            val takeOff = flights.takeOffs(from.friction, air, jumps)[run]
             val way = toAnywhere(toMiddle(target, takeOff), reach(takeOff, air, gain))
             val flight = Bend.random(air, random).flight(way.horizontalDistance(), takeOff.push, gain)
             val approach = if (random.nextInt(4) == 0) random.spread(60f) else 0f
@@ -250,9 +245,9 @@ internal class Aim(
             val curve = random.spread(30f)
             val launch = Vec3(x, 0.0, z).yRot + lead - curve + random.spread(12f)
             val run = when {
-                motion.horizontalSpeed < SLOW -> random.nextInt(LONGEST_RUN)
+                motion.horizontalSpeed < 0.1 -> random.nextInt(Flights.LONGEST_RUN)
                 random.nextInt(5) < 3 -> 0
-                else -> random.nextInt(1, 1 + random.nextInt(1, LONGEST_RUN))
+                else -> random.nextInt(1, 1 + random.nextInt(1, Flights.LONGEST_RUN))
             }
             val held = if (random.nextInt(4) == 0) random.nextInt(Curve.FLIGHT_TICKS) else Hop.LONGEST
             val approach = if (random.nextInt(3) == 0) random.spread(60f) else 0f
@@ -262,45 +257,9 @@ internal class Aim(
     }
 
     private companion object {
-        /**
-         * By friction, by the ticks in the air and by those of the run-up.
-         */
-        val JUMPS = ConcurrentHashMap<Float, List<List<TakeOff>>>()
-        val DROPS = ConcurrentHashMap<Float, List<List<TakeOff>>>()
-
-        fun takeOffs(friction: Float, air: Int, jumps: Boolean): List<TakeOff> =
-            (if (jumps) JUMPS else DROPS).getOrPut(friction) {
-                List(Bend.LONGEST_AIR + 1) { ticks ->
-                    List(LONGEST_RUN + 1) { run -> takeOff(friction, run, ticks, jumps) }
-                }
-            }[air]
-
-        fun takeOff(friction: Float, run: Int, air: Int, jumps: Boolean): TakeOff {
-            var glide = 0.0
-            var kept = 1.0
-            var push = 0.0
-            var gained = 0.0
-            for (tick in 0..run) {
-                gained += Flights.groundPush(friction) + if (jumps && tick == run) Flights.JUMP_PUSH else 0.0
-                glide += kept
-                push += gained
-                kept *= friction * Flights.AIR_DRAG
-                gained *= friction * Flights.AIR_DRAG
-            }
-            return TakeOff(glide + kept * Flights.carry(air), push + gained * Flights.carry(air))
-        }
-
-        const val LONGEST_RUN = 12
         const val OUT_OF_REACH = 40
-        const val TRIES = 3
-        const val SLOW = 0.1
         const val ICE_BOOST_TARGET = 0.74
         const val HEADHITTER_ROOM = 0.55
-
-        /**
-         * How many ticks more by way of a target make hops to it about a third as likely.
-         */
-        const val WORSE = 4.0
 
         /**
          * How far from the middle of a block a player still lands on it.

@@ -127,15 +127,15 @@ internal class Running(private val context: NavigationContext) : Progress {
     }
 
     /**
-     * Whether to run to [goal]. An agent, which has a guard, always walks: its skills take a player that stands for
-     * stuck and its hops for falls.
+     * Whether to run to [goal]. One less than 4 blocks off the last one has moved, one further is another. An agent,
+     * which has a guard, always walks: its skills take a player that stands for stuck and its hops for falls.
      */
     private fun choose(goal: Vec3, straight: Boolean) {
         val chosen = this.goal
         when {
             context.options().speedrun == null || context.guard != null -> halt()
-            chosen != null && chosen.closerThan(goal, GOAL_MOVED) -> Unit
-            chosen != null && chosen.closerThan(goal, OTHER_GOAL) -> enter(Phase.Walking, goal)
+            chosen != null && chosen.closerThan(goal, 1.5) -> Unit
+            chosen != null && chosen.closerThan(goal, 4.0) -> enter(Phase.Walking, goal)
             !straight && canRun(goal) -> enter(Phase.Stopping(), goal)
             else -> halt()
         }
@@ -188,7 +188,7 @@ internal class Running(private val context: NavigationContext) : Progress {
     private fun plan(phase: Phase.Planning, destination: Destination, goal: Vec3) {
         stand(phase.yRot, goal, destination.radius)
         val isDone = phase.search.tick()
-        val isMoved = !player.position().closerThan(phase.start, MAX_PUSH)
+        val isMoved = !player.position().closerThan(phase.start, 0.1)
         if (!isMoved && (!isDone || player.isUsingItem && ++phase.ticks <= MAX_MEAL)) {
             return
         }
@@ -246,7 +246,7 @@ internal class Running(private val context: NavigationContext) : Progress {
     private fun isOnRun(run: Run, next: Int): Boolean {
         val place = run.ticks.getOrNull(next - 1)?.position ?: run.points.first()
         return when {
-            !player.position().closerThan(place, MAX_DRIFT) -> false
+            !player.position().closerThan(place, 1.0) -> false
             next < 0 || !player.onGround() -> true
             else -> canSprint && hasTurned(run, next) && run.canFollow(body.motionState(), next)
         }
@@ -259,7 +259,7 @@ internal class Running(private val context: NavigationContext) : Progress {
      * @agent gemini-4-neon
      */
     private fun hasTurned(run: Run, next: Int): Boolean =
-        abs(Mth.wrapDegrees(run.ticks[(next - 1 + lead).coerceAtLeast(0)].yRot - body.movementYRot)) < MAX_TURN_LEFT
+        abs(Mth.wrapDegrees(run.ticks[(next - 1 + lead).coerceAtLeast(0)].yRot - body.movementYRot)) < 5f
 
     private sealed interface Phase {
 
@@ -290,17 +290,8 @@ internal class Running(private val context: NavigationContext) : Progress {
     }
 
     private companion object {
-        const val GOAL_MOVED = 1.5
-
-        /**
-         * How far at once a goal changes to another one instead of moving.
-         */
-        const val OTHER_GOAL = 4.0
         const val MAX_SLIDE = 40
         const val MAX_MEAL = 40
         const val TURN_TICKS = 5
-        const val MAX_PUSH = 0.1
-        const val MAX_DRIFT = 1.0
-        const val MAX_TURN_LEFT = 5f
     }
 }

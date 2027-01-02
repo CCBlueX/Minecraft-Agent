@@ -97,6 +97,14 @@ public interface Body {
         get() = 0f
 
     /**
+     * How many degrees a [LookPurpose.STEER] look turns in a tick at most.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val turnSpeed: Float
+        get() = if (traits.navigatesInMovementTick) Turning.FLICK_TURN else Turning.CALM_TURN
+
+    /**
      * Holds the player at ledges. A server bot backs off as sneaking does, without its slowdown; a client body sneaks
      * there as a player does ([LedgeSneak]), since anticheats see a back-off at an edge without sneaking.
      */

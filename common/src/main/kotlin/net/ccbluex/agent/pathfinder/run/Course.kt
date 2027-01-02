@@ -19,6 +19,7 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.Destination
@@ -142,6 +143,7 @@ internal class Course(
     /**
      * Whether a player as [motion] is in no fluid and touches nothing else that harms or holds it, not even beside the
      * block it stands on: the game lets a player fall on by itself, so lava and magma just below harm it as well.
+     * What it is less than a hair deep in, the game does not notice.
      *
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
@@ -150,7 +152,7 @@ internal class Course(
         if (!canClimb && terrain.isClimbable(Mth.floor(motion.x), Mth.floor(motion.y), Mth.floor(motion.z))) {
             return false
         }
-        val feet = Mth.floor(motion.y + INSIDE)
+        val feet = Mth.floor(motion.y + 1.0E-5)
         for (x in Mth.floor(motion.x - REACH)..Mth.floor(motion.x + REACH)) {
             for (y in Mth.floor(motion.y - TOUCH)..Mth.floor(motion.y + PlayerMotion.HEIGHT)) {
                 for (z in Mth.floor(motion.z - REACH)..Mth.floor(motion.z + REACH)) {
@@ -170,7 +172,8 @@ internal class Course(
         val state = terrain.state(x, y, z)
         val fluid = state.fluidState
         val fluidOk = y < feet || fluid.isEmpty || (canSwim && fluid.type.isSame(Fluids.WATER))
-        val notHoney = motion.onGround || motion.y >= y + HONEY_TOP || state.block !== HONEY
+        val notHoney = motion.onGround || state.block !== HONEY ||
+            motion.y >= y + terrain.shape(x, y, z).max(Direction.Axis.Y)
         val harmless = when {
             state.block === Blocks.MAGMA_BLOCK -> true
             y < feet && fluid.type.isSame(Fluids.LAVA) -> true
@@ -196,7 +199,7 @@ internal class Course(
     fun canStop(motion: PlayerMotion): Boolean {
         val resting = motion.copy()
         var bounced = false
-        repeat(REST_TICKS) {
+        repeat(40) {
             resting.tick(start.yRot, 0, 0, jump = false, sprint = false)
             if (!isSafe(resting)) return false
             if (resting.onGround && resting.deltaY > 0.0) bounced = true
@@ -220,11 +223,8 @@ internal class Course(
     private companion object {
         const val TOUCH = 1.0E-3
         const val REACH = PlayerMotion.HALF_WIDTH + TOUCH
-        const val INSIDE = 1.0E-5
-        const val REST_TICKS = 40
         const val BOUNCE_REST_TICKS = 80
         const val MAX_CUSHION_FALL = 32.0
-        const val HONEY_TOP = 0.9375
         val HONEY = Block.of("honey_block")
     }
 }

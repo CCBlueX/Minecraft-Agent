@@ -26,6 +26,13 @@ import java.util.function.IntPredicate
 import kotlin.coroutines.CoroutineContext
 
 /**
+ * How long a game tick lasts.
+ *
+ * @agent claude-opus-5-5
+ */
+internal const val MILLIS_PER_TICK = 50
+
+/**
  * Where suspended code waits for game ticks, found in the coroutine context. [TickScope] is one for hosts that tick
  * themselves; a host with its own tick loop puts its own into the context, so library waits run on that loop.
  *

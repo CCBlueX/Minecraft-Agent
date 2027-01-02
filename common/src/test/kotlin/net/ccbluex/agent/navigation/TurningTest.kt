@@ -20,6 +20,7 @@
 package net.ccbluex.agent.navigation
 
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.skills.SkillLevel
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
 import kotlin.test.assertEquals
@@ -99,5 +100,15 @@ internal class TurningTest {
             look = turned
         }
         return most
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a flick is as fast as the turning and a person allow`() {
+        assertEquals(10f, turning.flickSpeed())
+        assertEquals(Turning.FLICK_TURN, Turning.eased().flickSpeed())
+        assertEquals(20f, SkillLevel.NORMAL.turning(20f).flickSpeed())
     }
 }

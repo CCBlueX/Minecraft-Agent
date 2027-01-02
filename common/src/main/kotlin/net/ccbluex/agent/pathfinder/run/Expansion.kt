@@ -118,7 +118,7 @@ internal class Expansion(
         val runner = from.runner.copy(course.start)
         val motion = runner.motion
         var hasFlown = false
-        simulated += TICKS_TO_START
+        simulated += 2
         var tick = 0
         while (tick < Hop.LONGEST || tick < LONGEST_FALL && course.isNearCushion(motion)) {
             val speed = motion.horizontalSpeed
@@ -215,10 +215,6 @@ internal class Expansion(
     )
 
     private companion object {
-        /**
-         * What it costs to try a hop besides its ticks, in ticks.
-         */
-        const val TICKS_TO_START = 2
         const val NEAR_GOAL = 8.0
         const val LONGEST_FALL = 56
 

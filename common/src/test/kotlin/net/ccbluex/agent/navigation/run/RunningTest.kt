@@ -56,6 +56,7 @@ import java.lang.management.ManagementFactory
 import java.lang.ref.Reference
 import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -108,6 +109,7 @@ internal class RunningTest {
                 override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) = courseWorld
             }
             override val traits = BodyTraits(exactSimulation = false, navigatesInMovementTick = isClient)
+            override val turnSpeed = minOf(maxTurn, super.turnSpeed)
 
             override fun look(rotation: ViewRotation, purpose: LookPurpose) {
                 view = player.yRot + Mth.wrapDegrees(rotation.yRot - player.yRot).coerceIn(-maxTurn, maxTurn)
@@ -382,5 +384,17 @@ internal class RunningTest {
         val box = BoxDestination(AABB(4.0, 3.2, -3.0, 10.0, 4.0, 4.0))
         val host = Host(speedrun = null, courseWorld = hall, start = TestWorld.feet(0, 1, 0))
         host.tickUntil("arrived", box) { box.isReached(host.position) }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a run never turns faster than the body`() {
+        val host = Host(isClient = false, maxTurn = 20f)
+        val search = host.navigator.searchRun(GOAL, RADIUS, Speedrun().withBudget(1_000_000))
+        while (!search.tick()) Thread.sleep(20)
+        val turns = checkNotNull(search.run).ticks.zipWithNext { from, to -> abs(Mth.wrapDegrees(to.yRot - from.yRot)) }
+        assertTrue(turns.max() < 20.01f, "Turned ${turns.max()}")
     }
 }

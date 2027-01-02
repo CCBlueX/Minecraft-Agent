@@ -27,7 +27,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.ValueSource
+import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -47,11 +47,12 @@ internal class FlightsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["stone", "packed_ice", "blue_ice"])
-    fun `sprint jumps get on as fast as the game moves them`(name: String) {
+    @CsvSource("stone, 0.1", "packed_ice, 0.1", "blue_ice, 0.1", "stone, 0.14", "packed_ice, 0.14", "stone, 0.2")
+    fun `sprint jumps get on as fast as the game moves them`(name: String, walkingSpeed: Float) {
+        val traits = MotionTraits(walkingSpeed, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
         val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
-        val world = TestWorld().fill(0, 0, -1, 160, 0, 1, block.defaultBlockState())
-        val motion = PlayerMotion(world.terrain())
+        val world = TestWorld().fill(0, 0, -1, 240, 0, 1, block.defaultBlockState())
+        val motion = PlayerMotion(world.terrain(), traits)
         motion.reset(Vec3(0.5, 1.0, 0.5), PlayerMotion.RESTING, onGround = true)
         val places = List(FLAT_JUMP * 20) { tick ->
             motion.tick(EAST, 1, 0, jump = tick % FLAT_JUMP == 0, sprint = true)
@@ -59,7 +60,7 @@ internal class FlightsTest {
         }
 
         val distance = places.last() - places[places.lastIndex - FLAT_JUMP]
-        val pace = Flights(MotionTraits.DEFAULT).pace(Flights.OPEN, block.friction)
+        val pace = Flights(traits).pace(Flights.OPEN, block.friction)
         assertEquals(FLAT_JUMP / distance, pace, 0.03)
     }
 
