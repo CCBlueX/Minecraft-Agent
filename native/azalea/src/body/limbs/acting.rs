@@ -109,11 +109,11 @@ impl Body for Limbs {
         let slot = self.menu.slot_of(slot);
         let menu = self.inventory.menu();
         menu.slot(slot)
-            .map_or(f32::INFINITY, |item| tools::destroy_ticks(item, state))
+            .map_or(f32::INFINITY, |item| self.destroy_speed.ticks(item, state))
     }
 
     fn break_ticks(&self) -> Arc<[f32]> {
-        tools::break_ticks(&tools::hotbar(&self.inventory))
+        tools::break_ticks(&tools::hotbar(&self.inventory), &self.destroy_speed)
     }
 
     fn placeable_blocks(&self) -> u32 {

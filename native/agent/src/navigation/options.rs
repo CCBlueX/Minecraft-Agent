@@ -34,7 +34,7 @@ pub struct Options {
     pub can_sprint: bool,
     pub risky_jumps: bool,
     pub place_pause: u8,
-    pub max_fall: i32,
+    pub max_fall: Option<i32>,
     pub max_dive: i32,
     pub reserved: Arc<FxHashSet<BlockPos>>,
 }
@@ -49,7 +49,7 @@ impl Default for Options {
             can_sprint: true,
             risky_jumps: false,
             place_pause: 8,
-            max_fall: 3,
+            max_fall: None,
             max_dive: 300,
             reserved: Arc::default(),
         }
@@ -57,10 +57,11 @@ impl Default for Options {
 }
 
 impl Options {
-    pub fn passage(&self) -> Passage {
+    pub fn passage(&self, traits: &MotionTraits) -> Passage {
         Passage {
             can_open_doors: self.can_open_doors,
-            can_sprint: self.can_sprint,
+            can_sprint: self.can_sprint && traits.can_sprint,
+            ..Passage::of(traits)
         }
     }
 
@@ -82,9 +83,12 @@ impl Options {
             risky_jumps: self.risky_jumps,
             can_sprint: self.can_sprint && traits.can_sprint,
             can_open_doors: self.can_open_doors,
-            safe_fall: self.max_fall,
+            safe_fall: self.max_fall.unwrap_or_else(|| traits.safe_fall()),
             max_dive: self.max_dive,
-            traits: traits.clone(),
+            traits: MotionTraits {
+                item_use: None,
+                ..traits.clone()
+            },
             unbreakable: (*self.reserved).clone(),
             reserved: (*self.reserved).clone(),
             ..Abilities::default()

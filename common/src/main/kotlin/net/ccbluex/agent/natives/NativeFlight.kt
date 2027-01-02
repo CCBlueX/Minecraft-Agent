@@ -28,6 +28,7 @@ import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.simulation.MotionTraits
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
@@ -53,16 +54,21 @@ internal fun nativeFlight(
     goal: Destination,
     abilities: FlyAbilities,
     limits: Limits,
+    traits: MotionTraits = MotionTraits.DEFAULT,
     fields: NativeFields? = null,
     sliceNanos: Long = SlicedSearch.SLICE_NANOS,
-): NativeFlight<FlightRoute>? = lines(
-    terrain, start, goal, limits, sliceNanos, { FlightRouteSearch(terrain, start, goal, abilities, limits) },
-) { blocks, query, goals, out ->
-    val with = allocate(NativeFlight.ABILITIES, NativePlayer.ALIGNMENT)
-    with.set(JAVA_DOUBLE, 0, abilities.horizontalSpeed)
-    with.set(JAVA_DOUBLE, 8, abilities.verticalSpeed)
-    with.set(JAVA_BYTE, 16, byte(abilities.control == Acceleration.DIRECT))
-    NativeFlight.NEW_FLIGHT.invoke(blocks, (fields ?: NativeFields.shared).segment, with, query, goals, out) as Int
+): NativeFlight<FlightRoute>? {
+    val begin = lines(terrain, traits, start, goal) { blocks, query, goals, out ->
+        val with = allocate(NativeFlight.ABILITIES, NativePlayer.ALIGNMENT)
+        with.set(JAVA_DOUBLE, 0, abilities.horizontalSpeed)
+        with.set(JAVA_DOUBLE, 8, abilities.verticalSpeed)
+        with.set(JAVA_BYTE, 16, byte(abilities.control == Acceleration.DIRECT))
+        NativeFlight.NEW_FLIGHT.invoke(blocks, (fields ?: NativeFields.shared).segment, with, query, goals, out) as Int
+    } ?: return null
+    val inKotlin = { FlightRouteSearch(terrain, start, goal, abilities, limits) }
+    return NativeFlight(limits, sliceNanos, inKotlin, begin) { _, points, canReach ->
+        FlightRoute(start, points, canReach)
+    }
 }
 
 /**
@@ -77,16 +83,20 @@ internal fun nativeAirway(
     goal: Destination,
     clearance: Double,
     limits: Limits,
+    traits: MotionTraits = MotionTraits.DEFAULT,
     fields: NativeFields? = null,
     kept: List<Vec3> = emptyList(),
-): NativeFlight<FlightRoute>? = lines(
-    terrain, start, goal, limits, SlicedSearch.SLICE_NANOS,
-    { AirwaySearch(terrain, start, goal, clearance, limits) },
-) { blocks, query, goals, out ->
-    val points = allocate(VECTOR * kept.size, NativePlayer.ALIGNMENT)
-    kept.forEachIndexed { index, point -> points.setVector(VECTOR * index, point) }
-    val shared = (fields ?: NativeFields.shared).segment
-    NativeFlight.NEW_AIRWAY.invoke(blocks, shared, clearance, query, goals, points, kept.size, out) as Int
+): NativeFlight<FlightRoute>? {
+    val begin = lines(terrain, traits, start, goal) { blocks, query, goals, out ->
+        val points = allocate(VECTOR * kept.size, NativePlayer.ALIGNMENT)
+        kept.forEachIndexed { index, point -> points.setVector(VECTOR * index, point) }
+        val shared = (fields ?: NativeFields.shared).segment
+        NativeFlight.NEW_AIRWAY.invoke(blocks, shared, clearance, query, goals, points, kept.size, out) as Int
+    } ?: return null
+    val inKotlin = { AirwaySearch(terrain, start, goal, clearance, limits) }
+    return NativeFlight(limits, SlicedSearch.SLICE_NANOS, inKotlin, begin) { _, points, canReach ->
+        FlightRoute(start, points, canReach)
+    }
 }
 
 /**
@@ -94,26 +104,21 @@ internal fun nativeAirway(
  */
 private fun lines(
     terrain: Terrain,
+    traits: MotionTraits,
     start: Vec3,
     goal: Destination,
-    limits: Limits,
-    sliceNanos: Long,
-    newKotlinSearch: () -> Search<FlightRoute>,
     new: Arena.(MemorySegment, MemorySegment, MemorySegment, MemorySegment) -> Int,
-): NativeFlight<FlightRoute>? {
+): ((Arena, Int) -> MemorySegment)? {
     val blocks = blocks(terrain) ?: return null
     val native = NativeGoal.of(goal, start) ?: return null
-    val begin = { arena: Arena, maxNodes: Int ->
+    return { arena, maxNodes ->
         val query = arena.allocate(NativeFlight.QUERY, NativePlayer.ALIGNMENT)
         query.setVector(0, start)
         query.set(JAVA_DOUBLE, 24, native.stageRange)
         query.set(JAVA_INT, 32, maxNodes)
         query.set(JAVA_INT, 36, native.count)
-        val copy = blocks.toTerrain(arena)
+        val copy = blocks.toTerrain(arena, traits)
         create(Arena.ofAuto(), NativeFlight.FREE) { out -> arena.new(copy, query, native.write(arena), out) }
-    }
-    return NativeFlight(limits, sliceNanos, newKotlinSearch, begin) { _, points, canReach ->
-        FlightRoute(start, points, canReach)
     }
 }
 
@@ -143,8 +148,10 @@ internal fun nativeGlide(
         glide.set(JAVA_INT, 56, abilities.rockets.coerceAtLeast(0))
         glide.set(JAVA_INT, 60, abilities.rocketTicks.coerceAtLeast(0))
         glide.set(JAVA_INT, 64, abilities.glideTicks.coerceAtLeast(0))
-        val copy = blocks.toTerrain(arena)
-        create(Arena.ofAuto(), NativeFlight.FREE) { out -> NativeFlight.NEW_GLIDE.invoke(copy, glide, out) }
+        val copy = blocks.toTerrain(arena, abilities.motion)
+        create(Arena.ofAuto(), NativeFlight.FREE) { out ->
+            NativeFlight.NEW_GLIDE.invoke(copy, glide, abilities.motion.write(arena), out)
+        }
     }
     return NativeFlight(limits, SlicedSearch.SLICE_NANOS, newKotlinSearch, begin) { flight, points, _ ->
         NativeFlight.landed(flight, start, points)
@@ -214,7 +221,7 @@ internal class NativeFlight<T>(
             NativeLibrary.function(
                 "ma_airway_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS,
             )
-        val NEW_GLIDE = NativeLibrary.function("ma_glide_new", ADDRESS, ADDRESS, ADDRESS)
+        val NEW_GLIDE = NativeLibrary.function("ma_glide_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS)
         val FREE: MethodHandle = NativeLibrary.function("ma_flight_free", ADDRESS)
         private val FUNCTIONS = Functions(
             advance = NativeLibrary.function("ma_flight_advance", ADDRESS, JAVA_INT),

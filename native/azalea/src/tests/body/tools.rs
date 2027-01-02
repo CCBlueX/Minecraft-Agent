@@ -18,6 +18,7 @@
  */
 
 use crate::blocks::registry;
+use crate::body::DestroySpeed;
 use crate::body::tools::{break_ticks, count_placeable, hotbar, placed_state};
 use azalea::block::BlockState;
 use azalea::entity::inventory::Inventory;
@@ -80,7 +81,9 @@ fn a_tool_breaks_faster() {
     let (bare, tool) = (holding(&[]), holding(&[(ItemKind::DiamondPickaxe, 1)]));
     let stone = u32::from(BlockState::from(BlockKind::Stone)) as usize;
     let bedrock = u32::from(BlockState::from(BlockKind::Bedrock)) as usize;
-    let (bare, tool) = (break_ticks(&hotbar(&bare)), break_ticks(&hotbar(&tool)));
+    let (bare, tool) = [bare, tool]
+        .map(|inventory| break_ticks(&hotbar(&inventory), &DestroySpeed::default()))
+        .into();
     assert_eq!(bare.len(), registry().states().len());
     assert_eq!((bare[stone], tool[stone]), (150.0, 6.0));
     assert!(tool[bedrock].is_infinite());

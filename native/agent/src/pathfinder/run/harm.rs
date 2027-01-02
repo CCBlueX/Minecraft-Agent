@@ -23,8 +23,7 @@ use crate::pathfinder::terrain::LOUD;
 use crate::simulation::{Change, Drift, Input, Player};
 use crate::world::{BlockFlag, BlockKind, Mechanics, bits};
 
-const SAFE_FALL: f64 = 3.0;
-const STALAGMITE_FALL: f64 = 0.5;
+const STALAGMITE_FALL: f64 = 2.5;
 const COOLDOWN: u8 = 20;
 const HURT_AGAIN: u8 = 10;
 const FIREPROOF: u8 = 12;
@@ -38,12 +37,13 @@ enum Harm {
 
 impl Course {
     pub(crate) fn max_fall(&self) -> f64 {
-        let safe = SAFE_FALL + f64::from(self.max_damage);
-        if self.motion.mechanics() == Mechanics::V1_8 {
-            safe
+        let traits = self.motion.traits();
+        let most = if self.motion.mechanics() == Mechanics::V1_8 {
+            f64::from(self.max_damage)
         } else {
-            safe + 0.99999
-        }
+            f64::from(self.max_damage) + 0.99999
+        };
+        traits.safe_fall_distance + most / traits.fall_damage_multiplier
     }
 
     pub(crate) fn hurts(&self, runner: &mut Runner, input: &Input) -> bool {
@@ -134,12 +134,14 @@ impl Course {
         let damage = if before.on_ground {
             0
         } else if region.block_state(below).is(BlockFlag::Stalagmite) {
-            ((fallen + 1.0E-6 - STALAGMITE_FALL) * 2.0).floor().max(0.0) as u32
-        } else if fallen <= SAFE_FALL || block.is(BlockKind::Slime) || self.is_wet(bounds, touched)
+            self.fall_damage(fallen + STALAGMITE_FALL, 2.0)
+        } else if fallen <= self.motion.traits().safe_fall_distance
+            || block.is(BlockKind::Slime)
+            || self.is_wet(bounds, touched)
         {
             0
         } else {
-            self.fall_damage(fallen, block.fall_distance_reduction)
+            self.fall_damage(fallen, 1.0 - f64::from(block.fall_distance_reduction))
         };
         (damage > 0).then_some(Harm::Hurt(damage))
     }
@@ -173,13 +175,15 @@ impl Course {
             .unwrap_or_else(|| BlockPos::new(floor(player.pos.x), y, floor(player.pos.z)))
     }
 
-    fn fall_damage(&self, fallen: f64, reduction: f32) -> u32 {
-        let boost = f64::from(self.motion.traits().jump_boost) * 10.0;
-        let felt = (fallen - SAFE_FALL - boost) * (1.0 - f64::from(reduction));
+    fn fall_damage(&self, fallen: f64, modifier: f64) -> u32 {
+        let traits = self.motion.traits();
+        let felt = |fallen: f64| {
+            (fallen - traits.safe_fall_distance) * modifier * traits.fall_damage_multiplier
+        };
         if self.motion.mechanics() == Mechanics::V1_8 {
-            felt.ceil().max(0.0) as u32
+            felt(fallen).ceil().max(0.0) as u32
         } else {
-            (felt + 1.0E-6).floor().max(0.0) as u32
+            felt(fallen + 1.0E-6).floor().max(0.0) as u32
         }
     }
 

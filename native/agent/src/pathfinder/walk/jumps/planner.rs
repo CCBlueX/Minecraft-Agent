@@ -20,9 +20,8 @@
 use super::course::Course;
 use super::flight::{Flight, GOOD_MARGIN, Runner};
 use super::run::Run;
-use super::targets::jump_height;
 use crate::math::{BlockPos, DVec3};
-use crate::pathfinder::terrain::{HEIGHT, Terrain};
+use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::{Abilities, Jump};
 use crate::simulation::Motion;
 use crate::world::Mechanics;
@@ -71,7 +70,7 @@ impl Planner {
             can_sprint: abilities.can_sprint,
             min_margin,
             max_fall: f64::from(abilities.safe_fall) + extra_fall,
-            jump_height: jump_height(&abilities.traits),
+            jump_height: abilities.traits.ascent().jump_height(),
             ground: Vec::new(),
             takeoffs: Vec::new(),
         }
@@ -88,7 +87,7 @@ impl Planner {
         let flight = &mut Flight {
             terrain,
             motion: &motion,
-            course: Course::new(terrain, from, to, height),
+            course: Course::new(terrain, motion.traits().gravity, from, to, height),
             runner: Runner::new(terrain, &motion, from),
             can_sprint: self.can_sprint,
             max_fall: self.max_fall,
@@ -97,15 +96,14 @@ impl Planner {
         if !self.safe_fall.is_none_or(is_safe) {
             return None;
         }
-        let course = flight.course;
+        let mut course = flight.course;
         let jump = self.best(flight)?;
-        if !course.is_near_hazard(terrain, jump.run_up, HEIGHT + self.jump_height) {
+        let height = terrain.dimensions().height + self.jump_height;
+        if !course.is_near_hazard(terrain, jump.run_up, height) {
             return Some(jump);
         }
-        flight.course = Course {
-            is_careful: true,
-            ..course
-        };
+        course.is_careful = true;
+        flight.course = course;
         self.best(flight)
     }
 

@@ -29,17 +29,12 @@ import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.JUMP_DELAY
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.SPRINT_AIR_SPEED
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.MIN_MOVEMENT_DISTANCE
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sqrt
 
 private const val GROUND_FACTOR = 0.21600002f
-private const val SNEAK_SPEED = 0.3f
 internal const val MIN_HORIZONTAL_SQR = 9.0E-6
 private const val MIN_COLLISION_SQR = 1.0E-5f
 private const val MINOR_COLLISION_ANGLE = 0.13962634f
@@ -70,6 +65,7 @@ internal fun PlayerMotion.tickModern(
     if (jumpDelay > 0) jumpDelay--
     clampSmallVelocity()
     applyModernJump(yRot, jump, pre)
+    if (traits.resetsFall) peakY = y
     if (isSwimming) deltaY -= deltaY * SWIM_VERTICAL_PULL
     if (isInWater) {
         travelInWater(yRot, forward, strafe, jump, slow)
@@ -84,7 +80,8 @@ internal fun PlayerMotion.tickModern(
  * @agent claude-opus-5-6
  */
 private fun PlayerMotion.updateSprintState(forward: Int, sprint: Boolean, sneak: Boolean, slow: Boolean) {
-    val canStartSprint = sprint && !isSprinting && forward > 0 && !isInShallowWater
+    val isHeldBack = traits.itemUse?.canSprint == false || !traits.canSprint
+    val canStartSprint = sprint && !isSprinting && forward > 0 && !isInShallowWater && !isHeldBack
     if (canStartSprint && (isUnderWater || !slow)) isSprinting = true
     if (!isSprinting) return
     val stop = if (isSwimming) {
@@ -92,7 +89,7 @@ private fun PlayerMotion.updateSprintState(forward: Int, sprint: Boolean, sneak:
     } else {
         !sprint || isInShallowWater || forward <= 0 || horizontalCollision
     }
-    if (stop) isSprinting = false
+    if (stop || !traits.canSprint) isSprinting = false
 }
 
 /**
@@ -125,7 +122,7 @@ private fun PlayerMotion.applyModernJump(yRot: Float, jump: Boolean, pre: Surrou
  * @agent gemini-4-neon
  */
 private fun PlayerMotion.jumpFromGround(yRot: Float, pre: Surroundings) {
-    deltaY = maxOf((traits.jumpStrength * jumpFactor(pre) + traits.jumpBoostPower).toDouble(), deltaY)
+    deltaY = maxOf((traits.jumpStrength * jumpFactor(pre) + traits.jumpBoost).toDouble(), deltaY)
     if (isSprinting) {
         val angle = yRot.toRadians()
         deltaX += -angle.fastSin().toDouble() * 0.2
@@ -147,8 +144,8 @@ private fun PlayerMotion.travel(
 ) {
     val blockFriction = when {
         !onGround -> 1f
-        isPlainIn(pre) -> PLAIN_FRICTION
-        else -> movementBlock().friction
+        isPlainIn(pre) -> traits.friction(PLAIN_FRICTION)
+        else -> traits.friction(movementBlock().friction)
     }
     val walkingSpeed = if (isSprinting) traits.sprintingSpeed else traits.walkingSpeed
     val speed = when {
@@ -169,9 +166,9 @@ private fun PlayerMotion.travel(
     }
     horizontalCollision = horizontalCollision && !isCollisionMinor(yRot, forward, strafe, x - fromX, z - fromZ)
 
-    val friction = (blockFriction * BASE_HORIZONTAL_AIR_DRAG).toDouble()
+    val friction = (blockFriction * traits.airDrag).toDouble()
     deltaX *= friction
-    deltaY = (deltaY - DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
+    deltaY = traits.fall(deltaY)
     deltaZ *= friction
     if (onGround) {
         stepOn(post)
@@ -190,8 +187,12 @@ private fun PlayerMotion.travel(
 private fun PlayerMotion.travelInWater(yRot: Float, forward: Int, strafe: Int, jump: Boolean, slow: Boolean) {
     val isFalling = deltaY <= 0.0
     val oldY = y
-    val slowDown = (if (isSprinting) WATER_SPRINT_SLOWDOWN else WATER_SLOWDOWN).toDouble()
-    accelerate(yRot, forward, strafe, AIR_SPEED, slow)
+    val gravity = traits.effectiveGravity(deltaY)
+    val efficiency = traits.waterEfficiency * if (onGround) 1f else 0.5f
+    val walkingSpeed = if (isSprinting) traits.sprintingSpeed else traits.walkingSpeed
+    val drag = if (isSprinting) WATER_SPRINT_SLOWDOWN else WATER_SLOWDOWN
+    val slowDown = (if (traits.hasDolphinsGrace) 0.96f else drag + (0.54600006f - drag) * efficiency).toDouble()
+    accelerate(yRot, forward, strafe, AIR_SPEED + (walkingSpeed - AIR_SPEED) * efficiency, slow)
     val fromX = x
     val fromY = y
     val fromZ = z
@@ -203,7 +204,7 @@ private fun PlayerMotion.travelInWater(yRot: Float, forward: Int, strafe: Int, j
     deltaX *= slowDown
     deltaY *= WATER_SLOWDOWN.toDouble()
     deltaZ *= slowDown
-    deltaY = fluidFallingDeltaY(deltaY, isFalling, isSprinting)
+    deltaY = fluidFallingDeltaY(deltaY, isFalling, isSprinting, gravity)
     if ((jump || isSwimming) && horizontalCollision &&
         isFreeForFluidJump(deltaX, deltaY + WATER_OUT_LIFT - y + oldY, deltaZ)
     ) {
@@ -227,7 +228,7 @@ private fun PlayerMotion.accelerate(yRot: Float, forward: Int, strafe: Int, spee
         return
     }
 
-    val push = (if (slow) SNEAKING_PUSHES else PUSHES)[(forward + 1) * 3 + strafe + 1]
+    val push = traits.impulses(slow)[forward, strafe]
     val x = push.x * speed
     val z = push.z * speed
     val angle = yRot.toRadians()
@@ -235,36 +236,6 @@ private fun PlayerMotion.accelerate(yRot: Float, forward: Int, strafe: Int, spee
     val cos = angle.fastCos()
     deltaX += x * cos - z * sin
     deltaZ += z * cos + x * sin
-}
-
-private val PUSHES = pushes(1f)
-private val SNEAKING_PUSHES = pushes(SNEAK_SPEED)
-
-/**
- * @agent claude-opus-5-6
- */
-private fun pushes(scale: Float) = List(9) { push(it / 3 - 1, it % 3 - 1, scale) }
-
-/**
- * LocalPlayer.modifyInput and Entity.getInputVector: the keys stretched to the unit square, in the game's order of
- * float operations.
- *
- * @agent claude-opus-5-6
- */
-private fun push(forward: Int, strafe: Int, scale: Float): Vec3 {
-    if (forward == 0 && strafe == 0) {
-        return Vec3.ZERO
-    }
-    val pressed = Mth.sqrt((strafe * strafe + forward * forward).toFloat())
-    val inputX = strafe / pressed * INPUT_FRICTION * scale
-    val inputZ = forward / pressed * INPUT_FRICTION * scale
-    val length = Mth.sqrt(inputX * inputX + inputZ * inputZ)
-    val unitX = inputX * (1f / length)
-    val unitZ = inputZ * (1f / length)
-    val tan = minOf(abs(unitX), abs(unitZ)) / maxOf(abs(unitX), abs(unitZ))
-    val stretched = minOf(length * Mth.sqrt(1f + tan * tan), 1f)
-    val push = Vec3((unitX * stretched).toDouble(), 0.0, (unitZ * stretched).toDouble())
-    return if (push.lengthSqr() > 1.0) push.normalize() else push
 }
 
 /**
@@ -324,10 +295,10 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double): Sur
     val post = surroundings()
 
     if (xCollision) {
-        deltaX = 0.0
+        deltaX = rebound(deltaX)
     }
     if (zCollision) {
-        deltaZ = 0.0
+        deltaZ = rebound(deltaZ)
     }
     if (verticalCollision) {
         deltaY = bounce(movedY, post)
@@ -363,5 +334,5 @@ private fun PlayerMotion.updateFallState(wasOnGround: Boolean, post: Surrounding
  */
 private fun PlayerMotion.isAboveGround(): Boolean {
     val fallen = peakY - y
-    return onGround || fallen < STEP_HEIGHT && !canFall(0.0, 0.0, STEP_HEIGHT - fallen)
+    return onGround || fallen < traits.stepHeight && !canFall(0.0, 0.0, traits.stepHeight - fallen)
 }

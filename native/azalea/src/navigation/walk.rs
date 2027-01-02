@@ -172,7 +172,7 @@ pub(super) fn navigate(
             continue;
         }
         let pos = block_pos(bot.state.player.pos);
-        let passage = agent.walk_options().passage();
+        let passage = agent.walk_options().passage(bot.state.motion.traits());
         let terrain = terrains.at(bot.world, &navigation.rules.0, passage, pos);
         let running = &mut navigation.search;
         if let Some((walk, search)) = running.take_if(|(_, search)| search.is_finished()) {

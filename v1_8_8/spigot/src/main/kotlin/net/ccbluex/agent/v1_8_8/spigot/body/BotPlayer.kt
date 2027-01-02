@@ -20,6 +20,7 @@
 package net.ccbluex.agent.v1_8_8.spigot.body
 
 import com.mojang.authlib.GameProfile
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.minecraft.server.v1_8_R3.Block
 import net.minecraft.server.v1_8_R3.BlockPosition
@@ -79,7 +80,7 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
         BotConnection.connect(world.minecraftServer, this)
         playerInteractManager.gameMode = EnumGamemode.SURVIVAL
         invulnerableTicks = 0
-        S = PlayerMotion.STEP_HEIGHT
+        S = MotionTraits.DEFAULT.stepHeight
         dataWatcher.watch(SKIN_PARTS, ALL_SKIN_PARTS)
         bukkitEntity = BotCraftPlayer(world.server, this)
     }

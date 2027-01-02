@@ -21,8 +21,7 @@ use super::around::{Around, HERE, offset};
 use super::changes::{Changes, Site};
 use super::moves::{Edge, Moves};
 use super::{Move, costs};
-use crate::math::{Aabb, BlockPos, IVec3, floor};
-use crate::pathfinder::terrain::{HEIGHT, STEP_HEIGHT, body_at};
+use crate::math::{Aabb, BlockPos, DVec3, IVec3, floor};
 use smallvec::SmallVec;
 
 impl Moves<'_> {
@@ -34,7 +33,7 @@ impl Moves<'_> {
             return false;
         }
         let to_height = self.terrain.height(to);
-        if (to_height - self.height).abs() > STEP_HEIGHT {
+        if (to_height - self.height).abs() > self.dimensions.step_height {
             return false;
         }
         let beyond = Site {
@@ -56,6 +55,9 @@ impl Moves<'_> {
         offer: &mut impl FnMut(Edge, &Changes),
     ) {
         let to = self.pos(side, up);
+        if self.dimensions.is_wide() && !self.fits(to) {
+            return;
+        }
         let mut edge = Edge {
             to,
             kind,
@@ -76,6 +78,29 @@ impl Moves<'_> {
         offer(edge, changes);
     }
 
+    #[cold]
+    fn fits(&self, to: BlockPos) -> bool {
+        let mut feet = to.as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
+        feet.y = self.terrain.height(to);
+        let height = if self.terrain.is_underwater(to) {
+            self.dimensions.swim_height
+        } else {
+            self.dimensions.height
+        };
+        let beside = self.dimensions.half_width - 0.5 + 1.0E-3;
+        let sides = if beside < 0.5 {
+            [0.0, beside, -beside]
+        } else {
+            [0.0; 3]
+        };
+        sides.iter().any(|x| {
+            sides.iter().any(|z| {
+                let feet = feet + DVec3::new(*x, 0.0, *z);
+                self.terrain.is_clear(&self.dimensions.at(feet, height))
+            })
+        })
+    }
+
     pub(super) fn is_near_closed(&self, side: usize, up: i32) -> bool {
         let closed = |side: usize| self.around.specials(side, |special| special.closed);
         let sides = [HERE, side, side / 3 * 3 + 1, 3 + side % 3];
@@ -85,16 +110,12 @@ impl Moves<'_> {
     pub(super) fn opens(&self, to: BlockPos) -> SmallVec<[BlockPos; 2]> {
         let mut opens = SmallVec::new();
         if self.abilities.can_open_doors {
-            let feet = |pos: BlockPos, height: f64| {
-                body_at(
-                    f64::from(pos.x) + 0.5,
-                    height,
-                    f64::from(pos.z) + 0.5,
-                    HEIGHT,
-                )
+            let body = |pos: BlockPos, height: f64| {
+                let feet = pos.as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
+                self.dimensions.standing(feet.with_y(height))
             };
-            let body = feet(self.from, self.height);
-            let arrival = feet(to, self.terrain.height(to));
+            let arrival = body(to, self.terrain.height(to));
+            let body = body(self.from, self.height);
             let way = Aabb::new(body.min.min(arrival.min), body.max.max(arrival.max));
             self.terrain.add_closed(&way, &body, &mut opens);
         }
@@ -128,15 +149,15 @@ impl Moves<'_> {
 
     #[inline(always)]
     pub(super) fn jump_cost(&self, rise: f64) -> Option<f64> {
-        if rise <= STEP_HEIGHT {
+        if rise <= self.dimensions.step_height {
             Some(0.0)
         } else {
-            (self.can_jump && rise <= 1.25).then(costs::jump)
+            (rise <= self.max_rise).then(costs::jump)
         }
     }
 
     pub(super) fn has_jump_room(&self, side: usize) -> bool {
-        self.around.is_clear(HERE, 2) && self.around.is_clear(side, 2)
+        self.around.is_clear(HERE, self.cells()) && self.around.is_clear(side, self.cells())
     }
 
     #[inline(always)]
@@ -150,7 +171,8 @@ impl Moves<'_> {
         };
         let is_level = f64::from(self.from.y + up) == height;
         let is_cornered = side.is_multiple_of(2);
-        if is_level
+        if !self.dimensions.is_wide()
+            && is_level
             && is_plain(HERE)
             && is_plain(side)
             && (!is_cornered || is_plain(side / 3 * 3 + 1) && is_plain(3 + side % 3))
@@ -159,10 +181,10 @@ impl Moves<'_> {
         }
         let middle = (self.from * 2 + offset(side)).as_dvec3() / 2.0 + 0.5;
         let is_free = |y: f64| {
-            let body = body_at(middle.x, y, middle.z, HEIGHT);
+            let body = self.dimensions.standing(middle.with_y(y));
             self.terrain.is_clear(&body)
         };
-        is_free(height) || is_free(height + STEP_HEIGHT)
+        is_free(height) || is_free(height + self.dimensions.step_height)
     }
 
     pub(super) fn floor_or_place(

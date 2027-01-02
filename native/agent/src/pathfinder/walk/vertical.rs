@@ -21,7 +21,6 @@ use super::around::{CARDINAL, HERE};
 use super::changes::Changes;
 use super::moves::{Edge, Moves};
 use super::{Move, costs};
-use crate::pathfinder::terrain::STEP_HEIGHT;
 
 impl Moves<'_> {
     pub(super) fn climb(&self, changes: &mut Changes, offer: &mut impl FnMut(Edge, &Changes)) {
@@ -56,14 +55,15 @@ impl Moves<'_> {
 
     pub(super) fn pillar(&self, changes: &mut Changes, offer: &mut impl FnMut(Edge, &Changes)) {
         if self.abilities.placeable_blocks == 0
-            || !self.can_jump
+            || self.max_rise < 1.0
+            || self.dimensions.is_wide()
             || !self.around.is_clear(HERE, 0)
             || !self.can_place(self.from)
         {
             return;
         }
         changes.clear();
-        if self.pass(HERE, 2, changes) {
+        if self.pass(HERE, self.cells(), changes) {
             changes.places.push(self.from);
             let cost = costs::jump() + costs::PLACE + changes.break_cost;
             self.emit(HERE, 1, Move::Pillar, cost, changes, offer);
@@ -71,7 +71,10 @@ impl Moves<'_> {
     }
 
     pub(super) fn downward(&self, changes: &mut Changes, offer: &mut impl FnMut(Edge, &Changes)) {
-        if self.abilities.break_ticks.is_none() || self.around.is_clear(HERE, -1) {
+        if self.abilities.break_ticks.is_none()
+            || self.dimensions.is_wide()
+            || self.around.is_clear(HERE, -1)
+        {
             return;
         }
         if let Some(ticks) = self.break_ticks(self.below(), true)
@@ -88,7 +91,8 @@ impl Moves<'_> {
         changes.clear();
         for side in CARDINAL {
             let fits = self.around.is_stand(side, 0) || self.around.is_crouch(side, 0);
-            if fits && self.terrain.raised_height(self.pos(side, 0)) - self.height <= STEP_HEIGHT {
+            let rise = self.terrain.raised_height(self.pos(side, 0)) - self.height;
+            if fits && rise <= self.dimensions.step_height {
                 self.emit(side, 0, Move::Traverse, costs::SNEAK, changes, offer);
             }
         }
@@ -124,7 +128,7 @@ impl Moves<'_> {
         changes.clear();
         if self.around.is_stand(side, 0) {
             self.emit(side, 0, Move::Swim, costs::SWIM, changes, offer);
-        } else if self.around.is_stand(side, 1) && self.around.is_clear(HERE, 2) {
+        } else if self.around.is_stand(side, 1) && self.around.is_clear(HERE, self.cells()) {
             let cost = costs::SWIM + costs::jump();
             self.emit(side, 1, Move::Swim, cost, changes, offer);
         }

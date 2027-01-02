@@ -23,7 +23,7 @@ use super::{DEEPEST_HOP, Field, HIGHEST_BOUNCE, Offset, SHORTEST_HOP};
 use crate::math::{BlockPos, IVec3};
 use crate::pathfinder::run::ballistics::Paces;
 use crate::pathfinder::run::flights::{LONGEST_HOP, OPEN};
-use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
+use crate::pathfinder::terrain::Terrain;
 use crate::world::BlockKind;
 use std::cmp::Reverse;
 
@@ -170,11 +170,11 @@ impl Field {
         }
         let flights = &mut self.flights;
         let friction = from.friction;
-        let base = if rise > self.max_rise {
+        let base = if distance < SHORTEST_HOP && rise.abs() <= self.step_height {
+            distance * flights.pace(from.room.min(to.room), friction)
+        } else if rise > self.apex {
             let bounce = if from.is_bubble_up { 1.0 } else { from.bounce };
             flights.bounce(distance, rise, bounce)
-        } else if distance < SHORTEST_HOP && rise.abs() <= STEP_HEIGHT {
-            distance * flights.pace(from.room.min(to.room), friction)
         } else {
             let to_room = to.room + rise;
             let mut ticks = f64::INFINITY;
@@ -183,7 +183,7 @@ impl Field {
                 if to_room >= 0.0 { to_room } else { from.room },
                 OPEN,
             ] {
-                if room.min(self.max_rise) - rise > limit {
+                if room.min(self.apex) - rise > limit {
                     continue;
                 }
                 for friction in [friction, from.launch_friction] {

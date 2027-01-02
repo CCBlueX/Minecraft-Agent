@@ -38,6 +38,8 @@ public data class BlockRegion(
     public val maxZ: Int,
 ) {
 
+    internal val isEmpty: Boolean get() = minX > maxX || minY > maxY || minZ > maxZ
+
     public operator fun contains(pos: BlockPos): Boolean =
         pos.x in minX..maxX && pos.y in minY..maxY && pos.z in minZ..maxZ
 

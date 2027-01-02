@@ -21,7 +21,7 @@ use super::around::{Around, CARDINAL, DIAGONAL, HERE};
 use super::changes::{Changes, Site};
 use super::{Abilities, Jump, Move, Step, costs};
 use crate::math::BlockPos;
-use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
+use crate::pathfinder::terrain::{Dimensions, Terrain};
 use std::ops::Deref;
 
 /// @agent claude-opus-5-6
@@ -41,7 +41,8 @@ pub(super) struct Moves<'a> {
     pub(super) height: f64,
     pub(super) stands: bool,
     pub(super) floor_factor: f64,
-    pub(super) can_jump: bool,
+    pub(super) max_rise: f64,
+    pub(super) dimensions: &'a Dimensions,
 }
 
 impl<'a> Deref for Moves<'a> {
@@ -54,7 +55,12 @@ impl<'a> Deref for Moves<'a> {
 
 impl<'a> Moves<'a> {
     #[inline]
-    pub fn new(terrain: &'a Terrain, abilities: &'a Abilities, from: BlockPos) -> Self {
+    pub fn new(
+        terrain: &'a Terrain,
+        abilities: &'a Abilities,
+        max_rise: f64,
+        from: BlockPos,
+    ) -> Self {
         let around = Around::new(terrain, from);
         let is_odd =
             around.is(HERE, 0, |special| special.odd) || around.is(HERE, -1, |special| special.odd);
@@ -75,12 +81,15 @@ impl<'a> Moves<'a> {
             height,
             stands: around.is_stand(HERE, 0),
             floor_factor: 1.0,
-            can_jump: true,
+            max_rise,
+            dimensions: terrain.dimensions(),
         };
         if is_odd && !around.is(HERE, 0, |special| special.swim | special.hang) {
             let floor = terrain.block(terrain.floor_block(from.x, from.z, height));
             moves.floor_factor = costs::floor_factor(floor);
-            moves.can_jump = floor.jump_factor >= 1.0;
+            if floor.jump_factor < 1.0 {
+                moves.max_rise = 0.0;
+            }
         }
         moves
     }
@@ -201,7 +210,7 @@ impl<'a> Moves<'a> {
             let cost = self.walk_cost(side, f64::from(self.from.y), is_wet);
             self.emit(side, 0, Move::Traverse, cost, changes, offer);
         } else if around.is_crouch(side, 0) {
-            if self.top(side, 0) - self.height <= STEP_HEIGHT {
+            if self.top(side, 0) - self.height <= self.dimensions.step_height {
                 self.emit(side, 0, Move::Traverse, costs::SNEAK, changes, offer);
             }
         } else if self.can_change() {
@@ -210,7 +219,18 @@ impl<'a> Moves<'a> {
     }
 
     fn can_change(&self) -> bool {
-        self.abilities.break_ticks.is_some() || self.abilities.placeable_blocks > 0
+        !self.dimensions.is_wide()
+            && (self.abilities.break_ticks.is_some() || self.abilities.placeable_blocks > 0)
+    }
+
+    fn pass_body(&self, side: usize, up: i32, changes: &mut Changes) -> bool {
+        let cells = (up..up + self.cells()).rev();
+        cells.into_iter().all(|up| self.pass(side, up, changes))
+    }
+
+    #[inline(always)]
+    pub(super) fn cells(&self) -> i32 {
+        self.dimensions.cells as i32
     }
 
     fn traverse_changing(
@@ -221,7 +241,7 @@ impl<'a> Moves<'a> {
         changes: &mut Changes,
         offer: &mut impl FnMut(Edge, &Changes),
     ) {
-        if !self.pass(side, 1, changes) || !self.pass(side, 0, changes) {
+        if !self.pass_body(side, 0, changes) {
             return;
         }
         let on_floor = is_standing && self.height <= f64::from(self.from.y) + 1.0E-6;
@@ -266,7 +286,8 @@ impl<'a> Moves<'a> {
             return;
         }
         let top = self.top(side, 0);
-        if top - self.height > STEP_HEIGHT || !self.can_cross(side, self.height.max(top)) {
+        let is_high = top - self.height > self.dimensions.step_height;
+        if is_high || !self.can_cross(side, self.height.max(top)) {
             return;
         }
         changes.clear();
@@ -278,10 +299,11 @@ impl<'a> Moves<'a> {
     #[inline]
     fn ascend(&self, side: usize, changes: &mut Changes, offer: &mut impl FnMut(Edge, &Changes)) {
         changes.clear();
-        if !self.around.is_stand(side, 1) && !self.can_change() || !self.pass(HERE, 2, changes) {
+        let is_stand = self.around.is_stand(side, 1);
+        if !is_stand && !self.can_change() || !self.pass(HERE, self.cells(), changes) {
             return;
         }
-        if self.around.is_stand(side, 1) {
+        if is_stand {
             let top = self.top(side, 1);
             if let Some(jump) = self.jump_cost(top - self.height)
                 && self.can_cross(side, top)
@@ -292,7 +314,7 @@ impl<'a> Moves<'a> {
             return;
         }
         let head_breaks = changes.breaks.len();
-        if !self.pass(side, 2, changes) || !self.pass(side, 1, changes) {
+        if !self.pass_body(side, 1, changes) {
             return;
         }
         let has_support = |changes: &mut Changes| {
@@ -344,8 +366,7 @@ impl<'a> Moves<'a> {
             return;
         }
         changes.clear();
-        if !self.pass(side, 1, changes)
-            || !self.pass(side, 0, changes)
+        if !self.pass_body(side, 0, changes)
             || changes.breaks.is_empty() && !self.can_cross(side, self.height)
         {
             return;

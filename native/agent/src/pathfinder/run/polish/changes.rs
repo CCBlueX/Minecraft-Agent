@@ -20,6 +20,7 @@
 use super::leap::{Limits, Shape};
 use super::plan::Plan;
 use super::rects::Rects;
+use crate::pathfinder::run::field::DEEPEST_HOP;
 
 const CLOSE: f64 = 1.0E-6;
 
@@ -34,6 +35,7 @@ pub(super) struct Change {
 impl Plan {
     pub fn changes(&self, rects: &Rects, limits: Limits) -> Vec<Change> {
         let leaps = self.leaps();
+        let fall = limits.fall.min(f64::from(DEEPEST_HOP));
         let mut changes = Vec::new();
         for (index, leap) in leaps.iter().enumerate() {
             let shape = leap.shape();
@@ -90,11 +92,7 @@ impl Plan {
                 }
             }
             let middle = self.path[(leap.leaves + leap.end) / 2];
-            for to in rects.surfaces(
-                middle,
-                leap.from - (limits.fall - 0.1),
-                leap.from + limits.rise,
-            ) {
+            for to in rects.surfaces(middle, leap.from - (fall - 0.1), leap.from + limits.rise) {
                 let first = Shape {
                     to,
                     flight: None,
@@ -122,7 +120,7 @@ impl Plan {
             change(index + 1, vec![merged]);
             for to in rects.surfaces(
                 self.path[leap.end - 1],
-                leap.from - (limits.fall - 0.1),
+                leap.from - (fall - 0.1),
                 leap.from + limits.rise,
             ) {
                 if (to - leap.to).abs() > CLOSE {

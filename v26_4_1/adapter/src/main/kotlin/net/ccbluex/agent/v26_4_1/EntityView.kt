@@ -26,8 +26,8 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.natives.NativeMover
 import net.ccbluex.agent.natives.NativePlayer
-import net.ccbluex.agent.natives.NativeTraits
 import net.ccbluex.agent.simulation.EntityFields
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Abilities
@@ -190,10 +190,11 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
 
     override fun getAttributeValue(attribute: Attribute): Double = handle.getAttributeValue(attribute.toMinecraft())
 
+    override fun motionTraits(): MotionTraits = handle.motionTraits()
+
     override val isFallFlying: Boolean get() = handle.isFallFlying
     override val isDeadOrDying: Boolean get() = handle.isDeadOrDying
     override val isSleeping: Boolean get() = handle.isSleeping
-    override val jumpBoostPower: Float get() = handle.jumpBoostPower
     override val lastHurtByMob: LivingEntity? get() = handle.lastHurtByMob?.toAgent()
 
     override fun hasLineOfSight(other: Entity): Boolean = handle.hasLineOfSight(other.toMinecraft())
@@ -225,7 +226,6 @@ internal open class PlayerView(override val handle: McPlayer) : LivingEntityView
 
     override fun copyTo(player: NativePlayer): Unit = handle.copyTo(player)
 
-    override fun nativeTraits(): NativeTraits = handle.nativeTraits()
     override val inventory: Inventory = object : Inventory {
         override val containerSize: Int get() = handle.inventory.containerSize
 
@@ -252,6 +252,8 @@ internal open class PlayerView(override val handle: McPlayer) : LivingEntityView
     override fun blockInteractionRange(): Double = handle.blockInteractionRange()
 
     override fun entityInteractionRange(): Double = handle.entityInteractionRange()
+
+    override val miningEfficiency: Double get() = handle.ownMiningEfficiency()
 
     override val isShiftKeyDown: Boolean get() = handle.isShiftKeyDown
     override val isCrouching: Boolean get() = handle.isCrouching

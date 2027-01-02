@@ -75,7 +75,13 @@ impl Step {
         if self.jump.is_some() {
             return terrain.is_node(self.to).then(|| self.clone());
         }
-        let step = Moves::new(terrain, abilities, self.from).step(self.to, None)?;
+        let moves = Moves::new(
+            terrain,
+            abilities,
+            abilities.traits.ascent().max_rise(),
+            self.from,
+        );
+        let step = moves.step(self.to, None)?;
         (step.cost <= self.cost + costs::OPEN).then_some(step)
     }
 
@@ -84,7 +90,7 @@ impl Step {
         terrain: &Terrain,
         abilities: &Abilities,
     ) -> SmallVec<[BlockPos; 2]> {
-        Moves::new(terrain, abilities, self.from).opens(self.to)
+        Moves::new(terrain, abilities, 0.0, self.from).opens(self.to)
     }
 }
 

@@ -55,6 +55,10 @@ internal class Scaffold(
     private val reserved: LongSet,
 ) : PlaceableBlocks {
 
+    /**
+     * How far above its feet the player has its eyes while it places.
+     */
+    val eyeHeight = agent.body.player.motionTraits().sneakingEyeHeight
     val placed = HashSet<BlockPos>()
     private val spareItems = HashSet<Item>()
 

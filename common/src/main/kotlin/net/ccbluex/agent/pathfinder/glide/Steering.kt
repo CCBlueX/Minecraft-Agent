@@ -20,6 +20,7 @@
 package net.ccbluex.agent.pathfinder.glide
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.MotionTraits
 
 /**
  * Where to look while gliding, whether to fire a rocket now and whether a rocket pushes this tick.
@@ -45,6 +46,11 @@ public interface Steering {
      */
     public val target: Vec3
 
-    public fun steer(position: Vec3, deltaMovement: Vec3): Controls
+    /**
+     * What a player of [traits] at [position] does this tick.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun steer(position: Vec3, deltaMovement: Vec3, traits: MotionTraits = MotionTraits.DEFAULT): Controls
 
 }

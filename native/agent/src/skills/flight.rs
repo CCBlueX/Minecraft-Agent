@@ -25,6 +25,7 @@ use super::{Agent, Hand, Obstacle, armor_score};
 use crate::item::{Click, EquipmentSlot, Item, ItemStack};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::{Ending, Flying, Gliding};
+use crate::pathfinder::glide::Rockets;
 use crate::pathfinder::route::{Goal, Near};
 use crate::pathfinder::terrain::Terrain;
 use crate::simulation::Input;
@@ -289,8 +290,8 @@ impl Agent {
                 flight.accept(outcome, &player);
             }
             let rockets = match self.hold(&rocket) {
-                true => self.read(|body| body.inventory().count(&rocket)),
-                false => 0,
+                true => self.rockets(&rocket),
+                false => Rockets::default(),
             };
             let motion = self.read(|body| body.motion().clone());
             self.press(flight.tick(&player, &motion, &terrain, rockets));
@@ -299,6 +300,19 @@ impl Agent {
             }
             next_tick().await;
         }
+    }
+
+    fn rockets(&self, rocket: &[Item]) -> Rockets {
+        let catalog = self.catalog();
+        self.read(|body| {
+            let inventory = body.inventory();
+            let flight = catalog.components(inventory.held()).flight_duration;
+            Rockets {
+                left: inventory.count(rocket),
+                burn_ticks: 10 * (1 + u32::from(flight)),
+                boost_ticks: 0,
+            }
+        })
     }
 
     fn wear_elytra(&self) -> Result<Option<ItemStack>, Obstacle> {

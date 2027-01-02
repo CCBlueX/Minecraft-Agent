@@ -148,6 +148,7 @@ impl Course<'_> {
         progress: Progress,
         tries: impl Iterator<Item = &'a Try>,
     ) {
+        let max_rise = self.motion.traits().ascent().max_rise();
         let mut spare = Vec::new();
         for &(gait, distance, jumps_early) in tries {
             if !jumps_early && gait == Gait::Sprint && !self.has_rise(progress.index) {
@@ -162,6 +163,7 @@ impl Course<'_> {
                 jumps_early,
                 turning: self.turning,
                 jump_climbs: self.abilities.jump_climbs,
+                max_rise,
             };
             let mut ticks = take(&mut spare);
             ticks.clear();
@@ -297,10 +299,16 @@ impl Course<'_> {
     }
 
     pub fn max_fall(&self, from: usize, to: usize) -> f64 {
+        let traits = self.motion.traits();
+        let harmless = traits.safe_fall_distance + 0.99 / traits.fall_damage_multiplier;
         let steps = &self.track.steps[from..=to];
-        let planned = steps.iter().map(|step| {
-            let drop = f64::from(step.from.y - step.to.y);
-            if drop > 0.0 { drop + 0.3 } else { 0.0 }
+        let planned = steps.iter().map(|step| match step.from.y - step.to.y {
+            0 => 0.0,
+            drop @ 1.. => f64::from(drop) + 0.3,
+            climb => {
+                let jump_height = traits.ascent().jump_height();
+                (jump_height + f64::from(climb)).clamp(0.0, harmless)
+            }
         });
         planned.fold(f64::from(self.abilities.safe_fall), f64::max)
     }

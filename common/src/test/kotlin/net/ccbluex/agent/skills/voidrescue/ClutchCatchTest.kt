@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.MotionTraits
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -62,7 +63,7 @@ class ClutchCatchTest {
         var sent = look
         repeat(60) {
             val eyes = position.add(0.0, EYES, 0.0).add(motion)
-            val landing = Clutch.landingCells(position, motion, WIDTH)
+            val landing = Clutch.landingCells(position, motion, WIDTH, MotionTraits.DEFAULT)
             val placement = if (landing.all(isOpen)) {
                 Clutch.nextPlacement(landing, eyes, sent.viewVector, 4.5, 1L, isOpen, isSolid)
             } else {

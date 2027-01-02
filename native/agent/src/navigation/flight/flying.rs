@@ -19,14 +19,14 @@
 
 use super::FlightSearch;
 use super::replanner::Replanner;
-use crate::math::{Aabb, DVec3, block_pos, nearest_on};
+use crate::math::{DVec3, block_pos, nearest_on};
 use crate::navigation::Rotation;
 use crate::pathfinder::flight::{Abilities, Route, Search};
 use crate::pathfinder::route::{Near, Outcome};
 use crate::pathfinder::space::Space;
 use crate::pathfinder::terrain::Terrain;
 use crate::simulation::{Input, Player};
-use crate::world::{CollisionContext, Region};
+use crate::world::CollisionContext;
 use std::sync::Arc;
 
 const LOOK_AHEAD: f64 = 4.0;
@@ -34,9 +34,9 @@ const FINAL_REACH: f64 = 0.35;
 const HELD: u32 = 10;
 
 /// @agent claude-opus-5-6
-fn is_clear(region: &Region, from: DVec3, to: DVec3) -> bool {
-    let half = DVec3::new(0.3, 0.0, 0.3);
-    let body = Aabb::new(from - half, from + half + DVec3::Y * 1.8).deflate(1.0E-3);
+fn is_clear(terrain: &Terrain, from: DVec3, to: DVec3) -> bool {
+    let (region, size) = (terrain.region(), terrain.dimensions());
+    let body = size.standing(from).deflate(1.0E-3);
     let context = CollisionContext::default();
     let steps = (from.distance(to) * 4.0).ceil().max(1.0);
     (1..=steps as u32).all(|step| {
@@ -140,7 +140,8 @@ impl Flying {
         let order = self.replanner.order(start, terrain, 96.0, 40_000);
         let terrain = Arc::clone(terrain);
         Some(Box::new(move || {
-            let space = Arc::new(Space::new(terrain, abilities.room()));
+            let room = abilities.room(&terrain);
+            let space = Arc::new(Space::new(terrain, room));
             let (goal, fields) = (order.goal, order.fields);
             Search::new(space, abilities, start, goal, fields, order.limits).run()
         }))
@@ -196,7 +197,7 @@ impl Flying {
         ahead
     }
 
-    fn aim(&self, pos: DVec3, coast: f64, region: &Region) -> Option<Aim> {
+    fn aim(&self, pos: DVec3, coast: f64, terrain: &Terrain) -> Option<Aim> {
         if self.is_finished() {
             return self.points.last().map(|last| Aim {
                 corner: self.corner,
@@ -212,19 +213,19 @@ impl Flying {
             let level = DVec3::new(aim.x, pos.y, aim.z);
             let is_level = !self.is_held() && (-0.2..0.8).contains(&(pos.y - aim.y));
             let is_aside = (aim - level).y == 0.0 || level.distance(pos) > 0.5;
-            (is_level && is_aside && is_clear(region, pos, level)).then_some(level)
+            (is_level && is_aside && is_clear(terrain, pos, level)).then_some(level)
         };
         let end = self.points.len() - 1;
         let raised = |aim: DVec3| [aim + DVec3::Y * 0.1, aim];
         let seen = ahead.iter().rposition(|(corner, aim)| {
             *corner < end && level(*aim).is_some()
-                || raised(*aim).iter().any(|aim| is_clear(region, pos, *aim))
+                || raised(*aim).iter().any(|aim| is_clear(terrain, pos, *aim))
         });
         let (corner, aim) = ahead[seen.unwrap_or(0)];
         let aim_at = |aim: DVec3| {
             let clear = raised(aim)
                 .into_iter()
-                .find(|aim| is_clear(region, pos, *aim));
+                .find(|aim| is_clear(terrain, pos, *aim));
             level(aim).or(clear).unwrap_or(aim)
         };
         let aim = aim_at(aim);
@@ -257,7 +258,7 @@ impl Flying {
         }
         let speed = player.delta_movement;
         let coast = DVec3::new(speed.x / 0.09, speed.y / 0.4, speed.z / 0.09);
-        let Some(aim) = self.aim(player.pos, coast.length(), terrain.region()) else {
+        let Some(aim) = self.aim(player.pos, coast.length(), terrain) else {
             return still;
         };
         self.corner = aim.corner;

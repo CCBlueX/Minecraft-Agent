@@ -36,7 +36,6 @@ import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Inventory
-import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import kotlin.math.abs
 
@@ -204,7 +203,7 @@ internal class BlockTargets(private val context: NavigationContext) {
         for (slot in 0 until Inventory.SELECTION_SIZE) {
             val stack = inventory.getItem(slot)
             if (isToolFor(stack, state)) {
-                val speed = destroySpeed(stack, state)
+                val speed = stack.miningSpeed(state)
                 if (speed > bestSpeed) {
                     best = slot
                     bestSpeed = speed
@@ -255,18 +254,6 @@ internal class BlockTargets(private val context: NavigationContext) {
     }
 
     /**
-     * @agent gemini-4-neon
-     */
-    private fun destroySpeed(stack: ItemStack, state: BlockState): Float {
-        var speed = stack.getDestroySpeed(state)
-        val level = stack.getEnchantmentLevel(Enchantments.EFFICIENCY)
-        if (speed > 1f && level > 0) {
-            speed += (level * level + 1f).coerceIn(0f, MAX_EFFICIENCY_BONUS)
-        }
-        return speed
-    }
-
-    /**
      * The point on [face] of [against] closest to where the rotation sent last looks, kept off its edges.
      *
      * @agent claude-opus-5-5
@@ -307,6 +294,5 @@ internal class BlockTargets(private val context: NavigationContext) {
         const val HALF = 0.5
         const val EDGE = 0.05
         const val EPSILON = 1.0E-3
-        const val MAX_EFFICIENCY_BONUS = 1024f
     }
 }

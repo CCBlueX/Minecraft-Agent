@@ -23,6 +23,7 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.records.RandomCases
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.isStraightWalkable
+import net.ccbluex.agent.simulation.MotionTraits
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.lang.foreign.Arena
@@ -51,7 +52,7 @@ class NativeTerrainTest {
         for (case in RandomCases(seed = 2, width = 20).take(120)) {
             val kotlin = Terrain(case.scene.snapshot())
             Arena.ofConfined().use { arena ->
-                val native = case.scene.snapshot().toTerrain(arena, canOpenDoors = true, canSprint = true)
+                val native = case.scene.snapshot().toTerrain(arena, MotionTraits.DEFAULT, canOpenDoors = true)
                 repeat(50) {
                     val way = Vec3(random.nextDouble(-6.0, 6.0), 0.0, random.nextDouble(-6.0, 6.0))
                     val goal = case.start.add(way)

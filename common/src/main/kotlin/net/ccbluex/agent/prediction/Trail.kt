@@ -103,8 +103,10 @@ internal class Trail {
 
     val jumps: Int
         get() = (maxOf(2, size - 36) until size).count {
-            samples[it].pos.y - samples[it - 1].pos.y > 0.22 && samples[it - 1].pos.y - samples[it - 2].pos.y <= 0.06
+            rise(it) > 0.22 * samples[it].traits.jumpShare && rise(it - 1) <= 0.06
         }
+
+    private fun rise(index: Int): Double = samples[index].pos.y - samples[index - 1].pos.y
 
     private fun back(ticks: Int): Sample = samples[maxOf(0, size - 1 - ticks)]
 

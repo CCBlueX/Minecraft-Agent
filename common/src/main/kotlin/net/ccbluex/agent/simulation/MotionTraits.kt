@@ -19,44 +19,151 @@
 
 package net.ccbluex.agent.simulation
 
+import net.ccbluex.agent.natives.NativePlayer
 import net.ccbluex.agent.world.Mechanics
-import net.ccbluex.agent.world.entity.Attributes
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_JUMP_POWER
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
-import net.ccbluex.agent.world.entity.Player
+import java.lang.foreign.Arena
+import java.lang.foreign.MemorySegment
+import java.lang.foreign.ValueLayout.JAVA_BYTE
+import java.lang.foreign.ValueLayout.JAVA_DOUBLE
+import java.lang.foreign.ValueLayout.JAVA_FLOAT
+import java.lang.foreign.ValueLayout.JAVA_INT
+import kotlin.math.floor
 
 /**
- * What sets how fast a player walks and how high it jumps; [walkingSpeed] is without sprinting. [mechanics] picks the
- * game version's movement formula.
+ * The attributes and effects a player moves by, as the game computes them; [walkingSpeed] is without sprinting.
+ * [jumpBoost] is the power the effect adds to a jump, [levitation] the amplifier of that effect, [itemUse] the item in
+ * use. [sprintWindow] is how many ticks a second press of the forward key has to start a sprint, 0 for never.
+ * [mechanics] picks the game version's movement formula.
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L537-L567)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-public class MotionTraits @JvmOverloads constructor(
-    public val walkingSpeed: Float,
-    public val jumpStrength: Float,
-    public val jumpBoostPower: Float,
+public data class MotionTraits(
+    public val walkingSpeed: Float = 0.1f,
+    public val sprintingSpeed: Float = (walkingSpeed * (1.0 + 0.3f)).toFloat(),
+    public val sneakingSpeed: Float = 0.3f,
+    public val jumpStrength: Float = 0.42f,
+    public val jumpBoost: Float = 0f,
+    public val stepHeight: Float = 0.6f,
+    public val gravity: Double = 0.08,
+    public val safeFallDistance: Double = 3.0,
+    public val fallDamageMultiplier: Double = 1.0,
+    public val frictionModifier: Float = 1f,
+    public val airDragModifier: Float = 1f,
+    public val waterEfficiency: Float = 0f,
+    public val movementEfficiency: Float = 0f,
+    public val bounciness: Double = 0.0,
+    public val scale: Float = 1f,
+    public val levitation: Int? = null,
+    public val hasSlowFalling: Boolean = false,
+    public val hasDolphinsGrace: Boolean = false,
+    public val hasWeaving: Boolean = false,
+    public val walksOnPowderSnow: Boolean = false,
+    public val canSprint: Boolean = true,
+    public val sprintWindow: Int = 7,
+    public val itemUse: ItemUse? = null,
     public val mechanics: Mechanics = Mechanics.MODERN,
 ) {
 
     /**
-     * [walkingSpeed] with the game's sprint modifier, which it multiplies as doubles.
+     * How a player moves while it uses an item.
      *
      * @agent claude-opus-5-6
      */
-    internal val sprintingSpeed: Float = (walkingSpeed * SPRINT_FACTOR).toFloat()
+    public data class ItemUse(public val speed: Float = 0.2f, public val canSprint: Boolean = false)
 
     /**
      * The upward motion of a jump from flat ground.
      */
-    public val jumpPower: Double = (jumpStrength + jumpBoostPower).toDouble()
+    public val jumpPower: Double get() = (jumpStrength + jumpBoost).toDouble()
 
     /**
      * How high a jump from flat ground gets the feet.
      */
     public val jumpHeight: Double = rise(jumpPower)
+
+    internal val airDrag: Float get() = modified(0.91f, airDragModifier)
+
+    internal val verticalDrag: Float get() = modified(0.98f, airDragModifier)
+
+    internal val resetsFall: Boolean get() = hasSlowFalling || levitation != null
+
+    private val impulses by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        listOf(1f, sneakingSpeed).map { Impulses(itemUse?.speed ?: 1f, it) }
+    }
+
+    /**
+     * How much slower a player gets that falls at [deltaY] every tick.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun effectiveGravity(deltaY: Double): Double =
+        if (hasSlowFalling && deltaY <= 0.0) minOf(gravity, 0.01) else gravity
+
+    /**
+     * The speed after a tick in the air at [deltaY].
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun fall(deltaY: Double): Double = when (levitation) {
+        null -> sink(deltaY)
+        else -> (deltaY + (0.05 * (levitation + 1) - deltaY) * 0.2) * verticalDrag
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun sink(deltaY: Double): Double = (deltaY - effectiveGravity(deltaY)) * verticalDrag
+
+    /**
+     * How high the feet get from moving up at [deltaY] until it is used up.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun rise(deltaY: Double): Double {
+        var motion = deltaY
+        var height = 0.0
+        var ticks = 0
+        while (motion > 0.0 && ticks++ < 200) {
+            height += motion
+            motion = sink(motion)
+        }
+        return height
+    }
+
+    /**
+     * How much stronger than in vanilla a jump is.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val jumpShare: Double get() = jumpPower / DEFAULT.jumpPower
+
+    /**
+     * The highest step a player gets onto with a jump.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val maxRise: Double get() = 1.25 + (jumpHeight - DEFAULT.jumpHeight)
+
+    /**
+     * How many blocks a fall may be deep without hurting.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val safeFall: Int
+        get() = if (fallDamageMultiplier > 0.0) floor(safeFallDistance).toInt().coerceIn(0, 1024) else 1024
+
+    /**
+     * How far above its feet a sneaking player has its eyes.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val sneakingEyeHeight: Double
+        get() = if (mechanics == Mechanics.V1_8) 1.54 else (1.27f * scale).toDouble()
+
+    internal fun impulses(isSlow: Boolean): Impulses = impulses[if (isSlow) 1 else 0]
 
     /**
      * How far a sprint jump gets at most, from middle to middle, to a block [rise] higher.
@@ -70,42 +177,42 @@ public class MotionTraits @JvmOverloads constructor(
         }
     }
 
+    /**
+     * The friction of a block for a player of these traits.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun friction(ofBlock: Float): Float = modified(ofBlock, frictionModifier)
+
+    private fun modified(friction: Float, modifier: Float) = (1f - (1f - friction) * modifier).coerceIn(0f, 1f)
+
+    internal fun write(arena: Arena): MemorySegment =
+        arena.allocate(SIZE, NativePlayer.ALIGNMENT).also(::write)
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    internal fun write(to: MemorySegment) {
+        doubleArrayOf(gravity, bounciness, safeFallDistance, fallDamageMultiplier)
+            .forEachIndexed { index, value -> to.setAtIndex(JAVA_DOUBLE, index.toLong(), value) }
+        floatArrayOf(
+            walkingSpeed, sprintingSpeed, sneakingSpeed, jumpStrength, jumpBoost, stepHeight, frictionModifier,
+            airDragModifier, waterEfficiency, movementEfficiency, scale, itemUse?.speed ?: 1f,
+        ).forEachIndexed { index, value -> to.set(JAVA_FLOAT, 32L + index * Float.SIZE_BYTES, value) }
+        to.set(JAVA_INT, 80, levitation ?: 0)
+        booleanArrayOf(
+            levitation != null, hasSlowFalling, hasDolphinsGrace, hasWeaving, walksOnPowderSnow, canSprint,
+        ).forEachIndexed { index, value -> to.set(JAVA_BYTE, 84L + index, if (value) 1 else 0) }
+        to.set(JAVA_BYTE, 90, sprintWindow.toByte())
+        to.set(JAVA_BYTE, 91, if (itemUse != null) 1 else 0)
+        to.set(JAVA_BYTE, 92, if (itemUse?.canSprint == true) 1 else 0)
+    }
+
     public companion object {
-        private const val SPRINT_FACTOR = 1.0 + 0.3f
+        internal const val SIZE = 96L
 
         @JvmField
-        public val DEFAULT: MotionTraits =
-            MotionTraits(walkingSpeed = 0.1f, jumpStrength = BASE_JUMP_POWER, jumpBoostPower = 0f)
-
-        /**
-         * How high the feet get from moving up at [deltaY] until it is used up.
-         */
-        @JvmStatic
-        public fun rise(deltaY: Double): Double {
-            var motion = deltaY
-            var height = 0.0
-            while (motion > 0.0) {
-                height += motion
-                motion = (motion - DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
-            }
-            return height
-        }
-
-        /**
-         * The traits of [player] now, effects included. Call on the game thread.
-         *
-         * @agent claude-opus-5-6
-         */
-        @JvmStatic
-        public fun capture(player: Player): MotionTraits {
-            val speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED)
-            return MotionTraits(
-                walkingSpeed = (if (player.isSprinting) speed / SPRINT_FACTOR else speed).toFloat(),
-                jumpStrength = player.getAttributeValue(Attributes.JUMP_STRENGTH).toFloat(),
-                jumpBoostPower = player.jumpBoostPower,
-                mechanics = player.level().mechanics,
-            )
-        }
+        public val DEFAULT: MotionTraits = MotionTraits()
     }
 
 }

@@ -30,7 +30,7 @@ import net.ccbluex.agent.natives.NativeTurning
 import net.ccbluex.agent.natives.nativeRun
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.v26_4_1.fabric.ClientNavigation
-import net.ccbluex.agent.v26_4_1.nativeTraits
+import net.ccbluex.agent.v26_4_1.motionTraits
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.v26_4_1.toNative
@@ -140,7 +140,7 @@ private fun GameTestScope.play(course: NativeRunCourse): String? {
         val start = player.toNative()
         val asked = NativeCourse(start, NativeFinish.Inside(finish.toAgent()), player.yRot, turning = course.turning)
         start.pos to checkNotNull(nativeRun(
-            blocks, player.nativeTraits(), asked, EFFORT, newKotlinSearch = { error("the library gave up") },
+            blocks, player.motionTraits(), asked, EFFORT, newKotlinSearch = { error("the library gave up") },
         ) { it })
     }
     var outcome = search.advance()

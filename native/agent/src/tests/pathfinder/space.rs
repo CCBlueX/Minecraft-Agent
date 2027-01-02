@@ -49,7 +49,7 @@ fn terrain(random: &mut Rng, share: f32) -> Arc<Terrain> {
 }
 
 /// @agent claude-opus-5-6
-fn rooms() -> [Room; 2] {
+fn rooms(terrain: &Terrain) -> [Room; 2] {
     let body = Body {
         half_width: 1.3,
         below: 0.0,
@@ -68,7 +68,7 @@ fn rooms() -> [Room; 2] {
             room: 1.0,
         }),
     };
-    [Abilities::creative(0.05).room(), glide]
+    [Abilities::creative(0.05).room(terrain), glide]
 }
 
 /// @agent claude-opus-5-6
@@ -82,7 +82,7 @@ fn opens_where_the_body_fits() {
     let mut random = Rng::with_seed(2);
     for share in [0.01, 0.05, 0.2] {
         let terrain = terrain(&mut random, share);
-        for room in rooms() {
+        for room in rooms(&terrain) {
             let space = Space::new(Arc::clone(&terrain), room);
             for pos in cells() {
                 let body = room.body_at(pos);
@@ -104,7 +104,7 @@ fn opens_where_the_body_fits() {
 fn cubes_hold_their_cells() {
     let mut random = Rng::with_seed(3);
     let terrain = terrain(&mut random, 0.002);
-    for room in rooms() {
+    for room in rooms(&terrain) {
         let space = Space::new(Arc::clone(&terrain), room);
         let mut sizes = [0; 17];
         for pos in cells() {
@@ -131,7 +131,7 @@ fn crosses_only_what_is_clear() {
     let (mut crossed, mut blocked) = (0, 0);
     for share in [0.005, 0.02, 0.05] {
         let terrain = terrain(&mut random, share);
-        for room in rooms() {
+        for room in rooms(&terrain) {
             let space = Space::new(Arc::clone(&terrain), room);
             let open: Vec<_> = cells().filter(|pos| space.is_open(*pos)).collect();
             for _ in 0..4000 {

@@ -19,11 +19,10 @@
 
 use super::Sample;
 use crate::math::DVec3;
+use crate::simulation::Ascent;
 
 const AIR_DRAG: f64 = 0.91f32 as f64;
 const VERTICAL_DRAG: f64 = 0.98f32 as f64;
-const GRAVITY: f64 = 0.08;
-pub(super) const JUMP_POWER: f64 = 0.42f32 as f64;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug)]
@@ -69,43 +68,42 @@ pub(crate) fn push(on_ground: bool) -> f64 {
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn fall(velocity: f64) -> f64 {
-    (velocity - GRAVITY) * VERTICAL_DRAG
-}
-
-/// @agent claude-opus-5-6
 fn is_rounded(pos: DVec3) -> bool {
     [pos.x, pos.z].iter().all(|at| (at * 32.0).fract() == 0.0)
 }
 
 /// From LiquidBounce: [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L27-L221)
 /// @agent claude-opus-5-6
-fn after_jump(rise: f64, ticks: i64) -> f64 {
-    let after_one = fall(JUMP_POWER);
-    let after_two = fall(after_one);
+fn after_jump(ascent: &Ascent, rise: f64, ticks: i64) -> f64 {
+    let (power, share) = (ascent.jump_power, ascent.jump_share());
+    let after_one = ascent.after(power);
+    let after_two = ascent.after(after_one);
     match ticks {
-        1 => fall(rise),
-        2 if (rise - JUMP_POWER).abs() < (rise - JUMP_POWER - after_one).abs() => after_one,
+        1 => ascent.after(rise),
+        2 if (rise - power).abs() < (rise - power - after_one).abs() => after_one,
         2 => after_two,
-        3 if rise < 0.58 => after_one,
-        3 if rise < 0.88 => after_two,
-        3 => fall(after_two),
+        3 if rise < 0.58 * share => after_one,
+        3 if rise < 0.88 * share => after_two,
+        3 => ascent.after(after_two),
         _ => rise / ticks as f64,
     }
 }
 
 /// From LiquidBounce: [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L27-L221)
 /// @agent claude-opus-5-6
-fn after_fall(rise: f64, ticks: i64) -> f64 {
+fn after_fall(ascent: &Ascent, rise: f64, ticks: i64) -> f64 {
+    let (gravity, drag) = match ascent.levitation {
+        Some(amplifier) => (-0.0125 * f64::from(amplifier + 1), 0.8 * VERTICAL_DRAG),
+        None => (ascent.gravity.at(rise), VERTICAL_DRAG),
+    };
+    let after = |speed: f64| ascent.after(speed);
     match ticks {
-        1 => fall(rise),
-        2 => fall(fall(
-            (rise + GRAVITY * VERTICAL_DRAG) / (1.0 + VERTICAL_DRAG),
-        )),
+        1 => after(rise),
+        2 => after(after((rise + gravity * drag) / (1.0 + drag))),
         3 => {
-            let drags = VERTICAL_DRAG + VERTICAL_DRAG * VERTICAL_DRAG;
-            let first = (rise + GRAVITY * (VERTICAL_DRAG + drags)) / (1.0 + drags);
-            fall(fall(fall(first)))
+            let drags = drag + drag * drag;
+            let first = (rise + gravity * (drag + drags)) / (1.0 + drags);
+            after(after(after(first)))
         }
         _ => rise / ticks as f64,
     }
@@ -146,7 +144,7 @@ impl Momentum {
         let rest = left - keys * steps.pushed;
         let velocity = start * steps.kept + keys * steps.gained + rest / ticks as f64;
         Self {
-            delta: velocity.with_y(self.fall_after(way.y, moved, to.on_ground)),
+            delta: velocity.with_y(self.fall_after(way.y, moved, to)),
             keys,
             was_on_ground: steps.on_ground,
             rise: way.y,
@@ -184,7 +182,7 @@ impl Momentum {
             let mut risen = 0.0;
             for _ in 0..ticks {
                 risen += velocity;
-                velocity = fall(velocity);
+                velocity = to.ascent.after(velocity);
             }
             let flat = self.delta * steps.carried + self.keys * steps.pushed;
             let expected = flat.with_y(if is_in_air { risen } else { way.y });
@@ -209,11 +207,14 @@ impl Momentum {
         self.keys.lerp(pushes, trust)
     }
 
-    fn fall_after(&self, rise: f64, ticks: i64, on_ground: bool) -> f64 {
+    fn fall_after(&self, rise: f64, ticks: i64, to: &Sample) -> f64 {
+        let ascent = &to.ascent;
         match rise {
-            _ if on_ground && rise.abs() < 0.04 => 0.0,
-            _ if self.rise <= 0.04 && rise > 0.22 => after_jump(rise, ticks),
-            _ => after_fall(rise, ticks),
+            _ if to.on_ground && rise.abs() < 0.04 => 0.0,
+            _ if self.rise <= 0.04 && rise > 0.22 * ascent.jump_share() => {
+                after_jump(ascent, rise, ticks)
+            }
+            _ => after_fall(ascent, rise, ticks),
         }
     }
 }

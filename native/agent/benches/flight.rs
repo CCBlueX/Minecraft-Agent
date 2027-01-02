@@ -26,6 +26,7 @@ use minecraft_agent::pathfinder::glide::{Passage, Rockets};
 use minecraft_agent::pathfinder::route::{Limits, Near, Outcome};
 use minecraft_agent::pathfinder::space::Space;
 use minecraft_agent::pathfinder::terrain::{self, Rules, Terrain};
+use minecraft_agent::simulation::MotionTraits;
 use minecraft_agent::testing::Landscape;
 use std::sync::Arc;
 
@@ -47,7 +48,7 @@ fn course(landscape: Landscape) -> Course {
     let region = world.region(IVec3::ZERO, SIZE - 1);
     let rules = Arc::new(Rules::vanilla(region.registry()));
     let terrain = Arc::new(Terrain::new(region, rules, terrain::Passage::default()));
-    let room = Airway::room(1.0, DVec3::splat(-1000.0));
+    let room = Airway::room(&terrain, 1.0, DVec3::splat(-1000.0));
     let space = Space::new(Arc::clone(&terrain), room);
     let mut random = fastrand::Rng::with_seed(4);
     let mut spot = |from: Option<DVec3>| {
@@ -86,7 +87,7 @@ fn eight_flights(bencher: Bencher, landscape: Landscape) {
     let fields = Arc::new(Fields::default());
     bencher.bench(|| {
         let found = course.ways.iter().filter(|(start, goal)| {
-            let space = Space::new(Arc::clone(&course.terrain), abilities.room());
+            let space = Space::new(Arc::clone(&course.terrain), abilities.room(&course.terrain));
             let (space, goal) = (Arc::new(space), Arc::new(*goal));
             let fields = Arc::clone(&fields);
             let search = flight::Search::new(space, abilities, *start, goal, fields, LIMITS);
@@ -102,7 +103,10 @@ fn eight_airways(bencher: Bencher, landscape: Landscape) {
     let fields = Arc::new(Fields::default());
     bencher.bench(|| {
         let found = course.ways.iter().filter(|(start, goal)| {
-            let space = Space::new(Arc::clone(&course.terrain), Airway::room(1.0, *start));
+            let space = Space::new(
+                Arc::clone(&course.terrain),
+                Airway::room(&course.terrain, 1.0, *start),
+            );
             let (space, goal) = (Arc::new(space), Arc::new(*goal));
             let fields = Arc::clone(&fields);
             let search = airway::Search::new(space, 1.0, *start, goal, false, fields, LIMITS);
@@ -116,7 +120,10 @@ fn eight_airways(bencher: Bencher, landscape: Landscape) {
 fn steer(bencher: Bencher, landscape: Landscape) {
     let course = course(landscape);
     let (start, goal) = course.ways[0];
-    let space = Space::new(Arc::clone(&course.terrain), Airway::room(1.0, start));
+    let space = Space::new(
+        Arc::clone(&course.terrain),
+        Airway::room(&course.terrain, 1.0, start),
+    );
     let fields = Arc::new(Fields::default());
     let (space, aim) = (Arc::new(space), Arc::new(goal));
     let search = airway::Search::new(space, 1.0, start, aim, false, fields, LIMITS);
@@ -126,7 +133,8 @@ fn steer(bencher: Bencher, landscape: Landscape) {
     let mut passage = Passage::new(goal.center, Rockets::default(), 1.0, false);
     passage.follow(&route.points, route.can_reach);
     let delta = (route.points[1] - start).normalize();
-    bencher.bench_local(|| passage.steer(&course.terrain, black_box(start), delta));
+    let gravity = MotionTraits::default().gravities();
+    bencher.bench_local(|| passage.steer(&course.terrain, black_box(start), delta, gravity));
 }
 
 #[divan::bench(args = [64, 128, 256], sample_count = 10)]
@@ -136,7 +144,8 @@ fn fill_a_cave(bencher: Bencher, width: i32) {
     let region = world.region(IVec3::ZERO, size - 1);
     let rules = Arc::new(Rules::vanilla(region.registry()));
     let terrain = Arc::new(Terrain::new(region, rules, terrain::Passage::default()));
-    let space = Space::new(terrain, Abilities::creative(0.05).room());
+    let room = Abilities::creative(0.05).room(&terrain);
+    let space = Space::new(terrain, room);
     let goal = flood_from(&space, size / 2);
     let mut cpu = Cpu::default();
     bencher.bench_local(|| cpu.fill(black_box(&goal)).map(|levels| levels.count()));

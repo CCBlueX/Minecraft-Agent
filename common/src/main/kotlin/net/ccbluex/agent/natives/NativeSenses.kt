@@ -119,24 +119,30 @@ public class NativeSenses(registry: NativeRegistry) {
     private fun write(living: LivingEntity, to: MemorySegment, offset: Long) {
         val player = living as? Player
         val sheep = living as? Sheep
-        to.set(JAVA_FLOAT, offset, living.health)
-        to.set(JAVA_FLOAT, offset + 4, living.maxHealth)
-        to.set(JAVA_FLOAT, offset + 8, living.absorptionAmount)
-        to.set(JAVA_INT, offset + 12, stacks.stacks.count)
+        val traits = living.motionTraits()
+        to.set(JAVA_DOUBLE, offset, traits.gravity)
+        to.set(JAVA_DOUBLE, offset + 8, traits.effectiveGravity(0.0))
+        to.set(JAVA_FLOAT, offset + 16, living.health)
+        to.set(JAVA_FLOAT, offset + 20, living.maxHealth)
+        to.set(JAVA_FLOAT, offset + 24, living.absorptionAmount)
+        to.set(JAVA_INT, offset + 28, stacks.stacks.count)
         EQUIPMENT.forEach { stacks.add(living.getItemBySlot(it)) }
-        stacks.add(living.activeEffects, to, offset + 16)
-        to.set(JAVA_FLOAT, offset + 24, living.minAttackReach.toFloat())
-        to.set(JAVA_FLOAT, offset + 28, living.maxAttackReach.toFloat())
-        to.set(JAVA_BYTE, offset + 32, living.hurtTime.toByte())
-        to.set(JAVA_BYTE, offset + 33, usedHand(living))
-        to.set(JAVA_BYTE, offset + 34, flag(player?.isShiftKeyDown == true))
-        to.set(JAVA_BYTE, offset + 35, flag(player?.isSprinting == true))
+        stacks.add(living.activeEffects, to, offset + 32)
+        to.set(JAVA_FLOAT, offset + 40, living.minAttackReach.toFloat())
+        to.set(JAVA_FLOAT, offset + 44, living.maxAttackReach.toFloat())
+        to.set(JAVA_FLOAT, offset + 48, traits.jumpPower.toFloat())
+        to.set(JAVA_FLOAT, offset + 52, traits.stepHeight)
+        to.set(JAVA_BYTE, offset + 56, living.hurtTime.toByte())
+        to.set(JAVA_BYTE, offset + 57, usedHand(living))
+        to.set(JAVA_BYTE, offset + 58, flag(player?.isShiftKeyDown == true))
+        to.set(JAVA_BYTE, offset + 59, flag(player?.isSprinting == true))
         val swing = if (living.isSwinging) 1 - living.getSwingAnimation(0f) else 0f
-        to.set(JAVA_BYTE, offset + 36, (swing * SWING_TICKS).roundToInt().toByte())
-        to.set(JAVA_BYTE, offset + 37, ((living as? Creeper)?.swell ?: 0).toByte())
-        to.set(JAVA_BYTE, offset + 38, flag((living as? Animal)?.isBaby == true))
-        to.set(JAVA_BYTE, offset + 39, flag(sheep?.isSheared == true))
-        to.set(JAVA_BYTE, offset + 40, (sheep?.color?.ordinal ?: NO_COLOR).toByte())
+        to.set(JAVA_BYTE, offset + 60, (swing * SWING_TICKS).roundToInt().toByte())
+        to.set(JAVA_BYTE, offset + 61, ((living as? Creeper)?.swell ?: 0).toByte())
+        to.set(JAVA_BYTE, offset + 62, flag((living as? Animal)?.isBaby == true))
+        to.set(JAVA_BYTE, offset + 63, flag(sheep?.isSheared == true))
+        to.set(JAVA_SHORT, offset + 64, (traits.levitation?.plus(1) ?: 0).toShort())
+        to.set(JAVA_BYTE, offset + 66, (sheep?.color?.ordinal ?: NO_COLOR).toByte())
     }
 
     private fun write(vector: Vec3, to: MemorySegment, offset: Long) {
@@ -168,7 +174,7 @@ public class NativeSenses(registry: NativeRegistry) {
     private companion object {
         const val VITALS = 28L
         const val LIVING = 128L
-        const val ENTITY = 176L
+        const val ENTITY = 200L
         const val SWING_TICKS = 6
         const val NO_COLOR = 255
         val EQUIPMENT = listOf(

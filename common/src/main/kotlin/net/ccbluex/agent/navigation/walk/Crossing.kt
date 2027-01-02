@@ -25,7 +25,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.navigation.Bridging
-import net.ccbluex.agent.navigation.MIN_SPRINT_FOOD
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.pathfinder.walk.Step
@@ -88,7 +87,7 @@ internal class Crossing(
         }
         if (found.to != bridge?.to) {
             val sneakingSpeed = player.getAttributeValue(Attributes.SNEAKING_SPEED)
-            val canSprint = player.foodData.foodLevel > MIN_SPRINT_FOOD
+            val canSprint = player.motionTraits().canSprint
             method = context.options().bridging.pick(found, context.options().riskyBridges, sneakingSpeed, canSprint)
             edge.resetForBridge()
             rejections = actions.rejections

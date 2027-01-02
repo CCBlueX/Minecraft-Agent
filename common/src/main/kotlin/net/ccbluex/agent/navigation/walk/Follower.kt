@@ -412,7 +412,7 @@ internal class Follower(
             hops.clear()
         }
         val shortcut = route.path?.takeIf { step.isPlain && player.onGround() }
-            ?.shortcut(route.index, position, Terrain.live(level))
+            ?.shortcut(route.index, position, Terrain.live(level, player.motionTraits()))
         val aim = overshoot.forwardAim(position, shortcut ?: hops.aim ?: step.feet, step, ::pointAhead)
 
         keys.directionalInput = centerInput(position, aim, frameYRot)

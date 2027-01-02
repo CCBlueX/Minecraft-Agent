@@ -26,6 +26,7 @@ import net.ccbluex.agent.pathfinder.glide.Controls
 import net.ccbluex.agent.pathfinder.glide.Passage
 import net.ccbluex.agent.pathfinder.glide.Rockets
 import net.ccbluex.agent.pathfinder.glide.Steering
+import net.ccbluex.agent.simulation.MotionTraits
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
@@ -55,7 +56,7 @@ public class NativePassage(
         }
     }
     private val steering = arena.allocate(SIZE, NativePlayer.ALIGNMENT)
-        .also { it.set(JAVA_DOUBLE, 56, Double.POSITIVE_INFINITY) }
+        .also { it.set(JAVA_DOUBLE, 72, Double.POSITIVE_INFINITY) }
 
     /**
      * Whether touching down unhurt next to the target ends the glide.
@@ -70,18 +71,20 @@ public class NativePassage(
     /**
      * Blocks between the body and its route.
      */
-    public val drift: Double get() = steering.get(JAVA_DOUBLE, 48)
+    public val drift: Double get() = steering.get(JAVA_DOUBLE, 64)
 
     /**
      * Blocks left of the route.
      */
-    public val remaining: Double get() = steering.get(JAVA_DOUBLE, 56)
+    public val remaining: Double get() = steering.get(JAVA_DOUBLE, 72)
 
     /**
-     * Copies [blocks] for the ticks from here on.
+     * Copies [blocks] for the ticks of a player of [traits] from here on.
+     *
+     * @agent claude-opus-5-6
      */
-    public fun show(blocks: NativeSnapshot) {
-        terrain?.let { blocks.updateTerrain(it) } ?: run { terrain = blocks.toTerrain(Arena.ofAuto()) }
+    public fun show(blocks: NativeSnapshot, traits: MotionTraits = MotionTraits.DEFAULT) {
+        terrain?.let { blocks.updateTerrain(it) } ?: run { terrain = blocks.toTerrain(Arena.ofAuto(), traits) }
     }
 
     public fun follow(route: Route, reachesTarget: Boolean = route.canReach) {
@@ -93,23 +96,25 @@ public class NativePassage(
         }
     }
 
-    override fun steer(position: Vec3, deltaMovement: Vec3): Controls {
+    override fun steer(position: Vec3, deltaMovement: Vec3, traits: MotionTraits): Controls {
         val terrain = checkNotNull(terrain) { "A passage needs blocks to steer through" }
         steering.setVector(0, position)
         steering.setVector(24, deltaMovement)
-        steering.set(JAVA_INT, 64, rockets.left)
-        steering.set(JAVA_INT, 68, rockets.burnTicks)
-        steering.set(JAVA_INT, 72, rockets.boostTicks)
+        steering.set(JAVA_DOUBLE, 48, traits.gravity)
+        steering.set(JAVA_DOUBLE, 56, traits.effectiveGravity(0.0))
+        steering.set(JAVA_INT, 80, rockets.left)
+        steering.set(JAVA_INT, 84, rockets.burnTicks)
+        steering.set(JAVA_INT, 88, rockets.boostTicks)
         NativeLibrary.check(STEER.invoke(passage, terrain, steering) as Int)
-        val shouldFireRocket = steering.get(JAVA_BYTE, 84).toInt() != 0
+        val shouldFireRocket = steering.get(JAVA_BYTE, 100).toInt() != 0
         if (shouldFireRocket) rockets.fire()
         return Controls(
-            steering.get(JAVA_FLOAT, 76), steering.get(JAVA_FLOAT, 80), shouldFireRocket, isBoosted = rockets.tick(),
+            steering.get(JAVA_FLOAT, 92), steering.get(JAVA_FLOAT, 96), shouldFireRocket, isBoosted = rockets.tick(),
         )
     }
 
     private companion object {
-        const val SIZE = 88L
+        const val SIZE = 104L
 
         val NEW = NativeLibrary.function("ma_passage_new", ADDRESS, JAVA_DOUBLE, JAVA_BYTE, ADDRESS)
         val FREE = NativeLibrary.function("ma_passage_free", ADDRESS)
@@ -126,13 +131,20 @@ public class NativePassage(
  */
 @InternalAgentApi
 public object NativeElytra {
-    private val TICK = NativeLibrary.function("ma_elytra_tick", ADDRESS, JAVA_FLOAT, JAVA_FLOAT, JAVA_BYTE)
+    private val TICK = NativeLibrary.function("ma_elytra_tick", ADDRESS, JAVA_FLOAT, JAVA_FLOAT, JAVA_BYTE, JAVA_DOUBLE)
 
-    public fun tick(deltaMovement: Vec3, yRot: Float, xRot: Float, isBoosted: Boolean): Vec3 =
+    public fun tick(
+        deltaMovement: Vec3,
+        yRot: Float,
+        xRot: Float,
+        isBoosted: Boolean,
+        traits: MotionTraits = MotionTraits.DEFAULT,
+    ): Vec3 =
         Arena.ofConfined().use { arena ->
             val delta = arena.allocate(VECTOR, NativePlayer.ALIGNMENT)
             delta.setVector(0, deltaMovement)
-            NativeLibrary.check(TICK.invoke(delta, yRot, xRot, byte(isBoosted)) as Int)
+            val gravity = traits.effectiveGravity(deltaMovement.y)
+            NativeLibrary.check(TICK.invoke(delta, yRot, xRot, byte(isBoosted), gravity) as Int)
             delta.vector(0)
         }
 }

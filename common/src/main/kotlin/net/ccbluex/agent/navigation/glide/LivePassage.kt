@@ -34,6 +34,7 @@ import net.ccbluex.agent.pathfinder.glide.Rockets
 import net.ccbluex.agent.pathfinder.glide.Steering
 import net.ccbluex.agent.pathfinder.level.BlockRegion
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.Level
 import kotlin.math.ceil
 import kotlin.math.max
@@ -86,12 +87,12 @@ internal class LivePassage(
         if (copied?.contains(pos) == true) copied = null
     }
 
-    override fun steer(position: Vec3, deltaMovement: Vec3): Controls {
+    override fun steer(position: Vec3, deltaMovement: Vec3, traits: MotionTraits): Controls {
         ticks++
-        if (native == null) return kotlin.steer(position, deltaMovement)
-        return withNative { steer(it, position, deltaMovement) } ?: run {
+        if (native == null) return kotlin.steer(position, deltaMovement, traits)
+        return withNative { steer(it, position, deltaMovement, traits) } ?: run {
             followRest(position)
-            kotlin.steer(position, deltaMovement)
+            kotlin.steer(position, deltaMovement, traits)
         }
     }
 
@@ -109,18 +110,18 @@ internal class LivePassage(
         kotlin.follow(Route(position, rest, route.canReach), reachesTarget)
     }
 
-    private fun steer(passage: NativePassage, position: Vec3, deltaMovement: Vec3): Controls? {
+    private fun steer(passage: NativePassage, position: Vec3, deltaMovement: Vec3, traits: MotionTraits): Controls? {
         val reach = (deltaMovement.length() + FASTER).coerceIn(SLOWEST, FASTEST) * Passage.HORIZON_TICKS + margin
         val isCurrent = copied?.let { it.holds(position, reach) } == true && ticks - copiedAt < KEPT_TICKS
         if (!isCurrent) {
             val region = region(position, reach + AHEAD)
             val blocks = with(region) { level().snapshot(minX, minY, minZ, maxX, maxY, maxZ) }
-            passage.show(blocks as? NativeSnapshot ?: error("${blocks.javaClass.name} has no native copy"))
+            passage.show(blocks as? NativeSnapshot ?: error("${blocks.javaClass.name} has no native copy"), traits)
             copied = region
             copiedAt = ticks
         }
         passage.landsAtTarget = landsAtTarget
-        return passage.steer(position, deltaMovement)
+        return passage.steer(position, deltaMovement, traits)
     }
 
     /**

@@ -16,8 +16,8 @@
  * You should have received a copy of the GNU General Public License
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
-use crate::math::{Aabb, BlockPos, DVec3, Direction, block_pos, floor};
-use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
+use crate::math::{BlockPos, DVec3, Direction, block_pos, floor};
+use crate::pathfinder::terrain::Terrain;
 use crate::world::CollisionContext;
 
 /// @agent claude-opus-5-6
@@ -63,20 +63,23 @@ enum Ground {
 /// @agent claude-opus-5-6
 fn ground_level(terrain: &Terrain, pos: DVec3) -> Ground {
     let (x, z) = (floor(pos.x), floor(pos.z));
-    let (low, high) = (floor(pos.y - STEP_HEIGHT), floor(pos.y + STEP_HEIGHT));
+    let dimensions = terrain.dimensions();
+    let step = dimensions.step_height;
+    let (low, high) = (floor(pos.y - step), floor(pos.y + step));
     for y in (low..=high).rev() {
         let cell = BlockPos::new(x, y, z);
         if !terrain.is_known(cell) {
             return Ground::Unknown;
         }
         let height = terrain.stand_height(cell);
-        if let Some(height) = height.filter(|height| (height - pos.y).abs() <= STEP_HEIGHT) {
+        if let Some(height) = height.filter(|height| (height - pos.y).abs() <= step) {
             let feet = pos.with_y(height);
             let context = CollisionContext {
                 pos: feet,
                 ..CollisionContext::default()
             };
-            let is_clear = terrain.region().has_no_collision(&body(feet), &context);
+            let body = dimensions.standing(feet);
+            let is_clear = terrain.region().has_no_collision(&body, &context);
             return if is_clear {
                 Ground::At(height)
             } else {
@@ -88,14 +91,6 @@ fn ground_level(terrain: &Terrain, pos: DVec3) -> Ground {
 }
 
 /// @agent claude-opus-5-6
-fn body(feet: DVec3) -> Aabb {
-    Aabb::new(
-        feet - DVec3::new(0.3, 0.0, 0.3),
-        feet + DVec3::new(0.3, 1.8, 0.3),
-    )
-}
-
-/// @agent claude-opus-5-6
 fn is_near_drop(terrain: &Terrain, feet: DVec3, safe_fall: i32) -> Option<bool> {
     let pos = block_pos(feet);
     for side in Direction::HORIZONTAL {
@@ -103,9 +98,7 @@ fn is_near_drop(terrain: &Terrain, feet: DVec3, safe_fall: i32) -> Option<bool> 
         if !terrain.is_known(beside) {
             return None;
         }
-        let is_open = terrain.is_passable(beside)
-            && terrain.is_passable(beside + Direction::Up.step())
-            && !terrain.is_water(beside);
+        let is_open = terrain.is_open(beside) && !terrain.is_water(beside);
         if is_open && !is_safe_drop(terrain, beside, feet.y, safe_fall)? {
             return Some(true);
         }

@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::Gravity;
 use crate::math::{DVec3, Trig};
 
 /// @agent claude-opus-5-6
@@ -51,9 +52,9 @@ impl Pitch {
         )
     }
 
-    pub fn fall_fly(&self, delta: DVec3, y_rot: f32, is_boosted: bool) -> DVec3 {
+    pub fn fall_fly(&self, delta: DVec3, y_rot: f32, is_boosted: bool, gravity: Gravity) -> DVec3 {
         let look = self.look(y_rot);
-        let next = self.glide(delta, look, 0.08);
+        let next = self.glide(delta, look, gravity.at(delta.y));
         if is_boosted {
             boosted(next, look)
         } else {

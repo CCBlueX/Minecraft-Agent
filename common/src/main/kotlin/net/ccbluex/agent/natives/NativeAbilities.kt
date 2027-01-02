@@ -22,7 +22,6 @@ package net.ccbluex.agent.natives
 import it.unimi.dsi.fastutil.longs.LongSet
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
-import net.ccbluex.agent.simulation.MotionTraits
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.JAVA_BYTE
@@ -38,7 +37,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
 internal class NativeAbilities(arena: Arena, abilities: WalkAbilities, canOpenDoors: Boolean, ticks: FloatArray) {
 
     val numbers: MemorySegment = arena.allocate(SIZE, NativePlayer.ALIGNMENT)
-    val traits: MemorySegment = abilities.motion.toNative(abilities.canSprint).write(arena)
+    val traits: MemorySegment = abilities.traits.write(arena)
     val breakCount = ticks.size
     val breakTicks: MemorySegment
     val cells: MemorySegment
@@ -84,16 +83,3 @@ internal fun NativeSnapshot.breakTicks(abilities: WalkAbilities): FloatArray {
     for (id in stateIds().stream()) ticks[id] = abilities.breakTicks.applyAsDouble(stateById(id)).toFloat()
     return ticks
 }
-
-private const val SPRINT = 1.0 + 0.3f
-
-/**
- * @agent claude-opus-5-6
- */
-internal fun MotionTraits.toNative(canSprint: Boolean) = NativeTraits(
-    walkingSpeed = walkingSpeed,
-    sprintingSpeed = (walkingSpeed * SPRINT).toFloat(),
-    jumpStrength = jumpStrength,
-    jumpBoost = jumpBoostPower,
-    canSprint = canSprint,
-)

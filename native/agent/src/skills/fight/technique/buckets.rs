@@ -105,8 +105,10 @@ impl Technique for WaterClutch {
 
     fn can_use(&mut self, scene: &mut Scene) -> bool {
         let player = &scene.player;
+        let traits = scene.body.motion().traits();
+        let harmless = traits.safe_fall_distance + 1.0 / traits.fall_damage_multiplier;
         !player.on_ground
-            && player.fall_distance > 4.0
+            && player.fall_distance > harmless
             && player.delta_movement.y < -0.4
             && scene.has(ItemKind::WaterBucket)
             && Self::ground(scene).is_some()

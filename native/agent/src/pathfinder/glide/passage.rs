@@ -18,10 +18,10 @@
  */
 
 use super::track::{Spot, Track};
-use super::{Controls, Rockets, SAFE_SINK, across, body};
+use super::{Controls, Rockets, SAFE_SINK, across};
 use crate::math::DVec3;
 use crate::pathfinder::terrain::Terrain;
-use crate::simulation::{Pitch, wrap_degrees, y_rot_towards};
+use crate::simulation::{Gravity, Pitch, wrap_degrees, y_rot_towards};
 
 const TICKS: u32 = 30;
 const TURN_TICKS: u32 = 6;
@@ -47,6 +47,7 @@ struct Flight<'a> {
     terrain: &'a Terrain,
     start: DVec3,
     delta: DVec3,
+    gravity: Gravity,
     here: Spot,
     passes_target: bool,
 }
@@ -101,7 +102,13 @@ impl Passage {
         self.segment = 0;
     }
 
-    pub fn steer(&mut self, terrain: &Terrain, position: DVec3, delta: DVec3) -> Controls {
+    pub fn steer(
+        &mut self,
+        terrain: &Terrain,
+        position: DVec3,
+        delta: DVec3,
+        gravity: Gravity,
+    ) -> Controls {
         if self.track.points().is_empty() {
             self.follow(&[position], true);
         }
@@ -120,6 +127,7 @@ impl Passage {
             terrain,
             start: position,
             delta,
+            gravity,
             here,
             passes_target: self.reaches_target && !self.lands && self.remaining < 64.0,
         };
@@ -187,6 +195,7 @@ impl Flight<'_> {
 
     fn fly(&self, y_rot: f32, pitch: &Pitch, mut cost: f64) -> f64 {
         let passage = self.passage;
+        let size = self.terrain.dimensions();
         let (mut position, mut delta, mut at) = (self.start, self.delta, self.here);
         let mut closest = f64::MAX;
         for tick in 1..=TICKS {
@@ -195,13 +204,14 @@ impl Flight<'_> {
             } else {
                 self.bearing(position, &at, delta)
             };
-            delta = pitch.fall_fly(delta, look, tick <= passage.rockets.boost_ticks);
+            let is_boosted = tick <= passage.rockets.boost_ticks;
+            delta = pitch.fall_fly(delta, look, is_boosted, self.gravity);
             let next = position + delta;
             if self.passes_target {
                 closest = closest.min(next.distance_squared(passage.target));
             }
             let is_clear = |margin: f64| {
-                let swept = body(position, margin).expand_towards(delta);
+                let swept = size.gliding(position, margin).expand_towards(delta);
                 self.terrain.is_dry_clear(&swept)
             };
             if !is_clear(passage.clearance) {
@@ -230,6 +240,7 @@ impl Flight<'_> {
     }
 
     fn contact(&self, position: DVec3, delta: DVec3, tick: u32) -> f64 {
+        let size = self.terrain.dimensions();
         let next = position + delta;
         let away = across(next - self.passage.target);
         let is_near = away <= 3.0 && (next.y - self.passage.target.y).abs() <= 1.5;
@@ -237,12 +248,12 @@ impl Flight<'_> {
             && is_near
             && delta.y >= SAFE_SINK
             && {
-                let swept = body(position, 0.0).expand_towards(delta);
+                let swept = size.gliding(position, 0.0).expand_towards(delta);
                 !self.terrain.is_clear(&swept) && self.terrain.is_harmless_in(&swept)
             }
             && {
                 let beside = DVec3::new(next.x, position.y, next.z);
-                across(delta) <= 0.3 || self.terrain.is_clear(&body(beside, 0.0))
+                across(delta) <= 0.3 || self.terrain.is_clear(&size.gliding(beside, 0.0))
             };
         if can_land {
             away * 10.0 + across(delta) * 10.0 - 5000.0

@@ -99,10 +99,10 @@ internal suspend fun Agent.place(pos: BlockPos, wanted: BlockState, scaffold: Sc
     val usable = if (scaffold.hasSpare()) clicks else clicks.filter { !it.needsScaffold }
     if (usable.size < clicks.size) scaffold.lacking += pos
     for ((stand, group) in usable.groupBy { it.stand }.entries.take(3)) {
-        if (group.none { fits(it, pos, wanted, stack) }) {
+        if (group.none { fits(it, pos, scaffold, wanted, stack) }) {
             moveToStand(stand, group, pos, scaffold)
         }
-        if (tryGroupClicks(group, pos, wanted, stack)) return true
+        if (tryGroupClicks(group, pos, scaffold, wanted, stack)) return true
     }
     return false
 }
@@ -120,11 +120,12 @@ private suspend fun Agent.moveToStand(stand: Vec3?, group: List<Click>, pos: Blo
 private suspend fun Agent.tryGroupClicks(
     group: List<Click>,
     pos: BlockPos,
+    scaffold: Scaffold,
     wanted: BlockState,
     stack: ItemStack,
 ): Boolean {
     for (click in group) {
-        if (!fits(click, pos, wanted, stack)) continue
+        if (!fits(click, pos, scaffold, wanted, stack)) continue
         val held = body.player.inventory.slotOf(ItemMatch.of(wanted.block.asItem()))
         if (held < 0) return false
         if (placeWith(held, click, pos, wanted, stack)) return true
@@ -167,9 +168,15 @@ internal suspend fun Agent.stepTo(stand: Vec3, pos: BlockPos, scaffold: Scaffold
  *
  * @agent claude-opus-5-5
  */
-private fun Agent.fits(click: Click, pos: BlockPos, wanted: BlockState, stack: ItemStack): Boolean {
+private fun Agent.fits(
+    click: Click,
+    pos: BlockPos,
+    scaffold: Scaffold,
+    wanted: BlockState,
+    stack: ItemStack,
+): Boolean {
     val player = body.player
-    val eye = player.position().add(0.0, SNEAK_EYE, 0.0)
+    val eye = player.position().add(0.0, scaffold.eyeHeight, 0.0)
     if (player.boundingBox.intersects(AABB(pos)) || eye.distanceTo(click.point) > player.blockReach) return false
     if (!canSee(eye, click.point, click.against, click.face)) return false
     val aim = ViewRotation.fromVector(click.point.subtract(eye))
@@ -245,7 +252,7 @@ internal fun Agent.wouldShut(cell: BlockPos, pos: BlockPos, wanted: BlockState, 
     val player = body.player
     return clicks.all { click ->
         val feet = click.stand ?: return@all true
-        box.clip(feet.add(0.0, SNEAK_EYE, 0.0), click.point) != null ||
+        box.clip(feet.add(0.0, scaffold.eyeHeight, 0.0), click.point) != null ||
             player.boundingBox.move(feet.subtract(player.position())).intersects(box)
     }
 }

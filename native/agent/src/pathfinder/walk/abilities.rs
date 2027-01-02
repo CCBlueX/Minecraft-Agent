@@ -81,6 +81,7 @@ impl Abilities {
         Passage {
             can_open_doors: self.can_open_doors,
             can_sprint: self.can_sprint,
+            ..Passage::of(&self.traits)
         }
     }
 
@@ -97,8 +98,14 @@ impl Abilities {
     }
 
     pub(super) fn max_drop(&self) -> i32 {
-        let deepest = self.safe_fall.saturating_add(self.max_damage());
+        let hurting = f64::from(self.max_damage()) / self.traits.fall_damage_multiplier;
+        let deepest = self.safe_fall.saturating_add(hurting as i32);
         deepest.max(self.water_fall).saturating_add(1)
+    }
+
+    pub(super) fn fall_damage(&self, drop: f64) -> f64 {
+        let over = (drop - f64::from(self.safe_fall)).max(0.0);
+        over * self.traits.fall_damage_multiplier
     }
 
     pub(super) fn within(self: Arc<Self>, height: i32) -> Arc<Self> {

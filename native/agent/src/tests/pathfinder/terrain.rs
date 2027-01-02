@@ -103,33 +103,44 @@ fn stands_on_a_fence() {
 }
 
 #[rstest]
-fn masks_agree_with_the_shapes(#[values(1, 2, 3)] seed: u64, #[values(false, true)] sprint: bool) {
+fn masks_agree_with_the_shapes(
+    #[values(1, 2, 3)] seed: u64,
+    #[values(false, true)] sprint: bool,
+    #[values(0.5, 1.0, 1.5)] scale: f32,
+) {
     let passage = Passage {
         can_sprint: sprint,
         can_open_doors: true,
+        scale,
+        ..Passage::default()
     };
     let terrain = terrain(&random(seed, 80), passage);
     let middle = DVec3::new(0.5, 0.0, 0.5);
     let fits = |pos: BlockPos, top: f64, height: f64| {
         let feet = pos.as_dvec3() * DVec3::new(1.0, 0.0, 1.0) + middle + DVec3::Y * top;
-        let half = DVec3::new(f64::from(0.6f32) / 2.0, 0.0, f64::from(0.6f32) / 2.0);
+        let half = f64::from(0.6 * scale) / 2.0;
+        let half = DVec3::new(half, 0.0, half);
         let body = Aabb::new(feet - half, feet + half + DVec3::Y * height);
         terrain.is_clear(&body)
     };
+    let (low, crouching, tall) = (0.6 * scale, 1.5 * scale, 1.8 * scale);
     for pos in cells(&terrain) {
         let y = f64::from(pos.y);
         let is_low = sprint
             && (terrain.is_water(pos + IVec3::Y) || !terrain.is_passable(pos + IVec3::Y))
-            && fits(pos, y, f64::from(0.6f32));
-        let has_room = fits(pos, y, f64::from(1.8f32));
+            && fits(pos, y, low.into());
+        let has_room = fits(pos, y, tall.into());
         let swims = terrain.is_water(pos) && (has_room || is_low);
         let hangs = terrain.is_climbable(pos) && has_room;
         if let Some(top) = terrain.stand_height(pos) {
-            assert!(fits(pos, top, f64::from(1.8f32)), "{pos}");
+            assert!(fits(pos, top, tall.into()), "{pos}");
             assert!(!fits(pos, top - 0.01, 1.0), "{pos}");
         } else if terrain.is_node(pos) && !swims && !hangs {
             let top = terrain.feet(pos).y;
-            assert!(fits(pos, top, 1.5) && !fits(pos, top - 0.01, 1.0), "{pos}");
+            assert!(
+                fits(pos, top, crouching.into()) && !fits(pos, top - 0.01, 1.0),
+                "{pos}"
+            );
         }
         if swims || hangs {
             assert!(terrain.is_node(pos), "{pos}");
@@ -143,6 +154,7 @@ fn updates_to_what_a_new_terrain_is(#[values(1, 2, 3, 4)] seed: u64) {
     let passage = Passage {
         can_open_doors: true,
         can_sprint: true,
+        ..Passage::default()
     };
     let mut kept = terrain(&world, passage);
     let mut random = fastrand::Rng::with_seed(seed);

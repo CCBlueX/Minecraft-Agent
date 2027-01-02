@@ -28,8 +28,8 @@ import net.ccbluex.agent.math.strafeImpulse
 import net.ccbluex.agent.natives.NativeInput
 import net.ccbluex.agent.natives.NativePlayer
 import net.ccbluex.agent.natives.NativeRegion
-import net.ccbluex.agent.natives.NativeTraits
 import net.ccbluex.agent.natives.NativeWorld
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.v1_8_8.spigot.nativeRegistry
 import net.ccbluex.agent.v1_8_8.spigot.putChunk
 import net.ccbluex.agent.v1_8_8.spigot.toNative
@@ -115,7 +115,7 @@ internal class NativeCourse(
             it.horizontalCollision = game.positionChanged
             it.fallDistance = game.fallDistance.toDouble()
         }
-        val traits = NativeTraits(waterEfficiency = depthStrider / 3f)
+        val traits = MotionTraits(waterEfficiency = depthStrider / 3f)
         var input = NativeInput(Input.EMPTY, 0f)
         for (tick in 0 until TICKS) {
             if (random.nextInt(6) == 0) input = randomInput()

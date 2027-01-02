@@ -230,7 +230,8 @@ pub unsafe extern "C" fn ma_flight_new(
         let fields = Arc::clone(get(fields, "the fields")?);
         let abilities = Abilities::from(get(with, "the abilities")?);
         let way = Way::read(query, goals, terrain)?;
-        let space = Arc::new(Space::new(Arc::clone(terrain), abilities.room()));
+        let room = abilities.room(terrain);
+        let space = Arc::new(Space::new(Arc::clone(terrain), room));
         let search = flight::Search::new(space, abilities, way.start, way.goal, fields, way.limits);
         let flight = Flight::new(way.cancel, Search::Flight(Box::new(search)));
         *out = Box::into_raw(Box::new(flight));

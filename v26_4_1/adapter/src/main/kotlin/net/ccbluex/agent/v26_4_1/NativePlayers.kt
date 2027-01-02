@@ -23,13 +23,15 @@ import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.natives.NativePlayer
 import net.ccbluex.agent.natives.NativePose
 import net.ccbluex.agent.natives.NativeStuck
-import net.ccbluex.agent.natives.NativeTraits
 import net.ccbluex.agent.simulation.EntityFields
+import net.ccbluex.agent.simulation.MotionTraits
 import net.minecraft.core.Holder
+import net.minecraft.core.component.DataComponents
 import net.minecraft.resources.Identifier
 import net.minecraft.tags.FluidTags
 import net.minecraft.world.effect.MobEffect
 import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Pose
 import net.minecraft.world.entity.ai.attributes.Attribute
@@ -37,6 +39,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.component.UseEffects
 import net.minecraft.world.level.block.PowderSnowBlock
 
 private val SPRINTING = AttributeModifier(
@@ -44,26 +48,25 @@ private val SPRINTING = AttributeModifier(
 )
 
 /**
- * What moves this player now: attributes, effects and boots. Call on the game thread.
+ * What moves this entity now: attributes, effects, what it wears and uses. Call on the game thread.
  *
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun LivingEntity.nativeTraits(): NativeTraits {
+public fun LivingEntity.motionTraits(): MotionTraits {
     fun value(attribute: Holder<Attribute>) = getAttributeValue(attribute).toFloat()
-    val speed = AttributeInstance(Attributes.MOVEMENT_SPEED) {}
-    getAttribute(Attributes.MOVEMENT_SPEED)?.let(speed::replaceFrom)
-    speed.removeModifier(SPRINTING.id())
-    val walkingSpeed = speed.value.toFloat()
-    speed.addTransientModifier(SPRINTING)
-    return NativeTraits(
-        walkingSpeed = walkingSpeed,
-        sprintingSpeed = speed.value.toFloat(),
-        sneakingSpeed = value(Attributes.SNEAKING_SPEED),
+    val speed = value(Attributes.MOVEMENT_SPEED)
+    val speeds = if (this is Player) getAttribute(Attributes.MOVEMENT_SPEED)?.speeds() else null
+    return MotionTraits(
+        walkingSpeed = speeds?.first ?: speed,
+        sprintingSpeed = speeds?.second ?: speed,
+        sneakingSpeed = if (this is Player) value(Attributes.SNEAKING_SPEED) else 1f,
         jumpStrength = value(Attributes.JUMP_STRENGTH),
         jumpBoost = jumpBoostPower,
         stepHeight = maxUpStep(),
         gravity = gravity,
+        safeFallDistance = getAttributeValue(Attributes.SAFE_FALL_DISTANCE),
+        fallDamageMultiplier = getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER),
         frictionModifier = value(Attributes.FRICTION_MODIFIER),
         airDragModifier = value(Attributes.AIR_DRAG_MODIFIER),
         waterEfficiency = value(Attributes.WATER_MOVEMENT_EFFICIENCY),
@@ -75,8 +78,53 @@ public fun LivingEntity.nativeTraits(): NativeTraits {
         hasDolphinsGrace = hasEffect(MobEffects.DOLPHINS_GRACE),
         hasWeaving = hasEffect(MobEffects.WEAVING),
         walksOnPowderSnow = PowderSnowBlock.canEntityWalkOnPowderSnow(this),
-        canSprint = this !is Player || foodData.hasEnoughFood() || abilities.mayfly,
+        canSprint = this !is Player || !isMobilityRestricted && (foodData.hasEnoughFood() || abilities.mayfly),
+        itemUse = if (isUsingItem && !isPassenger) useItem.motionWhileUsed() else null,
     )
+}
+
+/**
+ * The walking and the sprinting speed.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun AttributeInstance.speeds(): Pair<Float, Float> {
+    if (modifiers.all { it.`is`(SPRINTING.id()) }) {
+        val (walking, sprinting) = listOf(baseValue, baseValue * (1 + SPRINTING.amount()))
+        return attribute.value().run { sanitizeValue(walking).toFloat() to sanitizeValue(sprinting).toFloat() }
+    }
+    val speed = AttributeInstance(attribute) {}
+    speed.replaceFrom(this)
+    speed.removeModifier(SPRINTING.id())
+    val walkingSpeed = speed.value.toFloat()
+    speed.addTransientModifier(SPRINTING)
+    return walkingSpeed to speed.value.toFloat()
+}
+
+/**
+ * The mining efficiency without what the tool in the main hand gives, now or until the last switch: a server tells a
+ * client of a switch later than the client knows of it.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Player.ownMiningEfficiency(): Double {
+    val efficiency = getAttribute(Attributes.MINING_EFFICIENCY) ?: return 0.0
+    if (efficiency.modifiers.isEmpty()) return efficiency.value
+    val own = AttributeInstance(efficiency.attribute) {}
+    own.replaceFrom(efficiency)
+    efficiency.modifiers.filter { it.id().path.endsWith("/mainhand") }.forEach { own.removeModifier(it.id()) }
+    mainHandItem.forEachModifier(EquipmentSlot.MAINHAND) { attribute, modifier ->
+        if (attribute == efficiency.attribute) own.removeModifier(modifier.id())
+    }
+    return own.value
+}
+
+/**
+ * @agent claude-opus-5-6
+ */
+private fun ItemStack.motionWhileUsed(): MotionTraits.ItemUse {
+    val effects = getOrDefault(DataComponents.USE_EFFECTS, UseEffects.DEFAULT)
+    return MotionTraits.ItemUse(effects.speedMultiplier(), effects.canSprint())
 }
 
 /**

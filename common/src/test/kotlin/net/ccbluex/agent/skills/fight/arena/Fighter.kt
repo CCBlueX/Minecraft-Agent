@@ -153,12 +153,8 @@ internal class Fighter(
     fun move() {
         handle.pass()
         val using = isUsingItem
-        val captured = MotionTraits.capture(player)
-        val walkingSpeed = if (using) captured.walkingSpeed * 0.2f else captured.walkingSpeed
-        if (walkingSpeed != motion.traits.walkingSpeed) {
-            val traits = MotionTraits(walkingSpeed, captured.jumpStrength, captured.jumpBoostPower, captured.mechanics)
-            motion = PlayerMotion(arena.terrain, traits).also { it.copyFrom(motion) }
-        }
+        val traits = player.motionTraits()
+        if (traits != motion.traits) motion = PlayerMotion(arena.terrain, traits).also { it.copyFrom(motion) }
         val pushed = handle.deltaMovement
         motion.deltaX = pushed.x
         motion.deltaY = pushed.y

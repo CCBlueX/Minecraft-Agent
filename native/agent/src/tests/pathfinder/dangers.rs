@@ -21,11 +21,11 @@ use crate::math::{Aabb, BlockPos, DVec3, IVec3, block_pos};
 use crate::pathfinder::field::Fields;
 use crate::pathfinder::flight::{self, Abilities, Acceleration};
 use crate::pathfinder::glide::airway::{self, Airway};
-use crate::pathfinder::glide::{self, Passage, Rockets, body};
+use crate::pathfinder::glide::{self, Passage, Rockets};
 use crate::pathfinder::route::{Limits, Near, Outcome};
 use crate::pathfinder::space::{Space, center};
 use crate::pathfinder::terrain::{self, Rules, Terrain};
-use crate::simulation::Pitch;
+use crate::simulation::{MotionTraits, Pitch};
 use crate::testing::{AIR, COBWEB, FIRE, LAVA, MAGMA, POWDER_SNOW, STONE, world};
 use crate::world::{Mechanics, Region, World};
 use fastrand::Rng;
@@ -110,12 +110,7 @@ fn flies_through_nothing_that_hurts(#[case] control: Result<Acceleration, f64>) 
             IVec3::new(x, random.i32(0..size.y - 1), z)
         })
         .filter(|pos| {
-            let bounds = terrain::body_at(
-                f64::from(pos.x) + 0.5,
-                f64::from(pos.y),
-                f64::from(pos.z) + 0.5,
-                1.8,
-            );
+            let bounds = terrain.dimensions().standing(center(*pos));
             terrain.is_dry_clear(&bounds)
         });
         for _ in 0..20 {
@@ -138,11 +133,12 @@ fn flies_through_nothing_that_hurts(#[case] control: Result<Acceleration, f64>) 
                         control,
                         ..Abilities::creative(0.05)
                     };
-                    let space = Arc::new(Space::new(Arc::clone(&terrain), abilities.room()));
+                    let space =
+                        Arc::new(Space::new(Arc::clone(&terrain), abilities.room(&terrain)));
                     flight::Search::new(space, abilities, start, goal, fields, limits).run()
                 }
                 Err(clearance) => {
-                    let room = Airway::room(clearance, start);
+                    let room = Airway::room(&terrain, clearance, start);
                     let space = Arc::new(Space::new(Arc::clone(&terrain), room));
                     airway::Search::new(space, clearance, start, goal, false, fields, limits).run()
                 }
@@ -153,9 +149,9 @@ fn flies_through_nothing_that_hurts(#[case] control: Result<Acceleration, f64>) 
             counts[usize::from(route.can_reach)] += 1;
             check(terrain.region(), &route.points, |feet| {
                 if control.is_ok() {
-                    terrain::body_at(feet.x, feet.y, feet.z, 1.8)
+                    terrain.dimensions().standing(feet)
                 } else {
-                    body(feet, 0.0)
+                    terrain.dimensions().gliding(feet, 0.0)
                 }
             });
         }
@@ -196,17 +192,18 @@ fn lands_on_nothing_that_hurts() {
         let start = DVec3::new(6.5, 40.0, 24.5);
         let goal = DVec3::new(70.5 + seed as f64 % 30.0, 4.0, 24.5);
         let abilities = glide::Abilities {
-            rockets: 0,
-            rocket_ticks: 0,
             glide_ticks: 2400,
+            ..glide::Abilities::of(&MotionTraits::default())
         };
         let search = glide::Search::new(Arc::clone(&terrain), start, goal, 3.0, abilities);
         let Outcome::Found(route) = search.run() else {
             continue;
         };
         found += 1;
-        let feet = body(route.landing, 0.0);
-        let floor = body(route.landing - DVec3::Y * 0.1, 0.0);
+        let feet = terrain.dimensions().gliding(route.landing, 0.0);
+        let floor = terrain
+            .dimensions()
+            .gliding(route.landing - DVec3::Y * 0.1, 0.0);
         if harm_in(terrain.region(), &feet)
             .or(harm_in(terrain.region(), &floor))
             .is_some()
@@ -227,13 +224,17 @@ fn touches_down_on_nothing_that_hurts() {
             .map(|x| DVec3::new(f64::from(70 + x) + 0.5, 4.0, 24.5))
             .find(|at| terrain.is_standable(block_pos(*at)))
             .expect("a place to stand");
+        let gravity = MotionTraits::default().gravities();
         let mut passage = Passage::new(target, Rockets::default(), 1.0, true);
         let (mut position, mut delta) = (DVec3::new(12.5, 44.0, 24.5), DVec3::new(1.0, 0.0, 0.0));
         passage.follow(&[position, target], true);
         for _ in 0..600 {
-            let controls = passage.steer(&terrain, position, delta);
-            delta = Pitch::new(controls.x_rot).fall_fly(delta, controls.y_rot, false);
-            let swept = body(position, 0.0).expand_towards(delta);
+            let controls = passage.steer(&terrain, position, delta, gravity);
+            delta = Pitch::new(controls.x_rot).fall_fly(delta, controls.y_rot, false, gravity);
+            let swept = terrain
+                .dimensions()
+                .gliding(position, 0.0)
+                .expand_towards(delta);
             let is_harmed = harm_in(terrain.region(), &swept).is_some();
             if is_harmed || !terrain.is_clear(&swept) {
                 harmed += i32::from(is_harmed);

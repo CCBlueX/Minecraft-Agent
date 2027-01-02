@@ -19,7 +19,8 @@
 
 use crate::math::DVec3;
 use crate::prediction::Sample;
-use crate::prediction::momentum::{Momentum, drag, fall, push};
+use crate::prediction::momentum::{Momentum, drag, push};
+use crate::simulation::MotionTraits;
 use rstest::rstest;
 
 const FORWARD: DVec3 = DVec3::X;
@@ -89,18 +90,27 @@ fn no_key_throws_a_player_back() {
 
 /// @agent claude-opus-5-6
 #[rstest]
-#[case(1)]
-#[case(2)]
-#[case(3)]
-fn a_jump_and_a_fall_are_known_however_late_they_come(#[case] gap: u64) {
-    let (mut heights, mut speeds) = (vec![0.0], vec![f64::from(0.42f32)]);
+#[case::vanilla(MotionTraits::default())]
+#[case::half_gravity(MotionTraits { gravity: 0.04, ..MotionTraits::default() })]
+#[case::jump_boost(MotionTraits { jump_boost: 0.2, ..MotionTraits::default() })]
+#[case::slow_falling(MotionTraits { has_slow_falling: true, ..MotionTraits::default() })]
+#[case::levitation(MotionTraits { levitation: Some(1), ..MotionTraits::default() })]
+fn a_jump_and_a_fall_are_known_however_late_they_come(
+    #[case] traits: MotionTraits,
+    #[values(1, 2, 3)] gap: u64,
+) {
+    let ascent = traits.ascent();
+    let (mut heights, mut speeds) = (vec![0.0], vec![ascent.jump_power]);
     for tick in 0..12 {
         heights.push(heights[tick] + speeds[tick]);
-        speeds.push(fall(speeds[tick]));
+        speeds.push(ascent.after(speeds[tick]));
     }
     let at = |tick: u64, height: u64| {
         let pos = DVec3::new(0.28 * tick as f64, heights[height as usize], 0.0);
-        sample(tick, pos)
+        Sample {
+            ascent,
+            ..sample(tick, pos)
+        }
     };
     let jump = momentum(&[at(8, 0), at(9, 0), at(9 + gap, gap)]);
     let drop = momentum(&[at(8, 8), at(9, 9), at(9 + gap, 9 + gap)]);

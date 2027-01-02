@@ -121,7 +121,7 @@ public class Teleports(private val body: Body) {
         val linked = when {
             drift > MAX_DRIFT_SQ -> return null
             drift <= Route.SAME_POSITION_SQ -> route
-            else -> route.startingAt(current, Terrain.live(body.level), options.stepLength) ?: return null
+            else -> route.startingAt(current, terrain(), options.stepLength) ?: return null
         }
 
         if (held == null) {
@@ -148,7 +148,7 @@ public class Teleports(private val body: Body) {
 
         val position = serverPosition ?: return release()
         val back = wayBack(position, trail) ?: return release()
-        val route = Route.plan(Terrain.live(body.level), back, stepLength) ?: return land(position)
+        val route = Route.plan(terrain(), back, stepLength) ?: return land(position)
         start(owner, route, Teleport.Finish.RESYNC)
     }
 
@@ -205,8 +205,13 @@ public class Teleports(private val body: Body) {
         reset(Teleport.State.CANCELLED)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun terrain() = Terrain.live(body.level, body.player.motionTraits())
+
     private fun start(owner: Owner, route: Route, finish: Teleport.Finish) =
-        Teleport(owner, route, pacing.batches(route), finish).also {
+        Teleport(owner, route, pacing.batches(route), finish, body.player.motionTraits().scale).also {
             run = it
             holder = owner
             setback = false

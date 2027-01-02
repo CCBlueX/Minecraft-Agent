@@ -19,16 +19,14 @@
 
 use super::run::Launch;
 use crate::math::{Aabb, BlockPos, DVec3, IVec3, block_pos, floor};
-use crate::pathfinder::terrain::{HEIGHT, Terrain, body_at};
+use crate::pathfinder::terrain::{Dimensions, Terrain};
 
 pub(super) const MAX_AIR_TICKS: i32 = 60;
 pub(super) const LANDING_PROBE: f64 = 1.0E-4;
-const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
 const AIR_ACCELERATION: f64 = (0.02f32 * 0.98f32) as f64;
 const SPRINT_AIR_ACCELERATION: f64 = (0.025_999_999_f32 * 0.98f32) as f64;
 const AIR_DRAG: f64 = 0.91f32 as f64;
 const FALL_DRAG: f64 = 0.98f32 as f64;
-const GRAVITY: f64 = 0.08;
 const RUN_UP_STEP: f64 = 0.1;
 const PROBE: f64 = 1.0E-3;
 const AROUND: DVec3 = DVec3::new(1.1, 1.51, 1.1);
@@ -45,10 +43,18 @@ pub(super) struct Course {
     pub aim: DVec3,
     pub edge: f64,
     pub is_careful: bool,
+    gravity: f64,
+    dimensions: Dimensions,
 }
 
 impl Course {
-    pub fn new(terrain: &Terrain, from: DVec3, target: BlockPos, height: f64) -> Self {
+    pub fn new(
+        terrain: &Terrain,
+        gravity: f64,
+        from: DVec3,
+        target: BlockPos,
+        height: f64,
+    ) -> Self {
         let middle = DVec3::new(f64::from(target.x) + 0.5, height, f64::from(target.z) + 0.5);
         let (x, z) = (middle.x - from.x, middle.z - from.z);
         let distance = (x * x + z * z).sqrt();
@@ -62,6 +68,8 @@ impl Course {
             aim: middle,
             edge: f64::MAX,
             is_careful: false,
+            gravity,
+            dimensions: *terrain.dimensions(),
         }
     }
 
@@ -76,8 +84,7 @@ impl Course {
 
     pub fn run_up_length(&self, terrain: &Terrain, max: f64) -> f64 {
         let can_stand = |feet: DVec3| {
-            self.is_supported(terrain, feet)
-                && terrain.is_clear(&body_at(feet.x, feet.y, feet.z, HEIGHT))
+            self.is_supported(terrain, feet) && terrain.is_clear(&self.dimensions.standing(feet))
         };
         self.length_while(max, |length| can_stand(self.behind(length)))
     }
@@ -89,7 +96,7 @@ impl Course {
     }
 
     fn is_supported(&self, terrain: &Terrain, feet: DVec3) -> bool {
-        let below = body_at(feet.x, feet.y - PROBE, feet.z, PROBE);
+        let below = self.dimensions.at(feet - DVec3::Y * PROBE, PROBE);
         let carrier = block_pos(feet - DVec3::Y * PROBE);
         let is_harmless = || {
             terrain.is_harmless(carrier)
@@ -173,8 +180,9 @@ impl Course {
             AIR_ACCELERATION
         };
         let height = self.middle.y;
+        let over = 0.5 + self.dimensions.half_width;
         let (mut speed, mut climb) = (launch.speed, launch.climb);
-        let landing = ticks_to(y, climb, height);
+        let landing = self.ticks_to(y, climb);
         for tick in 0..MAX_AIR_TICKS {
             if left.abs() > 1.0E-4 {
                 let side = left.signum();
@@ -182,18 +190,18 @@ impl Course {
                 speed += side * if is_far { -AIR_ACCELERATION } else { forward };
             }
             let next_y = y + climb;
-            let is_over = left.abs() * spread < 0.5 + HALF_WIDTH;
+            let is_over = left.abs() * spread < over;
             if climb < 0.0 && next_y <= height && y >= height - LANDING_PROBE {
                 return is_over.then(|| 0.5 - (left - speed).abs() * spread);
             }
             left -= speed;
             y = next_y;
-            let is_over = left.abs() * spread < 0.5 + HALF_WIDTH;
+            let is_over = left.abs() * spread < over;
             if climb <= 0.0 && y < height && is_over || y < height - 4.0 {
                 return None;
             }
             speed *= AIR_DRAG;
-            climb = (climb - GRAVITY) * FALL_DRAG;
+            climb = (climb - self.gravity) * FALL_DRAG;
         }
         None
     }
@@ -205,7 +213,7 @@ impl Course {
             AIR_ACCELERATION
         };
         let height = self.middle.y;
-        let landing = ticks_to(pos.y, speed.y, height);
+        let landing = self.ticks_to(pos.y, speed.y);
         for tick in 0..MAX_AIR_TICKS {
             let to = self.middle - pos;
             let length = (to.x * to.x + to.z * to.z).sqrt();
@@ -231,7 +239,7 @@ impl Course {
                 return None;
             }
             speed.x *= AIR_DRAG;
-            speed.y = (speed.y - GRAVITY) * FALL_DRAG;
+            speed.y = (speed.y - self.gravity) * FALL_DRAG;
             speed.z *= AIR_DRAG;
         }
         None
@@ -242,13 +250,25 @@ impl Course {
         let length = (to.x * to.x + to.z * to.z).sqrt();
         length >= 1.0E-4 && {
             let closing = (speed.x * to.x + speed.z * to.z) / length;
-            overshoots(length, closing, ticks_to(pos.y, speed.y, self.middle.y))
+            overshoots(length, closing, self.ticks_to(pos.y, speed.y))
         }
+    }
+
+    fn ticks_to(&self, mut y: f64, mut speed: f64) -> i32 {
+        for tick in 1..MAX_AIR_TICKS {
+            y += speed;
+            if speed < 0.0 && y <= self.middle.y {
+                return tick;
+            }
+            speed = (speed - self.gravity) * FALL_DRAG;
+        }
+        MAX_AIR_TICKS
     }
 
     fn is_over(&self, pos: DVec3) -> bool {
         let (x, z) = (pos.x - self.middle.x, pos.z - self.middle.z);
-        x.abs() < 0.5 + HALF_WIDTH && z.abs() < 0.5 + HALF_WIDTH
+        let over = 0.5 + self.dimensions.half_width;
+        x.abs() < over && z.abs() < over
     }
 
     pub fn is_in_target(&self, pos: DVec3) -> bool {
@@ -259,18 +279,6 @@ impl Course {
         let (x, z) = (pos.x - self.middle.x, pos.z - self.middle.z);
         0.5 - x.abs().max(z.abs())
     }
-}
-
-/// @agent claude-opus-5-6
-fn ticks_to(mut y: f64, mut speed: f64, height: f64) -> i32 {
-    for tick in 1..MAX_AIR_TICKS {
-        y += speed;
-        if speed < 0.0 && y <= height {
-            return tick;
-        }
-        speed = (speed - GRAVITY) * FALL_DRAG;
-    }
-    MAX_AIR_TICKS
 }
 
 /// @agent claude-opus-5-6

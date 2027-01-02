@@ -44,7 +44,7 @@ const DOUBT: f32 = 0.1;
 const AHEAD: f64 = 2.5;
 const SPEED_WORTH: f64 = 5.0;
 const SHORTEST_HOP: f64 = 2.0;
-const DEEPEST_HOP: i32 = 32;
+pub(crate) const DEEPEST_HOP: i32 = 32;
 const HIGHEST_BOUNCE: i32 = 8;
 const CUSHION_REACH: f64 = 12.0;
 const TIE: f64 = 1.5;
@@ -77,6 +77,8 @@ pub(crate) struct Field {
     pace: f64,
     max_drop: f64,
     max_rise: f64,
+    apex: f64,
+    step_height: f64,
     highest: i32,
 }
 
@@ -99,11 +101,13 @@ fn offsets() -> Vec<Offset> {
 impl Field {
     pub fn new(course: &Course) -> Self {
         let mut flights = Flights::new(Ballistics::new(&course.motion, course.region()));
-        let max_rise = if course.moves.can_jump {
+        let step_height = f64::from(course.motion.traits().step_height);
+        let apex = if course.moves.can_jump {
             flights.jump_height
         } else {
-            f64::from(course.motion.traits().step_height)
+            step_height
         };
+        let max_rise = apex.max(step_height);
         let max_drop = course.max_fall();
         let paces = flights.ballistics.paces;
         let moves = Moves {
@@ -136,6 +140,8 @@ impl Field {
             start: course.start.pos,
             max_drop,
             max_rise,
+            apex,
+            step_height,
             highest,
         };
         let terrain = &*course.terrain;

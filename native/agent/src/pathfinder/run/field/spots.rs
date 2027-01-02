@@ -21,7 +21,7 @@ use super::spot::{NOWHERE, Spot};
 use crate::math::{Aabb, BlockPos, DVec3, IVec3, floor};
 use crate::pathfinder::run::course::Moves;
 use crate::pathfinder::run::flights::OPEN;
-use crate::pathfinder::terrain::{HEIGHT, Page, Terrain, body_at, column_index};
+use crate::pathfinder::terrain::{Page, Terrain, column_index};
 use crate::world::{BlockFlag, BlockKind};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::ops::Range;
@@ -195,7 +195,8 @@ impl Spots {
         if bounce > 0.0 && !self.moves.can_bounce {
             return;
         }
-        let room = room(terrain, pos, top + HEIGHT, self.jump_height);
+        let head = top + terrain.dimensions().height;
+        let room = room(terrain, pos, head, self.jump_height);
         let launch_friction = launch_friction(terrain, pos, below_at(0.5).y, below.friction);
         let can_boost = launch_friction > PLAIN && self.can_boost(terrain, pos, top, room);
         if fall_scale < 1.0 {
@@ -230,6 +231,7 @@ impl Spots {
     }
 
     fn can_boost(&self, terrain: &Terrain, pos: BlockPos, top: f64, here: f64) -> bool {
+        let head = top + terrain.dimensions().height;
         here < LOW_ROOM
             || (-1..=1).any(|x| {
                 (-1..=1).any(|z| {
@@ -237,9 +239,8 @@ impl Spots {
                     let below = BlockPos::new(near.x, floor(top - 0.5), near.z);
                     (x, z) != (0, 0)
                         && terrain.block(below).friction > PLAIN
-                        && terrain.is_passable(near)
-                        && terrain.is_passable(near + IVec3::Y)
-                        && room(terrain, near, top + HEIGHT, self.jump_height) < LOW_ROOM
+                        && terrain.is_open(near)
+                        && room(terrain, near, head, self.jump_height) < LOW_ROOM
                 })
             })
     }
@@ -261,7 +262,7 @@ fn ledge(terrain: &Terrain, pos: BlockPos) -> Option<Support> {
         }
         let x = f64::from(pos.x) + 0.5 + f64::from(side.x) * LEDGE;
         let z = f64::from(pos.z) + 0.5 + f64::from(side.z) * LEDGE;
-        let body = body_at(x, top, z, HEIGHT);
+        let body = terrain.dimensions().standing(DVec3::new(x, top, z));
         let feet = Aabb {
             max: DVec3::new(body.max.x, top, body.max.z),
             min: body.min - DVec3::Y * 1.0E-3,
@@ -281,8 +282,11 @@ fn launch_friction(terrain: &Terrain, pos: BlockPos, below: i32, own: f32) -> f3
     SIDES.iter().fold(own, |best, &side| {
         let near = pos + side;
         let friction = terrain.block(BlockPos::new(near.x, below, near.z)).friction;
-        let is_open = terrain.is_passable(near) && terrain.is_passable(near + IVec3::Y);
-        if is_open { best.max(friction) } else { best }
+        if terrain.is_open(near) {
+            best.max(friction)
+        } else {
+            best
+        }
     })
 }
 

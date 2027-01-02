@@ -18,22 +18,32 @@
  */
 
 use super::{Landing, Rockets, SAFE_SINK, across};
-use crate::math::{Aabb, BlockPos, DVec3, floor};
+use crate::math::{BlockPos, DVec3, floor};
 use crate::pathfinder::route::{Failure, Outcome};
 use crate::pathfinder::terrain::Terrain;
-use crate::simulation::Pitch;
+use crate::simulation::{Ascent, MotionTraits, Pitch};
 use std::sync::Arc;
 
 const TAKE_OFF_TICKS: u32 = 2;
-const WIDTH: f64 = 0.6f32 as f64;
-const HEIGHT: f64 = 0.6f32 as f64;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Abilities {
     pub rockets: u32,
     pub rocket_ticks: u32,
     pub glide_ticks: u32,
+    pub ascent: Ascent,
+}
+
+impl Abilities {
+    pub fn of(traits: &MotionTraits) -> Self {
+        Self {
+            rockets: 0,
+            rocket_ticks: 0,
+            glide_ticks: 0,
+            ascent: traits.ascent(),
+        }
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -79,6 +89,7 @@ impl Attempt {
                     boost_ticks: 0,
                 },
                 approach,
+                gravity: abilities.ascent.gravity,
             },
             position: start,
             delta: DVec3::ZERO,
@@ -86,7 +97,7 @@ impl Attempt {
         }
     }
 
-    fn jump(&mut self) -> DVec3 {
+    fn jump(&mut self, power: f64) -> DVec3 {
         if self.tick == 0 {
             let mut way = self.landing.target - self.position;
             way.y = 0.0;
@@ -96,11 +107,12 @@ impl Attempt {
             } else {
                 DVec3::ZERO
             };
-            self.delta.y = f64::from(0.42f32);
+            self.delta.y = power;
         }
         let next = self.position + self.delta;
         self.delta.x *= f64::from(0.91f32);
-        self.delta.y = (self.delta.y - 0.08) * f64::from(0.98f32);
+        let gravity = self.landing.gravity.at(self.delta.y);
+        self.delta.y = (self.delta.y - gravity) * f64::from(0.98f32);
         self.delta.z *= f64::from(0.91f32);
         next
     }
@@ -108,18 +120,10 @@ impl Attempt {
     fn glide(&mut self) -> DVec3 {
         let controls = self.landing.steer(self.position, self.delta);
         let pitch = Pitch::new(controls.x_rot);
-        self.delta = pitch.fall_fly(self.delta, controls.y_rot, controls.is_boosted);
+        let gravity = self.landing.gravity;
+        self.delta = pitch.fall_fly(self.delta, controls.y_rot, controls.is_boosted, gravity);
         self.position + self.delta
     }
-}
-
-/// @agent claude-opus-5-6
-fn body(feet: DVec3, height: f64) -> Aabb {
-    let half = WIDTH / 2.0;
-    Aabb::new(
-        feet - DVec3::new(half, 0.0, half),
-        feet + DVec3::new(half, height, half),
-    )
 }
 
 impl Search {
@@ -183,12 +187,14 @@ impl Search {
             return Some(Outcome::Failed(Failure::TooComplex));
         }
         let is_taking_off = attempt.tick < TAKE_OFF_TICKS;
+        let size = self.terrain.dimensions();
         let (next, height) = if is_taking_off {
-            (attempt.jump(), f64::from(1.8f32))
+            (attempt.jump(self.abilities.ascent.jump_power), size.height)
         } else {
-            (attempt.glide(), HEIGHT)
+            (attempt.glide(), size.swim_height)
         };
-        let swept = body(attempt.position, height).expand_towards(next - attempt.position);
+        let body = size.at(attempt.position, height);
+        let swept = body.expand_towards(next - attempt.position);
         if self.terrain.is_wet_in(&swept) {
             return Some(Outcome::Failed(Failure::NoPath));
         }
@@ -213,7 +219,8 @@ impl Search {
             position, delta, ..
         } = self.attempt;
         let beside = DVec3::new(next.x, position.y, next.z);
-        let has_bumped = !self.terrain.is_clear(&body(beside, HEIGHT));
+        let size = self.terrain.dimensions();
+        let has_bumped = !self.terrain.is_clear(&size.at(beside, size.swim_height));
         let is_hard = delta.y < SAFE_SINK || has_bumped && across(delta) > 0.3;
         if self.attempt.tick < TAKE_OFF_TICKS || is_hard {
             return None;
@@ -240,7 +247,8 @@ impl Search {
     }
 
     fn ground_under(&self, spot: DVec3, bottom: f64) -> Option<f64> {
-        let (half, top) = (WIDTH / 2.0, self.attempt.position.y);
+        let half = self.terrain.dimensions().half_width;
+        let top = self.attempt.position.y;
         let columns = (floor(spot.x - half)..=floor(spot.x + half))
             .flat_map(|x| (floor(spot.z - half)..=floor(spot.z + half)).map(move |z| (x, z)));
         let cells = columns

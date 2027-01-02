@@ -54,7 +54,7 @@ internal fun NavigationContext.hasHeadway(goal: Vec3): Boolean {
     }
 
     val ahead = position.fma(min(HEADWAY, length) / length, delta)
-    val terrain = Terrain.live(body.level)
+    val terrain = Terrain.live(body.level, player.motionTraits())
     return isStraightWalkable(terrain, position, ahead, HEADWAY_TOLERANCE, safeFall())
 }
 

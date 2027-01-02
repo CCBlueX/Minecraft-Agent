@@ -29,6 +29,7 @@ import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.teleport.Route
+import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.tick.tickUntil
 import java.util.function.Consumer
 
@@ -57,7 +58,7 @@ public class Trip @JvmOverloads constructor(
     @Volatile
     public var options: Options = options
 
-    private val search = BackgroundSearch<Route>({ body.level })
+    private val search = BackgroundSearch<Route>({ body.level }, { Terrain.of(it, body.player.motionTraits()) })
 
     /**
      * Where the last search requested starts and ends.

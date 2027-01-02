@@ -33,6 +33,7 @@ use rustc_hash::FxHashMap;
 #[derive(Clone, Component, Debug, Default)]
 pub(crate) struct AttributeValues {
     values: FxHashMap<Attribute, f64>,
+    pub(crate) own_efficiency: f64,
     has_sprint_boost: bool,
 }
 
@@ -47,10 +48,14 @@ impl AttributeValues {
             let lasting = modifiers
                 .clone()
                 .filter(|modifier| !is_sprint_boost(modifier));
-            let value = value(snapshot.attribute, snapshot.base, lasting);
-            self.values.insert(snapshot.attribute, value);
+            let lasting = value(snapshot.attribute, snapshot.base, lasting);
+            self.values.insert(snapshot.attribute, lasting);
             if snapshot.attribute == Attribute::MovementSpeed {
                 self.has_sprint_boost = modifiers.clone().any(is_sprint_boost);
+            }
+            if snapshot.attribute == Attribute::MiningEfficiency {
+                let own = modifiers.filter(|modifier| !modifier.id.path().ends_with("/mainhand"));
+                self.own_efficiency = value(snapshot.attribute, snapshot.base, own);
             }
         }
     }
@@ -152,6 +157,7 @@ pub(super) fn update_attributes(
             ClientboundGamePacket::Login(_) | ClientboundGamePacket::Respawn(_) => {
                 if let Ok(mut attributes) = attributes.get_mut(event.entity) {
                     attributes.values.clear();
+                    attributes.own_efficiency = 0.0;
                 }
             }
             _ => {}

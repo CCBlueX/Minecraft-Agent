@@ -20,8 +20,6 @@
 use crate::math::{Aabb, BlockPos, DVec3, block_pos, floor};
 use crate::world::Region;
 
-const HALF_WIDTH: f64 = 0.295;
-
 /// @agent claude-opus-5-6
 fn blocks(region: &Region, bounds: &Aabb) -> impl Iterator<Item = Aabb> {
     let (low, high) = (block_pos(bounds.min - DVec3::Y), block_pos(bounds.max));
@@ -46,62 +44,6 @@ pub(crate) fn top_in_block(region: &Region, bounds: &Aabb) -> f64 {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn collides(region: &Region, pos: DVec3) -> bool {
-    let (low, high) = (
-        DVec3::new(HALF_WIDTH, -0.01, HALF_WIDTH),
-        DVec3::new(HALF_WIDTH, 1.78, HALF_WIDTH),
-    );
-    is_in_block(region, &Aabb::new(pos - low, pos + high))
-}
-
-/// @agent claude-opus-5-6
-pub(super) fn is_grounded(region: &Region, pos: DVec3) -> bool {
-    let (low, high) = (
-        DVec3::new(0.305, 0.05, 0.305),
-        DVec3::new(0.305, 0.01, 0.305),
-    );
-    is_in_block(region, &Aabb::new(pos - low, pos + high))
-}
-
-/// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
-/// @agent claude-opus-5-6
-pub(super) fn floor_below(region: &Region, pos: DVec3, drop: f64, rise: f64) -> Option<f64> {
-    let mut top = f64::NEG_INFINITY;
-    for x in floor(pos.x - HALF_WIDTH)..=floor(pos.x + HALF_WIDTH) {
-        for z in floor(pos.z - HALF_WIDTH)..=floor(pos.z + HALF_WIDTH) {
-            top = top.max(column_top(region, x, z, pos.y - drop, pos.y + rise));
-        }
-    }
-    top.is_finite().then_some(top)
-}
-
-/// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
-/// @agent claude-opus-5-6
-pub(super) fn floor_around(region: &Region, pos: DVec3, drop: f64, rise: f64) -> Option<DVec3> {
-    let mut best: Option<(DVec3, f64)> = None;
-    for x in -1..=1 {
-        for z in -1..=1 {
-            let step = DVec3::new(f64::from(x), 0.0, f64::from(z)) * 0.55;
-            let Some(top) = floor_below(region, pos + step, drop, rise) else {
-                continue;
-            };
-            let at = (pos + step).with_y(top);
-            if x == 0 && z == 0 || collides(region, at) {
-                continue;
-            }
-            let distance = step.length_squared();
-            let is_better = best.is_none_or(|(best, nearest)| {
-                top > best.y + 0.1 || (top - best.y).abs() <= 0.1 && distance < nearest
-            });
-            if is_better {
-                best = Some((at, distance));
-            }
-        }
-    }
-    best.map(|(at, _)| pos.lerp(at, 0.25).with_y(at.y))
-}
-
-/// @agent claude-opus-5-6
 fn column_top(region: &Region, x: i32, z: i32, lowest: f64, highest: f64) -> f64 {
     for y in (floor(lowest)..=floor(highest)).rev() {
         let shape = region.collision_shape(BlockPos::new(x, y, z));
@@ -112,4 +54,89 @@ fn column_top(region: &Region, x: i32, z: i32, lowest: f64, highest: f64) -> f64
         }
     }
     f64::NEG_INFINITY
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Size {
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Default for Size {
+    fn default() -> Self {
+        Self {
+            width: 0.6,
+            height: 1.8,
+        }
+    }
+}
+
+impl From<&Aabb> for Size {
+    fn from(bounds: &Aabb) -> Self {
+        let size = bounds.max - bounds.min;
+        Self {
+            width: size.x as f32,
+            height: size.y as f32,
+        }
+    }
+}
+
+impl Size {
+    pub fn collides(&self, region: &Region, pos: DVec3) -> bool {
+        let half = f64::from(self.width) / 2.0 - 0.005;
+        let (low, high) = (
+            DVec3::new(half, -0.01, half),
+            DVec3::new(half, f64::from(self.height) - 0.02, half),
+        );
+        is_in_block(region, &Aabb::new(pos - low, pos + high))
+    }
+
+    pub fn is_grounded(&self, region: &Region, pos: DVec3) -> bool {
+        let half = f64::from(self.width) / 2.0 + 0.005;
+        let (low, high) = (DVec3::new(half, 0.05, half), DVec3::new(half, 0.01, half));
+        is_in_block(region, &Aabb::new(pos - low, pos + high))
+    }
+
+    /// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
+    pub fn floor_below(&self, region: &Region, pos: DVec3, drop: f64, rise: f64) -> Option<f64> {
+        let half = f64::from(self.width) / 2.0 - 0.005;
+        let mut top = f64::NEG_INFINITY;
+        for x in floor(pos.x - half)..=floor(pos.x + half) {
+            for z in floor(pos.z - half)..=floor(pos.z + half) {
+                top = top.max(column_top(region, x, z, pos.y - drop, pos.y + rise));
+            }
+        }
+        top.is_finite().then_some(top)
+    }
+
+    /// From LiquidBounce: [AutoBowTerrainQuery.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowTerrainQuery.kt#L31-L167)
+    pub fn floor_around(&self, region: &Region, pos: DVec3, drop: f64, rise: f64) -> Option<DVec3> {
+        let mut best: Option<(DVec3, f64)> = None;
+        for x in -1..=1 {
+            for z in -1..=1 {
+                let step = DVec3::new(f64::from(x), 0.0, f64::from(z)) * 0.55;
+                let Some(top) = self.floor_below(region, pos + step, drop, rise) else {
+                    continue;
+                };
+                let at = (pos + step).with_y(top);
+                if x == 0 && z == 0 || self.collides(region, at) {
+                    continue;
+                }
+                let distance = step.length_squared();
+                let is_better = best.is_none_or(|(best, nearest)| {
+                    top > best.y + 0.1 || (top - best.y).abs() <= 0.1 && distance < nearest
+                });
+                if is_better {
+                    best = Some((at, distance));
+                }
+            }
+        }
+        best.map(|(at, _)| pos.lerp(at, 0.25).with_y(at.y))
+    }
+
+    pub fn is_open(&self, region: &Region, pos: DVec3, drop: f64, rise: f64) -> bool {
+        let floor = self.floor_below(region, pos, drop, rise);
+        floor.is_some_and(|floor| !self.collides(region, pos.with_y(pos.y.max(floor))))
+    }
 }

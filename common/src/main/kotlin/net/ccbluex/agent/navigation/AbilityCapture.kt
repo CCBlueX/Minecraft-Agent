@@ -26,16 +26,11 @@ import net.ccbluex.agent.pathfinder.walk.Costs
 import net.ccbluex.agent.pathfinder.walk.MAX_FALL
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
 import net.ccbluex.agent.simulation.MotionTraits
-import net.ccbluex.agent.world.entity.Attributes
-import net.ccbluex.agent.world.entity.Entity.Companion.BASE_SAFE_FALL_DISTANCE
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.ToDoubleFunction
-import kotlin.math.floor
-import kotlin.math.max
 
 private const val WATER_FALL = 23
-internal const val MIN_SPRINT_FOOD = 6
 
 /**
  * The walking abilities for one search, safe to read from any thread; [avoid] are feet blocks to keep away from,
@@ -50,6 +45,7 @@ internal const val MIN_SPRINT_FOOD = 6
 internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet): WalkAbilities {
     val options = options()
     val player = body.player
+    val traits = player.motionTraits()
     val placeableBlocks = if (options.canPlace) countPlaceableBlocks() else 0
     return WalkAbilities(
         canBreak = options.canBreak,
@@ -57,11 +53,11 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
         placeableBlocks = placeableBlocks,
         canParkour = options.canParkour,
         riskyJumps = options.canParkour && options.riskyJumps,
-        canSprint = player.foodData.foodLevel > MIN_SPRINT_FOOD,
+        canSprint = traits.canSprint,
         safeFall = safeFall(),
         waterFall = WATER_FALL,
         breakTicks = if (options.canBreak) {
-            val ticks = BreakTimes.capture(hotbar().filterNot { it.isEmpty })
+            val ticks = BreakTimes.capture(player, hotbar())
             val breakable = options.breakableBlocks
             ToDoubleFunction { state ->
                 if (breakable.isBreakable(state)) ticks.applyAsDouble(state) else Double.POSITIVE_INFINITY
@@ -71,7 +67,7 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
         },
         avoid = LongOpenHashSet(avoid),
         air = player.airSupply,
-        motion = MotionTraits.capture(player),
+        motion = traits.copy(itemUse = null),
         jumpClimbs = body.traits.jumpClimbsLadders,
         bridgeTicks = when {
             options.fastBridges -> Costs.RUN_BRIDGE
@@ -86,8 +82,7 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
 }
 
 /**
- * Highest drop onto ground, in blocks: the max fall option on top of what the safe fall distance has over the
- * vanilla one.
+ * Highest drop onto ground, in blocks: the max fall option and by how much the player falls safer than in vanilla.
  *
  * From LiquidBounce: [Settings.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/Settings.kt#L69-L73)
  *
@@ -96,9 +91,8 @@ internal fun NavigationContext.captureWalk(avoid: LongSet, unbreakable: LongSet)
  * @agent claude-opus-5-6
  */
 internal fun NavigationContext.safeFall(): Int {
-    val safeFallDistance = floor(body.player.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)).toInt()
-    val extraFall = max(0, safeFallDistance - BASE_SAFE_FALL_DISTANCE)
-    return (options().maxFall.toLong() + extraFall).coerceAtMost(MAX_FALL.toLong()).toInt()
+    val extraFall = body.player.motionTraits().safeFall - MotionTraits.DEFAULT.safeFall
+    return (options().maxFall.toLong() + extraFall).coerceIn(0, MAX_FALL.toLong()).toInt()
 }
 
 /**

@@ -218,7 +218,8 @@ impl Limbs {
             hurt_time: bot.looks.map_or(0, |looks| looks.hurt_time),
             last_hurt_by: bot.looks.and_then(|looks| looks.hurt_by),
         };
-        self.destroy_speed = DestroySpeed::new(attributes, active);
+        self.destroy_speed =
+            DestroySpeed::new(attributes, active, self.inventory.held_item(), &self.player);
         self.is_sneaking = bot.movement.trying_to_crouch;
         let range = component(self.inventory.held_item());
         self.attack_reach = attack_reach(range, Some(attributes), Some(*bot.game_mode));

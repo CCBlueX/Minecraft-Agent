@@ -22,7 +22,6 @@ package net.ccbluex.agent.navigation
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.MotionGrid
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
@@ -54,7 +53,7 @@ internal fun Body.simulateTick(input: Input): PlayerSimulation.Steered {
  * @agent claude-opus-5-6
  */
 internal fun Body.motionState(): PlayerMotion =
-    PlayerMotion(MotionGrid(Terrain.live(level)), MotionTraits.capture(player)).also { it.reset(player) }
+    PlayerMotion(MotionGrid(Terrain.live(level)), player.motionTraits()).also { it.reset(player) }
 
 /**
  * Steps this [PlayerMotion] one tick facing [yRot] with [input].
@@ -76,7 +75,7 @@ internal fun Body.reachesLedge(input: Input): Boolean {
     }
     val state = motionState()
     state.tickInput(inputYRot, input)
-    return !state.onGround || state.canFall(0.0, 0.0, PlayerMotion.STEP_HEIGHT.toDouble())
+    return !state.onGround || state.canFall(0.0, 0.0, state.traits.stepHeight.toDouble())
 }
 
 /**

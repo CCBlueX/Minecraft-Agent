@@ -40,6 +40,7 @@ import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Half
+import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.Player
 
 private const val RISE_MARGIN = 0.01
@@ -57,7 +58,10 @@ private const val PREDICT_TICKS = 20
  */
 internal fun wantsJump(step: Step, mover: Player): Boolean =
     !leadsOntoStairs(step, mover.level()) &&
-        wantsJump(step, mover.position(), mover.isStable, mover.isInWater, mover.isSprinting)
+        wantsJump(
+            step, mover.position(), mover.isStable, mover.isInWater, mover.isSprinting,
+            mover.getAttributeValue(Attributes.STEP_HEIGHT),
+        )
 
 /**
  * Whether [mover] jumps on [step] and, on dry ground, has the room overhead to rise as high as the step.
@@ -127,6 +131,7 @@ internal fun wantsJump(
     stable: Boolean,
     inWater: Boolean,
     sprinting: Boolean,
+    stepHeight: Double,
 ): Boolean {
     val keepsLevel = step.to.y >= step.from.y
     return when (step.move) {
@@ -134,7 +139,7 @@ internal fun wantsJump(
         Move.CLIMB_UP -> true
         Move.CLIMB_DOWN, Move.FALL, Move.DOWNWARD -> false
         else -> {
-            val rises = step.feet.y - position.y > Terrain.STEP_HEIGHT + RISE_MARGIN
+            val rises = step.feet.y - position.y > stepHeight + RISE_MARGIN
             val inReach = position.horizontalDistanceTo(step.feet) < if (sprinting) SPRINT_JUMP_REACH else JUMP_REACH
             (rises && inReach && stable) || (inWater && keepsLevel)
         }
@@ -241,7 +246,9 @@ private fun NavigationContext.movesAhead(
         if (position.distanceTo(aim) < closer) {
             return true
         }
-        val jump = wantsJump(step, position, state.onGround, state.isInWater, state.isSprinting)
+        val jump = wantsJump(
+            step, position, state.onGround, state.isInWater, state.isSprinting, state.traits.stepHeight.toDouble(),
+        )
         input = centerInput(position, aim, frameYRot).withKeys(jump, keys.sneak, sprint)
     }
     return false

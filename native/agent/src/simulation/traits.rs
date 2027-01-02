@@ -17,6 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::math::floor;
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ItemUse {
@@ -34,6 +36,78 @@ impl Default for ItemUse {
 }
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gravity {
+    pub rising: f64,
+    pub sinking: f64,
+}
+
+impl Default for Gravity {
+    fn default() -> Self {
+        MotionTraits::default().gravities()
+    }
+}
+
+impl Gravity {
+    pub fn at(self, delta_y: f64) -> f64 {
+        if delta_y <= 0.0 {
+            self.sinking
+        } else {
+            self.rising
+        }
+    }
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ascent {
+    pub jump_power: f64,
+    pub step_height: f64,
+    pub gravity: Gravity,
+    pub levitation: Option<i32>,
+}
+
+impl Default for Ascent {
+    fn default() -> Self {
+        MotionTraits::default().ascent()
+    }
+}
+
+impl Ascent {
+    pub fn after(&self, speed: f64) -> f64 {
+        let Some(amplifier) = self.levitation else {
+            return self.falling(speed);
+        };
+        let lift = 0.05 * f64::from(amplifier + 1) - speed;
+        (speed + lift * 0.2) * f64::from(0.98f32)
+    }
+
+    fn falling(&self, speed: f64) -> f64 {
+        (speed - self.gravity.at(speed)) * f64::from(0.98f32)
+    }
+
+    pub fn jump_height(&self) -> f64 {
+        let (mut speed, mut height) = (self.jump_power, 0.0);
+        for _ in 0..200 {
+            if speed <= 0.0 {
+                break;
+            }
+            height += speed;
+            speed = self.falling(speed);
+        }
+        height
+    }
+
+    pub fn jump_share(&self) -> f64 {
+        self.jump_power / f64::from(MotionTraits::default().jump_strength)
+    }
+
+    pub fn max_rise(&self) -> f64 {
+        1.25 + (self.jump_height() - Self::default().jump_height())
+    }
+}
+
+/// @agent claude-opus-5-6
 #[derive(Clone, Debug, PartialEq)]
 pub struct MotionTraits {
     pub walking_speed: f32,
@@ -43,6 +117,8 @@ pub struct MotionTraits {
     pub jump_boost: f32,
     pub step_height: f32,
     pub gravity: f64,
+    pub safe_fall_distance: f64,
+    pub fall_damage_multiplier: f64,
     pub friction_modifier: f32,
     pub air_drag_modifier: f32,
     pub water_efficiency: f32,
@@ -71,6 +147,42 @@ impl MotionTraits {
         }
     }
 
+    pub fn effective_gravity(&self, delta_y: f64) -> f64 {
+        if self.has_slow_falling && delta_y <= 0.0 {
+            self.gravity.min(0.01)
+        } else {
+            self.gravity
+        }
+    }
+
+    pub fn gravities(&self) -> Gravity {
+        Gravity {
+            rising: self.effective_gravity(1.0),
+            sinking: self.effective_gravity(0.0),
+        }
+    }
+
+    pub fn safe_fall(&self) -> i32 {
+        if self.fall_damage_multiplier > 0.0 {
+            floor(self.safe_fall_distance).clamp(0, 1024)
+        } else {
+            1024
+        }
+    }
+
+    pub fn jump_power(&self) -> f64 {
+        f64::from(self.jump_strength + self.jump_boost)
+    }
+
+    pub fn ascent(&self) -> Ascent {
+        Ascent {
+            jump_power: self.jump_power(),
+            step_height: self.step_height.into(),
+            gravity: self.gravities(),
+            levitation: self.levitation,
+        }
+    }
+
     pub(super) fn is_slowed_by_item(&self) -> bool {
         self.item_use.is_some_and(|item| !item.can_sprint)
     }
@@ -90,6 +202,8 @@ impl Default for MotionTraits {
             jump_boost: 0.0,
             step_height: 0.6,
             gravity: 0.08,
+            safe_fall_distance: 3.0,
+            fall_damage_multiplier: 1.0,
             friction_modifier: 1.0,
             air_drag_modifier: 1.0,
             water_efficiency: 0.0,

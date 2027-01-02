@@ -115,9 +115,11 @@ internal class Course(
      * @agent gemini-4-neon
      */
     private fun isAmongPlain(motion: PlayerMotion): Boolean {
-        val bx = Mth.floor(motion.x - REACH)
+        if (motion.halfWidth > 0.5 || motion.bodyHeight > 2.0) return false
+        val reach = motion.halfWidth + TOUCH
+        val bx = Mth.floor(motion.x - reach)
         val by = Mth.floor(motion.y - TOUCH)
-        val bz = Mth.floor(motion.z - REACH)
+        val bz = Mth.floor(motion.z - reach)
         val key = BlockPos.asLong(bx, by, bz)
         if (key == lastPlainKey) return lastPlain
         plain[bx, by, bz]?.let {
@@ -151,9 +153,10 @@ internal class Course(
             return false
         }
         val feet = Mth.floor(motion.y + INSIDE)
-        for (x in Mth.floor(motion.x - REACH)..Mth.floor(motion.x + REACH)) {
-            for (y in Mth.floor(motion.y - TOUCH)..Mth.floor(motion.y + PlayerMotion.HEIGHT)) {
-                for (z in Mth.floor(motion.z - REACH)..Mth.floor(motion.z + REACH)) {
+        val reach = motion.halfWidth + TOUCH
+        for (x in Mth.floor(motion.x - reach)..Mth.floor(motion.x + reach)) {
+            for (y in Mth.floor(motion.y - TOUCH)..Mth.floor(motion.y + motion.bodyHeight)) {
+                for (z in Mth.floor(motion.z - reach)..Mth.floor(motion.z + reach)) {
                     if (!isBlockSafe(x = x, y = y, z = z, feet = feet, motion = motion)) return false
                 }
             }
@@ -219,7 +222,6 @@ internal class Course(
 
     private companion object {
         const val TOUCH = 1.0E-3
-        const val REACH = PlayerMotion.HALF_WIDTH + TOUCH
         const val INSIDE = 1.0E-5
         const val REST_TICKS = 40
         const val BOUNCE_REST_TICKS = 80

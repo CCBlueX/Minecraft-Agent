@@ -20,14 +20,18 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.MotionTraits
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BYTE
 import java.lang.foreign.ValueLayout.JAVA_DOUBLE
+import java.lang.foreign.ValueLayout.JAVA_FLOAT
 import java.lang.foreign.ValueLayout.JAVA_INT
 
-private val NEW = NativeLibrary.function("ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, ADDRESS)
+private val NEW = NativeLibrary.function(
+    "ma_terrain_new", ADDRESS, ADDRESS, JAVA_BYTE, JAVA_BYTE, JAVA_FLOAT, JAVA_FLOAT, ADDRESS,
+)
 private val UPDATE = NativeLibrary.function("ma_terrain_update", ADDRESS, ADDRESS)
 private val BUILD = NativeLibrary.function("ma_terrain_build", ADDRESS)
 private val FREE = NativeLibrary.function("ma_terrain_free", ADDRESS)
@@ -36,27 +40,29 @@ private val IS_STRAIGHT_WALK_BLOCKED = NativeLibrary.critical(
 )
 
 /**
- * What a route search asks about these blocks, gone once [arena] closes.
+ * What a route search for a player of [traits] asks about these blocks, gone once [arena] closes.
  *
  * @agent claude-opus-5-6
  */
 internal fun NativeSnapshot.toTerrain(
     arena: Arena,
+    traits: MotionTraits,
     canOpenDoors: Boolean = false,
-    canSprint: Boolean = false,
     rules: NativeRules = registry.rules,
-): MemorySegment = toNative().use { it.toTerrain(arena, rules, canOpenDoors, canSprint) }
+): MemorySegment = toNative().use { it.toTerrain(arena, traits, canOpenDoors, rules) }
 
 /**
  * @agent claude-opus-5-6
  */
 internal fun NativeRegion.toTerrain(
     arena: Arena,
-    rules: NativeRules,
+    traits: MotionTraits,
     canOpenDoors: Boolean,
-    canSprint: Boolean,
+    rules: NativeRules,
 ): MemorySegment = create(arena, FREE) { out ->
-    NEW.invoke(segment, rules.segment, byte(canOpenDoors), byte(canSprint), out)
+    NEW.invoke(
+        segment, rules.segment, byte(canOpenDoors), byte(traits.canSprint), traits.scale, traits.stepHeight, out,
+    )
 }
 
 /**

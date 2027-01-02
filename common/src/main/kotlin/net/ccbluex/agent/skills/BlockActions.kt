@@ -301,7 +301,7 @@ private suspend fun Agent.digWithSlot(pos: BlockPos, state: BlockState, slot: In
         val hotbar = if (slot >= 0) hold(slot) else -1.also { body.releaseHotbarSlot() }
         waitTicks(1)
         val held = if (hotbar >= 0) body.player.inventory.getItem(hotbar) else ItemStack.EMPTY
-        val ticksToBreak = BreakTimes.capture(listOf(held)).applyAsDouble(state)
+        val ticksToBreak = BreakTimes.capture(body.player, listOf(held)).applyAsDouble(state)
         if (!ticksToBreak.isFinite()) {
             logger.debug("Could not dig {}: {} cannot be dug", pos, state)
             return false
@@ -373,7 +373,7 @@ internal fun Agent.diggingSlot(state: BlockState): Int {
     val inventory = body.player.inventory
     val slots = 0 until Inventory.INVENTORY_SIZE
     slots.filter { isToolFor(inventory.getItem(it), state) }
-        .maxByOrNull { inventory.getItem(it).getDestroySpeed(state) }
+        .maxByOrNull { inventory.getItem(it).miningSpeed(state) }
         ?.let { return it }
     val selected = inventory.selectedSlot
     if (isWearFree(inventory.getItem(selected))) return selected

@@ -29,8 +29,6 @@ import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -162,20 +160,29 @@ internal fun PlayerMotion.fallScale(around: Surroundings = surroundings()): Doub
  * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.bounce(moved: Double, around: Surroundings = surroundings()): Double {
-    if (!onGround || sneaking || isPlainIn(around)) {
-        return 0.0
+    val gravity = traits.effectiveGravity(deltaY)
+    val restitution = when {
+        sneaking || onGround && -deltaY <= gravity -> 0.0
+        !onGround || isPlainIn(around) -> traits.bounciness
+        else -> maxOf(traits.bounciness, onPosLegacy().bounceRestitution.toDouble())
     }
-
-    val restitution = onPosLegacy().bounceRestitution.toDouble()
-    if (-deltaY <= DEFAULT_BASE_GRAVITY || restitution <= 0.0) {
+    if (restitution <= 0.0) {
         return 0.0
     }
 
     val portion = moved / deltaY
-    val compensation = portion * DEFAULT_BASE_GRAVITY
-    val drag = Mth.lerp(portion, 1.0, BASE_VERTICAL_AIR_DRAG.toDouble())
+    val compensation = portion * gravity
+    val drag = Mth.lerp(portion, 1.0, traits.verticalDrag.toDouble())
     return (compensation - deltaY) * drag * restitution
 }
+
+/**
+ * The motion along one axis after hitting a wall at [speed].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun PlayerMotion.rebound(speed: Double): Double =
+    if (sneaking || traits.bounciness == 0.0) 0.0 else speed * -traits.bounciness
 
 /**
  * Whether stepping on the current support block deals magma floor damage, matching MagmaBlock.stepOn.
@@ -279,7 +286,7 @@ internal fun PlayerMotion.speedFactor(around: Surroundings = surroundings()): Do
     val here = terrain.state(Mth.floor(x), Mth.floor(y), Mth.floor(z))
     val factor = here.block.speedFactor
     if (factor != 1f || !here.fluidState.isEmpty) {
-        return factor.toDouble()
+        return Mth.lerp(traits.movementEfficiency, factor, 1f).toDouble()
     }
-    return movementBlock().speedFactor.toDouble()
+    return Mth.lerp(traits.movementEfficiency, movementBlock().speedFactor, 1f).toDouble()
 }

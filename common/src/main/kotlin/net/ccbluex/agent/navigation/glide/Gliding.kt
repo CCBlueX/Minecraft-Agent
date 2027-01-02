@@ -274,7 +274,7 @@ internal class Gliding(private val context: NavigationContext) {
 
     private fun steer(glide: Glide) {
         if (player.isFallFlying) {
-            val input = glide.steering.steer(player.position(), player.deltaMovement)
+            val input = glide.steering.steer(player.position(), player.deltaMovement, player.motionTraits())
             shouldFireRocket = input.shouldFireRocket
             context.body.look(ViewRotation(input.yRot, input.xRot), LookPurpose.STEER)
         } else {

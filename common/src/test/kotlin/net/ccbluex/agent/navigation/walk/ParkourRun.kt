@@ -37,7 +37,6 @@ import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.Input
@@ -70,7 +69,7 @@ internal class ParkourRun(
     private val handle = TestLevel(world).player(start, yRot)
         .also { checkNotNull(it.getAttribute(Attributes.MOVEMENT_SPEED)).baseValue = speed }
     private val body = ClientLike(TestBody(handle), blocks)
-    private val state = PlayerMotion(Terrain.live(body.level), MotionTraits.capture(body.player))
+    private val state = PlayerMotion(Terrain.live(body.level), body.player.motionTraits())
         .also { it.reset(body.player) }
 
     /**

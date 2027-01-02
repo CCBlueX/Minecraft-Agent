@@ -46,7 +46,8 @@ pub(super) fn falls_into_void(
         if until_landing && player.on_ground {
             return false;
         }
-        if player.pos.y < lowest && !player.on_ground && is_over_void(region, player.pos) {
+        let bounds = player.bounds(body.motion());
+        if player.pos.y < lowest && !player.on_ground && is_over_void(region, &bounds) {
             return true;
         }
     }

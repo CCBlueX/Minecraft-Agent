@@ -40,6 +40,13 @@ internal class Surroundings private constructor(
 ) {
 
     /**
+     * The same for a player that reaches over the inner footprint.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun unsure(): Surroundings = Surroundings(solid, nonCube, isPlain = false, hasFluid = true)
+
+    /**
      * Bitmask of cells within `0..lastX`, `-1..lastY`, `0..lastZ`.
      */
     fun subMask(lastX: Int, lastY: Int, lastZ: Int): Long {

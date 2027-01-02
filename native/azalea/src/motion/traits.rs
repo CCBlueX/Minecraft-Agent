@@ -56,6 +56,36 @@ fn can_glide(chest: &ItemStack) -> bool {
     component::<Glider>(chest).is_some() && !is_worn
 }
 
+impl AttributeValues {
+    /// How one with these attributes moves, without effects.
+    ///
+    /// @agent claude-opus-5-6
+    pub(crate) fn traits(&self) -> MotionTraits {
+        let vanilla = MotionTraits::default();
+        let double = |attribute, default: f64| self.get(attribute).unwrap_or(default);
+        let float = |attribute, default: f32| double(attribute, default.into()) as f32;
+        MotionTraits {
+            sneaking_speed: float(Attribute::SneakingSpeed, vanilla.sneaking_speed),
+            jump_strength: float(Attribute::JumpStrength, vanilla.jump_strength),
+            step_height: float(Attribute::StepHeight, vanilla.step_height),
+            gravity: double(Attribute::Gravity, vanilla.gravity),
+            safe_fall_distance: double(Attribute::SafeFallDistance, vanilla.safe_fall_distance),
+            fall_damage_multiplier: double(
+                Attribute::FallDamageMultiplier,
+                vanilla.fall_damage_multiplier,
+            ),
+            friction_modifier: float(Attribute::FrictionModifier, vanilla.friction_modifier),
+            air_drag_modifier: float(Attribute::AirDragModifier, vanilla.air_drag_modifier),
+            water_efficiency: float(Attribute::WaterMovementEfficiency, vanilla.water_efficiency),
+            movement_efficiency: float(Attribute::MovementEfficiency, vanilla.movement_efficiency),
+            bounciness: double(Attribute::Bounciness, vanilla.bounciness),
+            scale: float(Attribute::Scale, vanilla.scale),
+            ..vanilla
+        }
+        .with_speed(double(Attribute::MovementSpeed, 0.1f32.into()))
+    }
+}
+
 /// @agent claude-opus-5-6
 pub(super) fn traits(
     attributes: &AttributeValues,
@@ -65,33 +95,14 @@ pub(super) fn traits(
     abilities: &PlayerAbilities,
     hands: &Hands,
 ) -> MotionTraits {
-    let vanilla = MotionTraits::default();
-    let value = |attribute: Attribute, default: f32| {
-        let value = attributes.get(attribute);
-        value.map_or(default, |value| value as f32)
-    };
-    let speed = attributes.get(Attribute::MovementSpeed);
     let has = |effect: MobEffect| effects.get(effect).is_some();
     let boots = inventory.get_equipment(EquipmentSlot::Feet);
     let chest = inventory.get_equipment(EquipmentSlot::Chest);
+    let has_energy = hunger.is_enough_to_sprint() || abilities.can_fly;
     MotionTraits {
-        sneaking_speed: value(Attribute::SneakingSpeed, vanilla.sneaking_speed),
-        jump_strength: value(Attribute::JumpStrength, vanilla.jump_strength),
         jump_boost: effects
             .get_level(MobEffect::JumpBoost)
             .map_or(0.0, |level| 0.1 * (level as f32 + 1.0)),
-        step_height: value(Attribute::StepHeight, vanilla.step_height),
-        gravity: attributes
-            .get(Attribute::Gravity)
-            .unwrap_or(vanilla.gravity),
-        friction_modifier: value(Attribute::FrictionModifier, vanilla.friction_modifier),
-        air_drag_modifier: value(Attribute::AirDragModifier, vanilla.air_drag_modifier),
-        water_efficiency: value(Attribute::WaterMovementEfficiency, vanilla.water_efficiency),
-        movement_efficiency: value(Attribute::MovementEfficiency, vanilla.movement_efficiency),
-        bounciness: attributes
-            .get(Attribute::Bounciness)
-            .unwrap_or(vanilla.bounciness),
-        scale: value(Attribute::Scale, vanilla.scale),
         levitation: effects.get_level(MobEffect::Levitation),
         has_slow_falling: has(MobEffect::SlowFalling),
         has_dolphins_grace: has(MobEffect::DolphinsGrace),
@@ -100,9 +111,8 @@ pub(super) fn traits(
         can_fly: abilities.can_fly,
         can_glide: chest.is_some_and(can_glide),
         flying_speed: abilities.flying_speed,
-        can_sprint: hunger.is_enough_to_sprint() || abilities.can_fly,
+        can_sprint: has_energy && !has(MobEffect::Blindness),
         item_use: hands.used().map(item_use),
-        ..vanilla
+        ..attributes.traits()
     }
-    .with_speed(speed.unwrap_or(f64::from(0.1f32)))
 }

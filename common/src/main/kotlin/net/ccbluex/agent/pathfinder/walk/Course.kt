@@ -26,8 +26,6 @@ import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.block.Shapes.EPSILON
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 
 /**
  * The jump [Jumps] works out now, from the start to the target block: where it runs, where it aims and what the
@@ -211,7 +209,7 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
             }
 
             deltaX *= BASE_HORIZONTAL_AIR_DRAG
-            deltaY = (deltaY - DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
+            deltaY = abilities.motion.fall(deltaY)
             deltaZ *= BASE_HORIZONTAL_AIR_DRAG
         }
         return Double.NaN
@@ -246,7 +244,7 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
                 return false
             }
             forward *= BASE_HORIZONTAL_AIR_DRAG
-            vertical = (vertical - DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
+            vertical = abilities.motion.fall(vertical)
         }
         return false
     }

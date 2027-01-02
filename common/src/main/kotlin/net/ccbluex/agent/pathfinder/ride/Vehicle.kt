@@ -19,10 +19,8 @@
 
 package net.ccbluex.agent.pathfinder.ride
 
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.entity.AbstractBoat
 import net.ccbluex.agent.world.entity.AbstractHorse
-import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.Camel
 import net.ccbluex.agent.world.entity.Entity
 import kotlin.math.max
@@ -88,30 +86,29 @@ public class Vehicle(
                     iceSpeed = BOAT_ICE_SPEED,
                 )
 
-                is AbstractHorse -> Vehicle(
-                    kind = VehicleKind.MOUNT,
-                    width = vehicle.bbWidth.toDouble(),
-                    height = height,
-                    stepHeight = vehicle.maxUpStep().toDouble(),
-                    jumpHeight = jumpHeightOf(vehicle),
-                    safeFall = vehicle.getAttributeValue(Attributes.SAFE_FALL_DISTANCE).toInt() - 1,
-                    speed = vehicle.getAttributeValue(Attributes.MOVEMENT_SPEED) * GROUND_SPEED_FACTOR,
-                )
+                is AbstractHorse -> mount(vehicle, height)
 
                 else -> null
             }
         }
 
         /**
+         * @agent claude-opus-5-5
          * @agent gemini-4-neon
+         * @agent claude-opus-5-6
          */
-        private fun jumpHeightOf(mount: AbstractHorse): Double {
-            if (mount is Camel || !mount.canJump()) {
-                return 0.0
-            }
-
-            val deltaY = mount.getAttributeValue(Attributes.JUMP_STRENGTH) + mount.jumpBoostPower
-            return (MotionTraits.rise(deltaY) - JUMP_MARGIN).coerceAtLeast(0.0)
+        private fun mount(mount: AbstractHorse, height: Double): Vehicle {
+            val traits = mount.motionTraits()
+            val canJump = mount !is Camel && mount.canJump()
+            return Vehicle(
+                kind = VehicleKind.MOUNT,
+                width = mount.bbWidth.toDouble(),
+                height = height,
+                stepHeight = mount.maxUpStep().toDouble(),
+                jumpHeight = if (canJump) (traits.jumpHeight - JUMP_MARGIN).coerceAtLeast(0.0) else 0.0,
+                safeFall = traits.safeFall - 1,
+                speed = traits.walkingSpeed * GROUND_SPEED_FACTOR,
+            )
         }
     }
 

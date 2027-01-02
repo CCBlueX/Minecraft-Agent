@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.pathfinder.glide
 
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
@@ -32,7 +33,7 @@ import kotlin.math.min
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class GlideAbilities(
+public class GlideAbilities @JvmOverloads constructor(
     public val rockets: Int,
     /**
      * Ticks the weakest rocket pushes.
@@ -42,7 +43,10 @@ public class GlideAbilities(
      * Ticks the elytra lasts before it would break.
      */
     public val glideTicks: Int,
+    public val motion: MotionTraits = MotionTraits.DEFAULT,
 ) {
+
+    internal fun withMotion(motion: MotionTraits) = GlideAbilities(rockets, rocketTicks, glideTicks, motion)
 
     public companion object {
 

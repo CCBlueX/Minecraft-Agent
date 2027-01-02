@@ -124,8 +124,9 @@ impl Trail {
     pub fn jumps(&self) -> usize {
         let first = self.len().saturating_sub(36).max(2);
         let rise = |index: usize| self.samples[index].pos.y - self.samples[index - 1].pos.y;
+        let least = 0.22 * self.last().ascent.jump_share();
         let jumps =
-            (first..self.len()).filter(|index| rise(*index) > 0.22 && rise(index - 1) <= 0.06);
+            (first..self.len()).filter(|index| rise(*index) > least && rise(index - 1) <= 0.06);
         jumps.count()
     }
 

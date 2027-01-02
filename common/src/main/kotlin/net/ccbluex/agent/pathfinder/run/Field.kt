@@ -48,6 +48,7 @@ internal class Field(
 
     private val open = PriorityQueue(compareBy(Open::total))
     val maxRise = start.traits.jumpHeight
+    private val stepHeight = start.traits.stepHeight
     val maxDrop = if (start.traits.mechanics == Mechanics.V1_8) maxFall.toDouble() else maxFall + 0.95
     private val canClimb = start.traits.mechanics != Mechanics.V1_8
     private val canSwim = start.traits.mechanics != Mechanics.V1_8
@@ -249,7 +250,7 @@ internal class Field(
         val rise = to.top - from.top
         val base = when {
             rise > maxRise -> flights.bounce(distance, rise, if (from.isBubbleUp) 1f else from.bounce)
-            distance < SHORTEST_HOP && abs(rise) <= PlayerMotion.STEP_HEIGHT ->
+            distance < SHORTEST_HOP && abs(rise) <= stepHeight ->
                 distance * flights.pace(minOf(from.room, to.room), from.friction)
             else -> {
                 val toRoom = to.room + rise

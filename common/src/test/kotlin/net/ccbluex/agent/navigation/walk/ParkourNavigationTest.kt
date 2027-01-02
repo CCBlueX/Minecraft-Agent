@@ -39,7 +39,6 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.walk.Route
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
@@ -125,7 +124,7 @@ internal class ParkourNavigationTest {
                     ),
                 )
             }
-            motion = PlayerMotion(motionTerrain, MotionTraits.capture(player))
+            motion = PlayerMotion(motionTerrain, player.motionTraits())
             motion.reset(player.position(), PlayerMotion.RESTING, onGround = true)
             sync()
         }

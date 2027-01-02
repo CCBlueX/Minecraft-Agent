@@ -115,7 +115,7 @@ impl Player {
             self.delta_movement = bounced;
             return;
         }
-        let gravity = self.effective_gravity(tick, speed.y);
+        let gravity = tick.motion.traits().effective_gravity(speed.y);
         if self.on_ground {
             let block = self.effect_block(tick);
             let bounces =

@@ -59,7 +59,9 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
         ticks++
         blocks = null
         val blocks = (body.level as? NativeLevel)?.takeIf { canAim() }?.liveBlocks
-        val terrain = blocks?.terrainAt(body.player.blockPosition())
+        val player = body.player
+        val traits = player.motionTraits()
+        val terrain = blocks?.terrainAt(player.blockPosition(), traits)
         if (terrain == null) {
             watched = 0
             return
@@ -68,12 +70,9 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
             val shooter = shooter(blocks.registry)
             if (watched == 0) shooter.clear()
             this.players = players.associateBy { it.id }
-            val player = body.player
             shooter.senses.show(player, players.filter { it !== player }, isAsSent = true)
-            (player as NativeMover).let {
-                it.copyTo(shooter.body.player)
-                it.nativeTraits().write(shooter.body.traits)
-            }
+            (player as NativeMover).copyTo(shooter.body.player)
+            traits.write(shooter.body.traits)
             shooter.body.setView(body.sentRotation, body.inputYRot, 0.0)
             lag = body.latencyMillis / 50.0
             shooter.tick(terrain, lag)

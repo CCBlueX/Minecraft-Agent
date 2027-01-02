@@ -21,15 +21,13 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
 import net.ccbluex.agent.world.block.Shapes.EPSILON
 
 private const val STEP_PROBE = 1.0E-5
 private const val EDGE_INSET = 1.0E-7
 
 /**
- * Entity.collide: the movement the blocks in the way leave, stepping up ledges of up to [STEP_HEIGHT], written into
+ * Entity.collide: the movement the blocks in the way leave, stepping up ledges of up to its step height, written into
  * [BlockColliders.movedX], [BlockColliders.movedY] and [BlockColliders.movedZ].
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L477-L504)
@@ -39,11 +37,11 @@ private const val EDGE_INSET = 1.0E-7
  * @agent gemini-4-neon
  */
 internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double) {
-    val minX = x - HALF_WIDTH
-    val minZ = z - HALF_WIDTH
-    val maxX = x + HALF_WIDTH
+    val minX = x - halfWidth
+    val minZ = z - halfWidth
+    val maxX = x + halfWidth
     val maxY = y + bodyHeight
-    val maxZ = z + HALF_WIDTH
+    val maxZ = z + halfWidth
     var directX = dx
     var directY = dy
     var directZ = dz
@@ -80,12 +78,12 @@ internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double) {
  * @agent gemini-4-neon
  */
 private fun PlayerMotion.collideDirect(dx: Double, dy: Double, dz: Double) {
-    val minX = x - HALF_WIDTH
+    val minX = x - halfWidth
     val minY = y
-    val minZ = z - HALF_WIDTH
-    val maxX = x + HALF_WIDTH
+    val minZ = z - halfWidth
+    val maxX = x + halfWidth
     val maxY = y + bodyHeight
-    val maxZ = z + HALF_WIDTH
+    val maxZ = z + halfWidth
     val cMinX = minOf(minX, minX + dx)
     val cMinY = minOf(minY, minY + dy)
     val cMinZ = minOf(minZ, minZ + dz)
@@ -132,11 +130,11 @@ private fun PlayerMotion.collideInAround(
         colliders.movedZ = dz
         return
     }
-    val minX = x - HALF_WIDTH
-    val minZ = z - HALF_WIDTH
-    val maxX = x + HALF_WIDTH
+    val minX = x - halfWidth
+    val minZ = z - halfWidth
+    val maxX = x + halfWidth
     val maxY = y + bodyHeight
-    val maxZ = z + HALF_WIDTH
+    val maxZ = z + halfWidth
     if ((around.nonCube and mask) == 0L) {
         colliders.setProbe(minX = minX, minY = y, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ)
         colliders.movedX = dx
@@ -168,12 +166,12 @@ private fun PlayerMotion.stepUp(
     lands: Boolean,
 ) {
     val grounded = if (lands) box.move(0.0, directY, 0.0) else box
-    var region = grounded.expandTowards(dx, STEP_HEIGHT.toDouble(), dz)
+    var region = grounded.expandTowards(dx, traits.stepHeight.toDouble(), dz)
     if (!lands) {
         region = region.expandTowards(0.0, -STEP_PROBE, 0.0)
     }
     colliders.collect(region.minX, region.minY, region.minZ, region.maxX, region.maxY, region.maxZ)
-    for (height in colliders.stepHeights(grounded, STEP_HEIGHT, skip = directY.toFloat())) {
+    for (height in colliders.stepHeights(grounded, traits.stepHeight, skip = directY.toFloat())) {
         colliders.collide(
             dx, height.toDouble(), dz, grounded.minX, grounded.minY, grounded.minZ,
             grounded.maxX, grounded.maxY, grounded.maxZ,
@@ -201,9 +199,9 @@ private fun PlayerMotion.stepUp(
  * @agent claude-fable-5-2
  */
 internal fun PlayerMotion.canFall(dx: Double, dz: Double, depth: Double): Boolean {
-    val minX = x - HALF_WIDTH + EDGE_INSET + dx
-    val minZ = z - HALF_WIDTH + EDGE_INSET + dz
-    val width = 2 * (HALF_WIDTH - EDGE_INSET)
+    val minX = x - halfWidth + EDGE_INSET + dx
+    val minZ = z - halfWidth + EDGE_INSET + dz
+    val width = 2 * (halfWidth - EDGE_INSET)
     val probe = AABB(minX, y - depth - EDGE_INSET, minZ, minX + width, y, minZ + width)
     for (bx in Mth.floor(probe.minX)..Mth.floor(probe.maxX)) {
         for (bz in Mth.floor(probe.minZ)..Mth.floor(probe.maxZ)) {

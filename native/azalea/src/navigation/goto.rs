@@ -60,7 +60,7 @@ pub(super) fn listen_to_goto(
         pathfinder.goal = Some(Arc::clone(&event.goal));
         pathfinder.opts = Some(event.opts.clone());
         pathfinder.is_calculating = true;
-        let passage = navigation.agent().options().passage();
+        let passage = navigation.agent().options().passage(state.motion.traits());
         let pos = block_pos(state.player.pos);
         let goal = Foreign {
             goal: Arc::clone(&event.goal),

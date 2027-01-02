@@ -106,7 +106,7 @@ internal data class Walker(
             "walk", canBreak.bit, canPlace.bit, placeableBlocks, canParkour.bit, riskyJumps.bit, canSprint.bit,
             safeFall, waterFall, air, jumpClimbs.bit, bridgeTicks, health, safeBridges.bit, opensDoors.bit,
         ).joinToString(" "),
-        "traits ${motion.walkingSpeed} ${motion.jumpStrength} ${motion.jumpBoostPower}",
+        "traits ${motion.walkingSpeed} ${motion.jumpStrength} ${motion.jumpBoost}",
         "breakTicks $breakTicks",
         "avoid ${avoid.line()}",
         "unbreakable ${unbreakable.line()}",

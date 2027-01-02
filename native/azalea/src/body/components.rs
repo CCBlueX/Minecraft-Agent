@@ -79,6 +79,25 @@ fn attribute(
     value(attribute, base, entries.map(|entry| &entry.modifier)) as f32
 }
 
+/// What a stack adds to the speed of the right tool once it is held.
+///
+/// @agent claude-opus-5-6
+pub(super) fn mining_efficiency(stack: &ItemStack) -> f32 {
+    let levels = component::<Enchantments>(stack);
+    let level = levels.and_then(|all| all.levels.get(&Enchantment::Efficiency).copied());
+    efficiency_on(
+        level.map_or(0.0, |level| f64::from(level * level + 1)),
+        stack,
+    )
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn efficiency_on(base: f64, stack: &ItemStack) -> f32 {
+    use EquipmentSlotGroup::{Any, Hand, Mainhand};
+    let slots = [Any, Hand, Mainhand];
+    attribute(stack, Attribute::MiningEfficiency, base, slots)
+}
+
 /// @agent claude-opus-5-6
 fn ticks(seconds: f32) -> u32 {
     (seconds * 20.0 + 0.5) as u32

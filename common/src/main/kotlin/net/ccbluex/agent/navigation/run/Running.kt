@@ -24,7 +24,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputForYRot
 import net.ccbluex.agent.navigation.LookPurpose
-import net.ccbluex.agent.navigation.MIN_SPRINT_FOOD
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.Progress
 import net.ccbluex.agent.navigation.motionState
@@ -66,7 +65,7 @@ internal class Running(private val context: NavigationContext) : Progress {
         }
 
     private val canSprint: Boolean
-        get() = player.foodData.foodLevel > MIN_SPRINT_FOOD
+        get() = player.motionTraits().canSprint
 
     /**
      * Ticks before a key the view has to be asked for: a server turns a bot before it moves it.

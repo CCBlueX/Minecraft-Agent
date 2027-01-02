@@ -23,10 +23,12 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativePlayer
 import net.ccbluex.agent.natives.NativePose
 import net.ccbluex.agent.natives.NativeStuck
-import net.ccbluex.agent.natives.NativeTraits
+import net.ccbluex.agent.simulation.MotionTraits
+import net.ccbluex.agent.world.Mechanics
 import net.minecraft.server.v1_8_R3.Enchantment
 import net.minecraft.server.v1_8_R3.EnchantmentManager
 import net.minecraft.server.v1_8_R3.Entity
+import net.minecraft.server.v1_8_R3.EntityHorse
 import net.minecraft.server.v1_8_R3.EntityHuman
 import net.minecraft.server.v1_8_R3.EntityLiving
 import net.minecraft.server.v1_8_R3.GenericAttributes
@@ -63,19 +65,27 @@ internal fun EntityHuman.copyTo(player: NativePlayer) {
 }
 
 /**
- * What moves this player now: its speed, effects and boots. Call on the server thread.
+ * What moves this entity now: its speed, effects, boots and the item in use. Call on the server thread.
  *
  * @agent claude-opus-5-6
  */
-internal fun EntityHuman.nativeTraits(): NativeTraits {
+internal fun EntityLiving.motionTraits(): MotionTraits {
     val speed = getAttributeInstance(GenericAttributes.MOVEMENT_SPEED)
     val walkingSpeed = if (isSprinting) speed.value / SPRINT else speed.value
     val depthStrider = EnchantmentManager.getEnchantmentLevel(Enchantment.DEPTH_STRIDER.id, getEquipment(1))
-    return NativeTraits(
+    val jumpBoost = getEffect(MobEffectList.JUMP)?.let { it.amplifier + 1 } ?: 0
+    val player = this as? EntityHuman
+    return MotionTraits(
         walkingSpeed = walkingSpeed.toFloat(),
         sprintingSpeed = (walkingSpeed * SPRINT).toFloat(),
-        jumpBoost = getEffect(MobEffectList.JUMP)?.let { (it.amplifier + 1) * 0.1f } ?: 0f,
+        jumpStrength = (this as? EntityHorse)?.jumpStrength?.toFloat() ?: 0.42f,
+        jumpBoost = jumpBoost * 0.1f,
+        stepHeight = if (player != null) MotionTraits.DEFAULT.stepHeight else S,
+        safeFallDistance = 3.0 + jumpBoost,
         waterEfficiency = depthStrider.coerceAtMost(MAX_DEPTH_STRIDER) / MAX_DEPTH_STRIDER.toFloat(),
-        canSprint = foodData.foodLevel > 6 || abilities.canFly,
+        canSprint = player == null ||
+            (player.foodData.foodLevel > 6 || player.abilities.canFly) && !hasEffect(MobEffectList.BLINDNESS),
+        itemUse = if (player?.bS() == true) MotionTraits.ItemUse() else null,
+        mechanics = Mechanics.V1_8,
     )
 }

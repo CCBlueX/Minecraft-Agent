@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.ThrownEnderpearl
 import net.ccbluex.agent.world.item.Items
 
@@ -191,7 +192,15 @@ internal class WaterClutch : Technique(Skill.WATER_CLUTCH, 90, 40) {
     override fun can(fight: BuiltInFight): Boolean {
         val player = fight.player
         return fight.hands.has { it.isOf(Items.WATER_BUCKET) } && !player.onGround() &&
-            player.fallDistance > MIN_FALL && player.deltaMovement.y < -0.4 && ground(fight) != null
+            player.deltaMovement.y < -0.4 && hurts(player) && ground(fight) != null
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun hurts(player: Player): Boolean {
+        val traits = player.motionTraits()
+        return player.fallDistance > traits.safeFallDistance + 1.0 / traits.fallDamageMultiplier
     }
 
     /**
@@ -251,7 +260,6 @@ internal class WaterClutch : Technique(Skill.WATER_CLUTCH, 90, 40) {
     }
 
     private companion object {
-        const val MIN_FALL = 4.0
         const val GROUND_DEPTH = 5
         const val MAX_TICKS = 40
         const val SCOOP_TICKS = 12

@@ -22,12 +22,12 @@ package net.ccbluex.agent.natives
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.BlockDestination
+import net.ccbluex.agent.pathfinder.route.BoxDestination
 import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.StageDestination
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
-import java.lang.foreign.ValueLayout.JAVA_DOUBLE
 import java.lang.foreign.ValueLayout.JAVA_INT
 
 /**
@@ -36,43 +36,52 @@ import java.lang.foreign.ValueLayout.JAVA_INT
  * @agent claude-opus-5-6
  */
 internal class NativeGoal private constructor(
-    private val blocks: Collection<BlockPos>,
-    private val near: NearDestination?,
-    val stageRange: Double,
+    private val goal: Destination,
+    val count: Int,
+    val stageRange: Double = Double.NaN,
 ) {
-
-    val count: Int get() = blocks.size + if (near == null) 0 else 1
 
     fun write(arena: Arena): MemorySegment {
         val goals = arena.allocate(SIZE * count, NativePlayer.ALIGNMENT)
-        blocks.forEachIndexed { index, pos ->
-            goals.set(JAVA_INT, index * SIZE + 32, pos.x)
-            goals.set(JAVA_INT, index * SIZE + 36, pos.y)
-            goals.set(JAVA_INT, index * SIZE + 40, pos.z)
-        }
-        near?.let { near ->
-            val at = blocks.size * SIZE
-            goals.set(JAVA_DOUBLE, at, near.center.x)
-            goals.set(JAVA_DOUBLE, at + 8, near.center.y)
-            goals.set(JAVA_DOUBLE, at + 16, near.center.z)
-            goals.set(JAVA_DOUBLE, at + 24, near.radius)
-            goals.set(JAVA_INT, at + 56, NEAR)
+        when (goal) {
+            is BlockDestination -> goal.positions.forEachIndexed { index, pos ->
+                goals.asSlice(index * SIZE + 32).copyFrom(ints(pos.x, pos.y, pos.z))
+            }
+
+            is NearDestination -> {
+                val center = goal.center
+                goals.copyFrom(MemorySegment.ofArray(doubleArrayOf(center.x, center.y, center.z, goal.radius)))
+                goals.set(JAVA_INT, 56, NEAR)
+            }
+
+            is BoxDestination -> {
+                val cells = goal.cells
+                goals.asSlice(32).copyFrom(
+                    ints(cells.minX, cells.minY, cells.minZ, cells.maxX, cells.maxY, cells.maxZ, CUBOID),
+                )
+            }
+
+            else -> error("$goal")
         }
         return goals
     }
 
+    private fun ints(vararg values: Int): MemorySegment = MemorySegment.ofArray(values)
+
     companion object {
         private const val SIZE = 64L
         private const val NEAR = 1
+        private const val CUBOID = 2
 
         /**
          * The same goal for a search from [start]; null for one only the JVM can decide.
          */
         fun of(goal: Destination, start: Vec3): NativeGoal? = when (goal) {
-            is BlockDestination -> NativeGoal(goal.positions, null, Double.NaN)
-            is NearDestination -> NativeGoal(emptyList(), goal, Double.NaN)
+            is BlockDestination -> NativeGoal(goal, goal.positions.size)
+            is NearDestination -> NativeGoal(goal, 1)
+            is BoxDestination -> NativeGoal(goal, 1).takeUnless { goal.cells.isEmpty }
             is StageDestination -> of(goal.goal, start)?.takeIf { goal.start == start && it.stageRange.isNaN() }
-                ?.let { NativeGoal(it.blocks, it.near, goal.range) }
+                ?.let { NativeGoal(it.goal, it.count, goal.range) }
 
             else -> null
         }

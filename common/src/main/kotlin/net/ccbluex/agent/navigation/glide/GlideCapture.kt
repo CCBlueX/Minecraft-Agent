@@ -44,5 +44,5 @@ internal fun NavigationContext.captureGlide(): GlideAbilities? {
     }
     val inventory = player.inventory
     val stacks = listOf(player.offhandItem) + (0 until HOTBAR_SIZE).map(inventory::getItem)
-    return GlideAbilities.of(elytra, stacks, options.elytraRockets)
+    return GlideAbilities.of(elytra, stacks, options.elytraRockets)?.withMotion(player.motionTraits())
 }

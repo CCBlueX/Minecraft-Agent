@@ -183,14 +183,13 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
         if (!isProvoked && !rules.hunts) return
         look(agent)
         if (!isProvoked && opponents.isEmpty()) return near.clear()
-        val terrain = blocks.terrainAt(player.blockPosition(), canSprint = true) ?: return leaveToKotlin(agent)
+        val traits = player.motionTraits()
+        val terrain = blocks.terrainAt(player.blockPosition(), traits) ?: return leaveToKotlin(agent)
         val fighter = fighter(blocks.registry)
         val isEating = agent.skills.eat?.wantsToEat == true
         fighter.senses.show(player, near.values)
-        (player as NativeMover).let {
-            it.copyTo(fighter.body.player)
-            it.nativeTraits().write(fighter.body.traits)
-        }
+        (player as NativeMover).copyTo(fighter.body.player)
+        traits.write(fighter.body.traits)
         fighter.body.setView(body.sentRotation, body.movementYRot, player.blockInteractionRange())
         fighter.stand(
             id = player.id,

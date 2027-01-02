@@ -23,11 +23,10 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.world.block.FluidState
 import net.ccbluex.agent.world.block.Fluids
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.MIN_MOVEMENT_DISTANCE
+import net.ccbluex.agent.world.entity.Player
 import kotlin.math.abs
 
 internal const val FLUID_JUMP_THRESHOLD = 0.4
@@ -45,9 +44,6 @@ private const val MIN_FLOW = 1.0E-5f.toDouble()
 private const val MIN_FLOW_IMPULSE = 0.0045000000000000005
 private const val FALLING_FLOW_Y = -6.0
 private const val FLOW_UNIT = 0.8888889f
-private const val EYE_STANDING = 1.62
-private const val EYE_CROUCHING = 1.27
-private const val EYE_SWIMMING = 0.4
 
 private val HORIZ_DX = intArrayOf(1, -1, 0, 0)
 private val HORIZ_DZ = intArrayOf(0, 0, 1, -1)
@@ -166,16 +162,16 @@ private class WaterScan(private val terrain: BlockGrid) {
  */
 internal fun PlayerMotion.updateFluidInteraction() {
     val minY = y + FLUID_MARGIN
-    val x0 = Mth.floor(x - HALF_WIDTH + FLUID_MARGIN)
+    val x0 = Mth.floor(x - halfWidth + FLUID_MARGIN)
     val y0 = Mth.floor(minY)
-    val z0 = Mth.floor(z - HALF_WIDTH + FLUID_MARGIN)
-    val x1 = Mth.ceil(x + HALF_WIDTH - FLUID_MARGIN) - 1
+    val z0 = Mth.floor(z - halfWidth + FLUID_MARGIN)
+    val x1 = Mth.ceil(x + halfWidth - FLUID_MARGIN) - 1
     val y1 = Mth.ceil(y + bodyHeight - FLUID_MARGIN) - 1
-    val z1 = Mth.ceil(z + HALF_WIDTH - FLUID_MARGIN) - 1
+    val z1 = Mth.ceil(z + halfWidth - FLUID_MARGIN) - 1
     val eyeY = y + when {
-        swimmingPose -> EYE_SWIMMING
-        crouching -> EYE_CROUCHING
-        else -> EYE_STANDING
+        swimmingPose -> (0.4f * traits.scale).toDouble()
+        crouching -> traits.sneakingEyeHeight
+        else -> (Player.DEFAULT_EYE_HEIGHT * traits.scale).toDouble()
     }
     val scan = WaterScan(terrain)
     for (bx in x0..x1) {
@@ -223,12 +219,12 @@ private fun waterBlockHeight(terrain: BlockGrid, bx: Int, by: Int, bz: Int, flui
  * @agent gemini-4-neon
  */
 internal fun PlayerMotion.probeWaterHeight(): Double {
-    val minX = x - HALF_WIDTH + FLUID_MARGIN
-    val maxX = x + HALF_WIDTH - FLUID_MARGIN
+    val minX = x - halfWidth + FLUID_MARGIN
+    val maxX = x + halfWidth - FLUID_MARGIN
     val minY = y + FLUID_MARGIN
     val maxY = y + bodyHeight - FLUID_MARGIN
-    val minZ = z - HALF_WIDTH + FLUID_MARGIN
-    val maxZ = z + HALF_WIDTH - FLUID_MARGIN
+    val minZ = z - halfWidth + FLUID_MARGIN
+    val maxZ = z + halfWidth - FLUID_MARGIN
     var maxHeight = 0.0
     for (bx in Mth.floor(minX)..Mth.ceil(maxX) - 1) {
         for (by in Mth.floor(minY)..Mth.ceil(maxY) - 1) {
@@ -251,8 +247,8 @@ internal fun PlayerMotion.probeWaterHeight(): Double {
  */
 internal fun PlayerMotion.isFreeForFluidJump(dx: Double, dy: Double, dz: Double): Boolean {
     val box = AABB(
-        minX = x - HALF_WIDTH + dx, minY = y + dy, minZ = z - HALF_WIDTH + dz,
-        maxX = x + HALF_WIDTH + dx, maxY = y + bodyHeight + dy, maxZ = z + HALF_WIDTH + dz,
+        minX = x - halfWidth + dx, minY = y + dy, minZ = z - halfWidth + dz,
+        maxX = x + halfWidth + dx, maxY = y + bodyHeight + dy, maxZ = z + halfWidth + dz,
     )
     return hasDryClearVolume(box) && hasNoFloorCollision(box)
 }
@@ -291,14 +287,14 @@ private fun PlayerMotion.hasNoFloorCollision(box: AABB): Boolean {
  *
  * @agent gemini-4-neon
  */
-internal fun fluidFallingDeltaY(deltaY: Double, isFalling: Boolean, isSprinting: Boolean): Double {
-    if (isSprinting) return deltaY
-    val gravity = DEFAULT_BASE_GRAVITY / WATER_GRAVITY_DIVISOR
-    return if (isFalling && abs(deltaY - 0.005) >= MIN_MOVEMENT_DISTANCE &&
-        abs(deltaY - gravity) < MIN_MOVEMENT_DISTANCE
-    ) {
-        -MIN_MOVEMENT_DISTANCE
-    } else {
-        deltaY - gravity
-    }
+internal fun fluidFallingDeltaY(
+    deltaY: Double,
+    isFalling: Boolean,
+    isSprinting: Boolean,
+    gravity: Double,
+): Double {
+    if (isSprinting || gravity == 0.0) return deltaY
+    val sunk = deltaY - gravity / WATER_GRAVITY_DIVISOR
+    val isStill = isFalling && abs(deltaY - 0.005) >= MIN_MOVEMENT_DISTANCE && abs(sunk) < MIN_MOVEMENT_DISTANCE
+    return if (isStill) -MIN_MOVEMENT_DISTANCE else sunk
 }

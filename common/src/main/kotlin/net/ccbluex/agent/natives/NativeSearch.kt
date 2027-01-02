@@ -74,7 +74,7 @@ internal class NativeSearch(
     override val functions: Functions get() = FUNCTIONS
 
     override fun begin(arena: Arena): MemorySegment {
-        val native = blocks.toTerrain(arena, terrain.canOpenDoors, abilities.canSprint)
+        val native = blocks.toTerrain(arena, abilities.traits, terrain.canOpenDoors)
         val with = NativeAbilities(arena, abilities, terrain.canOpenDoors, blocks.breakTicks(abilities))
         val from = arena.allocateFrom(JAVA_DOUBLE, start.x, start.y, start.z)
         return create(Arena.ofAuto(), FREE) { out ->

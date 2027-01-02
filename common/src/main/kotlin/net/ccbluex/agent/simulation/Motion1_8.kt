@@ -23,18 +23,15 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.AIR_SPEED
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HEIGHT
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.JUMP_DELAY
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -67,7 +64,7 @@ internal fun PlayerMotion.tick1_8(
 
     sneaking = sneak
     crouching = sneak
-    isSprinting = sprint && forward > 0 && !sneak && !horizontalCollision
+    isSprinting = sprint && forward > 0 && !sneak && !horizontalCollision && traits.canSprint && traits.itemUse == null
 
     if (!jump) {
         jumpDelay = 0
@@ -76,8 +73,9 @@ internal fun PlayerMotion.tick1_8(
         jumpDelay = JUMP_DELAY
     }
 
-    var moveStrafe = strafe.toFloat()
-    var moveForward = forward.toFloat()
+    val itemSpeed = traits.itemUse?.speed ?: 1f
+    var moveStrafe = strafe * itemSpeed
+    var moveForward = forward * itemSpeed
     if (sneak) {
         moveStrafe *= SNEAK_INPUT
         moveForward *= SNEAK_INPUT
@@ -92,7 +90,7 @@ internal fun PlayerMotion.tick1_8(
  * @agent gemini-4-neon
  */
 private fun PlayerMotion.jump1_8(yRot: Float) {
-    deltaY = traits.jumpStrength.toDouble() + traits.jumpBoostPower
+    deltaY = traits.jumpStrength.toDouble() + traits.jumpBoost
     if (isSprinting) {
         val angle = yRot * Mth.DEG_TO_RAD
         deltaX -= Mth.sin1_8(angle) * 0.2f
@@ -115,7 +113,7 @@ private fun PlayerMotion.travel1_8(yRot: Float, strafe: Float, forward: Float) {
     }
     accelerate1_8(yRot, strafe, forward, speed)
     move1_8(deltaX, deltaY, deltaZ)
-    deltaY -= DEFAULT_BASE_GRAVITY
+    deltaY -= traits.gravity
     deltaY *= BASE_VERTICAL_AIR_DRAG
     deltaX *= friction
     deltaZ *= friction
@@ -145,7 +143,7 @@ private fun PlayerMotion.accelerate1_8(yRot: Float, strafe: Float, forward: Floa
     deltaZ += (scaledForward * cos + scaledStrafe * sin).toDouble()
 }
 
-private fun PlayerMotion.box() = AABB(x - HALF_WIDTH, y, z - HALF_WIDTH, x + HALF_WIDTH, y + HEIGHT, z + HALF_WIDTH)
+private fun PlayerMotion.box() = AABB(x - halfWidth, y, z - halfWidth, x + halfWidth, y + HEIGHT, z + halfWidth)
 
 /**
  * Entity.move as Spigot 1.8.8 runs it: block effects first, then the sneak edge, Y X Z collisions and the step up.
@@ -228,7 +226,7 @@ private class StepResult(val box: AABB, val delta: Vec3)
  * @agent gemini-4-neon
  */
 private fun PlayerMotion.stepUp1_8(start: AABB, moved: AABB, movedDelta: Vec3, wanted: Vec3): StepResult {
-    val step = STEP_HEIGHT.toDouble()
+    val step = traits.stepHeight.toDouble()
     colliders.collect(start.expandTowards(wanted.x, step, wanted.z))
     val wideUp = colliders.offset(Y, start.expandTowards(wanted.x, 0.0, wanted.z), step)
     val wideBox = start.move(0.0, wideUp, 0.0)

@@ -27,13 +27,13 @@ import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.VoxelShape
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_JUMP_POWER
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.SlabBlock
 import net.minecraft.world.level.block.state.properties.SlabType
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
+import kotlin.test.assertEquals
 
 /**
  * [PlayerMotion] with [Mechanics.V1_8] replays server ticks a 1.8.8 server recorded of a bot body driven by
@@ -50,7 +50,7 @@ class Motion1_8Test {
 
         private val AIR = Blocks.AIR.defaultBlockState().toAgent()
         private const val TOLERANCE = 1.0E-6
-        private val TRAITS = MotionTraits(0.1f, BASE_JUMP_POWER, 0f, Mechanics.V1_8)
+        private val TRAITS = MotionTraits(mechanics = Mechanics.V1_8)
     }
 
     /**
@@ -67,6 +67,22 @@ class Motion1_8Test {
             .fill(54, 4, 504, 60, 4, 504, Blocks.STONE.defaultBlockState().toAgent())
         val worst = replay(grid, "flat-course")
         assertTrue(worst <= TOLERANCE, "largest error $worst")
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `using an item slows the keys`() {
+        val grid = Grid().fill(-4, 3, -4, 4, 3, 40, Blocks.STONE.defaultBlockState().toAgent())
+        val (walking, eating) = listOf(null, MotionTraits.ItemUse()).map { use ->
+            val motion = PlayerMotion(grid, TRAITS.copy(itemUse = use))
+            motion.reset(Vec3(0.5, 4.0, 0.5), Vec3.ZERO, onGround = true)
+            repeat(40) { motion.tick(0f, 1, 0, jump = false, sprint = true, sneak = false) }
+            assertTrue(use == null || !motion.isSprinting)
+            motion.deltaZ
+        }
+        assertEquals(0.2 / 1.3, eating / walking, 1.0E-3)
     }
 
     /**

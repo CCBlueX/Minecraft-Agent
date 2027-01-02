@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{HALF_WIDTH, STEP_HEIGHT};
+use super::Dimensions;
 use crate::math::{Aabb, floor};
 use crate::world::VoxelShape;
 
@@ -34,21 +34,24 @@ pub(super) enum Fill<'a> {
 pub(super) struct Body<'a, F> {
     pub y: i32,
     pub fill: &'a F,
+    pub dimensions: &'a Dimensions,
 }
 
 impl<'a, F: Fn(i32) -> Fill<'a>> Body<'a, F> {
     pub fn top(&self, height: f64) -> Option<f64> {
         let y = f64::from(self.y);
+        let half_width = self.dimensions.half_width;
         let mut top = match (self.fill)(self.y - 1) {
             Fill::Clear => None,
             Fill::Solid => Some(y),
-            Fill::Shaped(below) => top_of(below, self.y - 1, y),
+            Fill::Shaped(below) => top_of(below, self.y - 1, y, half_width),
             Fill::Barred => return None,
         };
         match (self.fill)(self.y) {
             Fill::Clear => {}
             Fill::Shaped(shape) => {
-                for part in shape.boxes().iter().filter(|part| is_underfoot(part)) {
+                let parts = shape.boxes().iter();
+                for part in parts.filter(|part| is_underfoot(part, half_width)) {
                     let part_top = y + part.max.y;
                     if part_top >= y + 1.0 {
                         return None;
@@ -69,7 +72,9 @@ impl<'a, F: Fn(i32) -> Fill<'a>> Body<'a, F> {
                 Fill::Clear => true,
                 Fill::Solid | Fill::Barred => from >= bottom + 1.0,
                 Fill::Shaped(shape) => !shape.boxes().iter().any(|part| {
-                    is_underfoot(part) && from < bottom + part.max.y && to > bottom + part.min.y
+                    is_underfoot(part, self.dimensions.half_width)
+                        && from < bottom + part.max.y
+                        && to > bottom + part.min.y
                 }),
             }
         })
@@ -77,7 +82,7 @@ impl<'a, F: Fn(i32) -> Fill<'a>> Body<'a, F> {
 
     pub fn is_bowl(&self, top: f64) -> bool {
         let y = f64::from(self.y);
-        let is_high = |part: &Aabb| y + part.max.y > top + STEP_HEIGHT;
+        let is_high = |part: &Aabb| y + part.max.y > top + self.dimensions.step_height;
         match (self.fill)(self.y) {
             Fill::Shaped(shape) => top > y && shape.boxes().iter().any(is_high),
             _ => false,
@@ -86,20 +91,20 @@ impl<'a, F: Fn(i32) -> Fill<'a>> Body<'a, F> {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn top_of(below: &VoxelShape, y: i32, from_y: f64) -> Option<f64> {
+pub(super) fn top_of(below: &VoxelShape, y: i32, from_y: f64, half_width: f64) -> Option<f64> {
     below
         .boxes()
         .iter()
-        .filter(|part| is_underfoot(part))
+        .filter(|part| is_underfoot(part, half_width))
         .map(|part| f64::from(y) + part.max.y)
         .filter(|top| *top >= from_y && *top < from_y + 1.0)
         .reduce(f64::max)
 }
 
 /// @agent claude-opus-5-6
-fn is_underfoot(part: &Aabb) -> bool {
-    part.min.x < 0.5 + HALF_WIDTH
-        && part.max.x > 0.5 - HALF_WIDTH
-        && part.min.z < 0.5 + HALF_WIDTH
-        && part.max.z > 0.5 - HALF_WIDTH
+fn is_underfoot(part: &Aabb, half_width: f64) -> bool {
+    part.min.x < 0.5 + half_width
+        && part.max.x > 0.5 - half_width
+        && part.min.z < 0.5 + half_width
+        && part.max.z > 0.5 - half_width
 }

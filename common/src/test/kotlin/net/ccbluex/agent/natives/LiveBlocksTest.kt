@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assumptions.assumeTrue
@@ -55,14 +56,14 @@ class LiveBlocksTest {
     }
 
     private fun isBlocked(): Boolean? =
-        blocks.terrainAt(FEET, canSprint = true)
+        blocks.terrainAt(FEET, MotionTraits.DEFAULT)
             ?.isStraightWalkBlocked(Vec3(8.5, 1.0, 8.5), Vec3(16.5, 1.0, 8.5), 0.5, safeFall = 3)
 
     @Test
     fun `copies the nearest sections first and one each tick at least`() {
         assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
         blocks.sliceNanos = 1
-        repeat(5) { assertNull(blocks.terrainAt(FEET, canSprint = true)) }
+        repeat(5) { assertNull(blocks.terrainAt(FEET, MotionTraits.DEFAULT)) }
         var ticks = 0
         while (isBlocked() == null) {
             level.ticks++

@@ -22,6 +22,7 @@ use crate::item::{ItemStack, Span, Stacks};
 use crate::registry::value;
 use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::navigation::Rotation;
+use minecraft_agent::simulation::{Ascent, Gravity};
 use minecraft_agent::skills::{self, AttackReach, Hand};
 
 /// @agent claude-opus-5-6
@@ -43,6 +44,8 @@ pub struct Vitals {
 #[derive(Clone, Copy, Debug, Default)]
 #[repr(C)]
 pub struct Living {
+    pub gravity: f64,
+    pub sinking_gravity: f64,
     pub health: f32,
     pub max_health: f32,
     pub absorption: f32,
@@ -50,6 +53,8 @@ pub struct Living {
     pub effects: Span,
     pub min_attack_reach: f32,
     pub max_attack_reach: f32,
+    pub jump_power: f32,
+    pub step_height: f32,
     pub hurt_time: u8,
     pub used_hand: u8,
     pub is_sneaking: u8,
@@ -58,8 +63,9 @@ pub struct Living {
     pub swell: u8,
     pub is_baby: u8,
     pub is_sheared: u8,
+    pub levitation: u16,
     pub wool_color: u8,
-    pub reserved: [u8; 7],
+    pub reserved: [u8; 5],
 }
 
 /// @agent claude-opus-5-6
@@ -104,6 +110,17 @@ impl Living {
             min: self.min_attack_reach.into(),
             max: self.max_attack_reach.into(),
             margin: 0.0,
+        };
+        shown.ascent = Ascent {
+            jump_power: self.jump_power.into(),
+            step_height: self.step_height.into(),
+            gravity: Gravity {
+                rising: self.gravity,
+                sinking: self.sinking_gravity,
+            },
+            levitation: i32::from(self.levitation)
+                .checked_sub(1)
+                .filter(|amplifier| *amplifier >= 0),
         };
         shown.health = self.health;
         shown.max_health = self.max_health;

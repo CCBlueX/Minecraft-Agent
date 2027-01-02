@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.v26_4_1.nativeRegistry
 import net.ccbluex.agent.v26_4_1.putSection
 import net.ccbluex.agent.v26_4_1.setBlock
@@ -128,7 +129,7 @@ class NativeWorldTest {
             world.region(BlockPos(0, 0, 0), BlockPos(15, 15, 15)).use { region ->
                 for (x in 0..15) for (z in 0..15) world.setBlock(McBlockPos(x, 0, z), stone)
                 val player = NativePlayer().apply { pos = Vec3(8.0, 1.0, 8.0) }
-                region.tick(player, NativeTraits(), List(2) { NativeInput(Input.EMPTY, 0f) })
+                region.tick(player, MotionTraits.DEFAULT, List(2) { NativeInput(Input.EMPTY, 0f) })
                 assertTrue(player.pos.y < 1.0)
             }
         }
@@ -140,7 +141,7 @@ class NativeWorldTest {
             world.putAir(0, 0, 0)
             world.region(BlockPos(0, 0, 0), BlockPos(15, 15, 15)).use { region ->
                 val player = NativePlayer().apply { pos = Vec3(8.0, 12.0, 8.0) }
-                val path = region.path(player, NativeTraits(), List(3) { NativeInput(Input.EMPTY, 0f) })
+                val path = region.path(player, MotionTraits.DEFAULT, List(3) { NativeInput(Input.EMPTY, 0f) })
                 assertEquals(listOf(true, true), path.zipWithNext { before, after -> after.pos.y < before.pos.y })
                 assertEquals(player.pos, path.last().pos)
             }

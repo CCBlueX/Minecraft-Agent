@@ -37,8 +37,10 @@ use azalea::entity::{
 };
 use azalea::local_player::TabList;
 use azalea::player::GameProfileComponent;
+use azalea::registry::builtin::Attribute;
 use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::navigation::Rotation;
+use minecraft_agent::simulation::Ascent;
 use minecraft_agent::skills::{self, Hand, Living, Profile, Screen};
 use std::mem::take;
 
@@ -84,9 +86,12 @@ impl SeenItem<'_, '_> {
             true => Hand::Off,
             false => Hand::Main,
         };
+        let attributes = self.attributes;
+        let max_health = attributes.and_then(|all| all.get(Attribute::MaxHealth));
         Living {
             health,
-            max_health: health.max(20.0),
+            max_health: max_health.map_or(20.0, |health| health as f32).max(health),
+            ascent: attributes.map_or_else(Ascent::default, |all| all.traits().ascent()),
             absorption: self.absorption.map_or(0.0, |absorption| **absorption),
             used_hand: is_using.then_some(used_hand),
             is_sneaking: self.is_sneaking.is_some_and(|is_sneaking| **is_sneaking),

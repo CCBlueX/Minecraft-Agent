@@ -21,13 +21,14 @@ use crate::error::guard;
 use crate::flight::{Flight, Query, Search, Way};
 use crate::memory::{array, free, get, get_mut};
 use crate::numbers::{movement, position, within};
+use crate::player::MotionTraits;
 use crate::search::Goal;
 use minecraft_agent::pathfinder::field::Fields;
 use minecraft_agent::pathfinder::glide::airway::{self, Airway};
 use minecraft_agent::pathfinder::glide::{self, Abilities, Passage, Rockets};
 use minecraft_agent::pathfinder::space::Space;
 use minecraft_agent::pathfinder::terrain::Terrain;
-use minecraft_agent::simulation::Pitch;
+use minecraft_agent::simulation::{Gravity, Pitch};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -49,7 +50,7 @@ pub unsafe extern "C" fn ma_airway_new(
         let fields = Arc::clone(get(fields, "the fields")?);
         let way = Way::read(query, goals, terrain)?;
         let clearance = within(clearance, 0.0, 16.0);
-        let room = Airway::room(clearance, way.start);
+        let room = Airway::room(terrain, clearance, way.start);
         let space = Arc::new(Space::new(Arc::clone(terrain), room));
         let kept = array(kept, kept_count, "the kept way")?;
         let kept: Vec<_> = kept.iter().copied().map(position).collect();
@@ -87,6 +88,7 @@ pub struct Glide {
 pub unsafe extern "C" fn ma_glide_new(
     terrain: *const Arc<Terrain>,
     glide: *const Glide,
+    traits: *const MotionTraits,
     out: *mut *mut Flight,
 ) -> i32 {
     guard(|| unsafe {
@@ -97,6 +99,7 @@ pub unsafe extern "C" fn ma_glide_new(
             rockets: glide.rockets,
             rocket_ticks: glide.rocket_ticks,
             glide_ticks: glide.glide_ticks,
+            ..Abilities::of(&get(traits, "the traits")?.into())
         };
         let (start, goal) = (position(glide.start), position(glide.goal));
         let search = glide::Search::new(terrain, start, goal, glide.radius, abilities);
@@ -113,6 +116,8 @@ pub unsafe extern "C" fn ma_glide_new(
 pub struct Steering {
     pub position: [f64; 3],
     pub delta: [f64; 3],
+    pub rising_gravity: f64,
+    pub sinking_gravity: f64,
     pub drift: f64,
     pub remaining: f64,
     pub rockets: u32,
@@ -180,6 +185,10 @@ pub unsafe extern "C" fn ma_passage_steer(
             terrain,
             position(steering.position),
             movement(steering.delta),
+            Gravity {
+                rising: within(steering.rising_gravity, -1.0, 1.0),
+                sinking: within(steering.sinking_gravity, -1.0, 1.0),
+            },
         );
         *steering = Steering {
             drift: passage.drift(),
@@ -218,11 +227,16 @@ pub unsafe extern "C" fn ma_elytra_tick(
     y_rot: f32,
     x_rot: f32,
     is_boosted: u8,
+    gravity: f64,
 ) -> i32 {
     guard(|| unsafe {
         let delta = get_mut(delta, "the movement")?;
         let pitch = Pitch::new(x_rot);
-        let next = pitch.fall_fly(movement(*delta), y_rot, is_boosted != 0);
+        let gravity = Gravity {
+            rising: gravity,
+            sinking: gravity,
+        };
+        let next = pitch.fall_fly(movement(*delta), y_rot, is_boosted != 0, gravity);
         *delta = next.to_array();
         Ok(0)
     })

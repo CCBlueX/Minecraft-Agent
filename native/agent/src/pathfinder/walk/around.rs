@@ -31,6 +31,7 @@ pub(super) struct Around<'a> {
     pages: [&'a Page; 2],
     first: usize,
     shift: u32,
+    body: u64,
     pub is_special: bool,
 }
 
@@ -62,6 +63,7 @@ impl<'a> Around<'a> {
             columns,
             first,
             shift,
+            body: (1 << terrain.dimensions().cells) - 1,
             is_special: pages.iter().any(|page| page.has_specials()),
             pages,
         }
@@ -105,7 +107,7 @@ impl<'a> Around<'a> {
 
     #[inline(always)]
     pub fn is_open(&self, side: usize, up: i32) -> bool {
-        self.is_clear(side, up) && self.is_clear(side, up + 1)
+        self.rows(side, |column| column.clear) >> (up - Self::LOWEST) & self.body == self.body
     }
 
     #[inline(always)]

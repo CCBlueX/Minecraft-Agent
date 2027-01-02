@@ -98,7 +98,7 @@ internal class RandomCases(private val seed: Long, private val width: Int) {
         val JUMP = Walker(canParkour = true)
         val RISKY = Walker(canParkour = true, riskyJumps = true)
         val RISKY_PLACE = Walker(canPlace = true, canParkour = true, riskyJumps = true)
-        val BOOSTED = RISKY.copy(motion = MotionTraits(0.1f, 0.42f, 0.1f))
+        val BOOSTED = RISKY.copy(motion = MotionTraits(jumpBoost = 0.1f))
         val HEALTHY = Walker(health = 20f)
         val SAFE = Walker(canPlace = true, health = 20f, safeBridges = true)
         val EVERY = listOf(WALK, BREAK, PLACE, BOTH, JUMP)

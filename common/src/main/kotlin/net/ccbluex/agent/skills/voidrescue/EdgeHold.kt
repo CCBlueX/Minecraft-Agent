@@ -21,7 +21,6 @@ package net.ccbluex.agent.skills.voidrescue
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.skills.AgentBody
@@ -80,7 +79,7 @@ internal enum class EdgeHold {
             if (body.traits.exactSimulation) {
                 return simulateExactly(body, keys, safeWalk, untilLanding)
             }
-            val motion = PlayerMotion(Terrain.live(body.level), MotionTraits.capture(player))
+            val motion = PlayerMotion(Terrain.live(body.level), player.motionTraits())
             motion.reset(player)
             return simulateOnLand(motion, body.inputYRot, keys, safeWalk, untilLanding) { isOverVoid(player, it) }
         }

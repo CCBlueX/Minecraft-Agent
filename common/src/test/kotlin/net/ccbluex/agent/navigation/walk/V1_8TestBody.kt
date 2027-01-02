@@ -38,7 +38,6 @@ import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.walk.Route
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
@@ -122,11 +121,7 @@ internal class V1_8TestBody(
                 ),
             )
         }
-        val captured = MotionTraits.capture(player)
-        motion = PlayerMotion(
-            motionTerrain,
-            MotionTraits(captured.walkingSpeed, captured.jumpStrength, captured.jumpBoostPower, Mechanics.V1_8),
-        )
+        motion = PlayerMotion(motionTerrain, player.motionTraits().copy(mechanics = Mechanics.V1_8))
         motion.reset(player.position(), PlayerMotion.RESTING, onGround = true)
         sync()
     }

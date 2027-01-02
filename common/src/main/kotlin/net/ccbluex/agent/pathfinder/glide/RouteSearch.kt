@@ -32,9 +32,6 @@ import net.ccbluex.agent.pathfinder.terrain.isHarmless
 import net.ccbluex.agent.simulation.ElytraMotion
 import net.ccbluex.agent.world.entity.Entity.Companion.SWIMMING_BB_HEIGHT
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_JUMP_POWER
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -113,8 +110,10 @@ public class RouteSearch(
             val next = if (takingOff) {
                 jump()
             } else {
-                val input = control.steer(position, motion)
-                motion = ElytraMotion.updateFallFlyingMovement(motion, input.yRot, input.xRot, input.isBoosted)
+                val input = control.steer(position, motion, abilities.motion)
+                motion = ElytraMotion.updateFallFlyingMovement(
+                    motion, input.yRot, input.xRot, input.isBoosted, abilities.motion,
+                )
                 position.add(motion)
             }
 
@@ -145,12 +144,12 @@ public class RouteSearch(
         private fun jump(): Vec3 {
             if (tick == 0) {
                 val toGoal = Vec3(goal.x - start.x, 0.0, goal.z - start.z).withLength(TAKE_OFF_SPEED)
-                motion = Vec3(toGoal.x, BASE_JUMP_POWER.toDouble(), toGoal.z)
+                motion = Vec3(toGoal.x, abilities.motion.jumpPower, toGoal.z)
             }
             val next = position.add(motion)
             motion = Vec3(
                 motion.x * BASE_HORIZONTAL_AIR_DRAG,
-                (motion.y - DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG,
+                abilities.motion.fall(motion.y),
                 motion.z * BASE_HORIZONTAL_AIR_DRAG,
             )
             return next

@@ -90,7 +90,7 @@ internal fun Rollout.moveInAir() {
         return
     }
     y = nextY
-    vy = Momentum.fall(vy)
+    vy = traits.fall(vy)
 }
 
 private fun Rollout.tryLand(nextY: Double): Boolean {
@@ -149,8 +149,9 @@ private fun Rollout.jumpUpAhead(speed: Double) {
     if (!ground.collides(aheadX, y, aheadZ)) {
         return
     }
-    val top = ground.floorBelow(x = aheadX, y = y + 0.55, z = aheadZ, maxDrop = 0.6, maxRise = 0.75)
-    if (top != null && top - y in 0.62..1.25 && !ground.collides(aheadX, top, aheadZ)) {
+    val most = traits.maxRise
+    val top = ground.floorBelow(x = aheadX, y = y + 0.55, z = aheadZ, maxDrop = 0.6, maxRise = most - 0.5)
+    if (top != null && top - y in step..most && !ground.collides(aheadX, top, aheadZ)) {
         jump()
     }
 }
@@ -159,16 +160,16 @@ private fun Rollout.jumpUpAhead(speed: Double) {
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L238-L259)
  */
 private fun Rollout.walk(nextX: Double, nextZ: Double) {
-    val floor = ground.floorBelow(x = nextX, y = y, z = nextZ, maxDrop = 2.5, maxRise = 0.65)
+    val floor = ground.floorBelow(x = nextX, y = y, z = nextZ, maxDrop = 2.5, maxRise = step + 0.03)
     if (floor == null) {
         leapOrTurn(nextX, nextZ)
         return
     }
     x = nextX
     z = nextZ
-    if (floor < y - 0.62) {
+    if (floor < y - step) {
         onGround = false
-    } else if (floor <= y + 0.62) {
+    } else if (floor <= y + step) {
         y = floor
         vy = 0.0
     }
@@ -178,15 +179,17 @@ private fun Rollout.walk(nextX: Double, nextZ: Double) {
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L261-L306)
  */
 private fun Rollout.climbOrSlide(nextX: Double, nextZ: Double) {
-    val top = ground.floorBelow(x = nextX, y = y + 0.55, z = nextZ, maxDrop = 0.6, maxRise = 0.65)
+    val most = traits.maxRise
+    val highest = maxOf(most - 0.6, step - 0.55)
+    val top = ground.floorBelow(x = nextX, y = y + 0.55, z = nextZ, maxDrop = 0.6, maxRise = highest)
         ?.takeIf { !ground.collides(nextX, it, nextZ) }
-    if (top != null && top - y <= 0.62) {
+    if (top != null && top - y <= step) {
         x = nextX
         y = top
         z = nextZ
         vy = 0.0
         onGround = true
-    } else if (top != null && top - y <= 1.25 && kinematics.alignment > 0.25) {
+    } else if (top != null && top - y <= most && kinematics.alignment > 0.25) {
         x = nextX
         z = nextZ
         if (onGround) {
@@ -197,6 +200,8 @@ private fun Rollout.climbOrSlide(nextX: Double, nextZ: Double) {
         slide(nextX, nextZ)
     }
 }
+
+private val Rollout.step: Double get() = traits.stepHeight + 0.02
 
 private fun Rollout.slide(nextX: Double, nextZ: Double) {
     val isFreeAlongX = !ground.collides(nextX, y, z)

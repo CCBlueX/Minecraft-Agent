@@ -159,7 +159,7 @@ internal class CrossingEdge(
         val state = body.motionState()
         state.tickInput(body.inputYRot, input)
         val offEdge = !state.onGround ||
-            state.canFall(0.0, 0.0, PlayerMotion.STEP_HEIGHT.toDouble()) ||
+            state.canFall(0.0, 0.0, state.traits.stepHeight.toDouble()) ||
             step.pastEdge(state.position) >= 0.3
         return EdgeStep(
             offEdge = offEdge,

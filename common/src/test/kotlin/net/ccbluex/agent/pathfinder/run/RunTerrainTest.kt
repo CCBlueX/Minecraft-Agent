@@ -64,8 +64,7 @@ internal class RunTerrainTest {
         val world = TestWorld().apply { mechanics = Mechanics.V1_8 }
             .fill(0, 0, 0, 3, 0, 0).fill(4, 0, -4, 7, 0, 4).fill(8, 0, 0, 11, 0, 0)
             .fill(5, 1, -1, 6, 3, 1, Blocks.WATER.defaultBlockState())
-        val d = MotionTraits.DEFAULT
-        val traits = MotionTraits(d.walkingSpeed, d.jumpStrength, 0f, Mechanics.V1_8)
+        val traits = MotionTraits(mechanics = Mechanics.V1_8)
         val run = found(
             world.searchRun(TestWorld.feet(0, 1, 0), NearDestination(TestWorld.feet(11, 1, 0), 0.6), traits),
         )

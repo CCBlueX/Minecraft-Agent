@@ -55,13 +55,17 @@ impl Bounds {
                 (y, is_down)
             })
         };
-        let jump = heights(f64::from(traits.jump_strength + traits.jump_boost));
+        let jump = heights(traits.jump_power());
         let fall = heights(-traits.gravity * f64::from(0.98f32));
         let land = |heights: &[(f64, bool); AIR_TICKS], rise: f64| {
             let mut ticks = heights.iter();
             ticks.position(|(y, is_down)| *is_down && *y <= rise)
         };
-        let is_plain = traits.levitation.is_none() && !traits.has_slow_falling;
+        let is_plain = traits.levitation.is_none()
+            && !traits.has_slow_falling
+            && traits.gravity > 0.0
+            && traits.scale <= 1.0
+            && (traits.friction_modifier, traits.air_drag_modifier) == (1.0, 1.0);
         let mut ticks = Vec::new();
         for (x, z) in shapes() {
             let near = |along: i32| (f64::from(along) - 0.8).max(0.0);

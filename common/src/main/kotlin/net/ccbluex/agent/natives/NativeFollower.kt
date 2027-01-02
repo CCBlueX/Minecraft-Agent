@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.turned
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.PacedTurning
 import net.ccbluex.agent.pathfinder.walk.Route
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.Level
 import java.lang.foreign.Arena
@@ -119,7 +120,7 @@ internal class NativeBody {
 
     private val arena = Arena.ofAuto()
     val player = NativePlayer(arena.allocate(NativePlayer.SIZE, NativePlayer.ALIGNMENT))
-    val traits: MemorySegment = arena.allocate(NativeTraits.SIZE, NativePlayer.ALIGNMENT)
+    val traits: MemorySegment = arena.allocate(MotionTraits.SIZE, NativePlayer.ALIGNMENT)
     val view: MemorySegment = arena.allocate(VIEW, NativePlayer.ALIGNMENT)
     val pressed: MemorySegment = arena.allocate(PRESSED, NativePlayer.ALIGNMENT)
 

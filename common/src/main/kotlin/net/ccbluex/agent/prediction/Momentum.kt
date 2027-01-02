@@ -22,6 +22,7 @@ package net.ccbluex.agent.prediction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
@@ -73,7 +74,7 @@ internal class Momentum(
         val rest = way.horizontal().fma(-steps.carried, start).fma(-steps.pushed, keys)
         val velocity = start.scale(steps.kept).fma(steps.gained, keys).fma(1.0 / ticks, rest)
         return Momentum(
-            delta = velocity.add(0.0, fallAfter(way.y, moved, to.onGround), 0.0),
+            delta = velocity.add(0.0, to.traits.fallAfter(way.y, moved, to.onGround), 0.0),
             keys = keys,
             wasOnGround = steps.onGround,
             rise = way.y,
@@ -111,7 +112,7 @@ internal class Momentum(
         val isInAir = !from.onGround && !to.onGround
         return listOf(gap, gap - 1, gap + 1).filter { it >= 1 && abs(lateTicks + gap - it) <= 1 }.minBy { ticks ->
             val steps = steps(ticks, from, to)
-            val rise = if (isInAir) generateSequence(delta.y, ::fall).take(ticks).sum() else way.y
+            val rise = if (isInAir) generateSequence(delta.y, to.traits::fall).take(ticks).sum() else way.y
             val expected = delta.horizontal().scale(steps.carried).fma(steps.pushed, keys).add(0.0, rise, 0.0)
             expected.distanceToSqr(way) + if (ticks == gap) 0.0 else 0.01
         }
@@ -126,16 +127,14 @@ internal class Momentum(
         return keys.lerp(pushes, trust)
     }
 
-    private fun fallAfter(rise: Double, ticks: Int, onGround: Boolean): Double = when {
-        onGround && abs(rise) < 0.04 -> 0.0
-        this.rise <= 0.04 && rise > 0.22 -> afterJump(rise, ticks)
-        else -> afterFall(rise, ticks)
+    private fun MotionTraits.fallAfter(way: Double, ticks: Int, onGround: Boolean): Double = when {
+        onGround && abs(way) < 0.04 -> 0.0
+        rise <= 0.04 && way > 0.22 * jumpShare -> afterJump(way, ticks)
+        else -> afterFall(way, ticks)
     }
 
     companion object {
         private const val AIR_DRAG = LivingEntity.BASE_HORIZONTAL_AIR_DRAG.toDouble()
-        private const val VERTICAL_DRAG = LivingEntity.BASE_VERTICAL_AIR_DRAG.toDouble()
-        private const val GRAVITY = LivingEntity.DEFAULT_BASE_GRAVITY
         private const val MAX_TICKS = 3
 
         /**
@@ -156,17 +155,19 @@ internal class Momentum(
 
         /**
          * From LiquidBounce: [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L27-L221)
+         *
+         * @agent claude-opus-5-6
          */
-        private fun afterJump(rise: Double, ticks: Int): Double {
-            val jump = LivingEntity.BASE_JUMP_POWER.toDouble()
+        private fun MotionTraits.afterJump(rise: Double, ticks: Int): Double {
+            val jump = jumpPower
             val afterOne = fall(jump)
             val afterTwo = fall(afterOne)
             return when (ticks) {
                 1 -> fall(rise)
                 2 -> if (abs(rise - jump) < abs(rise - (jump + afterOne))) afterOne else afterTwo
                 3 -> when {
-                    rise < 0.58 -> afterOne
-                    rise < 0.88 -> afterTwo
+                    rise < 0.58 * jumpShare -> afterOne
+                    rise < 0.88 * jumpShare -> afterTwo
                     else -> fall(afterTwo)
                 }
                 else -> rise / ticks
@@ -175,17 +176,21 @@ internal class Momentum(
 
         /**
          * From LiquidBounce: [AutoBowMotionVelocity.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionVelocity.kt#L27-L221)
+         *
+         * @agent claude-opus-5-6
          */
-        private fun afterFall(rise: Double, ticks: Int): Double = when (ticks) {
-            1 -> fall(rise)
-            2 -> fall(fall((rise + GRAVITY * VERTICAL_DRAG) / (1.0 + VERTICAL_DRAG)))
-            3 -> {
-                val drags = VERTICAL_DRAG + VERTICAL_DRAG * VERTICAL_DRAG
-                fall(fall(fall((rise + GRAVITY * (VERTICAL_DRAG + drags)) / (1.0 + drags))))
+        private fun MotionTraits.afterFall(rise: Double, ticks: Int): Double {
+            val drag = if (levitation == null) verticalDrag.toDouble() else 0.8 * verticalDrag
+            val gravity = if (levitation == null) effectiveGravity(rise) else -0.0125 * (levitation + 1)
+            return when (ticks) {
+                1 -> fall(rise)
+                2 -> fall(fall((rise + gravity * drag) / (1.0 + drag)))
+                3 -> {
+                    val drags = drag + drag * drag
+                    fall(fall(fall((rise + gravity * (drag + drags)) / (1.0 + drags))))
+                }
+                else -> rise / ticks
             }
-            else -> rise / ticks
         }
-
-        fun fall(velocity: Double): Double = (velocity - GRAVITY) * VERTICAL_DRAG
     }
 }

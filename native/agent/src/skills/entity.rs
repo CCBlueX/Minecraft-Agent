@@ -21,6 +21,7 @@ use super::body::Hand;
 use crate::item::{Effect, EffectKind, ItemStack};
 use crate::math::{Aabb, DVec3};
 use crate::navigation::Rotation;
+use crate::simulation::Ascent;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -69,6 +70,7 @@ pub struct Living {
     pub max_health: f32,
     pub absorption: f32,
     pub attack_reach: AttackReach,
+    pub ascent: Ascent,
     pub hurt_time: u8,
     pub used_hand: Option<Hand>,
     pub is_sneaking: bool,

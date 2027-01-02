@@ -71,7 +71,12 @@ impl navigation::Body for Limbs {
         }
         let hotbar = tools::hotbar(&self.inventory);
         let held = usize::from(self.inventory.selected_hotbar_slot);
-        self.select(tools::best_slot(&hotbar, held, self.state_at(pos)));
+        self.select(tools::best_slot(
+            &hotbar,
+            held,
+            self.state_at(pos),
+            &self.destroy_speed,
+        ));
     }
 
     fn destroy(&mut self, hit: &Hit) {
@@ -84,9 +89,7 @@ impl navigation::Body for Limbs {
             return;
         }
         let item = self.inventory.held_item();
-        let added = self
-            .destroy_speed
-            .progress(item, self.state_at(hit.pos), &self.player);
+        let added = self.destroy_speed.progress(item, self.state_at(hit.pos));
         match self.digging.strike(hit, item, added, self.is_creative) {
             Stroke::Start { aborted, is_broken } => {
                 if let Some(pos) = aborted {

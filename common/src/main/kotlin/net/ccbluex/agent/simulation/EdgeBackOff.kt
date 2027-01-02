@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.simulation
 
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
 import kotlin.math.abs
 import kotlin.math.sign
 
@@ -43,15 +42,16 @@ internal class EdgeBackOff {
      * Shortens [dx] and [dz] until [motion] no longer falls off.
      */
     fun backOff(motion: PlayerMotion, dx: Double, dz: Double) {
+        val stepHeight = motion.traits.stepHeight.toDouble()
         x = dx
         z = dz
-        while (x != 0.0 && motion.canFall(x, 0.0, STEP_HEIGHT.toDouble())) {
+        while (x != 0.0 && motion.canFall(x, 0.0, stepHeight)) {
             x = shortened(x)
         }
-        while (z != 0.0 && motion.canFall(0.0, z, STEP_HEIGHT.toDouble())) {
+        while (z != 0.0 && motion.canFall(0.0, z, stepHeight)) {
             z = shortened(z)
         }
-        while (x != 0.0 && z != 0.0 && motion.canFall(x, z, STEP_HEIGHT.toDouble())) {
+        while (x != 0.0 && z != 0.0 && motion.canFall(x, z, stepHeight)) {
             x = shortened(x)
             z = shortened(z)
         }

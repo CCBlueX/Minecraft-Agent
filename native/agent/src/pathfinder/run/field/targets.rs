@@ -85,7 +85,7 @@ impl Field {
                 let to_spot = self.spot(to);
                 let rise = to_spot.top() - from.top();
                 let falls = self.max_drop / f64::from(to_spot.fall_scale.max(1.0E-3));
-                let must_drop = -rise > falls - from.room.min(self.max_rise);
+                let must_drop = -rise > falls - from.room.min(self.apex);
                 Target {
                     spot: to,
                     doubt: self.doubt(index, to),

@@ -19,9 +19,10 @@
 
 use crate::error::{Error, guard};
 use crate::memory::{array, array_mut, get, get_mut};
+use crate::numbers::within;
 use crate::registry::value;
 use minecraft_agent::math::{BlockPos, DVec3};
-use minecraft_agent::simulation::{self, LedgeStop, Motion, Pose, Stuck};
+use minecraft_agent::simulation::{self, ItemUse, LedgeStop, Motion, Pose, Stuck};
 use minecraft_agent::world::Region;
 
 /// @agent claude-opus-5-6
@@ -73,6 +74,8 @@ pub struct Input {
 pub struct MotionTraits {
     pub gravity: f64,
     pub bounciness: f64,
+    pub safe_fall_distance: f64,
+    pub fall_damage_multiplier: f64,
     pub walking_speed: f32,
     pub sprinting_speed: f32,
     pub sneaking_speed: f32,
@@ -84,6 +87,7 @@ pub struct MotionTraits {
     pub water_efficiency: f32,
     pub movement_efficiency: f32,
     pub scale: f32,
+    pub item_speed: f32,
     pub levitation: i32,
     pub has_levitation: u8,
     pub has_slow_falling: u8,
@@ -92,7 +96,9 @@ pub struct MotionTraits {
     pub walks_on_powder_snow: u8,
     pub can_sprint: u8,
     pub sprint_window: u8,
-    pub reserved: u8,
+    pub is_using_item: u8,
+    pub item_can_sprint: u8,
+    pub reserved: [u8; 3],
 }
 
 impl From<&simulation::Player> for Player {
@@ -199,7 +205,9 @@ impl From<&MotionTraits> for simulation::MotionTraits {
             jump_strength: traits.jump_strength,
             jump_boost: traits.jump_boost,
             step_height: traits.step_height,
-            gravity: traits.gravity,
+            gravity: within(traits.gravity, -1.0, 1.0),
+            safe_fall_distance: traits.safe_fall_distance,
+            fall_damage_multiplier: traits.fall_damage_multiplier,
             friction_modifier: traits.friction_modifier,
             air_drag_modifier: traits.air_drag_modifier,
             water_efficiency: traits.water_efficiency,
@@ -213,7 +221,10 @@ impl From<&MotionTraits> for simulation::MotionTraits {
             walks_on_powder_snow: traits.walks_on_powder_snow != 0,
             can_sprint: traits.can_sprint != 0,
             sprint_window: traits.sprint_window,
-            item_use: None,
+            item_use: (traits.is_using_item != 0).then_some(ItemUse {
+                speed: traits.item_speed,
+                can_sprint: traits.item_can_sprint != 0,
+            }),
             ..Self::default()
         }
     }

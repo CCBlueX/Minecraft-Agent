@@ -17,7 +17,6 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::BODY_SIZE;
 use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor, nearest_on};
 use crate::pathfinder::field::{Fields, Levels, Report};
 use crate::pathfinder::flight::Route;
@@ -31,11 +30,12 @@ use std::sync::Arc;
 pub struct Airway;
 
 impl Airway {
-    pub fn room(clearance: f64, start: DVec3) -> Room {
+    pub fn room(terrain: &Terrain, clearance: f64, start: DVec3) -> Room {
+        let size = terrain.dimensions();
         let body = Body {
-            half_width: BODY_SIZE / 2.0 + clearance,
+            half_width: size.half_width + clearance,
             below: 0.0,
-            above: BODY_SIZE + clearance * 2.0,
+            above: size.swim_height + clearance * 2.0,
             is_dry: true,
         };
         Room {

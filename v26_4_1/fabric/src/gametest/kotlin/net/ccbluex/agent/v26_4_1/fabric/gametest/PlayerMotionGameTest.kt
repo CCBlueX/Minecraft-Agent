@@ -19,13 +19,13 @@
 
 package net.ccbluex.agent.v26_4_1.fabric.gametest
 
-import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.math.copy
-import net.ccbluex.agent.simulation.MotionTraits
+import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.v26_4_1.live
+import net.ccbluex.agent.v26_4_1.motionTraits
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Input
 import net.ccbluex.gametest.harness.GameTestScope
@@ -94,7 +94,7 @@ private class Course(
      * @agent claude-opus-5-5
      */
     fun difference(player: LocalPlayer): String? {
-        val motion = PlayerMotion(Terrain.live(player.level()), MotionTraits.capture(player.toAgent()))
+        val motion = PlayerMotion(Terrain.live(player.level()), player.motionTraits())
         motion.reset(player.toAgent())
         val keys = Input.EMPTY.copy(
             forward = forward > 0,

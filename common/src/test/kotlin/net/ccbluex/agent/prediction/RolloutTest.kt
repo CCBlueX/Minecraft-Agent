@@ -23,8 +23,8 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.v26_4_1.toAgent
-import net.ccbluex.agent.world.entity.LivingEntity
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -71,7 +71,7 @@ class RolloutTest {
     fun `a jump rises and lands`() {
         val jump = roll {
             pos = Vec3(0.5, 0.42, 0.5)
-            delta = Vec3(0.26, Momentum.fall(LivingEntity.BASE_JUMP_POWER.toDouble()), 0.0)
+            delta = Vec3(0.26, MotionTraits.DEFAULT.fall(MotionTraits.DEFAULT.jumpPower), 0.0)
             flags = Sample.SPRINTING
         }
         assertTrue(jump.positionAt(5.0).y > 0.95)

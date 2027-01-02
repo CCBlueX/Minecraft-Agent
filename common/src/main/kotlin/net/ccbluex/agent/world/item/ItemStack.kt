@@ -22,6 +22,7 @@ package net.ccbluex.agent.world.item
 import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Attribute
+import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.MobEffectInstance
 
@@ -53,6 +54,24 @@ public abstract class ItemStack {
      * How fast this item mines [state]: 1 by hand, more with the right tool.
      */
     public abstract fun getDestroySpeed(state: BlockState): Float
+
+    /**
+     * What held in the main hand it adds to that speed where it is the right tool, as Efficiency does.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val miningEfficiency: Float
+        get() = computeAttribute(Attributes.MINING_EFFICIENCY, 0.0, EquipmentSlot.MAINHAND).toFloat()
+
+    /**
+     * How fast it mines [state] with [efficiency] added where it is the right tool.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun miningSpeed(state: BlockState, efficiency: Float = miningEfficiency): Float {
+        val speed = getDestroySpeed(state)
+        return if (speed > 1f) speed + efficiency else speed
+    }
 
     public abstract fun isCorrectToolForDrops(state: BlockState): Boolean
 

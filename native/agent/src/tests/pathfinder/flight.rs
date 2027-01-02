@@ -37,7 +37,8 @@ fn space(world: &World, size: IVec3, abilities: Abilities) -> Arc<Space> {
     let region = world.region(IVec3::ZERO, size - 1);
     let rules = Arc::new(Rules::vanilla(region.registry()));
     let terrain = Terrain::new(region, rules, Passage::default());
-    Arc::new(Space::new(Arc::new(terrain), abilities.room()))
+    let room = abilities.room(&terrain);
+    Arc::new(Space::new(Arc::new(terrain), room))
 }
 
 /// @agent claude-opus-5-6

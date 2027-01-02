@@ -101,7 +101,11 @@ impl Descent {
                 return harm * 20.0 + 4.0 + player.pos.distance(target) + f64::from(tick) * 0.02;
             }
             if player.on_ground {
-                harm += (fallen - 2.5).max(0.0);
+                let traits = motion.traits();
+                let hurting = (fallen - (traits.safe_fall_distance - 0.5)).max(0.0);
+                if !traits.has_slow_falling {
+                    harm += hurting * traits.fall_damage_multiplier;
+                }
                 return harm * 20.0 + player.pos.distance(target) + f64::from(tick) * 0.02;
             }
             if player.delta_movement.y > SLOW_SINK {

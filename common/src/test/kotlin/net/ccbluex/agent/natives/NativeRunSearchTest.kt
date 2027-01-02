@@ -29,6 +29,7 @@ import net.ccbluex.agent.pathfinder.advanceToEnd
 import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.Search
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.LevelBlocks
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
@@ -55,7 +56,7 @@ class NativeRunSearchTest {
         private val FINISH = NativeFinish.Inside(AABB(12.0, 1.0, 0.0, 13.0, 3.0, 1.0))
     }
 
-    private val traits = NativeTraits()
+    private val traits = MotionTraits.DEFAULT
     private val blocks by lazy {
         Searcher.NATIVE.terrain(TestWorld.flat().fill(5, 1, -30, 5, 2, 3)).level
     }

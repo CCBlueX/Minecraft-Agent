@@ -24,6 +24,7 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.level.NativeCopies
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.Input
 import net.minecraft.core.SectionPos
 import net.minecraft.world.level.block.Blocks
@@ -122,7 +123,7 @@ class NativeCopiesTest {
 
     private fun stands(region: NativeRegion): Boolean {
         val player = NativePlayer().apply { pos = Vec3(24.0, 1.0, 8.0) }
-        region.tick(player, NativeTraits(), List(3) { NativeInput(Input.EMPTY, 0f) })
+        region.tick(player, MotionTraits.DEFAULT, List(3) { NativeInput(Input.EMPTY, 0f) })
         return player.pos.y == 1.0
     }
 }

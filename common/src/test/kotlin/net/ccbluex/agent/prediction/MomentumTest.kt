@@ -20,7 +20,7 @@
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.simulation.MotionTraits
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -105,10 +105,10 @@ class MomentumTest {
     @Test
     fun `a jump and a fall are known however late their packets come`() {
         val heights = arrayListOf(0.0)
-        val speeds = arrayListOf(LivingEntity.BASE_JUMP_POWER.toDouble())
+        val speeds = arrayListOf(MotionTraits.DEFAULT.jumpPower)
         repeat(12) {
             heights += heights.last() + speeds.last()
-            speeds += Momentum.fall(speeds.last())
+            speeds += MotionTraits.DEFAULT.fall(speeds.last())
         }
         fun at(tick: Int, height: Int) = sample(tick, Vec3(0.28 * tick, heights[height], 0.0))
         for (gap in 1..3) {

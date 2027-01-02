@@ -22,68 +22,78 @@ package net.ccbluex.agent.pathfinder.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.world.item.Enchantments
+import net.ccbluex.agent.world.entity.Attributes
+import net.ccbluex.agent.world.entity.MobEffects
+import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.ToDoubleFunction
 import kotlin.math.ceil
 
 /**
- * Ticks to mine a block with the best of the copied hotbar tools, without haste, fatigue or water penalties. Safe to
- * read from any thread.
+ * Ticks to mine a block with the best of the copied hotbar tools, for a player with the attributes and effects of when
+ * they were copied. Safe to read from any thread.
  *
  * From LiquidBounce: [Settings.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/Settings.kt#L108-L148)
  *
  * @agent claude-fable-5-2
+ * @agent claude-opus-5-6
  */
-public class BreakTimes private constructor(private val tools: List<Tool>) : ToDoubleFunction<BlockState> {
+public class BreakTimes private constructor(
+    private val tools: List<Tool>,
+    private val share: Float,
+) : ToDoubleFunction<BlockState> {
 
-    private class Tool(val stack: ItemStack, val efficiency: Int)
+    private class Tool(val stack: ItemStack, val efficiency: Float)
 
+    /**
+     * @agent claude-fable-5-2
+     * @agent claude-opus-5-6
+     */
     override fun applyAsDouble(state: BlockState): Double {
         val hardness = state.getDestroySpeed(EmptyBlockGetter, BlockPos.ZERO)
         return when {
-            hardness < 0f -> Double.POSITIVE_INFINITY
+            hardness < 0f || share <= 0f -> Double.POSITIVE_INFINITY
             hardness == 0f -> 1.0
             else -> tools.minOf { ticks(it, state, hardness) }
         }
     }
 
+    /**
+     * @agent claude-fable-5-2
+     * @agent claude-opus-5-6
+     */
     private fun ticks(tool: Tool, state: BlockState, hardness: Float): Double {
         val harvests = !state.requiresCorrectToolForDrops() || tool.stack.isCorrectToolForDrops(state)
-        val divisor = if (harvests) CORRECT_TOOL_DIVISOR else WRONG_TOOL_DIVISOR
-        val progress = speed(tool, state) / hardness / divisor
-        return if (progress > 0.0) ceil(1.0 / progress) else Double.POSITIVE_INFINITY
-    }
-
-    /**
-     * As getDestroySpeedWithEnchantment, with the level read beforehand: registries are for the game thread.
-     */
-    private fun speed(tool: Tool, state: BlockState): Double {
-        var speed = tool.stack.getDestroySpeed(state)
-        if (speed > 1f && tool.efficiency != 0) {
-            speed += (tool.efficiency * tool.efficiency + 1f).coerceIn(0f, MAX_EFFICIENCY_BONUS)
-        }
-        return speed.toDouble()
+        val progress = tool.stack.miningSpeed(state, tool.efficiency) * share / hardness / if (harvests) 30f else 100f
+        return if (progress > 0f) ceil(1.0 / progress) else Double.POSITIVE_INFINITY
     }
 
     public companion object {
-        private const val CORRECT_TOOL_DIVISOR = 30.0
-        private const val WRONG_TOOL_DIVISOR = 100.0
-        private const val MAX_EFFICIENCY_BONUS = 1024f
-
-        private val EMPTY_HAND = Tool(ItemStack.EMPTY, 0)
 
         /**
-         * Copies the tools in [hotbar], with their Efficiency level. Call on the game thread.
+         * Copies the tools in [hotbar] and what makes [player] mine faster or slower. Call on the game thread.
          *
          * @agent claude-fable-5-2
          * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
          */
-        public fun capture(hotbar: List<ItemStack>): BreakTimes {
-            val tools = hotbar.filterNot { it.isEmpty }.map { stack ->
-                Tool(stack.copy(), stack.getEnchantmentLevel(Enchantments.EFFICIENCY))
-            }
-            return BreakTimes(tools + EMPTY_HAND)
+        public fun capture(player: Player, hotbar: List<ItemStack>): BreakTimes {
+            val own = player.miningEfficiency.toFloat()
+            val tools = hotbar.filterNot { it.isEmpty }.map { Tool(it.copy(), own + it.miningEfficiency) }
+            return BreakTimes(tools + Tool(ItemStack.EMPTY, own), player.miningShare())
+        }
+
+        /**
+         * What the effects, attributes and water around the eyes leave of a tool's speed.
+         *
+         * @agent claude-opus-5-6
+         */
+        private fun Player.miningShare(): Float {
+            val hastes = listOfNotNull(getEffect(MobEffects.HASTE), getEffect(MobEffects.CONDUIT_POWER))
+            val haste = 1f + (hastes.maxOfOrNull { it.amplifier + 1 } ?: 0) * 0.2f
+            val fatigue = getEffect(MobEffects.MINING_FATIGUE)?.let { level().mechanics.fatigue(it.amplifier) } ?: 1f
+            val submerged = if (isEyeInWater()) getAttributeValue(Attributes.SUBMERGED_MINING_SPEED).toFloat() else 1f
+            return haste * fatigue * getAttributeValue(Attributes.BLOCK_BREAK_SPEED).toFloat() * submerged
         }
     }
 

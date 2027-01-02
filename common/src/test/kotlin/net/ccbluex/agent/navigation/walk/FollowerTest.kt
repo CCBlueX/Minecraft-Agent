@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import it.unimi.dsi.fastutil.longs.LongSets
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
@@ -56,8 +57,6 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
-import it.unimi.dsi.fastutil.longs.LongSets
-import net.ccbluex.agent.world.entity.Player as AgentPlayer
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -65,6 +64,7 @@ import org.slf4j.LoggerFactory
 import java.util.Random
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import net.ccbluex.agent.world.entity.Player as AgentPlayer
 
 /**
  * A walk with jumps over gaps followed by a player who walks faster or slower than vanilla, as a speed feature of
@@ -100,11 +100,7 @@ internal open class FollowerTest {
         val turn: Float,
         val declaresTurn: Boolean = true,
     ) {
-        private val default = MotionTraits.DEFAULT
-        val motion = PlayerMotion(
-            world.terrain(),
-            MotionTraits((default.walkingSpeed * speedFactor).toFloat(), default.jumpStrength, default.jumpBoostPower),
-        )
+        val motion = PlayerMotion(world.terrain(), MotionTraits((0.1f * speedFactor).toFloat()))
 
         val position: Vec3 get() = player.position().toAgent()
 

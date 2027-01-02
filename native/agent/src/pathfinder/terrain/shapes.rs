@@ -17,9 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::Terrain;
 use super::clear::cells_in;
-use super::{HEIGHT, Terrain, body_at};
-use crate::math::{Aabb, BlockPos, Direction, IVec3, floor};
+use crate::math::{Aabb, BlockPos, DVec3, Direction, IVec3, floor};
 use crate::world::{Block, BlockFlag, BlockKind, VoxelShape};
 use smallvec::SmallVec;
 
@@ -46,8 +46,8 @@ impl Terrain {
     }
 
     pub(crate) fn has_room(&self, pos: BlockPos) -> bool {
-        let feet = pos.as_dvec3();
-        self.is_clear(&body_at(feet.x + 0.5, feet.y, feet.z + 0.5, HEIGHT))
+        let feet = pos.as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
+        self.is_clear(&self.dimensions.standing(feet))
     }
 
     pub(crate) fn add_closed(

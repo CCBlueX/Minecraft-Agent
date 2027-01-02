@@ -23,6 +23,7 @@ import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Search
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.LevelBlocks
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
@@ -94,7 +95,7 @@ public data class NativeRun(val inputs: List<NativeInput>, val path: List<Native
 @InternalAgentApi
 public fun <T> nativeRun(
     blocks: LevelBlocks,
-    traits: NativeTraits,
+    traits: MotionTraits,
     course: NativeCourse,
     effort: NativeEffort = NativeEffort.BRIEF,
     rules: NativeRules? = null,
@@ -118,7 +119,7 @@ public fun <T> nativeRun(
 @InternalAgentApi
 public class NativeRunSearch<T> internal constructor(
     private val blocks: NativeSnapshot,
-    private val traits: NativeTraits,
+    private val traits: MotionTraits,
     course: NativeCourse,
     private val effort: NativeEffort,
     private val rules: NativeRules?,
@@ -153,9 +154,7 @@ public class NativeRunSearch<T> internal constructor(
         get() = ask { best(it) }?.let(read)
 
     override fun begin(arena: Arena): MemorySegment {
-        val terrain = blocks.toTerrain(
-            arena, canSprint = traits.canSprint, rules = rules ?: blocks.registry.rules,
-        )
+        val terrain = blocks.toTerrain(arena, traits, rules = rules ?: blocks.registry.rules)
         return create(Arena.ofAuto(), FREE) { out ->
             NEW.invoke(terrain, traits.write(arena), course, effort.write(arena), out)
         }

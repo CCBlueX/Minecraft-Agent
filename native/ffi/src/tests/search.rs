@@ -37,6 +37,8 @@ use std::sync::Arc;
 pub const TRAITS: MotionTraits = MotionTraits {
     gravity: 0.08,
     bounciness: 0.0,
+    safe_fall_distance: 3.0,
+    fall_damage_multiplier: 1.0,
     walking_speed: 0.1,
     sprinting_speed: 0.13,
     sneaking_speed: 0.3,
@@ -48,6 +50,7 @@ pub const TRAITS: MotionTraits = MotionTraits {
     water_efficiency: 0.0,
     movement_efficiency: 0.0,
     scale: 1.0,
+    item_speed: 1.0,
     levitation: 0,
     has_levitation: 0,
     has_slow_falling: 0,
@@ -56,7 +59,9 @@ pub const TRAITS: MotionTraits = MotionTraits {
     walks_on_powder_snow: 0,
     can_sprint: 1,
     sprint_window: 7,
-    reserved: 0,
+    is_using_item: 0,
+    item_can_sprint: 0,
+    reserved: [0; 3],
 };
 pub const ABILITIES: Abilities = Abilities {
     bridge_ticks: 20.0,
@@ -119,7 +124,10 @@ pub fn walled_terrain(links: &[Link]) -> *mut Arc<Terrain> {
             ),
             0
         );
-        assert_eq!(ma_terrain_new(region, rules, 0, 1, &raw mut terrain), 0);
+        assert_eq!(
+            ma_terrain_new(region, rules, 0, 1, 1.0, 0.6, &raw mut terrain),
+            0
+        );
         assert_eq!(ma_rules_free(rules), 0);
         assert_eq!(ma_region_free(region), 0);
         assert_eq!(ma_registry_free(registry), 0);

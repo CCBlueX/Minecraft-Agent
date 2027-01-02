@@ -23,6 +23,7 @@ import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.ElytraMotion
+import net.ccbluex.agent.simulation.MotionTraits
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -62,17 +63,17 @@ public class Cruise(
     override val target: Vec3
         get() = landing?.target ?: goal
 
-    override fun steer(position: Vec3, deltaMovement: Vec3): Controls {
-        landing?.let { return it.steer(position, deltaMovement) }
+    override fun steer(position: Vec3, deltaMovement: Vec3, traits: MotionTraits): Controls {
+        landing?.let { return it.steer(position, deltaMovement, traits) }
 
         val dx = goal.x - position.x
         val dz = goal.z - position.z
         val distance = Mth.length(dx, dz)
         if (distance <= HANDOVER_DISTANCE) {
-            return land(goal, position, deltaMovement)
+            return land(goal, position, deltaMovement, traits)
         }
         if (rockets.left == 0 && rockets.boostTicks == 0) {
-            return land(fallback(position) ?: goal, position, deltaMovement)
+            return land(fallback(position) ?: goal, position, deltaMovement, traits)
         }
 
         if (ticks++ % REPLAN_TICKS == 0) {
@@ -90,8 +91,8 @@ public class Cruise(
         return Controls(ElytraMotion.yRotTowards(dx, dz), xRot, fire, isBoosted)
     }
 
-    private fun land(at: Vec3, position: Vec3, deltaMovement: Vec3): Controls =
-        Landing(at, rockets).also { landing = it }.steer(position, deltaMovement)
+    private fun land(at: Vec3, position: Vec3, deltaMovement: Vec3, traits: MotionTraits): Controls =
+        Landing(at, rockets).also { landing = it }.steer(position, deltaMovement, traits)
 
     public companion object {
         public const val CLEARANCE: Int = 12

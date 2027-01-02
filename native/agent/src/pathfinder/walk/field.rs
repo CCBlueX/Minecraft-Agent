@@ -22,7 +22,7 @@ use super::jumps::{Takeoffs, Targets};
 use super::{Abilities, costs};
 use crate::math::{BlockPos, IVec3};
 use crate::pathfinder::route::{Buckets, Distances, Goal, UNSETTLED};
-use crate::pathfinder::terrain::{Link, Terrain};
+use crate::pathfinder::terrain::{Dimensions, Link, Terrain};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -240,6 +240,10 @@ impl Flood {
         let swims = around.is_swim(HERE, 0);
         let hangs = around.is_hang(HERE, 0);
         let crouches = around.is_crouch(HERE, 0);
+        let Dimensions {
+            cells, step_height, ..
+        } = *terrain.dimensions();
+        let steps_up = step_height >= 1.0;
         for side in CARDINAL {
             let nodes = around.rows(side, |column| column.node);
             let from = to + offset(side);
@@ -255,9 +259,13 @@ impl Flood {
                 };
                 self.lower(from, distance + step);
             }
-            if stands && nodes & BELOW != 0 && around.is_clear(side, 1) {
+            if stands && nodes & BELOW != 0 && around.is_clear(side, cells as i32 - 1) {
                 let is_raised = around.is(side, -1, |special| special.raised);
-                let jump = if is_raised { 0 } else { self.ticks.jump };
+                let jump = if is_raised || steps_up {
+                    0
+                } else {
+                    self.ticks.jump
+                };
                 self.lower(from - IVec3::Y, distance + self.ticks.walk + jump);
             }
         }
@@ -283,7 +291,7 @@ impl Flood {
             self.lower(to + IVec3::Y, distance + self.ticks.climb_down);
         }
         if !crouches {
-            self.relax_falls(&around, abilities, to, distance, stands && !swims);
+            self.relax_falls(&around, abilities, cells, to, distance, stands && !swims);
         }
         if !self.links.is_empty() {
             self.relax_links(terrain, to, distance);
@@ -294,6 +302,7 @@ impl Flood {
         &mut self,
         around: &Around,
         abilities: &Abilities,
+        cells: u32,
         to: BlockPos,
         distance: u32,
         hurts: bool,
@@ -305,15 +314,13 @@ impl Flood {
             .trailing_ones()
             .min(60)
             .min(abilities.max_drop() as u32);
-        let reached = clear & clear >> 1 & ((2 << highest) - 1);
+        let open = |clear: u64| (1..cells).fold(clear, |open, up| open & clear >> up);
+        let reached = open(clear) & ((2 << highest) - 1);
         let hangs = around.rows(HERE, |column| column.node & !column.stand);
         let climbs = (around.specials(HERE, |special| special.climb) & hangs) >> 3;
         let climbs = (HERE, climbs & ((2 << highest) - 1));
         let stands = |side: usize| around.rows(side, |column| column.stand) >> 3 & reached;
-        let open = CARDINAL.map(|side| {
-            let clear = around.rows(side, |column| column.clear) >> 3;
-            clear & clear >> 1
-        });
+        let open = CARDINAL.map(|side| open(around.rows(side, |column| column.clear) >> 3));
         let straight = CARDINAL.map(|side| (side, stands(side)));
         let diagonal = BESIDE.map(|(side, [x, z])| (side, stands(side) & open[x] & open[z]));
         let sides = straight.into_iter().chain(diagonal).chain([climbs]);
@@ -323,7 +330,7 @@ impl Flood {
                 from &= from - 1;
                 let drop = up + 1;
                 let damage = if hurts {
-                    (drop - abilities.safe_fall).max(0) as u32
+                    abilities.fall_damage(f64::from(drop)) as u32
                 } else {
                     0
                 };

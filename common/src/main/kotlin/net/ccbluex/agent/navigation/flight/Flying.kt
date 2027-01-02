@@ -159,8 +159,9 @@ internal class Flying(private val context: NavigationContext) {
         }
 
         val limits = Limits(maxLength, maxVisitedNodes = MAX_EXPANSIONS)
+        val traits = context.body.player.motionTraits()
         routes.request(position, NearDestination(goal, radius), maxLength, abilities.control) { terrain, searchGoal ->
-            nativeFlight(terrain, position, searchGoal, abilities, limits)
+            nativeFlight(terrain, position, searchGoal, abilities, limits, traits)
                 ?: RouteSearch(terrain, position, searchGoal, abilities, limits)
         }
         stuck = false

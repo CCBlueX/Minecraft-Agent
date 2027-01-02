@@ -50,6 +50,13 @@ public interface Player : LivingEntity {
 
     public fun entityInteractionRange(): Double
 
+    /**
+     * What its attributes add to the speed of any tool that suits a block, without what the held tool gives itself.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val miningEfficiency: Double
+
     public val isShiftKeyDown: Boolean
 
     public val isCrouching: Boolean
@@ -309,6 +316,9 @@ public class MobEffectInstance(
  */
 public object MobEffects {
     @JvmField public val SPEED: MobEffect = MobEffect.of("speed")
+    @JvmField public val HASTE: MobEffect = MobEffect.of("haste")
+    @JvmField public val MINING_FATIGUE: MobEffect = MobEffect.of("mining_fatigue")
+    @JvmField public val CONDUIT_POWER: MobEffect = MobEffect.of("conduit_power")
     @JvmField public val STRENGTH: MobEffect = MobEffect.of("strength")
     @JvmField public val INSTANT_HEALTH: MobEffect = MobEffect.of("instant_health")
     @JvmField public val REGENERATION: MobEffect = MobEffect.of("regeneration")
@@ -344,10 +354,13 @@ public object Attributes {
     @JvmField public val ATTACK_SPEED: Attribute = Attribute.of("attack_speed")
     @JvmField public val ARMOR: Attribute = Attribute.of("armor")
     @JvmField public val ARMOR_TOUGHNESS: Attribute = Attribute.of("armor_toughness")
+    @JvmField public val BLOCK_BREAK_SPEED: Attribute = Attribute.of("block_break_speed")
     @JvmField public val JUMP_STRENGTH: Attribute = Attribute.of("jump_strength")
+    @JvmField public val MINING_EFFICIENCY: Attribute = Attribute.of("mining_efficiency")
     @JvmField public val MOVEMENT_SPEED: Attribute = Attribute.of("movement_speed")
     @JvmField public val SAFE_FALL_DISTANCE: Attribute = Attribute.of("safe_fall_distance")
     @JvmField public val SNEAKING_SPEED: Attribute = Attribute.of("sneaking_speed")
     @JvmField public val STEP_HEIGHT: Attribute = Attribute.of("step_height")
+    @JvmField public val SUBMERGED_MINING_SPEED: Attribute = Attribute.of("submerged_mining_speed")
     @JvmField public val ENTITY_INTERACTION_RANGE: Attribute = Attribute.of("entity_interaction_range")
 }

@@ -21,6 +21,7 @@ package net.ccbluex.agent.world
 
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
+import kotlin.math.pow
 
 private val V1_8_AXIS_ORDER = listOf(Direction.Axis.Y, Direction.Axis.X, Direction.Axis.Z)
 
@@ -52,6 +53,21 @@ public enum class Mechanics(public val maxPacketsPerTick: Int, public val isMove
      * @agent claude-opus-5-6
      */
     internal val hasLowPoses: Boolean get() = this != V1_8
+
+    /**
+     * What Mining Fatigue of [amplifier] leaves of a mining speed.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun fatigue(amplifier: Int): Float = when (this) {
+        MODERN -> 0.3.pow(amplifier + 1).toFloat()
+        V1_8 -> when (amplifier) {
+            0 -> 0.3f
+            1 -> 0.09f
+            2 -> 0.0027f
+            else -> 8.1E-4f
+        }
+    }
 
     /**
      * The order the server moves a player along the axes of [movement]: 26.4.1 moves y, then the longer of x and z

@@ -34,14 +34,16 @@ pub(super) struct Track {
     points: Vec<DVec3>,
     pub steps: Vec<Step>,
     left: Vec<f64>,
+    headroom: f64,
 }
 
 impl Track {
-    pub fn new(route: Route) -> Self {
+    pub fn new(route: Route, max_rise: f64) -> Self {
         let mut track = Self {
             points: vec![route.start],
             steps: route.steps,
             left: Vec::new(),
+            headroom: max_rise.max(1.25) + 0.05,
         };
         track.sum();
         track
@@ -105,7 +107,7 @@ impl Track {
             ((pos.y - from.y) / (to.y - from.y), (0.3, 0.3))
         } else {
             let along = (pos - from).with_y(0.0).dot(way) / way.length_squared();
-            (along, (0.6, 1.3))
+            (along, (0.6, self.headroom))
         };
         let along = if along.is_finite() {
             along.clamp(0.0, 1.0)

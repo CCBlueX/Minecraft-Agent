@@ -20,8 +20,6 @@ package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -133,7 +131,7 @@ internal class Flights(private val traits: MotionTraits) {
         return airTime(speed * restitution, rise, OPEN) > 0
     }
 
-    private fun fallFaster(speed: Double): Double = (speed + DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
+    private fun fallFaster(speed: Double): Double = -traits.fall(-speed)
 
     /**
      * The ticks until a player running off an edge lands [fall] lower, 0 where it does not.
@@ -174,7 +172,7 @@ internal class Flights(private val traits: MotionTraits) {
                 height = room
                 motion = 0.0
             }
-            motion = (motion - DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
+            motion = traits.fall(motion)
         }
         return 0
     }

@@ -17,10 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::Terrain;
 use super::chunk::{Column, Special};
 use super::heights::{Body, Fill};
 use super::rules::{cells_of, class, shape_class};
-use super::{CROUCH_HEIGHT, HEIGHT, SWIM_HEIGHT, Terrain};
 use crate::math::{BlockPos, IVec3};
 use crate::world::{Cell, Section};
 use smallvec::SmallVec;
@@ -183,7 +183,8 @@ fn fill_of<'a>(terrain: &'a Terrain, cells: &[Cells], at: BlockPos, y: i32) -> F
 /// @agent claude-opus-5-6
 pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
     let has_low_poses = terrain.region.mechanics().has_low_poses();
-    let can_dive = has_low_poses && terrain.passage.can_sprint;
+    let dimensions = &terrain.dimensions;
+    let can_dive = has_low_poses && terrain.passage.can_sprint && dimensions.swim_height <= 1.0;
     let mut below = (0, 0);
     for index in 0..cells.len() {
         let Cells {
@@ -193,14 +194,26 @@ pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
             ..
         } = cells[index];
         let above = cells.get(index + 1);
-        let up = |here: u64, class: fn(&Cells) -> u64| here >> 1 | above.map_or(0, class) << 63;
+        let up_by = |here: u64, class: fn(&Cells) -> u64, cells: u32| {
+            here >> cells | above.map_or(0, class) << (64 - cells)
+        };
+        let up = |here: u64, class: fn(&Cells) -> u64| up_by(here, class, 1);
+        let over = |here: u64, class: fn(&Cells) -> u64, cells: u32| {
+            (1..cells).map(move |cells| up_by(here, class, cells))
+        };
         let solid_below = (column.solid | carries) << 1 | below.0;
         let shaped_below = special.shaped << 1 | below.1;
         below = ((column.solid | carries) >> 63, special.shaped >> 63);
 
         let clear_above = up(column.clear, |cells| cells.column.clear);
-        let tall = column.clear & clear_above;
-        let slow = shaped_below | special.shaped | up(special.shaped, |cells| cells.special.shaped);
+        let clear = over(column.clear, |cells| cells.column.clear, dimensions.cells);
+        let tall = clear.fold(column.clear, |tall, clear| tall & clear);
+        let shaped = over(
+            special.shaped,
+            |cells| cells.special.shaped,
+            dimensions.cells,
+        );
+        let slow = shaped.fold(shaped_below | special.shaped, |slow, shaped| slow | shaped);
         let water_above = up(special.water, |cells| cells.special.water);
         let submerged = special.water & (water_above | !clear_above);
         let wet_or_climb = special.water | special.climb;
@@ -210,6 +223,15 @@ pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
         let mut next = special;
         let mut stand = solid_below & tall & !slow;
         let mut raises = SmallVec::new();
+        if has_low_poses && dimensions.crouch_cells < dimensions.cells {
+            let clear = over(
+                column.clear,
+                |cells| cells.column.clear,
+                dimensions.crouch_cells,
+            );
+            let low = clear.fold(column.clear, |low, clear| low & clear);
+            next.crouch |= solid_below & low & !tall & !slow & !wet_or_climb;
+        }
 
         let mut left = slow & (column.clear | special.shaped);
         while left != 0 {
@@ -223,23 +245,27 @@ pub(super) fn derive(terrain: &Terrain, at: BlockPos, cells: &mut [Cells]) {
                     fill_of(terrain, cells, at, below)
                 }
             };
-            let body = Body { y, fill: &fill };
+            let body = Body {
+                y,
+                fill: &fill,
+                dimensions,
+            };
             let bottom = f64::from(y);
             let is_wet_or_climb = wet_or_climb & bit != 0;
-            if is_wet_or_climb && body.fits(bottom, HEIGHT) {
+            if is_wet_or_climb && body.fits(bottom, dimensions.height) {
                 room |= bit;
             }
-            if can_dive && submerged & bit != 0 && body.fits(bottom, SWIM_HEIGHT) {
+            if can_dive && submerged & bit != 0 && body.fits(bottom, dimensions.swim_height) {
                 low |= bit;
             }
-            let mut top = body.top(HEIGHT);
+            let mut top = body.top(dimensions.height);
             if let Some(top) = top {
                 stand |= bit;
                 if body.is_bowl(top) {
                     next.bowl |= bit;
                 }
             } else if has_low_poses && !is_wet_or_climb {
-                top = body.top(CROUCH_HEIGHT);
+                top = body.top(dimensions.crouch_height);
                 if top.is_some() {
                     next.crouch |= bit;
                 }

@@ -26,7 +26,7 @@ import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.v26_4_1.nativeRegistry
-import net.ccbluex.agent.v26_4_1.nativeTraits
+import net.ccbluex.agent.v26_4_1.motionTraits
 import net.ccbluex.agent.v26_4_1.putChunk
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toNative
@@ -109,7 +109,7 @@ class NativePlayerTest {
                 repeat(TICKS) { tick ->
                     if (random.nextInt(5) == 0) input = randomInput(random)
                     val before = describe(game)
-                    val traits = game.nativeTraits().copy(sprintWindow = 0)
+                    val traits = game.motionTraits().copy(sprintWindow = 0)
                     game.input = SimulatedInput(
                         input.keys,
                         forceStayOnGroundSurface = input.ledgeStop == LedgeStop.ALWAYS,

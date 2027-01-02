@@ -20,7 +20,6 @@
 package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import kotlin.math.abs
 
 private const val SUPPORT_EPSILON = 1.0E-6
@@ -58,8 +57,8 @@ internal class Support {
      *
      * @agent claude-opus-5-6
      */
-    fun isUnder(feetX: Double, feetZ: Double): Boolean =
-        abs(x + 0.5 - feetX) < 0.5 + HALF_WIDTH && abs(z + 0.5 - feetZ) < 0.5 + HALF_WIDTH
+    fun isUnder(feetX: Double, feetZ: Double, halfWidth: Double): Boolean =
+        abs(x + 0.5 - feetX) < 0.5 + halfWidth && abs(z + 0.5 - feetZ) < 0.5 + halfWidth
 
     fun copyFrom(other: Support) {
         x = other.x
@@ -69,18 +68,22 @@ internal class Support {
     }
 
     /**
-     * Entity.checkSupportingBlock: the block right below feet at [feetX] [feetY] [feetZ] closest to them, looked for
-     * [backX] [backZ] back.
+     * Entity.checkSupportingBlock: the block right below the feet of [motion] closest to them, looked for [backX]
+     * [backZ] back.
      *
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    fun find(colliders: BlockColliders, feetX: Double, feetY: Double, feetZ: Double, backX: Double, backZ: Double) {
-        val minX = feetX - backX - HALF_WIDTH
+    fun find(motion: PlayerMotion, backX: Double, backZ: Double) {
+        val colliders = motion.colliders
+        val feetX = motion.x
+        val feetY = motion.y
+        val feetZ = motion.z
+        val minX = feetX - backX - motion.halfWidth
         val minY = feetY - SUPPORT_EPSILON
-        val minZ = feetZ - backZ - HALF_WIDTH
-        val maxX = minX + 2 * HALF_WIDTH
-        val maxZ = minZ + 2 * HALF_WIDTH
+        val minZ = feetZ - backZ - motion.halfWidth
+        val maxX = minX + 2 * motion.halfWidth
+        val maxZ = minZ + 2 * motion.halfWidth
         var best = Double.MAX_VALUE
         var probeSet = false
         exists = false

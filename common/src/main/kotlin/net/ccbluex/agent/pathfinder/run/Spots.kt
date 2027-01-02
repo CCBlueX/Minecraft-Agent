@@ -99,7 +99,7 @@ internal class Spots(
         (under(motion) ?: around(motion.blockPosition, ::known))?.takeIf { it.left < Float.MAX_VALUE }
 
     private fun under(motion: PlayerMotion): Spot? {
-        val reach = PlayerMotion.HALF_WIDTH - TOLERANCE
+        val reach = motion.halfWidth - TOLERANCE
         val y = Mth.floor(motion.y + TOLERANCE)
         var nearest: Spot? = null
         var distance = Double.MAX_VALUE

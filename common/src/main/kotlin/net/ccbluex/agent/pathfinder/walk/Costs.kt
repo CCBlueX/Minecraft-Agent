@@ -19,11 +19,10 @@
 
 package net.ccbluex.agent.pathfinder.walk
 
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import kotlin.math.ceil
 
 /**
@@ -80,7 +79,7 @@ public object Costs {
         var tick = 0
         for (blocks in ticks.indices) {
             while (distance < blocks) {
-                velocity = (velocity + DEFAULT_BASE_GRAVITY) * BASE_VERTICAL_AIR_DRAG
+                velocity = -MotionTraits.DEFAULT.fall(-velocity)
                 distance += velocity
                 tick++
             }

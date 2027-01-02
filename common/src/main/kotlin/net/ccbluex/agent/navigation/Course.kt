@@ -147,9 +147,10 @@ internal class Course(
      */
     private fun isStraight(from: Vec3, goal: Vec3, stopDistance: Double): Boolean {
         val safeFall = context.safeFall()
+        val traits = player.motionTraits()
         val isBlocked = try {
             val blocks = (body.level as? NativeLevel)?.liveBlocks
-            val terrain = blocks?.terrainAt(player.blockPosition(), canSprint = true)
+            val terrain = blocks?.terrainAt(player.blockPosition(), traits)
             terrain?.isStraightWalkBlocked(from, goal, stopDistance, safeFall)
         } catch (e: NativeException) {
             context.logger.warn("The native library did not check the way", e)
@@ -161,7 +162,7 @@ internal class Course(
         val isLong = isBlocked == false && !from.closerThan(goal, 8.0)
         val near = if (isLong) from.add(goal.subtract(from).normalize().scale(8.0)) else goal
         val distance = if (isLong) 3.0 else stopDistance
-        val isClear = isStraightWalkable(Terrain.live(body.level), from, near, distance, safeFall)
+        val isClear = isStraightWalkable(Terrain.live(body.level, traits), from, near, distance, safeFall)
         if (isClear) clearAt = player.tickCount
         return isClear
     }

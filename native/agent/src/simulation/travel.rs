@@ -27,15 +27,6 @@ use crate::world::{BlockKind, Mechanics};
 use std::f64::consts::PI;
 
 impl Player {
-    pub(super) fn effective_gravity(&self, tick: &Tick, dy: f64) -> f64 {
-        let traits = tick.motion.traits();
-        if traits.has_slow_falling && dy <= 0.0 {
-            traits.gravity.min(0.01)
-        } else {
-            traits.gravity
-        }
-    }
-
     pub(super) fn vertical_drag(&self, tick: &Tick) -> f32 {
         modified(0.98, tick.motion.traits().air_drag_modifier)
     }
@@ -127,7 +118,7 @@ impl Player {
             let is_inside = self.pos.y > f64::from(tick.region.min_y());
             dy = if is_inside { -0.1 } else { 0.0 };
         } else {
-            dy -= self.effective_gravity(tick, self.delta_movement.y);
+            dy -= traits.effective_gravity(self.delta_movement.y);
         }
         let drag = f64::from(friction * modified(0.91, traits.air_drag_modifier));
         self.delta_movement.x *= drag;
@@ -153,7 +144,10 @@ impl Player {
 
     fn travel_in_water(&mut self, tick: &Tick, is_slow: bool) -> Moved {
         let traits = tick.motion.traits();
-        let gravity = self.effective_gravity(tick, self.delta_movement.y);
+        let gravity = tick
+            .motion
+            .traits()
+            .effective_gravity(self.delta_movement.y);
         let is_falling = self.delta_movement.y <= 0.0;
         let old_y = self.pos.y;
         let mut drag: f32 = if self.is_sprinting { 0.9 } else { 0.8 };
@@ -183,7 +177,10 @@ impl Player {
     }
 
     fn travel_in_lava(&mut self, tick: &Tick, is_slow: bool, fluids: &Fluids) -> Moved {
-        let gravity = self.effective_gravity(tick, self.delta_movement.y);
+        let gravity = tick
+            .motion
+            .traits()
+            .effective_gravity(self.delta_movement.y);
         let is_falling = self.delta_movement.y <= 0.0;
         let old_y = self.pos.y;
         self.push_by_keys(tick, is_slow, 0.02);

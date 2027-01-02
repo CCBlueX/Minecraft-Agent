@@ -19,6 +19,7 @@
 
 use crate::math::{BlockPos, DVec3, IVec3};
 use crate::navigation::{Flying, Gliding, Rotation};
+use crate::pathfinder::glide::Rockets;
 use crate::pathfinder::terrain::{Passage, Rules, Terrain};
 use crate::simulation::{Input, Motion, MotionTraits, Player};
 use crate::testing::{AIR, Landscape, STONE, WATER, world};
@@ -121,6 +122,15 @@ struct Glide {
 }
 
 /// @agent claude-opus-5-6
+fn rockets(left: u32) -> Rockets {
+    Rockets {
+        left,
+        burn_ticks: 20,
+        boost_ticks: 0,
+    }
+}
+
+/// @agent claude-opus-5-6
 fn glide(terrain: &Arc<Terrain>, mut player: Player, target: DVec3) -> Glide {
     let traits = MotionTraits {
         can_glide: true,
@@ -129,14 +139,14 @@ fn glide(terrain: &Arc<Terrain>, mut player: Player, target: DVec3) -> Glide {
     let motion = Motion::new(Mechanics::V26_4_1, traits);
     let mut gliding = Gliding::new(target, 1.0);
     let mut sides = [0, 5].map(|gap| ServerSide::new(player, gap));
-    let (mut rockets, mut burns, mut ticks, mut grounded) = (16, 0, 0, 0);
+    let (mut left, mut burns, mut ticks, mut grounded) = (16, 0, 0, 0);
     while !gliding.has_landed(&player, terrain) {
         if let Some(search) = gliding.next_search(&player, terrain) {
             gliding.accept(search(), &player);
         }
-        let input = gliding.tick(&player, &motion, terrain, rockets);
+        let input = gliding.tick(&player, &motion, terrain, rockets(left));
         if gliding.fires_rocket() {
-            rockets -= 1;
+            left -= 1;
             burns = 24;
         }
         player.rockets = u8::from((1..23).contains(&burns));
@@ -154,7 +164,7 @@ fn glide(terrain: &Arc<Terrain>, mut player: Player, target: DVec3) -> Glide {
     Glide {
         missed: player.pos.distance(target),
         hurt: sides.iter().map(|side| side.hurt).fold(0.0, f64::max),
-        rockets,
+        rockets: left,
     }
 }
 
@@ -314,7 +324,7 @@ fn a_rocket_carries_a_glider_out_of_the_water() {
     player.is_fall_flying = true;
     player.on_ground = false;
     let mut gliding = Gliding::new(DVec3::new(50.5, 20.0, 32.5), 1.0);
-    gliding.tick(&player, &motion, &terrain, 0);
+    gliding.tick(&player, &motion, &terrain, Rockets::default());
     player.pos.y = 19.5;
     player.rockets = 1;
     assert!(!gliding.has_landed(&player, &terrain));

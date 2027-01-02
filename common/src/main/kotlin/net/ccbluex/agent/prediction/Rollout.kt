@@ -20,7 +20,7 @@
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.simulation.MotionTraits
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -44,6 +44,7 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     private val drive = minOf(1.0, kinematics.speed / 0.2)
     private var wasOnGround = kinematics.momentum.wasOnGround
 
+    val traits: MotionTraits get() = kinematics.sample.traits
     val speed: Double get() = hypot(vx, vz)
 
     fun run(): Trajectory {
@@ -132,7 +133,7 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     }
 
     fun jump() {
-        vy = LivingEntity.BASE_JUMP_POWER.toDouble()
+        vy = traits.jumpPower
         onGround = false
     }
 

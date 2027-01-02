@@ -22,7 +22,6 @@ package net.ccbluex.agent.navigation.walk
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.Player
 import kotlin.math.abs
@@ -138,15 +137,18 @@ internal class Stride {
     /**
      * [searched], the abilities a route was searched with, with [player] walking as fast as measured; [searched]
      * itself while that is within [SAME_PACE] of the walk it was searched for.
+     *
+     * @agent claude-opus-5-6
      */
     fun abilities(searched: WalkAbilities, player: Player): WalkAbilities {
-        val now = MotionTraits.capture(player)
-        val walkingSpeed = (now.walkingSpeed * factor).toFloat()
         val motion = searched.motion
-        if (abs(walkingSpeed / motion.walkingSpeed - 1f) < SAME_PACE && now.jumpPower == motion.jumpPower) {
-            return searched
-        }
-        return searched.withMotion(MotionTraits(walkingSpeed, now.jumpStrength, now.jumpBoostPower, now.mechanics))
+        val now = player.motionTraits().copy(canSprint = motion.canSprint, itemUse = null)
+        val walkingSpeed = (now.walkingSpeed * factor).toFloat()
+        val isAsFast = abs(walkingSpeed / motion.walkingSpeed - 1f) < SAME_PACE
+        val (walking, sprinting) = motion
+        if (isAsFast && now.copy(walkingSpeed = walking, sprintingSpeed = sprinting) == motion) return searched
+        val sprintingSpeed = (now.sprintingSpeed * factor).toFloat()
+        return searched.withMotion(now.copy(walkingSpeed = walkingSpeed, sprintingSpeed = sprintingSpeed))
     }
 
     /**

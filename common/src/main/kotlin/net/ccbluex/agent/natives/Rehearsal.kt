@@ -29,6 +29,7 @@ import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
+import net.ccbluex.agent.simulation.MotionTraits
 import java.lang.foreign.Arena
 
 /**
@@ -41,7 +42,7 @@ internal fun rehearse(registry: NativeRegistry) {
         world.putAir(0, 0, 0)
         val (from, to) = BlockPos(7, 4, 8) to BlockPos(8, 4, 8)
         val terrain = world.region(from, to).use {
-            it.toTerrain(Arena.ofAuto(), registry.rules, canOpenDoors = true, canSprint = true).also(::buildTerrain)
+            it.toTerrain(Arena.ofAuto(), MotionTraits.DEFAULT, canOpenDoors = true, registry.rules).also(::buildTerrain)
         }
         val (start, end) = Vec3.atBottomCenterOf(from) to Vec3.atBottomCenterOf(to)
         val step = Step(from, to, Move.TRAVERSE, end, emptyList(), emptyList(), emptyList(), cost = 1.0)
@@ -58,7 +59,7 @@ internal fun rehearse(registry: NativeRegistry) {
         )
         val route = Route(start, listOf(step), canReach = true, abilities)
         val body = NativeBody()
-        NativeTraits().write(body.traits)
+        MotionTraits.DEFAULT.write(body.traits)
         val keys = MovementKeys()
         repeat(200) {
             world.region(from, to).use { it.updateTerrain(terrain) }

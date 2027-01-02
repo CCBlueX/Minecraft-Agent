@@ -30,8 +30,8 @@ import net.ccbluex.agent.natives.NativePlayer
 import net.ccbluex.agent.natives.NativeRegistry
 import net.ccbluex.agent.natives.NativeShape
 import net.ccbluex.agent.natives.NativeState
-import net.ccbluex.agent.natives.NativeTraits
 import net.ccbluex.agent.natives.NativeWorld
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.block.FluidState
 import org.slf4j.LoggerFactory
@@ -74,7 +74,7 @@ private fun walk(): Vec3 {
                 shift = false,
                 sprint = false,
             )
-            region.tick(player, NativeTraits(), listOf(NativeInput(forward, 0f)))
+            region.tick(player, MotionTraits.DEFAULT, listOf(NativeInput(forward, 0f)))
         }
     }
     return player.pos

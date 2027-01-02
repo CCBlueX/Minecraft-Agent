@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.UUID
@@ -154,7 +155,6 @@ public interface Entity {
         public const val SWIMMING_BB_HEIGHT: Float = 0.6f
         public const val DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2: Float = 0.2f
         public const val DELTA_AFFECTED_BY_BLOCKS_BELOW_0_5: Double = 0.500001
-        public const val BASE_SAFE_FALL_DISTANCE: Int = 3
         public const val TOTAL_AIR_SUPPLY: Int = 300
     }
 }
@@ -210,7 +210,10 @@ public interface LivingEntity : Entity {
 
     public val isSleeping: Boolean
 
-    public val jumpBoostPower: Float
+    /**
+     * What moves it now: attributes, effects and what it wears and uses. Call on the game thread.
+     */
+    public fun motionTraits(): MotionTraits
 
     public val lastHurtByMob: LivingEntity?
 
@@ -227,8 +230,6 @@ public interface LivingEntity : Entity {
 
     public companion object {
         public const val MIN_MOVEMENT_DISTANCE: Double = 0.003
-        public const val DEFAULT_BASE_GRAVITY: Double = 0.08
-        public const val BASE_JUMP_POWER: Float = 0.42f
         public const val BASE_HORIZONTAL_AIR_DRAG: Float = 0.91f
         public const val BASE_VERTICAL_AIR_DRAG: Float = 0.98f
         public const val FLYING_AIR_DRAG: Float = 0.91f

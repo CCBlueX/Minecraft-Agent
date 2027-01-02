@@ -19,6 +19,7 @@
 
 use crate::error::{Error, guard};
 use crate::memory::{array, free, get, get_mut};
+use crate::numbers::within;
 use minecraft_agent::math::{BlockPos, DVec3};
 use minecraft_agent::pathfinder::terrain::{self, Host, Passage, Rules, Terrain};
 use minecraft_agent::pathfinder::walk::is_straight_walk_blocked;
@@ -141,6 +142,8 @@ pub unsafe extern "C" fn ma_terrain_new(
     rules: *const Arc<Rules>,
     can_open_doors: u8,
     can_sprint: u8,
+    scale: f32,
+    step_height: f32,
     out: *mut *mut Arc<Terrain>,
 ) -> i32 {
     guard(|| unsafe {
@@ -150,6 +153,8 @@ pub unsafe extern "C" fn ma_terrain_new(
         let passage = Passage {
             can_open_doors: can_open_doors != 0,
             can_sprint: can_sprint != 0,
+            scale: within(f64::from(scale), 0.0625, 16.0) as f32,
+            step_height: within(f64::from(step_height), 0.0, 10.0) as f32,
         };
         let terrain = Terrain::new(region, rules, passage);
         *out = Box::into_raw(Box::new(Arc::new(terrain)));

@@ -126,7 +126,7 @@ private fun Terrain.isSafeDrop(x: Int, y: Int, z: Int, level: Double, safeFall: 
 private fun Terrain.groundLevel(x: Double, z: Double, level: Double): Double {
     val blockX = Mth.floor(x)
     val blockZ = Mth.floor(z)
-    val step = Terrain.STEP_HEIGHT
+    val step = stepHeight
 
     for (y in Mth.floor(level + step) downTo Mth.floor(level - step)) {
         val height = standHeight(blockX, y, blockZ)

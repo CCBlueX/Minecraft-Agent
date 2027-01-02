@@ -21,7 +21,7 @@ use super::body::Rotation;
 use super::track::{Progress, Track};
 use super::turning::{Turning, press_towards};
 use crate::math::{BlockPos, DVec3, block_pos};
-use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
+use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::Move;
 use crate::simulation::{Input, Player};
 
@@ -46,6 +46,7 @@ pub(super) struct Pilot<'a> {
     pub jumps_early: bool,
     pub turning: Turning,
     pub jump_climbs: bool,
+    pub max_rise: f64,
 }
 
 impl Pilot<'_> {
@@ -140,8 +141,8 @@ impl Pilot<'_> {
                     0.95
                 };
                 step.kind != Move::Parkour
-                    && step.feet.y - pos.y > STEP_HEIGHT
-                    && step.feet.y - pos.y < 1.3
+                    && step.feet.y - pos.y > self.terrain.dimensions().step_height
+                    && step.feet.y - pos.y < self.max_rise + 0.05
                     && way.length() < reach
             })
     }

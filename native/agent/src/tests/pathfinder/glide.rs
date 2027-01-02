@@ -22,16 +22,31 @@ use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::pathfinder::field::Fields;
 use crate::pathfinder::flight::Route;
 use crate::pathfinder::glide::airway::{self, Airway};
-use crate::pathfinder::glide::{Abilities, Landing, Passage, Rockets, Search, body};
+use crate::pathfinder::glide::{Abilities, Landing, Passage, Rockets, Search};
 use crate::pathfinder::route::{Goal, Limits, Near, Outcome, Stage};
 use crate::pathfinder::space::{Space, center};
 use crate::pathfinder::terrain::{self, Rules, Terrain};
-use crate::simulation::{Pitch, wrap_degrees, y_rot_towards};
+use crate::simulation::{Gravity, MotionTraits, Pitch, wrap_degrees, y_rot_towards};
 use crate::testing::{AIR, Landscape, STONE, world};
 use crate::world::{Mechanics, World};
 use fastrand::Rng;
 use rstest::rstest;
 use std::sync::Arc;
+
+const GRAVITY: Gravity = Gravity {
+    rising: 0.08,
+    sinking: 0.08,
+};
+
+const LOW_GRAVITY: Gravity = Gravity {
+    rising: 0.04,
+    sinking: 0.04,
+};
+
+const SLOW_FALLING: Gravity = Gravity {
+    rising: 0.08,
+    sinking: 0.01,
+};
 
 /// @agent claude-opus-5-6
 fn terrain(world: &World, size: IVec3) -> Arc<Terrain> {
@@ -42,7 +57,7 @@ fn terrain(world: &World, size: IVec3) -> Arc<Terrain> {
 
 /// @agent claude-opus-5-6
 fn find(terrain: &Arc<Terrain>, start: DVec3, goal: Near, is_stage: bool) -> Outcome<Route> {
-    let space = Space::new(Arc::clone(terrain), Airway::room(1.0, start));
+    let space = Space::new(Arc::clone(terrain), Airway::room(terrain, 1.0, start));
     let limits = Limits {
         max_nodes: 120_000,
         cancel: None,
@@ -78,7 +93,7 @@ fn is_rarely_dearer_than_kotlin(
     for seed in 0..2 {
         let terrain = terrain(&landscape.world(seed, size), size);
         let far = DVec3::splat(-1000.0);
-        let open = Space::new(Arc::clone(&terrain), Airway::room(1.0, far));
+        let open = Space::new(Arc::clone(&terrain), Airway::room(&terrain, 1.0, far));
         let cells: Vec<_> = (0..40_000)
             .map(|_| {
                 let (x, z) = (random.i32(4..108), random.i32(4..108));
@@ -94,7 +109,7 @@ fn is_rarely_dearer_than_kotlin(
                 radius: 2.0,
             };
             let start = center(from);
-            let space = Space::new(Arc::clone(&terrain), Airway::room(1.0, start));
+            let space = Space::new(Arc::clone(&terrain), Airway::room(&terrain, 1.0, start));
             let below = |pos: BlockPos| center(pos - IVec3::Y);
             if space.cross(&Airway, below(from), below(to)).is_some() {
                 continue;
@@ -160,7 +175,10 @@ fn find_far(terrain: &Arc<Terrain>, start: DVec3, kept: &[DVec3]) -> Route {
         radius: 2.0,
     };
     let stage = Stage::new(Arc::new(goal), start, 160.0, Arc::clone(terrain));
-    let space = Arc::new(Space::new(Arc::clone(terrain), Airway::room(1.0, start)));
+    let space = Arc::new(Space::new(
+        Arc::clone(terrain),
+        Airway::room(terrain, 1.0, start),
+    ));
     let limits = Limits {
         max_nodes: 120_000,
         cancel: None,
@@ -218,8 +236,8 @@ fn keeps_its_way_unless_another_is_clearly_cheaper() {
     assert!(hole_of(&find_far(&blocked, beside, &old.points)) < 48.0);
 }
 
-#[test]
-fn flies_through_a_winding_tunnel() {
+#[rstest]
+fn flies_through_a_winding_tunnel(#[values(GRAVITY, LOW_GRAVITY, SLOW_FALLING)] gravity: Gravity) {
     let size = IVec3::new(256, 64, 48);
     let terrain = terrain(
         &world(Mechanics::V26_4_1, IVec3::ZERO, size - 1, tunnel),
@@ -243,10 +261,13 @@ fn flies_through_a_winding_tunnel() {
     passage.follow(&route.points, true);
     let (mut position, mut delta) = (start, DVec3::new(0.6, 0.0, 0.1));
     for tick in 0..1000 {
-        let controls = passage.steer(&terrain, position, delta);
+        let controls = passage.steer(&terrain, position, delta, gravity);
         let pitch = Pitch::new(controls.x_rot);
-        delta = pitch.fall_fly(delta, controls.y_rot, controls.is_boosted);
-        let swept = body(position, 0.0).expand_towards(delta);
+        delta = pitch.fall_fly(delta, controls.y_rot, controls.is_boosted, gravity);
+        let swept = terrain
+            .dimensions()
+            .gliding(position, 0.0)
+            .expand_towards(delta);
         assert!(terrain.is_clear(&swept), "{tick}: {position}");
         position += delta;
         if position.distance(target) < 3.0 {
@@ -268,9 +289,8 @@ fn lands_next_to_the_goal() {
     let start = DVec3::new(20.5, 50.0, 24.5);
     let goal = DVec3::new(120.5, 4.0, 24.5);
     let abilities = Abilities {
-        rockets: 0,
-        rocket_ticks: 0,
         glide_ticks: 2000,
+        ..Abilities::of(&MotionTraits::default())
     };
     let outcome = Search::new(terrain, start, goal, 3.0, abilities).run();
     let Outcome::Found(route) = outcome else {
@@ -281,17 +301,18 @@ fn lands_next_to_the_goal() {
     assert_eq!(route.points.last(), Some(&route.landing));
 }
 
-#[test]
-fn circles_over_a_near_target() {
+#[rstest]
+fn circles_over_a_near_target(#[values(GRAVITY, LOW_GRAVITY, SLOW_FALLING)] gravity: Gravity) {
     let mut landing = Landing {
         target: DVec3::ZERO,
         rockets: Rockets::default(),
         approach: 0.0,
+        gravity,
     };
     let (mut position, mut delta) = (DVec3::new(0.0, 120.0, 10.0), DVec3::new(0.0, 0.0, 0.5));
-    for _ in 0..3000 {
+    for _ in 0..8000 {
         let controls = landing.steer(position, delta);
-        delta = Pitch::new(controls.x_rot).fall_fly(delta, controls.y_rot, false);
+        delta = Pitch::new(controls.x_rot).fall_fly(delta, controls.y_rot, false, gravity);
         position += delta;
         if position.y <= 0.0 {
             break;
@@ -395,9 +416,14 @@ fn fly(cave: &Cave) -> Flown {
                 _ => passage.follow(&[position, target], true),
             }
         }
-        let controls = passage.steer(&terrain, position, delta);
-        delta = Pitch::new(controls.x_rot).fall_fly(delta, controls.y_rot, false);
-        if !terrain.is_clear(&body(position, 0.0).expand_towards(delta)) {
+        let controls = passage.steer(&terrain, position, delta, GRAVITY);
+        delta = Pitch::new(controls.x_rot).fall_fly(delta, controls.y_rot, false, GRAVITY);
+        if !terrain.is_clear(
+            &terrain
+                .dimensions()
+                .gliding(position, 0.0)
+                .expand_towards(delta),
+        ) {
             let has_landed = (position + delta).distance(target) < 5.0 && delta.y >= -0.45;
             return Flown {
                 ticks,
@@ -407,7 +433,10 @@ fn fly(cave: &Cave) -> Flown {
         }
         position += delta;
         let is_near = position.distance(target) <= 8.0;
-        while !is_near && room > 0.0 && !terrain.is_clear(&body(position, room)) {
+        while !is_near
+            && room > 0.0
+            && !terrain.is_clear(&terrain.dimensions().gliding(position, room))
+        {
             room -= 0.05;
         }
     }

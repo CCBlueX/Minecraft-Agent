@@ -18,10 +18,11 @@
  */
 
 use super::Kinematics;
-use super::floor::{collides, is_grounded};
+use super::floor::Size;
 use super::mode::Mode;
-use super::momentum::{JUMP_POWER, drag, fall, push};
+use super::momentum::{drag, push};
 use crate::math::DVec3;
+use crate::simulation::Ascent;
 use crate::world::Region;
 
 /// @agent claude-opus-5-6
@@ -31,6 +32,8 @@ pub(super) struct Rollout {
     pub motion: DVec3,
     pub keys: DVec3,
     pub on_ground: bool,
+    pub size: Size,
+    pub ascent: Ascent,
     look: DVec3,
     was_on_ground: bool,
 }
@@ -46,6 +49,8 @@ impl Rollout {
                 false => momentum.keys,
             },
             on_ground: kinematics.sample.on_ground,
+            size: kinematics.sample.size,
+            ascent: kinematics.sample.ascent,
             look: kinematics.look(),
             was_on_ground: momentum.was_on_ground,
         };
@@ -58,7 +63,7 @@ impl Rollout {
         if sample.is_slowed {
             return;
         }
-        let is_grounded = is_grounded(region, self.pos);
+        let is_grounded = self.size.is_grounded(region, self.pos);
         if is_grounded && self.motion.y.abs() < 0.05 {
             self.on_ground = true;
             self.motion.y = 0.0;
@@ -111,7 +116,7 @@ impl Rollout {
 
     fn drift(&mut self, region: &Region) {
         self.motion *= 0.86;
-        if collides(region, self.pos + self.motion) {
+        if self.size.collides(region, self.pos + self.motion) {
             self.motion *= 0.3;
         } else {
             self.pos += self.motion;
@@ -126,7 +131,7 @@ impl Rollout {
     }
 
     pub fn jump(&mut self) {
-        self.motion.y = JUMP_POWER;
+        self.motion.y = self.ascent.jump_power;
         self.on_ground = false;
     }
 
@@ -138,7 +143,7 @@ impl Rollout {
 
     pub fn fall_to(&mut self, height: f64) {
         self.pos.y = height;
-        self.motion.y = fall(self.motion.y);
+        self.motion.y = self.ascent.after(self.motion.y);
     }
 
     pub fn speed(&self) -> f64 {

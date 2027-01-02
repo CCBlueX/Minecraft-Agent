@@ -20,7 +20,6 @@
 package net.ccbluex.agent.v26_4_1.fabric.gametest
 
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet
-import net.ccbluex.agent.v26_4_1.fabric.mixin.ClientInputAccessor
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.math.getInputYRot
 import net.ccbluex.agent.math.isMoving
@@ -31,11 +30,12 @@ import net.ccbluex.agent.pathfinder.walk.JumpTargets
 import net.ccbluex.agent.pathfinder.walk.Jumps
 import net.ccbluex.agent.pathfinder.walk.LeapInput
 import net.ccbluex.agent.pathfinder.walk.WalkAbilities
-import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
+import net.ccbluex.agent.v26_4_1.fabric.mixin.ClientInputAccessor
 import net.ccbluex.agent.v26_4_1.live
+import net.ccbluex.agent.v26_4_1.motionTraits
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.Input
@@ -201,7 +201,7 @@ internal object Parkour {
         waterFall = WATER_FALL,
         breakTicks = ToDoubleFunction { Double.POSITIVE_INFINITY },
         avoid = LongOpenHashSet(),
-        motion = MotionTraits.capture(player.toAgent()),
+        motion = player.motionTraits(),
     )
 
     private val LeapInput.isMoving: Boolean

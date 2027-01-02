@@ -70,7 +70,7 @@ pub struct Follower {
 impl Follower {
     pub fn new(route: Route, abilities: Arc<Abilities>, terrain: Arc<Terrain>) -> Self {
         Self {
-            track: Arc::new(Track::new(route)),
+            track: Arc::new(Track::new(route, abilities.traits.ascent().max_rise())),
             abilities,
             terrain,
             progress: Progress::default(),

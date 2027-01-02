@@ -18,6 +18,7 @@
  */
 
 use super::last_error;
+use super::search::TRAITS;
 use crate::fields::{Report, ma_fields_free, ma_fields_new};
 use crate::flight::{
     Flight, FlyAbilities, Landing, Query, ma_flight_advance, ma_flight_cancel, ma_flight_free,
@@ -27,13 +28,14 @@ use crate::glide::{
     Glide, Steering, ma_airway_new, ma_elytra_tick, ma_glide_new, ma_passage_follow,
     ma_passage_free, ma_passage_land, ma_passage_new, ma_passage_steer,
 };
+use crate::player::MotionTraits;
 use crate::search::Goal;
 use crate::terrain::ma_terrain_update;
 use minecraft_agent::math::{DVec3, IVec3};
 use minecraft_agent::pathfinder::field::Fields;
 use minecraft_agent::pathfinder::glide;
 use minecraft_agent::pathfinder::terrain::{Passage, Rules, Terrain};
-use minecraft_agent::simulation::Pitch;
+use minecraft_agent::simulation::{self, Pitch};
 use minecraft_agent::testing::{AIR, STONE, world};
 use minecraft_agent::world::Mechanics;
 use std::mem::{offset_of, size_of};
@@ -164,7 +166,7 @@ fn glides_down_to_the_goal() {
     };
     let (mut flight, mut landing) = (null_mut(), Landing::default());
     unsafe {
-        assert_eq!(ma_glide_new(&terrain, &glide, &raw mut flight), 0);
+        assert_eq!(ma_glide_new(&terrain, &glide, &TRAITS, &raw mut flight), 0);
         assert_eq!(ma_flight_advance(flight, u32::MAX), 1);
         assert_eq!(ma_flight_landing(flight, &raw mut landing), 1);
         let landing = DVec3::from_array(landing.pos);
@@ -179,9 +181,12 @@ fn steers_along_a_route() {
     let terrain = terrain();
     let (mut passage, target) = (null_mut(), [88.5, 30.0, 24.5]);
     let route = [[60.5, 40.0, 24.5], target];
+    let gravity = simulation::MotionTraits::default().gravities();
     let mut steering = Steering {
         position: route[0],
         delta: [1.0, 0.0, 0.0],
+        rising_gravity: gravity.rising,
+        sinking_gravity: gravity.sinking,
         rockets: 2,
         burn_ticks: 20,
         ..Steering::default()
@@ -193,8 +198,14 @@ fn steers_along_a_route() {
             assert_eq!(ma_passage_steer(passage, &terrain, &raw mut steering), 0);
             let (y_rot, x_rot) = (steering.y_rot, steering.x_rot);
             let expected = Pitch::new(x_rot);
-            let expected = expected.fall_fly(steering.delta.into(), y_rot, false);
-            ma_elytra_tick(&raw mut steering.delta, y_rot, x_rot, steering.is_boosted);
+            let expected = expected.fall_fly(steering.delta.into(), y_rot, false, gravity);
+            ma_elytra_tick(
+                &raw mut steering.delta,
+                y_rot,
+                x_rot,
+                steering.is_boosted,
+                0.08,
+            );
             if steering.is_boosted == 0 {
                 assert_eq!(DVec3::from_array(steering.delta), expected);
             }
@@ -213,9 +224,9 @@ fn keeps_the_layout_hosts_write() {
     assert_eq!(size_of::<Glide>(), 72);
     assert_eq!(size_of::<Landing>(), 40);
     assert_eq!(size_of::<Report>(), 40);
-    assert_eq!(size_of::<Steering>(), 88);
-    assert_eq!(offset_of!(Steering, rockets), 64);
-    assert_eq!(offset_of!(Steering, fires_rocket), 84);
+    assert_eq!(size_of::<Steering>(), 104);
+    assert_eq!(offset_of!(Steering, rockets), 80);
+    assert_eq!(offset_of!(Steering, fires_rocket), 100);
     assert_eq!(offset_of!(Report, backend), 36);
 }
 
@@ -250,6 +261,10 @@ fn bears_any_number() {
             glide_ticks: u32::MAX,
             reserved: 0,
         };
+        let traits = MotionTraits {
+            gravity: number,
+            ..TRAITS
+        };
         let out = |make: &dyn Fn(*mut *mut Flight) -> i32| {
             let mut flight = null_mut();
             assert_eq!(make(&raw mut flight), 0, "{number}");
@@ -264,7 +279,8 @@ fn bears_any_number() {
                 out(&|out| ma_airway_new(&terrain, fields, number, &QUERY, &GOAL, null(), 0, out)),
                 out(&|out| ma_airway_new(&terrain, fields, 1.0, &query, &goal, null(), 0, out)),
                 out(&|out| ma_airway_new(&terrain, fields, 1.0, &lost, &goal, null(), 0, out)),
-                out(&|out| ma_glide_new(&terrain, &glide, out)),
+                out(&|out| ma_glide_new(&terrain, &glide, &TRAITS, out)),
+                out(&|out| ma_glide_new(&terrain, &glide, &traits, out)),
             ]
         };
         for (index, flight) in flights.into_iter().enumerate() {
@@ -281,6 +297,7 @@ fn bears_any_number() {
         let mut steering = Steering {
             position: START,
             delta: [1.0, number, 0.0],
+            sinking_gravity: number,
             ..Steering::default()
         };
         unsafe {

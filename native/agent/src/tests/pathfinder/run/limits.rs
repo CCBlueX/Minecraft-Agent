@@ -22,7 +22,7 @@ use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::route::{Failure, Outcome};
 use crate::pathfinder::run::{Effort, Progress, Search, search};
 use crate::pathfinder::terrain::{Area, BlockRule, Host};
-use crate::simulation::{Input, Player};
+use crate::simulation::{Input, Motion, MotionTraits, Player};
 use crate::testing::{AIR, HONEY, STONE, WATER};
 use crate::world::Mechanics;
 use rstest::rstest;
@@ -270,4 +270,44 @@ fn waits_for_who_asked_for_it() {
     assert_eq!(search.progress().ticks(), ticks);
     assert!(search.advance(50_000).is_none());
     assert!(search.progress().ticks() > ticks);
+}
+
+/// @agent claude-opus-5-6
+fn ledge(pos: BlockPos) -> u16 {
+    let top = if pos.z < 5 { 9 } else { 11 };
+    if pos.y <= top { STONE } else { AIR }
+}
+
+/// @agent claude-opus-5-6
+fn gap(pos: BlockPos) -> u16 {
+    if pos.y == 9 && !(3..10).contains(&pos.z) {
+        STONE
+    } else {
+        AIR
+    }
+}
+
+/// @agent claude-opus-5-6
+fn cliff(pos: BlockPos) -> u16 {
+    let top = if pos.z < 3 { 9 } else { 2 };
+    if pos.y <= top { STONE } else { AIR }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::strong(MotionTraits { jump_strength: 0.6, ..MotionTraits::default() }, ledge, 12.0)]
+#[case::long_legged(MotionTraits { step_height: 2.0, ..MotionTraits::default() }, ledge, 12.0)]
+#[case::light(MotionTraits { gravity: 0.03, ..MotionTraits::default() }, gap, 10.0)]
+#[case::unhurt(MotionTraits { fall_damage_multiplier: 0.0, ..MotionTraits::default() }, cliff, 3.0)]
+#[case::tough(MotionTraits { safe_fall_distance: 8.0, ..MotionTraits::default() }, cliff, 3.0)]
+fn runs_as_far_as_its_traits_let_it(
+    #[case] traits: MotionTraits,
+    #[case] blocks: fn(BlockPos) -> u16,
+    #[case] y: f64,
+) {
+    let mut course = course(Mechanics::V26_4_1, blocks, DVec3::new(0.5, y, 14.5));
+    let plain = search(&course, &effort(1_000_000), &Progress::default());
+    assert!(matches!(plain, Outcome::Failed(_)), "{plain:?}");
+    course.motion = Motion::new(Mechanics::V26_4_1, traits);
+    solve(&course, 4_000_000);
 }

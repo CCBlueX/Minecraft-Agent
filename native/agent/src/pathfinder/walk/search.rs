@@ -43,6 +43,7 @@ pub struct Search {
     start: DVec3,
     limits: Limits,
     max_dive: u16,
+    max_rise: f64,
     line: Line,
     nodes: Nodes,
     open: BinaryHeap<Open>,
@@ -67,6 +68,7 @@ impl Search {
         let mut search = Self {
             jumps: jumps.then(|| Jumps::new(&terrain, &abilities)),
             line: Line::new(terrain.rules(), &abilities, &*goal),
+            max_rise: abilities.traits.ascent().max_rise(),
             terrain,
             abilities,
             goal,
@@ -256,7 +258,7 @@ impl Search {
             None if goal.is_goal(pos) => goal.remaining(pos) * abilities.walk(),
             None => line.estimate(pos, goal),
         };
-        let moves = Moves::new(terrain, abilities, pos);
+        let moves = Moves::new(terrain, abilities, self.max_rise, pos);
         moves.for_each(&mut |edge, changes| {
             let to = edge.to;
             let is_under = edge.is_underwater;
@@ -390,7 +392,7 @@ impl Search {
             .windows(2)
             .map(|ends| {
                 let jump = self.jump_edge(ends[0], ends[1]);
-                let moves = Moves::new(&self.terrain, &self.abilities, ends[0]);
+                let moves = Moves::new(&self.terrain, &self.abilities, self.max_rise, ends[0]);
                 moves.step(ends[1], jump.as_ref())
             })
             .collect::<Option<Vec<_>>>();
@@ -417,7 +419,7 @@ fn start_node(terrain: &Terrain, start: DVec3) -> BlockPos {
     if let Some(found) = here.into_iter().find(|pos| terrain.is_node(*pos)) {
         return found;
     }
-    let half = f64::from(0.6f32) / 2.0;
+    let half = terrain.dimensions().half_width;
     let mut best = (f64::MAX, node);
     for x in floor(start.x - half)..=floor(start.x + half) {
         for z in floor(start.z - half)..=floor(start.z + half) {

@@ -29,6 +29,7 @@ import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.terrain.isDryClear
 import net.ccbluex.agent.pathfinder.terrain.isHarmless
 import net.ccbluex.agent.simulation.ElytraMotion
+import net.ccbluex.agent.simulation.MotionTraits
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -65,6 +66,7 @@ public class Passage(
      * Whether the target in the air is close enough along the route to fly right through it.
      */
     private var passesTarget = false
+    private var traits = MotionTraits.DEFAULT
     private var bestCost = Double.POSITIVE_INFINITY
     private var bestYRot = 0f
     private var bestXRot = 0f
@@ -97,7 +99,8 @@ public class Passage(
     /**
      * @agent gemini-4-neon
      */
-    override fun steer(position: Vec3, deltaMovement: Vec3): Controls {
+    override fun steer(position: Vec3, deltaMovement: Vec3, traits: MotionTraits): Controls {
+        this.traits = traits
         if (points.isEmpty()) {
             setPoints(listOf(position), reachesTarget = true)
         }
@@ -190,7 +193,7 @@ public class Passage(
         var closest = Double.MAX_VALUE
         for (tick in 1..HORIZON_TICKS) {
             val look = if (tick <= TURN_TICKS) yRot else bearing(position, lookAhead(at, motion.length()))
-            motion = ElytraMotion.updateFallFlyingMovement(motion, look, xRot, tick <= rockets.boostTicks)
+            motion = ElytraMotion.updateFallFlyingMovement(motion, look, xRot, tick <= rockets.boostTicks, traits)
             val next = position.add(motion)
             if (passesTarget) closest = minOf(closest, next.distanceToSqr(target))
 

@@ -35,20 +35,26 @@ import kotlin.math.abs
  */
 internal class Ground(private val level: Level, private val player: Entity?) {
 
+    private val halfWidth = (player?.bbWidth ?: 0.6f) / 2.0 - 0.005
+    private val height = (player?.bbHeight ?: 1.8f) - 0.02
+
     private val shapes = Long2ObjectOpenHashMap<VoxelShape>()
 
     fun collides(x: Double, y: Double, z: Double): Boolean = isInBlock(
-        AABB(x - HALF_WIDTH, y + 0.01, z - HALF_WIDTH, x + HALF_WIDTH, y + 1.78, z + HALF_WIDTH),
+        AABB(x - halfWidth, y + 0.01, z - halfWidth, x + halfWidth, y + height, z + halfWidth),
     )
 
-    fun isGrounded(pos: Vec3): Boolean = isInBlock(
-        AABB(pos.x - 0.305, pos.y - 0.05, pos.z - 0.305, pos.x + 0.305, pos.y + 0.01, pos.z + 0.305),
-    )
+    fun isGrounded(pos: Vec3): Boolean {
+        val reach = halfWidth + 0.01
+        return isInBlock(
+            AABB(pos.x - reach, pos.y - 0.05, pos.z - reach, pos.x + reach, pos.y + 0.01, pos.z + reach),
+        )
+    }
 
     fun floorBelow(x: Double, y: Double, z: Double, maxDrop: Double, maxRise: Double): Double? {
         var highest = Double.NEGATIVE_INFINITY
-        for (blockX in Mth.floor(x - HALF_WIDTH)..Mth.floor(x + HALF_WIDTH)) {
-            for (blockZ in Mth.floor(z - HALF_WIDTH)..Mth.floor(z + HALF_WIDTH)) {
+        for (blockX in Mth.floor(x - halfWidth)..Mth.floor(x + halfWidth)) {
+            for (blockZ in Mth.floor(z - halfWidth)..Mth.floor(z + halfWidth)) {
                 highest = maxOf(highest, columnTop(blockX, blockZ, lowest = y - maxDrop, highest = y + maxRise))
             }
         }
@@ -102,8 +108,6 @@ internal class Ground(private val level: Level, private val player: Entity?) {
     }
 
     private companion object {
-        const val HALF_WIDTH = 0.295
-
         val STEPS = listOf(
             0.55 to 0.0, -0.55 to 0.0, 0.0 to 0.55, 0.0 to -0.55,
             0.55 to 0.55, 0.55 to -0.55, -0.55 to 0.55, -0.55 to -0.55,

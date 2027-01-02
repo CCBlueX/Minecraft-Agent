@@ -113,7 +113,7 @@ public class JumpTargets(
     /**
      * How much higher than a jump from the ground a take-off moving up at [upward] already gets.
      */
-    public fun lift(upward: Double): Double = MotionTraits.rise(maxOf(upward, traits.jumpPower)) - traits.jumpHeight
+    public fun lift(upward: Double): Double = traits.rise(maxOf(upward, traits.jumpPower)) - traits.jumpHeight
 
     /**
      * Whether [offset] at [ty], [rise] up, is a jump from [x] [y] [z], standing at [height], across a gap and not a

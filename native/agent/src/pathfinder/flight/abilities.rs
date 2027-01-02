@@ -19,6 +19,7 @@
 
 use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::pathfinder::space::{Body, Room, Space, Travel, center};
+use crate::pathfinder::terrain::Terrain;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -46,11 +47,12 @@ impl Abilities {
         }
     }
 
-    pub fn room(&self) -> Room {
+    pub fn room(&self, terrain: &Terrain) -> Room {
+        let size = terrain.dimensions();
         let body = Body {
-            half_width: f64::from(0.6f32) / 2.0,
+            half_width: size.half_width,
             below: 0.0,
-            above: f64::from(1.8f32),
+            above: size.height,
             is_dry: false,
         };
         Room {

@@ -57,13 +57,9 @@ pub struct Gliding {
 
 impl Gliding {
     pub fn new(target: DVec3, radius: f64) -> Self {
-        let rockets = Rockets {
-            burn_ticks: 20,
-            ..Rockets::default()
-        };
         Self {
             target,
-            passage: Passage::new(target, rockets, CLEARANCE, false),
+            passage: Passage::new(target, Rockets::default(), CLEARANCE, false),
             landing: Landing::default(),
             shadow: Shadow::default(),
             boosts_in: 0,
@@ -141,7 +137,8 @@ impl Gliding {
         let terrain = Arc::clone(terrain);
         let route = self.route.clone();
         Some(Box::new(move || {
-            let space = Arc::new(Space::new(terrain, Airway::room(CLEARANCE, start)));
+            let room = Airway::room(&terrain, CLEARANCE, start);
+            let space = Arc::new(Space::new(terrain, room));
             let (goal, fields) = (order.goal, order.fields);
             let (is_stage, limits) = (order.is_stage, order.limits);
             let mut search = Search::new(space, CLEARANCE, start, goal, is_stage, fields, limits);
@@ -175,7 +172,7 @@ impl Gliding {
         player: &Player,
         motion: &Motion,
         terrain: &Terrain,
-        rockets: u32,
+        rockets: Rockets,
     ) -> Input {
         self.boosts_in = self.boosts_in.saturating_sub(1);
         let mut player = *player;
@@ -196,7 +193,7 @@ impl Gliding {
         player: &Player,
         motion: &Motion,
         terrain: &Terrain,
-        rockets: u32,
+        rockets: Rockets,
     ) -> Input {
         self.fires_rocket = false;
         let target = self.target;
@@ -224,13 +221,13 @@ impl Gliding {
             }
             self.landing.cancel();
             let boost = &mut self.passage.rockets;
-            boost.left = if is_landing { 0 } else { rockets };
+            boost.left = if is_landing { 0 } else { rockets.left };
+            boost.burn_ticks = rockets.burn_ticks;
             if player.rockets > 0 {
                 boost.boost_ticks = boost.boost_ticks.max(1);
             }
-            let controls = self
-                .passage
-                .steer(terrain, player.pos, player.delta_movement);
+            let (delta, gravity) = (player.delta_movement, motion.traits().gravities());
+            let controls = self.passage.steer(terrain, player.pos, delta, gravity);
             self.fires_rocket = controls.fires_rocket;
             let input = Input {
                 y_rot: controls.y_rot,

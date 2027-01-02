@@ -30,10 +30,9 @@ pub use rockets::Rockets;
 pub use search::{Abilities, Route, Search};
 pub use track::Track;
 
-use crate::math::{Aabb, DVec3};
+use crate::math::DVec3;
 
 pub(crate) const SAFE_SINK: f64 = -0.45;
-const BODY_SIZE: f64 = 0.6;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,15 +41,6 @@ pub struct Controls {
     pub x_rot: f32,
     pub fires_rocket: bool,
     pub is_boosted: bool,
-}
-
-/// @agent claude-opus-5-6
-pub(crate) fn body(feet: DVec3, margin: f64) -> Aabb {
-    let half = BODY_SIZE / 2.0 + margin;
-    Aabb::new(
-        feet - DVec3::new(half, margin, half),
-        feet + DVec3::new(half, BODY_SIZE + margin, half),
-    )
 }
 
 /// @agent claude-opus-5-6

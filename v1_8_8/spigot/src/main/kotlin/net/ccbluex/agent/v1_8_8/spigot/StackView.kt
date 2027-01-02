@@ -26,6 +26,7 @@ import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffectInstance
 import net.ccbluex.agent.world.item.Enchantment
+import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.FoodProperties
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
@@ -117,6 +118,10 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
         Attributes.ARMOR -> {
             val armor = handle.item as? ItemArmor
             if (armor == null || slot != equipmentSlot) base else base + armor.c
+        }
+        Attributes.MINING_EFFICIENCY -> {
+            val level = getEnchantmentLevel(Enchantments.EFFICIENCY)
+            if (level == 0 || slot != EquipmentSlot.MAINHAND) base else base + level * level + 1
         }
         else -> base
     }

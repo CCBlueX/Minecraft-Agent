@@ -18,7 +18,7 @@
  */
 
 use super::spot::Spot;
-use crate::math::{BlockPos, DVec3, IVec3, block_pos, ceil};
+use crate::math::{BlockPos, DVec3, IVec3, block_pos, ceil, floor};
 use crate::pathfinder::terrain::Terrain;
 
 const CLEARANCE: f64 = 0.7;
@@ -68,7 +68,9 @@ pub(crate) fn can_reach(terrain: &Terrain, from: &Spot, to: &Spot) -> bool {
 /// @agent claude-opus-5-6
 fn is_open(terrain: &Terrain, feet: DVec3, in_water: bool) -> bool {
     let cell: BlockPos = block_pos(feet);
-    if !terrain.is_passable(cell + IVec3::Y) || !in_water && terrain.is_water(cell) {
+    let above = floor(terrain.dimensions().height - CLEARANCE);
+    let is_low = (1..=above).any(|up| !terrain.is_passable(cell + IVec3::Y * up));
+    if is_low || !in_water && terrain.is_water(cell) {
         return false;
     }
     terrain.is_passable(cell)

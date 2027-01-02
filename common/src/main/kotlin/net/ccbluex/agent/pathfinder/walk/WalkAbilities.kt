@@ -96,6 +96,8 @@ public class WalkAbilities(
     public var safeBridges: Boolean = false
         internal set
 
+    internal val traits: MotionTraits get() = motion.copy(canSprint = canSprint)
+
     /**
      * These abilities with the player moving as [motion] says, such as at the speed it was measured to walk.
      */

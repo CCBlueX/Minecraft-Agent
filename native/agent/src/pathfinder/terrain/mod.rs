@@ -21,6 +21,7 @@ mod chunk;
 mod clear;
 mod contact;
 mod derive;
+mod dimensions;
 mod edges;
 mod hazards;
 mod heights;
@@ -28,11 +29,13 @@ mod rules;
 mod shapes;
 
 pub(crate) use chunk::{Column, Page, Special, WIDTH, column_index};
+pub(crate) use dimensions::Dimensions;
 pub(crate) use edges::{Edge, Part, Spots};
 pub(crate) use rules::LOUD;
 pub use rules::{Area, BlockRule, Host, Link, Rules};
 
 use crate::math::{Aabb, BlockPos, DVec3, IVec3};
+use crate::simulation::MotionTraits;
 use crate::world::{BlockKind, Region};
 use chunk::Chunk;
 use edges::NearEdges;
@@ -40,17 +43,30 @@ use heights::{Body, Fill};
 use rules::class;
 use std::sync::{Arc, OnceLock};
 
-pub(crate) const HEIGHT: f64 = 1.8f32 as f64;
-pub(crate) const CROUCH_HEIGHT: f64 = 1.5;
-pub(crate) const STEP_HEIGHT: f64 = 0.6f32 as f64;
-const SWIM_HEIGHT: f64 = 0.6f32 as f64;
-const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
-
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Passage {
     pub can_open_doors: bool,
     pub can_sprint: bool,
+    pub scale: f32,
+    pub step_height: f32,
+}
+
+impl Passage {
+    pub fn of(traits: &MotionTraits) -> Self {
+        Self {
+            can_open_doors: false,
+            can_sprint: false,
+            scale: traits.scale,
+            step_height: traits.step_height,
+        }
+    }
+}
+
+impl Default for Passage {
+    fn default() -> Self {
+        Self::of(&MotionTraits::default())
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -59,6 +75,7 @@ pub struct Terrain {
     region: Region,
     rules: Arc<Rules>,
     passage: Passage,
+    dimensions: Dimensions,
     min: BlockPos,
     size: BlockPos,
     chunks: Box<[OnceLock<Arc<Chunk>>]>,
@@ -78,6 +95,7 @@ impl Terrain {
             region,
             rules,
             passage,
+            dimensions: Dimensions::new(&passage),
             min,
             size,
             chunks: (0..count).map(|_| OnceLock::new()).collect(),
@@ -120,6 +138,14 @@ impl Terrain {
 
     pub fn passage(&self) -> Passage {
         self.passage
+    }
+
+    pub(crate) fn dimensions(&self) -> &Dimensions {
+        &self.dimensions
+    }
+
+    pub(crate) fn is_open(&self, pos: BlockPos) -> bool {
+        (0..self.dimensions.cells as i32).all(|up| self.is_passable(pos + IVec3::Y * up))
     }
 
     pub fn min(&self) -> BlockPos {
@@ -349,8 +375,9 @@ impl Terrain {
         let body = Body {
             y: pos.y,
             fill: &fill,
+            dimensions: &self.dimensions,
         };
-        body.top(HEIGHT)
+        body.top(self.dimensions.height)
     }
 
     pub(crate) fn height(&self, pos: BlockPos) -> f64 {
@@ -371,7 +398,8 @@ impl Terrain {
         if !self.is(below, |special| special.shaped) {
             return self.carries(below).then_some(f64::from(pos.y));
         }
-        heights::top_of(self.shape(below), below.y, f64::from(pos.y))
+        let half_width = self.dimensions.half_width;
+        heights::top_of(self.shape(below), below.y, f64::from(pos.y), half_width)
     }
 
     pub(crate) fn carries(&self, pos: BlockPos) -> bool {
@@ -407,12 +435,4 @@ impl Terrain {
                 .map(|area| f64::from(area.rule.cost))
                 .sum::<f64>()
     }
-}
-
-/// @agent claude-opus-5-6
-pub(crate) fn body_at(x: f64, y: f64, z: f64, height: f64) -> Aabb {
-    Aabb::new(
-        DVec3::new(x - HALF_WIDTH, y, z - HALF_WIDTH),
-        DVec3::new(x + HALF_WIDTH, y + height, z + HALF_WIDTH),
-    )
 }

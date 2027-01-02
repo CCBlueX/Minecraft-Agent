@@ -80,7 +80,7 @@ class FallingPlayerTest {
             falling(10.0),
             SimulatedInput(Input.EMPTY),
             continuesTick = false,
-            motion = Vec3(0.0, LivingEntity.BASE_JUMP_POWER.toDouble(), 0.0),
+            motion = Vec3(0.0, MotionTraits.DEFAULT.jumpPower, 0.0),
         )
         assertTrue(assertNotNull(jumping.findCollision(60)).tick > 16)
     }

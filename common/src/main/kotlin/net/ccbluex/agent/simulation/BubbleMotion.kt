@@ -22,7 +22,6 @@ package net.ccbluex.agent.simulation
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
@@ -93,12 +92,12 @@ private class BubbleSweep(private val motion: PlayerMotion) {
         val dz = tz - curZ
         val isFar = dx * dx + dy * dy + dz * dz > FAR_LEG_SQR
         val target = deflatedBox(tx, ty, tz)
-        val loX = Mth.floor(minOf(curX - HALF_WIDTH + INSIDE_EPS, target.minX))
-        val hiX = Mth.floor(maxOf(curX + HALF_WIDTH - INSIDE_EPS, target.maxX))
+        val loX = Mth.floor(minOf(curX - motion.halfWidth + INSIDE_EPS, target.minX))
+        val hiX = Mth.floor(maxOf(curX + motion.halfWidth - INSIDE_EPS, target.maxX))
         val loY = Mth.floor(minOf(curY + INSIDE_EPS, target.minY))
         val hiY = Mth.floor(maxOf(curY + motion.bodyHeight - INSIDE_EPS, target.maxY))
-        val loZ = Mth.floor(minOf(curZ - HALF_WIDTH + INSIDE_EPS, target.minZ))
-        val hiZ = Mth.floor(maxOf(curZ + HALF_WIDTH - INSIDE_EPS, target.maxZ))
+        val loZ = Mth.floor(minOf(curZ - motion.halfWidth + INSIDE_EPS, target.minZ))
+        val hiZ = Mth.floor(maxOf(curZ + motion.halfWidth - INSIDE_EPS, target.maxZ))
         val yRange = if (dy >= 0.0) loY..hiY else hiY downTo loY
         val xRange = if (dx >= 0.0) loX..hiX else hiX downTo loX
         val zRange = if (dz >= 0.0) loZ..hiZ else hiZ downTo loZ
@@ -122,12 +121,12 @@ private class BubbleSweep(private val motion: PlayerMotion) {
     }
 
     private fun deflatedBox(px: Double, py: Double, pz: Double): AABB = AABB(
-        minX = px - HALF_WIDTH + INSIDE_EPS,
+        minX = px - motion.halfWidth + INSIDE_EPS,
         minY = py + INSIDE_EPS,
-        minZ = pz - HALF_WIDTH + INSIDE_EPS,
-        maxX = px + HALF_WIDTH - INSIDE_EPS,
+        minZ = pz - motion.halfWidth + INSIDE_EPS,
+        maxX = px + motion.halfWidth - INSIDE_EPS,
         maxY = py + motion.bodyHeight - INSIDE_EPS,
-        maxZ = pz + HALF_WIDTH - INSIDE_EPS,
+        maxZ = pz + motion.halfWidth - INSIDE_EPS,
     )
 
     private fun markVisited(key: Long): Boolean {

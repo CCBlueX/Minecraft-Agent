@@ -28,7 +28,6 @@ import net.ccbluex.agent.natives.NativePlayer
 import net.ccbluex.agent.natives.NativeRunSearch
 import net.ccbluex.agent.natives.NativeTurning
 import net.ccbluex.agent.natives.nativeRun
-import net.ccbluex.agent.natives.toNative
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.safeFall
 import net.ccbluex.agent.pathfinder.route.BackgroundSearch
@@ -90,7 +89,7 @@ public class RunSearch internal constructor(
     init {
         val start = body.player.position()
         val yRot = body.movementYRot
-        val traits = MotionTraits.capture(body.player)
+        val traits = body.player.motionTraits().copy(canSprint = true, itemUse = null)
         val maxFall = context.safeFall()
         val viewStep = body.viewStep
         val maxTurn = speedrun.turnSpeed ?: if (body.traits.navigatesInMovementTick) CLIENT_TURN else BOT_TURN
@@ -108,7 +107,7 @@ public class RunSearch internal constructor(
             val found = goal?.let {
                 val course = course(start, yRot, it, maxFall, NativeTurning(maxTurn, first = 180f, viewStep), traits)
                 nativeRun(
-                    terrain.level, traits.toNative(canSprint = true), course,
+                    terrain.level, traits, course,
                     NativeEffort(speedrun.budget, threads, speedrun.seed, patience = 2),
                     newKotlinSearch = newKotlinSearch,
                 ) { run -> Run.from(start, run) }

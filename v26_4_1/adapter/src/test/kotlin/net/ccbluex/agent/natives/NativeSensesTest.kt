@@ -183,6 +183,6 @@ class NativeSensesTest {
 }
 
 @Suppress("UNCHECKED_CAST")
-private val USE_FLAGS = LivingEntity::class.java.getDeclaredField("DATA_LIVING_ENTITY_FLAGS")
+internal val USE_FLAGS = LivingEntity::class.java.getDeclaredField("DATA_LIVING_ENTITY_FLAGS")
     .apply { isAccessible = true }.get(null) as EntityDataAccessor<Byte>
 private val SWELL = Creeper::class.java.getDeclaredField("swell").apply { isAccessible = true }

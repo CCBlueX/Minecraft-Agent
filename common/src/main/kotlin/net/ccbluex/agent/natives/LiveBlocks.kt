@@ -23,6 +23,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.pathfinder.walk.Step
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.WorldBorder
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
@@ -192,10 +193,12 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
     }
 
     /**
-     * What a walker near [pos] asks about these blocks, as they are now; null until those around it are copied. Null for
-     * [canSprint] takes what is there.
+     * What a walker of [traits] near [pos] asks about these blocks, as they are now; null until those around it are
+     * copied.
+     *
+     * @agent claude-opus-5-6
      */
-    internal fun terrainAt(pos: BlockPos, canSprint: Boolean? = null): MemorySegment? {
+    internal fun terrainAt(pos: BlockPos, traits: MotionTraits): MemorySegment? {
         if (tick != gameTime) {
             tick = gameTime
             spentNanos = 0
@@ -204,8 +207,8 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
         rethrow()
         collect()
         copyChanged()
-        val area = areas.firstOrNull { (canSprint ?: it.canSprint) == it.canSprint && it.isAround(pos) }
-            ?: Area(pos, canSprint ?: true).also(areas::add)
+        val area = areas.firstOrNull { it.fits(traits) && it.isAround(pos) }
+            ?: Area(pos, traits).also(areas::add)
         area.usedAt = tick
         if (areas.size > 1 && areas.removeIf { tick - it.usedAt > KEPT_TICKS }) dropColumns()
         return area.terrain(pos)
@@ -306,7 +309,7 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
      *
      * @agent claude-opus-5-6
      */
-    private inner class Area(pos: BlockPos, val canSprint: Boolean) {
+    private inner class Area(pos: BlockPos, private val traits: MotionTraits) {
         private val cube = cubeOf(pos)
         private val min = BlockPos((cube.x - 1) * CUBE, (cube.y - 1) * CUBE, (cube.z - 1) * CUBE)
         private val max = min.offset(WIDTH - 1, WIDTH - 1, WIDTH - 1)
@@ -331,6 +334,10 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
          * Whether [terrain] shows a block that is another one, so nobody may walk by it until the next one is built.
          */
         var isWrong = false
+
+        /** @agent claude-opus-5-6 */
+        fun fits(walker: MotionTraits) = walker.canSprint == traits.canSprint && walker.scale == traits.scale &&
+            walker.stepHeight == traits.stepHeight
 
         fun isAround(pos: BlockPos) = Math.floorDiv(pos.x, CUBE) == cube.x && Math.floorDiv(pos.y, CUBE) == cube.y &&
             Math.floorDiv(pos.z, CUBE) == cube.z
@@ -391,7 +398,7 @@ public abstract class LiveBlocks(public val registry: NativeRegistry) {
             isCurrent = true
             later {
                 built = region.use {
-                    it.toTerrain(Arena.ofAuto(), registry.rules, canOpenDoors = true, canSprint).also(::buildTerrain)
+                    it.toTerrain(Arena.ofAuto(), traits, canOpenDoors = true, registry.rules).also(::buildTerrain)
                 }
             }
         }

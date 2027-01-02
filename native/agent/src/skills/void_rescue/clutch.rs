@@ -18,7 +18,7 @@
  */
 
 use crate::item::{Click, HOTBAR, ItemKind, MAIN};
-use crate::math::{BlockPos, DVec3, Direction, floor};
+use crate::math::{Aabb, BlockPos, DVec3, Direction, floor};
 use crate::navigation::{Rotation, pick};
 use crate::skills::Body;
 use crate::skills::fight::is_solid;
@@ -84,9 +84,10 @@ fn landing_cells(body: &dyn Body, region: &Region) -> Cells {
         }
     }
     let center = player.pos;
+    let Aabb { min, max } = player.bounds(body.motion());
     let mut cells = Cells::new();
-    for x in floor(center.x - 0.3)..=floor(center.x + 0.3 - 1.0e-7) {
-        for z in floor(center.z - 0.3)..=floor(center.z + 0.3 - 1.0e-7) {
+    for x in floor(min.x)..=floor(max.x - 1.0e-7) {
+        for z in floor(min.z)..=floor(max.z - 1.0e-7) {
             cells.push(BlockPos::new(x, top - 1, z));
         }
     }

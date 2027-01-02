@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::components::{efficiency_on, mining_efficiency};
 use super::tools;
 use crate::blocks::placed_shape;
 use crate::motion::AttributeValues;
@@ -43,55 +44,87 @@ pub(crate) const DESTROY_DELAY: u8 = 5;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DestroySpeed {
     efficiency: f32,
+    own_efficiency: f32,
     haste: f32,
     fatigue: f32,
     speed: f32,
     submerged: f32,
+    is_grounded: bool,
 }
 
 impl Default for DestroySpeed {
     fn default() -> Self {
-        Self::new(&AttributeValues::default(), &ActiveEffects::default())
+        Self {
+            efficiency: 0.0,
+            own_efficiency: 0.0,
+            haste: 1.0,
+            fatigue: 1.0,
+            speed: 1.0,
+            submerged: 1.0,
+            is_grounded: true,
+        }
     }
 }
 
 impl DestroySpeed {
-    pub fn new(attributes: &AttributeValues, effects: &ActiveEffects) -> Self {
+    pub fn new(
+        attributes: &AttributeValues,
+        effects: &ActiveEffects,
+        held: &ItemStack,
+        player: &Player,
+    ) -> Self {
         let value = |attribute, default: f64| attributes.get(attribute).unwrap_or(default) as f32;
+        let efficiency = value(Attribute::MiningEfficiency, 0.0);
         let haste = effects.get_dig_speed_amplifier();
+        let fatigue = effects.get_level(MobEffect::MiningFatigue);
         Self {
-            efficiency: value(Attribute::MiningEfficiency, 0.0),
+            efficiency,
+            own_efficiency: (attributes.own_efficiency as f32 - efficiency_on(0.0, held)).max(0.0),
             haste: haste.map_or(1.0, |amplifier| 1.0 + (amplifier + 1) as f32 * 0.2),
-            fatigue: match effects.get_level(MobEffect::MiningFatigue) {
-                None => 1.0,
-                Some(0) => 0.3,
-                Some(1) => 0.09,
-                Some(2) => 0.0027,
-                Some(_) => 8.1E-4,
-            },
+            fatigue: fatigue.map_or(1.0, |amplifier| 0.3f64.powi(amplifier + 1) as f32),
             speed: value(Attribute::BlockBreakSpeed, 1.0),
-            submerged: value(Attribute::SubmergedMiningSpeed, 0.2),
+            submerged: match player.is_eye_in_water {
+                true => value(Attribute::SubmergedMiningSpeed, 0.2),
+                false => 1.0,
+            },
+            is_grounded: player.on_ground,
         }
     }
 
-    pub fn progress(&self, item: &ItemStack, state: u16, player: &Player) -> f32 {
+    fn of(&self, item: &ItemStack, state: u16, efficiency: f32) -> f32 {
+        let speed = tools::tool_speed(item, state);
+        let speed = if speed > 1.0 {
+            speed + efficiency
+        } else {
+            speed
+        };
+        speed * self.haste * self.fatigue * self.speed * self.submerged
+    }
+
+    pub fn progress(&self, item: &ItemStack, state: u16) -> f32 {
         let Some(toughness) = tools::toughness(item, state) else {
             return 0.0;
         };
-        let mut speed = tools::tool_speed(item, state);
-        if speed > 1.0 {
-            speed += self.efficiency;
-        }
-        speed *= self.haste;
-        speed *= self.fatigue;
-        speed *= self.speed;
-        if player.is_eye_in_water {
-            speed *= self.submerged;
-        }
-        if !player.on_ground {
-            speed /= 5.0;
-        }
+        let speed = self.of(item, state, self.efficiency);
+        let speed = if self.is_grounded { speed } else { speed / 5.0 };
         speed / toughness.destroy_speed / toughness.divisor
+    }
+
+    /// How long a stack takes for a block once it is held.
+    ///
+    /// @agent claude-opus-5-6
+    pub fn ticks(&self, item: &ItemStack, state: u16) -> f32 {
+        let efficiency = self.own_efficiency + mining_efficiency(item);
+        let speed = self.of(item, state, efficiency);
+        match tools::toughness(item, state).filter(|_| speed > 0.0) {
+            Some(toughness) => (toughness.destroy_speed * toughness.divisor / speed).ceil(),
+            None => f32::INFINITY,
+        }
+    }
+
+    pub fn is_same(&self, other: &Self) -> bool {
+        let share = |it: &Self| (it.haste, it.fatigue, it.speed, it.submerged);
+        self.own_efficiency == other.own_efficiency && share(self) == share(other)
     }
 }
 

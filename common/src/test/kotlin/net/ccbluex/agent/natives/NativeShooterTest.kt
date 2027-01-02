@@ -72,12 +72,10 @@ class NativeShooterTest {
             walker.setPos(walker.x, walker.y, walker.z + speed)
             walker.setDeltaMovement(0.0, 0.0, speed)
             shooter.senses.show(me, listOf(walker.toAgent()))
-            (me as NativeMover).let {
-                it.copyTo(shooter.body.player)
-                it.nativeTraits().write(shooter.body.traits)
-            }
+            (me as NativeMover).copyTo(shooter.body.player)
+            me.motionTraits().write(shooter.body.traits)
             shooter.body.setView(view, view.yRot, 4.5)
-            shooter.tick(assertNotNull(blocks.terrainAt(me.blockPosition())), lag = 0.0)
+            shooter.tick(assertNotNull(blocks.terrainAt(me.blockPosition(), me.motionTraits())), lag = 0.0)
             this.view = view
         }
 

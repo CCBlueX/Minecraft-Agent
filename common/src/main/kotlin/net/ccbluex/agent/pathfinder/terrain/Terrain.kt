@@ -28,6 +28,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.BlockGrid
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
@@ -61,6 +62,7 @@ public class Terrain(
     public val width: Double = PLAYER_WIDTH,
     public val height: Double = PLAYER_HEIGHT,
     public val canOpenDoors: Boolean = false,
+    public val stepHeight: Double = STEP_HEIGHT,
 ) : BlockGrid {
 
     private val halfWidth = width / 2.0
@@ -382,7 +384,7 @@ public class Terrain(
          * @agent gemini-4-neon
          */
         @JvmField
-        public val STEP_HEIGHT: Double = PlayerMotion.STEP_HEIGHT.toDouble()
+        public val STEP_HEIGHT: Double = MotionTraits.DEFAULT.stepHeight.toDouble()
 
         private const val STAND_REACH = 2
         private const val SUPPORT_PROBE = 1.0E-3
@@ -398,6 +400,21 @@ public class Terrain(
          * Only for the thread that ticks [level].
          */
         public fun live(level: Level): Terrain = Terrain(LiveLevel(level))
+
+        /**
+         * [live] for the body of a player that moves as [traits] says.
+         *
+         * @agent claude-opus-5-6
+         */
+        public fun live(level: Level, traits: MotionTraits): Terrain = of(LiveLevel(level), traits)
+
+        /**
+         * @agent claude-opus-5-6
+         */
+        internal fun of(level: LevelBlocks, traits: MotionTraits): Terrain = Terrain(
+            level, (DEFAULT_BB_WIDTH * traits.scale).toDouble(), (DEFAULT_BB_HEIGHT * traits.scale).toDouble(),
+            stepHeight = traits.stepHeight.toDouble(),
+        )
 
         public fun isHazard(state: BlockState): Boolean =
             state.fluidState.type.isSame(Fluids.LAVA) || state.block.`is`(BlockKind.FIRE) || state.block in HAZARDS

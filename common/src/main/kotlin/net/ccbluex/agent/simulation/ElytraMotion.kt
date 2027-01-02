@@ -25,7 +25,6 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.toDegrees
 import net.ccbluex.agent.math.toRadians
 import net.ccbluex.agent.math.yRot
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.ELYTRA_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.ELYTRA_VERTICAL_AIR_DRAG
 import kotlin.math.atan2
@@ -50,7 +49,18 @@ public object ElytraMotion {
     private const val ROCKET_SPEED = 1.5
     private const val ROCKET_PULL = 0.5
 
-    public fun updateFallFlyingMovement(deltaMovement: Vec3, yRot: Float, xRot: Float, isBoosted: Boolean): Vec3 {
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    @JvmOverloads
+    public fun updateFallFlyingMovement(
+        deltaMovement: Vec3,
+        yRot: Float,
+        xRot: Float,
+        isBoosted: Boolean,
+        traits: MotionTraits = MotionTraits.DEFAULT,
+    ): Vec3 {
         val look = Vec3.directionFromRotation(xRot, yRot)
         val lean = xRot.toRadians().toDouble()
         val lookHorizontal = look.horizontalDistance()
@@ -58,7 +68,7 @@ public object ElytraMotion {
         val lift = cos(lean) * cos(lean)
 
         var x = deltaMovement.x
-        var y = deltaMovement.y + DEFAULT_BASE_GRAVITY * (-1.0 + lift * LIFT)
+        var y = deltaMovement.y + traits.effectiveGravity(deltaMovement.y) * (-1.0 + lift * LIFT)
         var z = deltaMovement.z
         if (lookHorizontal > 0.0) {
             if (y < 0.0) {

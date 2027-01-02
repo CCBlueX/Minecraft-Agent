@@ -17,14 +17,16 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::components::mining_efficiency;
+use super::digging::DestroySpeed;
+use super::stacks::component;
 use crate::blocks::registry;
 use azalea::block::{BlockState, BlockTrait};
 use azalea::entity::inventory::Inventory;
 use azalea::registry::builtin::{BlockKind, ItemKind};
-use azalea::registry::data::Enchantment;
 use azalea::registry::holder::default::VANILLA_TAGS;
-use azalea::registry::item::components::{Enchantments, MaxDamage, Tool, ToolRule};
-use azalea::registry::item::{ItemComponentsExt, ItemStack};
+use azalea::registry::item::ItemStack;
+use azalea::registry::item::components::{MaxDamage, Tool, ToolRule};
 use minecraft_agent::math::BlockPos;
 use minecraft_agent::world;
 use minecraft_agent::world::BlockFlag;
@@ -36,16 +38,24 @@ use std::sync::{Arc, LazyLock};
 
 const KEPT_TABLES: usize = 16;
 
-/// @agent claude-opus-5-6
-type Key = Vec<(ItemKind, i32)>;
-
-static TABLES: Mutex<Vec<(Key, Arc<[f32]>)>> = Mutex::new(Vec::new());
+static TABLES: Mutex<Vec<Table>> = Mutex::new(Vec::new());
 
 /// @agent claude-opus-5-6
-fn efficiency(item: &ItemStack) -> i32 {
-    let enchantments = item.get_component::<Enchantments>();
-    let level = enchantments.and_then(|all| all.levels.get(&Enchantment::Efficiency).copied());
-    level.unwrap_or(0)
+struct Table {
+    speed: DestroySpeed,
+    hotbar: Vec<(Option<Tool>, f32)>,
+    ticks: Arc<[f32]>,
+}
+
+impl Table {
+    fn is_for(&self, hotbar: &[ItemStack], speed: &DestroySpeed) -> bool {
+        let is_same = |((tool, efficiency), item): (&(Option<Tool>, f32), &ItemStack)| {
+            tool.as_ref() == component(item) && *efficiency == mining_efficiency(item)
+        };
+        self.speed.is_same(speed)
+            && self.hotbar.len() == hotbar.len()
+            && self.hotbar.iter().zip(hotbar).all(is_same)
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -62,7 +72,7 @@ fn block_of(state: u16) -> BlockState {
 
 /// @agent claude-opus-5-6
 fn rule_for<T>(item: &ItemStack, kind: BlockKind, value: fn(&ToolRule) -> Option<T>) -> Option<T> {
-    let tool = item.get_component::<Tool>()?;
+    let tool = component::<Tool>(item)?;
     let mut of_block = tool.rules.iter();
     of_block.find_map(|rule| value(rule).filter(|_| rule.blocks.contains(kind, &VANILLA_TAGS)))
 }
@@ -87,32 +97,20 @@ pub(crate) fn toughness(item: &ItemStack, state: u16) -> Option<Toughness> {
 /// @agent claude-opus-5-6
 pub(crate) fn tool_speed(item: &ItemStack, state: u16) -> f32 {
     let speed = rule_for(item, block_of(state).as_block_kind(), |rule| rule.speed);
-    speed.unwrap_or_else(|| {
-        item.get_component::<Tool>()
-            .map_or(1.0, |tool| tool.default_mining_speed)
-    })
+    speed.unwrap_or_else(|| component::<Tool>(item).map_or(1.0, |tool| tool.default_mining_speed))
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn destroy_ticks(item: &ItemStack, state: u16) -> f32 {
-    let Some(toughness) = toughness(item, state) else {
-        return f32::INFINITY;
-    };
-    let speed = tool_speed(item, state);
-    let level = efficiency(item) as f32;
-    let speed = match speed > 1.0 && level > 0.0 {
-        true => speed + level * level + 1.0,
-        false => speed,
-    };
-    (toughness.destroy_speed * toughness.divisor / speed).ceil()
-}
-
-/// @agent claude-opus-5-6
-pub(crate) fn best_slot(hotbar: &[ItemStack], held: usize, state: u16) -> usize {
+pub(crate) fn best_slot(
+    hotbar: &[ItemStack],
+    held: usize,
+    state: u16,
+    speed: &DestroySpeed,
+) -> usize {
     let cost = |slot: &usize| {
         let item = &hotbar[*slot];
-        let is_damaged = item.get_component::<MaxDamage>().is_some();
-        (destroy_ticks(item, state), is_damaged, *slot != held)
+        let is_damaged = component::<MaxDamage>(item).is_some();
+        (speed.ticks(item, state), is_damaged, *slot != held)
     };
     let best = (0..hotbar.len()).min_by(|one, other| {
         let (one, other) = (cost(one), cost(other));
@@ -124,31 +122,35 @@ pub(crate) fn best_slot(hotbar: &[ItemStack], held: usize, state: u16) -> usize 
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn break_ticks(hotbar: &[ItemStack]) -> Arc<[f32]> {
-    let key: Key = hotbar
-        .iter()
-        .map(|item| (item.kind(), efficiency(item)))
-        .collect();
+pub(crate) fn break_ticks(hotbar: &[ItemStack], speed: &DestroySpeed) -> Arc<[f32]> {
     let mut tables = TABLES.lock();
-    if let Some((_, table)) = tables.iter().find(|(items, _)| *items == key) {
-        return Arc::clone(table);
+    if let Some(table) = tables.iter().find(|table| table.is_for(hotbar, speed)) {
+        return Arc::clone(&table.ticks);
     }
     let mut kinds = FxHashMap::default();
     let count = registry().states().len() as u16;
     let states = (0..count).map(|state| {
+        let least = || {
+            let ticks = hotbar.iter().map(|item| speed.ticks(item, state));
+            ticks.fold(f32::INFINITY, f32::min)
+        };
         *kinds
             .entry(registry().state(state).block)
-            .or_insert_with(|| {
-                let slot = best_slot(hotbar, 0, state);
-                destroy_ticks(&hotbar[slot], state)
-            })
+            .or_insert_with(least)
     });
-    let table: Arc<[f32]> = states.collect();
+    let ticks: Arc<[f32]> = states.collect();
     if tables.len() == KEPT_TABLES {
         tables.remove(0);
     }
-    tables.push((key, Arc::clone(&table)));
-    table
+    let hotbar = hotbar
+        .iter()
+        .map(|item| (component(item).cloned(), mining_efficiency(item)));
+    tables.push(Table {
+        speed: *speed,
+        hotbar: hotbar.collect(),
+        ticks: Arc::clone(&ticks),
+    });
+    ticks
 }
 
 /// @agent claude-opus-5-6

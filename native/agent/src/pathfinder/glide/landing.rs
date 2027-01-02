@@ -19,7 +19,7 @@
 
 use super::{Controls, Rockets, SAFE_SINK, across};
 use crate::math::DVec3;
-use crate::simulation::{Pitch, wrap_degrees, x_rot_towards, y_rot_towards};
+use crate::simulation::{Gravity, Pitch, wrap_degrees, x_rot_towards, y_rot_towards};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,6 +27,7 @@ pub struct Landing {
     pub target: DVec3,
     pub rockets: Rockets,
     pub approach: f64,
+    pub gravity: Gravity,
 }
 
 /// @agent claude-opus-5-6
@@ -130,7 +131,8 @@ impl Landing {
     ) -> Option<(DVec3, f64)> {
         let pitch = Pitch::new(x_rot);
         (0..400).find_map(|tick| {
-            delta = pitch.fall_fly(delta, y_rot, tick < self.rockets.boost_ticks);
+            let is_boosted = tick < self.rockets.boost_ticks;
+            delta = pitch.fall_fly(delta, y_rot, is_boosted, self.gravity);
             position += delta;
             let is_down = position.y <= self.target.y && delta.y < 0.0;
             is_down.then_some((position, delta.y))

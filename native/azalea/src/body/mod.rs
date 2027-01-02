@@ -33,7 +33,7 @@ pub(crate) mod tools;
 pub(crate) use bot::Bot;
 pub(crate) use catalog::{catalog, spending_catalog};
 #[cfg(test)]
-pub(crate) use digging::{Digging, Stroke};
+pub(crate) use digging::{DestroySpeed, Digging, Stroke};
 
 pub(crate) use digging::{DugBlocks, release_dug};
 pub(crate) use entities::look_around;

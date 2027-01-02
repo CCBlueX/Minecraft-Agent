@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.natives
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.Searcher
@@ -31,6 +32,7 @@ import net.ccbluex.agent.pathfinder.records.RoutingCases
 import net.ccbluex.agent.pathfinder.records.jumpCases
 import net.ccbluex.agent.pathfinder.records.stageCases
 import net.ccbluex.agent.pathfinder.route.BlockDestination
+import net.ccbluex.agent.pathfinder.route.BoxDestination
 import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.Limits
@@ -39,9 +41,12 @@ import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walkAbilities
+import net.ccbluex.agent.simulation.MotionTraits
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import kotlin.io.path.Path
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -129,6 +134,36 @@ class NativeSearchTest {
         assertEquals(Outcome.Searching, search.advance())
         search.cancel()
         assertEquals(Outcome.Failed(Failure.NO_PATH), search.advance())
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @ValueSource(floats = [0.5f, 1f, 1.5f])
+    fun `touches a box with the size of the player`(scale: Float) {
+        val (width, height) = 0.6 * scale to 1.8 * scale
+        val box = AABB(10.3, 3.0, -3.8, 10.7, 3.5, -3.2)
+        val goal = BoxDestination(box, width, height)
+        val standing = walkAbilities().withMotion(MotionTraits(scale = scale))
+        val world = TestWorld.flat().fill(9, 1, -5, 11, 1, -3)
+        val search = nativeSearch(Searcher.NATIVE.terrain(world), feet(0, 1, 0), goal, standing, Limits(64.0))
+        val route = assertIs<Outcome.Found<Route>>(assertNotNull(search).advanceToEnd()).value
+        val end = route.steps.last().feet
+        val body = AABB(
+            end.x - width / 2, end.y, end.z - width / 2, end.x + width / 2, end.y + height, end.z + width / 2,
+        )
+        assertEquals(body.intersects(box), route.canReach, "ends at $end")
+        assertEquals(scale >= 1f, route.canReach)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `leaves a box no block touches to Kotlin`() {
+        val goal = BoxDestination(AABB(0.95, 1.0, 0.95, 1.05, 1.1, 1.05), width = 0.2)
+        assertNull(nativeSearch(Searcher.NATIVE.terrain(walled), feet(0, 1, 0), goal, walkAbilities(), Limits(64.0)))
     }
 
     @Test

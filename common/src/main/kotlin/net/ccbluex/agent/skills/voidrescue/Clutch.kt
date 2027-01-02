@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.clickPoint
 import net.ccbluex.agent.navigation.LookPurpose
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.hold
@@ -73,7 +74,9 @@ internal object Clutch {
         val body = agent.body
         val player = body.player
         val level = body.level
-        val landing = landingCells(player.position(), player.deltaMovement, player.bbWidth.toDouble())
+        val landing = landingCells(
+            player.position(), player.deltaMovement, player.bbWidth.toDouble(), player.motionTraits(),
+        )
         if (landing.any { !level.getBlockState(it).getCollisionShape(level, it).isEmpty }) return true
         val slot = player.inventory.slotOf(::isBuildingBlock)
         if (slot < 0) return false
@@ -107,10 +110,11 @@ internal object Clutch {
      * [startMotion] gets down to their top, nearest first.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    fun landingCells(start: Vec3, startMotion: Vec3, width: Double): List<BlockPos> {
+    fun landingCells(start: Vec3, startMotion: Vec3, width: Double, traits: MotionTraits): List<BlockPos> {
         var position = start.add(startMotion)
-        var motion = stepAirMotion(startMotion)
+        var motion = traits.stepAirMotion(startMotion)
         val top = minOf(Mth.floor(start.y), Mth.floor(position.y))
         for (tick in 0 until FALL_TICKS) {
             if (position.y + motion.y <= top) {
@@ -118,7 +122,7 @@ internal object Clutch {
                 break
             }
             position = position.add(motion)
-            motion = stepAirMotion(motion)
+            motion = traits.stepAirMotion(motion)
         }
         val half = width / 2.0
         val cells = ArrayList<BlockPos>(4)
@@ -131,9 +135,9 @@ internal object Clutch {
         return cells.sortedBy { Vec3.atCenterOf(it).distanceToSqr(centre.x, it.y + 0.5, centre.z) }
     }
 
-    private fun stepAirMotion(motion: Vec3): Vec3 = Vec3(
+    private fun MotionTraits.stepAirMotion(motion: Vec3): Vec3 = Vec3(
         motion.x * LivingEntity.BASE_HORIZONTAL_AIR_DRAG,
-        (motion.y - LivingEntity.DEFAULT_BASE_GRAVITY) * LivingEntity.BASE_VERTICAL_AIR_DRAG,
+        fall(motion.y),
         motion.z * LivingEntity.BASE_HORIZONTAL_AIR_DRAG,
     )
 

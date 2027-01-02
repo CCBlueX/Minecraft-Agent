@@ -37,6 +37,7 @@ import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.route.StageDestination
+import net.ccbluex.agent.simulation.MotionTraits
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -213,7 +214,8 @@ class NativeFlightTest {
         val goal = NearDestination(feet(40, 20, 20), 1.0)
         return assertNotNull(
             nativeFlight(
-                Flyer.NATIVE.terrain(world), feet(8, 8, 8), goal, CREATIVE, limits, fields, sliceNanos,
+                Flyer.NATIVE.terrain(world), feet(8, 8, 8), goal, CREATIVE, limits, fields = fields,
+                sliceNanos = sliceNanos,
             ),
         )
     }
@@ -240,6 +242,26 @@ class NativeFlightTest {
     fun `gives the way so far when its time is up`() {
         val search = lost(Limits(64.0, visitedNodesPerSlice = 100, maxComputeNanos = 0))
         assertTrue(!assertIs<Outcome.Found<Route>>(search.advance()).value.canReach)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `flies where a player of its size fits`() {
+        val world = TestWorld().fill(20, 0, 0, 20, 40, 40).set(20, 20, 20, AIR)
+        val limits = Limits(64.0, maxVisitedNodes = 20_000, maxComputeNanos = Long.MAX_VALUE)
+        val isStraight = listOf(0.5f, 1f).map { scale ->
+            val goal = NearDestination(feet(30, 20, 20), 1.0)
+            val traits = MotionTraits(scale = scale)
+            val search = nativeFlight(
+                Flyer.NATIVE.terrain(world), feet(10, 20, 20), goal, CREATIVE, limits, traits,
+                NativeFields(FieldChoice.CPU),
+            )
+            val route = (assertNotNull(search).advanceToEnd() as? Outcome.Found)?.value
+            route != null && route.canReach && route.points.all { it.distanceTo(feet(20, 20, 20)) < 11.0 }
+        }
+        assertEquals(listOf(true, false), isStraight)
     }
 
     @Test

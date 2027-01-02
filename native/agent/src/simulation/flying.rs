@@ -75,7 +75,10 @@ impl Player {
 
     pub(super) fn glide(&mut self, tick: &Tick, is_slow: bool) -> Moved {
         let pitch = Pitch::new(tick.input.x_rot);
-        let gravity = self.effective_gravity(tick, self.delta_movement.y);
+        let gravity = tick
+            .motion
+            .traits()
+            .effective_gravity(self.delta_movement.y);
         let look = pitch.look(tick.input.y_rot);
         self.delta_movement = pitch.glide(self.delta_movement, look, gravity);
         let impulse = tick.motion.impulses(is_slow).of(tick.input);

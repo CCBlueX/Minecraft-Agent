@@ -27,7 +27,6 @@ use std::sync::LazyLock;
 
 pub(super) const MAX_REACH: i32 = 8;
 const WIDTH: usize = 2 * MAX_REACH as usize + 1;
-const MAX_RISE: f64 = 1.25;
 const DIP_DEPTH: f64 = 0.25;
 
 static OFFSETS: LazyLock<Offsets> = LazyLock::new(Offsets::new);
@@ -71,14 +70,14 @@ pub(crate) struct Targets {
 impl Targets {
     pub fn new(abilities: &Abilities) -> Self {
         let (traits, plain) = (&abilities.traits, MotionTraits::default());
-        let extra_height = jump_height(traits) - jump_height(&plain);
+        let extra_height = traits.ascent().jump_height() - plain.ascent().jump_height();
         let (extra_drop, penalty) = if abilities.risky_jumps {
             (3, 0.0)
         } else {
             (1, costs::JUMP_PENALTY)
         };
         let max_drop = abilities.safe_fall.saturating_add(extra_drop).clamp(0, 48);
-        let max_rise = MAX_RISE + extra_height;
+        let max_rise = traits.ascent().max_rise();
         let speed = f64::from(traits.walking_speed) / f64::from(plain.walking_speed);
         Self {
             bounds: Bounds::new(abilities, max_rise, -f64::from(max_drop) - 1.0),
@@ -202,7 +201,7 @@ impl Targets {
         }
         let lowest = from.y.min(to.y);
         let highest = floor(height + self.max_rise);
-        let feet = u64::MAX >> (63 - (highest - lowest));
+        let feet = u64::MAX >> (63 - (highest - lowest)).clamp(0, 63);
         let runs_along_x = offset.x.abs() >= offset.z.abs();
         let is_capped = |edge: &Edge| edge.capped;
         let at_from = terrain.edges(from.x, from.z, from.y);
@@ -256,25 +255,9 @@ pub(super) fn shape_index(x: i32, z: i32) -> usize {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn jump_height(traits: &MotionTraits) -> f64 {
-    let mut speed = f64::from(traits.jump_strength + traits.jump_boost);
-    let mut height = 0.0;
-    while speed > 0.0 {
-        height += speed;
-        speed = (speed - 0.08) * f64::from(0.98f32);
-    }
-    height
-}
-
-/// @agent claude-opus-5-6
-pub(crate) fn is_open(terrain: &Terrain, pos: BlockPos) -> bool {
-    terrain.is_passable(pos) && terrain.is_passable(pos + IVec3::Y)
-}
-
-/// @agent claude-opus-5-6
 fn is_dip(terrain: &Terrain, pos: BlockPos, height: f64) -> bool {
     let stand = terrain.stand_height(pos);
-    is_open(terrain, pos) && stand.is_none_or(|stand| stand < height - DIP_DEPTH)
+    terrain.is_open(pos) && stand.is_none_or(|stand| stand < height - DIP_DEPTH)
 }
 
 /// @agent claude-opus-5-6
@@ -287,8 +270,8 @@ fn walk_reaches(terrain: &Terrain, from: BlockPos, to: BlockPos) -> bool {
         return way.y <= 1;
     }
     way.y == 0
-        && is_open(terrain, from + IVec3::X * way.x)
-        && is_open(terrain, from + IVec3::Z * way.z)
+        && terrain.is_open(from + IVec3::X * way.x)
+        && terrain.is_open(from + IVec3::Z * way.z)
 }
 
 /// @agent claude-opus-5-6

@@ -25,7 +25,6 @@ use crate::simulation::{Input, Motion, Player};
 use crate::world::{BlockKind, CollisionContext};
 
 pub(super) const GOOD_MARGIN: f64 = 0.45;
-const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
 const SPARE_WEIGHT: f64 = 3.0;
 
 /// @agent claude-opus-5-6
@@ -229,8 +228,9 @@ impl Flight<'_> {
     fn footing_on(&self, support: BlockPos, pos: DVec3) -> f64 {
         let at = pos - support.as_dvec3();
         let shape = self.terrain.region().collision_shape(support);
+        let half_width = self.terrain.dimensions().half_width;
         let along =
-            |low: f64, high: f64, at: f64| (at + HALF_WIDTH - low).min(high - (at - HALF_WIDTH));
+            |low: f64, high: f64, at: f64| (at + half_width - low).min(high - (at - half_width));
         let parts = shape.boxes().iter();
         parts
             .map(|part| {

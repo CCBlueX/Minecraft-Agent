@@ -27,7 +27,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.distSqr
 import net.ccbluex.agent.pathfinder.level.BlockRegion
 import net.ccbluex.agent.pathfinder.terrain.Terrain
-import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.LevelBlocks
 import kotlin.math.sqrt
 
@@ -136,24 +135,38 @@ public data class NearDestination(public val center: Vec3, public val radius: Do
 }
 
 /**
- * A player that touches [box], in the air as well.
+ * A player of [width] and [height] that touches [box], in the air as well.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-public data class BoxDestination(public val box: AABB) : Destination {
+public data class BoxDestination @JvmOverloads constructor(
+    public val box: AABB,
+    public val width: Double = Terrain.PLAYER_WIDTH,
+    public val height: Double = Terrain.PLAYER_HEIGHT,
+) : Destination {
 
     /**
      * Where the feet of a player are that touches the box.
      */
     internal val feet = AABB(
-        box.minX - PlayerMotion.HALF_WIDTH, box.minY - PlayerMotion.HEIGHT, box.minZ - PlayerMotion.HALF_WIDTH,
-        box.maxX + PlayerMotion.HALF_WIDTH, box.maxY, box.maxZ + PlayerMotion.HALF_WIDTH,
+        box.minX - width / 2.0, box.minY - height, box.minZ - width / 2.0,
+        box.maxX + width / 2.0, box.maxY, box.maxZ + width / 2.0,
+    )
+
+    /**
+     * The blocks [isGoal] is true for.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val cells = BlockRegion(
+        Mth.floor(feet.minX + 0.5), Mth.floor(feet.minY) + 1, Mth.floor(feet.minZ + 0.5),
+        Mth.ceil(feet.maxX - 0.5) - 1, Mth.ceil(feet.maxY) - 1, Mth.ceil(feet.maxZ - 0.5) - 1,
     )
 
     override val ends: Collection<Vec3> = listOf(Vec3(box.center.x, box.minY, box.center.z))
 
-    override fun isGoal(x: Int, y: Int, z: Int): Boolean = isReached(Vec3(x + 0.5, y.toDouble(), z + 0.5))
+    override fun isGoal(x: Int, y: Int, z: Int): Boolean = BlockPos(x, y, z) in cells
 
     override fun isReached(position: Vec3): Boolean = position.x > feet.minX && position.x < feet.maxX &&
         position.y > feet.minY && position.y < feet.maxY && position.z > feet.minZ && position.z < feet.maxZ

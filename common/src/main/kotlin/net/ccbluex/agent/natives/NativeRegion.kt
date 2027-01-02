@@ -21,6 +21,7 @@ package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.simulation.MotionTraits
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
@@ -45,20 +46,20 @@ public class NativeRegion internal constructor(world: NativeWorld, min: BlockPos
     /**
      * Moves [player] by one tick per input.
      */
-    public fun tick(player: NativePlayer, traits: NativeTraits, inputs: List<NativeInput>) {
+    public fun tick(player: NativePlayer, traits: MotionTraits, inputs: List<NativeInput>) {
         tick(player, traits, inputs, MemorySegment.NULL)
     }
 
     /**
      * Moves [player] by one tick per input and returns it as it was after each of them.
      */
-    public fun path(player: NativePlayer, traits: NativeTraits, inputs: List<NativeInput>): List<NativePlayer> {
+    public fun path(player: NativePlayer, traits: MotionTraits, inputs: List<NativeInput>): List<NativePlayer> {
         val path = Arena.ofAuto().allocate(NativePlayer.SIZE * inputs.size, NativePlayer.ALIGNMENT)
         tick(player, traits, inputs, path)
         return List(inputs.size) { NativePlayer(path.asSlice(it * NativePlayer.SIZE, NativePlayer.SIZE)) }
     }
 
-    private fun tick(player: NativePlayer, traits: NativeTraits, inputs: List<NativeInput>, path: MemorySegment) {
+    private fun tick(player: NativePlayer, traits: MotionTraits, inputs: List<NativeInput>, path: MemorySegment) {
         Arena.ofConfined().use { local ->
             val keys = local.allocate(NativeInput.SIZE * inputs.size, NativePlayer.ALIGNMENT)
             inputs.forEachIndexed { index, input -> input.write(keys, index * NativeInput.SIZE) }

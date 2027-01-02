@@ -22,6 +22,7 @@ package net.ccbluex.agent.pathfinder.glide
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.ElytraMotion
+import net.ccbluex.agent.simulation.MotionTraits
 import kotlin.math.abs
 
 /**
@@ -41,12 +42,12 @@ public class Landing(
 
     private val sweep = XRotSweep()
 
-    override fun steer(position: Vec3, deltaMovement: Vec3): Controls {
+    override fun steer(position: Vec3, deltaMovement: Vec3, traits: MotionTraits): Controls {
         val dx = target.x - position.x
         val dz = target.z - position.z
         val distance = Mth.length(dx, dz)
         val bearing = ElytraMotion.yRotTowards(dx, dz)
-        sweepXRots(position, deltaMovement, bearing, distance, dx, dz)
+        sweepXRots(position, deltaMovement, traits, bearing, Vec3(dx, 0.0, dz))
 
         if (approach > 0.0 && distance > approach && rockets.boostTicks == 0 && sweep.farthestAlong >= 0.0) {
             return Controls(bearing, sweep.farthestXRot, shouldFireRocket = false, isBoosted = false)
@@ -80,16 +81,16 @@ public class Landing(
     private fun sweepXRots(
         position: Vec3,
         deltaMovement: Vec3,
+        traits: MotionTraits,
         bearing: Float,
-        distance: Double,
-        dx: Double,
-        dz: Double,
+        way: Vec3,
     ) {
-        val unitX = if (distance > MIN_DISTANCE) dx / distance else 0.0
-        val unitZ = if (distance > MIN_DISTANCE) dz / distance else 1.0
+        val distance = way.horizontalDistance()
+        val unitX = if (distance > MIN_DISTANCE) way.x / distance else 0.0
+        val unitZ = if (distance > MIN_DISTANCE) way.z / distance else 1.0
         sweep.reset()
         for (xRot in X_ROTS) {
-            val touchdown = predict(position, deltaMovement, bearing, xRot) ?: continue
+            val touchdown = predict(position, deltaMovement, traits, bearing, xRot) ?: continue
             val along = (touchdown.x - target.x) * unitX + (touchdown.z - target.z) * unitZ
             var error = abs(along + SHORT_OF_TARGET)
             if (touchdown.y < SAFE_SINK) {
@@ -110,13 +111,20 @@ public class Landing(
     /**
      * Where holding [yRot] and [xRot] comes down to the height of the target: x and z, with the sink speed as y.
      */
-    private fun predict(position: Vec3, deltaMovement: Vec3, yRot: Float, xRot: Float): Vec3? {
+    private fun predict(
+        position: Vec3,
+        deltaMovement: Vec3,
+        traits: MotionTraits,
+        yRot: Float,
+        xRot: Float,
+    ): Vec3? {
         var x = position.x
         var y = position.y
         var z = position.z
         var motion = deltaMovement
         for (tick in 0 until HORIZON_TICKS) {
-            motion = ElytraMotion.updateFallFlyingMovement(motion, yRot, xRot, tick < rockets.boostTicks)
+            val isBoosted = tick < rockets.boostTicks
+            motion = ElytraMotion.updateFallFlyingMovement(motion, yRot, xRot, isBoosted, traits)
             x += motion.x
             y += motion.y
             z += motion.z

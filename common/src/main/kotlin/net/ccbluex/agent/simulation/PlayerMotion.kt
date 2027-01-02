@@ -27,13 +27,11 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_HEIGHT
 import net.ccbluex.agent.world.entity.Entity.Companion.DEFAULT_BB_WIDTH
 import net.ccbluex.agent.world.entity.Entity.Companion.SWIMMING_BB_HEIGHT
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
-import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.Player
 
 /**
  * A player walking, sprinting, sneaking, climbing, swimming and jumping, tick for tick as LivingEntity.aiStep moves it.
- * Lava and slow falling are left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it runs off the game
+ * Lava is left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it runs off the game
  * thread.
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L87-L392)
@@ -119,8 +117,10 @@ public class PlayerMotion internal constructor(
     internal val isInShallowWater: Boolean
         get() = isInWater && !isUnderWater
 
+    internal val halfWidth = (DEFAULT_BB_WIDTH * traits.scale / 2f).toDouble()
+
     internal val bodyHeight: Double
-        get() = if (swimmingPose) SWIMMING_HEIGHT else HEIGHT
+        get() = ((if (swimmingPose) SWIMMING_BB_HEIGHT else DEFAULT_BB_HEIGHT) * traits.scale).toDouble()
 
     internal var airSprint = false
     internal var walked = 0f
@@ -280,7 +280,8 @@ public class PlayerMotion internal constructor(
      * @agent gemini-4-neon
      */
     internal fun surroundings(): Surroundings =
-        colliders.around(Mth.floor(x - HALF_WIDTH), Mth.floor(y), Mth.floor(z - HALF_WIDTH))
+        colliders.around(Mth.floor(x - halfWidth), Mth.floor(y), Mth.floor(z - halfWidth))
+            .let { if (halfWidth > 0.5) it.unsure() else it }
 
     /**
      * Whether the player moves over plain blocks given its cached [surroundings].
@@ -288,7 +289,7 @@ public class PlayerMotion internal constructor(
      * @agent gemini-4-neon
      */
     internal fun isPlainIn(surroundings: Surroundings): Boolean =
-        (!hasSupport || support.isUnder(x, z)) && surroundings.isPlain
+        (!hasSupport || support.isUnder(x, z, halfWidth)) && surroundings.isPlain
 
     /**
      * Whether the player currently occupies a climbable block (modern mechanics only).
@@ -298,7 +299,7 @@ public class PlayerMotion internal constructor(
     internal val isOnClimbable: Boolean
         get() = traits.mechanics != Mechanics.V1_8 && !isAmongPlain && onClimbable()
 
-    private fun findSupport(backX: Double, backZ: Double) = support.find(colliders, x, y, z, backX, backZ)
+    private fun findSupport(backX: Double, backZ: Double) = support.find(this, backX, backZ)
 
     /**
      * Whether the player stands on the block at [x] [y] [z], the one Entity.checkSupportingBlock picks.
@@ -310,13 +311,13 @@ public class PlayerMotion internal constructor(
      * How far the player could still move, the shorter way, and keep its box on the block.
      */
     public fun footing(blockX: Int, blockY: Int, blockZ: Int): Double =
-        colliders.footing(blockX, blockY, blockZ, x, z, HALF_WIDTH)
+        colliders.footing(blockX, blockY, blockZ, x, z, halfWidth)
 
     /**
      * @agent claude-opus-5-6
      */
     internal fun footingAt(x: Double, z: Double, blockX: Int, blockY: Int, blockZ: Int): Double =
-        colliders.footing(blockX, blockY, blockZ, x, z, HALF_WIDTH)
+        colliders.footing(blockX, blockY, blockZ, x, z, halfWidth)
 
     public companion object {
         public const val HALF_WIDTH: Double = DEFAULT_BB_WIDTH.toDouble() / 2.0
@@ -335,11 +336,9 @@ public class PlayerMotion internal constructor(
          * Motion of a player standing still on the ground, which gravity keeps pulling down every tick.
          */
         @JvmField
-        public val RESTING: Vec3 = Vec3(0.0, -DEFAULT_BASE_GRAVITY * BASE_VERTICAL_AIR_DRAG, 0.0)
+        public val RESTING: Vec3 = Vec3(0.0, MotionTraits.DEFAULT.fall(0.0), 0.0)
 
         internal const val HEIGHT = DEFAULT_BB_HEIGHT.toDouble()
-        internal const val SWIMMING_HEIGHT = SWIMMING_BB_HEIGHT.toDouble()
-        internal const val STEP_HEIGHT = 0.6f
         internal const val JUMP_DELAY = 10
         private const val FEET_PROBE = 1.0E-3
     }

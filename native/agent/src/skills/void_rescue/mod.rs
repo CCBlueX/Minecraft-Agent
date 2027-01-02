@@ -26,7 +26,7 @@ use super::fight::{VOID_DEPTH, has_floor};
 use super::shoot::Pearl;
 use super::{Agent, Body, Hand, Task};
 use crate::item::ItemKind;
-use crate::math::{DVec3, block_pos};
+use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{LookPurpose, Rotation, Turning};
 use crate::pathfinder::terrain::Terrain;
 use crate::simulation::{Input, LedgeStop};
@@ -46,10 +46,10 @@ pub struct VoidRescue {
 }
 
 /// @agent claude-opus-5-6
-fn is_over_void(region: &Region, pos: DVec3) -> bool {
-    [(-0.3, -0.3), (-0.3, 0.3), (0.3, -0.3), (0.3, 0.3)]
-        .into_iter()
-        .all(|(x, z)| !has_floor(region, block_pos(pos + DVec3::new(x, 0.0, z)), VOID_DEPTH))
+fn is_over_void(region: &Region, body: &Aabb) -> bool {
+    let (min, max) = (block_pos(body.min), block_pos(body.max));
+    !(min.x..=max.x)
+        .any(|x| (min.z..=max.z).any(|z| has_floor(region, BlockPos::new(x, min.y, z), VOID_DEPTH)))
 }
 
 /// @agent claude-opus-5-6
@@ -85,7 +85,7 @@ impl VoidRescue {
             let slips = self.safe_ground.is_some()
                 && is_moving(player.delta_movement)
                 && falls_into_void(body, region, &still, false);
-            if !slips && !is_over_void(region, player.pos) {
+            if !slips && !is_over_void(region, &player.bounds(body.motion())) {
                 self.safe_ground = Some(player.pos);
             }
             self.is_falling = false;

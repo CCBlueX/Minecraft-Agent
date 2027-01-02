@@ -47,9 +47,4 @@ public interface NativeMover {
      * Writes where the player is and how it moves to [player].
      */
     public fun copyTo(player: NativePlayer)
-
-    /**
-     * What moves the player now: attributes, effects and boots.
-     */
-    public fun nativeTraits(): NativeTraits
 }

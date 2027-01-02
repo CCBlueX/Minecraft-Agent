@@ -26,7 +26,7 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeMover
 import net.ccbluex.agent.natives.NativePlayer
-import net.ccbluex.agent.natives.NativeTraits
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Abilities
@@ -45,6 +45,7 @@ import net.ccbluex.agent.world.entity.MobEffectInstance
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Pose
 import net.ccbluex.agent.world.item.ItemStack
+import net.minecraft.server.v1_8_R3.EnchantmentManager
 import net.minecraft.server.v1_8_R3.EntityFishingHook
 import net.minecraft.server.v1_8_R3.EntityHorse
 import net.minecraft.server.v1_8_R3.EntityHuman
@@ -208,20 +209,20 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
         Attributes.MOVEMENT_SPEED -> handle.getAttributeInstance(GenericAttributes.MOVEMENT_SPEED).value
         Attributes.ATTACK_DAMAGE -> handle.getAttributeInstance(GenericAttributes.ATTACK_DAMAGE)?.value ?: 1.0
         ARMOR_ATTRIBUTE -> handle.br().toDouble()
-        Attributes.JUMP_STRENGTH ->
-            (handle as? EntityHorse)?.jumpStrength ?: LivingEntity.BASE_JUMP_POWER.toDouble()
-        Attributes.STEP_HEIGHT -> handle.S.toDouble()
-        Attributes.SAFE_FALL_DISTANCE -> Entity.BASE_SAFE_FALL_DISTANCE.toDouble()
+        Attributes.JUMP_STRENGTH -> motionTraits().jumpStrength.toDouble()
+        Attributes.STEP_HEIGHT -> motionTraits().stepHeight.toDouble()
+        Attributes.SAFE_FALL_DISTANCE -> motionTraits().safeFallDistance
         Attributes.SNEAKING_SPEED -> SNEAKING_SPEED
         Attributes.ENTITY_INTERACTION_RANGE -> maxAttackReach
         Attributes.ATTACK_SPEED -> UNLIMITED_ATTACK_SPEED
+        Attributes.BLOCK_BREAK_SPEED -> 1.0
+        Attributes.SUBMERGED_MINING_SPEED -> if (EnchantmentManager.j(handle)) 1.0 else 0.2
         else -> 0.0
     }
     override val isFallFlying: Boolean get() = false
     override val isDeadOrDying: Boolean get() = handle.health <= 0f
     override val isSleeping: Boolean get() = handle.isSleeping
-    override val jumpBoostPower: Float
-        get() = handle.getEffect(MobEffectList.JUMP)?.let { (it.amplifier + 1) * 0.1f } ?: 0f
+    override fun motionTraits(): MotionTraits = handle.motionTraits()
     override val lastHurtByMob: LivingEntity? get() = handle.lastDamager?.let { view(it) as? LivingEntity }
     override fun hasLineOfSight(other: Entity): Boolean =
         (other as? EntityView)?.let { handle.hasLineOfSight(it.handle) } ?: false
@@ -245,7 +246,6 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
  */
 internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(handle), Player, NativeMover {
     override fun copyTo(player: NativePlayer): Unit = handle.copyTo(player)
-    override fun nativeTraits(): NativeTraits = handle.nativeTraits()
     override val inventory: Inventory = object : Inventory {
         override val containerSize: Int get() = Inventory.INVENTORY_SIZE + ARMOR_SLOTS
         override fun getItem(slot: Int): ItemStack = StackView.of(
@@ -285,6 +285,7 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
      * @agent claude-opus-5-6
      */
     override fun entityInteractionRange(): Double = if (isCreative) CREATIVE_ATTACK_REACH else SURVIVAL_ATTACK_REACH
+    override val miningEfficiency: Double get() = 0.0
     override val isShiftKeyDown: Boolean get() = handle.isSneaking
     override val isCrouching: Boolean get() = handle.isSneaking
     override val isSprinting: Boolean get() = handle.isSprinting

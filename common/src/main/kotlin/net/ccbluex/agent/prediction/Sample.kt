@@ -22,6 +22,7 @@ package net.ccbluex.agent.prediction
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.EquipmentSlot
@@ -37,6 +38,7 @@ internal class Sample(
     val xRot: Float,
     private val flags: Int,
     val hurtTime: Int = 0,
+    val traits: MotionTraits = MotionTraits.DEFAULT,
 ) {
     val onGround: Boolean get() = flags and ON_GROUND != 0
     val isSneaking: Boolean get() = flags and SNEAKING != 0
@@ -67,6 +69,7 @@ internal class Sample(
                 xRot = rotation.xRot,
                 flags = flags(player, pos),
                 hurtTime = player.hurtTime,
+                traits = player.motionTraits(),
             )
         }
 

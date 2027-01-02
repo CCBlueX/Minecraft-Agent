@@ -40,6 +40,7 @@ public class Teleport internal constructor(
     internal val route: Route,
     private val batches: IntArray,
     public val finish: Finish,
+    private val scale: Float,
 ) : Progress {
 
     public enum class State {
@@ -137,8 +138,8 @@ public class Teleport internal constructor(
     }
 
     private fun sweptBox(from: Vec3, to: Vec3): AABB {
-        val half = Terrain.PLAYER_WIDTH / 2.0
-        val height = Terrain.PLAYER_HEIGHT
+        val half = Terrain.PLAYER_WIDTH * scale / 2.0
+        val height = Terrain.PLAYER_HEIGHT * scale
         return AABB(
             minOf(from.x, to.x) - half, minOf(from.y, to.y), minOf(from.z, to.z) - half,
             maxOf(from.x, to.x) + half, maxOf(from.y, to.y) + height, maxOf(from.z, to.z) + half,

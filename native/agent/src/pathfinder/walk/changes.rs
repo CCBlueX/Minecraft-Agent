@@ -205,7 +205,7 @@ impl Site<'_> {
         }
         if let Some(stand) = self.terrain.stand_height_without(pos, broken) {
             let drop = height - stand;
-            let damage = (drop - f64::from(self.abilities.safe_fall)).ceil().max(0.0) as i32;
+            let damage = self.abilities.fall_damage(drop).ceil() as i32;
             let is_survived = damage <= self.abilities.max_damage();
             return is_survived.then_some(Landing { up, drop, damage });
         }

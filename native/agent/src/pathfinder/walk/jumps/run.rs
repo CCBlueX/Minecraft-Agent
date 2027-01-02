@@ -23,7 +23,6 @@ use crate::pathfinder::walk::Abilities;
 use crate::world::Mechanics;
 
 pub(super) const GROUND_TICKS: usize = 16;
-const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
 const INPUT: f64 = 0.98f32 as f64;
 const GROUND_DRAG: f64 = (0.6f32 * 0.91f32) as f64;
 const FALL_DRAG: f64 = 0.98f32 as f64;
@@ -51,7 +50,7 @@ impl Run {
         let is_plain = mechanics != Mechanics::V1_8
             && traits.levitation.is_none()
             && !traits.has_slow_falling
-            && traits.gravity == 0.08
+            && traits.gravity > 0.0
             && (traits.friction_modifier, traits.air_drag_modifier) == (1.0, 1.0)
             && (traits.bounciness, traits.scale) == (0.0, 1.0);
         let (push, boost) = if abilities.can_sprint && traits.can_sprint {
@@ -60,10 +59,10 @@ impl Run {
             (traits.walking_speed, 0.0)
         };
         let push = f64::from(push) * INPUT;
-        let power = f64::from(traits.jump_strength + traits.jump_boost);
+        let (power, gravity) = (traits.jump_power(), traits.gravity);
         let (mut way, mut speed) = (0.0, 0.0);
         let mut ways = [0.0; GROUND_TICKS];
-        let falling = -0.08 * FALL_DRAG;
+        let falling = -gravity * FALL_DRAG;
         let mut falls = [Launch::default(); GROUND_TICKS];
         let launches = std::array::from_fn(|tick| {
             ways[tick] = way;
@@ -72,7 +71,7 @@ impl Run {
                 way: way + launched,
                 speed: launched * GROUND_DRAG,
                 rise: power,
-                climb: (power - 0.08) * FALL_DRAG,
+                climb: (power - gravity) * FALL_DRAG,
             };
             speed += push;
             way += speed;
@@ -81,7 +80,7 @@ impl Run {
                 way,
                 speed,
                 rise: falling,
-                climb: (falling - 0.08) * FALL_DRAG,
+                climb: (falling - gravity) * FALL_DRAG,
             };
             launch
         });
@@ -127,8 +126,9 @@ impl Run {
 
 /// @agent claude-opus-5-6
 fn is_over_floor(terrain: &Terrain, feet: DVec3, y: i32) -> Option<bool> {
-    let low = [feet.x, feet.z].map(|at| floor(at - HALF_WIDTH + 1.0E-7));
-    let high = [feet.x, feet.z].map(|at| floor(at + HALF_WIDTH - 1.0E-7));
+    let half_width = terrain.dimensions().half_width;
+    let low = [feet.x, feet.z].map(|at| floor(at - half_width + 1.0E-7));
+    let high = [feet.x, feet.z].map(|at| floor(at + half_width - 1.0E-7));
     let mut is_supported = false;
     for x in low[0]..=high[0] {
         for z in low[1]..=high[1] {
