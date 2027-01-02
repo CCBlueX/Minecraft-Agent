@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "perf(pathfinder): ignore land a cruise can still climb over",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 22, "cachedInput": 1580963, "cacheWrite": 151836, "output": 12101 },
+      "usd": 1.77
+    }
+  ]
+}

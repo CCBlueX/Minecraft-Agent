@@ -112,7 +112,11 @@ public class Cruise(
         private const val SPARE_ROCKETS = 3
 
         /**
-         * [CLEARANCE] above both ends and every loaded column between, [UNKNOWN_CLEARANCE] more while some are not.
+         * [CLEARANCE] above both ends and every loaded column between, [UNKNOWN_CLEARANCE] more while some are not and
+         * are too close to climb over what turns up there.
+         *
+         * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
          */
         public fun cruiseAltitude(from: Vec3, goal: Vec3, heights: ColumnHeights): Double {
             var top = max(from.y, goal.y)
@@ -123,10 +127,10 @@ public class Cruise(
             for (i in 0..samples) {
                 val t = if (samples == 0) 0.0 else i.toDouble() / samples
                 val column = heights.top(Mth.floor(from.x + dx * t), Mth.floor(from.z + dz * t))
-                if (column == null) {
-                    unknown = true
-                } else {
+                if (column != null) {
                     top = max(top, column.toDouble())
+                } else if (i * SAMPLE_SPACING < 48.0) {
+                    unknown = true
                 }
             }
             return top + CLEARANCE + if (unknown) UNKNOWN_CLEARANCE else 0
