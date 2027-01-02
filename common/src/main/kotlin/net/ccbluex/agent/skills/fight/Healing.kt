@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.skills.fight
 
-import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.yRot
@@ -242,11 +241,8 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
         val unit = away.normalize()
         val level = fight.body.level
         if (fight.rules.guardsEdges && !EdgeGuard.hasFloorAlong(level, here, unit, 3.5)) return null
-        val blocked = (1..2).any { step ->
-            val feet = BlockPos.containing(here.add(unit.scale(step.toDouble())))
-            EdgeGuard.isSolid(level, feet) && EdgeGuard.isSolid(level, feet.above())
-        }
-        return unit.takeUnless { blocked }
+        val isBlocked = (1..2).any { EdgeGuard.isWallAt(level, here.add(unit.scale(it.toDouble()))) }
+        return unit.takeUnless { isBlocked }
     }
 
     override fun targetRotation(fight: BuiltInFight): ViewRotation {

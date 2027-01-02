@@ -19,11 +19,11 @@
 
 package net.ccbluex.agent.skills.games.bedwars
 
-import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.fight.EdgeGuard
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.world.Level
 import kotlin.math.PI
@@ -118,9 +118,7 @@ internal class Marooned {
     private fun openDropDistance(level: Level, terrain: Terrain, here: Vec3, dir: Vec3): Double? {
         for (step in 1..VOID_SCAN) {
             val probe = here.add(dir.scale(step.toDouble()))
-            val pos = BlockPos.containing(probe)
-            val blocked = isSolid(level, pos) && isSolid(level, pos.above())
-            if (blocked) return null
+            if (EdgeGuard.isWallAt(level, probe)) return null
             if (WayCost.isVoidBelow(terrain, probe.x, probe.y + 0.5, probe.z)) return step.toDouble()
         }
         return null
