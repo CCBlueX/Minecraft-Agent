@@ -21,6 +21,9 @@ package net.ccbluex.agent.skills.market
 
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.copy
+import net.ccbluex.agent.skills.craft.GridRecipes
+import net.ccbluex.agent.skills.craft.SMELT_TICKS
+import net.ccbluex.agent.skills.craft.burnTicks
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 
@@ -30,8 +33,8 @@ import net.ccbluex.agent.world.item.Items
 @ExperimentalAgentApi
 public enum class ProcessingKind(internal val ticksPerBatch: Int) {
     CRAFT(2),
-    SMELT(200),
-    SMOKE(100),
+    SMELT(SMELT_TICKS),
+    SMOKE(SMELT_TICKS / 2),
 }
 
 /**
@@ -76,21 +79,28 @@ internal const val TICKS_PER_MINUTE = 1_200.0
  */
 @ExperimentalAgentApi
 public object ProfitChains {
-    private val STANDARD = listOf(
+    private val SMELTED = listOf(
         ConversionStep(Conversion(Items.KELP, 1, Items.DRIED_KELP), ProcessingKind.SMOKE),
         ConversionStep(Conversion(Items.RAW_IRON, 1, Items.IRON_INGOT), ProcessingKind.SMELT),
         ConversionStep(Conversion(Items.RAW_GOLD, 1, Items.GOLD_INGOT), ProcessingKind.SMELT),
-    ) + listOf(
-        Conversion(Items.DRIED_KELP, 9, Items.DRIED_KELP_BLOCK),
-        Conversion(Items.BAMBOO, 9, Items.BAMBOO_BLOCK),
-        Conversion(Items.SUGAR_CANE, 3, Items.PAPER, 3),
-        Conversion(Items.WHEAT, 9, Items.HAY_BLOCK),
-        Conversion(Items.WHEAT, 3, Items.BREAD),
-        Conversion(Items.HAY_BLOCK, 1, Items.WHEAT, 9),
-        Conversion(Items.IRON_INGOT, 9, Items.IRON_BLOCK),
-        Conversion(Items.GOLD_INGOT, 9, Item.of("gold_block")),
-        Conversion(Items.QUARTZ, 4, Item.of("quartz_block")),
-    ).map(::ConversionStep)
+    )
+
+    private val CRAFTED = listOf(
+        Items.DRIED_KELP to Items.DRIED_KELP_BLOCK,
+        Items.BAMBOO to Items.BAMBOO_BLOCK,
+        Items.SUGAR_CANE to Items.PAPER,
+        Items.WHEAT to Items.HAY_BLOCK,
+        Items.WHEAT to Items.BREAD,
+        Items.IRON_INGOT to Items.IRON_BLOCK,
+    )
+
+    private val standard by lazy {
+        SMELTED + CRAFTED.mapNotNull { (input, output) -> crafting(input, output)?.let(::ConversionStep) }
+    }
+
+    private fun crafting(input: Item, output: Item): Conversion? = GridRecipes.of(output)
+        .firstOrNull { it.ingredients.keys.singleOrNull() == setOf(input) }
+        ?.let { Conversion(input, it.amountOf(input), output, it.count) }
 
     /**
      * Minecraft's own steps, with the [economy]'s conversions in their place where it names the same one.
@@ -98,7 +108,7 @@ public object ProfitChains {
     @JvmStatic
     public fun catalogFor(economy: Economy): List<ConversionStep> {
         val fuel = fuelCost(economy)
-        val steps = STANDARD.associateByTo(LinkedHashMap()) { it.conversion.input to it.conversion.output }
+        val steps = standard.associateByTo(LinkedHashMap()) { it.conversion.input to it.conversion.output }
         for (conversion in economy.conversions) {
             val kind = steps[conversion.input to conversion.output]?.kind ?: ProcessingKind.CRAFT
             steps[conversion.input to conversion.output] = ConversionStep(conversion, kind)
@@ -157,11 +167,17 @@ public object ProfitChains {
         return plans
     }
 
+    /**
+     * What the fuel for one item costs in a furnace. A smoker takes half the time and burns fuel twice as fast.
+     *
+     * @agent claude-opus-5-6
+     */
     private fun fuelCost(economy: Economy): Double {
         val coal = economy.listings
             .filter { it.isBuyable && (it.stack.`is`(Items.COAL) || it.stack.`is`(Items.CHARCOAL)) }
             .minOfOrNull { it.unitPrice }
-        return coal?.div(8.0) ?: (Trading.directUnitPrice(economy, Items.DRIED_KELP_BLOCK) / 20.0)
+        val price = coal ?: Trading.directUnitPrice(economy, Items.DRIED_KELP_BLOCK)
+        return price * SMELT_TICKS / burnTicks(if (coal != null) Items.COAL else Items.DRIED_KELP_BLOCK)
     }
 
     private val SALE_TICKS =
