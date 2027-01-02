@@ -70,18 +70,26 @@ public class Stasis @JvmOverloads constructor(
 
     override fun canUse(agent: Agent, center: BlockPos): Boolean = calledChamber(agent.body.level) != null
 
+    /** @agent gemini-4-neon */
     override suspend fun use(agent: Agent, center: BlockPos, abort: BooleanSupplier): Int {
         val level = agent.body.level
         val chamber = calledChamber(level) ?: return 0
-        if (abort.asBoolean || calls.remove(chamber) == null) return 0
-        val pos = chamber.trapdoorPos
-        fun isOpen() = level.getBlockState(pos).getOptionalValue(BlockStateProperties.OPEN) == true
-        if (!isOpen()) agent.useBlock(pos) { isOpen() || abort.asBoolean }
-        if (!isOpen()) return 0
-        waitTicks(2)
-        agent.useBlock(pos) { !isOpen() || abort.asBoolean }
-        waitTicks(2)
-        return if (isOpen()) 0 else 1
+        val calledAt = if (abort.asBoolean) null else calls.remove(chamber)
+        if (calledAt == null) return 0
+        var closed = false
+        try {
+            val pos = chamber.trapdoorPos
+            fun isOpen() = level.getBlockState(pos).getOptionalValue(BlockStateProperties.OPEN) == true
+            if (!isOpen()) agent.useBlock(pos) { isOpen() || abort.asBoolean }
+            if (!isOpen()) return 0
+            waitTicks(2)
+            agent.useBlock(pos) { !isOpen() || abort.asBoolean }
+            waitTicks(2)
+            closed = !isOpen()
+            return if (closed) 1 else 0
+        } finally {
+            if (!closed) calls.merge(chamber, calledAt, ::maxOf)
+        }
     }
 
     private fun calledChamber(level: Level): StasisChamber? {

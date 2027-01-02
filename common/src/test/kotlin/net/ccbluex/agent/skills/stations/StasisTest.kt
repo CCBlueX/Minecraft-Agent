@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.stations
 
+import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.copy
@@ -39,6 +40,7 @@ import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
 import net.ccbluex.agent.skills.games.smp.quickOptions
 import net.ccbluex.agent.skills.games.smp.smpOf
+import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.item.Items
@@ -85,6 +87,51 @@ class StasisTest {
         repeat(6) { watcher.tick() }
         assertTrue(watching.count(Stat.TELEPORT_REQUESTS_ACCEPTED) >= 1, "let the teammate come")
         assertTrue(watching.count(Stat.TELEPORT_REQUESTS_DENIED) >= 1, "refused the stranger")
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `keeps a rescue call when interrupted before the trapdoor closes`() {
+        val world = homeAndField()
+        val farTrapdoor = BlockPos(308, 10, 300)
+        world.set(
+            farTrapdoor.x,
+            farTrapdoor.y,
+            farTrapdoor.z,
+            McBlocks.OAK_TRAPDOOR.defaultBlockState().setValue(McTrapDoorBlock.OPEN, true),
+        )
+        val level = TestLevel(world)
+        val watcher = partyBot("BaseWatcher", world, level)
+        val stasis = Stasis(listOf(StasisChamber("FieldFarmer", farTrapdoor)))
+        stasis.call("FieldFarmer")
+
+        val scope = TickScope()
+        var aborted = false
+        var firstResult = -1
+        val job = scope.launch { firstResult = stasis.use(watcher.agent, HOME) { aborted } }
+        repeat(2) {
+            watcher.tick()
+            scope.tick()
+        }
+        aborted = true
+        repeat(10) {
+            if (job.isCompleted) return@repeat
+            watcher.tick()
+            scope.tick()
+        }
+        assertEquals(0, firstResult)
+        assertEquals(true, world.getBlockState(farTrapdoor).getOptionalValue(BlockStateProperties.OPEN))
+        assertTrue(stasis.canUse(watcher.agent, HOME), "forgot the rescue call before carrying it out")
+
+        var retryResult = 0
+        val retry = scope.launch { retryResult = stasis.use(watcher.agent, HOME) { false } }
+        repeat(60) {
+            if (retry.isCompleted) return@repeat
+            watcher.tick()
+            scope.tick()
+        }
+        assertEquals(1, retryResult)
+        assertEquals(false, world.getBlockState(farTrapdoor).getOptionalValue(BlockStateProperties.OPEN))
     }
 
     private fun homeAndField(): TestWorld {
