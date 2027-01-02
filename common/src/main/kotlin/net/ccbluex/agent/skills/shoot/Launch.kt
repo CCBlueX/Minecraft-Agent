@@ -111,7 +111,7 @@ internal class Launch(
      *
      * From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L70-L164)
      */
-    fun clearance(flight: Flight, below: Double): Double {
+    fun clearance(flight: Flight, below: Double = 0.12): Double {
         var velocity = shot.start(velocity(flight))
         val right = velocity.right()
         val ticks = ceil(flight.ticks).toInt().coerceIn(1, Trajectory.TICKS)

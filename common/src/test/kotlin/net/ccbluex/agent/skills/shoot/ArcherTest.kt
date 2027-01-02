@@ -41,6 +41,7 @@ import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.launchMovement
 import net.minecraft.world.entity.Pose
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -468,6 +469,46 @@ class ArcherTest {
             assertEquals(own.rotation, assertNotNull(seen.aim(Clearance.ANY, bad)).rotation)
             seen.look(own.rotation)
             assertFalse(seen.archer.shouldShoot(seen.target, DRAWN, overdrawnTicks = 0, bad))
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a free shot past cover is aimed at and let go`() {
+        val corner = TestWorld.flat().fill(-5, 1, 7, -1, 4, 7)
+        for (clearance in listOf(Clearance.ANY, Clearance.CLEAR, Clearance.WIDE)) {
+            val peeking = Range(world = corner, feet = Vec3(0.01, 1.0, 8.5))
+            peeking.watch(ticks = 5, step = Vec3.ZERO)
+            assertNotNull(peeking.aim(Clearance.WIDE), "a wide shot exists")
+            repeat(4) {
+                val aim = assertNotNull(peeking.aim(clearance), "corner $clearance")
+                peeking.watch(ticks = 1, step = Vec3.ZERO)
+                peeking.look(aim.rotation)
+            }
+            assertTrue(
+                peeking.archer.shouldShoot(peeking.target, DRAWN, overdrawnTicks = 20),
+                "should shoot past corner with $clearance",
+            )
+        }
+
+        val lowWall = TestWorld.flat().fill(-5, 1, 7, 5, 1, 7)
+            .fill(-5, 2, 7, 5, 2, 7, Blocks.STONE_SLAB.defaultBlockState())
+        for (clearance in listOf(Clearance.ANY, Clearance.CLEAR, Clearance.WIDE)) {
+            val behindLow = Range(world = lowWall, feet = TestWorld.feet(0, 1, 14))
+            behindLow.watch(ticks = 5, step = Vec3.ZERO)
+            val mixture = Ways(behindLow.target.position(), Way(1.0, Vec3.ZERO, deviation = 0.6))
+            assertNotNull(behindLow.aim(Clearance.WIDE, mixture), "a wide shot exists over low cover")
+            repeat(4) {
+                val aim = assertNotNull(behindLow.aim(clearance, mixture), "low cover $clearance")
+                behindLow.watch(ticks = 1, step = Vec3.ZERO)
+                behindLow.look(aim.rotation)
+            }
+            assertTrue(
+                behindLow.archer.shouldShoot(behindLow.target, DRAWN, overdrawnTicks = 20, mixture),
+                "should shoot over low cover with $clearance",
+            )
         }
     }
 }

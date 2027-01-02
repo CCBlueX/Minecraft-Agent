@@ -126,7 +126,7 @@ public class Archer @JvmOverloads constructor(
         if (delay == 1) {
             usable?.let { remember(target, it) }
             release.expect(target.uuid, tick, ahead = 1, aim.rotation)
-            find(target, shot, Clearance.ANY, delay = 2, usable)?.let {
+            find(target, shot, clearance, delay = 2, usable)?.let {
                 release.expect(target.uuid, tick, ahead = 2, it.rotation)
             }
         }
@@ -156,13 +156,16 @@ public class Archer @JvmOverloads constructor(
         if (overdrawnTicks < 0) {
             return false
         }
-        val aim = find(target, shot, Clearance.ANY, delay = 0, mixture?.takeIf(Mixture::hasModes)) ?: return false
+        val aim = find(target, shot, Clearance.WIDE, delay = 0, mixture?.takeIf(Mixture::hasModes)) ?: return false
         return release.isDue(target.uuid, tick, aim, view = body.sentRotation, overdrawnTicks = overdrawnTicks)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     internal fun isSteady(target: Player, drawTicks: Int, overdrawnTicks: Int, view: ViewRotation): Boolean {
         val shot = Shot.bow(drawTicks) ?: return false
-        val aim = find(target, shot, Clearance.ANY, delay = 0, mixture = null) ?: return false
+        val aim = find(target, shot, Clearance.WIDE, delay = 0, mixture = null) ?: return false
         return release.isSteady(target.uuid, tick, aim, view = view, overdrawnTicks = overdrawnTicks)
     }
 
