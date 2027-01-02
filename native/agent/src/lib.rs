@@ -17,6 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#![forbid(unsafe_code)]
+
 pub mod item;
 pub mod math;
 pub mod navigation;

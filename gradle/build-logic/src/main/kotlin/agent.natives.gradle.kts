@@ -37,18 +37,25 @@ val platform = when {
 val hasCargo = System.getenv("PATH").split(File.pathSeparator)
     .any { File(it, system.getExecutableName("cargo")).canExecute() }
 
+val forge = File(System.getProperty("user.home"), ".forge/bin/${system.getExecutableName("forge")}")
+val nativeTool = providers.gradleProperty("nativeTool")
+    .getOrElse(if (System.getenv("CI") == null && forge.canExecute()) forge.path else "cargo")
+
 val cargoBuild = tasks.register<Exec>("cargoBuild") {
     description = "Builds the native library for this machine."
     group = "build"
     val features = providers.gradleProperty("nativeFeatures").getOrElse("")
+    val folder = if (nativeTool == "cargo") "target" else "target/forge"
     inputs.property("features", features)
+    inputs.property("tool", nativeTool)
     inputs.files(fileTree(".") {
         include("**/*.rs", "**/*.wgsl", "**/Cargo.toml", "Cargo.lock", ".cargo/config.toml")
         exclude("target", "build", "azalea")
     }).withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file("target/release/${system.getSharedLibraryName("minecraft_agent_ffi")}")
+    outputs.file("$folder/release/${system.getSharedLibraryName("minecraft_agent_ffi")}")
     commandLine(
-        "cargo", "build", "--release", "--locked", "--package", "minecraft-agent-ffi", "--features", features,
+        nativeTool, "build", "--release", "--locked", "--package", "minecraft-agent-ffi", "--features", features,
+        "--target-dir", folder,
     )
 }
 
