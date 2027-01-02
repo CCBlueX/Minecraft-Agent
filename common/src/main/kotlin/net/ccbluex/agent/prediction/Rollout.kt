@@ -43,7 +43,8 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     var onGround = kinematics.sample.onGround
     private var look = kinematics.look
     private val drive = minOf(1.0, kinematics.speed / 0.2)
-    private var wasOnGround = kinematics.momentum.wasOnGround
+    private val friction = kinematics.sample.friction
+    private var drag = kinematics.momentum.drag
 
     val speed: Double get() = hypot(vx, vz)
 
@@ -102,11 +103,10 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
         if (!kinematics.isBridging) {
             keys = mode.keysAfter(keys, look.scale(drive))
         }
-        val drag = Momentum.drag(wasOnGround)
-        val push = Momentum.push(onGround)
+        val push = Momentum.push(onGround, friction)
         vx = vx * drag + keys.x * push
         vz = vz * drag + keys.z * push
-        wasOnGround = onGround
+        drag = Momentum.drag(onGround, friction)
     }
 
     private fun drift() {
@@ -162,6 +162,7 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
         /**
          * How far who holds the keys all the time gets on the ground in a tick.
          */
-        val PACE = Momentum.push(true) / (1.0 - Momentum.drag(true))
+        val PACE = Momentum.push(onGround = true, PlayerMotion.PLAIN_FRICTION) /
+            (1.0 - Momentum.drag(onGround = true, PlayerMotion.PLAIN_FRICTION))
     }
 }

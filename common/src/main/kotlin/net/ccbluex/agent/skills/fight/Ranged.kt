@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.skills.shoot.AimControl
@@ -82,6 +83,9 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         aimedAt = null
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
@@ -92,7 +96,8 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         val isWaiting = overdrawnTicks < 0 || isWorthWaiting(fight, target, overdrawnTicks)
         val aim = (target as? Player)?.takeIf { overdrawnTicks >= -AIM_TICKS }
             ?.let { fight.aimControl?.aimAt(it, draw, Clearance.ANY) }
-        val wanted = aim?.rotation ?: fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), SPEED, GRAVITY)
+        val wanted = aim?.rotation
+            ?: fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), Shot.ARROW.speed, Shot.ARROW.gravity)
         view = wanted
         fight.lookAt(wanted, 2.0)
         if (isWaiting) return true
@@ -133,12 +138,6 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
          * for a steady aim.
          */
         const val PATIENCE = 40
-
-        /**
-         * A fully drawn arrow, blocks a tick.
-         */
-        const val SPEED = 3.0
-        const val GRAVITY = 0.05
     }
 }
 

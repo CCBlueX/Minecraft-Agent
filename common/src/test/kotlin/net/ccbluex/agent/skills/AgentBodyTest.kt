@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.world.entity.launchMovement
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -53,8 +54,8 @@ class AgentBodyTest {
     fun `an arrow gets the movement of its shooter, but no fall from one on the ground`() {
         handle.setDeltaMovement(0.2, -0.08, 0.1)
         handle.setOnGround(true)
-        assertEquals(Vec3(0.2, 0.0, 0.1), body.launchMovement)
+        assertEquals(Vec3(0.2, 0.0, 0.1), body.player.launchMovement)
         handle.setOnGround(false)
-        assertEquals(Vec3(0.2, -0.08, 0.1), body.launchMovement)
+        assertEquals(Vec3(0.2, -0.08, 0.1), body.player.launchMovement)
     }
 }

@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.EquipmentSlot
@@ -186,7 +187,8 @@ class TrailsTest {
             return buildList {
                 add(x)
                 repeat(ticks) {
-                    vx = vx * Momentum.drag(true) + Momentum.push(true)
+                    vx = vx * Momentum.drag(onGround = true, PLAIN_FRICTION) +
+                        Momentum.push(onGround = true, PLAIN_FRICTION)
                     x += vx
                     add(round(x * 4096.0) / 4096.0)
                 }

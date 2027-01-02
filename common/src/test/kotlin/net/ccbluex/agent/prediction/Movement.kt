@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.skills.shoot.HitMap
 import net.ccbluex.agent.v26_4_1.toAgent
 import kotlin.test.assertNotNull
@@ -59,10 +60,19 @@ internal class Movement {
 
     fun kinematics(): Kinematics {
         val isOnGround = flags and Sample.ON_GROUND != 0
-        val held = delta.horizontal().scale((1.0 - Momentum.drag(isOnGround)) / Momentum.push(isOnGround))
+        val drag = Momentum.drag(isOnGround, PLAIN_FRICTION)
+        val held = delta.horizontal().scale((1.0 - drag) / Momentum.push(isOnGround, PLAIN_FRICTION))
         return Kinematics(
-            sample = Sample(tick = 40, pos = pos, yRot = yRot, xRot = xRot, flags = flags),
-            momentum = Momentum(delta, keys ?: held, wasOnGround = isOnGround),
+            sample = Sample(
+                tick = 40,
+                pos = pos,
+                yRot = yRot,
+                xRot = xRot,
+                flags = flags,
+                friction = PLAIN_FRICTION,
+                updateInterval = 2,
+            ),
+            momentum = Momentum(delta, keys ?: held, drag),
             staleTicks = staleTicks,
             jumps = jumps,
             average = average ?: delta.horizontal(),

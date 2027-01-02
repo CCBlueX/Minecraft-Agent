@@ -265,6 +265,8 @@ public enum class EquipmentSlot(public val type: Type, private val index: Int) {
     public companion object {
         @JvmField
         public val VALUES: List<EquipmentSlot> = entries
+
+        internal val ARMOR_SLOTS = listOf(HEAD, CHEST, LEGS, FEET)
     }
 }
 
