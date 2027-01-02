@@ -350,6 +350,13 @@ internal class CrossingTest {
         assertFalse(keys.jump, "Expected Telly not to launch into void past the end of a partial route")
         assertFalse(move.sprint, "Expected Telly to brake before the end of a partial route over void")
         assertTrue(keys.sneak, "Expected sneak braking at the partial bridge edge")
+
+        world.fill(16, 64, 0, 18, 64, 0)
+        val landingKeys = MovementKeys()
+        val landingMove = telly.tick(landingKeys, player.yRot, steps, bridge, 75f)
+        assertTrue(landingKeys.jump, "Expected Telly to keep jumping when solid land lies beyond the bridge")
+        assertTrue(landingMove.sprint, "Expected Telly to keep sprinting when solid land lies beyond the bridge")
+        assertFalse(landingKeys.sneak, "Expected no sneak braking when solid land lies beyond the bridge")
     }
 
     /**

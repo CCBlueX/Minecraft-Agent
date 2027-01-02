@@ -291,42 +291,45 @@ internal class DuelKitsTest {
 
     @Test
     fun `anchor skips lethal-melee placement and avoids self-damaging spots`() {
-        val world = TestWorld.flat()
-        val level = TestLevel(world)
+        val level = TestLevel(TestWorld.flat())
         val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
-            yRot = 0f
-            health = 16f
-            setOnGround(true)
+            yRot = 0f; health = 16f; setOnGround(true)
             inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
             inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 8))
             inventory.setItem(2, ItemStack(Items.GLOWSTONE, 16))
         }
-        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5)).apply {
-            health = 6f
-            setOnGround(true)
-        }
-        val body = FakeAgentBody(me).apply {
-            instantLook = true
-            attackStrength = 1f
-        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5)).apply { health = 6f; setOnGround(true) }
+        val body = FakeAgentBody(me).apply { instantLook = true; attackStrength = 1f }
         val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), reaction = 0.0)
-        val fight = BuiltInFight(
-            body = body,
-            skillLevel = SkillLevel.HARD,
-            personality = Personality.BALANCED,
-            rules = rules,
-            random = Random(1),
-        )
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
         fight.engage(rival.toAgent())
         fight.tick(testAgent(body))
+        assertNotEquals(Skill.ANCHOR, fight.runner.active?.kind, "Expected Anchor to skip lethal-melee target")
 
-        assertNotEquals(
-            Skill.ANCHOR,
-            fight.runner.active?.kind,
-            "Expected Anchor to skip placement when target is lethal to melee sword",
-        )
+        val spotWorld = TestWorld().fill(0, 0, 0, 0, 0, 0).fill(0, 0, 2, 0, 0, 3)
+        val spotLevel = TestLevel(spotWorld)
+        val spotMe = spotLevel.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f; health = 16f; setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
+            inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 8))
+            inventory.setItem(2, ItemStack(Items.GLOWSTONE, 16))
+        }
+        val healthyRival = spotLevel.playerNamed("Rival", Vec3(0.5, 1.0, 3.5)).apply { health = 20f; setOnGround(true) }
+        val spotBody = FakeAgentBody(spotMe).apply { instantLook = true; attackStrength = 0.2f }
+        val spotRules = rules.copy(guardsEdges = false)
+        val unsafeFight = BuiltInFight(spotBody, SkillLevel.HARD, Personality.BALANCED, spotRules, Random(1))
+        unsafeFight.engage(healthyRival.toAgent())
+        unsafeFight.tick(testAgent(spotBody))
+        assertNotEquals(Skill.ANCHOR, unsafeFight.runner.active?.kind, "Expected Anchor to reject self-damaging spot")
+
+        spotWorld.fill(0, 0, 4, 0, 0, 4)
+        val safeFight = BuiltInFight(spotBody, SkillLevel.HARD, Personality.BALANCED, spotRules, Random(1))
+        safeFight.engage(healthyRival.toAgent())
+        safeFight.tick(testAgent(spotBody))
+        assertEquals(Skill.ANCHOR, safeFight.runner.active?.kind, "Expected Anchor to activate on safe spot")
     }
 
+    /** @agent gemini-4-neon */
     @Test
     fun `narrow bridge fight walks straight forward without side-strafe freeze and avoids rival crystal`() {
         val bridge = TestWorld().fill(-6, 63, 0, 6, 63, 0)
@@ -354,7 +357,35 @@ internal class DuelKitsTest {
         assertTrue(fight.forward > 0f, "Expected fighter to advance straight along 1-wide bridge")
         assertEquals(0f, fight.strafe, "Expected fighter not to strafe sideways off 1-wide bridge")
 
-        // Enclosed solid arena wall stops knock-off and void-distance rays instead of reporting void behind it
+        val crystalLevel = TestLevel(TestWorld.flat())
+        val crystalMe = crystalLevel.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        }
+        val crystalRival = crystalLevel.playerNamed("Rival", Vec3(0.5, 1.0, 5.0)).apply { setOnGround(true) }
+        crystalLevel.add(EndCrystal(crystalLevel, 2.0, 1.0, 0.5))
+        val crystalBody = FakeAgentBody(crystalMe).apply { instantLook = true; attackStrength = 1f }
+        for (seed in 1L..5L) {
+            val crystalFight = BuiltInFight(
+                body = crystalBody,
+                skillLevel = SkillLevel.HARD,
+                personality = Personality.BALANCED,
+                rules = Rules.DEFAULT.copy(skills = emptySet(), reaction = 0.0),
+                random = Random(seed),
+            )
+            crystalFight.engage(crystalRival.toAgent())
+            crystalFight.tick(testAgent(crystalBody))
+            assertTrue(
+                crystalFight.strafe < 0f,
+                "Seed $seed: expected fighter to strafe away (-X) from rival crystal at +X, got ${crystalFight.strafe}",
+            )
+        }
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `enclosed solid walls stop knock-off and void distance rays`() {
         val enclosed = TestWorld()
             .fill(-5, 63, -5, 5, 63, 5)
             .fill(-5, 64, -5, -5, 67, 5)
@@ -466,7 +497,9 @@ internal class DuelKitsTest {
                 override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
                     val held = me.inventory.getItem(me.inventory.selectedSlot)
                     if (hit.blockPos == anchorPos) {
-                        if (held.`is`(Items.GLOWSTONE)) charged = true else if (charged && !covered) {
+                        if (held.`is`(Items.GLOWSTONE)) {
+                            charged = true
+                        } else if (charged && !covered) {
                             detonatedUncovered = true
                         }
                         return true
