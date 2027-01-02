@@ -18,10 +18,12 @@
  */
 
 use super::play::{FLOOR, Play, names};
-use azalea::Vec3;
 use azalea::registry::builtin::{EntityKind, ItemKind};
 use azalea::test_utils::simulation::make_basic_add_entity;
+use azalea::{BlockPos, Vec3};
 use minecraft_agent::item::Click;
+use minecraft_agent::math;
+use minecraft_agent::math::Direction;
 use minecraft_agent::simulation::Input;
 use minecraft_agent::skills::{Agent, Body, Hand};
 use minecraft_agent::tick::{next_tick, wait_ticks};
@@ -133,7 +135,7 @@ fn a_new_slot_waits_for_the_next_tick() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn strikes_before_it_uses() {
+fn strikes_or_uses() {
     let mut play = Play::new();
     play.hold(0, ItemKind::Snowball);
     let target = Vec3::new(8.5, f64::from(FLOOR) + 1.0, 11.0);
@@ -146,7 +148,10 @@ fn strikes_before_it_uses() {
     let sent = sent(&mut play, 8, move |agent| async move {
         agent.act(strike);
         next_tick().await;
-        agent.act(|body| body.attack(7));
+        agent.act(|body| {
+            body.attack(7);
+            body.use_item(Hand::Main);
+        });
         next_tick().await;
     });
     assert_eq!(sent, [vec!["UseItem"], vec!["Attack", "Punch"]]);
@@ -168,4 +173,25 @@ fn a_late_release_comes_with_the_next_tick() {
         wait_ticks(3).await;
     });
     assert_eq!(sent, [vec!["Slot 2", "UseItem"], vec!["ReleaseUseItem 0"]]);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn places_no_block_where_somebody_stands() {
+    let mut play = Play::new();
+    play.hold(0, ItemKind::Dirt);
+    let sent = sent(&mut play, 6, |agent| async move {
+        agent.press(Input {
+            x_rot: 90.0,
+            ..Input::default()
+        });
+        next_tick().await;
+        let under = math::BlockPos::new(8, FLOOR, 8);
+        agent.use_block(under, &[Direction::Up]).await;
+        next_tick().await;
+    });
+    assert_eq!(sent, [vec!["UseItemOn"]]);
+    let feet = BlockPos::new(8, FLOOR + 1, 8);
+    let state = play.simulation.get_block_state(feet).expect("a block");
+    assert!(state.is_air());
 }

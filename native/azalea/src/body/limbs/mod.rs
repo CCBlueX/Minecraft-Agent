@@ -50,7 +50,7 @@ use azalea::protocol::packets::game::{
 };
 use azalea::registry::builtin::{Attribute, MobEffect};
 use minecraft_agent::item::{self, Offer};
-use minecraft_agent::math::{self, Direction};
+use minecraft_agent::math::{self, Aabb, Direction};
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
 use minecraft_agent::skills::{Body, Effect, EffectKind, Entity as Seen, Vitals};
@@ -88,7 +88,7 @@ pub(crate) struct Limbs {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Deed {
     #[default]
     None,
@@ -302,8 +302,8 @@ impl Limbs {
         let is_in_order = match last {
             Deed::None => true,
             Deed::Release => deed == Deed::Dig,
-            Deed::Attack => deed != Deed::Dig && deed >= last,
-            Deed::Use | Deed::Dig => deed >= last,
+            Deed::Use => deed == Deed::Use || deed == Deed::Dig,
+            Deed::Attack | Deed::Dig => deed == last,
         };
         if !is_in_order || last != Deed::None && !is_slot_sent {
             return false;
@@ -382,6 +382,17 @@ impl Limbs {
         }
     }
 
+    fn can_place_at(&self, pos: math::BlockPos) -> bool {
+        let cell = Aabb::BLOCK.moved(pos.as_dvec3());
+        let others = self.entities.iter().filter(|seen| seen.living.is_some());
+        let own = self.player.bounds(&self.motion);
+        let mut bounds = others.map(|seen| seen.bounds).chain([own]);
+        registry()
+            .state(self.state_at(pos))
+            .is(BlockFlag::Replaceable)
+            && !bounds.any(|bounds| bounds.intersects(&cell))
+    }
+
     fn predict_used(&mut self, hit: &Hit) {
         let clicked = self.state_at(hit.pos);
         if registry().block(clicked).is(BlockKind::Interactive) && !self.is_sneaking {
@@ -399,7 +410,9 @@ impl Limbs {
         } else {
             hit.pos + hit.side.step()
         };
-        self.predict(pos, placed);
+        if self.can_place_at(pos) {
+            self.predict(pos, placed);
+        }
     }
 }
 

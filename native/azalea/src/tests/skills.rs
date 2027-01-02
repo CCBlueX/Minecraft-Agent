@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::server::{Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join};
+use super::server::{
+    Console, CorrectionPlugin, Corrections, GROUND, RespawnPlugin, Server, bot_name, join,
+};
 use crate::AgentPlugins;
 use crate::agent::item::{EquipmentSlot, Item};
 use crate::agent::navigation::{Ending, Options};
@@ -25,6 +27,8 @@ use crate::agent::pathfinder::route::Blocks;
 use crate::agent::skills::{Agent, Crop, Eat, Gear, Obstacle, Wanted};
 use crate::client::AgentClientExt;
 use azalea::Client;
+use azalea::app::PluginGroup;
+use azalea::auto_respawn::AutoRespawnPlugin;
 use azalea::local_player::Hunger;
 use azalea::swarm::DefaultSwarmPlugins;
 use minecraft_agent::math::BlockPos;
@@ -70,7 +74,12 @@ where
             (report, corrections() - before)
         }) as _
     };
-    let plugins = (AgentPlugins, DefaultSwarmPlugins, CorrectionPlugin);
+    let plugins = (
+        AgentPlugins.build().disable::<AutoRespawnPlugin>(),
+        RespawnPlugin,
+        DefaultSwarmPlugins,
+        CorrectionPlugin,
+    );
     let limit = Duration::from_secs(60);
     let mut reports = join(&server, 1, plugins, limit, Arc::new(play)).await;
     let complaints = server.console.complaints_after("Teleported");
