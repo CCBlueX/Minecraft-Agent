@@ -31,7 +31,6 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.ServerGameTest
 import net.ccbluex.gametest.harness.TestWorld
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.setBlock
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
@@ -152,7 +151,7 @@ private fun GameTestScope.buildCavern() {
     }
     setBlock(START.below(), "minecraft:glass")
     val last = PILLARS.last()
-    awaitServer("block ${last.x2} ${last.y2} ${last.z2} minecraft:stone", 1200)
+    awaitServer("block ${last.x2} ${last.y2} ${last.z2} minecraft:stone")
     awaitServer("block ${START.x} ${START.y - 1} ${START.z} minecraft:glass")
 }
 
