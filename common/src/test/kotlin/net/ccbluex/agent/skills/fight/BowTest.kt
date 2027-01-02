@@ -46,8 +46,10 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.test.assertNotNull
 import java.util.Random
 import kotlin.math.atan2
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
@@ -125,6 +127,13 @@ class BowTest {
      */
     private class UnlistingBody(body: AgentBody) : AgentBody by body {
         override fun players(): List<Player> = emptyList()
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private class WrappingBody(body: AgentBody) : AgentBody by body {
+        override fun players(): List<Player> = super.players().map { object : Player by it {} }
     }
 
     /**
@@ -279,5 +288,20 @@ class BowTest {
         duel.shootAt(duel.armorStand(TestWorld.feet(0, 1, 20)))
         assertTrue(duel.hits > 0)
         assertEquals(setOf(20), duel.draws.toSet())
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a wrapped target in the player list is recorded once a tick`() {
+        val duel = Duel(1, asHosted = ::WrappingBody)
+        val target = duel.level.player(TestWorld.feet(20, 1, 0)).toAgent()
+        val archer = assertNotNull(duel.fight.archer)
+        duel.fight.engage(target)
+        duel.tick(target)
+        assertNull(archer.positionInTicks(target, 5.0))
+        duel.tick(target)
+        assertNotNull(archer.positionInTicks(target, 5.0))
     }
 }
