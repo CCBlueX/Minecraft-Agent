@@ -1,7 +1,7 @@
 import net.ccbluex.agent.build.PackageCheck
 
-// World, simulation, pathfinder, navigation, skills and the Bukkit layer: no game classes, so the same jar runs on
-// every game version an adapter (26.4.1, 1.8.8) supports.
+// World, simulation, prediction, pathfinder, navigation, skills and the Bukkit layer: no game classes, so the same jar
+// runs on every game version an adapter (26.4.1, 1.8.8) supports.
 val checkGameClasses = tasks.register<PackageCheck>("checkGameClasses") {
     description = "Game or server internals in a version-neutral module:"
     sources.from(fileTree("src/main") { include("**/*.kt", "**/*.java") })

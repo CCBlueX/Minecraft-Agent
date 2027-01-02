@@ -21,6 +21,7 @@ package net.ccbluex.agent.v26_4_1.fabric
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.BodyTraits
 import net.ccbluex.agent.navigation.LedgeSneak
@@ -258,6 +259,12 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
 
     override val isUsingItem: Boolean
         get() = localPlayer.isUsingItem
+
+    /**
+     * Asked in the player's own tick, when it has not moved from its old position yet.
+     */
+    override fun eyePositionInTicks(ticks: Int): Vec3 =
+        player.eyePosition.add(player.knownMovement.scale(ticks.toDouble()))
 
     override val attackStrength: Float
         get() = localPlayer.getAttackStrengthScale(0.5f)

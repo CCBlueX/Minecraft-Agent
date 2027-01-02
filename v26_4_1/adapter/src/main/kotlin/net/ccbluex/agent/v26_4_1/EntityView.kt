@@ -23,6 +23,7 @@ import com.google.common.collect.MapMaker
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.natives.PlayerState
 import net.ccbluex.agent.natives.PlayerTraits
 import net.ccbluex.agent.natives.SharedPlayer
@@ -71,6 +72,18 @@ internal open class EntityView(open val handle: McEntity) : Entity {
 
     override fun oldPosition(): Vec3 = handle.oldPosition().toAgent()
 
+    /**
+     * Whether a client moves it towards what the server last sent, a little each tick.
+     */
+    protected val isInterpolated: Boolean
+        get() = handle.level().isClientSide && !handle.isLocalInstanceAuthoritative
+
+    /**
+     * From LiquidBounce: [EntityExtensions.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/EntityExtensions.kt#L798-L803)
+     */
+    override val serverPosition: Vec3
+        get() = if (isInterpolated && !isPassenger) handle.positionCodec.base.toAgent() else position()
+
     override fun getPosition(partialTick: Float): Vec3 = handle.getPosition(partialTick).toAgent()
 
     override fun blockPosition(): BlockPos = handle.blockPosition().toAgent()
@@ -89,6 +102,7 @@ internal open class EntityView(open val handle: McEntity) : Entity {
 
     override val lookAngle: Vec3 get() = handle.lookAngle.toAgent()
     override val tickCount: Int get() = handle.tickCount
+    override val updateInterval: Int get() = handle.type.updateInterval()
     override val isAlive: Boolean get() = handle.isAlive
     override val isRemoved: Boolean get() = handle.isRemoved
     override val isSpectator: Boolean get() = handle.isSpectator
@@ -170,6 +184,21 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
     override val isSwinging: Boolean get() = handle.isSwinging
 
     override fun getSwingAnimation(partialTick: Float): Float = handle.getSwingAnimation(partialTick)
+
+    /**
+     * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L262-L263)
+     */
+    override val serverRotation: ViewRotation
+        get() {
+            if (!isInterpolated) {
+                return super<LivingEntity>.serverRotation
+            }
+            val isTurning = EntityFields.lerpHeadSteps(handle) > 0
+            return ViewRotation(
+                if (isTurning) EntityFields.lerpYHeadRot(handle).toFloat() else handle.yHeadRot,
+                handle.interpolation.target()?.xRot() ?: handle.xRot,
+            )
+        }
 }
 
 /**
@@ -231,7 +260,8 @@ internal open class PlayerView(override val handle: McPlayer) : LivingEntityView
     override val mainSupportingBlockPos: BlockPos? get() = handle.mainSupportingBlockPos.orElse(null)?.toAgent()
     override val blockPosBelowThatAffectsMyMovement: BlockPos
         get() = handle.blockPosBelowThatAffectsMyMovement.toAgent()
-    override val knownMovement: Vec3 get() = handle.knownMovement.toAgent()
+    override val knownMovement: Vec3
+        get() = (if (handle.level().isClientSide) handle.knownSpeed else handle.knownMovement).toAgent()
     override val xo: Double get() = handle.xo
     override val yo: Double get() = handle.yo
     override val zo: Double get() = handle.zo

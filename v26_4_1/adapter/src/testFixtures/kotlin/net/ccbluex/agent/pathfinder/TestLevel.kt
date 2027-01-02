@@ -86,9 +86,9 @@ import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.ccbluex.agent.math.Vec3 as AgentVec3
 
 /**
- * A server-side [Level] over the blocks of [world], so entities such as players move through a [TestWorld] as they
- * do in the game. It holds the [Entity]s [add]ed to it for entity lookups; nothing in it ever ticks by itself, and
- * what a game changes in a level (blocks, sounds, particles) is dropped.
+ * A [Level] over the blocks of [world], a server's or a client's, so entities such as players move through a [TestWorld]
+ * as they do in the game. It holds the [Entity]s [add]ed to it for entity lookups; nothing in it ever ticks by itself,
+ * and what a game changes in a level (blocks, sounds, particles) is dropped.
  *
  * Call [MinecraftBootstrap.ensureInitialized] before the test class first names [TestLevel]: loading [Level] already
  * needs the registries.
@@ -96,10 +96,7 @@ import net.ccbluex.agent.math.Vec3 as AgentVec3
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class TestLevel @JvmOverloads constructor(
-    private val world: TestWorld,
-    isClientSide: Boolean = false,
-) : Level(
+public class TestLevel @JvmOverloads constructor(private val world: TestWorld, isClientSide: Boolean = false) : Level(
     LEVEL_DATA,
     Level.OVERWORLD,
     registries,
