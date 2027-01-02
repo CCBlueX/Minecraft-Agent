@@ -72,6 +72,15 @@ public abstract class BlockState(public val block: Block) {
     public open val isSolidRender: Boolean get() = false
 
     /**
+     * Whether the block is a tip that points up and hurts who falls onto it more than a floor does, as pointed
+     * dripstone and icicles do; false where an adapter does not tell.
+     *
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    public open val isStalagmiteTip: Boolean get() = false
+
+    /**
      * Whether the block can stand at [pos], as a crop needs farmland under it; true where an adapter does not tell.
      */
     public open fun canSurvive(level: Level, pos: BlockPos): Boolean = true

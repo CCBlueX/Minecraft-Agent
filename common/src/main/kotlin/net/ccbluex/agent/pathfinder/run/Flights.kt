@@ -63,17 +63,12 @@ internal class Flights(private val traits: MotionTraits) {
     private val dropTakeOffs = ConcurrentHashMap<Float, List<List<TakeOff>>>()
 
     /**
-     * The speed of a steady sprint over plain ground.
-     */
-    private val runSpeed = groundPush(PlayerMotion.PLAIN_FRICTION) / (1.0 - PlayerMotion.PLAIN_FRICTION * AIR_DRAG)
-
-    /**
      * How far off an edge a player gets by the ticks it falls, at most: running on from the landing of a hop.
      *
      * @agent claude-opus-5-6
      */
     private val dropDistances = PlayerMotion.PLAIN_FRICTION.let { friction ->
-        val landing = steadyHop(jumpTicks(0.0, OPEN), friction).speed * AIR_DRAG + groundPush(friction)
+        val landing = steadyHop(jumpTicks(0.0, OPEN), friction).speed * AIR_DRAG + traits.sprintPush(friction)
         DoubleArray(LONGEST + 1) { glide(landing, it, friction).distance }
     }
     private val longest = boostedDistances(Block.highestFriction)
@@ -135,7 +130,7 @@ internal class Flights(private val traits: MotionTraits) {
         return if (ticks == 0 || distance > EDGES + dropDistances[ticks]) {
             Double.POSITIVE_INFINITY
         } else {
-            maxOf(ticks.toDouble(), distance / runSpeed)
+            maxOf(ticks.toDouble(), distance / traits.sprintPace)
         }
     }
 
@@ -151,7 +146,7 @@ internal class Flights(private val traits: MotionTraits) {
         val ticks = airTime(speed, rise, OPEN)
         if (ticks == 0) return Double.POSITIVE_INFINITY
         val reach = EDGES + distances(PlayerMotion.PLAIN_FRICTION)[ticks]
-        return if (distance > reach) Double.POSITIVE_INFINITY else maxOf(ticks.toDouble(), distance / runSpeed)
+        return if (distance > reach) Double.POSITIVE_INFINITY else maxOf(ticks.toDouble(), distance / traits.sprintPace)
     }
 
     /**
@@ -211,15 +206,9 @@ internal class Flights(private val traits: MotionTraits) {
     }
 
     private fun boostedDistance(ticks: Int, friction: Float): Double {
-        val launch = 0.72 * AIR_DRAG + groundPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
+        val launch = 0.72 * AIR_DRAG + traits.sprintPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
         return maxOf(glide(launch, ticks, friction).distance, steadyHop(ticks, friction).distance)
     }
-
-    /**
-     * What a tick of sprinting on ground of [friction] adds to the speed.
-     */
-    private fun groundPush(friction: Float): Double =
-        traits.groundSpeed(friction, isSprinting = true).toDouble() * PlayerMotion.INPUT_FRICTION
 
     /**
      * The jumps off ground of [friction], or runs off an edge, that are [air] ticks long, by the ticks of their run-up.
@@ -237,7 +226,7 @@ internal class Flights(private val traits: MotionTraits) {
         var push = 0.0
         var gained = 0.0
         for (tick in 0..run) {
-            gained += groundPush(friction) + if (jumps && tick == run) PlayerMotion.SPRINT_JUMP_PUSH else 0.0
+            gained += traits.sprintPush(friction) + if (jumps && tick == run) PlayerMotion.SPRINT_JUMP_PUSH else 0.0
             glide += kept
             push += gained
             kept *= friction * AIR_DRAG
@@ -250,7 +239,7 @@ internal class Flights(private val traits: MotionTraits) {
      * A hop of so many [ticks] off ground of [friction] that is as fast as the one before.
      */
     private fun steadyHop(ticks: Int, friction: Float): Glide {
-        val push = groundPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
+        val push = traits.sprintPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
         return (1..60).fold(Glide(0.0, 0.0)) { last, _ -> glide(last.speed * AIR_DRAG + push, ticks, friction) }
     }
 

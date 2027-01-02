@@ -386,8 +386,12 @@ public class Terrain(
          */
         public fun live(level: Level): Terrain = Terrain(LiveLevel(level))
 
-        public fun isHazard(state: BlockState): Boolean =
-            state.fluidState.type.isSame(Fluids.LAVA) || state.block.`is`(BlockKind.FIRE) || state.block in HAZARDS
+        /**
+         * @agent claude-opus-5-5
+         * @agent claude-opus-5-6
+         */
+        public fun isHazard(state: BlockState): Boolean = state.fluidState.type.isSame(Fluids.LAVA) ||
+            state.block.`is`(BlockKind.FIRE) || state.block in HAZARDS || state.isStalagmiteTip
 
         private inline fun Long2DoubleOpenHashMap.cached(key: Long, compute: () -> Double): Double {
             if (containsKey(key)) {
