@@ -127,4 +127,39 @@ class ChasersTest {
 
         assertTrue(blockReads < 2000, "Expected cached void checks under 2000 block reads, got $blockReads")
     }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `solid walls stop void rays in EdgeGuard, Moves, and Chasers`() {
+        val walled = TestWorld()
+            .fill(-5, 63, -5, 5, 63, 5)
+            .fill(-5, 64, -5, -5, 67, 5)
+            .fill(5, 64, -5, 5, 67, 5)
+            .fill(-5, 64, -5, 5, 67, -5)
+            .fill(-5, 64, 5, 5, 67, 5)
+        val level = TestLevel(walled)
+        val agentLevel = level.toAgent()
+
+        assertEquals(
+            6.0,
+            EdgeGuard.voidEdgeDistance(agentLevel, Vec3(3.5, 64.0, 0.5), Vec3(1.0, 0.0, 0.0), 6.0),
+            "Expected solid wall at x=5 to stop voidEdgeDistance ray",
+        )
+
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply { setOnGround(true) }
+        val r1 = level.playerNamed("R1", Vec3(-0.5, 64.0, 2.5)).toAgent()
+        val r2 = level.playerNamed("R2", Vec3(1.5, 64.0, 2.5)).toAgent()
+        val fight = BuiltInFight(FakeAgentBody(me), SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT)
+        val walledDanger = Chasers(fight, listOf(r1, r2)).danger(Vec3.ZERO, isSprinting = false)
+        val openDanger = chasers(Vec3(-0.5, 64.0, 2.5), Vec3(1.5, 64.0, 2.5)).danger(Vec3.ZERO, isSprinting = false)
+        assertEquals(openDanger, walledDanger, 1e-6, "Expected walled room danger to match open floor")
+
+        val nearWall = level.playerNamed("NearWall", Vec3(2.5, 64.0, 0.5)).toAgent()
+        val situation = Situation(agentLevel, Rules.DEFAULT, nearWall, emptyList(), 0.6, true, emptyList())
+        val move = Move(0, 0, Vec3(4.2, 64.0, 0.5), false, situation, 0.0)
+        val byName = Moves.DEFAULT.associate { it.name to it.of(move) }
+        assertEquals(0.0, byName["void"], "Expected no void penalty behind solid wall")
+        assertEquals(0.0, byName["edge"], "Expected no edge knockback penalty behind solid wall")
+        assertEquals(0.0, byName["push"], "Expected no push bonus through solid wall")
+    }
 }

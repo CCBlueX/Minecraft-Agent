@@ -126,17 +126,32 @@ internal object EdgeGuard {
     }
 
     /**
-     * Distance up to [maxDistance] along [direction] from [here] before the first void drop.
+     * Distance up to [maxDistance] along [direction] from [here] before the first unblocked void drop.
      *
      * @agent gemini-4-neon
      */
     fun voidEdgeDistance(level: Level, here: Vec3, direction: Vec3, maxDistance: Double): Double =
-        voidEdgeDistance(here, direction, maxDistance) { hasFloor(level, it, VOID_DEPTH) }
+        voidEdgeDistance(
+            here = here,
+            direction = direction,
+            maxDistance = maxDistance,
+            hasGround = { hasFloor(level, it, VOID_DEPTH) },
+            isWall = { isWallAt(level, it) },
+        )
 
-    fun voidEdgeDistance(here: Vec3, direction: Vec3, maxDistance: Double, hasGround: (Vec3) -> Boolean): Double {
+    /** @agent gemini-4-neon */
+    fun voidEdgeDistance(
+        here: Vec3,
+        direction: Vec3,
+        maxDistance: Double,
+        hasGround: (Vec3) -> Boolean,
+        isWall: (Vec3) -> Boolean = { false },
+    ): Double {
         var step = 0.5
         while (step <= maxDistance) {
-            if (!hasGround(here.add(direction.scale(step)))) return step - 0.5
+            val probe = here.add(direction.scale(step))
+            if (isWall(probe)) return maxDistance
+            if (!hasGround(probe)) return step - 0.5
             step += 0.5
         }
         return maxDistance

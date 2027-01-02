@@ -127,7 +127,7 @@ internal class Footwork(private val fight: BuiltInFight) {
         }
         if (fight.style == FightingStyle.TRICKSTER) feint(fight.reachDistance(target))
         val situation = situation(here, target)
-        val chasers = Chasers(fight, situation.opponents, situation::hasGround)
+        val chasers = Chasers(fight, situation.opponents, situation::hasGround, situation::isWall)
         if (fight.tick >= strafeSwitchAt) switchStrafe(here, situation, chasers)
         val moves = moves(here, situation, chasers, forwards())
         val best = moves.maxBy { fight.tactics.moves.of(it) }
