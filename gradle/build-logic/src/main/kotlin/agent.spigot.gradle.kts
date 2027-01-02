@@ -104,6 +104,8 @@ tasks.named<ProcessResources>("processSmokeResources") {
     filesMatching("plugin.yml") { expand(properties) }
 }
 
+tasks.named("check") { dependsOn(smoke.classesTaskName) }
+
 val smokeJar = tasks.register<com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar>("smokeJar") {
     description = "The smoke plugin jar, which runs next to the plugin jar."
     group = "build"

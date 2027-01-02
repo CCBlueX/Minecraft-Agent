@@ -22,6 +22,7 @@ package net.ccbluex.agent.v1_8_8.spigot.smoke
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.bukkit.Bot
+import net.ccbluex.agent.bukkit.BotBody
 import net.ccbluex.agent.bukkit.BotSettings
 import net.ccbluex.agent.bukkit.MinecraftAgent
 import net.ccbluex.agent.skills.FightingStyle
