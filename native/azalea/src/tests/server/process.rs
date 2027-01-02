@@ -114,10 +114,7 @@ impl Console {
 
     fn alerts(&self) -> Vec<String> {
         let mut lines = self.lines();
-        lines.retain(|line| {
-            let is_alert = line.contains("Grim ") && line.contains(" failed ");
-            is_alert && !line.ends_with(EXCUSED)
-        });
+        lines.retain(|line| line.contains("Grim ") && line.contains(" failed "));
         lines
     }
 }
@@ -235,10 +232,10 @@ impl Drop for Server {
         for alert in &alerts {
             println!("       {alert}");
         }
-        assert!(
-            alerts.is_empty() || thread::panicking(),
-            "{} alerts",
-            alerts.len()
-        );
+        let count = alerts
+            .iter()
+            .filter(|alert| !alert.ends_with(EXCUSED))
+            .count();
+        assert!(count == 0 || thread::panicking(), "{count} alerts");
     }
 }
