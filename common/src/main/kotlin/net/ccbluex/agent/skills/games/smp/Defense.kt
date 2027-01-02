@@ -48,6 +48,7 @@ internal class Defense(private val session: Session) {
         private set
     var isTeleportCancelled = false
     var needsHome = false
+    var isHarvestingEnd = false
 
     private val traps = Traps(session)
     private val hazards = Hazards(session)
@@ -111,7 +112,9 @@ internal class Defense(private val session: Session) {
         val feet = player.blockPosition()
         val isFalling = level.isOverVoid(feet)
         if (player.onGround()) {
-            if (level.dimension() == Level.END && level.isNearVoid(feet, radius = 1)) agent.body.safeWalk = true
+            if (level.dimension() == Level.END && (isHarvestingEnd || level.isNearVoid(feet, radius = 1))) {
+                agent.safeWalk = true
+            }
             if (!isFalling) landed()
             return false
         }

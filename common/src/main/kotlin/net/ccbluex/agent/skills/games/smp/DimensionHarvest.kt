@@ -155,7 +155,10 @@ private suspend fun Session.dig(spot: ResourceSpot): Int {
     val isInEnd = spot.resource == DimensionResource.END_CHORUS
     val isSafe = if (isInEnd) !level.isOverVoid(spot.pos) else isSafeToDig(level, listOf(spot.pos), spot.pos.below())
     if (!isSafe || !senses.canModify(spot.pos)) return 0
-    if (isInEnd) agent.body.safeWalk = true
+    if (isInEnd) {
+        defense.isHarvestingEnd = true
+        agent.safeWalk = true
+    }
     try {
         if (!walkUpTo(spot.pos)) return 0
         val before = inventory.countItem(spot.resource.item)
@@ -163,7 +166,7 @@ private suspend fun Session.dig(spot: ResourceSpot): Int {
         waitTicks(2)
         return maxOf(inventory.countItem(spot.resource.item) - before, 1)
     } finally {
-        if (isInEnd) agent.body.safeWalk = false
+        if (isInEnd) defense.isHarvestingEnd = false
     }
 }
 

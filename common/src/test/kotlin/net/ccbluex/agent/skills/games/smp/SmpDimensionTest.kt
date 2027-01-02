@@ -109,6 +109,30 @@ class SmpDimensionTest {
         assertFalse(server.agent.body.level.isOverVoid(server.agent.body.player.blockPosition()))
     }
 
+    @Test
+    fun `keeps safeWalk enabled past the navigator tick in the End`() {
+        val edge = homeServer(env = endIsland("EdgeBot"), home = END_HOME)
+        edge.dimensionId = Level.END
+        edge.mcPlayer.snapTo(304.5, 10.0, 296.5, 0f, 0f)
+        edge.mcPlayer.setOnGround(true)
+        val edgeSmp = smpOf(edge.senses, quickOptions(), StashState(END_HOME, dimensionId = Level.END))
+        edge.runFor(edgeSmp, 2)
+        assertTrue(edge.body.safeWalk, "safeWalk near the End void was overwritten by the navigator")
+
+        val harvester = homeServer(env = endIsland("ChorusBot"), home = END_HOME)
+        harvester.dimensionId = Level.END
+        harvester.mcPlayer.snapTo(296.5, 10.0, 296.5, 0f, 0f)
+        harvester.mcPlayer.setOnGround(true)
+        harvester.place(McBlocks.CHORUS_FLOWER, BlockPos(301, 10, 296))
+        val harvestSmp = smpOf(harvester.senses, quickOptions(), StashState(END_HOME, dimensionId = Level.END))
+        var safeWalkedWhileHarvesting = false
+        repeat(20) {
+            harvester.runFor(harvestSmp, 1)
+            if (harvestSmp.phase == "DimensionHarvest" && harvester.body.safeWalk) safeWalkedWhileHarvesting = true
+        }
+        assertTrue(safeWalkedWhileHarvesting, "safeWalk during End chorus harvest was overwritten by the navigator")
+    }
+
     private fun prepareNether(server: MockSmpServer) {
         server.dimensionId = Level.NETHER
         server.giveItem(Items.DIAMOND_PICKAXE, 1)

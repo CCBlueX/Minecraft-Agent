@@ -80,7 +80,10 @@ public class Agent @JvmOverloads constructor(
     private var movementTaken = false
     private var pressed: Input? = null
     private var pressedExact = false
-    private val guard: (Input) -> Input = { if (isLettingGo) it else skills.voidRescue?.guard(this, it) ?: it }
+    private val guard: (Input) -> Input = {
+        if (safeWalk) body.safeWalk = true
+        if (isLettingGo) it else skills.voidRescue?.guard(this, it) ?: it
+    }
 
     /**
      * Whether the agent means to drop into the void, as to respawn from where it cannot get away: the void rescue
@@ -89,6 +92,8 @@ public class Agent @JvmOverloads constructor(
     internal var isLettingGo: Boolean = false
 
     internal var customVoidRecovery: Boolean = false
+
+    internal var safeWalk: Boolean = false
 
     /**
      * Walks towards [goal] this tick, within [radius]. The last call in a tick wins; abilities tick after the game
@@ -120,6 +125,7 @@ public class Agent @JvmOverloads constructor(
      * Runs one game tick: the game mode first, then void rescue and active abilities, then the navigator.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     public fun tick() {
         ticks++
@@ -158,6 +164,7 @@ public class Agent @JvmOverloads constructor(
             this.pressed = null
         }
         idleKeys(navigator.input, guard)?.let { body.press(it, true) }
+        safeWalk = false
     }
 
     /**
