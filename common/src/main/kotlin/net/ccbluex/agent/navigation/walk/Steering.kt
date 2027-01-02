@@ -19,9 +19,12 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
+import net.ccbluex.agent.pathfinder.walk.Step
+import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
@@ -42,6 +45,26 @@ internal fun centerInput(position: Vec3, feet: Vec3, frameYRot: Float): Input =
     } else {
         Input.EMPTY
     }
+
+/**
+ * The way on and aside at once for a [player] whose shoulder would catch on the panel of an open door or trapdoor on
+ * this step; null when it is clear of it.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Step.pastPanel(player: Player, level: BlockGetter): Vec3? {
+    if (to.x != from.x && to.z != from.z) return null
+    val axis = if (to.x != from.x) Direction.Axis.Z else Direction.Axis.X
+    val body = player.boundingBox
+    val panel = listOf(to, to.above())
+        .filter { level.getBlockState(it).getOptionalValue(BlockStateProperties.OPEN) == true }
+        .flatMap { pos -> level.getBlockState(pos).getCollisionShape(level, pos).toAabbs().map { it.move(pos) } }
+        .firstOrNull {
+            it.max(axis) - it.min(axis) < 0.5 && it.max(axis) > body.min(axis) && it.min(axis) < body.max(axis)
+        } ?: return null
+    val aside = if (panel.center.subtract(Vec3.atCenterOf(to)).get(axis) < 0.0) 1.0 else -1.0
+    return Vec3.atLowerCornerOf(to.subtract(from)).with(axis, aside)
+}
 
 /**
  * On the ground, in water or on a ladder: where the walk is in control.
