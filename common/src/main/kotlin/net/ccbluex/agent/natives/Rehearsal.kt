@@ -65,7 +65,7 @@ internal fun rehearse(registry: BlockRegistry) {
             terrain.isStraightWalkBlocked(start, end, stopDistance = 0.5, safeFall = 3)
             body.player.pos = start
             body.setView(0f, 0f, Turning.linear(Turning.CALM_TURN).walkingPace(), 0f, 0f)
-            val follower = WalkControl(route, FloatArray(0), terrain)
+            val follower = WalkHandle(route, FloatArray(0), terrain)
             follower.skipTo(0)
             follower.tick(terrain, body)
             body.press(keys, 0f)

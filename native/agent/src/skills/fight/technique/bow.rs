@@ -100,8 +100,8 @@ impl Technique for Bow {
         let shot = shot.unwrap_or(Shot::TRIDENT);
         let waits = elapsed < self.draw || self.is_worth_waiting(scene, shot, elapsed - self.draw);
         let (region, target) = (scene.region(), scene.target.id);
-        let (archer, body) = (&mut *scene.archer, &*scene.body);
-        let aim = archer.aim_at(body, region, target, shot, Clearance::Any);
+        let (aim_control, body) = (&mut *scene.aim_control, &*scene.body);
+        let aim = aim_control.aim_at(body, region, target, shot, Clearance::Any);
         let aim = aim.map_or_else(|| scene.lead(shot, 1.2), |aim| aim.rotation);
         self.view = Some(aim);
         scene.look(aim, Pace::Flick);
@@ -148,9 +148,9 @@ impl Bow {
             return true;
         };
         let (region, target) = (scene.region(), scene.target.id);
-        let (archer, body) = (&mut *scene.archer, &*scene.body);
+        let (aim_control, body) = (&mut *scene.aim_control, &*scene.body);
         (overdrawn as f64) < 40.0 * scene.patience
-            && archer.can_predict(target)
-            && !archer.is_steady(body, region, target, shot, overdrawn as u32, view)
+            && aim_control.can_predict(target)
+            && !aim_control.is_steady(body, region, target, shot, overdrawn as u32, view)
     }
 }

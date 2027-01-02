@@ -176,12 +176,12 @@ internal class RangedAndShieldTest {
             inventory.setItem(0, ItemStack(Items.IRON_SWORD))
             inventory.setItem(40, ItemStack(Items.SHIELD))
         }
-        val archer = level.playerNamed("Archer", Vec3(0.5, 1.0, 28.0)).apply {
+        val aimControl = level.playerNamed("AimControl", Vec3(0.5, 1.0, 28.0)).apply {
             yRot = 180f
             yHeadRot = 180f
             setOnGround(true)
         }
-        val arrow = Arrow(level, archer, ItemStack(Items.ARROW), ItemStack(Items.BOW)).apply {
+        val arrow = Arrow(level, aimControl, ItemStack(Items.ARROW), ItemStack(Items.BOW)).apply {
             setPos(0.5, 2.2, 24.5)
             setDeltaMovement(0.0, 0.0, -3.0)
             setOnGround(false)
@@ -197,7 +197,7 @@ internal class RangedAndShieldTest {
             body, SkillLevel.HARD, Personality.BALANCED, Kits.UHC.rules.copy(reaction = 0.0), Random(1),
         )
         val agent = Agent(body, Navigator(body), Skills.builtIn(body))
-        fight.engage(archer.toAgent())
+        fight.engage(aimControl.toAgent())
 
         fight.tick(agent)
         assertTrue(base.isUsingItem, "Expected Guard to raise shield for arrow incoming from 24 blocks away")

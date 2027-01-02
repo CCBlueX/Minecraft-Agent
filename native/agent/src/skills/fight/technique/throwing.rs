@@ -252,7 +252,7 @@ impl Pearl {
             .map_or(0, |landing| landing.ticks);
         let body = &*scene.body;
         let place = scene
-            .archer
+            .aim_control
             .expect(body, region, target.id, f64::from(ticks));
         let place = place.unwrap_or(target.pos);
         let led = pearl.to(place).map(|aim| (aim, place));

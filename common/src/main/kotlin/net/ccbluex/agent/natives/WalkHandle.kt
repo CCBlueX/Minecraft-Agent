@@ -35,7 +35,7 @@ import java.lang.foreign.ValueLayout.JAVA_FLOAT
 import java.lang.foreign.ValueLayout.JAVA_INT
 
 /**
- * How a tick of a [WalkControl] went, in the library's order; a route is cut at a step that is no longer possible.
+ * How a tick of a [WalkHandle] went, in the library's order; a route is cut at a step that is no longer possible.
  *
  * @agent claude-opus-5-6
  */
@@ -46,7 +46,7 @@ internal enum class WalkStatus { MOVING, BLOCKED, ARRIVED, LOST, STUCK, CUT }
  *
  * @agent claude-opus-5-6
  */
-internal class WalkControl(val route: Route, breakTicks: FloatArray, terrain: MemorySegment) {
+internal class WalkHandle(val route: Route, breakTicks: FloatArray, terrain: MemorySegment) {
 
     private val segment: MemorySegment = Arena.ofConfined().use { arena ->
         val with = AbilitiesBuffer(arena, route.abilities, canOpenDoors = true, breakTicks)

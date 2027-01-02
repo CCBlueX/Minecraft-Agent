@@ -47,7 +47,7 @@ pub(super) struct Found {
 
 /// From LiquidBounce: [AutoBowPrediction.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowPrediction.kt#L57-L231)
 /// @agent claude-opus-5-6
-pub struct Archer {
+pub struct AimControl {
     pub aim_height: Option<f64>,
     pub lag: f64,
     pub required_hit_chance: fn(f64, u32) -> f64,
@@ -75,7 +75,7 @@ pub fn required_hit_chance(distance: f64, overdrawn: u32) -> f64 {
     }
 }
 
-impl Default for Archer {
+impl Default for AimControl {
     fn default() -> Self {
         Self {
             aim_height: None,
@@ -100,7 +100,7 @@ fn half_width(entity: &Entity) -> f64 {
     0.5 * (entity.bounds.max.x - entity.bounds.min.x)
 }
 
-impl Archer {
+impl AimControl {
     pub fn tick(&mut self, body: &dyn Body, region: &Region) {
         self.tick += 1;
         self.predictions.clear();

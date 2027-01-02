@@ -182,7 +182,7 @@ fn a_listener_hears_why() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn an_archer_hits_with_single_shots() {
+fn single_shots_hit() {
     let scenario = Scenario::named("uhc_1v1").expect("the scenario exists");
     let arena = &mut Arena::new(scenario, 1);
     for agent in arena.agents() {

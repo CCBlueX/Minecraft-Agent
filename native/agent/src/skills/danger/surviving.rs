@@ -140,7 +140,7 @@ impl Agent {
         if can_win && !has_creeper {
             return Some(Need::Fight(nearest.id));
         }
-        let can_ignore = nearest.menace == Menace::Archer
+        let can_ignore = nearest.menace == Menace::Ranged
             && nearest.distance > 10.0
             && self.read(|body| body.vitals().health >= 18.0);
         if can_ignore {

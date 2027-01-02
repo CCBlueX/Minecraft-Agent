@@ -28,7 +28,7 @@ use crate::skills::{Entity, Hand};
 pub enum Foe {
     Player,
     Creeper,
-    Archer,
+    Ranged,
     Mob,
 }
 
@@ -69,7 +69,7 @@ impl Opponent {
         let foe = match catalog.entity_name(entity.kind) {
             "player" => Foe::Player,
             "creeper" => Foe::Creeper,
-            "skeleton" | "stray" | "bogged" | "parched" | "pillager" => Foe::Archer,
+            "skeleton" | "stray" | "bogged" | "parched" | "pillager" => Foe::Ranged,
             _ => Foe::Mob,
         };
         Some(Self {

@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Archer, Clearance, Launcher};
+use super::{AimControl, Clearance, Launcher};
 use crate::item::{Item, ItemKind, MAIN};
 use crate::skills::{Agent, Hand, Obstacle};
 use crate::tick::{next_tick, wait_ticks};
@@ -68,19 +68,19 @@ impl Agent {
             agent: self,
             is_over: false,
         };
-        let mut archer = Archer::default();
+        let mut aim_control = AimControl::default();
         let mut is_drawn = false;
         for drawn in 1.. {
             next_tick().await;
             let (terrain, overdrawn) = (self.terrain(), drawn - launcher.draw_ticks().min(drawn));
             let region = terrain.region();
-            self.read(|body| archer.tick(body, region));
+            self.read(|body| aim_control.tick(body, region));
             if !self.is_alive() {
                 return Err(Obstacle::Died);
             }
             let shot = launcher.shot(drawn.clamp(8, 20));
             let aim = shot.and_then(|shot| {
-                self.read(|body| archer.aim_at(body, region, target, shot, Clearance::Any))
+                self.read(|body| aim_control.aim_at(body, region, target, shot, Clearance::Any))
             });
             let is_there = self.entity(target).is_some();
             let (Some(shot), true) = (shot, is_there && overdrawn < 100) else {
@@ -97,7 +97,8 @@ impl Agent {
             }
             let is_sure = is_drawn
                 && overdrawn > 2
-                && self.read(|body| archer.should_shoot(body, region, target, shot, overdrawn));
+                && self
+                    .read(|body| aim_control.should_shoot(body, region, target, shot, overdrawn));
             if is_sure {
                 self.act(|body| launcher.fire(body));
                 draw.is_over = true;

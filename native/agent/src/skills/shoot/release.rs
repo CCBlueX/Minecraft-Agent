@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::archer::Found;
+use super::aim_control::Found;
 use super::launch::Launch;
 use crate::navigation::Rotation;
 

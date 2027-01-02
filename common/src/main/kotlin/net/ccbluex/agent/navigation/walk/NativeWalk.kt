@@ -27,7 +27,7 @@ import net.ccbluex.agent.natives.NativeException
 import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.natives.SharedLevel
 import net.ccbluex.agent.natives.SharedPlayer
-import net.ccbluex.agent.natives.WalkControl
+import net.ccbluex.agent.natives.WalkHandle
 import net.ccbluex.agent.natives.WalkStatus
 import net.ccbluex.agent.natives.breakTicks
 import net.ccbluex.agent.navigation.MovementKeys
@@ -48,7 +48,7 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
 
     private val body get() = context.body
     private val moved by lazy { BodyBuffer() }
-    private var follower: WalkControl? = null
+    private var follower: WalkHandle? = null
     private var later = 0
     private var ticks = 0
     private var restTicks = 0
@@ -126,7 +126,7 @@ internal class NativeWalk(private val context: NavigationContext, private val ha
         val terrain = blocks.terrainAt(body.player.blockPosition(), route.abilities.canSprint) ?: return null
         if (!refresh(blocks, route, from, isNew = !wasWalking || follower?.route !== route)) return null
         val last = follower?.takeIf { it.route === route }
-        val follower = last ?: WalkControl(route, blocks.breakTicks(route, body.level), terrain)
+        val follower = last ?: WalkHandle(route, blocks.breakTicks(route, body.level), terrain)
         this.follower = follower
         if (last == null || !wasWalking || index != from) follower.skipTo(from)
         player.copyTo(moved.player)
