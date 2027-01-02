@@ -182,12 +182,14 @@ fn a_listener_hears_why() {
 
 /// @agent claude-opus-5-6
 #[rstest]
-#[case::alone(1, true, true)]
-#[case::both_come(2, true, false)]
-#[case::one_looks_away(2, false, true)]
+#[case::alone(1, true, 25, true)]
+#[case::both_come(2, true, 25, false)]
+#[case::both_wait(2, true, 250, true)]
+#[case::one_looks_away(2, false, 25, true)]
 fn only_a_lone_opponent_is_run_down(
     #[case] opponents: i32,
     #[case] is_faced: bool,
+    #[case] ticks: u32,
     #[case] is_run_down: bool,
 ) {
     let mut theater = Theater::on_stone();
@@ -208,7 +210,7 @@ fn only_a_lone_opponent_is_run_down(
         .agent
         .with_fight(|fight| fight.hunt(|entity| entity.living.is_some()));
     let mut highest = start.y;
-    for _ in 0..25 {
+    for _ in 0..ticks {
         theater.tick();
         highest = theater.puppet(|puppet| puppet.player().pos.y.max(highest));
     }

@@ -44,6 +44,7 @@ pub(super) struct Targets {
     pub(super) is_opponent: Option<IsOpponent>,
     attacker: Option<(i32, u64)>,
     hurt_time: u8,
+    quiet_since: u64,
     trails: Vec<Trail>,
 }
 
@@ -145,12 +146,15 @@ impl Targets {
         let pos = body.player().pos;
         let mut found = None;
         let mut others = SmallVec::new();
+        let (mut is_quiet, mut is_alone) = (body.vitals().hurt_time == 0, true);
         for entity in body.entities() {
             let is_target = entity.id == target;
             let is_near = entity.pos.distance(pos) <= 11.0;
             if !is_target && !(is_near && is_alive(entity) && self.fights(entity)) {
                 continue;
             }
+            is_quiet &= !is_target || entity.living.as_ref().is_some_and(|foe| foe.hurt_time == 0);
+            is_alone &= is_target;
             let motion = self.motion(entity, tick);
             let opponent = Opponent::new(entity, body.catalog(), motion, eye);
             if is_target {
@@ -160,6 +164,11 @@ impl Targets {
             }
         }
         self.trails.retain(|trail| trail.tick == tick);
+        if !is_quiet || is_alone {
+            self.quiet_since = tick;
+        } else if tick - self.quiet_since > 200 {
+            others.clear();
+        }
         found.map(|found| (found, others))
     }
 
