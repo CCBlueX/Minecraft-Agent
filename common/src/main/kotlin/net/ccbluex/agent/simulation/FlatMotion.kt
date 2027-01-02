@@ -20,9 +20,7 @@
 package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.AIR_SPEED
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.SPRINT_AIR_SPEED
 import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
@@ -39,25 +37,19 @@ internal class FlatMotion(entity: LivingEntity, isSprinting: Boolean) {
     private val blockFriction = entity.level().getBlockState(
         (entity as? Player)?.blockPosBelowThatAffectsMyMovement ?: entity.blockPosition().below(),
     ).block.friction
-    private val groundPush: Float
-    private val airPush: Float
-
-    init {
-        val speed = when (entity) {
-            is Player -> MotionTraits.capture(entity).walkingSpeed * if (isSprinting) SPRINT_FACTOR else 1f
-            else -> entity.getAttributeValue(Attributes.MOVEMENT_SPEED).toFloat()
-        }
-        val input = if (entity is Player) INPUT_FRICTION else speed * INPUT_FRICTION
-        groundPush = frictionInfluencedSpeed(speed, blockFriction) * input
-        airPush = (if (entity is Player && isSprinting) SPRINT_AIR_SPEED else AIR_SPEED) * input
+    private val isSprinting = isSprinting && entity is Player
+    private val speed = when (entity) {
+        is Player -> MotionTraits.capture(entity).walkingSpeed * if (isSprinting) SPRINT_FACTOR else 1f
+        else -> entity.getAttributeValue(Attributes.MOVEMENT_SPEED).toFloat()
     }
+    private val input = if (entity is Player) INPUT_FRICTION else speed * INPUT_FRICTION
 
     /**
      * The step of a tick of running [way].
      */
     fun tick(way: Vec3, isAirborne: Boolean): Vec3 {
+        val push = frictionInfluencedSpeed(speed, blockFriction, !isAirborne, isSprinting) * input
         val friction = if (isAirborne) BASE_HORIZONTAL_AIR_DRAG else blockFriction * BASE_HORIZONTAL_AIR_DRAG
-        val push = if (isAirborne) airPush else groundPush
         deltaMovement = deltaMovement.scale(friction.toDouble()).add(way.scale(push.toDouble()))
         return deltaMovement
     }
