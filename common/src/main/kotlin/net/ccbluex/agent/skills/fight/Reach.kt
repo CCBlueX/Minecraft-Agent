@@ -113,3 +113,11 @@ internal fun BuiltInFight.placementNoise(): Double = random.nextGaussian() * (1 
 
 internal fun BuiltInFight.carriesTotems(): Boolean =
     hands.offHand.isOf(Items.TOTEM_OF_UNDYING) || hands.has { it.isOf(Items.TOTEM_OF_UNDYING) }
+
+/**
+ * Whether a few hits with a blade end [target], so nothing slower is worth starting.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BuiltInFight.canFinish(target: LivingEntity): Boolean = Striking.life(target) <= 8.0 &&
+    !target.offhandItem.isOf(Items.TOTEM_OF_UNDYING) && hands.has { it.isBlade }

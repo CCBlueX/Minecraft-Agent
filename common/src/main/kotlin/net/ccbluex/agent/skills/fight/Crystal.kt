@@ -68,9 +68,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         if (!safeHp) return false
         if (existing(fight) != null) return true
         if (!fight.player.onGround()) return false
-        val lethalMelee = (fight.hands.mainHand.isBlade ||
-            fight.hands.has { it.isBlade }) && Striking.life(target) <= 8.0
-        if (lethalMelee) return false
+        if (fight.canFinish(target)) return false
         if (dist < 2.7 && target.hurtTime == 0 && fight.body.attackStrength >= 0.8f) return false
         return fight.hands.has { it.isOf(Items.END_CRYSTAL) } && spot(fight) != null
     }

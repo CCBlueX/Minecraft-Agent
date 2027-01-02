@@ -207,6 +207,31 @@ internal class DuelKitsTest {
         )
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `crystal goes on against a nearly dead target that holds a totem`() {
+        fun skillAgainst(offhand: ItemStack): Skill? {
+            val level = TestLevel(TestWorld.flat())
+            val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+                inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
+                inventory.setItem(1, ItemStack(Items.OBSIDIAN, 16))
+                inventory.setItem(2, ItemStack(Items.END_CRYSTAL, 16))
+            }
+            val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 5.5)).apply {
+                health = 6f
+                inventory.setItem(40, offhand)
+            }
+            val body = FakeAgentBody(me).apply { instantLook = true }
+            val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.CRYSTAL), reaction = 0.0)
+            val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+            fight.engage(rival.toAgent())
+            fight.tick(testAgent(body))
+            return fight.runner.active?.kind
+        }
+        assertEquals(Skill.CRYSTAL, skillAgainst(ItemStack(Items.TOTEM_OF_UNDYING)))
+        assertNull(skillAgainst(ItemStack.EMPTY))
+    }
+
     @Test
     fun `mace smash skips launch when fighter is low hp or target is sword-finishable`() {
         val world = TestWorld.flat()

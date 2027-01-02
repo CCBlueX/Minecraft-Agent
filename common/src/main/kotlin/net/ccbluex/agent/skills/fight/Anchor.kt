@@ -58,11 +58,8 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         val target = fight.target ?: return false
         val dist = fight.distance()
         if (dist > RANGE || fight.body.level.respawnAnchorWorks || !fight.player.onGround()) return false
-        val hasMelee = fight.hands.mainHand.isBlade || fight.hands.has { it.isBlade }
-        val targetTotem = target.offhandItem.isOf(Items.TOTEM_OF_UNDYING)
-        val lethalMelee = hasMelee && !targetTotem && Striking.life(target) <= 8.0
         val closeReady = dist < 3.2 && target.hurtTime == 0 && fight.body.attackStrength >= 0.65f
-        if (lethalMelee || closeReady || !fight.hands.has { it.isOf(Items.GLOWSTONE) }) return false
+        if (fight.canFinish(target) || closeReady || !fight.hands.has { it.isOf(Items.GLOWSTONE) }) return false
         val spot = spot(fight) ?: return false
         return safeUncovered(fight) || Striking.life(fight.player) > 6.0 && coverSide(fight, spot) != null
     }

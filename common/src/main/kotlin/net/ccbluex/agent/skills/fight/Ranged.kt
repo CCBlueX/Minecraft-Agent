@@ -54,10 +54,11 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     private var draw = 0
     private var shot = false
 
+    /** @agent claude-opus-5-6 */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         val distance = fight.horizontalDistance()
-        if (fight.cpsMode && Striking.life(target) <= 8.0 && distance < 15.0) return false
+        if (fight.cpsMode && distance < 15.0 && fight.canFinish(target)) return false
         return distance in MIN_RANGE..MAX_RANGE && fight.hasLineOfSight(target) && Ranged.bowLoaded(fight)
     }
 
