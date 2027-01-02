@@ -23,6 +23,7 @@ mod digging;
 mod entities;
 mod hands;
 mod hud;
+mod interpolation;
 mod limbs;
 mod packets;
 mod stacks;
@@ -37,6 +38,7 @@ pub(crate) use digging::{DugBlocks, release_dug};
 pub(crate) use entities::look_around;
 pub(crate) use hands::{Hands, tick_hands, update_hands};
 pub(crate) use hud::update_hud;
+pub(crate) use interpolation::{Interpolations, tick_interpolations, update_interpolations};
 pub(crate) use limbs::Limbs;
 pub(crate) use packets::{Cooldowns, Fallen, Offers, reset_slots, tick_senses, update_senses};
 

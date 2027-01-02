@@ -27,8 +27,8 @@ pub(crate) use walk::Navigation;
 pub use walk::NavigationEvent;
 
 use crate::body::{
-    look_around, release_dug, reset_slots, tick_hands, tick_senses, update_hands, update_hud,
-    update_senses,
+    look_around, release_dug, reset_slots, tick_hands, tick_interpolations, tick_senses,
+    update_hands, update_hud, update_interpolations, update_senses,
 };
 use crate::motion::adopt_state;
 use azalea::app::{App, Plugin, PreUpdate, Update};
@@ -81,6 +81,7 @@ impl Plugin for NavigationPlugin {
                     update_senses,
                     (reset_slots, update_hands).chain(),
                     update_hud,
+                    update_interpolations,
                 ),
             )
             .add_systems(
@@ -93,6 +94,7 @@ impl Plugin for NavigationPlugin {
                     navigate,
                     show_to_pathfinder,
                     tick_hands,
+                    tick_interpolations,
                 )
                     .chain()
                     .before(MiningSystems)

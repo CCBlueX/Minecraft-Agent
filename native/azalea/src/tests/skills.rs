@@ -27,6 +27,7 @@ use crate::agent::pathfinder::route::Blocks;
 use crate::agent::skills::{Agent, Crop, Eat, Gear, Obstacle, Wanted};
 use crate::client::AgentClientExt;
 use azalea::Client;
+use azalea::local_player::Hunger;
 use azalea::swarm::DefaultSwarmPlugins;
 use minecraft_agent::math::BlockPos;
 use minecraft_agent::tick::wait_ticks;
@@ -150,8 +151,8 @@ async fn a_bot_loots_a_chest() {
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 struct Meal {
-    hungry: u8,
-    fed: u8,
+    hungry: u32,
+    fed: u32,
     bread: u32,
 }
 
@@ -162,7 +163,7 @@ async fn a_bot_eats_when_it_is_hungry() {
     let commands = ["difficulty easy".to_owned()];
     let meal = play("meal", &commands, |bot, console| async move {
         let agent = bot.agent();
-        let food = || agent.read(|body| body.vitals().food_level);
+        let food = || bot.component::<Hunger>().map_or(0, |hunger| hunger.food);
         let name = bot_name(0);
         console.run(&format!("effect give {name} hunger 5 200"));
         bot.wait_ticks(120).await;

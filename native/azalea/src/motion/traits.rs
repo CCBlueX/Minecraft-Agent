@@ -30,8 +30,14 @@ use azalea::registry::item::{ItemComponentsExt, ItemStack};
 use minecraft_agent::simulation::{ItemUse, MotionTraits};
 
 /// @agent claude-opus-5-6
-fn item_use(held: &ItemStack) -> ItemUse {
-    let effects = held.get_component::<UseEffects>();
+fn item_use(used: &ItemStack) -> ItemUse {
+    let unread = UseEffects {
+        can_sprint: false,
+        interact_vibrations: false,
+        speed_multiplier: 0.0,
+    };
+    let effects = used.get_component::<UseEffects>();
+    let effects = effects.filter(|effects| **effects != unread);
     effects.map_or_else(ItemUse::default, |effects| ItemUse {
         speed: effects.speed_multiplier,
         can_sprint: effects.can_sprint,
