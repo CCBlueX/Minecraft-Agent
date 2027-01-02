@@ -48,6 +48,7 @@ internal class Airways(private val context: NavigationContext) {
     /**
      * Hands [passage] the routes found for it so far and searches the next one when due.
      *
+     * @agent claude-opus-5-5
      * @agent claude-opus-5-6
      */
     fun tick(passage: LivePassage, goal: Vec3, radius: Double) {
@@ -72,7 +73,8 @@ internal class Airways(private val context: NavigationContext) {
 
         val urgent = !hasRoute || passage.drift > MAX_DRIFT || routes.hasGoalMoved(goal)
         val due = urgent || !reachesGoal && passage.remaining < END_LEAD || routes.ticks - foundAt > REFRESH_TICKS
-        if (!due || !routes.isDue(urgent)) {
+        val isSearching = routes.isSearching && !routes.isNewGoal(goal)
+        if (!due || isSearching || !routes.isDue(urgent)) {
             return
         }
 
