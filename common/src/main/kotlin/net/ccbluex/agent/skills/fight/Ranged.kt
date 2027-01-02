@@ -19,11 +19,14 @@
 
 package net.ccbluex.agent.skills.fight
 
-import net.ccbluex.agent.simulation.SimulatedArrow
-import net.ccbluex.agent.skills.Throws
+import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.Shot
+import net.ccbluex.agent.skills.shoot.AimControl
+import net.ccbluex.agent.skills.shoot.Clearance
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
@@ -47,7 +50,9 @@ internal object Ranged {
 }
 
 /**
- * Draws the bow on a target out of melee range and shoots where it will be.
+ * Draws the bow on a target out of melee range and shoots where it will be, once the body has turned that way. A shot
+ * at a player also waits until the [AimControl] of the fight is sure where to aim, as long as the fighter has the
+ * patience. It does not wait for a likely hit, which would cost more hits than it brings.
  *
  * @agent claude-opus-5-5
  */
@@ -56,6 +61,12 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     private var since = 0L
     private var draw = 0
     private var shot = false
+
+    /**
+     * Where to look for an arrow at [aimedAt] that leaves next tick, without the noise of the hand.
+     */
+    private var view: ViewRotation? = null
+    private var aimedAt: LivingEntity? = null
 
     /** @agent claude-opus-5-6 */
     override fun can(fight: BuiltInFight): Boolean {
@@ -70,6 +81,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         if (fight.hands.hold { it.isOf(Items.BOW) }) fight.body.startUsingItem(InteractionHand.MAIN_HAND)
         since = fight.tick
         draw = fight.slow(20, 40)
+        aimedAt = null
     }
 
     /**
@@ -80,44 +92,69 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
-        val distance = fight.horizontalDistance()
-        val flankerClose = fight.flankers.any {
-            Aiming.horizontal(fight.player.position(), it.position()) < ABORT_RANGE
-        }
-        val elapsed = fight.tick - since
-        val speed = bowSpeed(elapsed)
-        val rotation = Aiming.leadThrow(
-            eye = fight.player.eyePosition, point = target.position().add(0.0, AIM_HEIGHT, 0.0),
-            motion = fight.targetMotion(), speed = speed, gravity = SimulatedArrow.GRAVITY, drag = SimulatedArrow.DRAG,
-        )
+        if (target !== aimedAt) view = null
+        aimedAt = target
+        val elapsed = (fight.tick - since).toInt()
+        val isWaiting = elapsed < draw || isWorthWaiting(fight, target, elapsed - draw)
+        val rotation = rotation(fight, target, elapsed)
+        view = rotation
         fight.lookAt(rotation, BuiltInFight.FLICK)
-        if (distance < ABORT_RANGE || flankerClose) {
-            if (elapsed >= 10 && fight.aimed(rotation, 9.0)) {
-                fight.body.releaseUsingItem()
-                shot = true
-            }
+        if (isCrowded(fight)) {
+            if (elapsed >= 10 && fight.aimed(rotation, 9.0)) shoot(fight)
             return false
         }
-        if (!fight.cpsMode && fight.skillLevel.technique >= 0.5 && distance < 8.5 && safeBack(fight)) {
-            fight.moveControlled = true
-            fight.forward = -1f
-        }
-        if (elapsed < draw || !fight.aimed(rotation, 3.5) && elapsed < draw + 6) return true
-        fight.body.releaseUsingItem()
-        shot = true
+        keepAway(fight)
+        if (isWaiting) return true
+        shoot(fight)
         return false
     }
 
-    private fun bowSpeed(elapsed: Long): Double {
-        val t = (elapsed.coerceAtMost(20L) / 20.0)
-        val power = ((t * t + t * 2.0) / 3.0).coerceIn(0.3, 1.0)
-        return SPEED * power
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun rotation(fight: BuiltInFight, target: LivingEntity, elapsed: Int): ViewRotation {
+        val aim = (target as? Player)?.takeIf { elapsed >= draw - AIM_TICKS }
+            ?.let { fight.aimControl?.aimAt(it, draw, Clearance.ANY) }
+        return aim?.rotation ?: Aiming.leadThrow(
+            eye = fight.player.eyePosition, point = target.position().add(0.0, AIM_HEIGHT, 0.0),
+            motion = fight.targetMotion(), speed = bowSpeed(elapsed), gravity = Shot.ARROW.gravity,
+            drag = Shot.ARROW.drag,
+        )
+    }
+
+    private fun bowSpeed(elapsed: Int): Double = (Shot.bow(elapsed)?.speed ?: 0.0).coerceAtLeast(0.9)
+
+    private fun isCrowded(fight: BuiltInFight): Boolean =
+        fight.horizontalDistance() < ABORT_RANGE || fight.flankers.any {
+            Aiming.horizontal(fight.player.position(), it.position()) < ABORT_RANGE
+        }
+
+    private fun keepAway(fight: BuiltInFight) {
+        if (fight.cpsMode || fight.skillLevel.technique < 0.5 || fight.horizontalDistance() >= 8.5) return
+        if (!safeBack(fight)) return
+        fight.moveControlled = true
+        fight.forward = -1f
+    }
+
+    private fun shoot(fight: BuiltInFight) {
+        fight.body.releaseUsingItem()
+        shot = true
     }
 
     private fun safeBack(fight: BuiltInFight): Boolean = !fight.rules.guardsEdges ||
         EdgeGuard.hasFloorAlong(
             fight.body.level, fight.player.position(), Footwork.heading(fight.yRot.toDouble()).scale(-1.0), 4.5,
         )
+
+    private fun isWorthWaiting(fight: BuiltInFight, target: LivingEntity, overdrawnTicks: Int): Boolean {
+        if (overdrawnTicks >= PATIENCE || !fight.body.isUsingItem) return false
+        val view = view
+        if (view == null || !fight.aimed(view, tolerance = 1.0 + 3.0 * fight.skillLevel.noise)) return true
+        val aimControl = fight.aimControl
+        return aimControl != null && target is Player && aimControl.canPredict(target) &&
+            overdrawnTicks < PATIENCE * fight.personality.patience &&
+            !aimControl.isSteady(target, draw, overdrawnTicks, view)
+    }
 
     override fun end(fight: BuiltInFight) {
         fight.hands.holdPrimary()
@@ -131,9 +168,16 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val AIM_HEIGHT = 1.2
 
         /**
-         * A fully drawn arrow, blocks a tick.
+         * How many ticks before the bow is drawn the [AimControl] is asked where to aim, which takes it far longer than
+         * a parabola.
          */
-        const val SPEED = 3.0
+        const val AIM_TICKS = 3
+
+        /**
+         * How many ticks a drawn bow waits at most: for the body to turn, and in the hands of the most patient fighter
+         * for a steady aim.
+         */
+        const val PATIENCE = 40
     }
 }
 
@@ -270,9 +314,9 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         val isWindCharge = fight.hands.mainHand.isOf(Items.WIND_CHARGE)
         val rotation = Aiming.leadThrow(
             eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
-            motion = fight.targetMotion(), speed = Throws.SPEED,
-            gravity = if (isWindCharge) WIND_GRAVITY else Throws.GRAVITY,
-            drag = if (isWindCharge) 1.0 else Throws.DRAG,
+            motion = fight.targetMotion(), speed = Shot.pearl(fight.mechanics).speed,
+            gravity = if (isWindCharge) WIND_GRAVITY else Shot.pearl(fight.mechanics).gravity,
+            drag = if (isWindCharge) 1.0 else Shot.pearl(fight.mechanics).drag,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         val aiming = fight.tick - since < aim && !fight.aimed(rotation, 3.0)

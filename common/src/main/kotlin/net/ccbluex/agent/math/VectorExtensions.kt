@@ -201,6 +201,16 @@ public fun Iterable<Vec3>.centroidOrNull(): Vec3? {
 }
 
 /**
+ * The level unit vector to the right of one that looks along this, or the x axis when it is upright.
+ *
+ * From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L156-L159)
+ */
+internal fun Vec3.right(): Vec3 {
+    val length = horizontalDistance()
+    return if (length > 1.0E-6) Vec3(-z / length, 0.0, x / length) else Vec3(1.0, 0.0, 0.0)
+}
+
+/**
  * The angle in radians between this vector and [other], or 0 when either vector has negligible length.
  *
  * @agent gemini-4-neon

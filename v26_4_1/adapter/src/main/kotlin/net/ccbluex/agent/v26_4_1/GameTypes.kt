@@ -20,6 +20,7 @@
 package net.ccbluex.agent.v26_4_1
 
 import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
@@ -29,6 +30,9 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
 import net.minecraft.world.item.BlockItem
+import net.minecraft.world.item.BowItem
+import net.minecraft.world.item.EnderpearlItem
+import net.minecraft.world.item.TridentItem
 import net.minecraft.world.level.block.AbstractBedBlock
 import net.minecraft.world.level.block.AttachedStemBlock
 import net.minecraft.world.level.block.BambooStalkBlock
@@ -89,6 +93,7 @@ internal object GameTypes {
         .apply { isAccessible = true }
 
     init {
+        defineShots()
         for (block in BuiltInRegistries.BLOCK) {
             val agent = Block.of(BuiltInRegistries.BLOCK.getKey(block).toString())
             blocks[block] = agent
@@ -111,6 +116,16 @@ internal object GameTypes {
             }
         }
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @OptIn(InternalAgentApi::class)
+    private fun defineShots() = Shot.define(
+        bowPower = BowItem::getPowerForTime,
+        pearlPower = EnderpearlItem.PROJECTILE_SHOOT_POWER,
+        tridentPower = TridentItem.PROJECTILE_SHOOT_POWER,
+    )
 
     @OptIn(InternalAgentApi::class)
     private fun define(game: McBlock, block: Block) {
