@@ -37,7 +37,9 @@ internal class Finish(private val destination: Destination) {
     private val area = when (destination) {
         is NearDestination -> around(destination.center, destination.radius)
         is BoxDestination -> destination.feet
-        else -> destination.ends.map { around(it, 1.0) }.reduce(AABB::minmax)
+        else -> destination.ends.map { around(it, 1.0) }.reduce(AABB::minmax).let { ends ->
+            blocks(ends.inflate(15.0)).filter(destination::isGoal).map(::AABB).fold(ends, AABB::minmax)
+        }
     }
 
     fun isReached(motion: PlayerMotion): Boolean = motion.y <= area.maxY && motion.y >= area.minY &&
@@ -54,15 +56,15 @@ internal class Finish(private val destination: Destination) {
     /**
      * The spots to run to, for a box in the air also where a flight gets into it.
      */
-    fun spots(spots: Spots): List<Spot> {
-        val lowest = BlockPos.containing(area.minX, area.minY, area.minZ)
-        val highest = BlockPos.containing(area.maxX, area.maxY, area.maxZ)
-        return BlockPos.betweenClosed(lowest, highest).asSequence().filter(destination::isGoal).mapNotNull {
-            spots.at(it.x, it.y, it.z) ?: if (destination is BoxDestination) spots.inAir(it.x, it.y, it.z) else null
-        }.toList()
-    }
+    fun spots(spots: Spots): List<Spot> = blocks(area).filter(destination::isGoal).mapNotNull {
+        spots.at(it.x, it.y, it.z) ?: if (destination is BoxDestination) spots.inAir(it.x, it.y, it.z) else null
+    }.toList()
 
     private companion object {
+        fun blocks(area: AABB): Sequence<BlockPos> = BlockPos.betweenClosed(
+            BlockPos.containing(area.minX, area.minY, area.minZ), BlockPos.containing(area.maxX, area.maxY, area.maxZ),
+        ).asSequence()
+
         fun around(center: Vec3, reach: Double): AABB =
             AABB.ofSize(center, reach * 2.0, reach * 2.0, reach * 2.0)
     }

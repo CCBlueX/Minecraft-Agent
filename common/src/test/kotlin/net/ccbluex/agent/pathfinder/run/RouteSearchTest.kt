@@ -19,7 +19,9 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.distSqr
 import net.ccbluex.agent.navigation.walk.TestCourse
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
@@ -37,6 +39,7 @@ import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import kotlin.math.sqrt
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
@@ -247,5 +250,21 @@ internal class RouteSearchTest {
         val box = BoxDestination(AABB(x - 0.05, 1.0, 0.0, x + 0.05, 2.0, 1.0))
         val run = found(world.searchRun(TestWorld.feet(0, 1, 0), box))
         assertTrue(box.isReached(run.ticks.last().position))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a run ends where a destination of the host is reached far from its end`() {
+        val world = TestWorld().fill(0, 0, 0, 7, 0, 0)
+        val end = BlockPos(12, 1, 0)
+        val sight = object : Destination {
+            override val ends = listOf(Vec3.atBottomCenterOf(end))
+            override fun isGoal(x: Int, y: Int, z: Int) = distance(x, y, z) == 0.0
+            override fun distance(x: Int, y: Int, z: Int) = maxOf(sqrt(end.distSqr(x, y, z).toDouble()) - 6.0, 0.0)
+        }
+        val run = found(world.searchRun(TestWorld.feet(0, 1, 0), sight))
+        assertTrue(sight.isReached(run.ticks.last().position))
     }
 }
