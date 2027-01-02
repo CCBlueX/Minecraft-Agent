@@ -100,20 +100,23 @@ public class WalkParkourSpeedGameTest : ServerGameTest(walkParkourSpeed)
 private fun GameTestScope.runCourses(courses: List<ParkourCourse>) {
     lateinit var walker: TestWalker
     context.onClient {
-        walker = TestWalker(GOAL_RADIUS, riskyJumps = true)
+        walker = TestWalker(GOAL_RADIUS, riskyJumps = true, listener = ParkourTrace)
     }
+    val soak = ParkourSoak.fromProperties(courses.map(ParkourCourse::name))
 
     try {
         val ground = origin.y
         run("effect give $playerName minecraft:saturation infinite 0 true")
         walker.start(context)
 
-        val failures = courses.withIndex().mapNotNull { (index, course) ->
-            runCourse(walker, ground, BlockPos(index * SPACING, ground + HEIGHT, 0), course)
+        soak.start(this)
+        val failures = courses.withIndex().flatMap { (index, course) ->
+            runCourse(walker, soak, BlockPos(index * SPACING, ground + HEIGHT, 0), course)
         }
         check(failures.isEmpty()) { "Parkour courses failed:\n${failures.joinToString("\n")}" }
     } finally {
         run("effect clear $playerName minecraft:saturation")
+        soak.stop(this)
         walker.stop(context)
     }
 }
@@ -126,7 +129,13 @@ private fun GameTestScope.runCourses(courses: List<ParkourCourse>) {
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-private fun GameTestScope.runCourse(walker: TestWalker, ground: Int, origin: BlockPos, course: ParkourCourse): String? {
+private fun GameTestScope.runCourse(
+    walker: TestWalker,
+    soak: ParkourSoak,
+    origin: BlockPos,
+    course: ParkourCourse,
+): List<String> {
+    val ground = origin.y - HEIGHT
     val from = BlockPos(origin.x - MARGIN, ground - 2, -20)
     val to = BlockPos(origin.x + MARGIN * 2, ground - 1, 20)
     return try {
@@ -140,20 +149,20 @@ private fun GameTestScope.runCourse(walker: TestWalker, ground: Int, origin: Blo
         awaitServer("block ${at.x} ${at.y} ${at.z} ${placed.state}")
 
         val start = origin.offset(course.path.first().pos).above()
-        moveTo(Vec3.atBottomCenterOf(start))
-        val goal = feet(origin.offset(course.path.last().pos))
         val lowest = origin.y + course.path.minOf { it.pos.y }
-
-        val failure = walker.walking(context, goal) {
-            runCourse(
-                context = context,
-                title = course.name,
-                tag = course.name,
-                lowest = lowest,
-                timeout = TIMEOUT,
-            ) { it.arrivedAt(goal, GOAL_RADIUS) }
+        soak.runs(this, course.name) {
+            moveTo(Vec3.atBottomCenterOf(start))
+            val goal = feet(origin.offset(course.path.last().pos))
+            walker.walking(context, goal) {
+                runCourse(
+                    context = context,
+                    title = course.name,
+                    tag = course.name,
+                    lowest = lowest,
+                    timeout = TIMEOUT,
+                ) { it.arrivedAt(goal, GOAL_RADIUS) }
+            }
         }
-        failure?.let { "${course.name}: $it" }
     } finally {
         run("forceload remove ${from.x} ${from.z} ${to.x} ${to.z}")
     }
