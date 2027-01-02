@@ -80,7 +80,7 @@ private fun Round.fight(enemy: Player) {
     dropPlan()
     decideAt = ticks
     val fight = agent.skills.fight ?: return
-    if (agent.body.containerMenu != null) agent.body.closeContainer()
+    agent.body.closeOpenContainer()
     fight.engage(enemy)
     if (engaged !== enemy) {
         engaged = enemy
@@ -100,7 +100,7 @@ private fun Round.guard(rusher: Player, end: Vec3) {
     dropPlan()
     release()
     decideAt = ticks
-    if (agent.body.containerMenu != null) agent.body.closeContainer()
+    agent.body.closeOpenContainer()
     agent.holdWeapon()
     if (player.position().horizontalDistanceTo(end) > Round.END_WITHIN) {
         agent.walkTo(end, Round.END_WITHIN)

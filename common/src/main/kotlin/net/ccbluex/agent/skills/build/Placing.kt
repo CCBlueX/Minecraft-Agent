@@ -28,6 +28,7 @@ import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.BLOCK_REACH
 import net.ccbluex.agent.skills.ItemMatch
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.skills.slotOf
@@ -195,7 +196,7 @@ private suspend fun Agent.placeWith(
     stack: ItemStack,
 ): Boolean {
     val level = body.level
-    if (body.containerMenu != null) body.closeContainer()
+    body.closeOpenContainer()
     try {
         val hotbar = body.hold(slot)
         var sent: BlockHitResult? = null

@@ -23,6 +23,7 @@ import it.unimi.dsi.fastutil.longs.LongSet
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
@@ -96,7 +97,7 @@ internal class BuildSession(
     }
 
     private suspend fun step(): Boolean {
-        if (agent.body.containerMenu != null) agent.body.closeContainer()
+        agent.body.closeOpenContainer()
         val order = orderComparator()
         val next = nextTarget(order) ?: return handleNoNext(order)
         val (pos, state) = next

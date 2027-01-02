@@ -176,7 +176,7 @@ public class Agent @JvmOverloads constructor(
         game?.stop(this)
         skills.fight?.disengage()
         if (body.isUsingItem) body.releaseUsingItem()
-        if (body.containerMenu != null) body.closeContainer()
+        body.closeOpenContainer()
         body.releaseHotbarSlot()
         navigator.stop()
     }

@@ -109,7 +109,7 @@ internal class Shopping(
     private fun finish(agent: Agent, offer: Offer, bought: Boolean) {
         this.offer = null
         lastPurchase = bought
-        if (body.containerMenu != null) body.closeContainer()
+        body.closeOpenContainer()
         if (bought) {
             agent.decide("Bought ${offer.upgrade ?: offer.stack.item}", offer.price.toDouble(), offer.currency.name)
         } else {

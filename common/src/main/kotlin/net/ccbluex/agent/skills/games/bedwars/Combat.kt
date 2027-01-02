@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.games.bedwars
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.world.entity.Player
 
@@ -33,7 +34,7 @@ internal fun Activities.fight(enemy: Player) {
     stopDigging()
     purchasing = null
     plan.bridge(game, null)
-    if (agent.body.containerMenu != null) agent.body.closeContainer()
+    agent.body.closeOpenContainer()
     goal = "Fighting " + enemy.scoreboardName
     val fight = agent.skills.fight ?: return
     fighting = true

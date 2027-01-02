@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.fits
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
@@ -94,7 +95,7 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
         if (busy || !stillWanted()) {
             chest = null
             asked = false
-            if (agent.body.containerMenu != null) agent.body.closeContainer()
+            agent.body.closeOpenContainer()
             return
         }
         val body = agent.body
@@ -182,7 +183,7 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
     }
 
     private fun giveUp(agent: Agent, pos: BlockPos, reason: String) {
-        if (agent.body.containerMenu != null) agent.body.closeContainer()
+        agent.body.closeOpenContainer()
         chests.giveUp(pos)
         chest = null
         agent.logger.debug("Gave up on chest {}: {}", pos, reason)
