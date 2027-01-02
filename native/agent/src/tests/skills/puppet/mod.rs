@@ -66,6 +66,7 @@ pub struct Puppet {
     input: Input,
     using: Option<u32>,
     destroying: Option<(BlockPos, u32)>,
+    pub stall: Option<(usize, usize)>,
 }
 
 /// @agent claude-opus-5-6
@@ -150,6 +151,15 @@ impl Puppet {
             menu.slots[shown] = self.inventory.get(slot).clone();
         }
         self.menu = menu;
+    }
+
+    fn sell(&mut self, click: Click, page: usize, slot: usize) {
+        if click == Click::Left(page) {
+            self.menu.slots[slot] = stack("white_wool", 16);
+        } else if click == Click::Left(slot) && !self.menu.slots[slot].is_empty() {
+            self.set_slot(0, stack("iron_ingot", 6));
+            self.set_slot(1, stack("white_wool", 16));
+        }
     }
 
     fn take_all(&mut self) {
@@ -355,6 +365,12 @@ impl Body for Puppet {
     }
 
     fn click(&mut self, click: Click) {
+        if let Some((page, slot)) = self.stall
+            && self.menu.kind == MenuKind::Container
+        {
+            self.sell(click, page, slot);
+            return;
+        }
         if click == Click::QuickMove(0) && self.menu.kind.grid().is_some() {
             self.take_all();
             return;
@@ -388,6 +404,9 @@ impl Body for Puppet {
 
     fn interact(&mut self, entity: i32, _: DVec3) {
         self.actions.push(format!("interact {entity}"));
+        if self.stall.is_some() {
+            self.open(MenuKind::Container, 54);
+        }
     }
 
     fn use_item(&mut self, _: Hand) -> bool {

@@ -17,4 +17,5 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod buying;
 mod wishes;

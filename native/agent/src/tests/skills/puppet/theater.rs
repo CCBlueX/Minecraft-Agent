@@ -62,6 +62,7 @@ impl Theater {
             input: Input::default(),
             using: None,
             destroying: None,
+            stall: None,
         };
         Self {
             agent: Agent::new(puppet),
