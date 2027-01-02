@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.v26_4_1.toAgent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -46,7 +47,15 @@ class TrailTest {
 
     private fun trail(ticks: Int, pos: (Int) -> Vec3) = Trail().apply {
         for (tick in 0 until ticks) {
-            add(runner, Sample(tick = tick, pos = pos(tick), yRot = 0f, xRot = 0f, flags = Sample.ON_GROUND))
+            val sample = Sample(
+                tick = tick,
+                pos = pos(tick),
+                yRot = 0f,
+                xRot = 0f,
+                flags = Sample.ON_GROUND,
+                friction = PLAIN_FRICTION,
+            )
+            add(runner, sample)
         }
     }
 

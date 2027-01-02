@@ -67,6 +67,17 @@ class SampleTest {
         assertEquals(40f, sample { xRot = 40f }.xRot)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `the block below says how slippery the ground is`() {
+        for (block in listOf(Blocks.STONE, Blocks.ICE, Blocks.BLUE_ICE, Blocks.SLIME_BLOCK)) {
+            val sample = sample(TestWorld.flat().set(0, 0, 0, block.defaultBlockState()))
+            assertEquals(block.friction, sample.friction, "$block")
+        }
+    }
+
     @Test
     fun `water, ladders and cobwebs slow a player down`() {
         for (block in listOf(Blocks.WATER, Blocks.LADDER, Blocks.COBWEB)) {

@@ -36,6 +36,7 @@ internal class Sample(
     val yRot: Float,
     val xRot: Float,
     private val flags: Int,
+    val friction: Float,
     val hurtTime: Int = 0,
 ) {
     val onGround: Boolean get() = flags and ON_GROUND != 0
@@ -62,6 +63,8 @@ internal class Sample(
 
         /**
          * From LiquidBounce: [AutoBowMotionHistory.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionHistory.kt#L255-L278)
+         *
+         * @agent claude-opus-5-6
          */
         fun of(player: Player, tick: Int): Sample {
             val pos = player.serverPosition
@@ -72,6 +75,7 @@ internal class Sample(
                 yRot = Mth.wrapDegrees(rotation.yRot),
                 xRot = rotation.xRot,
                 flags = flags(player, pos),
+                friction = player.level().getBlockState(player.blockPosBelowThatAffectsMyMovement).block.friction,
                 hurtTime = player.hurtTime,
             )
         }

@@ -23,13 +23,17 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.SimulatedInput
+import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.math.abs
+import kotlin.test.assertNotNull
 
 /**
  * Where who runs to the east and keeps its keys gets to, by the blocks in its way.
@@ -65,6 +69,28 @@ class RolloutTest {
             keys = Vec3(1.0, 0.0, 0.0)
         }
         assertTrue(starting.positionAt(10.0).x > 0.5 + 10 * 0.24)
+    }
+
+    @Test
+    fun `who lets go of the keys slides over ice as far as in the game`() {
+        val level = TestLevel(ground().fill(-20, -1, -20, 20, -1, 20, Blocks.ICE.defaultBlockState()))
+        val shooter = level.player(TestWorld.feet(0, 0, -20)).toAgent()
+        val player = level.player(TestWorld.feet(-10, 0, 0), yRot = -90f)
+        val simulation = SimulatedPlayer.fromPlayer(player, SimulatedInput(Input.EMPTY), continuesTick = false)
+        val trails = Trails()
+        fun move(tick: Int) {
+            simulation.input = SimulatedInput(Input(tick <= 40, false, false, false, false, false, tick <= 40))
+            simulation.tick()
+            player.setPos(simulation.position())
+            trails.record(listOf(player.toAgent()), tick)
+        }
+        for (tick in 1..50) move(tick)
+        val kinematics = assertNotNull(trails.kinematics(player.toAgent(), shooter, Teams.BY_ARMOR_COLOR))
+        val trajectory = Rollout(Ground(level.toAgent(), player.toAgent()), kinematics, Mode(weight = 1.0)).run()
+        val start = player.x
+        for (tick in 51..60) move(tick)
+        assertTrue(player.x > start + 0.4, "slides by ${player.x - start}")
+        assertEquals(player.x, trajectory.positionAt(10.0).x, 0.05)
     }
 
     @Test

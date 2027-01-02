@@ -20,6 +20,7 @@
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.world.entity.LivingEntity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -36,25 +37,38 @@ class MomentumTest {
     private companion object {
         val FORWARD = Vec3(1.0, 0.0, 0.0)
         val ASIDE = Vec3(0.0, 0.0, -0.8)
+        const val ICE_FRICTION = 0.98f
     }
 
-    private fun sample(tick: Int, pos: Vec3) =
-        Sample(tick = tick, pos = pos, yRot = -90f, xRot = 0f, flags = if (pos.y > 0.0) 0 else Sample.ON_GROUND)
+    private fun sample(tick: Int, pos: Vec3, friction: Float = PLAIN_FRICTION) = Sample(
+        tick = tick,
+        pos = pos,
+        yRot = -90f,
+        xRot = 0f,
+        flags = if (pos.y > 0.0) 0 else Sample.ON_GROUND,
+        friction = friction,
+    )
 
     private fun momentum(vararg samples: Sample): Momentum =
         samples.asList().zipWithNext().fold(Momentum()) { momentum, (from, to) -> momentum.after(from, to) }
 
     /**
-     * Where a player is who holds [keysAt] on the ground, as the server sends it every [every] ticks.
+     * Where a player is who holds [keysAt] on ground of this [friction], as the server sends it every [every] ticks.
      */
-    private fun walk(ticks: Int, every: Int = 1, keysAt: (Int) -> Vec3): Array<Sample> {
+    private fun walk(
+        ticks: Int,
+        every: Int = 1,
+        friction: Float = PLAIN_FRICTION,
+        keysAt: (Int) -> Vec3,
+    ): Array<Sample> {
         var pos = Vec3.ZERO
         var delta = Vec3.ZERO
-        val samples = arrayListOf(sample(0, pos))
+        val samples = arrayListOf(sample(0, pos, friction))
         for (tick in 1..ticks) {
-            delta = delta.scale(Momentum.drag(true)).add(keysAt(tick).scale(Momentum.push(true)))
+            delta = delta.scale(Momentum.drag(onGround = true, friction))
+                .add(keysAt(tick).scale(Momentum.push(onGround = true, friction)))
             pos = pos.add(delta)
-            if (tick % every == 0) samples += sample(tick, pos)
+            if (tick % every == 0) samples += sample(tick, pos, friction)
         }
         return samples.toTypedArray()
     }
@@ -66,6 +80,13 @@ class MomentumTest {
             assertEquals(0.0, momentum.keys.distanceTo(FORWARD), 1.0E-3, "every $every ticks")
             assertEquals(0.2806, momentum.delta.x, 1.0E-3, "every $every ticks")
         }
+    }
+
+    @Test
+    fun `who slides over ice holds no keys`() {
+        val momentum = momentum(*walk(ticks = 50, friction = ICE_FRICTION) { if (it <= 40) FORWARD else Vec3.ZERO })
+        assertEquals(0.0, momentum.keys.length(), 1.0E-3)
+        assertTrue(momentum.delta.x > 0.08, "slides on by ${momentum.delta}")
     }
 
     private fun rounded(sample: Sample) =
