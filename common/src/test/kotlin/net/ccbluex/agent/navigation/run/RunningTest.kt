@@ -372,4 +372,15 @@ internal class RunningTest {
         }
         assertTrue(swimTicks > 5, "Swam for $swimTicks ticks")
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a player walks onto a block to touch a wide box over its head`() {
+        val hall = TestWorld().fill(-2, 0, -6, 14, 0, 6).set(9, 1, 2, TestWorld.STONE)
+        val box = BoxDestination(AABB(4.0, 3.2, -3.0, 10.0, 4.0, 4.0))
+        val host = Host(speedrun = null, courseWorld = hall, start = TestWorld.feet(0, 1, 0))
+        host.tickUntil("arrived", box) { box.isReached(host.position) }
+    }
 }

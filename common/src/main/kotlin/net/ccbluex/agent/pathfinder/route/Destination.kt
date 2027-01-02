@@ -169,7 +169,7 @@ public data class BoxDestination(public val box: AABB) : Destination {
 internal val Destination.radius: Double
     get() = when (this) {
         is NearDestination -> radius
-        is BoxDestination -> minOf(feet.maxX - feet.minX, feet.maxZ - feet.minZ) / 2.0
+        is BoxDestination -> minOf(feet.xsize / 2.0, feet.zsize / 2.0, PlayerMotion.HEIGHT)
         else -> 0.5
     }
 
