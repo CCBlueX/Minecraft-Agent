@@ -23,7 +23,7 @@ use super::survey::{Claim, center_of, claim_beds};
 use crate::math::{BlockPos, DVec3};
 use crate::skills::Scan;
 use crate::skills::games::sign::captured;
-use crate::skills::games::way::across;
+use crate::skills::games::way::{WayCost, across};
 use crate::skills::shop::Currency;
 
 /// @agent claude-opus-5-6
@@ -62,9 +62,11 @@ impl Campaign<'_> {
     }
 
     pub fn is_on_island(&self) -> bool {
-        let pos = self.agent.player().pos;
+        let (pos, spawn) = (self.agent.player().pos, self.spawn());
         let iron = self.own_generator(Currency::Iron);
-        across(pos - self.spawn()) < 12.0 || iron.is_some_and(|iron| across(iron - pos) < 4.0)
+        iron.is_some_and(|iron| across(iron - pos) < 4.0)
+            || across(pos - spawn) < 12.0
+                && WayCost::of(&self.agent.terrain(), pos, spawn).void_columns < 4
     }
 
     pub fn own_generator(&self, currency: Currency) -> Option<DVec3> {
