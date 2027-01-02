@@ -134,6 +134,9 @@ public object Blocks {
     public val SANDSTONE: Block = Block.of("sandstone")
 
     @JvmField
+    public val SCAFFOLDING: Block = Block.of("scaffolding")
+
+    @JvmField
     public val SOUL_CAMPFIRE: Block = Block.of("soul_campfire")
 
     @JvmField

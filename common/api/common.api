@@ -3848,6 +3848,7 @@ public final class net/ccbluex/agent/world/block/BlockStateProperties {
 public final class net/ccbluex/agent/world/block/BlockTags {
 	public static final field BASE_STONE_NETHER Lnet/ccbluex/agent/world/TagKey;
 	public static final field BASE_STONE_OVERWORLD Lnet/ccbluex/agent/world/TagKey;
+	public static final field CLIMBABLE Lnet/ccbluex/agent/world/TagKey;
 	public static final field IMPERMEABLE Lnet/ccbluex/agent/world/TagKey;
 	public static final field INSTANCE Lnet/ccbluex/agent/world/block/BlockTags;
 	public static final field LEAVES Lnet/ccbluex/agent/world/TagKey;
@@ -3903,6 +3904,7 @@ public final class net/ccbluex/agent/world/block/Blocks {
 	public static final field RED_SANDSTONE Lnet/ccbluex/agent/world/block/Block;
 	public static final field RESPAWN_ANCHOR Lnet/ccbluex/agent/world/block/Block;
 	public static final field SANDSTONE Lnet/ccbluex/agent/world/block/Block;
+	public static final field SCAFFOLDING Lnet/ccbluex/agent/world/block/Block;
 	public static final field SLIME_BLOCK Lnet/ccbluex/agent/world/block/Block;
 	public static final field SOUL_CAMPFIRE Lnet/ccbluex/agent/world/block/Block;
 	public static final field STICKY_PISTON Lnet/ccbluex/agent/world/block/Block;

@@ -35,6 +35,7 @@ import net.ccbluex.agent.world.LiveLevel
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.DoubleBlockHalf
 import net.ccbluex.agent.world.block.Fluids
@@ -110,7 +111,7 @@ public class Terrain(
         val pos = BlockPos(x, y, z)
         val shape = when {
             !isKnown(x, y, z) || isHazard(state) -> FULL
-            state.block === SCAFFOLDING -> Shapes.empty()
+            state.block === Blocks.SCAFFOLDING -> Shapes.empty()
             countsOpen(state, x, y, z) -> {
                 closed.put(key, state.getCollisionShape(level, pos))
                 state.setValue(BlockStateProperties.OPEN, true).getCollisionShape(level, pos)
@@ -164,7 +165,7 @@ public class Terrain(
         }
     }
 
-    private fun isFloor(x: Int, y: Int, z: Int) = state(x, y - 1, z).block !in CLIMBABLE &&
+    private fun isFloor(x: Int, y: Int, z: Int) = !state(x, y - 1, z).`is`(BlockTags.CLIMBABLE) &&
         isEmpty(x, y + 1, z) && isEmpty(x, y + 2, z)
 
     private fun isEmpty(x: Int, y: Int, z: Int) =
@@ -176,7 +177,7 @@ public class Terrain(
 
     public fun isWater(x: Int, y: Int, z: Int): Boolean = state(x, y, z).fluidState.type.isSame(Fluids.WATER)
 
-    public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).block in CLIMBABLE
+    public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).`is`(BlockTags.CLIMBABLE)
 
     /**
      * The side a player in the climbable block at [x] [y] [z] pushes against to climb: the wall of a ladder, else a
@@ -187,7 +188,7 @@ public class Terrain(
      */
     public fun climbSide(x: Int, y: Int, z: Int): Direction? {
         val state = state(x, y, z)
-        if (state.block === SCAFFOLDING) {
+        if (state.block === Blocks.SCAFFOLDING) {
             return null
         }
         if (state.block.`is`(BlockKind.LADDER)) {
@@ -374,7 +375,7 @@ public class Terrain(
         val oldShape = shapes.get(pos.asLong()) ?: old.getCollisionShape(level, pos)
         val newShape = when {
             isHazard(new) -> FULL
-            new.block === SCAFFOLDING -> Shapes.empty()
+            new.block === Blocks.SCAFFOLDING -> Shapes.empty()
             else -> new.getCollisionShape(level, pos)
         }
         return oldShape === newShape || oldShape == newShape
