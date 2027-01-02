@@ -30,6 +30,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
+import net.minecraft.server.level.ChunkTrackingView
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.phys.Vec3
 import org.slf4j.Logger
@@ -100,6 +101,7 @@ internal fun GameTestScope.awaitLoaded(from: BlockPos, to: BlockPos) {
 internal fun GameTestScope.forceLoadArea(from: BlockPos, to: BlockPos) {
     run("forceload add ${from.x} ${from.z} ${to.x} ${to.z}")
     awaitLoaded(from, to)
+    awaitLand()
 }
 
 /**
@@ -163,10 +165,23 @@ internal fun GameTestScope.moveTo(position: Vec3, yRot: Float = 0f) {
     val pos = BlockPos.containing(position)
     travel(pos, yRot)
     awaitLoaded(pos.offset(-16, 0, -16), pos.offset(16, 0, 16))
-    awaitClient("the land around $pos", timeout = 600) { client ->
-        val chunks = checkNotNull(client.level).chunkSource
-        ChunkPos.rangeClosed(ChunkPos.containing(pos), 3).allMatch { chunks.hasChunk(it.x, it.z) }
+    awaitLand()
+}
+
+/**
+ * Waits until the client has every chunk in its view. News of a block that changes in one still on its way may arrive
+ * before it, and the client never learns of the block.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun GameTestScope.awaitLand() = awaitClient("the land around the player", timeout = 1200) { client ->
+    val center = checkNotNull(client.player).chunkPosition()
+    val chunks = checkNotNull(client.level).chunkSource
+    val missing = ArrayList<ChunkPos>()
+    ChunkTrackingView.of(center, client.options.effectiveRenderDistance).forEach {
+        if (!chunks.hasChunk(it.x, it.z)) missing += it
     }
+    missing.isEmpty()
 }
 
 /**

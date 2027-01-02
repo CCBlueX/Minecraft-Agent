@@ -106,7 +106,7 @@ internal val parkourAssist: GameTestScope.() -> Unit = {
         val bedStart = BlockPos(0, ground + HEIGHT, 16)
         run("effect give $playerName minecraft:saturation infinite 0 true")
         run("gamerule minecraft:fall_damage false")
-        awaitLoaded(BlockPos(-10, ground, -20), BlockPos(WALL_OFFSET + 20, ground, 20))
+        forceLoadArea(BlockPos(-10, ground, -20), BlockPos(WALL_OFFSET + 20, ground, 20))
         fill(BlockPos(-10, ground - 2, -20), BlockPos(WALL_OFFSET + 20, ground - 1, 20), "minecraft:water")
         for (block in COURSE) {
             setBlock(start.offset(block), "minecraft:stone")
