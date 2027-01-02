@@ -37,16 +37,17 @@ import java.util.concurrent.TimeUnit
  * [tick] once a tick on the game thread until the search [isDone].
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 public class RunSearch internal constructor(
     context: NavigationContext,
     public val goal: Vec3,
     public val radius: Double,
     speedrun: Speedrun,
+    private var onDone: ((RunSearch) -> Unit)? = null,
 ) {
 
-    private val body = context.body
-    private val search = BackgroundSearch<Run>({ body.level }, executor = POOL)
+    private var search: BackgroundSearch<Run>? = BackgroundSearch({ context.body.level }, executor = POOL)
     private var route: RouteSearch? = null
 
     public var isDone: Boolean = false
@@ -65,6 +66,7 @@ public class RunSearch internal constructor(
         get() = if (isDone) 1f else route?.progress ?: 0f
 
     init {
+        val body = context.body
         val start = body.player.position()
         val yRot = body.movementYRot
         val traits = MotionTraits.capture(body.player)
@@ -74,7 +76,7 @@ public class RunSearch internal constructor(
         val destination = NearDestination(goal, radius)
         val region = destination.region(start, context.options().maxLength, VERTICAL_MARGIN)
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks * MILLIS_PER_TICK)
-        search.request(goal, region) { terrain ->
+        search?.request(goal, region) { terrain ->
             val course = Course(
                 terrain, start, yRot, destination, traits, maxFall, viewStep, maxTurn, speedrun.riskyJumps,
             )
@@ -84,12 +86,17 @@ public class RunSearch internal constructor(
 
     /**
      * Goes on for one tick; true once it is done.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     public fun tick(): Boolean {
         if (!isDone) {
-            val outcome = search.poll()
+            val outcome = search?.poll() ?: Outcome.Searching
             run = route?.best
-            isDone = outcome != Outcome.Searching
+            if (outcome != Outcome.Searching) {
+                finish()
+            }
         }
         return isDone
     }
@@ -103,13 +110,24 @@ public class RunSearch internal constructor(
     public fun cancel() {
         if (!isDone) {
             run = route?.best
-            search.cancel()
-            isDone = true
+            finish()
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun finish() {
+        search?.cancel()
+        search = null
+        route = null
+        isDone = true
+        onDone?.invoke(this)
+        onDone = null
+    }
+
     internal fun blockChanged(pos: BlockPos) {
-        search.blockChanged(pos)
+        search?.blockChanged(pos)
     }
 
     private companion object {

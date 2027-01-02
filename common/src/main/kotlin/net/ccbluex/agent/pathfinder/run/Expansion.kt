@@ -70,7 +70,7 @@ internal class Expansion(
     fun expand(course: Course, ticks: Int) {
         if (simulated == 0L && best != null && from.index >= 0) {
             val next = from.index + 1
-            good = fly(course, best.landings[next].hop, next)
+            good = fly(course, best.hops[next], next)
         }
         val last = simulated + ticks
         while (simulated < last) {
@@ -136,11 +136,15 @@ internal class Expansion(
 
     /**
      * The hop [run] makes closest to [from], turned to end where it does there.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     private fun similar(run: Run): Hop {
-        val (start, end) = run.landings.zipWithNext().minBy { (start) -> abs(start.tick - from.place) }
-        val turn = end.position.subtract(from.position).yRot - end.position.subtract(start.position).yRot
-        return end.hop.copy(launch = end.hop.launch + turn)
+        val index = (0 until run.hops.lastIndex).minBy { abs(run.landingTicks[it] - from.place) }
+        val end = run.points[index + 1]
+        val turn = end.subtract(from.position).yRot - end.subtract(run.points[index]).yRot
+        return run.hops[index + 1].copy(launch = run.hops[index + 1].launch + turn)
     }
 
     private fun varied(hop: Hop): Hop {

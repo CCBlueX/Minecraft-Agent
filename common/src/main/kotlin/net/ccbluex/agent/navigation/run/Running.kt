@@ -60,7 +60,7 @@ internal class Running(private val context: NavigationContext) : Progress {
     override val ahead: List<Vec3>
         get() {
             val playing = phase as? Phase.Playing ?: return emptyList()
-            return playing.run.landings.filter { it.tick > playing.next }.map { it.position }
+            return playing.run.points.filterIndexed { index, _ -> playing.run.landingTicks[index] > playing.next }
         }
 
     private val canSprint: Boolean
@@ -105,15 +105,18 @@ internal class Running(private val context: NavigationContext) : Progress {
 
     /**
      * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
-    fun search(goal: Vec3, radius: Double, speedrun: Speedrun): RunSearch {
-        searches.removeIf { it.isDone }
-        return RunSearch(context, goal, radius, speedrun).also { searches += it }
-    }
+    fun search(goal: Vec3, radius: Double, speedrun: Speedrun): RunSearch =
+        RunSearch(context, goal, radius, speedrun, searches::remove).also { searches += it }
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     fun levelChanged() {
         halt()
-        searches.forEach { it.cancel() }
+        searches.toList().forEach(RunSearch::cancel)
         searches.clear()
     }
 

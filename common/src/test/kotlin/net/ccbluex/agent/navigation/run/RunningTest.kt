@@ -34,8 +34,10 @@ import net.ccbluex.agent.navigation.tickInput
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.pathfinder.run.Run
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.block.BlockState
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack
@@ -43,6 +45,9 @@ import net.minecraft.world.item.Items
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
+import java.lang.management.ManagementFactory
+import java.lang.ref.Reference
+import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -248,5 +253,63 @@ internal class RunningTest {
         host.tickUntil("started") { host.hasStarted }
         val ticks = host.tickUntil("arrived") { host.position.closerThan(GOAL, RADIUS) }
         assertTrue(ticks < 80, "Took $ticks ticks")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a finished search frees its snapshot and leaves running searches`() {
+        val snapshots = ArrayList<WeakReference<LevelBlocks>>()
+        val player = TestLevel(world).player(START, 90f)
+        val base = TestBody(player)
+        val navigator = Navigator(object : Body by base {
+            override val level: Level = object : Level by base.level {
+                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
+                    object : LevelBlocks by world {}.also { snapshots += WeakReference(it) }
+            }
+        }, Options(riskyJumps = true, speedrun = Speedrun()))
+
+        val (finishedSearch, run) = finishSearch(navigator, snapshots)
+        assertFreed(finishedSearch, "finished search kept alive by navigator")
+        val cancelledSearch = cancelSearch(navigator, snapshots)
+        assertFreed(cancelledSearch, "cancelled search kept alive by navigator")
+        Reference.reachabilityFence(run)
+        Reference.reachabilityFence(navigator)
+    }
+
+    private fun finishSearch(
+        navigator: Navigator,
+        snapshots: List<WeakReference<LevelBlocks>>,
+    ): Pair<WeakReference<RunSearch>, Run> {
+        val search = navigator.searchRun(TestWorld.feet(-1, 1, 0), RADIUS, Speedrun().withBudget(100_000))
+        while (!search.tick()) Thread.sleep(20)
+        val run = checkNotNull(search.run)
+        assertFreed(snapshots.last(), "snapshot kept alive by finished search or run")
+        Reference.reachabilityFence(search)
+        return WeakReference(search) to run
+    }
+
+    private fun cancelSearch(
+        navigator: Navigator,
+        snapshots: List<WeakReference<LevelBlocks>>,
+    ): WeakReference<RunSearch> {
+        val search = navigator.searchRun(TestWorld.feet(-1, 1, 0), RADIUS, Speedrun().withBudget(100_000))
+        search.cancel()
+        assertFreed(snapshots.last(), "snapshot kept alive by cancelled search")
+        Reference.reachabilityFence(search)
+        return WeakReference(search)
+    }
+
+    private fun assertFreed(reference: WeakReference<*>, message: String) {
+        val memory = ManagementFactory.getMemoryMXBean()
+        assertTrue(
+            (1..15).any {
+                memory.gc()
+                Thread.sleep(20)
+                reference.refersTo(null)
+            },
+            message,
+        )
     }
 }
