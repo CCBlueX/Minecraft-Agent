@@ -227,14 +227,16 @@ internal suspend fun Agent.withGear(slot: Int, work: suspend (Int) -> Int): Int 
     val armorSlot = GearScore.ARMOR_SLOTS.firstOrNull { GearScore.wornIndex(it) == slot } ?: return work(slot)
     val free = body.player.inventory.stacks.indexOfFirst { it.isEmpty }
     if (free < 0) return 0
+    val worn = body.player.inventory.getItem(slot).item
     return try {
         swapWorn(slot, free)
         waitTicks(2)
         work(free).also { waitTicks(4) }
     } finally {
         val stacks = body.player.inventory.stacks
-        val fitting = stacks.indices.filter { GearScore.armorSlot(stacks[it]) == armorSlot }
-        val back = free.takeIf { it in fitting } ?: fitting.maxByOrNull { GearScore.armorScore(stacks[it]) }
+        val fitting = stacks.indices.filter { stacks[it].equipmentSlot == armorSlot }
+        val back = free.takeIf { it in fitting }
+            ?: fitting.maxWithOrNull(compareBy({ stacks[it].`is`(worn) }, { GearScore.armorScore(stacks[it]) }))
         if (back != null) swapWorn(slot, back)
     }
 }

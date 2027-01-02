@@ -84,6 +84,11 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             ?.associate { Enchantment.of(it.key.id) to it.intValue }
             .orEmpty()
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun isValidRepairItem(repairItem: ItemStack): Boolean = handle.isValidRepairItem(repairItem.toMinecraft())
+
     override val food: FoodProperties?
         get() = handle.get(DataComponents.FOOD)?.let {
             FoodProperties(it.nutrition(), it.saturation(), it.canAlwaysEat())

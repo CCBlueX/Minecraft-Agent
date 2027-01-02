@@ -25,9 +25,12 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.DyeColor
+import net.ccbluex.agent.world.item.Enchantment
+import net.minecraft.core.Holder
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.Identifier
+import net.minecraft.tags.EnchantmentTags
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.level.block.AbstractBedBlock
 import net.minecraft.world.level.block.AttachedStemBlock
@@ -66,6 +69,7 @@ import net.minecraft.tags.TagKey as McTagKey
 import net.minecraft.world.entity.player.Player as McPlayer
 import net.minecraft.world.item.Item as McItem
 import net.minecraft.world.item.Items as McItems
+import net.minecraft.world.item.enchantment.Enchantment as McEnchantment
 import net.minecraft.world.level.Level as McLevel
 import net.minecraft.world.level.block.Block as McBlock
 import net.minecraft.world.level.block.Blocks as McBlocks
@@ -190,6 +194,22 @@ internal object GameTypes {
     fun toMinecraft(block: Block): McBlock = gameBlocks[block] ?: McBlocks.AIR
 
     fun toMinecraft(item: Item): McItem = gameItems[item] ?: McItems.AIR
+}
+
+/**
+ * Defines the library's enchantment with the game's facts; data packs add enchantments, so every level brings its own.
+ *
+ * @agent claude-opus-5-6
+ */
+@OptIn(InternalAgentApi::class)
+internal fun define(enchantment: Holder<McEnchantment>) {
+    val game = enchantment.value()
+    Enchantment.of(enchantment.id).define(
+        maxLevel = game.maxLevel,
+        isCurse = enchantment.`is`(EnchantmentTags.CURSE),
+        supports = { game.canEnchant(it.toMinecraft()) },
+        excludes = { other -> game.exclusiveSet().any { it.id == other.id } },
+    )
 }
 
 /**

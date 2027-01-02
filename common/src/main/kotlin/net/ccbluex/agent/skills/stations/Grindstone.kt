@@ -77,7 +77,7 @@ public class Grindstone @JvmOverloads constructor(
     private fun isTrash(stack: ItemStack): Boolean {
         if (stack.isEmpty || !stack.isDamageableItem && !stack.`is`(ENCHANTED_BOOK)) return false
         val enchantments = if (stack.`is`(ENCHANTED_BOOK)) stack.storedEnchantments else stack.enchantments
-        return enchantments.keys.any { "curse" !in it.id } && !isKept(stack, enchantments)
+        return enchantments.keys.any { !it.isCurse } && !isKept(stack, enchantments)
     }
 
     private fun isKept(stack: ItemStack, enchantments: Map<Enchantment, Int>): Boolean {

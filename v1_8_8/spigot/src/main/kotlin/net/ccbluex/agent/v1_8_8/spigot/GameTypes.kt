@@ -25,6 +25,7 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.item.DyeColor
+import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemTags
 import net.minecraft.server.v1_8_R3.BlockBed
@@ -77,6 +78,7 @@ import java.util.concurrent.ConcurrentHashMap
 import net.ccbluex.agent.world.block.Blocks as AgentBlocks
 import net.minecraft.server.v1_8_R3.Block as McBlock
 import net.minecraft.server.v1_8_R3.BlockPosition as McBlockPos
+import net.minecraft.server.v1_8_R3.Enchantment as McEnchantment
 import net.minecraft.server.v1_8_R3.Item as McItem
 import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
 import net.minecraft.server.v1_8_R3.Items as McItems
@@ -96,6 +98,14 @@ internal object GameTypes {
     private val gameItems = IdentityHashMap<Item, McItem>()
     private val states = arrayOfNulls<StateView>(COMBINED_IDS)
     private val interactive = ConcurrentHashMap<Class<*>, Boolean>()
+
+    /**
+     * The game's enchantments; 1.8 already names them as the modern game does.
+     *
+     * @agent claude-opus-5-6
+     */
+    val enchantments: Map<Enchantment, McEnchantment> = McEnchantment.getEffects()
+        .associate { Enchantment.of(it.toString()) to McEnchantment.getByName(it.toString()) }
 
     /**
      * Whether a block's collision shape depends on its neighbours or its block entity, so every position needs its
@@ -133,6 +143,19 @@ internal object GameTypes {
             { StackView(McItemStack(game, 1, data)) },
             (game as? ItemBlock)?.d()?.let(blocks::get),
         ) { it in tags }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @OptIn(InternalAgentApi::class)
+    private fun define(game: McEnchantment, enchantment: Enchantment) {
+        enchantment.define(
+            maxLevel = game.maxLevel,
+            isCurse = false,
+            supports = { stack -> (stack as? StackView)?.handle?.let(game::canEnchant) == true },
+            excludes = { other -> enchantments[other]?.let { !game.a(it) } == true },
+        )
     }
 
     /**
@@ -309,6 +332,7 @@ internal object GameTypes {
         gameItems[Item.of("splash_potion")] = McItems.POTION
         blocks.forEach { (game, block) -> define(game, block) }
         gameItems.forEach { (item, game) -> define(game, item) }
+        enchantments.forEach { (enchantment, game) -> define(game, enchantment) }
         for (field in AgentBlocks::class.java.fields) {
             val block = field.get(null) as? Block ?: continue
             if (block !in gameBlocks) defineAbsent(block)

@@ -40,6 +40,7 @@ import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.core.SectionPos
+import net.minecraft.core.registries.Registries
 import net.minecraft.world.Container
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.item.BlockItem
@@ -67,6 +68,11 @@ import net.minecraft.world.phys.BlockHitResult as McBlockHitResult
  * @agent claude-opus-5-5
  */
 internal class LevelView(val handle: McLevel) : Level, GameBlocks {
+
+    init {
+        handle.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements().forEach(::define)
+    }
+
     override val blocks: BlockGetter get() = handle
 
     override fun getBlockState(pos: BlockPos): BlockState = handle.getBlockState(pos.toMinecraft()).toAgent()

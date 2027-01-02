@@ -22,16 +22,13 @@ package net.ccbluex.agent.skills.stations
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.world.AnvilMenu
 import net.ccbluex.agent.world.block.Block
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.ItemStack
-import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
 import net.ccbluex.agent.world.item.durabilityRatio
 
@@ -92,27 +89,30 @@ public class Anvil @JvmOverloads constructor(
 
     private fun merges(books: List<IndexedValue<ItemStack>>): Sequence<Pair<Int, Int>> =
         books.asSequence().flatMapIndexed { position, (index, book) ->
-            val upgradable = book.storedEnchantments.filter { (type, level) -> level < maxLevel(type) }
+            val upgradable = book.storedEnchantments.filter { (type, level) -> level < type.maxLevel }
             books.drop(position + 1)
                 .filter { (_, other) -> upgradable.any { (type, level) -> other.storedEnchantments[type] == level } }
                 .map { index to it.index }
         }
 
     private fun uses(inventory: Inventory, book: IndexedValue<ItemStack>): Sequence<Pair<Int, Int>> =
-        book.value.storedEnchantments.asSequence().flatMap { (type, level) ->
+        book.value.storedEnchantments.asSequence().filter { !it.key.isCurse }.flatMap { (type, level) ->
             GEAR_SLOTS.filter { slot ->
                 val gear = inventory.getItem(slot)
-                isCompatible(gear, type) && gear.getEnchantmentLevel(type) < level
+                type.canEnchant(gear) && gear.getEnchantmentLevel(type) < level &&
+                    gear.enchantments.keys.all { it === type || Enchantment.areCompatible(it, type) }
             }.map { it to book.index }
         }
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     private fun repairs(inventory: Inventory): Sequence<Pair<Int, Int>> = GEAR_SLOTS.asSequence().mapNotNull { slot ->
         val gear = inventory.getItem(slot)
         if (!gear.isDamageableItem || gear.durabilityRatio >= repairDurabilityThreshold) return@mapNotNull null
         val stacks = inventory.stacks
-        val material = MATERIALS.entries.firstOrNull { (tier, _) -> gear.item.id.startsWith("minecraft:$tier") }?.value
-        val addition = stacks.indices.firstOrNull { material != null && stacks[it].`is`(material) }
+        val addition = stacks.indices.firstOrNull { gear.isValidRepairItem(stacks[it]) }
             ?: stacks.indices.firstOrNull {
                 it != slot && stacks[it].`is`(gear.item) && stacks[it].enchantments.isEmpty()
             }
@@ -126,58 +126,9 @@ public class Anvil @JvmOverloads constructor(
 
     private class Work(val slot: Int, val additionSlot: Int, val ingredients: List<Any>)
 
-    internal companion object {
-        private const val RESULT_SLOT = 2
+    private companion object {
+        const val RESULT_SLOT = 2
 
-        private val ANVILS = setOf(Block.of("anvil"), Block.of("chipped_anvil"), Block.of("damaged_anvil"))
-
-        private val MATERIALS = mapOf(
-            "diamond_" to Items.DIAMOND,
-            "iron_" to Items.IRON_INGOT,
-            "netherite_" to NETHERITE_INGOT,
-        )
-
-        private val LEVELS = listOf(
-            5 to setOf("sharpness", "smite", "efficiency", "power"),
-            4 to setOf(
-                "protection", "fire_protection", "blast_protection", "projectile_protection", "feather_falling",
-            ),
-            3 to setOf(
-                "thorns", "depth_strider", "soul_speed", "looting", "sweeping_edge", "fortune", "unbreaking",
-            ),
-            2 to setOf("fire_aspect", "knockback"),
-        )
-
-        private val EXCLUSIVE = listOf(
-            setOf("protection", "fire_protection", "blast_protection", "projectile_protection"),
-            setOf("frost_walker", "depth_strider"),
-            setOf("infinity", "mending"),
-            setOf("sharpness", "smite", "bane_of_arthropods", "impaling", "density", "breach"),
-            setOf("fortune", "silk_touch"),
-        )
-
-        private fun maxLevel(enchantment: Enchantment): Int =
-            LEVELS.firstOrNull { (_, names) -> enchantment.id.removePrefix("minecraft:") in names }?.first ?: 1
-
-        /** @agent gemini-4-neon */
-        internal fun isCompatible(gear: ItemStack, enchantment: Enchantment): Boolean {
-            if (gear.isEmpty || !gear.isDamageableItem) return false
-            val id = enchantment.id.removePrefix("minecraft:")
-            val conflicts = gear.enchantments.keys.any { existing ->
-                val other = existing.id.removePrefix("minecraft:")
-                other != id && EXCLUSIVE.any { id in it && other in it }
-            }
-            if (conflicts) return false
-            val kind = gear.item.id.substringAfterLast('_')
-            return when (id) {
-                "mending", "unbreaking" -> true
-                "protection", "fire_protection", "blast_protection", "projectile_protection", "thorns" ->
-                    GearScore.armorSlot(gear) != null
-                "feather_falling", "depth_strider", "soul_speed" -> GearScore.armorSlot(gear) == EquipmentSlot.FEET
-                "sharpness", "smite", "looting", "fire_aspect", "knockback", "sweeping_edge" -> kind == "sword"
-                "efficiency", "fortune", "silk_touch" -> kind in setOf("pickaxe", "axe", "shovel")
-                else -> false
-            }
-        }
+        val ANVILS = setOf(Block.of("anvil"), Block.of("chipped_anvil"), Block.of("damaged_anvil"))
     }
 }

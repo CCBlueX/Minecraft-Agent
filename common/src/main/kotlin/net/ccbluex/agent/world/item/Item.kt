@@ -102,11 +102,48 @@ public object ItemTags {
 }
 
 /**
- * An enchantment by its id.
+ * An enchantment by its id. The adapter of the running game tells it its facts ([define]), at the latest with the first
+ * level; one the game lacks stays undefined, with a [maxLevel] of 0 and no item it fits.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 public class Enchantment private constructor(public val id: String) {
+
+    /**
+     * The highest level an anvil makes.
+     */
+    public var maxLevel: Int = 0
+        private set
+
+    public var isCurse: Boolean = false
+        private set
+    private var supports: (ItemStack) -> Boolean = { false }
+    private var excludes: (Enchantment) -> Boolean = { false }
+
+    /**
+     * Whether an anvil puts it on [stack], whatever else is on it.
+     */
+    public fun canEnchant(stack: ItemStack): Boolean = supports(stack)
+
+    /**
+     * Sets the game's facts.
+     *
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    public fun define(
+        maxLevel: Int,
+        isCurse: Boolean,
+        supports: (ItemStack) -> Boolean,
+        excludes: (Enchantment) -> Boolean,
+    ) {
+        this.maxLevel = maxLevel
+        this.isCurse = isCurse
+        this.supports = supports
+        this.excludes = excludes
+    }
+
     override fun toString(): String = id
 
     public companion object {
@@ -114,6 +151,15 @@ public class Enchantment private constructor(public val id: String) {
 
         @JvmStatic
         public fun of(id: String): Enchantment = enchantments.computeIfAbsent(namespaced(id)) { Enchantment(it) }
+
+        /**
+         * Whether one item can have both; false for an enchantment and itself.
+         *
+         * @agent claude-opus-5-6
+         */
+        @JvmStatic
+        public fun areCompatible(a: Enchantment, b: Enchantment): Boolean =
+            a !== b && !a.excludes(b) && !b.excludes(a)
     }
 }
 

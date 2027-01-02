@@ -230,6 +230,58 @@ class AnvilTest {
         assertFalse(swordAnvil.canUse(swordServer.agent, HOME), "retried incompatible sharpness and smite")
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `puts books on all gear the game lets it, as high as the game goes`() {
+        val server = homeServer()
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 60
+        server.mcPlayer.inventory.add(McItemStack(Item.of("trident").toMinecraft(), 1))
+        repeat(2) { server.giveBook(McEnchantments.IMPALING, 4) }
+
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Anvil()))
+        server.runFor(smp, 160)
+        assertEquals(5, server.carried.single { it.`is`(Item.of("trident")) }.levelOf("impaling"))
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `takes what excludes each other from the game`() {
+        fun canAdd(gear: String, present: ResourceKey<McEnchantment>, book: ResourceKey<McEnchantment>): Boolean {
+            val server = homeServer()
+            server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+            server.mcPlayer.experienceLevel = 30
+            server.mcPlayer.inventory.add(server.enchanted(Item.of(gear), present to 1))
+            server.giveBook(book, 1)
+            return Anvil().canUse(server.agent, HOME)
+        }
+        assertTrue(canAdd("trident", McEnchantments.LOYALTY, McEnchantments.CHANNELING))
+        assertFalse(canAdd("trident", McEnchantments.LOYALTY, McEnchantments.RIPTIDE))
+        assertFalse(canAdd("trident", McEnchantments.RIPTIDE, McEnchantments.CHANNELING))
+        assertTrue(canAdd("crossbow", McEnchantments.MULTISHOT, McEnchantments.QUICK_CHARGE))
+        assertFalse(canAdd("crossbow", McEnchantments.MULTISHOT, McEnchantments.PIERCING))
+        assertFalse(canAdd("trident", McEnchantments.LOYALTY, McEnchantments.VANISHING_CURSE), "cursed its own gear")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `repairs a worn elytra with what the game repairs it with and wears it again`() {
+        val server = homeServer()
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 30
+        server.mcPlayer.setItemSlot(
+            McEquipmentSlot.CHEST,
+            McItemStack(Items.ELYTRA.toMinecraft(), 1).apply { damageValue = maxDamage - 10 },
+        )
+        server.giveItem(Item.of("phantom_membrane"), 1)
+
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Anvil()))
+        server.runFor(smp, 60)
+        val worn = server.worn(EquipmentSlot.CHEST)
+        assertTrue(worn.`is`(Items.ELYTRA), "wears $worn")
+        assertTrue(worn.durabilityRatio > 0.2, "left at ${worn.durabilityRatio}")
+    }
+
     private fun MockSmpServer.enchanted(
         item: Item,
         vararg enchantments: Pair<ResourceKey<McEnchantment>, Int>,

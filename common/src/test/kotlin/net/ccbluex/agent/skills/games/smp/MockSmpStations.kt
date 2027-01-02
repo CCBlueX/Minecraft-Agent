@@ -20,7 +20,6 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.skills.stations.Anvil
 import net.ccbluex.agent.skills.stations.ENCHANTED_BOOK
 import net.ccbluex.agent.skills.stations.Enchanting
 import net.ccbluex.agent.skills.stations.NETHERITE_INGOT
@@ -34,9 +33,7 @@ import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.EnchantmentMenu
 import net.ccbluex.agent.world.GrindstoneMenu
 import net.ccbluex.agent.world.SmithingMenu
-import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
-import net.ccbluex.agent.world.item.Items
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
@@ -112,7 +109,10 @@ private class MockAnvil(
         cost = if (result == null) 0 else if (isBook && input.isDamageableItem) 4 else 3
     }
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     private fun merged(
         input: McItemStack,
         book: McItemStack,
@@ -121,8 +121,7 @@ private class MockAnvil(
         val present = input.getOrDefault(component, ItemEnchantments.EMPTY)
         val merged = ItemEnchantments.Mutable(present)
         for (entry in book.getOrDefault(DataComponents.STORED_ENCHANTMENTS, ItemEnchantments.EMPTY).entrySet()) {
-            val enchantment = Enchantment.of(entry.key.registeredName)
-            if (input.isDamageableItem && !Anvil.isCompatible(input.toAgent(), enchantment)) continue
+            if (input.isDamageableItem && !entry.key.value().canEnchant(input)) continue
             if (present.keySet().any { it != entry.key && !McEnchantment.areCompatible(it, entry.key) }) continue
             val level = present.getLevel(entry.key)
             val isSameLevel = level == entry.intValue
@@ -135,19 +134,11 @@ private class MockAnvil(
 
     private fun repaired(input: McItemStack, addition: McItemStack): McItemStack? {
         val isSameGear = addition.item == input.item
-        val isMaterial = addition.item.toAgent() == MATERIALS[input.item.toAgent().id.substringBefore('_')]
+        val isMaterial = input.isValidRepairItem(addition)
         if (input.damageValue <= 0 || !isSameGear && !isMaterial) return null
         val max = input.maxDamage
         val repair = if (isSameGear) max - addition.damageValue + max / 8 else max / 4
         return input.copy().apply { damageValue = (input.damageValue - repair).coerceAtLeast(0) }
-    }
-
-    private companion object {
-        private val MATERIALS = mapOf(
-            "minecraft:diamond" to Items.DIAMOND,
-            "minecraft:iron" to Items.IRON_INGOT,
-            "minecraft:netherite" to NETHERITE_INGOT,
-        )
     }
 }
 

@@ -6718,12 +6718,17 @@ public final class net/ccbluex/agent/world/item/DyeColor : java/lang/Enum {
 
 public final class net/ccbluex/agent/world/item/Enchantment {
 	public static final field Companion Lnet/ccbluex/agent/world/item/Enchantment$Companion;
+	public static final fun areCompatible (Lnet/ccbluex/agent/world/item/Enchantment;Lnet/ccbluex/agent/world/item/Enchantment;)Z
+	public final fun canEnchant (Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	public final fun getId ()Ljava/lang/String;
+	public final fun getMaxLevel ()I
+	public final fun isCurse ()Z
 	public static final fun of (Ljava/lang/String;)Lnet/ccbluex/agent/world/item/Enchantment;
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class net/ccbluex/agent/world/item/Enchantment$Companion {
+	public final fun areCompatible (Lnet/ccbluex/agent/world/item/Enchantment;Lnet/ccbluex/agent/world/item/Enchantment;)Z
 	public final fun of (Ljava/lang/String;)Lnet/ccbluex/agent/world/item/Enchantment;
 }
 
@@ -6802,6 +6807,7 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public static final fun isSameItemSameComponents (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	public fun isTool ()Z
 	public fun isToolCorrectForDrops (Lnet/ccbluex/agent/world/block/BlockState;)Z
+	public fun isValidRepairItem (Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	public static final fun matches (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	protected abstract fun sameData (Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	public fun toString ()Ljava/lang/String;

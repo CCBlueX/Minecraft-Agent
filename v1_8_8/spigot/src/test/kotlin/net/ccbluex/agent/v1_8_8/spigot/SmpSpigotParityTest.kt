@@ -139,9 +139,9 @@ class SmpSpigotParityTest {
         assertEquals(5, book.storedEnchantments[sharpness])
         val blank = StackView.of(McItemStack(McItems.DIAMOND_SWORD, 1))
         val chestplate = StackView.of(McItemStack(McItems.DIAMOND_CHESTPLATE, 1))
-        assertTrue(Anvil.isCompatible(blank, sharpness))
-        assertFalse(Anvil.isCompatible(blank, protection))
-        assertTrue(Anvil.isCompatible(chestplate, protection))
+        assertTrue(sharpness.canEnchant(blank))
+        assertFalse(protection.canEnchant(blank))
+        assertTrue(protection.canEnchant(chestplate))
     }
 
     @Test

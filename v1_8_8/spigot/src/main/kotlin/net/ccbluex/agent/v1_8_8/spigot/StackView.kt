@@ -70,14 +70,14 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     override fun isCorrectToolForDrops(state: BlockState): Boolean = handle.b((state as StateView).data.block)
 
     override fun getEnchantmentLevel(enchantment: Enchantment): Int {
-        val id = ENCHANTMENTS[enchantment.id] ?: return 0
-        return EnchantmentManager.getEnchantmentLevel(id, handle)
+        val game = GameTypes.enchantments[enchantment] ?: return 0
+        return EnchantmentManager.getEnchantmentLevel(game.id, handle)
     }
 
     override val enchantments: Map<Enchantment, Int>
-        get() = ENCHANTMENTS.mapNotNull { (name, id) ->
-            EnchantmentManager.getEnchantmentLevel(id, handle).takeIf { it > 0 }?.let { Enchantment.of(name) to it }
-        }.toMap()
+        get() = GameTypes.enchantments.mapValues { (_, game) ->
+            EnchantmentManager.getEnchantmentLevel(game.id, handle)
+        }.filterValues { it > 0 }
 
     /**
      * @agent gemini-4-neon
@@ -92,11 +92,17 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
                 val entry = list.get(i)
                 val id = entry.getShort("id").toInt()
                 val level = entry.getShort("lvl").toInt()
-                val name = ENCHANTMENT_BY_ID[id]
-                if (name != null && level > 0) result[Enchantment.of(name)] = level
+                val enchantment = GameTypes.enchantments.entries.firstOrNull { it.value.id == id }?.key
+                if (enchantment != null && level > 0) result[enchantment] = level
             }
             return result
         }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun isValidRepairItem(repairItem: ItemStack): Boolean =
+        (repairItem as? StackView)?.let { handle.item.a(handle, it.handle) } == true
 
     /**
      * @agent gemini-4-neon
@@ -215,19 +221,6 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
         private const val NBT_COMPOUND = 10
         private const val ATTACK_DAMAGE = "generic.attackDamage"
         private val ARMOR_ATTRIBUTE = Attribute.of("armor")
-
-        private val ENCHANTMENTS = mapOf(
-            "minecraft:protection" to 0, "minecraft:fire_protection" to 1, "minecraft:feather_falling" to 2,
-            "minecraft:blast_protection" to 3, "minecraft:projectile_protection" to 4, "minecraft:respiration" to 5,
-            "minecraft:aqua_affinity" to 6, "minecraft:thorns" to 7, "minecraft:depth_strider" to 8,
-            "minecraft:sharpness" to 16, "minecraft:smite" to 17, "minecraft:bane_of_arthropods" to 18,
-            "minecraft:knockback" to 19, "minecraft:fire_aspect" to 20, "minecraft:looting" to 21,
-            "minecraft:efficiency" to 32, "minecraft:silk_touch" to 33, "minecraft:unbreaking" to 34,
-            "minecraft:fortune" to 35, "minecraft:power" to 48, "minecraft:punch" to 49, "minecraft:flame" to 50,
-            "minecraft:infinity" to 51, "minecraft:luck_of_the_sea" to 61, "minecraft:lure" to 62,
-        )
-
-        private val ENCHANTMENT_BY_ID: Map<Int, String> = ENCHANTMENTS.entries.associate { (k, v) -> v to k }
 
         private val EFFECTS = listOf(
             "speed", "slowness", "haste", "mining_fatigue", "strength", "instant_health", "instant_damage",
