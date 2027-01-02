@@ -110,7 +110,6 @@ internal class SkyWarsStressTest {
             "Expected unequipped spawn looter not to drop chest looting to throw snowballs at $distantBridger",
         )
 
-        // Once geared with sword + armor, the same bridging opponent becomes a valid ranged shot target
         me.inventory.setItem(1, ItemStack(Items.IRON_SWORD))
         me.inventory.setItem(38, ItemStack(Items.IRON_CHESTPLATE))
         assertEquals(distantBridger.toAgent(), round.threats.pick())

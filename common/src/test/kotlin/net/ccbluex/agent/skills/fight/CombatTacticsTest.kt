@@ -222,7 +222,6 @@ class CombatTacticsTest {
         val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
         val agent = testAgent(body)
 
-        // Arm wantCrit with a first hit from within reach, then pull rival back to 3.3 blocks facing us with hurtTime=0
         rival.setPos(0.5, 1.0, 2.8)
         fight.engage(rival.toAgent())
         fight.tick(agent)

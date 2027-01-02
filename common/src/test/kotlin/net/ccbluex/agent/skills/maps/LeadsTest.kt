@@ -237,7 +237,6 @@ internal class LeadsTest {
         leads.tried(first, now = 0, worked = false, unreachable = true)
         assertNull(best(now = 10), "Expected unreachable lead to cool down while standing in the same place")
 
-        // Player reaches the lead's room / moves 15 blocks closer
         handle.snapTo(Vec3(18.5, 1.0, 0.5).toMinecraft(), 0f, 0f)
         val retried = assertNotNull(
             best(now = 15),
@@ -263,7 +262,6 @@ internal class LeadsTest {
         leads.tried(first, now = 0, worked = false, unreachable = true)
         assertNull(best(now = 5))
 
-        // Lever opens the iron door
         world.set(4, 1, 0, lower)
         world.set(4, 2, 0, upper)
         changes.tick(player)

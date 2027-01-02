@@ -55,7 +55,6 @@ internal class NavigationStressTest {
     @Test
     fun `multi-turn 90-degree void-corner parkour passes under 150ms latency`() {
         val world = TestWorld().apply {
-            // +X leg, 90-degree turn to +Z, then 90-degree turn to -X over void
             val pads = listOf(
                 0 to 0, 3 to 0, 6 to 0,
                 6 to 3, 6 to 6,
@@ -82,7 +81,6 @@ internal class NavigationStressTest {
             set(3, 24, 0, TestWorld.STONE)
             set(5, 24, 0, TestWorld.STONE)
             fill(7, 24, -1, 9, 24, 1)
-            // 3-high ceiling (y=28 leaves 3 blocks air: 25, 26, 27) over the gaps
             fill(2, 28, -1, 6, 28, 1)
         }
         val opts = Options(canParkour = true, riskyJumps = true)
@@ -101,10 +99,8 @@ internal class NavigationStressTest {
     fun `staged long-distance routing crosses canyon detour and high wall cleanly`() {
         val world = TestWorld()
             .fill(-4, 20, -25, 110, 20, 25)
-            // Deep canyon at x=25..28 with a narrow stone bridge at z=12..14
             .fill(25, 20, -25, 28, 20, 25, AIR)
             .fill(25, 20, 12, 28, 20, 14)
-            // High barrier wall at x=55 with an opening at z=-10..-8
             .fill(55, 21, -25, 55, 26, 25)
             .fill(55, 21, -10, 55, 24, -8, AIR)
         val terrain = world.terrain()
@@ -133,7 +129,6 @@ internal class NavigationStressTest {
         val world = TestWorld()
             .fill(-8, 0, -30, 90, 0, 30)
             .fill(-1, 1, -1, 1, 50, 1)
-            // Tall barrier wall at x=35 with an open window from y=22..38, z=-6..6
             .fill(35, 1, -30, 35, 65, 30)
             .fill(35, 22, -6, 35, 38, 6, AIR)
         val start = feet(0, 51, 0)

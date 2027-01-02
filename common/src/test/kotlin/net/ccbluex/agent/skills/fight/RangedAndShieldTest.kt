@@ -281,11 +281,9 @@ internal class RangedAndShieldTest {
         val agent = Agent(body, Navigator(body), Skills.builtIn(body))
         fight.engage(rival.toAgent())
 
-        // Hotbar-only shield must not swap away from sword during melee recharge
         fight.tick(agent)
         assertFalse(base.isUsingItem, "Expected hotbar-only shield not to swap away from sword during melee recharge")
 
-        // Moving shield to offhand still skips starting guard when attack is nearly charged (>= 0.72)
         me.inventory.setItem(1, ItemStack.EMPTY)
         me.inventory.setItem(40, ItemStack(Items.SHIELD))
         base.attackStrength = 0.78f

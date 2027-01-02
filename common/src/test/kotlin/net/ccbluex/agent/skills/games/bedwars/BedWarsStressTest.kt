@@ -125,11 +125,9 @@ internal class BedWarsStressTest {
             strategy = Strategy.ADAPTIVE, callouts = Callouts.NONE, random = Random(1),
         )
 
-        // Settle respawn landing ticks, then engage the bridge opponent
         repeat(Activities.MIN_RESPAWN_TICKS + 3) { activities.tick() }
         assertTrue(activities.fighting, "Expected bridge opponent within fight range to be engaged")
 
-        // Knocked off the bridge: voidRescue starts clutching
         rescue.isRescuing = true
         activities.tick()
         assertFalse(activities.fighting, "Expected BedWars not to fight while voidRescue is clutching")
@@ -171,16 +169,13 @@ internal class BedWarsStressTest {
             strategy = Strategy.ADAPTIVE, callouts = Callouts.NONE, random = Random(1),
         )
 
-        // First settle respawn landing ticks with foe far away (34b -> no intruder yet)
         repeat(Activities.MIN_RESPAWN_TICKS + 3) { activities.tick() }
         assertNull(activities.intruder)
 
-        // Move foe to 16 blocks from bed (inside ALERT_RANGE=20) on a non-multiple of APPROACH_TICKS=20
         foe.snapTo(Vec3(16.5, 1.0, 1.5).toMinecraft(), 0f, 0f)
         activities.tick()
         assertNotNull(activities.intruder, "Expected enemy inside ALERT_RANGE to trigger intruder immediately")
 
-        // Force RUSH commitment while off-island, then move foe right onto the bed (< GUARD_RANGE=12)
         activities.activity = Activity.RUSH
         foe.snapTo(Vec3(3.5, 1.0, 1.5).toMinecraft(), 0f, 0f)
         activities.tick()

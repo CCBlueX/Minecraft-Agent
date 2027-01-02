@@ -182,10 +182,10 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
         return meleeThreat(fight, target, readyToHit)
     }
 
+    /**
+     * Blocks a hit with the shield in the off hand, which costs no swap, until the own strike is ready again.
+     */
     private fun meleeThreat(fight: BuiltInFight, target: LivingEntity, readyToHit: Boolean): Boolean {
-        // Melee-recharge guard requires an off-hand shield so swapping does not reset attack charge,
-        // drops as soon as our strike is ready so sneak-speed never stalls closing reach,
-        // and only starts while enough recharge remains for the 5-tick shield warmup to activate.
         if (readyToHit || !fight.hands.offHand.isOf(Items.SHIELD)) return false
         val starting = !fight.body.isUsingItem
         val tooCharged = starting && !fight.cpsMode && fight.body.attackStrength >= 0.60f

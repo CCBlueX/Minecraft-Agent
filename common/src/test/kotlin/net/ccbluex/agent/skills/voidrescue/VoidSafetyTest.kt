@@ -122,7 +122,6 @@ class VoidSafetyTest {
         mcPlayer.setOnGround(true)
         safety.tick(agent)
 
-        // Knockback that drifts off -6.0 without air control, yet lands safely when sprint-braking forward (+X)
         mcPlayer.setOnGround(false)
         mcPlayer.setPos(-1.7, 64.4, 0.5)
         mcPlayer.setDeltaMovement(-0.74, 0.31, 0.0)
@@ -150,7 +149,6 @@ class VoidSafetyTest {
         mcPlayer.setOnGround(true)
         safety.tick(agent)
 
-        // Landed at the west rim (-6.28) with residual outward velocity (-0.16) facing east (-90)
         mcPlayer.setPos(-6.28, 64.0, 0.5)
         mcPlayer.setDeltaMovement(-0.16, 0.0, 0.0)
         mcPlayer.setOnGround(true)

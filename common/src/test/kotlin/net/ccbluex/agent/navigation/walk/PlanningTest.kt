@@ -123,7 +123,6 @@ internal class PlanningTest {
         awaitRoute(planning, follower, goal, start)
         val firstPath = assertNotNull(follower.path, "Expected initial swim stage path")
 
-        // Advance along the path near the stage end while still swimming (onGround = false, isInWater = true)
         val nearIndex = (firstPath.steps.size - 4).coerceAtLeast(0)
         val nearEnd = firstPath.steps[nearIndex].feet
         mcPlayer.setPos(nearEnd.x, nearEnd.y, nearEnd.z)
@@ -138,7 +137,6 @@ internal class PlanningTest {
     @Test
     fun `staged route search snapshots steep terrain climbs beyond 16 vertical blocks`() {
         val world = TestWorld()
-        // Smooth 1-block-per-step staircase climbing 30 blocks vertically across x=0..30, then flat to x=120
         world.fill(-4, 63, -4, 0, 63, 4, TestWorld.STONE)
         for (x in 1..30) {
             world.fill(x, 63 + x - 1, -4, x, 63 + x, 4, TestWorld.STONE)
@@ -156,9 +154,6 @@ internal class PlanningTest {
 
     @Test
     fun `widened search with default options scales node budget to escape a wide canyon`() {
-        // Wide U-canyon: front wall at x=20 (z=-42..42), side walls back to x=-18.
-        // Standing at the front wall (x=19.5), backtracking west then around z=+-43 requires > 8,000 nodes
-        // so widening must scale maxVisitedNodes on default options.
         val world = TestWorld().fill(-30, 63, -58, 110, 63, 58, TestWorld.STONE)
         world.fill(20, 64, -42, 22, 68, 42, TestWorld.STONE)
         world.fill(-18, 64, -42, 20, 68, -40, TestWorld.STONE)
@@ -167,7 +162,6 @@ internal class PlanningTest {
         val goal = Vec3(100.5, 64.0, 0.5)
         val (planning, follower, _) = setupPlanning(world, start, options = Options(canParkour = false))
 
-        // Allow up to 2 failures + widening so scaled search escapes the canyon
         var escaped = false
         for (tick in 0 until 200) {
             planning.tick(goal)

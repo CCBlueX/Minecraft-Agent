@@ -102,7 +102,6 @@ class CrossingTest {
         me.setPos(8.5, 64.0, 0.5)
         assertTrue(crossing.tick(agent, terrain, goal, toOpponent = false, now = 20L))
 
-        // Passing 3 blocks above a 1-wide pillar with fast +X velocity into void
         me.setPos(14.5, 64.0, 0.5)
         me.deltaMovement = Vec3(0.8, 0.0, 0.0).toMinecraft()
         assertTrue(

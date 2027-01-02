@@ -327,7 +327,6 @@ internal class V1_8ParityTest {
         assertEquals(1, rodCasts, "Expected initial 1.8 rod cast at mid range")
         assertEquals(0, me.inventory.selectedSlot, "Expected immediate swap back to sword after rod hook")
 
-        // Next 20 ticks inside comboUntil window should keep sword held instead of re-casting rod
         rival.hurtTime = 0
         me.fishing = null
         repeat(20) { fight.tick(agent) }
@@ -374,7 +373,6 @@ internal class V1_8ParityTest {
         val rescue = VoidSafety()
         val navigator = Navigator(agentBody)
         val agent = Agent(agentBody, navigator, Skills(voidRescue = rescue))
-        // Stand one tick on the bridge so VoidSafety records safeGround before melee knockback
         agent.tick()
         base.step()
 

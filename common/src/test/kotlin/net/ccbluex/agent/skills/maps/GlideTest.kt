@@ -46,10 +46,8 @@ internal class GlideTest {
     @Test
     fun `ahead follows a looping spiral course monotonically instead of jumping to a later lap`() {
         val points = buildList {
-            // Lap 1 descends from y=100 to y=94 at (0, z=0..60) then loops back near (0, 92, 0) for Lap 2
             for (i in 0..6) add(KnownMap.Point(0.0, (100 - i).toDouble(), (i * 10).toDouble()))
             for (i in 1..6) add(KnownMap.Point(30.0, (94 - i / 2).toDouble(), (60 - i * 10).toDouble()))
-            // Passes right underneath start (0, 88, 0) on Lap 2 and heads to (0, 60, 200)
             add(KnownMap.Point(0.0, 88.0, 0.0))
             add(KnownMap.Point(0.0, 70.0, 120.0))
             add(KnownMap.Point(0.0, 60.0, 200.0))
@@ -63,12 +61,9 @@ internal class GlideTest {
         )
         val glide = Glide(Changes())
 
-        // Start near (0, 99, 0): first ahead call should advance along Lap 1 (positive X/Z, y >= 88)
         val first = assertNotNull(glide.ahead(course, Vec3(0.0, 99.0, 0.0)))
         assertTrue(first.x >= 0.0 && first.y >= 88.0 && first.z <= 80.0, "Expected Lap 1 waypoint, got $first")
 
-        // Moving slightly down to y=93.5 (actually closer in 3D to Lap 2's (0,88,0) than to Lap 1's (0,100,0)!)
-        // must stay on Lap 1 instead of jumping directly to the Lap 2 end point (0, 60, 200)!
         val second = assertNotNull(glide.ahead(course, Vec3(0.0, 93.5, 2.0)))
         assertTrue(second.z < 110.0, "Expected monotonic Lap 1 progress instead of jumping to Lap 2 end, got $second")
     }
@@ -79,7 +74,6 @@ internal class GlideTest {
             .fill(-6, 54, -2, 6, 66, 80, Blocks.STONE.defaultBlockState())
             .fill(-3, 57, -1, 3, 63, 79, TestWorld.AIR)
         val level = TestLevel(world)
-        // Player close to the x=-4 wall facing +Z
         val player = level.player(Vec3(-2.2, 60.0, 2.0), 0f).toAgent()
         val glide = Glide(Changes())
 

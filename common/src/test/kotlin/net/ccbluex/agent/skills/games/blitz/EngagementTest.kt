@@ -151,7 +151,6 @@ class EngagementTest {
     @Test
     fun `outnumbered retreatPoint avoids running straight into a solid wall`() {
         TestInventories.bootstrap()
-        // Solid wall directly behind the player along x = -3..-10, open floor to +/-Z
         val world = TestWorld.flat().fill(-10, 1, -3, -3, 3, 3)
         val level = TestLevel(world)
         val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5))
@@ -234,7 +233,6 @@ class EngagementTest {
         round.openChest(staleChest)
         assertTrue(round.isLooting())
 
-        // Teleport far away to deathmatch arena
         me.snapTo(Vec3(200.5, 1.0, 0.5).toMinecraft(), 0f, 0f)
         senses.isDeathmatchStarted = true
         round.tick()
