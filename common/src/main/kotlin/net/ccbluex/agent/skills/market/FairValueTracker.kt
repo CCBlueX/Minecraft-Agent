@@ -101,7 +101,7 @@ public class FairValueTracker @JvmOverloads constructor(
     )
 
     private val books = LinkedHashMap<Item, FairValueBook>()
-    private val baits = HashSet<String>()
+    private val baits = LinkedHashSet<String>()
     internal var now: Long = 0L
         private set
 
@@ -110,7 +110,8 @@ public class FairValueTracker @JvmOverloads constructor(
     /**
      * How many listings looked cheap and were a trap.
      */
-    public val rejectedBaits: Int get() = baits.size
+    public var rejectedBaits: Int = 0
+        private set
 
     /**
      * Learns from the auctions among [listings] and returns how many of them are new.
@@ -170,6 +171,7 @@ public class FairValueTracker @JvmOverloads constructor(
             .sortedWith(compareBy({ -it.expectedProfit * it.velocity }, { -it.expectedProfit }))
     }
 
+    /** @agent gemini-4-neon */
     private fun snipe(listing: Listing, economy: Economy, options: EconomyOptions): Snipe? {
         val book = books[listing.stack.item] ?: return null
         val known = book.estimate(now) ?: return null
@@ -182,7 +184,10 @@ public class FairValueTracker @JvmOverloads constructor(
         } else {
             book.isSuspicious(listing)
         }
-        if (isBait) baits += listing.id
+        if (isBait && baits.add(listing.id)) {
+            rejectedBaits++
+            if (baits.size > 1_024) baits.removeFirst()
+        }
         val velocity = book.velocity(now)
         if (isBait || !known.isConfident || velocity < options.exposure.minVelocity) return null
         val resale = minOf(known.fairValue, shop) * (1.0 - options.auctionUndercutRatio)

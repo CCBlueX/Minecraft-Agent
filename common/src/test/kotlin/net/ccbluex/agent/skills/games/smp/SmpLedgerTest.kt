@@ -22,9 +22,13 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.market.Economy
+import net.ccbluex.agent.skills.market.EconomyOptions
 import net.ccbluex.agent.skills.market.ExposureLimits
 import net.ccbluex.agent.skills.market.FairValueOptions
 import net.ccbluex.agent.skills.market.FairValueTracker
+import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.world.item.Item
@@ -119,7 +123,55 @@ class SmpLedgerTest {
         assertTrue("raced" !in earlyListings, "early bot still saw a listing blocked by a late bot")
         assertTrue("claimed" !in earlyListings, "early bot still saw a listing claimed by a late bot")
         val emeraldEstimate = ledger.fairValue.estimate(Items.EMERALD)
-        assertTrue(emeraldEstimate?.isConfident == true, "late bot's fresh observations decayed immediately: $emeraldEstimate")
+        assertTrue(
+            emeraldEstimate?.isConfident == true,
+            "late bot's fresh observations decayed immediately: $emeraldEstimate",
+        )
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `bounds collisions and baits and prunes expired claims`() {
+        TestInventories.bootstrap()
+        val ledger = PartyMarketLedger(
+            FairValueTracker(FairValueOptions(minSamples = 3, minDistinctSellers = 3)),
+            claimTicks = 10L,
+        )
+        ledger.register("BotA")
+        ledger.register("BotB")
+        val baseline = listOf(
+            auction("base-1", Items.DIAMOND, 1, 400.0, "SellerA"),
+            auction("base-2", Items.DIAMOND, 1, 405.0, "SellerB"),
+            auction("base-3", Items.DIAMOND, 1, 395.0, "SellerC"),
+        )
+        ledger.fairValue.observe(baseline, nowTicks = 1L)
+
+        val baits = (1..1_500).map { i ->
+            val listing = auction("id-$i", Items.DIAMOND, 1, 4_000.0, "Vendor$i")
+            assertTrue(ledger.claim(listing, "BotA", i.toLong()))
+            assertTrue(ledger.isBlocked(listing, "BotB", i.toLong()))
+            listing
+        }
+        val live = auction("live", Items.DIAMOND, 1, 400.0, "VendorLive")
+        assertTrue(ledger.claim(live, "BotA", 2_000L))
+        assertEquals(mapOf(Items.DIAMOND to 400.0), ledger.committed(2_000L))
+
+        val economy = object : Economy {
+            override val balance: Double = 10_000.0
+            override val listings: List<Listing> = listOf(shopOffer("shop-d", Items.DIAMOND, 1, 500.0)) + baits
+        }
+        val options = EconomyOptions(reserveBalance = 0.0, exposure = ExposureLimits.UNLIMITED)
+        ledger.fairValue.snipes(economy, options, nowTicks = 2_000L)
+
+        val collisionsField = PartyMarketLedger::class.java.getDeclaredField("collisions").apply { isAccessible = true }
+        val claimsField = PartyMarketLedger::class.java.getDeclaredField("claims").apply { isAccessible = true }
+        val baitsField = FairValueTracker::class.java.getDeclaredField("baits").apply { isAccessible = true }
+
+        assertEquals(1_500, ledger.collisionsPrevented)
+        assertTrue((collisionsField.get(ledger) as Set<*>).size <= 1_024, "collisions grew without bound")
+        assertEquals(1, (claimsField.get(ledger) as Map<*, *>).size, "expired claims were not pruned")
+        assertEquals(1_500, ledger.fairValue.rejectedBaits)
+        assertTrue((baitsField.get(ledger.fairValue) as Set<*>).size <= 1_024, "baits grew without bound")
     }
 
     private data class Trade(

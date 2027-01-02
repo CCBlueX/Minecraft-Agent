@@ -70,12 +70,13 @@ public class PartyMarketLedger @JvmOverloads constructor(
         clock = ticks + 1
     }
 
-    private val collisions = HashSet<String>()
+    private val collisions = LinkedHashSet<String>()
 
     /**
      * How many listings a member left to another one.
      */
-    public val collisionsPrevented: Int get() = collisions.size
+    public var collisionsPrevented: Int = 0
+        private set
 
     public fun register(member: String) {
         members.putIfAbsent(member, Member())
@@ -89,8 +90,11 @@ public class PartyMarketLedger @JvmOverloads constructor(
 
     /**
      * Reserves [listing] for [member] while it buys; false when another member has it or it is gone.
+     *
+     * @agent gemini-4-neon
      */
     public fun claim(listing: Listing, member: String, nowTicks: Long): Boolean {
+        claims.values.removeIf { it.until <= nowTicks }
         if (isBlocked(listing, member, nowTicks)) return false
         claims[listing.id] = Claim(member, listing.stack.item, listing.price, nowTicks + claimTicks)
         return true
@@ -109,10 +113,14 @@ public class PartyMarketLedger @JvmOverloads constructor(
         blockedUntil[id] = nowTicks + blockTicks
     }
 
+    /** @agent gemini-4-neon */
     public fun isBlocked(listing: Listing, member: String, nowTicks: Long): Boolean {
         val claim = claims[listing.id]?.takeIf { it.until > nowTicks }
         val isOthers = isMember(listing.seller) || claim != null && !claim.member.equals(member, ignoreCase = true)
-        if (isOthers) collisions += "$member ${listing.id}"
+        if (isOthers && collisions.add("$member ${listing.id}")) {
+            collisionsPrevented++
+            if (collisions.size > 1_024) collisions.removeFirst()
+        }
         return isOthers || isBlocked(listing.id, nowTicks)
     }
 
