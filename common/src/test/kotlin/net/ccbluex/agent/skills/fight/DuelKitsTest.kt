@@ -44,6 +44,7 @@ import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.core.component.DataComponents
+import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.ai.attributes.Attributes
@@ -53,6 +54,7 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.item.alchemy.PotionContents
 import net.minecraft.world.item.alchemy.Potions
 import net.minecraft.world.item.component.Consumable
+import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import net.minecraft.world.level.dimension.DimensionType
@@ -449,6 +451,33 @@ internal class DuelKitsTest {
         assertEquals(Skill.ANCHOR, skill())
         assertNull(skill(dimensionType = BuiltinDimensionTypes.NETHER))
         assertNull(skill(range = 2.0))
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `cart bomb goes no further than the block interaction range`() {
+        val level = TestLevel(TestWorld.flat())
+        val flame = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FLAME)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.BOW).apply { enchant(flame, 1) })
+            inventory.setItem(1, ItemStack(Items.ARROW, 16))
+            inventory.setItem(2, ItemStack(Items.RAIL, 16))
+            inventory.setItem(3, ItemStack(Items.TNT_MINECART))
+        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5))
+        val body = FakeAgentBody(me)
+        val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.CART_BOMB), reaction = 0.0)
+        fun skill(): Skill? {
+            val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+            fight.engage(rival.toAgent())
+            fight.tick(testAgent(body))
+            return fight.runner.active?.kind
+        }
+        assertEquals(Skill.CART_BOMB, skill())
+
+        me.getAttribute(Attributes.BLOCK_INTERACTION_RANGE)?.baseValue = 2.0
+        assertNull(skill())
     }
 
     /** @agent gemini-4-neon */
