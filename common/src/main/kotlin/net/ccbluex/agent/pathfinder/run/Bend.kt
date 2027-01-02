@@ -20,6 +20,7 @@ package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.PlayerMotion
 import java.util.SplittableRandom
 import kotlin.math.cos
 import kotlin.math.sin
@@ -107,7 +108,7 @@ internal class Bend(private val curve: Curve, air: Int) {
             var z = 0.0
             for (tick in 1..air) {
                 val yRot = curve.yRot(tick) * Mth.DEG_TO_RAD
-                val push = Flights.AIR_PUSH * Flights.carry(air - tick + 1)
+                val push = PlayerMotion.SPRINT_AIR_ACCELERATION * Flights.carry(air - tick + 1)
                 x -= push * sin(yRot)
                 z += push * cos(yRot)
             }

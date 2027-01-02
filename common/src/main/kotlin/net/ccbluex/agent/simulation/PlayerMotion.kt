@@ -352,6 +352,11 @@ public class PlayerMotion internal constructor(
         internal const val SPRINT_AIR_ACCELERATION = SPRINT_AIR_SPEED * INPUT_FRICTION
 
         /**
+         * What a sprint jump adds to the speed.
+         */
+        internal const val SPRINT_JUMP_PUSH = 0.2
+
+        /**
          * Motion of a player standing still on the ground, which gravity keeps pulling down every tick.
          */
         @JvmField

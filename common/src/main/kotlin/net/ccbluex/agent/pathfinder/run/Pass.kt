@@ -84,7 +84,7 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
      */
     fun advance(): Boolean {
         val (tick, landed) = landings.pollFirstEntry() ?: return false
-        if (tick >= (end?.tick ?: Int.MAX_VALUE) || best == null && tick > closestTick + PATIENCE) {
+        if (tick >= (end?.tick ?: Int.MAX_VALUE) || best == null && tick > closestTick + 60) {
             return false
         }
         val quickest = (landings.headMap(tick + 48).values + landed).minOf { it.total }
@@ -179,6 +179,5 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
          * How many of the landings of a tick are gone on from around a known run, by how many ticks of hops each.
          */
         val STAGES = listOf(60 to 56, 16 to 168, 8 to 700)
-        const val PATIENCE = 60
     }
 }

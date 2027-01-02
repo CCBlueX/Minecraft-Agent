@@ -215,7 +215,7 @@ internal class Aim(
 
         private fun exact(target: Spot, air: Int, jumps: Boolean): Hop? {
             val side = side()
-            val gain = if (side == 0) 1.0 else 1 / 0.98
+            val gain = if (side == 0) 1.0 else 1.0 / PlayerMotion.INPUT_FRICTION
             val soonest = shortestRun(target, air, gain, jumps)
             if (soonest < 0) return null
             val later = if (random.nextInt(5) == 0) random.nextInt(1, 4) else 0

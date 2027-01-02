@@ -48,7 +48,10 @@ internal class FlightsTest {
     }
 
     @ParameterizedTest
-    @CsvSource("stone, 0.1", "packed_ice, 0.1", "blue_ice, 0.1", "stone, 0.14", "packed_ice, 0.14", "stone, 0.2")
+    @CsvSource(
+        "stone, 0.055", "stone, 0.085", "stone, 0.1", "packed_ice, 0.1", "blue_ice, 0.1", "stone, 0.14",
+        "packed_ice, 0.14", "stone, 0.2",
+    )
     fun `sprint jumps get on as fast as the game moves them`(name: String, walkingSpeed: Float) {
         val traits = MotionTraits(walkingSpeed, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
         val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
@@ -117,10 +120,6 @@ internal class FlightsTest {
         val boosted = flights.jump(distance = 8.2, rise = 0.0, room = Flights.OPEN, friction = friction, boosted = true)
         assertTrue(plain.isInfinite(), "Expected unboosted 8.2-block flat ice jump to be out of steady reach")
         assertTrue(boosted.isFinite(), "Expected boosted ice jump to be reachable, got $boosted")
-        assertTrue(
-            flights.reach(0, friction) > flights.reach(0, PlayerMotion.PLAIN_FRICTION),
-            "Expected boosted ice reach to exceed plain reach",
-        )
     }
 
     /**

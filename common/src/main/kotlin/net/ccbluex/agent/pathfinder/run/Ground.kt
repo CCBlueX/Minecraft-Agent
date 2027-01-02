@@ -20,10 +20,11 @@ package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.catchesFall
 import net.ccbluex.agent.simulation.BlockMap
 
 /**
- * Where a player in the air that falls down lands on something within [maxFall] blocks.
+ * Where a player in the air that falls down lands in water or unharmed within [maxFall] blocks.
  *
  * @agent claude-opus-5-6
  */

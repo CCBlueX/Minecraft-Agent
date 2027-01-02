@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.navigation
 
-import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.ViewRotation
 import kotlin.math.abs
@@ -39,6 +38,14 @@ public fun interface Turning {
      */
     public fun turn(from: ViewRotation, to: ViewRotation, purpose: LookPurpose): ViewRotation
 
+    /**
+     * How many degrees a look for [purpose] turns in a tick at most. Runs are planned with it, so an implementation
+     * that turns slower has to override it, or they are given up.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun turnSpeed(purpose: LookPurpose): Float = humanSpeed(purpose)
+
     public companion object {
 
         /**
@@ -52,7 +59,7 @@ public fun interface Turning {
                 from.yRot + Mth.wrapDegrees(to.yRot - from.yRot).coerceIn(-degrees, degrees),
                 from.xRot + (to.xRot - from.xRot).coerceIn(-xRotDegrees, xRotDegrees),
             )
-        }
+        }.withSpeed { degrees }
 
         /**
          * A turn as a hand eases into a look: [share] of what is left a tick, at least [least] degrees and at most
@@ -72,7 +79,7 @@ public fun interface Turning {
                 from.yRot + easedStep(Mth.wrapDegrees(to.yRot - from.yRot), most, share, least),
                 from.xRot + easedStep(to.xRot - from.xRot, xRotMost, share, least),
             )
-        }
+        }.withSpeed { if (it == LookPurpose.STEER) FLICK_TURN else most }
 
         /**
          * [turning], never more a tick than a person turns: [CALM_TURN] degrees on each axis for walking, looking
@@ -86,12 +93,12 @@ public fun interface Turning {
             }
             return Turning { from, to, purpose ->
                 val turned = turning.turn(from, to, purpose)
-                val most = if (purpose == LookPurpose.STEER) FLICK_TURN else CALM_TURN
+                val most = humanSpeed(purpose)
                 ViewRotation(
                     from.yRot + Mth.wrapDegrees(turned.yRot - from.yRot).coerceIn(-most, most),
                     from.xRot + (turned.xRot - from.xRot).coerceIn(-most, most),
                 )
-            }
+            }.withSpeed { minOf(humanSpeed(it), turning.turnSpeed(it)) }
         }
 
         /**
@@ -116,6 +123,8 @@ public fun interface Turning {
         private const val EASE_SHARE = 0.45f
         private const val EASE_LEAST = 1.5f
 
+        private fun humanSpeed(purpose: LookPurpose) = if (purpose == LookPurpose.STEER) FLICK_TURN else CALM_TURN
+
         private fun easedStep(left: Float, most: Float, share: Float, least: Float): Float {
             val size = abs(left)
             val step = (size * share).coerceIn(minOf(least, size, most), most)
@@ -125,10 +134,10 @@ public fun interface Turning {
 }
 
 /**
- * How many degrees a [LookPurpose.STEER] look turns in a tick, at most [Turning.FLICK_TURN].
+ * This turning, which turns by up to [speed] degrees a tick.
  *
  * @agent claude-opus-5-6
  */
-@InternalAgentApi
-public fun Turning.flickSpeed(): Float =
-    turn(ViewRotation(0f, 0f), ViewRotation(179f, 0f), LookPurpose.STEER).yRot.coerceAtMost(Turning.FLICK_TURN)
+internal fun Turning.withSpeed(speed: (LookPurpose) -> Float): Turning = object : Turning by this {
+    override fun turnSpeed(purpose: LookPurpose): Float = speed(purpose)
+}

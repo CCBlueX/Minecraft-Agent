@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.catchesFall
 import net.ccbluex.agent.pathfinder.terrain.isOpen
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -91,26 +92,8 @@ private fun Terrain.isNearDrop(x: Int, level: Double, z: Int, safeFall: Int): Bo
             return true
         }
         val open = isOpen(sideX, y, sideZ) && !isWater(sideX, y, sideZ)
-        if (open && !isSafeDrop(sideX, y, sideZ, level, safeFall)) {
+        if (open && !catchesFall(sideX, level, sideZ, safeFall)) {
             return true
-        }
-    }
-    return false
-}
-
-/**
- * From LiquidBounce: [StraightWalk.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/StraightWalk.kt#L85-L95)
- *
- * @agent claude-opus-5-5
- * @agent gemini-4-neon
- */
-private fun Terrain.isSafeDrop(x: Int, y: Int, z: Int, level: Double, safeFall: Int): Boolean {
-    for (dropY in y downTo maxOf(y - safeFall - 1, minY)) {
-        val stand = standHeight(x, dropY, z)
-        when {
-            isWater(x, dropY, z) -> return true
-            !stand.isNaN() -> return level - stand <= safeFall
-            !isPassable(x, dropY, z) -> return false
         }
     }
     return false

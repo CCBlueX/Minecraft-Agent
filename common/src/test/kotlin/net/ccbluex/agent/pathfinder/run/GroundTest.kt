@@ -21,6 +21,7 @@ package net.ccbluex.agent.pathfinder.run
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.TrapDoorBlock
 import org.junit.jupiter.api.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -51,5 +52,18 @@ internal class GroundTest {
         val ground = Ground(room.terrain(), maxFall = 3)
         assertFalse(ground.isBelow(0.5, 4.5, 0.5))
         assertFalse(ground.isBelow(1.5, 4.5, 0.5))
+    }
+
+    @Test
+    fun `deep water catches a fall`() {
+        room.fill(0, -9, 0, 0, 0, 0, Blocks.WATER.defaultBlockState())
+        assertTrue(Ground(room.terrain(), maxFall = 3).isBelow(0.5, 3.5, 0.5))
+    }
+
+    @Test
+    fun `an open trapdoor in a shaft catches no fall`() {
+        val open = Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true)
+        val shaft = TestWorld().set(0, 3, 0, open)
+        assertFalse(Ground(shaft.terrain(), maxFall = 3).isBelow(0.5, 4.5, 0.5))
     }
 }

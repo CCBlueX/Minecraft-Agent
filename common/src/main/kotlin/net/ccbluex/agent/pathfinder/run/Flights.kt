@@ -61,8 +61,13 @@ internal class Flights(private val traits: MotionTraits) {
      */
     private val jumpTakeOffs = ConcurrentHashMap<Float, List<List<TakeOff>>>()
     private val dropTakeOffs = ConcurrentHashMap<Float, List<List<TakeOff>>>()
-    private val dropSpeed = 0.3 * traits.speedModifier
-    private val dropPace = 3.56 / traits.speedModifier
+
+    /**
+     * The speed of a steady sprint over plain ground, and how far off an edge that gets a player by the ticks it falls.
+     */
+    private val runSpeed = groundPush(PlayerMotion.PLAIN_FRICTION) / (1.0 - PlayerMotion.PLAIN_FRICTION * AIR_DRAG)
+    private val dropDistances = DoubleArray(LONGEST + 1) { glide(runSpeed, it, PlayerMotion.PLAIN_FRICTION).distance }
+    private val longest = boostedDistances(Block.highestFriction)
 
     private fun distances(friction: Float): DoubleArray =
         distances.getOrPut(friction) { DoubleArray(LONGEST + 1) { steadyDistance(it, friction) } }
@@ -84,17 +89,15 @@ internal class Flights(private val traits: MotionTraits) {
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    fun reach(rise: Int, friction: Float = Block.highestFriction): Double = minOf(
-        EDGES + boostedDistances(friction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)],
-        Clearance.LONGEST_HOP,
-    )
+    fun reach(rise: Int): Double =
+        minOf(EDGES + longest[jumpTicks(minOf(rise, 1).toDouble(), OPEN)], Clearance.LONGEST_HOP)
 
     /**
      * How far a non-jumping drop gets that lands [fall] blocks lower.
      *
      * @agent gemini-4-neon
      */
-    fun dropReach(fall: Double): Double = EDGES + dropTicks(fall) * dropSpeed
+    fun dropReach(fall: Double): Double = EDGES + dropDistances[dropTicks(fall)]
 
     /**
      * The ticks of a jump [distance] far off ground of [friction] that lands [rise] higher, infinite where it does not
@@ -120,10 +123,10 @@ internal class Flights(private val traits: MotionTraits) {
      */
     fun drop(distance: Double, fall: Double): Double {
         val ticks = dropTicks(fall)
-        return if (ticks == 0 || distance > EDGES + ticks * dropSpeed) {
+        return if (ticks == 0 || distance > EDGES + dropDistances[ticks]) {
             Double.POSITIVE_INFINITY
         } else {
-            maxOf(ticks.toDouble(), distance * dropPace)
+            maxOf(ticks.toDouble(), distance / runSpeed)
         }
     }
 
@@ -139,7 +142,7 @@ internal class Flights(private val traits: MotionTraits) {
         val ticks = airTime(speed, rise, OPEN)
         if (ticks == 0) return Double.POSITIVE_INFINITY
         val reach = EDGES + distances(PlayerMotion.PLAIN_FRICTION)[ticks]
-        return if (distance > reach) Double.POSITIVE_INFINITY else maxOf(ticks.toDouble(), distance * dropPace)
+        return if (distance > reach) Double.POSITIVE_INFINITY else maxOf(ticks.toDouble(), distance / runSpeed)
     }
 
     /**
@@ -199,24 +202,15 @@ internal class Flights(private val traits: MotionTraits) {
     }
 
     private fun boostedDistance(ticks: Int, friction: Float): Double {
-        var step = 0.72
-        var distance = 0.0
-        for (tick in 1..ticks) {
-            step = when (tick) {
-                1 -> step * AIR_DRAG + groundPush(friction) + JUMP_PUSH
-                2 -> step * friction * AIR_DRAG + AIR_PUSH
-                else -> step * AIR_DRAG + AIR_PUSH
-            }
-            distance += step
-        }
-        return maxOf(distance, steadyDistance(ticks, friction))
+        val launch = 0.72 * AIR_DRAG + groundPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
+        return maxOf(glide(launch, ticks, friction).distance, steadyDistance(ticks, friction))
     }
 
     /**
      * What a tick of sprinting on ground of [friction] adds to the speed.
      */
-    private fun groundPush(friction: Float): Double = traits.sprintingSpeed.toDouble() * PlayerMotion.INPUT_FRICTION *
-        (PlayerMotion.PLAIN_FRICTION.toDouble() / maxOf(friction, PlayerMotion.PLAIN_FRICTION)).pow(3)
+    private fun groundPush(friction: Float): Double =
+        traits.groundSpeed(friction, isSprinting = true).toDouble() * PlayerMotion.INPUT_FRICTION
 
     /**
      * The jumps off ground of [friction], or runs off an edge, that are [air] ticks long, by the ticks of their run-up.
@@ -234,7 +228,7 @@ internal class Flights(private val traits: MotionTraits) {
         var push = 0.0
         var gained = 0.0
         for (tick in 0..run) {
-            gained += groundPush(friction) + if (jumps && tick == run) JUMP_PUSH else 0.0
+            gained += groundPush(friction) + if (jumps && tick == run) PlayerMotion.SPRINT_JUMP_PUSH else 0.0
             glide += kept
             push += gained
             kept *= friction * AIR_DRAG
@@ -244,19 +238,25 @@ internal class Flights(private val traits: MotionTraits) {
     }
 
     private fun steadyDistance(ticks: Int, friction: Float): Double {
-        val push = groundPush(friction) + JUMP_PUSH
-        var step = 0.0
-        var distance = 0.0
-        repeat(60) {
-            step = step * AIR_DRAG + push
-            distance = step
-            for (tick in 2..ticks) {
-                step = step * (if (tick == 2) friction * AIR_DRAG else AIR_DRAG) + AIR_PUSH
-                distance += step
-            }
-        }
-        return distance
+        val push = groundPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
+        val steady = (1..60).fold(Glide(0.0, 0.0)) { last, _ -> glide(last.speed * AIR_DRAG + push, ticks, friction) }
+        return steady.distance
     }
+
+    /**
+     * How far a player gets in [ticks] from when it leaves ground of [friction] at [speed].
+     */
+    private fun glide(speed: Double, ticks: Int, friction: Float): Glide {
+        var step = speed
+        var distance = speed
+        for (tick in 2..ticks) {
+            step = step * (if (tick == 2) friction * AIR_DRAG else AIR_DRAG) + PlayerMotion.SPRINT_AIR_ACCELERATION
+            distance += step
+        }
+        return Glide(distance, step)
+    }
+
+    private class Glide(val distance: Double, val speed: Double)
 
     companion object {
         /**
@@ -273,11 +273,6 @@ internal class Flights(private val traits: MotionTraits) {
         private const val EDGES = 2.1
         private const val MAX_BOUNCE_SPEED = 1.45
 
-        /**
-         * What a sprint jump adds to the speed, and a tick in the air, and how much of it each tick keeps.
-         */
-        private const val JUMP_PUSH = 0.2
-        const val AIR_PUSH = PlayerMotion.SPRINT_AIR_ACCELERATION.toDouble()
         private const val AIR_DRAG = BASE_HORIZONTAL_AIR_DRAG.toDouble()
 
         /**
