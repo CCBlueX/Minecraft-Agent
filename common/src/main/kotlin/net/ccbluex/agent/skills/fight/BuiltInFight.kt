@@ -260,11 +260,13 @@ internal class BuiltInFight(
         hadTotem = totem
     }
 
+    /** @agent gemini-4-neon */
     private fun trackTarget(agent: Agent): LivingEntity? {
         val found = findTarget(agent)
         if (found !== target) {
             target = found
             seen = 0
+            stunUntil = 0L
             trail.clear()
         }
         if (found != null && !fighting) {
@@ -353,12 +355,15 @@ internal class BuiltInFight(
 
     /**
      * Lets go of the body: ends the skill and any use, leaves the hotbar and the keys to others.
+     *
+     * @agent gemini-4-neon
      */
     private fun stand() {
         if (!fighting) return
         fighting = false
         flankers = emptyList()
         focus = null
+        stunUntil = 0L
         recentAttackers.clear()
         runner.end(this)
         if (body.isUsingItem) body.releaseUsingItem()

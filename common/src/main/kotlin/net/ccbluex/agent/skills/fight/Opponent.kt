@@ -73,9 +73,14 @@ private fun BuiltInFight.opponent(entity: LivingEntity, primary: LivingEntity, h
     isAtEdge = rules.guardsEdges && EdgeGuard.canKnockOffTarget(body.level, here, entity.position()),
 )
 
-/** @agent claude-opus-5-6 */
+/**
+ * @agent claude-opus-5-6
+ * @agent gemini-4-neon
+ */
 private fun BuiltInFight.threatens(agent: Agent, other: LivingEntity): Boolean =
-    agent.senses?.isOpponent(other)
-        ?: ((recentAttackers[other.id] ?: 0L) > tick || Shielding.facesMe(this, other, FACING_DEGREES))
+    agent.senses?.isOpponent(other) ?: (
+        rules.retaliates && (recentAttackers[other.id] ?: 0L) > tick ||
+            rules.hunts && Shielding.facesMe(this, other, FACING_DEGREES)
+        )
 
 private const val FACING_DEGREES = 55.0

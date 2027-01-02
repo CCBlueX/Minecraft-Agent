@@ -62,6 +62,10 @@ internal class BlockActions(private val context: NavigationContext) : BlockInter
     var rotation: ViewRotation? = null
         private set
 
+    /**
+     * Whether the tool to dig with is in the hand, which takes standing still when it lies in the backpack.
+     */
+    private var isToolReady = true
     private var useCooldown = 0
     private var ticks = 0
 
@@ -213,6 +217,7 @@ internal class BlockActions(private val context: NavigationContext) : BlockInter
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun breakTick(pos: BlockPos) {
         val state = level.getBlockState(pos)
@@ -221,6 +226,7 @@ internal class BlockActions(private val context: NavigationContext) : BlockInter
             return
         }
 
+        if (!isToolReady) return
         val reach = body.player.blockInteractionRange() + 1.0
         val hit = body.player.pick(body.sentRotation, reach)
         if (hit.type != HitResult.Type.BLOCK || hit.blockPos != pos) {
@@ -241,8 +247,14 @@ internal class BlockActions(private val context: NavigationContext) : BlockInter
         }
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     override fun holdTool(pos: BlockPos) {
-        targets.diggingSlot(level.getBlockState(pos))?.let(body::selectHotbarSlot)
+        val wanted = targets.diggingSlot(level.getBlockState(pos))
+        val slot = wanted?.let(context::toHotbar)
+        isToolReady = wanted == null || slot != null
+        slot?.let(body::selectHotbarSlot)
     }
 
     override fun destroy(hit: BlockHitResult) {

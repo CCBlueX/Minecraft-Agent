@@ -127,8 +127,9 @@ internal class Footwork(private val fight: BuiltInFight) {
         }
         if (fight.style == FightingStyle.TRICKSTER) feint(fight.reachDistance(target))
         val situation = situation(here, target)
-        if (fight.tick >= strafeSwitchAt) switchStrafe(here, situation)
-        val moves = moves(here, situation, forwards())
+        val chasers = Chasers(fight, situation.opponents, situation::hasGround, situation::isWall)
+        if (fight.tick >= strafeSwitchAt) switchStrafe(here, situation, chasers)
+        val moves = moves(here, situation, chasers, forwards())
         val best = moves.maxBy { fight.tactics.moves.of(it) }
         explain(agent, best, moves)
         fight.forward = best.forward.toFloat()
@@ -147,13 +148,24 @@ internal class Footwork(private val fight: BuiltInFight) {
         return distance > maxOf(CHASE_RANGE, keep(target) + 2) || !fight.hasLineOfSight(target)
     }
 
-    /** @agent claude-opus-5-6 */
-    private fun switchStrafe(here: Vec3, situation: Situation) {
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
+    private fun switchStrafe(here: Vec3, situation: Situation, chasers: Chasers) {
         strafing = false
-        val sides = moves(here, situation, 0..0).filter { it.strafe != 0 }.associateWith { fight.tactics.moves.of(it) }
-        val best = sides.maxBy { it.value }
-        val isClear = best.value - sides.values.min() > CLEAR_SIDE
-        strafeDir = if (isClear) best.key.strafe else if (fight.random.nextBoolean()) 1 else -1
+        strafeDir = when (fight.rules.strafe) {
+            Rules.Strafe.LEFT -> 1
+            Rules.Strafe.RIGHT -> -1
+            Rules.Strafe.FREE -> {
+                val sides = moves(here, situation, chasers, 0..0)
+                    .filter { it.strafe != 0 }
+                    .associateWith { fight.tactics.moves.of(it) }
+                val best = sides.maxBy { it.value }
+                val isClear = best.value - sides.values.min() > CLEAR_SIDE
+                if (isClear) best.key.strafe else if (fight.random.nextBoolean()) 1 else -1
+            }
+        }
         strafing = fight.random.nextDouble() < fight.skillLevel.strafe * fight.style.strafe
         strafeSwitchAt = fight.tick + fight.random.nextInt(10, 36)
     }
@@ -183,14 +195,16 @@ internal class Footwork(private val fight: BuiltInFight) {
         return if (stap) -1..0 else 0..0
     }
 
-    /** @agent claude-opus-5-6 */
-    private fun moves(here: Vec3, situation: Situation, forwards: IntRange): List<Move> {
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
+    private fun moves(here: Vec3, situation: Situation, chasers: Chasers, forwards: IntRange): List<Move> {
         val sides = when (fight.rules.strafe) {
             Rules.Strafe.LEFT -> 1..1
             Rules.Strafe.RIGHT -> -1..-1
             Rules.Strafe.FREE -> -1..1
         }
-        val chasers = Chasers(fight, situation.opponents)
         return forwards.flatMap { forward -> sides.map { side -> move(here, situation, chasers, forward, side) } }
     }
 

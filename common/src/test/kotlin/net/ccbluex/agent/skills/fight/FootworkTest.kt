@@ -473,6 +473,41 @@ class FootworkTest {
         )
     }
 
+    /** @agent gemini-4-neon */
+    @Test
+    fun `single-side strafe rule never flips weave direction to the disallowed side`() {
+        val world = TestWorld.flat()
+        for (rule in listOf(Rules.Strafe.LEFT, Rules.Strafe.RIGHT)) {
+            val expectedSide = if (rule == Rules.Strafe.LEFT) 1 else -1
+            for (seed in 1L..10L) {
+                val level = TestLevel(world)
+                val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { yRot = 0f; setOnGround(true) }
+                val target = level.playerNamed("Target", Vec3(0.5, 1.0, 3.5)).apply { setOnGround(true) }
+                val body = FakeAgentBody(me).apply { instantLook = true }
+                var sawWeave = false
+                val tactics = Tactics.DEFAULT.withMoves(
+                    listOf(
+                        Score("weave", 1.0) { move ->
+                            if (move.strafe == expectedSide && move.isWeaving) sawWeave = true
+                            if (move.isWeaving) 1.0 else 0.0
+                        },
+                    ),
+                )
+                val fight = BuiltInFight(
+                    body = body,
+                    skillLevel = SkillLevel.HARD.copy(strafe = 1.0),
+                    personality = Personality.BALANCED,
+                    rules = Rules.DEFAULT.copy(strafe = rule, reaction = 0.0),
+                    random = Random(seed),
+                    tactics = tactics,
+                )
+                fight.engage(target.toAgent())
+                fight.tick(testAgent(body))
+                assertTrue(sawWeave, "Rule $rule seed $seed: expected strafeDir to stay on side $expectedSide")
+            }
+        }
+    }
+
     private fun moveDirection(fight: BuiltInFight, yRot: Float = fight.yRot): Vec3? {
         val radians = yRot.toDouble() * (PI / 180.0)
         val x = fight.strafe * cos(radians) - fight.forward * sin(radians)

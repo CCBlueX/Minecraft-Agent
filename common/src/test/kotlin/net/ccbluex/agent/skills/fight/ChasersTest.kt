@@ -18,15 +18,23 @@
  */
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
+import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.block.BlockState
+import java.util.Random
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -84,5 +92,74 @@ class ChasersTest {
     fun `nobody backs off where all sides end in the void`() {
         val chasers = chasers(Vec3(-0.5, 64.0, 3.0), Vec3(1.5, 64.0, 3.0), size = 5)
         assertEquals(0.0, chasers.danger(ahead, isSprinting = true))
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `footwork caches void checks across moves and chasers in one tick`() {
+        val level = TestLevel(TestWorld().fill(-12, 63, -12, 12, 63, 12))
+        val agentLevel = level.toAgent()
+        val me = level.playerNamed("Me", Vec3(8.5, 64.0, 0.5)).apply { yRot = 90f; setOnGround(true) }
+        val target = level.playerNamed("Target", Vec3(5.5, 64.0, 0.5))
+        level.playerNamed("Flanker1", Vec3(6.5, 64.0, 2.3))
+        level.playerNamed("Flanker2", Vec3(6.5, 64.0, -1.3))
+        var blockReads = 0
+        val countingLevel = object : Level by agentLevel {
+            override fun getBlockState(pos: BlockPos): BlockState {
+                blockReads++
+                return agentLevel.getBlockState(pos)
+            }
+        }
+        var currentLevel: Level = agentLevel
+        val base = FakeAgentBody(me).apply { instantLook = true }
+        val body = object : AgentBody by base {
+            override val level: Level get() = currentLevel
+        }
+        val rules = Rules.DEFAULT.copy(skills = emptySet(), reaction = 0.0, attacks = false)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(target.toAgent())
+        fight.tick(agent)
+
+        currentLevel = countingLevel
+        blockReads = 0
+        Footwork(fight).move(agent, target.toAgent())
+
+        assertTrue(blockReads < 2000, "Expected cached void checks under 2000 block reads, got $blockReads")
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `solid walls stop void rays in EdgeGuard, Moves, and Chasers`() {
+        val walled = TestWorld()
+            .fill(-5, 63, -5, 5, 63, 5)
+            .fill(-5, 64, -5, -5, 67, 5)
+            .fill(5, 64, -5, 5, 67, 5)
+            .fill(-5, 64, -5, 5, 67, -5)
+            .fill(-5, 64, 5, 5, 67, 5)
+        val level = TestLevel(walled)
+        val agentLevel = level.toAgent()
+
+        assertEquals(
+            6.0,
+            EdgeGuard.voidEdgeDistance(agentLevel, Vec3(3.5, 64.0, 0.5), Vec3(1.0, 0.0, 0.0), 6.0),
+            "Expected solid wall at x=5 to stop voidEdgeDistance ray",
+        )
+
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply { setOnGround(true) }
+        val r1 = level.playerNamed("R1", Vec3(-0.5, 64.0, 2.5)).toAgent()
+        val r2 = level.playerNamed("R2", Vec3(1.5, 64.0, 2.5)).toAgent()
+        val fight = BuiltInFight(FakeAgentBody(me), SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT)
+        val walledDanger = Chasers(fight, listOf(r1, r2)).danger(Vec3.ZERO, isSprinting = false)
+        val openDanger = chasers(Vec3(-0.5, 64.0, 2.5), Vec3(1.5, 64.0, 2.5)).danger(Vec3.ZERO, isSprinting = false)
+        assertEquals(openDanger, walledDanger, 1e-6, "Expected walled room danger to match open floor")
+
+        val nearWall = level.playerNamed("NearWall", Vec3(2.5, 64.0, 0.5)).toAgent()
+        val situation = Situation(agentLevel, Rules.DEFAULT, nearWall, emptyList(), 0.6, true, emptyList())
+        val move = Move(0, 0, Vec3(4.2, 64.0, 0.5), false, situation, 0.0)
+        val byName = Moves.DEFAULT.associate { it.name to it.of(move) }
+        assertEquals(0.0, byName["void"], "Expected no void penalty behind solid wall")
+        assertEquals(0.0, byName["edge"], "Expected no edge knockback penalty behind solid wall")
+        assertEquals(0.0, byName["push"], "Expected no push bonus through solid wall")
     }
 }

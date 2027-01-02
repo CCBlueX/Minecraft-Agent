@@ -113,13 +113,15 @@ internal fun isWalkableStair(state: BlockState): Boolean =
     state.block.`is`(BlockKind.STAIRS) && state.getValue(BlockStateProperties.HALF) == Half.BOTTOM
 
 /**
- * Whether a mover at [position], [stable], [inWater] or [sprinting], jumps on [step].
+ * Whether a mover at [position], [stable], [inWater] or [sprinting], jumps on [step]. Water that falls past the step
+ * would carry it up as long as it jumps, so it does not once it floats above the step.
  *
  * From LiquidBounce: [Follower.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Follower.kt#L414-L427)
  *
  * @agent claude-fable-5-2
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun wantsJump(
     step: Step,
@@ -128,7 +130,7 @@ internal fun wantsJump(
     inWater: Boolean,
     sprinting: Boolean,
 ): Boolean {
-    val keepsLevel = step.to.y >= step.from.y
+    val keepsLevel = step.to.y >= step.from.y && position.y < step.feet.y + 1.0
     return when (step.move) {
         Move.SWIM -> keepsLevel
         Move.CLIMB_UP -> true
@@ -228,7 +230,8 @@ private fun NavigationContext.movesAhead(
     aim: Vec3,
     closer: Double,
 ): Boolean {
-    if (isUnsupportedByMotion(step)) {
+    val terrain = Terrain.live(body.level)
+    if (isUnsupportedByMotion(step, terrain)) {
         return true
     }
     val sprint = movement.sprint
@@ -248,13 +251,15 @@ private fun NavigationContext.movesAhead(
 }
 
 /**
- * The tick of 1.8 in [PlayerMotion] has no water and no ladders, so there swimming and climbing rely on live progress.
+ * The tick of 1.8 in [PlayerMotion] has no water and no ladders, and neither has scaffolding tops, so there the walk
+ * relies on live progress.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-private fun NavigationContext.isUnsupportedByMotion(step: Step): Boolean =
+private fun NavigationContext.isUnsupportedByMotion(step: Step, terrain: Terrain): Boolean =
     body.level.mechanics == Mechanics.V1_8 &&
-        (body.player.isInWater || body.player.onClimbable() || step.move in UNSIMULATED_MOVES)
+        (body.player.isInWater || body.player.onClimbable() || step.move in UNSIMULATED_MOVES) ||
+        terrain.isOnScaffolding(body.player.position()) || terrain.isOnScaffolding(step.feet)
 
 private val UNSIMULATED_MOVES = setOf(Move.SWIM, Move.CLIMB_UP, Move.CLIMB_DOWN)

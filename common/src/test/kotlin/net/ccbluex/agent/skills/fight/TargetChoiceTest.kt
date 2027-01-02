@@ -19,9 +19,28 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.navigation.Navigator
+import net.ccbluex.agent.pathfinder.TestLevel
+import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.Personality
+import net.ccbluex.agent.skills.SkillLevel
+import net.ccbluex.agent.skills.Skills
+import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.games.FakeAgentBody
+import net.ccbluex.agent.skills.games.playerNamed
+import net.ccbluex.agent.skills.games.testAgent
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.world.entity.Entity
+import java.util.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * Who the built-in fight goes for, and that the rules' defaults keep the old base rates.
@@ -93,5 +112,59 @@ class TargetChoiceTest {
         assertEquals(0.0, rules.reach)
         assertEquals(Rules.Strafe.FREE, rules.strafe)
         assertNull(rules.area)
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `flankers outside the rules area are ignored`() {
+        TestInventories.bootstrap()
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { yRot = 0f; setOnGround(true) }
+        val target = level.playerNamed("Target", Vec3(0.5, 1.0, 3.0))
+        val inside = level.playerNamed("Inside", Vec3(2.0, 1.0, 0.5))
+        val outside = level.playerNamed("Outside", Vec3(6.0, 1.0, 0.5))
+        val body = FakeAgentBody(me).apply { instantLook = true }
+        val area = Area.box(BlockPos(-4, 0, -4), BlockPos(4, 10, 4))
+        val fight = BuiltInFight(
+            body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT.copy(area = area, hunts = true), Random(1),
+        )
+        val agent = testAgent(body)
+
+        val flankers = fight.nearbyFlankers(agent, target.toAgent())
+        assertTrue(flankers.any { it.id == inside.id })
+        assertFalse(flankers.any { it.id == outside.id })
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `without senses or hunting a bystander looking at the fighter is not focused or hit`() {
+        TestInventories.bootstrap()
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { yRot = 0f; setOnGround(true) }
+        val target = level.playerNamed("Target", Vec3(0.5, 1.0, 3.2)).apply { health = 20f; hurtTime = 6 }
+        val bystander = level.playerNamed("Bystander", Vec3(2.5, 1.0, 0.5)).apply {
+            yRot = 90f
+            yHeadRot = 90f
+            health = 4f
+        }
+        val attacked = ArrayList<Int>()
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                attacked += target.id
+            }
+        }
+        val rules = Rules.DEFAULT.copy(hunts = false, reaction = 0.0, crits = false)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(target.toAgent())
+
+        repeat(3) { fight.tick(agent) }
+
+        assertEquals(target.id, fight.focus?.id)
+        assertFalse(bystander.id in attacked, "Expected bystander not to be hit, attacked=$attacked")
     }
 }

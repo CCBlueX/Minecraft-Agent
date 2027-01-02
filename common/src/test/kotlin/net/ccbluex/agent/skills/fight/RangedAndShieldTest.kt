@@ -118,6 +118,54 @@ internal class RangedAndShieldTest {
         assertEquals(0, me.inventory.selectedSlot, "Expected primary sword slot 0 to be restored after ShieldBreak")
     }
 
+    /** @agent gemini-4-neon */
+    @Test
+    fun `shield stun window resets when switching to another target`() {
+        val world = TestWorld.flat()
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+            inventory.setItem(1, ItemStack(Items.DIAMOND_AXE))
+            inventory.setItem(40, ItemStack(Items.SHIELD))
+        }
+        var rivalABlocking = true
+        val rivalA = blockingPlayer(level, "RivalA", Vec3(0.5, 1.0, 2.8)) { rivalABlocking }
+        val rivalB = level.playerNamed("RivalB", Vec3(0.5, 1.0, 3.2)).apply {
+            yRot = 180f
+            yHeadRot = 180f
+            setOnGround(true)
+        }
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                if (target.id == rivalA.id) rivalABlocking = false
+            }
+
+            override fun startUsingItem(hand: InteractionHand): Boolean {
+                base.isUsingItem = true
+                return true
+            }
+        }
+        val rules = Kits.AXE.rules.copy(alwaysGuard = true, reaction = 0.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(rivalA.toAgent())
+
+        fight.tick(agent)
+        fight.tick(agent)
+        assertTrue(fight.stunUntil > fight.tick, "Expected stunUntil to be active after breaking RivalA's shield")
+
+        fight.engage(rivalB.toAgent())
+        fight.tick(agent)
+        assertEquals(0L, fight.stunUntil, "Expected stunUntil to reset when switching to RivalB")
+        assertTrue(base.isUsingItem, "Expected alwaysGuard to raise shield against RivalB after target switch")
+    }
+
     @Test
     fun `guard raises shield for incoming arrow beyond 20 blocks`() {
         val world = TestWorld.flat()
@@ -339,8 +387,8 @@ internal class RangedAndShieldTest {
         val strafing = Aiming.leadThrow(
             eye = eye, point = target, motion = Vec3(0.25, 0.0, 0.0), speed = 3.0, gravity = 0.05,
         )
-        val staticRot = Aiming.throwAt(
-            eye = eye, point = target, motion = Vec3.ZERO, speed = 3.0, gravity = 0.05,
+        val staticRot = Aiming.leadThrow(
+            eye = eye, point = target, motion = Vec3.ZERO, speed = 3.0, gravity = 0.05, drag = 1.0,
         )
 
         assertTrue(strafing.yRot < -2.0f, "Expected leadThrow to lead laterally moving target, got ${strafing.yRot}")

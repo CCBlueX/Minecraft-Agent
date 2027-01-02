@@ -114,6 +114,7 @@ public class Agent @JvmOverloads constructor(
         pressedExact = exact
     }
 
+    /** @agent gemini-4-neon */
     public fun tick() {
         ticks++
         game?.tick(this)
@@ -122,12 +123,15 @@ public class Agent @JvmOverloads constructor(
         // fight left engaged keeps turning the body to its target
         if (skills.voidRescue?.isRescuing == true) {
             skills.fight?.disengage()
+            skills.shop?.tick(this)
+            skills.loot?.tick(this)
+            if (body.containerMenu != null) body.closeContainer()
         } else {
             skills.eat?.tick(this)
+            skills.fight?.tick(this)
             skills.gear?.tick(this)
             skills.shop?.tick(this)
             skills.loot?.tick(this)
-            skills.fight?.tick(this)
         }
 
         val goal = walkGoal

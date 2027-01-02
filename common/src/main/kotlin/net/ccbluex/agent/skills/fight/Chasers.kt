@@ -29,8 +29,14 @@ import kotlin.math.sin
  * Two or more [opponents] running at the fighter, moved on tick by tick to see what a move costs in hits.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
-internal class Chasers(private val fight: BuiltInFight, private val opponents: List<LivingEntity>) {
+internal class Chasers(
+    private val fight: BuiltInFight,
+    private val opponents: List<LivingEntity>,
+    private val hasGround: (Vec3) -> Boolean = { EdgeGuard.hasFloor(fight.body.level, it, EdgeGuard.VOID_DEPTH) },
+    private val isWall: (Vec3) -> Boolean = { EdgeGuard.isWallAt(fight.body.level, it) },
+) {
 
     private val player get() = fight.player
 
@@ -77,7 +83,13 @@ internal class Chasers(private val fight: BuiltInFight, private val opponents: L
     }
 
     private fun distanceToVoid(position: Vec3, way: Vec3, limit: Double) =
-        EdgeGuard.voidEdgeDistance(fight.body.level, position, way, limit)
+        EdgeGuard.voidEdgeDistance(
+            here = position,
+            direction = way,
+            maxDistance = limit,
+            hasGround = hasGround,
+            isWall = isWall,
+        )
 
     private class Hit(val chance: Double, val way: Vec3)
 

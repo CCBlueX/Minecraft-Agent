@@ -171,6 +171,7 @@ internal class Telly(
         return Movement(geom.end, sprint = !geom.stopsAtEnd)
     }
 
+    /** @agent gemini-4-neon */
     private fun groundStep(
         keys: MovementKeys,
         geom: Geometry,
@@ -182,12 +183,10 @@ internal class Telly(
         val nearStop = geom.stopsAtEnd && geom.endAlong - along <= CORNER_BRAKE
         if (nearStop && nearEdge) {
             keys.sneak = true
-            if (along >= edge - CORNER_PLACE_MARGIN) {
+            if (along > edge + CORNER_PLACE_MARGIN) {
                 keys.directionalInput = Input.EMPTY
-                place(keys, pending, geom, edge)
-            } else {
-                turn(geom.back)
             }
+            place(keys, pending, geom, edge)
             return Movement(geom.end, sprint = false)
         }
         val yRot = turn(geom.forward)

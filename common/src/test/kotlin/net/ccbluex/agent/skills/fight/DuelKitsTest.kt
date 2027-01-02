@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Navigator
@@ -34,13 +35,18 @@ import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.testAgent
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.Mechanics
+import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.alchemy.PotionContents
 import net.minecraft.world.item.alchemy.Potions
+import net.minecraft.world.level.block.Blocks
 import java.util.Random
 import kotlin.math.abs
 import kotlin.test.BeforeTest
@@ -48,6 +54,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -283,42 +291,45 @@ internal class DuelKitsTest {
 
     @Test
     fun `anchor skips lethal-melee placement and avoids self-damaging spots`() {
-        val world = TestWorld.flat()
-        val level = TestLevel(world)
+        val level = TestLevel(TestWorld.flat())
         val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
-            yRot = 0f
-            health = 16f
-            setOnGround(true)
+            yRot = 0f; health = 16f; setOnGround(true)
             inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
             inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 8))
             inventory.setItem(2, ItemStack(Items.GLOWSTONE, 16))
         }
-        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5)).apply {
-            health = 6f
-            setOnGround(true)
-        }
-        val body = FakeAgentBody(me).apply {
-            instantLook = true
-            attackStrength = 1f
-        }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5)).apply { health = 6f; setOnGround(true) }
+        val body = FakeAgentBody(me).apply { instantLook = true; attackStrength = 1f }
         val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), reaction = 0.0)
-        val fight = BuiltInFight(
-            body = body,
-            skillLevel = SkillLevel.HARD,
-            personality = Personality.BALANCED,
-            rules = rules,
-            random = Random(1),
-        )
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
         fight.engage(rival.toAgent())
         fight.tick(testAgent(body))
+        assertNotEquals(Skill.ANCHOR, fight.runner.active?.kind, "Expected Anchor to skip lethal-melee target")
 
-        assertNotEquals(
-            Skill.ANCHOR,
-            fight.runner.active?.kind,
-            "Expected Anchor to skip placement when target is lethal to melee sword",
-        )
+        val spotWorld = TestWorld().fill(0, 0, 0, 0, 0, 0).fill(0, 0, 2, 0, 0, 3)
+        val spotLevel = TestLevel(spotWorld)
+        val spotMe = spotLevel.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f; health = 16f; setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
+            inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 8))
+            inventory.setItem(2, ItemStack(Items.GLOWSTONE, 16))
+        }
+        val healthyRival = spotLevel.playerNamed("Rival", Vec3(0.5, 1.0, 3.5)).apply { health = 20f; setOnGround(true) }
+        val spotBody = FakeAgentBody(spotMe).apply { instantLook = true; attackStrength = 0.2f }
+        val spotRules = rules.copy(guardsEdges = false)
+        val unsafeFight = BuiltInFight(spotBody, SkillLevel.HARD, Personality.BALANCED, spotRules, Random(1))
+        unsafeFight.engage(healthyRival.toAgent())
+        unsafeFight.tick(testAgent(spotBody))
+        assertNotEquals(Skill.ANCHOR, unsafeFight.runner.active?.kind, "Expected Anchor to reject self-damaging spot")
+
+        spotWorld.fill(0, 0, 4, 0, 0, 4)
+        val safeFight = BuiltInFight(spotBody, SkillLevel.HARD, Personality.BALANCED, spotRules, Random(1))
+        safeFight.engage(healthyRival.toAgent())
+        safeFight.tick(testAgent(spotBody))
+        assertEquals(Skill.ANCHOR, safeFight.runner.active?.kind, "Expected Anchor to activate on safe spot")
     }
 
+    /** @agent gemini-4-neon */
     @Test
     fun `narrow bridge fight walks straight forward without side-strafe freeze and avoids rival crystal`() {
         val bridge = TestWorld().fill(-6, 63, 0, 6, 63, 0)
@@ -346,7 +357,35 @@ internal class DuelKitsTest {
         assertTrue(fight.forward > 0f, "Expected fighter to advance straight along 1-wide bridge")
         assertEquals(0f, fight.strafe, "Expected fighter not to strafe sideways off 1-wide bridge")
 
-        // Enclosed solid arena wall stops knock-off and void-distance rays instead of reporting void behind it
+        val crystalLevel = TestLevel(TestWorld.flat())
+        val crystalMe = crystalLevel.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        }
+        val crystalRival = crystalLevel.playerNamed("Rival", Vec3(0.5, 1.0, 5.0)).apply { setOnGround(true) }
+        crystalLevel.add(EndCrystal(crystalLevel, 2.0, 1.0, 0.5))
+        val crystalBody = FakeAgentBody(crystalMe).apply { instantLook = true; attackStrength = 1f }
+        for (seed in 1L..5L) {
+            val crystalFight = BuiltInFight(
+                body = crystalBody,
+                skillLevel = SkillLevel.HARD,
+                personality = Personality.BALANCED,
+                rules = Rules.DEFAULT.copy(skills = emptySet(), reaction = 0.0),
+                random = Random(seed),
+            )
+            crystalFight.engage(crystalRival.toAgent())
+            crystalFight.tick(testAgent(crystalBody))
+            assertTrue(
+                crystalFight.strafe < 0f,
+                "Seed $seed: expected fighter to strafe away (-X) from rival crystal at +X, got ${crystalFight.strafe}",
+            )
+        }
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `enclosed solid walls stop knock-off and void distance rays`() {
         val enclosed = TestWorld()
             .fill(-5, 63, -5, 5, 63, 5)
             .fill(-5, 64, -5, -5, 67, 5)
@@ -369,5 +408,172 @@ internal class DuelKitsTest {
             EdgeGuard.nearestVoidDistance(wallLevel, Vec3(-3.5, 64.0, 0.5), 8.0),
             "Expected enclosed four-wall arena to report no reachable void edge",
         )
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `anchor checks cover at the chosen spot instead of origin or previous spot`() {
+        val highWorld = TestWorld().fill(-6, 63, -6, 6, 63, 6)
+        val highLevel = TestLevel(highWorld)
+        val highMe = highLevel.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply {
+            yRot = 0f
+            health = 8f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
+            inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 4))
+            inventory.setItem(2, ItemStack(Items.GLOWSTONE, 4))
+        }
+        val highRival = highLevel.playerNamed("Rival", Vec3(0.5, 64.0, 4.5)).apply {
+            health = 20f
+            setOnGround(true)
+        }
+        val highBody = FakeAgentBody(highMe).apply { instantLook = true; attackStrength = 1f }
+        val highFight = BuiltInFight(
+            highBody, SkillLevel.HARD, Personality.BALANCED,
+            Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), reaction = 0.0), Random(1),
+        )
+        highFight.engage(highRival.toAgent())
+        highFight.tick(testAgent(highBody))
+        assertEquals(
+            Skill.ANCHOR,
+            highFight.runner.active?.kind,
+            "Expected Anchor to see cover at y=64 even though (0,0,0) has no floor",
+        )
+
+        val gapWorld = TestWorld()
+            .fill(-2, -1, -2, 2, -1, 2)
+            .fill(-2, 63, -2, 2, 63, 1)
+            .fill(0, 63, 4, 1, 63, 4)
+            .set(0, 64, 4, Blocks.RESPAWN_ANCHOR.defaultBlockState())
+        val gapLevel = TestLevel(gapWorld)
+        val gapMe = gapLevel.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply {
+            yRot = 0f
+            health = 8f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
+            inventory.setItem(1, ItemStack(Items.GLOWSTONE, 4))
+        }
+        val gapRival = gapLevel.playerNamed("Rival", Vec3(1.5, 64.0, 4.5)).apply {
+            health = 20f
+            setOnGround(true)
+        }
+        val gapBody = FakeAgentBody(gapMe).apply { instantLook = true; attackStrength = 1f }
+        val gapFight = BuiltInFight(
+            gapBody, SkillLevel.HARD, Personality.BALANCED,
+            Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), guardsEdges = false, reaction = 0.0), Random(1),
+        )
+        gapFight.engage(gapRival.toAgent())
+        gapFight.tick(testAgent(gapBody))
+        assertNotEquals(
+            Skill.ANCHOR,
+            gapFight.runner.active?.kind,
+            "Expected Anchor not to trust floor at origin when chosen spot has no cover floor",
+        )
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `low health anchor always places cover before detonating`() {
+        for (seed in 1L..10L) {
+            val world = TestWorld().fill(-6, 63, -6, 6, 63, 6)
+                .set(0, 64, 4, Blocks.RESPAWN_ANCHOR.defaultBlockState())
+            val level = TestLevel(world)
+            val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply {
+                yRot = 0f
+                health = 8f
+                setOnGround(true)
+                inventory.setItem(0, ItemStack(Items.NETHERITE_SWORD))
+                inventory.setItem(1, ItemStack(Items.GLOWSTONE, 4))
+                inventory.setItem(2, ItemStack(Items.OBSIDIAN, 4))
+            }
+            val rival = level.playerNamed("Rival", Vec3(1.5, 64.0, 4.5)).apply { health = 20f; setOnGround(true) }
+            val anchorPos = BlockPos(0, 64, 4)
+            val coverPos = BlockPos(0, 64, 3)
+            var charged = false
+            var covered = false
+            var detonatedUncovered = false
+            val base = FakeAgentBody(me).apply { instantLook = true; attackStrength = 1f }
+            val body = object : AgentBody by base {
+                override fun useItemOn(hand: InteractionHand, hit: BlockHitResult): Boolean {
+                    val held = me.inventory.getItem(me.inventory.selectedSlot)
+                    if (hit.blockPos == anchorPos) {
+                        if (held.`is`(Items.GLOWSTONE)) {
+                            charged = true
+                        } else if (charged && !covered) {
+                            detonatedUncovered = true
+                        }
+                        return true
+                    }
+                    if (hit.blockPos.relative(hit.direction) == coverPos) {
+                        world.set(coverPos.x, coverPos.y, coverPos.z, Blocks.OBSIDIAN.defaultBlockState())
+                        covered = true
+                        return true
+                    }
+                    return false
+                }
+            }
+            val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), reaction = 0.0)
+            val levelSkill = SkillLevel.NORMAL.copy(noise = 0.0, blast = SkillLevel.HARD.blast)
+            val fight = BuiltInFight(body, levelSkill, Personality.BALANCED, rules, Random(seed))
+            val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+            fight.engage(rival.toAgent())
+            repeat(30) { fight.tick(agent) }
+            assertTrue(charged, "Seed $seed: Expected Anchor to charge")
+            assertFalse(detonatedUncovered, "Seed $seed: Anchor detonated at low HP without placing cover")
+            assertTrue(covered, "Seed $seed: Expected low HP Anchor to place cover")
+        }
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `anchor nearbyThreat ignores anchors in the nether and skips scanning on 1_8`() {
+        val world = TestWorld.flat().set(0, 1, 2, Blocks.RESPAWN_ANCHOR.defaultBlockState())
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { setOnGround(true) }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5)).apply { setOnGround(true) }
+        val base = FakeAgentBody(me)
+
+        val overworldFight = BuiltInFight(base, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        assertNotNull(
+            Anchor.nearbyThreat(overworldFight, me.toAgent().position(), rival.toAgent()),
+            "Expected Overworld anchor closer to fighter than rival to count as a threat",
+        )
+
+        var netherReads = 0
+        val netherLevel = object : Level by base.level {
+            override fun dimension(): String = Level.NETHER
+            override fun getBlockState(pos: BlockPos): BlockState {
+                netherReads++
+                return base.level.getBlockState(pos)
+            }
+        }
+        val netherBody = object : AgentBody by base {
+            override val level: Level = netherLevel
+        }
+        val netherFight = BuiltInFight(netherBody, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        assertNull(
+            Anchor.nearbyThreat(netherFight, me.toAgent().position(), rival.toAgent()),
+            "Expected anchors in the Nether not to count as an explosion threat",
+        )
+        assertEquals(0, netherReads, "Expected Nether anchor threat check to skip block scan")
+
+        var v18Reads = 0
+        val v18Level = object : Level by base.level {
+            override val mechanics: Mechanics = Mechanics.V1_8
+            override fun getBlockState(pos: BlockPos): BlockState {
+                v18Reads++
+                return base.level.getBlockState(pos)
+            }
+        }
+        val v18Body = object : AgentBody by base {
+            override val level: Level = v18Level
+            override val isCombat1_8: Boolean = true
+        }
+        val v18Fight = BuiltInFight(v18Body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        assertNull(
+            Anchor.nearbyThreat(v18Fight, me.toAgent().position(), rival.toAgent()),
+            "Expected 1.8.8 fight not to scan for respawn anchor threats",
+        )
+        assertEquals(0, v18Reads, "Expected 1.8.8 anchor threat check to skip block scan")
     }
 }

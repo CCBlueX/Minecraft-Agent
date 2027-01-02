@@ -153,7 +153,7 @@ internal class Planning(
             is Outcome.Failed -> {
                 failures++
                 isWide = true
-                if (follower.isFinished) {
+                if (follower.isFinished || follower.stuckAt != null && failures > MAX_WIDENING) {
                     follower.clear()
                 }
             }
