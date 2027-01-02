@@ -280,6 +280,7 @@ impl Flying {
         };
         let moves = aside > 0.1;
         let tolerance = if aim.is_blocked { 0.08 } else { rise / 2.0 };
+        let can_rise = player.was_jumping || player.flight_window == 0;
         let turn = if aside < step * 0.9 {
             (aside / (2.0 * step)).acos().to_degrees() as f32
         } else {
@@ -294,7 +295,7 @@ impl Flying {
             x_rot: 0.0,
             forward: i8::from(moves),
             sprint: aside > 2.0,
-            jump: error.y > tolerance,
+            jump: error.y > tolerance && can_rise,
             sneak: error.y < -tolerance,
             ..still
         }
