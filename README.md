@@ -11,9 +11,10 @@ builds on.
 - `common`: everything that runs on every game version
   - `world`: the game's blocks, entities and items, the same on every game version
   - `simulation`: player movement, tick by tick
+  - `prediction`: where other players go next
   - `pathfinder`: route searches
   - `navigation`: follows routes
-  - `skills`: fighting, looting, mining, crafting, farming, hunting, sleeping, building, game modes
+  - `skills`: fighting, shooting, looting, mining, crafting, farming, hunting, sleeping, building, game modes
 - `adapter`: the libraries on Minecraft 26.4.1
 
 ## Platforms

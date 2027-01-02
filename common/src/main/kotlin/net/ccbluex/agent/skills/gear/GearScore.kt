@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.gear
 import net.ccbluex.agent.skills.CARRIED_SLOTS
 import net.ccbluex.agent.skills.itemId
 import net.ccbluex.agent.world.entity.EquipmentSlot
+import net.ccbluex.agent.world.entity.EquipmentSlot.Companion.ARMOR_SLOTS
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -73,8 +74,6 @@ internal class GearScore(val armor: Double, val weapon: Double, val health: Doub
         private const val WEAPON_WEIGHT = 1.5
         private const val HEALTH_FLOOR = 0.5
         private val FIRE_ASPECT = Enchantment.of("fire_aspect")
-
-        val ARMOR_SLOTS = arrayOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
 
         /**
          * The player with the best weapon anywhere in its inventory.
