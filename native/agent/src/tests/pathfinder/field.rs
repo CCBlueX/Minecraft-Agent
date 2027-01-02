@@ -96,7 +96,7 @@ pub(super) fn random_late_flood(random: &mut Rng) -> (Flood, HashMap<BlockPos, u
     }
     let least = behind.values().copied().min().unwrap_or(0);
     for level in behind.values_mut() {
-        *level = (*level - least) / 4 * 4;
+        *level -= least;
     }
     flood.goals = Goals::new(&flood.open, goals);
     (flood, behind)

@@ -87,7 +87,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   faster one (`-Dnet.ccbluex.agent.fields=cpu|gpu|auto`): the CPU starts and hands over when its growth says it pays
   (`testdata/floods.txt`: region, bricks, open cells, steps, least steps with later goals, ms on CPU and GPU, cells
   reached every 8 steps).
-  Goals of a stage start the field at the steps left from them (`Later`), rounded down to the four steps of a round.
+  Goals of a stage start the field at the steps left from them (`Later`); the shader runs four steps a round.
   `-PnativeFeatures=gpu` builds the library with it. All `Fields` share one device that is never closed: the Vulkan
   loader crashes when one thread opens or closes a device while another names objects, opens one or makes a swapchain.
   `ma_gpu_stop` ends its work before the host quits.

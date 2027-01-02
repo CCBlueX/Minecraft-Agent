@@ -16,7 +16,7 @@ struct State {
 }
 
 struct Start {
-    cells: vec2<u32>,
+    cells: array<vec2<u32>, 4>,
     brick: u32,
     round: u32,
 }
@@ -71,16 +71,21 @@ fn join(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let start = starts[index];
     var state = next_states[start.brick];
-    let cells = start.cells & ~(state.low | state.high);
-    if all(cells == vec2(0u)) {
+    let room = ~(state.low | state.high);
+    let cells = start.cells[0] & room;
+    let later = (start.cells[1] | start.cells[2] | start.cells[3]) & room;
+    if all((cells | later) == vec2(0u)) {
         return;
     }
-    let phase = round.number * 4u % 3u + 1u;
-    state.front |= cells;
-    state.low |= select(vec2(0u), cells, (phase & 1u) != 0u);
-    state.high |= select(vec2(0u), cells, (phase & 2u) != 0u);
-    next_states[start.brick] = state;
-    atomicMax(&notes.rounds, round.number);
+    atomicStore(&notes.marks[start_mark(start.brick)], index + 1u);
+    if any(cells != vec2(0u)) {
+        let phase = round.number * 4u % 3u + 1u;
+        state.front |= cells;
+        state.low |= select(vec2(0u), cells, (phase & 1u) != 0u);
+        state.high |= select(vec2(0u), cells, (phase & 2u) != 0u);
+        next_states[start.brick] = state;
+        atomicMax(&notes.rounds, round.number);
+    }
     let row = start.brick / round.size.x;
     let at = vec3(start.brick % round.size.x, row / round.size.z, row % round.size.z);
     let beside = sides(at % 4u + 1u);
@@ -106,9 +111,14 @@ fn flood(
     let here = (place.y * round.size.z + place.z) * round.size.x + place.x;
     let is_core = is_inside && all(at >= vec3(1u)) && all(at <= vec3(4u));
     var old: State;
+    var start = 0u;
     if is_inside {
         old = states[here];
-        if any(old.front != vec2(0u)) {
+        if round.first_start < round.end_start {
+            start = atomicLoad(&notes.marks[start_mark(here)]);
+            start = select(0u, start, start > round.first_start);
+        }
+        if start != 0u || any(old.front != vec2(0u)) {
             atomicStore(&is_active, 1u);
         }
     }
@@ -164,6 +174,9 @@ fn flood(
         if at.y < 5u {
             spread.y |= front_at(side, at.x, at.y + 1u, at.z).x << 16u;
         }
+        if start != 0u && step < 4u {
+            spread |= starts[start - 1u].cells[step];
+        }
         spread &= room;
         room &= ~spread;
         let phase = (round.number * 4u + step) % 3u + 1u;
@@ -192,6 +205,11 @@ fn flood(
     if index < 27u && (atomicLoad(&beside) >> index & 1u) != 0u {
         enter(tile, index, round.number + 1u);
     }
+}
+
+fn start_mark(brick: u32) -> u32 {
+    let size = (round.size + 3u) / 4u;
+    return 2u * size.x * size.y * size.z + brick;
 }
 
 fn sides(at: vec3<u32>) -> u32 {
