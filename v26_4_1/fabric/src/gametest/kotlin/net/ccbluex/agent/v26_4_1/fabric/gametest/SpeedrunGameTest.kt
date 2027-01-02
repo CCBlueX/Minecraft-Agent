@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v26_4_1.fabric.gametest
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.Options
 import net.ccbluex.agent.navigation.run.RunSearch
 import net.ccbluex.agent.navigation.run.Speedrun
@@ -50,6 +51,7 @@ internal val speedrun: GameTestScope.() -> Unit = {
 
     var search: RunSearch? = null
     var ticks = 0
+    var ending: Ending? = null
     lateinit var navigation: ClientNavigation
     val counter = Consumer<LocalPlayer> {
         val running = navigation.navigator.runSearch
@@ -63,11 +65,12 @@ internal val speedrun: GameTestScope.() -> Unit = {
         GameTicks.afterInput.addIfAbsent(counter)
         navigation.navigator.moveTo(
             BoxDestination(AABB(28.0, y + 2.5, 2.0, 29.0, y + 3.5, 3.0)),
-        )
+        ) { ending = it }
     }
 
     try {
         await(context, TIMEOUT, "The run did not end") { context.fromClient { !navigation.navigator.isInProgress } }
+        check(ending == Ending.ARRIVED) { "The run ended $ending" }
         val run = checkNotNull(search?.run) { "No run was found" }
         check(ticks <= run.ticks.size + LEEWAY) { "The run took $ticks ticks instead of ${run.ticks.size}" }
         logTicks("speedrun of ${run.ticks.size} ticks", ticks)
