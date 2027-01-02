@@ -29,6 +29,7 @@ import net.minecraft.core.particles.ExplosionParticleInfo
 import net.minecraft.core.particles.ParticleOptions
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.RegistryDataLoader
+import net.minecraft.resources.ResourceKey
 import net.minecraft.server.RegistryLayer
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.repository.ServerPacksSource
@@ -64,6 +65,7 @@ import net.minecraft.world.level.chunk.ChunkSource
 import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
+import net.minecraft.world.level.dimension.DimensionType
 import net.minecraft.world.level.entity.LevelEntityGetter
 import net.minecraft.world.level.gameevent.GameEvent
 import net.minecraft.world.level.levelgen.Heightmap
@@ -99,11 +101,12 @@ import net.ccbluex.agent.math.Vec3 as AgentVec3
 public class TestLevel @JvmOverloads constructor(
     private val world: TestWorld,
     isClientSide: Boolean = false,
+    dimension: ResourceKey<DimensionType> = BuiltinDimensionTypes.OVERWORLD,
 ) : Level(
     LEVEL_DATA,
     Level.OVERWORLD,
     registries,
-    registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(BuiltinDimensionTypes.OVERWORLD),
+    registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(dimension),
     isClientSide,
     0,
 ) {
@@ -132,7 +135,14 @@ public class TestLevel @JvmOverloads constructor(
     }
     private val plains: Holder<Biome> = registries.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS)
     private val tickRates = TickRateManager()
-    private val attributes = EnvironmentAttributeSystem.builder().build()
+
+    /**
+     * What the dimension does, which a test may change.
+     *
+     * @agent claude-opus-5-6
+     */
+    public var attributes: EnvironmentAttributeSystem =
+        EnvironmentAttributeSystem.builder().addConstantLayer(dimensionType().attributes()).build()
 
     /**
      * Gives [entity] the next id and lets [getEntities] find it.

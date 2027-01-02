@@ -17,11 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::puppet::Theater;
-use crate::item::{Inventory, Item, Offer};
+use super::puppet::{Theater, drops_for};
+use crate::item::{Inventory, Item, ItemStack, Offer, Recipes, Smelting};
 use crate::math::BlockPos;
-use crate::skills::{Obstacle, Sources, Stock};
-use crate::tests::item::{catalog, item, stack};
+use crate::skills::{Obstacle, Resource, Sources, Stock};
+use crate::tests::item::{altered, catalog, crafted, item, recipes, stack};
 use rstest::rstest;
 
 /// @agent claude-opus-5-6
@@ -35,14 +35,36 @@ fn inventory(items: &[(&str, u32)]) -> Inventory {
 
 /// @agent claude-opus-5-6
 fn next(wanted: &str, items: &[(&str, u32)], has_stations: bool) -> String {
-    next_from(&Sources::default(), wanted, items, has_stations)
+    let inventory = inventory(items);
+    next_from(
+        &Sources::default(),
+        recipes(),
+        wanted,
+        &inventory,
+        has_stations,
+    )
 }
 
 /// @agent claude-opus-5-6
-fn next_from(sources: &Sources, wanted: &str, items: &[(&str, u32)], has_stations: bool) -> String {
+fn next_from(
+    sources: &Sources,
+    recipes: &Recipes,
+    wanted: &str,
+    inventory: &Inventory,
+    has_stations: bool,
+) -> String {
+    let drops_for = |resource: Resource, stack: &ItemStack| {
+        let block = match resource {
+            Resource::Stone => "stone".into(),
+            resource => format!("{resource}_ore"),
+        };
+        drops_for(&block, stack)
+    };
     let stock = Stock {
         catalog: catalog(),
-        inventory: &inventory(items),
+        recipes,
+        drops_for: &drops_for,
+        inventory,
         sources,
         has_table: has_stations,
         has_furnace: has_stations,
@@ -59,7 +81,7 @@ fn next_from(sources: &Sources, wanted: &str, items: &[(&str, u32)], has_station
 #[rstest]
 #[case("wooden_pickaxe", &[], "gather 6 logs")]
 #[case("wooden_pickaxe", &[("birch_log", 6)], "craft 4 birch_planks")]
-#[case("wooden_pickaxe", &[("birch_planks", 7)], "craft 4 stick")]
+#[case("wooden_pickaxe", &[("birch_planks", 7)], "craft 1 crafting_table")]
 #[case("wooden_pickaxe", &[("birch_planks", 7), ("stick", 2)], "craft 1 crafting_table")]
 #[case("wooden_pickaxe", &[("oak_planks", 3), ("stick", 2), ("crafting_table", 1)], "craft 1 wooden_pickaxe")]
 #[case("wooden_pickaxe", &[("wooden_pickaxe", 1)], "done")]
@@ -78,6 +100,10 @@ fn next_from(sources: &Sources, wanted: &str, items: &[(&str, u32)], has_station
 #[case("charcoal", &[("oak_log", 1), ("coal", 1), ("furnace", 1)], "smelt 1 oak_log")]
 #[case("cooked_beef", &[("furnace", 1), ("coal", 1)], "hunt cow for 1 beef")]
 #[case("golden_apple", &[], "golden_apple is missing")]
+#[case("iron_pickaxe", &[("iron_block", 1), ("crafting_table", 1), ("stick", 2)], "craft 9 iron_ingot")]
+#[case("iron_pickaxe", &[("stone_pickaxe", 1), ("iron_nugget", 3), ("furnace", 1), ("crafting_table", 1), ("stick", 2), ("coal", 1)], "gather 3 iron")]
+#[case("iron_block", &[("iron_ingot", 9), ("crafting_table", 1)], "craft 1 iron_block")]
+#[case("iron_ingot", &[("iron_nugget", 64), ("crafting_table", 1)], "craft 1 iron_ingot")]
 fn the_next_step(#[case] wanted: &str, #[case] items: &[(&str, u32)], #[case] step: &str) {
     assert_eq!(next(wanted, items, false), step);
 }
@@ -90,6 +116,84 @@ fn stations_near_by_are_used() {
         next("wooden_pickaxe", &items, true),
         "craft 1 wooden_pickaxe"
     );
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case("bread", &[("wheat_seeds", 1)], "craft 2 bread")]
+#[case("bread", &[("wheat", 3), ("crafting_table", 1)], "craft 1 bread")]
+#[case("charcoal", &[("stick", 1), ("furnace", 1), ("coal", 1)], "smelt 1 stick")]
+#[case("iron_ingot", &[("raw_iron", 1), ("furnace", 1), ("coal", 1)], "smelt 1 raw_iron")]
+fn a_server_has_its_own_recipes(
+    #[case] wanted: &str,
+    #[case] items: &[(&str, u32)],
+    #[case] step: &str,
+) {
+    let bread = crafted("bread", 2, &["#"], ["wheat_seeds", ""]);
+    let charcoal = Smelting {
+        input: [item("stick")].into(),
+        result: item("charcoal"),
+        count: 1,
+        ticks: 100,
+    };
+    let recipes = recipes().with(vec![bread], vec![charcoal]);
+    let inventory = inventory(items);
+    let next = next_from(&Sources::default(), &recipes, wanted, &inventory, false);
+    assert_eq!(next, step);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_furnace_can_make_more_than_one() {
+    let twice = |known: &Smelting| Smelting {
+        count: 2,
+        ..known.clone()
+    };
+    let smelting = recipes().smelting().iter().map(twice).collect();
+    let recipes = recipes().with(Vec::new(), smelting);
+    let items = [
+        ("furnace", 1),
+        ("crafting_table", 1),
+        ("stick", 2),
+        ("coal", 1),
+    ];
+    let inventory = inventory(&[&items[..], &[("raw_iron", 2)]].concat());
+    let next = next_from(
+        &Sources::default(),
+        &recipes,
+        "iron_pickaxe",
+        &inventory,
+        false,
+    );
+    assert_eq!(next, "smelt 2 raw_iron");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(1600, 1, "smelt 3 raw_iron")]
+#[case(200, 3, "smelt 3 raw_iron")]
+#[case(200, 2, "gather 6 logs")]
+#[case(0, 64, "gather 6 logs")]
+fn fuel_burns_as_long_as_its_stack_says(
+    #[case] burn_ticks: u32,
+    #[case] count: u32,
+    #[case] step: &str,
+) {
+    let items = [("raw_iron", 3), ("furnace", 1), ("crafting_table", 1)];
+    let mut inventory = inventory(&items);
+    inventory.slots[9] = ItemStack {
+        count,
+        ..altered("coal", |coal| coal.burn_ticks = burn_ticks)
+    };
+    inventory.slots[10] = stack("stick", 2);
+    let next = next_from(
+        &Sources::default(),
+        recipes(),
+        "iron_pickaxe",
+        &inventory,
+        false,
+    );
+    assert_eq!(next, step);
 }
 
 /// @agent claude-opus-5-6
@@ -109,7 +213,7 @@ fn an_unknown_item_is_missing() {
 #[case("diamond", &[], "take 4 wheat from [5, 0, 0]")]
 #[case("diamond", &[("wheat", 4)], "trade for 1 diamond")]
 #[case("shield", &[("diamond", 1)], "trade for 1 shield")]
-#[case("shield", &[], "take 1 iron_ingot from [5, 0, 0]")]
+#[case("shield", &[], "take 4 wheat from [5, 0, 0]")]
 #[case("golden_apple", &[], "golden_apple is missing")]
 fn known_chests_and_traders_are_used(
     #[case] wanted: &str,
@@ -136,5 +240,9 @@ fn known_chests_and_traders_are_used(
         offer("stick", 1, "golden_apple", 0),
     ];
     sources.see_offers(7, offers);
-    assert_eq!(next_from(&sources, wanted, items, false), step);
+    let inventory = inventory(items);
+    assert_eq!(
+        next_from(&sources, recipes(), wanted, &inventory, false),
+        step
+    );
 }

@@ -72,6 +72,7 @@
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.LitematicaBuildGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.GatherLogsGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.GatherStoneGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.ObtainGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.ExploreGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.HuntGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.singleplayer.SleepGameTest",

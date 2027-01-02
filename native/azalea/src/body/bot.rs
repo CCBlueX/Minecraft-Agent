@@ -19,9 +19,11 @@
 
 use super::digging::DugBlocks;
 use super::hands::Hands;
-use super::packets::{Clock, Cooldowns, Looks, Offers};
+use super::packets::{Cooldowns, Looks, Offers};
+use super::recipes::RecipeBook;
+use crate::blocks::Blocks;
 use crate::motion::{AttributeValues, PlayerState};
-use crate::world::SharedWorld;
+use crate::world::{Dimension, SharedWorld, Sky};
 use azalea::ClientMovementState;
 use azalea::attack::TicksSinceLastAttack;
 use azalea::client_inventory::LastSentSelectedHotbarSlot;
@@ -60,7 +62,10 @@ pub(crate) struct Bot {
     pub(super) cooldowns: &'static Cooldowns,
     pub(super) looks: Option<&'static Looks>,
     pub(super) offers: &'static Offers,
-    pub(super) clock: Option<&'static Clock>,
+    pub(super) dimension: &'static Dimension,
+    pub(super) blocks: &'static Blocks,
+    pub(super) recipe_book: &'static RecipeBook,
+    pub(super) sky: &'static Sky,
     pub(super) vitals: (
         &'static Health,
         &'static PlayerAbsorption,

@@ -20,6 +20,8 @@
 mod obtaining;
 mod plan;
 mod sources;
+mod supplies;
+mod ways;
 
 pub use plan::{Step, Stock};
 pub use sources::Sources;

@@ -26,10 +26,7 @@ use crate::skills::blocks::is_open;
 use crate::skills::{Agent, Obstacle};
 use crate::tick::{tick_until, tick_within, wait_ticks};
 use crate::world::Region;
-use std::ops::Range;
 
-const DAY: u64 = 24_000;
-const NIGHT: Range<u64> = 12_600..23_400;
 const ROUNDS: u32 = 6;
 const MOVES: u32 = 4;
 
@@ -53,8 +50,8 @@ pub fn bed_places(region: &Region, feet: BlockPos) -> Vec<(BlockPos, Direction)>
 }
 
 impl Agent {
-    pub fn is_night(&self) -> bool {
-        NIGHT.contains(&(self.read(|body| body.day_time()) % DAY))
+    pub fn is_dark_outside(&self) -> bool {
+        self.read(|body| body.environment().is_dark_outside)
     }
 
     pub fn beds(&self) -> Vec<Item> {
@@ -69,7 +66,7 @@ impl Agent {
         let _resting = Resting::start(self);
         let mut slept = self.sleep_here().await;
         for _ in 0..MOVES {
-            let is_over = !self.is_alive() || !self.is_night();
+            let is_over = !self.is_alive() || !self.is_dark_outside();
             if is_over || !matches!(slept, Err(Obstacle::Refused(_))) {
                 break;
             }
@@ -81,20 +78,24 @@ impl Agent {
     }
 
     async fn sleep_here(&self) -> Result<(), Obstacle> {
+        if !self.read(|body| body.environment().can_sleep) {
+            return Err(Obstacle::NoPlace("bed"));
+        }
         let (bed, is_own) = match self.find_bed() {
             Some(bed) => (bed, false),
             None => (self.place_bed().await?, true),
         };
         self.step(format!("sleep at {bed}"));
-        if !self.is_night() {
-            tick_until(|| self.is_night()).await;
-        }
-        let slept = self.sleep_in(bed).await;
+        let is_due = || self.is_dark_outside() || !self.is_alive();
+        let slept = match is_due() || tick_within(24_000, is_due).await {
+            true => self.sleep_in(bed).await,
+            false => Err(Obstacle::Refused("sleep".into())),
+        };
         if is_own {
             wait_ticks(5).await;
             self.take_back(bed, &self.beds()).await;
         }
-        if slept.is_err() && is_own && self.is_night() && self.is_alive() {
+        if slept.is_err() && is_own && self.is_dark_outside() && self.is_alive() {
             return self.sleep_below().await;
         }
         slept
@@ -131,7 +132,7 @@ impl Agent {
 
     async fn wait_to_sleep(&self, bed: BlockPos) -> Result<(), Obstacle> {
         let is_sleeping = || self.read(|body| body.vitals().is_sleeping);
-        while self.is_night() && self.is_alive() {
+        while self.is_dark_outside() && self.is_alive() {
             if self.use_block(bed, &Direction::ALL).await && tick_within(20, is_sleeping).await {
                 tick_until(|| !is_sleeping()).await;
             } else {
@@ -159,9 +160,9 @@ impl Agent {
             let is_used = self.use_block(bed, &Direction::ALL).await;
             if is_used && tick_within(20, is_sleeping).await {
                 tick_until(|| !is_sleeping()).await;
-                return match self.is_night() {
-                    true => Err(Obstacle::Refused("sleep".into())),
-                    false => Ok(()),
+                return match tick_within(100, || !self.is_dark_outside()).await {
+                    true => Ok(()),
+                    false => Err(Obstacle::Refused("sleep".into())),
                 };
             }
             wait_ticks(20).await;

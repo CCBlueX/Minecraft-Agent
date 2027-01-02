@@ -91,6 +91,14 @@ public interface Level : BlockGetter {
 
     public fun hasCeiling(): Boolean
 
+    /**
+     * What the game does to beds, respawn anchors and water at [pos]. A client is not told about beds and anchors:
+     * there they work where they do in the dimensions of the game itself.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun environment(pos: BlockPos): Environment
+
     public fun hasChunk(chunkX: Int, chunkZ: Int): Boolean
 
     public fun hasChunkAt(x: Int, z: Int): Boolean = hasChunk(x shr 4, z shr 4)

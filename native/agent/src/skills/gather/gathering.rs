@@ -17,8 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Resource, pickaxe_tier};
-use crate::item::Item;
+use super::Resource;
+use crate::item::{Item, ItemStack};
 use crate::math::{BlockPos, Direction, IVec3};
 use crate::skills::obstacle::Obstacle;
 use crate::skills::{Agent, Scan, is_dry, is_exposed};
@@ -42,6 +42,7 @@ impl Agent {
         let catalog = self.catalog();
         let drops = resource.drops(&catalog);
         let blocks = catalog.blocks(|name| resource.is_block(name));
+        let state = self.state_of(resource);
         let wanted = self.read(|body| body.inventory().count(&drops)) + count;
         let mut skipped = FxHashSet::default();
         let mut failures = 0;
@@ -52,7 +53,9 @@ impl Agent {
             if !self.has_room() {
                 return Err(Obstacle::Full);
             }
-            self.hold_pickaxe(resource)?;
+            if !state.is_some_and(|state| self.hold_tool_for(state)) {
+                return Err(Obstacle::NoTool(resource));
+            }
             let Some(pos) = self.find_block(resource, &blocks, &skipped, &allows) else {
                 failures += 1;
                 let looks = || self.find_block(resource, &blocks, &skipped, &allows);
@@ -78,25 +81,30 @@ impl Agent {
         Ok(())
     }
 
-    pub(in crate::skills) fn hold_best_pickaxe(&self) -> u8 {
-        let (pickaxe, tier) = self.read(|body| {
-            let tier = |item: Item| pickaxe_tier(body.catalog().name(item));
-            let inventory = body.inventory();
-            let best = inventory.best_slot(|stack| f64::from(tier(stack.item)));
-            let item = best.map_or(Item::AIR, |slot| inventory.get(slot).item);
-            (item, tier(item))
-        });
-        if tier > 0 {
-            self.hold(&[pickaxe]);
-        }
-        tier
+    pub(in crate::skills) fn state_of(&self, resource: Resource) -> Option<u16> {
+        let blocks = self.catalog().blocks(|name| resource.is_block(name));
+        let terrain = self.terrain();
+        let mut states = terrain.region().registry().states().iter();
+        let state = states.position(|state| blocks.get(usize::from(state.block)) == Some(&true));
+        state.map(|state| state as u16)
     }
 
-    fn hold_pickaxe(&self, resource: Resource) -> Result<(), Obstacle> {
-        if resource.tier() == 0 || self.hold_best_pickaxe() >= resource.tier() {
-            return Ok(());
+    /// Takes the quickest tool the block drops something for, `false` without one.
+    ///
+    /// @agent claude-opus-5-6
+    pub(in crate::skills) fn hold_tool_for(&self, state: u16) -> bool {
+        let tool = self.read(|body| {
+            let carried = body.inventory().carried();
+            let tools = carried.filter(|(_, stack)| body.drops_for(stack, state));
+            let ticks = tools.map(|(slot, _)| (body.destroy_ticks(slot, state), slot));
+            let best = ticks.min_by(|(one, _), (other, _)| one.total_cmp(other));
+            best.map(|(_, slot)| slot)
+        });
+        let needs_none = || self.read(|body| body.drops_for(&ItemStack::default(), state));
+        match tool {
+            Some(slot) if !needs_none() => self.hold_slot(slot),
+            _ => needs_none(),
         }
-        Err(Obstacle::NoTool(resource))
     }
 
     async fn mine(&self, pos: BlockPos, drops: &[Item]) -> bool {

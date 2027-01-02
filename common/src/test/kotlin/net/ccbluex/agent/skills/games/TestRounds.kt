@@ -42,6 +42,7 @@ import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Recipes
 import net.minecraft.world.level.GameType
 import java.util.UUID
 import net.minecraft.world.entity.player.Player as McPlayer
@@ -94,6 +95,7 @@ internal class FakeAgentBody(
     override var isUsingItem: Boolean = false
     override var isCombat1_8: Boolean = false
     override var containerMenu: ContainerMenu? = null
+    override var recipes: Recipes = Recipes.EMPTY
     var levelOverride: Level? = null
     var instantLook: Boolean = false
 

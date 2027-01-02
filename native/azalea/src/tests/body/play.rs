@@ -51,22 +51,22 @@ use parking_lot::RwLock;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
 
-pub(super) const FLOOR: i32 = 1;
+pub(crate) const FLOOR: i32 = 1;
 
 /// @agent claude-opus-5-6
-pub(super) struct Play {
-    pub(super) simulation: Simulation,
+pub(crate) struct Play {
+    pub(crate) simulation: Simulation,
     sent: SentPackets,
 }
 
 impl Play {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut play = Self::join();
         play.stand_on_floor();
         play
     }
 
-    pub(super) fn join() -> Self {
+    pub(crate) fn join() -> Self {
         let mut app = App::new();
         app.add_plugins(
             AgentPlugins
@@ -101,7 +101,7 @@ impl Play {
         Self { simulation, sent }
     }
 
-    pub(super) fn stand_on_floor(&mut self) {
+    pub(crate) fn stand_on_floor(&mut self) {
         for x in -1..=1 {
             for z in -1..=1 {
                 self.receive_chunk(x, z);
@@ -116,13 +116,13 @@ impl Play {
         self.ticks(5);
     }
 
-    pub(super) fn receive_chunk(&mut self, x: i32, z: i32) {
+    pub(crate) fn receive_chunk(&mut self, x: i32, z: i32) {
         let sections = (384 + 64) / 16;
         let chunk = make_basic_empty_chunk(ChunkPos::new(x, z), sections);
         self.simulation.receive_packet(chunk);
     }
 
-    pub(super) fn teleport(&mut self, pos: Vec3, y_rot: f32) {
+    pub(crate) fn teleport(&mut self, pos: Vec3, y_rot: f32) {
         self.simulation.receive_packet(ClientboundPlayerPosition {
             id: 1,
             change: PositionMoveRotation {
@@ -134,13 +134,13 @@ impl Play {
         });
     }
 
-    pub(super) fn set_block(&mut self, pos: BlockPos, kind: BlockKind) {
+    pub(crate) fn set_block(&mut self, pos: BlockPos, kind: BlockKind) {
         let block_state = BlockState::from(kind);
         let update = ClientboundBlockUpdate { pos, block_state };
         self.simulation.receive_packet(update);
     }
 
-    pub(super) fn hold(&mut self, hotbar: u16, item: ItemKind) {
+    pub(crate) fn hold(&mut self, hotbar: u16, item: ItemKind) {
         self.simulation.receive_packet(ClientboundContainerSetSlot {
             container_id: 0,
             state_id: 0,
@@ -149,13 +149,13 @@ impl Play {
         });
     }
 
-    pub(super) fn agent(&self) -> Agent {
+    pub(crate) fn agent(&self) -> Agent {
         let world = self.simulation.app.world();
         let navigation = world.get::<Navigation>(self.simulation.entity);
         navigation.expect("a bot").agent().clone()
     }
 
-    pub(super) fn ticks(&mut self, ticks: usize) -> Vec<Vec<ServerboundGamePacket>> {
+    pub(crate) fn ticks(&mut self, ticks: usize) -> Vec<Vec<ServerboundGamePacket>> {
         (0..ticks)
             .map(|_| {
                 self.sent.clear();
@@ -182,13 +182,13 @@ fn name(packet: &ServerboundGamePacket) -> Option<String> {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn names(ticks: &[Vec<ServerboundGamePacket>]) -> Vec<Vec<String>> {
+pub(crate) fn names(ticks: &[Vec<ServerboundGamePacket>]) -> Vec<Vec<String>> {
     let named = |tick: &Vec<ServerboundGamePacket>| tick.iter().filter_map(name).collect();
     ticks.iter().map(named).collect()
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn look_of(packet: &ServerboundGamePacket) -> Option<(f32, f32)> {
+pub(crate) fn look_of(packet: &ServerboundGamePacket) -> Option<(f32, f32)> {
     let look = match packet {
         ServerboundGamePacket::MovePlayerRot(packet) => packet.look_direction,
         ServerboundGamePacket::MovePlayerPosRot(packet) => packet.look_direction,

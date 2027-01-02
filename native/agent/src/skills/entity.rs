@@ -42,6 +42,13 @@ impl Vitals {
         self.health > 0.0
     }
 
+    /// The health out of the maximum, 1 for a full one.
+    ///
+    /// @agent claude-opus-5-6
+    pub fn health_share(&self) -> f32 {
+        self.health / self.max_health.max(1.0)
+    }
+
     pub fn has(&self, kind: EffectKind) -> bool {
         self.effects.iter().any(|effect| effect.kind == kind)
     }
@@ -77,6 +84,7 @@ pub struct Living {
     pub is_sprinting: bool,
     pub swing_time: u8,
     pub swell: u8,
+    pub is_enemy: bool,
     pub is_baby: bool,
     pub is_sheared: bool,
     pub wool_color: Option<u8>,

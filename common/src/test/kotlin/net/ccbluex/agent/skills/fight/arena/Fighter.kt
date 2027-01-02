@@ -38,7 +38,6 @@ import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.Personality
-import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.fight.BuiltInFight
 import net.ccbluex.agent.skills.fight.NativeFight
@@ -59,6 +58,7 @@ import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Recipes
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.Pose
@@ -83,6 +83,7 @@ internal class Fighter(
     val handle = Actor(arena.level, "$side$seed", UUID(random.nextLong(), random.nextLong()), kit.combat1_8)
     override val player: Player = handle.toAgent()
     override val level: Level = player.level()
+    override val recipes: Recipes = Recipes.EMPTY
     private var motion = PlayerMotion(arena.terrain, MotionTraits.DEFAULT)
     override val turning = side.skillLevel.turning()
     private var sent = ViewRotation(facing, 0f)

@@ -189,10 +189,14 @@ internal class WaterClutch : Technique(Skill.WATER_CLUTCH, 90, 40) {
     override val isDefensive: Boolean
         get() = true
 
+    /**
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean {
         val player = fight.player
         return fight.hands.has { it.isOf(Items.WATER_BUCKET) } && !player.onGround() &&
-            player.deltaMovement.y < -0.4 && hurts(player) && ground(fight) != null
+            !fight.environment.waterEvaporates && player.deltaMovement.y < -0.4 && hurts(player) &&
+            ground(fight) != null
     }
 
     /**

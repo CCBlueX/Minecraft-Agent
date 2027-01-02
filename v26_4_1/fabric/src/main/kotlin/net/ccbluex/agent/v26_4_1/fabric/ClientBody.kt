@@ -41,6 +41,7 @@ import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Recipes
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.ClientInput
 import net.minecraft.client.player.LocalPlayer
@@ -76,6 +77,7 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
 
     private val view = ClientView(turning)
     private val actions = ClientActions(this, view)
+    private val recipeBook = ClientRecipes()
 
     /**
      * How movement, aim and steering rotations are turned to; the default eases in as a hand does, and
@@ -312,6 +314,8 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     override fun closeContainer() {
         localPlayer.closeContainer()
     }
+
+    override val recipes: Recipes get() = recipeBook.of(localPlayer)
 
     /**
      * The [InventoryMenu] slot of [inventorySlot]: hotbar 36 to 44, armor 8 (feet) to 5 (head), offhand 45.

@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.v26_4_1
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Attribute
 import net.ccbluex.agent.world.entity.Attributes
@@ -160,6 +161,8 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
     override val chargedProjectiles: List<ItemStack>
         get() = handle.get(DataComponents.CHARGED_PROJECTILES)?.itemCopies()?.map { it.toAgent() }?.toList().orEmpty()
 
+    override val burnTicks: Int get() = fuelTicks(handle)
+
     override val canThrow: Boolean
         get() = handle.item is TridentItem && !handle.nextDamageWillBreak() &&
             !EnchantmentHelper.has(handle, EnchantmentEffectComponents.TRIDENT_SPIN_ATTACK_STRENGTH)
@@ -193,6 +196,27 @@ public fun ItemStack.toMinecraft(): McItemStack = (this as? StackView)?.handle ?
  * @agent claude-opus-5-5
  */
 public fun McItemStack.toAgent(): ItemStack = if (isEmpty) ItemStack.EMPTY else StackView(this)
+
+@Volatile
+private var fuelTicks: (McItemStack) -> Int = { 0 }
+
+/**
+ * How many ticks of smelting a fuel is good for that burns for [ticks] and makes a furnace [speed] times as fast.
+ *
+ * @agent claude-opus-5-6
+ */
+@InternalAgentApi
+public fun burnTicks(ticks: Int, speed: Float): Int = if (speed > 0f) (ticks * speed).toInt() else ticks
+
+/**
+ * From now on one of a stack is good for as many ticks of smelting as [burnTicks] says.
+ *
+ * @agent claude-opus-5-6
+ */
+@InternalAgentApi
+public fun defineFuels(burnTicks: (McItemStack) -> Int) {
+    fuelTicks = burnTicks
+}
 
 /**
  * The registry id of the value behind this holder, such as `minecraft:sharpness`.

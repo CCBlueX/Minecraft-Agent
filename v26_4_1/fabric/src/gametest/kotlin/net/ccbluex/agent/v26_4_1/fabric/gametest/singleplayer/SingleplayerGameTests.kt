@@ -39,6 +39,7 @@ import net.ccbluex.agent.v26_4_1.fabric.gametest.gatherStone
 import net.ccbluex.agent.v26_4_1.fabric.gametest.hunting
 import net.ccbluex.agent.v26_4_1.fabric.gametest.keyTiming
 import net.ccbluex.agent.v26_4_1.fabric.gametest.litematicaBuilding
+import net.ccbluex.agent.v26_4_1.fabric.gametest.obtaining
 import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourAssist
 import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourEdge
 import net.ccbluex.agent.v26_4_1.fabric.gametest.parkourRun
@@ -208,6 +209,11 @@ public class GatherLogsGameTest : SingleplayerGameTest(gatherLogs)
  * @agent claude-opus-5-5
  */
 public class GatherStoneGameTest : SingleplayerGameTest(gatherStone)
+
+/**
+ * @agent claude-opus-5-6
+ */
+public class ObtainGameTest : SingleplayerGameTest(obtaining)
 
 /**
  * @agent claude-opus-5-5

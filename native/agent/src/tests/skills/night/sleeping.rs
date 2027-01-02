@@ -18,8 +18,8 @@
  */
 
 use crate::math::{BlockPos, Direction};
-use crate::skills::bed_places;
-use crate::testing::{AIR, STONE};
+use crate::skills::{Obstacle, bed_places};
+use crate::testing::{AIR, BED, STONE};
 use crate::tests::skills::puppet::Theater;
 
 /// @agent claude-opus-5-6
@@ -42,8 +42,43 @@ fn nobody_sleeps_without_a_bed() {
     let mut theater = Theater::on_stone();
     theater.puppet(|puppet| puppet.day_time = 14_000);
     let result = theater.play(10, |agent| async move {
-        assert!(agent.is_night());
+        assert!(agent.is_dark_outside());
         agent.sleep().await.map_err(|obstacle| obstacle.to_string())
     });
     assert_eq!(result, Err("bed is missing".into()));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn nobody_waits_for_a_night_that_never_comes() {
+    let bed = BlockPos::new(3, 11, 0);
+    let mut theater = Theater::new(BlockPos::new(0, 11, 0), |pos| match pos.y {
+        0..=10 => STONE,
+        _ if pos == bed => BED,
+        _ => AIR,
+    });
+    let run = theater.agent.start(|agent| async move {
+        assert_eq!(agent.sleep().await, Err(Obstacle::Refused("sleep".into())));
+    });
+    for _ in 0..24_100 {
+        theater.puppet(|puppet| puppet.day_time = 1000);
+        theater.tick();
+    }
+    assert!(run.is_done());
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn nobody_sleeps_where_beds_explode() {
+    let mut theater = Theater::on_stone();
+    theater.puppet(|puppet| {
+        puppet.day_time = 14_000;
+        puppet.environment.can_sleep = false;
+        puppet.set_block(BlockPos::new(3, 11, 0), BED);
+    });
+    let result = theater.play(40, |agent| async move {
+        agent.sleep().await.map_err(|obstacle| obstacle.to_string())
+    });
+    assert_eq!(result, Err("no place for the bed".into()));
+    theater.puppet(|puppet| assert!(puppet.actions.is_empty(), "{:?}", puppet.actions));
 }

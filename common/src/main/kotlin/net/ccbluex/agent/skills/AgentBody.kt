@@ -26,6 +26,7 @@ import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.launchMovement
+import net.ccbluex.agent.world.item.Recipes
 
 /**
  * What abilities need besides walking. A client acts through its game mode and container clicks, a server directly
@@ -132,4 +133,9 @@ public interface AgentBody : Body {
     public val inventoryMenu: ContainerMenu? get() = null
 
     public fun closeContainer()
+
+    /**
+     * What the server lets players craft and smelt.
+     */
+    public val recipes: Recipes
 }

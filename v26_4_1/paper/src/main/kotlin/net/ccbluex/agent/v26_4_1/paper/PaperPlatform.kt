@@ -24,6 +24,7 @@ import net.ccbluex.agent.bukkit.BotBody
 import net.ccbluex.agent.bukkit.BotSkin
 import net.ccbluex.agent.bukkit.Bots
 import net.ccbluex.agent.bukkit.Platform
+import net.ccbluex.agent.v26_4_1.defineFuels
 import net.ccbluex.agent.v26_4_1.defineGameTypes
 import net.ccbluex.agent.v26_4_1.lastingRegistry
 import net.ccbluex.agent.v26_4_1.paper.body.BlockFeed
@@ -32,6 +33,7 @@ import net.ccbluex.agent.v26_4_1.paper.body.spawnBotPlayer
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.core.SectionPos
 import org.bukkit.Location
+import org.bukkit.craftbukkit.CraftServer
 import org.bukkit.craftbukkit.entity.CraftEntity
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
@@ -49,8 +51,12 @@ internal class PaperPlatform : Platform {
 
     private var chunkHolds: ChunkHolds? = null
 
+    /**
+     * @agent claude-opus-5-6
+     */
     override fun start(plugin: Plugin, bots: Bots) {
         defineGameTypes()
+        defineFuels(Furnace((plugin.server as CraftServer).server)::burnTicks)
         chunkHolds = ChunkHolds(plugin)
         val pluginManager = plugin.server.pluginManager
         pluginManager.registerEvents(PaperEvents(bots), plugin)

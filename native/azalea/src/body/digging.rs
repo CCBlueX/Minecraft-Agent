@@ -19,7 +19,7 @@
 
 use super::components::{efficiency_on, mining_efficiency};
 use super::tools;
-use crate::blocks::placed_shape;
+use crate::blocks::{Blocks, placed_shape};
 use crate::motion::AttributeValues;
 use crate::vec::azalea_pos;
 use crate::world::SharedWorld;
@@ -30,19 +30,22 @@ use azalea::local_player::WorldHolder;
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
 use azalea::registry::builtin::{Attribute, MobEffect};
+use azalea::registry::holder::tags::TagContents;
 use azalea::registry::item::ItemStack;
 use minecraft_agent::math::{BlockPos, Direction};
 use minecraft_agent::navigation::Hit;
 use minecraft_agent::simulation::Player;
 use minecraft_agent::world::Region;
 use std::mem;
+use std::sync::Arc;
 use tracing::warn;
 
 pub(crate) const DESTROY_DELAY: u8 = 5;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct DestroySpeed {
+    tags: Arc<TagContents>,
     efficiency: f32,
     own_efficiency: f32,
     haste: f32,
@@ -55,6 +58,7 @@ pub(crate) struct DestroySpeed {
 impl Default for DestroySpeed {
     fn default() -> Self {
         Self {
+            tags: Blocks::default().tags,
             efficiency: 0.0,
             own_efficiency: 0.0,
             haste: 1.0,
@@ -72,12 +76,14 @@ impl DestroySpeed {
         effects: &ActiveEffects,
         held: &ItemStack,
         player: &Player,
+        blocks: &Blocks,
     ) -> Self {
         let value = |attribute, default: f64| attributes.get(attribute).unwrap_or(default) as f32;
         let efficiency = value(Attribute::MiningEfficiency, 0.0);
         let haste = effects.get_dig_speed_amplifier();
         let fatigue = effects.get_level(MobEffect::MiningFatigue);
         Self {
+            tags: Arc::clone(&blocks.tags),
             efficiency,
             own_efficiency: (attributes.own_efficiency as f32 - efficiency_on(0.0, held)).max(0.0),
             haste: haste.map_or(1.0, |amplifier| 1.0 + (amplifier + 1) as f32 * 0.2),
@@ -92,7 +98,7 @@ impl DestroySpeed {
     }
 
     fn of(&self, item: &ItemStack, state: u16, efficiency: f32) -> f32 {
-        let speed = tools::tool_speed(item, state);
+        let speed = tools::tool_speed(item, state, &self.tags);
         let speed = if speed > 1.0 {
             speed + efficiency
         } else {
@@ -102,7 +108,7 @@ impl DestroySpeed {
     }
 
     pub fn progress(&self, item: &ItemStack, state: u16) -> f32 {
-        let Some(toughness) = tools::toughness(item, state) else {
+        let Some(toughness) = tools::toughness(item, state, &self.tags) else {
             return 0.0;
         };
         let speed = self.of(item, state, self.efficiency);
@@ -116,15 +122,21 @@ impl DestroySpeed {
     pub fn ticks(&self, item: &ItemStack, state: u16) -> f32 {
         let efficiency = self.own_efficiency + mining_efficiency(item);
         let speed = self.of(item, state, efficiency);
-        match tools::toughness(item, state).filter(|_| speed > 0.0) {
+        match tools::toughness(item, state, &self.tags).filter(|_| speed > 0.0) {
             Some(toughness) => (toughness.destroy_speed * toughness.divisor / speed).ceil(),
             None => f32::INFINITY,
         }
     }
 
+    pub fn drops_for(&self, item: &ItemStack, state: u16) -> bool {
+        tools::drops_for(item, state, &self.tags)
+    }
+
     pub fn is_same(&self, other: &Self) -> bool {
         let share = |it: &Self| (it.haste, it.fatigue, it.speed, it.submerged);
-        self.own_efficiency == other.own_efficiency && share(self) == share(other)
+        Arc::ptr_eq(&self.tags, &other.tags)
+            && self.own_efficiency == other.own_efficiency
+            && share(self) == share(other)
     }
 }
 

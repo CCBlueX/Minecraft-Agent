@@ -28,7 +28,7 @@ use crate::pathfinder::terrain::Terrain;
 use crate::simulation::{Input, ItemUse, Motion, MotionTraits, Player, Pose};
 use crate::skills::{AttackReach, Entity, Hand, Living, Vitals};
 use crate::testing::arena::Ground;
-use crate::world::Mechanics;
+use crate::world::{Environment, Mechanics};
 use fastrand::Rng;
 use std::sync::Arc;
 
@@ -66,6 +66,7 @@ pub struct Fighter {
     pub(super) deeds: Vec<(Rotation, Deed)>,
     pub(super) random: Rng,
     pub(super) armor: Armor,
+    environment: Environment,
     pub(super) damage_cooldown: u32,
     pub(super) last_damage: f64,
     pub(super) exhaustion: f64,
@@ -114,6 +115,7 @@ impl Fighter {
             deeds: Vec::with_capacity(8),
             random,
             armor: kit.armor,
+            environment: scenario.environment,
             damage_cooldown: 0,
             last_damage: 0.0,
             exhaustion: 0.0,

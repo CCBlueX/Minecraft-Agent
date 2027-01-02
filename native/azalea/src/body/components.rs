@@ -17,15 +17,16 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::recipes::furnace_value;
 use super::stacks::component;
 use crate::motion::value;
 use azalea::registry::builtin::{Attribute, ItemKind, MobEffect};
 use azalea::registry::data::Enchantment;
 use azalea::registry::item::ItemStack;
 use azalea::registry::item::components::{
-    AttributeModifiers, BlocksAttacks, ChargedProjectiles, Consumable, Damage, DeathProtection,
-    Enchantments, EquipmentSlot, EquipmentSlotGroup, Equippable, Fireworks, Food, Glider,
-    MaxDamage, MaxStackSize, MinimumAttackCharge, PiercingWeapon, SuspiciousStewEffects,
+    AttributeModifiers, BlocksAttacks, ChargedProjectiles, Consumable, CookingFuel, Damage,
+    DeathProtection, Enchantments, EquipmentSlot, EquipmentSlotGroup, Equippable, Fireworks, Food,
+    Glider, MaxDamage, MaxStackSize, MinimumAttackCharge, PiercingWeapon, SuspiciousStewEffects,
     Unbreakable, Weapon,
 };
 use azalea::registry::item::consume_effect::ConsumeEffect;
@@ -149,6 +150,8 @@ pub(super) fn components(stack: &ItemStack) -> Components {
     let charged = charged.filter(|charged| !charged.items.is_empty());
     let blocking = component::<Weapon>(stack);
     let flight = component::<Fireworks>(stack);
+    let fuel = component::<CookingFuel>(stack);
+    let fuel = fuel.and_then(|fuel| furnace_value(&fuel.burn_time));
     Components {
         max_stack: component::<MaxStackSize>(stack).map_or(1, |most| most.count.max(1) as u32),
         max_damage,
@@ -188,5 +191,6 @@ pub(super) fn components(stack: &ItemStack) -> Components {
         }),
         can_throw: item == ItemKind::Trident && level(Enchantment::Riptide) == 0 && !will_break,
         flight_duration: flight.map_or(0, |flight| flight.flight_duration.clamp(0, 255) as u8),
+        burn_ticks: fuel.map_or(0, |ticks| ticks.max(0) as u32),
     }
 }

@@ -27,10 +27,10 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.Turning
 import net.ccbluex.agent.skills.gather.Resource
+import net.ccbluex.agent.skills.gather.canGather
 import net.ccbluex.agent.skills.gather.findBlock
 import net.ccbluex.agent.skills.gather.mine
 import net.ccbluex.agent.skills.gather.pickUpItems
-import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.BlockGetter
 import java.util.Random
@@ -46,6 +46,7 @@ import kotlin.random.asKotlinRandom
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.keepBusy(
@@ -62,7 +63,7 @@ public suspend fun Agent.keepBusy(
     fun isOver() = isDone() || !player.isAlive || ticks - start >= limitTicks
     while (!isOver()) {
         pickUpItems(player.position(), 6.0, 60)
-        val block = Resource.entries.reversed().filter { it != Resource.STONE && it.tier <= pickaxeTier() }
+        val block = Resource.entries.reversed().filter { it != Resource.STONE && canGather(it) }
             .firstNotNullOfOrNull { findBlock(it, skipped, near) }
         if (block != null && !isOver() && !mine(block)) skipped += block
         val spot = strollSpots(body.level, origin, player.blockPosition()).randomOrNull(random.asKotlinRandom())

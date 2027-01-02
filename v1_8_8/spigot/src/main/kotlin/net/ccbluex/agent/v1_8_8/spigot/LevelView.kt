@@ -32,6 +32,7 @@ import net.ccbluex.agent.natives.LiveBlocks
 import net.ccbluex.agent.natives.PlacedShape
 import net.ccbluex.agent.natives.SharedLevel
 import net.ccbluex.agent.natives.SharedSnapshot
+import net.ccbluex.agent.world.Environment
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
@@ -43,6 +44,7 @@ import net.ccbluex.agent.world.block.VoxelShape
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
 import net.minecraft.server.v1_8_R3.AxisAlignedBB
+import net.minecraft.server.v1_8_R3.BiomeBase
 import net.minecraft.server.v1_8_R3.BlockPosition
 import net.minecraft.server.v1_8_R3.Chunk
 import net.minecraft.server.v1_8_R3.EnumWorldBorderState
@@ -111,17 +113,29 @@ internal class LevelView private constructor(val handle: World) : Level, SharedL
 
     override fun hasCeiling(): Boolean = handle.worldProvider.dimension == NETHER_ID
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun environment(pos: BlockPos): Environment = Environment(
+        canSleep = handle.worldProvider.d() && handle.worldProvider.e() &&
+            handle.getBiome(pos.toMinecraft()) != BiomeBase.HELL,
+        respawnAnchorWorks = false,
+        waterEvaporates = handle.worldProvider.n(),
+    )
+
     override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = chunks.isChunkLoaded(chunkX, chunkZ)
 
     override fun getHeight(heightmap: Heightmap, x: Int, z: Int): Int = chunk(x, z)?.b(x and 15, z and 15) ?: 0
 
     /**
-     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
-    override val isDarkOutside: Boolean
-        get() = Math.floorMod(handle.dayTime, Level.TICKS_PER_DAY) in NIGHT_START..NIGHT_END
+    override val isDarkOutside: Boolean get() = handle.worldProvider.d() && !handle.w()
 
-    override val isBrightOutside: Boolean get() = !isDarkOutside
+    /**
+     * @agent claude-opus-5-6
+     */
+    override val isBrightOutside: Boolean get() = handle.worldProvider.d() && handle.w()
 
     override val dayTime: Long get() = handle.dayTime
 
@@ -239,8 +253,6 @@ internal class LevelView private constructor(val handle: World) : Level, SharedL
     companion object {
         const val WORLD_HEIGHT = 256
         private const val NETHER_ID = -1
-        private const val NIGHT_START = 13000L
-        private const val NIGHT_END = 23000L
         private const val END_ID = 1
 
         private val levels: ConcurrentMap<World, LevelView> = MapMaker().weakKeys().weakValues().makeMap()

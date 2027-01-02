@@ -21,13 +21,14 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.healthShare
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 
 /**
- * Under 12 health: a stew from the hotbar used, and with [Rules.instantSoup] the bowl dropped the tick after; on
- * a server without instant soup the stew is eaten. An empty hotbar is refilled from the inventory first, backing off
- * for the moment that takes.
+ * At three fifths of its health: a stew from the hotbar used, and with [Rules.instantSoup] the bowl dropped the tick
+ * after; on a server without instant soup the stew is eaten. An empty hotbar is refilled from the inventory first,
+ * backing off for the moment that takes.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
@@ -43,9 +44,12 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
     override val heals: Boolean
         get() = true
 
+    /**
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean {
         if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has(::isStew)) return false
-        val low = fight.player.health <= LOW_HEALTH * fight.style.heal
+        val low = fight.player.healthShare <= 0.6f * fight.style.heal.toFloat()
         return low || hotbarStews(fight) == 0 && fight.distance() > REFILL_DISTANCE
     }
 
@@ -125,10 +129,6 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
     }
 
     private companion object {
-        /**
-         * Health, not a share: stews heal a fixed 3.5 hearts.
-         */
-        const val LOW_HEALTH = 12.0
         const val REFILL_DISTANCE = 4.0
     }
 }

@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Components, Item, ItemKind, ItemStack, Recipes};
+use super::{Components, Item, ItemKind, ItemStack};
 use crate::world::BlockState;
 use rustc_hash::FxHashMap;
 
@@ -38,7 +38,6 @@ pub struct Catalog {
     by_name: FxHashMap<Box<str>, Item>,
     blocks: Box<[Box<str>]>,
     entities: Box<[Box<str>]>,
-    recipes: Recipes,
 }
 
 impl Catalog {
@@ -54,7 +53,6 @@ impl Catalog {
                 max_stack: 1,
                 ..Components::default()
             },
-            recipes: Recipes::new(&by_name),
             kinds: items.iter().map(ItemKind::of).collect(),
             items: items.into(),
             by_name,
@@ -63,8 +61,12 @@ impl Catalog {
         }
     }
 
-    pub fn recipes(&self) -> &Recipes {
-        &self.recipes
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
     }
 
     pub fn item(&self, name: &str) -> Option<Item> {

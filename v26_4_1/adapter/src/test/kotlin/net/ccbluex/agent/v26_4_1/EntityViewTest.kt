@@ -24,17 +24,30 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.world.entity.Enemy
+import net.ccbluex.agent.world.entity.Raider
 import net.minecraft.core.component.DataComponents
+import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.entity.Mob
+import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.entity.animal.cow.Cow
+import net.minecraft.world.entity.monster.Witch
+import net.minecraft.world.entity.monster.hoglin.Hoglin
+import net.minecraft.world.entity.monster.illager.Pillager
+import net.minecraft.world.entity.monster.piglin.Piglin
+import net.minecraft.world.entity.monster.piglin.PiglinBrute
 import net.minecraft.world.entity.monster.zombie.Zombie
+import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin
 import net.minecraft.world.entity.vehicle.boat.Boat
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.AttackRange
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -127,5 +140,30 @@ class EntityViewTest {
         val zombie = Zombie(EntityTypes.ZOMBIE, level)
         zombie.setItemSlot(EquipmentSlot.MAINHAND, sword)
         assertEquals(0.5 to 3.5, zombie.toAgent().let { it.minAttackReach to it.maxAttackReach })
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `the game says who is an enemy`() {
+        val level = TestLevel(TestWorld.flat())
+        fun isEnemy(mob: Mob): Boolean = (mob.toAgent() as? Enemy)?.isNeutral == false
+        val piglin = ZombifiedPiglin(EntityTypes.ZOMBIFIED_PIGLIN, level)
+        assertTrue(isEnemy(Zombie(level)) && isEnemy(Hoglin(EntityTypes.HOGLIN, level)))
+        assertFalse(isEnemy(Cow(EntityTypes.COW, level)) || isEnemy(piglin))
+        piglin.isAggressive = true
+        assertTrue(isEnemy(piglin))
+        piglin.isAggressive = false
+        val attacking = Identifier.withDefaultNamespace("attacking")
+        val speed = checkNotNull(piglin.getAttribute(Attributes.MOVEMENT_SPEED))
+        speed.addTransientModifier(AttributeModifier(attacking, 0.05, AttributeModifier.Operation.ADD_VALUE))
+        assertTrue(isEnemy(piglin))
+        val trader = Piglin(EntityTypes.PIGLIN, level)
+        assertFalse(isEnemy(trader))
+        trader.isAggressive = true
+        assertTrue(isEnemy(trader) && isEnemy(PiglinBrute(EntityTypes.PIGLIN_BRUTE, level)))
+        assertTrue(Pillager(EntityTypes.PILLAGER, level).toAgent() is Raider)
+        assertFalse(Witch(EntityTypes.WITCH, level).toAgent() is Raider)
     }
 }

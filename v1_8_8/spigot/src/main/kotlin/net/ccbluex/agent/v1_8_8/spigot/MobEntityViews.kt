@@ -29,7 +29,6 @@ import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.world.entity.ArmorStand
 import net.ccbluex.agent.world.entity.Creeper
 import net.ccbluex.agent.world.entity.EndCrystal
-import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.FishingHook
@@ -66,6 +65,7 @@ import net.minecraft.server.v1_8_R3.EntityMinecartAbstract
 import net.minecraft.server.v1_8_R3.EntityMinecartTNT
 import net.minecraft.server.v1_8_R3.EntityMonster
 import net.minecraft.server.v1_8_R3.EntityPig
+import net.minecraft.server.v1_8_R3.EntityPigZombie
 import net.minecraft.server.v1_8_R3.EntityProjectile
 import net.minecraft.server.v1_8_R3.EntityRabbit
 import net.minecraft.server.v1_8_R3.EntitySheep
@@ -90,7 +90,17 @@ private open class MobView(override val handle: EntityInsentient) : LivingEntity
     override val isLeashed: Boolean get() = handle.cc()
 }
 
-private open class EnemyView(handle: EntityInsentient) : MobView(handle), Enemy
+private open class EnemyView(handle: EntityInsentient) : MobView(handle), Enemy {
+    /**
+     * @agent claude-opus-5-6
+     */
+    override val isNeutral: Boolean
+        get() = when (val mob = handle) {
+            is EntityEnderman -> !mob.co()
+            is EntityPigZombie -> !mob.cm()
+            else -> false
+        }
+}
 
 private open class MonsterView(handle: EntityMonster) : EnemyView(handle), Monster
 
@@ -101,10 +111,6 @@ private class CreeperView(override val handle: EntityCreeper) : MonsterView(hand
     private companion object {
         val FUSE: Field = EntityCreeper::class.java.getDeclaredField("fuseTicks").apply { isAccessible = true }
     }
-}
-
-private class EndermanView(override val handle: EntityEnderman) : MonsterView(handle), Enderman {
-    override val isCreepy: Boolean get() = handle.co()
 }
 
 private class SpiderView(handle: EntitySpider) : MonsterView(handle), Spider
@@ -162,6 +168,7 @@ private class AbstractBoatView(handle: EntityBoat) : EntityView(handle), Abstrac
  * Selects the most specific 1.8 [EntityView] wrapper for [entity].
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun createEntityView(entity: McEntity): EntityView = when {
     entity is EntityHuman -> PlayerView(entity)
@@ -173,7 +180,6 @@ internal fun createEntityView(entity: McEntity): EntityView = when {
     entity is EntityRabbit -> RabbitView(entity)
     entity is EntityAnimal -> AnimalView(entity)
     entity is EntityCreeper -> CreeperView(entity)
-    entity is EntityEnderman -> EndermanView(entity)
     entity is EntitySpider -> SpiderView(entity)
     entity is EntityZombie -> ZombieView(entity)
     entity is EntitySkeleton -> SkeletonView(entity)

@@ -186,3 +186,17 @@ fn refuses_what_does_not_fit() {
         Err(SectionError::State(999))
     );
 }
+
+/// @agent claude-opus-5-6
+#[test]
+fn another_registry_empties_the_world() {
+    let mut world = world(Mechanics::V26_4_1, LOW, HIGH, |_| STONE);
+    world.has_fast_lava = true;
+    let (revision, min_y) = (world.revision(), world.min_y());
+    let other = Arc::new(registry(Mechanics::V26_4_1));
+    world.set_registry(Arc::clone(&other));
+    assert!(Arc::ptr_eq(world.registry(), &other));
+    assert!(world.revision() > revision && world.has_fast_lava);
+    assert_eq!(world.min_y(), min_y);
+    assert!(!world.is_known(BlockPos::ZERO));
+}

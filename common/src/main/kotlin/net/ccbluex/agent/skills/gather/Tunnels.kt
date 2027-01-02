@@ -42,11 +42,12 @@ import java.util.function.Predicate
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.digStairsDown(direction: Direction, steps: Int): Int {
     for (step in 0 until steps) {
-        if (!body.player.isAlive || pickaxeTier() == 0) return step
+        if (!body.player.isAlive || !canGather(Resource.STONE)) return step
         val next = body.player.blockPosition().relative(direction).below()
         if (next.y <= body.level.minY + 5) return step
         if (!digStep(listOf(next.above(2), next.above(), next), next, "staircase")) return step
@@ -136,11 +137,12 @@ public suspend fun Agent.digStairsUp(direction: Direction, steps: Int): Int {
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.digTunnel(direction: Direction, length: Int, onStep: Predicate<BlockPos>): Int {
     for (step in 0 until length) {
-        if (!body.player.isAlive || pickaxeTier() == 0) return step
+        if (!body.player.isAlive || !canGather(Resource.STONE)) return step
         val next = body.player.blockPosition().relative(direction)
         if (!digStep(listOf(next.above(), next), next, "tunnel")) return step
         if (!onStep.test(next)) return step + 1

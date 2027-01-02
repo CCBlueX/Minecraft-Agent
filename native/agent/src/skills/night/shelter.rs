@@ -28,7 +28,6 @@ use crate::skills::{Agent, Menace};
 use crate::tick::{tick_within, wait_ticks};
 
 const MAX_TICKS: f32 = 60.0;
-const NIGHT_TICKS: u32 = 12_000;
 
 impl Agent {
     pub fn is_under_sky(&self) -> bool {
@@ -141,12 +140,12 @@ impl Agent {
 
     pub async fn heal(&self) {
         let _resting = Resting::start(self);
-        let health = || self.read(|body| body.vitals().health);
+        let health = || self.read(|body| body.vitals().health_share());
         let is_safe = self.shelter().await;
         let limit = if is_safe { 1200 } else { 200 };
         tick_within(limit, || {
             self.stand();
-            health() >= 16.0 || !self.is_alive()
+            health() >= 0.8 || !self.is_alive()
         })
         .await;
         self.leave_shelter().await;
@@ -158,7 +157,7 @@ impl Agent {
             return;
         }
         for _ in 0..3 {
-            if !self.is_night() || !self.is_alive() || self.shelter().await {
+            if !self.is_dark_outside() || !self.is_alive() || self.shelter().await {
                 break;
             }
             wait_ticks(20).await;
@@ -168,9 +167,9 @@ impl Agent {
     }
 
     pub async fn wait_for_morning(&self) {
-        tick_within(NIGHT_TICKS, || {
+        tick_within(12_000, || {
             self.stand();
-            !self.is_night() || !self.is_alive()
+            !self.is_dark_outside() || !self.is_alive()
         })
         .await;
         let is_quiet = || {
@@ -178,8 +177,7 @@ impl Agent {
             self.read(|body| {
                 let mut entities = body.entities().iter();
                 entities.all(|entity| {
-                    let name = body.catalog().entity_name(entity.kind);
-                    Menace::of(name).is_none()
+                    Menace::of(entity, body.catalog()).is_none()
                         || entity.distance_to(pos) > 24.0
                         || (entity.pos.y - pos.y).abs() > 8.0
                 })

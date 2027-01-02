@@ -21,6 +21,7 @@ use super::score::{Score, Scores};
 use crate::item::{Catalog, ItemKind};
 use crate::math::{Aabb, DVec3};
 use crate::navigation::Rotation;
+use crate::skills::shoot::Launcher;
 use crate::skills::{AttackReach, Entity, Hand};
 
 /// @agent claude-opus-5-6
@@ -71,7 +72,7 @@ impl Opponent {
         let foe = match catalog.entity_name(entity.kind) {
             "player" => Foe::Player,
             "creeper" => Foe::Creeper,
-            "skeleton" | "stray" | "bogged" | "parched" | "pillager" => Foe::Archer,
+            _ if Launcher::of(&living.main_hand, catalog).is_some() => Foe::Archer,
             _ => Foe::Mob,
         };
         Some(Self {

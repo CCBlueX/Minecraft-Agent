@@ -30,7 +30,6 @@ import net.ccbluex.agent.world.entity.ArmorStand
 import net.ccbluex.agent.world.entity.Camel
 import net.ccbluex.agent.world.entity.Creeper
 import net.ccbluex.agent.world.entity.EndCrystal
-import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.FishingHook
@@ -42,6 +41,7 @@ import net.ccbluex.agent.world.entity.Monster
 import net.ccbluex.agent.world.entity.Pig
 import net.ccbluex.agent.world.entity.Projectile
 import net.ccbluex.agent.world.entity.Rabbit
+import net.ccbluex.agent.world.entity.Raider
 import net.ccbluex.agent.world.entity.Sheep
 import net.ccbluex.agent.world.entity.Spider
 import net.ccbluex.agent.world.entity.ThrownEnderpearl
@@ -49,9 +49,12 @@ import net.ccbluex.agent.world.entity.Zombie
 import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.ItemStack
 import kotlin.math.roundToInt
+import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.Entity as McEntity
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
 import net.minecraft.world.entity.Mob as McMob
+import net.minecraft.world.entity.NeutralMob
+import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.animal.Animal as McAnimal
 import net.minecraft.world.entity.animal.camel.Camel as McCamel
 import net.minecraft.world.entity.animal.cow.AbstractCow as McAbstractCow
@@ -66,6 +69,8 @@ import net.minecraft.world.entity.monster.Creeper as McCreeper
 import net.minecraft.world.entity.monster.Enderman as McEnderman
 import net.minecraft.world.entity.monster.Enemy as McEnemy
 import net.minecraft.world.entity.monster.Monster as McMonster
+import net.minecraft.world.entity.monster.Witch as McWitch
+import net.minecraft.world.entity.monster.piglin.Piglin as McPiglin
 import net.minecraft.world.entity.monster.skeleton.AbstractSkeleton as McAbstractSkeleton
 import net.minecraft.world.entity.monster.spider.Spider as McSpider
 import net.minecraft.world.entity.monster.zombie.Zombie as McZombie
@@ -74,6 +79,7 @@ import net.minecraft.world.entity.projectile.FishingHook as McFishingHook
 import net.minecraft.world.entity.projectile.Projectile as McProjectile
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow as McAbstractArrow
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl as McThrownEnderpearl
+import net.minecraft.world.entity.raid.Raider as McRaider
 import net.minecraft.world.entity.vehicle.boat.AbstractBoat as McAbstractBoat
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart as McAbstractMinecart
 import net.minecraft.world.entity.vehicle.minecart.MinecartTNT as McMinecartTNT
@@ -114,7 +120,19 @@ private open class MobView(override val handle: McMob) : LivingEntityView(handle
     override val isLeashed: Boolean get() = handle.isLeashed
 }
 
-private open class EnemyView(handle: McMob) : MobView(handle), Enemy
+private open class EnemyView(handle: McMob) : MobView(handle), Enemy {
+    /**
+     * @agent claude-opus-5-6
+     */
+    override val isNeutral: Boolean
+        get() = (handle is NeutralMob || handle is McPiglin) && !handle.isAggressive &&
+            (handle as? McEnderman)?.isCreepy != true &&
+            handle.getAttribute(Attributes.MOVEMENT_SPEED)?.hasModifier(ATTACKING) != true
+
+    private companion object {
+        val ATTACKING: Identifier = Identifier.withDefaultNamespace("attacking")
+    }
+}
 
 private open class MonsterView(handle: McMonster) : EnemyView(handle), Monster
 
@@ -127,9 +145,10 @@ private class CreeperView(override val handle: McCreeper) : MonsterView(handle),
     }
 }
 
-private class EndermanView(override val handle: McEnderman) : MonsterView(handle), Enderman {
-    override val isCreepy: Boolean get() = handle.isCreepy
-}
+/**
+ * @agent claude-opus-5-6
+ */
+private class RaiderView(handle: McRaider) : MonsterView(handle), Raider
 
 private class SpiderView(handle: McSpider) : MonsterView(handle), Spider
 
@@ -161,6 +180,7 @@ private class ArmorStandView(override val handle: McArmorStand) : LivingEntityVi
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun createEntityView(entity: McEntity): Entity = when {
     entity is McPlayer -> PlayerView(entity)
@@ -171,9 +191,9 @@ internal fun createEntityView(entity: McEntity): Entity = when {
     entity is McPig -> PigView(entity)
     entity is McAbstractCow -> CowView(entity)
     entity is McRabbit -> RabbitView(entity)
-    entity is McAnimal -> AnimalView(entity)
+    entity is McAnimal && entity !is McEnemy -> AnimalView(entity)
     entity is McCreeper -> CreeperView(entity)
-    entity is McEnderman -> EndermanView(entity)
+    entity is McRaider && entity !is McWitch -> RaiderView(entity)
     entity is McSpider -> SpiderView(entity)
     entity is McZombie -> ZombieView(entity)
     entity is McAbstractSkeleton -> SkeletonView(entity)

@@ -18,20 +18,43 @@
  */
 
 use crate::math::{BlockPos, DVec3};
-use crate::skills::{Menace, sees};
+use crate::skills::{Entity, Living, Menace, sees};
 use crate::testing::{AIR, STONE};
+use crate::tests::item::{catalog_with, stack};
 use crate::tests::skills::puppet::{CREEPER, Theater, ZOMBIE};
 use rstest::rstest;
 
 /// @agent claude-opus-5-6
 #[rstest]
-#[case("zombie", Some(Menace::Brawler))]
-#[case("creeper", Some(Menace::Creeper))]
-#[case("skeleton", Some(Menace::Archer))]
-#[case("enderman", None)]
-#[case("cow", None)]
-fn names_tell_what_attacks(#[case] name: &str, #[case] menace: Option<Menace>) {
-    assert_eq!(Menace::of(name), menace);
+#[case("zombie", true, "stick", Some(Menace::Brawler))]
+#[case("zombie", true, "crossbow", Some(Menace::Brawler))]
+#[case("creeper", true, "stick", Some(Menace::Creeper))]
+#[case("skeleton", true, "crossbow", Some(Menace::Archer))]
+#[case("skeleton", true, "iron_sword", Some(Menace::Brawler))]
+#[case("drowned", true, "trident", Some(Menace::Archer))]
+#[case("blaze", true, "stick", Some(Menace::Archer))]
+#[case("frostbite", true, "ice_ball", Some(Menace::Archer))]
+#[case("frostbite", true, "stick", Some(Menace::Brawler))]
+#[case("custom_boss", true, "stick", Some(Menace::Brawler))]
+#[case("enderman", false, "stick", None)]
+#[case("zombie", false, "stick", None)]
+#[case("cow", false, "stick", None)]
+fn the_host_tells_what_attacks(
+    #[case] name: &str,
+    #[case] is_enemy: bool,
+    #[case] held: &str,
+    #[case] menace: Option<Menace>,
+) {
+    let entity = Entity {
+        living: Some(Box::new(Living {
+            is_enemy,
+            main_hand: stack(held, 1),
+            ..Living::default()
+        })),
+        ..Entity::default()
+    };
+    let catalog = catalog_with(Vec::new(), &[name]);
+    assert_eq!(Menace::of(&entity, &catalog), menace);
 }
 
 /// @agent claude-opus-5-6

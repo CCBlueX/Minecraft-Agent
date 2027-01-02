@@ -19,7 +19,11 @@
 
 package net.ccbluex.agent.pathfinder
 
+import net.ccbluex.agent.v26_4_1.VanillaPack
+import net.ccbluex.agent.v26_4_1.defineFuels
 import net.ccbluex.agent.v26_4_1.defineGameTypes
+import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.world.item.Recipes
 import net.minecraft.SharedConstants
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.data.registries.VanillaRegistries
@@ -35,6 +39,7 @@ import net.minecraft.tags.TagLoader
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 public object MinecraftBootstrap {
 
@@ -42,6 +47,7 @@ public object MinecraftBootstrap {
         SharedConstants.tryDetectVersion()
         Bootstrap.bootStrap()
         defineGameTypes()
+        defineFuels { pack.burnTicks(it) }
         BuiltInRegistries.DATA_COMPONENT_INITIALIZERS
             .build(VanillaRegistries.createWorldLookup())
             .forEach { it.apply() }
@@ -52,8 +58,17 @@ public object MinecraftBootstrap {
             .forEach { it.apply() }
     }
 
+    private val pack by lazy { VanillaPack.load().join() }
+
+    /**
+     * The recipes of the game.
+     */
+    public val recipes: Recipes by lazy {
+        ensureInitialized()
+        pack.recipes.toAgent()
+    }
+
     public fun ensureInitialized() {
         bootstrapped
     }
-
 }

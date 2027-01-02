@@ -19,12 +19,13 @@
 
 use super::super::kit::{self, item};
 use super::{Deed, Fighter, REACH, Using};
-use crate::item::{Catalog, Click, Inventory, ItemKind, ItemStack, Menu, OFFHAND};
+use crate::item::{Catalog, Click, Inventory, ItemKind, ItemStack, Menu, OFFHAND, Recipes};
 use crate::math::{Aabb, BlockPos, DVec3, Direction};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
 use crate::skills::{AttackReach, Body, Entity, Hand, Vitals};
 use crate::testing::{AIR, CHARGED_ANCHOR, COBWEB, OBSIDIAN, PLANKS, RESPAWN_ANCHOR, STONE};
+use crate::world::Environment;
 use std::sync::Arc;
 
 /// @agent claude-opus-5-6
@@ -137,6 +138,10 @@ impl Body for Fighter {
         kit::catalog()
     }
 
+    fn recipes(&self) -> &Arc<Recipes> {
+        Recipes::empty()
+    }
+
     fn vitals(&self) -> &Vitals {
         &self.vitals
     }
@@ -153,8 +158,8 @@ impl Body for Fighter {
         &self.entities
     }
 
-    fn day_time(&self) -> u64 {
-        0
+    fn environment(&self) -> Environment {
+        self.environment
     }
 
     fn attack_strength(&self) -> f32 {
@@ -181,6 +186,10 @@ impl Body for Fighter {
 
     fn destroy_ticks(&self, _: usize, _: u16) -> f32 {
         f32::INFINITY
+    }
+
+    fn drops_for(&self, _: &ItemStack, _: u16) -> bool {
+        false
     }
 
     fn break_ticks(&self) -> Arc<[f32]> {

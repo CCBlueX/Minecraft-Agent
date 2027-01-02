@@ -59,6 +59,7 @@ pub struct Components {
     pub charge: Option<Charge>,
     pub can_throw: bool,
     pub flight_duration: u8,
+    pub burn_ticks: u32,
 }
 
 impl Components {

@@ -47,13 +47,14 @@ use azalea::protocol::packets::game::{
     ServerboundGamePacket, ServerboundPlayerAction, ServerboundPunch, ServerboundSetCarriedItem,
 };
 use azalea::registry::builtin::{Attribute, MobEffect};
-use minecraft_agent::item::{self, Offer};
-use minecraft_agent::math::{self, Direction};
+use minecraft_agent::item::{self, Offer, Recipes};
+use minecraft_agent::math::{self, Direction, block_pos};
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
 use minecraft_agent::skills::{AttackReach, Effect, EffectKind, Entity as Seen, Screen, Vitals};
-use minecraft_agent::world::{BlockFlag, BlockKind, Mechanics};
+use minecraft_agent::world::{BlockFlag, BlockKind, Environment, Mechanics};
 use std::mem;
+use std::sync::Arc;
 
 /// @agent claude-opus-5-6
 pub(crate) struct Limbs {
@@ -71,7 +72,7 @@ pub(crate) struct Limbs {
     items: item::Inventory,
     menu: item::Menu,
     vitals: Vitals,
-    day_time: u64,
+    environment: Environment,
     cooldowns: Cooldowns,
     offers: Vec<Offer>,
     attack_strength: f32,
@@ -81,6 +82,7 @@ pub(crate) struct Limbs {
     hands: Hands,
     digging: Digging,
     destroy_speed: DestroySpeed,
+    recipes: Arc<Recipes>,
     is_creative: bool,
     deaths: u32,
     dead_ticks: u8,
@@ -120,7 +122,7 @@ impl Default for Limbs {
             items: item::Inventory::default(),
             menu: item::Menu::default(),
             vitals: Vitals::default(),
-            day_time: 0,
+            environment: Environment::default(),
             cooldowns: Cooldowns::default(),
             offers: Vec::new(),
             attack_strength: 1.0,
@@ -130,6 +132,7 @@ impl Default for Limbs {
             hands: Hands::default(),
             digging: Digging::default(),
             destroy_speed: DestroySpeed::default(),
+            recipes: Arc::default(),
             is_creative: false,
             deaths: 0,
             dead_ticks: 0,
@@ -198,7 +201,9 @@ impl Limbs {
         self.is_creative = bot.abilities.instant_break;
         self.cooldowns.clone_from(bot.cooldowns);
         self.offers.clone_from(&bot.offers.0);
-        self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
+        let feet = azalea_pos(block_pos(self.player.pos));
+        let biome = || bot.holder.shared.read().get_biome_id(feet);
+        self.environment = bot.dimension.environment(bot.sky, biome);
         let attributes = &*bot.attributes;
         let (health, absorption, hunger, air, active, bed) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
@@ -218,8 +223,9 @@ impl Limbs {
             hurt_time: bot.looks.map_or(0, |looks| looks.hurt_time),
             last_hurt_by: bot.looks.and_then(|looks| looks.hurt_by),
         };
-        self.destroy_speed =
-            DestroySpeed::new(attributes, active, self.inventory.held_item(), &self.player);
+        let held = self.inventory.held_item();
+        self.destroy_speed = DestroySpeed::new(attributes, active, held, &self.player, bot.blocks);
+        self.recipes.clone_from(&bot.recipe_book.recipes);
         self.is_sneaking = bot.movement.trying_to_crouch;
         let range = component(self.inventory.held_item());
         self.attack_reach = attack_reach(range, Some(attributes), Some(*bot.game_mode));

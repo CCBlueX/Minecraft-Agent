@@ -29,9 +29,10 @@ import net.ccbluex.agent.navigation.walkTo
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.buildingBlocks
 import net.ccbluex.agent.skills.dig
+import net.ccbluex.agent.skills.gather.Resource
+import net.ccbluex.agent.skills.gather.canGather
 import net.ccbluex.agent.skills.gather.digStairsUp
 import net.ccbluex.agent.skills.gather.isSafeToDig
-import net.ccbluex.agent.skills.gather.pickaxeTier
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.lookAbout
@@ -41,7 +42,6 @@ import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockKind
-import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Mob
@@ -159,11 +159,14 @@ public suspend fun Agent.waitForMorning() {
     }
 }
 
+/**
+ * @agent claude-opus-5-6
+ */
 private fun hasDawnThreat(player: Player, level: Level): Boolean =
     level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(24.0)) { mob ->
         val pos = mob.blockPosition()
         val nearSurface = pos.y >= level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, pos.x, pos.z) - 2
-        mob.isAlive && mob is Enemy && (mob !is Enderman || mob.isCreepy) &&
+        mob.isAlive && mob is Enemy && !mob.isNeutral &&
             abs(mob.y - player.y) <= 6.0 && nearSurface
     }.isNotEmpty()
 
@@ -313,6 +316,7 @@ public fun canDigIn(level: BlockGetter, top: BlockPos): Boolean {
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
@@ -324,7 +328,7 @@ public suspend fun Agent.climbOut(handDepth: Int = Int.MAX_VALUE): Boolean {
         val feet = player.blockPosition()
         val surface = body.level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, feet.x, feet.z)
         if (surface <= feet.y + 1) return true
-        val hasPickaxe = pickaxeTier() > 0
+        val hasPickaxe = canGather(Resource.STONE)
         if (!hasPickaxe && surface - feet.y > handDepth) {
             listener.step(
                 "has no pickaxe to climb out from ${feet.toShortString()}, " +

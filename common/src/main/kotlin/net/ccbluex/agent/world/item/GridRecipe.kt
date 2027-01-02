@@ -17,11 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-package net.ccbluex.agent.skills.craft
-
-import net.ccbluex.agent.ExperimentalAgentApi
-import net.ccbluex.agent.world.item.Item
-import net.ccbluex.agent.world.item.ItemStack
+package net.ccbluex.agent.world.item
 
 /**
  * How [count] of [result] are crafted: [cells] of a grid [width] wide, row by row, each the items that may lie there
@@ -29,8 +25,7 @@ import net.ccbluex.agent.world.item.ItemStack
  *
  * @agent claude-opus-5-5
  */
-@ExperimentalAgentApi
-public class GridRecipe(
+public data class GridRecipe(
     public val result: Item,
     public val count: Int,
     public val width: Int,
@@ -60,4 +55,18 @@ public class GridRecipe(
     }
 
     override fun toString(): String = "${count}x $result"
+
+    public companion object {
+
+        /**
+         * A recipe whose [ingredients] may lie anywhere, in the smallest grid that holds them.
+         *
+         * @agent claude-opus-5-6
+         */
+        @JvmStatic
+        public fun shapeless(result: Item, count: Int, ingredients: List<Set<Item>>): GridRecipe {
+            val width = if (ingredients.size <= 4) ingredients.size.coerceIn(1, 2) else 3
+            return GridRecipe(result, count, width, ingredients + List((-ingredients.size).mod(width)) { null })
+        }
+    }
 }

@@ -23,13 +23,13 @@ use crate::memory::get;
 use crate::numbers::{movement, position};
 use crate::player::{self, MotionTraits};
 use crate::senses::Senses;
-use minecraft_agent::item::{Catalog, Click, Inventory, Menu, OFFHAND};
+use minecraft_agent::item::{Catalog, Click, Inventory, ItemStack, Menu, OFFHAND, Recipes};
 use minecraft_agent::math::{BlockPos, DVec3};
 use minecraft_agent::navigation::{self, LookPurpose, Pace, Rotation, Turning};
 use minecraft_agent::pathfinder::walk::Step;
 use minecraft_agent::simulation::{Input, Motion, MotionTraits as Traits, Player};
 use minecraft_agent::skills::{AttackReach, Body, Entity, Hand, Vitals};
-use minecraft_agent::world::Mechanics;
+use minecraft_agent::world::{Environment, Mechanics};
 use std::ffi::c_void;
 use std::sync::Arc;
 
@@ -141,6 +141,7 @@ impl Puppet {
             senses: Senses {
                 catalog,
                 vitals: Vitals::default(),
+                environment: Environment::default(),
                 inventory: Inventory::default(),
                 entities: Vec::new(),
             },
@@ -235,6 +236,10 @@ impl Body for Puppet {
         &self.senses.catalog
     }
 
+    fn recipes(&self) -> &Arc<Recipes> {
+        Recipes::empty()
+    }
+
     fn vitals(&self) -> &Vitals {
         &self.senses.vitals
     }
@@ -251,8 +256,8 @@ impl Body for Puppet {
         &self.senses.entities
     }
 
-    fn day_time(&self) -> u64 {
-        0
+    fn environment(&self) -> Environment {
+        self.senses.environment
     }
 
     fn attack_strength(&self) -> f32 {
@@ -278,6 +283,10 @@ impl Body for Puppet {
 
     fn destroy_ticks(&self, _: usize, _: u16) -> f32 {
         f32::INFINITY
+    }
+
+    fn drops_for(&self, _: &ItemStack, _: u16) -> bool {
+        false
     }
 
     fn break_ticks(&self) -> Arc<[f32]> {

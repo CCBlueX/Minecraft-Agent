@@ -112,8 +112,11 @@ internal class WebEscape : Technique(Skill.WEB_ESCAPE, 85, 40) {
     private var since = 0L
     private var pouredAt = 0L
 
+    /**
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean = fight.hands.has { it.isOf(Items.WATER_BUCKET) } &&
-        fight.mayPlace(fight.player.blockPosition()) && webbed(fight)
+        !fight.environment.waterEvaporates && fight.mayPlace(fight.player.blockPosition()) && webbed(fight)
 
     private fun webbed(fight: BuiltInFight): Boolean {
         val feet = fight.player.blockPosition()

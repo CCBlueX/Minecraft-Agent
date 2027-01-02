@@ -330,7 +330,8 @@ impl Technique for Anchor {
     }
 
     fn can_use(&mut self, scene: &mut Scene) -> bool {
-        if !has_charge(scene, ItemKind::Glowstone) {
+        let is_safe_here = scene.body.environment().respawn_anchor_works;
+        if is_safe_here || !has_charge(scene, ItemKind::Glowstone) {
             return false;
         }
         let (target, life) = (scene.target, scene.life());

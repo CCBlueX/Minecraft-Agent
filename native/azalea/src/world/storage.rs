@@ -17,14 +17,14 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::blocks::{placed_shape, registry};
+use crate::blocks::placed_shape;
 use crate::vec::block_pos;
 use azalea::block::BlockState;
 use azalea::core::position::ChunkPos;
 use azalea::world::chunk::storage::ChunkStorageTrait;
 use azalea::world::{Chunk, Section};
 use minecraft_agent::math::IVec3;
-use minecraft_agent::world::{CELLS, Cell, Palette, PlacedShape, SectionPos, World};
+use minecraft_agent::world::{CELLS, Cell, Palette, PlacedShape, Registry, SectionPos, World};
 use parking_lot::RwLock;
 use rustc_hash::FxHashSet;
 use std::sync::Arc;
@@ -39,22 +39,34 @@ pub(super) struct WatchedChunks {
 }
 
 impl WatchedChunks {
-    pub(super) fn new(chunks: Box<dyn ChunkStorageTrait>) -> Self {
+    pub(super) fn new(chunks: Box<dyn ChunkStorageTrait>, registry: &Arc<Registry>) -> Self {
         let (min_y, height) = (chunks.min_y(), chunks.height() as i32);
-        let world = World::new(Arc::clone(registry()), min_y, height);
+        let world = World::new(Arc::clone(registry), min_y, height);
         let mut watched = Self {
             world: Arc::new(RwLock::new(world)),
             columns: FxHashSet::default(),
             sweep_at: 0,
             chunks,
         };
-        for pos in watched.chunks() {
-            if let Some(chunk) = watched.chunks.get(pos) {
-                watched.copy(*pos, &chunk.read(), None);
+        watched.copy_all();
+        watched
+    }
+
+    pub(super) fn set_registry(&mut self, registry: &Arc<Registry>) {
+        if Arc::ptr_eq(self.world.read().registry(), registry) {
+            return;
+        }
+        self.world.write().set_registry(Arc::clone(registry));
+        self.copy_all();
+    }
+
+    fn copy_all(&mut self) {
+        for pos in self.chunks() {
+            if let Some(chunk) = self.chunks.get(pos) {
+                self.copy(*pos, &chunk.read(), None);
             }
         }
-        watched.columns = watched.chunks().into_iter().copied().collect();
-        watched
+        self.columns = self.chunks().into_iter().copied().collect();
     }
 
     pub(super) fn world(&self) -> &Arc<RwLock<World>> {

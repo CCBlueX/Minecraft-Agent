@@ -28,6 +28,7 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffects
+import net.ccbluex.agent.world.entity.healthShare
 
 /**
  * Eats a golden apple when low, backing off; walls itself in first when it carries blocks and the target is close. A
@@ -117,12 +118,15 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         return true
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     private fun isRushedWhileEating(fight: BuiltInFight, elapsed: Long): Boolean {
         val target = fight.target ?: return false
         if (!fight.hasLineOfSight(target)) return false
         val dist = fight.distance()
         val critical = fight.player.health <= 4f && elapsed >= 14
-        return fight.player.health >= ABORT_HP && dist < ABORT_DISTANCE ||
+        return fight.player.healthShare >= 0.7f && dist < ABORT_DISTANCE ||
             !critical && dist < URGENT_ABORT_DISTANCE && elapsed < EAT_FINISH_COMMIT
     }
 
@@ -138,7 +142,6 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         const val SAFE_DISTANCE = 6.0
         const val POP_SAFE_DISTANCE = 5.0
         const val ABSORB_SAFE_DISTANCE = 11.0
-        const val ABORT_HP = 14f
         const val ABORT_DISTANCE = 4.2
         const val URGENT_ABORT_DISTANCE = 3.2
         const val EAT_FINISH_COMMIT = 22

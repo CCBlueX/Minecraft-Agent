@@ -24,8 +24,8 @@ use crate::pathfinder::terrain::{Passage, Rules, Terrain};
 use crate::simulation::{Input, Motion, MotionTraits, Player};
 use crate::skills::{Agent, AttackReach, Screen, Vitals};
 use crate::testing::{AIR, STONE, world};
-use crate::tests::item::{item, stack};
-use crate::world::Mechanics;
+use crate::tests::item::{item, recipes, stack};
+use crate::world::{Environment, Mechanics};
 use std::sync::{Arc, Mutex};
 
 /// @agent claude-opus-5-6
@@ -54,6 +54,11 @@ impl Theater {
             },
             entities: Vec::new(),
             day_time: 1000,
+            environment: Environment {
+                can_sleep: true,
+                ..Environment::default()
+            },
+            recipes: Arc::clone(recipes()),
             actions: Vec::new(),
             screen: Screen::default(),
             world,
@@ -62,6 +67,8 @@ impl Theater {
             input: Input::default(),
             using: None,
             destroying: None,
+            burning: 0,
+            cooking: 0,
             stall: None,
             reach: 4.5,
             attack_reach: AttackReach {

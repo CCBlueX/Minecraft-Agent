@@ -23,6 +23,7 @@ use azalea::block::fluid_state::FluidKind;
 use azalea::block::{self, BlockTrait, fluid_state};
 use azalea::registry::builtin;
 use azalea::registry::holder::default::VANILLA_TAGS;
+use azalea::registry::holder::tags::TagContents;
 use azalea::registry::tags::blocks as tags;
 use minecraft_agent::math::Direction;
 use minecraft_agent::world::{
@@ -33,29 +34,32 @@ use std::sync::{Arc, LazyLock};
 
 /// @agent claude-opus-5-6
 pub fn registry() -> &'static Arc<Registry> {
-    static REGISTRY: LazyLock<Arc<Registry>> = LazyLock::new(|| {
-        let mut shapes = Shapes::default();
-        let mut blocks: Vec<Block> = Vec::new();
-        let mut last = None;
-        let states = (0..=u32::from(block::BlockState::MAX_ID))
-            .filter_map(|id| block::BlockState::try_from(id).ok())
-            .map(|state| {
-                if last.replace(state.as_block_kind()) != Some(state.as_block_kind()) {
-                    blocks.push(block(state.to_trait()));
-                }
-                block_state(state, blocks.len() as u16 - 1, &mut shapes)
-            })
-            .collect();
-        let registry = Registry::new(Mechanics::V26_4_1, blocks, states, shapes.into_shapes());
-        Arc::new(registry.expect("azalea's states name their own blocks and shapes"))
-    });
+    static REGISTRY: LazyLock<Arc<Registry>> = LazyLock::new(|| registry_with(&VANILLA_TAGS));
     &REGISTRY
 }
 
 /// @agent claude-opus-5-6
-fn block(block: &dyn BlockTrait) -> Block {
+pub(super) fn registry_with(tags: &TagContents) -> Arc<Registry> {
+    let mut shapes = Shapes::default();
+    let mut blocks: Vec<Block> = Vec::new();
+    let mut last = None;
+    let states = (0..=u32::from(block::BlockState::MAX_ID))
+        .filter_map(|id| block::BlockState::try_from(id).ok())
+        .map(|state| {
+            if last.replace(state.as_block_kind()) != Some(state.as_block_kind()) {
+                blocks.push(block(state.to_trait(), tags));
+            }
+            block_state(state, blocks.len() as u16 - 1, &mut shapes)
+        })
+        .collect();
+    let registry = Registry::new(Mechanics::V26_4_1, blocks, states, shapes.into_shapes());
+    Arc::new(registry.expect("azalea's states name their own blocks and shapes"))
+}
+
+/// @agent claude-opus-5-6
+fn block(block: &dyn BlockTrait, tags: &TagContents) -> Block {
     let behavior = block.behavior();
-    let kinds = kinds(block.as_block_kind(), block.id());
+    let kinds = kinds(block.as_block_kind(), block.id(), tags);
     let is_bed = kinds.contains(BlockKind::Bed) && block.id() != "straw_bed";
     let is_springy = is_bed || block.id() == "shelf_mushroom";
     Block {

@@ -56,7 +56,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         val dist = fight.distance()
-        if (dist > RANGE || fight.body.level.dimension() == Level.NETHER || !fight.player.onGround()) return false
+        if (dist > RANGE || fight.environment.respawnAnchorWorks || !fight.player.onGround()) return false
         val safeHp = Striking.life(fight.player) > SELF_BLAST_MIN_HP ||
             fight.hands.offHand.protectsFromDeath && Striking.life(fight.player) > 5.0 ||
             Striking.life(fight.player) > COVERED_MIN_HP && coverSide(fight) != null
@@ -213,9 +213,11 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
          * Center of a nearby respawn anchor that threatens the fighter more than [target], else null.
          *
          * @agent gemini-4-neon
+         * @agent claude-opus-5-6
          */
         fun nearbyThreat(fight: BuiltInFight, here: Vec3, target: LivingEntity): Vec3? {
             if (fight.runner.active?.kind == Skill.ANCHOR || Skill.ANCHOR !in fight.rules.skills) return null
+            if (fight.environment.respawnAnchorWorks) return null
             val level = fight.body.level
             val feet = fight.player.blockPosition()
             val targetPos = target.position()

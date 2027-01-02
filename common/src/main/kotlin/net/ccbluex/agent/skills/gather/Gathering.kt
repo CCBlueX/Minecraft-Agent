@@ -23,18 +23,19 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.canHarvest
 import net.ccbluex.agent.world.block.BlockTags
-import net.ccbluex.agent.world.entity.Inventory
 import java.util.Locale
 import java.util.function.Predicate
 
 /**
  * Mines [count] blocks of [resource] in sight that [allows] lets it, nearest first, and picks up what they drop; with
- * none in sight it looks further, see [search]. Stops once it no longer carries a pickaxe that mines it, as one that
+ * none in sight it looks further, see [search]. Stops once it no longer carries a tool it drops for, as one that
  * broke on the way. Whether it mined any, or got somewhere new to look.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
@@ -46,7 +47,7 @@ public suspend fun Agent.gather(
     val skipped = HashSet<BlockPos>()
     var mined = 0
     while (body.player.isAlive && mined < count && skipped.size < 12) {
-        if (pickaxeTier() < resource.tier) return mined > 0
+        if (!canGather(resource)) return mined > 0
         val target = findBlock(resource, skipped, allows) ?: break
         if (!mine(target)) {
             skipped += target
@@ -58,17 +59,15 @@ public suspend fun Agent.gather(
         listener.step("gathered ${resource.name.lowercase(Locale.ROOT)} x$mined")
         return true
     }
-    return body.player.isAlive && pickaxeTier() >= resource.tier && search(resource, allows)
+    return body.player.isAlive && canGather(resource) && search(resource, allows)
 }
 
 /**
- * The best pickaxe carried: 0 none, 1 wood or gold, 2 stone, 3 iron, 4 diamond or netherite.
+ * Whether [resource] drops its items for something the agent carries.
  *
- * @agent claude-opus-5-5
- * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-internal fun Agent.pickaxeTier(): Int =
-    (0 until Inventory.INVENTORY_SIZE).maxOf { Resource.pickaxeTier(body.player.inventory.getItem(it).item) }
+internal fun Agent.canGather(resource: Resource): Boolean = resource.state?.let(::canHarvest) ?: true
 
 /**
  * The nearest block of [resource] a player could see that [allows] lets it mine: ores and stone in a wall, logs of a

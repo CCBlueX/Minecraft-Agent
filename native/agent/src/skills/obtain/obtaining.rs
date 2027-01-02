@@ -18,9 +18,12 @@
  */
 
 use super::{Step, Stock};
-use crate::item::{Click, Item};
-use crate::skills::{Agent, Obstacle};
+use crate::item::{Click, Item, ItemStack};
+use crate::skills::{Agent, Obstacle, Resource};
 use crate::tick::next_tick;
+use rustc_hash::FxHashMap;
+use std::sync::Arc;
+use strum::IntoEnumIterator;
 
 const MAX_FAILURES: u32 = 8;
 const JUNK: [&str; 12] = [
@@ -47,15 +50,28 @@ impl Agent {
 
     pub async fn obtain_any(&self, items: &[Item], count: u32) -> Result<(), Obstacle> {
         let catalog = self.catalog();
-        let mut failures = 0;
+        let states = Resource::iter().map(|resource| (resource, self.state_of(resource)));
+        let states: FxHashMap<Resource, Option<u16>> = states.collect();
+        let (mut failures, mut repeats, mut last) = (0, 0, None);
+        let (mut doubted, mut refused) = (Vec::new(), Vec::new());
         loop {
+            let recipes = match refused.is_empty() {
+                true => self.recipes(),
+                false => Arc::new(self.recipes().without(&refused)),
+            };
             let has_table = self.find_station("crafting_table").is_some();
             let has_furnace = self.find_station("furnace").is_some();
             let is_below = !self.is_under_sky();
             self.look_around().await;
             let sources = self.sources(|sources| sources.clone());
             let step = self.read(|body| {
+                let drops_for = |resource, stack: &ItemStack| {
+                    let state = states[&resource];
+                    state.is_some_and(|state| body.drops_for(stack, state))
+                };
                 let stock = Stock {
+                    recipes: &recipes,
+                    drops_for: &drops_for,
                     sources: &sources,
                     catalog: &catalog,
                     inventory: body.inventory(),
@@ -69,14 +85,32 @@ impl Agent {
                 return Ok(());
             };
             self.step(step.show(&catalog).to_string());
-            let Err(obstacle) = self.take_step(step).await else {
-                failures = 0;
-                continue;
+            let taken = self.take_step(&step).await;
+            repeats = match last.as_ref() == Some(&step) {
+                true => repeats + 1,
+                false => 0,
+            };
+            let obstacle = match (taken, &step) {
+                (Ok(()), Step::Gather(resource, _)) if repeats > 1 => Obstacle::NotFound(*resource),
+                (Ok(()), _) => {
+                    if let Step::Craft(recipe, _) = &step {
+                        doubted.retain(|doubted| doubted != recipe);
+                    }
+                    (failures, last) = (0, Some(step));
+                    continue;
+                }
+                (Err(obstacle), _) => obstacle,
             };
             self.step(obstacle.to_string());
             failures += 1;
             if obstacle == Obstacle::Died || failures > MAX_FAILURES {
                 return Err(obstacle);
+            }
+            if let (Step::Craft(recipe, _), Obstacle::Refused(_)) = (step, &obstacle) {
+                match doubted.contains(&recipe) {
+                    true => refused.push(recipe),
+                    false => doubted.push(recipe),
+                }
             }
             match obstacle {
                 Obstacle::Full => self.throw_junk(items).await,
@@ -105,8 +139,8 @@ impl Agent {
         }
     }
 
-    async fn take_step(&self, step: Step) -> Result<(), Obstacle> {
-        match step {
+    async fn take_step(&self, step: &Step) -> Result<(), Obstacle> {
+        match *step {
             Step::Gather(resource, count) => self.gather(resource, count).await,
             Step::Hunt(prey, item, count) => self.hunt(prey, item, count).await,
             Step::Grow(crop, count) => {
@@ -129,7 +163,7 @@ impl Agent {
                 times,
                 ..
             } => self.trade(trader, index, times).await,
-            Step::Craft(recipe, times) => self.craft(&recipe, times).await,
+            Step::Craft(ref recipe, times) => self.craft(recipe, times).await,
             Step::Smelt(input, count) => self.smelt(input, count).await,
         }
     }

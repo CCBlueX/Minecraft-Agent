@@ -30,14 +30,15 @@ use azalea::ecs::query::QueryData;
 use azalea::entity::indexing::EntityIdIndex;
 use azalea::entity::metadata::{
     AbstractAgeableBaby, AbstractEntityShiftKeyDown, AbstractLiving, AbstractLivingUsingItem,
-    CustomName, Health, Invisible, ItemItem, PlayerAbsorption, SheepSheared, Sprinting,
+    AbstractMonster, Aggressive, Creepy, CustomName, Health, Invisible, ItemItem, PlayerAbsorption,
+    SheepSheared, Sprinting,
 };
 use azalea::entity::{
     ActiveEffects, EntityKindComponent, LocalEntity, LookDirection, Physics, Position,
 };
 use azalea::local_player::TabList;
 use azalea::player::GameProfileComponent;
-use azalea::registry::builtin::Attribute;
+use azalea::registry::builtin::{Attribute, EntityKind};
 use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::navigation::Rotation;
 use minecraft_agent::simulation::Ascent;
@@ -69,6 +70,9 @@ pub(crate) struct Seen {
     profile: Option<&'static GameProfileComponent>,
     is_invisible: Option<&'static Invisible>,
     is_living: Has<AbstractLiving>,
+    is_monster: Has<AbstractMonster>,
+    is_aggressive: Option<&'static Aggressive>,
+    is_creepy: Option<&'static Creepy>,
 }
 
 impl SeenItem<'_, '_> {
@@ -76,6 +80,25 @@ impl SeenItem<'_, '_> {
         let profile = &self.profile?.0;
         let listed = players.and_then(|players| players.get(&profile.uuid));
         Some(listed.map_or(GameMode::Survival, |listed| listed.gamemode))
+    }
+
+    /// What the game calls an `Enemy`, without those that nobody provoked.
+    fn is_enemy(&self) -> bool {
+        let is_aggressive = self.is_aggressive.is_some_and(|aggressive| **aggressive);
+        let is_attacking = self.attributes.is_some_and(|all| all.is_attacking);
+        match **self.kind {
+            EntityKind::Enderman => is_attacking || self.is_creepy.is_some_and(|creepy| **creepy),
+            EntityKind::ZombifiedPiglin => is_attacking || is_aggressive,
+            EntityKind::Piglin => is_aggressive,
+            EntityKind::Slime
+            | EntityKind::MagmaCube
+            | EntityKind::Phantom
+            | EntityKind::Ghast
+            | EntityKind::Hoglin
+            | EntityKind::Shulker
+            | EntityKind::EnderDragon => true,
+            _ => self.is_monster,
+        }
     }
 
     fn living(&self, players: Option<&TabList>) -> Living {
@@ -99,6 +122,7 @@ impl SeenItem<'_, '_> {
             hurt_time: looks.hurt_time,
             swing_time: looks.swing_time,
             swell: looks.swell,
+            is_enemy: self.is_enemy(),
             is_baby: self.is_baby.is_some_and(|is_baby| **is_baby),
             is_sheared: self.is_sheared.is_some_and(|is_sheared| **is_sheared),
             wool_color: looks.wool_color.filter(|_| self.is_sheared.is_some()),

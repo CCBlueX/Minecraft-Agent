@@ -69,7 +69,7 @@ what it left and which items ran short. With Litematica installed, `Placements.b
 
 Survival skills run on the same `Agent` (`@ExperimentalAgentApi`): `gather(Resource.IRON, count)` mines down and
 tunnels for a resource, `huntFor(Prey.FOOD)`, `craft(recipe)` and `smelt(input, count, fuels)` with `nextStep` planning the
-way to an item from the inventory alone, `farm(Farm(area))`, `fillLava()`, `shelter()` and `sleepThroughNight` for the night, `Dangers`
+way to an item from the inventory and the server's recipes (`body.recipes`), `farm(Farm(area))`, `fillLava()`, `shelter()` and `sleepThroughNight` for the night, `Dangers`
 as reflexes and `give(player, item, count)` to hand items to a teammate. `Options.canBoat`, `Options.canEat` and
 `Options.breakableBlocks` (`BreakableBlocks.NATURAL` leaves what players built) steer the walk; `AgentListener.step`
 reports what a skill is doing. A body implements `AgentBody.clickInventory` and `inventoryMenu` for the 2 by 2 grid.

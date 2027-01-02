@@ -36,5 +36,5 @@ pub use inventory::{EquipmentSlot, HOTBAR, Inventory, MAIN, OFFHAND};
 pub use kind::ItemKind;
 pub use menu::{Click, Menu, MenuKind};
 pub use offer::Offer;
-pub use recipes::{Recipe, Recipes};
+pub use recipes::{Recipe, Recipes, Smelting};
 pub use stack::{Enchantment, Item, ItemStack};

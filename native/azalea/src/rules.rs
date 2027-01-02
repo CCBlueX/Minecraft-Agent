@@ -22,7 +22,8 @@ use azalea::block::BlockState;
 use azalea::registry::builtin::BlockKind;
 use minecraft_agent::pathfinder::terrain::{self, Area, BlockRule, Host, Link};
 use minecraft_agent::world::Registry;
-use std::sync::{Arc, LazyLock};
+use parking_lot::Mutex;
+use std::sync::{Arc, LazyLock, Weak};
 
 /// @agent claude-opus-5-6
 pub trait Rules {
@@ -85,18 +86,48 @@ impl<T: Rules> Host for Server<'_, T> {
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
-pub struct SharedRules(pub(crate) Arc<terrain::Rules>);
+pub struct SharedRules {
+    vanilla: Arc<terrain::Rules>,
+    tagged: Arc<Mutex<Vec<(Weak<Registry>, Arc<terrain::Rules>)>>>,
+}
 
 impl SharedRules {
     pub fn new(rules: &impl Rules) -> Self {
-        Self(Arc::new(terrain::Rules::new(registry(), &Server(rules))))
+        Self::of(terrain::Rules::new(registry(), &Server(rules)))
+    }
+
+    fn of(vanilla: terrain::Rules) -> Self {
+        Self {
+            vanilla: Arc::new(vanilla),
+            tagged: Arc::default(),
+        }
+    }
+
+    /// The rules for the blocks of a server, whose tags may differ.
+    ///
+    /// @agent claude-opus-5-6
+    pub(crate) fn on(&self, blocks: &Arc<Registry>) -> Arc<terrain::Rules> {
+        if Arc::ptr_eq(blocks, registry()) {
+            return Arc::clone(&self.vanilla);
+        }
+        let mut tagged = self.tagged.lock();
+        tagged.retain(|(known, _)| known.strong_count() > 0);
+        let known = tagged
+            .iter()
+            .find(|(known, _)| known.as_ptr() == Arc::as_ptr(blocks));
+        if let Some((_, rules)) = known {
+            return Arc::clone(rules);
+        }
+        let rules = Arc::new(terrain::Rules::new(blocks, &*self.vanilla));
+        tagged.push((Arc::downgrade(blocks), Arc::clone(&rules)));
+        rules
     }
 }
 
 impl Default for SharedRules {
     fn default() -> Self {
-        static VANILLA: LazyLock<Arc<terrain::Rules>> =
-            LazyLock::new(|| Arc::new(terrain::Rules::vanilla(registry())));
-        Self(Arc::clone(&VANILLA))
+        static VANILLA: LazyLock<SharedRules> =
+            LazyLock::new(|| SharedRules::of(terrain::Rules::vanilla(registry())));
+        VANILLA.clone()
     }
 }

@@ -23,4 +23,4 @@ mod hunt;
 mod resource;
 
 pub use hunt::Prey;
-pub use resource::{Resource, pickaxe_tier};
+pub use resource::Resource;

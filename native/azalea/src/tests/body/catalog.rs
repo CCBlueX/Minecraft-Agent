@@ -20,7 +20,7 @@
 use crate::blocks::registry;
 use crate::body::catalog;
 use azalea::block::BlockState;
-use minecraft_agent::item::Item;
+use rstest::rstest;
 
 /// @agent claude-opus-5-6
 #[test]
@@ -33,27 +33,24 @@ fn every_block_has_its_name() {
 }
 
 /// @agent claude-opus-5-6
+#[rstest]
+#[case("coal", 1600)]
+#[case("oak_log", 300)]
+#[case("stick", 100)]
+#[case("lava_bucket", 20000)]
+#[case("crimson_planks", 0)]
+#[case("cobblestone", 0)]
+fn a_furnace_burns_it(#[case] name: &str, #[case] ticks: u32) {
+    let facts = catalog().item(name).and_then(|item| catalog().facts(item));
+    assert_eq!(facts.expect("an item").components.burn_ticks, ticks);
+}
+
+/// @agent claude-opus-5-6
 #[test]
-fn recipes_name_real_items() {
-    let catalog = catalog();
-    let item = |name: &str| catalog.item(name).unwrap_or(Item::AIR);
-    for name in [
-        "stick",
-        "crafting_table",
-        "furnace",
-        "torch",
-        "shield",
-        "bread",
-        "white_bed",
-        "oak_planks",
-        "wooden_pickaxe",
-        "stone_pickaxe",
-        "iron_pickaxe",
-        "diamond_chestplate",
-    ] {
-        assert_ne!(catalog.recipes().of(item(name)).count(), 0, "{name}");
-    }
-    let bread = catalog.facts(item("bread")).expect("bread");
-    let bread = &bread.components;
+fn bread_is_food() {
+    let bread = catalog()
+        .item("bread")
+        .and_then(|item| catalog().facts(item));
+    let bread = &bread.expect("bread").components;
     assert_eq!((bread.nutrition, bread.max_stack), (5, 64));
 }

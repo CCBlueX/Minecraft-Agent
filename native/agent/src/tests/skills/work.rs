@@ -18,11 +18,14 @@
  */
 
 use super::puppet::{FURNACE, IRON_ORE, LOG, TABLE, Theater};
+use crate::item::Smelting;
 use crate::math::{BlockPos, Direction};
 use crate::skills::{Agent, Depth, Resource};
 use crate::testing::{AIR, STONE, WATER};
+use crate::tests::item::{crafted, recipes};
 use crate::tick::requires;
 use rstest::rstest;
+use std::sync::Arc;
 
 /// @agent claude-opus-5-6
 fn with_ore() -> Theater {
@@ -126,6 +129,37 @@ pub fn a_pickaxe_is_crafted_at_a_table_of_its_own() {
 
 /// @agent claude-opus-5-6
 #[test]
+fn a_recipe_the_server_refuses_is_forgotten() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(0, "oak_log", 6), (1, "cobblestone", 8)]);
+    theater.puppet(|puppet| {
+        let stick = crafted("stick", 1, &["#"], ["cobblestone", ""]);
+        puppet.recipes = Arc::new(recipes().with(vec![stick], Vec::new()));
+    });
+    let done = theater.play(1500, |agent| async move {
+        agent.obtain("wooden_pickaxe", 1).await
+    });
+    assert_eq!(done, Ok(()));
+    assert_eq!(theater.count("wooden_pickaxe"), 1);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_recipe_that_works_is_used_again() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(0, "oak_log", 6)]);
+    let done = theater.play(600, |agent| async move {
+        agent.obtain("wooden_pickaxe", 3).await
+    });
+    let steps = theater.agent.take_steps();
+    assert_eq!(done, Ok(()), "{steps:?}");
+    let planks = steps.iter().filter(|step| *step == "craft 4 oak_planks");
+    assert!(planks.count() > 2, "{steps:?}");
+    assert_eq!(theater.count("wooden_pickaxe"), 3);
+}
+
+/// @agent claude-opus-5-6
+#[test]
 fn a_table_near_by_stays() {
     let table = BlockPos::new(5, 11, 3);
     let mut theater = Theater::new(BlockPos::new(0, 11, 0), |pos| match pos {
@@ -141,4 +175,30 @@ fn a_table_near_by_stays() {
     });
     assert_eq!(done, Ok(()));
     assert_eq!(theater.puppet(|puppet| puppet.state(table)), TABLE);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_furnace_makes_what_its_recipe_says() {
+    let mut theater = Theater::new(BlockPos::new(0, 11, 0), |pos| match pos {
+        pos if pos == BlockPos::new(2, 11, 0) => FURNACE,
+        pos if pos.y <= 10 => STONE,
+        _ => AIR,
+    });
+    theater.give(&[(0, "raw_iron", 4), (1, "coal", 2)]);
+    let twice = |known: &Smelting| Smelting {
+        count: 2,
+        ticks: 20,
+        ..known.clone()
+    };
+    let smelting = recipes().smelting().iter().map(twice).collect();
+    let recipes = Arc::new(recipes().with(Vec::new(), smelting));
+    theater.puppet(|puppet| puppet.recipes = recipes);
+    let smelted = theater.play(400, |agent| async move {
+        let iron = agent.catalog().item("raw_iron").expect("an item");
+        agent.smelt(iron, 3).await
+    });
+    assert_eq!(smelted, Ok(()));
+    let left = ["raw_iron", "iron_ingot", "coal"].map(|name| theater.count(name));
+    assert_eq!(left, [1, 6, 1]);
 }

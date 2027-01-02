@@ -24,14 +24,18 @@ package net.ccbluex.agent.v26_4_1.fabric.gametest
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.navigation.BreakableBlocks
 import net.ccbluex.agent.navigation.Options
+import net.ccbluex.agent.skills.craft.Step
+import net.ccbluex.agent.skills.craft.craft
+import net.ccbluex.agent.skills.craft.nextStep
+import net.ccbluex.agent.skills.craft.smelt
 import net.ccbluex.agent.skills.gather.Resource
 import net.ccbluex.agent.skills.gather.explore
 import net.ccbluex.agent.skills.gather.gather
+import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.give
-import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.core.BlockPos
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.Items
@@ -94,6 +98,49 @@ internal val gatherStone: GameTestScope.() -> Unit = {
         check(stone >= 4) { "Carries $stone cobblestone, not 4" }
     } finally {
         fill(BlockPos(-6, -60, -6), BlockPos(6, -50, 6), "minecraft:air")
+    }
+}
+
+/**
+ * A survival agent next to a crafting table and a furnace makes an iron pickaxe out of raw iron, coal and logs, by the
+ * recipes the client knows.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val obtaining: GameTestScope.() -> Unit = {
+    run("clear $playerName")
+    fill(BlockPos(2, -60, 0), BlockPos(2, -60, 0), "minecraft:crafting_table")
+    fill(BlockPos(2, -60, 2), BlockPos(2, -60, 2), "minecraft:furnace")
+    awaitServer("block 2 -60 2 minecraft:furnace")
+    listOf("raw_iron 3", "coal", "oak_log 2").forEach { run("give $playerName minecraft:$it") }
+    moveTo(Vec3(0.5, -60.0, 0.5))
+    awaitServer("entity @a[nbt={Inventory:[{id:\"minecraft:oak_log\"}]}]")
+    lateinit var agent: TestAgent
+    context.onClient { agent = TestAgent(SURVIVAL_OPTIONS) }
+    try {
+        val last = agent.run(context, 2400, "Did not make an iron pickaxe") {
+            val inventory = body.player.inventory
+            val wanted = setOf(Items.IRON_PICKAXE.toAgent())
+            fun next() = nextStep(
+                wanted, 1, body.recipes, (0 until inventory.containerSize).map(inventory::getItem),
+                tableNear = true, furnaceNear = true,
+            )
+            var step = next()
+            while (true) {
+                val made = when (val now = step) {
+                    is Step.Craft -> craft(now.recipe, now.times)
+                    is Step.Smelt -> smelt(now.input, now.count, now.fuels)
+                    else -> 0
+                }
+                if (made == 0) break
+                step = next()
+            }
+            step
+        }
+        check(last == null) { "Stopped at $last" }
+        check(carried(Items.IRON_PICKAXE) == 1) { "Carries no iron pickaxe" }
+    } finally {
+        fill(BlockPos(2, -60, 0), BlockPos(2, -60, 2), "minecraft:air")
     }
 }
 

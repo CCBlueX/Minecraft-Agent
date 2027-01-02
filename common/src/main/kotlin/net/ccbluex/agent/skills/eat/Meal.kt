@@ -72,20 +72,10 @@ internal enum class Meal(val priority: Int, val cooldown: Int, val use: Use) {
     companion object {
 
         /**
-         * Health below which a golden apple is eaten whatever the share.
-         */
-        const val GAPPLE_HP = 10f
-
-        /**
          * Health share (times the fighting style's heal) under which a golden apple is eaten.
          */
         const val GAPPLE_SHARE = 0.4
         const val SPLASH_SHARE = 0.5
-
-        /**
-         * Health (times the fighting style's heal) at or below which soup is drunk.
-         */
-        const val SOUP_HP = 12.0
 
         /**
          * Whether a golden apple's effects still run.

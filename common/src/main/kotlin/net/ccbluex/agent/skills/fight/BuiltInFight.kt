@@ -30,6 +30,7 @@ import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.shoot.Archer
+import net.ccbluex.agent.world.Environment
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -60,6 +61,7 @@ internal class BuiltInFight(
 ) : RuledFight {
 
     val player: Player get() = body.player
+    val environment: Environment get() = body.level.environment(player.blockPosition())
     val style: FightingStyle get() = personality.fighting
     val use: SkillLevel.Use = skillLevel.use(rules.blastWeight)
     val hands = Hands(body, rules.oldCombat)

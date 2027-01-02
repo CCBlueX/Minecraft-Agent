@@ -126,6 +126,32 @@ class EatingTest {
         assertFalse(Eat.mayHeal(agent))
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `golden apples and soup wait for a share of the health`() {
+        fun eats(food: ItemStack, health: Float, maxHealth: Double): Boolean {
+            val level = TestLevel(TestWorld.flat())
+            val player = level.player(TestWorld.feet(0, 1, 0))
+            checkNotNull(player.getAttribute(McAttributes.MAX_HEALTH)).baseValue = maxHealth
+            player.health = health
+            player.inventory.setItem(0, food)
+            val body = eatingBody(player, level).first
+            val agent = Agent(body, Navigator(body), Skills(eat = Eat.builtIn()), Personality.BALANCED)
+            agent.tick()
+            return checkNotNull(agent.skills.eat).wantsToEat
+        }
+        val limits = listOf(
+            Triple(Items.GOLDEN_APPLE, 20.0, 9.5f),
+            Triple(Items.GOLDEN_APPLE, 40.0, 19.5f),
+            Triple(Items.MUSHROOM_STEW, 20.0, 12f),
+            Triple(Items.MUSHROOM_STEW, 40.0, 24f),
+        )
+        for ((food, maxHealth, health) in limits) {
+            assertTrue(eats(ItemStack(food), health, maxHealth), "$food at $health of $maxHealth")
+            assertFalse(eats(ItemStack(food), health + 0.5f, maxHealth), "$food at ${health + 0.5f} of $maxHealth")
+        }
+    }
+
     @Test
     fun `interrupted hold meal is not marked eaten when food health and stack count stay the same`() {
         val level = TestLevel(TestWorld.flat())

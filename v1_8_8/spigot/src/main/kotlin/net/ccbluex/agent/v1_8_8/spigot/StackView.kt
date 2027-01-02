@@ -41,6 +41,7 @@ import net.minecraft.server.v1_8_R3.ItemGoldenApple
 import net.minecraft.server.v1_8_R3.ItemPotion
 import net.minecraft.server.v1_8_R3.Items
 import net.minecraft.server.v1_8_R3.MobEffectList
+import net.minecraft.server.v1_8_R3.TileEntityFurnace
 import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
 
 /**
@@ -154,6 +155,8 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
                 EnchantmentManager.a(handle, EnumMonsterType.UNDEFINED)
             return if (damage > 1f) damage else 0f
         }
+
+    override val burnTicks: Int get() = TileEntityFurnace.fuelTime(handle)
 
     override val fireworkFlightDuration: Int? get() = null
 

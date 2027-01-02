@@ -110,7 +110,7 @@ pub trait Host {
 #[derive(Debug)]
 pub struct Rules {
     classes: Box<[u16]>,
-    costs: Box<[f32]>,
+    blocks: Box<[BlockRule]>,
     areas: Box<[Area]>,
     links: Box<[Link]>,
     has_costs: bool,
@@ -121,6 +121,20 @@ pub struct Rules {
 struct Vanilla;
 
 impl Host for Vanilla {}
+
+impl Host for Rules {
+    fn rule(&self, state: u16, _: &Registry) -> BlockRule {
+        self.blocks[usize::from(state)]
+    }
+
+    fn areas(&self) -> Vec<Area> {
+        self.areas.to_vec()
+    }
+
+    fn links(&self) -> Vec<Link> {
+        self.links.to_vec()
+    }
+}
 
 impl Rules {
     pub fn vanilla(registry: &Registry) -> Self {
@@ -149,7 +163,7 @@ impl Rules {
             has_costs: rules.iter().any(|rule| rule.cost != 0.0)
                 || areas.iter().any(|area| area.rule.cost != 0.0),
             classes,
-            costs: rules.iter().map(|rule| rule.cost).collect(),
+            blocks: rules.into(),
             areas: areas.into(),
             links: links.into(),
         }
@@ -178,7 +192,7 @@ impl Rules {
     }
 
     pub(super) fn cost(&self, state: u16) -> f64 {
-        f64::from(self.costs[usize::from(state)])
+        f64::from(self.blocks[usize::from(state)].cost)
     }
 
     #[inline(always)]
@@ -192,7 +206,7 @@ impl Rules {
     }
 
     pub(crate) fn has_discounts(&self) -> bool {
-        self.costs.iter().any(|cost| *cost < 0.0)
+        self.blocks.iter().any(|rule| rule.cost < 0.0)
             || self.areas.iter().any(|area| area.rule.cost < 0.0)
             || self.links.iter().any(|link| link.cost < 0.0)
     }

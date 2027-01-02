@@ -20,10 +20,12 @@
 mod click;
 mod recipes;
 
-use crate::item::{Catalog, Components, EquipmentSlot, Item, ItemFacts, ItemStack};
+use crate::item::{
+    Catalog, Components, EquipmentSlot, Item, ItemFacts, ItemStack, Recipe, Recipes, Smelting,
+};
 use std::sync::{Arc, LazyLock};
 
-const ITEMS: [(&str, u32, u32, u8); 56] = [
+const ITEMS: [(&str, u32, u32, u8); 59] = [
     ("air", 64, 0, 0),
     ("oak_log", 64, 0, 0),
     ("oak_planks", 64, 0, 0),
@@ -68,6 +70,7 @@ const ITEMS: [(&str, u32, u32, u8); 56] = [
     ("water_bucket", 1, 0, 0),
     ("bone_meal", 64, 0, 0),
     ("egg", 16, 0, 0),
+    ("ice_ball", 16, 0, 0),
     ("diamond_sword", 1, 1561, 0),
     ("chainmail_boots", 1, 195, 0),
     ("iron_boots", 1, 195, 0),
@@ -80,6 +83,68 @@ const ITEMS: [(&str, u32, u32, u8); 56] = [
     ("firework_rocket", 64, 0, 0),
     ("crossbow", 1, 465, 0),
     ("trident", 1, 250, 0),
+    ("iron_block", 64, 0, 0),
+    ("iron_nugget", 64, 0, 0),
+];
+
+const PLANKS: &str = "oak_planks|birch_planks";
+
+const CRAFTED: [(&str, u32, &[&str], [&str; 2]); 29] = [
+    ("oak_planks", 4, &["#"], ["oak_log", ""]),
+    ("birch_planks", 4, &["#"], ["birch_log", ""]),
+    ("stick", 4, &["#", "#"], [PLANKS, ""]),
+    ("crafting_table", 1, &["##", "##"], [PLANKS, ""]),
+    ("chest", 1, &["###", "# #", "###"], [PLANKS, ""]),
+    ("furnace", 1, &["###", "# #", "###"], ["cobblestone", ""]),
+    ("torch", 4, &["#", "/"], ["coal|charcoal", "stick"]),
+    (
+        "wooden_pickaxe",
+        1,
+        &["###", " / ", " / "],
+        [PLANKS, "stick"],
+    ),
+    (
+        "stone_pickaxe",
+        1,
+        &["###", " / ", " / "],
+        ["cobblestone", "stick"],
+    ),
+    (
+        "iron_pickaxe",
+        1,
+        &["###", " / ", " / "],
+        ["iron_ingot", "stick"],
+    ),
+    (
+        "diamond_pickaxe",
+        1,
+        &["###", " / ", " / "],
+        ["diamond", "stick"],
+    ),
+    ("wooden_sword", 1, &["#", "#", "/"], [PLANKS, "stick"]),
+    ("stone_sword", 1, &["#", "#", "/"], ["cobblestone", "stick"]),
+    ("iron_sword", 1, &["#", "#", "/"], ["iron_ingot", "stick"]),
+    ("diamond_sword", 1, &["#", "#", "/"], ["diamond", "stick"]),
+    ("wooden_hoe", 1, &["##", " /", " /"], [PLANKS, "stick"]),
+    ("iron_helmet", 1, &["###", "# #"], ["iron_ingot", ""]),
+    ("diamond_helmet", 1, &["###", "# #"], ["diamond", ""]),
+    ("iron_boots", 1, &["# #", "# #"], ["iron_ingot", ""]),
+    ("shield", 1, &["#/#", "###", " # "], [PLANKS, "iron_ingot"]),
+    ("shears", 1, &[" #", "# "], ["iron_ingot", ""]),
+    ("bread", 1, &["###"], ["wheat", ""]),
+    ("white_wool", 1, &["##", "##"], ["string", ""]),
+    ("white_bed", 1, &["###", "///"], ["white_wool", PLANKS]),
+    ("black_bed", 1, &["###", "///"], ["black_wool", PLANKS]),
+    ("iron_block", 1, &["###", "###", "###"], ["iron_ingot", ""]),
+    ("iron_nugget", 9, &["#"], ["iron_ingot", ""]),
+    ("iron_ingot", 9, &["#"], ["iron_block", ""]),
+    ("iron_ingot", 1, &["###", "###", "###"], ["iron_nugget", ""]),
+];
+
+const SMELTED: [(&str, &str); 3] = [
+    ("raw_iron", "iron_ingot"),
+    ("beef", "cooked_beef"),
+    ("oak_log|birch_log", "charcoal"),
 ];
 
 /// @agent claude-opus-5-6
@@ -124,7 +189,13 @@ fn components(name: &str) -> Components {
         },
         name => Components {
             blocks_attacks: name == "shield",
+            can_throw: name == "trident",
             is_harmful: name == "rotten_flesh",
+            burn_ticks: match name {
+                "coal" | "charcoal" => 1600,
+                "oak_log" | "birch_log" | "oak_planks" | "birch_planks" => 300,
+                _ => 0,
+            },
             ..weapon(0.0, 4.0)
         },
     }
@@ -151,6 +222,42 @@ pub fn catalog_with(blocks: Vec<Box<str>>, entities: &[&str]) -> Arc<Catalog> {
 pub fn catalog() -> &'static Arc<Catalog> {
     static CATALOG: LazyLock<Arc<Catalog>> = LazyLock::new(|| catalog_with(Vec::new(), &[]));
     &CATALOG
+}
+
+/// @agent claude-opus-5-6
+fn items(names: &str) -> Arc<[Item]> {
+    names.split('|').map(item).collect()
+}
+
+/// @agent claude-opus-5-6
+pub fn crafted(name: &str, count: u32, rows: &[&str], keys: [&str; 2]) -> Recipe {
+    let cells = rows.iter().flat_map(|row| row.chars());
+    let cells = cells.map(|key| match key {
+        '#' => Some(items(keys[0])),
+        '/' => Some(items(keys[1])),
+        _ => None,
+    });
+    Recipe {
+        result: item(name),
+        count,
+        width: rows[0].len(),
+        cells: cells.collect(),
+    }
+}
+
+/// @agent claude-opus-5-6
+pub fn recipes() -> &'static Arc<Recipes> {
+    static RECIPES: LazyLock<Arc<Recipes>> = LazyLock::new(|| {
+        let crafting = CRAFTED.map(|(name, count, rows, keys)| crafted(name, count, rows, keys));
+        let smelting = SMELTED.map(|(input, result)| Smelting {
+            input: items(input),
+            result: item(result),
+            count: 1,
+            ticks: 200,
+        });
+        Arc::new(Recipes::new(crafting.into(), smelting.into()))
+    });
+    &RECIPES
 }
 
 /// @agent claude-opus-5-6

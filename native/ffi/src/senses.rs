@@ -23,6 +23,7 @@ use crate::item::{Components, Effect, Enchantment, ItemStack, Span, Stacks};
 use crate::memory::{array, free, get, get_mut, write};
 use minecraft_agent::item::{Catalog, Inventory, OFFHAND};
 use minecraft_agent::skills;
+use minecraft_agent::world::Environment;
 use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 
@@ -30,6 +31,7 @@ use std::sync::Arc;
 pub struct Senses {
     pub catalog: Arc<Catalog>,
     pub vitals: skills::Vitals,
+    pub environment: Environment,
     pub inventory: Inventory,
     pub entities: Vec<skills::Entity>,
 }
@@ -47,6 +49,7 @@ impl Senses {
             count: OFFHAND as u32 + 1,
         };
         vitals.show(stacks, &mut self.vitals)?;
+        self.environment = vitals.into();
         self.inventory.selected = selected as usize;
         let own = own.of(stacks.stacks, "inventory slots")?;
         for (stack, shown) in own.iter().zip(&mut self.inventory.slots) {
@@ -64,6 +67,7 @@ impl Senses {
 impl Display for Senses {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         writeln!(f, "{:?}", self.vitals)?;
+        writeln!(f, "{:?}", self.environment)?;
         writeln!(f, "holds {}", self.inventory.selected)?;
         let slots = self.inventory.slots.iter().enumerate();
         for (slot, stack) in slots.filter(|(_, stack)| !stack.is_empty()) {
@@ -84,6 +88,7 @@ pub unsafe extern "C" fn ma_senses_new(catalog: *const Arc<Catalog>, out: *mut *
         let senses = Senses {
             catalog: get(catalog, "the catalog")?.clone(),
             vitals: skills::Vitals::default(),
+            environment: Environment::default(),
             inventory: Inventory::default(),
             entities: Vec::new(),
         };

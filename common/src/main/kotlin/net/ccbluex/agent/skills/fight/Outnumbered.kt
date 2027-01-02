@@ -25,6 +25,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.healthShare
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -76,25 +77,28 @@ public class Outnumbered(private val targets: Targets) {
     private var triggerTicks = 0
     private var clearTicks = 0
 
+    /**
+     * @agent claude-opus-5-6
+     */
     public fun tick(agent: Agent) {
         ticks++
         val self = agent.body.player
-        val hp = self.health
+        val health = self.healthShare
         val current = plan
         if (current == null) {
             val near = closeOpponents(agent.body, GROUP_RANGE)
-            val triggered = near.size >= MIN_GROUP && (hp < LOW_HP || isLosing())
+            val triggered = near.size >= MIN_GROUP && (health < LOW || isLosing())
             triggerTicks = if (triggered) triggerTicks + 1 else 0
-            if (triggerTicks >= TRIGGER_TICKS) decide(agent, near, hp)
+            if (triggerTicks >= TRIGGER_TICKS) decide(agent, near, health)
             return
         }
         val near = closeOpponents(agent.body, CLEAR_RANGE)
         clearTicks = if (near.size < MIN_GROUP) clearTicks + 1 else 0
         val review = current is OutnumberedPlan.Focus && !current.target.isAlive || ticks - decidedAt >= REVIEW_TICKS
         when {
-            current is OutnumberedPlan.Retreat && hp >= HEALED_HP -> end(agent, "healed")
+            current is OutnumberedPlan.Retreat && health >= 0.8f -> end(agent, "healed")
             clearTicks >= CLEAR_TICKS -> end(agent, "one on one")
-            review && near.size >= MIN_GROUP -> decide(agent, near, hp)
+            review && near.size >= MIN_GROUP -> decide(agent, near, health)
         }
     }
 
@@ -126,7 +130,10 @@ public class Outnumbered(private val targets: Targets) {
 
     private fun isLosing() = targets.hitsLanded(TRADE_TICKS) < targets.hitsTaken(TRADE_TICKS)
 
-    private fun decide(agent: Agent, near: List<Player>, hp: Float) {
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun decide(agent: Agent, near: List<Player>, health: Float) {
         decidedAt = ticks
         group = near.mapTo(HashSet()) { it.scoreboardName }
         // The opponent farthest from its closest ally
@@ -136,16 +143,15 @@ public class Outnumbered(private val targets: Targets) {
         // Low on health it retreats, and keeps doing so until healed or the group stayed away; losing the trade with
         // health left, it takes on the one standing apart
         val retreating = plan as? OutnumberedPlan.Retreat
-        val retreat = if (retreating != null || hp < LOW_HP) retreatPoint(agent, near) ?: retreating?.point else null
+        val retreat = if (retreating != null || health < LOW) retreatPoint(agent, near) ?: retreating?.point else null
         val next = when {
             retreat != null -> OutnumberedPlan.Retreat(retreat)
             apart != null -> OutnumberedPlan.Focus(apart)
             else -> return end(agent, "no way out")
         }
         if (describe(next) != describe(plan)) {
-            agent.listener.decision(
-                "outnumbered", near.size.toDouble(), "hp=%.1f -> %s".format(Locale.ROOT, hp, describe(next)),
-            )
+            val reason = "hp=%.0f%% -> %s".format(Locale.ROOT, health * 100, describe(next))
+            agent.listener.decision("outnumbered", near.size.toDouble(), reason)
         }
         plan = next
     }
@@ -211,8 +217,7 @@ public class Outnumbered(private val targets: Targets) {
     private companion object {
         const val MIN_GROUP = 2
         const val GROUP_RANGE = 6.0
-        const val LOW_HP = 12f
-        const val HEALED_HP = 16f
+        const val LOW = 0.6f
         const val TRADE_TICKS = 60
         const val REVIEW_TICKS = 20
         const val TRIGGER_TICKS = 20

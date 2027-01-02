@@ -43,11 +43,13 @@ import net.minecraft.world.phys.Vec3
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal val sleeping: GameTestScope.() -> Unit = {
     run("clear $playerName")
     fill(BlockPos(-6, -60, -4), BlockPos(6, -55, 4), "minecraft:air")
     give("minecraft:white_bed")
+    run("gamerule minecraft:advance_time true")
     run("time set 18000")
     moveTo(Vec3(0.5, -60.0, 0.5))
     lateinit var agent: TestAgent
@@ -81,6 +83,7 @@ internal val sleeping: GameTestScope.() -> Unit = {
         awaitServer("block 1 -60 0 minecraft:cobblestone")
         awaitServer("block -1 -59 0 minecraft:cobblestone")
     } finally {
+        run("gamerule minecraft:advance_time false")
         run("time set day")
         run("tp $playerName 0.5 -60 3.5")
         fill(BlockPos(-6, -63, -4), BlockPos(6, -62, 4), "minecraft:dirt")

@@ -35,6 +35,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.ContainerInput
+import net.ccbluex.agent.world.item.GridRecipe
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items

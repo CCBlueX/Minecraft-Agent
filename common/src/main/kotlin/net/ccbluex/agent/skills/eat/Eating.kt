@@ -29,6 +29,7 @@ import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.healthShare
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.EnumMap
 import java.util.Locale
@@ -93,6 +94,9 @@ internal class Eating : Eat {
         }
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     private fun isWanted(meal: Meal, agent: Agent): Boolean {
         val player = agent.body.player
         val heal = agent.personality.fighting.heal
@@ -100,9 +104,9 @@ internal class Eating : Eat {
         if (meal != Meal.FOOD && !fightAllowsHeal(agent)) return false
         return when (meal) {
             Meal.SPLASH_HEAL -> share < Meal.SPLASH_SHARE * heal
-            Meal.SOUP -> player.health <= Meal.SOUP_HP * heal
+            Meal.SOUP -> player.healthShare <= 0.6f * heal.toFloat()
             Meal.GOLDEN_APPLE ->
-                (player.health < Meal.GAPPLE_HP || share < Meal.GAPPLE_SHARE * heal) && !Meal.stillBuffed(player)
+                (player.healthShare < 0.5f || share < Meal.GAPPLE_SHARE * heal) && !Meal.stillBuffed(player)
             Meal.FOOD -> {
                 val hunger = player.foodData.foodLevel
                 if (hunger >= FED) feeding = false

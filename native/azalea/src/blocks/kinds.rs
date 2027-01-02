@@ -17,8 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::tagged::CHECKED;
 use azalea::registry::builtin;
 use azalea::registry::holder::default::VANILLA_TAGS;
+use azalea::registry::holder::tags::TagContents;
 use azalea::registry::holder::tags::key::TagKey;
 use azalea::registry::tags::blocks as tags;
 use minecraft_agent::world::{BlockKind, BlockKinds};
@@ -79,7 +81,7 @@ const INTERACTIVE: [&str; 52] = [
     "chest",
 ];
 
-static TAGGED: LazyLock<[(BlockKind, &TagKey<builtin::BlockKind>); 25]> = LazyLock::new(|| {
+static CLASSES: LazyLock<[(BlockKind, &TagKey<builtin::BlockKind>); 21]> = LazyLock::new(|| {
     [
         (BlockKind::Door, tags::DOORS),
         (BlockKind::Trapdoor, tags::TRAPDOORS),
@@ -93,10 +95,6 @@ static TAGGED: LazyLock<[(BlockKind, &TagKey<builtin::BlockKind>); 25]> = LazyLo
         (BlockKind::Fire, tags::FIRE),
         (BlockKind::Button, tags::BUTTONS),
         (BlockKind::PressurePlate, tags::PRESSURE_PLATES),
-        (BlockKind::Climbable, tags::CLIMBABLE),
-        (BlockKind::SuppressesBounce, tags::SUPPRESSES_BOUNCE),
-        (BlockKind::BlocksFluidFlow, tags::BLOCKS_FLUID_FLOW),
-        (BlockKind::ResetsFallDistance, tags::FALL_DAMAGE_RESETTING),
         (BlockKind::Campfire, tags::CAMPFIRES),
         (BlockKind::Interactive, tags::BEDS),
         (BlockKind::Interactive, tags::BUTTONS),
@@ -143,12 +141,12 @@ fn named(name: &str) -> &'static [BlockKind] {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn kinds(block: builtin::BlockKind, name: &str) -> BlockKinds {
+pub(super) fn kinds(block: builtin::BlockKind, name: &str, sent: &TagContents) -> BlockKinds {
     let mut kinds = named(name).to_vec();
-    let tagged = TAGGED
-        .iter()
-        .filter(|(_, tag)| VANILLA_TAGS[*tag].contains(&block));
-    kinds.extend(tagged.map(|(kind, _)| *kind));
+    for (rows, tags) in [(&CLASSES[..], &*VANILLA_TAGS), (&CHECKED[..], sent)] {
+        let tagged = rows.iter().filter(|(_, tag)| tags[*tag].contains(&block));
+        kinds.extend(tagged.map(|(kind, _)| *kind));
+    }
     if name.ends_with("chest") && name != "ender_chest" {
         kinds.extend([BlockKind::Chest, BlockKind::Interactive]);
     }

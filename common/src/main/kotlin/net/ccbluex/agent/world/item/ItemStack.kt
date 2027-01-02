@@ -158,6 +158,11 @@ public abstract class ItemStack {
     public open val chargeTicks: Int get() = 0
 
     /**
+     * How many ticks of smelting one of it is good for in a furnace; 0 for what is no fuel.
+     */
+    public open val burnTicks: Int get() = 0
+
+    /**
      * What a charged crossbow shoots.
      */
     public open val chargedProjectiles: List<ItemStack> get() = emptyList()

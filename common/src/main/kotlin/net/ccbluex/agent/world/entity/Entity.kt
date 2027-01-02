@@ -239,6 +239,13 @@ public interface LivingEntity : Entity {
 }
 
 /**
+ * Its health out of the most it can have, 0 to 1.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val LivingEntity.healthShare: Float get() = health / maxHealth.coerceAtLeast(1f)
+
+/**
  * An item lying on the ground.
  *
  * @agent claude-opus-5-5

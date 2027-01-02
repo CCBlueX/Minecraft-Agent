@@ -24,6 +24,7 @@ use crate::skills::fight::{Fight, Rules};
 use crate::skills::void_rescue::VoidRescue;
 use crate::skills::{Agent, Personality, SkillLevel};
 use crate::testing::{AIR, STONE};
+use crate::world::Environment;
 use fastrand::Rng;
 
 /// @agent claude-opus-5-6
@@ -52,6 +53,7 @@ pub struct Scenario {
     pub ours: usize,
     pub theirs: usize,
     pub side: Side,
+    pub environment: Environment,
 }
 
 impl Ground {
@@ -218,6 +220,12 @@ impl Scenario {
             ours: 1,
             theirs: 1,
             side: Side::Normal,
+            environment: Environment {
+                is_dark_outside: false,
+                can_sleep: true,
+                respawn_anchor_works: false,
+                water_evaporates: false,
+            },
         }
     }
 

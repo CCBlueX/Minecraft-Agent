@@ -64,7 +64,7 @@ pub(super) fn listen_to_goto(
         let pos = block_pos(state.player.pos);
         let goal = Foreign {
             goal: Arc::clone(&event.goal),
-            terrain: terrains.at(world, &navigation.rules.0, passage, pos),
+            terrain: terrains.at(world, &navigation.rules, passage, pos),
         };
         navigation.walk_to(Arc::new(goal), Some(allows_mining(&event.opts)));
     }

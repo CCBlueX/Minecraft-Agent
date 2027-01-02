@@ -23,18 +23,20 @@ pub use theater::Theater;
 
 use crate::item::{
     Catalog, Click, EquipmentSlot, Inventory, Item, ItemStack, MAIN, Menu, MenuKind, OFFHAND,
+    Recipes,
 };
 use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
 use crate::skills::{AttackReach, Body, Entity, Hand, Living, Screen, Vitals};
-use crate::testing::{AIR, BED, BLUE_ICE, HONEY, ICE, SLIME, STONE, WOOL, world};
-use crate::tests::item::{catalog_with, item, stack};
-use crate::world::{Mechanics, World};
+use crate::testing::{AIR, BED, BLUE_ICE, COBWEB, HONEY, ICE, SLIME, STONE, WOOL, world};
+use crate::tests::item::{catalog_with, item, recipes, stack};
+use crate::world::{Environment, Mechanics, World};
 use std::sync::{Arc, LazyLock};
 
 pub const ZOMBIE: u16 = 3;
 pub const CREEPER: u16 = 4;
+pub const GHAST: u16 = 5;
 pub const LOG: u16 = ICE;
 pub const IRON_ORE: u16 = BLUE_ICE;
 pub const TABLE: u16 = SLIME;
@@ -58,6 +60,8 @@ pub struct Puppet {
     pub vitals: Vitals,
     pub entities: Vec<Entity>,
     pub day_time: u64,
+    pub environment: Environment,
+    pub recipes: Arc<Recipes>,
     pub actions: Vec<String>,
     pub screen: Screen,
     world: World,
@@ -66,6 +70,8 @@ pub struct Puppet {
     input: Input,
     using: Option<u32>,
     destroying: Option<(BlockPos, u32)>,
+    burning: u32,
+    cooking: u32,
     pub stall: Option<(usize, usize)>,
     pub reach: f64,
     pub attack_reach: AttackReach,
@@ -81,10 +87,33 @@ pub fn catalog() -> &'static Arc<Catalog> {
         for (state, name, _) in DROPS {
             names[usize::from(world.registry().state(state).block)] = name.into();
         }
-        names[usize::from(world.registry().state(BED).block)] = "red_bed".into();
-        catalog_with(names, &["item", "cow", "sheep", "zombie", "creeper"])
+        for (state, name) in [(BED, "red_bed"), (COBWEB, "cobweb")] {
+            names[usize::from(world.registry().state(state).block)] = name.into();
+        }
+        catalog_with(
+            names,
+            &["item", "cow", "sheep", "zombie", "creeper", "ghast"],
+        )
     });
     &CATALOG
+}
+
+/// @agent claude-opus-5-6
+pub fn drops_for(block: &str, stack: &ItemStack) -> bool {
+    let pickaxes = [
+        "wooden_pickaxe",
+        "stone_pickaxe",
+        "iron_pickaxe",
+        "diamond_pickaxe",
+    ];
+    let least = match block {
+        "stone" | "furnace" | "coal_ore" => 0,
+        "iron_ore" => 1,
+        "gold_ore" | "diamond_ore" => 2,
+        _ => return true,
+    };
+    let name = catalog().name(stack.item);
+    pickaxes[least..].contains(&name)
 }
 
 impl Puppet {
@@ -122,6 +151,7 @@ impl Puppet {
             item: None,
             living: Some(Box::new(Living {
                 health: 20.0,
+                is_enemy: [ZOMBIE, CREEPER, GHAST].contains(&kind),
                 ..Living::default()
             })),
         });
@@ -193,10 +223,7 @@ impl Puppet {
             .filter(|(_, slot)| !self.menu.slots[*slot].is_empty())
             .map(|(cell, slot)| (cell, self.menu.slots[slot].item))
             .collect();
-        let catalog = catalog();
-        let recipes = catalog.items(|_| true).into_iter();
-        let mut recipes = recipes.flat_map(|item| catalog.recipes().of(item));
-        let made = recipes.find(|recipe| {
+        let made = recipes().all().iter().find(|recipe| {
             let cells = recipe.cells.iter().enumerate();
             let cells = cells.filter_map(|(cell, items)| {
                 let cell = cell / recipe.width * width + cell % recipe.width;
@@ -215,7 +242,40 @@ impl Puppet {
         });
     }
 
+    fn shrink(&mut self, slot: usize) {
+        let stack = &mut self.menu.slots[slot];
+        *stack = match stack.count {
+            0 | 1 => ItemStack::default(),
+            count => ItemStack::new(stack.item, count - 1),
+        };
+    }
+
+    fn cook(&mut self) {
+        if self.menu.kind != MenuKind::Furnace {
+            return;
+        }
+        let recipes = Arc::clone(&self.recipes);
+        let Some(smelting) = recipes.smelted(self.menu.slots[0].item) else {
+            return;
+        };
+        if self.burning == 0 {
+            self.burning = catalog().components(&self.menu.slots[1]).burn_ticks;
+            self.shrink(1);
+        }
+        if self.burning == 0 {
+            return;
+        }
+        (self.burning, self.cooking) = (self.burning - 1, self.cooking + 1);
+        if self.cooking == smelting.ticks {
+            self.cooking = 0;
+            self.shrink(0);
+            let count = self.menu.slots[2].count + smelting.count;
+            self.menu.slots[2] = ItemStack::new(smelting.result, count);
+        }
+    }
+
     fn tick(&mut self) {
+        self.cook();
         let region = self.world.region(MIN, MAX);
         self.player.tick(&region, &self.motion, &self.input);
         let chest = self.inventory.get(EquipmentSlot::Chest.index()).item;
@@ -323,6 +383,10 @@ impl Body for Puppet {
         catalog()
     }
 
+    fn recipes(&self) -> &Arc<Recipes> {
+        &self.recipes
+    }
+
     fn vitals(&self) -> &Vitals {
         &self.vitals
     }
@@ -339,8 +403,11 @@ impl Body for Puppet {
         &self.entities
     }
 
-    fn day_time(&self) -> u64 {
-        self.day_time
+    fn environment(&self) -> Environment {
+        Environment {
+            is_dark_outside: (12_600..23_400).contains(&(self.day_time % 24_000)),
+            ..self.environment
+        }
     }
 
     fn cooldown(&self, _: usize) -> u32 {
@@ -365,6 +432,13 @@ impl Body for Puppet {
 
     fn destroy_ticks(&self, _: usize, _: u16) -> f32 {
         10.0
+    }
+
+    fn drops_for(&self, stack: &ItemStack, state: u16) -> bool {
+        drops_for(
+            catalog().block_name(self.world.registry().state(state)),
+            stack,
+        )
     }
 
     fn break_ticks(&self) -> Arc<[f32]> {

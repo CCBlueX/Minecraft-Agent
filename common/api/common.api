@@ -2062,6 +2062,7 @@ public abstract interface class net/ccbluex/agent/skills/AgentBody : net/ccbluex
 	public fun getLaunchMovement ()Lnet/ccbluex/agent/math/Vec3;
 	public fun getMaxAttackReach ()D
 	public fun getMinAttackReach ()D
+	public abstract fun getRecipes ()Lnet/ccbluex/agent/world/item/Recipes;
 	public abstract fun isCombat1_8 ()Z
 	public abstract fun isUsingItem ()Z
 	public fun players ()Ljava/util/List;
@@ -2295,39 +2296,17 @@ public final class net/ccbluex/agent/skills/build/BuildingKt {
 }
 
 public final class net/ccbluex/agent/skills/craft/CraftingKt {
-	public static final fun craft (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/craft/GridRecipe;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun craft (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/craft/GridRecipe;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun craft$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/skills/craft/GridRecipe;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun craft (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/world/item/GridRecipe;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun craft (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/world/item/GridRecipe;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun craft$default (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/world/item/GridRecipe;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun placeNearby (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/world/item/Item;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class net/ccbluex/agent/skills/craft/GridRecipe {
-	public fun <init> (Lnet/ccbluex/agent/world/item/Item;IILjava/util/List;)V
-	public final fun getCells ()Ljava/util/List;
-	public final fun getCount ()I
-	public final fun getHeight ()I
-	public final fun getIngredients ()Ljava/util/Map;
-	public final fun getNeedsTable ()Z
-	public final fun getResult ()Lnet/ccbluex/agent/world/item/Item;
-	public final fun getWidth ()I
-	public final fun timesFrom (Ljava/util/List;)I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class net/ccbluex/agent/skills/craft/GridRecipes {
-	public static final field INSTANCE Lnet/ccbluex/agent/skills/craft/GridRecipes;
-	public final fun getAll ()Ljava/util/List;
-	public final fun getLogs ()Ljava/util/Set;
-	public final fun getPlanks ()Ljava/util/Set;
-	public static final fun of (Lnet/ccbluex/agent/world/item/Item;)Ljava/util/List;
-}
-
 public final class net/ccbluex/agent/skills/craft/ObtainingKt {
-	public static final fun nextStep (Ljava/util/Set;ILjava/util/Map;ZZ)Lnet/ccbluex/agent/skills/craft/Step;
+	public static final fun nextStep (Ljava/util/Set;ILnet/ccbluex/agent/world/item/Recipes;Ljava/util/List;ZZ)Lnet/ccbluex/agent/skills/craft/Step;
 }
 
 public final class net/ccbluex/agent/skills/craft/SmeltingKt {
-	public static final fun burnTicks (Lnet/ccbluex/agent/world/item/Item;)I
 	public static final fun smelt (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Ljava/util/function/Predicate;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun smelt (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun smelt$default (Lnet/ccbluex/agent/skills/Agent;Ljava/util/Set;ILjava/util/List;Ljava/util/function/Predicate;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -2337,13 +2316,13 @@ public abstract interface class net/ccbluex/agent/skills/craft/Step {
 }
 
 public final class net/ccbluex/agent/skills/craft/Step$Craft : net/ccbluex/agent/skills/craft/Step {
-	public fun <init> (Lnet/ccbluex/agent/skills/craft/GridRecipe;I)V
-	public final fun component1 ()Lnet/ccbluex/agent/skills/craft/GridRecipe;
+	public fun <init> (Lnet/ccbluex/agent/world/item/GridRecipe;I)V
+	public final fun component1 ()Lnet/ccbluex/agent/world/item/GridRecipe;
 	public final fun component2 ()I
-	public final fun copy (Lnet/ccbluex/agent/skills/craft/GridRecipe;I)Lnet/ccbluex/agent/skills/craft/Step$Craft;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/craft/Step$Craft;Lnet/ccbluex/agent/skills/craft/GridRecipe;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/craft/Step$Craft;
+	public final fun copy (Lnet/ccbluex/agent/world/item/GridRecipe;I)Lnet/ccbluex/agent/skills/craft/Step$Craft;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/craft/Step$Craft;Lnet/ccbluex/agent/world/item/GridRecipe;IILjava/lang/Object;)Lnet/ccbluex/agent/skills/craft/Step$Craft;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getRecipe ()Lnet/ccbluex/agent/skills/craft/GridRecipe;
+	public final fun getRecipe ()Lnet/ccbluex/agent/world/item/GridRecipe;
 	public final fun getTimes ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -3258,7 +3237,6 @@ public final class net/ccbluex/agent/skills/gather/Prey : java/lang/Enum {
 
 public final class net/ccbluex/agent/skills/gather/Resource : java/lang/Enum {
 	public static final field COAL Lnet/ccbluex/agent/skills/gather/Resource;
-	public static final field Companion Lnet/ccbluex/agent/skills/gather/Resource$Companion;
 	public static final field DIAMOND Lnet/ccbluex/agent/skills/gather/Resource;
 	public static final field IRON Lnet/ccbluex/agent/skills/gather/Resource;
 	public static final field LOGS Lnet/ccbluex/agent/skills/gather/Resource;
@@ -3267,15 +3245,9 @@ public final class net/ccbluex/agent/skills/gather/Resource : java/lang/Enum {
 	public final fun getDepth ()Ljava/lang/Integer;
 	public final fun getDrops ()Ljava/util/Set;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public final fun getTier ()I
 	public final fun matches (Lnet/ccbluex/agent/world/block/BlockState;)Z
-	public static final fun pickaxeTier (Lnet/ccbluex/agent/world/item/Item;)I
 	public static fun valueOf (Ljava/lang/String;)Lnet/ccbluex/agent/skills/gather/Resource;
 	public static fun values ()[Lnet/ccbluex/agent/skills/gather/Resource;
-}
-
-public final class net/ccbluex/agent/skills/gather/Resource$Companion {
-	public final fun pickaxeTier (Lnet/ccbluex/agent/world/item/Item;)I
 }
 
 public final class net/ccbluex/agent/skills/gather/TunnelsKt {
@@ -3849,6 +3821,21 @@ public final class net/ccbluex/agent/world/EntityHitResult : net/ccbluex/agent/w
 	public fun getType ()Lnet/ccbluex/agent/world/HitResult$Type;
 }
 
+public final class net/ccbluex/agent/world/Environment {
+	public fun <init> (ZZZ)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun copy (ZZZ)Lnet/ccbluex/agent/world/Environment;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/world/Environment;ZZZILjava/lang/Object;)Lnet/ccbluex/agent/world/Environment;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCanSleep ()Z
+	public final fun getRespawnAnchorWorks ()Z
+	public final fun getWaterEvaporates ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class net/ccbluex/agent/world/FurnaceMenu : net/ccbluex/agent/world/ContainerMenu {
 }
 
@@ -3910,6 +3897,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public static final field TICKS_PER_DAY J
 	public abstract fun blockEntities (IILnet/ccbluex/agent/world/block/BlockEntityType;)Ljava/util/List;
 	public abstract fun dimension ()Ljava/lang/String;
+	public abstract fun environment (Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/world/Environment;
 	public abstract fun findBlocks (IIIILkotlin/jvm/functions/Function1;)Ljava/util/List;
 	public abstract fun getBlockCollisions (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Ljava/lang/Iterable;
 	public abstract fun getDayTime ()J
@@ -4371,11 +4359,8 @@ public abstract interface class net/ccbluex/agent/world/entity/Creeper : net/ccb
 public abstract interface class net/ccbluex/agent/world/entity/EndCrystal : net/ccbluex/agent/world/entity/Entity {
 }
 
-public abstract interface class net/ccbluex/agent/world/entity/Enderman : net/ccbluex/agent/world/entity/Monster {
-	public abstract fun isCreepy ()Z
-}
-
 public abstract interface class net/ccbluex/agent/world/entity/Enemy : net/ccbluex/agent/world/entity/Mob {
+	public abstract fun isNeutral ()Z
 }
 
 public abstract interface class net/ccbluex/agent/world/entity/Entity {
@@ -4707,6 +4692,9 @@ public abstract interface class net/ccbluex/agent/world/entity/Projectile : net/
 public abstract interface class net/ccbluex/agent/world/entity/Rabbit : net/ccbluex/agent/world/entity/Animal {
 }
 
+public abstract interface class net/ccbluex/agent/world/entity/Raider : net/ccbluex/agent/world/entity/Monster {
+}
+
 public abstract interface class net/ccbluex/agent/world/entity/Sheep : net/ccbluex/agent/world/entity/Animal {
 	public abstract fun getColor ()Lnet/ccbluex/agent/world/item/DyeColor;
 	public abstract fun isSheared ()Z
@@ -4778,6 +4766,33 @@ public final class net/ccbluex/agent/world/item/FoodProperties {
 	public final fun getSaturation ()F
 }
 
+public final class net/ccbluex/agent/world/item/GridRecipe {
+	public static final field Companion Lnet/ccbluex/agent/world/item/GridRecipe$Companion;
+	public fun <init> (Lnet/ccbluex/agent/world/item/Item;IILjava/util/List;)V
+	public final fun component1 ()Lnet/ccbluex/agent/world/item/Item;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Lnet/ccbluex/agent/world/item/Item;IILjava/util/List;)Lnet/ccbluex/agent/world/item/GridRecipe;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/world/item/GridRecipe;Lnet/ccbluex/agent/world/item/Item;IILjava/util/List;ILjava/lang/Object;)Lnet/ccbluex/agent/world/item/GridRecipe;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCells ()Ljava/util/List;
+	public final fun getCount ()I
+	public final fun getHeight ()I
+	public final fun getIngredients ()Ljava/util/Map;
+	public final fun getNeedsTable ()Z
+	public final fun getResult ()Lnet/ccbluex/agent/world/item/Item;
+	public final fun getWidth ()I
+	public fun hashCode ()I
+	public static final fun shapeless (Lnet/ccbluex/agent/world/item/Item;ILjava/util/List;)Lnet/ccbluex/agent/world/item/GridRecipe;
+	public final fun timesFrom (Ljava/util/List;)I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class net/ccbluex/agent/world/item/GridRecipe$Companion {
+	public final fun shapeless (Lnet/ccbluex/agent/world/item/Item;ILjava/util/List;)Lnet/ccbluex/agent/world/item/GridRecipe;
+}
+
 public final class net/ccbluex/agent/world/item/Item {
 	public static final field AIR Lnet/ccbluex/agent/world/item/Item;
 	public static final field Companion Lnet/ccbluex/agent/world/item/Item$Companion;
@@ -4805,6 +4820,7 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public abstract fun copy ()Lnet/ccbluex/agent/world/item/ItemStack;
 	public fun getAttackDamage ()F
 	public fun getBlocksAttacks ()Z
+	public fun getBurnTicks ()I
 	public fun getCanThrow ()Z
 	public fun getChargeTicks ()I
 	public fun getChargedProjectiles ()Ljava/util/List;
@@ -4982,6 +4998,37 @@ public final class net/ccbluex/agent/world/item/Items {
 	public static final field WOODEN_SPEAR Lnet/ccbluex/agent/world/item/Item;
 	public static final field WOODEN_SWORD Lnet/ccbluex/agent/world/item/Item;
 	public static final field WOOL Ljava/util/List;
+}
+
+public final class net/ccbluex/agent/world/item/Recipes {
+	public static final field Companion Lnet/ccbluex/agent/world/item/Recipes$Companion;
+	public static final field EMPTY Lnet/ccbluex/agent/world/item/Recipes;
+	public fun <init> (Ljava/util/List;Ljava/util/List;)V
+	public final fun getCrafting ()Ljava/util/List;
+	public final fun getSmelting ()Ljava/util/List;
+	public final fun of (Lnet/ccbluex/agent/world/item/Item;)Ljava/util/List;
+	public final fun smelted (Lnet/ccbluex/agent/world/item/Item;)Lnet/ccbluex/agent/world/item/SmeltingRecipe;
+	public final fun with (Lnet/ccbluex/agent/world/item/Recipes;)Lnet/ccbluex/agent/world/item/Recipes;
+}
+
+public final class net/ccbluex/agent/world/item/Recipes$Companion {
+}
+
+public final class net/ccbluex/agent/world/item/SmeltingRecipe {
+	public fun <init> (Ljava/util/Set;Lnet/ccbluex/agent/world/item/Item;II)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component2 ()Lnet/ccbluex/agent/world/item/Item;
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (Ljava/util/Set;Lnet/ccbluex/agent/world/item/Item;II)Lnet/ccbluex/agent/world/item/SmeltingRecipe;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/world/item/SmeltingRecipe;Ljava/util/Set;Lnet/ccbluex/agent/world/item/Item;IIILjava/lang/Object;)Lnet/ccbluex/agent/world/item/SmeltingRecipe;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()I
+	public final fun getInput ()Ljava/util/Set;
+	public final fun getResult ()Lnet/ccbluex/agent/world/item/Item;
+	public final fun getTicks ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class net/ccbluex/agent/world/item/UseEffects {

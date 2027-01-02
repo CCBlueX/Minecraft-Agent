@@ -36,7 +36,21 @@ public interface Mob : LivingEntity {
  *
  * @agent claude-sonnet-5-5
  */
-public interface Enemy : Mob
+public interface Enemy : Mob {
+    /**
+     * Whether it leaves players alone for now, as an enderman or a zombified piglin that nobody provoked.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val isNeutral: Boolean
+}
+
+/**
+ * Pillagers, vindicators, evokers and ravagers, which come in patrols and raids.
+ *
+ * @agent claude-opus-5-6
+ */
+public interface Raider : Monster
 
 /**
  * @agent claude-sonnet-5-5
@@ -52,16 +66,6 @@ public interface Creeper : Monster {
      */
     @InternalAgentApi
     public val swell: Int get() = 0
-}
-
-/**
- * @agent claude-sonnet-5-5
- */
-public interface Enderman : Monster {
-    /**
-     * Whether it is angry, as when a player looks at it.
-     */
-    public val isCreepy: Boolean
 }
 
 /**

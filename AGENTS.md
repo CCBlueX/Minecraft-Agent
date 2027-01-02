@@ -21,7 +21,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   internals.
 - `common` sees only the game types of `world` (Mojang names); `checkGameClasses` fails on `net.minecraft`,
   `com.mojang` or `org.bukkit.craftbukkit` in its main sources or classes. An adapter converts at the boundary with
-  `toAgent()`/`toMinecraft()`; hosts call `defineGameTypes()` once the registries are frozen.
+  `toAgent()`/`toMinecraft()`; hosts call `defineGameTypes()` once the registries are frozen, and `defineFuels()`.
 - `v26_4_1/adapter` compiles against the vanilla server jar only (`serverOnlyMinecraftJar()`), so its classes link on
   the Fabric client and on Paper. `checkClientClasses` fails on `net.minecraft.client` or `com.mojang.blaze3d` there.
 - Unit tests of `common` build worlds with Minecraft's blocks and items through `testFixtures(":v26_4_1-adapter")`

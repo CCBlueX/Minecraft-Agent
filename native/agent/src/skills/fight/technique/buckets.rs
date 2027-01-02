@@ -72,6 +72,11 @@ fn middle(pos: BlockPos, height: f64) -> DVec3 {
 }
 
 /// @agent claude-opus-5-6
+fn can_pour(scene: &Scene) -> bool {
+    scene.has(ItemKind::WaterBucket) && !scene.body.environment().water_evaporates
+}
+
+/// @agent claude-opus-5-6
 fn use_at(scene: &mut Scene, kind: ItemKind, point: DVec3) -> bool {
     scene.hold(kind);
     scene.look_at(point, Pace::Flick);
@@ -110,7 +115,7 @@ impl Technique for WaterClutch {
         !player.on_ground
             && player.fall_distance > harmless
             && player.delta_movement.y < -0.4
-            && scene.has(ItemKind::WaterBucket)
+            && can_pour(scene)
             && Self::ground(scene).is_some()
     }
 
@@ -157,7 +162,7 @@ impl Technique for WebEscape {
     }
 
     fn can_use(&mut self, scene: &mut Scene) -> bool {
-        scene.has(ItemKind::WaterBucket) && scene.may_place(scene.feet()) && Self::is_webbed(scene)
+        can_pour(scene) && scene.may_place(scene.feet()) && Self::is_webbed(scene)
     }
 
     fn start(&mut self, scene: &mut Scene) {

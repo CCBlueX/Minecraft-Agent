@@ -51,7 +51,7 @@ impl Sources {
         nearest.min_by_key(|pos| (pos.distance_squared(feet), pos.to_array()))
     }
 
-    fn stored(&self) -> impl Iterator<Item = (BlockPos, Item, u32)> {
+    pub(super) fn stored(&self) -> impl Iterator<Item = (BlockPos, Item, u32)> {
         let chests = self.chests.iter();
         chests.flat_map(|(pos, items)| {
             let items = items.iter().flatten();

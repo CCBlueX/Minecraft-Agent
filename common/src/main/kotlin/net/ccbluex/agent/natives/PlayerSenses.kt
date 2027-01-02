@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.entity.Animal
 import net.ccbluex.agent.world.entity.Creeper
+import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
@@ -88,6 +89,11 @@ public class PlayerSenses(registry: BlockRegistry) {
         vitals.set(JAVA_BYTE, 25, player.foodData.foodLevel.toByte())
         vitals.set(JAVA_BYTE, 26, player.hurtTime.toByte())
         vitals.set(JAVA_BYTE, 27, flag(player.isSleeping))
+        val environment = player.level().environment(player.blockPosition())
+        vitals.set(JAVA_BYTE, 28, flag(player.level().isDarkOutside))
+        vitals.set(JAVA_BYTE, 29, flag(environment.canSleep))
+        vitals.set(JAVA_BYTE, 30, flag(environment.respawnAnchorWorks))
+        vitals.set(JAVA_BYTE, 31, flag(environment.waterEvaporates))
     }
 
     private fun write(entity: Entity, offset: Long, isAsSent: Boolean) {
@@ -143,6 +149,7 @@ public class PlayerSenses(registry: BlockRegistry) {
         to.set(JAVA_BYTE, offset + 63, flag(sheep?.isSheared == true))
         to.set(JAVA_SHORT, offset + 64, (traits.levitation?.plus(1) ?: 0).toShort())
         to.set(JAVA_BYTE, offset + 66, (sheep?.color?.ordinal ?: NO_COLOR).toByte())
+        to.set(JAVA_BYTE, offset + 67, flag(living is Enemy && !living.isNeutral))
     }
 
     private fun write(vector: Vec3, to: MemorySegment, offset: Long) {
@@ -172,7 +179,7 @@ public class PlayerSenses(registry: BlockRegistry) {
     }
 
     private companion object {
-        const val VITALS = 28L
+        const val VITALS = 32L
         const val LIVING = 128L
         const val ENTITY = 200L
         const val SWING_TICKS = 6

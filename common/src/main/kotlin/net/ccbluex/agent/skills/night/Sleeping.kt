@@ -44,6 +44,7 @@ import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Inventory
@@ -57,15 +58,17 @@ import kotlin.math.abs
  * stands; in the evening it waits by the bed and lies down as soon as it is dark, before others' beds skip the night.
  * With [takeBack] it takes the bed along again in the morning. A bed it placed but could not lie down in goes back
  * into the inventory. It walls itself in with the bed only beside it: a bed it could not get to left it walled in in
- * a cave six blocks off. The bed it slept in, or null when it had none or the game did not let it lie down, as with
+ * a cave six blocks off. The bed it slept in, or null when it had none or the night did not pass there, as with
  * monsters near.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public suspend fun Agent.sleepThroughNight(bed: BlockPos?, takeBack: Boolean): BlockPos? {
     val player = body.player
+    if (!body.level.environment(player.blockPosition()).canSleep) return null
     val near = bed?.takeIf {
         body.level.getBlockState(it).`is`(BlockKind.BED) && it.closerToCenterThan(player.position(), 64.0)
     }
@@ -75,7 +78,10 @@ public suspend fun Agent.sleepThroughNight(bed: BlockPos?, takeBack: Boolean): B
     if (!body.level.isDarkOutside && body.level.isEvening) {
         reach(slept)
         val random = ThreadLocalRandom.current()
-        while (player.isAlive && !body.level.isDarkOutside && body.level.isEvening) {
+        val evening = ticks
+        while (player.isAlive && !body.level.isDarkOutside && body.level.isEvening &&
+            ticks - evening < Level.TICKS_PER_DAY
+        ) {
             lookAbout(random) { body.level.isDarkOutside || !body.level.isEvening }
         }
     }
@@ -94,20 +100,25 @@ public suspend fun Agent.sleepThroughNight(bed: BlockPos?, takeBack: Boolean): B
 
 /**
  * Lies down in [bed] and sleeps until the player wakes, at most [limitTicks]; false when the game did not let it lie
- * down, as by day or with monsters near. Using a bed also sets the respawn point there.
+ * down, as by day or with monsters near, or it woke in the night, which shows once the sky had five seconds to clear
+ * of rain. Using a bed also sets the respawn point there.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
 public suspend fun Agent.sleepIn(bed: BlockPos, limitTicks: Int = 12000): Boolean {
-    if (!body.level.getBlockState(bed).`is`(BlockKind.BED)) return false
+    if (!body.level.getBlockState(bed).`is`(BlockKind.BED) || !body.level.environment(bed).canSleep) return false
     if (!useBlock(bed) { body.player.isSleeping }) return false
     tickUntil { ticks ->
         takeMovement()
         !body.player.isSleeping || ticks >= limitTicks
     }
-    return true
+    return body.player.isSleeping || !tickConditional(100) {
+        takeMovement()
+        !body.level.isDarkOutside
+    }
 }
 
 /**
@@ -117,13 +128,14 @@ public suspend fun Agent.sleepIn(bed: BlockPos, limitTicks: Int = 12000): Boolea
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 private suspend fun Agent.sleepWalledIn(bed: BlockPos): Boolean {
     val level = body.level
     val player = body.player
     if (!level.isDarkOutside) return false
     val seen = level.getEntitiesOfClass(Mob::class.java, AABB(bed).inflate(8.0, 5.0, 8.0)) {
-        it.isAlive && it is Enemy
+        it.isAlive && it is Enemy && !it.isNeutral
     }.size
     listener.step("may not rest at ${bed.toShortString()} with $seen monsters in sight, walls in")
     val feet = player.blockPosition()

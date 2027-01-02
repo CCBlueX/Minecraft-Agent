@@ -19,6 +19,7 @@
 
 use super::catalog;
 use super::stacks::{component, stack};
+use crate::world::Sky;
 use azalea::Identifier;
 use azalea::buf::Ctx;
 use azalea::connection::RawConnection;
@@ -37,7 +38,6 @@ use azalea::protocol::packets::game::{
 };
 use azalea::protocol::write::serialize_packet;
 use azalea::registry::builtin::EntityKind;
-use azalea::registry::data::WorldClock;
 use azalea::registry::item;
 use azalea::registry::item::components::{AttackRange, EquipmentSlot, UseCooldown};
 use minecraft_agent::item::{Item, ItemStack, Offer};
@@ -62,19 +62,6 @@ pub(super) fn send(commands: &mut Commands, entity: Entity, packet: ServerboundG
             });
         }
         _ => commands.trigger(SendGamePacketEvent::new(entity, packet)),
-    }
-}
-
-/// @agent claude-opus-5-6
-#[derive(Component, Debug, Default)]
-pub(crate) struct Clock {
-    ticks: f64,
-    rate: f32,
-}
-
-impl Clock {
-    pub fn day_time(&self) -> u64 {
-        self.ticks as u64
     }
 }
 
@@ -188,31 +175,13 @@ fn is_projectile(kind: EntityKind) -> bool {
 /// @agent claude-opus-5-6
 pub(crate) fn update_senses(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
-    mut bots: Query<(&EntityIdIndex, Option<&mut Clock>)>,
+    bots: Query<&EntityIdIndex>,
     mut noted: Query<(&mut Cooldowns, &mut Offers, &mut Fallen)>,
     mut looks: Query<&mut Looks>,
     mut commands: Commands,
 ) {
     for event in packets.read() {
         let (id, change): (_, Box<dyn Fn(&mut Looks) + Send + Sync>) = match &*event.packet {
-            ClientboundGamePacket::SetTime(packet) => {
-                if let (Ok((_, clock)), Some(state)) = (
-                    bots.get_mut(event.entity),
-                    packet.clock_updates.get(&WorldClock::Overworld),
-                ) {
-                    let now = Clock {
-                        ticks: state.total_ticks as f64 + f64::from(state.partial_tick),
-                        rate: state.rate,
-                    };
-                    match clock {
-                        Some(mut clock) => *clock = now,
-                        None => {
-                            commands.entity(event.entity).insert(now);
-                        }
-                    }
-                }
-                continue;
-            }
             ClientboundGamePacket::Cooldown(packet) => {
                 if let Ok((mut cooldowns, ..)) = noted.get_mut(event.entity) {
                     cooldowns.start(packet);
@@ -286,7 +255,7 @@ pub(crate) fn update_senses(
             _ => continue,
         };
         let entity = bots.get(event.entity).ok();
-        let entity = entity.and_then(|(index, _)| index.get_by_minecraft_entity(id));
+        let entity = entity.and_then(|index| index.get_by_minecraft_entity(id));
         let Some(entity) = entity else {
             continue;
         };
@@ -329,7 +298,7 @@ pub(crate) fn reset_slots(
 
 /// @agent claude-opus-5-6
 pub(crate) fn tick_senses(
-    mut clocks: Query<&mut Clock>,
+    mut skies: Query<&mut Sky>,
     mut cooldowns: Query<&mut Cooldowns>,
     mut looks: Query<&mut Looks>,
     creepers: Query<(Entity, &SwellDir)>,
@@ -345,8 +314,8 @@ pub(crate) fn tick_senses(
     for mut cooldowns in &mut cooldowns {
         cooldowns.tick();
     }
-    for mut clock in &mut clocks {
-        clock.ticks += f64::from(clock.rate);
+    for mut sky in &mut skies {
+        sky.tick();
     }
     for mut looks in &mut looks {
         if looks.hurt_time > 0 || looks.swing_time > 0 {

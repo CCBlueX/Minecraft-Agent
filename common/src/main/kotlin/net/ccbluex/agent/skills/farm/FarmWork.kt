@@ -126,6 +126,9 @@ private fun Agent.seedFor(soil: BlockPos, seeds: List<Item>): Item? {
     return ordered.firstOrNull { Crops.canSow(level, soil, it) }
 }
 
+/**
+ * @agent claude-opus-5-6
+ */
 private fun Agent.waterSpot(farm: Farm): BlockPos? {
     if (!farm.canWalk || !farm.canHydrate) return null
     if (body.player.inventory.slotOf(ItemMatch.of(Items.WATER_BUCKET)) < 0) return null
@@ -136,7 +139,7 @@ private fun Agent.waterSpot(farm: Farm): BlockPos? {
     while (pos.y > floor(area.minY) && level.getBlockState(pos).isAir) pos = pos.below()
     val state = level.getBlockState(pos)
     if (!state.`is`(Blocks.FARMLAND) && !state.`is`(BlockTags.TURNS_INTO_FARMLAND)) return null
-    if (Crops.isWatered(level, pos)) return null
+    if (Crops.isWatered(level, pos) || level.environment(pos).waterEvaporates) return null
     val walls = Direction.Plane.HORIZONTAL.map { pos.relative(it) } + pos.below()
     return pos.takeIf { walls.all { level.getBlockState(it).isSolidRender } }
 }

@@ -38,6 +38,7 @@ import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Recipes
 import net.minecraft.server.v1_8_R3.BlockPosition
 import net.minecraft.server.v1_8_R3.PlayerInventory
 import org.bukkit.Material
@@ -331,6 +332,8 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
     override fun closeContainer() {
         if (handle.activeContainer !== handle.defaultContainer) handle.closeInventory()
     }
+
+    override val recipes: Recipes get() = serverRecipes()
 
     /**
      * Whether a raised sword blocks hits now, halving what they do.

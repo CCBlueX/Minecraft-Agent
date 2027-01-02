@@ -21,7 +21,7 @@ use super::body::Body;
 use super::job::{Computing, Job};
 use super::obtain::Sources;
 use super::task::Tasks;
-use crate::item::Catalog;
+use crate::item::{Catalog, Recipes};
 use crate::math::DVec3;
 use crate::navigation::{Ending, Event, Navigator, Options, Rotation};
 use crate::pathfinder::route::{Goal, Outcome};
@@ -185,6 +185,10 @@ impl Agent {
 
     pub fn catalog(&self) -> Arc<Catalog> {
         Arc::clone(self.state().body.catalog())
+    }
+
+    pub fn recipes(&self) -> Arc<Recipes> {
+        Arc::clone(self.state().body.recipes())
     }
 
     pub fn terrain(&self) -> Arc<Terrain> {

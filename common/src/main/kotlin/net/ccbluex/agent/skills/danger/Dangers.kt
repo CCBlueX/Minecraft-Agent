@@ -30,12 +30,13 @@ import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Creeper
-import net.ccbluex.agent.world.entity.Enderman
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.Raider
 import net.ccbluex.agent.world.entity.Spider
+import net.ccbluex.agent.world.entity.healthShare
 import net.ccbluex.agent.world.item.ItemTags
 import kotlin.math.abs
 
@@ -116,12 +117,15 @@ public class Dangers {
         return engageOrRetreat(agent, player, hostiles, sheltered)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     private fun findRaiders(player: Player): List<Mob> {
         val level = player.level()
         return level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(PATROL_RANGE)) { mob ->
             val pos = mob.blockPosition()
             val surface = level.getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, pos.x, pos.z)
-            mob.isAlive && mob.typeId in RAIDERS && abs(mob.y - player.y) <= RAIDER_DY &&
+            mob.isAlive && mob is Raider && abs(mob.y - player.y) <= RAIDER_DY &&
                 (player.hasLineOfSight(mob) || pos.y >= surface - 2)
         }
     }
@@ -148,9 +152,12 @@ public class Dangers {
         return true
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     private fun isOutmatched(agent: Agent, player: Player, near: List<Mob>, target: Mob): Boolean =
-        !isArmed(player) || player.health <= RETREAT_HEALTH ||
-            near.size > 1 && player.health < OUTNUMBERED_HEALTH ||
+        !isArmed(player) || player.healthShare <= 0.4f ||
+            near.size > 1 && player.healthShare < 0.8f ||
             threat === target && agent.ticks - engagedAt > FIGHT_TICKS
 
     private fun calm(agent: Agent): Boolean {
@@ -246,11 +253,11 @@ public class Dangers {
             !level.getBlockState(below).`is`(Blocks.POWDER_SNOW)
     }
 
-    private fun isPeaceful(mob: Mob, player: Player): Boolean = when (mob) {
-        is Enderman -> !mob.isCreepy
-        is Spider -> player.level().isBrightOutside && mob.distanceTo(player) > SPIDER_RANGE
-        else -> false
-    }
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun isPeaceful(mob: Enemy, player: Player): Boolean = mob.isNeutral ||
+        mob is Spider && player.level().isBrightOutside && mob.distanceTo(player) > SPIDER_RANGE
 
     private companion object {
         const val SURFACE_RISE = 4.0
@@ -261,11 +268,8 @@ public class Dangers {
         const val FLEE_DISTANCE = 8.0
         const val PATROL_RANGE = 24.0
         const val RAIDER_DY = 8.0
-        val RAIDERS = setOf("minecraft:pillager", "minecraft:vindicator", "minecraft:evoker", "minecraft:ravager")
         const val SPIDER_RANGE = 3.0
         const val CALM_TICKS = 40
-        const val RETREAT_HEALTH = 8f
-        const val OUTNUMBERED_HEALTH = 16f
         const val FIGHT_TICKS = 600
         const val SNOW_RANGE = 5
         const val AIR_RANGE = 8

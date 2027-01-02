@@ -32,6 +32,8 @@ use rstest::rstest;
 #[case(12, 20.0, false, Some("cooked_beef"))]
 #[case(4, 20.0, false, Some("cooked_beef"))]
 #[case(20, 5.0, false, Some("golden_apple"))]
+#[case(20, 9.9, false, Some("golden_apple"))]
+#[case(20, 10.0, false, None)]
 fn the_food(
     #[case] food_level: u8,
     #[case] health: f32,
@@ -52,6 +54,28 @@ fn the_food(
     let chosen = choose_food(&inventory, catalog(), &vitals, is_feeding);
     let chosen = chosen.map(|slot| inventory.get(slot).item);
     assert_eq!(chosen, food.map(item));
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(40.0, 19.0, Some("golden_apple"))]
+#[case(40.0, 20.0, None)]
+#[case(8.0, 8.0, None)]
+fn a_golden_apple_waits_for_half_health(
+    #[case] max_health: f32,
+    #[case] health: f32,
+    #[case] food: Option<&str>,
+) {
+    let mut inventory = Inventory::default();
+    inventory.slots[0] = stack("golden_apple", 1);
+    let vitals = Vitals {
+        health,
+        max_health,
+        food_level: 20,
+        ..Vitals::default()
+    };
+    let chosen = choose_food(&inventory, catalog(), &vitals, false);
+    assert_eq!(chosen, food.map(|_| 0));
 }
 
 /// @agent claude-opus-5-6

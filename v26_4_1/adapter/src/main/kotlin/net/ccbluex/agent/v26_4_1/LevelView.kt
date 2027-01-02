@@ -30,8 +30,9 @@ import net.ccbluex.agent.pathfinder.level.SectionCache
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.ClipContext
-import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.Environment
 import net.ccbluex.agent.world.Heightmap
+import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.WorldBorder
 import net.ccbluex.agent.world.block.BlockEntityType
@@ -44,6 +45,8 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.core.SectionPos
 import net.minecraft.world.Container
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.attribute.BedRule
+import net.minecraft.world.attribute.EnvironmentAttributes
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
@@ -53,7 +56,7 @@ import net.minecraft.world.level.block.entity.SignBlockEntity
 import net.minecraft.world.level.block.entity.SignTextSlot
 import net.minecraft.world.level.border.BorderStatus
 import net.minecraft.world.level.chunk.LevelChunkSection
-import net.minecraft.world.level.levelgen.Heightmap as McHeightmap
+import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import net.minecraft.world.phys.shapes.CollisionContext
 import java.util.concurrent.ConcurrentMap
 import net.minecraft.core.Direction as McDirection
@@ -61,6 +64,7 @@ import net.minecraft.world.item.ItemStack as McItemStack
 import net.minecraft.world.level.ClipContext as McClipContext
 import net.minecraft.world.level.Level as McLevel
 import net.minecraft.world.level.block.state.BlockState as McBlockState
+import net.minecraft.world.level.levelgen.Heightmap as McHeightmap
 import net.minecraft.world.phys.BlockHitResult as McBlockHitResult
 
 /**
@@ -132,6 +136,26 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks, SharedLevel {
     override fun dimension(): String = handle.dimension().identifier().toString()
 
     override fun hasCeiling(): Boolean = handle.dimensionType().hasCeiling()
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun environment(pos: BlockPos): Environment {
+        val attributes = handle.environmentAttributes()
+        val at = pos.toMinecraft()
+        val waterEvaporates = attributes.getValue(EnvironmentAttributes.WATER_EVAPORATES, at)
+        if (handle.isClientSide) {
+            val type = handle.dimensionTypeRegistration()
+            val isNether = type.`is`(BuiltinDimensionTypes.NETHER)
+            return Environment(!isNether && !type.`is`(BuiltinDimensionTypes.END), isNether, waterEvaporates)
+        }
+        val beds = attributes.getValue(EnvironmentAttributes.BED_RULE, at)
+        return Environment(
+            canSleep = beds.canSleep != BedRule.Rule.NEVER && !beds.destroyOnUse,
+            respawnAnchorWorks = attributes.getValue(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS, at),
+            waterEvaporates = waterEvaporates,
+        )
+    }
 
     override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = handle.hasChunk(chunkX, chunkZ)
 

@@ -344,7 +344,8 @@ impl Footwork {
         if crystal.is_some() {
             return crystal.map(|crystal| crystal.pos);
         }
-        if scene.active == Some(Skill::Anchor) || scene.rules.blast_weight == 0.0 {
+        let is_harmless = scene.body.environment().respawn_anchor_works;
+        if scene.active == Some(Skill::Anchor) || scene.rules.blast_weight == 0.0 || is_harmless {
             return None;
         }
         let feet = block_pos(pos);

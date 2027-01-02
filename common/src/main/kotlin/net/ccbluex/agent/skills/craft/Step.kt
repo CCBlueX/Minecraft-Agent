@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.craft
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.gather.Prey
 import net.ccbluex.agent.skills.gather.Resource
+import net.ccbluex.agent.world.item.GridRecipe
 import net.ccbluex.agent.world.item.Item
 
 /**
@@ -43,7 +44,7 @@ public sealed interface Step {
     public data class Craft(public val recipe: GridRecipe, public val times: Int) : Step
 
     /**
-     * Smelts [count] of [input] with [fuels], the best first ([smelt]).
+     * Smelts [count] items of [input] with [fuels], the best first ([smelt]).
      */
     public data class Smelt(public val input: Set<Item>, public val count: Int, public val fuels: List<Item>) : Step
 

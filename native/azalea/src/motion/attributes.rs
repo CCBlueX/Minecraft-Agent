@@ -35,6 +35,7 @@ pub(crate) struct AttributeValues {
     values: FxHashMap<Attribute, f64>,
     pub(crate) own_efficiency: f64,
     has_sprint_boost: bool,
+    pub(crate) is_attacking: bool,
 }
 
 impl AttributeValues {
@@ -52,6 +53,8 @@ impl AttributeValues {
             self.values.insert(snapshot.attribute, lasting);
             if snapshot.attribute == Attribute::MovementSpeed {
                 self.has_sprint_boost = modifiers.clone().any(is_sprint_boost);
+                let mut ids = modifiers.clone().map(|modifier| modifier.id.path());
+                self.is_attacking = ids.any(|id| id == "attacking");
             }
             if snapshot.attribute == Attribute::MiningEfficiency {
                 let own = modifiers.filter(|modifier| !modifier.id.path().ends_with("/mainhand"));

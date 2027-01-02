@@ -20,6 +20,7 @@
 use crate::item::Catalog;
 use crate::math::{DVec3, block_pos};
 use crate::skills::Entity;
+use crate::skills::shoot::Launcher;
 use crate::world::Region;
 
 /// @agent claude-opus-5-6
@@ -42,24 +43,25 @@ pub struct Hostile {
 }
 
 impl Menace {
-    pub fn of(name: &str) -> Option<Self> {
-        Some(match name {
-            "zombie" | "husk" | "drowned" | "zombie_villager" | "slime" | "silverfish"
-            | "vindicator" | "ravager" | "endermite" | "vex" | "phantom" | "warden" => {
-                Self::Brawler
-            }
-            "spider" | "cave_spider" => Self::Spider,
-            "skeleton" | "stray" | "bogged" | "parched" | "pillager" | "witch" | "evoker"
-            | "breeze" => Self::Archer,
+    /// How a mob attacks, `None` for one that leaves players alone.
+    pub fn of(entity: &Entity, catalog: &Catalog) -> Option<Self> {
+        let living = entity.living.as_ref().filter(|living| living.is_enemy)?;
+        Some(match catalog.entity_name(entity.kind) {
             "creeper" => Self::Creeper,
-            _ => return None,
+            "zombie" | "husk" | "zombie_villager" | "zombified_piglin" => Self::Brawler,
+            "spider" | "cave_spider" => Self::Spider,
+            "witch" | "evoker" | "breeze" | "blaze" | "ghast" | "shulker" | "guardian"
+            | "elder_guardian" | "wither" => Self::Archer,
+            "frostbite" if catalog.name(living.main_hand.item) == "ice_ball" => Self::Archer,
+            _ if Launcher::of(&living.main_hand, catalog).is_some() => Self::Archer,
+            _ => Self::Brawler,
         })
     }
 
-    pub fn range(self, is_night: bool) -> f64 {
+    pub fn range(self, is_dark: bool) -> f64 {
         match self {
             Self::Brawler => 8.0,
-            Self::Spider if is_night => 8.0,
+            Self::Spider if is_dark => 8.0,
             Self::Spider => 3.0,
             Self::Archer => 16.0,
             Self::Creeper => 7.0,
@@ -86,7 +88,7 @@ impl Hostile {
         radius: f64,
     ) -> Vec<Self> {
         let hostiles = entities.iter().filter_map(|entity| {
-            let menace = Menace::of(catalog.entity_name(entity.kind))?;
+            let menace = Menace::of(entity, catalog)?;
             let is_alive = entity.living.as_ref()?.health > 0.0;
             let nearest = eye.clamp(entity.bounds.min, entity.bounds.max);
             let distance = eye.distance(nearest);

@@ -17,15 +17,20 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::blocks::registry;
+use crate::blocks::{self, registry};
+use crate::tests::blocks::tagged;
 use crate::{RuleTable, SharedRules};
 use azalea::block::BlockState;
 use azalea::registry::builtin::BlockKind;
-use minecraft_agent::math::{BlockPos, IVec3};
+use azalea::registry::holder::default::VANILLA_TAGS;
+use azalea::registry::holder::tags::TagContents;
+use azalea::registry::tags::blocks as tags;
+use minecraft_agent::math::{BlockPos, DVec3, IVec3};
 use minecraft_agent::pathfinder::route::{Blocks, Limits, Outcome};
 use minecraft_agent::pathfinder::terrain::{Area, BlockRule, Passage, Terrain};
 use minecraft_agent::pathfinder::walk::{Abilities, Route, Search};
 use minecraft_agent::world::{Palette, SectionPos, World};
+use rstest::rstest;
 use std::sync::Arc;
 
 const KEEP_OUT: BlockRule = BlockRule {
@@ -53,7 +58,7 @@ fn route(table: &RuleTable, abilities: Abilities) -> Route {
     }
     let region = world.region(IVec3::ZERO, IVec3::splat(31));
     let rules = SharedRules::new(table);
-    let terrain = Terrain::new(region, rules.0, Passage::default());
+    let terrain = Terrain::new(region, rules.on(registry()), Passage::default());
     let goal = Arc::new(Blocks(vec![BlockPos::new(3, 16, 28)]));
     let start = BlockPos::new(3, 16, 2).as_dvec3() + 0.5;
     let search = Search::new(
@@ -67,6 +72,45 @@ fn route(table: &RuleTable, abilities: Abilities) -> Route {
         Outcome::Found(route) => route,
         other => panic!("{other:?}"),
     }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(&VANILLA_TAGS, false)]
+#[case(&tagged(&[(tags::CLIMBABLE, BlockKind::Torch)]), true)]
+fn what_the_server_tags_is_climbed(#[case] sent: &TagContents, #[case] is_climbed: bool) {
+    let id = |kind: BlockKind| u32::from(BlockState::from(kind)) as u16;
+    let registry = blocks::Blocks::new(sent).registry;
+    let mut world = World::new(Arc::clone(&registry), 0, 32);
+    for (y, kind) in [(0, BlockKind::Stone), (1, BlockKind::Air)] {
+        let palette = Palette::Uniform(id(kind));
+        world
+            .put_section(SectionPos::new(0, y, 0), &palette, Vec::new())
+            .expect("a known state");
+    }
+    for cell in 0..16 * 9 * 4 {
+        let pos = BlockPos::new(cell % 16, 16 + cell / 144, 7 + cell / 16 % 9);
+        world
+            .set_block(pos, id(BlockKind::Stone), None)
+            .expect("a known state");
+    }
+    for y in 16..20 {
+        let pos = BlockPos::new(3, y, 6);
+        world
+            .set_block(pos, id(BlockKind::Torch), None)
+            .expect("a known state");
+    }
+    let rules = SharedRules::default().on(&registry);
+    let region = world.region(IVec3::ZERO, IVec3::new(15, 31, 15));
+    let search = Search::new(
+        Arc::new(Terrain::new(region, rules, Passage::default())),
+        Arc::new(Abilities::default()),
+        DVec3::new(3.5, 16.0, 2.5),
+        Arc::new(Blocks(vec![BlockPos::new(3, 20, 10)])),
+        Limits::default(),
+    );
+    let can_reach = matches!(search.run(), Outcome::Found(route) if route.can_reach);
+    assert_eq!(can_reach, is_climbed);
 }
 
 /// @agent claude-opus-5-6

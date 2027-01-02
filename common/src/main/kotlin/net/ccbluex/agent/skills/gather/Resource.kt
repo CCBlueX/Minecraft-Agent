@@ -20,7 +20,6 @@
 package net.ccbluex.agent.skills.gather
 
 import net.ccbluex.agent.ExperimentalAgentApi
-import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
@@ -29,19 +28,20 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.BlockState
 
 /**
- * A natural block a player mines for what it drops, never one a player could have placed: the pickaxe [tier] it needs
- * (0 none, 1 wood, 2 stone, 3 iron), the height it is mined at when none is in sight ([depth], null on the surface),
- * how many are mined in one go when some are needed ([batch]), and the items it gives ([drops]).
+ * A natural block a player mines for what it drops, never one a player could have placed: the height it is mined at
+ * when none is in sight ([depth], null on the surface), how many are mined in one go when some are needed ([batch]),
+ * and the items it gives ([drops]).
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public enum class Resource(public val tier: Int, public val depth: Int?, public val batch: Int) {
-    LOGS(0, null, 6),
-    STONE(1, null, 16),
-    COAL(1, 40, 8),
-    IRON(2, 16, 3),
-    DIAMOND(3, -54, 1),
+public enum class Resource(public val depth: Int?, public val batch: Int, internal val cost: Double) {
+    LOGS(null, 6, 4.0),
+    STONE(null, 16, 5.0),
+    COAL(40, 8, 50.0),
+    IRON(16, 3, 150.0),
+    DIAMOND(-54, 1, 800.0),
     ;
 
     public fun matches(state: BlockState): Boolean = when (this) {
@@ -59,29 +59,17 @@ public enum class Resource(public val tier: Int, public val depth: Int?, public 
         }
     }
 
-    public val drops: Set<Item> by lazy {
-        when (this) {
-            LOGS -> GridRecipes.logs
+    /**
+     * What a tool has to be right for; null where a bare hand does.
+     */
+    internal val state: BlockState? get() = blocks.firstOrNull()?.defaultBlockState()
+
+    public val drops: Set<Item>
+        get() = when (this) {
+            LOGS -> Item.all().filterTo(HashSet()) { it.block?.defaultBlockState()?.let(::matches) == true }
             STONE -> setOf(Items.COBBLESTONE, Items.COBBLED_DEEPSLATE)
             COAL -> setOf(Items.COAL)
-            IRON -> setOf(Items.RAW_IRON)
+            IRON -> setOf(if (Items.RAW_IRON.isDefined) Items.RAW_IRON else Blocks.IRON_ORE.asItem())
             DIAMOND -> setOf(Items.DIAMOND)
         }
-    }
-
-    public companion object {
-
-        /**
-         * The [tier] of the resources [item] mines when it is a pickaxe: 1 wood or gold, 2 stone, 3 iron, 4 diamond or
-         * netherite; 0 for anything else.
-         */
-        @JvmStatic
-        public fun pickaxeTier(item: Item): Int = when (item) {
-            Items.WOODEN_PICKAXE, Items.GOLDEN_PICKAXE -> 1
-            Items.STONE_PICKAXE -> 2
-            Items.IRON_PICKAXE -> 3
-            Items.DIAMOND_PICKAXE, Items.NETHERITE_PICKAXE -> 4
-            else -> 0
-        }
-    }
 }

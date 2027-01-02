@@ -22,7 +22,7 @@ use crate::item::{Item, ItemStack};
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::route::Near;
 use crate::skills::gather::Prey;
-use crate::skills::{Agent, Eat, Gear, weapon_score};
+use crate::skills::{Agent, Eat, Gear, Obstacle, weapon_score};
 use crate::tick::{requires, wait_ticks, within};
 use rustc_hash::FxHashMap;
 use std::future::poll_fn;
@@ -31,11 +31,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::task::Poll;
 
-const HURT: f32 = 8.0;
+const HURT: f32 = 0.4;
 const HUNGRY: u8 = 8;
 const ESCAPES: u32 = 4;
 const FORGINGS: u32 = 8;
-const REFUGES: u32 = 3;
+const STANDOFFS: u32 = 3;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, PartialEq)]
@@ -53,8 +53,9 @@ enum Need {
 #[derive(Default)]
 struct Memory {
     escapes: Mutex<FxHashMap<i32, u32>>,
-    refuges: Mutex<FxHashMap<i32, u32>>,
+    standoffs: Mutex<FxHashMap<i32, u32>>,
     forgings: AtomicU32,
+    healed_in_vain: Mutex<Option<(f32, u8)>>,
 }
 
 impl Memory {
@@ -69,13 +70,33 @@ impl Memory {
     }
 
     fn is_out_of_reach(&self, hostile: &Hostile) -> bool {
-        let refuges = self.refuges.lock().unwrap_or_else(PoisonError::into_inner);
-        hostile.distance > 4.0 && refuges.get(&hostile.id).copied().unwrap_or(0) >= REFUGES
+        let standoffs = self
+            .standoffs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        hostile.distance > 4.0 && standoffs.get(&hostile.id).copied().unwrap_or(0) >= STANDOFFS
     }
 
-    fn note_refuge(&self, id: i32) {
-        let mut refuges = self.refuges.lock().unwrap_or_else(PoisonError::into_inner);
-        *refuges.entry(id).or_insert(0) += 1;
+    fn can_heal(&self, health: f32, food_level: u8) -> bool {
+        let vain = self.healed_in_vain.lock();
+        let mut vain = vain.unwrap_or_else(PoisonError::into_inner);
+        if health > HURT {
+            *vain = None;
+        }
+        vain.is_none_or(|(least, food)| health > least || food_level > food)
+    }
+
+    fn note_vain_heal(&self, health: f32, food_level: u8) {
+        let vain = self.healed_in_vain.lock();
+        *vain.unwrap_or_else(PoisonError::into_inner) = Some((health, food_level));
+    }
+
+    fn note_standoff(&self, id: i32) {
+        let mut standoffs = self
+            .standoffs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        *standoffs.entry(id).or_insert(0) += 1;
     }
 }
 
@@ -148,7 +169,10 @@ impl Agent {
     fn danger(&self, memory: &Memory) -> Option<Need> {
         let (health, is_up) = self.read(|body| {
             let vitals = body.vitals();
-            (vitals.health, vitals.is_alive() && !vitals.is_sleeping)
+            (
+                vitals.health_share(),
+                vitals.is_alive() && !vitals.is_sleeping,
+            )
         });
         if !is_up {
             return None;
@@ -156,23 +180,22 @@ impl Agent {
         if self.is_short_of_air() {
             return Some(Need::Breathe);
         }
-        let is_night = self.is_night();
+        let is_dark = self.is_dark_outside();
         let mut near = self.hostiles(16.0);
         near.retain(|hostile| {
-            hostile.distance < hostile.menace.range(is_night) && !memory.is_out_of_reach(hostile)
+            hostile.distance < hostile.menace.range(is_dark) && !memory.is_out_of_reach(hostile)
         });
         let nearest = near.first()?;
         let has_creeper = near.iter().any(|hostile| hostile.menace == Menace::Creeper);
         let is_tired = memory.escapes_from(nearest.id) >= ESCAPES;
-        let is_even = near.len() <= if health > 16.0 { 2 } else { 1 };
+        let is_even = near.len() <= if health > 0.8 { 2 } else { 1 };
         let is_near = nearest.menace != Menace::Archer || nearest.distance < 5.0;
         let can_win = self.is_armed() && is_even && is_near && health > HURT || is_tired;
         if can_win && !has_creeper {
             return Some(Need::Fight(nearest.id));
         }
-        let can_ignore = nearest.menace == Menace::Archer
-            && nearest.distance > 10.0
-            && self.read(|body| body.vitals().health >= 18.0);
+        let can_ignore =
+            nearest.menace == Menace::Archer && nearest.distance > 10.0 && health >= 0.9;
         if can_ignore {
             return None;
         }
@@ -188,15 +211,16 @@ impl Agent {
             let mut carried = body.inventory().carried();
             let has_food = carried.any(|(_, stack)| catalog.components(stack).nutrition > 1);
             let is_up = vitals.is_alive() && !vitals.is_sleeping;
-            (vitals.health, vitals.food_level, is_up, has_food)
+            (vitals.health_share(), vitals.food_level, is_up, has_food)
         });
         if !is_up || self.is_resting() {
             return None;
         }
-        if health <= HURT && (has_food || food_level >= 18) {
+        let can_heal = memory.can_heal(health, food_level);
+        if health <= HURT && can_heal && (has_food || food_level >= 18) {
             return Some(Need::Heal);
         }
-        if self.is_night() {
+        if self.is_dark_outside() {
             return self.is_under_sky().then_some(Need::Rest);
         }
         let can_forge = memory.forgings.load(Ordering::Relaxed) < FORGINGS;
@@ -227,10 +251,10 @@ impl Agent {
     }
 
     async fn craft_weapon(&self) {
-        let catalog = self.catalog();
+        let (catalog, recipes) = (self.catalog(), self.recipes());
         let recipe = catalog
             .item("stone_sword")
-            .and_then(|sword| catalog.recipes().of(sword).next());
+            .and_then(|sword| recipes.of(sword).first());
         if let Some(recipe) = recipe {
             self.step("craft a sword");
             let _ = self.craft(recipe, 1).await;
@@ -264,7 +288,14 @@ impl Agent {
             Need::Breathe | Need::Escape(_) | Need::Fight(_) => self.ward_off(need, memory).await,
             Need::Heal => {
                 self.step("shut in to heal");
+                let state =
+                    || self.read(|body| (body.vitals().health_share(), body.vitals().food_level));
+                let (before, _) = state();
                 self.on_guard(self.heal(), memory).await;
+                let (health, food_level) = state();
+                if health <= before {
+                    memory.note_vain_heal(health, food_level);
+                }
             }
             Need::Rest => {
                 self.step("spend the night");
@@ -295,11 +326,14 @@ impl Agent {
                     let near = self.hostiles(6.0);
                     let mut others = near.iter();
                     let has_creeper = others.any(|other| other.menace == Menace::Creeper);
-                    let health = self.read(|body| body.vitals().health);
+                    let health = self.read(|body| body.vitals().health_share());
                     !has_creeper && (health > HURT * 0.75 || health <= 0.0)
                 };
-                let is_won = requires(is_bearable, within(300, self.fight(id))).await;
-                if is_won.flatten() != Some(Ok(())) && self.is_alive() {
+                let fought = requires(is_bearable, within(300, self.fight(id))).await;
+                if fought == Some(None) || fought == Some(Some(Err(Obstacle::Escaped))) {
+                    memory.note_standoff(id);
+                }
+                if fought.flatten() != Some(Ok(())) && self.is_alive() {
                     memory.note_escape(id);
                     self.stop_walking();
                     self.escape(memory).await;
@@ -323,7 +357,7 @@ impl Agent {
                     self.hold_weapon();
                     let _ = within(40, self.fight(nearest.id)).await;
                 } else {
-                    memory.note_refuge(nearest.id);
+                    memory.note_standoff(nearest.id);
                     self.step(format!("shut in from {}", self.show(&near)));
                     self.shut_in(&dangers).await;
                 }

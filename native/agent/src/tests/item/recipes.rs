@@ -17,13 +17,16 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{catalog, item};
+use super::{item, recipes};
 use crate::item::Recipe;
+use rustc_hash::FxHashSet;
 
 /// @agent claude-opus-5-6
 fn recipe(name: &str) -> Recipe {
-    let mut all = catalog().recipes().of(item(name));
-    all.next().expect("a recipe").clone()
+    let [recipe] = recipes().of(item(name)) else {
+        panic!("{name} has one recipe");
+    };
+    recipe.clone()
 }
 
 /// @agent claude-opus-5-6
@@ -46,7 +49,7 @@ fn any_planks_make_a_table() {
     let [(planks, 4)] = &recipe.ingredients()[..] else {
         panic!("a table is four planks");
     };
-    assert_eq!(**planks, [item("birch_planks"), item("oak_planks")]);
+    assert_eq!(**planks, [item("oak_planks"), item("birch_planks")]);
 }
 
 /// @agent claude-opus-5-6
@@ -54,4 +57,15 @@ fn any_planks_make_a_table() {
 fn a_bed_keeps_its_color() {
     let recipe = recipe("black_bed");
     assert_eq!(*recipe.ingredients()[0].0, [item("black_wool")]);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_furnace_takes_only_what_the_server_says() {
+    let inputs: FxHashSet<_> = [item("raw_iron"), item("stick")].into_iter().collect();
+    let recipes = recipes().smelting_only(&inputs);
+    assert!(recipes.smelted(item("raw_iron")).is_some());
+    let other = ["oak_log", "stick"].map(|name| recipes.smelted(item(name)));
+    assert_eq!(other, [None, None]);
+    assert!(!recipes.of(item("stick")).is_empty());
 }

@@ -19,9 +19,10 @@
 
 use super::entity::{AttackReach, Entity, Vitals};
 use super::screen::Screen;
-use crate::item::{Catalog, Click, Inventory, Menu, Offer};
+use crate::item::{Catalog, Click, Inventory, ItemStack, Menu, Offer, Recipes};
 use crate::math::DVec3;
 use crate::navigation;
+use crate::world::Environment;
 use std::any::Any;
 use std::sync::Arc;
 use strum::FromRepr;
@@ -40,6 +41,8 @@ pub trait Body: navigation::Body + Any + Send {
 
     fn catalog(&self) -> &Arc<Catalog>;
 
+    fn recipes(&self) -> &Arc<Recipes>;
+
     fn vitals(&self) -> &Vitals;
 
     fn inventory(&self) -> &Inventory;
@@ -56,7 +59,7 @@ pub trait Body: navigation::Body + Any + Send {
         Screen::empty()
     }
 
-    fn day_time(&self) -> u64;
+    fn environment(&self) -> Environment;
 
     fn attack_strength(&self) -> f32;
 
@@ -69,6 +72,9 @@ pub trait Body: navigation::Body + Any + Send {
     fn is_using_item(&self) -> bool;
 
     fn destroy_ticks(&self, slot: usize, state: u16) -> f32;
+
+    /// Whether the block drops anything when broken with the stack.
+    fn drops_for(&self, stack: &ItemStack, state: u16) -> bool;
 
     fn break_ticks(&self) -> Arc<[f32]>;
 

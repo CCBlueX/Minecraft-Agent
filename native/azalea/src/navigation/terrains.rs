@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::rules::SharedRules;
 use crate::world::SharedWorld;
 use azalea::ecs::prelude::*;
 use minecraft_agent::math::{BlockPos, IVec3};
@@ -57,21 +58,22 @@ impl Terrains {
     pub fn at(
         &mut self,
         world: &SharedWorld,
-        rules: &Arc<Rules>,
+        rules: &SharedRules,
         passage: Passage,
         pos: BlockPos,
     ) -> Arc<Terrain> {
         let cell = pos.div_euclid(IVec3::splat(CELL)).with_y(0);
+        let level = world.0.read();
+        let rules = rules.on(level.registry());
         let is_same = |entry: &Entry| {
             Arc::ptr_eq(&entry.world, &world.0)
-                && Arc::ptr_eq(&entry.rules, rules)
+                && Arc::ptr_eq(&entry.rules, &rules)
                 && entry.passage == passage
         };
         let found = self
             .entries
             .iter_mut()
             .find(|entry| is_same(entry) && entry.cell == cell);
-        let level = world.0.read();
         let revision = level.revision();
         let region = || {
             let (min, height) = (cell * CELL, level.height());
@@ -89,12 +91,12 @@ impl Terrains {
         }
         let terrain = match self.entries.iter().find(|entry| is_same(entry)) {
             Some(near) => near.terrain.update(region()),
-            None => Terrain::new(region(), Arc::clone(rules), passage),
+            None => Terrain::new(region(), Arc::clone(&rules), passage),
         };
         let terrain = Arc::new(terrain);
         self.entries.push(Entry {
             world: Arc::clone(&world.0),
-            rules: Arc::clone(rules),
+            rules,
             passage,
             cell,
             revision,

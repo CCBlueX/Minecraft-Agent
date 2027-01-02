@@ -39,7 +39,6 @@ import org.bukkit.World
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
 import org.bukkit.craftbukkit.v1_8_R3.CraftWorld
-import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
@@ -141,6 +140,8 @@ internal class SmokePlugin : JavaPlugin(), Listener {
             climbed
         }
         report("climbs a ladder: on the ladder", climbed, "on a ladder on the way: $climbed")
+        val wrong = wrongSteps(checkNotNull(walker.body))
+        report("crafts by the server's recipes", wrong.isEmpty(), "wrong: $wrong")
         native(world, x0 + 60, ground, z0, checkNotNull(walker.body))
         newerBlock(world, x0, ground, z0 + 30, walker)
         door(world, x0, ground, z0 + 40, checkNotNull(walker.body))

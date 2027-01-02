@@ -31,10 +31,13 @@ use azalea::protocol::packets::game::{
     ServerboundPlayerCommand, ServerboundSelectTrade, ServerboundUseItem,
 };
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
-use azalea::registry::builtin::EntityKind;
-use minecraft_agent::item::{self, Catalog, Click, MAIN, MenuKind, OFFHAND, Offer};
+use azalea::registry::builtin::{EntityKind, ItemKind};
+use minecraft_agent::item::{
+    self, Catalog, Click, ItemStack, MAIN, MenuKind, OFFHAND, Offer, Recipes,
+};
 use minecraft_agent::math::DVec3;
 use minecraft_agent::skills::{AttackReach, Body, Entity as Seen, Hand, Screen, Vitals};
+use minecraft_agent::world::Environment;
 use std::sync::Arc;
 
 impl Body for Limbs {
@@ -44,6 +47,10 @@ impl Body for Limbs {
         } else {
             catalog()
         }
+    }
+
+    fn recipes(&self) -> &Arc<Recipes> {
+        &self.recipes
     }
 
     fn id(&self) -> i32 {
@@ -74,8 +81,8 @@ impl Body for Limbs {
         &self.entities
     }
 
-    fn day_time(&self) -> u64 {
-        self.day_time
+    fn environment(&self) -> Environment {
+        self.environment
     }
 
     fn cooldown(&self, slot: usize) -> u32 {
@@ -110,6 +117,15 @@ impl Body for Limbs {
         let menu = self.inventory.menu();
         menu.slot(slot)
             .map_or(f32::INFINITY, |item| self.destroy_speed.ticks(item, state))
+    }
+
+    fn drops_for(&self, stack: &ItemStack, state: u16) -> bool {
+        let slot = self.items.slots.iter().position(|other| other == stack);
+        let menu = self.inventory.menu();
+        let item = slot.and_then(|slot| menu.slot(self.menu.slot_of(slot)));
+        let kind = ItemKind::from_u32(u32::from(stack.item.0)).unwrap_or(ItemKind::Air);
+        let item = item.cloned().unwrap_or_else(|| kind.into());
+        self.destroy_speed.drops_for(&item, state)
     }
 
     fn break_ticks(&self) -> Arc<[f32]> {

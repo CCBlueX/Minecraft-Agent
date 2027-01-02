@@ -78,7 +78,7 @@ impl Agent {
     }
 
     pub(in crate::skills) async fn take_back(&self, pos: BlockPos, items: &[Item]) -> bool {
-        self.hold_best_pickaxe();
+        self.hold_tool_for(self.terrain().region().state_id(pos));
         self.walk_into_reach(pos, &Direction::ALL).await
             && self.break_block(pos).await
             && self.pick_up(items, 4.0).await > 0

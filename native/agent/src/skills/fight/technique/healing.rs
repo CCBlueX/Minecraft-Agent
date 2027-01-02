@@ -77,10 +77,10 @@ impl GoldenApple {
 
     fn is_rushed(&self, scene: &Scene) -> bool {
         let (target, elapsed) = (&scene.target, scene.tick - self.since);
-        let health = scene.body.vitals().health;
-        let is_critical = health <= 4.0 && elapsed >= 14;
+        let vitals = scene.body.vitals();
+        let is_critical = vitals.health <= 4.0 && elapsed >= 14;
         scene.sees(target)
-            && (health >= 14.0 && target.distance < 4.2
+            && (vitals.health_share() >= 0.7 && target.distance < 4.2
                 || !is_critical && target.distance < 3.2 && elapsed < 22)
     }
 }
@@ -304,7 +304,8 @@ impl Technique for Soup {
         if scene.body.is_using_item() || !scene.has(ItemKind::Stew) {
             return false;
         }
-        let is_low = f64::from(scene.body.vitals().health) <= 12.0 * scene.style.heal();
+        let share = scene.body.vitals().health_share();
+        let is_low = share <= 0.6 * scene.style.heal() as f32;
         is_low || Self::stews_at_hand(scene) == 0 && scene.target.distance > 4.0
     }
 

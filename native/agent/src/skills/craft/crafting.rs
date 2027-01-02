@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::item::{Click, Recipe};
+use crate::item::{Catalog, Click, Inventory, Item, Recipe};
 use crate::skills::Agent;
 use crate::skills::obstacle::Obstacle;
 use crate::tick::{next_tick, tick_within};
@@ -31,6 +31,27 @@ impl Drop for Open<'_> {
         self.0.clear_grid();
         self.0.close_menu();
     }
+}
+
+/// How often at once: a cell of the grid holds one kind of item, and no more than stack.
+///
+/// @agent claude-opus-5-6
+fn batch(recipe: &Recipe, crafts: u32, catalog: &Catalog, inventory: &Inventory) -> u32 {
+    let stacks = |item: &Item| {
+        let facts = catalog.facts(*item);
+        facts.map_or(1, |facts| facts.components.max_stack)
+    };
+    let cells = recipe.cells.iter().flatten();
+    let most = cells.filter_map(|items| items.iter().map(stacks).min());
+    let most = most.fold(stacks(&recipe.result) / recipe.count.max(1), u32::min);
+    let has_items = |batch: &u32| {
+        recipe.ingredients().iter().all(|(items, cells)| {
+            let filled = items.iter().map(|item| inventory.count(&[*item]) / batch);
+            filled.sum::<u32>() >= *cells
+        })
+    };
+    let mut batches = (1..=crafts.min(most).min(16)).rev();
+    batches.find(has_items).unwrap_or(1)
 }
 
 impl Agent {
@@ -51,13 +72,9 @@ impl Agent {
     }
 
     async fn make(&self, recipe: &Recipe, crafts: u32, name: &Arc<str>) -> Result<(), Obstacle> {
-        let max = self.read(|body| {
-            let facts = body.catalog().facts(recipe.result);
-            facts.map_or(1, |facts| facts.components.max_stack)
-        });
         let mut left = crafts;
         while left > 0 {
-            let batch = left.min(max / recipe.count.max(1)).clamp(1, 16);
+            let batch = self.read(|body| batch(recipe, left, body.catalog(), body.inventory()));
             self.lay(recipe, batch).await?;
             let has_result = || {
                 self.read(|body| {
@@ -89,7 +106,11 @@ impl Agent {
                 continue;
             };
             let target = grid.start + cell / recipe.width * width + cell % recipe.width;
-            if !self.move_items(items, target, batch).await {
+            let most = self.read(|body| {
+                let count = |item: &Item| body.inventory().count(&[*item]);
+                items.iter().copied().max_by_key(count)
+            });
+            if !self.move_items(most.as_slice(), target, batch).await {
                 let name = self.catalog().name(items[0]).into();
                 return Err(Obstacle::Missing(name));
             }

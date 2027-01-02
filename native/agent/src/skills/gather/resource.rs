@@ -34,32 +34,7 @@ pub enum Resource {
     Diamond,
 }
 
-const PICKAXES: [(&str, u8); 7] = [
-    ("wooden_pickaxe", 1),
-    ("stone_pickaxe", 2),
-    ("iron_pickaxe", 3),
-    ("diamond_pickaxe", 4),
-    ("golden_pickaxe", 1),
-    ("copper_pickaxe", 2),
-    ("netherite_pickaxe", 4),
-];
-
-/// @agent claude-opus-5-6
-pub fn pickaxe_tier(name: &str) -> u8 {
-    let pickaxe = PICKAXES.iter().find(|(pickaxe, _)| *pickaxe == name);
-    pickaxe.map_or(0, |(_, tier)| *tier)
-}
-
 impl Resource {
-    pub fn tier(self) -> u8 {
-        match self {
-            Self::Logs | Self::Grass | Self::Gravel | Self::Sand => 0,
-            Self::Stone | Self::Coal => 1,
-            Self::Iron => 2,
-            Self::Gold | Self::Diamond => 3,
-        }
-    }
-
     pub fn depth(self) -> Option<i32> {
         match self {
             Self::Coal => Some(44),

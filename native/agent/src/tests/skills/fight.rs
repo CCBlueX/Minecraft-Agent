@@ -26,9 +26,9 @@ use crate::skills::{
     Agent, AttackReach, Body as _, Eat, Entity, Hand, Living, Obstacle, SkillLevel, Tasks,
 };
 use crate::testing::arena::{Arena, Scenario};
-use crate::testing::{AIR, STONE, registry, world};
+use crate::testing::{AIR, COBWEB, STONE, registry, world};
 use crate::tests::item::{altered, stack};
-use crate::world::{Mechanics, Palette, SectionPos, World};
+use crate::world::{Environment, Mechanics, Palette, SectionPos, World};
 use rstest::rstest;
 use std::sync::{Arc, Mutex};
 
@@ -412,6 +412,73 @@ fn a_forbidden_skill_stays_unused() {
     arena.fight();
     let used = used.lock().expect("one thread");
     assert!(!used.is_empty() && !used.contains(&Skill::Bow), "{used:?}");
+}
+
+/// @agent claude-opus-5-6
+fn skills_used(scenario: Scenario, environment: Environment) -> Vec<Skill> {
+    let scenario = Scenario {
+        environment,
+        ..scenario
+    };
+    let used = Arc::new(Mutex::new(Vec::new()));
+    for seed in 0..4 {
+        let mut arena = Arena::new(scenario, seed);
+        let uses = Arc::clone(&used);
+        arena.agents()[0].with_fight(|fight| {
+            fight.listen(move |decision| {
+                if let Decision::Use(skill) = decision {
+                    uses.lock().expect("one thread").push(skill);
+                }
+            });
+        });
+        arena.fight();
+    }
+    used.lock().expect("one thread").clone()
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn an_anchor_that_works_is_no_bomb() {
+    let scenario = Scenario::named("anchor_1v1").expect("the scenario exists");
+    let nether = Environment {
+        respawn_anchor_works: true,
+        ..scenario.environment
+    };
+    assert!(skills_used(scenario, scenario.environment).contains(&Skill::Anchor));
+    assert!(!skills_used(scenario, nether).contains(&Skill::Anchor));
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(false)]
+#[case(true)]
+fn water_is_poured_where_it_stays(#[case] water_evaporates: bool) {
+    let mut theater = Theater::on_stone();
+    let used = Arc::new(Mutex::new(Vec::new()));
+    let uses = Arc::clone(&used);
+    let mut fight = Fight::new(SkillLevel::HARD, 1);
+    fight.listen(move |decision| {
+        if let Decision::Use(skill) = decision {
+            uses.lock().expect("one thread").push(skill);
+        }
+    });
+    theater.agent.tasks(|tasks| tasks.push(fight));
+    theater.puppet(|puppet| {
+        puppet.environment.water_evaporates = water_evaporates;
+        puppet.set_block(BlockPos::new(0, 11, 0), COBWEB);
+        puppet.set_slot(0, stack("water_bucket", 1));
+        puppet.entities = vec![cow(START, 10.0)];
+    });
+    theater.agent.with_fight(|fight| fight.attack(7));
+    for _ in 0..60 {
+        theater.tick();
+    }
+    let used = used.lock().expect("one thread");
+    assert_eq!(
+        used.contains(&Skill::WebEscape),
+        !water_evaporates,
+        "{used:?}"
+    );
 }
 
 #[test]

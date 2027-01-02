@@ -154,6 +154,7 @@ impl From<&Components> for item::Components {
             charge: Charge::from_repr(components.charge),
             can_throw: components.can_throw != 0,
             flight_duration: components.flight_duration,
+            burn_ticks: 0,
         }
     }
 }

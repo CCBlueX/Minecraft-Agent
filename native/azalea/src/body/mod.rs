@@ -27,6 +27,7 @@ mod hud;
 mod interpolation;
 mod limbs;
 mod packets;
+mod recipes;
 pub(crate) mod stacks;
 pub(crate) mod tools;
 
@@ -42,5 +43,6 @@ pub(crate) use hud::update_hud;
 pub(crate) use interpolation::{Interpolations, tick_interpolations, update_interpolations};
 pub(crate) use limbs::Limbs;
 pub(crate) use packets::{Cooldowns, Fallen, Offers, reset_slots, tick_senses, update_senses};
+pub(crate) use recipes::{RecipeBook, update_recipes};
 
 pub use hud::{Hud, Sidebar};

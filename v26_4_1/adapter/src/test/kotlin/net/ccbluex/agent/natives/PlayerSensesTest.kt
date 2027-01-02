@@ -29,6 +29,9 @@ import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
 import net.minecraft.network.syncher.EntityDataAccessor
 import net.minecraft.resources.ResourceKey
+import net.minecraft.world.attribute.EnvironmentAttributeMap
+import net.minecraft.world.attribute.EnvironmentAttributeSystem
+import net.minecraft.world.attribute.EnvironmentAttributes
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.Entity
@@ -97,6 +100,19 @@ class PlayerSensesTest {
         assertContains(vitals, "last_hurt_by: None")
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `where it is`() {
+        level.attributes = EnvironmentAttributeSystem.builder().addConstantLayer(
+            EnvironmentAttributeMap.builder().set(EnvironmentAttributes.WATER_EVAPORATES, true).build(),
+        ).build()
+        val environment = senses()[1]
+        assertContains(environment, "is_dark_outside: false, can_sleep: true")
+        assertContains(environment, "respawn_anchor_works: false, water_evaporates: true")
+    }
+
     @Test
     fun `its inventory`() {
         val sword = enchanted(ItemStack(Items.DIAMOND_SWORD), Enchantments.SHARPNESS, 5)
@@ -109,7 +125,7 @@ class PlayerSensesTest {
         player.setItemSlot(EquipmentSlot.FEET, ItemStack(Items.IRON_BOOTS))
         player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack(Items.SHIELD))
         player.inventory.selectedSlot = 3
-        val lines = senses().drop(1).filter { it.isNotEmpty() }
+        val lines = senses().drop(2).filter { it.isNotEmpty() }
         assertEquals("holds 3", lines.first())
         assertEquals(
             listOf("3: diamond_sword", "20: splash_potion", "30: ender_pearl", "36: iron_boots", "40: shield"),
@@ -151,8 +167,8 @@ class PlayerSensesTest {
         val (creeperSeen, sheepSeen, arrowSeen, itemSeen) = senses(*near.toTypedArray()).filter { it.isNotEmpty() }
             .takeLast(near.size)
         assertContains(creeperSeen, "creeper Entity { id: 2")
-        assertContains(creeperSeen, "swell: 9")
-        assertContains(sheepSeen, "is_baby: true, is_sheared: false, wool_color: Some(5)")
+        assertContains(creeperSeen, "swell: 9, is_enemy: true")
+        assertContains(sheepSeen, "is_enemy: false, is_baby: true, is_sheared: false, wool_color: Some(5)")
         assertContains(arrowSeen, "owner: Some(1)")
         assertContains(arrowSeen, "living: None")
         assertContains(itemSeen, "item: Some(ItemStack")

@@ -20,9 +20,10 @@
 use crate::math::{BlockPos, DVec3};
 use crate::skills::fight::Fight;
 use crate::testing::{AIR, STONE, WATER};
-use crate::tests::skills::puppet::{CREEPER, Theater, ZOMBIE};
+use crate::tests::skills::puppet::{CREEPER, GHAST, Theater, ZOMBIE};
 use crate::tick::{tick_within, wait_ticks};
 use rstest::rstest;
+use std::future::pending;
 
 /// @agent claude-opus-5-6
 #[test]
@@ -53,6 +54,74 @@ fn an_armed_bot_fights_one_zombie() {
     }
     let attacks = theater.puppet(|puppet| puppet.actions.len());
     assert!(attacks > 0, "{:?}", theater.agent.take_steps());
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(20.0, 20.0, true)]
+#[case(8.0, 8.0, true)]
+#[case(20.0, 8.0, false)]
+#[case(40.0, 16.0, false)]
+fn a_bot_fights_with_health_to_spare(
+    #[case] max_health: f32,
+    #[case] health: f32,
+    #[case] fights: bool,
+) {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(3, "stone_sword", 1)]);
+    theater.puppet(|puppet| {
+        puppet.meet(ZOMBIE, DVec3::new(4.5, 11.0, 0.5));
+        puppet.vitals.max_health = max_health;
+        puppet.vitals.health = health;
+    });
+    let _run = theater
+        .agent
+        .start(|agent| async move { agent.survive(wait_ticks(5)).await });
+    for _ in 0..3 {
+        theater.tick();
+    }
+    let position = theater.agent.tasks(|tasks| tasks.position::<Fight>());
+    assert_eq!(position.is_some(), fights);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(20, "bread")]
+#[case(12, "rotten_flesh")]
+fn work_goes_on_where_nothing_heals(#[case] food_level: u8, #[case] food: &str) {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(3, food, 4)]);
+    theater.puppet(|puppet| {
+        puppet.vitals.health = 6.0;
+        puppet.vitals.food_level = food_level;
+    });
+    theater.play(1600, |agent| async move {
+        agent.survive(wait_ticks(5)).await;
+    });
+    let steps = theater.agent.take_steps();
+    let heals = steps.iter().filter(|step| *step == "shut in to heal");
+    assert_eq!(heals.count(), 1, "{steps:?}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_heal_under_fire_is_not_the_last() {
+    let mut theater = Theater::on_stone();
+    theater.puppet(|puppet| puppet.vitals.health = 7.0);
+    let _run = theater
+        .agent
+        .start(|agent| async move { agent.survive(pending::<()>()).await });
+    let mut heals = Vec::new();
+    for (health, ticks) in [(4.0, 1600), (4.5, 20), (4.5, 1600), (9.0, 20), (3.0, 1600)] {
+        theater.puppet(|puppet| puppet.vitals.health = health);
+        for _ in 0..ticks {
+            theater.tick();
+        }
+        let steps = theater.agent.take_steps();
+        let heal = steps.iter().filter(|step| *step == "shut in to heal");
+        heals.push(heal.count());
+    }
+    assert_eq!(heals, [1, 1, 0, 0, 1]);
 }
 
 /// @agent claude-opus-5-6
@@ -119,6 +188,17 @@ fn work_goes_on_near_a_creeper_that_never_comes() {
     let steps = theater.agent.take_steps();
     let refuges = steps.iter().filter(|step| step.starts_with("shut in"));
     assert_eq!(refuges.count(), 3, "{steps:?}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn work_goes_on_below_a_ghast() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(3, "stone_sword", 1)]);
+    theater.puppet(|puppet| puppet.meet(GHAST, DVec3::new(3.5, 19.0, 0.5)));
+    theater.play(3000, |agent| async move {
+        agent.survive(wait_ticks(5)).await;
+    });
 }
 
 /// @agent claude-opus-5-6

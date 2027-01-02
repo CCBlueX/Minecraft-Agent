@@ -36,6 +36,7 @@ import net.ccbluex.agent.v26_4_1.paper.body.launch
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.ContainerMenu
+import net.ccbluex.agent.world.item.Recipes
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
@@ -314,6 +315,9 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
     override fun closeContainer() {
         if (handle.containerMenu !== handle.inventoryMenu) handle.closeContainer()
     }
+
+    override val recipes: Recipes
+        get() = handle.level().server.recipeManager.toAgent()
 
     override val isBlocking: Boolean
         get() = handle.isBlocking

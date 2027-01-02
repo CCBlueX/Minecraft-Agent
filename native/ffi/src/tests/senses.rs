@@ -175,11 +175,14 @@ fn has_the_layout_hosts_write() {
     assert_eq!(offset_of!(ItemStack, item), 28);
     assert_eq!(size_of::<Enchantment>(), 2);
     assert_eq!(size_of::<Effect>(), 8);
-    assert_eq!(size_of::<Vitals>(), 28);
+    assert_eq!(size_of::<Vitals>(), 32);
     assert_eq!(offset_of!(Vitals, has_attacker), 24);
+    assert_eq!(offset_of!(Vitals, is_dark_outside), 28);
+    assert_eq!(offset_of!(Vitals, water_evaporates), 31);
     assert_eq!(size_of::<Living>(), 72);
     assert_eq!(offset_of!(Living, levitation), 64);
     assert_eq!(offset_of!(Living, wool_color), 66);
+    assert_eq!(offset_of!(Living, is_enemy), 67);
     assert_eq!(size_of::<Entity>(), 200);
     assert_eq!(offset_of!(Entity, kind), 116);
     assert_eq!(offset_of!(Entity, living), 128);

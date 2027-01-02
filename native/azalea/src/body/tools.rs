@@ -24,7 +24,7 @@ use crate::blocks::registry;
 use azalea::block::{BlockState, BlockTrait};
 use azalea::entity::inventory::Inventory;
 use azalea::registry::builtin::{BlockKind, ItemKind};
-use azalea::registry::holder::default::VANILLA_TAGS;
+use azalea::registry::holder::tags::TagContents;
 use azalea::registry::item::ItemStack;
 use azalea::registry::item::components::{MaxDamage, Tool, ToolRule};
 use minecraft_agent::math::BlockPos;
@@ -71,32 +71,51 @@ fn block_of(state: u16) -> BlockState {
 }
 
 /// @agent claude-opus-5-6
-fn rule_for<T>(item: &ItemStack, kind: BlockKind, value: fn(&ToolRule) -> Option<T>) -> Option<T> {
+fn rule_for<T>(
+    item: &ItemStack,
+    kind: BlockKind,
+    tags: &TagContents,
+    value: fn(&ToolRule) -> Option<T>,
+) -> Option<T> {
     let tool = component::<Tool>(item)?;
     let mut of_block = tool.rules.iter();
-    of_block.find_map(|rule| value(rule).filter(|_| rule.blocks.contains(kind, &VANILLA_TAGS)))
+    of_block.find_map(|rule| value(rule).filter(|_| rule.blocks.contains(kind, tags)))
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn toughness(item: &ItemStack, state: u16) -> Option<Toughness> {
+pub(crate) fn toughness(item: &ItemStack, state: u16, tags: &TagContents) -> Option<Toughness> {
     let destroy_speed = registry().state(state).destroy_speed;
-    let block = block_of(state);
-    let kind = block.as_block_kind();
+    let kind = block_of(state).as_block_kind();
     if destroy_speed < 0.0 || matches!(kind, BlockKind::Water | BlockKind::Lava) {
         return None;
     }
-    let needs_tool = block.to_trait().behavior().requires_correct_tool_for_drops;
-    let is_correct =
-        !needs_tool || rule_for(item, kind, |rule| rule.correct_for_drops) == Some(true);
     Some(Toughness {
         destroy_speed,
-        divisor: if is_correct { 30.0 } else { 100.0 },
+        divisor: if drops_for(item, state, tags) {
+            30.0
+        } else {
+            100.0
+        },
     })
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn tool_speed(item: &ItemStack, state: u16) -> f32 {
-    let speed = rule_for(item, block_of(state).as_block_kind(), |rule| rule.speed);
+pub(crate) fn drops_for(item: &ItemStack, state: u16, tags: &TagContents) -> bool {
+    let block = block_of(state);
+    let needs_tool = block.to_trait().behavior().requires_correct_tool_for_drops;
+    let rule = || {
+        rule_for(item, block.as_block_kind(), tags, |rule| {
+            rule.correct_for_drops
+        })
+    };
+    !needs_tool || rule() == Some(true)
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn tool_speed(item: &ItemStack, state: u16, tags: &TagContents) -> f32 {
+    let speed = rule_for(item, block_of(state).as_block_kind(), tags, |rule| {
+        rule.speed
+    });
     speed.unwrap_or_else(|| component::<Tool>(item).map_or(1.0, |tool| tool.default_mining_speed))
 }
 
@@ -146,7 +165,7 @@ pub(crate) fn break_ticks(hotbar: &[ItemStack], speed: &DestroySpeed) -> Arc<[f3
         .iter()
         .map(|item| (component(item).cloned(), mining_efficiency(item)));
     tables.push(Table {
-        speed: *speed,
+        speed: speed.clone(),
         hotbar: hotbar.collect(),
         ticks: Arc::clone(&ticks),
     });

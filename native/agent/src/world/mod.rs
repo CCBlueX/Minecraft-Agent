@@ -24,6 +24,7 @@ mod collide;
 mod collision;
 mod context;
 mod cubes;
+mod environment;
 mod fluid;
 mod mechanics;
 mod palette;
@@ -40,6 +41,7 @@ pub use cells::bits;
 pub use collide::Colliders;
 pub use context::CollisionContext;
 pub use cubes::Around;
+pub use environment::Environment;
 pub use fluid::{Fluid, FluidState};
 pub use mechanics::Mechanics;
 pub use palette::{Palette, SectionError};
@@ -85,6 +87,16 @@ impl World {
             revision: 0,
             registry,
         }
+    }
+
+    /// Forgets all blocks: `registry` says what those that follow are.
+    pub fn set_registry(&mut self, registry: Arc<Registry>) {
+        *self = Self {
+            border: self.border,
+            has_fast_lava: self.has_fast_lava,
+            revision: self.revision + 1,
+            ..Self::new(registry, self.min_y(), self.height())
+        };
     }
 
     pub fn registry(&self) -> &Arc<Registry> {

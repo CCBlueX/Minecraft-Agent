@@ -21,7 +21,9 @@ mod kinds;
 mod palette;
 mod shapes;
 mod states;
+mod tagged;
 
 pub use palette::palette;
 pub use shapes::placed_shape;
 pub use states::registry;
+pub(crate) use tagged::{Blocks, update_blocks};

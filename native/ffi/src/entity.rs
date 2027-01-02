@@ -24,6 +24,7 @@ use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::navigation::Rotation;
 use minecraft_agent::simulation::{Ascent, Gravity};
 use minecraft_agent::skills::{self, AttackReach, Hand};
+use minecraft_agent::world::Environment;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default)]
@@ -38,6 +39,10 @@ pub struct Vitals {
     pub food_level: u8,
     pub hurt_time: u8,
     pub is_sleeping: u8,
+    pub is_dark_outside: u8,
+    pub can_sleep: u8,
+    pub respawn_anchor_works: u8,
+    pub water_evaporates: u8,
 }
 
 /// @agent claude-opus-5-6
@@ -65,7 +70,8 @@ pub struct Living {
     pub is_sheared: u8,
     pub levitation: u16,
     pub wool_color: u8,
-    pub reserved: [u8; 5],
+    pub is_enemy: u8,
+    pub reserved: [u8; 4],
 }
 
 /// @agent claude-opus-5-6
@@ -104,6 +110,17 @@ impl Vitals {
     }
 }
 
+impl From<&Vitals> for Environment {
+    fn from(vitals: &Vitals) -> Self {
+        Self {
+            is_dark_outside: vitals.is_dark_outside != 0,
+            can_sleep: vitals.can_sleep != 0,
+            respawn_anchor_works: vitals.respawn_anchor_works != 0,
+            water_evaporates: vitals.water_evaporates != 0,
+        }
+    }
+}
+
 impl Living {
     fn show(&self, stacks: &Stacks, shown: &mut skills::Living) -> Result<(), Error> {
         shown.attack_reach = AttackReach {
@@ -134,6 +151,7 @@ impl Living {
         shown.is_sprinting = self.is_sprinting != 0;
         shown.swing_time = self.swing_time;
         shown.swell = self.swell;
+        shown.is_enemy = self.is_enemy != 0;
         shown.is_baby = self.is_baby != 0;
         shown.is_sheared = self.is_sheared != 0;
         shown.wool_color = (self.wool_color < 16).then_some(self.wool_color);

@@ -64,6 +64,10 @@ public class ClientNavigation @JvmOverloads constructor(
      * before the player, as at the start of the client tick.
      */
     public var agent: Agent? = null
+        set(value) {
+            field = value
+            if (value != null) ClientRecipes.prepare()
+        }
 
     private var walked = false
 

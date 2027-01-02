@@ -59,7 +59,7 @@ pub fn choose_food(
 ) -> Option<usize> {
     let is_hurt = vitals.health < vitals.max_health;
     let golden = catalog.item("golden_apple").unwrap_or(Item::AIR);
-    let is_dying = vitals.health < 10.0 || vitals.health < vitals.max_health * 0.4;
+    let is_dying = vitals.health_share() < 0.5;
     let is_healing = vitals.has(EffectKind::Regeneration) || vitals.absorption > 0.0;
     let apple = inventory.slot_of(&[golden]);
     if is_dying && !is_healing && apple.is_some() {

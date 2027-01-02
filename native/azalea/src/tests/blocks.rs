@@ -17,13 +17,87 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::blocks::registry;
+use crate::blocks::{Blocks, registry};
+use crate::body::DestroySpeed;
+use crate::motion::AttributeValues;
 use azalea::block;
-use minecraft_agent::world::{Block, BlockState, VoxelShape};
+use azalea::entity::ActiveEffects;
+use azalea::registry::Registry;
+use azalea::registry::builtin::{BlockKind, ItemKind};
+use azalea::registry::holder::default::VANILLA_TAGS;
+use azalea::registry::holder::tags::key::TagKey;
+use azalea::registry::holder::tags::untyped::elements::UntypedTagElements;
+use azalea::registry::holder::tags::{TagContents, Tags};
+use azalea::registry::item::ItemStack;
+use azalea::registry::tags::blocks as tags;
+use minecraft_agent::simulation::Player;
+use minecraft_agent::world::{self, Block, BlockState, VoxelShape};
 use std::path::Path;
+use std::sync::Arc;
 use std::{env, fs};
 
 const OTHER_GRIDS: [&str; 4] = ["piston_head", "anvil", "chipped_anvil", "damaged_anvil"];
+
+/// @agent claude-opus-5-6
+pub(super) fn tagged(rows: &[(&TagKey<BlockKind>, BlockKind)]) -> TagContents {
+    let rows = rows.iter().map(|(tag, block)| {
+        let elements = UntypedTagElements::new_from_typed(vec![*block]);
+        ((*tag).erase_type().clone(), elements)
+    });
+    let mut contents = VANILLA_TAGS.clone();
+    contents.extend(TagContents::new(vec![(
+        BlockKind::NAME,
+        Tags::new(rows.collect()),
+    )]));
+    contents
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn the_same_tags_share_their_blocks() {
+    let vanilla = Blocks::new(&VANILLA_TAGS);
+    assert!(Arc::ptr_eq(&vanilla.registry, registry()));
+    let sent = tagged(&[(tags::MINEABLE_PICKAXE, BlockKind::OakLog)]);
+    let [one, other] = [&sent, &sent.clone()].map(Blocks::new);
+    assert!(Arc::ptr_eq(&one.tags, &other.tags));
+    assert!(Arc::ptr_eq(&one.registry, registry()));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn the_server_says_what_is_climbed() {
+    let blocks = Blocks::new(&tagged(&[(tags::CLIMBABLE, BlockKind::Torch)]));
+    let torch = u32::from(block::BlockState::from(BlockKind::Torch)) as u16;
+    let climbs = |registry: &world::Registry| {
+        let is_climbed = |state: &u16| registry.block(*state).is(world::BlockKind::Climbable);
+        (0..registry.states().len() as u16)
+            .filter(is_climbed)
+            .collect::<Vec<u16>>()
+    };
+    let (vanilla, tagged) = (climbs(registry()), climbs(&blocks.registry));
+    assert!(!vanilla.contains(&torch) && tagged.contains(&torch));
+    assert_eq!(tagged.len(), vanilla.len() + 1);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn the_server_says_what_a_tool_is_for() {
+    let sent = Blocks::new(&tagged(&[(tags::MINEABLE_PICKAXE, BlockKind::OakLog)]));
+    let log = u32::from(block::BlockState::from(BlockKind::OakLog)) as u16;
+    let pickaxe = ItemStack::from(ItemKind::DiamondPickaxe);
+    let ticks = [Blocks::default(), sent].map(|blocks| {
+        let player = Player::default();
+        let speed = DestroySpeed::new(
+            &AttributeValues::default(),
+            &ActiveEffects::default(),
+            &pickaxe,
+            &player,
+            &blocks,
+        );
+        speed.ticks(&pickaxe, log)
+    });
+    assert_eq!(ticks, [60.0, 8.0]);
+}
 
 /// @agent claude-opus-5-6
 #[test]
