@@ -103,9 +103,12 @@ public suspend fun Agent.hunt(animal: LivingEntity, limitTicks: Int = 600): Bool
 }
 
 /**
+ * One tick of hunting [animal] with the item in [hotbar], or whatever is in hand when that is -1: walks up, and hits
+ * it on a full charge once the look the server has meets its hitbox.
+ *
  * @agent gemini-4-neon
  */
-private fun Agent.tickHuntStep(animal: LivingEntity, hotbar: Int) {
+internal fun Agent.tickHuntStep(animal: LivingEntity, hotbar: Int) {
     val player = body.player
     if (hotbar >= 0) body.selectHotbarSlot(hotbar)
     val dist = player.distanceTo(animal)

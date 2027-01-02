@@ -22,19 +22,16 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.bestSlot
 import net.ccbluex.agent.skills.freeSlots
 import net.ccbluex.agent.skills.gather.isSafeToDig
 import net.ccbluex.agent.skills.gather.nearestBlocks
+import net.ccbluex.agent.skills.gather.tickHuntStep
 import net.ccbluex.agent.skills.gear.GearScore
-import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
-import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Enemy
@@ -160,7 +157,7 @@ private suspend fun Session.dig(spot: ResourceSpot): Int {
         agent.safeWalk = true
     }
     try {
-        if (!walkUpTo(spot.pos)) return 0
+        if (abort.asBoolean) return 0
         val before = inventory.countItem(spot.resource.item)
         if (!agent.dig(spot.pos, forDrops = !isInEnd)) return 0
         waitTicks(2)
@@ -168,14 +165,6 @@ private suspend fun Session.dig(spot: ResourceSpot): Int {
     } finally {
         if (isInEnd) defense.isHarvestingEnd = false
     }
-}
-
-private suspend fun Session.walkUpTo(pos: BlockPos): Boolean {
-    val player = agent.body.player
-    if (pos.closerToCenterThan(player.position(), 3.6)) return true
-    if (abort.asBoolean) return false
-    agent.goTo(Vec3.atCenterOf(pos), 2.8)
-    return !abort.asBoolean && pos.closerToCenterThan(player.position(), 4.2)
 }
 
 private suspend fun Session.huntBlaze(pos: BlockPos): Int {
@@ -192,10 +181,10 @@ private suspend fun Session.huntBlaze(pos: BlockPos): Int {
     val before = inventory.countItem(Items.BLAZE_ROD)
     val weapon = inventory.bestSlot(GearScore::weaponScore)
     try {
-        if (weapon >= 0) agent.body.hold(weapon)
+        val hotbar = if (weapon >= 0) agent.hold(weapon) else -1
         tickConditional(60) {
             val isOver = abort.asBoolean || player.health < BLAZE_FIGHT_HEALTH || !blaze.isAlive
-            if (!isOver) agent.attackBlaze(blaze)
+            if (!isOver) agent.tickHuntStep(blaze, hotbar)
             isOver
         }
     } finally {
@@ -203,16 +192,4 @@ private suspend fun Session.huntBlaze(pos: BlockPos): Int {
     }
     val gained = inventory.countItem(Items.BLAZE_ROD) - before
     return if (gained > 0 || blaze.isAlive) maxOf(gained, 0) else 1
-}
-
-private fun Agent.attackBlaze(blaze: Enemy) {
-    if (blaze.distanceTo(body.player) > 3.2) {
-        walkTo(blaze.position(), 2.2)
-        return
-    }
-    body.look(body.player.eyePosition.rotationTo(blaze.eyePosition), LookPurpose.AIM)
-    val isReady = body.isCombat1_8 || body.attackStrength >= 0.9f
-    if (!isReady || !navigator.canHit(blaze)) return
-    body.attack(blaze)
-    body.swing(InteractionHand.MAIN_HAND)
 }

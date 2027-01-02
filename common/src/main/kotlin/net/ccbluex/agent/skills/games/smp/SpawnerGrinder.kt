@@ -21,9 +21,9 @@ package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.depositStacks
 import net.ccbluex.agent.skills.freeSlots
+import net.ccbluex.agent.skills.gather.tickHuntStep
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.stacks
@@ -120,27 +120,17 @@ internal suspend fun Session.sweepGrinder(): Int {
 private fun Session.canFight(): Boolean = !abort.asBoolean && agent.body.player.health >= SAFE_HEALTH
 
 private suspend fun Session.killAll(mobs: List<LivingEntity>): Int = try {
-    lootingWeapon().takeIf { it >= 0 }?.let { agent.hold(it) }
+    val hotbar = lootingWeapon().takeIf { it >= 0 }?.let { agent.hold(it) } ?: -1
     mobs.count { mob ->
         tickConditional(24) {
             val isOver = !mob.isAlive || !canFight()
-            if (!isOver) strike(mob)
+            if (!isOver) agent.tickHuntStep(mob, hotbar)
             isOver
         }
         !mob.isAlive
     }
 } finally {
     agent.body.releaseHotbarSlot()
-}
-
-private fun Session.strike(mob: LivingEntity) {
-    val body = agent.body
-    if (mob.distanceTo(body.player) > 3.2 || !agent.navigator.canHit(mob)) {
-        agent.walkTo(mob.position(), 2.0)
-        return
-    }
-    body.look(body.player.eyePosition.rotationTo(mob.eyePosition), LookPurpose.AIM)
-    if (body.isCombat1_8 || body.attackStrength >= 0.9f) body.attack(mob)
 }
 
 private suspend fun Session.packGoods(): Int {
