@@ -24,7 +24,6 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.Turning
-import net.ccbluex.agent.navigation.flickSpeed
 import net.ccbluex.agent.skills.AgentBody
 import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
@@ -79,7 +78,7 @@ public abstract class BotBody internal constructor() : AgentBody {
      * @agent claude-opus-5-6
      */
     override val turnSpeed: Float
-        get() = turning.flickSpeed()
+        get() = turning.turnSpeed(LookPurpose.STEER).coerceAtMost(Turning.FLICK_TURN)
 
     override val sentRotation: ViewRotation
         get() = ViewRotation(player.yRot, player.xRot)
