@@ -25,7 +25,7 @@ import java.util.SplittableRandom
 import java.util.concurrent.TimeUnit
 
 /**
- * Searches the quickest run over [course], every hop simulated as the game moves the player: [Pass]es led by the
+ * Searches the quickest run over [course], every hop simulated as the game moves the player: [Sweep]es led by the
  * [Field] until one finds a run or too many find none, then more around that run until some in a row find none quicker.
  * It begins again from nothing until that finds no quicker run many times in a row, or [budget] ticks were simulated.
  * The same [seed] finds the same run on any machine and with any number of [threads], unless [timeoutNanos] elapses
@@ -44,9 +44,9 @@ internal class RouteSearch(
     private val nanoTime: () -> Long = System::nanoTime,
 ) : Search<Run> {
 
-    private val crew = Crew(course, threads)
+    private val copies = CourseCopies(course, threads)
     private val random = SplittableRandom(seed)
-    private var pass: Pass? = null
+    private var sweep: Sweep? = null
     private var stuckPasses = 0
     private var idlePasses = 0
     private var idleTries = 0
@@ -106,19 +106,19 @@ internal class RouteSearch(
     private fun end(failure: Failure): Outcome<Run> = best?.let { Outcome.Found(it) } ?: Outcome.Failed(failure)
 
     private fun search() {
-        val pass = pass ?: Pass(crew, run, random.split()).also { pass = it }
-        val goesOn = pass.advance()
-        simulated = earlier + pass.simulated
+        val sweep = sweep ?: Sweep(copies, run, random.split()).also { sweep = it }
+        val goesOn = sweep.advance()
+        simulated = earlier + sweep.simulated
         if (goesOn) {
             return
         }
 
-        this.pass = null
+        this.sweep = null
         earlier = simulated
-        val found = pass.run
+        val found = sweep.run
         if (found == null) {
             stuckPasses++
-            course.field.avoid(pass.stuck)
+            course.field.avoid(sweep.stuck)
             return
         }
         idlePasses = if (found.isQuicker(run)) 0 else idlePasses + 1

@@ -41,11 +41,11 @@ internal class Expansion(
 
     private val aim = Aim(field.flights, field.maxDrop, field.maxRise, random)
     private val hops by lazy(LazyThreadSafetyMode.NONE) {
-        spot?.let { aim.Hops(from.runner.motion, it, field.targets(it)) }
+        spot?.let { aim.Hops(from.state.motion, it, field.targets(it)) }
     }
     private val alike = best?.let(::similar)
 
-    val spot = field.spotOf(from.runner.motion)
+    val spot = field.spotOf(from.state.motion)
     val landings = ArrayList<Landing>()
 
     /**
@@ -92,7 +92,7 @@ internal class Expansion(
     }
 
     private fun isNearGoal(course: Course): Boolean =
-        course.finish.wayFrom(from.runner.motion).lengthSqr() < Mth.square(8.0)
+        course.finish.wayFrom(from.state.motion).lengthSqr() < Mth.square(8.0)
 
     /**
      * A hop the shortest way to where the run ends.
@@ -101,7 +101,7 @@ internal class Expansion(
         run = if (random.nextInt(3) == 0) random.nextInt(1, 3) else 0,
         held = Hop.LONGEST,
         approach = 0f,
-        launch = course.finish.wayFrom(from.runner.motion).yRot + random.spread(10f),
+        launch = course.finish.wayFrom(from.state.motion).yRot + random.spread(10f),
         curve = Curve(random.spread(6f), random.spread(9f)),
         side = aim.side(),
         jumps = random.nextInt(4) != 0,
@@ -115,19 +115,19 @@ internal class Expansion(
      * @agent gemini-4-neon
      */
     private fun fly(course: Course, hop: Hop, index: Int): Landing? {
-        val runner = from.runner.copy(course.start)
-        val motion = runner.motion
+        val state = from.state.copy(course.start)
+        val motion = state.motion
         var hasFlown = false
         simulated += 2
         var tick = 0
         while (tick < Hop.LONGEST || tick < 56 && course.isNearCushion(motion)) {
             val speed = motion.horizontalSpeed
-            runner.tick(hop, tick)
+            state.tick(hop, tick)
             simulated++
             tick++
             if (index < 0 && isLost(hop, motion, tick, hasFlown, speed) || !course.isSafe(motion)) return null
-            finish(course, hop, runner, from.tick + tick)?.let { return it }
-            if (isOver(hop, motion, tick, hasFlown)) return land(hop, runner, from.tick + tick, index)
+            finish(course, hop, state, from.tick + tick)?.let { return it }
+            if (isOver(hop, motion, tick, hasFlown)) return land(hop, state, from.tick + tick, index)
             hasFlown = hasFlown || !motion.onGround
         }
         return null
@@ -152,22 +152,22 @@ internal class Expansion(
     private fun hasCrashed(motion: PlayerMotion, speed: Double): Boolean =
         motion.horizontalCollision && speed > 0.15 && motion.horizontalSpeed < speed * 0.6
 
-    private fun finish(course: Course, hop: Hop, runner: Runner, tick: Int): Landing? {
-        if (!course.finish.isReached(runner.motion) || !course.canStop(runner.motion)) {
+    private fun finish(course: Course, hop: Hop, state: TickState, tick: Int): Landing? {
+        if (!course.finish.isReached(state.motion) || !course.canStop(state.motion)) {
             return null
         }
-        val landing = Landing(from, hop, runner, tick, place = 0, left = 0f, index = -1)
+        val landing = Landing(from, hop, state, tick, place = 0, left = 0f, index = -1)
         if (tick < (end?.tick ?: Int.MAX_VALUE)) {
             end = landing
         }
         return landing
     }
 
-    private fun land(hop: Hop, runner: Runner, tick: Int, index: Int): Landing? {
-        val motion = runner.motion
+    private fun land(hop: Hop, state: TickState, tick: Int, index: Int): Landing? {
+        val motion = state.motion
         val place = if (lane == null) 0 else lane.place(motion, from.place, tick - from.tick) ?: return null
         val left = (if (lane == null) field.left(motion) else lane.left(motion, place)) ?: return null
-        val landing = Landing(from, hop, runner, tick, place, left, index)
+        val landing = Landing(from, hop, state, tick, place, left, index)
         if (index >= 0 || landing.total <= (good?.total ?: Float.MAX_VALUE) + slack) {
             landings += landing
         }

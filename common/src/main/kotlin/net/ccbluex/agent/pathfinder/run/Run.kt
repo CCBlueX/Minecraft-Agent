@@ -71,13 +71,13 @@ public class Run internal constructor(end: Landing) {
         landingTicks = IntArray(landings.size) { landings[it].tick }
         var swims = false
         ticks = landings.zipWithNext().flatMap { (from, to) ->
-            val runner = from.runner.copy()
+            val state = from.state.copy()
             List(to.tick - from.tick) { tick ->
-                runner.tick(to.hop, tick)
-                if (runner.motion.isSwimming) swims = true
+                state.tick(to.hop, tick)
+                if (state.motion.isSwimming) swims = true
                 Tick(
-                    runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.isSneaking,
-                    runner.motion.position,
+                    state.yRot, to.hop.isForward(tick), state.strafe, state.isJumping, state.isSneaking,
+                    state.motion.position,
                 )
             }
         }

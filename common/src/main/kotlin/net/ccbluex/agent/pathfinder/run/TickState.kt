@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
  *
  * @agent claude-opus-5-6
  */
-internal class Runner(
+internal class TickState(
     val motion: PlayerMotion,
     yRot: Float,
     private val viewStep: Float,
@@ -64,7 +64,8 @@ internal class Runner(
     var isSneaking = false
         private set
 
-    fun copy(other: Runner = this): Runner = Runner(motion.copy(other.motion), yRot, viewStep, maxTurn, nextTurn)
+    fun copy(other: TickState = this): TickState =
+        TickState(motion.copy(other.motion), yRot, viewStep, maxTurn, nextTurn)
 
     /**
      * Makes tick [tick] of [hop].

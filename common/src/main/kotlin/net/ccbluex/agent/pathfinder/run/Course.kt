@@ -57,7 +57,7 @@ internal class Course(
     field: Field? = null,
 ) {
 
-    val start = Runner(
+    val start = TickState(
         PlayerMotion(BlockCache(MotionGrid(terrain)), traits).also {
             it.reset(position, PlayerMotion.RESTING, onGround = true)
         },

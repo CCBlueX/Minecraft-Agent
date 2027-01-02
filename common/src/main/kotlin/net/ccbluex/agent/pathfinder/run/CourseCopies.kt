@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * @agent claude-opus-5-6
  */
-internal class Crew(val course: Course, threads: Int) {
+internal class CourseCopies(val course: Course, threads: Int) {
 
     private val courses = List(threads) { course.copy() }
 
