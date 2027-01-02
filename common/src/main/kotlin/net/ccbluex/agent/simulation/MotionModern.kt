@@ -29,6 +29,7 @@ import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.JUMP_DELAY
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.SPRINT_AIR_SPEED
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.SPRINT_JUMP_PUSH
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
@@ -38,7 +39,6 @@ import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.sqrt
 
-private const val GROUND_FACTOR = 0.21600002f
 private const val SNEAK_SPEED = 0.3f
 private const val MIN_HORIZONTAL_SQR = 9.0E-6
 private const val MIN_COLLISION_SQR = 1.0E-5f
@@ -92,8 +92,8 @@ private fun PlayerMotion.jumpFromGround(yRot: Float) {
     deltaY = maxOf((traits.jumpStrength * jumpFactor() + traits.jumpBoostPower).toDouble(), deltaY)
     if (isSprinting) {
         val angle = yRot.toRadians()
-        deltaX += -angle.fastSin().toDouble() * 0.2
-        deltaZ += angle.fastCos().toDouble() * 0.2
+        deltaX += -angle.fastSin().toDouble() * SPRINT_JUMP_PUSH
+        deltaZ += angle.fastCos().toDouble() * SPRINT_JUMP_PUSH
     }
 }
 
@@ -107,12 +107,10 @@ private fun PlayerMotion.travel(yRot: Float, forward: Int, strafe: Int, slow: Bo
         isAmongPlain -> PLAIN_FRICTION
         else -> movementBlock().friction
     }
-    val walkingSpeed = if (isSprinting) traits.sprintingSpeed else traits.walkingSpeed
     val speed = when {
-        !onGround -> if (isSprinting) SPRINT_AIR_SPEED else AIR_SPEED
-        blockFriction > PLAIN_FRICTION ->
-            walkingSpeed * (GROUND_FACTOR / (blockFriction * blockFriction * blockFriction))
-        else -> walkingSpeed
+        onGround -> traits.groundSpeed(blockFriction, isSprinting)
+        isSprinting -> SPRINT_AIR_SPEED
+        else -> AIR_SPEED
     }
     accelerate(yRot, forward, strafe, speed, slow)
     val fromX = x

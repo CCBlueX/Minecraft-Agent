@@ -130,8 +130,8 @@ internal class Flights(private val traits: MotionTraits) {
     /**
      * What a tick of sprinting on ground of [friction] adds to the speed.
      */
-    private fun groundPush(friction: Float): Double = traits.sprintingSpeed.toDouble() * PlayerMotion.INPUT_FRICTION *
-        (PlayerMotion.PLAIN_FRICTION.toDouble() / maxOf(friction, PlayerMotion.PLAIN_FRICTION)).pow(3)
+    private fun groundPush(friction: Float): Double =
+        traits.groundSpeed(friction, isSprinting = true).toDouble() * PlayerMotion.INPUT_FRICTION
 
     /**
      * The jumps off ground of [friction] that are [air] ticks long, by the ticks of their run-up.
@@ -146,7 +146,7 @@ internal class Flights(private val traits: MotionTraits) {
         var push = 0.0
         var gained = 0.0
         for (tick in 0..run) {
-            gained += groundPush(friction) + if (tick == run) JUMP_PUSH else 0.0
+            gained += groundPush(friction) + if (tick == run) PlayerMotion.SPRINT_JUMP_PUSH else 0.0
             glide += kept
             push += gained
             kept *= friction * AIR_DRAG
@@ -156,14 +156,14 @@ internal class Flights(private val traits: MotionTraits) {
     }
 
     private fun steadyDistance(ticks: Int, friction: Float): Double {
-        val push = groundPush(friction) + JUMP_PUSH
+        val push = groundPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
         var step = 0.0
         var distance = 0.0
         repeat(60) {
             step = step * AIR_DRAG + push
             distance = step
             for (tick in 2..ticks) {
-                step = step * (if (tick == 2) friction * AIR_DRAG else AIR_DRAG) + AIR_PUSH
+                step = step * (if (tick == 2) friction * AIR_DRAG else AIR_DRAG) + PlayerMotion.SPRINT_AIR_ACCELERATION
                 distance += step
             }
         }
@@ -184,11 +184,6 @@ internal class Flights(private val traits: MotionTraits) {
          */
         private const val EDGES = 2.1
 
-        /**
-         * What a sprint jump adds to the speed, and a tick in the air, and how much of it each tick keeps.
-         */
-        private const val JUMP_PUSH = 0.2
-        const val AIR_PUSH = PlayerMotion.SPRINT_AIR_ACCELERATION.toDouble()
         private const val AIR_DRAG = BASE_HORIZONTAL_AIR_DRAG.toDouble()
 
         /**

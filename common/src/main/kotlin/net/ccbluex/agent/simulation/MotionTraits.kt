@@ -66,6 +66,18 @@ public class MotionTraits @JvmOverloads constructor(
      */
     public val jumpHeight: Double = rise(jumpPower)
 
+    /**
+     * LivingEntity.getFrictionInfluencedSpeed: what a tick of walking or sprinting on ground of [friction] pushes.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
+    internal fun groundSpeed(friction: Float, isSprinting: Boolean): Float {
+        val speed = if (isSprinting) sprintingSpeed else walkingSpeed
+        val isSlippery = friction > PlayerMotion.PLAIN_FRICTION
+        return if (isSlippery) speed * (0.21600002f / (friction * friction * friction)) else speed
+    }
+
     public companion object {
         private const val SPRINT_FACTOR = 1.0 + 0.3f
 
