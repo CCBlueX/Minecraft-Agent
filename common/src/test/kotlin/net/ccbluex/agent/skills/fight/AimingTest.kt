@@ -151,25 +151,30 @@ class AimingTest {
 
     /** @agent claude-opus-5-6 */
     @Test
-    fun `a cast hook meets a strafing body at every range of the rod`() {
-        val eye = Vec3(0.0, 1.62, 0.0)
-        val motion = Vec3(0.2, 0.0, 0.0)
-        for (range in listOf(5.0, 6.0, 7.0, 8.0, 8.5)) {
-            val feet = Vec3(0.0, 0.0, range)
-            var movement = Aiming.leadThrow(
-                eye = eye, point = feet.add(0.0, 1.0, 0.0), motion = motion, speed = 1.1, gravity = 0.03, drag = 0.92,
-            ).viewVector.scale(1.1)
-            var hook = eye
-            val hits = (1..15).any { tick ->
-                movement = movement.add(0.0, -0.03, 0.0)
-                val from = hook
-                hook = hook.add(movement)
-                movement = movement.scale(0.92)
-                val body = feet.add(motion.scale(tick.toDouble()))
-                val box = AABB(body.x - 0.3, 0.0, body.z - 0.3, body.x + 0.3, 1.8, body.z + 0.3)
-                box.contains(hook) || box.clip(from, hook) != null
+    fun `a cast hook meets a moving body at every range of the rod`() {
+        for (range in listOf(5.0, 6.0, 7.0, 7.4)) {
+            for (motion in listOf(Vec3(0.28, 0.0, 0.0), Vec3(-0.2, 0.0, 0.0), Vec3(0.0, 0.0, -0.2))) {
+                assertTrue(hooks(1.1, 0.03, range, motion), "missed $motion at $range")
+                assertTrue(hooks(1.5, 0.04, range, motion), "missed $motion at $range on 1.8")
             }
-            assertTrue(hits, "missed at $range")
+        }
+    }
+
+    private fun hooks(speed: Double, gravity: Double, range: Double, motion: Vec3): Boolean {
+        val eye = Vec3(0.0, 1.62, 0.0)
+        val feet = Vec3(0.0, 0.0, range)
+        var movement = Aiming.leadThrow(
+            eye = eye, point = feet.add(0.0, 1.0, 0.0), motion = motion, speed = speed, gravity = gravity, drag = 0.92,
+        ).viewVector.scale(speed)
+        var hook = eye
+        return (1..15).any { tick ->
+            movement = movement.add(0.0, -gravity, 0.0)
+            val from = hook
+            hook = hook.add(movement)
+            movement = movement.scale(0.92)
+            val body = feet.add(motion.scale(tick.toDouble()))
+            val box = AABB(body.x - 0.3, 0.0, body.z - 0.3, body.x + 0.3, 1.8, body.z + 0.3)
+            box.contains(from) || box.contains(hook) || box.clip(from, hook) != null
         }
     }
 

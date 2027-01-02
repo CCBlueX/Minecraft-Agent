@@ -49,6 +49,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import net.minecraft.world.entity.player.Player as McPlayer
 
@@ -319,6 +320,45 @@ internal class RangedAndShieldTest {
         rival.setPos(0.5, 1.0, 3.4)
         fight.tick(agent)
         assertEquals(0, me.inventory.selectedSlot, "Expected Rod to abort and restore sword at 2.9 blocks")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `rod aims for the hook of the game version`() {
+        fun castXRot(isOldServer: Boolean): Float {
+            val level = TestLevel(TestWorld.flat())
+            val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+                xRot = 40f
+                setOnGround(true)
+                inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+                inventory.setItem(1, ItemStack(Items.FISHING_ROD))
+            }
+            val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 7.5)).apply { setOnGround(true) }
+            val base = FakeAgentBody(me).apply {
+                instantLook = true
+                isCombat1_8 = isOldServer
+            }
+            var xRot: Float? = null
+            val body = object : AgentBody by base {
+                override fun useItem(hand: InteractionHand): Boolean {
+                    xRot = xRot ?: base.sentRotation.xRot
+                    return true
+                }
+            }
+            val rules = Kits.CLASSIC.rules.copy(oldCombat = true, reaction = 0.0)
+            val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+            fight.engage(rival.toAgent())
+            val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+            while (xRot == null && fight.tick < 20) fight.tick(agent)
+            return assertNotNull(xRot)
+        }
+
+        fun lead(speed: Double, gravity: Double): Float = Aiming.leadThrow(
+            eye = Vec3(0.5, 2.62, 0.5), point = Vec3(0.5, 2.0, 7.5), motion = Vec3.ZERO,
+            speed = speed, gravity = gravity, drag = 0.92,
+        ).xRot
+        assertEquals(lead(1.5, 0.04), castXRot(isOldServer = true), 1.5f)
+        assertEquals(lead(1.1, 0.03), castXRot(isOldServer = false), 1.5f)
     }
 
     /** @agent claude-opus-5-6 */

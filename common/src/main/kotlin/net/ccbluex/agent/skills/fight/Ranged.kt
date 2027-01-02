@@ -186,7 +186,8 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
     private fun tickCast(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
         val rotation = Aiming.leadThrow(
             eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
-            motion = fight.targetMotion(), speed = SPEED, gravity = GRAVITY, drag = 0.92,
+            motion = fight.targetMotion(), speed = fight.mechanics.hookSpeed, gravity = fight.mechanics.hookGravity,
+            drag = 0.92,
         )
         fight.lookAt(rotation, BuiltInFight.FLICK)
         if (!fight.aimed(rotation, 4.5) && elapsed < 4) return true
@@ -217,12 +218,6 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
         const val MODERN_MIN_RANGE = 5.8
         const val MAX_RANGE = 8.5
         const val ABORT_MARGIN = 0.6
-
-        /**
-         * A cast hook flies at about 1.1 blocks a tick, falling 0.03 a tick.
-         */
-        const val SPEED = 1.1
-        const val GRAVITY = 0.03
     }
 }
 

@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.fight.arena
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
+import net.ccbluex.agent.world.Mechanics
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.Entity
@@ -132,8 +133,9 @@ internal class Flights(private val arena: Arena) {
             thrower.handle.fishing = null
             return true
         }
+        val mechanics = if (thrower.isCombat1_8) Mechanics.V1_8 else Mechanics.MODERN
         val hook = FishingHook(thrower.handle, arena.level, 0, 0)
-        val flight = Flight(hook, thrower, 0.03, 0.92, 0.0) { at, hit ->
+        val flight = Flight(hook, thrower, mechanics.hookGravity, 0.92, 0.0) { at, hit ->
             if (hit != null && thrower.isCombat1_8) {
                 arena.hurt(hit, 0.0, thrower)
             }
@@ -141,7 +143,7 @@ internal class Flights(private val arena: Arena) {
             hook.setOnGround(hit == null)
             hook.discard()
         }
-        launch(flight, 1.1)
+        launch(flight, mechanics.hookSpeed)
         return true
     }
 

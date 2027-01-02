@@ -29,6 +29,7 @@ import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -82,6 +83,14 @@ internal class BuiltInFight(
 
     val latencyTicks: Int get() = (body.latencyMillis / 50).coerceAtMost(2)
     val cpsMode: Boolean get() = body.isCombat1_8 || rules.oldCombat
+
+    /**
+     * The game version that judges the fight, also where the body joins a 1.8 server with a newer game.
+     *
+     * @agent claude-opus-5-6
+     */
+    val mechanics: Mechanics get() = if (body.isCombat1_8) Mechanics.V1_8 else body.level.mechanics
+
     val cps: Double = rules.cps * skillLevel.cps
     val critChance: Double = if (rules.crits) min(1.0, rules.critChance * skillLevel.technique) else 0.0
     val wtapChance: Double get() = min(1.0, rules.wtapChance * skillLevel.technique * style.wtap)

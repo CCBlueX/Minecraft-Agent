@@ -3689,6 +3689,8 @@ public final class net/ccbluex/agent/world/Mechanics : java/lang/Enum {
 	public static final field V1_8 Lnet/ccbluex/agent/world/Mechanics;
 	public final fun axisStepOrder (Lnet/ccbluex/agent/math/Vec3;)Ljava/util/List;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getHookGravity ()D
+	public final fun getHookSpeed ()D
 	public final fun getMaxPacketsPerTick ()I
 	public final fun isMoveJudgedPerTick ()Z
 	public static fun valueOf (Ljava/lang/String;)Lnet/ccbluex/agent/world/Mechanics;
