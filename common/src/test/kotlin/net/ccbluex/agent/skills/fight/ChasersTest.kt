@@ -34,6 +34,7 @@ import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.isWall
 import net.minecraft.world.effect.MobEffectInstance
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.LivingEntity
@@ -211,7 +212,7 @@ class ChasersTest {
                 direction = Vec3(1.0, 0.0, 0.0),
                 maxDistance = 6.0,
                 hasGround = { EdgeGuard.hasFloor(agentLevel, it, EdgeGuard.VOID_DEPTH) },
-                isWall = { EdgeGuard.isWallAt(agentLevel, it) },
+                isWall = { agentLevel.isWall(it) },
             ),
             "Expected solid wall at x=5 to stop voidEdgeDistance ray",
         )

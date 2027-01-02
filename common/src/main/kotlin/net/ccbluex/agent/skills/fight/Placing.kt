@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.fight
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.entity.ThrownEnderpearl
+import net.ccbluex.agent.world.isSolid
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -43,7 +44,7 @@ internal class Pillar : Technique(Skill.PILLAR, 65, 300) {
             return false
         }
         val feet = fight.player.blockPosition()
-        return (2..4).none { Building.solid(fight, feet.above(it)) } &&
+        return (2..4).none { fight.body.level.isSolid(feet.above(it)) } &&
             (0 until HEIGHT).all { fight.mayPlace(feet.above(it)) }
     }
 
@@ -61,7 +62,7 @@ internal class Pillar : Technique(Skill.PILLAR, 65, 300) {
         if (!fight.hands.hold { it.isBuildingBlock }) return false
         if (fight.player.onGround()) fight.jump = true
         val cell = column.above(placed)
-        if (fight.player.y >= baseY + placed + RISE && !Building.solid(fight, cell) &&
+        if (fight.player.y >= baseY + placed + RISE && !fight.body.level.isSolid(cell) &&
             Building.placeOn(fight, cell.below(), Direction.UP)
         ) {
             placed++
@@ -143,7 +144,7 @@ internal class Cobweb : Technique(Skill.COBWEB, 35, 80) {
         val target = fight.target ?: return false
         if (!fight.hands.has { it.isOf(Items.COBWEB) } || fight.distance() > RANGE || !target.onGround()) return false
         val feet = target.blockPosition()
-        return fight.mayPlace(feet) && Building.air(fight, feet) && Building.solid(fight, feet.below())
+        return fight.mayPlace(feet) && Building.air(fight, feet) && fight.body.level.isSolid(feet.below())
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -202,7 +203,7 @@ internal class WaterClutch : Technique(Skill.WATER_CLUTCH, 90, 40) {
         for (dy in 1..GROUND_DEPTH) {
             val below = feet.below(dy)
             if (!fight.body.level.getFluidState(below).isEmpty) return null
-            if (Building.solid(fight, below)) {
+            if (fight.body.level.isSolid(below)) {
                 return below.takeIf { Building.air(fight, it.above()) && fight.mayPlace(it.above()) }
             }
         }

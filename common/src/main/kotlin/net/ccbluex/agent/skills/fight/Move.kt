@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.isWall
 
 /**
  * Keys the fighter could press this tick and the [position] they lead to, as [Tactics.moves] scores them.
@@ -68,7 +69,7 @@ public class Situation internal constructor(
 
     /** @agent gemini-4-neon */
     internal fun isWall(point: Vec3): Boolean = walls.getOrPut(BlockPos.containing(point)) {
-        EdgeGuard.isWallAt(level, point)
+        level.isWall(point)
     }
 }
 

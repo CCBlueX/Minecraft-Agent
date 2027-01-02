@@ -21,8 +21,11 @@ package net.ccbluex.agent.math
 
 import net.ccbluex.agent.InternalAgentApi
 import java.util.Random
+import kotlin.math.PI
 import kotlin.math.acos
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -207,4 +210,14 @@ public fun Vec3.angleTo(other: Vec3): Double {
     val lengths = sqrt(lengthSqr() * other.lengthSqr())
     if (lengths < 1.0E-12) return 0.0
     return acos((dot(other) / lengths).coerceIn(-1.0, 1.0))
+}
+
+/**
+ * The eight horizontal ways an eighth of a turn apart.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val HORIZONTAL_DIRECTIONS: List<Vec3> = (0 until 8).map { turn ->
+    val angle = turn * PI / 4
+    Vec3(cos(angle), 0.0, sin(angle))
 }

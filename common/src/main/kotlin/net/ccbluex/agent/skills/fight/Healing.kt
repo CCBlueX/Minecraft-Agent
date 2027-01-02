@@ -27,6 +27,7 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffects
+import net.ccbluex.agent.world.isWall
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -235,7 +236,7 @@ internal class PotHeal : Splash(Skill.POT_HEAL, 75, 10) {
         val unit = away.normalize()
         val level = fight.body.level
         if (fight.rules.guardsEdges && !EdgeGuard.hasFloorAlong(level, here, unit, 3.5)) return null
-        val isBlocked = (1..2).any { EdgeGuard.isWallAt(level, here.add(unit.scale(it.toDouble()))) }
+        val isBlocked = (1..2).any { level.isWall(here.add(unit.scale(it.toDouble()))) }
         return unit.takeUnless { isBlocked }
     }
 

@@ -28,6 +28,7 @@ import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.isSolid
 import net.ccbluex.agent.world.item.ItemStack
 
 private const val DIG_REACH = 4.5
@@ -86,7 +87,7 @@ private fun Activities.rayTarget(eye: Vec3, half: BlockPos, own: List<BlockPos>)
         val state = level.getBlockState(pos)
         if (pos in own || pos in unbreakable && !state.`is`(Blocks.OBSIDIAN)) continue
         if (isBed(level, pos)) return pos
-        if (isSolid(level, pos) && (senses.isPlayerPlaced(pos) || isCoverBlock(state.block))) {
+        if (level.isSolid(pos) && (senses.isPlayerPlaced(pos) || isCoverBlock(state.block))) {
             return pos
         }
     }

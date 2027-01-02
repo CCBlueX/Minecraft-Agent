@@ -43,6 +43,7 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.isWall
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
@@ -550,7 +551,7 @@ internal class DuelKitsTest {
                 here = Vec3(-3.5, 64.0, 0.5),
                 carry = 6.0,
                 hasGround = { EdgeGuard.hasFloor(wallLevel, it, EdgeGuard.VOID_DEPTH) },
-                isWall = { EdgeGuard.isWallAt(wallLevel, it) },
+                isWall = { wallLevel.isWall(it) },
             ),
             "Expected solid enclosed wall to block void knock-off detection",
         )

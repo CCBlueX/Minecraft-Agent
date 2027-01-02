@@ -19,11 +19,13 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.math.HORIZONTAL_DIRECTIONS
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.FlatMotion
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Mob
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.isWall
 
 /**
  * Two or more [opponents] running at the fighter, moved on tick by tick to see what a move costs in hits.
@@ -35,7 +37,7 @@ internal class Chasers(
     private val fight: BuiltInFight,
     private val opponents: List<LivingEntity>,
     private val hasGround: (Vec3) -> Boolean = { EdgeGuard.hasFloor(fight.body.level, it, EdgeGuard.VOID_DEPTH) },
-    private val isWall: (Vec3) -> Boolean = { EdgeGuard.isWallAt(fight.body.level, it) },
+    private val isWall: (Vec3) -> Boolean = { fight.body.level.isWall(it) },
 ) {
 
     private val player get() = fight.player
@@ -45,7 +47,7 @@ internal class Chasers(
      */
     private val room: Double by lazy {
         if (!fight.rules.guardsEdges) return@lazy 1.0
-        val free = EdgeGuard.DIRECTIONS.map { distanceToVoid(player.position(), it, 12.0) }
+        val free = HORIZONTAL_DIRECTIONS.map { distanceToVoid(player.position(), it, 12.0) }
         ((free.average() - 7.0) / 4.0).coerceIn(0.0, 1.0)
     }
 

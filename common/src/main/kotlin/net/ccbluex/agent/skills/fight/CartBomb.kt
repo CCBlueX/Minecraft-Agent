@@ -26,6 +26,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.entity.MinecartTNT
+import net.ccbluex.agent.world.isSolid
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
@@ -109,8 +110,8 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
         if (!Building.air(fight, block) || !fight.mayPlace(block) || Building.occupied(fight, block, 1)) return null
         val ground = block.below()
         val filled = hasObsidian && Building.air(fight, ground) && fight.mayPlace(ground) &&
-            Building.solid(fight, ground.below()) && !Building.occupied(fight, ground, 1)
-        if (!Building.solid(fight, ground) && !filled) return null
+            fight.body.level.isSolid(ground.below()) && !Building.occupied(fight, ground, 1)
+        if (!fight.body.level.isSolid(ground) && !filled) return null
         val distance = Building.top(ground).distanceTo(eye)
         return distance.takeIf { it <= fight.player.blockInteractionRange() }
     }
@@ -127,7 +128,7 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
         cart = existing(fight)
         if (cart != null) return startDraw(fight)
         cell = spot(fight) ?: BlockPos.ZERO
-        phase(fight, if (Building.solid(fight, cell.below())) Phase.RAIL else Phase.BASE)
+        phase(fight, if (fight.body.level.isSolid(cell.below())) Phase.RAIL else Phase.BASE)
     }
 
     private fun startDraw(fight: BuiltInFight) {

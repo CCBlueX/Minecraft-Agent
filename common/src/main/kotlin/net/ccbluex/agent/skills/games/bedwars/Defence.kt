@@ -26,6 +26,7 @@ import net.ccbluex.agent.world.block.BedPart
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.isSolid
 import java.util.Random
 import kotlin.math.abs
 
@@ -126,20 +127,12 @@ internal fun isCoverBlock(block: Block): Boolean = COVER_KINDS.any { block.id.en
 private val COVER_KINDS = listOf("wool", "planks", "end_stone", "obsidian", "terracotta", "glass", "ladder")
 
 /**
- * Whether a block collides; what Bukkit calls solid for the blocks a defence or a bridge is built of.
- *
- * @agent claude-opus-5-5
- */
-internal fun isSolid(level: BlockGetter, pos: BlockPos): Boolean =
-    !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
-
-/**
  * Whether a block may go in: nothing solid, no liquid, no bed.
  *
  * @agent claude-opus-5-5
  */
 internal fun isOpen(level: BlockGetter, pos: BlockPos): Boolean =
-    !isSolid(level, pos) && level.getFluidState(pos).isEmpty && !isBed(level, pos)
+    !level.isSolid(pos) && level.getFluidState(pos).isEmpty && !isBed(level, pos)
 
 private val SUPPORT_ORDER = listOf(
     Direction.DOWN, Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST, Direction.UP,
@@ -152,4 +145,4 @@ private val SUPPORT_ORDER = listOf(
  * @agent claude-opus-5-5
  */
 internal fun support(level: BlockGetter, pos: BlockPos, accepts: (Direction) -> Boolean = { true }): Direction? =
-    SUPPORT_ORDER.firstOrNull { isSolid(level, pos.relative(it)) && !isBed(level, pos.relative(it)) && accepts(it) }
+    SUPPORT_ORDER.firstOrNull { level.isSolid(pos.relative(it)) && !isBed(level, pos.relative(it)) && accepts(it) }

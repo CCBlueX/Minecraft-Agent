@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.EndCrystal
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.isSolid
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -117,7 +118,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         canPlaceObsidian: Boolean,
     ): Boolean {
         val usable = hasBase || canPlaceObsidian && Building.air(fight, block) &&
-            Building.solid(fight, block.below()) && !Building.occupied(fight, block, 1)
+            fight.body.level.isSolid(block.below()) && !Building.occupied(fight, block, 1)
         val clearAbove = Building.air(fight, block.above()) && Building.air(fight, block.above(2))
         val legal = fight.mayPlace(block.above()) && (hasBase || fight.mayPlace(block))
         return usable && clearAbove && legal && !Building.occupied(fight, block.above(), 2)

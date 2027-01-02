@@ -33,6 +33,7 @@ import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.isSolid
 import kotlin.math.hypot
 
 private const val PLACE_REACH = 4.5
@@ -369,10 +370,10 @@ internal fun Activities.enemyBridgeBlock(toward: Vec3): BlockPos? {
         if (walked > 4) {
             val placed = (basePos.y - 1..basePos.y + 4)
                 .map { y -> BlockPos(basePos.x, y, basePos.z) }
-                .firstOrNull { senses.isPlayerPlaced(it) && isSolid(level, it) }
+                .firstOrNull { senses.isPlayerPlaced(it) && level.isSolid(it) }
             if (placed != null) return placed
         }
-        val anySolid = (basePos.y - 1..basePos.y + 4).any { y -> isSolid(level, BlockPos(basePos.x, y, basePos.z)) }
+        val anySolid = (basePos.y - 1..basePos.y + 4).any { y -> level.isSolid(BlockPos(basePos.x, y, basePos.z)) }
         if (!anySolid && WayCost.isVoidBelow(terrain(), basePos.x + 0.5, basePos.y + 0.5, basePos.z + 0.5)) {
             return null
         }

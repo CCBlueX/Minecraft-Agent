@@ -26,6 +26,7 @@ import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.isSolid
 import kotlin.math.abs
 
 /**
@@ -160,7 +161,7 @@ internal class Threats(private val senses: Senses) {
     private fun isAlarming(enemy: Player, seen: DoubleArray): Boolean {
         val distance = seen[0]
         val below = enemy.blockPosition().below(4)
-        val closing = distance < APPROACH_RANGE && seen[1] - distance >= 1.5 && !isSolid(enemy.level(), below)
+        val closing = distance < APPROACH_RANGE && seen[1] - distance >= 1.5 && !enemy.level().isSolid(below)
         return distance < ALERT_RANGE || closing
     }
 
@@ -247,7 +248,7 @@ internal class Threats(private val senses: Senses) {
         val level = self.level()
         return COVER_SIDES.any { offset ->
             val next = bed.offset(offset)
-            isSolid(level, next) && !isBed(level, next) && senses.isPlayerPlaced(next)
+            level.isSolid(next) && !isBed(level, next) && senses.isPlayerPlaced(next)
         }
     }
 

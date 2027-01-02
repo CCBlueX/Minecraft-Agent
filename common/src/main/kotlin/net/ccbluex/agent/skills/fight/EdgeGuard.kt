@@ -20,14 +20,13 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.HORIZONTAL_DIRECTIONS
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.voidrescue.VoidSafety
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Fluids
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.sin
+import net.ccbluex.agent.world.isSolid
+import net.ccbluex.agent.world.isWall
 
 /**
  * Edge, lava and void-gap checks that keep [Footwork] from stepping or getting knocked into hazards without blocking
@@ -41,18 +40,13 @@ internal object EdgeGuard {
     const val VOID_DEPTH: Int = VoidSafety.VOID_DEPTH.toInt()
     private const val GROUND_DEPTH = 4
 
-    val DIRECTIONS: List<Vec3> = (0 until 8).map { turn ->
-        val angle = turn * PI / 4
-        Vec3(cos(angle), 0.0, sin(angle))
-    }
-
     fun hasFloor(level: Level, point: Vec3, depth: Int = GROUND_DEPTH): Boolean {
         val pos = BlockPos.containing(point)
         val limit = minOf(depth, maxOf(0, pos.y - level.minY))
         for (dy in 0..limit) {
             val below = pos.below(dy)
             if (isLava(level, below)) return false
-            if (isSolid(level, below) || !level.getFluidState(below).isEmpty) return true
+            if (level.isSolid(below) || !level.getFluidState(below).isEmpty) return true
         }
         return false
     }
@@ -88,14 +82,6 @@ internal object EdgeGuard {
             voidEdgeDistance(here, away.normalize(), carry, hasGround, isWall) < carry
     }
 
-    fun isWallAt(level: Level, point: Vec3): Boolean {
-        val feet = BlockPos.containing(point)
-        return isSolid(level, feet) && isSolid(level, feet.above())
-    }
-
-    fun isSolid(level: Level, pos: BlockPos): Boolean =
-        !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
-
     /**
      * Whether a one-block step-up stands ahead of [here] along horizontal unit vector [dir].
      *
@@ -103,7 +89,7 @@ internal object EdgeGuard {
      */
     fun hasStepUp(level: Level, here: Vec3, dir: Vec3): Boolean {
         val feet = BlockPos.containing(here.add(dir.scale(0.8)))
-        return isSolid(level, feet) && !isSolid(level, feet.above()) && !isSolid(level, feet.above(2))
+        return level.isSolid(feet) && !level.isSolid(feet.above()) && !level.isSolid(feet.above(2))
     }
 
     /**
@@ -148,14 +134,14 @@ internal object EdgeGuard {
      * @agent gemini-4-neon
      */
     fun nearestVoidDistance(level: Level, point: Vec3, maxDistance: Double): Double = nearestVoidDistance(
-        point, maxDistance, { hasFloor(level, it, VOID_DEPTH) }, { isWallAt(level, it) },
+        point, maxDistance, { hasFloor(level, it, VOID_DEPTH) }, { level.isWall(it) },
     )
 
     fun nearestVoidDistance(
         point: Vec3, maxDistance: Double, hasGround: (Vec3) -> Boolean, isWall: (Vec3) -> Boolean = { false },
     ): Double {
         var nearest = maxDistance
-        for (direction in DIRECTIONS) {
+        for (direction in HORIZONTAL_DIRECTIONS) {
             var step = 1.0
             while (step <= nearest) {
                 val sample = point.add(direction.scale(step))
@@ -176,7 +162,7 @@ internal object EdgeGuard {
      * @agent gemini-4-neon
      */
     fun canKnockOffTarget(level: Level, here: Vec3, target: Vec3): Boolean =
-        canKnockOff(here, target, 4.5, { hasFloor(level, it, VOID_DEPTH) }, { isWallAt(level, it) })
+        canKnockOff(here, target, 4.5, { hasFloor(level, it, VOID_DEPTH) }, { level.isWall(it) })
 
     private fun isLava(level: Level, pos: BlockPos): Boolean =
         level.getFluidState(pos).type.isSame(Fluids.LAVA)

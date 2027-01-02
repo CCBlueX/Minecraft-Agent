@@ -19,13 +19,14 @@
 
 package net.ccbluex.agent.skills.games.bedwars
 
+import net.ccbluex.agent.math.HORIZONTAL_DIRECTIONS
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.fight.EdgeGuard
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.isWall
 
 /**
  * Tracks when a Bed Wars agent is stranded away from its island with no way home and jumps into the void to respawn
@@ -99,7 +100,7 @@ internal class Marooned {
         val terrain = activities.terrain()
         var bestDir: Vec3? = null
         var bestScore = Double.MAX_VALUE
-        for (dir in EdgeGuard.DIRECTIONS) {
+        for (dir in HORIZONTAL_DIRECTIONS) {
             val dropDist = openDropDistance(level, terrain, here, dir) ?: continue
             val score = dropDist - dir.dot(fallback) * 0.5
             if (score < bestScore) {
@@ -113,7 +114,7 @@ internal class Marooned {
     private fun openDropDistance(level: Level, terrain: Terrain, here: Vec3, dir: Vec3): Double? {
         for (step in 1..10) {
             val probe = here.add(dir.scale(step.toDouble()))
-            if (EdgeGuard.isWallAt(level, probe)) return null
+            if (level.isWall(probe)) return null
             if (WayCost.isVoidBelow(terrain, probe.x, probe.y + 0.5, probe.z)) return step.toDouble()
         }
         return null

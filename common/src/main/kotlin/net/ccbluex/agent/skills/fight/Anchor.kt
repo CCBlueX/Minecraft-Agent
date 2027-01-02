@@ -26,6 +26,7 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.isSolid
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 
@@ -81,7 +82,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         val target = fight.target ?: return null
         val anchors = fight.hands.has { it.isOf(Items.RESPAWN_ANCHOR) }
         val cells = Blasts.around(Building.landing(fight, target)).filter { cell ->
-            val isFree = anchors && Building.air(fight, cell) && Building.solid(fight, cell.below()) &&
+            val isFree = anchors && Building.air(fight, cell) && fight.body.level.isSolid(cell.below()) &&
                 !Building.occupied(fight, cell, 1)
             (isFree || isAnchor(fight, cell)) && fight.mayPlace(cell) && !fight.body.level.respawnAnchorWorks(cell)
         }
@@ -174,7 +175,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         val cell = pos.relative(face)
         return face.takeIf {
             fight.mayPlace(cell) && Building.air(fight, cell) &&
-                Building.solid(fight, cell.below()) && !Building.occupied(fight, cell, 1)
+                fight.body.level.isSolid(cell.below()) && !Building.occupied(fight, cell, 1)
         }
     }
 
