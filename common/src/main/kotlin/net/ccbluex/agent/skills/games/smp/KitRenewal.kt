@@ -22,7 +22,7 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.atContainer
 import net.ccbluex.agent.skills.craft.GridRecipes
-import net.ccbluex.agent.skills.craft.craft
+import net.ccbluex.agent.skills.craft.craftUpTo
 import net.ccbluex.agent.skills.freeSlots
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.market.Listing
@@ -32,7 +32,6 @@ import net.ccbluex.agent.skills.market.inMenu
 import net.ccbluex.agent.skills.market.openedMenu
 import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.skills.withdrawStacks
-import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Item
@@ -142,18 +141,12 @@ private suspend fun Session.craftSupplies(): Int {
     val missing = missingKit()
     val rockets = missing[KitNeed.FIREWORK_ROCKETS] ?: 0
     val apples = minOf(missing[KitNeed.GOLDEN_APPLES] ?: 0, carried(Item.of("apple")))
-    craftUpTo(Items.PAPER, minOf((rockets + 2) / 3, carried(Items.GUNPOWDER)))
-    craftUpTo(Items.GOLD_INGOT, apples * 8)
-    return craftUpTo(Items.FIREWORK_ROCKET, carried(Items.FIREWORK_ROCKET) + rockets) +
-        craftUpTo(Items.GOLDEN_APPLE, carried(Items.GOLDEN_APPLE) + apples)
-}
-
-private suspend fun Session.craftUpTo(item: Item, amount: Int): Int {
-    val recipe = GridRecipes.of(item).firstOrNull() ?: return 0
-    val wanted = (amount - carried(item) + recipe.count - 1) / recipe.count
-    val times = minOf(wanted, recipe.timesFrom(agent.body.player.inventory.stacks))
-    if (times <= 0 || abort.asBoolean) return 0
-    return (agent.craft(recipe, times) * recipe.count).also { waitTicks(4) }
+    val rocket = GridRecipes.of(Items.FIREWORK_ROCKET).first()
+    val goldenApple = GridRecipes.of(Items.GOLDEN_APPLE).first()
+    agent.craftUpTo(Items.PAPER, minOf(Math.ceilDiv(rockets, rocket.count), carried(Items.GUNPOWDER)), abort)
+    agent.craftUpTo(Items.GOLD_INGOT, apples * goldenApple.amountOf(Items.GOLD_INGOT), abort)
+    return agent.craftUpTo(Items.FIREWORK_ROCKET, carried(Items.FIREWORK_ROCKET) + rockets, abort) +
+        agent.craftUpTo(Items.GOLDEN_APPLE, carried(Items.GOLDEN_APPLE) + apples, abort)
 }
 
 private suspend fun Session.buyMissing(kit: KitOptions): Int {

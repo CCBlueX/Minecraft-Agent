@@ -19,6 +19,8 @@
 
 package net.ccbluex.agent.skills.craft
 
+import java.util.function.BooleanSupplier
+import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.world.Slot
 import net.ccbluex.agent.world.CraftingMenu
 import net.ccbluex.agent.world.ContainerMenu
@@ -80,6 +82,36 @@ private suspend fun Agent.craftOnce(menu: CraftingMenu, recipe: GridRecipe): Boo
     if (!lay(menu, recipe)) return false
     if (tickConditional(20) { menu.resultSlot.item.`is`(recipe.result) }) return false
     return take(menu, menu.resultSlot.index)
+}
+
+/**
+ * Crafts [item] with its first recipe until the player carries [amount], as far as the ingredients last; how many
+ * more of it that made.
+ *
+ * @agent claude-opus-5-6
+ */
+internal suspend fun Agent.craftUpTo(
+    item: Item,
+    amount: Int,
+    abort: BooleanSupplier = BooleanSupplier { false },
+): Int {
+    val inventory = body.player.inventory
+    val before = inventory.countItem(item)
+    val recipe = GridRecipes.of(item).firstOrNull() ?: return 0
+    val times = minOf(Math.ceilDiv(amount - before, recipe.count), recipe.timesFrom(inventory.stacks))
+    if (times <= 0 || abort.asBoolean || craft(recipe, times) == 0) return 0
+    waitTicks(4)
+    return inventory.countItem(item) - before
+}
+
+/**
+ * How many of [item] there are, with those its first recipe makes from the rest.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Inventory.countCraftable(item: Item): Int {
+    val recipe = GridRecipes.of(item).firstOrNull()
+    return countItem(item) + if (recipe == null) 0 else recipe.timesFrom(stacks) * recipe.count
 }
 
 /**

@@ -27,6 +27,8 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.ItemMatch
+import net.ccbluex.agent.skills.craft.countCraftable
+import net.ccbluex.agent.skills.craft.craftUpTo
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.farm.Crops
 import net.ccbluex.agent.skills.goTo
@@ -98,10 +100,7 @@ public class Brewing @JvmOverloads constructor(
         val inventory = agent.body.player.inventory
         agent.fillBottles(center, range, 3 - inventory.stacks.count { it.isBaseBottle }, abort)
         if (inventory.countItem(Items.NETHER_WART) <= 0) agent.harvestWart(ripeWart(agent, center).take(4), abort)
-        val missingPowder = powderFor(agent.body.level, target) - inventory.countItem(Items.BLAZE_POWDER)
-        if (!abort.asBoolean) {
-            agent.craftTimes(Items.BLAZE_POWDER, minOf((missingPowder + 1) / 2, inventory.countItem(Items.BLAZE_ROD)))
-        }
+        agent.craftUpTo(Items.BLAZE_POWDER, powderFor(agent.body.level, target), abort)
         return block.use(agent, center, abort) { brew(inventory, target) }
     }
 
@@ -141,7 +140,7 @@ public class Brewing @JvmOverloads constructor(
 
     private fun nextTarget(agent: Agent): MobEffect? {
         val inventory = agent.body.player.inventory
-        val powder = inventory.countItem(Items.BLAZE_POWDER) + inventory.countItem(Items.BLAZE_ROD) * 2
+        val powder = inventory.countCraftable(Items.BLAZE_POWDER)
         return targets.firstOrNull { target ->
             val reagent = REAGENTS.getValue(target)
             inventory.stacks.count { it.grants(target) } < minPerTarget &&
@@ -204,8 +203,7 @@ private fun Level.waterNear(center: BlockPos, range: Double): BlockPos? = blocks
  */
 private fun Agent.canFillBottles(center: BlockPos, range: Double): Boolean {
     val inventory = body.player.inventory
-    return (inventory.countItem(Items.GLASS_BOTTLE) > 0 || inventory.countItem(Items.GLASS) >= 3) &&
-        body.level.waterNear(center, range) != null
+    return inventory.countCraftable(Items.GLASS_BOTTLE) > 0 && body.level.waterNear(center, range) != null
 }
 
 /**
@@ -218,8 +216,7 @@ private suspend fun Agent.fillBottles(center: BlockPos, range: Double, wanted: I
     val water = body.level.waterNear(center, range)
     if (wanted <= 0 || water == null || abort.asBoolean) return
     val inventory = body.player.inventory
-    val missing = wanted - inventory.countItem(Items.GLASS_BOTTLE)
-    craftTimes(Items.GLASS_BOTTLE, minOf((missing + 2) / 3, inventory.countItem(Items.GLASS) / 3))
+    craftUpTo(Items.GLASS_BOTTLE, wanted, abort)
     val point = Vec3.atCenterOf(water)
     if (inventory.countItem(Items.GLASS_BOTTLE) <= 0 || abort.asBoolean) return
     if (body.player.position().distanceTo(point) > 2.6) goTo(point, 2.4)

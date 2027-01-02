@@ -22,9 +22,7 @@ package net.ccbluex.agent.skills.stations
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.SCRATCH_SLOT
-import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.skills.craft.clearCarried
-import net.ccbluex.agent.skills.craft.craft
 import net.ccbluex.agent.skills.craft.openStation
 import net.ccbluex.agent.skills.craft.putBack
 import net.ccbluex.agent.skills.craft.take
@@ -200,17 +198,6 @@ internal fun Level.blocksNear(
     match: BiPredicate<BlockPos, BlockState>,
 ): List<BlockPos> = nearestBlocks(center, range.toInt().coerceIn(1, 16), 4, limit) { pos, state ->
     pos.distSqr(center) <= range * range && match.test(pos, state)
-}
-
-/**
- * Crafts [item] up to [times] times with its first recipe; how many times it crafted.
- *
- * @agent claude-opus-5-6
- */
-internal suspend fun Agent.craftTimes(item: Item, times: Int): Int {
-    if (times <= 0) return 0
-    val recipe = GridRecipes.of(item).firstOrNull() ?: return 0
-    return craft(recipe, times).also { if (it > 0) waitTicks(4) }
 }
 
 /**

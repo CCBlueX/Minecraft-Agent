@@ -53,6 +53,15 @@ public class GridRecipe(
         get() = cells.filterNotNull().groupingBy { it }.eachCount()
 
     /**
+     * How many of [item] one craft takes.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun amountOf(item: Item): Int = ingredients.entries.sumOf { (items, perCraft) ->
+        if (item in items) perCraft else 0
+    }
+
+    /**
      * How many times it can be crafted from [stacks].
      */
     public fun timesFrom(stacks: List<ItemStack>): Int = ingredients.minOf { (items, perCraft) ->

@@ -22,6 +22,10 @@ package net.ccbluex.agent.skills.stations
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.craft.GridRecipes
+import net.ccbluex.agent.skills.craft.countCraftable
+import net.ccbluex.agent.skills.craft.craftUpTo
+import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
@@ -52,29 +56,25 @@ public class NetheriteCrafting @JvmOverloads constructor(
         if (abort.asBoolean || !canUse(agent, center)) return 0
         val inventory = agent.body.player.inventory
         val ingots = craftableIngots(inventory)
-        agent.craftTimes(Items.GOLD_INGOT, ingots * 4 - inventory.countItem(Items.GOLD_INGOT))
-        var made = if (abort.asBoolean) 0 else agent.craftTimes(Items.NETHERITE_INGOT, ingots)
+        agent.craftUpTo(Items.GOLD_INGOT, ingots * perIngot(Items.GOLD_INGOT), abort)
+        var made = agent.craftUpTo(Items.NETHERITE_INGOT, inventory.countItem(Items.NETHERITE_INGOT) + ingots, abort)
         while (!abort.asBoolean && canDuplicateTemplate(inventory)) {
-            val before = inventory.countItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE)
-            agent.craftTimes(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 1)
-            val gained = inventory.countItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE) - before
+            val gained = agent.craftUpTo(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, targetTemplates, abort)
             if (gained <= 0) break
             made += gained
         }
         return made
     }
 
-    private fun craftableIngots(inventory: Inventory): Int {
-        val gold = inventory.countItem(Items.GOLD_INGOT) + inventory.countItem(Items.GOLD_NUGGET) / 9
-        val missing = targetIngots - inventory.countItem(Items.NETHERITE_INGOT)
-        return minOf(missing, inventory.countItem(Items.NETHERITE_SCRAP) / 4, gold / 4).coerceAtLeast(0)
-    }
+    private fun craftableIngots(inventory: Inventory): Int = minOf(
+        targetIngots - inventory.countItem(Items.NETHERITE_INGOT),
+        inventory.countItem(Items.NETHERITE_SCRAP) / perIngot(Items.NETHERITE_SCRAP),
+        inventory.countCraftable(Items.GOLD_INGOT) / perIngot(Items.GOLD_INGOT),
+    ).coerceAtLeast(0)
+
+    private fun perIngot(item: Item): Int = GridRecipes.of(Items.NETHERITE_INGOT).first().amountOf(item)
 
     private fun canDuplicateTemplate(inventory: Inventory): Boolean =
         inventory.countItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE) in 1 until targetTemplates &&
-            inventory.countItem(Items.DIAMOND) >= 7 && inventory.countItem(NETHERRACK) > 0
-
-    private companion object {
-        private val NETHERRACK = Item.of("netherrack")
-    }
+            GridRecipes.of(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE).any { it.timesFrom(inventory.stacks) > 0 }
 }
