@@ -45,6 +45,7 @@ pub(super) struct Targets {
     attacker: Option<(i32, u64)>,
     hurt_time: u8,
     quiet_since: u64,
+    bold_until: u64,
     trails: Vec<Trail>,
 }
 
@@ -167,6 +168,9 @@ impl Targets {
         if !is_quiet || is_alone {
             self.quiet_since = tick;
         } else if tick - self.quiet_since > 200 {
+            self.bold_until = tick + 200;
+        }
+        if tick < self.bold_until {
             others.clear();
         }
         found.map(|found| (found, others))
