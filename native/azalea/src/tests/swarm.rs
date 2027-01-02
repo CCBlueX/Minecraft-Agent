@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::server::{Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join};
+use super::server::{Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join_every};
 use crate::AgentPlugins;
 use azalea::bot::DefaultBotPlugins;
 use azalea::pathfinder::goals::{Goal, XZGoal};
@@ -143,6 +143,7 @@ async fn a_swarm_walks() {
     };
     let console = server.console.clone();
     let work = move |bot, index| Box::pin(walk(bot, index, console.clone(), times)) as _;
+    let delay = Some(Duration::from_millis(100));
     let limit = joining + Duration::from_secs(60);
     let measured = tokio::spawn(async move {
         sleep(joining).await;
@@ -153,10 +154,10 @@ async fn a_swarm_walks() {
     let plugins = (DefaultSwarmPlugins, CorrectionPlugin);
     let walks = if is_azalea {
         let plugins = (DefaultPlugins, DefaultBotPlugins, plugins);
-        join(&server, count, plugins, limit, Arc::new(work)).await
+        join_every(delay, &server, count, plugins, limit, Arc::new(work)).await
     } else {
         let plugins = (AgentPlugins, plugins);
-        join(&server, count, plugins, limit, Arc::new(work)).await
+        join_every(delay, &server, count, plugins, limit, Arc::new(work)).await
     };
     let (first, last) = measured.await.expect("it measured");
     let reached: usize = walks.iter().map(|(reached, _)| reached).sum();
