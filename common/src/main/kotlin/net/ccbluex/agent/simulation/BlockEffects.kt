@@ -20,6 +20,7 @@
 package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
@@ -39,6 +40,7 @@ private const val SLIME_STEP_FACTOR = 0.2
 internal const val CLIMB_MAX_SPEED: Double = 0.15f.toDouble()
 internal const val CLIMB_UP_SPEED: Double = 0.2
 
+private val FALL_DAMAGE_RESETTING = TagKey.of<Block>("fall_damage_resetting")
 private val SCAFFOLDING: Block = Block.of("scaffolding")
 
 /**
@@ -86,34 +88,19 @@ internal fun PlayerMotion.handleOnClimbable(around: Surroundings = surroundings(
 }
 
 /**
- * Checks whether a fast movement segment passed through a climbable block that resets fall distance, matching
- * Entity.move's FALLDAMAGE_RESETTING ray check.
+ * Whether a move by [dx] [dy] [dz] ends the fall so far, as Entity.onInsideBlock does for every block of
+ * fall_damage_resetting the centre of the player passes.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-internal fun PlayerMotion.passedClimbable(dx: Double, dy: Double, dz: Double): Boolean {
-    val distSqr = dx * dx + dy * dy + dz * dz
-    if (distSqr < 1.0) return false
-    val dist = sqrt(distSqr)
-    val limit = minOf(dist, 8.0)
-    val steps = Mth.ceil(limit * 4.0)
-    val stepX = dx / dist * (limit / steps)
-    val stepY = dy / dist * (limit / steps)
-    val stepZ = dz / dist * (limit / steps)
-    var px = x
-    var py = y
-    var pz = z
-    for (s in 0..steps) {
-        val bx = Mth.floor(px)
-        val by = Mth.floor(py)
-        val bz = Mth.floor(pz)
-        val state = terrain.state(bx, by, bz)
-        if (state.block.isClimbable) return true
-        px += stepX
-        py += stepY
-        pz += stepZ
+internal fun PlayerMotion.passesFallReset(dx: Double, dy: Double, dz: Double): Boolean {
+    val steps = Mth.ceil(sqrt(dx * dx + dy * dy + dz * dz) * 4.0)
+    return (1..steps).any {
+        val along = it.toDouble() / steps
+        terrain.state(Mth.floor(x + dx * along), Mth.floor(y + dy * along), Mth.floor(z + dz * along))
+            .`is`(FALL_DAMAGE_RESETTING)
     }
-    return false
 }
 
 /**
