@@ -53,7 +53,7 @@ internal class Course(
 
     private val ground = if (riskyJumps) null else Ground(terrain, maxFall)
 
-    val start = Runner(
+    val start = TickState(
         PlayerMotion(BlockCache(terrain), traits).also { it.reset(position, PlayerMotion.RESTING, onGround = true) },
         yRot,
         viewStep,

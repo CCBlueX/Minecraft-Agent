@@ -21,7 +21,7 @@ package net.ccbluex.agent.pathfinder.run
 import net.ccbluex.agent.math.Vec3
 
 /**
- * Where [hop] took [runner] from [from]: on the ground or at the goal, [tick] ticks into the run, about [left] ticks
+ * Where [hop] took [state] from [from]: on the ground or at the goal, [tick] ticks into the run, about [left] ticks
  * from the goal and as far along the [Lane] as its run is at tick [place]. [index] is its place among the landings of
  * that run, -1 for one of another. The start is a landing without [from], whose [hop] never happened.
  *
@@ -30,14 +30,14 @@ import net.ccbluex.agent.math.Vec3
 internal class Landing(
     val from: Landing?,
     val hop: Hop,
-    val runner: Runner,
+    val state: TickState,
     val tick: Int,
     val place: Int,
     val left: Float,
     val index: Int,
 ) {
 
-    val position: Vec3 = runner.motion.position
+    val position: Vec3 = state.motion.position
 
     /**
      * The ticks the whole run takes by way of here, as far as known.

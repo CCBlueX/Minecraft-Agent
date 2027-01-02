@@ -31,9 +31,9 @@ import java.util.TreeMap
  *
  * @agent claude-opus-5-6
  */
-internal class Pass(private val crew: Crew, private val best: Run?, private val random: SplittableRandom) {
+internal class Sweep(private val copies: CourseCopies, private val best: Run?, private val random: SplittableRandom) {
 
-    private val course = crew.course
+    private val course = copies.course
     private val lane = best?.let(::Lane)
     private val landings = TreeMap<Int, Landed>()
     private var end: Landing? = null
@@ -62,7 +62,7 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
         val hop = Hop.none(course.start.yRot)
         val index = if (best == null) -1 else 0
         landings[0] = Landed().also {
-            it += Landing(from = null, hop = hop, runner = course.start, tick = 0, place = 0, left = 0f, index = index)
+            it += Landing(from = null, hop = hop, state = course.start, tick = 0, place = 0, left = 0f, index = index)
         }
     }
 
@@ -73,7 +73,7 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
         get() = end?.let(::Run)
 
     /**
-     * The blocks closest to the goal that were landed on, where a pass without a [run] got stuck.
+     * The blocks closest to the goal that were landed on, where a sweep without a [run] got stuck.
      */
     val stuck: List<Spot>
         get() = reached.filter { it.left <= closest + 10f }
@@ -92,8 +92,8 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
         val chosen = if (tick == 0) List(32) { landed.all.first() } else select(landed.all, slowest)
         val expansions = chosen.map { Expansion(it, course.field, best, lane, slack, random.split()) }
         when {
-            tick == 0 -> crew.forEach(expansions) { expansion, course -> expansion.expand(course, ticks = 1750) }
-            best == null -> crew.forEach(expansions) { expansion, course -> expansion.expand(course, ticks = 448) }
+            tick == 0 -> copies.forEach(expansions) { expansion, course -> expansion.expand(course, ticks = 1750) }
+            best == null -> copies.forEach(expansions) { expansion, course -> expansion.expand(course, ticks = 448) }
             else -> expandBest(expansions)
         }
         expansions.forEach { it.spot?.let { spot -> reach(spot, tick) } }
@@ -114,7 +114,7 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
         var open = expansions
         for ((count, ticks) in STAGES) {
             open = open.sortedWith(compareBy({ it.from.index < 0 }, { it.good?.total ?: Float.MAX_VALUE })).take(count)
-            crew.forEach(open) { expansion, course -> expansion.expand(course, ticks) }
+            copies.forEach(open) { expansion, course -> expansion.expand(course, ticks) }
         }
     }
 
@@ -136,8 +136,8 @@ internal class Pass(private val crew: Crew, private val best: Run?, private val 
         val areas = Counts(perArea)
         return landed.filter { it.index >= 0 || it.total <= slowest }
             .sortedWith(compareBy({ it.index < 0 }, Landing::left)).asSequence()
-            .filter { states.add(state(it.runner.motion)) }
-            .filter { blocks.add(it.runner.motion.blockPosition) }
+            .filter { states.add(state(it.state.motion)) }
+            .filter { blocks.add(it.state.motion.blockPosition) }
             .filter { areas.add(Mth.floor(it.position.x / AREA) to Mth.floor(it.position.z / AREA)) }
             .take(width).toList()
     }

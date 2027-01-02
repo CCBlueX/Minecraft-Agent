@@ -39,11 +39,11 @@ internal class Expansion(
 
     private val aim = Aim(field.flights, random)
     private val hops by lazy(LazyThreadSafetyMode.NONE) {
-        spot?.let { aim.Hops(from.runner.motion, it, field.targets(it)) }
+        spot?.let { aim.Hops(from.state.motion, it, field.targets(it)) }
     }
     private val alike = best?.let(::similar)
 
-    val spot = field.spotOf(from.runner.motion)
+    val spot = field.spotOf(from.state.motion)
     val landings = ArrayList<Landing>()
 
     /**
@@ -92,42 +92,42 @@ internal class Expansion(
      * Where [hop] lands, null where it does harm, ends nowhere or, but for one of the known run, crashes into a wall.
      */
     private fun fly(course: Course, hop: Hop, index: Int): Landing? {
-        val runner = from.runner.copy(course.start)
-        val motion = runner.motion
+        val state = from.state.copy(course.start)
+        val motion = state.motion
         var hasFlown = false
         simulated += 2
         for (tick in 0 until Hop.LONGEST) {
             val speed = motion.horizontalSpeed
-            runner.tick(hop, tick)
+            state.tick(hop, tick)
             simulated++
             val hasCrashed = motion.horizontalCollision && speed > 0.15 && motion.horizontalSpeed < speed * 0.6
             val isOver = motion.onGround && (hasFlown || tick >= hop.run)
             when {
                 hasCrashed && index < 0 || !course.isSafe(motion) -> return null
-                course.isAtGoal(motion) -> return finish(course, hop, runner, from.tick + tick + 1)
-                isOver -> return land(hop, runner, from.tick + tick + 1, index)
+                course.isAtGoal(motion) -> return finish(course, hop, state, from.tick + tick + 1)
+                isOver -> return land(hop, state, from.tick + tick + 1, index)
             }
             hasFlown = hasFlown || !motion.onGround
         }
         return null
     }
 
-    private fun finish(course: Course, hop: Hop, runner: Runner, tick: Int): Landing? {
-        if (!course.canStop(runner.motion)) {
+    private fun finish(course: Course, hop: Hop, state: TickState, tick: Int): Landing? {
+        if (!course.canStop(state.motion)) {
             return null
         }
-        val landing = Landing(from, hop, runner, tick, place = 0, left = 0f, index = -1)
+        val landing = Landing(from, hop, state, tick, place = 0, left = 0f, index = -1)
         if (tick < (end?.tick ?: Int.MAX_VALUE)) {
             end = landing
         }
         return landing
     }
 
-    private fun land(hop: Hop, runner: Runner, tick: Int, index: Int): Landing? {
-        val motion = runner.motion
+    private fun land(hop: Hop, state: TickState, tick: Int, index: Int): Landing? {
+        val motion = state.motion
         val place = if (lane == null) 0 else lane.place(motion, from.place, tick - from.tick) ?: return null
         val left = (if (lane == null) field.left(motion) else lane.left(motion, place)) ?: return null
-        val landing = Landing(from, hop, runner, tick, place, left, index)
+        val landing = Landing(from, hop, state, tick, place, left, index)
         if (index >= 0 || landing.total <= (good?.total ?: Float.MAX_VALUE) + slack) {
             landings += landing
         }

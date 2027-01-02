@@ -64,11 +64,11 @@ public class Run internal constructor(end: Landing) {
         hops = landings.map { it.hop }
         landingTicks = IntArray(landings.size) { landings[it].tick }
         ticks = landings.zipWithNext().flatMap { (from, to) ->
-            val runner = from.runner.copy()
+            val state = from.state.copy()
             List(to.tick - from.tick) { tick ->
-                val isJumping = runner.motion.onGround && to.hop.isJumping(tick)
-                runner.tick(to.hop, tick)
-                Tick(runner.yRot, to.hop.isForward(tick), runner.strafe, isJumping, runner.motion.position)
+                val isJumping = state.motion.onGround && to.hop.isJumping(tick)
+                state.tick(to.hop, tick)
+                Tick(state.yRot, to.hop.isForward(tick), state.strafe, isJumping, state.motion.position)
             }
         }
     }
