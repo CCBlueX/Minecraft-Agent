@@ -219,6 +219,7 @@ public class AimControl @JvmOverloads constructor(
             eye = eye,
             source = Launch.sourceOf(eye, target.position().subtract(eye), body.mechanics),
             shot = shot,
+            mechanics = body.mechanics,
             movement = body.player.launchMovement(body.mechanics),
         )
     }

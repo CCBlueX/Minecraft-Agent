@@ -238,6 +238,19 @@ class AimControlTest {
         assertTrue(range.hits(assertNotNull(range.aim()).rotation, step = Vec3.ZERO))
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `hits on an old server are as likely whatever game it joined with`() {
+        val (old, joined) = listOf(::OldBody, ::JoinedBody).map { body ->
+            val range = Range(feet = TestWorld.feet(-3, 1, 9), mechanics = Mechanics.V1_8, oldBody = body)
+            range.watch(ticks = 20)
+            assertNotNull(range.aim()).hitChance
+        }
+        assertEquals(old, joined)
+    }
+
     @Test
     fun `a slow connection makes it aim further ahead`() {
         val range = Range()

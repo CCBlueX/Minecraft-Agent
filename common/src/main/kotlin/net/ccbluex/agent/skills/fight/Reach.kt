@@ -73,7 +73,7 @@ internal fun BuiltInFight.throwAt(
 ): ViewRotation {
     val eye = player.eyePosition
     val source = Launch.sourceOf(eye, point.subtract(eye), mechanics)
-    val launch = Launch(body.level, player, eye, source, shot, movement)
+    val launch = Launch(body.level, player, eye, source, shot, mechanics, movement)
     val motion = targetMotion().multiply(1.0, 0.5, 1.0)
     val flight = listOf(1.0, 0.75, 0.5, 0.25, 0.0).firstNotNullOfOrNull { launch.flightTo(point, motion.scale(it)) }
     return flight?.rotation ?: Aiming.rotation(eye, point)

@@ -36,7 +36,7 @@ import kotlin.math.sqrt
 
 /**
  * An arrow that leaves a [shooter], its eyes at [eye] then, along a view still to be found. It starts at [source] with
- * the speed of [shot], and the server adds the [movement] of the shooter.
+ * the speed of [shot], and the server adds the [movement] of the shooter and counts hits by its [mechanics].
  *
  * From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L33-L152)
  */
@@ -46,6 +46,7 @@ internal class Launch(
     val eye: Vec3,
     val source: Vec3,
     private val shot: Shot,
+    private val mechanics: Mechanics,
     private val movement: Vec3 = Vec3.ZERO,
 ) {
 
@@ -55,12 +56,15 @@ internal class Launch(
 
     fun arrivalOf(flight: Flight): Vec3 = source.add(shot.offsetAfter(flight.ticks, velocity(flight)))
 
+    /**
+     * @agent claude-opus-5-6
+     */
     fun hitMap(target: AimTarget, flight: Flight) = HitMap(
         direction = shot.velocityAfter(flight.ticks, velocity(flight)).normalize(),
         places = target.placesAfter(flight.ticks),
         height = target.height,
         halfWidth = target.halfWidth,
-        margin = marginAfter(flight.ticks, level.mechanics),
+        margin = marginAfter(flight.ticks, mechanics),
         spread = spreadAt(flight.ticks),
     )
 
