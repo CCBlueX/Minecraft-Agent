@@ -128,4 +128,12 @@ class GameFactsTest {
 
         override fun q(): Int = 0
     }
+
+    @Test
+    fun `tells the items apart that share the dye of 1_8`() {
+        for ((data, id) in mapOf(0 to "ink_sac", 3 to "cocoa_beans", 4 to "lapis_lazuli", 15 to "bone_meal")) {
+            assertEquals(Item.of(id), StackView.of(McItemStack(McItems.DYE, 1, data)).item)
+            assertEquals(data, (stack(id) as StackView).handle.data)
+        }
+    }
 }

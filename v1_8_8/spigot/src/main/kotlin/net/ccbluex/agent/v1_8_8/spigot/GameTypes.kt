@@ -137,6 +137,9 @@ internal object GameTypes {
         val data = when (item.id) {
             "minecraft:enchanted_golden_apple" -> 1
             "minecraft:splash_potion" -> SPLASH_POTION
+            "minecraft:cocoa_beans" -> 3
+            "minecraft:lapis_lazuli" -> 4
+            "minecraft:bone_meal" -> 15
             else -> 0
         }
         val tags = itemTags(game)
@@ -263,9 +266,13 @@ internal object GameTypes {
 
     fun toMinecraft(block: Block): McBlock = gameBlocks[block] ?: Blocks.AIR
 
+    /** @agent claude-opus-5-6 */
     fun toAgent(item: McItem, data: Int): Item = when {
         item === McItems.GOLDEN_APPLE && data == 1 -> Item.of("enchanted_golden_apple")
         item === McItems.POTION && data and SPLASH_POTION != 0 -> Item.of("splash_potion")
+        item === McItems.DYE && data == 3 -> Item.of("cocoa_beans")
+        item === McItems.DYE && data == 4 -> Item.of("lapis_lazuli")
+        item === McItems.DYE && data == 15 -> Item.of("bone_meal")
         else -> items.getValue(item)
     }
 
@@ -332,6 +339,7 @@ internal object GameTypes {
         }
         gameItems[Item.of("enchanted_golden_apple")] = McItems.GOLDEN_APPLE
         gameItems[Item.of("splash_potion")] = McItems.POTION
+        for (dye in listOf("cocoa_beans", "lapis_lazuli", "bone_meal")) gameItems[Item.of(dye)] = McItems.DYE
         blocks.forEach { (game, block) -> define(game, block) }
         gameItems.forEach { (item, game) -> define(game, item) }
         enchantments.forEach { (enchantment, game) -> define(game, enchantment) }
