@@ -15,6 +15,7 @@ fabric-kotlin = "1.14.4+kotlin.2.5.0"
 gametest-harness = "2.0.1+26.4.1"
 litematica = "0.30.3"
 malilib = "0.31.2"
+viafabricplus = "5.2.2"
 
 paper = "26.4.1.build.94-beta"
 paperweight = "2.0.0-beta.24"
@@ -34,6 +35,8 @@ fastutil = { group = "it.unimi.dsi", name = "fastutil", version = "8.5.18" }
 slf4j-api = { group = "org.slf4j", name = "slf4j-api", version = "2.0.17" }
 litematica = { group = "maven.modrinth", name = "litematica", version.ref = "litematica" }
 malilib = { group = "maven.modrinth", name = "malilib", version.ref = "malilib" }
+viafabricplus = { group = "com.viaversion", name = "viafabricplus", version.ref = "viafabricplus" }
+viafabricplus-api = { group = "com.viaversion", name = "viafabricplus-api", version.ref = "viafabricplus" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

@@ -81,6 +81,20 @@ internal class Course(
     val isRunning: Boolean
         get() = travel.isRunning
 
+    val isBridging: Boolean
+        get() = follower.path != null && follower.building
+
+    /**
+     * Whether the player leans over an edge, where letting go of the keys lets it fall.
+     *
+     * @agent claude-opus-5-6
+     */
+    val isOverEdge: Boolean
+        get() {
+            val floor = BlockPos.containing(player.x, player.y - 1.0E-3, player.z)
+            return player.onGround() && body.level.getBlockState(floor).getCollisionShape(body.level, floor).isEmpty
+        }
+
     val isStranded: Boolean
         get() = !straight && follower.path == null && (planning.failed || planning.isSettled)
 
@@ -100,7 +114,7 @@ internal class Course(
         lastGoal = goal
         val position = player.position()
 
-        if (player.rootVehicle.position().distanceToSqr(goal) <= Mth.square(radius)) {
+        if (player.rootVehicle.position().distanceToSqr(goal) <= Mth.square(radius) && !(isBridging && isOverEdge)) {
             markArrived(keys, goal)
             return false
         }
