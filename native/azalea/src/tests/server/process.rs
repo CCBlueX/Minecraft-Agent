@@ -124,6 +124,8 @@ impl Server {
     }
 
     fn start_with(name: &str, world: &str) -> Self {
+        static STARTING: Mutex<()> = Mutex::new(());
+        let _starting = STARTING.lock();
         let jar = env::var("MINECRAFT_SERVER").expect("MINECRAFT_SERVER names the server's jar");
         let jar = fs::canonicalize(jar).expect("the server's jar exists");
         let port = TcpListener::bind("127.0.0.1:0")
