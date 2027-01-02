@@ -50,6 +50,7 @@ public abstract class net/ccbluex/agent/bukkit/BotBody : net/ccbluex/agent/skill
 	public fun getLatencyMillis ()I
 	public fun getSentRotation ()Lnet/ccbluex/agent/math/ViewRotation;
 	public abstract fun getTabEntry ()Z
+	public fun getTurnSpeed ()F
 	public final fun getTurning ()Lnet/ccbluex/agent/navigation/Turning;
 	public abstract fun isBlocking ()Z
 	public abstract fun isOnGround ()Z
@@ -570,6 +571,7 @@ public abstract interface class net/ccbluex/agent/navigation/Body {
 	public fun getSimulationHooks ()Lnet/ccbluex/agent/simulation/SimulationHooks;
 	public abstract fun getTeleporter ()Lnet/ccbluex/agent/navigation/Teleporter;
 	public abstract fun getTraits ()Lnet/ccbluex/agent/navigation/BodyTraits;
+	public fun getTurnSpeed ()F
 	public fun getViewStep ()F
 	public fun interact (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/world/InteractionHand;)Z
 	public fun isFlying ()Z
