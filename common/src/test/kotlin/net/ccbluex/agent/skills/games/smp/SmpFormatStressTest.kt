@@ -173,9 +173,9 @@ class SmpFormatStressTest {
         val smp = smpOf(server.senses, Options(mode = Mode.COOP), party = party)
         server.runFor(smp, 1)
         val team = assertNotNull(smp.session).team
-        val trusted = ServerEvent.TpaOffer("TrustedAlly", isHere = true)
+        val trusted = TeleportRequest("TrustedAlly", isHere = true)
 
-        assertFalse(team.isWelcome(ServerEvent.TpaOffer("RandomTrapper", isHere = true)))
+        assertFalse(team.isWelcome(TeleportRequest("RandomTrapper", isHere = true)))
         assertTrue(team.isWelcome(trusted))
 
         server.combatTagTicks = 80
@@ -195,7 +195,7 @@ class SmpFormatStressTest {
             val party = PartyOptions(trustedTeammates = setOf("TrustedAlly"), tpaExpiryTicks = expiryTicks)
             val smp = smpOf(server.senses, Options(mode = Mode.COOP), party = party)
             server.runFor(smp, 1)
-            smp.onServerEvent(ServerEvent.TpaOffer("TrustedAlly", isHere = true))
+            smp.onServerEvent(TeleportRequest("TrustedAlly", isHere = true))
             server.runFor(smp, 1)
             assertEquals(1, smp.count(answer), "after $expiryTicks ticks")
         }

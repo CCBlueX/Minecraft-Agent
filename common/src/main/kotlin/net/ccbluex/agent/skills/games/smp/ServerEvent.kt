@@ -66,8 +66,6 @@ public sealed interface ServerEvent {
         public val quantity: Int = 0,
     ) : ServerEvent
 
-    public data class TpaOffer(public val sender: String, public val isHere: Boolean) : ServerEvent
-
     public data class TeamAlert(public val message: String, public val sender: String) : ServerEvent
 
     public data class CallForHelp(public val message: String, public val sender: String) : ServerEvent

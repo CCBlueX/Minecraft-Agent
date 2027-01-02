@@ -122,7 +122,7 @@ class StrangerChatTest {
 
     @Test
     fun `a stranger cannot ask for a teleport in the name of a teammate`() =
-        assertOnlyTheServerReports("Mate has requested to teleport to you.", ServerEvent.TpaOffer("Mate", false))
+        assertOnlyTheServerReports("Mate has requested to teleport to you.", TeleportRequest("Mate", false))
 
     @Test
     fun `a stranger cannot expire an auction`() {

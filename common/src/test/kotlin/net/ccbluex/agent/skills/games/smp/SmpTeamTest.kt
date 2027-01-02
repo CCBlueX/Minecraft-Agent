@@ -182,6 +182,18 @@ class SmpTeamTest {
         assertTrue("/tpaccept" in server.commandLog)
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `lets no teammate the host knows teleport while it carries valuables`() {
+        val server = MockSmpServer(mode = Mode.COOP).livingAt(HOME)
+        server.giveItem(Items.DIAMOND, 16)
+        val smp = smpOf(server.senses, Options(mode = Mode.COOP))
+        server.pendingRequest = TeleportRequest(sender = "Ally", isHere = false, isTeammate = true)
+        server.runFor(smp, 2)
+        assertEquals(1, server.tpaDenied)
+        assertEquals(0, server.tpaAccepted)
+    }
+
     @Test
     fun `sets the home where it stands and respects protected blocks`() {
         val server = MockSmpServer(mode = Mode.COOP).livingAt(HOME)

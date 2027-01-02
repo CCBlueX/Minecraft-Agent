@@ -276,13 +276,15 @@ public data class Grave @JvmOverloads constructor(
 )
 
 /**
- * An incoming teleport request from [sender]; [isHere] is true when the sender asks to pull the agent to them.
+ * An incoming teleport request from [sender]; [isHere] is true when the sender asks to pull the agent to them, and
+ * [isTeammate] when the host knows the sender as a teammate.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public data class TeleportRequest(
+public data class TeleportRequest @JvmOverloads constructor(
     public val sender: String,
     public val isHere: Boolean,
-    public val isTeammate: Boolean,
-)
+    public val isTeammate: Boolean = false,
+) : ServerEvent

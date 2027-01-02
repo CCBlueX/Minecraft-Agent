@@ -83,10 +83,10 @@ class StatusParserTest {
         assertEquals(listOf(ServerEvent.HeartsUpdated(12)), hearts)
 
         val tpa = sampleRules.parse("§eAllyPlayer has requested to teleport to you.")
-        assertEquals(listOf(ServerEvent.TpaOffer("AllyPlayer", isHere = false)), tpa)
+        assertEquals(listOf(TeleportRequest("AllyPlayer", isHere = false)), tpa)
 
         val tpaHere = sampleRules.parse("§cTrapHost has requested that you teleport to them.")
-        assertEquals(listOf(ServerEvent.TpaOffer("TrapHost", isHere = true)), tpaHere)
+        assertEquals(listOf(TeleportRequest("TrapHost", isHere = true)), tpaHere)
     }
 
     @Test

@@ -145,7 +145,7 @@ public class StatusRules private constructor(
             StatusKind.TELEPORT_CANCELLED -> ServerEvent.TeleportCancelled(line)
             StatusKind.HEARTS -> value.toIntOrNull()?.let(ServerEvent::HeartsUpdated)
             StatusKind.TELEPORT_REQUEST, StatusKind.TELEPORT_HERE_REQUEST ->
-                ServerEvent.TpaOffer(value, kind == StatusKind.TELEPORT_HERE_REQUEST).takeIf { value.isNotEmpty() }
+                TeleportRequest(value, kind == StatusKind.TELEPORT_HERE_REQUEST).takeIf { value.isNotEmpty() }
             StatusKind.TEAM_ALERT, StatusKind.CALL_FOR_HELP -> null
         }
     }

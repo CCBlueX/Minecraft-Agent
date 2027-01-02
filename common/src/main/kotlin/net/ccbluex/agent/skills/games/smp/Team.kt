@@ -37,12 +37,12 @@ internal const val CALL_FOR_HELP = "SOS RESCUE:"
  * @agent claude-opus-5-6
  */
 internal class Team(private val session: Session) {
-    private class Offer(val offer: ServerEvent.TpaOffer, val receivedAt: Long)
+    private class Pending(val request: TeleportRequest, val receivedAt: Long)
 
     private val agent = session.agent
     private val senses = session.senses
     private val options = session.config.party
-    private val offers = ArrayDeque<Offer>()
+    private val pending = ArrayDeque<Pending>()
     private val callers = HashMap<String, Long>()
     private val hasStasis = session.config.tasks.any { it is StationTask && it.station is Stasis }
     private var warnedAt = -options.raidCalloutCooldownTicks
@@ -52,8 +52,8 @@ internal class Team(private val session: Session) {
 
     fun onEvent(event: ServerEvent) {
         when (event) {
-            is ServerEvent.TpaOffer ->
-                if (senses.pendingTeleportRequest == null) offers += Offer(event, session.ticks)
+            is TeleportRequest ->
+                if (senses.pendingTeleportRequest == null) pending += Pending(event, session.ticks)
             is ServerEvent.TeamAlert -> evacuate("TEAM_ALERT")
             is ServerEvent.CallForHelp -> answerCall(event.sender)
             else -> Unit
@@ -74,39 +74,33 @@ internal class Team(private val session: Session) {
     }
 
     fun tick() {
-        while (offers.isNotEmpty()) answer(offers.removeFirst())
-        senses.pendingTeleportRequest?.let(::answer)
+        while (pending.isNotEmpty()) answer(pending.removeFirst())
+        senses.pendingTeleportRequest?.let { senses.onTeleportRequestHandled(it, answer(it)) }
         if (options.role == Role.WATCHER) watch()
     }
 
-    private fun answer(request: TeleportRequest) {
-        val isWelcome = request.isTeammate && !senses.isCombatTagged &&
-            (!request.isHere || session.options.mode == Mode.COOP)
-        senses.onTeleportRequestHandled(request, answer(isWelcome))
-    }
-
-    private fun answer(offer: Offer) {
-        if (session.ticks - offer.receivedAt >= options.tpaExpiryTicks) {
+    private fun answer(pending: Pending) {
+        if (session.ticks - pending.receivedAt >= options.tpaExpiryTicks) {
             session.record(Stat.TELEPORT_REQUESTS_EXPIRED)
         } else {
-            answer(isWelcome(offer.offer))
+            answer(pending.request)
         }
     }
 
-    private fun answer(isWelcome: Boolean): Boolean {
+    private fun answer(request: TeleportRequest): Boolean {
         val utility = senses.commands.utility
-        val isAccepted = isWelcome && utility.acceptTeleport != null
+        val isAccepted = isWelcome(request) && utility.acceptTeleport != null
         (if (isAccepted) utility.acceptTeleport else utility.denyTeleport)?.let(senses::sendCommand)
         session.record(if (isAccepted) Stat.TELEPORT_REQUESTS_ACCEPTED else Stat.TELEPORT_REQUESTS_DENIED)
         return isAccepted
     }
 
-    fun isWelcome(offer: ServerEvent.TpaOffer): Boolean {
-        val callUntil = callers[offer.sender.lowercase(Locale.ROOT)] ?: -1L
-        val isRescue = hasStasis && !offer.isHere && session.ticks <= callUntil
-        return isTeammate(offer.sender) && !senses.isCombatTagged &&
+    fun isWelcome(request: TeleportRequest): Boolean {
+        val callUntil = callers[request.sender.lowercase(Locale.ROOT)] ?: -1L
+        val isRescue = hasStasis && !request.isHere && session.ticks <= callUntil
+        return (request.isTeammate || isTeammate(request.sender)) && !senses.isCombatTagged &&
             (isRescue || session.stashableSlots().isEmpty()) &&
-            (!offer.isHere || session.options.mode == Mode.COOP || options.role != Role.GENERAL)
+            (!request.isHere || session.options.mode == Mode.COOP || options.role != Role.GENERAL)
     }
 
     private fun isTeammate(name: String): Boolean = options.isTrusted(name) ||

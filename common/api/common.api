@@ -3625,19 +3625,6 @@ public final class net/ccbluex/agent/skills/games/smp/ServerEvent$TeleportCancel
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class net/ccbluex/agent/skills/games/smp/ServerEvent$TpaOffer : net/ccbluex/agent/skills/games/smp/ServerEvent {
-	public fun <init> (Ljava/lang/String;Z)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Z
-	public final fun copy (Ljava/lang/String;Z)Lnet/ccbluex/agent/skills/games/smp/ServerEvent$TpaOffer;
-	public static synthetic fun copy$default (Lnet/ccbluex/agent/skills/games/smp/ServerEvent$TpaOffer;Ljava/lang/String;ZILjava/lang/Object;)Lnet/ccbluex/agent/skills/games/smp/ServerEvent$TpaOffer;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getSender ()Ljava/lang/String;
-	public fun hashCode ()I
-	public final fun isHere ()Z
-	public fun toString ()Ljava/lang/String;
-}
-
 public final class net/ccbluex/agent/skills/games/smp/Session {
 	public final fun count (Lnet/ccbluex/agent/skills/games/smp/Stat;)I
 	public final fun done (Ljava/lang/String;)I
@@ -4010,8 +3997,10 @@ public final class net/ccbluex/agent/skills/games/smp/TeleportOptions {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class net/ccbluex/agent/skills/games/smp/TeleportRequest {
+public final class net/ccbluex/agent/skills/games/smp/TeleportRequest : net/ccbluex/agent/skills/games/smp/ServerEvent {
+	public fun <init> (Ljava/lang/String;Z)V
 	public fun <init> (Ljava/lang/String;ZZ)V
+	public synthetic fun <init> (Ljava/lang/String;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Z
 	public final fun component3 ()Z
