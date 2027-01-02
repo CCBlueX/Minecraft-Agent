@@ -20,8 +20,6 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
@@ -31,54 +29,10 @@ import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockState
-import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
-
-/**
- * @agent claude-opus-5-6
- */
-internal fun Level.isPassable(pos: BlockPos): Boolean = getBlockState(pos).getCollisionShape(this, pos).isEmpty
-
-/**
- * Whether a player fits at [feet].
- *
- * @agent claude-opus-5-6
- */
-internal fun Level.isRoom(feet: BlockPos): Boolean = isPassable(feet) && isPassable(feet.above())
-
-/**
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
- */
-internal fun Level.isStandable(feet: BlockPos): Boolean {
-    val floor = feet.below()
-    return isRoom(feet) && getBlockState(floor).isFaceSturdy(this, floor, Direction.UP)
-}
-
-/**
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
- */
-internal fun Level.isLava(pos: BlockPos): Boolean =
-    getFluidState(pos).type == Fluid.LAVA || getBlockState(pos).`is`(Blocks.LAVA)
-
-/**
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
- */
-internal fun Level.isOverVoid(pos: BlockPos): Boolean =
-    (pos.y - 1 downTo minY).all { isPassable(BlockPos(pos.x, it, pos.z)) }
-
-/**
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
- */
-internal fun Level.isNearVoid(feet: BlockPos, radius: Int): Boolean =
-    cells(feet.offset(-radius, 0, -radius), feet.offset(radius, 0, radius)).any { it != feet && isOverVoid(it) }
 
 /**
  * The closest block that [matches] within [radius] of [center] and [heights] above it.
@@ -103,22 +57,6 @@ internal fun Level.nearestBlock(
  */
 internal fun cells(from: BlockPos, to: BlockPos): Sequence<BlockPos> =
     BlockPos.betweenClosed(from, to).asSequence().map { it.immutable() }
-
-/**
- * The level direction that leads from [danger] to here.
- *
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
- */
-internal fun Vec3.awayFrom(danger: Vec3): Vec3 {
-    val away = subtract(danger).horizontal()
-    return if (away.lengthSqr() >= 1.0E-4) away.normalize() else Vec3(1.0, 0.0, 0.0)
-}
-
-/**
- * @agent claude-opus-5-6
- */
-internal fun Vec3.rotationTo(point: Vec3): ViewRotation = ViewRotation.fromVector(point.subtract(this))
 
 /**
  * The inventory slot with an [item] that can be used now, or -1.

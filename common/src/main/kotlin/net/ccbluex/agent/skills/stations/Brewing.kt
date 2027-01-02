@@ -32,6 +32,7 @@ import net.ccbluex.agent.skills.craft.craftUpTo
 import net.ccbluex.agent.skills.farm.Crops
 import net.ccbluex.agent.skills.farm.Farm
 import net.ccbluex.agent.skills.farm.farm
+import net.ccbluex.agent.skills.gather.blocksNear
 import net.ccbluex.agent.skills.gather.meetsSource
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
@@ -206,9 +207,10 @@ private val ItemStack.isAwkward: Boolean
 private fun Level.ripeWart(center: BlockPos, range: Double): List<BlockPos> =
     blocksNear(center, range) { pos, state -> state.`is`(BlockKind.NETHER_WART) && Crops.isRipe(this, pos, state) }
 
-private fun Level.waterNear(center: BlockPos, range: Double): BlockPos? = blocksNear(center, range, 1) { pos, _ ->
-    getFluidState(pos).let { it.type == Fluid.WATER && it.isSource }
-}.firstOrNull()
+private fun Level.waterNear(center: BlockPos, range: Double): BlockPos? =
+    blocksNear(center, range, limit = 1) { pos, _ ->
+        getFluidState(pos).let { it.type == Fluid.WATER && it.isSource }
+    }.firstOrNull()
 
 /**
  * @agent gemini-4-neon

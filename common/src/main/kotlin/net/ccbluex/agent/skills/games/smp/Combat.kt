@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.math.rotationTo
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.picks
 import net.ccbluex.agent.skills.bestSlot
@@ -27,6 +28,7 @@ import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.isRoom
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items

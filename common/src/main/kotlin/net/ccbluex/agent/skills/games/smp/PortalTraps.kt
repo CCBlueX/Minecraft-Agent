@@ -28,6 +28,9 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.EndCrystal
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.isLava
+import net.ccbluex.agent.world.isPassable
+import net.ccbluex.agent.world.isRoom
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs
 

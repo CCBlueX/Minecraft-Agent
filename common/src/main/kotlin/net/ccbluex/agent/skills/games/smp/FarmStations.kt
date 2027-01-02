@@ -34,7 +34,7 @@ import net.ccbluex.agent.skills.craft.takeResult
 import net.ccbluex.agent.skills.craft.waitSmeltAndRefill
 import net.ccbluex.agent.skills.eat.Eat
 import net.ccbluex.agent.skills.freeSlots
-import net.ccbluex.agent.skills.gather.nearestBlocks
+import net.ccbluex.agent.skills.gather.blocksNear
 import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.withdrawStacks
 import net.ccbluex.agent.tick.waitTicks
@@ -42,12 +42,10 @@ import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
-import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
-import java.util.function.BiPredicate
 
 internal val SMELT_FUELS: List<Item> = listOf(
     Items.COAL, Items.CHARCOAL, Items.DRIED_KELP_BLOCK, Items.BLAZE_ROD,
@@ -65,25 +63,10 @@ private val SMELTED = listOf(
 )
 private val COLLECTED = GOODS + setOf(Items.CHARCOAL, Items.NETHERITE_SCRAP, Item.of("stone"))
 
-/**
- * The blocks around [around] the farm uses, nearest first.
- *
- * @agent claude-opus-5-6
- */
-internal fun Session.stationsNear(
-    around: BlockPos,
-    depth: Int,
-    match: BiPredicate<BlockPos, BlockState>,
-): List<BlockPos> {
-    val range = options.farm.range
-    return agent.body.level
-        .nearestBlocks(around, range.toInt().coerceIn(1, 16), depth, Int.MAX_VALUE, match)
-        .filter { it.distSqr(around) <= range * range }
-}
-
-private fun Session.smelters(around: BlockPos): List<BlockPos> = stationsNear(around, 3) { _, state ->
-    state.`is`(Blocks.SMOKER) || state.`is`(Blocks.FURNACE) || state.`is`(BLAST_FURNACE)
-}
+private fun Session.smelters(around: BlockPos): List<BlockPos> =
+    agent.body.level.blocksNear(around, options.farm.range, depth = 3) { _, state ->
+        state.`is`(Blocks.SMOKER) || state.`is`(Blocks.FURNACE) || state.`is`(BLAST_FURNACE)
+    }
 
 /**
  * The chests and barrels a hopper fills.
@@ -93,7 +76,7 @@ private fun Session.smelters(around: BlockPos): List<BlockPos> = stationsNear(ar
  */
 internal fun Session.hopperChests(around: BlockPos): List<BlockPos> {
     val level = agent.body.level
-    return stationsNear(around, 3) { pos, state ->
+    return level.blocksNear(around, options.farm.range, depth = 3) { pos, state ->
         (state.`is`(BlockKind.CHEST) || state.`is`(BARREL)) &&
             Direction.entries.any { it != Direction.DOWN && isHopperInto(level, pos, it) }
     }

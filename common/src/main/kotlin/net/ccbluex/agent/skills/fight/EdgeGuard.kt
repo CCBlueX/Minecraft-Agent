@@ -23,7 +23,8 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.voidrescue.VoidSafety
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.block.Fluids
+import net.ccbluex.agent.world.isLava
+import net.ccbluex.agent.world.isPassable
 
 /**
  * Edge, lava and void-gap checks that keep [Footwork] from stepping or getting knocked into hazards without blocking
@@ -46,7 +47,7 @@ internal object EdgeGuard {
         val limit = minOf(depth, maxOf(0, pos.y - level.minY))
         for (dy in 0..limit) {
             val below = pos.below(dy)
-            if (isLava(level, below)) return false
+            if (level.isLava(below)) return false
             if (isSolid(level, below) || !level.getFluidState(below).isEmpty) return true
         }
         return false
@@ -123,9 +124,5 @@ internal object EdgeGuard {
         return if (count == 0) null else Vec3(x / count, here.y, z / count)
     }
 
-    fun isSolid(level: Level, pos: BlockPos): Boolean =
-        !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
-
-    private fun isLava(level: Level, pos: BlockPos): Boolean =
-        level.getFluidState(pos).type.isSame(Fluids.LAVA)
+    fun isSolid(level: Level, pos: BlockPos): Boolean = !level.isPassable(pos)
 }

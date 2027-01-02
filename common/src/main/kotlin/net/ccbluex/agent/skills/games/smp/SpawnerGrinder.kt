@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.depositStacks
 import net.ccbluex.agent.skills.freeSlots
+import net.ccbluex.agent.skills.gather.blocksNear
 import net.ccbluex.agent.skills.gather.tickHuntStep
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.hold
@@ -45,7 +46,8 @@ internal val GRINDER_DROPS: Set<Item> = setOf(
 private val SPAWNER = Block.of("spawner")
 private const val SAFE_HEALTH = 10f
 
-private fun Session.spawners(): List<BlockPos> = stationsNear(center, 5) { _, state -> state.`is`(SPAWNER) }
+private fun Session.spawners(): List<BlockPos> =
+    agent.body.level.blocksNear(center, options.farm.range, depth = 5) { _, state -> state.`is`(SPAWNER) }
 
 private fun Session.mobsAt(spawners: List<BlockPos>): List<LivingEntity> = spawners
     .flatMap { spawner ->

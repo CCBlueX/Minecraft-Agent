@@ -208,3 +208,21 @@ public fun Vec3.angleTo(other: Vec3): Double {
     if (lengths < 1.0E-12) return 0.0
     return acos((dot(other) / lengths).coerceIn(-1.0, 1.0))
 }
+
+/**
+ * The level direction that leads from [danger] to here.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun Vec3.awayFrom(danger: Vec3): Vec3 {
+    val away = subtract(danger).horizontal()
+    return if (away.lengthSqr() >= 1.0E-4) away.normalize() else Vec3(1.0, 0.0, 0.0)
+}
+
+/**
+ * The rotation that looks from here at [point].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun Vec3.rotationTo(point: Vec3): ViewRotation = ViewRotation.fromVector(point.subtract(this))

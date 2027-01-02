@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.fight
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.rotationTo
 import net.ccbluex.agent.world.entity.Entity
 import kotlin.math.abs
 import kotlin.math.atan
@@ -29,8 +30,6 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -52,14 +51,7 @@ internal object Aiming {
     private const val HIT_HALF_WIDTH = 0.45
     private const val HIT_MARGIN = 8.0
 
-    fun rotation(from: Vec3, to: Vec3): ViewRotation {
-        val dx = to.x - from.x
-        val dy = to.y - from.y
-        val dz = to.z - from.z
-        val yRot = Math.toDegrees(atan2(-dx, dz)).toFloat()
-        val xRot = (-Math.toDegrees(atan2(dy, hypot(dx, dz)))).toFloat()
-        return ViewRotation(yRot, xRot)
-    }
+    fun rotation(from: Vec3, to: Vec3): ViewRotation = from.rotationTo(to)
 
     /**
      * The unit vector a rotation looks along.

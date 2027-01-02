@@ -28,6 +28,7 @@ import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockStateProperties
 import java.util.Random
 import kotlin.math.abs
+import net.ccbluex.agent.world.isPassable
 
 /**
  * What a layer of the bed defence is made of.
@@ -130,8 +131,7 @@ private val COVER_KINDS = listOf("wool", "planks", "end_stone", "obsidian", "ter
  *
  * @agent claude-opus-5-5
  */
-internal fun isSolid(level: BlockGetter, pos: BlockPos): Boolean =
-    !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
+internal fun isSolid(level: BlockGetter, pos: BlockPos): Boolean = !level.isPassable(pos)
 
 /**
  * Whether a block may go in: nothing solid, no liquid, no bed.

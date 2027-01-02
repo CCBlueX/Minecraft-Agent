@@ -21,6 +21,8 @@ package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.math.awayFrom
+import net.ccbluex.agent.math.rotationTo
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.hold
@@ -28,6 +30,7 @@ import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.isPassable
 import net.ccbluex.agent.world.item.Items
 
 /**

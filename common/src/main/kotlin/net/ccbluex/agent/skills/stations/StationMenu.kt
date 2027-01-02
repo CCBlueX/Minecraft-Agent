@@ -26,7 +26,7 @@ import net.ccbluex.agent.skills.craft.clearCarried
 import net.ccbluex.agent.skills.craft.openStation
 import net.ccbluex.agent.skills.craft.putBack
 import net.ccbluex.agent.skills.craft.take
-import net.ccbluex.agent.skills.gather.nearestBlocks
+import net.ccbluex.agent.skills.gather.blocksNear
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.skills.standStill
@@ -37,12 +37,10 @@ import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Block
-import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
-import java.util.function.BiPredicate
 import java.util.function.BooleanSupplier
 
 /**
@@ -105,7 +103,7 @@ internal class StationBlock<M : ContainerMenu>(
     }
 
     private fun find(level: Level, center: BlockPos): BlockPos? =
-        level.blocksNear(center, range, 1) { _, state -> state.block in blocks }.firstOrNull()
+        level.blocksNear(center, range, limit = 1) { _, state -> state.block in blocks }.firstOrNull()
 }
 
 /**
@@ -184,20 +182,6 @@ internal class StationMenu<M : ContainerMenu>(
         }
         if (agent.body.containerMenu != null) agent.body.closeContainer()
     }
-}
-
-/**
- * The blocks matching [match] within [range] of [center] and a few blocks up and down, nearest first.
- *
- * @agent claude-opus-5-6
- */
-internal fun Level.blocksNear(
-    center: BlockPos,
-    range: Double,
-    limit: Int = Int.MAX_VALUE,
-    match: BiPredicate<BlockPos, BlockState>,
-): List<BlockPos> = nearestBlocks(center, range.toInt().coerceIn(1, 16), 4, limit) { pos, state ->
-    pos.distSqr(center) <= range * range && match.test(pos, state)
 }
 
 /**

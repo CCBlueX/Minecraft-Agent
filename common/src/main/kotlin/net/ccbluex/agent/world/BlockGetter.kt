@@ -27,6 +27,7 @@ import net.ccbluex.agent.world.block.BlockEntityType
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.FluidState
+import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.block.Shapes
 import net.ccbluex.agent.world.entity.Entity
 import kotlin.math.floor
@@ -263,3 +264,32 @@ public class BlockHitResult(
 public class EntityHitResult(public val entity: Entity, location: Vec3) : HitResult(location) {
     override val type: Type get() = Type.ENTITY
 }
+
+/**
+ * Whether nothing at [pos] stops movement.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BlockGetter.isPassable(pos: BlockPos): Boolean = getBlockState(pos).getCollisionShape(this, pos).isEmpty
+
+/**
+ * Whether a player fits at [feet].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BlockGetter.isRoom(feet: BlockPos): Boolean = isPassable(feet) && isPassable(feet.above())
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun BlockGetter.isStandable(feet: BlockPos): Boolean {
+    val floor = feet.below()
+    return isRoom(feet) && getBlockState(floor).isFaceSturdy(this, floor, Direction.UP)
+}
+
+/**
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun BlockGetter.isLava(pos: BlockPos): Boolean = getFluidState(pos).type.isSame(Fluids.LAVA)

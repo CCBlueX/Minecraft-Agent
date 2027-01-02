@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.games.smp
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.rotationTo
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.bestSlot
 import net.ccbluex.agent.skills.diggingSlot
@@ -33,6 +34,10 @@ import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.MobEffects
+import net.ccbluex.agent.world.isLava
+import net.ccbluex.agent.world.isPassable
+import net.ccbluex.agent.world.isRoom
+import net.ccbluex.agent.world.isStandable
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 

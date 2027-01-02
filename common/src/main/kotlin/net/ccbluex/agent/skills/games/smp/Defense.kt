@@ -112,10 +112,9 @@ internal class Defense(private val session: Session) {
     /** @agent claude-opus-5-6 */
     private fun tickVoid(): Boolean {
         val level = agent.body.level
-        val feet = player.blockPosition()
-        val isFalling = level.isOverVoid(feet)
+        val isFalling = EdgeHold.isOverVoid(player, player.position())
         if (player.onGround()) {
-            if (level.dimension() == Level.END && (isHarvestingEnd || level.isNearVoid(feet, radius = 1))) {
+            if (level.dimension() == Level.END && (isHarvestingEnd || isNearVoid())) {
                 agent.safeWalk = true
             }
             if (!isFalling) landed()
@@ -130,6 +129,12 @@ internal class Defense(private val session: Session) {
         if (recovery == VoidRecovery.ELYTRA_ROCKET_CLIMB && player.isFallFlying) session.record(Stat.ELYTRA_ESCAPES)
         session.enterPhase("VoidRescue", recovery.name)
         return true
+    }
+
+    private fun isNearVoid(): Boolean {
+        val feet = player.blockPosition()
+        return cells(feet.offset(-1, 0, -1), feet.offset(1, 0, 1))
+            .any { it != feet && EdgeHold.isOverVoid(player, Vec3.atBottomCenterOf(it)) }
     }
 
     private fun fallsIntoVoid(): Boolean = !player.isFallFlying && !player.abilities.flying &&

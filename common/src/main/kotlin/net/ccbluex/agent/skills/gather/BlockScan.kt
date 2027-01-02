@@ -67,3 +67,18 @@ public fun BlockGetter.isExposed(pos: BlockPos): Boolean = Direction.entries.any
     val state = getBlockState(next)
     state.isAir || !state.canOcclude() && state.getCollisionShape(this, next).isEmpty && state.fluidState.isEmpty
 }
+
+/**
+ * The blocks matching [match] no farther than [range] from [center] and at most [depth] up or down, nearest first.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BlockGetter.blocksNear(
+    center: BlockPos,
+    range: Double,
+    depth: Int = 4,
+    limit: Int = Int.MAX_VALUE,
+    match: BiPredicate<BlockPos, BlockState>,
+): List<BlockPos> = nearestBlocks(center, range.toInt().coerceIn(1, 16), depth, limit) { pos, state ->
+    pos.distSqr(center) <= range * range && match.test(pos, state)
+}

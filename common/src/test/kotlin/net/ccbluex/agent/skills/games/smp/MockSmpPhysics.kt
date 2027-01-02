@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.stations.Stasis
+import net.ccbluex.agent.skills.voidrescue.EdgeHold
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
@@ -168,8 +169,8 @@ internal fun MockSmpServer.handleUseItem(): Boolean {
 private fun MockSmpServer.pearlLanding(): Vec3 {
     val (x, z) = ahead(14.0)
     val y = level.toAgent().getHeight(Heightmap.MOTION_BLOCKING_NO_LEAVES, x.toInt(), z.toInt()).toDouble()
-    val isLost = agent.body.level.isOverVoid(BlockPos.containing(x, y, z))
-    val home = serverHome?.takeIf { isLost && !agent.body.level.isOverVoid(it) }
+    fun isLost(at: Vec3) = EdgeHold.isOverVoid(agent.body.player, at)
+    val home = serverHome?.takeIf { isLost(Vec3(x, y, z)) && !isLost(Vec3.atBottomCenterOf(it)) }
     return home?.let(Vec3::atBottomCenterOf) ?: Vec3(x, y, z)
 }
 

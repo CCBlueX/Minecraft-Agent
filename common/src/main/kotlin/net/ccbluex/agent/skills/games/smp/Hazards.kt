@@ -23,6 +23,8 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.awayFrom
+import net.ccbluex.agent.math.rotationTo
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.hold
@@ -39,6 +41,8 @@ import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.EndCrystal
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.isPassable
+import net.ccbluex.agent.world.isStandable
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs

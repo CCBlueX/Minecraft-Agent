@@ -23,6 +23,7 @@ import kotlin.test.assertNotEquals
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.market.SellQuote
+import net.ccbluex.agent.skills.voidrescue.EdgeHold
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.item.Items
@@ -107,7 +108,7 @@ class SmpDimensionTest {
         val recovery = Flight(session).leaveVoid(Vec3.atBottomCenterOf(END_HOME))
 
         assertEquals(VoidRecovery.PEARL_BACK, recovery)
-        assertFalse(server.agent.body.level.isOverVoid(server.agent.body.player.blockPosition()))
+        assertFalse(server.agent.body.player.let { EdgeHold.isOverVoid(it, it.position()) })
     }
 
     @Test

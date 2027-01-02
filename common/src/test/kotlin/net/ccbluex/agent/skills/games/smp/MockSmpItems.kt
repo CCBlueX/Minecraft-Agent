@@ -20,7 +20,7 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.skills.stations.blocksNear
+import net.ccbluex.agent.skills.gather.blocksNear
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.block.Blocks
@@ -114,7 +114,7 @@ internal class MockSmpItems(private val server: MockSmpServer) {
     }
 
     private fun fillBottle(held: McItemStack): Boolean {
-        val water = server.agent.body.level.blocksNear(player.blockPosition().toAgent(), 5.0, 1) { pos, _ ->
+        val water = server.agent.body.level.blocksNear(player.blockPosition().toAgent(), 5.0, limit = 1) { pos, _ ->
             server.agent.body.level.getFluidState(pos).let { it.type == Fluid.WATER && it.isSource }
         }
         if (water.isEmpty()) return false

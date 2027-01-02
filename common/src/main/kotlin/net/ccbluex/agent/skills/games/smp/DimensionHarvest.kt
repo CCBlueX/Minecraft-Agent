@@ -19,17 +19,19 @@
 
 package net.ccbluex.agent.skills.games.smp
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.bestSlot
 import net.ccbluex.agent.skills.freeSlots
+import net.ccbluex.agent.skills.gather.blocksNear
 import net.ccbluex.agent.skills.gather.isSafeToDig
-import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.gather.tickHuntStep
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.voidrescue.EdgeHold
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.Level
@@ -75,10 +77,8 @@ internal fun Level.findResources(center: BlockPos, range: Double): List<Resource
 
 private fun Level.findOres(center: BlockPos, range: Double, vararg resources: DimensionResource): List<ResourceSpot> {
     val kinds = resources.flatMap { resource -> resource.blocks.map { it to resource } }.toMap()
-    val radius = range.toInt().coerceIn(1, 16)
-    return nearestBlocks(center = center, radius = radius, depth = 6, limit = Int.MAX_VALUE) { pos, state ->
-        state.block in kinds && pos.distSqr(center) <= range * range
-    }.map { ResourceSpot(kinds.getValue(getBlockState(it).block), it) }
+    return blocksNear(center, range, depth = 6) { _, state -> state.block in kinds }
+        .map { ResourceSpot(kinds.getValue(getBlockState(it).block), it) }
 }
 
 private fun Level.blazesNear(area: AABB): List<Enemy> =
@@ -150,7 +150,11 @@ private suspend fun Session.dig(spot: ResourceSpot): Int {
     val level = agent.body.level
     val inventory = agent.body.player.inventory
     val isInEnd = spot.resource == DimensionResource.END_CHORUS
-    val isSafe = if (isInEnd) !level.isOverVoid(spot.pos) else isSafeToDig(level, listOf(spot.pos), spot.pos.below())
+    val isSafe = if (isInEnd) {
+        !EdgeHold.isOverVoid(agent.body.player, Vec3.atBottomCenterOf(spot.pos.below(2)))
+    } else {
+        isSafeToDig(level, listOf(spot.pos), spot.pos.below())
+    }
     if (!isSafe || !senses.canModify(spot.pos)) return 0
     if (isInEnd) {
         defense.isHarvestingEnd = true
