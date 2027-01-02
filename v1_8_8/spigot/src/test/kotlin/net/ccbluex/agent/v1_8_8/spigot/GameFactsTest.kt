@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.block.Block
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
@@ -167,5 +168,12 @@ class GameFactsTest {
     fun `blocks tell how much of a blast they stop on 1_8`() {
         val resistance = mapOf("end_stone" to 9f, "cobblestone" to 6f, "obsidian" to 1_200f)
         assertEquals(resistance, resistance.mapValues { (id, _) -> Block.of(id).explosionResistance })
+    }
+
+    @Test
+    fun `tells anvils and what an enchanting table takes on 1_8`() {
+        assertTrue(Block.of("anvil").`is`(BlockTags.ANVIL))
+        assertTrue(stack("diamond_sword").isEnchantable)
+        assertFalse(stack("lapis_lazuli").isEnchantable)
     }
 }

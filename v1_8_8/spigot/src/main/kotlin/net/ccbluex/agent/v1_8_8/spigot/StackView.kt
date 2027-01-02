@@ -98,6 +98,8 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             return result
         }
 
+    override val isEnchantable: Boolean get() = handle.v()
+
     /**
      * @agent claude-opus-5-6
      */

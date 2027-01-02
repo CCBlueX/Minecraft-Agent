@@ -5984,6 +5984,7 @@ public final class net/ccbluex/agent/world/block/Block {
 	public final fun defaultBlockState ()Lnet/ccbluex/agent/world/block/BlockState;
 	public final fun getBounceRestitution ()F
 	public final fun getColor ()Lnet/ccbluex/agent/world/item/DyeColor;
+	public final fun getExplosionResistance ()F
 	public final fun getFallDistanceReduction ()F
 	public final fun getFriction ()F
 	public final fun getId ()Ljava/lang/String;
@@ -6089,6 +6090,7 @@ public final class net/ccbluex/agent/world/block/BlockStateProperties {
 }
 
 public final class net/ccbluex/agent/world/block/BlockTags {
+	public static final field ANVIL Lnet/ccbluex/agent/world/TagKey;
 	public static final field BASE_STONE_NETHER Lnet/ccbluex/agent/world/TagKey;
 	public static final field BASE_STONE_OVERWORLD Lnet/ccbluex/agent/world/TagKey;
 	public static final field IMPERMEABLE Lnet/ccbluex/agent/world/TagKey;
@@ -6792,6 +6794,7 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public abstract fun isCorrectToolForDrops (Lnet/ccbluex/agent/world/block/BlockState;)Z
 	public abstract fun isDamageableItem ()Z
 	public fun isEmpty ()Z
+	public fun isEnchantable ()Z
 	public static final fun isSameItemSameComponents (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	public fun isTool ()Z
 	public fun isToolCorrectForDrops (Lnet/ccbluex/agent/world/block/BlockState;)Z

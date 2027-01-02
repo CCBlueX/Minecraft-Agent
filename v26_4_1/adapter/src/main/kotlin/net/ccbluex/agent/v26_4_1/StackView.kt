@@ -84,6 +84,8 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             ?.associate { Enchantment.of(it.key.id) to it.intValue }
             .orEmpty()
 
+    override val isEnchantable: Boolean get() = handle.isEnchantable
+
     /**
      * @agent claude-opus-5-6
      */

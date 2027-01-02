@@ -77,7 +77,7 @@ public class Brewing @JvmOverloads constructor(
 ) : Station {
     override val name: String = "Brewing"
 
-    private val block = StationBlock(setOf(Block.of("brewing_stand")), range, BrewingStandMenu.FUEL_SLOT) {
+    private val block = StationBlock(Block.of("brewing_stand"), range, BrewingStandMenu.FUEL_SLOT) {
         it as? BrewingStandMenu
     }
 

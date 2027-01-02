@@ -28,6 +28,7 @@ import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemTags
+import net.minecraft.server.v1_8_R3.BlockAnvil
 import net.minecraft.server.v1_8_R3.BlockBed
 import net.minecraft.server.v1_8_R3.BlockButtonAbstract
 import net.minecraft.server.v1_8_R3.BlockCactus
@@ -206,6 +207,7 @@ internal object GameTypes {
         if (block is BlockLogAbstract) add(BlockTags.LOGS)
         if (block is BlockWood) add(BlockTags.PLANKS)
         if (block is BlockCloth) add(BlockTags.WOOL)
+        if (block is BlockAnvil) add(BlockTags.ANVIL)
         if (block is BlockLeaves) add(BlockTags.LEAVES)
         if (block is BlockMinecartTrackAbstract) add(BlockTags.RAILS)
         if (block is BlockGlass || block is BlockStainedGlass) add(BlockTags.IMPERMEABLE)

@@ -30,6 +30,7 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.BooleanSupplier
+import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -47,7 +48,7 @@ public class Enchanting @JvmOverloads constructor(
 ) : Station {
     override val name: String = "Enchanting"
 
-    private val block = StationBlock(setOf(Block.of("enchanting_table")), range, 2) { it as? EnchantmentMenu }
+    private val block = StationBlock(Block.of("enchanting_table"), range, 2) { it as? EnchantmentMenu }
 
     override fun canUse(agent: Agent, center: BlockPos): Boolean =
         gearSlot(agent.body.player) != null && block.isAvailable(agent, center)
@@ -83,11 +84,13 @@ public class Enchanting @JvmOverloads constructor(
     }
 
     internal companion object {
+        private val GEAR_TAGS = listOf(ItemTags.SWORDS, ItemTags.PICKAXES, ItemTags.AXES)
+        private val PRECIOUS = listOf(Items.DIAMOND, Items.NETHERITE_INGOT)
+
         internal fun isEnchantable(stack: ItemStack): Boolean {
-            if (stack.isEmpty || !stack.isDamageableItem || stack.enchantments.isNotEmpty()) return false
-            val id = stack.item.id
-            if ("diamond_" !in id && "netherite_" !in id) return false
-            return GearScore.armorSlot(stack) != null || id.substringAfterLast('_') in setOf("sword", "pickaxe", "axe")
+            val isGear = GearScore.armorSlot(stack) != null || GEAR_TAGS.any { stack.`is`(it) }
+            return isGear && stack.isEnchantable &&
+                PRECIOUS.any { stack.isValidRepairItem(it.getDefaultInstance()) }
         }
     }
 }

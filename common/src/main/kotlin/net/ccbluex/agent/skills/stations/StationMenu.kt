@@ -36,6 +36,7 @@ import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
@@ -53,17 +54,19 @@ internal val GEAR_SLOTS: List<Int> =
         (0 until Inventory.INVENTORY_SIZE)
 
 /**
- * One of [blocks] within [range], or carried and placed, whose menu [asMenu] knows by its first [inputs] slots.
+ * A [block] or one like it ([tag]) within [range], or carried and placed, whose menu [asMenu] knows by its first
+ * [inputs] slots.
  *
  * @agent claude-opus-5-6
  */
 internal class StationBlock<M : ContainerMenu>(
-    private val blocks: Set<Block>,
+    private val block: Block,
     private val range: Double,
     private val inputs: Int,
+    private val tag: TagKey<Block>? = null,
     private val asMenu: (ContainerMenu) -> M?,
 ) {
-    private val item = Item.of(blocks.first().id)
+    private val item = Item.of(block.id)
 
     fun isAvailable(agent: Agent, center: BlockPos): Boolean =
         agent.body.player.inventory.countItem(item) > 0 || find(agent.body.level, center) != null
@@ -94,7 +97,7 @@ internal class StationBlock<M : ContainerMenu>(
         fun menu() = body.containerMenu?.let(asMenu)
         val near = find(body.level, center)
         if (near == null) {
-            agent.openStation(blocks.first(), item) { asMenu(it) != null }
+            agent.openStation(block, item) { asMenu(it) != null }
         } else if (menu() == null) {
             if (body.containerMenu != null) body.closeContainer()
             agent.useBlock(near) { menu() != null || abort.asBoolean }
@@ -103,7 +106,9 @@ internal class StationBlock<M : ContainerMenu>(
     }
 
     private fun find(level: Level, center: BlockPos): BlockPos? =
-        level.blocksNear(center, range, limit = 1) { _, state -> state.block in blocks }.firstOrNull()
+        level.blocksNear(center, range, limit = 1) { _, state ->
+            state.`is`(block) || tag != null && state.`is`(tag)
+        }.firstOrNull()
 }
 
 /**

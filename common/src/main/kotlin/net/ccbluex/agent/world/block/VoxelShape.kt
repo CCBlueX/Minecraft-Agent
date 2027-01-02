@@ -202,6 +202,9 @@ public enum class BlockEntityType {
  */
 public object BlockTags {
     @JvmField
+    public val ANVIL: TagKey<Block> = TagKey.of("anvil")
+
+    @JvmField
     public val BASE_STONE_NETHER: TagKey<Block> = TagKey.of("base_stone_nether")
 
     @JvmField

@@ -47,7 +47,7 @@ public class Smithing @JvmOverloads constructor(
     override val name: String = "Smithing"
 
     private val block = StationBlock(
-        setOf(Block.of("smithing_table")), range, SmithingMenu.RESULT_SLOT,
+        Block.of("smithing_table"), range, SmithingMenu.RESULT_SLOT,
     ) { it as? SmithingMenu }
 
     override fun canUse(agent: Agent, center: BlockPos): Boolean =

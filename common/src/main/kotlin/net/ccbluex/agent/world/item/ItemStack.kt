@@ -80,6 +80,14 @@ public abstract class ItemStack {
     public open val storedEnchantments: Map<Enchantment, Int> get() = emptyMap()
 
     /**
+     * Whether an enchanting table takes it: something enchantable without enchantments; false where an adapter does not
+     * tell.
+     *
+     * @agent claude-opus-5-6
+     */
+    public open val isEnchantable: Boolean get() = false
+
+    /**
      * Whether an anvil repairs this item with [repairItem] as its material; false where an adapter does not tell.
      *
      * @agent claude-opus-5-6

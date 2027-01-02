@@ -25,6 +25,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.world.AnvilMenu
 import net.ccbluex.agent.world.block.Block
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Enchantment
@@ -52,7 +53,7 @@ public class Anvil @JvmOverloads constructor(
      */
     private val neededLevels = HashMap<List<Any>, Int>()
 
-    private val block = StationBlock(ANVILS, range, RESULT_SLOT) { it as? AnvilMenu }
+    private val block = StationBlock(Block.of("anvil"), range, RESULT_SLOT, BlockTags.ANVIL) { it as? AnvilMenu }
 
     override fun canUse(agent: Agent, center: BlockPos): Boolean =
         nextWork(agent.body.player) != null && block.isAvailable(agent, center)
@@ -129,7 +130,5 @@ public class Anvil @JvmOverloads constructor(
 
     private companion object {
         const val RESULT_SLOT = 2
-
-        val ANVILS = setOf(Block.of("anvil"), Block.of("chipped_anvil"), Block.of("damaged_anvil"))
     }
 }

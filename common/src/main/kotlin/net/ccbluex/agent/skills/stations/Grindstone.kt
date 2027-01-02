@@ -49,7 +49,7 @@ public class Grindstone @JvmOverloads constructor(
     override val name: String = "Grindstone"
 
     private val block = StationBlock(
-        setOf(Block.of("grindstone")), range, GrindstoneMenu.RESULT_SLOT,
+        Block.of("grindstone"), range, GrindstoneMenu.RESULT_SLOT,
     ) { it as? GrindstoneMenu }
 
     override fun canUse(agent: Agent, center: BlockPos): Boolean =
