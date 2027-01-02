@@ -27,7 +27,6 @@ import net.ccbluex.agent.skills.night.shelter
 import net.ccbluex.agent.skills.night.sleepThroughNight
 import net.ccbluex.agent.skills.night.waitForMorning
 import net.ccbluex.gametest.harness.GameTestScope
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.give
 import net.minecraft.core.BlockPos
