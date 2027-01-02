@@ -123,10 +123,15 @@ internal class Flight(private val session: Session) {
         return player.isFallFlying
     }
 
+    /** @agent gemini-4-neon */
     private fun fireRocket(): Boolean {
         if (session.ticks < nextRocketAt) return false
         val isInOffhand = player.offhandItem.`is`(Items.FIREWORK_ROCKET)
-        if (!isInOffhand) body.hold(player.usableSlot(Items.FIREWORK_ROCKET))
+        if (!isInOffhand) {
+            val slot = player.usableSlot(Items.FIREWORK_ROCKET)
+            if (slot < 0) return false
+            body.hold(slot)
+        }
         val hand = if (isInOffhand) InteractionHand.OFF_HAND else InteractionHand.MAIN_HAND
         val isFired = body.useItem(hand)
         if (isFired) {

@@ -262,6 +262,27 @@ class SmpCombatTest {
         assertTrue(server.isAt(home, 8.0))
     }
 
+    @Test
+    fun `does not fire or swap offhand when rockets are on cooldown`() {
+        val server = MockSmpServer().livingAt(HOME)
+        server.mcPlayer.snapTo(300.5, 15.0, 300.5, 0f, 0f)
+        server.mcPlayer.setOnGround(false)
+        server.mcPlayer.setItemSlot(McEquipmentSlot.CHEST, mcStack(Items.ELYTRA))
+        server.mcPlayer.inventory.setItem(Inventory.SLOT_OFFHAND, mcStack(Items.TOTEM_OF_UNDYING))
+        server.giveItem(Items.FIREWORK_ROCKET, 4)
+        server.mcPlayer.startFallFlying()
+        server.mcPlayer.cooldowns.addCooldown(mcStack(Items.FIREWORK_ROCKET), 40)
+        val hunter = server.spawnOpponent("Hunter", Vec3(305.5, 15.0, 300.5), Items.NETHERITE_SWORD)
+        val session = Session(server.agent, server.senses, SmpConfig())
+
+        assertFalse(Flight(session).flee(hunter.toAgent(), usesPearl = false, usesElytra = true))
+        assertEquals(0, server.combat.rocketsFired)
+        assertTrue(server.holdsTotem())
+        assertEquals(VoidRecovery.ELYTRA_ROCKET_CLIMB, Flight(session).leaveVoid(Vec3(300.5, 10.0, 300.5)))
+        assertEquals(0, server.combat.rocketsFired)
+        assertTrue(server.holdsTotem())
+    }
+
     private fun MockSmpServer.spawnCrystal(pos: Vec3): McEndCrystal =
         McEndCrystal(level, pos.x, pos.y, pos.z).also(level::add)
 }
