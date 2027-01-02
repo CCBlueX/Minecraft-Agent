@@ -20,7 +20,6 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.world.entity.LivingEntity
-import net.ccbluex.agent.world.entity.isHolding
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
@@ -61,8 +60,7 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
         val target = fight.target ?: return false
         if (!fight.player.onGround() || fight.player.cooldowns.isOnCooldown(Items.WIND_CHARGE)) return false
         if (fight.low(0.45)) return false
-        val finishedFrom = if (target.isHolding(Items.TOTEM_OF_UNDYING)) 12.0 else 8.0
-        if (Striking.life(target) <= finishedFrom && fight.horizontalDistance() < 4.5) return false
+        if (fight.horizontalDistance() < 4.5 && fight.canFinish(target, totemLife = 12.0)) return false
         return fight.horizontalDistance() in min..max && target.y - fight.player.y < 2 &&
             fight.hands.has { it.isOf(Items.WIND_CHARGE) } && fight.hands.has { it.isOf(Items.MACE) }
     }

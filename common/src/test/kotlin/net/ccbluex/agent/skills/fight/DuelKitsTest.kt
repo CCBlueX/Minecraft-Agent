@@ -348,6 +348,10 @@ internal class DuelKitsTest {
             assertNull(skillAgainst(hand, ItemStack(Items.TOTEM_OF_UNDYING)), "totem in $hand")
             assertEquals(Skill.MACE_SMASH, skillAgainst(hand, ItemStack.EMPTY))
         }
+
+        rival.health = 6f
+        me.inventory.setItem(0, ItemStack.EMPTY)
+        assertEquals(Skill.MACE_SMASH, skillAgainst(EquipmentSlot.MAINHAND, ItemStack.EMPTY), "no blade to finish with")
     }
 
     @Test

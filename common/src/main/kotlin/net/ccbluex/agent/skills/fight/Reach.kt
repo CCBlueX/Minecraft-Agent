@@ -124,9 +124,11 @@ internal fun BuiltInFight.carriesTotems(): Boolean =
     hands.offHand.isOf(Items.TOTEM_OF_UNDYING) || hands.has { it.isOf(Items.TOTEM_OF_UNDYING) }
 
 /**
- * Whether a few hits with a blade end [target], so nothing slower is worth starting.
+ * Whether a few hits with a blade end [target], so nothing slower is worth starting. One that holds a totem counts
+ * from [totemLife] down.
  *
  * @agent claude-opus-5-6
  */
-internal fun BuiltInFight.canFinish(target: LivingEntity): Boolean = Striking.life(target) <= 8.0 &&
-    !target.isHolding(Items.TOTEM_OF_UNDYING) && hands.has { it.isBlade }
+internal fun BuiltInFight.canFinish(target: LivingEntity, totemLife: Double = 0.0): Boolean =
+    Striking.life(target) <= (if (target.isHolding(Items.TOTEM_OF_UNDYING)) totemLife else 8.0) &&
+        hands.has { it.isBlade }
