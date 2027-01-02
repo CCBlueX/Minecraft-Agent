@@ -32,16 +32,23 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.glide.GlideAbilities
+import net.ccbluex.agent.pathfinder.glide.Passage
+import net.ccbluex.agent.simulation.ElytraMotion
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.entity.Player
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import org.slf4j.LoggerFactory
+import java.util.concurrent.ForkJoinPool
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * Tests [Gliding] rocket boost preservation on retarget and contact reset on halt.
@@ -54,6 +61,8 @@ internal class GlidingTest {
         init {
             MinecraftBootstrap.ensureInitialized()
         }
+
+        private val CAVERN_GOAL = Vec3(5.5, 70.0, 590.5)
     }
 
     @Test
@@ -153,5 +162,69 @@ internal class GlidingTest {
             frameYRot = 0f,
         )
         assertEquals(2, touches.size)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a glide taken over at speed gets its route`() {
+        val end = glideThroughCavern(viewDistance = 5, speed = 0.9)
+        assertTrue(end.distanceTo(CAVERN_GOAL) < 4.0, "touched a block at $end")
+    }
+
+    /**
+     * Glides down the last rooms of a cavern of which [viewDistance] chunks ahead are loaded, to the first block
+     * touched.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun glideThroughCavern(viewDistance: Int, speed: Double): Vec3 {
+        var position = Vec3(0.5, 95.0, 396.5)
+        var motion = Vec3(0.0, -0.15, speed)
+        val world = TestWorld { _, z -> z shr 4 <= (position.z.toInt() shr 4) + viewDistance }
+            .fill(-22, 68, 388, 22, 112, 602)
+            .fill(-20, 84, 390, 10, 110, 480, TestWorld.AIR)
+            .fill(-10, 76, 470, 20, 100, 560, TestWorld.AIR)
+            .fill(-10, 70, 550, 20, 95, 600, TestWorld.AIR)
+            .fill(4, 76, 510, 7, 100, 513)
+        val terrain = world.terrain()
+        val handle = TestLevel(world).player(position)
+        handle.setOnGround(false)
+        handle.startFallFlying()
+        val base = TestBody(handle)
+        val body = object : Body by base {
+            override val level: Level = object : Level by base.level {
+                override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int) =
+                    object : LevelBlocks by world {
+                        private val lastChunk = (position.z.toInt() shr 4) + viewDistance
+
+                        override fun isKnown(x: Int, y: Int, z: Int) = z shr 4 <= lastChunk
+                    }
+            }
+        }
+        val gliding = Gliding(
+            NavigationContext(
+                body = body,
+                route = RouteReport(Listener.NONE),
+                options = { Options(glideClearance = 1.0) },
+                listener = Listener.NONE,
+                logger = LoggerFactory.getLogger("Test"),
+            ),
+        )
+        val abilities = GlideAbilities(rockets = 0, rocketTicks = 20, glideTicks = 400)
+        repeat(600) {
+            handle.snapTo(position.toMinecraft())
+            handle.deltaMovement = motion.toMinecraft()
+            gliding.navigate(CAVERN_GOAL, radius = 1.5, abilities, direct = false, frameYRot = 0f)
+            ForkJoinPool.commonPool().awaitQuiescence(1, TimeUnit.SECONDS)
+            val look = checkNotNull(base.looked)
+            motion = ElytraMotion.updateFallFlyingMovement(motion, look.yRot, look.xRot, false)
+            position = position.add(motion)
+            if (!terrain.isClear(Passage.box(position, 0.0))) {
+                return position
+            }
+        }
+        return position
     }
 }
