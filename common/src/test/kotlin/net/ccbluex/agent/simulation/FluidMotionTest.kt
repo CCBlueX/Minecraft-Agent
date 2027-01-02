@@ -128,7 +128,8 @@ internal class FluidMotionTest {
             return motion.deltaY
         }
         val free = sink(Blocks.AIR)
-        for (beside in listOf(Blocks.STONE_SLAB, Blocks.ICE, Blocks.OAK_FENCE, Blocks.GLASS_PANE)) {
+        val open = listOf(Blocks.STONE_SLAB, Blocks.ICE, Blocks.BRITTLE_ICE, Blocks.OAK_FENCE, Blocks.GLASS_PANE)
+        for (beside in open) {
             assertEquals(free, sink(beside), "$beside")
         }
         assertTrue(sink(Blocks.STONE) < free - 0.01)

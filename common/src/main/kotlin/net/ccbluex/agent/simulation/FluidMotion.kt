@@ -42,6 +42,7 @@ private const val MIN_FLOW_IMPULSE = 0.0045000000000000005
 private val BLOCKS_FLUID_FLOW = TagKey.of<Block>("blocks_fluid_flow")
 private val ICE = Block.of("ice")
 private val FROSTED_ICE = Block.of("frosted_ice")
+private val BRITTLE_ICE = Block.of("brittle_ice")
 private const val EYE_SWIMMING = 0.4f
 
 /**
@@ -154,7 +155,7 @@ private class WaterScan(private val terrain: BlockGrid) {
      */
     private fun isSolidFace(x: Int, y: Int, z: Int, direction: Direction): Boolean {
         val state = terrain.state(x, y, z)
-        val isIce = state.block === ICE || state.block === FROSTED_ICE
+        val isIce = state.block === ICE || state.block === FROSTED_ICE || state.block === BRITTLE_ICE
         return !isIce && !state.fluidState.type.isSame(Fluids.WATER) && terrain.isFaceSturdy(x, y, z, direction)
     }
 }
