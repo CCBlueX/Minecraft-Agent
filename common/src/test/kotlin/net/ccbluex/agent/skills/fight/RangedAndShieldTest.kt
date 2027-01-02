@@ -387,8 +387,8 @@ internal class RangedAndShieldTest {
         val strafing = Aiming.leadThrow(
             eye = eye, point = target, motion = Vec3(0.25, 0.0, 0.0), speed = 3.0, gravity = 0.05,
         )
-        val staticRot = Aiming.throwAt(
-            eye = eye, point = target, motion = Vec3.ZERO, speed = 3.0, gravity = 0.05,
+        val staticRot = Aiming.leadThrow(
+            eye = eye, point = target, motion = Vec3.ZERO, speed = 3.0, gravity = 0.05, drag = 1.0,
         )
 
         assertTrue(strafing.yRot < -2.0f, "Expected leadThrow to lead laterally moving target, got ${strafing.yRot}")
