@@ -31,6 +31,7 @@ import net.ccbluex.agent.skills.craft.countCraftable
 import net.ccbluex.agent.skills.craft.craftUpTo
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.farm.Crops
+import net.ccbluex.agent.skills.gather.meetsSource
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.slotOf
@@ -39,9 +40,7 @@ import net.ccbluex.agent.skills.standStill
 import net.ccbluex.agent.skills.useItemOn
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
-import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.ContainerMenu
-import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
@@ -248,14 +247,6 @@ private suspend fun Agent.fillBottle(water: BlockPos, abort: BooleanSupplier): B
     }
     waitTicks(1)
     return inventory.countItem(Items.GLASS_BOTTLE) < before
-}
-
-private fun Agent.meetsSource(pos: BlockPos): Boolean {
-    val player = body.player
-    val eye = player.eyePosition
-    val end = eye.add(body.sentRotation.viewVector.scale(player.blockInteractionRange()))
-    val hit = body.level.clip(ClipContext(eye, end, ClipContext.Block.OUTLINE, player, ClipContext.Fluid.SOURCE_ONLY))
-    return hit.type == HitResult.Type.BLOCK && hit.blockPos == pos
 }
 
 /**

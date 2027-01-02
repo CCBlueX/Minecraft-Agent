@@ -64,7 +64,7 @@ public suspend fun Agent.fillLava(): Boolean {
                 takeMovement()
                 body.selectHotbarSlot(hotbar)
                 body.look(ViewRotation.fromVector(point.subtract(body.player.eyePosition)), LookPurpose.AIM)
-                if (ticks % 5 == 0 && meetsLava(lava)) body.useItem(InteractionHand.MAIN_HAND)
+                if (ticks % 5 == 0 && meetsSource(lava)) body.useItem(InteractionHand.MAIN_HAND)
                 inventory.countItem(Items.LAVA_BUCKET) > 0 || ticks >= 60
             }
         } finally {
@@ -75,11 +75,11 @@ public suspend fun Agent.fillLava(): Boolean {
 }
 
 /**
- * Whether a look with the rotation the server has meets the lava source at [pos] before any block.
+ * Whether a look with the rotation the server has meets the water or lava source at [pos] before any block.
  *
  * @agent claude-opus-5-5
  */
-private fun Agent.meetsLava(pos: BlockPos): Boolean {
+internal fun Agent.meetsSource(pos: BlockPos): Boolean {
     val player = body.player
     val eye = player.eyePosition
     val end = eye.add(body.sentRotation.viewVector.scale(player.blockInteractionRange()))
