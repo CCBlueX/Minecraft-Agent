@@ -94,7 +94,7 @@ class SmpShulkerTest {
 
         assertEquals(1, first.done("PackingKitShulker"))
         assertTrue(server.enderChest.any { it.toAgent().isFilledShulkerBox }, "put it into the ender chest")
-        assertEquals(ShulkerLocation.ENDER_CHEST, first.running.shulkers.kitShulkers().single().location)
+        assertEquals(ShulkerLocation.ENDER_CHEST, first.running.shulkers.snapshot().single().location)
         val packed = first.running.shulkers.snapshot()
         first.stop(server.agent)
 

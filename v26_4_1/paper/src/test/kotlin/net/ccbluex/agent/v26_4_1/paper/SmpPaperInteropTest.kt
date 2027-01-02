@@ -30,7 +30,6 @@ import net.ccbluex.agent.skills.games.smp.MarketSnapshot
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.ServerEvent
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry
-import net.ccbluex.agent.skills.games.smp.ShulkerKind
 import net.ccbluex.agent.skills.games.smp.ShulkerLocation
 import net.ccbluex.agent.skills.games.smp.SmpConfig
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
@@ -129,7 +128,7 @@ class SmpPaperInteropTest {
             multipliers = mapOf("crops" to 2.0),
         ),
         farmYields = mapOf(FarmSource.SPAWNER to FarmYield(1_200.0, 200L)),
-        shulkers = listOf(ShulkerEntry("goods-1", ShulkerKind.COMMODITY, ShulkerLocation.ENDER_CHEST, itemCount = 9)),
+        shulkers = listOf(ShulkerEntry("kit-1", ShulkerLocation.ENDER_CHEST, itemCount = 9)),
         ticks = 500L,
     )
 

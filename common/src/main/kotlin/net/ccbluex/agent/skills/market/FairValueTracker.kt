@@ -105,7 +105,7 @@ public class FairValueTracker @JvmOverloads constructor(
     internal var now: Long = 0L
         private set
 
-    public val trackedItems: Int get() = books.size
+    internal val trackedItems: Int get() = books.size
 
     /**
      * How many listings looked cheap and were a trap.

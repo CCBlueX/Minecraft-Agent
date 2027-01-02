@@ -156,8 +156,7 @@ internal val packKitShulker: Task = task(
     val isStored = box >= 0 && moveToEnderChest(listOf(box), abort) > 0
     shulkers.record(
         ShulkerEntry(
-            label = "pvp-kit-${shulkers.kitShulkers().size + 1}",
-            kind = ShulkerKind.PVP_KIT,
+            label = "pvp-kit-${shulkers.snapshot().size + 1}",
             location = if (isStored) ShulkerLocation.ENDER_CHEST else ShulkerLocation.INVENTORY,
             dimensionId = bases.dimension,
             itemCount = packed,

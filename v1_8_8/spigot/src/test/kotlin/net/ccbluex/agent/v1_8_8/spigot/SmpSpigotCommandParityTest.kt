@@ -31,7 +31,6 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.SnapshotFile
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry
-import net.ccbluex.agent.skills.games.smp.ShulkerKind
 import net.ccbluex.agent.skills.games.smp.ShulkerLocation
 import net.ccbluex.agent.skills.games.smp.SmpConfig
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
@@ -72,7 +71,7 @@ import org.bukkit.entity.Player as BukkitPlayer
  * @agent claude-opus-5-6
  */
 class SmpSpigotCommandParityTest {
-    private val kitShulker = ShulkerEntry("kit-1", ShulkerKind.PVP_KIT, ShulkerLocation.ENDER_CHEST, itemCount = 10)
+    private val kitShulker = ShulkerEntry("kit-1", ShulkerLocation.ENDER_CHEST, itemCount = 10)
     private val messages = ArrayList<String>()
     private val sender: CommandSender = Proxy.newProxyInstance(
         CommandSender::class.java.classLoader,

@@ -24,19 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.Level
 
 /**
- * What a shulker box in the [ShulkerCatalog] holds.
- *
- * @agent gemini-4-neon
- */
-@ExperimentalAgentApi
-public enum class ShulkerKind {
-    PVP_KIT,
-    COMMODITY,
-    VALUABLES,
-}
-
-/**
- * Where a shulker box in the [ShulkerCatalog] is.
+ * Where a packed shulker box is.
  *
  * @agent gemini-4-neon
  */
@@ -44,19 +32,16 @@ public enum class ShulkerKind {
 public enum class ShulkerLocation {
     INVENTORY,
     ENDER_CHEST,
-    VAULT_CHEST,
-    WORLD_BLOCK,
 }
 
 /**
- * One packed shulker box, known by its [label].
+ * One box of spare kit, known by its [label].
  *
  * @agent gemini-4-neon
  */
 @ExperimentalAgentApi
 public data class ShulkerEntry @JvmOverloads constructor(
     public val label: String,
-    public val kind: ShulkerKind,
     public val location: ShulkerLocation,
     public val dimensionId: String = Level.OVERWORLD,
     public val pos: BlockPos? = null,
@@ -70,30 +55,20 @@ public data class ShulkerEntry @JvmOverloads constructor(
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-public class ShulkerCatalog {
+internal class ShulkerCatalog {
 
     private val entries = LinkedHashMap<String, ShulkerEntry>()
 
     /**
      * Adds [entry], in place of the one with the same label.
      */
-    public fun record(entry: ShulkerEntry) {
+    fun record(entry: ShulkerEntry) {
         if (entry.label.isNotBlank()) entries[entry.label] = entry
     }
 
-    /**
-     * Forgets the shulker box named [label]; false when it was not known.
-     */
-    public fun remove(label: String): Boolean = entries.remove(label) != null
+    fun snapshot(): List<ShulkerEntry> = entries.values.toList()
 
-    public fun kitShulkers(): List<ShulkerEntry> = entries.values.filter { it.kind == ShulkerKind.PVP_KIT }
-
-    public fun commodityShulkers(): List<ShulkerEntry> = entries.values.filter { it.kind == ShulkerKind.COMMODITY }
-
-    public fun snapshot(): List<ShulkerEntry> = entries.values.toList()
-
-    public fun restore(saved: List<ShulkerEntry>) {
+    fun restore(saved: List<ShulkerEntry>) {
         entries.clear()
         saved.forEach(::record)
     }

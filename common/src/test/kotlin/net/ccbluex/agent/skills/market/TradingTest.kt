@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.skills.market
 
-import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.world.item.Items
 import kotlin.test.BeforeTest
@@ -136,21 +135,6 @@ class TradingTest {
         assertEquals(listOf("cheap-kelp", "cheap-bamboo"), flips.map { it.listing.id })
         assertEquals(listOf(820.0, 480.0), flips.map { it.netProfit })
         assertTrue(flips.all { it.plan.steps.isEmpty() && it.plan.sale.channel == SaleChannel.BUY_ORDER })
-    }
-
-    @Test
-    fun `buys the cheapest match that leaves the reserve alone`() {
-        val economy = TestEconomy(
-            balance = 2500.0,
-            listings = listOf(
-                Listing("dear", TestInventories.stack(Items.DIAMOND_PICKAXE, 1), 1700.0, ListingSource.AUCTION),
-                Listing("pick", TestInventories.stack(Items.DIAMOND_PICKAXE, 1), 1500.0, ListingSource.SHOP),
-                Listing("sword", TestInventories.stack(Items.DIAMOND_SWORD, 1), 10.0, ListingSource.SHOP),
-            ),
-        )
-        val pickaxe = ItemMatch.of(Items.DIAMOND_PICKAXE)
-        assertEquals("pick", Trading.bestPurchase(economy, pickaxe, reserveBalance = 1000.0)?.id)
-        assertNull(Trading.bestPurchase(economy, pickaxe, reserveBalance = 1001.0))
     }
 
     @Test

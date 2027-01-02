@@ -21,7 +21,6 @@ package net.ccbluex.agent.bukkit
 
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.games.smp.Role
-import net.ccbluex.agent.skills.games.smp.ShulkerKind
 import net.ccbluex.agent.skills.games.smp.Smp
 import java.util.Locale
 import net.ccbluex.agent.skills.market.TICKS_PER_MINUTE
@@ -43,12 +42,11 @@ public data class SmpBotStatus(
     public val auctions: Int,
     public val sales: Int,
     public val kitShulkers: Int,
-    public val goodsShulkers: Int,
     public val done: Map<String, Int>,
 ) {
     override fun toString(): String = String.format(
         Locale.ROOT,
-        "%s [%s] %s (%s) bal=$%.0f $/m=%.0f ah=%d/%d shulkers=%dk/%dc %s",
+        "%s [%s] %s (%s) bal=$%.0f $/m=%.0f ah=%d/%d shulkers=%d %s",
         name,
         role.name.lowercase(Locale.ROOT),
         phase,
@@ -58,7 +56,6 @@ public data class SmpBotStatus(
         auctions,
         sales,
         kitShulkers,
-        goodsShulkers,
         done.entries.joinToString(" ") { "${it.key}:${it.value}" },
     ).trim()
 
@@ -67,7 +64,6 @@ public data class SmpBotStatus(
             val session = smp.session
             val snapshot = smp.snapshot()
             val profit = snapshot?.let { it.auctions.profit + it.farmYields.values.sumOf { farm -> farm.value } } ?: 0.0
-            val shulkers = snapshot?.shulkers.orEmpty()
             return SmpBotStatus(
                 name = name,
                 role = smp.config.party.role,
@@ -77,8 +73,7 @@ public data class SmpBotStatus(
                 profitPerMinute = profit * TICKS_PER_MINUTE / (snapshot?.ticks ?: 0L).coerceAtLeast(1L),
                 auctions = snapshot?.auctions?.auctions.orEmpty().size,
                 sales = snapshot?.auctions?.sales ?: 0,
-                kitShulkers = shulkers.count { it.kind == ShulkerKind.PVP_KIT },
-                goodsShulkers = shulkers.count { it.kind == ShulkerKind.COMMODITY },
+                kitShulkers = snapshot?.shulkers.orEmpty().size,
                 done = session?.doneTasks.orEmpty(),
             )
         }

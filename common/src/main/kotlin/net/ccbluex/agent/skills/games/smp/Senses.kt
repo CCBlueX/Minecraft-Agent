@@ -94,11 +94,6 @@ public interface Senses : RoundSenses {
     public val hearts: Int? get() = null
 
     /**
-     * Maximum natural hearts allowed on a heart-stealing server.
-     */
-    public val maxHearts: Int get() = 20
-
-    /**
      * Matches withdrawn heart items carried in inventory; null when none exist on the server.
      */
     public val heartItem: ItemMatch? get() = null

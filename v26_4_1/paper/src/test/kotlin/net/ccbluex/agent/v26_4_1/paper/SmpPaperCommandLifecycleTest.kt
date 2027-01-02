@@ -26,7 +26,6 @@ import net.ccbluex.agent.bukkit.SmpHost
 import net.ccbluex.agent.skills.SnapshotFile
 import net.ccbluex.agent.skills.games.smp.Role
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry
-import net.ccbluex.agent.skills.games.smp.ShulkerKind
 import net.ccbluex.agent.skills.games.smp.ShulkerLocation
 import net.ccbluex.agent.skills.games.smp.SmpConfig
 import net.ccbluex.agent.skills.games.smp.SmpSnapshot
@@ -59,7 +58,7 @@ class SmpPaperCommandLifecycleTest {
     private val command = object : Command("agent") {
         override fun execute(sender: CommandSender, commandLabel: String, args: Array<String>): Boolean = true
     }
-    private val kitShulker = ShulkerEntry("pvp-kit-1", ShulkerKind.PVP_KIT, ShulkerLocation.ENDER_CHEST, itemCount = 14)
+    private val kitShulker = ShulkerEntry("pvp-kit-1", ShulkerLocation.ENDER_CHEST, itemCount = 14)
 
     @Test
     fun `agent smp attaches, reports and stops a bot that keeps its session over a respawn`(@TempDir dir: File) {
@@ -135,7 +134,7 @@ class SmpPaperCommandLifecycleTest {
         agentCommand.run("smp", "status")
         assertTrue(messages.last().contains("CmdTrader [trader]"), "status lists all bots: ${messages.last()}")
         agentCommand.run("smp", "status", "CmdTrader")
-        assertTrue("shulkers=1k/0c" in messages.last(), "detailed line: ${messages.last()}")
+        assertTrue("shulkers=1" in messages.last(), "detailed line: ${messages.last()}")
         val status = assertNotNull(host.statusOf("CmdTrader"))
         assertEquals(Role.TRADER, status.role)
         assertEquals(1, status.kitShulkers)

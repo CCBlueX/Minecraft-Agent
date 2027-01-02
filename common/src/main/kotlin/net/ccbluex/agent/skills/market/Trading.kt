@@ -20,7 +20,6 @@
 package net.ccbluex.agent.skills.market
 
 import net.ccbluex.agent.ExperimentalAgentApi
-import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.world.item.Item
 
 /**
@@ -87,11 +86,4 @@ public object Trading {
         if (price - fee <= instant || price - fee < instant * (1.0 + options.minAuctionPremium)) return null
         return Sale(SaleChannel.AUCTION_HOUSE, price - fee, listPrice = price, fee = fee)
     }
-
-    @JvmStatic
-    @JvmOverloads
-    public fun bestPurchase(economy: Economy, match: ItemMatch, reserveBalance: Double = 0.0): Listing? =
-        economy.listings
-            .filter { it.isBuyable && it.price <= economy.balance - reserveBalance && match.matches(it.stack) }
-            .minWithOrNull(compareBy({ it.unitPrice }, { it.price }))
 }

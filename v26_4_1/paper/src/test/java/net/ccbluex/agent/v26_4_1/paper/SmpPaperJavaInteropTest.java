@@ -36,9 +36,7 @@ import net.ccbluex.agent.skills.games.smp.PartyOptions;
 import net.ccbluex.agent.skills.games.smp.Role;
 import net.ccbluex.agent.skills.games.smp.ServerEvent;
 import net.ccbluex.agent.skills.games.smp.Session;
-import net.ccbluex.agent.skills.games.smp.ShulkerCatalog;
 import net.ccbluex.agent.skills.games.smp.ShulkerEntry;
-import net.ccbluex.agent.skills.games.smp.ShulkerKind;
 import net.ccbluex.agent.skills.games.smp.ShulkerLocation;
 import net.ccbluex.agent.skills.games.smp.Smp;
 import net.ccbluex.agent.skills.games.smp.SmpConfig;
@@ -177,16 +175,15 @@ class SmpPaperJavaInteropTest {
         StashState nether = new StashState(
             new BlockPos(15, 64, 15), new BlockPos(16, 64, 15), false, 4, null, Level.NETHER
         );
-        ShulkerCatalog catalog = new ShulkerCatalog();
-        catalog.record(new ShulkerEntry(
-            "pvp-kit-1", ShulkerKind.PVP_KIT, ShulkerLocation.ENDER_CHEST, Level.OVERWORLD, null, 12, 50L
+        List<ShulkerEntry> shulkers = List.of(new ShulkerEntry(
+            "pvp-kit-1", ShulkerLocation.ENDER_CHEST, Level.OVERWORLD, null, 12, 50L
         ));
         BasesSnapshot bases = new BasesSnapshot(
             Map.of(Level.OVERWORLD, OVERWORLD_BASE, Level.NETHER, nether), OVERWORLD_BASE.getHome(), null, true
         );
         Map<FarmSource, FarmYield> yields = Map.of(FarmSource.SPAWNER, new FarmYield(1_200.0, 200L));
         SmpSnapshot first = new SmpSnapshot(
-            bases, new AuctionBook.Snapshot(), new MarketSnapshot(), yields, catalog.snapshot(), 120L
+            bases, new AuctionBook.Snapshot(), new MarketSnapshot(), yields, shulkers, 120L
         );
         SmpSnapshot second = new SmpSnapshot(
             bases, first.getAuctions(), first.getMarket(), yields, first.getShulkers(), 240L
@@ -220,7 +217,7 @@ class SmpPaperJavaInteropTest {
         PartyMarketLedger restored = new PartyMarketLedger(new FairValueTracker());
         new SmpHost(dir, new SmpConfig().withLedger(restored)).close();
         assertTrue(restored.isMember("JavaTraderA"));
-        assertEquals(0, restored.getFairValue().getTrackedItems());
+        assertTrue(restored.getFairValue().snapshot().isEmpty());
         double budget = new ExposureLimits(0.35, 0.75, 0.15)
             .budgetFor(Items.DIAMOND, 2_000.0, 200.0, Collections.emptyMap());
         assertEquals(700.0, budget, 1e-6);
