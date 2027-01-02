@@ -26,9 +26,6 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.fight.EdgeGuard
 import net.ccbluex.agent.skills.games.WayCost
 import net.ccbluex.agent.world.Level
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Tracks when a Bed Wars agent is stranded away from its island with no way home and jumps into the void to respawn
@@ -102,9 +99,7 @@ internal class Marooned {
         val terrain = activities.terrain()
         var bestDir: Vec3? = null
         var bestScore = Double.MAX_VALUE
-        for (i in 0 until VOID_DIRS) {
-            val angle = i * (2.0 * PI / VOID_DIRS)
-            val dir = Vec3(cos(angle), 0.0, sin(angle))
+        for (dir in EdgeGuard.DIRECTIONS) {
             val dropDist = openDropDistance(level, terrain, here, dir) ?: continue
             val score = dropDist - dir.dot(fallback) * AWAY_TIE_BIAS
             if (score < bestScore) {
@@ -135,7 +130,6 @@ internal class Marooned {
         const val STUCK_TICKS = 300
         const val LET_GO_TIMEOUT = 60L
         private const val BELOW_ISLAND = 8.0
-        private const val VOID_DIRS = 8
         private const val VOID_SCAN = 10
         private const val AWAY_TIE_BIAS = 0.5
     }

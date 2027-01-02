@@ -21,9 +21,6 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.entity.LivingEntity
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * Two or more [opponents] running at the fighter, moved on tick by tick to see what a move costs in hits.
@@ -45,10 +42,7 @@ internal class Chasers(
      */
     private val room: Double by lazy {
         if (!fight.rules.guardsEdges) return@lazy 1.0
-        val free = (0 until 8).map { turn ->
-            val angle = turn / 8.0 * 2 * PI
-            distanceToVoid(player.position(), Vec3(cos(angle), 0.0, sin(angle)), 12.0)
-        }
+        val free = EdgeGuard.DIRECTIONS.map { distanceToVoid(player.position(), it, 12.0) }
         ((free.average() - 7.0) / 4.0).coerceIn(0.0, 1.0)
     }
 

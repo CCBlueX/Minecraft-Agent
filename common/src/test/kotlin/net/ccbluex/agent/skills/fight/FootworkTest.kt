@@ -101,8 +101,9 @@ class FootworkTest {
 
     @Test
     fun `a sprint hit knocks the fighter off with its back to the edge, not in the middle`() {
-        assertTrue(EdgeGuard.canKnockOff(rival, edge, ::hasGround))
-        assertFalse(EdgeGuard.canKnockOff(Vec3(20489.0, 100.0, 772.0), Vec3(20486.0, 100.0, 772.0), ::hasGround))
+        val middle = Vec3(20486.0, 100.0, 772.0)
+        assertTrue(EdgeGuard.canKnockOff(rival, edge, 6.0, ::hasGround))
+        assertFalse(EdgeGuard.canKnockOff(Vec3(20489.0, 100.0, 772.0), middle, 6.0, ::hasGround))
     }
 
     /**

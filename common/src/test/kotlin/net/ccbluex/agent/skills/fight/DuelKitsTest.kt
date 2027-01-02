@@ -397,9 +397,9 @@ internal class DuelKitsTest {
             EdgeGuard.canKnockOff(
                 attacker = Vec3(-1.5, 64.0, 0.5),
                 here = Vec3(-3.5, 64.0, 0.5),
+                carry = 6.0,
                 hasGround = { EdgeGuard.hasFloor(wallLevel, it, EdgeGuard.VOID_DEPTH) },
                 isWall = { EdgeGuard.isWallAt(wallLevel, it) },
-                carry = 6.0,
             ),
             "Expected solid enclosed wall to block void knock-off detection",
         )

@@ -40,8 +40,11 @@ internal object EdgeGuard {
 
     const val VOID_DEPTH: Int = VoidSafety.VOID_DEPTH.toInt()
     private const val GROUND_DEPTH = 4
-    private const val KNOCKBACK_CARRY = 6.0
-    private const val DIRECTIONS = 8
+
+    val DIRECTIONS: List<Vec3> = (0 until 8).map { turn ->
+        val angle = turn * PI / 4
+        Vec3(cos(angle), 0.0, sin(angle))
+    }
 
     fun hasFloor(level: Level, point: Vec3, depth: Int = GROUND_DEPTH): Boolean {
         val pos = BlockPos.containing(point)
@@ -77,20 +80,12 @@ internal object EdgeGuard {
 
     /** @agent claude-opus-5-6 */
     fun canKnockOff(
-        attacker: Vec3, here: Vec3, hasGround: (Vec3) -> Boolean, isWall: (Vec3) -> Boolean = { false },
-        carry: Double = KNOCKBACK_CARRY,
+        attacker: Vec3, here: Vec3, carry: Double, hasGround: (Vec3) -> Boolean,
+        isWall: (Vec3) -> Boolean = { false },
     ): Boolean {
         val away = Vec3(here.x - attacker.x, 0.0, here.z - attacker.z)
-        if (away.lengthSqr() < 1e-4) return false
-        val unit = away.normalize()
-        var step = 0.5
-        while (step <= carry) {
-            val probe = here.add(unit.scale(step))
-            if (isWall(probe)) return false
-            if (!hasGround(probe)) return true
-            step += 0.5
-        }
-        return false
+        return away.lengthSqr() >= 1e-4 &&
+            voidEdgeDistance(here, away.normalize(), carry, hasGround, isWall) < carry
     }
 
     fun isWallAt(level: Level, point: Vec3): Boolean {
@@ -130,16 +125,6 @@ internal object EdgeGuard {
      *
      * @agent gemini-4-neon
      */
-    fun voidEdgeDistance(level: Level, here: Vec3, direction: Vec3, maxDistance: Double): Double =
-        voidEdgeDistance(
-            here = here,
-            direction = direction,
-            maxDistance = maxDistance,
-            hasGround = { hasFloor(level, it, VOID_DEPTH) },
-            isWall = { isWallAt(level, it) },
-        )
-
-    /** @agent gemini-4-neon */
     fun voidEdgeDistance(
         here: Vec3,
         direction: Vec3,
@@ -170,12 +155,10 @@ internal object EdgeGuard {
         point: Vec3, maxDistance: Double, hasGround: (Vec3) -> Boolean, isWall: (Vec3) -> Boolean = { false },
     ): Double {
         var nearest = maxDistance
-        for (i in 0 until DIRECTIONS) {
-            val angle = i * (2.0 * PI / DIRECTIONS)
-            val dx = cos(angle); val dz = sin(angle)
+        for (direction in DIRECTIONS) {
             var step = 1.0
             while (step <= nearest) {
-                val sample = point.add(dx * step, 0.0, dz * step)
+                val sample = point.add(direction.scale(step))
                 if (isWall(sample)) break
                 if (!hasGround(sample)) {
                     nearest = minOf(nearest, step - 0.5)
@@ -193,7 +176,7 @@ internal object EdgeGuard {
      * @agent gemini-4-neon
      */
     fun canKnockOffTarget(level: Level, here: Vec3, target: Vec3): Boolean =
-        canKnockOff(here, target, { hasFloor(level, it, VOID_DEPTH) }, { isWallAt(level, it) }, 4.5)
+        canKnockOff(here, target, 4.5, { hasFloor(level, it, VOID_DEPTH) }, { isWallAt(level, it) })
 
     private fun isLava(level: Level, pos: BlockPos): Boolean =
         level.getFluidState(pos).type.isSame(Fluids.LAVA)

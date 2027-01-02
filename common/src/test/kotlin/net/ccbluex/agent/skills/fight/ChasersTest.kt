@@ -142,7 +142,13 @@ class ChasersTest {
 
         assertEquals(
             6.0,
-            EdgeGuard.voidEdgeDistance(agentLevel, Vec3(3.5, 64.0, 0.5), Vec3(1.0, 0.0, 0.0), 6.0),
+            EdgeGuard.voidEdgeDistance(
+                here = Vec3(3.5, 64.0, 0.5),
+                direction = Vec3(1.0, 0.0, 0.0),
+                maxDistance = 6.0,
+                hasGround = { EdgeGuard.hasFloor(agentLevel, it, EdgeGuard.VOID_DEPTH) },
+                isWall = { EdgeGuard.isWallAt(agentLevel, it) },
+            ),
             "Expected solid wall at x=5 to stop voidEdgeDistance ray",
         )
 
