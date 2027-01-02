@@ -84,8 +84,7 @@ public class PlayerSimulationGameTest : ServerGameTest(playerSimulation)
  */
 private fun GameTestScope.assertLevelStaysUntouched(ground: Int) {
     val lane = Lane(this, ground)
-    run("tp $playerName ${LANE_START - 6}.5 $ground $LANE_Z.5 -90 0")
-    ticks(10)
+    lane.teleport(LANE_START - 5.5, height = 0)
     lane.fill(
         fromX = LANE_START - 2,
         fromHeight = 0,
@@ -96,7 +95,8 @@ private fun GameTestScope.assertLevelStaysUntouched(ground: Int) {
     )
     lane.floor(LANE_START, 20)
     lane.floor(21, LANE_END, "redstone_ore")
-    run("tp $playerName 18.5 ${ground + 1} $LANE_Z.5 -90 0")
+    lane.awaitBlocks()
+    lane.teleport(18.5, height = 1)
     ticks(10)
 
     val (reached, lit) = client { client ->
@@ -122,7 +122,7 @@ private fun GameTestScope.assertLevelStaysUntouched(ground: Int) {
  */
 private fun GameTestScope.play(scenario: Scenario, ground: Int): List<String> {
     val lane = Lane(this, ground)
-    run("tp $playerName ${LANE_START - 6}.5 $ground $LANE_Z.5 -90 0")
+    lane.teleport(LANE_START - 5.5, height = 0)
     lane.fill(
         fromX = LANE_START - 2,
         fromHeight = 0,
@@ -132,11 +132,12 @@ private fun GameTestScope.play(scenario: Scenario, ground: Int): List<String> {
         halfWidth = 3,
     )
     scenario.build(lane)
+    lane.awaitBlocks()
     ticks(scenario.buildTicks)
 
     val recording = try {
         val (x, height) = scenario.start
-        run("tp $playerName $x ${ground + height} $LANE_Z.5 -90 ${scenario.xRot}")
+        lane.teleport(x, height, scenario.xRot)
         ticks(scenario.settleTicks)
         scenario.prepare(this)
 
