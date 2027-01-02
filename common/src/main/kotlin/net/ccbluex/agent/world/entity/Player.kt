@@ -135,17 +135,18 @@ public interface Player : LivingEntity {
 }
 
 /**
- * What the server adds to everything the player throws or shoots: its movement, without the fall while on the ground.
- * 1.8 adds nothing.
+ * What a server of [mechanics] adds to everything the player throws or shoots: its movement, without the fall while on
+ * the ground. 1.8 adds nothing.
+ *
+ * @agent claude-opus-5-6
  */
-internal val Player.launchMovement: Vec3
-    get() {
-        if (level().mechanics == Mechanics.V1_8) {
-            return Vec3.ZERO
-        }
-        val known = knownMovement
-        return Vec3(known.x, if (onGround()) 0.0 else known.y, known.z)
+internal fun Player.launchMovement(mechanics: Mechanics = level().mechanics): Vec3 {
+    if (mechanics == Mechanics.V1_8) {
+        return Vec3.ZERO
     }
+    val known = knownMovement
+    return Vec3(known.x, if (onGround()) 0.0 else known.y, known.z)
+}
 
 /**
  * @agent claude-opus-5-5

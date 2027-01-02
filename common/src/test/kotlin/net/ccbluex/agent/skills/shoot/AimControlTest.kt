@@ -75,6 +75,15 @@ class AimControlTest {
     }
 
     /**
+     * [handle] on a server with 1.8 rules, in the level of a newer game.
+     *
+     * @agent claude-opus-5-6
+     */
+    private class JoinedBody(handle: AgentBody) : AgentBody by handle {
+        override val isCombat1_8 = true
+    }
+
+    /**
      * [handle] in a level that counts how often it is asked for a block or a way.
      *
      * @agent claude-opus-5-6
@@ -94,12 +103,13 @@ class AimControlTest {
         feet: Vec3 = TestWorld.feet(-10, 1, 22),
         private val mechanics: Mechanics = Mechanics.MODERN,
         options: AimOptions = AimOptions.DEFAULT,
+        oldBody: (AgentBody) -> AgentBody = ::OldBody,
     ) {
         private val level = TestLevel(world)
         private val shooter = level.player(TestWorld.feet(0, 1, 0))
         val runner = level.player(feet, yRot = -90f).apply { isSprinting = true }
         val handle = TestAgentBody(shooter)
-        val body = if (mechanics == Mechanics.V1_8) OldBody(handle) else handle
+        val body = if (mechanics == Mechanics.V1_8) oldBody(handle) else handle
         val aimControl = AimControl(body, options)
         val target = runner.toAgent()
 
@@ -215,6 +225,17 @@ class AimControlTest {
         }
         assertTrue(aims.getValue(Mechanics.MODERN) > 4f, "aims against its own movement, $aims")
         assertTrue(aims.getValue(Mechanics.V1_8) in -0.5f..0f, "aims from its right hand, $aims")
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `an arrow on an old server leaves without the movement of who shoots it, whatever game it joined with`() {
+        val range = Range(feet = TestWorld.feet(0, 1, 30), mechanics = Mechanics.V1_8, oldBody = ::JoinedBody)
+        range.drift = Vec3(0.28, 0.0, 0.0)
+        range.watch(ticks = 20, step = Vec3.ZERO)
+        assertTrue(range.hits(assertNotNull(range.aim()).rotation, step = Vec3.ZERO))
     }
 
     @Test

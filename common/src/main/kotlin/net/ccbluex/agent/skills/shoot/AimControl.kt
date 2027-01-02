@@ -31,6 +31,7 @@ import net.ccbluex.agent.prediction.Trails
 import net.ccbluex.agent.prediction.hasModes
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.mechanics
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.launchMovement
 import java.util.UUID
@@ -207,15 +208,18 @@ public class AimControl @JvmOverloads constructor(
         isAtRest = staleTicks >= Trail.REST_TICKS,
     )
 
+    /**
+     * @agent claude-opus-5-6
+     */
     private fun launch(target: Player, shot: Shot, delay: Int): Launch {
         val eye = body.eyePositionInTicks(delay)
         return Launch(
             level = body.level,
             shooter = body.player,
             eye = eye,
-            source = Launch.sourceOf(eye, target.position().subtract(eye), body.level.mechanics),
+            source = Launch.sourceOf(eye, target.position().subtract(eye), body.mechanics),
             shot = shot,
-            movement = body.player.launchMovement,
+            movement = body.player.launchMovement(body.mechanics),
         )
     }
 
