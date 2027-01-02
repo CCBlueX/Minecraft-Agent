@@ -156,8 +156,8 @@ public class Leap {
         abs(Mth.wrapDegrees(aim.subtract(state.position).yRot - yRot)) <= MAX_FACING_OFF
 
     /**
-     * A jump across a gap that lands well when it takes off at once; null as well when [best] runs off the edge, which
-     * is as soon there.
+     * A jump across a gap of a block or more that lands well when it takes off at once; null as well when [best] runs
+     * off the edge, which is as soon there.
      *
      * @agent claude-opus-5-5
      * @agent claude-opus-5-6
@@ -165,7 +165,7 @@ public class Leap {
     private fun takeOffNow(state: PlayerMotion, yRot: Float, step: Step, best: Jump?, jumps: Jumps): Jump? {
         val runsOff = best != null && !best.jumps && best.margin >= Jumps.GOOD_MARGIN
         val distance = step.feet.horizontalDistanceToSqr(state.x, state.z)
-        val isAcrossGap = distance > Mth.square(GAP_DISTANCE) && faces(state, yRot, step.feet)
+        val isAcrossGap = distance > Mth.square(1.7) && faces(state, yRot, step.feet)
         return if (isAcrossGap && !runsOff) jumps.takingOffNow(state, yRot, step.to, step.feet.y) else null
     }
 
@@ -267,11 +267,6 @@ public class Leap {
         const val READY_SPEED = 0.03
         const val STILL_TICKS = 5
         const val LIVE_MARGIN = 0.35
-
-        /**
-         * From how far a jump over one block, started in the middle of the last, takes off at once.
-         */
-        const val GAP_DISTANCE = 1.7
         const val TIGHT_MARGIN = 0.05
 
         /**
