@@ -25,13 +25,39 @@ import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.world.item.Items
 
 /**
+ * Holds an ender pearl and throws it once the sent rotation lands it where it should.
+ *
+ * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
+ */
+internal abstract class PearlThrow(priority: Int, cooldown: Int) : Technique(Skill.PEARL, priority, cooldown) {
+
+    private var since = 0L
+
+    override fun begin(fight: BuiltInFight) {
+        fight.hands.hold { it.isOf(Items.ENDER_PEARL) }
+        since = fight.tick
+    }
+
+    /**
+     * Turns to [rotation] for up to ten ticks and throws as soon as [lands] says so; true while it still aims.
+     */
+    protected fun aimAndThrow(fight: BuiltInFight, rotation: ViewRotation, lands: () -> Boolean): Boolean {
+        fight.lookAt(rotation, 3.0)
+        if (!lands()) return fight.tick - since <= 10
+        if (fight.hands.mainHand.isOf(Items.ENDER_PEARL)) fight.hands.use()
+        return false
+    }
+
+    override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
+}
+
+/**
  * Far away: a pearl onto the target, thrown once the sent rotation brings the fighter down on the target's ground.
  *
  * @agent claude-opus-5-5
  */
-internal class Pearl : Technique(Skill.PEARL, 20, 200) {
-
-    private var since = 0L
+internal class Pearl : PearlThrow(20, 200) {
 
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
@@ -41,31 +67,24 @@ internal class Pearl : Technique(Skill.PEARL, 20, 200) {
             fight.hasLineOfSight(target)
     }
 
-    override fun begin(fight: BuiltInFight) {
-        fight.hands.hold { it.isOf(Items.ENDER_PEARL) }
-        since = fight.tick
-    }
-
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
         val level = fight.body.level
         val players = fight.body.players()
         val rotation = Throws.pearlRotation(level, fight.player, target.position(), players) ?: return false
-        fight.lookAt(rotation, 3.0)
-        if (!Throws.pearlLandsAt(level, fight.player, fight.body.sentRotation, target.position(), players)) {
-            return fight.tick - since <= AIM_TICKS
+        return aimAndThrow(fight, rotation) {
+            Throws.pearlLandsAt(level, fight.player, fight.body.sentRotation, target.position(), players)
         }
-        if (fight.hands.mainHand.isOf(Items.ENDER_PEARL)) fight.hands.use()
-        return false
     }
-
-    override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
 
     private companion object {
         const val MIN_RANGE = 14.0
         const val MAX_RANGE = 45.0
-        const val AIM_TICKS = 10
     }
 }
 
@@ -76,10 +95,9 @@ internal class Pearl : Technique(Skill.PEARL, 20, 200) {
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
+internal class EscapePearl : PearlThrow(85, 200) {
 
     private var rotation: ViewRotation? = null
-    private var since = 0L
     private var searchAt = 0L
 
     /**
@@ -99,32 +117,25 @@ internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
         return rotation != null
     }
 
-    override fun begin(fight: BuiltInFight) {
-        fight.hands.hold { it.isOf(Items.ENDER_PEARL) }
-        since = fight.tick
-    }
-
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         fight.moveControlled = true
         val rotation = rotation ?: return false
-        fight.lookAt(rotation, 3.0)
-        val players = fight.body.players()
-        val lands = Throws.pearlLands(fight.body.level, fight.player, fight.body.sentRotation, players)
-        if (!fight.aimed(rotation, 3.0) || !lands) return fight.tick - since <= AIM_TICKS
-        if (fight.hands.mainHand.isOf(Items.ENDER_PEARL)) fight.hands.use()
-        return false
+        return aimAndThrow(fight, rotation) {
+            fight.aimed(rotation, 3.0) &&
+                Throws.pearlLands(fight.body.level, fight.player, fight.body.sentRotation, fight.body.players())
+        }
     }
-
-    override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
 
     companion object {
         const val MIN_HP = 6f
         const val LOW = 0.35
         const val CLOSE = 6.0
         const val MIN_AWAY = 10.0
-        const val AIM_TICKS = 10
 
         /**
          * Whether a fighter at [health] (share of max) with [distance] to its target escapes by pearl.
