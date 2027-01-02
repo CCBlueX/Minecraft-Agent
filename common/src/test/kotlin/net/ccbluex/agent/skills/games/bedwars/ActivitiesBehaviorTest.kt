@@ -50,7 +50,9 @@ import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.world.item.ItemStack as McItemStack
 import net.minecraft.world.item.Items as McItems
+import net.minecraft.world.item.Item
 import net.minecraft.world.level.block.BedBlock
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.properties.BedPart
 import org.junit.jupiter.api.Test
@@ -357,6 +359,35 @@ internal class ActivitiesBehaviorTest {
             activities.digTarget(BlockPos(-4, 2, 0)),
             "Expected digTarget to choose the exposed second half of the bed over obsidian cover",
         )
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `bedBreaking digs the cover that breaks first with the tools at hand`() {
+        fun target(near: Block, other: Block, tool: Item? = null): BlockPos {
+            val bedHead = Blocks.BED.blue().defaultBlockState().setValue(BedBlock.PART, BedPart.HEAD)
+            val bedFoot = Blocks.BED.blue().defaultBlockState().setValue(BedBlock.PART, BedPart.FOOT)
+            val covers = listOf(BlockPos(-3, 2, 0), BlockPos(-3, 2, 1))
+            val world = TestWorld.flat()
+                .set(-3, 2, 0, near.defaultBlockState())
+                .set(-3, 2, 1, other.defaultBlockState())
+                .set(-4, 2, 0, bedHead)
+                .set(-4, 2, 1, bedFoot)
+            val (activities, body, senses) = setup(world = world, meFeet = Vec3(0.5, 1.0, 0.5))
+            tool?.let { activities.self.toMinecraft().inventory.add(McItemStack(it)) }
+            senses.playerPlaced += covers
+            return activities.digTarget(BlockPos(-4, 2, 0))
+        }
+
+        val near = BlockPos(-3, 2, 0)
+        val other = BlockPos(-3, 2, 1)
+        assertEquals(other, target(Blocks.WOOL.white(), Blocks.GLASS))
+        assertEquals(other, target(Blocks.TERRACOTTA, Blocks.OAK_PLANKS))
+        assertEquals(near, target(Blocks.TERRACOTTA, Blocks.OAK_PLANKS, McItems.DIAMOND_PICKAXE))
+        assertEquals(near, target(Blocks.OAK_PLANKS, Blocks.END_STONE, McItems.WOODEN_AXE))
+        assertEquals(other, target(Blocks.OAK_PLANKS, Blocks.END_STONE, McItems.DIAMOND_PICKAXE))
     }
 
     /**

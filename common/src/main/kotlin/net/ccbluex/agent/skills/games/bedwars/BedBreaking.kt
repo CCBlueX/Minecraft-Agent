@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.games.bedwars
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.walk.BreakTimes
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.seenPoint
@@ -48,21 +49,23 @@ private val PICKAXE = ItemMatch.tag(ItemTags.PICKAXES)
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun Activities.digTarget(bed: BlockPos): BlockPos {
     val eye = eyes()
     val own = team.bed?.let { bedHalves(level, it) }.orEmpty()
     val halves = bedHalves(level, bed).filter { isBed(level, it) }.ifEmpty { listOf(bed) }
     var bestTarget = bed
-    var bestCost = Int.MAX_VALUE
+    var bestTicks = Double.MAX_VALUE
     var bestDist = Double.MAX_VALUE
+    val breakTimes = BreakTimes.capture((0 until Inventory.INVENTORY_SIZE).map(self.inventory::getItem))
     for (half in halves) {
         val hit = rayTarget(eye, half, own)
-        val cost = coverRank(hit)
+        val ticks = if (isBed(level, hit)) 0.0 else breakTimes.applyAsDouble(level.getBlockState(hit))
         val dist = eye.distanceToSqr(Vec3.atCenterOf(hit))
-        if (cost < bestCost || cost == bestCost && dist < bestDist) {
+        if (ticks < bestTicks || ticks == bestTicks && dist < bestDist) {
             bestTarget = hit
-            bestCost = cost
+            bestTicks = ticks
             bestDist = dist
         }
     }
@@ -86,18 +89,6 @@ private fun Activities.rayTarget(eye: Vec3, half: BlockPos, own: List<BlockPos>)
         }
     }
     return half
-}
-
-private fun Activities.coverRank(pos: BlockPos): Int {
-    val state = level.getBlockState(pos)
-    return when {
-        isBed(level, pos) -> 0
-        state.`is`(BlockTags.WOOL) -> 1
-        state.`is`(BlockTags.PLANKS) || state.`is`(BlockTags.LOGS) -> 2
-        state.block.id.endsWith("end_stone") -> 3
-        state.`is`(Blocks.OBSIDIAN) -> 5
-        else -> 2
-    }
 }
 
 /**
