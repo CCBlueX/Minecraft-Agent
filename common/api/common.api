@@ -5767,6 +5767,7 @@ public final class net/ccbluex/agent/world/EntityHitResult : net/ccbluex/agent/w
 }
 
 public abstract interface class net/ccbluex/agent/world/FurnaceMenu : net/ccbluex/agent/world/ContainerMenu {
+	public fun canSmelt (Lnet/ccbluex/agent/world/item/ItemStack;)Z
 }
 
 public abstract interface class net/ccbluex/agent/world/GrindstoneMenu : net/ccbluex/agent/world/ContainerMenu {

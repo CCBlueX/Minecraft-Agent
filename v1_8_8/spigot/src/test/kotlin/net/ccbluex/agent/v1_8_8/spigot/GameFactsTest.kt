@@ -19,9 +19,13 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
+import net.minecraft.server.v1_8_R3.ContainerFurnace
 import net.minecraft.server.v1_8_R3.DispenserRegistry
+import net.minecraft.server.v1_8_R3.InventorySubcontainer
+import net.minecraft.server.v1_8_R3.PlayerInventory
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -71,5 +75,13 @@ class GameFactsTest {
     fun `gear tells what repairs it on 1_8`() {
         assertTrue(stack("iron_boots").isValidRepairItem(stack("iron_ingot")))
         assertFalse(stack("iron_boots").isValidRepairItem(stack("diamond")))
+    }
+
+    @Test
+    fun `a furnace tells what it smelts on 1_8`() {
+        val inventory = PlayerInventory(null)
+        val menu = ContainerFurnace(inventory, InventorySubcontainer("furnace", true, 3)).toAgent(inventory)
+        assertTrue((menu as FurnaceMenu).canSmelt(stack("potato")))
+        assertFalse(menu.canSmelt(stack("diamond_sword")))
     }
 }

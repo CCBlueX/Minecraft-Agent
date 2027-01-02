@@ -37,6 +37,7 @@ import net.minecraft.server.v1_8_R3.ContainerMerchant
 import net.minecraft.server.v1_8_R3.ContainerWorkbench
 import net.minecraft.server.v1_8_R3.IMerchant
 import net.minecraft.server.v1_8_R3.PlayerInventory
+import net.minecraft.server.v1_8_R3.RecipesFurnace
 import java.lang.reflect.Field
 import java.util.concurrent.ConcurrentMap
 import net.minecraft.server.v1_8_R3.Slot as McSlot
@@ -67,8 +68,14 @@ private class CraftingView(menu: ContainerWorkbench, inventory: PlayerInventory)
     }
 }
 
+/**
+ * @agent claude-opus-5-6
+ */
 private class FurnaceView(menu: ContainerFurnace, inventory: PlayerInventory) :
-    MenuView(menu, inventory), FurnaceMenu
+    MenuView(menu, inventory), FurnaceMenu {
+    override fun canSmelt(stack: ItemStack): Boolean =
+        stack is StackView && RecipesFurnace.getInstance().getResult(stack.handle) != null
+}
 
 /**
  * @agent gemini-4-neon

@@ -42,6 +42,7 @@ import net.minecraft.world.inventory.GrindstoneMenu as McGrindstoneMenu
 import net.minecraft.world.inventory.MerchantMenu as McMerchantMenu
 import net.minecraft.world.inventory.Slot as McSlot
 import net.minecraft.world.inventory.SmithingMenu as McSmithingMenu
+import net.minecraft.world.item.ItemStack as McItemStack
 
 /**
  * The slots of an open container as the agents see them, live.
@@ -67,7 +68,15 @@ private class CraftingView(private val menu: AbstractCraftingMenu) : MenuView(me
     override val gridHeight: Int get() = menu.gridHeight
 }
 
-private class FurnaceView(menu: AbstractFurnaceMenu) : MenuView(menu), FurnaceMenu
+private val canSmelt = AbstractFurnaceMenu::class.java.getDeclaredMethod("canSmelt", McItemStack::class.java)
+    .apply { isAccessible = true }
+
+/**
+ * @agent claude-opus-5-6
+ */
+private class FurnaceView(private val menu: AbstractFurnaceMenu) : MenuView(menu), FurnaceMenu {
+    override fun canSmelt(stack: ItemStack): Boolean = canSmelt.invoke(menu, stack.toMinecraft()) as Boolean
+}
 
 /**
  * @agent gemini-4-neon

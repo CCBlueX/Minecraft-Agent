@@ -19,15 +19,21 @@
 
 package net.ccbluex.agent.v26_4_1
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
+import net.minecraft.world.inventory.AbstractFurnaceMenu
+import net.minecraft.world.inventory.BlastFurnaceMenu
+import net.minecraft.world.inventory.SmokerMenu
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import net.minecraft.world.inventory.FurnaceMenu as McFurnaceMenu
 
 /**
  * What the library knows of the game's data comes from the game.
@@ -69,5 +75,15 @@ class GameFactsTest {
         assertTrue(stack("elytra").isValidRepairItem(stack("phantom_membrane")))
         assertTrue(stack("golden_boots").isValidRepairItem(stack("gold_ingot")))
         assertFalse(stack("golden_boots").isValidRepairItem(stack("iron_ingot")))
+    }
+
+    @Test
+    fun `each furnace tells what it smelts`() {
+        val inventory = TestLevel(TestWorld.flat()).player(Vec3(0.5, 1.0, 0.5)).inventory
+        fun smelted(menu: AbstractFurnaceMenu) = listOf("kelp", "raw_iron", "stone", "dirt")
+            .filter { (menu.toAgent() as FurnaceMenu).canSmelt(stack(it)) }
+        assertEquals(listOf("kelp", "raw_iron", "stone"), smelted(McFurnaceMenu(0, inventory)))
+        assertEquals(listOf("raw_iron"), smelted(BlastFurnaceMenu(0, inventory)))
+        assertEquals(listOf("kelp"), smelted(SmokerMenu(0, inventory)))
     }
 }

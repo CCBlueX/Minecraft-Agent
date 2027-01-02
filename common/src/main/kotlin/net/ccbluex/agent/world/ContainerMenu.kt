@@ -59,7 +59,14 @@ public interface CraftingMenu : ContainerMenu {
  *
  * @agent claude-sonnet-5-5
  */
-public interface FurnaceMenu : ContainerMenu
+public interface FurnaceMenu : ContainerMenu {
+    /**
+     * Whether this kind of furnace has a recipe for [stack]; true where an adapter does not tell.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun canSmelt(stack: ItemStack): Boolean = true
+}
 
 /**
  * An anvil, with target input, sacrifice/book input and combined result at slots 0, 1 and 2.

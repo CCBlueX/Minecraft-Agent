@@ -30,6 +30,7 @@ import net.minecraft.core.particles.ParticleOptions
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.RegistryDataLoader
 import net.minecraft.server.RegistryLayer
+import net.minecraft.server.ReloadableServerRegistries
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.repository.ServerPacksSource
 import net.minecraft.server.packs.resources.MultiPackResourceManager
@@ -48,6 +49,7 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.flag.FeatureFlagSet
 import net.minecraft.world.flag.FeatureFlags
 import net.minecraft.world.item.crafting.RecipeAccess
+import net.minecraft.world.item.crafting.RecipeManager
 import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.ExplosionDamageCalculator
 import net.minecraft.world.level.GameType
@@ -229,7 +231,7 @@ public class TestLevel(private val world: TestWorld) : Level(
 
     override fun getScoreboard(): Scoreboard = unsupported()
 
-    override fun recipeAccess(): RecipeAccess = unsupported()
+    override fun recipeAccess(): RecipeAccess = recipes
 
     override fun getEntities(): LevelEntityGetter<Entity> = unsupported()
 
@@ -261,16 +263,31 @@ public class TestLevel(private val world: TestWorld) : Level(
         /**
          * The vanilla registries with their data pack entries, as a server loads them before its first level.
          */
-        private val registries: RegistryAccess by lazy {
-            MinecraftBootstrap.ensureInitialized()
+        private val registries: RegistryAccess by lazy { layers.compositeAccess() }
+
+        private val resources by lazy {
             val vanilla = ServerPacksSource.createVanillaPackSource().fullResources()
-            val resources = MultiPackResourceManager(PackType.SERVER_DATA, listOf(vanilla))
+            MultiPackResourceManager(PackType.SERVER_DATA, listOf(vanilla))
+        }
+
+        private val layers by lazy {
+            MinecraftBootstrap.ensureInitialized()
             val layers = RegistryLayer.createRegistryAccess()
             val tags = TagLoader.loadTagsForExistingRegistries(resources, layers.getLayer(RegistryLayer.STATIC))
             val lookups = TagLoader.buildUpdatedLookups(layers.getAccessForLoading(RegistryLayer.WORLD), tags)
             val world = RegistryDataLoader.load(resources, lookups, RegistryDataLoader.WORLD_REGISTRIES, Runnable::run)
                 .join()
-            layers.replaceFrom(RegistryLayer.WORLD, world).compositeAccess()
+            layers.replaceFrom(RegistryLayer.WORLD, world)
+        }
+
+        /**
+         * The vanilla recipes, as a server loads them.
+         *
+         * @agent claude-opus-5-6
+         */
+        private val recipes by lazy {
+            val loaded = ReloadableServerRegistries.reload(layers, emptyList(), resources, Runnable::run).join()
+            RecipeManager(loaded.lookupWithUpdatedTags()).apply { finalizeRecipeLoading(FeatureFlags.DEFAULT_FLAGS) }
         }
 
         private val LEVEL_DATA = object : WritableLevelData {

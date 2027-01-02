@@ -225,6 +225,19 @@ class SmpFarmTest {
         assertFalse(furnace.getSlot(1).isEmpty, "the smoker has no fuel")
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `loads a smelter only with what it smelts`() {
+        val server = MockSmpServer().livingAt(HOME)
+        server.place(McBlocks.SMOKER, BlockPos(302, 10, 300))
+        server.giveItem(Items.COAL, 8)
+        server.giveItem(Items.POTATO, 16)
+        val options = Options(farm = FarmOptions(range = 8.0), restock = RestockOptions.NONE)
+        server.runFor(smpOf(server.senses, options, StashState(home = HOME)), 120)
+
+        assertEquals(16, server.carried(Items.POTATO), "the smoker got potatoes it has no recipe for")
+    }
+
     private fun storeKit(server: MockSmpServer, vault: BlockPos) {
         val armor = listOf(
             Items.DIAMOND_HELMET,

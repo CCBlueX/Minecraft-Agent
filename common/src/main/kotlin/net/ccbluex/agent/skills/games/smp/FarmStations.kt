@@ -60,8 +60,9 @@ private val BLAST_FURNACE = Block.of("blast_furnace")
 
 private val SMELTER_FUELS = listOf(Items.DRIED_KELP_BLOCK, Items.COAL_BLOCK) + SMELT_FUELS
 private val DRYING_FUELS = listOf(Items.DRIED_KELP_BLOCK) + (SMELT_FUELS - Items.BLAZE_ROD)
-private val SMOKED = listOf(Items.KELP, Items.POTATO)
-private val BLASTED = listOf(Items.RAW_IRON, Item.of("raw_gold"), Item.of("ancient_debris"))
+private val SMELTED = listOf(
+    Items.KELP, Items.POTATO, Items.RAW_IRON, Item.of("raw_gold"), Item.of("ancient_debris"),
+)
 private val COLLECTED = GOODS + setOf(Items.CHARCOAL, Item.of("netherite_scrap"), Item.of("stone"))
 
 /**
@@ -137,30 +138,28 @@ internal suspend fun Session.serviceSmelters(): Int {
     val smelters = smelters(center).sortedByDescending { level.getBlockState(it).`is`(Blocks.SMOKER) }
     var moved = emptyHopperChests(center)
     for (pos in smelters) {
-        val state = level.getBlockState(pos)
-        val inputs = when {
-            state.`is`(Blocks.SMOKER) -> SMOKED
-            state.`is`(BLAST_FURNACE) -> BLASTED
-            else -> SMOKED + BLASTED
-        }
-        moved += agent.atContainer(pos, abort) { if (it is FurnaceMenu) agent.service(it, inputs) else 0 }
+        moved += agent.atContainer(pos, abort) { if (it is FurnaceMenu) agent.service(it) else 0 }
     }
     return moved
 }
 
-private suspend fun Agent.service(menu: FurnaceMenu, inputs: List<Item>): Int {
+/**
+ * @agent claude-opus-5-6
+ */
+private suspend fun Agent.service(menu: FurnaceMenu): Int {
     val taken = if (body.player.inventory.freeSlots > 1) takeResult(menu) else 0
     if (taken > 0) waitTicks(1)
     val fuel = topUp(menu, FUEL, SMELTER_FUELS, 4)
     if (fuel > 0) waitTicks(1)
-    val input = topUp(menu, INPUT, inputs, 64)
+    val input = topUp(menu, INPUT, SMELTED.filter { menu.canSmelt(it.getDefaultInstance()) })
     clearCarried(menu)
     return taken + fuel + input
 }
 
-private fun Agent.topUp(menu: FurnaceMenu, slot: Int, items: List<Item>, full: Int): Int {
+private fun Agent.topUp(menu: FurnaceMenu, slot: Int, items: List<Item>, limit: Int = Int.MAX_VALUE): Int {
     val loaded = menu.slots[slot].item
     val item = items.firstOrNull { (loaded.isEmpty || loaded.`is`(it)) && countOf(setOf(it)) > 0 } ?: return 0
+    val full = minOf(limit, item.getDefaultInstance().maxStackSize)
     return moveInto(menu, setOf(item), slot, minOf(full - loaded.count, 16))
 }
 

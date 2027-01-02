@@ -28,6 +28,7 @@ import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.world.item.ItemStack as McItemStack
 
@@ -50,7 +51,9 @@ internal class MockSmpFurnace(server: MockSmpServer) : MockStation(server, size 
         progress = 0
     }
 
-    override fun view(): ContainerMenu = object : View(), FurnaceMenu {}
+    override fun view(): ContainerMenu = object : View(), FurnaceMenu {
+        override fun canSmelt(stack: ItemStack): Boolean = stack.item in SMELTED
+    }
 
     fun tick() {
         val (input, fuel, result) = items
