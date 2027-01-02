@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::math::{Aabb, BlockPos, DVec3, block_pos};
+use crate::math::{Aabb, BlockPos, DVec3, block_pos, wrap_degrees};
 use crate::navigation::{Body, Ending, Event, Hit, LookPurpose, Navigator, Rotation, Turning};
 use crate::pathfinder::route::Blocks;
 use crate::pathfinder::terrain::{Rules, Terrain};
@@ -38,6 +38,7 @@ pub struct Puppet {
     pub turning: Turning,
     pub drafts: bool,
     view: Rotation,
+    aimed: bool,
     destroying: Option<(BlockPos, u32)>,
     is_changed: bool,
     trampled: usize,
@@ -45,6 +46,7 @@ pub struct Puppet {
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 #[derive(Debug, PartialEq)]
 pub struct Walked {
     pub ticks: usize,
@@ -52,6 +54,7 @@ pub struct Walked {
     pub pos: BlockPos,
     pub trampled: usize,
     pub refused: usize,
+    pub max_away_ticks: usize,
 }
 
 const MIN: BlockPos = BlockPos::new(-32, 0, -32);
@@ -84,6 +87,7 @@ impl Puppet {
             turning: Turning::Instant,
             drafts: false,
             view: Rotation::default(),
+            aimed: false,
             destroying: None,
             is_changed: false,
             trampled: 0,
@@ -97,22 +101,30 @@ impl Puppet {
         self
     }
 
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
     pub fn walk(&mut self, to: BlockPos, max_ticks: usize) -> Walked {
         let mut navigator = Navigator::default();
         navigator.walk_to(Arc::new(Blocks(vec![to])));
+        let mut samples: Vec<(DVec3, f32, bool)> = Vec::new();
         for ticks in 0..max_ticks {
             let (player, abilities) = (self.player, self.abilities.clone());
             let terrain = Arc::clone(&self.terrain);
             if let Some(search) = navigator.next_search(&player, &terrain, || abilities) {
                 navigator.accept(search.run(), &terrain);
             }
+            self.aimed = false;
             navigator.tick(self, &terrain);
             if self.drafts
                 && let Some(draft) = navigator.draft(self)
             {
                 draft.run();
             }
+            let pos = self.player.pos;
+            let yaw = self.view.y_rot;
+            let aimed = self.aimed;
             self.tick();
+            samples.push((pos, yaw, aimed));
             if let Some(Event::Ended(ending)) = navigator.take_events().pop() {
                 return Walked {
                     ticks,
@@ -120,6 +132,7 @@ impl Puppet {
                     pos: block_pos(self.player.pos),
                     trampled: self.trampled,
                     refused: self.refused,
+                    max_away_ticks: max_away_ticks(&samples),
                 };
             }
         }
@@ -168,7 +181,10 @@ impl Body for Puppet {
         self.turning
     }
 
-    fn look(&mut self, rotation: Rotation, _: LookPurpose) {
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
+    fn look(&mut self, rotation: Rotation, purpose: LookPurpose) {
+        self.aimed = purpose == LookPurpose::Aim;
         self.view = match self.turning {
             Turning::Instant => rotation,
             Turning::Paced(pace) => pace.turn(self.view, rotation),
@@ -208,4 +224,36 @@ impl Body for Puppet {
         self.set_block(pos, STONE);
         true
     }
+}
+
+/// @agent gemini-4-neon
+fn max_away_ticks(samples: &[(DVec3, f32, bool)]) -> usize {
+    let mut aligned = false;
+    let mut streak = 0;
+    let mut worst = 0;
+    for (index, &(pos, yaw, aimed)) in samples.iter().enumerate() {
+        if aimed {
+            aligned = false;
+            streak = 0;
+            continue;
+        }
+        let target = samples[index + 1..]
+            .iter()
+            .find(|(next, _, _)| (*next - pos).with_y(0.0).length_squared() >= 4.0)
+            .map(|(next, _, _)| *next);
+        let Some(target) = target else {
+            streak = 0;
+            continue;
+        };
+        let moving = Rotation::towards(pos, target).y_rot;
+        let off = wrap_degrees(yaw - moving).abs();
+        if off <= 90.0 {
+            aligned = true;
+            streak = 0;
+        } else if aligned {
+            streak += 1;
+            worst = worst.max(streak);
+        }
+    }
+    worst
 }

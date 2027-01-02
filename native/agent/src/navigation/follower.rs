@@ -436,15 +436,11 @@ fn next_jump<'a>(course: &Course<'a>, progress: Progress) -> Option<(&'a Step, &
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 fn run_up(body: &mut (impl Body + ?Sized), player: &Player, jump: &Jump) {
     let way = (jump.run_up - player.pos).with_y(0.0);
-    let to = if body.turning().is_paced() {
-        jump.aim
-    } else {
-        jump.run_up
-    };
     let mut input = Input {
-        y_rot: Rotation::towards(player.pos, to).y_rot,
+        y_rot: Rotation::towards(player.pos, jump.aim).y_rot,
         ..Input::default()
     };
     if way.length() > 0.04 {

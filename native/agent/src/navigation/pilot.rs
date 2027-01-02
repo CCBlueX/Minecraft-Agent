@@ -49,6 +49,8 @@ pub(super) struct Pilot<'a> {
 }
 
 impl Pilot<'_> {
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
     pub fn input(&self, player: &Player, progress: Progress, view: Rotation) -> Input {
         let step = &self.track.steps[progress.index];
         let to = self
@@ -59,15 +61,17 @@ impl Pilot<'_> {
         let feet = block_pos(player.pos);
         let is_wet = self.terrain.is_water(feet);
         let climbs = self.terrain.is_climbable(feet);
+        let look = self.track.look_ahead(player.pos, progress, to);
         let mut input = Input {
-            y_rot: self.turning.y_rot(view, player.pos, to),
+            y_rot: look.map_or(view.y_rot, |at| Rotation::towards(player.pos, at).y_rot),
             forward: i8::from(distance > 0.05 && self.gait != Gait::Stop),
             sprint: matches!(self.gait, Gait::Sprint | Gait::Hop),
             sneak: self.gait == Gait::Sneak || self.is_low(player.pos, progress),
             ..Input::default()
         };
-        if self.turning.is_paced() && input.forward > 0 {
+        if input.forward > 0 {
             press_towards(&mut input, way);
+            input.sprint &= input.forward > 0;
         }
         let height = if progress.index >= self.limit {
             to.y
@@ -100,17 +104,13 @@ impl Pilot<'_> {
         input
     }
 
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
     fn press_to_wall(&self, input: &mut Input, feet: BlockPos) {
         let Some(side) = self.terrain.climb_side(feet) else {
             return;
         };
-        let way = side.step().as_dvec3();
-        if !self.turning.is_paced() {
-            input.y_rot = Rotation::towards(DVec3::ZERO, way).y_rot;
-            input.forward = 1;
-        } else {
-            press_towards(input, way);
-        }
+        press_towards(input, side.step().as_dvec3());
     }
 
     fn is_low(&self, pos: DVec3, progress: Progress) -> bool {

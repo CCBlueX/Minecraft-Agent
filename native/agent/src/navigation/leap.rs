@@ -140,6 +140,8 @@ impl Course<'_> {
         None
     }
 
+    /// @agent claude-opus-5-6
+    /// @agent gemini-4-neon
     fn towards(
         &self,
         player: &Player,
@@ -153,18 +155,21 @@ impl Course<'_> {
         let heading = way.normalize_or_zero();
         let ticks = ((player.pos.y - to.y).max(0.0) * 4.0).clamp(1.0, 6.0);
         let is_far = flies && speed.dot(heading) * ticks > way.length() + 0.1;
+        let holds_look = flies && (way.length_squared() < 4.0 || way.dot(speed) < 0.0);
+        let y_rot = if holds_look {
+            view.y_rot
+        } else {
+            self.turning.y_rot(view, player.pos, to)
+        };
         let mut input = Input {
-            y_rot: self.turning.y_rot(view, player.pos, to),
+            y_rot,
             forward: 1,
             jump,
             sprint: self.abilities.can_sprint && !is_far,
             ..Input::default()
         };
-        if self.turning.is_paced() {
-            press_towards(&mut input, if is_far { -way } else { way });
-        } else if is_far {
-            input.forward = -1;
-        }
+        press_towards(&mut input, if is_far { -way } else { way });
+        input.sprint &= input.forward > 0;
         input
     }
 

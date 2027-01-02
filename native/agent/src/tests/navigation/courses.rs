@@ -183,6 +183,7 @@ fn lava([x, y, z]: [i32; 3]) -> u16 {
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 #[rstest]
 #[case::flat(flat, [0, 10, 40], 160)]
 #[case::diagonal(flat, [30, 10, 20], 150)]
@@ -205,6 +206,7 @@ fn reaches_the_goal(
     #[values(
         Turning::Instant,
         Turning::Paced(Pace::linear(20.0)),
+        Turning::Paced(Pace::linear(180.0)),
         Turning::Paced(EASED)
     )]
     turning: Turning,
@@ -216,6 +218,7 @@ fn reaches_the_goal(
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
     assert_eq!(walked.refused, 0, "{walked:?}");
+    assert!(walked.max_away_ticks <= 1, "{walked:?}");
 }
 
 /// @agent claude-opus-5-6
@@ -402,6 +405,7 @@ fn hill([_, y, z]: [i32; 3]) -> u16 {
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 #[rstest]
 #[case::bridge(chasm, [0, 10, 16], 500)]
 #[case::pillar(cliff, [0, 15, 8], 300)]
@@ -427,4 +431,62 @@ fn changes_blocks_on_its_way(
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
     assert_eq!(walked.refused, 0, "{walked:?}");
+    assert!(walked.max_away_ticks <= 1, "{walked:?}");
+}
+
+/// @agent gemini-4-neon
+fn flooded_tunnel([x, y, z]: [i32; 3]) -> u16 {
+    if (-2..=30).contains(&x) && (3..=14).contains(&y) && (-6..=6).contains(&z) {
+        let in_room = ((0..=10).contains(&x) || (16..=26).contains(&x))
+            && (10..=12).contains(&y)
+            && (-3..=3).contains(&z);
+        if in_room {
+            return AIR;
+        }
+        let in_pool = ((5..=9).contains(&x) || (17..=21).contains(&x))
+            && (6..=9).contains(&y)
+            && (-2..=2).contains(&z);
+        if in_pool || (10..=16).contains(&x) && y == 6 && z == 0 {
+            return WATER;
+        }
+        return STONE;
+    }
+    floor(y)
+}
+
+/// @agent gemini-4-neon
+fn bridge_corner([x, y, z]: [i32; 3]) -> u16 {
+    let on_bridge = y == 30
+        && ((30..=32).contains(&x) && (-1..=1).contains(&z)
+            || (33..=42).contains(&x) && z == 0
+            || x == 42 && (1..=8).contains(&z)
+            || (41..=43).contains(&x) && (9..=11).contains(&z));
+    if on_bridge { STONE } else { floor(y) }
+}
+
+/// @agent gemini-4-neon
+#[rstest]
+#[case::tunnel(flooded_tunnel, [2, 10, 0], [24, 10, 0], 400)]
+#[case::bridge_corner(bridge_corner, [31, 31, 0], [42, 31, 10], 300)]
+fn keeps_looking_forward_on_courses(
+    #[case] state_at: fn([i32; 3]) -> u16,
+    #[case] start: [i32; 3],
+    #[case] goal: [i32; 3],
+    #[case] max_ticks: usize,
+    #[values(
+        Turning::Instant,
+        Turning::Paced(Pace::linear(20.0)),
+        Turning::Paced(Pace::linear(180.0)),
+        Turning::Paced(EASED)
+    )]
+    turning: Turning,
+) {
+    let mut puppet = Puppet::new(start.into(), able(), |pos| state_at(pos.to_array()));
+    puppet.turning = turning;
+    let walked = puppet.walk(goal.into(), 1000);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
+    assert_eq!(walked.pos, BlockPos::from(goal));
+    assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
+    assert_eq!(walked.refused, 0, "{walked:?}");
+    assert!(walked.max_away_ticks <= 1, "{walked:?}");
 }
