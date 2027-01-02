@@ -98,4 +98,17 @@ internal class FluidMotionTest {
         repeat(20) { motion.tick(0f, 0, 0, jump = false, sprint = false) }
         assertTrue(motion.x > 2.7, "Expected flowing water push in +x, x=${motion.x}")
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a sprinting player swims in the tick its eyes get into water`() {
+        val grid = Grid.flat().fill(0, 1, 0, 2, 3, 0, Blocks.WATER.defaultBlockState().toAgent())
+        val motion = PlayerMotion(grid)
+        motion.reset(Vec3(0.1, 1.2, 0.5), Vec3(0.36, 0.0, 0.0), onGround = false, isSprinting = true)
+        motion.tick(-90f, 1, 0, jump = false, sprint = true)
+        assertTrue(motion.isSwimming)
+        assertTrue(motion.isSprinting)
+    }
 }

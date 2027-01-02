@@ -189,6 +189,7 @@ internal fun PlayerMotion.updateFluidInteraction() {
  * matching Entity.baseTick's EntityFluidInteraction and updateSwimming.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.updateWater() {
     wasEyeInWater = eyeInWater
@@ -196,7 +197,7 @@ internal fun PlayerMotion.updateWater() {
     isSwimming = if (isSwimming) {
         isSprinting && isInWater
     } else {
-        isSprinting && isUnderWater &&
+        isSprinting && eyeInWater &&
             terrain.state(Mth.floor(x), Mth.floor(y), Mth.floor(z)).fluidState.type.isSame(Fluids.WATER)
     }
 }
