@@ -29,8 +29,8 @@ import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Item
-import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
+import net.ccbluex.agent.world.item.isPotionOf
 
 /**
  * What a bot eats, drinks or splashes for a fight: an [apple], or any potion with the [effect].
@@ -96,13 +96,6 @@ internal enum class Buff(private val apple: Item?, private val effect: MobEffect
         }
     }
 }
-
-/**
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
- */
-internal fun ItemStack.isPotionOf(effect: MobEffect): Boolean =
-    (`is`(Items.POTION) || `is`(Items.SPLASH_POTION)) && potionEffects?.any { it.effect == effect } == true
 
 /**
  * One tick of taking [buff]; false while a splash potion still waits for the look at the feet.

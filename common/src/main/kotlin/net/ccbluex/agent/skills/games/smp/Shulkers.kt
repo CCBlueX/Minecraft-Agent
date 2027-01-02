@@ -29,7 +29,6 @@ import net.ccbluex.agent.skills.freeSlots
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.skills.goTo
-import net.ccbluex.agent.skills.itemId
 import net.ccbluex.agent.skills.market.Trading
 import net.ccbluex.agent.skills.placeBlock
 import net.ccbluex.agent.skills.stacks
@@ -46,9 +45,9 @@ import net.ccbluex.agent.world.item.Items
 import java.util.EnumSet
 import java.util.function.BooleanSupplier
 import net.ccbluex.agent.world.item.durabilityRatio
+import net.ccbluex.agent.world.item.isPotionOf
 
 private const val MIN_STACKS = 3
-private val COMBAT_POTIONS = setOf("potion", "splash_potion")
 private val COMBAT_EFFECTS = setOf(MobEffects.FIRE_RESISTANCE, MobEffects.STRENGTH, MobEffects.SPEED)
 
 /**
@@ -198,7 +197,7 @@ private fun isKitItem(stack: ItemStack): Boolean = GearScore.armorSlot(stack) !=
     stack.item in setOf(Items.TOTEM_OF_UNDYING, Items.GOLDEN_APPLE, Items.FIREWORK_ROCKET)
 
 private val ItemStack.isCombatPotion: Boolean
-    get() = itemId in COMBAT_POTIONS && potionEffects?.any { it.effect in COMBAT_EFFECTS } == true
+    get() = COMBAT_EFFECTS.any(::isPotionOf)
 
 /**
  * Unpacks a carried shulker box of goods that sell well right now.

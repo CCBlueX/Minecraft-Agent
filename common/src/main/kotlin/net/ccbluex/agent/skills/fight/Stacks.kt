@@ -31,6 +31,7 @@ import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
+import net.ccbluex.agent.world.item.isPotionOf
 
 
 private val SWORDS = setOf(
@@ -77,10 +78,7 @@ internal fun ItemStack.enchantLevel(enchantment: Enchantment): Int = getEnchantm
 /**
  * Whether the splash potion carries [effect].
  */
-internal fun ItemStack.splashes(effect: MobEffect): Boolean {
-    if (!`is`(Items.SPLASH_POTION)) return false
-    return potionEffects?.any { it.effect == effect } == true
-}
+internal fun ItemStack.splashes(effect: MobEffect): Boolean = `is`(Items.SPLASH_POTION) && isPotionOf(effect)
 
 /**
  * Which weapon the fight holds between skills: a sword or spear first, then an axe or mace, then a shovel; 0 for

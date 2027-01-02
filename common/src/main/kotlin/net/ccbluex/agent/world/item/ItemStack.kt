@@ -23,6 +23,7 @@ import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Attribute
 import net.ccbluex.agent.world.entity.EquipmentSlot
+import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffectInstance
 
 /**
@@ -213,6 +214,15 @@ public class UseEffects(public val canSprint: Boolean, public val speedMultiplie
         public val DEFAULT: UseEffects = UseEffects(false, 0.2f)
     }
 }
+
+/**
+ * Whether it is a drinkable or splash potion with [effect].
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+internal fun ItemStack.isPotionOf(effect: MobEffect): Boolean =
+    (`is`(Items.POTION) || `is`(Items.SPLASH_POTION)) && potionEffects?.any { it.effect == effect } == true
 
 /**
  * How much of its durability is left, from 0 to 1: 1 for what never breaks, 0 for nothing.

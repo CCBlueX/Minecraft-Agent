@@ -27,7 +27,7 @@ import net.ccbluex.agent.skills.games.smp.StashState
 import net.ccbluex.agent.skills.games.smp.carried
 import net.ccbluex.agent.skills.games.smp.done
 import net.ccbluex.agent.skills.games.smp.homeServer
-import net.ccbluex.agent.skills.games.smp.isPotionOf
+import net.ccbluex.agent.world.item.isPotionOf
 import net.ccbluex.agent.skills.games.smp.place
 import net.ccbluex.agent.skills.games.smp.quickOptions
 import net.ccbluex.agent.skills.games.smp.smpOf

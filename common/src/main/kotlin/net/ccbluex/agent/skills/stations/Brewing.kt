@@ -56,6 +56,7 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
 import java.util.function.Predicate
+import net.ccbluex.agent.world.item.isPotionOf
 
 private val SOUL_SAND = Block.of("soul_sand")
 
@@ -106,7 +107,7 @@ public class Brewing @JvmOverloads constructor(
 
     private suspend fun StationMenu<ContainerMenu>.brew(inventory: Inventory, target: MobEffect): Int {
         fun bottles() = BOTTLE_SLOTS.map(::item).filter { !it.isEmpty }
-        fun isBrewed() = bottles().any { it.grants(target) }
+        fun isBrewed() = bottles().any { it.isPotionOf(target) }
 
         if (menu.slots.getOrNull(FUEL_SLOT)?.isPlayerInventory == false && item(FUEL_SLOT).isEmpty) {
             place(inventory.slotOf(ItemMatch.of(Items.BLAZE_POWDER)), FUEL_SLOT, isSingle = true)
@@ -119,7 +120,7 @@ public class Brewing @JvmOverloads constructor(
         if (isBrewed()) modifierFor(inventory, target)?.let { addReagent(inventory, it) }
         if (isBrewed() && preferSplash) addReagent(inventory, Items.GUNPOWDER)
         return BOTTLE_SLOTS.count { slot ->
-            val isWanted = item(slot).grants(target)
+            val isWanted = item(slot).isPotionOf(target)
             !item(slot).isEmpty && take(slot) && isWanted
         }
     }
@@ -143,7 +144,7 @@ public class Brewing @JvmOverloads constructor(
         val powder = inventory.countCraftable(Items.BLAZE_POWDER)
         return targets.firstOrNull { target ->
             val reagent = REAGENTS.getValue(target)
-            inventory.stacks.count { it.grants(target) } < minPerTarget &&
+            inventory.stacks.count { it.isPotionOf(target) } < minPerTarget &&
                 powder >= powderFor(agent.body.level, target) &&
                 (reagent == Items.BLAZE_POWDER || inventory.countItem(reagent) > 0)
         }
@@ -179,12 +180,6 @@ private val ItemStack.isBaseBottle: Boolean
 /** @agent gemini-4-neon */
 private val ItemStack.isAwkward: Boolean
     get() = `is`(Items.POTION) && potionId == "minecraft:awkward"
-
-/**
- * @agent claude-opus-5-6
- */
-private fun ItemStack.grants(effect: MobEffect): Boolean =
-    (`is`(Items.POTION) || `is`(Items.SPLASH_POTION)) && potionEffects?.any { it.effect == effect } == true
 
 /**
  * @agent gemini-4-neon
