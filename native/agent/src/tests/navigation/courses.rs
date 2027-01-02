@@ -18,11 +18,13 @@
  */
 
 use super::puppet::Puppet;
-use crate::math::BlockPos;
+use crate::math::{BlockPos, DVec3};
 use crate::navigation::{Ending, Pace, Rotation, Turning};
 use crate::pathfinder::walk::Abilities;
 use crate::testing::{
-    AIR, FARMLAND, HONEY, ICE, LADDER, LAVA, SLAB, SLIME, SOUL_SAND, STAIRS, STONE, WATER,
+    AIR, FARMLAND, HONEY, ICE, LADDER, LAVA, OPEN_DOOR_NORTH_LOWER, OPEN_DOOR_NORTH_UPPER,
+    OPEN_DOOR_SOUTH_LOWER, OPEN_DOOR_SOUTH_UPPER, OPEN_TRAPDOOR_NORTH, OPEN_TRAPDOOR_SOUTH, SLAB,
+    SLIME, SOUL_SAND, STAIRS, STONE, WATER,
 };
 use crate::world::Mechanics;
 use rstest::rstest;
@@ -489,4 +491,49 @@ fn keeps_looking_forward_on_courses(
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
     assert_eq!(walked.refused, 0, "{walked:?}");
     assert!(walked.max_away_ticks <= 1, "{walked:?}");
+}
+
+/// @agent gemini-4-neon
+fn doorway(lower: u16, upper: u16) -> impl Fn(BlockPos) -> u16 {
+    move |pos| match (pos.x, pos.y, pos.z) {
+        (5, 10, 0) => lower,
+        (5, 11, 0) => upper,
+        (5, 10..=12, -20..=20) => STONE,
+        _ => floor(pos.y),
+    }
+}
+
+/// @agent gemini-4-neon
+#[rstest]
+#[case::door_north(OPEN_DOOR_NORTH_LOWER, OPEN_DOOR_NORTH_UPPER)]
+#[case::door_south(OPEN_DOOR_SOUTH_LOWER, OPEN_DOOR_SOUTH_UPPER)]
+#[case::trapdoor_north(OPEN_TRAPDOOR_NORTH, AIR)]
+#[case::trapdoor_south(OPEN_TRAPDOOR_SOUTH, AIR)]
+fn walks_through_open_doors(
+    #[case] lower: u16,
+    #[case] upper: u16,
+    #[values(
+        Turning::Instant,
+        Turning::Paced(Pace::linear(180.0)),
+        Turning::Paced(EASED)
+    )]
+    turning: Turning,
+) {
+    let mut puppet = Puppet::new(BlockPos::new(1, 10, 0), able(), doorway(lower, upper));
+    puppet.turning = turning;
+    for aside in -20..=20 {
+        let z = 0.5 + f64::from(aside) / 100.0;
+        for away in [1.0_f64, 4.0] {
+            for (start_x, goal_x) in [(5.5 - away, 9), (5.5 + away, 1)] {
+                puppet.reset(DVec3::new(start_x, 10.0, z));
+                let walked = puppet.walk(BlockPos::new(goal_x, 10, 0), 100);
+                assert_eq!(
+                    walked.ending,
+                    Ending::Arrived,
+                    "panel=({lower},{upper}) turning={turning:?} start_x={start_x} z={z}"
+                );
+                assert!(walked.max_away_ticks <= 1, "{walked:?}");
+            }
+        }
+    }
 }

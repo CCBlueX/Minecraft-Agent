@@ -22,8 +22,9 @@ use super::track::{Progress, Track};
 use super::turning::{Turning, press_towards};
 use crate::math::{BlockPos, DVec3, block_pos};
 use crate::pathfinder::terrain::{STEP_HEIGHT, Terrain};
-use crate::pathfinder::walk::Move;
-use crate::simulation::{Input, Player};
+use crate::pathfinder::walk::{Move, Step};
+use crate::simulation::{Input, Motion, Player};
+use crate::world::BlockFlag;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,9 +37,11 @@ pub(super) enum Gait {
 }
 
 /// @agent claude-opus-5-6
+/// @agent gemini-4-neon
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Pilot<'a> {
     pub terrain: &'a Terrain,
+    pub motion: &'a Motion,
     pub track: &'a Track,
     pub limit: usize,
     pub gait: Gait,
@@ -56,7 +59,9 @@ impl Pilot<'_> {
         let to = self
             .track
             .ahead(player.pos, progress, self.distance, self.limit);
-        let way = (to - player.pos).with_y(0.0);
+        let way = self
+            .past_panel(player, step)
+            .unwrap_or_else(|| (to - player.pos).with_y(0.0));
         let distance = way.length();
         let feet = block_pos(player.pos);
         let is_wet = self.terrain.is_water(feet);
@@ -102,6 +107,58 @@ impl Pilot<'_> {
             input.y_rot += self.turning.stray();
         }
         input
+    }
+
+    /// @agent gemini-4-neon
+    fn past_panel(&self, player: &Player, step: &Step) -> Option<DVec3> {
+        if step.to.x != step.from.x && step.to.z != step.from.z {
+            return None;
+        }
+        let region = self.terrain.region();
+        let cells = [step.to, step.to + BlockPos::Y];
+        if !cells
+            .iter()
+            .any(|&pos| region.block_state(pos).is(BlockFlag::Open))
+        {
+            return None;
+        }
+        let on_z = step.to.x != step.from.x;
+        let body = player.bounds(self.motion);
+        let (body_min, body_max) = if on_z {
+            (body.min.z, body.max.z)
+        } else {
+            (body.min.x, body.max.x)
+        };
+        let center = f64::from(if on_z { step.to.z } else { step.to.x }) + 0.5;
+        for pos in cells {
+            if !region.block_state(pos).is(BlockFlag::Open) {
+                continue;
+            }
+            let offset = pos.as_dvec3();
+            for part in region.collision_shape(pos).boxes() {
+                let part = part.moved(offset);
+                let (min, max) = if on_z {
+                    (part.min.z, part.max.z)
+                } else {
+                    (part.min.x, part.max.x)
+                };
+                if max - min < 0.5 && max > body_min && min < body_max {
+                    let aside = if (min + max) * 0.5 < center {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    let mut way = (step.to - step.from).as_dvec3().with_y(0.0);
+                    if on_z {
+                        way.z = aside;
+                    } else {
+                        way.x = aside;
+                    }
+                    return Some(way);
+                }
+            }
+        }
+        None
     }
 
     /// @agent claude-opus-5-6

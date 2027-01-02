@@ -95,6 +95,16 @@ impl Puppet {
         }
     }
 
+    /// @agent gemini-4-neon
+    pub fn reset(&mut self, pos: DVec3) {
+        self.player = Player::standing_at(pos);
+        self.input = Input::default();
+        self.view = Rotation::default();
+        self.aimed = false;
+        self.trampled = 0;
+        self.refused = 0;
+    }
+
     pub fn knows_from(mut self, y: i32) -> Self {
         let region = self.world.region(MIN.with_y(y), MAX);
         self.terrain = Arc::new(self.terrain.update(region));
