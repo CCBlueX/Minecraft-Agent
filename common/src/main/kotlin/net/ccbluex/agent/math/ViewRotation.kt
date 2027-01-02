@@ -48,6 +48,13 @@ public data class ViewRotation(public val yRot: Float, public val xRot: Float) {
             )
         }
 
+    /**
+     * The angle to the way [other] looks, in degrees.
+     *
+     * From LiquidBounce: [Rotation.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/utils/aiming/data/Rotation.kt#L120-L128)
+     */
+    internal fun degreesTo(other: ViewRotation): Double = Math.toDegrees(viewVector.angleTo(other.viewVector))
+
     public companion object {
         @JvmField
         public val ZERO: ViewRotation = ViewRotation(0f, 0f)

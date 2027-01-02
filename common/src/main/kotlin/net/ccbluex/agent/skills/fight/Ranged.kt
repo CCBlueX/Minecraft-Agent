@@ -20,10 +20,14 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.isGoldenApple
+import net.ccbluex.agent.skills.shoot.AimControl
+import net.ccbluex.agent.skills.shoot.Clearance
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.LivingEntity
+import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
@@ -47,7 +51,9 @@ internal object Ranged {
 }
 
 /**
- * Draws the bow on a target out of melee range and shoots where it will be.
+ * Draws the bow on a target out of melee range and shoots where it will be, once the body has turned that way. A shot
+ * at a player also waits until the [AimControl] of the fight is sure where to aim, as long as the fighter has the
+ * patience. It does not wait for a likely hit, which would cost more hits than it brings.
  *
  * @agent claude-opus-5-5
  */
@@ -56,6 +62,12 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     private var since = 0L
     private var draw = 0
     private var shot = false
+
+    /**
+     * Where to look for an arrow at [aimedAt] that leaves next tick, without the noise of the hand.
+     */
+    private var view: ViewRotation? = null
+    private var aimedAt: LivingEntity? = null
 
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
@@ -68,17 +80,40 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         if (fight.hands.hold { it.isOf(Items.BOW) }) fight.body.startUsingItem(InteractionHand.MAIN_HAND)
         since = fight.tick
         draw = fight.slow(20, 40)
+        aimedAt = null
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
         if (fight.horizontalDistance() < ABORT_RANGE) return false
-        fight.lookAt(fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), SPEED, GRAVITY), 2.0)
-        if (fight.tick - since < draw) return true
+        if (target !== aimedAt) view = null
+        aimedAt = target
+        val overdrawnTicks = (fight.tick - since).toInt() - draw
+        val isWaiting = overdrawnTicks < 0 || isWorthWaiting(fight, target, overdrawnTicks)
+        val aim = (target as? Player)?.takeIf { overdrawnTicks >= -AIM_TICKS }
+            ?.let { fight.aimControl?.aimAt(it, draw, Clearance.ANY) }
+        val wanted = aim?.rotation
+            ?: fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), Shot.ARROW.speed, Shot.ARROW.gravity)
+        view = wanted
+        fight.lookAt(wanted, 2.0)
+        if (isWaiting) return true
         fight.body.releaseUsingItem()
         shot = true
         return false
+    }
+
+    private fun isWorthWaiting(fight: BuiltInFight, target: LivingEntity, overdrawnTicks: Int): Boolean {
+        if (overdrawnTicks >= PATIENCE || !fight.body.isUsingItem) return false
+        val view = view
+        if (view == null || !fight.aimed(view, tolerance = 1.0 + 3.0 * fight.skillLevel.noise)) return true
+        val aimControl = fight.aimControl
+        return aimControl != null && target is Player && aimControl.canPredict(target) &&
+            overdrawnTicks < PATIENCE * fight.personality.patience &&
+            !aimControl.isSteady(target, draw, overdrawnTicks, view)
     }
 
     override fun end(fight: BuiltInFight) {
@@ -93,10 +128,16 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         const val AIM_HEIGHT = 1.2
 
         /**
-         * A fully drawn arrow, blocks a tick.
+         * How many ticks before the bow is drawn the [AimControl] is asked where to aim, which takes it far longer than
+         * a parabola.
          */
-        const val SPEED = 3.0
-        const val GRAVITY = 0.05
+        const val AIM_TICKS = 3
+
+        /**
+         * How many ticks a drawn bow waits at most: for the body to turn, and in the hands of the most patient fighter
+         * for a steady aim.
+         */
+        const val PATIENCE = 40
     }
 }
 

@@ -13,11 +13,12 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 | `native/azalea/` | - | Cargo, own workspace, pinned nightly | `native/agent` |
 | `gradle/build-logic/` | - | convention plugins and checks | - |
 
-- `common/` holds everything that runs on every game version: the `world` game types, `simulation`, `pathfinder`,
-  `navigation`, `skills` and the Bukkit layer (`net.ccbluex.agent.bukkit`: `Bots`, `Bot`, `BotBody`, `/agent`). It
-  compiles against spigot-api 1.8.8, the oldest API a supported server runs, so it links on every one. A platform
-  implements the internal `Platform` and names it in `META-INF/services/net.ccbluex.agent.bukkit.Platform`; `paper`
-  and `spigot` are friends of `common` and use its internals.
+- `common/` holds everything that runs on every game version: the `world` game types, `simulation` (a player whose keys
+  are known), `prediction` (one whose keys are not), `pathfinder`, `navigation`, `skills` and the Bukkit layer
+  (`net.ccbluex.agent.bukkit`: `Bots`, `Bot`, `BotBody`, `/agent`). It compiles against spigot-api 1.8.8, the oldest
+  API a supported server runs, so it links on every one. A platform implements the internal `Platform` and names it in
+  `META-INF/services/net.ccbluex.agent.bukkit.Platform`; `paper` and `spigot` are friends of `common` and use its
+  internals.
 - `common` sees only the game types of `world` (Mojang names); `checkGameClasses` fails on `net.minecraft`,
   `com.mojang` or `org.bukkit.craftbukkit` in its main sources or classes. An adapter converts at the boundary with
   `toAgent()`/`toMinecraft()`; hosts call `defineGameTypes()` once the registries are frozen.
@@ -95,6 +96,8 @@ timeout 900 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmarg
 
 - `build` runs the unit tests, the ABI check (`api/*.api`), `checkLicenseHeaders`, `checkGameClasses` and
   `checkClientClasses`.
+- `:common:test --tests '*HitRateTest' -i` prints how many arrows hit players who run, strafe, jump and bridge, by
+  distance and with fixed seeds.
 - `runSmoke` builds a course on a flat 1.8.8 world, logs one `SMOKE PASS`/`SMOKE FAIL` line per check and stops the
   server; count those lines.
 - Game clients and servers run with `-Xmx2g` (set by the build) and a hard timeout; `runClientGameTest` has a
