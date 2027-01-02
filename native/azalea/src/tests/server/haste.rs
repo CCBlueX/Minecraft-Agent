@@ -17,30 +17,14 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use azalea::app::{App, Last, Plugin};
-use azalea::core::tick::GameTick;
-use azalea::ecs::prelude::*;
+use crate::timer::Timer;
+use azalea::app::{App, Plugin};
 use std::env;
-use std::time::Instant;
+use std::time::Duration;
 
 /// @agent claude-opus-5-6
 pub struct HastePlugin {
     pub rate: u32,
-}
-
-/// @agent claude-opus-5-6
-#[derive(Resource)]
-struct Haste {
-    rate: u32,
-    since: Instant,
-    ticks: u64,
-}
-
-impl Haste {
-    fn due(&self) -> u64 {
-        let due = self.since.elapsed().as_secs_f64() * f64::from(self.rate);
-        (due as u64).saturating_sub(self.ticks)
-    }
 }
 
 impl HastePlugin {
@@ -52,26 +36,7 @@ impl HastePlugin {
 
 impl Plugin for HastePlugin {
     fn build(&self, app: &mut App) {
-        if self.rate <= 20 {
-            return;
-        }
-        app.insert_resource(Haste {
-            rate: self.rate,
-            since: Instant::now(),
-            ticks: 0,
-        });
-        app.add_systems(GameTick, |mut haste: ResMut<Haste>| haste.ticks += 1);
-        app.add_systems(Last, catch_up);
-    }
-}
-
-/// @agent claude-opus-5-6
-fn catch_up(world: &mut World) {
-    let due = world.resource::<Haste>().due();
-    for _ in 0..due.min(10) {
-        world.run_schedule(GameTick);
-    }
-    if due > 10 {
-        world.resource_mut::<Haste>().ticks += due - 10;
+        let mut timer = app.world_mut().get_resource_or_init::<Timer>();
+        timer.tick = Duration::from_secs(1) / self.rate;
     }
 }

@@ -24,6 +24,7 @@ mod motion;
 mod navigation;
 mod rules;
 mod schematic;
+mod timer;
 mod vec;
 mod world;
 
@@ -45,6 +46,7 @@ use azalea::pathfinder::PathfinderPlugin;
 use azalea::physics::PhysicsPlugin;
 use motion::MotionPlugin;
 use navigation::NavigationPlugin;
+use timer::TimerPlugin;
 use world::WorldPlugin;
 
 #[cfg(test)]
@@ -64,5 +66,6 @@ impl PluginGroup for AgentPlugins {
             .add(WorldPlugin)
             .add(MotionPlugin)
             .add(NavigationPlugin)
+            .add(TimerPlugin)
     }
 }
