@@ -42,9 +42,13 @@ import net.minecraft.world.level.block.BonemealSource
 import net.minecraft.world.level.block.BonemealableBlock
 import net.minecraft.world.level.block.CocoaBlock
 import net.minecraft.world.level.block.CropBlock
+import net.minecraft.world.level.block.IcicleBlock
 import net.minecraft.world.level.block.LeverBlock
 import net.minecraft.world.level.block.NetherWartBlock
+import net.minecraft.world.level.block.PointedDripstoneBlock
+import net.minecraft.world.level.block.SpeleothemBlock
 import net.minecraft.world.level.block.SweetBerryBushBlock
+import net.minecraft.world.level.block.state.properties.SpeleothemThickness
 import net.minecraft.world.level.material.Fluids
 import java.util.concurrent.ConcurrentMap
 import java.util.concurrent.atomic.AtomicReferenceArray
@@ -95,6 +99,13 @@ internal class StateView(val handle: McBlockState) : BlockState(handle.block.toA
     override fun canOcclude(): Boolean = handle.canOcclude()
 
     override val isSolidRender: Boolean get() = handle.isSolidRender
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override val isStalagmiteTip: Boolean = (handle.block is PointedDripstoneBlock || handle.block is IcicleBlock) &&
+        handle.getValue(SpeleothemBlock.TIP_DIRECTION) == McDirection.UP &&
+        handle.getValue(SpeleothemBlock.THICKNESS) == SpeleothemThickness.TIP
 
     override fun canSurvive(level: Level, pos: BlockPos): Boolean =
         handle.canSurvive(level.toMinecraft(), pos.toMinecraft())

@@ -30,8 +30,10 @@ import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.minecraft.core.Direction
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.SpeleothemBlock
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -135,6 +137,19 @@ internal class RouteSearchTest {
         val world = TestWorld().fill(0, 0, 0, 1, 0, 0).fill(7, 0, 0, 9, 0, 0)
             .fill(2, 0, 0, 6, 0, 0, block.defaultBlockState())
         assertIs<Outcome.Failed>(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(9, 1, 0)))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @CsvSource("pointed_dripstone, UP, false", "icicle, UP, false", "pointed_dripstone, DOWN, true")
+    fun `a run drops onto no tip that points up`(name: String, tip: Direction, isFound: Boolean) {
+        val block = (Blocks::class.java.getField(name.uppercase()).get(null) as Block).defaultBlockState()
+            .setValue(SpeleothemBlock.TIP_DIRECTION, tip)
+        val world = TestWorld().fill(0, 3, 0, 1, 3, 0).fill(3, 0, -1, 9, 0, 1, block).fill(10, 0, -1, 12, 0, 1)
+        val outcome = search(world, TestWorld.feet(0, 4, 0), TestWorld.feet(11, 1, 0))
+        assertEquals(isFound, outcome is Outcome.Found)
     }
 
     @Test
