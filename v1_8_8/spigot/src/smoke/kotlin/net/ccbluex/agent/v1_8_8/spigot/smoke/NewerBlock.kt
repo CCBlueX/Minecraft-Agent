@@ -21,7 +21,7 @@ package net.ccbluex.agent.v1_8_8.spigot.smoke
 
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.v1_8_8.spigot.nativeRegistry
+import net.ccbluex.agent.v1_8_8.spigot.blockRegistry
 import net.ccbluex.agent.v1_8_8.spigot.putChunk
 import net.ccbluex.agent.v1_8_8.spigot.toNative
 import org.bukkit.World
@@ -42,7 +42,7 @@ internal fun putNewerBlock(world: World, x: Int, y: Int, z: Int): Result<Int?>? 
     chunk.sections[y shr 4].idArray[(y and 15 shl 8) or (z and 15 shl 4) or (x and 15)] = Char(ID shl 4)
     if (!NativeLibrary.isAvailable) return null
     return runCatching {
-        handle.toNative(nativeRegistry()).use {
+        handle.toNative(blockRegistry()).use {
             it.putChunk(chunk)
             it.getBlock(x, y, z)
         }

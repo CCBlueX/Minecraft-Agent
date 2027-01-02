@@ -22,11 +22,11 @@ package net.ccbluex.agent.pathfinder.level
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.InternalAgentApi
-import net.ccbluex.agent.natives.NativeRegion
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeSnapshot
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.LevelRegion
+import net.ccbluex.agent.natives.SharedSnapshot
+import net.ccbluex.agent.v26_4_1.BlockEntries
 import net.ccbluex.agent.v26_4_1.GameBlocks
-import net.ccbluex.agent.v26_4_1.NativeBlocks
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.block.BlockState
@@ -56,8 +56,8 @@ public class LevelSnapshot internal constructor(
     private val borderMaxX: Double,
     private val borderMinZ: Double,
     private val borderMaxZ: Double,
-    private val copies: NativeCopies = NativeCopies(minY, height),
-) : LevelBlocks, GameBlocks, NativeSnapshot {
+    private val copies: SectionCopies = SectionCopies(minY, height),
+) : LevelBlocks, GameBlocks, SharedSnapshot {
 
     override val blocks: BlockGetter = object : BlockGetter {
         override fun getBlockState(pos: McBlockPos): McBlockState = state(pos.x, pos.y, pos.z)
@@ -94,7 +94,7 @@ public class LevelSnapshot internal constructor(
     }
 
     @InternalAgentApi
-    override val registry: NativeRegistry get() = NativeBlocks.registry()
+    override val registry: BlockRegistry get() = BlockEntries.registry()
 
     @InternalAgentApi
     override val stateCount: Int get() = Block.BLOCK_STATE_REGISTRY.size()
@@ -117,7 +117,7 @@ public class LevelSnapshot internal constructor(
      * @agent claude-opus-5-6
      */
     @InternalAgentApi
-    override fun toNative(): NativeRegion =
+    override fun toNative(): LevelRegion =
         copies.region(sections) { it.setBorder(borderMinX, borderMinZ, borderMaxX, borderMaxZ) }
 
     /**

@@ -12,7 +12,7 @@ Kotlin library for Minecraft 26.4.1 (Mojang names, Java 25). Group `net.ccbluex`
 |---|---|
 | `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; predicting player movement (`PlayerMotion`, `SimulatedPlayer`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
 | `minecraft-agent-adapter` | The libraries on Minecraft 26.4.1: `toAgent()`/`toMinecraft()`, `defineGameTypes()` |
-| `minecraft-agent-natives` | The library written in Rust, for Windows, Linux and macOS; `NativeLibrary.load` with a `NativeListener` downloads it instead (releases only) |
+| `minecraft-agent-natives` | The library written in Rust, for Windows, Linux and macOS; `NativeLibrary.load` with a `LibraryListener` downloads it instead (releases only) |
 | `minecraft-agent-fabric` | The local player as a body (Fabric mod) |
 | `minecraft-agent-paper` | Server bots on Paper 26.4.1 (plugin `MinecraftAgent`) |
 | `minecraft-agent-spigot` | Server bots on Spigot 1.8.8 (plugin `MinecraftAgent`) |
