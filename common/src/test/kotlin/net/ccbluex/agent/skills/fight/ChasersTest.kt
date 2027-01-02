@@ -34,10 +34,18 @@ import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockState
+import net.minecraft.world.effect.MobEffectInstance
+import net.minecraft.world.effect.MobEffects
+import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
 import java.util.Random
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
@@ -92,6 +100,45 @@ class ChasersTest {
     fun `nobody backs off where all sides end in the void`() {
         val chasers = chasers(Vec3(-0.5, 64.0, 3.0), Vec3(1.5, 64.0, 3.0), size = 5)
         assertEquals(0.0, chasers.danger(ahead, isSprinting = true))
+    }
+
+    @Test
+    fun `opponents with a speed effect get there sooner`() {
+        val plain = duelOn(Blocks.STONE)
+        val fast = duelOn(Blocks.STONE) { level, at ->
+            level.playerNamed("Other$at", at).apply { addEffect(MobEffectInstance(MobEffects.SPEED, 200, 1)) }
+        }
+        assertTrue(fast > plain, "fast $fast, plain $plain")
+    }
+
+    @Test
+    fun `opponents on ice take longer to get going`() {
+        val stone = duelOn(Blocks.STONE)
+        val ice = duelOn(Blocks.ICE)
+        assertTrue(ice < stone, "ice $ice, stone $stone")
+    }
+
+    @Test
+    fun `mobs run slower than players of the same movement speed`() {
+        val players = duelOn(Blocks.STONE)
+        val mobs = duelOn(Blocks.STONE) { level, at ->
+            ArmorStand(level, at.x, at.y, at.z).apply {
+                setOnGround(true)
+                assertNotNull(getAttribute(Attributes.MOVEMENT_SPEED)).baseValue = 0.1
+            }
+        }
+        assertTrue(mobs < players, "mobs $mobs, players $players")
+    }
+
+    private fun duelOn(
+        floor: Block,
+        opponent: (TestLevel, Vec3) -> LivingEntity = { level, at -> level.playerNamed("Other$at", at) },
+    ): Double {
+        val level = TestLevel(TestWorld().fill(-30, 63, -30, 30, 63, 30, floor.defaultBlockState()))
+        val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5))
+        val others = listOf(-0.5, 1.5).map { opponent(level, Vec3(it, 64.0, 5.5)).toAgent() }
+        val fight = BuiltInFight(FakeAgentBody(me), SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT)
+        return Chasers(fight, others).danger(Vec3.ZERO, isSprinting = false)
     }
 
     /** @agent gemini-4-neon */
