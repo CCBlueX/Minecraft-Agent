@@ -113,11 +113,14 @@ private class WaterScan(private val terrain: BlockGrid) {
         motion.deltaZ += impulse.z
     }
 
-    private fun waterCameraHeight(bx: Int, by: Int, bz: Int, fluid: FluidState, height: Double): Double {
-        if (!fluid.isSource) return height
-        val aboveShape = terrain.shape(bx, by + 1, bz)
-        return if (!aboveShape.isEmpty && aboveShape.min(Direction.Axis.Y) == 0.0) 1.0 else height
-    }
+    /**
+     * FluidState.getHeightForCamera
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private fun waterCameraHeight(bx: Int, by: Int, bz: Int, fluid: FluidState, height: Double): Double =
+        if (fluid.isSource && terrain.isFaceSturdy(bx, by + 1, bz, Direction.DOWN)) 1.0 else height
 
     private fun isStillPool(bx: Int, by: Int, bz: Int, fluid: FluidState): Boolean {
         if (!fluid.isSource) return false

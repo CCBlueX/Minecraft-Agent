@@ -27,6 +27,7 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.BubbleColumnBlock
 import net.minecraft.world.level.block.LiquidBlock
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -134,5 +135,22 @@ internal class FluidMotionTest {
         }
         assertTrue(sink(Blocks.STONE) < free - 0.01)
         assertEquals(sink(Blocks.STONE), sink(Blocks.PACKED_ICE))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `only a block that closes the water below it lifts the surface to the eyes`() {
+        fun swims(above: Block): Boolean {
+            val grid = Grid.flat().fill(0, 1, 0, 2, 2, 0, Blocks.WATER.defaultBlockState().toAgent())
+                .fill(0, 3, 0, 2, 3, 0, above.defaultBlockState().toAgent())
+            val motion = PlayerMotion(grid)
+            motion.reset(Vec3(0.5, 1.3, 0.5), Vec3.ZERO, onGround = false, isSprinting = true)
+            motion.tick(-90f, 1, 0, jump = false, sprint = true)
+            return motion.isSwimming
+        }
+        assertFalse(swims(Blocks.LADDER))
+        assertTrue(swims(Blocks.STONE))
     }
 }
