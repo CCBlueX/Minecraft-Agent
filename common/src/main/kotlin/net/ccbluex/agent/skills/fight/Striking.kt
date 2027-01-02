@@ -219,12 +219,14 @@ internal class Striking(private val fight: BuiltInFight) {
      * Hits [entity] with what the main hand holds, as a click does; nothing when a block stands in between
      * ([net.ccbluex.agent.navigation.Navigator.canHit]) or the look the server has misses its hitbox, which
      * anticheats flag.
+     *
+     * @agent gemini-4-neon
      */
     fun strike(entity: Entity) {
         if (!fight.navigator.canHit(entity) || !body.picks(entity, fight.maxReach() + 3.0)) return
         val tick = fight.tick
         val living = entity as? LivingEntity
-        if (living != null && (living === fight.target || living in fight.flankers)) {
+        if (living != null && (living === fight.target || living === fight.focus || living in fight.flankers)) {
             pending = Pending(living, tick, life(living), living.hurtTime)
         }
         body.attack(entity)

@@ -280,4 +280,47 @@ class CombatTacticsTest {
 
         assertEquals(attacker.id, attacked.firstOrNull(), "Expected defensive peel hit on attacker inside reach")
     }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `a hit on a non-target focus counts in stats and triggers w-tap`() {
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            yRot = 0f
+            setOnGround(true)
+            inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+        }
+        val primary = level.playerNamed("Primary", Vec3(0.5, 1.0, 4.0)).apply { health = 20f; setOnGround(true) }
+        val weak = level.playerNamed("Weak", Vec3(0.5, 1.0, 2.5)).apply {
+            yRot = 180f
+            health = 8f
+            setOnGround(true)
+        }
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                if (target.id == weak.id) {
+                    weak.hurtTime = 10
+                    weak.health = 4f
+                }
+            }
+        }
+        val rules = Rules.DEFAULT.copy(reaction = 0.0, crits = false, wtapChance = 1.0)
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        fight.engage(primary.toAgent())
+        fight.damaged(agent, weak.toAgent())
+
+        fight.tick(agent)
+        assertEquals(weak.id, fight.focus?.id)
+        assertEquals(1, fight.stats.hits, "Expected hit on non-target focus to count in stats")
+        assertTrue(fight.stats.damageDealt >= 4.0, "Expected focus hit damage to be tallied")
+
+        weak.setPos(0.5, 1.0, 4.2)
+        fight.tick(agent)
+        assertTrue(fight.forward <= 0f, "Expected w-tap after landing a hit on non-target focus")
+    }
 }
