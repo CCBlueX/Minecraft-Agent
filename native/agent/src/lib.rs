@@ -17,6 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+#![forbid(unsafe_code)]
+
 pub mod math;
 pub mod simulation;
 #[cfg(any(test, feature = "testing"))]
