@@ -19,6 +19,7 @@
 package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.route.NearDestination
@@ -107,7 +108,8 @@ internal class Course(
         return BlockPos.betweenClosed(lowest, highest).all {
             isHarmless(it.x, it.y, it.z) &&
                 (it.y < feet || terrain.state(it.x, it.y, it.z).fluidState.isEmpty) &&
-                (motion.onGround || motion.y >= it.y + HONEY_TOP || !isHoney(it.x, it.y, it.z))
+                (motion.onGround || !isHoney(it.x, it.y, it.z) ||
+                    motion.y >= it.y + terrain.shape(it.x, it.y, it.z).max(Direction.Axis.Y))
         }
     }
 
@@ -141,7 +143,6 @@ internal class Course(
          */
         const val INSIDE = 1.0E-5
         const val REST_TICKS = 40
-        const val HONEY_TOP = 0.9375
         val HONEY = Block.of("honey_block")
     }
 }
