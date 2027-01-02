@@ -44,6 +44,7 @@ import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.core.component.DataComponents
+import net.minecraft.resources.ResourceKey
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
@@ -53,6 +54,8 @@ import net.minecraft.world.item.alchemy.PotionContents
 import net.minecraft.world.item.alchemy.Potions
 import net.minecraft.world.item.component.Consumable
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.dimension.BuiltinDimensionTypes
+import net.minecraft.world.level.dimension.DimensionType
 import java.util.Random
 import java.util.UUID
 import kotlin.math.abs
@@ -424,25 +427,28 @@ internal class DuelKitsTest {
 
     /** @agent claude-opus-5-6 */
     @Test
-    fun `anchor goes no further than the block interaction range`() {
-        val level = TestLevel(TestWorld.flat())
-        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
-            inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 8))
-            inventory.setItem(2, ItemStack(Items.GLOWSTONE, 16))
+    fun `anchor goes only where it explodes and no further than the block interaction range`() {
+        fun skill(
+            range: Double = 4.5,
+            dimensionType: ResourceKey<DimensionType> = BuiltinDimensionTypes.OVERWORLD,
+        ): Skill? {
+            val level = TestLevel(TestWorld.flat(), dimensionType)
+            val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+                inventory.setItem(1, ItemStack(Items.RESPAWN_ANCHOR, 8))
+                inventory.setItem(2, ItemStack(Items.GLOWSTONE, 16))
+                getAttribute(Attributes.BLOCK_INTERACTION_RANGE)?.baseValue = range
+            }
+            val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5))
+            val body = FakeAgentBody(me).apply { attackStrength = 0.2f }
+            val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), reaction = 0.0)
+            val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+            fight.engage(rival.toAgent())
+            fight.tick(testAgent(body))
+            return fight.runner.active?.kind
         }
-        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5))
-        val body = FakeAgentBody(me).apply { attackStrength = 0.2f }
-        val rules = Kits.CRYSTAL.rules.copy(skills = setOf(Skill.ANCHOR), reaction = 0.0)
-        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
-        fight.engage(rival.toAgent())
-        fight.tick(testAgent(body))
-        assertEquals(Skill.ANCHOR, fight.runner.active?.kind)
-
-        me.getAttribute(Attributes.BLOCK_INTERACTION_RANGE)?.baseValue = 2.0
-        val shortFight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
-        shortFight.engage(rival.toAgent())
-        shortFight.tick(testAgent(body))
-        assertNotEquals(Skill.ANCHOR, shortFight.runner.active?.kind)
+        assertEquals(Skill.ANCHOR, skill())
+        assertNull(skill(dimensionType = BuiltinDimensionTypes.NETHER))
+        assertNull(skill(range = 2.0))
     }
 
     /** @agent gemini-4-neon */
@@ -642,7 +648,7 @@ internal class DuelKitsTest {
 
     /** @agent gemini-4-neon */
     @Test
-    fun `anchor nearbyThreat ignores anchors in the nether and skips scanning on 1_8`() {
+    fun `anchor nearbyThreat ignores anchors that set a spawn and skips scanning on 1_8`() {
         val world = TestWorld.flat().set(0, 1, 2, Blocks.RESPAWN_ANCHOR.defaultBlockState())
         val level = TestLevel(world)
         val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { setOnGround(true) }
@@ -655,13 +661,8 @@ internal class DuelKitsTest {
             "Expected Overworld anchor closer to fighter than rival to count as a threat",
         )
 
-        var netherReads = 0
         val netherLevel = object : Level by base.level {
-            override val respawnAnchorWorks: Boolean = true
-            override fun getBlockState(pos: BlockPos): BlockState {
-                netherReads++
-                return base.level.getBlockState(pos)
-            }
+            override fun respawnAnchorWorks(pos: BlockPos): Boolean = true
         }
         val netherBody = object : AgentBody by base {
             override val level: Level = netherLevel
@@ -671,7 +672,6 @@ internal class DuelKitsTest {
             Anchor.nearbyThreat(netherFight, me.toAgent().position(), rival.toAgent()),
             "Expected anchors in the Nether not to count as an explosion threat",
         )
-        assertEquals(0, netherReads, "Expected Nether anchor threat check to skip block scan")
 
         var v18Reads = 0
         val v18Level = object : Level by base.level {

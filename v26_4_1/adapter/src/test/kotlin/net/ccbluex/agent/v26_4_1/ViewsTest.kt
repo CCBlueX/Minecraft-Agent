@@ -19,11 +19,13 @@
 
 package net.ccbluex.agent.v26_4_1
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.world.Level
+import net.minecraft.world.attribute.EnvironmentAttributes
 import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import org.junit.jupiter.api.Test
@@ -77,8 +79,18 @@ class ViewsTest {
         val arena = TestLevel(TestWorld.flat(), BuiltinDimensionTypes.NETHER).toAgent()
 
         assertEquals(Level.OVERWORLD, arena.dimension())
-        assertTrue(arena.respawnAnchorWorks)
-        assertFalse(TestLevel(TestWorld.flat()).toAgent().respawnAnchorWorks)
+        assertTrue(arena.respawnAnchorWorks(BlockPos.ZERO))
+        assertFalse(TestLevel(TestWorld.flat()).toAgent().respawnAnchorWorks(BlockPos.ZERO))
+    }
+
+    @Test
+    fun `respawn anchors work where the biome says so`() {
+        val level = TestLevel(TestWorld.flat()) {
+            addPositionalLayer(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS) { works, pos, _ -> works || pos.x > 8 }
+        }.toAgent()
+
+        assertFalse(level.respawnAnchorWorks(BlockPos.ZERO))
+        assertTrue(level.respawnAnchorWorks(BlockPos(16, 0, 0)))
     }
 
     private fun assertFreed(create: () -> Any) {

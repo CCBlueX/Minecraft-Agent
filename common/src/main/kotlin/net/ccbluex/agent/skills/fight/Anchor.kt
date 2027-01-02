@@ -57,7 +57,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         val dist = fight.distance()
-        if (dist > RANGE || fight.body.level.respawnAnchorWorks || !fight.player.onGround()) return false
+        if (dist > RANGE || !fight.player.onGround()) return false
         val closeReady = dist < 3.2 && target.hurtTime == 0 && fight.body.attackStrength >= 0.65f
         if (fight.canFinish(target) || closeReady || !fight.hands.has { it.isOf(Items.GLOWSTONE) }) return false
         val spot = spot(fight) ?: return false
@@ -83,7 +83,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         val cells = Blasts.around(Building.landing(fight, target)).filter { cell ->
             val isFree = anchors && Building.air(fight, cell) && Building.solid(fight, cell.below()) &&
                 !Building.occupied(fight, cell, 1)
-            (isFree || isAnchor(fight, cell)) && fight.mayPlace(cell)
+            (isFree || isAnchor(fight, cell)) && fight.mayPlace(cell) && !fight.body.level.respawnAnchorWorks(cell)
         }
         return Blasts.best(fight, cells) { fight.blast(Vec3.atCenterOf(it), target, isCovered = false) }
     }
@@ -215,7 +215,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         fun nearbyThreat(fight: BuiltInFight, here: Vec3, target: LivingEntity): Vec3? {
             if (fight.runner.active?.kind == Skill.ANCHOR || Skill.ANCHOR !in fight.rules.skills) return null
             val level = fight.body.level
-            if (fight.body.isCombat1_8 || level.mechanics == Mechanics.V1_8 || level.respawnAnchorWorks) return null
+            if (fight.mechanics == Mechanics.V1_8) return null
             val feet = fight.player.blockPosition()
             val targetPos = target.position()
             for (dx in -3..3) for (dz in -3..3) {
@@ -224,10 +224,11 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
             return null
         }
 
+        /** @agent claude-opus-5-6 */
         private fun anchorThreatInColumn(level: Level, base: BlockPos, here: Vec3, targetPos: Vec3): Vec3? {
             for (dy in 0..1) {
                 val pos = base.above(dy)
-                if (!level.getBlockState(pos).`is`(Blocks.RESPAWN_ANCHOR)) continue
+                if (!level.getBlockState(pos).`is`(Blocks.RESPAWN_ANCHOR) || level.respawnAnchorWorks(pos)) continue
                 val center = Vec3.atCenterOf(pos)
                 val selfDist = center.distanceTo(here)
                 if (selfDist < 4.5 && selfDist <= center.distanceTo(targetPos) + 0.6) return center

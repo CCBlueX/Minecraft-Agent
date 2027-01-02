@@ -3636,7 +3636,6 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public fun getHeight (II)I
 	public abstract fun getHeight (Lnet/ccbluex/agent/world/Heightmap;II)I
 	public fun getMechanics ()Lnet/ccbluex/agent/world/Mechanics;
-	public fun getRespawnAnchorWorks ()Z
 	public abstract fun getRespawnPos ()Lnet/ccbluex/agent/math/BlockPos;
 	public abstract fun getWorldBorder ()Lnet/ccbluex/agent/world/WorldBorder;
 	public abstract fun hasCeiling ()Z
@@ -3650,6 +3649,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public fun noBlockCollision (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Z
 	public fun placedState (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/BlockHitResult;Lnet/ccbluex/agent/math/ViewRotation;)Lnet/ccbluex/agent/world/block/BlockState;
 	public abstract fun players ()Ljava/util/List;
+	public fun respawnAnchorWorks (Lnet/ccbluex/agent/math/BlockPos;)Z
 	public abstract fun signs (II)Ljava/util/Map;
 	public abstract fun snapshot (IIIIII)Lnet/ccbluex/agent/world/LevelBlocks;
 }

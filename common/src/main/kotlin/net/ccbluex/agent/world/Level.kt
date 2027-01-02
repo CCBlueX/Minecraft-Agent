@@ -90,12 +90,11 @@ public interface Level : BlockGetter {
     public fun dimension(): String
 
     /**
-     * Whether a respawn anchor sets a spawn here; where it does not, a charged one explodes when used.
+     * Whether a respawn anchor at [pos] sets a spawn; where it does not, a charged one explodes when used.
      *
      * @agent claude-opus-5-6
      */
-    public val respawnAnchorWorks: Boolean
-        get() = dimension() == NETHER
+    public fun respawnAnchorWorks(pos: BlockPos): Boolean = dimension() == NETHER
 
     public fun hasCeiling(): Boolean
 

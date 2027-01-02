@@ -98,6 +98,7 @@ import net.ccbluex.agent.math.Vec3 as AgentVec3
 public class TestLevel @JvmOverloads constructor(
     private val world: TestWorld,
     dimensionType: ResourceKey<DimensionType> = BuiltinDimensionTypes.OVERWORLD,
+    attributes: EnvironmentAttributeSystem.Builder.() -> Unit = {},
 ) : Level(
     LEVEL_DATA,
     Level.OVERWORLD,
@@ -111,7 +112,10 @@ public class TestLevel @JvmOverloads constructor(
     private val border = WorldBorder()
     private val plains: Holder<Biome> = registries.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS)
     private val tickRates = TickRateManager()
-    private val attributes = EnvironmentAttributeSystem.builder().build()
+    private val attributes = EnvironmentAttributeSystem.builder()
+        .addConstantLayer(dimensionType().attributes())
+        .apply(attributes)
+        .build()
 
     /**
      * @agent claude-opus-5-6
