@@ -29,6 +29,7 @@ import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.farm.Crops
 import net.ccbluex.agent.skills.farm.Farm
 import net.ccbluex.agent.skills.farm.farm
+import net.ccbluex.agent.skills.farm.hasRipeCrop
 import net.ccbluex.agent.skills.gather.nearestBlocks
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.skills.useItemOn
@@ -65,11 +66,6 @@ private enum class RowCrop(val item: Item, val kind: BlockKind) {
 }
 
 private val BAMBOO_SAPLING = Block.of("bamboo_sapling")
-private val OVERFLOW = setOf(
-    Items.BAMBOO, Items.SUGAR_CANE, Items.CACTUS, Items.KELP, Items.DRIED_KELP,
-    Items.WHEAT, Items.MELON_SLICE, Items.PUMPKIN, Items.CARROT, Items.POTATO,
-)
-
 private fun isStalk(state: BlockState): Boolean =
     RowCrop.entries.any { state.`is`(it.kind) } || state.`is`(Blocks.KELP) || state.`is`(BlockKind.KELP_PLANT)
 
@@ -88,12 +84,8 @@ internal fun Level.harvestableStalks(center: BlockPos, range: Double): List<Bloc
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal fun Session.hasRipeCrops(): Boolean {
-    val level = agent.body.level
-    return level.nearestBlocks(center, options.farm.range.toInt(), 6, 1) { pos, state ->
-        Crops.isRipe(level, pos, state)
-    }.isNotEmpty()
-}
+internal fun Session.hasRipeCrops(): Boolean =
+    agent.hasRipeCrop(options.farm.range.toInt(), depth = 6, center = center)
 
 /**
  * Cuts the stalks, closes gaps in their rows and harvests the other crops; how much it harvested.
@@ -113,11 +105,11 @@ internal suspend fun Session.harvestCrops(): Int {
         waitTicks(1)
     }
     if (options.farm.replantGaps) replantGaps(around)
-    val others = level.nearestBlocks(around, range.toInt(), 4, 1) { pos, state ->
+    val others = level.nearestBlocks(around, range.toInt(), 6, 1) { pos, state ->
         Crops.isRipe(level, pos, state) && !isStalk(state)
     }
     if (abort.asBoolean || others.isEmpty()) return harvested
-    val area = AABB(around).inflate(range, 4.0, range)
+    val area = AABB(around).inflate(range, 6.0, range)
     return harvested + agent.farm(Farm(area = area, chest = stash.chest, delayTicks = 1..2))
 }
 
@@ -230,6 +222,8 @@ internal fun Session.overflowChest(): BlockPos? {
 internal suspend fun Session.storeProduce(): Int {
     val kept = HashSet<Item>()
     return agent.atContainer(overflowChest() ?: return 0, abort) { menu ->
-        agent.depositStacks(menu, abort) { it.item.item in OVERFLOW && !kept.add(it.item.item) }
+        agent.depositStacks(menu, abort) {
+            (Crops.isProduce(it.item) || it.item.`is`(Items.DRIED_KELP)) && !kept.add(it.item.item)
+        }
     }
 }

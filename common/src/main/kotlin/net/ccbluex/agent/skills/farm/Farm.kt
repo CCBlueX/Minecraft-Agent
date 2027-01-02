@@ -19,10 +19,12 @@
 
 package net.ccbluex.agent.skills.farm
 
+import java.util.function.BiPredicate
 import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.world.block.BlockState
 
 /**
  * A farm an agent tends: the [area] its crops, soil and drops lie in, and what it may do there besides harvesting.
@@ -37,7 +39,9 @@ import net.ccbluex.agent.math.AABB
  * @property chest where its harvest goes once the inventory is full; null keeps it.
  * @property delayTicks how long it waits after each click.
  * @property boneMealDelayTicks how long it waits between two uses of bone meal.
+ * @property canHarvest which of the ripe crops it may harvest.
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 public data class Farm @JvmOverloads constructor(
@@ -54,4 +58,5 @@ public data class Farm @JvmOverloads constructor(
     public val chest: BlockPos? = null,
     public val delayTicks: IntRange = 2..4,
     public val boneMealDelayTicks: IntRange = 0..0,
+    public val canHarvest: BiPredicate<BlockPos, BlockState> = BiPredicate { _, _ -> true },
 )

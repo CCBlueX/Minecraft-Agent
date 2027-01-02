@@ -57,17 +57,21 @@ import net.ccbluex.agent.world.item.Items
 import java.util.function.IntConsumer
 
 /**
- * Returns whether any ripe crop sits within [range] blocks around the player.
+ * Whether any ripe crop stands within [range] blocks across and [depth] up and down of [center].
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
 @JvmOverloads
-public fun Agent.hasRipeCrop(range: Int = 16): Boolean {
+public fun Agent.hasRipeCrop(
+    range: Int = 16,
+    depth: Int = range,
+    center: BlockPos = body.player.blockPosition(),
+): Boolean {
     val level = body.level
-    val center = body.player.blockPosition()
-    val minY = maxOf(level.minY, center.y - range)
-    val maxY = minOf(level.maxY, center.y + range)
+    val minY = maxOf(level.minY, center.y - depth)
+    val maxY = minOf(level.maxY, center.y + depth)
     for (x in center.x - range..center.x + range) {
         val cx = SectionPos.blockToSectionCoord(x)
         for (z in center.z - range..center.z + range) {

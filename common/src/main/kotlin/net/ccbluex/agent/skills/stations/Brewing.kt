@@ -20,8 +20,8 @@
 package net.ccbluex.agent.skills.stations
 
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
@@ -29,15 +29,15 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.craft.countCraftable
 import net.ccbluex.agent.skills.craft.craftUpTo
-import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.farm.Crops
+import net.ccbluex.agent.skills.farm.Farm
+import net.ccbluex.agent.skills.farm.farm
 import net.ccbluex.agent.skills.gather.meetsSource
 import net.ccbluex.agent.skills.goTo
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.skills.standStill
-import net.ccbluex.agent.skills.useItemOn
 import net.ccbluex.agent.tick.tickConditional
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.world.ContainerMenu
@@ -56,8 +56,6 @@ import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
 import java.util.function.Predicate
 import net.ccbluex.agent.world.item.isPotionOf
-
-private val SOUL_SAND = Block.of("soul_sand")
 
 /**
  * Brews potions of the [targets] it carries fewer than [minPerTarget] of, at a brewing stand. Fills bottles at water
@@ -99,7 +97,7 @@ public class Brewing @JvmOverloads constructor(
         val target = nextTarget(agent) ?: return 0
         val inventory = agent.body.player.inventory
         agent.fillBottles(center, range, 3 - inventory.stacks.count { it.isBaseBottle }, abort)
-        if (inventory.countItem(Items.NETHER_WART) <= 0) agent.harvestWart(ripeWart(agent, center).take(4), abort)
+        if (inventory.countItem(Items.NETHER_WART) <= 0) harvestWart(agent, center, abort)
         agent.craftUpTo(Items.BLAZE_POWDER, powderFor(agent.body.level, target), abort)
         return block.use(agent, center, abort) { brew(inventory, target) }
     }
@@ -151,6 +149,19 @@ public class Brewing @JvmOverloads constructor(
 
     private fun powderFor(level: Level, target: MobEffect): Int =
         (if (level.mechanics == Mechanics.V1_8) 0 else 1) + if (REAGENTS[target] == Items.BLAZE_POWDER) 1 else 0
+
+    private suspend fun harvestWart(agent: Agent, center: BlockPos, abort: BooleanSupplier): Int {
+        val inventory = agent.body.player.inventory
+        val farm = Farm(
+            area = AABB(center).inflate(range, 4.0, range),
+            pickUp = ItemMatch.of(Items.NETHER_WART),
+            canHarvest = { pos, state ->
+                state.`is`(BlockKind.NETHER_WART) && canModify.test(pos) && !abort.asBoolean &&
+                    inventory.countItem(Items.NETHER_WART) < 4
+            },
+        )
+        return agent.farm(farm)
+    }
 
     private fun ripeWart(agent: Agent, center: BlockPos): List<BlockPos> =
         agent.body.level.ripeWart(center, range).filter(canModify::test)
@@ -247,31 +258,4 @@ private suspend fun Agent.fillBottle(water: BlockPos, abort: BooleanSupplier): B
     }
     waitTicks(1)
     return inventory.countItem(Items.GLASS_BOTTLE) < before
-}
-
-/**
- * Digs the [ripe] nether wart, picks it up and plants it again.
- *
- * @agent gemini-4-neon
- * @agent claude-opus-5-6
- */
-private suspend fun Agent.harvestWart(ripe: List<BlockPos>, abort: BooleanSupplier) {
-    val inventory = body.player.inventory
-    val level = body.level
-    for (pos in ripe) {
-        if (abort.asBoolean || !body.player.isAlive) return
-        val before = inventory.countItem(Items.NETHER_WART)
-        if (!dig(pos, forDrops = true)) continue
-        fun hasPickedUp() = inventory.countItem(Items.NETHER_WART) > before
-        if (!hasPickedUp()) {
-            goTo(Vec3.atBottomCenterOf(pos), 0.7)
-            tickConditional(20) { abort.asBoolean || hasPickedUp() }
-        }
-        val slot = inventory.slotOf(ItemMatch.of(Items.NETHER_WART))
-        val canPlant = level.getBlockState(pos).isAir && level.getBlockState(pos.below()).`is`(SOUL_SAND)
-        if (slot < 0 || !canPlant || abort.asBoolean) continue
-        useItemOn(slot, pos.below(), Direction.UP) {
-            level.getBlockState(pos).`is`(BlockKind.NETHER_WART) || abort.asBoolean
-        }
-    }
 }

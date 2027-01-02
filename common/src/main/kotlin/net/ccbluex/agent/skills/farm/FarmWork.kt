@@ -78,7 +78,8 @@ private fun Agent.collectBlockWork(
         if (state.isAir) continue
         val pos = cursor.immutable()
         val entry = when {
-            Crops.isRipe(level, pos, state) -> Work.Harvest(pos) to Vec3.atCenterOf(pos)
+            Crops.isRipe(level, pos, state) ->
+                if (farm.canHarvest.test(pos, state)) Work.Harvest(pos) to Vec3.atCenterOf(pos) else null
             fertilizes && Crops.isFertile(level, pos, state) -> Work.Fertilize(pos) to Vec3.atCenterOf(pos)
             sows && (state.`is`(BlockTags.SUPPORTS_CROPS) || state.`is`(BlockTags.SUPPORTS_NETHER_WART)) ->
                 seedFor(pos, seeds)?.let { Work.Sow(pos, it) to Vec3.atCenterOf(pos.above()) }
