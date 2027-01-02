@@ -3465,10 +3465,10 @@ public final class net/ccbluex/agent/skills/shoot/Aim {
 	public final fun getRotation ()Lnet/ccbluex/agent/math/ViewRotation;
 }
 
-public final class net/ccbluex/agent/skills/shoot/Archer {
+public final class net/ccbluex/agent/skills/shoot/AimControl {
 	public fun <init> (Lnet/ccbluex/agent/skills/AgentBody;)V
-	public fun <init> (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/shoot/ArcherOptions;)V
-	public synthetic fun <init> (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/shoot/ArcherOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/shoot/AimOptions;)V
+	public synthetic fun <init> (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/shoot/AimOptions;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;I)Lnet/ccbluex/agent/skills/shoot/Aim;
 	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;)Lnet/ccbluex/agent/skills/shoot/Aim;
 	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;I)Lnet/ccbluex/agent/skills/shoot/Aim;
@@ -3477,8 +3477,8 @@ public final class net/ccbluex/agent/skills/shoot/Archer {
 	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;Lnet/ccbluex/agent/skills/shoot/Clearance;)Lnet/ccbluex/agent/skills/shoot/Aim;
 	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;Lnet/ccbluex/agent/skills/shoot/Clearance;I)Lnet/ccbluex/agent/skills/shoot/Aim;
 	public final fun aimAt (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;Lnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;)Lnet/ccbluex/agent/skills/shoot/Aim;
-	public static synthetic fun aimAt$default (Lnet/ccbluex/agent/skills/shoot/Archer;Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/shoot/Aim;
-	public static synthetic fun aimAt$default (Lnet/ccbluex/agent/skills/shoot/Archer;Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;Lnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/shoot/Aim;
+	public static synthetic fun aimAt$default (Lnet/ccbluex/agent/skills/shoot/AimControl;Lnet/ccbluex/agent/world/entity/Player;ILnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/shoot/Aim;
+	public static synthetic fun aimAt$default (Lnet/ccbluex/agent/skills/shoot/AimControl;Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;Lnet/ccbluex/agent/skills/shoot/Clearance;ILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/shoot/Aim;
 	public final fun blockPlaced (Lnet/ccbluex/agent/math/BlockPos;)V
 	public final fun canPredict (Lnet/ccbluex/agent/world/entity/Player;)Z
 	public final fun clear ()V
@@ -3487,25 +3487,25 @@ public final class net/ccbluex/agent/skills/shoot/Archer {
 	public final fun shouldShoot (Lnet/ccbluex/agent/world/entity/Player;IILnet/ccbluex/agent/prediction/Mixture;)Z
 	public final fun shouldShoot (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;I)Z
 	public final fun shouldShoot (Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;ILnet/ccbluex/agent/prediction/Mixture;)Z
-	public static synthetic fun shouldShoot$default (Lnet/ccbluex/agent/skills/shoot/Archer;Lnet/ccbluex/agent/world/entity/Player;IILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Z
-	public static synthetic fun shouldShoot$default (Lnet/ccbluex/agent/skills/shoot/Archer;Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;ILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Z
+	public static synthetic fun shouldShoot$default (Lnet/ccbluex/agent/skills/shoot/AimControl;Lnet/ccbluex/agent/world/entity/Player;IILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Z
+	public static synthetic fun shouldShoot$default (Lnet/ccbluex/agent/skills/shoot/AimControl;Lnet/ccbluex/agent/world/entity/Player;Lnet/ccbluex/agent/simulation/Shot;ILnet/ccbluex/agent/prediction/Mixture;ILjava/lang/Object;)Z
 	public final fun tick ()V
 	public final fun tick (Ljava/util/List;)V
-	public static synthetic fun tick$default (Lnet/ccbluex/agent/skills/shoot/Archer;Ljava/util/List;ILjava/lang/Object;)V
+	public static synthetic fun tick$default (Lnet/ccbluex/agent/skills/shoot/AimControl;Ljava/util/List;ILjava/lang/Object;)V
 }
 
-public final class net/ccbluex/agent/skills/shoot/ArcherOptions {
-	public static final field Companion Lnet/ccbluex/agent/skills/shoot/ArcherOptions$Companion;
-	public static final field DEFAULT Lnet/ccbluex/agent/skills/shoot/ArcherOptions;
+public final class net/ccbluex/agent/skills/shoot/AimOptions {
+	public static final field Companion Lnet/ccbluex/agent/skills/shoot/AimOptions$Companion;
+	public static final field DEFAULT Lnet/ccbluex/agent/skills/shoot/AimOptions;
 	public final fun getAimHeight ()Ljava/lang/Double;
 	public final fun getRequiredHitChance ()Lnet/ccbluex/agent/skills/shoot/RequiredHitChance;
 	public final fun getTeams ()Lnet/ccbluex/agent/prediction/Teams;
-	public final fun withAimHeight (Ljava/lang/Double;)Lnet/ccbluex/agent/skills/shoot/ArcherOptions;
-	public final fun withRequiredHitChance (Lnet/ccbluex/agent/skills/shoot/RequiredHitChance;)Lnet/ccbluex/agent/skills/shoot/ArcherOptions;
-	public final fun withTeams (Lnet/ccbluex/agent/prediction/Teams;)Lnet/ccbluex/agent/skills/shoot/ArcherOptions;
+	public final fun withAimHeight (Ljava/lang/Double;)Lnet/ccbluex/agent/skills/shoot/AimOptions;
+	public final fun withRequiredHitChance (Lnet/ccbluex/agent/skills/shoot/RequiredHitChance;)Lnet/ccbluex/agent/skills/shoot/AimOptions;
+	public final fun withTeams (Lnet/ccbluex/agent/prediction/Teams;)Lnet/ccbluex/agent/skills/shoot/AimOptions;
 }
 
-public final class net/ccbluex/agent/skills/shoot/ArcherOptions$Companion {
+public final class net/ccbluex/agent/skills/shoot/AimOptions$Companion {
 }
 
 public final class net/ccbluex/agent/skills/shoot/Clearance : java/lang/Enum {

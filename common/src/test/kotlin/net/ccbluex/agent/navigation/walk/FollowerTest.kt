@@ -66,6 +66,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.slf4j.LoggerFactory
 import java.util.Random
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -279,8 +280,8 @@ internal open class FollowerTest {
             opens = emptyList(),
             cost = 1.0,
         )
-        assertTrue(wantsJump(step, feet, stable = false, inWater = true))
-        assertFalse(wantsJump(step, feet.add(0.0, 1.5, 0.0), stable = false, inWater = true))
+        assertTrue(wantsJump(step, feet, stable = false, inWater = true, sprinting = false))
+        assertFalse(wantsJump(step, feet.add(0.0, 1.5, 0.0), stable = false, inWater = true, sprinting = false))
     }
 
     @Test
@@ -464,7 +465,9 @@ internal open class FollowerTest {
             .fill(6, 8, 0, 6, 8, 0)
         val start = Vec3(0.5, 9.0, 0.5)
         val goal = BlockPos(6, 9, 0)
-        val search = RouteSearch(world.terrain(), start, BlockDestination(listOf(goal)), walkAbilities(), LIMITS)
+        val search = searcher.search(
+            searcher.terrain(world), start, BlockDestination(listOf(goal)), walkAbilities(), LIMITS,
+        )
         val path = completePath(search.advanceToEnd())
         val player = TestLevel(world).player(start, -90f).apply {
             setOnGround(true)
