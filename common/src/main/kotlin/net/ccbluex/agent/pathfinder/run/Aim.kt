@@ -109,7 +109,7 @@ internal class Aim(
                 }
             }
             val target = targets[picked]
-            if (from.canIceBoost && motion.horizontalSpeed < ICE_BOOST_TARGET && random.nextInt(2) == 0) {
+            if (from.canIceBoost && motion.horizontalSpeed < 0.74 && random.nextInt(2) == 0) {
                 return headhitterHop(target, spread = 6f)
             }
             if (from.room < HEADHITTER_ROOM && target.y == from.y && random.nextInt(3) == 0) {
@@ -258,7 +258,6 @@ internal class Aim(
 
     private companion object {
         const val OUT_OF_REACH = 40
-        const val ICE_BOOST_TARGET = 0.74
         const val HEADHITTER_ROOM = 0.55
 
         /**

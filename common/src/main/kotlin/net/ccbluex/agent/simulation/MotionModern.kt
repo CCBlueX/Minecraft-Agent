@@ -70,7 +70,7 @@ internal fun PlayerMotion.tickModern(
     if (jumpDelay > 0) jumpDelay--
     clampSmallVelocity()
     applyModernJump(yRot, jump, pre)
-    if (isSwimming) deltaY -= deltaY * SWIM_VERTICAL_PULL
+    if (isSwimming) deltaY -= deltaY * 0.06
     if (isInWater) {
         travelInWater(yRot, forward, strafe, jump, slow)
     } else {
@@ -190,7 +190,7 @@ private fun PlayerMotion.travel(
 private fun PlayerMotion.travelInWater(yRot: Float, forward: Int, strafe: Int, jump: Boolean, slow: Boolean) {
     val isFalling = deltaY <= 0.0
     val oldY = y
-    val slowDown = (if (isSprinting) WATER_SPRINT_SLOWDOWN else WATER_SLOWDOWN).toDouble()
+    val slowDown = (if (isSprinting) 0.9f else WATER_SLOWDOWN).toDouble()
     accelerate(yRot, forward, strafe, AIR_SPEED, slow)
     val fromX = x
     val fromY = y
@@ -205,9 +205,9 @@ private fun PlayerMotion.travelInWater(yRot: Float, forward: Int, strafe: Int, j
     deltaZ *= slowDown
     deltaY = fluidFallingDeltaY(deltaY, isFalling, isSprinting)
     if ((jump || isSwimming) && horizontalCollision &&
-        isFreeForFluidJump(deltaX, deltaY + WATER_OUT_LIFT - y + oldY, deltaZ)
+        isFreeForFluidJump(deltaX, deltaY + 0.6f.toDouble() - y + oldY, deltaZ)
     ) {
-        deltaY = WATER_OUT_JUMP
+        deltaY = 0.3f.toDouble()
     }
     horizontalCollision = horizontalCollision && !isCollisionMinor(yRot, forward, strafe, x - fromX, z - fromZ)
     if (onGround) {

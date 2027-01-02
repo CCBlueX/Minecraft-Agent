@@ -123,7 +123,7 @@ internal class Field(
 
     private fun maxDropTo(to: Spot): Double = when {
         to.isWater && !to.isSurfaceWater -> maxDrop
-        to.isWater -> if (isDeepWaterTarget(to)) WATER_DEEP_DROP.toDouble() else maxDrop
+        to.isWater -> if (isDeepWaterTarget(to)) 12.0 else maxDrop
         to.isClimbable && !isClimbCatchTarget(to) -> maxDrop
         to.fallScale <= 0f -> DEEPEST_HOP.toDouble()
         to.fallScale < 1f -> minOf(maxDrop / to.fallScale, DEEPEST_HOP.toDouble())
@@ -186,18 +186,18 @@ internal class Field(
     }
 
     private fun expandClimb(to: Spot) {
-        offerVertical(to, to.y - 1, CLIMB_UP_TICKS, waterOnly = false)
-        offerVertical(to, to.y + 1, CLIMB_DOWN_TICKS, waterOnly = false)
+        offerVertical(to, to.y - 1, 5.0f, waterOnly = false)
+        offerVertical(to, to.y + 1, 6.7f, waterOnly = false)
     }
 
     private fun expandWater(to: Spot) {
-        val upStep = if (to.isBubbleUp) BUBBLE_UP_TICKS else SWIM_UP_TICKS
+        val upStep = if (to.isBubbleUp) BUBBLE_UP_TICKS else 8.5f
         spots.at(to.x, to.y - 1, to.z)?.takeIf { !it.isDone && it.isWater }?.let { below ->
             val step = if (below.isBubbleUp) BUBBLE_UP_TICKS else upStep
             val left = to.left + below.delay + step
             if (left < below.left) offer(below, left, to)
         }
-        offerVertical(to, to.y + 1, SWIM_DOWN_TICKS, waterOnly = true)
+        offerVertical(to, to.y + 1, 6.0f, waterOnly = true)
         expandWaterSides(to)
     }
 
@@ -210,7 +210,7 @@ internal class Field(
                 ?: continue
             if (from.isDone) continue
             val step = when {
-                from.isWater -> SWIM_SIDE_TICKS
+                from.isWater -> 10.0
                 !to.isSurfaceWater && to.top - from.top in -maxDrop..maxRise -> WATER_ENTRY_TICKS
                 else -> continue
             }.toFloat()
@@ -228,7 +228,7 @@ internal class Field(
 
     private fun expandRise(to: Spot, rise: Int, dropLimit: Double) {
         val baseReach = reachByRise[rise + DEEPEST_HOP]
-        val reach = if (rise < -maxFall && to.isWater) minOf(baseReach, WATER_DEEP_REACH) else baseReach
+        val reach = if (rise < -maxFall && to.isWater) minOf(baseReach, 7.0) else baseReach
         val fromY = to.y - rise
         val deep = rise < -maxFall && reach > Clearance.LONGEST_HOP && !to.isWater
         val offsets = if (deep) Clearance.DEEP_OFFSETS else Clearance.OFFSETS
@@ -241,11 +241,11 @@ internal class Field(
     }
 
     private fun offerRise(from: Spot, to: Spot, offset: Offset, dropLimit: Double) {
-        if (from.isWater && (to.isWater || (!from.isBubbleUp && offset.distance > WATER_EXIT_REACH))) return
+        if (from.isWater && (to.isWater || (!from.isBubbleUp && offset.distance > 1.6))) return
         val topRise = to.top - from.top
         val maxFromRise = when {
             from.bounce > 0f || from.isBubbleUp -> Clearance.MAX_BOUNCE_RISE.toDouble()
-            from.isWater -> WATER_EXIT_RISE
+            from.isWater -> 1.05
             else -> maxRise
         }
         if (topRise !in -dropLimit..maxFromRise) return
@@ -285,9 +285,9 @@ internal class Field(
             }
         }
         val slow = from.speedFactor
-        val scaled = if (slow < 1f) base / maxOf(slow.toDouble(), MIN_SPEED_FACTOR) else base
+        val scaled = if (slow < 1f) base / maxOf(slow.toDouble(), 0.25) else base
         val extra = when {
-            from.isWater && !to.isWater && rise > 0.5 -> WATER_EXIT_RISE_TICKS
+            from.isWater && !to.isWater && rise > 0.5 -> 5.0
             !from.isWater && to.isWater -> WATER_ENTRY_TICKS
             isTooLowToBounce(from, to) -> STUCK_DELAY.toDouble()
             else -> 0.0
@@ -386,21 +386,10 @@ internal class Field(
 
     companion object {
         private const val LOSS = 4f
-        private const val MIN_SPEED_FACTOR = 0.25
         private const val WATER_ENTRY_TICKS = 4.0
-        private const val WATER_EXIT_RISE_TICKS = 5.0
-        private const val WATER_EXIT_REACH = 1.6
-        private const val WATER_EXIT_RISE = 1.05
-        private const val CLIMB_UP_TICKS = 5.0f
-        private const val CLIMB_DOWN_TICKS = 6.7f
         private const val BUBBLE_UP_TICKS = 1.6f
-        private const val SWIM_UP_TICKS = 8.5f
-        private const val SWIM_DOWN_TICKS = 6.0f
-        private const val SWIM_SIDE_TICKS = 10.0
         private const val SHORTEST_HOP = 2.0
         private const val DEEPEST_HOP = 32
-        private const val WATER_DEEP_DROP = 12
-        private const val WATER_DEEP_REACH = 7.0
         private val CARDINAL_DX = intArrayOf(1, -1, 0, 0)
         private val CARDINAL_DZ = intArrayOf(0, 0, 1, -1)
     }

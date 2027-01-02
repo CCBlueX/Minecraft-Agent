@@ -84,8 +84,8 @@ internal class Flights(private val traits: MotionTraits) {
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    fun reach(rise: Int, friction: Float = Block.highestFriction): Double =
-        minOf(EDGES + boostedDistances(friction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)], Clearance.LONGEST_HOP)
+    fun reach(rise: Int): Double =
+        minOf(EDGES + boostedDistances(Block.highestFriction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)], Clearance.LONGEST_HOP)
 
     /**
      * How far a non-jumping drop gets that lands [fall] blocks lower.
@@ -108,7 +108,7 @@ internal class Flights(private val traits: MotionTraits) {
         if (boosted && friction > PlayerMotion.PLAIN_FRICTION &&
             distance <= EDGES + boostedDistances(friction)[ticks]
         ) {
-            return ticks + ICE_BUILDUP_TICKS
+            return ticks + 2.0
         }
         return Double.POSITIVE_INFINITY
     }
@@ -197,7 +197,7 @@ internal class Flights(private val traits: MotionTraits) {
     }
 
     private fun boostedDistance(ticks: Int, friction: Float): Double {
-        var step = ICE_LAUNCH_SPEED
+        var step = 0.72
         var distance = 0.0
         for (tick in 1..ticks) {
             step = when (tick) {
@@ -270,8 +270,6 @@ internal class Flights(private val traits: MotionTraits) {
          */
         private const val EDGES = 2.1
         private const val MAX_BOUNCE_SPEED = 1.45
-        private const val ICE_LAUNCH_SPEED = 0.72
-        private const val ICE_BUILDUP_TICKS = 2.0
 
         /**
          * What a sprint jump adds to the speed, and a tick in the air, and how much of it each tick keeps.

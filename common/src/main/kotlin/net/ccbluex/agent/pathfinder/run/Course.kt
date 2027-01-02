@@ -212,7 +212,7 @@ internal class Course(
      * @agent gemini-4-neon
      */
     private fun settleBounce(resting: PlayerMotion): Boolean {
-        repeat(BOUNCE_REST_TICKS) {
+        repeat(80) {
             resting.tick(start.yRot, 0, 0, jump = false, sprint = false)
             if (!isSafe(resting)) return false
             if (resting.onGround && abs(resting.deltaY) < 0.1) return true
@@ -223,7 +223,6 @@ internal class Course(
     private companion object {
         const val TOUCH = 1.0E-3
         const val REACH = PlayerMotion.HALF_WIDTH + TOUCH
-        const val BOUNCE_REST_TICKS = 80
         const val MAX_CUSHION_FALL = 32.0
         val HONEY = Block.of("honey_block")
     }

@@ -198,9 +198,9 @@ internal class Spots(
         val legacy = terrain.state(supportX, Mth.floor(top - DELTA_AFFECTED_BY_BLOCKS_BELOW_0_2), supportZ).block
         val speed = minOf(
             at.block.speedFactor,
-            if (water) WATER_SPEED_FACTOR else below.speedFactor,
-            if (climbable) CLIMB_SPEED_FACTOR else 1f,
-            if (magma) MAGMA_SNEAK_SPEED else 1f,
+            if (water) 0.30f else below.speedFactor,
+            if (climbable) 0.42f else 1f,
+            if (magma) 0.30f else 1f,
         )
         val fallScale = if (climbable || water || legacy.`is`(BlockKind.SLIME)) {
             0f
@@ -278,9 +278,6 @@ internal class Spots(
     }
 
     private companion object {
-        const val CLIMB_SPEED_FACTOR = 0.42f
-        const val WATER_SPEED_FACTOR = 0.30f
-        const val MAGMA_SNEAK_SPEED = 0.30f
         const val HEADHITTER_ROOM = 0.55
         const val OVERHANG_SHIFT = 0.25
         const val TOLERANCE = 1.0E-4

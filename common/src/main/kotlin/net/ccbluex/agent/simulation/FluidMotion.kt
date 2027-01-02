@@ -33,18 +33,10 @@ import kotlin.math.abs
 internal const val FLUID_JUMP_THRESHOLD = 0.4
 internal const val WATER_VERTICAL_IMPULSE = 0.04f.toDouble()
 internal const val WATER_SLOWDOWN = 0.8f
-internal const val WATER_SPRINT_SLOWDOWN = 0.9f
-internal const val WATER_GRAVITY_DIVISOR = 16.0
-internal const val WATER_OUT_JUMP = 0.3f.toDouble()
-internal const val WATER_OUT_LIFT = 0.6f.toDouble()
-internal const val SWIM_VERTICAL_PULL = 0.06
 
 private const val FLUID_MARGIN = 0.001
-private const val WATER_FLOW_SCALE = 0.014
 private const val MIN_FLOW = 1.0E-5f.toDouble()
 private const val MIN_FLOW_IMPULSE = 0.0045000000000000005
-private const val FALLING_FLOW_Y = -6.0
-private const val FLOW_UNIT = 0.8888889f
 private const val EYE_STANDING = 1.62
 private const val EYE_CROUCHING = 1.27
 private const val EYE_SWIMMING = 0.4
@@ -70,7 +62,7 @@ private class WaterScan(private val terrain: BlockGrid) {
         get() = if (flowCount == 0 || flow.lengthSqr() < MIN_FLOW) {
             Vec3.ZERO
         } else {
-            flow.scale(1.0 / flowCount).scale(WATER_FLOW_SCALE)
+            flow.scale(1.0 / flowCount).scale(0.014)
         }
 
     fun scanCell(motion: PlayerMotion, bx: Int, by: Int, bz: Int, minY: Double, eyeY: Double) {
@@ -102,7 +94,7 @@ private class WaterScan(private val terrain: BlockGrid) {
             z += side.stepZ * drop
         }
         val level = Vec3(x, 0.0, z).normalize()
-        return if (isFallingWater(bx, by, bz, fluid)) level.add(0.0, FALLING_FLOW_Y, 0.0).normalize() else level
+        return if (isFallingWater(bx, by, bz, fluid)) level.add(0.0, -6.0, 0.0).normalize() else level
     }
 
     fun applyCurrent(motion: PlayerMotion) {
@@ -140,7 +132,7 @@ private class WaterScan(private val terrain: BlockGrid) {
         return when {
             beside.type.isSame(Fluids.WATER) -> own - beside.amount / 9f
             !beside.isEmpty || !terrain.shape(bx, by, bz).isEmpty || !below.type.isSame(Fluids.WATER) -> 0f
-            else -> own - (below.amount / 9f - FLOW_UNIT)
+            else -> own - (below.amount / 9f - 0.8888889f)
         }
     }
 
@@ -274,7 +266,7 @@ private fun PlayerMotion.hasNoFloorCollision(box: AABB): Boolean {
  */
 internal fun fluidFallingDeltaY(deltaY: Double, isFalling: Boolean, isSprinting: Boolean): Double {
     if (isSprinting) return deltaY
-    val gravity = DEFAULT_BASE_GRAVITY / WATER_GRAVITY_DIVISOR
+    val gravity = DEFAULT_BASE_GRAVITY / 16.0
     return if (isFalling && abs(deltaY - 0.005) >= MIN_MOVEMENT_DISTANCE &&
         abs(deltaY - gravity) < MIN_MOVEMENT_DISTANCE
     ) {

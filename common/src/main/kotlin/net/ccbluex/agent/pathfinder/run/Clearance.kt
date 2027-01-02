@@ -111,7 +111,7 @@ internal class Clearance(
                 }
             }
         }
-        return found?.toLongArray() ?: EMPTY_LONGS
+        return found?.toLongArray() ?: LongArray(0)
     }
 
     /**
@@ -232,8 +232,6 @@ internal class Clearance(
         private const val SIDE_COUNT = HALF_SIDES * 2 + 1
         private const val ALL_SIDES = (1 shl SIDE_COUNT) - 1
         private const val SIDE = 0.21
-
-        private val EMPTY_LONGS = LongArray(0)
 
         val OFFSETS = Offset.within(LONGEST_HOP)
         val DEEP_OFFSETS = Offset.within(CUSHION_DROP_REACH)

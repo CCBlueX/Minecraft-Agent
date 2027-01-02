@@ -92,7 +92,7 @@ internal class Expansion(
     }
 
     private fun isNearGoal(course: Course): Boolean =
-        course.finish.wayFrom(from.runner.motion).lengthSqr() < Mth.square(NEAR_GOAL)
+        course.finish.wayFrom(from.runner.motion).lengthSqr() < Mth.square(8.0)
 
     /**
      * A hop the shortest way to where the run ends.
@@ -120,7 +120,7 @@ internal class Expansion(
         var hasFlown = false
         simulated += 2
         var tick = 0
-        while (tick < Hop.LONGEST || tick < LONGEST_FALL && course.isNearCushion(motion)) {
+        while (tick < Hop.LONGEST || tick < 56 && course.isNearCushion(motion)) {
             val speed = motion.horizontalSpeed
             runner.tick(hop, tick)
             simulated++
@@ -135,13 +135,16 @@ internal class Expansion(
 
     private fun isOver(hop: Hop, motion: PlayerMotion, tick: Int, hasFlown: Boolean): Boolean =
         if (motion.isHeld && !motion.onGround) {
-            tick % HELD_TICKS == 0
+            tick % 5 == 0
         } else {
             motion.onGround && (hasFlown || hop.jumps && tick > hop.run)
         }
 
+    /**
+     * Whether a hop is given up: one that crashed into a wall, or off an edge that has not left the ground for long.
+     */
     private fun isLost(hop: Hop, motion: PlayerMotion, tick: Int, hasFlown: Boolean, speed: Double): Boolean =
-        !motion.isHeld && hasCrashed(motion, speed) || !hasFlown && tick > hop.run + LONGEST_STEP
+        !motion.isHeld && hasCrashed(motion, speed) || !hasFlown && tick > hop.run + 7
 
     private val PlayerMotion.isHeld: Boolean
         get() = isOnClimbable || isInWater
@@ -215,14 +218,6 @@ internal class Expansion(
     )
 
     private companion object {
-        const val NEAR_GOAL = 8.0
-        const val LONGEST_FALL = 56
-
-        /**
-         * The ticks after which a hop off an edge that has not left the ground is given up.
-         */
-        const val LONGEST_STEP = 7
-        const val HELD_TICKS = 5
         val WIDTHS = floatArrayOf(1f, 4f, 12f, 40f)
     }
 }
