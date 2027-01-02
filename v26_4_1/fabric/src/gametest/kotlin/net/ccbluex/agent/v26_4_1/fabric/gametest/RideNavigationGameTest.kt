@@ -21,7 +21,6 @@ package net.ccbluex.agent.v26_4_1.fabric.gametest
 
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.ServerGameTest
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.minecraft.core.BlockPos
 import net.minecraft.world.entity.animal.equine.Horse
@@ -81,6 +80,7 @@ private fun GameTestScope.buildLake(y: Int) {
  * @agent claude-opus-5-5
  */
 private fun GameTestScope.buildField(y: Int) {
+    forceLoadArea(BlockPos(0, y, 26), BlockPos(50, y, 64))
     fill(BlockPos(0, y - 1, 26), BlockPos(50, y - 1, 64), "minecraft:grass_block")
     fill(BlockPos(0, y, 26), BlockPos(50, y + 8, 64), "minecraft:air")
     fill(BlockPos(18, y, 30), BlockPos(50, y, 60), "minecraft:stone")
