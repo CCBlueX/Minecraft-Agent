@@ -145,6 +145,17 @@ internal class NativeWalkTest {
     }
 
     @Test
+    fun `doors are clicked without sneaking`() {
+        load()
+        Walk(course("doors"), isNative = true).run {
+            body.handle.inventory.setItem(0, ItemStack(Items.STICK))
+            val feet = BlockPos.containing(body.player.position())
+            val isAtDoor = feet.z == 4 || feet.z == 10
+            assertTrue(!isAtDoor || !body.pressed.shift, "Sneaked at $feet")
+        }
+    }
+
+    @Test
     fun `goes on after a hit`() {
         load()
         val (native, kotlin) = listOf(true, false).map { isNative ->
