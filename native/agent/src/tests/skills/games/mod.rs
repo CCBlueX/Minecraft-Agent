@@ -17,11 +17,11 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-mod bedwars;
+pub mod bedwars;
 mod blitz;
 mod bridge;
 mod odds;
-mod playing;
+pub mod playing;
 mod ratings;
 mod sign;
 mod skywars;

@@ -18,6 +18,6 @@
  */
 
 mod defence;
-mod playing;
+pub mod playing;
 mod scores;
 mod survey;

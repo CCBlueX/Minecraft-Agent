@@ -26,7 +26,7 @@ use crate::skills::{Agent, Eat, Gear, weapon_score};
 use crate::tick::{requires, wait_ticks, within};
 use rustc_hash::FxHashMap;
 use std::future::poll_fn;
-use std::pin::{Pin, pin};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::task::Poll;
@@ -92,32 +92,40 @@ async fn interrupted<T>(
 }
 
 impl Agent {
-    pub async fn survive<T>(&self, work: impl Future<Output = T>) -> T {
-        self.tasks(|tasks| {
-            if tasks.position::<Eat>().is_none() {
-                tasks.push(Eat::default());
-            }
-            if tasks.position::<Gear>().is_none() {
-                tasks.push(Gear::default());
-            }
-        });
-        let memory = Memory::default();
-        let mut work = pin!(work);
-        loop {
-            let need = || self.danger(&memory).or_else(|| self.want(&memory));
-            match interrupted(&mut work, need).await {
-                Ok(result) => return result,
-                Err(need) => self.meet(need, &memory).await,
+    pub fn survive<T>(&self, work: impl Future<Output = T>) -> impl Future<Output = T> {
+        let mut work = Box::pin(work);
+        async move {
+            self.tasks(|tasks| {
+                if tasks.position::<Eat>().is_none() {
+                    tasks.push(Eat::default());
+                }
+                if tasks.position::<Gear>().is_none() {
+                    tasks.push(Gear::default());
+                }
+            });
+            let memory = Memory::default();
+            loop {
+                let need = || self.danger(&memory).or_else(|| self.want(&memory));
+                match interrupted(&mut work, need).await {
+                    Ok(result) => return result,
+                    Err(need) => self.meet(need, &memory).await,
+                }
             }
         }
     }
 
-    async fn on_guard<T>(&self, work: impl Future<Output = T>, memory: &Memory) -> T {
-        let mut work = pin!(work);
-        loop {
-            match interrupted(&mut work, || self.danger(memory)).await {
-                Ok(result) => return result,
-                Err(need) => self.ward_off(need, memory).await,
+    fn on_guard<T>(
+        &self,
+        work: impl Future<Output = T>,
+        memory: &Memory,
+    ) -> impl Future<Output = T> {
+        let mut work = Box::pin(work);
+        async move {
+            loop {
+                match interrupted(&mut work, || self.danger(memory)).await {
+                    Ok(result) => return result,
+                    Err(need) => self.ward_off(need, memory).await,
+                }
             }
         }
     }

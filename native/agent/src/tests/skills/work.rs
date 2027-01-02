@@ -90,7 +90,7 @@ fn iron_is_gathered_with_a_pickaxe() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn a_pickaxe_is_crafted_at_a_table_of_its_own() {
+pub fn a_pickaxe_is_crafted_at_a_table_of_its_own() {
     let mut theater = Theater::on_stone();
     theater.give(&[(0, "oak_log", 6)]);
     let done = theater.play(1500, |agent| async move {

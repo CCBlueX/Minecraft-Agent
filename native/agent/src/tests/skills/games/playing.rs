@@ -135,7 +135,7 @@ fn a_dead_bot_is_out_until_the_round_ends() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn a_bot_on_an_empty_island_goes_for_the_foe() {
+pub fn a_bot_on_an_empty_island_goes_for_the_foe() {
     let mut theater = Theater::on_stone();
     let (host, events) = duel(&theater);
     let mode = SkyWars::new(Vec::new(), Some(DVec3::new(6.5, 11.0, 0.5)));

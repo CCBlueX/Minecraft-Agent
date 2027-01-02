@@ -31,4 +31,5 @@ mod plan;
 mod puppet;
 mod shoot;
 mod shop;
+mod stack;
 mod work;

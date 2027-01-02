@@ -59,7 +59,7 @@ impl TickScope {
         run: impl Future<Output = T> + Send + 'static,
     ) -> Run<T> {
         let shared = Arc::new(Shared::new());
-        let finished = Arc::clone(&shared);
+        let (run, finished) = (Box::pin(run), Arc::clone(&shared));
         let mut runs = self.lock();
         let generation = runs.generation;
         runs.entries.push(Entry {
