@@ -20,4 +20,8 @@ dependencies {
         "gametestRuntimeOnly"(libs.litematica)
         "gametestRuntimeOnly"(libs.malilib)
     }
+    "gametestCompileOnly"(libs.viafabricplus.api)
+    if (!providers.environmentVariable("GAMETEST_SERVER_ANTICHEAT").orNull.isNullOrEmpty()) {
+        "gametestRuntimeOnly"(libs.viafabricplus) { isTransitive = false }
+    }
 }
