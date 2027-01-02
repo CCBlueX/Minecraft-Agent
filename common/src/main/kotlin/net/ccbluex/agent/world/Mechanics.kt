@@ -30,9 +30,6 @@ private val V1_8_AXIS_ORDER = listOf(Direction.Axis.Y, Direction.Axis.X, Directi
  * @property maxPacketsPerTick how many position packets a server takes in one tick
  * @property isMoveJudgedPerTick whether the k-th position packet of a tick is judged from where the tick started
  * (a limit of 9.5 blocks times the square root of k), or each packet from the one before
- * @property hookSpeed blocks a tick a cast fishing hook leaves with
- * @property hookGravity blocks a tick it falls faster every tick
- * @property hookDrag share of its speed it keeps each tick
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
  * @agent gemini-4-neon
@@ -41,20 +38,17 @@ private val V1_8_AXIS_ORDER = listOf(Direction.Axis.Y, Direction.Axis.X, Directi
 public enum class Mechanics(
     public val maxPacketsPerTick: Int,
     public val isMoveJudgedPerTick: Boolean,
-    internal val hookSpeed: Double,
-    internal val hookGravity: Double,
-    internal val hookDrag: Double,
 ) {
     /**
      * Minecraft 26.4.1.
      */
-    MODERN(5, true, 1.1, 0.03, 0.92),
+    MODERN(5, true),
 
     /**
      * Minecraft 1.8: no poses or off hand, the 1.8 movement formula in float arithmetic, sword blocking. A server
      * judges every position packet alone, by the squared distance it moves the player.
      */
-    V1_8(Int.MAX_VALUE, false, 1.5, 0.04, 0.92);
+    V1_8(Int.MAX_VALUE, false);
 
     /**
      * The order the server moves a player along the axes of [movement]: 26.4.1 moves y, then the longer of x and z

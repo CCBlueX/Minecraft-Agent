@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.fight
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.shoot.AimControl
@@ -115,14 +116,9 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
     private fun rotation(fight: BuiltInFight, target: LivingEntity, elapsed: Int): ViewRotation {
         val aim = (target as? Player)?.takeIf { elapsed >= draw - AIM_TICKS }
             ?.let { fight.aimControl?.aimAt(it, draw, Clearance.ANY) }
-        return aim?.rotation ?: Aiming.leadThrow(
-            eye = fight.player.eyePosition, point = target.position().add(0.0, AIM_HEIGHT, 0.0),
-            motion = fight.targetMotion(), speed = bowSpeed(elapsed), gravity = Shot.ARROW.gravity,
-            drag = Shot.ARROW.drag,
-        )
+        return aim?.rotation
+            ?: fight.throwAt(target.position().add(0.0, AIM_HEIGHT, 0.0), Shot.bow(elapsed) ?: Shot.ARROW)
     }
-
-    private fun bowSpeed(elapsed: Int): Double = (Shot.bow(elapsed)?.speed ?: 0.0).coerceAtLeast(0.9)
 
     private fun isCrowded(fight: BuiltInFight): Boolean =
         fight.horizontalDistance() < ABORT_RANGE || fight.flankers.any {
@@ -230,11 +226,7 @@ internal class Rod : Technique(Skill.ROD, 30, 24) {
 
     /** @agent claude-opus-5-6 */
     private fun tickCast(fight: BuiltInFight, target: LivingEntity, elapsed: Long): Boolean {
-        val rotation = Aiming.leadThrow(
-            eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
-            motion = fight.targetMotion(), speed = fight.mechanics.hookSpeed,
-            gravity = fight.mechanics.hookGravity, drag = fight.mechanics.hookDrag,
-        )
+        val rotation = fight.throwAt(target.position().add(0.0, 1.0, 0.0), Shot.hook(fight.mechanics), Vec3.ZERO)
         fight.lookAt(rotation, BuiltInFight.FLICK)
         if (!fight.aimed(rotation, 4.5) && elapsed < 4) return true
         if (!fight.hands.use()) return false
@@ -311,13 +303,9 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         ) {
             return false
         }
-        val isWindCharge = fight.hands.mainHand.isOf(Items.WIND_CHARGE)
-        val rotation = Aiming.leadThrow(
-            eye = fight.player.eyePosition, point = target.position().add(0.0, 1.0, 0.0),
-            motion = fight.targetMotion(), speed = Shot.pearl(fight.mechanics).speed,
-            gravity = if (isWindCharge) WIND_GRAVITY else Shot.pearl(fight.mechanics).gravity,
-            drag = if (isWindCharge) 1.0 else Shot.pearl(fight.mechanics).drag,
-        )
+        val windCharge = if (fight.hands.mainHand.isOf(Items.WIND_CHARGE)) Shot.windCharge() else null
+        val shot = windCharge ?: Shot.pearl(fight.mechanics)
+        val rotation = fight.throwAt(target.position().add(0.0, 1.0, 0.0), shot)
         fight.lookAt(rotation, BuiltInFight.FLICK)
         val aiming = fight.tick - since < aim && !fight.aimed(rotation, 3.0)
         if (!aiming) fight.hands.use()
@@ -332,6 +320,5 @@ internal class Throw : Technique(Skill.THROW, 25, 15) {
         const val ABORT_MARGIN = 0.55
         const val MAX_RANGE = 24.0
         const val WIND_RANGE = 12.0
-        const val WIND_GRAVITY = 0.001
     }
 }

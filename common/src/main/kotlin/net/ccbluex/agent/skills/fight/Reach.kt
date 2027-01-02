@@ -21,10 +21,13 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.Shot
+import net.ccbluex.agent.skills.shoot.Launch
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.isHolding
+import net.ccbluex.agent.world.entity.launchMovement
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -55,6 +58,25 @@ internal fun BuiltInFight.aimedAtPoint(point: Vec3): Boolean {
     val eye = player.eyePosition
     val tolerance = atan2(0.3, max(0.5, eye.distanceTo(point))) * (180.0 / PI)
     return aimed(Aiming.rotation(eye, point), tolerance)
+}
+
+/**
+ * Where to look so that [shot] meets what is at [point] and moves on with the target. Where that gets out of reach it
+ * leads by as much as it can, and looks straight at [point] when that is too far already. The server adds [movement].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BuiltInFight.throwAt(
+    point: Vec3,
+    shot: Shot,
+    movement: Vec3 = player.launchMovement(mechanics),
+): ViewRotation {
+    val eye = player.eyePosition
+    val source = Launch.sourceOf(eye, point.subtract(eye), mechanics)
+    val launch = Launch(body.level, player, eye, source, shot, movement)
+    val motion = targetMotion().multiply(1.0, 0.5, 1.0)
+    val flight = listOf(1.0, 0.75, 0.5, 0.25, 0.0).firstNotNullOfOrNull { launch.flightTo(point, motion.scale(it)) }
+    return flight?.rotation ?: Aiming.rotation(eye, point)
 }
 
 internal fun BuiltInFight.maxReach(): Double = if (rules.reach > 0) rules.reach else body.maxAttackReach

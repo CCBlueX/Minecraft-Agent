@@ -116,6 +116,7 @@ internal object GameTypes {
         },
         pearlPower = 1.5f,
         tridentPower = null,
+        windChargePower = null,
     )
 
     @OptIn(InternalAgentApi::class)

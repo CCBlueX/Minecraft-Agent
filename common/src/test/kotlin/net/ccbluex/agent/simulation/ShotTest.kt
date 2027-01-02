@@ -25,6 +25,7 @@ import net.ccbluex.agent.world.Mechanics
 import net.minecraft.world.item.BowItem
 import net.minecraft.world.item.EnderpearlItem
 import net.minecraft.world.item.TridentItem
+import net.minecraft.world.item.WindChargeItem
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
@@ -126,8 +127,9 @@ class ShotTest {
     }
 
     @Test
-    fun `pearls and tridents are as fast as the game has them`() {
+    fun `pearls, tridents and wind charges are as fast as the game has them`() {
         assertEquals(EnderpearlItem.PROJECTILE_SHOOT_POWER.toDouble(), Shot.pearl(Mechanics.MODERN).speed)
         assertEquals(TridentItem.PROJECTILE_SHOOT_POWER.toDouble(), Shot.trident()?.speed)
+        assertEquals(WindChargeItem.PROJECTILE_SHOOT_POWER.toDouble(), Shot.windCharge()?.speed)
     }
 }

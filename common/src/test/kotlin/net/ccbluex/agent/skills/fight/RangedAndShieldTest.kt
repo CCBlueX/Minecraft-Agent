@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Navigator
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.Personality
@@ -33,9 +34,12 @@ import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.testAgent
+import net.ccbluex.agent.skills.shoot.Launch
+import net.ccbluex.agent.skills.shoot.launch
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.world.entity.projectile.FishingHook
 import net.minecraft.world.entity.projectile.arrow.Arrow
@@ -44,7 +48,8 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.level.GameType
 import java.util.Random
 import java.util.UUID
-import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -353,12 +358,76 @@ internal class RangedAndShieldTest {
             return assertNotNull(xRot)
         }
 
-        fun lead(speed: Double, gravity: Double): Float = Aiming.leadThrow(
-            eye = Vec3(0.5, 2.62, 0.5), point = Vec3(0.5, 2.0, 7.5), motion = Vec3.ZERO,
-            speed = speed, gravity = gravity, drag = 0.92,
-        ).xRot
-        assertEquals(lead(1.5, 0.04), castXRot(isOldServer = true), 1.5f)
-        assertEquals(lead(1.1, 0.03), castXRot(isOldServer = false), 1.5f)
+        fun aim(mechanics: Mechanics): Float =
+            assertNotNull(launch(shot = Shot.hook(mechanics)).flightTo(Vec3(0.5, 2.0, 7.5))).rotation.xRot
+        assertEquals(aim(Mechanics.V1_8), castXRot(isOldServer = true), 1.5f)
+        assertEquals(aim(Mechanics.MODERN), castXRot(isOldServer = false), 1.5f)
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `a throw allows for the movement of the thrower, which 1_8 does not add`() {
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply {
+            setDeltaMovement(0.25, 0.0, 0.0)
+            setOnGround(true)
+        }
+        val point = Vec3(0.5, 2.0, 12.5)
+        for ((mechanics, added) in mapOf(Mechanics.MODERN to 0.25, Mechanics.V1_8 to 0.0)) {
+            val body = FakeAgentBody(me).apply { isCombat1_8 = mechanics == Mechanics.V1_8 }
+            val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Kits.CLASSIC.rules, Random(1))
+            val shot = Shot.pearl(mechanics)
+            var movement = shot.start(fight.throwAt(point, shot).viewVector.scale(shot.speed).add(added, 0.0, 0.0))
+            var pos = Launch.sourceOf(body.player.eyePosition, Vec3(0.0, 0.0, 1.0), mechanics)
+            while (pos.z + movement.z < point.z) {
+                pos = pos.add(movement)
+                movement = shot.slow(movement)
+            }
+            val at = pos.add(movement.scale((point.z - pos.z) / movement.z))
+            assertEquals(0.0, at.distanceTo(point), 0.1, "$mechanics")
+        }
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `a cast hook goes through a body that runs`() {
+        for (mechanics in Mechanics.entries) {
+            for (range in listOf(5.0, 5.5, 6.0)) {
+                for (degrees in 0..180 step 30) {
+                    val angle = Math.toRadians(degrees.toDouble())
+                    val motion = Vec3(0.28 * sin(angle), 0.0, 0.28 * cos(angle))
+                    assertTrue(hooks(mechanics, range, motion), "$mechanics missed $motion at $range")
+                }
+            }
+        }
+    }
+
+    private fun hooks(mechanics: Mechanics, range: Double, motion: Vec3): Boolean {
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.0, 1.0, 0.0)).apply { setOnGround(true) }
+        val rival = level.playerNamed("Rival", Vec3(0.0, 1.0, range).subtract(motion.scale(2.0)))
+        val body = FakeAgentBody(me).apply { isCombat1_8 = mechanics == Mechanics.V1_8 }
+        val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, Kits.CLASSIC.rules, Random(1))
+        fight.engage(rival.toAgent())
+        repeat(3) { tick ->
+            rival.setPos(Vec3(0.0, 1.0, range).add(motion.scale(tick - 2.0)).toMinecraft())
+            fight.tick(testAgent(body))
+        }
+        val target = rival.toAgent()
+        val shot = Shot.hook(mechanics)
+        val way = fight.throwAt(target.position().add(0.0, 1.0, 0.0), shot, Vec3.ZERO).viewVector
+        var hook = Launch.sourceOf(body.player.eyePosition, way, mechanics)
+        var movement = way.scale(shot.speed)
+        return (1..15).any { tick ->
+            if (mechanics == Mechanics.MODERN) movement = movement.add(0.0, -0.03, 0.0)
+            val from = hook
+            hook = hook.add(movement)
+            if (mechanics == Mechanics.V1_8) movement = movement.add(0.0, -0.04, 0.0)
+            movement = movement.scale(0.92)
+            val step = motion.scale(tick.toDouble())
+            val box = target.boundingBox.inflate(0.3).move(step.x, step.y, step.z)
+            box.contains(from) || box.clip(from, hook) != null
+        }
     }
 
     /** @agent claude-opus-5-6 */
@@ -423,6 +492,7 @@ internal class RangedAndShieldTest {
         val voidLevel = TestLevel(voidWorld)
         val meVoid = voidLevel.playerNamed("Me", Vec3(0.5, 64.0, 0.5)).apply {
             yRot = 0f
+            xRot = 40f
             setOnGround(true)
             inventory.setItem(0, ItemStack(Items.IRON_SWORD))
             inventory.setItem(1, ItemStack(Items.SNOWBALL, 16))
@@ -458,24 +528,5 @@ internal class RangedAndShieldTest {
             fight.forward > 0f && fight.sprint,
             "Expected Sumo fighter to keep sprinting forward during hurtTime",
         )
-    }
-
-    @Test
-    fun `leadThrow compensates drag and approaching velocity better than flat aim`() {
-        val eye = Vec3(0.0, 1.62, 0.0)
-        val target = Vec3(0.0, 1.2, 24.0)
-        val strafing = Aiming.leadThrow(
-            eye = eye, point = target, motion = Vec3(0.25, 0.0, 0.0), speed = 3.0, gravity = 0.05, drag = 0.99,
-        )
-        val staticRot = Aiming.leadThrow(
-            eye = eye, point = target, motion = Vec3.ZERO, speed = 3.0, gravity = 0.05, drag = 1.0,
-        )
-
-        assertTrue(strafing.yRot < -2.0f, "Expected leadThrow to lead laterally moving target, got ${strafing.yRot}")
-        assertTrue(
-            strafing.xRot < staticRot.xRot,
-            "Expected drag-compensated leadThrow (${strafing.xRot}) higher than drag-free (${staticRot.xRot})",
-        )
-        assertTrue(abs(strafing.xRot) < 45f)
     }
 }
