@@ -39,6 +39,13 @@ repositories {
         forRepository { maven("https://api.modrinth.com/maven") }
         filter { includeGroup("maven.modrinth") }
     }
+    exclusiveContent {
+        forRepository { maven("https://repo.viaversion.com/") }
+        filter {
+            includeGroup("com.viaversion")
+            includeGroup("net.raphimc")
+        }
+    }
 }
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(jdk)
