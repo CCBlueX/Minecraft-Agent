@@ -182,9 +182,14 @@ fn a_listener_hears_why() {
 
 /// @agent claude-opus-5-6
 #[rstest]
-#[case(1, true)]
-#[case(2, false)]
-fn only_a_lone_opponent_is_run_down(#[case] opponents: i32, #[case] is_run_down: bool) {
+#[case::alone(1, true, true)]
+#[case::both_come(2, true, false)]
+#[case::one_looks_away(2, false, true)]
+fn only_a_lone_opponent_is_run_down(
+    #[case] opponents: i32,
+    #[case] is_faced: bool,
+    #[case] is_run_down: bool,
+) {
     let mut theater = Theater::on_stone();
     theater.agent.defend();
     let start = theater.puppet(|puppet| {
@@ -193,6 +198,9 @@ fn only_a_lone_opponent_is_run_down(#[case] opponents: i32, #[case] is_run_down:
         puppet.entities = places.map(|pos| cow(pos, 10.0)).collect();
         for (id, entity) in (7..).zip(&mut puppet.entities) {
             entity.id = id;
+            if is_faced {
+                entity.rotation = Rotation::towards(entity.pos, start);
+            }
         }
         start
     });
