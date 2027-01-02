@@ -80,16 +80,26 @@ internal fun GameTestScope.health() = query("data get entity $playerName Health"
 internal fun GameTestScope.awaitServer(condition: String) = awaitServerWithin(condition, timeout = 1200)
 
 /**
+ * Waits until every chunk from [from] to [to] ticks. The server tells nobody of blocks that change in one that does not.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun GameTestScope.awaitLoaded(from: BlockPos, to: BlockPos) {
+    val chunks = ChunkPos.rangeClosed(ChunkPos.containing(from), ChunkPos.containing(to)).toList()
+    awaitServer(chunks.joinToString(" if ") { "loaded ${it.minBlockX} ${from.y} ${it.minBlockZ}" })
+}
+
+/**
  * Keeps the chunks from [from] to [to] loaded, which a fill far from the player needs, and waits for them.
  *
  * From LiquidBounce: [ServerQueries.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/ServerQueries.kt#L48-L52)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun GameTestScope.forceLoadArea(from: BlockPos, to: BlockPos) {
     run("forceload add ${from.x} ${from.z} ${to.x} ${to.z}")
-    awaitServer("loaded ${from.x} ${from.y} ${from.z}")
-    awaitServer("loaded ${to.x} ${to.y} ${to.z}")
+    awaitLoaded(from, to)
 }
 
 /**
@@ -152,6 +162,7 @@ internal fun Vec3.near(other: Vec3, toleranceSqr: Double = NEAR_SQR) = distanceT
 internal fun GameTestScope.moveTo(position: Vec3, yRot: Float = 0f) {
     val pos = BlockPos.containing(position)
     travel(pos, yRot)
+    awaitLoaded(pos.offset(-16, 0, -16), pos.offset(16, 0, 16))
     awaitClient("the land around $pos", timeout = 600) { client ->
         val chunks = checkNotNull(client.level).chunkSource
         ChunkPos.rangeClosed(ChunkPos.containing(pos), 3).allMatch { chunks.hasChunk(it.x, it.z) }

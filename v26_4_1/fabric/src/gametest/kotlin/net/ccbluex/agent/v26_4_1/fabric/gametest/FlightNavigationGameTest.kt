@@ -66,6 +66,7 @@ public class FlightNavigationGameTest : ServerGameTest(flightNavigation)
  * @agent claude-opus-5-5
  */
 private fun GameTestScope.buildCourse(y: Int) {
+    forceLoadArea(BlockPos(0, y, -52), BlockPos(62, y, 30))
     fill(BlockPos(10, y - 4, -30), BlockPos(19, y - 1, 30), "minecraft:air")
     fill(BlockPos(40, y, -30), BlockPos(40, y + 11, 30), "minecraft:stone")
     fill(BlockPos(60, y, 10), BlockPos(62, y + 8, 12), "minecraft:stone")

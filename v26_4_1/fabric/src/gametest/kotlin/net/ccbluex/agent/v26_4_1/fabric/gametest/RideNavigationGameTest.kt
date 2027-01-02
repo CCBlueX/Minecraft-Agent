@@ -80,6 +80,7 @@ private fun GameTestScope.buildLake(y: Int) {
  * @agent claude-opus-5-5
  */
 private fun GameTestScope.buildField(y: Int) {
+    forceLoadArea(BlockPos(0, y, 26), BlockPos(50, y, 64))
     fill(BlockPos(0, y - 1, 26), BlockPos(50, y - 1, 64), "minecraft:grass_block")
     fill(BlockPos(0, y, 26), BlockPos(50, y + 8, 64), "minecraft:air")
     fill(BlockPos(18, y, 30), BlockPos(50, y, 60), "minecraft:stone")
