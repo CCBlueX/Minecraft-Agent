@@ -74,3 +74,21 @@ public interface Mixture {
      */
     public fun offsetAt(ticks: Double): Vec3
 }
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun Mixture.hasModes(): Boolean {
+    if (modeCount <= 0) {
+        return false
+    }
+    var sum = 0.0
+    for (mode in 0 until modeCount) {
+        val weight = weight(mode)
+        if (!weight.isFinite() || weight < 0.0) {
+            return false
+        }
+        sum += weight
+    }
+    return sum.isFinite() && sum > 0.0
+}

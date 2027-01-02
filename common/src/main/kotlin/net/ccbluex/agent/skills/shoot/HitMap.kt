@@ -36,6 +36,7 @@ import kotlin.math.sqrt
  * From LiquidBounce: [AutoBowAiMixtureProjection.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiMixtureProjection.kt#L54-L173)
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal class HitMap(
     private val direction: Vec3,
@@ -51,7 +52,7 @@ internal class HitMap(
     private val rise = (0.5 * height + margin) * direction.horizontalDistance() + width * abs(direction.y)
 
     private val sum = places.sumOf { it.weight }
-    private val weights = DoubleArray(places.size) { places[it].weight / sum }
+    private val weights = if (sum > 0.0) DoubleArray(places.size) { places[it].weight / sum } else DoubleArray(0)
     private val middles = places.map { it.feet.add(0.0, 0.5 * height, 0.0) }
     private val xs = DoubleArray(places.size) { middles[it].dot(across) }
     private val ys = DoubleArray(places.size) { middles[it].dot(up) }
@@ -86,8 +87,13 @@ internal class HitMap(
 
     /**
      * The point that is hit most likely, searched for from the best two of all places and their mean.
+     *
+     * @agent gemini-4-neon
      */
-    fun bestPoint(): Vec3 {
+    fun bestPoint(): Vec3? {
+        if (weights.isEmpty()) {
+            return null
+        }
         val mean = Point(weights.indices.sumOf { weights[it] * xs[it] }, weights.indices.sumOf { weights[it] * ys[it] })
         val starts = weights.indices.map { Point(xs[it], ys[it]) } + mean
         val best = starts.sortedByDescending { it.hitChance }.take(2).map(::climb).maxBy { it.hitChance }
@@ -145,10 +151,12 @@ internal class HitMap(
     companion object {
         /**
          * Where the feet of who is at one of [places] are likeliest, as something that falls on it from above hits it.
+         *
+         * @agent gemini-4-neon
          */
-        fun likeliestFeet(places: List<Place>, height: Double, halfWidth: Double): Vec3 {
+        fun likeliestFeet(places: List<Place>, height: Double, halfWidth: Double): Vec3? {
             val hitMap = HitMap(Vec3(0.0, -1.0, 0.0), places, height, halfWidth, margin = 0.3, spread = 0.0)
-            return hitMap.bestPoint().subtract(0.0, height / 2.0, 0.0)
+            return hitMap.bestPoint()?.subtract(0.0, height / 2.0, 0.0)
         }
     }
 }

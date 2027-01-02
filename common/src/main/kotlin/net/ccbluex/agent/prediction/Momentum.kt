@@ -22,19 +22,22 @@ package net.ccbluex.agent.prediction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.simulation.frictionInfluencedSpeed
 import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
 
 /**
- * How far a player moves a tick, [Vec3.y] in the next one, and which way its [keys] push it: 1 long for who sprints.
+ * How far a player moves a tick, [Vec3.y] in the next one, which way its [keys] push it, 1 long for who sprints, and
+ * the share of it that the ground below leaves, its [drag].
  *
  * @agent claude-opus-5-6
  */
 internal class Momentum(
     val delta: Vec3 = Vec3.ZERO,
     val keys: Vec3 = Vec3.ZERO,
-    val wasOnGround: Boolean = true,
+    val drag: Double = drag(onGround = true, PlayerMotion.PLAIN_FRICTION),
     private val rise: Double = 0.0,
     private val lateTicks: Int = 0,
     private val lastGap: Int = 0,
@@ -48,22 +51,27 @@ internal class Momentum(
         val carried: Double,
         val gained: Double,
         val pushed: Double,
-        val onGround: Boolean,
+        val drag: Double,
     )
 
     fun fading(share: Double) =
-        Momentum(delta.multiply(share, 1.0, share), keys.scale(share), wasOnGround, rise, lateTicks, lastGap)
+        Momentum(delta.multiply(share, 1.0, share), keys.scale(share), drag, rise, lateTicks, lastGap)
 
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     fun after(from: Sample, to: Sample): Momentum {
         val way = to.pos.subtract(from.pos)
         val gap = to.tick - from.tick
         val isLate = gap > MAX_TICKS
         val isRounded = isRounded(from.pos) && isRounded(to.pos)
+        val isRemote = isRounded || from.isClientSide && to.isClientSide
         val isEven = gap == lastGap && lateTicks == 0
-        val moved = if (isRounded && !isLate && !isEven && speed > 0.08) ticksMoved(from, to) else gap
+        val moved = if (isRemote && !isLate && !isEven && speed > 0.08) ticksMoved(from, to) else gap
         val ticks = when {
             !isLate -> moved
-            isRounded -> SERVER_INTERVAL
+            isRemote -> to.updateInterval
             else -> 1
         }
         val start = if (isLate) Vec3.ZERO else delta.horizontal()
@@ -73,9 +81,9 @@ internal class Momentum(
         val rest = way.horizontal().fma(-steps.carried, start).fma(-steps.pushed, keys)
         val velocity = start.scale(steps.kept).fma(steps.gained, keys).fma(1.0 / ticks, rest)
         return Momentum(
-            delta = velocity.add(0.0, fallAfter(way.y, moved, to.onGround), 0.0),
+            delta = velocity.add(0.0, fallAfter(way.y, ticks, to.onGround), 0.0),
             keys = keys,
-            wasOnGround = steps.onGround,
+            drag = steps.drag,
             rise = way.y,
             lateTicks = lateTicks + gap - moved,
             lastGap = gap,
@@ -85,20 +93,20 @@ internal class Momentum(
     private val speed: Double get() = delta.horizontalDistance()
 
     private fun steps(ticks: Int, from: Sample, to: Sample): Steps {
-        var onGround = wasOnGround
+        var drag = this.drag
         var kept = 1.0
         var carried = 0.0
         var gained = 0.0
         var pushed = 0.0
         repeat(ticks) { tick ->
-            val drag = drag(onGround)
-            onGround = from.onGround && (tick == 0 || to.onGround)
+            val onGround = from.onGround && (tick == 0 || to.onGround)
             kept *= drag
             carried += kept
-            gained = gained * drag + push(onGround)
+            gained = gained * drag + push(onGround, from.friction)
             pushed += gained
+            drag = drag(onGround, from.friction)
         }
-        return Steps(kept, carried, gained, pushed, onGround)
+        return Steps(kept, carried, gained, pushed, drag)
     }
 
     /**
@@ -137,18 +145,20 @@ internal class Momentum(
         private const val VERTICAL_DRAG = LivingEntity.BASE_VERTICAL_AIR_DRAG.toDouble()
         private const val GRAVITY = LivingEntity.DEFAULT_BASE_GRAVITY
         private const val MAX_TICKS = 3
-
-        /**
-         * The server sends where a player is every second tick.
-         */
-        private const val SERVER_INTERVAL = 2
         private const val MAX_PUSH = 1.8
         private const val KEYS_VARIANCE = 0.3
         private const val ROUNDING_VARIANCE = 1.6E-3
 
-        fun drag(onGround: Boolean): Double = if (onGround) AIR_DRAG * PlayerMotion.PLAIN_FRICTION else AIR_DRAG
+        fun drag(onGround: Boolean, friction: Float): Double = if (onGround) AIR_DRAG * friction else AIR_DRAG
 
-        fun push(onGround: Boolean): Double = if (onGround) 0.1274 else 0.0255
+        fun push(onGround: Boolean, friction: Float): Double {
+            val speed = if (onGround) {
+                frictionInfluencedSpeed(MotionTraits.DEFAULT.sprintingSpeed, friction)
+            } else {
+                PlayerMotion.SPRINT_AIR_SPEED
+            }
+            return (speed * PlayerMotion.INPUT_FRICTION).toDouble()
+        }
 
         private fun isRounded(pos: Vec3) = isRounded(pos.x * 32.0) && isRounded(pos.z * 32.0)
 

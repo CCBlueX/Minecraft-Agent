@@ -44,6 +44,9 @@ internal class Release(private val requiredHitChance: RequiredHitChance) {
         aim.along(view).hitChance >= requiredHitChance.at(aim.distance, overdrawnTicks) &&
             isSteady(target, tick, aim, view, overdrawnTicks)
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun isSteady(target: UUID, tick: Int, aim: Found, view: ViewRotation, overdrawnTicks: Int): Boolean {
         val shot = aim.along(view)
         val player = aim.target
@@ -58,7 +61,7 @@ internal class Release(private val requiredHitChance: RequiredHitChance) {
             (expected(target, tick, ahead = 2)?.let { it.degreesTo(aim.rotation) <= limit }
                 ?: (overdrawnTicks >= ticksWithoutAim)) &&
             isLastAimClose(expected(target, tick, ahead = 1), aim.rotation, distance, overdrawnTicks) &&
-            aim.launch.clearance(shot.flight, below = 0.08) >= Launch.WIDE &&
+            aim.launch.clearance(shot.flight) >= Launch.WIDE &&
             (player.isStanding || overdrawnTicks >= 6 || aim.visibleShare >= 0.35)
     }
 

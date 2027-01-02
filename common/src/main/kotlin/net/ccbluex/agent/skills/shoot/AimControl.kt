@@ -98,6 +98,8 @@ public class AimControl @JvmOverloads constructor(
 
     /**
      * As for a bow, for anything else that flies as [shot] says: a crossbow, a trident, a pearl.
+     *
+     * @agent gemini-4-neon
      */
     @JvmOverloads
     public fun aimAt(
@@ -125,6 +127,8 @@ public class AimControl @JvmOverloads constructor(
 
     /**
      * As for a bow, for anything else that flies as [shot] says and could have left [overdrawnTicks] ago.
+     *
+     * @agent gemini-4-neon
      */
     @JvmOverloads
     public fun shouldShoot(target: Player, shot: Shot, overdrawnTicks: Int, mixture: Mixture? = null): Boolean =
@@ -132,6 +136,9 @@ public class AimControl @JvmOverloads constructor(
             shouldShoot(target, shot, overdrawnTicks, mixture)
         }
 
+    /**
+     * @agent gemini-4-neon
+     */
     internal fun isSteady(target: Player, drawTicks: Int, overdrawnTicks: Int, view: ViewRotation): Boolean {
         val shot = Shot.bow(drawTicks) ?: return false
         return ask(target, { isSteady(target, shot, overdrawnTicks, view) }) {

@@ -70,8 +70,12 @@ internal class Launch(
      * From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L180-L262)
      *
      * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     fun flightTo(point: Vec3): Flight? {
+        if (!point.x.isFinite() || !point.y.isFinite() || !point.z.isFinite()) {
+            return null
+        }
         var early = 0.1
         var late = 0.5
         while (neededVelocity(point, late).length() > shot.speed) {
@@ -91,10 +95,11 @@ internal class Launch(
         }
         val ticks = 0.5 * (early + late)
         val velocity = neededVelocity(point, ticks)
-        if (abs(velocity.length() / shot.speed - 1.0) > 0.05) {
-            return null
+        val rotation = ViewRotation.fromVector(velocity)
+        return Flight(rotation, ticks).takeIf {
+            abs(velocity.length() / shot.speed - 1.0) in 0.0..0.05 &&
+                rotation.yRot.isFinite() && rotation.xRot.isFinite()
         }
-        return Flight(ViewRotation.fromVector(velocity), ticks)
     }
 
     private fun neededVelocity(point: Vec3, ticks: Double): Vec3 =
@@ -106,7 +111,7 @@ internal class Launch(
      *
      * From LiquidBounce: [AutoBowArrowClearance.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowClearance.kt#L70-L164)
      */
-    fun clearance(flight: Flight, below: Double): Double {
+    fun clearance(flight: Flight, below: Double = 0.12): Double {
         var velocity = shot.start(velocity(flight))
         val right = velocity.right()
         val ticks = ceil(flight.ticks).toInt().coerceIn(1, Trajectory.TICKS)

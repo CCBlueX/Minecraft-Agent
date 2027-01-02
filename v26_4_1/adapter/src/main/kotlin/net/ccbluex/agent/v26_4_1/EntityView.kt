@@ -102,6 +102,7 @@ internal open class EntityView(open val handle: McEntity) : Entity {
 
     override val lookAngle: Vec3 get() = handle.lookAngle.toAgent()
     override val tickCount: Int get() = handle.tickCount
+    override val updateInterval: Int get() = handle.type.updateInterval()
     override val isAlive: Boolean get() = handle.isAlive
     override val isRemoved: Boolean get() = handle.isRemoved
     override val isSpectator: Boolean get() = handle.isSpectator

@@ -96,10 +96,7 @@ import net.ccbluex.agent.math.Vec3 as AgentVec3
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class TestLevel @JvmOverloads constructor(
-    private val world: TestWorld,
-    isClientSide: Boolean = false,
-) : Level(
+public class TestLevel @JvmOverloads constructor(private val world: TestWorld, isClientSide: Boolean = false) : Level(
     LEVEL_DATA,
     Level.OVERWORLD,
     registries,

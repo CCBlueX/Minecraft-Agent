@@ -22,14 +22,17 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.prediction.Kinematics
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.prediction.Place
 import net.ccbluex.agent.prediction.PlayerPrediction
 import net.ccbluex.agent.prediction.Trail
 import net.ccbluex.agent.prediction.Trails
+import net.ccbluex.agent.prediction.hasModes
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.launchMovement
 import java.util.UUID
 
 /**
@@ -79,9 +82,9 @@ internal class BuiltInAimControl(private val body: AgentBody, private val option
     ): Aim? {
         val aim = find(target, shot, clearance, delay, mixture) ?: return null
         if (delay == 1) {
-            mixture?.let { remember(target, it) }
+            mixture?.takeIf { aim.target.hasMixture }?.let { remember(target, it) }
             release.expect(target.uuid, tick, ahead = 1, aim.rotation)
-            find(target, shot, Clearance.ANY, delay = 2, mixture)?.let {
+            find(target, shot, clearance, delay = 2, mixture)?.let {
                 release.expect(target.uuid, tick, ahead = 2, it.rotation)
             }
         }
@@ -92,21 +95,27 @@ internal class BuiltInAimControl(private val body: AgentBody, private val option
         if (overdrawnTicks < 0) {
             return false
         }
-        val aim = find(target, shot, Clearance.ANY, delay = 0, mixture) ?: return false
+        val aim = find(target, shot, Clearance.WIDE, delay = 0, mixture) ?: return false
         return release.isDue(target.uuid, tick, aim, view = body.sentRotation, overdrawnTicks = overdrawnTicks)
     }
 
     fun isSteady(target: Player, shot: Shot, overdrawnTicks: Int, view: ViewRotation): Boolean {
-        val aim = find(target, shot, Clearance.ANY, delay = 0, mixture = null) ?: return false
+        val aim = find(target, shot, Clearance.WIDE, delay = 0, mixture = null) ?: return false
         return release.isSteady(target.uuid, tick, aim, view = view, overdrawnTicks = overdrawnTicks)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     private fun find(target: Player, shot: Shot, clearance: Clearance, delay: Int, mixture: Mixture?): Found? {
         val prediction = prediction(target)
-        if (prediction == null && mixture == null) {
+        val usable = mixture?.takeIf(Mixture::hasModes)
+        if (prediction == null && usable == null) {
             return null
         }
-        val lead = prediction?.let(::lead) ?: (latencyTicks + (mixture?.staleTicks ?: 0))
+        val staleTicks = prediction?.kinematics?.staleTicks ?: usable?.staleTicks ?: 0
+        val lead = prediction?.let(::lead) ?: (latencyTicks + Kinematics.ageOf(staleTicks))
         return AimSearch(
             target = AimTarget(
                 pos = target.serverPosition,
@@ -114,20 +123,24 @@ internal class BuiltInAimControl(private val body: AgentBody, private val option
                 halfWidth = target.bbWidth / 2.0,
                 lead = lead + delay + HALF_A_TICK,
                 prediction = prediction,
-                mixture = mixture?.let { anchored(target, it) },
+                mixture = usable?.let { anchored(target, it, staleTicks) },
             ),
             launch = launch(target, shot, delay),
             aimHeight = options.aimHeight,
         ).find(clearance)
     }
 
-    private fun anchored(target: Player, mixture: Mixture) = AnchoredMixture(
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
+    private fun anchored(target: Player, mixture: Mixture, staleTicks: Int) = AnchoredMixture(
         mixture = mixture,
         level = body.level,
         player = target,
         pos = target.serverPosition,
         ownTrust = sources[target.uuid]?.first() ?: 0.5,
-        isAtRest = (trails[target.uuid]?.staleTicks ?: 0) >= Trail.REST_TICKS,
+        isAtRest = staleTicks >= Trail.REST_TICKS,
     )
 
     private fun launch(target: Player, shot: Shot, delay: Int): Launch {
@@ -138,7 +151,7 @@ internal class BuiltInAimControl(private val body: AgentBody, private val option
             eye = eye,
             source = Launch.sourceOf(eye, target.position().subtract(eye), body.level.mechanics),
             shot = shot,
-            movement = body.launchMovement,
+            movement = body.player.launchMovement,
         )
     }
 
@@ -151,13 +164,13 @@ internal class BuiltInAimControl(private val body: AgentBody, private val option
         sources.record(target.uuid, tick) { ticks ->
             val ahead = ticks.toDouble()
             arrayOf(
-                expected(target, prediction.placesAfter(ahead)),
+                expected(target, prediction.placesAfter(ahead)) ?: target.serverPosition,
                 origin.add(mixture.offsetAt(mixture.age + ahead)),
             )
         }
     }
 
-    private fun expected(target: Player, places: List<Place>): Vec3 =
+    private fun expected(target: Player, places: List<Place>): Vec3? =
         HitMap.likeliestFeet(places, target.bbHeight.toDouble(), target.bbWidth / 2.0)
 
     private fun prediction(target: Player): PlayerPrediction? {

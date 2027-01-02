@@ -95,4 +95,14 @@ class EntityViewTest {
         assertEquals(feet, view.serverPosition)
         assertEquals(ViewRotation(30f, 0f), view.serverRotation)
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a server tells where a player is more often than where a boat is`() {
+        val level = TestLevel(TestWorld.flat())
+        assertEquals(2, level.player(feet).toAgent().updateInterval)
+        assertEquals(3, Boat(EntityTypes.OAK_BOAT, level) { Items.OAK_BOAT }.toAgent().updateInterval)
+    }
 }

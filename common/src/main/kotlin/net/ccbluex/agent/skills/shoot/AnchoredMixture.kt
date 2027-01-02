@@ -47,13 +47,17 @@ internal class AnchoredMixture(
     private val ownTrust: Double,
     private val isAtRest: Boolean,
 ) {
+    private val width = player.bbWidth.toDouble()
     private val height = player.bbHeight.toDouble()
     private val age = mixture.age.toDouble()
     private val anchors = List(mixture.modeCount) { pos.subtract(mixture.offsetAt(it, age)) }
     private val weights = weights()
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun placesAfter(ticks: Double): List<Place> {
-        val places = anchors.indices.map { mode ->
+        val places = weights.indices.map { mode ->
             Place(
                 weight = weights[mode],
                 feet = feetAt(mode, ticks),
@@ -71,11 +75,11 @@ internal class AnchoredMixture(
      * Where a block is in the way the player stands on it when it is low, else it rarely gets there.
      */
     private fun Place.amongBlocks(): Place {
-        val body = AABB.ofSize(feet.add(0.0, 0.5 * height, 0.0), 0.52, height - 0.1, 0.52)
+        val body = AABB.ofSize(feet.add(0.0, 0.5 * height, 0.0), width - 0.08, height - 0.1, width - 0.08)
         if (isFree(body)) {
             return this
         }
-        val step = AABB.ofSize(feet.add(0.0, 0.33, 0.0), 0.32, 0.62, 0.32)
+        val step = AABB.ofSize(feet.add(0.0, 0.33, 0.0), width - 0.28, 0.62, width - 0.28)
         val rise = level.getBlockCollisions(player, step).maxOfOrNull { it.max(Direction.Axis.Y) }?.minus(feet.y)
         return when {
             rise != null && rise in 0.0..0.62 && isFree(body.move(0.0, rise, 0.0)) -> risen(rise)
@@ -115,12 +119,15 @@ internal class AnchoredMixture(
         return (odds / (1.0 + odds)).coerceIn(0.08, 0.90)
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun weights(): DoubleArray {
         val moved = pos.subtract(mixture.origin)
         val hasNews = mixture.age > 0 && (moved.lengthSqr() > 1.0E-6 || isAtRest)
         val weights = DoubleArray(mixture.modeCount) { mixture.weight(it) * if (hasNews) fit(it, moved) else 1.0 }
         val sum = weights.sum()
-        return DoubleArray(weights.size) { weights[it] / sum }
+        return if (sum > 0.0) DoubleArray(weights.size) { weights[it] / sum } else DoubleArray(0)
     }
 
     /**

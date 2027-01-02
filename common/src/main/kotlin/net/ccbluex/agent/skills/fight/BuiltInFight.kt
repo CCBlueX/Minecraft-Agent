@@ -276,10 +276,18 @@ internal class BuiltInFight(
         return found
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun watch(target: LivingEntity, aimControl: AimControl) {
         if (Ranged.bowLoaded(this)) {
             val players = body.players().filter { it.distanceToSqr(target) < NEARBY * NEARBY }
-            aimControl.tick(if (target is Player && target !in players) players + target else players)
+            val watched = if (target is Player && players.none { it.uuid == target.uuid }) {
+                players + target
+            } else {
+                players
+            }
+            aimControl.tick(watched)
         } else {
             aimControl.clear()
         }

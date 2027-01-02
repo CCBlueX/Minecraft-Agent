@@ -19,7 +19,9 @@
 
 package net.ccbluex.agent.simulation
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.world.Mechanics
 import kotlin.math.pow
 
 /**
@@ -29,13 +31,20 @@ import kotlin.math.pow
  * From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L211-L262), [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L103-L112)
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 public class Shot @JvmOverloads constructor(
     public val speed: Double,
-    public val gravity: Double = ARROW_GRAVITY,
+    public val gravity: Double = 0.05000000074505806,
     public val drag: Double = 0.99,
     public val slowsFirst: Boolean = false,
 ) {
+
+    init {
+        require(speed.isFinite() && speed > 0.0) { "speed must be positive and finite, not $speed" }
+        require(gravity.isFinite() && gravity >= 0.0) { "gravity must be non-negative and finite, not $gravity" }
+        require(drag.isFinite() && drag > 0.0 && drag <= 1.0) { "drag must be in (0, 1], not $drag" }
+    }
 
     internal fun slow(velocity: Vec3): Vec3 = Vec3(velocity.x * drag, velocity.y * drag - fall, velocity.z * drag)
 
@@ -43,8 +52,11 @@ public class Shot @JvmOverloads constructor(
 
     /**
      * How far it gets in [ticks] for each block a tick it starts with.
+     *
+     * @agent gemini-4-neon
      */
-    internal fun reach(ticks: Double): Double = (1.0 - drag.pow(ticks)) / (1.0 - drag)
+    internal fun reach(ticks: Double): Double =
+        if (drag == 1.0) ticks else (1.0 - drag.pow(ticks)) / (1.0 - drag)
 
     internal fun offsetAfter(ticks: Double, velocity: Vec3): Vec3 =
         start(velocity).scale(reach(ticks)).subtract(0.0, drop(ticks), 0.0)
@@ -65,28 +77,48 @@ public class Shot @JvmOverloads constructor(
      */
     private val fall: Double get() = if (slowsFirst) gravity * drag else gravity
 
-    private fun drop(ticks: Double): Double = fall * (ticks - reach(ticks)) / (1.0 - drag)
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun drop(ticks: Double): Double =
+        if (drag == 1.0) 0.5 * fall * ticks * (ticks - 1.0) else fall * (ticks - reach(ticks)) / (1.0 - drag)
 
     public companion object {
-        private const val ARROW_GRAVITY = 0.05000000074505806
+        internal val ARROW = Shot(speed = 3.0)
 
         @JvmField
         public val CROSSBOW: Shot = Shot(speed = 3.15)
 
-        @JvmField
-        public val TRIDENT: Shot = Shot(speed = 2.5)
+        private var bowPower: ((Int) -> Float)? = null
+        private var pearlPower: Float? = null
+        private var tridentPower: Float? = null
 
-        @JvmField
-        public val PEARL: Shot = Shot(speed = 1.5, gravity = 0.03, slowsFirst = true)
+        @InternalAgentApi
+        public fun define(bowPower: (Int) -> Float, pearlPower: Float, tridentPower: Float?) {
+            this.bowPower = bowPower
+            this.pearlPower = pearlPower
+            this.tridentPower = tridentPower
+        }
+
+        @JvmStatic
+        public fun trident(): Shot? = tridentPower?.let { Shot(speed = it.toDouble()) }
+
+        @JvmStatic
+        public fun pearl(mechanics: Mechanics): Shot {
+            val speed = defined(pearlPower).toDouble()
+            return Shot(speed, gravity = 0.03, slowsFirst = mechanics != Mechanics.V1_8)
+        }
 
         /**
          * An arrow of a bow that was drawn for [drawTicks], null when that is too short to shoot.
          */
         @JvmStatic
         public fun bow(drawTicks: Int): Shot? {
-            val drawn = drawTicks / 20.0f
-            val power = minOf((drawn * drawn + drawn * 2.0f) / 3.0f, 1.0f)
+            val power = defined(bowPower)(drawTicks)
             return if (power < 0.1f) null else Shot(speed = power * 3.0)
         }
+
+        private fun <T : Any> defined(power: T?): T =
+            checkNotNull(power) { "shots have no power; no game adapter defined them" }
     }
 }

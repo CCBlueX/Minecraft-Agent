@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.world.Mechanics
 import net.minecraft.world.entity.projectile.ProjectileUtil
@@ -74,6 +75,20 @@ class LaunchTest {
     fun `what a weak bow does not reach has no flight`() {
         assertNotNull(launch(speed = 3.0).flightTo(Vec3(0.5, 2.0, 60.0)))
         assertNull(launch(speed = 0.8).flightTo(Vec3(0.5, 2.0, 60.0)))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a shot without drag has a flight, and non-finite points never yield a rotation`() {
+        val point = Vec3(3.0, 1.5, 18.0)
+        val noDrag = launch(shot = Shot(speed = 3.0, drag = 1.0))
+        val flight = assertNotNull(noDrag.flightTo(point))
+        assertTrue(flight.rotation.yRot.isFinite() && flight.rotation.xRot.isFinite())
+        assertTrue(noDrag.arrivalOf(flight).distanceTo(point) < 0.03)
+        assertNull(launch().flightTo(Vec3(Double.NaN, 2.0, 10.0)))
+        assertNull(launch(movement = Vec3(Double.NaN, 0.0, 0.0)).flightTo(point))
     }
 
     @Test

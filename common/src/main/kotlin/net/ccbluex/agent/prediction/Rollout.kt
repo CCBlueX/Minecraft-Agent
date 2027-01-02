@@ -19,11 +19,12 @@
 
 package net.ccbluex.agent.prediction
 
-import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
+import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.world.entity.LivingEntity
 
 /**
  * Follows a player tick by tick as it goes on in one [mode], by the game's own drag and push.
@@ -42,7 +43,8 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     var onGround = kinematics.sample.onGround
     private var look = kinematics.look
     private val drive = minOf(1.0, kinematics.speed / 0.2)
-    private var wasOnGround = kinematics.momentum.wasOnGround
+    private val friction = kinematics.sample.friction
+    private var drag = kinematics.momentum.drag
 
     val speed: Double get() = hypot(vx, vz)
 
@@ -101,11 +103,10 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
         if (!kinematics.isBridging) {
             keys = mode.keysAfter(keys, look.scale(drive))
         }
-        val drag = Momentum.drag(wasOnGround)
-        val push = Momentum.push(onGround)
+        val push = Momentum.push(onGround, friction)
         vx = vx * drag + keys.x * push
         vz = vz * drag + keys.z * push
-        wasOnGround = onGround
+        drag = Momentum.drag(onGround, friction)
     }
 
     private fun drift() {
@@ -126,8 +127,8 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     private fun leap() {
         jump()
         if (kinematics.sample.isSprinting && keys.dot(look) > 0.5) {
-            vx += look.x * 0.2f
-            vz += look.z * 0.2f
+            vx += look.x * 0.2
+            vz += look.z * 0.2
         }
     }
 
@@ -161,6 +162,7 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
         /**
          * How far who holds the keys all the time gets on the ground in a tick.
          */
-        val PACE = Momentum.push(true) / (1.0 - Momentum.drag(true))
+        val PACE = Momentum.push(onGround = true, PlayerMotion.PLAIN_FRICTION) /
+            (1.0 - Momentum.drag(onGround = true, PlayerMotion.PLAIN_FRICTION))
     }
 }

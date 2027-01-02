@@ -152,10 +152,9 @@ private fun PlayerMotion.travel(
     }
     val walkingSpeed = if (isSprinting) traits.sprintingSpeed else traits.walkingSpeed
     val speed = when {
-        !onGround -> if (isSprinting) SPRINT_AIR_SPEED else AIR_SPEED
-        blockFriction > PLAIN_FRICTION ->
-            walkingSpeed * (GROUND_FACTOR / (blockFriction * blockFriction * blockFriction))
-        else -> walkingSpeed
+        onGround -> frictionInfluencedSpeed(walkingSpeed, blockFriction)
+        isSprinting -> SPRINT_AIR_SPEED
+        else -> AIR_SPEED
     }
     accelerate(yRot, forward, strafe, speed, slow)
     handleOnClimbable(pre)
@@ -180,6 +179,16 @@ private fun PlayerMotion.travel(
         applyBubbleColumn(fromX = fromX, fromY = fromY, fromZ = fromZ, xFirst = xFirst)
     }
 }
+
+/**
+ * @agent gemini-4-neon
+ */
+internal fun frictionInfluencedSpeed(speed: Float, blockFriction: Float): Float =
+    if (blockFriction > PLAIN_FRICTION) {
+        speed * (GROUND_FACTOR / (blockFriction * blockFriction * blockFriction))
+    } else {
+        speed
+    }
 
 /**
  * LivingEntity.travelInWater: water acceleration, movement, water drag, subtle gravity, ledge-out boost, and bubble

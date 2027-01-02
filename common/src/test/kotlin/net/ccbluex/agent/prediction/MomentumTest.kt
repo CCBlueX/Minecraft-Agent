@@ -20,6 +20,7 @@
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.world.entity.LivingEntity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -36,25 +37,45 @@ class MomentumTest {
     private companion object {
         val FORWARD = Vec3(1.0, 0.0, 0.0)
         val ASIDE = Vec3(0.0, 0.0, -0.8)
+        const val ICE_FRICTION = 0.98f
     }
 
-    private fun sample(tick: Int, pos: Vec3) =
-        Sample(tick = tick, pos = pos, yRot = -90f, xRot = 0f, flags = if (pos.y > 0.0) 0 else Sample.ON_GROUND)
+    private fun sample(
+        tick: Int,
+        pos: Vec3,
+        friction: Float = PLAIN_FRICTION,
+        flags: Int = if (pos.y > 0.0) 0 else Sample.ON_GROUND,
+        updateInterval: Int = 2,
+    ) = Sample(
+        tick = tick,
+        pos = pos,
+        yRot = -90f,
+        xRot = 0f,
+        flags = flags,
+        friction = friction,
+        updateInterval = updateInterval,
+    )
 
     private fun momentum(vararg samples: Sample): Momentum =
         samples.asList().zipWithNext().fold(Momentum()) { momentum, (from, to) -> momentum.after(from, to) }
 
     /**
-     * Where a player is who holds [keysAt] on the ground, as the server sends it every [every] ticks.
+     * Where a player is who holds [keysAt] on ground of this [friction], as the server sends it every [every] ticks.
      */
-    private fun walk(ticks: Int, every: Int = 1, keysAt: (Int) -> Vec3): Array<Sample> {
+    private fun walk(
+        ticks: Int,
+        every: Int = 1,
+        friction: Float = PLAIN_FRICTION,
+        keysAt: (Int) -> Vec3,
+    ): Array<Sample> {
         var pos = Vec3.ZERO
         var delta = Vec3.ZERO
-        val samples = arrayListOf(sample(0, pos))
+        val samples = arrayListOf(sample(0, pos, friction))
         for (tick in 1..ticks) {
-            delta = delta.scale(Momentum.drag(true)).add(keysAt(tick).scale(Momentum.push(true)))
+            delta = delta.scale(Momentum.drag(onGround = true, friction))
+                .add(keysAt(tick).scale(Momentum.push(onGround = true, friction)))
             pos = pos.add(delta)
-            if (tick % every == 0) samples += sample(tick, pos)
+            if (tick % every == 0) samples += sample(tick, pos, friction)
         }
         return samples.toTypedArray()
     }
@@ -66,6 +87,13 @@ class MomentumTest {
             assertEquals(0.0, momentum.keys.distanceTo(FORWARD), 1.0E-3, "every $every ticks")
             assertEquals(0.2806, momentum.delta.x, 1.0E-3, "every $every ticks")
         }
+    }
+
+    @Test
+    fun `who slides over ice holds no keys`() {
+        val momentum = momentum(*walk(ticks = 50, friction = ICE_FRICTION) { if (it <= 40) FORWARD else Vec3.ZERO })
+        assertEquals(0.0, momentum.keys.length(), 1.0E-3)
+        assertTrue(momentum.delta.x > 0.08, "slides on by ${momentum.delta}")
     }
 
     private fun rounded(sample: Sample) =
@@ -103,6 +131,14 @@ class MomentumTest {
     }
 
     @Test
+    fun `what the server sends after a rest took as long as it waits between two packets`() {
+        val flags = Sample.ON_GROUND or Sample.CLIENT_SIDE
+        val rest = sample(-10, Vec3.ZERO, flags = flags, updateInterval = 3)
+        val next = sample(3, walk(ticks = 3) { FORWARD }.last().pos, flags = flags, updateInterval = 3)
+        assertEquals(0.235, momentum(rest, next).delta.x, 0.02)
+    }
+
+    @Test
     fun `a jump and a fall are known however late their packets come`() {
         val heights = arrayListOf(0.0)
         val speeds = arrayListOf(LivingEntity.BASE_JUMP_POWER.toDouble())
@@ -122,5 +158,27 @@ class MomentumTest {
         fun down(from: Double, to: Double) = momentum(sample(8, Vec3(2.2, from, 0.0)), sample(9, Vec3(2.5, to, 0.0)))
         assertEquals(0.0, down(from = 0.03, to = 0.0).delta.y)
         assertTrue(down(from = 0.53, to = 0.5).delta.y < -0.05)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a jump or fall after a pause counts the ticks it moved, not the pause`() {
+        val jump = LivingEntity.BASE_JUMP_POWER.toDouble()
+        val afterOne = Momentum.fall(jump)
+        val afterTwo = Momentum.fall(afterOne)
+        val oneTickJump = momentum(sample(-10, Vec3.ZERO), sample(1, Vec3(0.1274, jump, 0.0)))
+        assertEquals(afterOne, oneTickJump.delta.y, 1.0E-6)
+
+        val twoTickJump = momentum(
+            sample(-10, Vec3.ZERO),
+            sample(2, Vec3(0.3125, jump + afterOne, 0.0)),
+        )
+        assertEquals(afterTwo, twoTickJump.delta.y, 1.0E-6)
+
+        val firstFall = Momentum.fall(0.0)
+        val oneTickFall = momentum(sample(-10, Vec3(0.0, 2.0, 0.0)), sample(1, Vec3(0.1274, 2.0 + firstFall, 0.0)))
+        assertEquals(Momentum.fall(firstFall), oneTickFall.delta.y, 1.0E-6)
     }
 }

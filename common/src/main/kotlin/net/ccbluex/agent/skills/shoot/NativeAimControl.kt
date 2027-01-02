@@ -36,6 +36,7 @@ import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.launchMovement
 import org.slf4j.LoggerFactory
 
 /**
@@ -137,7 +138,7 @@ internal class NativeAimControl(private val body: AgentBody, private val options
 
     private fun stance(): Stance {
         val eye = body.eyePositionInTicks(0)
-        return Stance(eye, body.eyePositionInTicks(1).subtract(eye), body.launchMovement)
+        return Stance(eye, body.eyePositionInTicks(1).subtract(eye), body.player.launchMovement)
     }
 
     override fun areAllies(first: Int, second: Int): Boolean {

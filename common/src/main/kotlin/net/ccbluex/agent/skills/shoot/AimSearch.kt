@@ -33,11 +33,15 @@ import kotlin.math.abs
  */
 internal class AimSearch(private val target: AimTarget, private val launch: Launch, private val aimHeight: Double?) {
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun find(clearance: Clearance): Found? {
         var flight = launch.flightTo(target.pos.add(0.0, 0.5 * target.height, 0.0)) ?: return null
         repeat(3) {
             val hitMap = launch.hitMap(target, flight)
-            val best = hitMap.bestPoint().add(0.0, aimHeight?.let { (it - 0.5) * target.height } ?: 0.0, 0.0)
+            val best = (hitMap.bestPoint() ?: return null)
+                .add(0.0, aimHeight?.let { (it - 0.5) * target.height } ?: 0.0, 0.0)
             val ticks = flight.ticks
             flight = launch.flightTo(best) ?: return null
             if (abs(flight.ticks - ticks) < 0.3 || it == 2) {
@@ -47,19 +51,26 @@ internal class AimSearch(private val target: AimTarget, private val launch: Laun
         return null
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     private fun pick(hitMap: HitMap, flight: Flight, point: Vec3, clearance: Clearance): Found? {
         val first = Found(launch, target, hitMap, flight)
-        val firstClearance = launch.clearance(flight, below = 0.12)
+        val firstClearance = launch.clearance(flight)
         if (firstClearance >= Launch.WIDE) {
             return first
         }
         val aims = spotsAround(hitMap, point).mapNotNull { spot ->
             launch.flightTo(spot)?.let { Found(launch, target, hitMap, it) }
         }
-        val free = aims.associateWith { launch.clearance(it.flight, below = 0.12) } + (first to firstClearance)
-        val least = if (clearance == Clearance.WIDE) Launch.WIDE else 0.0
-        val best = free.filterValues { it > least }.maxByOrNull { (aim, share) -> share * aim.hitChance }?.key
-        return best ?: first.takeIf { clearance == Clearance.ANY }
+        val free = aims.associateWith { launch.clearance(it.flight) } + (first to firstClearance)
+        val wide = free.filterValues { it >= Launch.WIDE }.keys.maxByOrNull { it.hitChance }
+        val clear = free.filterValues { it > 0.0 }.maxByOrNull { (aim, share) -> share * aim.hitChance }?.key
+        return wide ?: when (clearance) {
+            Clearance.WIDE -> null
+            Clearance.CLEAR -> clear
+            Clearance.ANY -> clear ?: first
+        }
     }
 
     private fun spotsAround(hitMap: HitMap, best: Vec3): List<Vec3> {

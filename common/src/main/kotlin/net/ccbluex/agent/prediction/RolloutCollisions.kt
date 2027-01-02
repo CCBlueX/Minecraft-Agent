@@ -21,6 +21,7 @@ package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.right
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -57,7 +58,7 @@ internal fun Rollout.avoidDeadEnd() {
 internal fun Rollout.moveAcross() {
     val speed = speed
     val isWalking = onGround && !kinematics.isBridging
-    val drift = if (isWalking && speed > 0.08) driftToMiddle(speed) else Vec3.ZERO
+    val drift = if (isWalking && speed > 0.08) driftToMiddle() else Vec3.ZERO
     val nextX = x + vx + drift.x
     val nextZ = z + vz + drift.z
     if (isWalking && speed > 0.14 && kinematics.alignment > 0.45) {
@@ -122,20 +123,21 @@ private fun Rollout.tryStayOnGround(nextY: Double): Boolean {
 
 /**
  * From LiquidBounce: [AutoBowMotionCollision.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowMotionCollision.kt#L178-L223)
+ *
+ * @agent claude-opus-5-6
  */
-private fun Rollout.driftToMiddle(speed: Double): Vec3 {
+private fun Rollout.driftToMiddle(): Vec3 {
     val nextX = x + vx
     val nextZ = z + vz
-    val leftX = -vz / speed
-    val leftZ = vx / speed
+    val right = Vec3(vx, 0.0, vz).right()
     fun hasFloorAside(blocks: Double) =
-        hasFloor(nextX + leftX * blocks, nextZ + leftZ * blocks, maxDrop = 2.0, maxRise = 0.6)
+        hasFloor(nextX + right.x * blocks, nextZ + right.z * blocks, maxDrop = 2.0, maxRise = 0.6)
 
-    val hasLeft = hasFloorAside(1.0)
-    val hasRight = hasFloorAside(-1.0)
+    val hasRight = hasFloorAside(1.0)
+    val hasLeft = hasFloorAside(-1.0)
     if (!hasLeft && !hasRight && hasFloor(nextX, nextZ, maxDrop = 1.5, maxRise = 0.6)) {
-        val offset = (Mth.floor(nextX) + 0.5 - nextX) * leftX + (Mth.floor(nextZ) + 0.5 - nextZ) * leftZ
-        return Vec3(leftX * offset * 0.35, 0.0, leftZ * offset * 0.35)
+        val offset = Vec3(Mth.floor(nextX) + 0.5 - nextX, 0.0, Mth.floor(nextZ) + 0.5 - nextZ).dot(right)
+        return right.scale(offset * 0.35)
     }
     return Vec3.ZERO
 }

@@ -20,6 +20,7 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.isGoldenApple
 import net.ccbluex.agent.skills.shoot.AimControl
@@ -110,7 +111,7 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
         val isWaiting = overdrawnTicks < 0 || isWorthWaiting(fight, target, overdrawnTicks)
         val aim = (target as? Player)?.takeIf { overdrawnTicks >= -AIM_TICKS }
             ?.let { fight.aimControl?.aimAt(it, draw, Clearance.ANY) }
-        val wanted = aim?.rotation ?: lead(fight, target, elapsed)
+        val wanted = aim?.rotation ?: lead(fight, target, Shot.ARROW)
         view = wanted
         fight.lookAt(wanted, 2.0)
         if (isWaiting) return true
@@ -121,25 +122,21 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
 
     /**
      * Lets go of a half drawn bow when someone comes close, if it points at [target].
+     *
+     * @agent claude-opus-5-6
      */
     private fun shootEarly(fight: BuiltInFight, target: LivingEntity, elapsed: Int) {
-        val wanted = lead(fight, target, elapsed)
+        val wanted = lead(fight, target, Shot.bow(elapsed) ?: return)
         fight.lookAt(wanted, BuiltInFight.FLICK)
         if (elapsed < 10 || !fight.aimed(wanted, 9.0)) return
         fight.releaseItem()
         shot = true
     }
 
-    private fun lead(fight: BuiltInFight, target: LivingEntity, elapsed: Int): ViewRotation = Aiming.leadThrow(
+    private fun lead(fight: BuiltInFight, target: LivingEntity, shot: Shot): ViewRotation = Aiming.leadThrow(
         eye = fight.player.eyePosition, point = target.position().add(0.0, AIM_HEIGHT, 0.0),
-        motion = fight.targetMotion(), speed = bowSpeed(elapsed), gravity = GRAVITY,
+        motion = fight.targetMotion(), speed = shot.speed, gravity = shot.gravity,
     )
-
-    private fun bowSpeed(elapsed: Int): Double {
-        val t = (elapsed.coerceAtMost(20) / 20.0)
-        val power = ((t * t + t * 2.0) / 3.0).coerceIn(0.3, 1.0)
-        return SPEED * power
-    }
 
     private fun safeBack(fight: BuiltInFight): Boolean = !fight.rules.guardsEdges ||
         EdgeGuard.hasFloorAlong(
@@ -178,12 +175,6 @@ internal class Bow : Technique(Skill.BOW, 20, 30) {
          * for a steady aim.
          */
         const val PATIENCE = 40
-
-        /**
-         * A fully drawn arrow, blocks a tick.
-         */
-        const val SPEED = 3.0
-        const val GRAVITY = 0.05
     }
 }
 

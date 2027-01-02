@@ -21,9 +21,14 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.world.Mechanics
 import net.minecraft.world.item.BowItem
+import net.minecraft.world.item.EnderpearlItem
+import net.minecraft.world.item.TridentItem
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import kotlin.test.assertNotNull
 
 /**
  * The closed form of a flight, against the same flight tick by tick.
@@ -40,7 +45,15 @@ class ShotTest {
         val WAY = Vec3(0.6, 0.4, -0.7)
     }
 
-    private val shots = listOf(Shot(speed = 3.0), Shot.CROSSBOW, Shot.TRIDENT, Shot.PEARL)
+    private val shots = listOf(
+        Shot(speed = 3.0),
+        Shot.CROSSBOW,
+        assertNotNull(Shot.trident()),
+        Shot.pearl(Mechanics.MODERN),
+        Shot.pearl(Mechanics.V1_8),
+        Shot(speed = 3.0, drag = 1.0),
+        Shot(speed = 1.5, gravity = 0.03, drag = 1.0, slowsFirst = true),
+    )
 
     private fun fly(shot: Shot, ticks: Int): Pair<Vec3, Vec3> {
         var pos = Vec3.ZERO
@@ -62,16 +75,45 @@ class ShotTest {
         }
     }
 
+    /**
+     * @agent gemini-4-neon
+     */
     @Test
     fun `a flight is where its ticks lead to, and is found from there`() {
         for (shot in shots) {
             for (ticks in listOf(1, 7, 30)) {
-                val (pos, _) = fly(shot, ticks)
+                val (pos, velocity) = fly(shot, ticks)
                 val after = ticks.toDouble()
-                val name = "${shot.speed} after $ticks ticks"
+                val name = "${shot.speed} drag ${shot.drag} after $ticks ticks"
                 assertEquals(0.0, shot.offsetAfter(after, WAY).distanceTo(pos), 1.0E-9, name)
+                assertEquals(0.0, shot.velocityAfter(after, WAY).distanceTo(shot.start(velocity)), 1.0E-9, name)
                 assertEquals(0.0, shot.velocityFor(pos, after).distanceTo(WAY), 1.0E-9, name)
             }
+        }
+    }
+
+    @Test
+    fun `a pearl slows before it moves, but after it on 1_8`() {
+        val slowed = Vec3(0.6 * 0.99, (0.4 - 0.03) * 0.99, -0.7 * 0.99)
+        for ((mechanics, moved) in mapOf(Mechanics.MODERN to slowed, Mechanics.V1_8 to WAY)) {
+            val offset = Shot.pearl(mechanics).offsetAfter(1.0, WAY)
+            assertEquals(0.0, offset.distanceTo(moved), 1.0E-9, "$mechanics")
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `nonsense shot parameters are rejected`() {
+        for (speed in listOf(0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException::class.java) { Shot(speed = speed) }
+        }
+        for (gravity in listOf(-0.05, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException::class.java) { Shot(speed = 3.0, gravity = gravity) }
+        }
+        for (drag in listOf(0.0, -0.5, 1.01, Double.NaN, Double.POSITIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException::class.java) { Shot(speed = 3.0, drag = drag) }
         }
     }
 
@@ -81,5 +123,11 @@ class ShotTest {
             val power = BowItem.getPowerForTime(ticks)
             assertEquals(if (power < 0.1f) null else power * 3.0, Shot.bow(ticks)?.speed, "after $ticks")
         }
+    }
+
+    @Test
+    fun `pearls and tridents are as fast as the game has them`() {
+        assertEquals(EnderpearlItem.PROJECTILE_SHOOT_POWER.toDouble(), Shot.pearl(Mechanics.MODERN).speed)
+        assertEquals(TridentItem.PROJECTILE_SHOOT_POWER.toDouble(), Shot.trident()?.speed)
     }
 }

@@ -34,19 +34,21 @@ import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.simulation.SimulatedArrow
 import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.TestAgentBody
+import net.ccbluex.agent.skills.withOldMechanics
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
-import net.ccbluex.agent.world.entity.launchMovement
 import net.minecraft.world.entity.Pose
+import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.math.abs
 import kotlin.test.assertNotNull
 import net.minecraft.world.phys.Vec3 as McVec3
 
@@ -74,13 +76,8 @@ open class AimControlTest {
      * [handle] in a level with 1.8 rules.
      */
     private class OldBody(handle: AgentBody) : AgentBody by handle {
-        override val level = object : Level by handle.level {
-            override val mechanics = Mechanics.V1_8
-        }
-        private val playerThere = object : Player by handle.player {
-            override fun level() = this@OldBody.level
-        }
-        override val launchMovement get() = playerThere.launchMovement
+        override val player = handle.player.withOldMechanics()
+        override val level = player.level()
     }
 
     /**
@@ -379,7 +376,7 @@ open class AimControlTest {
     fun `what flies slower is aimed higher and further ahead`() {
         val range = Range()
         range.watch(ticks = 40)
-        val aims = listOf(Shot.CROSSBOW, Shot.TRIDENT, Shot.PEARL).map {
+        val aims = listOf(Shot.CROSSBOW, assertNotNull(Shot.trident()), Shot.pearl(Mechanics.MODERN)).map {
             assertNotNull(range.aimControl.aimAt(range.target, it, Clearance.ANY))
         }
         assertEquals(aims.sortedBy { it.flightTicks }, aims)
@@ -405,7 +402,7 @@ open class AimControlTest {
     }
 
     @Test
-    fun `a mixture is weighed against what the aim control saw`() {
+    fun `a mixture is weighed against what it saw`() {
         val range = Range()
         range.watch(ticks = 40)
         val own = assertNotNull(range.aim()).rotation.yRot
@@ -455,5 +452,96 @@ open class AimControlTest {
         }
         assertTrue(asides.first() > 10f, "$asides")
         assertEquals(0f, asides.last(), 1f, "$asides")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a mixture without modes or weight counts as no prediction`() {
+        val unseen = Range()
+        unseen.watch(ticks = 1)
+        val pos = unseen.target.position()
+        val empty = Ways(pos)
+        val zero = Ways(pos, Way(0.0, SPRINT))
+        for (bad in listOf(empty, zero)) {
+            assertNull(unseen.aim(Clearance.ANY, bad))
+            assertFalse(unseen.aimControl.shouldShoot(unseen.target, DRAWN, overdrawnTicks = 20, bad))
+        }
+
+        val seen = Range(feet = TestWorld.feet(0, 1, 10))
+        seen.watch(ticks = 40, step = Vec3.ZERO)
+        val seenPos = seen.target.position()
+        val own = assertNotNull(seen.aim(Clearance.ANY))
+        for (bad in listOf(Ways(seenPos), Ways(seenPos, Way(0.0, Vec3.ZERO)))) {
+            assertEquals(own.rotation, assertNotNull(seen.aim(Clearance.ANY, bad)).rotation)
+            seen.look(own.rotation)
+            assertFalse(seen.aimControl.shouldShoot(seen.target, DRAWN, overdrawnTicks = 0, bad))
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a free shot past cover is aimed at and let go`() {
+        val corner = TestWorld.flat().fill(-5, 1, 7, -1, 4, 7)
+        for (clearance in listOf(Clearance.ANY, Clearance.CLEAR, Clearance.WIDE)) {
+            val peeking = Range(world = corner, feet = Vec3(0.01, 1.0, 8.5))
+            peeking.watch(ticks = 5, step = Vec3.ZERO)
+            assertNotNull(peeking.aim(Clearance.WIDE), "a wide shot exists")
+            repeat(4) {
+                val aim = assertNotNull(peeking.aim(clearance), "corner $clearance")
+                peeking.watch(ticks = 1, step = Vec3.ZERO)
+                peeking.look(aim.rotation)
+            }
+            assertTrue(
+                peeking.aimControl.shouldShoot(peeking.target, DRAWN, overdrawnTicks = 20),
+                "should shoot past corner with $clearance",
+            )
+        }
+
+        val lowWall = TestWorld.flat().fill(-5, 1, 7, 5, 1, 7)
+            .fill(-5, 2, 7, 5, 2, 7, Blocks.STONE_SLAB.defaultBlockState())
+        for (clearance in listOf(Clearance.ANY, Clearance.CLEAR, Clearance.WIDE)) {
+            val behindLow = Range(world = lowWall, feet = TestWorld.feet(0, 1, 14))
+            behindLow.watch(ticks = 5, step = Vec3.ZERO)
+            val mixture = Ways(behindLow.target.position(), Way(1.0, Vec3.ZERO, deviation = 0.6))
+            assertNotNull(behindLow.aim(Clearance.WIDE, mixture), "a wide shot exists over low cover")
+            repeat(4) {
+                val aim = assertNotNull(behindLow.aim(clearance, mixture), "low cover $clearance")
+                behindLow.watch(ticks = 1, step = Vec3.ZERO)
+                behindLow.look(aim.rotation)
+            }
+            assertTrue(
+                behindLow.aimControl.shouldShoot(behindLow.target, DRAWN, overdrawnTicks = 20, mixture),
+                "should shoot over low cover with $clearance",
+            )
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `stale ticks of a host mixture bound the lead and mark rest`() {
+        val unseen = Range()
+        val pos = unseen.target.position()
+        val fresh = assertNotNull(unseen.aim(Clearance.ANY, Ways(pos, Way(1.0, SPRINT), staleTicks = 0)))
+        val brief = assertNotNull(unseen.aim(Clearance.ANY, Ways(pos, Way(1.0, SPRINT), staleTicks = 3)))
+        val longStale = assertNotNull(unseen.aim(Clearance.ANY, Ways(pos, Way(1.0, SPRINT), staleTicks = 40)))
+        assertEquals(brief.rotation.yRot, longStale.rotation.yRot, 1e-4f)
+        assertTrue(abs(longStale.rotation.yRot - fresh.rotation.yRot) < 2f, "$fresh vs $longStale")
+
+        for (seenTicks in listOf(0, 1)) {
+            val resting = Range(feet = TestWorld.feet(0, 1, 16))
+            resting.watch(ticks = seenTicks, step = Vec3.ZERO)
+            val restPos = resting.target.position()
+            val moving = Ways(restPos, Way(0.5, SPRINT), Way(0.5, Vec3.ZERO), age = 8, staleTicks = 1)
+            val atRest = Ways(restPos, Way(0.5, SPRINT), Way(0.5, Vec3.ZERO), age = 8, staleTicks = 5)
+            val movingYaw = abs(assertNotNull(resting.aim(Clearance.ANY, moving)).rotation.yRot)
+            val restYaw = abs(assertNotNull(resting.aim(Clearance.ANY, atRest)).rotation.yRot)
+            assertTrue(restYaw < 1.5f && movingYaw - restYaw > 3f, "seen=$seenTicks moving=$movingYaw rest=$restYaw")
+        }
     }
 }

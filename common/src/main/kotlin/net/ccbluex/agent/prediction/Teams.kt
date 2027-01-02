@@ -19,12 +19,10 @@
 
 package net.ccbluex.agent.prediction
 
-import net.ccbluex.agent.world.entity.EquipmentSlot
+import net.ccbluex.agent.world.entity.EquipmentSlot.Companion.ARMOR_SLOTS
 import net.ccbluex.agent.world.entity.Player
 
-private val ARMOR = listOf(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)
-
-private fun armorColor(player: Player): Int? = ARMOR.firstNotNullOfOrNull { player.getItemBySlot(it).dyedColor }
+private fun armorColor(player: Player): Int? = ARMOR_SLOTS.firstNotNullOfOrNull { player.getItemBySlot(it).dyedColor }
 
 /**
  * Who fights on the same side, as the host knows it.

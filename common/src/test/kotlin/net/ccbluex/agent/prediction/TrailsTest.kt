@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.PLAIN_FRICTION
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.EquipmentSlot
@@ -38,6 +39,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.util.UUID
+import kotlin.math.round
 import kotlin.test.assertNotNull
 
 /**
@@ -172,5 +174,74 @@ class TrailsTest {
         assertEquals(6.0, assertNotNull(kinematics()).opponentDistance, 1.0E-9)
         assertEquals(2.0, assertNotNull(kinematics { _, _ -> false }).opponentDistance, 1.0E-9)
         assertEquals(20.0, assertNotNull(kinematics { _, _ -> true }).opponentDistance, 1.0E-9)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `modern server packet gaps are handled without 1_32 rounding`() {
+        fun sprintPositions(ticks: Int): List<Double> {
+            var x = 0.5
+            var vx = 0.0
+            return buildList {
+                add(x)
+                repeat(ticks) {
+                    vx = vx * Momentum.drag(onGround = true, PLAIN_FRICTION) +
+                        Momentum.push(onGround = true, PLAIN_FRICTION)
+                    x += vx
+                    add(round(x * 4096.0) / 4096.0)
+                }
+            }
+        }
+        val positions = sprintPositions(36)
+
+        val restLevel = TestLevel(TestWorld.flat(), isClientSide = true)
+        val restShooter = restLevel.player(TestWorld.feet(0, 1, 0))
+        val restRunner = restLevel.player(TestWorld.feet(0, 1, 20))
+        val restTrails = Trails()
+        restRunner.syncPacketPositionCodec(positions[0], 1.0, 20.5)
+        for (t in 1..10) {
+            restTrails.record(restLevel.players().map { it.toAgent() }, t)
+        }
+        restRunner.syncPacketPositionCodec(positions[2], 1.0, 20.5)
+        restTrails.record(restLevel.players().map { it.toAgent() }, 12)
+        val afterRest =
+            assertNotNull(restTrails.kinematics(restRunner.toAgent(), restShooter.toAgent(), Teams.BY_ARMOR_COLOR))
+        assertEquals(0.197, afterRest.momentum.delta.x, 0.02)
+
+        val jitterLevel = TestLevel(TestWorld.flat(), isClientSide = true)
+        val jitterShooter = jitterLevel.player(TestWorld.feet(0, 1, 0))
+        val jitterRunner = jitterLevel.player(TestWorld.feet(0, 1, 20))
+        val jitterTrails = Trails()
+        fun jitterSpeed() = assertNotNull(
+            jitterTrails.kinematics(jitterRunner.toAgent(), jitterShooter.toAgent(), Teams.BY_ARMOR_COLOR),
+        ).momentum.delta.x
+        for (t in 0..28) {
+            if (t % 2 == 0) {
+                jitterRunner.syncPacketPositionCodec(positions[t], 1.0, 20.5)
+            }
+            jitterTrails.record(jitterLevel.players().map { it.toAgent() }, t)
+        }
+        jitterTrails.record(jitterLevel.players().map { it.toAgent() }, 29)
+        jitterTrails.record(jitterLevel.players().map { it.toAgent() }, 30)
+        jitterRunner.syncPacketPositionCodec(positions[30], 1.0, 20.5)
+        jitterTrails.record(jitterLevel.players().map { it.toAgent() }, 31)
+        assertEquals(0.28, jitterSpeed(), 0.02)
+
+        jitterRunner.syncPacketPositionCodec(positions[32], 1.0, 20.5)
+        jitterTrails.record(jitterLevel.players().map { it.toAgent() }, 32)
+        assertEquals(0.28, jitterSpeed(), 0.02)
+
+        jitterRunner.syncPacketPositionCodec(positions[33], 1.0, 20.5)
+        jitterTrails.record(jitterLevel.players().map { it.toAgent() }, 33)
+        assertEquals(0.28, jitterSpeed(), 0.02)
+
+        jitterRunner.syncPacketPositionCodec(positions[34], 1.0, 20.5)
+        jitterTrails.record(jitterLevel.players().map { it.toAgent() }, 34)
+        jitterTrails.record(jitterLevel.players().map { it.toAgent() }, 35)
+        jitterRunner.syncPacketPositionCodec(positions[36], 1.0, 20.5)
+        jitterTrails.record(jitterLevel.players().map { it.toAgent() }, 36)
+        assertEquals(0.28, jitterSpeed(), 0.02)
     }
 }
