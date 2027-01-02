@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -281,6 +281,9 @@ jobs:
         # `local` runs the singleplayer tests, the others the server tests against this anticheat:
         # https://github.com/CCBlueX/gametest/blob/main/docs/anticheats.md
         run: [local, vanilla, grim]
+    concurrency:
+      group: gametest-${{ matrix.run == 'local' && github.run_id || matrix.run }}
+      queue: max
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

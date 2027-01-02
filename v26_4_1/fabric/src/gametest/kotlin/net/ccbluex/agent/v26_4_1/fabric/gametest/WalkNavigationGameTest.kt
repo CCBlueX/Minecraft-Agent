@@ -24,7 +24,6 @@ import net.ccbluex.agent.navigation.Progress
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.ServerGameTest
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.give
 import net.ccbluex.gametest.harness.action.setBlock

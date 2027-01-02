@@ -23,7 +23,6 @@ import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.ServerGameTest
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.setBlock
 import net.minecraft.core.BlockPos
@@ -106,6 +105,8 @@ internal val parkourAssist: GameTestScope.() -> Unit = {
         val aroundStart = BlockPos(0, ground + HEIGHT, -8)
         val bedStart = BlockPos(0, ground + HEIGHT, 16)
         run("effect give $playerName minecraft:saturation infinite 0 true")
+        run("gamerule minecraft:fall_damage false")
+        forceLoadArea(BlockPos(-10, ground, -20), BlockPos(WALL_OFFSET + 20, ground, 20))
         fill(BlockPos(-10, ground - 2, -20), BlockPos(WALL_OFFSET + 20, ground - 1, 20), "minecraft:water")
         for (block in COURSE) {
             setBlock(start.offset(block), "minecraft:stone")
@@ -132,6 +133,14 @@ internal val parkourAssist: GameTestScope.() -> Unit = {
         setBlock(bedStart.offset(BED).east(), "minecraft:red_bed[part=head,facing=east]")
         val last = bedStart.offset(BED_COURSE.last())
         awaitServer("block ${last.x} ${last.y} ${last.z} minecraft:stone")
+        val courses = mapOf(
+            start to COURSE, wallStart to WALL_COURSE + WALL, slimeStart to SLIME_COURSE,
+            aroundStart to AROUND_COURSE, bedStart to BED_COURSE,
+        )
+        awaitClient("the courses", timeout = 1200) { client ->
+            val level = checkNotNull(client.level)
+            courses.all { (origin, course) -> course.none { level.getBlockState(origin.offset(it)).isAir } }
+        }
 
         val unassisted = runCourse(start, COURSE, assist = false)
         check(unassisted != null) { "Without Parkour the course was run to the end" }
@@ -158,6 +167,7 @@ internal val parkourAssist: GameTestScope.() -> Unit = {
         check(bedFailure == null) { "With Parkour the run over the bed failed: $bedFailure" }
     } finally {
         run("effect clear $playerName minecraft:saturation")
+        run("gamerule minecraft:fall_damage true")
         Parkour.disable(context)
     }
 }
@@ -218,6 +228,7 @@ private fun GameTestScope.runCourse(
  * From LiquidBounce: [ParkourAssistGameTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/ParkourAssistGameTest.kt#L153-L219)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 private fun GameTestScope.runAlongWall(origin: BlockPos): String? {
     val path = WALL_COURSE.map(origin::offset)
@@ -236,7 +247,10 @@ private fun GameTestScope.runAlongWall(origin: BlockPos): String? {
                 player.position() to player.onGround()
             }
             if (position.y < lowest) {
-                return "fell at $position after $tick ticks"
+                val unknown = context.fromClient { client ->
+                    path.filter { checkNotNull(client.level).getBlockState(it).isAir }
+                }
+                return "fell at $position after $tick ticks, the client has no block at $unknown"
             }
 
             val over = path.indexOfFirst {
