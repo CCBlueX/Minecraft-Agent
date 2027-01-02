@@ -58,7 +58,13 @@ internal class Flights(private val traits: MotionTraits) {
      * By friction, by the ticks in the air and by those of the run-up.
      */
     private val takeOffs = ConcurrentHashMap<Float, List<List<TakeOff>>>()
-    private val dropSpeed = 0.3 * traits.speedModifier
+
+    /**
+     * The speed of a steady sprint over plain ground, and how far off an edge that gets a player by the ticks it falls.
+     */
+    private val runSpeed = groundPush(PlayerMotion.PLAIN_FRICTION) / (1.0 - PlayerMotion.PLAIN_FRICTION * AIR_DRAG)
+    private val dropDistances = DoubleArray(LONGEST + 1) { glide(runSpeed, it, PlayerMotion.PLAIN_FRICTION).distance }
+    private val longest = distances(Block.highestFriction)
 
     private fun distances(friction: Float): DoubleArray =
         distances.getOrPut(friction) { DoubleArray(LONGEST + 1) { steadyDistance(it, friction) } }
@@ -71,7 +77,7 @@ internal class Flights(private val traits: MotionTraits) {
     /**
      * How far any jump gets that lands [rise] blocks higher.
      */
-    fun reach(rise: Int): Double = EDGES + distances(Block.highestFriction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)]
+    fun reach(rise: Int): Double = EDGES + longest[jumpTicks(minOf(rise, 1).toDouble(), OPEN)]
 
     /**
      * The ticks of a jump [distance] far off ground of [friction] that lands [rise] higher, infinite where it does not
@@ -92,10 +98,10 @@ internal class Flights(private val traits: MotionTraits) {
      */
     fun drop(distance: Double, fall: Double): Double {
         val ticks = drops.getOrPut(sixteenths(fall)) { airTime(PlayerMotion.RESTING.y, -fall, OPEN) }
-        return if (ticks == 0 || distance > EDGES + ticks * dropSpeed) {
+        return if (ticks == 0 || distance > EDGES + dropDistances[ticks]) {
             Double.POSITIVE_INFINITY
         } else {
-            maxOf(ticks.toDouble(), distance * 3.56 / traits.speedModifier)
+            maxOf(ticks.toDouble(), distance / runSpeed)
         }
     }
 
@@ -157,18 +163,24 @@ internal class Flights(private val traits: MotionTraits) {
 
     private fun steadyDistance(ticks: Int, friction: Float): Double {
         val push = groundPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
-        var step = 0.0
-        var distance = 0.0
-        repeat(60) {
-            step = step * AIR_DRAG + push
-            distance = step
-            for (tick in 2..ticks) {
-                step = step * (if (tick == 2) friction * AIR_DRAG else AIR_DRAG) + PlayerMotion.SPRINT_AIR_ACCELERATION
-                distance += step
-            }
-        }
-        return distance
+        val steady = (1..60).fold(Glide(0.0, 0.0)) { last, _ -> glide(last.speed * AIR_DRAG + push, ticks, friction) }
+        return steady.distance
     }
+
+    /**
+     * How far a player gets in [ticks] from when it leaves ground of [friction] at [speed].
+     */
+    private fun glide(speed: Double, ticks: Int, friction: Float): Glide {
+        var step = speed
+        var distance = speed
+        for (tick in 2..ticks) {
+            step = step * (if (tick == 2) friction * AIR_DRAG else AIR_DRAG) + PlayerMotion.SPRINT_AIR_ACCELERATION
+            distance += step
+        }
+        return Glide(distance, step)
+    }
+
+    private class Glide(val distance: Double, val speed: Double)
 
     companion object {
         /**
