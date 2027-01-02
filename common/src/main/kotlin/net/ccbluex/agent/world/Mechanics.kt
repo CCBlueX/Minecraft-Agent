@@ -30,21 +30,26 @@ private val V1_8_AXIS_ORDER = listOf(Direction.Axis.Y, Direction.Axis.X, Directi
  * @property maxPacketsPerTick how many position packets a server takes in one tick
  * @property isMoveJudgedPerTick whether the k-th position packet of a tick is judged from where the tick started
  * (a limit of 9.5 blocks times the square root of k), or each packet from the one before
+ * @property crouchingEyeHeight how high above its feet the eyes of a sneaking player are
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
  * @agent gemini-4-neon
  */
-public enum class Mechanics(public val maxPacketsPerTick: Int, public val isMoveJudgedPerTick: Boolean) {
+public enum class Mechanics(
+    public val maxPacketsPerTick: Int,
+    public val isMoveJudgedPerTick: Boolean,
+    internal val crouchingEyeHeight: Float,
+) {
     /**
      * Minecraft 26.4.1.
      */
-    MODERN(5, true),
+    MODERN(5, true, 1.27f),
 
     /**
      * Minecraft 1.8: no poses or off hand, the 1.8 movement formula in float arithmetic, sword blocking. A server
      * judges every position packet alone, by the squared distance it moves the player.
      */
-    V1_8(Int.MAX_VALUE, false);
+    V1_8(Int.MAX_VALUE, false, 1.54f);
 
     /**
      * The order the server moves a player along the axes of [movement]: 26.4.1 moves y, then the longer of x and z

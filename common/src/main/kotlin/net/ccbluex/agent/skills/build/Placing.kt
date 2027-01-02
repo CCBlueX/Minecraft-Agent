@@ -25,7 +25,6 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.CROUCHING_EYE_HEIGHT
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.BLOCK_REACH
 import net.ccbluex.agent.skills.ItemMatch
@@ -170,7 +169,7 @@ internal suspend fun Agent.stepTo(stand: Vec3, pos: BlockPos, scaffold: Scaffold
  */
 private fun Agent.fits(click: Click, pos: BlockPos, wanted: BlockState, stack: ItemStack): Boolean {
     val player = body.player
-    val eye = player.position().add(0.0, CROUCHING_EYE_HEIGHT, 0.0)
+    val eye = crouchingEyes(player.position())
     if (player.boundingBox.intersects(AABB(pos)) || eye.distanceTo(click.point) > BLOCK_REACH) return false
     if (!canSee(eye, click.point, click.against, click.face)) return false
     val aim = ViewRotation.fromVector(click.point.subtract(eye))
@@ -246,7 +245,7 @@ internal fun Agent.wouldShut(cell: BlockPos, pos: BlockPos, wanted: BlockState, 
     val player = body.player
     return clicks.all { click ->
         val feet = click.stand ?: return@all true
-        box.clip(feet.add(0.0, CROUCHING_EYE_HEIGHT, 0.0), click.point) != null ||
+        box.clip(crouchingEyes(feet), click.point) != null ||
             player.boundingBox.move(feet.subtract(player.position())).intersects(box)
     }
 }

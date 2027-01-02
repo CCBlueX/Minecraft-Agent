@@ -30,6 +30,7 @@ import net.ccbluex.agent.world.block.FluidState
 import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.MIN_MOVEMENT_DISTANCE
+import net.ccbluex.agent.world.entity.Player
 import kotlin.math.abs
 
 internal const val FLUID_JUMP_THRESHOLD = 0.4
@@ -42,8 +43,7 @@ private const val MIN_FLOW_IMPULSE = 0.0045000000000000005
 private val BLOCKS_FLUID_FLOW = TagKey.of<Block>("blocks_fluid_flow")
 private val ICE = Block.of("ice")
 private val FROSTED_ICE = Block.of("frosted_ice")
-private const val EYE_STANDING = 1.62
-private const val EYE_SWIMMING = 0.4
+private const val EYE_SWIMMING = 0.4f
 
 /**
  * How deep a player is in the water around it, whether its eyes are, and how the water moves it.
@@ -169,8 +169,8 @@ private fun PlayerMotion.scanWater(): WaterScan {
     val minY = y + FLUID_MARGIN
     val eyeY = y + when {
         swimmingPose -> EYE_SWIMMING
-        crouching -> PlayerMotion.CROUCHING_EYE_HEIGHT
-        else -> EYE_STANDING
+        crouching -> traits.mechanics.crouchingEyeHeight
+        else -> Player.DEFAULT_EYE_HEIGHT
     }
     val scan = WaterScan(terrain)
     for (bx in Mth.floor(x - HALF_WIDTH + FLUID_MARGIN)..Mth.ceil(x + HALF_WIDTH - FLUID_MARGIN) - 1) {
