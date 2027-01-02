@@ -19,11 +19,14 @@
 
 package net.ccbluex.agent.v1_8_8.spigot.smoke
 
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.bukkit.Bot
+import net.ccbluex.agent.bukkit.BotBody
 import net.ccbluex.agent.bukkit.BotSettings
 import net.ccbluex.agent.bukkit.MinecraftAgent
+import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.natives.NativeLibrary
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.world.InteractionHand
@@ -133,10 +136,22 @@ internal class SmokePlugin : JavaPlugin(), Listener {
             climbed
         }
         report("climbs a ladder: on the ladder", climbed, "on a ladder on the way: $climbed")
+        native(world, x0 + 60, ground, z0, checkNotNull(walker.body))
         walker.remove()
 
         fight(world, x0 - 20, ground, z0)
         tab(world, x0 - 60, ground, z0)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @OptIn(InternalAgentApi::class)
+    private fun native(world: World, x: Int, ground: Int, z: Int, body: BotBody) {
+        if (!NativeLibrary.isAvailable) return logger.info("SMOKE no native library")
+        val differences = RandomCourse(world, x, ground, z).play(body)
+        val first = differences.firstOrNull().orEmpty()
+        report("native movement", differences.isEmpty(), "${differences.size} runs differ $first")
     }
 
     private suspend fun walk(bot: Bot, check: String, goal: Location, sample: () -> Boolean) {

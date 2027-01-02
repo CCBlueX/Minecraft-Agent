@@ -77,6 +77,7 @@ dependencies {
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     maxHeapSize = "1g"
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
     // Minecraft's bootstrap writes logs/ into the working directory
     val runDirectory = layout.buildDirectory.dir("test-run")
     workingDir(runDirectory)

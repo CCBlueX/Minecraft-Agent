@@ -10,6 +10,7 @@ description = "The library on Minecraft 26.4.1: the game's blocks, entities and 
 dependencies {
     api(project(":common"))
     testFixturesImplementation(kotlin("test"))
+    testRuntimeOnly(project(":native"))
 }
 
 // Loom puts Minecraft on main and test only, from a repository only this project has; the shared test world and the

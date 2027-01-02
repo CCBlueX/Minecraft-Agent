@@ -2,6 +2,7 @@
 /*/build/
 /*/*/build/
 /*/*/run/
+/native/target/
 .gradle/
 .kotlin/
 .omp/
