@@ -153,9 +153,9 @@ internal class SmokePlugin : JavaPlugin(), Listener {
     @OptIn(InternalAgentApi::class)
     private fun native(world: World, x: Int, ground: Int, z: Int, body: BotBody) {
         if (!NativeLibrary.isAvailable) return logger.info("SMOKE no native library")
-        val land = NativeCourse(world, x, ground, z, NativeCourse.LAND)
+        val land = RandomCourse(world, x, ground, z, RandomCourse.LAND)
         reportDifferences("native movement", land.play(body), "on land")
-        val fluids = NativeCourse(world, x, ground, z, NativeCourse.FLUIDS)
+        val fluids = RandomCourse(world, x, ground, z, RandomCourse.FLUIDS)
         val differences = fluids.play(body)
         val ticks = with(fluids) { listOf(ticksInWater, ticksInLava, ticksClimbing) }
         reportDifferences("native movement in fluids", differences, "ticks in water, in lava and climbing: $ticks")

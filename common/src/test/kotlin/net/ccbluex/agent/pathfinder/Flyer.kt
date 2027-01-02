@@ -21,11 +21,11 @@ package net.ccbluex.agent.pathfinder
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativePassage
-import net.ccbluex.agent.natives.NativeSnapshot
-import net.ccbluex.agent.natives.nativeFlight
-import net.ccbluex.agent.natives.nativeAirway
-import net.ccbluex.agent.natives.nativeGlide
+import net.ccbluex.agent.natives.SharedSnapshot
+import net.ccbluex.agent.natives.SteeredPassage
+import net.ccbluex.agent.natives.createAirwaySearch
+import net.ccbluex.agent.natives.createFlightSearch
+import net.ccbluex.agent.natives.createGlideSearch
 import net.ccbluex.agent.pathfinder.flight.FlyAbilities
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.flight.RouteSearch
@@ -82,17 +82,17 @@ enum class Flyer {
         }
 
         override fun flight(terrain: Terrain, start: Vec3, goal: Destination, abilities: FlyAbilities, limits: Limits) =
-            assertNotNull(nativeFlight(terrain, start, goal, abilities, limits))
+            assertNotNull(createFlightSearch(terrain, start, goal, abilities, limits))
 
         override fun airway(terrain: Terrain, start: Vec3, goal: Destination, clearance: Double, limits: Limits) =
-            assertNotNull(nativeAirway(terrain, start, goal, clearance, limits))
+            assertNotNull(createAirwaySearch(terrain, start, goal, clearance, limits))
 
         override fun glide(terrain: Terrain, start: Vec3, goal: Vec3, radius: Double, abilities: GlideAbilities) =
-            assertNotNull(nativeGlide(terrain, start, goal, radius, abilities))
+            assertNotNull(createGlideSearch(terrain, start, goal, radius, abilities))
 
         override fun passage(terrain: Terrain, goal: Vec3, clearance: Double, landsAtTarget: Boolean): Pilot {
-            val passage = NativePassage(goal, Rockets(0, 0), clearance, landsAtTarget)
-            passage.show(terrain.level as NativeSnapshot)
+            val passage = SteeredPassage(goal, Rockets(0, 0), clearance, landsAtTarget)
+            passage.show(terrain.level as SharedSnapshot)
             return Pilot(passage, { passage.follow(it) }, passage::drift, passage::remaining)
         }
     }, ;

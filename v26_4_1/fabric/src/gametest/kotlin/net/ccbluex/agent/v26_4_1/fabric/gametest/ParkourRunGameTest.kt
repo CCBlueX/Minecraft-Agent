@@ -19,18 +19,18 @@
 
 package net.ccbluex.agent.v26_4_1.fabric.gametest
 
-import net.ccbluex.agent.natives.NativeCourse
-import net.ccbluex.agent.natives.NativeEffort
-import net.ccbluex.agent.natives.NativeFinish
-import net.ccbluex.agent.natives.NativeInput
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativePlayer
-import net.ccbluex.agent.natives.NativeRun
-import net.ccbluex.agent.natives.NativeTurning
-import net.ccbluex.agent.natives.nativeRun
+import net.ccbluex.agent.natives.PlayerInput
+import net.ccbluex.agent.natives.PlayerState
+import net.ccbluex.agent.natives.RunEffort
+import net.ccbluex.agent.natives.RunFinish
+import net.ccbluex.agent.natives.RunRequest
+import net.ccbluex.agent.natives.RunResult
+import net.ccbluex.agent.natives.RunTurning
+import net.ccbluex.agent.natives.createRunFinder
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.v26_4_1.fabric.ClientNavigation
-import net.ccbluex.agent.v26_4_1.nativeTraits
+import net.ccbluex.agent.v26_4_1.playerTraits
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.v26_4_1.toNative
@@ -54,7 +54,7 @@ import net.minecraft.world.phys.AABB as McAABB
 private const val NATIVE = "net.ccbluex.agent.native"
 private const val SETTLE_TICKS = 20
 private const val LOAD_TIMEOUT = 200
-private val EFFORT = NativeEffort(ticks = 5_000_000)
+private val EFFORT = RunEffort(ticks = 5_000_000)
 
 /**
  * The client presses the keys of runs the native library worked out and has to be where the library says after every
@@ -68,7 +68,7 @@ internal val parkourRun: GameTestScope.() -> Unit = {
     } else {
         context.onClient { ClientNavigation() }
         await(context, LOAD_TIMEOUT, "The native library did not load") { NativeLibrary.isAvailable }
-        val failures = nativeRunCourses.mapNotNull { course -> play(course)?.let { "${course.name}: $it" } }
+        val failures = searchedCourses.mapNotNull { course -> play(course)?.let { "${course.name}: $it" } }
         check(failures.isEmpty()) { "The game moves unlike the native library:\n" + failures.joinToString("\n") }
     }
 }
@@ -84,23 +84,23 @@ public class ParkourRunGameTest : ServerGameTest(parkourRun)
  *
  * @agent claude-opus-5-6
  */
-private class NativeRunCourse(
+private class RunCourse(
     val name: String,
     val end: BlockPos,
     val uses: Set<Block> = emptySet(),
-    val turning: NativeTurning = NativeTurning(),
+    val turning: RunTurning = RunTurning(),
     val build: GameTestScope.(y: Int) -> Unit,
 )
 
-private val nativeRunCourses = listOf(
-    NativeRunCourse("jumps around a corner", BlockPos(9, 1, 13), turning = NativeTurning(30f, first = 180f)) { y ->
+private val searchedCourses = listOf(
+    RunCourse("jumps around a corner", BlockPos(9, 1, 13), turning = RunTurning(30f, first = 180f)) { y ->
         setBlock(BlockPos(4, y, 0), "minecraft:stone")
         setBlock(BlockPos(8, y, 1), "minecraft:oak_fence")
         setBlock(BlockPos(11, y + 1, 4), "minecraft:stone_slab")
         setBlock(BlockPos(10, y, 8), "minecraft:stone")
         setBlock(BlockPos(9, y, 13), "minecraft:stone")
     },
-    NativeRunCourse("ice below a low ceiling", BlockPos(22, 1, 0), setOf(Blocks.PACKED_ICE)) { y ->
+    RunCourse("ice below a low ceiling", BlockPos(22, 1, 0), setOf(Blocks.PACKED_ICE)) { y ->
         fill(BlockPos(1, y, -1), BlockPos(8, y, 1), "minecraft:packed_ice")
         fill(BlockPos(2, y + 3, -1), BlockPos(8, y + 3, 1), "minecraft:stone")
         fill(BlockPos(12, y, 0), BlockPos(14, y, 0), "minecraft:blue_ice")
@@ -108,7 +108,7 @@ private val nativeRunCourses = listOf(
         setBlock(BlockPos(18, y, 0), "minecraft:slime_block")
         setBlock(BlockPos(22, y, 0), "minecraft:stone")
     },
-    NativeRunCourse("up a ladder and through water", BlockPos(15, 7, 0), setOf(Blocks.LADDER, Blocks.WATER)) { y ->
+    RunCourse("up a ladder and through water", BlockPos(15, 7, 0), setOf(Blocks.LADDER, Blocks.WATER)) { y ->
         fill(BlockPos(4, y - 3, -5), BlockPos(13, y + 5, 5), "minecraft:stone")
         fill(BlockPos(3, y + 1, 0), BlockPos(3, y + 5, 0), "minecraft:ladder[facing=west]")
         fill(BlockPos(5, y + 3, 0), BlockPos(12, y + 5, 0), "minecraft:water")
@@ -122,7 +122,7 @@ private val nativeRunCourses = listOf(
  *
  * @agent claude-opus-5-6
  */
-private fun GameTestScope.play(course: NativeRunCourse): String? {
+private fun GameTestScope.play(course: RunCourse): String? {
     val y = origin.y + 8
     fillArea(BlockPos(-4, y - 6, -9), BlockPos(28, y + 10, 18), "minecraft:air")
     fill(BlockPos(-1, y, -1), BlockPos(0, y, 1), "minecraft:stone")
@@ -138,9 +138,9 @@ private fun GameTestScope.play(course: NativeRunCourse): String? {
         val player = checkNotNull(client.player)
         val blocks = player.level().toAgent().snapshot(-8, y - 8, -12, 31, y + 15, 23)
         val start = player.toNative()
-        val asked = NativeCourse(start, NativeFinish.Inside(finish.toAgent()), player.yRot, turning = course.turning)
-        start.pos to checkNotNull(nativeRun(
-            blocks, player.nativeTraits(), asked, EFFORT, newKotlinSearch = { error("the library gave up") },
+        val asked = RunRequest(start, RunFinish.Inside(finish.toAgent()), player.yRot, turning = course.turning)
+        start.pos to checkNotNull(createRunFinder(
+            blocks, player.playerTraits(), asked, EFFORT, newKotlinSearch = { error("the library gave up") },
         ) { it })
     }
     var outcome = search.advance()
@@ -173,7 +173,7 @@ private fun GameTestScope.play(course: NativeRunCourse): String? {
  *
  * @agent claude-opus-5-6
  */
-private class Playback(private val run: NativeRun, private val finish: McAABB) {
+private class Playback(private val run: RunResult, private val finish: McAABB) {
 
     private val states = ArrayList<String>()
     private var arrival: Int? = null
@@ -182,7 +182,7 @@ private class Playback(private val run: NativeRun, private val finish: McAABB) {
 
     private val press = Runnable {
         val client = Minecraft.getInstance()
-        val input = run.inputs.getOrNull(states.size) ?: NativeInput(Input.EMPTY, run.inputs.last().yRot)
+        val input = run.inputs.getOrNull(states.size) ?: PlayerInput(Input.EMPTY, run.inputs.last().yRot)
         client.options.press(input.keys)
         client.player?.run {
             yRot = input.yRot
@@ -243,7 +243,7 @@ private fun describe(player: Player) = listOf(
 /**
  * @agent claude-opus-5-6
  */
-private fun describe(player: NativePlayer) = listOf(
+private fun describe(player: PlayerState) = listOf(
     player.pos, player.deltaMovement, player.onGround, player.horizontalCollision, player.isSprinting,
     player.isSwimming, player.fallDistance,
 ).joinToString()
