@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills.stations
 
+import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.games.smp.HOME
 import net.ccbluex.agent.skills.games.smp.MockSmpServer
@@ -33,6 +34,7 @@ import net.ccbluex.agent.skills.games.smp.smpOf
 import net.ccbluex.agent.skills.games.smp.spent
 import net.ccbluex.agent.skills.games.smp.wear
 import net.ccbluex.agent.skills.games.smp.worn
+import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.Enchantment
@@ -128,6 +130,32 @@ class AnvilTest {
         server.mcPlayer.experienceLevel = 30
         server.runFor(smp, 120)
         assertEquals(4, server.worn(EquipmentSlot.CHEST).levelOf("protection"))
+    }
+
+    @Test
+    fun `puts worn armor back on when the station job is cancelled`() {
+        val server = homeServer()
+        server.place(McBlocks.ANVIL, BlockPos(301, 10, 300))
+        server.mcPlayer.experienceLevel = 30
+        server.wear(Items.DIAMOND_CHESTPLATE)
+        server.giveBook(McEnchantments.PROTECTION, 4)
+
+        val scope = TickScope()
+        val job = scope.launch { Anvil().use(server.agent, HOME) { false } }
+        var tookOff = false
+        for (tick in 0 until 30) {
+            server.tick()
+            scope.tick()
+            if (server.worn(EquipmentSlot.CHEST).isEmpty) {
+                tookOff = true
+                job.cancel()
+                scope.tick()
+                break
+            }
+        }
+
+        assertTrue(tookOff, "never took the chestplate off")
+        assertTrue(server.worn(EquipmentSlot.CHEST).`is`(Items.DIAMOND_CHESTPLATE), "left the chestplate off after cancel")
     }
 
     private fun MockSmpServer.giveBook(enchantment: ResourceKey<McEnchantment>, level: Int) {

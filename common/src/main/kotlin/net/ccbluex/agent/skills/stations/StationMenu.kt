@@ -203,9 +203,8 @@ internal suspend fun Agent.withGear(slot: Int, work: suspend (Int) -> Int): Int 
     return try {
         swapWorn(slot, free)
         waitTicks(2)
-        work(free)
+        work(free).also { waitTicks(4) }
     } finally {
-        waitTicks(4)
         val stacks = body.player.inventory.stacks
         val fitting = stacks.indices.filter { GearScore.armorSlot(stacks[it]) == armorSlot }
         val back = free.takeIf { it in fitting } ?: fitting.maxByOrNull { GearScore.armorScore(stacks[it]) }
