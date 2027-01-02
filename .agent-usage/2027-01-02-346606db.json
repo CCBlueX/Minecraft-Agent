@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "fix(stations): take anvil rules from game",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 45, "cachedInput": 11759784, "cacheWrite": 261058, "output": 55775 },
+      "usd": 5.56
+    }
+  ]
+}
