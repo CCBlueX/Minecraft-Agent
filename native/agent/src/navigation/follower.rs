@@ -229,10 +229,16 @@ impl Follower {
         };
         let input = self.plan.pop_front().unwrap_or(careful);
         self.plan_age += 1;
-        let mut expected = *player;
-        expected.tick(course.terrain.region(), course.motion, &input);
-        self.expected = Some(expected);
         body.press(&input);
+        let Rotation { y_rot, x_rot } = body.rotation();
+        let pressed = Input {
+            y_rot,
+            x_rot,
+            ..input
+        };
+        let mut expected = *player;
+        expected.tick(course.terrain.region(), course.motion, &pressed);
+        self.expected = Some(expected);
     }
 
     pub fn rest(&mut self, body: &mut (impl Body + ?Sized)) {

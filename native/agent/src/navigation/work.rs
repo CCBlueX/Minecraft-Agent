@@ -23,6 +23,7 @@ use super::sight::{Hit, find_visible, pick};
 use crate::math::{Aabb, BlockPos, DVec3, Direction, block_pos};
 use crate::pathfinder::walk::{Move, Step};
 use crate::simulation::Input;
+use crate::world::{BlockKind, Region};
 
 const USE_DELAY: u8 = 6;
 
@@ -96,23 +97,19 @@ impl Hands {
         pos: BlockPos,
     ) {
         let region = course.terrain.region();
-        let eye = body.player().eye(body.motion());
-        let seen = pick(region, eye, body.rotation().view(), body.reach());
-        let hit = seen.filter(|hit| hit.pos == pos);
-        if let Some(hit) = &hit {
+        let is_wanted = |hit: &Hit| hit.pos == pos;
+        let seen = hit_in_view(body, region).filter(is_wanted);
+        let seen = seen.or_else(|| {
+            let eye = body.player().eye(body.motion());
+            find_visible(region, eye, pos, &Direction::ALL, body.reach())
+        });
+        let look = seen.map_or(pos.as_dvec3() + 0.5, |hit| hit.point);
+        self.stand(body, standing(step), look, false);
+        if let Some(hit) = hit_in_view(body, region).filter(is_wanted) {
             body.hold_tool(pos);
-            body.destroy(hit);
+            body.destroy(&hit);
             self.is_destroying = true;
         }
-        let next = self.eye_after(body);
-        let look = match hit {
-            Some(hit) => Some(hit.point),
-            None => {
-                find_visible(region, next, pos, &Direction::ALL, body.reach()).map(|hit| hit.point)
-            }
-        };
-        let look = look.unwrap_or(pos.as_dvec3() + 0.5);
-        self.stand(body, standing(step), look, false);
     }
 
     fn open(
@@ -124,17 +121,16 @@ impl Hands {
     ) {
         let region = course.terrain.region();
         let eye = body.player().eye(body.motion());
-        let seen = pick(region, eye, body.rotation().view(), body.reach());
-        if let Some(hit) = seen.filter(|hit| hit.pos == pos)
+        let look = find_visible(region, eye, pos, &Direction::ALL, body.reach());
+        let look = look.map_or(pos.as_dvec3() + 0.5, |hit| hit.point);
+        self.stand(body, standing(step), look, false);
+        if let Some(hit) = hit_in_view(body, region).filter(|hit| hit.pos == pos)
+            && !body.player().was_sneaking
             && self.use_delay == 0
             && body.use_item_on(&hit)
         {
             self.use_delay = USE_DELAY;
         }
-        let next = self.eye_after(body);
-        let look = find_visible(region, next, pos, &Direction::ALL, body.reach());
-        let look = look.map_or(pos.as_dvec3() + 0.5, |hit| hit.point);
-        self.stand(body, standing(step), look, false);
     }
 
     fn place(
@@ -149,37 +145,35 @@ impl Hands {
             return;
         }
         let region = course.terrain.region();
-        let (player, motion) = (*body.player(), body.motion());
         let cell = Aabb::BLOCK.moved(pos.as_dvec3());
-        let is_free = !player.bounds(motion).intersects(&cell);
-        let eye = player.eye(motion);
-        let seen = pick(region, eye, body.rotation().view(), body.reach());
+        let is_free = !body.player().bounds(body.motion()).intersects(&cell);
+        if step.kind == Move::Pillar {
+            self.pillar(body, standing(step));
+        } else {
+            let look = self.support_of(body, course, pos);
+            let middle = standing(step);
+            let way = (pos.as_dvec3() + DVec3::new(0.5, 0.0, 0.5) - middle).with_y(0.0);
+            let to = match look {
+                Some(_) if is_free => body.player().pos,
+                _ if !is_free => middle,
+                _ => middle + way.normalize_or_zero() * 0.79,
+            };
+            let edge = middle + way.normalize_or_zero() * 0.5;
+            let look = look.unwrap_or(edge - DVec3::Y * 0.5);
+            self.stand(body, to, look, true);
+        }
         let is_wanted = |hit: &Hit| {
             let faces = hit.pos + hit.side.step() == pos && course.terrain.is_solid(hit.pos);
             faces || hit.pos == pos
         };
-        if let Some(hit) = seen.filter(is_wanted)
+        if let Some(hit) = hit_in_view(body, region).filter(is_wanted)
             && is_free
+            && (body.player().was_sneaking || !region.block(hit.pos).is(BlockKind::Interactive))
             && self.use_delay == 0
             && body.use_item_on(&hit)
         {
             self.use_delay = if step.kind == Move::Pillar { 2 } else { 1 };
         }
-        if step.kind == Move::Pillar {
-            self.pillar(body, standing(step));
-            return;
-        }
-        let look = self.support_of(body, course, pos);
-        let middle = standing(step);
-        let way = (pos.as_dvec3() + DVec3::new(0.5, 0.0, 0.5) - middle).with_y(0.0);
-        let to = match look {
-            Some(_) if is_free => body.player().pos,
-            _ if !is_free => middle,
-            _ => middle + way.normalize_or_zero() * 0.79,
-        };
-        let edge = middle + way.normalize_or_zero() * 0.5;
-        let look = look.unwrap_or(edge - DVec3::Y * 0.5);
-        self.stand(body, to, look, true);
     }
 
     fn support_of(
@@ -189,7 +183,7 @@ impl Hands {
         pos: BlockPos,
     ) -> Option<DVec3> {
         let region = course.terrain.region();
-        let eye = self.eye_after(body);
+        let eye = body.player().eye(body.motion());
         let hits = Direction::ALL.into_iter().filter_map(|side| {
             let beside = pos + side.step();
             course
@@ -223,7 +217,7 @@ impl Hands {
 
     fn stand(&self, body: &mut (impl Body + ?Sized), to: DVec3, look: DVec3, sneak: bool) {
         let way = (to - body.player().pos).with_y(0.0);
-        let rotation = Rotation::towards(self.eye_after(body), look);
+        let rotation = Rotation::towards(body.player().eye(body.motion()), look);
         let mut input = Input {
             y_rot: rotation.y_rot,
             x_rot: rotation.x_rot,
@@ -236,11 +230,12 @@ impl Hands {
         }
         body.press(&input);
     }
+}
 
-    fn eye_after(&self, body: &(impl Body + ?Sized)) -> DVec3 {
-        let player = body.player();
-        player.eye(body.motion()) + player.delta_movement.with_y(0.0)
-    }
+/// @agent claude-opus-5-6
+fn hit_in_view(body: &(impl Body + ?Sized), region: &Region) -> Option<Hit> {
+    let eye = body.player().eye(body.motion());
+    pick(region, eye, body.rotation().view(), body.reach())
 }
 
 /// @agent claude-opus-5-6

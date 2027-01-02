@@ -21,12 +21,17 @@ mod acting;
 mod moving;
 
 use super::bot::BotItem;
+use super::digging::{DestroySpeed, Digging, Dug, show};
+use super::hands::Hands;
 use super::packets::Cooldowns;
 use super::stacks;
 use super::tools;
 use crate::blocks::registry;
-use crate::vec::{azalea_pos, vec3};
+use crate::vec::{azalea_direction, azalea_pos, vec3};
 use crate::world::SharedWorld;
+use azalea::WalkDirection;
+use azalea::block::BlockState;
+use azalea::block::fluid_state::FluidState;
 use azalea::client_chat::SendChatEvent;
 use azalea::client_inventory::LastSentSelectedHotbarSlot;
 use azalea::core::entity_id::MinecraftEntityId;
@@ -36,14 +41,15 @@ use azalea::entity::inventory::Inventory;
 use azalea::entity::{ActiveEffects, LookDirection};
 use azalea::interact::BlockStatePredictionHandler;
 use azalea::local_player::WorldHolder;
-use azalea::mining::{MiningQueued, StopMiningBlockEvent};
 use azalea::packet::game::SendGamePacketEvent;
 use azalea::protocol::packets::Packet;
-use azalea::protocol::packets::game::{ServerboundGamePacket, ServerboundSetCarriedItem};
+use azalea::protocol::packets::game::s_player_action::Action;
+use azalea::protocol::packets::game::{
+    ServerboundGamePacket, ServerboundPlayerAction, ServerboundSetCarriedItem,
+};
 use azalea::registry::builtin::{Attribute, MobEffect};
-use azalea::{BlockPos, WalkDirection};
 use minecraft_agent::item::{self, Offer};
-use minecraft_agent::math::{self};
+use minecraft_agent::math::{self, Direction};
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
 use minecraft_agent::skills::{Effect, EffectKind, Entity as Seen, Vitals};
@@ -68,11 +74,13 @@ pub(crate) struct Limbs {
     cooldowns: Cooldowns,
     offers: Vec<Offer>,
     attack_strength: f32,
-    is_using_item: bool,
+    hands: Hands,
+    digging: Digging,
+    destroy_speed: DestroySpeed,
+    is_creative: bool,
     is_sneaking: bool,
     predictions: BlockStatePredictionHandler,
     sent_slot: Option<u8>,
-    mining: Option<BlockPos>,
     orders: Orders,
 }
 
@@ -82,8 +90,8 @@ struct Orders {
     input: Option<Input>,
     packets: Vec<ServerboundGamePacket>,
     messages: Vec<String>,
-    dig: Option<MiningQueued>,
-    stops_mining: bool,
+    dug: Vec<Dug>,
+    is_digging: bool,
     has_attacked: bool,
     is_slowed: bool,
     changes_inventory: bool,
@@ -108,11 +116,13 @@ impl Default for Limbs {
             cooldowns: Cooldowns::default(),
             offers: Vec::new(),
             attack_strength: 1.0,
-            is_using_item: false,
+            hands: Hands::default(),
+            digging: Digging::default(),
+            destroy_speed: DestroySpeed::default(),
+            is_creative: false,
             is_sneaking: false,
             predictions: BlockStatePredictionHandler::default(),
             sent_slot: None,
-            mining: None,
             orders: Orders::default(),
         }
     }
@@ -161,11 +171,12 @@ impl Limbs {
         self.holder = Some(bot.holder.clone());
         self.predictions = mem::take(&mut *bot.predictions);
         self.sent_slot = bot.sent_slot.as_ref().map(|sent| sent.slot);
-        self.mining = bot.mining.map(|mining| mining.pos);
+        self.hands.clone_from(&bot.hands);
+        self.is_creative = bot.abilities.instant_break;
         self.cooldowns.clone_from(bot.cooldowns);
         self.offers.clone_from(&bot.offers.0);
         self.day_time = bot.clock.map_or(0, |clock| clock.day_time());
-        let (health, absorption, hunger, air, active, bed, using, attributes) = &bot.vitals;
+        let (health, absorption, hunger, air, active, bed, attributes) = &bot.vitals;
         let max_health = attributes.get(Attribute::MaxHealth);
         self.vitals = Vitals {
             health: ***health,
@@ -176,7 +187,7 @@ impl Limbs {
             effects: effects(active),
             is_sleeping: bed.is_some(),
         };
-        self.is_using_item = ***using;
+        self.destroy_speed = DestroySpeed::new(attributes, active);
         self.is_sneaking = bot.movement.trying_to_crouch;
         let speed = attributes.get(Attribute::AttackSpeed).unwrap_or(4.0);
         let ticks = f64::from(**bot.attacked) + 0.5;
@@ -185,6 +196,9 @@ impl Limbs {
 
     pub fn finish(&mut self, bot: &mut BotItem, commands: &mut Commands) {
         let entity = bot.entity;
+        if !self.orders.is_digging {
+            self.release_block();
+        }
         *bot.predictions = mem::take(&mut self.predictions);
         let orders = mem::take(&mut self.orders);
         if orders.changes_inventory {
@@ -199,13 +213,13 @@ impl Limbs {
             }
             _ => {}
         }
-        if orders.stops_mining {
-            commands.write_message(StopMiningBlockEvent { entity });
-        }
-        if let Some(dig) = orders.dig {
-            commands.entity(entity).insert(dig);
-        }
-        for packet in orders.packets {
+        bot.dug.0.extend(orders.dug);
+        bot.hands.clone_from(&self.hands);
+        for mut packet in orders.packets {
+            if let ServerboundGamePacket::UseItem(used) = &mut packet {
+                used.y_rot = self.rotation.y_rot;
+                used.x_rot = self.rotation.x_rot;
+            }
             commands.trigger(SendGamePacketEvent::new(entity, packet));
         }
         for content in orders.messages {
@@ -255,6 +269,41 @@ impl Limbs {
         world.map_or(0, |world| world.0.read().state_id(pos))
     }
 
+    fn send_dig(&mut self, action: Action, pos: math::BlockPos, side: Direction, seq: u32) {
+        self.send(ServerboundPlayerAction {
+            action,
+            pos: azalea_pos(pos),
+            direction: azalea_direction(side),
+            seq,
+        });
+    }
+
+    fn release_block(&mut self) {
+        if let Some(pos) = self.digging.release() {
+            self.send_dig(Action::AbortDestroyBlock, pos, Direction::Down, 0);
+            self.orders.is_digging = true;
+            self.orders.has_attacked = true;
+            self.attack_strength = 0.0;
+        }
+    }
+
+    fn destroy_block(&mut self, pos: math::BlockPos, seq: u32) {
+        let (Some(holder), Some(shared)) = (&self.holder, &self.world) else {
+            return;
+        };
+        let world = holder.shared.read();
+        let at = azalea_pos(pos);
+        let state = world.get_block_state(at).unwrap_or_default();
+        let left = BlockState::from(FluidState::from(state));
+        if let Some(state) = world.set_block_state(at, left) {
+            let player = vec3(self.player.pos);
+            self.predictions
+                .retain_known_server_state(at, state, player);
+            show(shared, pos, state);
+            self.orders.dug.push(Dug { pos, seq });
+        }
+    }
+
     fn is_dug(&self, pos: math::BlockPos) -> bool {
         self.holder.as_ref().is_some_and(|holder| {
             let known = holder.shared.read().get_block_state(azalea_pos(pos));
@@ -262,11 +311,26 @@ impl Limbs {
         })
     }
 
-    fn predict_placed(&mut self, hit: &Hit) {
+    fn predict(&mut self, pos: math::BlockPos, state: BlockState) {
+        let Some(holder) = &self.holder else {
+            return;
+        };
+        let pos = azalea_pos(pos);
+        if let Some(old) = holder.shared.read().set_block_state(pos, state) {
+            let player = vec3(self.player.pos);
+            self.predictions.retain_known_server_state(pos, old, player);
+        }
+    }
+
+    fn predict_used(&mut self, hit: &Hit) {
         let clicked = self.state_at(hit.pos);
-        let is_used = registry().block(clicked).is(BlockKind::Interactive) && !self.is_sneaking;
-        let held = self.inventory.held_item();
-        let Some(placed) = tools::placed_state(held).filter(|_| !is_used) else {
+        if registry().block(clicked).is(BlockKind::Interactive) && !self.is_sneaking {
+            for (pos, state) in tools::toggled(hit.pos, clicked, |pos| self.state_at(pos)) {
+                self.predict(pos, state);
+            }
+            return;
+        }
+        let Some(placed) = tools::placed_state(self.inventory.held_item()) else {
             return;
         };
         let is_replaced = registry().state(clicked).is(BlockFlag::Replaceable);
@@ -275,15 +339,7 @@ impl Limbs {
         } else {
             hit.pos + hit.side.step()
         };
-        let Some(holder) = &self.holder else {
-            return;
-        };
-        let world = holder.shared.read();
-        let pos = azalea_pos(pos);
-        if let Some(old) = world.set_block_state(pos, placed) {
-            let player = vec3(self.player.pos);
-            self.predictions.retain_known_server_state(pos, old, player);
-        }
+        self.predict(pos, placed);
     }
 }
 
