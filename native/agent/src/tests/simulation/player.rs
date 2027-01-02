@@ -288,6 +288,19 @@ fn more_colliders_than_fit_on_the_stack_still_collide() {
 }
 
 #[test]
+fn keeps_falling_far_below_the_world() {
+    let (min, max) = (BlockPos::new(-16, 0, -16), BlockPos::new(31, 31, 31));
+    let world = world(Mechanics::V26_4_1, min, max, |_| AIR);
+    let mut player = Player::standing_at(DVec3::new(0.5, -100.0, 0.5));
+    player.delta_movement = DVec3::new(0.0, -3.2, 0.0);
+    let near = BlockPos::new(0, -100, 0);
+    let region = world.region(near - 8, near + 8);
+    player.tick(&region, &motion(Mechanics::V26_4_1), &Input::default());
+    assert!((player.pos.y + 103.2).abs() < 1.0E-6);
+    assert!(player.delta_movement.y < -3.2);
+}
+
+#[test]
 fn the_border_stops_the_player() {
     let (min, max) = (BlockPos::new(-16, 0, -16), BlockPos::new(31, 31, 31));
     let mut world = world(Mechanics::V26_4_1, min, max, |pos| {

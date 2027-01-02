@@ -171,6 +171,13 @@ pub(super) fn click(inventory: &mut Inventory, click: Click) -> ServerboundConta
 }
 
 /// @agent claude-opus-5-6
+pub(super) fn is_in_use(inventory: &Inventory) -> bool {
+    let grid = MenuKind::Inventory.grid().map_or(0..0, |(_, grid)| grid);
+    let mut laid = grid.filter_map(|slot| inventory.inventory_menu.slot(slot));
+    inventory.carried.is_present() || laid.any(ItemStack::is_present)
+}
+
+/// @agent claude-opus-5-6
 pub(super) fn close(inventory: &mut Inventory) {
     if let Some(menu) = inventory.container_menu.take() {
         let player = menu

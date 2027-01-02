@@ -226,9 +226,10 @@ impl Player {
 
     pub(super) fn is_over_unknown(&self, tick: &Tick) -> bool {
         let pos = self.movement_pos(tick);
-        !tick
-            .region
-            .is_known(pos.with_y(pos.y.max(tick.region.min_y())))
+        let region = tick.region;
+        let highest = region.min().y + region.size().y - 1;
+        let lowest = region.min_y().min(highest);
+        !region.is_known(pos.with_y(pos.y.max(lowest)))
     }
 }
 

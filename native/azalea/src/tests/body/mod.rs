@@ -20,6 +20,7 @@
 mod catalog;
 mod digging;
 mod hud;
+mod order;
 mod packets;
 mod play;
 mod tools;
