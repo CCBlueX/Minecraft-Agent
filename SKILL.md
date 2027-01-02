@@ -12,6 +12,7 @@ Kotlin library for Minecraft 26.4.1 (Mojang names, Java 25). Group `net.ccbluex`
 |---|---|
 | `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; simulating player movement (`PlayerMotion`, `SimulatedPlayer`); aiming a bow at players who move (`AimControl`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
 | `minecraft-agent-adapter` | The libraries on Minecraft 26.4.1: `toAgent()`/`toMinecraft()`, `defineGameTypes()` |
+| `minecraft-agent-natives` | The library written in Rust, for Windows, Linux and macOS; `NativeLibrary.load` with a `LibraryListener` downloads it instead (releases only) |
 | `minecraft-agent-fabric` | The local player as a body (Fabric mod) |
 | `minecraft-agent-paper` | Server bots on Paper 26.4.1 (plugin `MinecraftAgent`) |
 | `minecraft-agent-spigot` | Server bots on Spigot 1.8.8 (plugin `MinecraftAgent`) |
@@ -28,7 +29,7 @@ repositories { maven("https://maven.ccbluex.net/releases") }
 dependencies {
     implementation("net.ccbluex:minecraft-agent-fabric:1.0.0")
     // Jar-in-jar is not transitive: every module goes into the mod jar
-    for (module in listOf("common", "adapter", "fabric")) {
+    for (module in listOf("common", "adapter", "fabric", "natives")) {
         include("net.ccbluex:minecraft-agent-$module:1.0.0")
     }
 }

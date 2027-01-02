@@ -2,6 +2,7 @@ plugins {
     id("agent.kotlin")
     id("agent.fabric")
     id("agent.publish")
+    id("agent.platform")
 }
 
 description = "The local player as a body, for Fabric mods"

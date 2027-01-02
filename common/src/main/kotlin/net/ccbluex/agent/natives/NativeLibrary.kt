@@ -20,6 +20,8 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.InternalAgentApi
+import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.lang.foreign.Arena
 import java.lang.foreign.FunctionDescriptor
 import java.lang.foreign.Linker
@@ -29,30 +31,103 @@ import java.lang.foreign.SymbolLookup
 import java.lang.foreign.ValueLayout
 import java.lang.invoke.MethodHandle
 import java.nio.file.Path
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.io.path.Path
 
 /**
- * The library written in Rust, loaded on first use.
+ * The library written in Rust.
  *
  * @agent claude-opus-5-6
  */
-@InternalAgentApi
 public object NativeLibrary {
     private const val ABI = 1
+    private val LOGGER = LoggerFactory.getLogger("Agent/NativeLibrary")
 
-    private val file: Path? by lazy { listOf(NamedFile, Bundled).firstNotNullOfOrNull(LibrarySource::find) }
+    @Volatile
+    private var symbols: SymbolLookup? = null
+    private val isRequested = AtomicBoolean()
+    private val isAccessLogged = AtomicBoolean()
 
-    private val symbols: SymbolLookup by lazy {
-        val file = checkNotNull(file) { "No native library for this system on the class path" }
-        SymbolLookup.libraryLookup(file, Arena.global())
+    /**
+     * Whether the library is loaded.
+     */
+    @JvmStatic
+    public val isAvailable: Boolean get() = symbols != null
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @JvmStatic
+    @JvmOverloads
+    public fun load(
+        directory: Path,
+        canDownload: Boolean = LibraryRelease.CURRENT.canDownload,
+        listener: LibraryListener = LibraryListener.NONE,
+    ): Boolean {
+        isRequested.set(true)
+        val file = synchronized(this) {
+            if (isAvailable) return true
+            try {
+                find(directory.toAbsolutePath().resolve("natives"), canDownload, listener).also { symbols = open(it) }
+            } catch (e: Exception) {
+                val reason = e.message ?: e.toString()
+                LOGGER.warn("Minecraft Agent runs without its native library: {}", reason)
+                listener.failed(reason)
+                return false
+            }
+        }
+        listener.loaded(file)
+        return true
     }
 
     /**
-     * Whether there is a library file for this machine.
+     * @agent claude-opus-5-6
      */
-    public val isAvailable: Boolean get() = file != null
+    @InternalAgentApi
+    public fun loadInBackground(directory: Path) {
+        if (isRequested.getAndSet(true)) return
+        Thread.ofPlatform().daemon().name("Agent/NativeLibrary").start { load(directory) }
+    }
 
-    private fun link(name: String, descriptor: FunctionDescriptor, vararg options: Linker.Option): MethodHandle =
-        Linker.nativeLinker().downcallHandle(symbols.findOrThrow(name), descriptor, *options)
+    private fun find(directory: Path, canDownload: Boolean, listener: LibraryListener): Path {
+        System.getProperty(PROPERTY)?.let { return Path(it).toAbsolutePath() }
+        val release = LibraryRelease.CURRENT
+        val target = LibraryTarget.current
+        val file = release.file(target)
+            ?: throw IOException("version ${release.version} has none for $target, build it and add -D$PROPERTY=<file>")
+        val cache = LibraryCache(directory)
+        val sources = if (canDownload) listOf(Bundled, Download(release, listener)) else listOf(Bundled)
+        val found = cache.find(file, sources)
+            ?: throw IOException("add net.ccbluex:minecraft-agent-natives:${release.version} next to the other modules")
+        try {
+            cache.removeOld(found)
+        } catch (e: IOException) {
+            LOGGER.debug("Old native libraries stay in {}", directory, e)
+        }
+        return found
+    }
+
+    private fun open(file: Path): SymbolLookup {
+        if (!NativeLibrary::class.java.module.isNativeAccessEnabled && !isAccessLogged.getAndSet(true)) {
+            LOGGER.warn("Start Java with --enable-native-access=ALL-UNNAMED, Minecraft Agent loads a native library")
+        }
+        val symbols = try {
+            SymbolLookup.libraryLookup(file, Arena.global())
+        } catch (e: IllegalArgumentException) {
+            throw IOException("$file does not open, its folder may be mounted noexec or an antivirus may block it", e)
+        }
+        val version = FunctionDescriptor.of(ValueLayout.JAVA_INT)
+        val abi = Linker.nativeLinker().downcallHandle(symbols.findOrThrow("ma_abi_version"), version).invoke() as Int
+        check(abi == ABI) { "$file has ABI $abi, this version needs $ABI" }
+        return symbols
+    }
+
+    private const val PROPERTY = "net.ccbluex.agent.native"
+
+    private fun link(name: String, descriptor: FunctionDescriptor, vararg options: Linker.Option): MethodHandle {
+        val symbols = checkNotNull(symbols) { "The native library is not loaded" }
+        return Linker.nativeLinker().downcallHandle(symbols.findOrThrow(name), descriptor, *options)
+    }
 
     /**
      * A function that returns a status and takes native memory only.
@@ -78,13 +153,6 @@ public object NativeLibrary {
         val text = ByteArray(MESSAGE)
         val length = lastError.invoke(MemorySegment.ofArray(text), MESSAGE) as Int
         throw NativeException(status, text.decodeToString(0, length.coerceIn(0, MESSAGE)))
-    }
-
-    init {
-        if (isAvailable) {
-            val abi = function("ma_abi_version").invoke() as Int
-            check(abi == ABI) { "The native library has ABI $abi, this version needs $ABI" }
-        }
     }
 
     private const val MESSAGE = 512

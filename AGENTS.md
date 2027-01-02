@@ -9,7 +9,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 | `v26_4_1/fabric/` | `minecraft-agent-fabric` | `agent.fabric` (Loom, client) | common, adapter |
 | `v26_4_1/paper/` | `minecraft-agent-paper`, plugin jar (classifier `plugin`) | `agent.paper` (paperweight) | common, adapter |
 | `v1_8_8/spigot/` | `minecraft-agent-spigot`, plugin jar (classifier `plugin`) | `agent.spigot` (Spigot 1.8.8 jar) | common |
-| `native/` | - | Cargo (`agent`, `ffi`), run by Gradle when installed | Rust |
+| `native/` | `minecraft-agent-natives`, one classifier per target | `agent.natives`: Cargo (`agent`, `ffi`) when installed | Rust |
 | `gradle/build-logic/` | - | convention plugins and checks | - |
 
 - `common/` holds everything that runs on every game version: the `world` game types, `simulation` (a player whose keys
@@ -37,6 +37,16 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   `simulation` (the player tick), `testing` (small worlds for tests and benches). `ffi` is its C ABI, which only
   converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
   `net.ccbluex.agent.natives` in `common` wraps it, `blockRegistry()` and `toNative()` of an adapter fill it.
+- Gradle builds the library for this machine only; `-Pnatives=<dir>` takes `<target>/<file>` of all eight targets as the
+  `natives` jobs of `build.yml` build them, and publishing to a repository fails without all of them. A new target goes
+  into `agent.natives`, both matrices of `build.yml`, `about.toml` and `LibraryTarget`.
+- `natives.properties` in `common` lists size and SHA-256 per target; `LibraryCache` lets nothing else onto the disk.
+- `nativeSource` in `gradle.properties` is the default of every host: `bundled`, or `download` for releases
+  (snapshots always bundle). Cargo features per target: `features` in the `natives` matrix, locally `-PnativeFeatures`.
+- Local builds use forge when `~/.forge` has it: quicker to build, a slower library. Benchmark with
+  `-PnativeTool=cargo`.
+- `agent.platform` modules load the library in the background; code checks `NativeLibrary.isAvailable` first and has a
+  Kotlin fallback. `common/src/smoke` runs on every target in CI, with the packaged jars.
 - The 1.8.8 server jar is not published: pass a local one as `-PserverJar=<jar>` to `runServer`/`runSmoke`
   and never commit or name it.
 - Dependency repositories are in `agent.kotlin`, not in settings: Loom and paperweight add project repositories,
