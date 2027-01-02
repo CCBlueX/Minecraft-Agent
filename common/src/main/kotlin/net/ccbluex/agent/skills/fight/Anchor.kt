@@ -57,16 +57,19 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         val target = fight.target ?: return false
         val dist = fight.distance()
         if (dist > RANGE || fight.body.level.dimension() == Level.NETHER || !fight.player.onGround()) return false
-        val safeHp = Striking.life(fight.player) > SELF_BLAST_MIN_HP ||
-            fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && Striking.life(fight.player) > 5.0 ||
-            Striking.life(fight.player) > COVERED_MIN_HP && coverSide(fight) != null
-        val hasMelee = fight.hands.mainHand.isBlade ||
-            fight.hands.has { it.isBlade }
+        val hasMelee = fight.hands.mainHand.isBlade || fight.hands.has { it.isBlade }
         val targetTotem = target.offhandItem.isOf(Items.TOTEM_OF_UNDYING)
         val lethalMelee = hasMelee && !targetTotem && Striking.life(target) <= LETHAL_MELEE_HP
         val closeReady = dist < PLACE_MIN_DIST && target.hurtTime == 0 && fight.body.attackStrength >= 0.65f
-        if (!safeHp || lethalMelee || closeReady) return false
-        return fight.hands.has { it.isOf(Items.GLOWSTONE) } && spot(fight) != null
+        if (lethalMelee || closeReady || !fight.hands.has { it.isOf(Items.GLOWSTONE) }) return false
+        val spot = spot(fight) ?: return false
+        return safeUncovered(fight) || Striking.life(fight.player) > COVERED_MIN_HP && coverSide(fight, spot) != null
+    }
+
+    /** @agent gemini-4-neon */
+    private fun safeUncovered(fight: BuiltInFight): Boolean {
+        val hp = Striking.life(fight.player)
+        return hp > SELF_BLAST_MIN_HP || fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && hp > 5.0
     }
 
     private fun isAnchor(fight: BuiltInFight, pos: BlockPos) =
@@ -136,10 +139,11 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         return true
     }
 
+    /** @agent gemini-4-neon */
     private fun startAnchorCover(fight: BuiltInFight): Boolean {
         if (!charged || covered) return false
         covered = true
-        if (fight.random.nextDouble() >= minOf(1.0, fight.skillLevel.technique)) return false
+        if (safeUncovered(fight) && fight.random.nextDouble() >= minOf(1.0, fight.skillLevel.technique)) return false
         coverFace = coverSide(fight)
         coverAt = fight.tick
         return coverFace != null
@@ -163,9 +167,9 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
      *
      * @agent gemini-4-neon
      */
-    private fun coverSide(fight: BuiltInFight): Direction? {
-        val face = Building.towards(Vec3.atBottomCenterOf(anchor), fight.player.position())
-        val cell = anchor.relative(face)
+    private fun coverSide(fight: BuiltInFight, pos: BlockPos = anchor): Direction? {
+        val face = Building.towards(Vec3.atBottomCenterOf(pos), fight.player.position())
+        val cell = pos.relative(face)
         return face.takeIf {
             fight.mayPlace(cell) && Building.air(fight, cell) &&
                 Building.solid(fight, cell.below()) && !Building.occupied(fight, cell, 1)
