@@ -338,7 +338,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Playe
             body.level, rules, target, others(target), candidate.distance, candidate.has(0),
             listOfNotNull(kotlin.footwork.blastThreat(player.position(), target)),
         ).also { situation = it }
-        return Move(candidate.forward, candidate.left, candidate.position, candidate.has(1), situation)
+        return Move(candidate.forward, candidate.left, candidate.position, candidate.has(1), situation, danger = 0.0)
     }
 
     private fun others(target: LivingEntity): List<LivingEntity> =
