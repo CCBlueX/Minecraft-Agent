@@ -236,29 +236,12 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
         while (travelled < distance - HALF_BLOCK) {
             val x = Mth.floor(fromX + dirX * travelled)
             val z = Mth.floor(fromZ + dirZ * travelled)
-            if (!catchesFall(x, Mth.floor(fromY), z)) {
+            if (!terrain.catchesFall(x, fromY, z, abilities.safeFall)) {
                 return false
             }
             travelled += SAFETY_STEP
         }
         return true
-    }
-
-    /**
-     * @agent gemini-4-neon
-     */
-    private fun catchesFall(x: Int, top: Int, z: Int): Boolean {
-        for (y in top downTo maxOf(top - abilities.safeFall - 1, terrain.minY)) {
-            val caught = when {
-                terrain.isWater(x, y, z) -> true
-                !terrain.standHeight(x, y, z).isNaN() -> fromY - terrain.standHeight(x, y, z) <= abilities.safeFall
-                !terrain.isKnown(x, y, z) || terrain.isHazard(x, y, z) -> false
-                !terrain.isPassable(x, y, z) -> true
-                else -> continue
-            }
-            return caught
-        }
-        return false
     }
 
     companion object {

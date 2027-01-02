@@ -34,5 +34,5 @@ internal class Ground(private val terrain: Terrain, private val maxFall: Int) {
     fun isBelow(x: Double, y: Double, z: Double): Boolean = isBelow(Mth.floor(x), Mth.floor(y), Mth.floor(z))
 
     private fun isBelow(x: Int, y: Int, z: Int): Boolean = blocks[x, y, z]
-        ?: (0..maxFall).any { !terrain.standHeight(x, y - it, z).isNaN() }.also { blocks[x, y, z] = it }
+        ?: terrain.catchesFall(x, y.toDouble(), z, maxFall).also { blocks[x, y, z] = it }
 }
