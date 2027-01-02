@@ -35,6 +35,7 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
 import org.slf4j.LoggerFactory
+import kotlin.math.max
 
 /**
  * Runtime state and tick coordination backing [Navigator].
@@ -127,13 +128,22 @@ internal class NavigatorEngine(
 
     fun halt() {
         startTick()
-        if (course.isBridging) brakeTicks = BRAKE_TICKS
         clearWalk()
         snacking.stop()
-        if (brakeTicks > 0 && --brakeTicks > 0 && course.isOverEdge) {
+        releaseKeys()
+    }
+
+    /**
+     * Halts for a tick nothing else moves the player in, holding on to the edge of a bridge the walk ended on.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun rest() {
+        val left = if (course.isBridging) BRAKE_TICKS else brakeTicks
+        halt()
+        brakeTicks = max(0, left - 1)
+        if (brakeTicks > 0 && course.isOverEdge) {
             finishTick(Input.EMPTY.withKeys(jump = false, sneak = true, sprint = false), exact = true)
-        } else {
-            releaseKeys()
         }
     }
 
@@ -145,7 +155,7 @@ internal class NavigatorEngine(
     }
 
     fun stop() {
-        halt()
+        rest()
         setbacks.clear()
         planning.forgetStuckSpots()
         lookAhead.reset()
@@ -205,6 +215,7 @@ internal class NavigatorEngine(
 
     private fun startTick() {
         ticks++
+        brakeTicks = 0
         context.shouldStand = false
         context.gaze.tick()
         tickStart = player.position()

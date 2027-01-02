@@ -25,6 +25,7 @@ import net.ccbluex.agent.navigation.Ending
 import net.ccbluex.agent.navigation.WalkingBody
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.world.Input
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
@@ -75,6 +76,17 @@ internal class BridgeEndTest {
             body.navigator.stop()
             repeat(20) { body.tick() }
             assertTrue(body.handle.y >= 1.0, "stopped after $ticks ticks")
+        }
+    }
+
+    @Test
+    fun `leaves the keys alone once something else moves the player`() {
+        for (ticks in 10..90 step 2) {
+            val body = atLedge()
+            body.navigator.moveTo(Vec3.atBottomCenterOf(BlockPos(4, 1, 0)), 0.5)
+            repeat(ticks) { body.tick() }
+            body.navigator.halt()
+            assertEquals(Input.EMPTY, body.navigator.input, "halted after $ticks ticks")
         }
     }
 }

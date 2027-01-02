@@ -132,9 +132,12 @@ internal class Follower(
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun tickStep(keys: MovementKeys, frameYRot: Float): FollowState {
+        val index = route.index
         route.advance()
+        if (route.index != index) stuckAt = null
         val step = route.step ?: run {
             actions.idle()
             standStill(keys)

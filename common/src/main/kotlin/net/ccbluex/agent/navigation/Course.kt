@@ -85,7 +85,7 @@ internal class Course(
      */
     val isOverEdge: Boolean
         get() {
-            val floor = player.blockPosition().below()
+            val floor = BlockPos.containing(player.x, player.y - 1.0E-3, player.z)
             return player.onGround() && body.level.getBlockState(floor).getCollisionShape(body.level, floor).isEmpty
         }
 
