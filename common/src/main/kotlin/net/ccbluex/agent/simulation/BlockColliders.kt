@@ -21,10 +21,9 @@ package net.ccbluex.agent.simulation
 
 import it.unimi.dsi.fastutil.floats.FloatArraySet
 import it.unimi.dsi.fastutil.floats.FloatArrays
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.math.AABB
-import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.world.block.Shapes.EPSILON
 import kotlin.math.abs
 
@@ -38,7 +37,8 @@ import kotlin.math.abs
  */
 internal class BlockColliders(private val terrain: BlockGrid) {
 
-    private val blocks = Long2ObjectOpenHashMap<DoubleArray>()
+    private val blocks = BlockMap<DoubleArray>()
+    private val surroundings = BlockMap<Surroundings>()
     private var cachedGeneration = terrain.generation
     private var colliders = DoubleArray(BOX * INITIAL_COLLIDERS)
     private var count = 0
@@ -83,17 +83,63 @@ internal class BlockColliders(private val terrain: BlockGrid) {
      * [stepHeights] look at.
      *
      * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     @Suppress("LongParameterList")
     fun collect(minX: Double, minY: Double, minZ: Double, maxX: Double, maxY: Double, maxZ: Double) {
         count = 0
-        for (x in Mth.floor(minX - EPSILON)..Mth.floor(maxX + EPSILON)) {
-            for (z in Mth.floor(minZ - EPSILON)..Mth.floor(maxZ + EPSILON)) {
-                for (y in Mth.floor(minY - EPSILON) - 1..Mth.floor(maxY + EPSILON)) {
+        val firstX = Mth.floor(minX - EPSILON)
+        val firstY = Mth.floor(minY - EPSILON)
+        val firstZ = Mth.floor(minZ - EPSILON)
+        val alongX = Mth.floor(maxX + EPSILON) - firstX
+        val alongY = Mth.floor(maxY + EPSILON) - firstY
+        val alongZ = Mth.floor(maxZ + EPSILON) - firstZ
+        if (alongX < Surroundings.WIDTH && alongY < Surroundings.HEIGHT && alongZ < Surroundings.WIDTH) {
+            around(firstX, firstY, firstZ).forEachSolid(alongX, alongY, alongZ) { x, y, z ->
+                add(boxes(firstX + x, firstY + y, firstZ + z))
+            }
+            return
+        }
+        for (x in firstX..firstX + alongX) {
+            for (z in firstZ..firstZ + alongZ) {
+                for (y in firstY - 1..firstY + alongY) {
                     add(boxes(x, y, z))
                 }
             }
         }
+    }
+
+    /**
+     * Whether a player with its feet at [x] [y] [z] moves over the blocks around it as over stone.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun isPlainAround(x: Double, y: Double, z: Double): Boolean =
+        around(Mth.floor(x - HALF_WIDTH), Mth.floor(y), Mth.floor(z - HALF_WIDTH)).isPlain
+
+    /**
+     * Goes over the blocks that may reach into [box], which is not wider than a player.
+     *
+     * @agent claude-opus-5-6
+     */
+    inline fun forEachIn(box: AABB, action: (x: Int, y: Int, z: Int) -> Unit) {
+        val firstX = Mth.floor(box.minX)
+        val firstY = Mth.floor(box.minY)
+        val firstZ = Mth.floor(box.minZ)
+        val alongX = Mth.floor(box.maxX) - firstX
+        val alongY = Mth.floor(box.maxY) - firstY
+        val alongZ = Mth.floor(box.maxZ) - firstZ
+        around(firstX, firstY, firstZ).forEachSolid(alongX, alongY, alongZ) { x, y, z ->
+            action(firstX + x, firstY + y, firstZ + z)
+        }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    fun around(x: Int, y: Int, z: Int): Surroundings {
+        clearOutdated()
+        return surroundings[x, y, z] ?: Surroundings.of(terrain, x, y, z, ::boxes).also { surroundings[x, y, z] = it }
     }
 
     /**
@@ -249,13 +295,8 @@ internal class BlockColliders(private val terrain: BlockGrid) {
      * @agent gemini-4-neon
      */
     private fun boxes(x: Int, y: Int, z: Int): DoubleArray {
-        val currentGeneration = terrain.generation
-        if (currentGeneration != cachedGeneration) {
-            blocks.clear()
-            cachedGeneration = currentGeneration
-        }
-        val key = BlockPos.asLong(x, y, z)
-        blocks.get(key)?.let { return it }
+        clearOutdated()
+        blocks[x, y, z]?.let { return it }
 
         val local = terrain.shape(x, y, z).toAabbs()
         val block = DoubleArray(local.size * BOX)
@@ -268,8 +309,20 @@ internal class BlockColliders(private val terrain: BlockGrid) {
             block[offset + AXES + Y] = box.maxY + y
             block[offset + AXES + Z] = box.maxZ + z
         }
-        blocks.put(key, block)
+        blocks[x, y, z] = block
         return block
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun clearOutdated() {
+        val currentGeneration = terrain.generation
+        if (currentGeneration != cachedGeneration) {
+            blocks.clear()
+            surroundings.clear()
+            cachedGeneration = currentGeneration
+        }
     }
 
     private companion object {

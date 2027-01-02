@@ -24,8 +24,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
-import net.ccbluex.agent.simulation.SPRINT_FACTOR
-import net.ccbluex.agent.simulation.frictionInfluencedSpeed
 import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
 
@@ -152,13 +150,10 @@ internal class Momentum(
 
         fun drag(onGround: Boolean, friction: Float): Double = if (onGround) AIR_DRAG * friction else AIR_DRAG
 
-        fun push(onGround: Boolean, friction: Float): Double {
-            val speed = if (onGround) {
-                frictionInfluencedSpeed(MotionTraits.DEFAULT.walkingSpeed * SPRINT_FACTOR, friction)
-            } else {
-                PlayerMotion.SPRINT_AIR_SPEED
-            }
-            return (speed * PlayerMotion.INPUT_FRICTION).toDouble()
+        fun push(onGround: Boolean, friction: Float): Double = if (onGround) {
+            MotionTraits.DEFAULT.sprintPush(friction)
+        } else {
+            PlayerMotion.SPRINT_AIR_ACCELERATION.toDouble()
         }
 
         private fun isRounded(pos: Vec3) = isRounded(pos.x * 32.0) && isRounded(pos.z * 32.0)

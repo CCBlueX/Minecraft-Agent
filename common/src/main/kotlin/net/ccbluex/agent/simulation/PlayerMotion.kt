@@ -30,8 +30,6 @@ import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_D
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import net.ccbluex.agent.world.entity.Player
 
-internal const val SPRINT_FACTOR = 1.3f
-
 /**
  * A player walking, sprinting, sneaking and jumping on land, tick for tick as LivingEntity.aiStep moves it.
  * Fluids, climbing and slow falling are left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it
@@ -158,15 +156,25 @@ public class PlayerMotion internal constructor(
      * Call on the game thread.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     public fun reset(player: Player) {
         reset(player.position(), player.deltaMovement, player.onGround(), player.isSprinting, player.noJumpDelay)
+        horizontalCollision = player.horizontalCollision && !player.minorHorizontalCollision
         crouching = player.isCrouching
         sneaking = player.isShiftKeyDown
         player.mainSupportingBlockPos?.let { support.set(it.x, it.y, it.z) }
     }
 
-    public fun copy(): PlayerMotion = PlayerMotion(terrain, traits, colliders).also { it.copyFrom(this) }
+    public fun copy(): PlayerMotion = copy(this)
+
+    /**
+     * A copy that looks at the blocks the way [other] does, so it runs on the thread of that one.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal fun copy(other: PlayerMotion): PlayerMotion =
+        PlayerMotion(other.terrain, traits, other.colliders).also { it.copyFrom(this) }
 
     /**
      * @agent gemini-4-neon
@@ -220,6 +228,14 @@ public class PlayerMotion internal constructor(
         groundWithoutBlocks = !hasSupport
     }
 
+    /**
+     * Whether the player moves over the blocks around it as over stone. Of a block it just slid off, that is not known.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val isAmongPlain: Boolean
+        get() = (!hasSupport || support.isUnder(x, z)) && colliders.isPlainAround(x, y, z)
+
     private fun findSupport(backX: Double, backZ: Double) = support.find(colliders, x, y, z, backX, backZ)
 
     /**
@@ -253,6 +269,16 @@ public class PlayerMotion internal constructor(
         public const val INPUT_FRICTION: Float = 0.98f
 
         /**
+         * What a tick of sprinting forward in the air adds to the speed.
+         */
+        internal const val SPRINT_AIR_ACCELERATION = SPRINT_AIR_SPEED * INPUT_FRICTION
+
+        /**
+         * What a sprint jump adds to the speed.
+         */
+        internal const val SPRINT_JUMP_PUSH = 0.2
+
+        /**
          * Motion of a player standing still on the ground, which gravity keeps pulling down every tick.
          */
         @JvmField
@@ -261,7 +287,6 @@ public class PlayerMotion internal constructor(
         internal const val HEIGHT = DEFAULT_BB_HEIGHT.toDouble()
         internal const val STEP_HEIGHT = 0.6f
         internal const val JUMP_DELAY = 10
-        internal const val SPRINT_JUMP_BOOST = 0.2f
         private const val FEET_PROBE = 1.0E-3
     }
 

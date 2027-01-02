@@ -52,7 +52,7 @@ internal class Course(
     private val body = context.body
     private val route = context.route
     private val player get() = body.player
-    private val travel = Travel(context, ::stopWalking, ::resetWalk)
+    val travel = Travel(context, ::stopWalking, ::resetWalk)
     private val hops = Hops(context, follower.stride)
     private val boating = Boating(context)
 
@@ -74,6 +74,12 @@ internal class Course(
      */
     var lastGoal: Vec3? = null
         private set
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    val isRunning: Boolean
+        get() = travel.isRunning
 
     val isBridging: Boolean
         get() = follower.path != null && follower.building
@@ -133,12 +139,16 @@ internal class Course(
         return followPlannedPath(keys, goal, radius, position)
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     private fun markArrived(keys: MovementKeys, goal: Vec3) {
         stop(keys)
         heading.forgetLook()
         route.done()
         if (!arrived) {
             arrived = true
+            travel.haltRun()
             context.listener.arrived(goal)
         }
     }

@@ -19,9 +19,11 @@
 
 package net.ccbluex.agent.navigation.walk
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import kotlin.math.abs
@@ -46,6 +48,12 @@ internal class StepCheck(private val context: NavigationContext, private val act
     private val player get() = context.body.player
     private val level get() = context.body.level
 
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-fable-5-2
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     fun isReached(step: Step, next: Step?): Boolean {
         val built = step.places.all(::isPlaced) && step.places.none(actions::isUnconfirmed)
         if (!step.breaks.all(::isCleared) || !built || !step.opens.all(::isOpen)) {
@@ -55,9 +63,8 @@ internal class StepCheck(private val context: NavigationContext, private val act
         val position = player.position()
         val block = BlockPos.containing(position)
         if (step.jump != null) {
-            val support = player.mainSupportingBlockPos
-            return player.onClimbable() && block == step.to ||
-                player.onGround() && (block == step.to || support == step.to || support == step.to.below())
+            val lands = player.onGround() && block.y == step.to.y && player.boundingBox.intersects(AABB(step.to))
+            return lands || player.onClimbable() && block == step.to
         }
 
         val close = position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL
@@ -65,7 +72,7 @@ internal class StepCheck(private val context: NavigationContext, private val act
             return true
         }
 
-        if ((step.isPlain || step.isBridge) && hasPassed(step, position)) {
+        if (canPassThrough(step, next) && hasPassed(step, position)) {
             return true
         }
 
@@ -73,8 +80,23 @@ internal class StepCheck(private val context: NavigationContext, private val act
     }
 
     /**
-     * The step after the plain one from [index] whose block the player stands in, as a shortcut walks by the blocks
-     * of plain steps; [index] when there is none.
+     * Whether [step] is done once the player is past it, without touching its block. A block one down is landed on
+     * when a jump or a deeper fall is [next].
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private fun canPassThrough(step: Step, next: Step?): Boolean =
+        step.isPlain || step.isBridge ||
+            step.isWalk && step.move == Move.FALL && (next == null || next.isWalk)
+
+    /**
+     * The step after the one from [index] whose block the player stands in, as shortcuts and jumps pass the blocks of
+     * plain steps, also one block up or down; [index] when there is none.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-fable-5-2
+     * @agent gemini-4-neon
      */
     fun skipAhead(path: Route, index: Int): Int {
         if (!player.onGround()) {
@@ -84,7 +106,7 @@ internal class StepCheck(private val context: NavigationContext, private val act
         val block = BlockPos.containing(player.position())
         for (i in index until min(path.steps.size, index + SHORTCUT_STEPS)) {
             val step = path.steps[i]
-            if (!step.isPlain) {
+            if (!step.isWalk) {
                 return index
             }
             if (step.to == block) {

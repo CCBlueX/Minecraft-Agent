@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.world.block
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.BlockGetter
@@ -69,6 +70,15 @@ public abstract class BlockState(public val block: Block) {
      * Whether the block is a full opaque cube; false where an adapter does not tell.
      */
     public open val isSolidRender: Boolean get() = false
+
+    /**
+     * Whether the block is a tip that points up and hurts who falls onto it more than a floor does, as pointed
+     * dripstone and icicles do; false where an adapter does not tell.
+     *
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    public open val isStalagmiteTip: Boolean get() = false
 
     /**
      * Whether the block can stand at [pos], as a crop needs farmland under it; true where an adapter does not tell.

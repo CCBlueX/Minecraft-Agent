@@ -50,6 +50,7 @@ public abstract class net/ccbluex/agent/bukkit/BotBody : net/ccbluex/agent/skill
 	public fun getLatencyMillis ()I
 	public fun getSentRotation ()Lnet/ccbluex/agent/math/ViewRotation;
 	public abstract fun getTabEntry ()Z
+	public fun getTurnSpeed ()F
 	public final fun getTurning ()Lnet/ccbluex/agent/navigation/Turning;
 	public abstract fun isBlocking ()Z
 	public abstract fun isOnGround ()Z
@@ -570,6 +571,7 @@ public abstract interface class net/ccbluex/agent/navigation/Body {
 	public fun getSimulationHooks ()Lnet/ccbluex/agent/simulation/SimulationHooks;
 	public abstract fun getTeleporter ()Lnet/ccbluex/agent/navigation/Teleporter;
 	public abstract fun getTraits ()Lnet/ccbluex/agent/navigation/BodyTraits;
+	public fun getTurnSpeed ()F
 	public fun getViewStep ()F
 	public fun interact (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/world/InteractionHand;)Z
 	public fun isFlying ()Z
@@ -696,6 +698,7 @@ public final class net/ccbluex/agent/navigation/Navigator {
 	public final fun getOvershoots ()I
 	public final fun getPlacement ()Lnet/ccbluex/agent/navigation/walk/PlacedBlock;
 	public final fun getPlacesAhead ()Ljava/util/List;
+	public final fun getRunSearch ()Lnet/ccbluex/agent/navigation/run/RunSearch;
 	public final fun getSafeBridges ()Z
 	public final fun getSlowdown ()Ljava/lang/String;
 	public final fun getStrandedTicks ()I
@@ -714,6 +717,10 @@ public final class net/ccbluex/agent/navigation/Navigator {
 	public final fun navigate (Lnet/ccbluex/agent/math/Vec3;D)Z
 	public final fun positionCorrected ()V
 	public final fun press (Lnet/ccbluex/agent/world/Input;Z)V
+	public final fun searchRun (Lnet/ccbluex/agent/math/Vec3;)Lnet/ccbluex/agent/navigation/run/RunSearch;
+	public final fun searchRun (Lnet/ccbluex/agent/math/Vec3;D)Lnet/ccbluex/agent/navigation/run/RunSearch;
+	public final fun searchRun (Lnet/ccbluex/agent/math/Vec3;DLnet/ccbluex/agent/navigation/run/Speedrun;)Lnet/ccbluex/agent/navigation/run/RunSearch;
+	public static synthetic fun searchRun$default (Lnet/ccbluex/agent/navigation/Navigator;Lnet/ccbluex/agent/math/Vec3;DLnet/ccbluex/agent/navigation/run/Speedrun;ILjava/lang/Object;)Lnet/ccbluex/agent/navigation/run/RunSearch;
 	public final fun setOptions (Lnet/ccbluex/agent/navigation/Options;)V
 	public final fun setSafeBridges (Z)V
 	public final fun startDestroy (Lnet/ccbluex/agent/math/BlockPos;Lnet/ccbluex/agent/math/Direction;)Z
@@ -733,8 +740,10 @@ public final class net/ccbluex/agent/navigation/NavigatorKt {
 
 public final class net/ccbluex/agent/navigation/Options {
 	public fun <init> ()V
-	public fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;)V
+	public synthetic fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;)V
 	public synthetic fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;Lnet/ccbluex/agent/navigation/run/Speedrun;)V
+	public synthetic fun <init> (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;Lnet/ccbluex/agent/navigation/run/Speedrun;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component10 ()Z
 	public final fun component11 ()F
@@ -754,6 +763,7 @@ public final class net/ccbluex/agent/navigation/Options {
 	public final fun component24 ()Z
 	public final fun component25 ()Z
 	public final fun component26 ()Lit/unimi/dsi/fastutil/longs/LongSet;
+	public final fun component27 ()Lnet/ccbluex/agent/navigation/run/Speedrun;
 	public final fun component3 ()Z
 	public final fun component4 ()Z
 	public final fun component5 ()I
@@ -761,8 +771,10 @@ public final class net/ccbluex/agent/navigation/Options {
 	public final fun component7 ()Z
 	public final fun component8 ()Z
 	public final fun component9 ()Z
-	public final fun copy (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;)Lnet/ccbluex/agent/navigation/Options;
+	public final synthetic fun copy (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;)Lnet/ccbluex/agent/navigation/Options;
+	public final fun copy (ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;Lnet/ccbluex/agent/navigation/run/Speedrun;)Lnet/ccbluex/agent/navigation/Options;
 	public static synthetic fun copy$default (Lnet/ccbluex/agent/navigation/Options;ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;ILjava/lang/Object;)Lnet/ccbluex/agent/navigation/Options;
+	public static synthetic fun copy$default (Lnet/ccbluex/agent/navigation/Options;ZZZZIIZZZZFFFZZLnet/ccbluex/agent/navigation/PlaceableBlocks;ZDIILnet/ccbluex/agent/navigation/Bridging;ZLnet/ccbluex/agent/navigation/BreakableBlocks;ZZLit/unimi/dsi/fastutil/longs/LongSet;Lnet/ccbluex/agent/navigation/run/Speedrun;ILjava/lang/Object;)Lnet/ccbluex/agent/navigation/Options;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBreakableBlocks ()Lnet/ccbluex/agent/navigation/BreakableBlocks;
 	public final fun getBridging ()Lnet/ccbluex/agent/navigation/Bridging;
@@ -790,6 +802,7 @@ public final class net/ccbluex/agent/navigation/Options {
 	public final fun getReserved ()Lit/unimi/dsi/fastutil/longs/LongSet;
 	public final fun getRiskyBridges ()Z
 	public final fun getRiskyJumps ()Z
+	public final fun getSpeedrun ()Lnet/ccbluex/agent/navigation/run/Speedrun;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -830,6 +843,7 @@ public abstract interface class net/ccbluex/agent/navigation/Turning {
 	public static fun linear (F)Lnet/ccbluex/agent/navigation/Turning;
 	public static fun linear (FF)Lnet/ccbluex/agent/navigation/Turning;
 	public abstract fun turn (Lnet/ccbluex/agent/math/ViewRotation;Lnet/ccbluex/agent/math/ViewRotation;Lnet/ccbluex/agent/navigation/LookPurpose;)Lnet/ccbluex/agent/math/ViewRotation;
+	public fun turnSpeed (Lnet/ccbluex/agent/navigation/LookPurpose;)F
 }
 
 public final class net/ccbluex/agent/navigation/Turning$Companion {
@@ -846,6 +860,35 @@ public final class net/ccbluex/agent/navigation/Turning$Companion {
 	public final fun linear (F)Lnet/ccbluex/agent/navigation/Turning;
 	public final fun linear (FF)Lnet/ccbluex/agent/navigation/Turning;
 	public static synthetic fun linear$default (Lnet/ccbluex/agent/navigation/Turning$Companion;FFILjava/lang/Object;)Lnet/ccbluex/agent/navigation/Turning;
+}
+
+public final class net/ccbluex/agent/navigation/run/RunSearch {
+	public final fun cancel ()V
+	public final fun getGoal ()Lnet/ccbluex/agent/math/Vec3;
+	public final fun getProgress ()F
+	public final fun getRadius ()D
+	public final fun getRun ()Lnet/ccbluex/agent/pathfinder/run/Run;
+	public final fun isDone ()Z
+	public final fun tick ()Z
+}
+
+public final class net/ccbluex/agent/navigation/run/Speedrun {
+	public fun <init> ()V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBudget ()J
+	public final fun getRiskyJumps ()Z
+	public final fun getSeed ()J
+	public final fun getThinkTicks ()I
+	public final fun getThreads ()I
+	public final fun getTurnSpeed ()Ljava/lang/Float;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withBudget (J)Lnet/ccbluex/agent/navigation/run/Speedrun;
+	public final fun withRiskyJumps (Z)Lnet/ccbluex/agent/navigation/run/Speedrun;
+	public final fun withSeed (J)Lnet/ccbluex/agent/navigation/run/Speedrun;
+	public final fun withThinkTicks (I)Lnet/ccbluex/agent/navigation/run/Speedrun;
+	public final fun withThreads (I)Lnet/ccbluex/agent/navigation/run/Speedrun;
+	public final fun withTurnSpeed (Ljava/lang/Float;)Lnet/ccbluex/agent/navigation/run/Speedrun;
 }
 
 public final class net/ccbluex/agent/navigation/teleport/Options {
@@ -1371,6 +1414,19 @@ public final class net/ccbluex/agent/pathfinder/route/StageDestination : net/ccb
 public final class net/ccbluex/agent/pathfinder/route/StageDestination$Companion {
 	public final fun isNeeded (Lnet/ccbluex/agent/world/LevelBlocks;Lnet/ccbluex/agent/math/Vec3;Lnet/ccbluex/agent/math/Vec3;D)Z
 	public final fun region (Lnet/ccbluex/agent/math/Vec3;DI)Lnet/ccbluex/agent/pathfinder/level/BlockRegion;
+}
+
+public final class net/ccbluex/agent/pathfinder/run/Run {
+	public final fun getPoints ()Ljava/util/List;
+	public final fun getTicks ()Ljava/util/List;
+}
+
+public final class net/ccbluex/agent/pathfinder/run/Tick {
+	public final fun getPosition ()Lnet/ccbluex/agent/math/Vec3;
+	public final fun getStrafe ()I
+	public final fun getYRot ()F
+	public final fun isForward ()Z
+	public final fun isJumping ()Z
 }
 
 public final class net/ccbluex/agent/pathfinder/teleport/DirectSearch : net/ccbluex/agent/pathfinder/route/Search {

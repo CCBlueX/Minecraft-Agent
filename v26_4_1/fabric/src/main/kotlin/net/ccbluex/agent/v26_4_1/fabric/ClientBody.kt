@@ -151,6 +151,12 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     override val viewStep: Float
         get() = view.viewStep(minecraft)
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    override val turnSpeed: Float
+        get() = view.paced.turnSpeed(LookPurpose.STEER).coerceAtMost(Turning.FLICK_TURN)
+
     private var ownSlot = NO_SLOT
 
     override val movementYRot: Float

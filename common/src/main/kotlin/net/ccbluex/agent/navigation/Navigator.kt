@@ -24,6 +24,8 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.navigation.run.RunSearch
+import net.ccbluex.agent.navigation.run.Speedrun
 import net.ccbluex.agent.navigation.walk.PlacedBlock
 import net.ccbluex.agent.tick.tickUntil
 import net.ccbluex.agent.world.BlockHitResult
@@ -73,9 +75,9 @@ public class Navigator @JvmOverloads constructor(
      */
     @InternalAgentApi
     public var guard: ((Input) -> Input)?
-        get() = engine.guard
+        get() = engine.context.guard
         set(value) {
-            engine.guard = value
+            engine.context.guard = value
         }
 
     /**
@@ -152,6 +154,15 @@ public class Navigator @JvmOverloads constructor(
         get() = walk != null
 
     /**
+     * The search of the run the player stands for, null while it does not; cancelled, the player starts with the best
+     * run so far.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val runSearch: RunSearch?
+        get() = engine.course.travel.run.search
+
+    /**
      * Whether the player stands still enough for a click in its inventory: no movement key held the tick before and
      * no sprint, as a player stops to open it.
      */
@@ -179,6 +190,18 @@ public class Navigator @JvmOverloads constructor(
     public fun moveTo(goal: Vec3, radius: Double = DestinationSource.DEFAULT_RADIUS, ended: Consumer<Ending>? = null) {
         hold(Walk(Walk.Fixed(goal, radius), endsOnArrival = true, ended))
     }
+
+    /**
+     * Works out a run from where the player stands to within [radius] of [goal] without playing it, see [RunSearch].
+     *
+     * @agent claude-opus-5-6
+     */
+    @JvmOverloads
+    public fun searchRun(
+        goal: Vec3,
+        radius: Double = DestinationSource.DEFAULT_RADIUS,
+        speedrun: Speedrun = options.speedrun ?: Speedrun(),
+    ): RunSearch = engine.course.travel.run.search(goal, radius, speedrun)
 
     /**
      * Walks to the goal [source] gives every [tick], standing still while it gives none; ends only halted.

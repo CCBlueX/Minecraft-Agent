@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.terrain.catchesFall
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_HORIZONTAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
@@ -159,7 +160,7 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
         var deltaX = motion.deltaX
         var deltaY = motion.deltaY
         var deltaZ = motion.deltaZ
-        val acceleration = if (motion.isSprinting) SPRINT_AIR_ACCELERATION else AIR_ACCELERATION
+        val acceleration = if (motion.isSprinting) PlayerMotion.SPRINT_AIR_ACCELERATION else AIR_ACCELERATION
 
         repeat(MAX_AIR_TICKS) {
             val toX = targetX - x
@@ -213,7 +214,7 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
         var vertical = deltaY
         var travel = 0.0
         repeat(MAX_AIR_TICKS) {
-            forward += SPRINT_AIR_ACCELERATION
+            forward += PlayerMotion.SPRINT_AIR_ACCELERATION
             travel += forward
             y += vertical
             if (travel > remaining + BRAKE_SLACK) {
@@ -236,29 +237,12 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
         while (travelled < distance - HALF_BLOCK) {
             val x = Mth.floor(fromX + dirX * travelled)
             val z = Mth.floor(fromZ + dirZ * travelled)
-            if (!catchesFall(x, Mth.floor(fromY), z)) {
+            if (!terrain.catchesFall(x, fromY, z, abilities.safeFall)) {
                 return false
             }
             travelled += SAFETY_STEP
         }
         return true
-    }
-
-    /**
-     * @agent gemini-4-neon
-     */
-    private fun catchesFall(x: Int, top: Int, z: Int): Boolean {
-        for (y in top downTo maxOf(top - abilities.safeFall - 1, terrain.minY)) {
-            val caught = when {
-                terrain.isWater(x, y, z) -> true
-                !terrain.standHeight(x, y, z).isNaN() -> fromY - terrain.standHeight(x, y, z) <= abilities.safeFall
-                !terrain.isKnown(x, y, z) || terrain.isHazard(x, y, z) -> false
-                !terrain.isPassable(x, y, z) -> true
-                else -> continue
-            }
-            return caught
-        }
-        return false
     }
 
     companion object {
@@ -283,7 +267,6 @@ internal class Course(private val terrain: Terrain, private val abilities: WalkA
         private const val WAY_STEP = 0.25
 
         private const val AIR_ACCELERATION = PlayerMotion.AIR_SPEED * PlayerMotion.INPUT_FRICTION
-        private const val SPRINT_AIR_ACCELERATION = PlayerMotion.SPRINT_AIR_SPEED * PlayerMotion.INPUT_FRICTION
     }
 
 }

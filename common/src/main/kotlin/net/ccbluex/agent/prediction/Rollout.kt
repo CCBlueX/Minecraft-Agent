@@ -20,6 +20,7 @@
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.world.entity.LivingEntity
 import kotlin.math.abs
@@ -39,7 +40,11 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     var vx = kinematics.momentum.delta.x
     var vy = kinematics.momentum.delta.y
     var vz = kinematics.momentum.delta.z
-    var keys = if (kinematics.isBridging) kinematics.average.scale(1.0 / PACE) else kinematics.momentum.keys
+    var keys = if (kinematics.isBridging) {
+        kinematics.average.scale(1.0 / MotionTraits.DEFAULT.sprintPace)
+    } else {
+        kinematics.momentum.keys
+    }
     var onGround = kinematics.sample.onGround
     private var look = kinematics.look
     private val drive = minOf(1.0, kinematics.speed / 0.2)
@@ -127,8 +132,8 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     private fun leap() {
         jump()
         if (kinematics.sample.isSprinting && keys.dot(look) > 0.5) {
-            vx += look.x * PlayerMotion.SPRINT_JUMP_BOOST
-            vz += look.z * PlayerMotion.SPRINT_JUMP_BOOST
+            vx += look.x * PlayerMotion.SPRINT_JUMP_PUSH
+            vz += look.z * PlayerMotion.SPRINT_JUMP_PUSH
         }
     }
 
@@ -156,13 +161,5 @@ internal class Rollout(val ground: Ground, val kinematics: Kinematics, private v
     fun brake(share: Double) {
         vx *= share
         vz *= share
-    }
-
-    private companion object {
-        /**
-         * How far who holds the keys all the time gets on the ground in a tick.
-         */
-        val PACE = Momentum.push(onGround = true, PlayerMotion.PLAIN_FRICTION) /
-            (1.0 - Momentum.drag(onGround = true, PlayerMotion.PLAIN_FRICTION))
     }
 }

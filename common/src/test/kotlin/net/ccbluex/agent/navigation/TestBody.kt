@@ -22,16 +22,20 @@ package net.ccbluex.agent.navigation
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
 import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.minecraft.world.entity.Pose
 import org.slf4j.LoggerFactory
+import java.util.Optional
 import net.minecraft.world.entity.player.Player as McPlayer
 
 /**
@@ -122,4 +126,21 @@ internal class TestBody @JvmOverloads constructor(
         listener = Listener.NONE,
         logger = LoggerFactory.getLogger("Test"),
     )
+}
+
+/**
+ * Puts the player where [motion] got to, a tick later.
+ *
+ * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
+ */
+internal fun McPlayer.follow(motion: PlayerMotion) {
+    setPos(motion.position.toMinecraft())
+    deltaMovement = motion.deltaMovement.toMinecraft()
+    setOnGround(motion.onGround)
+    mainSupportingBlockPos = Optional.ofNullable(motion.supportingBlock?.toMinecraft())
+    horizontalCollision = motion.horizontalCollision
+    isSprinting = motion.isSprinting
+    pose = if (motion.crouching) Pose.CROUCHING else Pose.STANDING
+    tickCount++
 }

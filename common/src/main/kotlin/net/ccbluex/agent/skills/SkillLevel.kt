@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills
 
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.navigation.Turning
+import net.ccbluex.agent.navigation.withSpeed
 import java.util.Locale
 import kotlin.math.min
 
@@ -90,6 +91,9 @@ public data class SkillLevel(
      * How a body turns at this level: [LookPurpose.AIM] at 25 times [aim] degrees a tick, [LookPurpose.STEER] four
      * times as fast, the pitch at 0.7 of the yaw's pace, and anything else at [walkDegrees]; nothing turns faster
      * than [walkDegrees].
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     @JvmOverloads
     public fun turning(walkDegrees: Float = WALK_TURN): Turning {
@@ -97,13 +101,13 @@ public data class SkillLevel(
         val aiming = paced(aimPace, walkDegrees)
         val flicking = paced(aimPace * FLICK_SPEED, walkDegrees)
         val walking = Turning.linear(walkDegrees)
-        return Turning { from, to, purpose ->
-            when (purpose) {
-                LookPurpose.AIM -> aiming
-                LookPurpose.STEER -> flicking
-                LookPurpose.MOVEMENT, LookPurpose.VIEW -> walking
-            }.turn(from, to, purpose)
+        fun turning(purpose: LookPurpose) = when (purpose) {
+            LookPurpose.AIM -> aiming
+            LookPurpose.STEER -> flicking
+            LookPurpose.MOVEMENT, LookPurpose.VIEW -> walking
         }
+        return Turning { from, to, purpose -> turning(purpose).turn(from, to, purpose) }
+            .withSpeed { turning(it).turnSpeed(it) }
     }
 
     private fun paced(yRot: Float, most: Float) = Turning.linear(min(yRot, most), min(yRot * X_ROT_SPEED, most))

@@ -21,6 +21,7 @@ package net.ccbluex.agent.pathfinder.walk
 
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.ifNaN
+import net.ccbluex.agent.pathfinder.Offset
 import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.terrain.hasRoom
 import net.ccbluex.agent.pathfinder.terrain.isOpen
@@ -28,7 +29,6 @@ import net.ccbluex.agent.simulation.MotionTraits
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
-import kotlin.math.sqrt
 
 /**
  * Spots worth a jump from a feet block: within reach across a gap or dip, where walking does not get as fast.
@@ -271,10 +271,6 @@ public class JumpTargets(
         return minOf(reach * reachScale, MAX_REACH.toDouble())
     }
 
-    private class Offset(val x: Int, val z: Int) {
-        val distance = sqrt((x * x + z * z).toDouble())
-    }
-
     private companion object {
         const val MAX_RISE = 1.25
         const val LINE_SAMPLES = 10
@@ -294,17 +290,7 @@ public class JumpTargets(
         val DZ = intArrayOf(0, 0, 1, -1, 1, -1, 1, -1)
         const val SIDES = 4
 
-        val OFFSETS: Array<Offset> = buildList {
-            for (x in -MAX_BOUNCE_REACH..MAX_BOUNCE_REACH) {
-                for (z in -MAX_BOUNCE_REACH..MAX_BOUNCE_REACH) {
-                    val offset = Offset(x, z)
-                    if ((x != 0 || z != 0) && offset.distance <= MAX_BOUNCE_REACH) {
-                        add(offset)
-                    }
-                }
-            }
-            sortBy(Offset::distance)
-        }.toTypedArray()
+        val OFFSETS: Array<Offset> = Offset.within(MAX_BOUNCE_REACH.toDouble()).toTypedArray()
     }
 
 }

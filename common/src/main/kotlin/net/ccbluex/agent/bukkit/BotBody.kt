@@ -74,6 +74,12 @@ public abstract class BotBody internal constructor() : AgentBody {
         }
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    override val turnSpeed: Float
+        get() = turning.turnSpeed(LookPurpose.STEER).coerceAtMost(Turning.FLICK_TURN)
+
     override val sentRotation: ViewRotation
         get() = ViewRotation(player.yRot, player.xRot)
 

@@ -39,8 +39,12 @@ private const val SLIME_STEP_FACTOR = 0.2
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.fallScale(): Double {
+    if (isAmongPlain) {
+        return 1.0
+    }
     val block = onPosLegacy()
     return if (block.`is`(BlockKind.SLIME) && !sneaking) 0.0 else 1.0 - block.fallDistanceReduction
 }
@@ -49,9 +53,10 @@ internal fun PlayerMotion.fallScale(): Double {
  * Vertical motion after hitting a floor or ceiling: none, or the rebound of a bouncy floor unless sneaking.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.bounce(moved: Double): Double {
-    if (!onGround || sneaking) {
+    if (!onGround || sneaking || isAmongPlain) {
         return 0.0
     }
 
@@ -70,9 +75,10 @@ internal fun PlayerMotion.bounce(moved: Double): Double {
  * SlimeBlock.stepOn, which Entity.applyEffectsFromBlocks runs after the whole move.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.stepOn() {
-    if (!sneaking && onPosLegacy().`is`(BlockKind.SLIME) && abs(deltaY) < SLIME_STEP_MOTION) {
+    if (!sneaking && !isAmongPlain && onPosLegacy().`is`(BlockKind.SLIME) && abs(deltaY) < SLIME_STEP_MOTION) {
         val scale = SLIME_STEP_BASE + abs(deltaY) * SLIME_STEP_FACTOR
         deltaX *= scale
         deltaZ *= scale
@@ -123,8 +129,12 @@ internal fun PlayerMotion.movementBlock(): Block {
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L428-L431)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.jumpFactor(): Float {
+    if (isAmongPlain) {
+        return 1f
+    }
     val here = terrain.state(Mth.floor(x), Mth.floor(y), Mth.floor(z)).block.jumpFactor
     return if (here == 1f) movementBlock().jumpFactor else here
 }
@@ -133,8 +143,12 @@ internal fun PlayerMotion.jumpFactor(): Float {
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L433-L440)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.speedFactor(): Double {
+    if (isAmongPlain) {
+        return 1.0
+    }
     val here = terrain.state(Mth.floor(x), Mth.floor(y), Mth.floor(z))
     val factor = here.block.speedFactor
     if (factor != 1f || !here.fluidState.isEmpty) {

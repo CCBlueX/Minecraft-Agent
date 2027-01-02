@@ -62,8 +62,8 @@ public interface Body {
      * [rotation] is where to end up. [LookPurpose.MOVEMENT], [LookPurpose.AIM] and [LookPurpose.STEER] are turned to
      * at the body's own pace, except that STEER is taken as given while the player glides on an elytra;
      * [LookPurpose.VIEW] is taken as given. Of the looks of a tick, STEER wins over AIM and AIM over MOVEMENT; VIEW
-     * only turns the camera. The navigator never counts on a pace: it reads the rotation reached every tick from
-     * [movementYRot], [inputYRot] and [sentRotation].
+     * only turns the camera. The navigator counts on no pace except for a run, which is planned with [turnSpeed]: it
+     * reads the rotation reached every tick from [movementYRot], [inputYRot] and [sentRotation].
      */
     public fun look(rotation: ViewRotation, purpose: LookPurpose)
 
@@ -95,6 +95,15 @@ public interface Body {
      */
     public val viewStep: Float
         get() = 0f
+
+    /**
+     * How many degrees a [LookPurpose.STEER] look turns in a tick at most. A body that turns slower has to override it,
+     * or its runs are given up.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val turnSpeed: Float
+        get() = if (traits.navigatesInMovementTick) Turning.FLICK_TURN else Turning.CALM_TURN
 
     /**
      * Holds the player at ledges. A server bot backs off as sneaking does, without its slowdown; a client body sneaks

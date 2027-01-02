@@ -238,6 +238,18 @@ class WalkJumpTest {
         assertNotNull(jumps.plan(BlockPos(0, 1, 0), 1.0, BlockPos(3, 1, 0), 1.0))
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a careful jump crosses a pit with a ladder out of it`() {
+        val ladder = Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.EAST.toMinecraft())
+        val world = TestWorld().fill(0, -2, 0, 3, -2, 0).fill(0, -1, 0, 0, 0, 0).fill(3, -1, 0, 3, 0, 0)
+            .fill(1, -1, 0, 1, 0, 0, ladder)
+        val jumps = Jumps(world.terrain(), abilities(riskyJumps = false))
+        assertNotNull(jumps.plan(BlockPos(0, 1, 0), 1.0, BlockPos(3, 1, 0), 1.0))
+    }
+
     @Test
     fun `a short jump down from a wall holds back in the air`() {
         val wall = Blocks.COBBLESTONE_WALL.defaultBlockState()
