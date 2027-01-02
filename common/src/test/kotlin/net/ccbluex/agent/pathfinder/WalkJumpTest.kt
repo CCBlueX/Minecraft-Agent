@@ -33,7 +33,6 @@ import net.ccbluex.agent.pathfinder.walk.Jumps
 import net.ccbluex.agent.pathfinder.walk.Leap
 import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
-import net.ccbluex.agent.pathfinder.walk.RouteSearch
 import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_4_1.toMinecraft
@@ -50,7 +49,9 @@ import kotlin.test.assertTrue
  *
  * From LiquidBounce: [WalkJumpTest.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/test/kotlin/net/ccbluex/liquidbounce/utils/navigation/WalkJumpTest.kt#L48-L263)
  */
-class WalkJumpTest {
+open class WalkJumpTest {
+
+    protected open val searcher: Searcher get() = Searcher.KOTLIN
 
     companion object {
         init {
@@ -73,8 +74,8 @@ class WalkJumpTest {
     }
 
     private fun route(world: TestWorld, goal: BlockPos): Route {
-        val search = RouteSearch(
-            world.terrain(),
+        val search = searcher.search(
+            searcher.terrain(world),
             Vec3(0.5, 1.0, 0.5),
             BlockDestination(listOf(goal)),
             abilities(),

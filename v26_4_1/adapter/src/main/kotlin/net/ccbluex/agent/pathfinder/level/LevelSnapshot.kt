@@ -21,16 +21,23 @@ package net.ccbluex.agent.pathfinder.level
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.LevelRegion
+import net.ccbluex.agent.natives.SharedSnapshot
+import net.ccbluex.agent.v26_4_1.BlockEntries
 import net.ccbluex.agent.v26_4_1.GameBlocks
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.LevelBlocks
 import net.ccbluex.agent.world.block.BlockState
 import net.minecraft.core.SectionPos
 import net.minecraft.world.level.BlockGetter
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.chunk.PalettedContainer
 import net.minecraft.world.level.material.FluidState
+import java.util.BitSet
 import net.minecraft.core.BlockPos as McBlockPos
 import net.minecraft.world.level.block.state.BlockState as McBlockState
 
@@ -49,7 +56,8 @@ public class LevelSnapshot internal constructor(
     private val borderMaxX: Double,
     private val borderMinZ: Double,
     private val borderMaxZ: Double,
-) : LevelBlocks, GameBlocks {
+    private val copies: SectionCopies = SectionCopies(minY, height),
+) : LevelBlocks, GameBlocks, SharedSnapshot {
 
     override val blocks: BlockGetter = object : BlockGetter {
         override fun getBlockState(pos: McBlockPos): McBlockState = state(pos.x, pos.y, pos.z)
@@ -83,6 +91,44 @@ public class LevelSnapshot internal constructor(
             SectionPos.sectionRelative(y),
             SectionPos.sectionRelative(z),
         )
+    }
+
+    @InternalAgentApi
+    override val registry: BlockRegistry get() = BlockEntries.registry()
+
+    @InternalAgentApi
+    override val stateCount: Int get() = Block.BLOCK_STATE_REGISTRY.size()
+
+    @InternalAgentApi
+    override fun stateById(id: Int): BlockState = Block.stateById(id).toAgent()
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    override fun stateIds(): BitSet {
+        val ids = BitSet()
+        ids.set(Block.getId(AIR))
+        for (states in sections.values) states?.forEachState { ids.set(Block.getId(it)) }
+        return ids
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    override fun toNative(): LevelRegion =
+        copies.region(sections) { it.setBorder(borderMinX, borderMinZ, borderMaxX, borderMaxZ) }
+
+    /**
+     * Reads the palette alone, which may still name states that are gone; without one, every block.
+     */
+    private fun PalettedContainer<McBlockState>.forEachState(action: (McBlockState) -> Unit) {
+        val hasPalette = !maybeHas { state ->
+            action(state)
+            false
+        }
+        if (!hasPalette) getAll(action)
     }
 
     private companion object {

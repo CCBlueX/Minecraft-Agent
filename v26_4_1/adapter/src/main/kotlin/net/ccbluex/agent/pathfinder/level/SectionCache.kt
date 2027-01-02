@@ -44,10 +44,19 @@ public object SectionCache {
 
     private const val MAX_SECTIONS = 4096
 
-    private val levels = WeakHashMap<Level, Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>>()
+    private val levels = WeakHashMap<Level, Copies>()
 
+    private class Copies(level: Level) {
+        val sections = Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>()
+        val native = SectionCopies(level.minY, level.height)
+    }
+
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
     public fun capture(level: Level, region: BlockRegion): LevelSnapshot {
-        val copies = levels.getOrPut(level) { Long2ObjectLinkedOpenHashMap() }
+        val copies = levels.getOrPut(level) { Copies(level) }
         val minSectionY = SectionPos.blockToSectionCoord(max(region.minY, level.minY))
         val maxSectionY = SectionPos.blockToSectionCoord(min(region.maxY, level.maxY))
         val sections = Long2ObjectOpenHashMap<PalettedContainer<BlockState>?>()
@@ -58,19 +67,19 @@ public object SectionCache {
                 for (sectionY in minSectionY..maxSectionY) {
                     val key = SectionPos.asLong(chunkX, sectionY, chunkZ)
                     val section = chunk.getSection(level.getSectionIndexFromSectionY(sectionY))
-                    sections.put(key, copies.copyOf(key, section))
+                    sections.put(key, copies.sections.copyOf(key, section))
                 }
             }
         }
 
-        while (copies.size > MAX_SECTIONS) {
-            copies.removeFirst()
+        while (copies.sections.size > max(MAX_SECTIONS, sections.size)) {
+            copies.sections.removeFirst()
         }
 
         val border = level.worldBorder
         return LevelSnapshot(
             level.minY, level.height, sections,
-            border.minX, border.maxX, border.minZ, border.maxZ,
+            border.minX, border.maxX, border.minZ, border.maxZ, copies.native,
         )
     }
 
@@ -78,21 +87,24 @@ public object SectionCache {
      * A block changed, alone or as part of a section update.
      */
     public fun blockChanged(level: Level, pos: BlockPos) {
-        levels[level]?.remove(SectionPos.asLong(pos))
+        levels[level]?.sections?.remove(SectionPos.asLong(pos))
     }
 
     /**
      * The chunk column was loaded or unloaded.
      */
     public fun columnChanged(level: Level, chunkX: Int, chunkZ: Int) {
-        levels[level]?.keys?.removeIf { SectionPos.x(it) == chunkX && SectionPos.z(it) == chunkZ }
+        levels[level]?.sections?.keys?.removeIf { SectionPos.x(it) == chunkX && SectionPos.z(it) == chunkZ }
     }
 
     /**
      * The level was left or replaced.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     public fun forget(level: Level) {
-        levels.remove(level)
+        levels.remove(level)?.native?.close()
     }
 
     private fun Long2ObjectLinkedOpenHashMap<PalettedContainer<BlockState>?>.copyOf(

@@ -33,6 +33,7 @@ import net.ccbluex.agent.navigation.RouteReport
 import net.ccbluex.agent.navigation.TestBody
 import net.ccbluex.agent.navigation.captureWalk
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.pathfinder.Searcher
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.pathfinder.advanceToEnd
@@ -41,7 +42,6 @@ import net.ccbluex.agent.pathfinder.route.BlockDestination
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.walk.Move
-import net.ccbluex.agent.pathfinder.walk.RouteSearch
 import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.pathfinder.walkAbilities
 import net.ccbluex.agent.simulation.MotionTraits
@@ -71,7 +71,9 @@ import kotlin.test.assertTrue
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-internal class FollowerTest {
+internal open class FollowerTest {
+
+    protected open val searcher: Searcher get() = Searcher.KOTLIN
 
     companion object {
         init {
@@ -128,8 +130,8 @@ internal class FollowerTest {
      * below [floor] or did not get there.
      */
     private fun follow(world: TestWorld, host: Host, start: Vec3, goal: BlockPos, floor: Double): Int {
-        val search = RouteSearch(
-            world.terrain(),
+        val search = searcher.search(
+            searcher.terrain(world),
             start,
             BlockDestination(listOf(goal)),
             walkAbilities(canParkour = true, riskyJumps = true),
@@ -303,8 +305,8 @@ internal class FollowerTest {
         val destination = BlockDestination(listOf(BlockPos(7, 11, 0)))
 
         player.health = 20f
-        val fullHealthSearch = RouteSearch(
-            terrain = world.terrain(),
+        val fullHealthSearch = searcher.search(
+            terrain = searcher.terrain(world),
             start = start,
             goal = destination,
             abilities = context.captureWalk(LongSets.emptySet(), LongSets.emptySet()),
@@ -313,8 +315,8 @@ internal class FollowerTest {
         assertIs<Outcome.Found<*>>(fullHealthSearch.advanceToEnd())
 
         player.health = 10f
-        val lowHealthSearch = RouteSearch(
-            terrain = world.terrain(),
+        val lowHealthSearch = searcher.search(
+            terrain = searcher.terrain(world),
             start = start,
             goal = destination,
             abilities = context.captureWalk(LongSets.emptySet(), LongSets.emptySet()),

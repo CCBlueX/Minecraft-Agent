@@ -35,9 +35,12 @@ import java.lang.foreign.ValueLayout.JAVA_SHORT
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class LevelSections(registry: BlockRegistry, minY: Int, height: Int) : AutoCloseable {
-
-    private val arena = Arena.ofShared()
+public class LevelSections(
+    private val registry: BlockRegistry,
+    minY: Int,
+    height: Int,
+    private val arena: Arena = Arena.ofShared(),
+) : AutoCloseable {
 
     internal val segment: MemorySegment =
         create(arena, FREE) { out -> NEW.invoke(registry.segment, minY, height, out) }
@@ -68,10 +71,16 @@ public class LevelSections(registry: BlockRegistry, minY: Int, height: Int) : Au
     }
 
     /**
-     * Fills a section from its 4096 [states] in y, z, x order.
+     * Fills a section from its 4096 [states] in y, z, x order; one the registry does not have is air, as in the game.
      */
     public fun putStates(x: Int, y: Int, z: Int, states: CharArray, placed: List<PlacedShape>) {
-        put(x, y, z, STATES, MemorySegment.ofArray(states), placed)
+        put(x, y, z, STATES, MemorySegment.ofArray(known(states)), placed)
+    }
+
+    private fun known(states: CharArray): CharArray {
+        val count = registry.stateCount
+        if (states.all { it.code < count }) return states
+        return CharArray(states.size) { if (states[it].code < count) states[it] else Char(0) }
     }
 
     private fun put(x: Int, y: Int, z: Int, format: Int, data: MemorySegment, placed: List<PlacedShape>) {
@@ -95,6 +104,7 @@ public class LevelSections(registry: BlockRegistry, minY: Int, height: Int) : Au
      * there.
      */
     public fun setBlock(x: Int, y: Int, z: Int, state: Int, shape: BlockShape? = null): Boolean {
+        require(state in 0 until registry.stateCount) { "There is no block state $state" }
         val shapes = ShapeTable()
         shape?.let(shapes::indexOf)
         val counts = if (shape == null) MemorySegment.NULL else shapes.counts()

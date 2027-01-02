@@ -60,6 +60,9 @@ public enum class MovementKind {
     BLOCKS_FLUID_FLOW,
     RESETS_FALL_DISTANCE,
     SOUL_SAND,
+    MAGMA,
+    CAMPFIRE,
+    WITHER_ROSE,
 }
 
 /**
@@ -121,6 +124,8 @@ public class BlockStateEntry(
 @InternalAgentApi
 public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, states: List<BlockStateEntry>) {
 
+    internal val stateCount: Int = states.size
+
     internal val segment: MemorySegment = Arena.ofConfined().use { arena ->
         val shapes = ShapeTable()
         val blockTable = arena.allocate(JAVA_LONG, blocks.size * BLOCK / Long.SIZE_BYTES)
@@ -137,6 +142,16 @@ public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, s
         }
     }
 
+    /**
+     * What the game itself lets a player enter, break and place into.
+     */
+    internal val rules: MemorySegment by lazy {
+        create(Arena.ofAuto(), FREE_RULES) { out ->
+            val none = MemorySegment.NULL
+            NEW_RULES.invoke(segment, none, 0, none, 0, none, 0, out)
+        }
+    }
+
     private companion object {
         const val BLOCK = 32L
         const val STATE = 20L
@@ -147,6 +162,10 @@ public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, s
             ADDRESS,
         )
         val FREE = NativeLibrary.function("ma_registry_free", ADDRESS)
+        val NEW_RULES = NativeLibrary.function(
+            "ma_rules_new", ADDRESS, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS,
+        )
+        val FREE_RULES = NativeLibrary.function("ma_rules_free", ADDRESS)
 
         fun write(block: BlockEntry, to: MemorySegment) {
             val kinds = block.kinds.fold(0L) { bits, kind -> bits or (1L shl kind.ordinal) }
@@ -173,6 +192,38 @@ public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, s
             to.set(JAVA_BYTE, 16, if (state.fluid.isSource) 1 else 0)
             to.set(JAVA_BYTE, 17, state.sturdyFaces.fold(0) { bits, face -> bits or (1 shl face.ordinal) }.toByte())
             to.set(JAVA_BYTE, 18, (state.facing?.ordinal ?: NO_FACING).toByte())
+        }
+    }
+}
+
+/**
+ * The registry of a game, made by [make] once; a game it cannot be made for is not tried again.
+ *
+ * @agent claude-opus-5-6
+ */
+@InternalAgentApi
+public class BlockRegistries(private val make: () -> BlockRegistry) {
+
+    private var tags: Any? = null
+    private var registry: BlockRegistry? = null
+    private var failure: Exception? = null
+
+    /**
+     * The registry for [tags], which decide some of it.
+     */
+    @Synchronized
+    public fun registry(tags: Any? = null): BlockRegistry {
+        if (tags != this.tags) {
+            registry = null
+            failure = null
+            this.tags = tags
+        }
+        failure?.let { throw it }
+        return registry ?: try {
+            make().also { registry = it }
+        } catch (e: Exception) {
+            failure = e
+            throw e
         }
     }
 }

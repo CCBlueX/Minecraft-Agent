@@ -96,6 +96,17 @@ class LevelSectionsTest {
     }
 
     @Test
+    fun `takes a state the game does not have for air`() {
+        val stone = Block.getId(Blocks.STONE.defaultBlockState())
+        level.toNative(registry).use { world ->
+            val states = CharArray(CELLS) { if (it % 2 == 0) Char(stone) else Char(states.size + it) }
+            world.putStates(0, 0, 0, states, emptyList())
+            assertEquals(listOf(stone, 0, stone, 0), (0..3).map { world.getBlock(it, 0, 0) })
+            assertFailsWith<IllegalArgumentException> { world.setBlock(0, 0, 0, (1 shl 16) + stone) }
+        }
+    }
+
+    @Test
     fun `changes a block only in a section it knows`() {
         val stone = Blocks.STONE.defaultBlockState()
         level.toNative(registry).use { world ->

@@ -39,7 +39,7 @@ const BLOCK: Block = Block {
     fall_distance_reduction: 0.0,
     reserved: 0,
 };
-const AIR: BlockState = BlockState {
+pub const AIR: BlockState = BlockState {
     destroy_speed: 0.0,
     block: 0,
     collision_shape: 0,
@@ -53,7 +53,7 @@ const AIR: BlockState = BlockState {
     facing: 255,
     reserved: 0,
 };
-const STONE: BlockState = BlockState {
+pub const STONE: BlockState = BlockState {
     collision_shape: 1,
     outline_shape: 1,
     toggled: 1,
@@ -71,7 +71,7 @@ const ONE: Shape = Shape {
 };
 
 /// @agent claude-opus-5-6
-fn registry(states: &[BlockState], numbers: &[f64]) -> Result<*mut Arc<Registry>, i32> {
+pub fn registry(states: &[BlockState], numbers: &[f64]) -> Result<*mut Arc<Registry>, i32> {
     let shapes = [EMPTY, ONE];
     let mut registry = ptr::null_mut();
     let status = unsafe {
@@ -96,7 +96,7 @@ fn registry(states: &[BlockState], numbers: &[f64]) -> Result<*mut Arc<Registry>
 }
 
 /// @agent claude-opus-5-6
-fn world() -> *mut World {
+pub fn world() -> *mut World {
     let registry = registry(&[AIR, STONE], &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
     let mut world = ptr::null_mut();
     unsafe {
@@ -107,7 +107,7 @@ fn world() -> *mut World {
 }
 
 /// @agent claude-opus-5-6
-fn put(world: *mut World, format: u32, data: &[u8], placed: &[Placed], numbers: &[f64]) -> i32 {
+pub fn put(world: *mut World, format: u32, data: &[u8], placed: &[Placed], numbers: &[f64]) -> i32 {
     let (count, length) = (placed.len() as u32, data.len() as u32);
     unsafe {
         ma_world_put_section(

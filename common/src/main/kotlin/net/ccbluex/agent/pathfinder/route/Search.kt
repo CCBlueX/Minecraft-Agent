@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.pathfinder.route
 
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Vec3
 
 /**
@@ -38,6 +39,20 @@ public interface Search<out T> {
      */
     public fun preview(): List<Vec3>? = null
 
+    /**
+     * Ends the search, which may be running on another thread; its owner no longer wants a result.
+     */
+    @InternalAgentApi
+    public fun cancel() {
+    }
+
+    /**
+     * Whether the search reads blocks its terrain does not know of, so any change in the region may concern it.
+     *
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    public val readsAhead: Boolean get() = false
 }
 
 /**

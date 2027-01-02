@@ -23,6 +23,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import it.unimi.dsi.fastutil.longs.LongSet
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.pathfinder.level.LevelSnapshot
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.pathfinder.route.Search
 import net.ccbluex.agent.pathfinder.terrain.Terrain
@@ -89,6 +90,26 @@ public class TestWorld(
     public fun set(x: Int, y: Int, z: Int, state: McBlockState): TestWorld = fill(x, y, z, x, y, z, state.toAgent())
 
     public fun set(x: Int, y: Int, z: Int, state: BlockState): TestWorld = fill(x, y, z, x, y, z, state)
+
+    /**
+     * These blocks as the game would copy them.
+     */
+    public fun snapshot(): LevelSnapshot {
+        val (xs, ys, zs) = Triple(states.keys.map { it.x }, states.keys.map { it.y }, states.keys.map { it.z })
+        val (low, high) = BlockPos(xs.min(), ys.min(), zs.min()) to BlockPos(xs.max(), ys.max(), zs.max())
+        val (knownX, knownZ) = (low.x..high.x).filter { known(it, 0) } to (low.z..high.z).filter { known(0, it) }
+        val all = Columns()
+        return snapshot(
+            low,
+            high,
+            Columns(
+                minX = if (known(low.x, 0)) all.minX else knownX.min(),
+                minZ = if (known(0, low.z)) all.minZ else knownZ.min(),
+                maxX = if (known(high.x, 0)) all.maxX else knownX.max() + 1,
+                maxZ = if (known(0, high.z)) all.maxZ else knownZ.max() + 1,
+            ),
+        )
+    }
 
     public fun terrain(canOpenDoors: Boolean = false): Terrain = Terrain(this, canOpenDoors = canOpenDoors)
 

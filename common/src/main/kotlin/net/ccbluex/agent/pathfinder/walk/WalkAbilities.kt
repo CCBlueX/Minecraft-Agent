@@ -26,11 +26,17 @@ import net.ccbluex.agent.world.block.BlockState
 import java.util.function.ToDoubleFunction
 
 /**
+ * More blocks than any world is high.
+ */
+internal const val MAX_FALL = 4096
+
+/**
  * What the walker may do, captured on the game thread for one search. Falls are in blocks, [air] in ticks.
  *
  * From LiquidBounce: [Abilities.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/walk/Abilities.kt#L29-L51)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 public class WalkAbilities(
     public val canBreak: Boolean,
@@ -39,8 +45,8 @@ public class WalkAbilities(
     public val canParkour: Boolean,
     public val riskyJumps: Boolean = false,
     public val canSprint: Boolean,
-    public val safeFall: Int,
-    public val waterFall: Int,
+    safeFall: Int,
+    waterFall: Int,
 
     /**
      * Ticks to mine a block with the best tool at hand; infinite when it must not or cannot be mined.
@@ -79,6 +85,9 @@ public class WalkAbilities(
      */
     public val reserved: LongSet = LongSets.EMPTY_SET,
 ) {
+
+    public val safeFall: Int = safeFall.coerceAtMost(MAX_FALL)
+    public val waterFall: Int = waterFall.coerceAtMost(MAX_FALL)
 
     /**
      * Whether a floor is placed only where a slip off it lands with more than half a full health bar left, as a

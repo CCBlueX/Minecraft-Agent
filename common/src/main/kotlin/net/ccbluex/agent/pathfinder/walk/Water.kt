@@ -31,10 +31,16 @@ import net.ccbluex.agent.world.entity.Entity.Companion.TOTAL_AIR_SUPPLY
  *
  * @agent claude-opus-5-5
  */
-internal class Water(private val terrain: Terrain, private val canSprint: Boolean) {
+internal class Water(private val terrain: Terrain, canSprint: Boolean) {
 
+    private val canDive = canSprint && terrain.level.mechanics.hasLowPoses
+
+    /**
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
+     */
     fun fits(x: Int, y: Int, z: Int) = terrain.isWater(x, y, z) &&
-        (!isLow(x, y, z) || canSprint && isSubmerged(x, y, z) && terrain.hasRoom(x, y, z, SWIMMING_HEIGHT))
+        (!isLow(x, y, z) || canDive && isSubmerged(x, y, z) && terrain.hasRoom(x, y, z, SWIMMING_HEIGHT))
 
     fun isLow(x: Int, y: Int, z: Int) = !terrain.hasRoom(x, y, z)
 

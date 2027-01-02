@@ -39,6 +39,10 @@ impl Mechanics {
         }
     }
 
+    pub fn has_low_poses(self) -> bool {
+        self > Self::V1_8
+    }
+
     pub fn steps_to_candidates(self) -> bool {
         self >= Self::V26_3
     }

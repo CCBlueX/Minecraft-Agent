@@ -307,9 +307,14 @@ public class Jumps(
     }
 
     /**
-     * Runs [motion] on, with a snapshot before every tick in [ground]; whether it ran off an edge.
+     * Runs [motion] on, with a snapshot before every tick in [ground]; whether it ran off an edge. It stops before a
+     * hazard it does not stand on already.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     private fun runToEdge(firstYRot: Float?): Boolean {
+        val isOnHazard = course.isOnHazard(motion.position)
         for (tick in 0 until MAX_GROUND_TICKS) {
             ground += snapshot()
             run.tick(run.yRotAt(tick, firstYRot))
@@ -318,6 +323,9 @@ public class Jumps(
             }
             if (!motion.onGround) {
                 return true
+            }
+            if (!isOnHazard && course.isOnHazard(motion.position)) {
+                return false
             }
         }
         return false

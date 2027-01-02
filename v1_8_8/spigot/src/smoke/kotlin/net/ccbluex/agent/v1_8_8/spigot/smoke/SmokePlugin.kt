@@ -27,12 +27,14 @@ import net.ccbluex.agent.bukkit.MinecraftAgent
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.natives.NativeLibrary
+import net.ccbluex.agent.navigation.pick
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.world.InteractionHand
 import org.bukkit.Location
 import org.bukkit.Material
 import org.bukkit.World
+import org.bukkit.block.Block
 import org.bukkit.block.BlockFace
 import org.bukkit.craftbukkit.v1_8_R3.CraftWorld
 import org.bukkit.entity.Player
@@ -137,6 +139,8 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         }
         report("climbs a ladder: on the ladder", climbed, "on a ladder on the way: $climbed")
         native(world, x0 + 60, ground, z0, checkNotNull(walker.body))
+        newerBlock(world, x0, ground, z0 + 30, walker)
+        door(world, x0, ground, z0 + 40, checkNotNull(walker.body))
         walker.remove()
 
         fight(world, x0 - 20, ground, z0)
@@ -153,6 +157,39 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         val first = differences.firstOrNull().orEmpty()
         report("native movement", differences.isEmpty(), "${differences.size} runs differ $first")
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private suspend fun newerBlock(world: World, x: Int, ground: Int, z: Int, bot: Bot) {
+        val copied = putNewerBlock(world, x, ground, z)
+        if (copied != null) report("blocks of newer versions are air", copied.getOrNull() == 0, "$copied")
+        checkNotNull(bot.body).moveTo(x - 1.5, ground.toDouble(), z + 1.5, -90f, 0f)
+        ticks(WARM_UP)
+        walk(bot, "walks past a newer block", Location(world, x + 6.5, ground.toDouble(), z + 1.5)) { false }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private suspend fun door(world: World, x: Int, ground: Int, z: Int, body: BotBody) {
+        setBlock(world, x + 1, ground, z, Material.WOODEN_DOOR)
+        setBlock(world, x + 1, ground + 1, z, Material.WOODEN_DOOR, UPPER_HALF)
+        body.moveTo(x + 0.5, ground.toDouble(), z + 0.5, -90f, 0f)
+        ticks(WARM_UP)
+        val hit = body.player.pick(body.sentRotation, body.player.blockInteractionRange())
+        val states = arrayListOf(isOpen(world.getBlockAt(x + 1, ground, z)))
+        val isUsed = body.useItemOn(InteractionHand.MAIN_HAND, hit)
+        until(DOOR_TICKS) {
+            val isOpen = isOpen(world.getBlockAt(x + 1, ground, z))
+            if (isOpen != states.last()) states += isOpen
+            false
+        }
+        report("opens a door once", isUsed && states == listOf(false, true), "used=$isUsed, open: $states")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isOpen(door: Block) = door.data.toInt() and OPEN != 0
 
     private suspend fun walk(bot: Bot, check: String, goal: Location, sample: () -> Boolean) {
         bot.moveTo(goal, 1.0)
@@ -349,6 +386,9 @@ internal class SmokePlugin : JavaPlugin(), Listener {
         const val WALK_TIMEOUT = 600
         const val WIDTH = 8
         const val LADDER_FACING_WEST = 4
+        const val DOOR_TICKS = 20
+        const val UPPER_HALF = 8
+        const val OPEN = 4
         const val KNOCKBACK_TICKS = 6L
         const val MIN_KNOCKBACK = 0.3
         const val INVULNERABLE_TICKS = 25L

@@ -31,4 +31,5 @@ dependencies {
     compileOnly("org.spigotmc:spigot-api:1.8.8-R0.1-SNAPSHOT")
     testImplementation(libs.fastutil)
     testImplementation(testFixtures(project(":v26_4_1-adapter")))
+    testRuntimeOnly(project(":natives"))
 }

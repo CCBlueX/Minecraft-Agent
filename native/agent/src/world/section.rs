@@ -67,6 +67,7 @@ pub struct Section {
     states: [u16; CELLS],
     placed: Vec<PlacedShape>,
     has_large: bool,
+    is_uniform: bool,
 }
 
 impl Section {
@@ -80,6 +81,7 @@ impl Section {
             states: [0; CELLS],
             placed: Vec::new(),
             has_large: false,
+            is_uniform: true,
         }
     }
 
@@ -94,10 +96,13 @@ impl Section {
             states: [0; CELLS],
             placed: Vec::new(),
             has_large: false,
+            is_uniform: placed.is_empty(),
         };
+        let first = state_at(0);
         for index in 0..CELLS {
             let cell = Cell::from_game(index);
             let state = state_at(index);
+            section.is_uniform &= state == first;
             section.states[cell.index()] = state;
             section.bits[cell.index()] = registry.bits(state);
             section.has_large |= registry.is_large(state);
@@ -117,6 +122,7 @@ impl Section {
         shape: Option<Arc<VoxelShape>>,
     ) {
         let near_large = self.bits[cell.index()] & bits::NEAR_LARGE;
+        self.is_uniform = false;
         self.states[cell.index()] = state;
         self.bits[cell.index()] = registry.bits(state) | near_large;
         self.has_large |= registry.is_large(state);
@@ -169,6 +175,20 @@ impl Section {
             .split_first_chunk()
             .unwrap_or((&[0; 8], &[]));
         u64::from_le_bytes(*eight) >> ((start - from) * 8)
+    }
+
+    #[inline(always)]
+    pub fn column_states(&self, x: i32, z: i32) -> &[u16] {
+        let start = Cell::at(x, 0, z).index();
+        &self.states[start..start + 16]
+    }
+
+    pub fn uniform_state(&self) -> Option<u16> {
+        self.is_uniform.then_some(self.states[0])
+    }
+
+    pub fn placed(&self) -> &[PlacedShape] {
+        &self.placed
     }
 
     pub fn placed_shape(&self, cell: Cell) -> Option<&VoxelShape> {

@@ -23,6 +23,7 @@ import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.natives.BlockEntry
 import net.ccbluex.agent.natives.BlockFlag
+import net.ccbluex.agent.natives.BlockRegistries
 import net.ccbluex.agent.natives.BlockRegistry
 import net.ccbluex.agent.natives.BlockShape
 import net.ccbluex.agent.natives.BlockStateEntry
@@ -36,6 +37,7 @@ import net.minecraft.tags.BlockTags
 import net.minecraft.world.level.EmptyBlockGetter
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.CampfireBlock
 import net.minecraft.world.level.block.IceBlock
 import net.minecraft.world.level.block.ScaffoldingBlock
 import net.minecraft.world.level.block.SoulSandBlock
@@ -85,6 +87,23 @@ public fun blockRegistry(): BlockRegistry {
     return BlockRegistry(MovementRules.V26_4_1, blocks.map(::blockEntry), states)
 }
 
+/**
+ * The registry for the tags bound now, made once per data pack.
+ *
+ * @agent claude-opus-5-6
+ */
+internal object BlockEntries {
+
+    private val tags = listOf(
+        BlockTags.CLIMBABLE, BlockTags.SUPPRESSES_BOUNCE, BlockTags.BLOCKS_FLUID_FLOW,
+        BlockTags.FALL_DAMAGE_RESETTING,
+    )
+    private val registries = BlockRegistries(::blockRegistry)
+
+    fun registry(): BlockRegistry =
+        registries.registry(tags.map { BuiltInRegistries.BLOCK.getTagOrEmpty(it).toList() })
+}
+
 private val OPEN = BlockStateProperties.OPEN
 
 /**
@@ -109,6 +128,9 @@ private fun movementKinds(block: Block): Set<MovementKind> = buildSet {
         Blocks.HONEY_BLOCK -> add(MovementKind.HONEY)
         Blocks.POWDER_SNOW -> add(MovementKind.POWDER_SNOW)
         Blocks.BUBBLE_COLUMN -> add(MovementKind.BUBBLE_COLUMN)
+        Blocks.MAGMA_BLOCK -> add(MovementKind.MAGMA)
+        Blocks.WITHER_ROSE -> add(MovementKind.WITHER_ROSE)
+        is CampfireBlock -> add(MovementKind.CAMPFIRE)
         is IceBlock -> add(MovementKind.ICE)
         is WebBlock -> add(MovementKind.COBWEB)
         is ScaffoldingBlock -> add(MovementKind.SCAFFOLDING)

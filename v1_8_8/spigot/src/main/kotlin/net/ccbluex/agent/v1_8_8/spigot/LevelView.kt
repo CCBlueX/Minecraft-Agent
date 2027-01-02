@@ -24,6 +24,12 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
+import net.ccbluex.agent.natives.BlockRegistries
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.LevelRegion
+import net.ccbluex.agent.natives.LevelSections
+import net.ccbluex.agent.natives.PlacedShape
+import net.ccbluex.agent.natives.SharedSnapshot
 import net.ccbluex.agent.world.Heightmap
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.LevelBlocks
@@ -44,6 +50,7 @@ import net.minecraft.server.v1_8_R3.TileEntityChest
 import net.minecraft.server.v1_8_R3.TileEntitySign
 import net.minecraft.server.v1_8_R3.World
 import net.minecraft.server.v1_8_R3.WorldServer
+import java.util.BitSet
 import java.util.concurrent.ConcurrentMap
 
 /**
@@ -255,7 +262,7 @@ internal class LevelSnapshot(
     private val borderMaxX: Double,
     private val borderMinZ: Double,
     private val borderMaxZ: Double,
-) : LevelBlocks {
+) : LevelBlocks, SharedSnapshot {
 
     override val minY: Int get() = 0
     override val height: Int get() = LevelView.WORLD_HEIGHT
@@ -279,7 +286,55 @@ internal class LevelSnapshot(
     fun placedShape(pos: BlockPos, state: StateView): VoxelShape? =
         if (state.isPlaced) shapes.get(pos.asLong()) else null
 
+    override val registry: BlockRegistry get() = REGISTRIES.registry()
+
+    override val stateCount: Int get() = GameTypes.states().size
+
+    override fun stateById(id: Int): BlockState = GameTypes.state(id)
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun stateIds(): BitSet {
+        val ids = BitSet()
+        ids.set(0)
+        for (states in sections.values) states?.forEach { ids.set(it.code) }
+        ids.clear(stateCount, ids.length().coerceAtLeast(stateCount))
+        return ids
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun toNative(): LevelRegion = LevelSections(registry, minY, height).use { world ->
+        world.setBorder(borderMinX, borderMinZ, borderMaxX, borderMaxZ)
+        for ((key, ids) in sections.long2ObjectEntrySet().map { it.longKey to it.value }) {
+            val (x, y, z) = BlockPos.of(key).let { Triple(it.x, it.y, it.z) }
+            if (ids == null) world.putAir(x, y, z) else world.putStates(x, y, z, ids, placedShapes(x, y, z, ids))
+        }
+        val at = sections.keys.map(BlockPos::of).ifEmpty { listOf(BlockPos.ZERO) }
+        world.region(
+            BlockPos(at.minOf { it.x } shl 4, at.minOf { it.y } shl 4, at.minOf { it.z } shl 4),
+            BlockPos((at.maxOf { it.x } shl 4) + 15, (at.maxOf { it.y } shl 4) + 15, (at.maxOf { it.z } shl 4) + 15),
+        )
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun placedShapes(x: Int, y: Int, z: Int, ids: CharArray): List<PlacedShape> =
+        ids.indices.mapNotNull { cell ->
+            val state = GameTypes.state(ids[cell].code)
+            if (state.isAir || state.fixedShape != null) return@mapNotNull null
+            val (cellX, cellY, cellZ) = Triple(cell and 15, cell shr 8, cell shr 4 and 15)
+            val pos = BlockPos.asLong((x shl 4) + cellX, (y shl 4) + cellY, (z shl 4) + cellZ)
+            val shape = if (state.isPlaced) shapes.get(pos) else state.shape
+            if (shape == null || shape.isEmpty) null else PlacedShape(cell, shape.toNative())
+        }
+
     companion object {
+        private val REGISTRIES = BlockRegistries(::blockRegistry)
+
         fun sectionKey(chunkX: Int, sectionY: Int, chunkZ: Int): Long = BlockPos.asLong(chunkX, sectionY, chunkZ)
     }
 }

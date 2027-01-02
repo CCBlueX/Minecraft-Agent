@@ -31,6 +31,8 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 import java.util.concurrent.ForkJoinPool
 
+private const val MIN_SEARCH_POLLS = 20
+
 /**
  * Runs one route search at a time on [executor], a slice per [poll]. The search reads a copy of its region of
  * [level] through the terrain [newTerrain] makes, and starts over when a block it looked at changes. The owner
@@ -75,6 +77,9 @@ public class BackgroundSearch<T>(
 
     /**
      * Collects the last slice and starts the next one. Call once per tick from the game thread.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     public fun poll(): Outcome<T> {
         var job = job ?: return Outcome.Searching
@@ -92,11 +97,13 @@ public class BackgroundSearch<T>(
         }
 
         // Blocks changing all the time, like a command block running every tick, would restart the search forever.
-        if (job.polls >= MIN_SEARCH_POLLS && applyChanges(job.terrain)) {
+        if (job.polls >= job.minPolls && applyChanges(job)) {
+            val minPolls = job.minPolls * 2
             job = start(job.key, job.region, job.newSearch) ?: run {
                 cancel()
                 return Outcome.Searching
             }
+            job.minPolls = minPolls
             this.job = job
         }
 
@@ -112,6 +119,7 @@ public class BackgroundSearch<T>(
 
     public fun cancel() {
         job?.slice?.cancel(false)
+        job?.search?.cancel()
         job = null
         preview = null
         changes.clear()
@@ -142,13 +150,19 @@ public class BackgroundSearch<T>(
 
     /**
      * Whether a recorded change alters how a block the search looked at is moved through.
+     *
+     * @agent claude-opus-5-5
+     * @agent claude-fable-5-2
+     * @agent claude-opus-5-6
      */
-    private fun applyChanges(terrain: Terrain): Boolean {
+    private fun applyChanges(job: Job<T>): Boolean {
         val level = level() ?: return false
 
         var affected = changesOverflowed
         for (pos in changes) {
-            affected = terrain.invalidate(pos, level.getBlockState(pos)) || affected
+            val state = level.getBlockState(pos)
+            val isRead = job.search.readsAhead && job.terrain.isChanged(pos, state)
+            affected = job.terrain.invalidate(pos, state) || isRead || affected
         }
         changes.clear()
         changesOverflowed = false
@@ -179,11 +193,15 @@ public class BackgroundSearch<T>(
         var slice: CompletableFuture<Outcome<T>>? = null
         var result: Outcome<T> = Outcome.Searching
         var polls = 0
+
+        /**
+         * Polls before a change restarts the search; each restart doubles them, so it ends where blocks never rest.
+         */
+        var minPolls = MIN_SEARCH_POLLS
     }
 
     private companion object {
         const val MAX_PENDING_CHANGES = 1024
-        const val MIN_SEARCH_POLLS = 20
         val LOGGER = LoggerFactory.getLogger("Agent/BackgroundSearch")
     }
 
