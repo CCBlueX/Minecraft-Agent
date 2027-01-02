@@ -133,6 +133,10 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
     override val isBlocking: Boolean get() = handle.isBlocking
     override val isUsingItem: Boolean get() = handle.isUsingItem
     override val useItem: ItemStack get() = handle.useItem.toAgent()
+
+    /** @agent claude-opus-5-6 */
+    override val useItemRemainingTicks: Int get() = handle.useItemRemainingTicks
+
     override val mainHandItem: ItemStack get() = handle.mainHandItem.toAgent()
     override val offhandItem: ItemStack get() = handle.offhandItem.toAgent()
 

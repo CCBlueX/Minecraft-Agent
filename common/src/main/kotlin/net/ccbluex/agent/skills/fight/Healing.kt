@@ -95,7 +95,7 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         if (walls > 0) return tickWall(fight)
         fight.backOff()
         val elapsed = fight.tick - since
-        if (isRushedWhileEating(fight, elapsed)) return false
+        if (isRushedWhileEating(fight)) return false
         if (!fight.body.isUsingItem && elapsed > 3) return false
         return elapsed < EAT_TICKS
     }
@@ -111,13 +111,13 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         return true
     }
 
-    private fun isRushedWhileEating(fight: BuiltInFight, elapsed: Long): Boolean {
+    /** @agent claude-opus-5-6 */
+    private fun isRushedWhileEating(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         if (!fight.hasLineOfSight(target)) return false
         val dist = fight.distance()
-        val critical = fight.player.health <= 4f && elapsed >= 14
-        return fight.player.health >= 14f && dist < 4.2 ||
-            !critical && dist < 3.2 && elapsed < EAT_FINISH_COMMIT
+        val isNearlyEaten = fight.player.useItemRemainingTicks in 1..if (fight.player.health <= 4f) 18 else 10
+        return fight.player.health >= 14f && dist < 4.2 || !isNearlyEaten && dist < 3.2
     }
 
     override fun end(fight: BuiltInFight) {
@@ -129,7 +129,6 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         const val LOW = 0.4
         const val POP_TICKS = 20
         const val SAFE_DISTANCE = 6.0
-        const val EAT_FINISH_COMMIT = 22
         const val WALL_DISTANCE = 4.0
         const val WALL_TICKS = 10
         const val EAT_TICKS = 40
@@ -309,12 +308,11 @@ internal class PotBuff : Splash(Skill.POT_BUFF, 60, 10) {
         }
 
     /** @agent gemini-4-neon */
-    override fun can(fight: BuiltInFight): Boolean = potion(fight) != null && fight.distance() > BUFF_SAFE_RANGE
+    override fun can(fight: BuiltInFight): Boolean = potion(fight) != null && fight.distance() > 4.0 + 0.5
 
     override fun tick(fight: BuiltInFight): Boolean = !aimAndThrow(fight)
 
     private companion object {
         const val RENEW_TICKS = 100
-        const val BUFF_SAFE_RANGE = 4.5
     }
 }

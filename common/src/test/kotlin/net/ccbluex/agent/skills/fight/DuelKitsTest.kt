@@ -31,24 +31,29 @@ import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
 import net.ccbluex.agent.skills.Skills
 import net.ccbluex.agent.skills.TestInventories
+import net.ccbluex.agent.skills.fight.arena.Actor
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.skills.games.testAgent
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
+import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.alchemy.PotionContents
 import net.minecraft.world.item.alchemy.Potions
+import net.minecraft.world.item.component.Consumable
 import net.minecraft.world.level.block.Blocks
 import java.util.Random
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -156,6 +161,49 @@ internal class DuelKitsTest {
         fight.tick(Agent(body, Navigator(body), Skills.builtIn(body)))
 
         assertFalse(startedUse, "Expected Gapple not to eat at full HP when rival is only 6 blocks away")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `gapple finishes an apple that is nearly eaten when the opponent comes close`() {
+        fun isEatingWhenRushed(health: Float, eatTicks: Int): Boolean {
+            val level = TestLevel(TestWorld.flat())
+            val apple = ItemStack(Items.GOLDEN_APPLE)
+            apple.set(DataComponents.CONSUMABLE, Consumable.builder().consumeSeconds(eatTicks / 20f).build())
+            val me = Actor(level, "Me", UUID.randomUUID(), oldCombat = false).apply {
+                snapTo(0.5, 1.0, 0.5)
+                setOnGround(true)
+                this.health = health
+                inventory.setItem(0, ItemStack(Items.IRON_SWORD))
+                inventory.setItem(1, apple)
+            }
+            level.add(me)
+            val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 8.5))
+            val base = FakeAgentBody(me).apply { instantLook = true }
+            val body = object : AgentBody by base {
+                override val isUsingItem: Boolean get() = me.isUsingItem
+                override fun startUsingItem(hand: InteractionHand): Boolean {
+                    me.use(hand.toMinecraft())
+                    return true
+                }
+                override fun releaseUsingItem() = me.stopUsingItem()
+            }
+            val rules = Rules.DEFAULT.copy(skills = setOf(Skill.GAPPLE), reaction = 0.0)
+            val fight = BuiltInFight(body, SkillLevel.HARD, Personality.BALANCED, rules, Random(1))
+            val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+            fight.engage(rival.toAgent())
+            fight.tick(agent)
+            assertTrue(me.isUsingItem, "Expected Gapple to start eating")
+
+            rival.setPos(0.5, 1.0, 3.3)
+            fight.tick(agent)
+            return me.isUsingItem
+        }
+        assertFalse(isEatingWhenRushed(health = 6f, eatTicks = 32))
+        assertFalse(isEatingWhenRushed(health = 6f, eatTicks = 18))
+        assertTrue(isEatingWhenRushed(health = 6f, eatTicks = 10))
+        assertFalse(isEatingWhenRushed(health = 3f, eatTicks = 32))
+        assertTrue(isEatingWhenRushed(health = 3f, eatTicks = 18))
     }
 
     @Test

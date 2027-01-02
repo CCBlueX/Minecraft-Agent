@@ -4262,6 +4262,7 @@ public abstract interface class net/ccbluex/agent/world/entity/LivingEntity : ne
 	public abstract fun getOffhandItem ()Lnet/ccbluex/agent/world/item/ItemStack;
 	public abstract fun getSwingAnimation (F)F
 	public abstract fun getUseItem ()Lnet/ccbluex/agent/world/item/ItemStack;
+	public fun getUseItemRemainingTicks ()I
 	public abstract fun hasEffect (Lnet/ccbluex/agent/world/entity/MobEffect;)Z
 	public abstract fun hasLineOfSight (Lnet/ccbluex/agent/world/entity/Entity;)Z
 	public abstract fun isBlocking ()Z

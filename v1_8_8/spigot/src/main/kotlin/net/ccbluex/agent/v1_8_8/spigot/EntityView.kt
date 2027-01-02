@@ -163,6 +163,11 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
     override val isUsingItem: Boolean get() = (handle as? EntityHuman)?.bS() == true
     override val useItem: ItemStack
         get() = (handle as? EntityHuman)?.let { StackView.of(USED.get(it) as McItemStack?) } ?: ItemStack.EMPTY
+
+    /** @agent claude-opus-5-6 */
+    override val useItemRemainingTicks: Int
+        get() = (handle as? EntityHuman)?.let(USE_REMAINING::getInt) ?: 0
+
     override val mainHandItem: ItemStack get() = StackView.of(handle.bA())
     override val offhandItem: ItemStack get() = ItemStack.EMPTY
     override fun getItemInHand(hand: InteractionHand): ItemStack =
@@ -209,6 +214,7 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
 
     private companion object {
         val USED: Field = EntityHuman::class.java.getDeclaredField("g").apply { isAccessible = true }
+        val USE_REMAINING: Field = EntityHuman::class.java.getDeclaredField("h").apply { isAccessible = true }
         val ARMOR_ATTRIBUTE = Attribute.of("armor")
         const val SNEAKING_SPEED = 0.3
         const val ATTACK_REACH = 3.0

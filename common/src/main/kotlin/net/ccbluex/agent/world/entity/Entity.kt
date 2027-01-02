@@ -171,6 +171,14 @@ public interface LivingEntity : Entity {
 
     public val useItem: ItemStack
 
+    /**
+     * The ticks until [useItem] is used up, such as an apple eaten; 0 while nothing is used.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val useItemRemainingTicks: Int
+        get() = 0
+
     public val mainHandItem: ItemStack
 
     public val offhandItem: ItemStack
