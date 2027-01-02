@@ -42,6 +42,7 @@ import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.core.SectionPos
 import net.minecraft.world.Container
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.attribute.EnvironmentAttributes
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
@@ -51,6 +52,7 @@ import net.minecraft.world.level.block.entity.SignBlockEntity
 import net.minecraft.world.level.block.entity.SignTextSlot
 import net.minecraft.world.level.border.BorderStatus
 import net.minecraft.world.level.chunk.LevelChunkSection
+import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import net.minecraft.world.level.levelgen.Heightmap as McHeightmap
 import net.minecraft.world.phys.shapes.CollisionContext
 import java.util.concurrent.ConcurrentMap
@@ -133,6 +135,14 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks {
     }
 
     override fun dimension(): String = handle.dimension().identifier().toString()
+
+    /** @agent claude-opus-5-6 */
+    override fun respawnAnchorWorks(pos: BlockPos): Boolean =
+        if (handle.isClientSide) {
+            handle.dimensionTypeRegistration().`is`(BuiltinDimensionTypes.NETHER)
+        } else {
+            handle.environmentAttributes().getValue(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS, pos.toMinecraft())
+        }
 
     override fun hasCeiling(): Boolean = handle.dimensionType().hasCeiling()
 

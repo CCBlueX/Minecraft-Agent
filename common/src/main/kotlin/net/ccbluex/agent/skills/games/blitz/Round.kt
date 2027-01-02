@@ -29,6 +29,7 @@ import net.ccbluex.agent.math.ChunkPos
 import net.ccbluex.agent.math.SectionPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.fight.Outnumbered
 import net.ccbluex.agent.skills.fight.Targets
 import net.ccbluex.agent.skills.games.Progress
@@ -187,6 +188,7 @@ internal class Round(val agent: Agent, val senses: Senses) {
     private fun startPrepare(reason: String) {
         if (prepared) return startDeathmatch(reason)
         if (!phase.isPlaying || phase == Phase.PREPARE) return
+        stopLooting()
         stopFight("deathmatch prepare")
         enter(Phase.PREPARE, reason)
         restart {
@@ -197,12 +199,14 @@ internal class Round(val agent: Agent, val senses: Senses) {
 
     private fun startDeathmatch(reason: String) {
         if (!phase.isPlaying || phase == Phase.DEATHMATCH) return
+        stopLooting()
         enter(Phase.DEATHMATCH, reason)
         restart { deathmatch() }
     }
 
     private fun end() {
         job?.cancel()
+        stopLooting()
         stopFight("round over")
         enter(Phase.END, "round over")
     }
@@ -217,18 +221,32 @@ internal class Round(val agent: Agent, val senses: Senses) {
         if (last == null || last.distanceTo(position) < TELEPORT_DISTANCE) return
         agent.logger.debug("Teleported {} blocks", last.distanceTo(position))
         roam = null
+        stopLooting()
         resetTarget()
         if (ticks - roundStartedAt >= DEATHMATCH_MIN_TICKS) startPrepare("teleport")
     }
 
     /**
+     * Drops any active chest target and closes an open chest menu, such as across a deathmatch teleport.
+     *
+     * @agent gemini-4-neon
+     */
+    internal fun stopLooting() {
+        lootingChest = null
+        agent.body.closeOpenContainer()
+    }
+
+    /**
      * Lets the loot ability finish the chest it opens; true while it does.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun isLooting(): Boolean {
         val loot = agent.skills.loot ?: return false
         val chest = lootingChest ?: return false
-        if (!loot.isLooting) {
-            lootingChest = null
+        if (!loot.isLooting || Vec3.atCenterOf(chest).distanceTo(player.position()) > TELEPORT_DISTANCE) {
+            stopLooting()
             return false
         }
         loot.open(chest)

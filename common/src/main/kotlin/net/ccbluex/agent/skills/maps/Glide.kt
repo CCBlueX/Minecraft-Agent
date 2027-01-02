@@ -58,6 +58,8 @@ internal class Glide(private val changes: Changes) {
     var landing: Vec3? = null
         private set
 
+    private var courseIndex = 0
+
     /**
      * Glides until the player is on the ground or dead. A goal stays until the player comes near it or the way
      * turns away from it, as every new one is a new route for the navigator.
@@ -109,11 +111,24 @@ internal class Glide(private val changes: Changes) {
     }
 
     /**
-     * The course point [AHEAD] blocks past the one nearest [position]; its end, where it landed, once that is closer.
+     * The course point [AHEAD] blocks past the one nearest [position], advancing monotonically through a forward
+     * window so looping courses do not jump laps; falls back to the global nearest if drifted far off-course.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    private fun ahead(course: KnownMap.Course, position: Vec3): Vec3? {
+    internal fun ahead(course: KnownMap.Course, position: Vec3): Vec3? {
         val points = course.points.map { it.toVec3() }
-        val nearest = points.indices.minByOrNull { points[it].distanceTo(position) } ?: return null
+        if (points.isEmpty()) return null
+        val start = courseIndex.coerceIn(0, points.lastIndex)
+        val end = minOf(points.lastIndex, start + 8)
+        val windowNearest = (start..end).minBy { points[it].distanceTo(position) }
+        val nearest = if (points[windowNearest].distanceTo(position) <= 40.0) {
+            windowNearest
+        } else {
+            points.indices.minBy { points[it].distanceTo(position) }
+        }
+        courseIndex = nearest
         var travelled = 0.0
         for (i in nearest + 1 until points.size) {
             travelled += points[i].distanceTo(points[i - 1])
@@ -146,37 +161,83 @@ internal class Glide(private val changes: Changes) {
 
     /**
      * A point far along the most open way from the player, not turning back on [heading]: down a shaft at first,
-     * along the cave after. Far past what is seen along a cave, as the navigator flies on into what is not loaded
-     * yet; short of the floor down a shaft, so the glide turns where the shaft does.
+     * along the cave after, preferring tunnel centers over wall-grazing rays via neighbor clearance.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
-    private fun openWay(player: Player, heading: Vec3): Vec3 {
+    internal fun openWay(player: Player, heading: Vec3): Vec3 {
         val eye = player.eyePosition
         val yaw = ViewRotation.fromVector(heading).yRot
-        var best = eye.add(heading.scale(SIGHT))
-        var bestScore = Double.NEGATIVE_INFINITY
-        for (dYaw in -180 until 180 step YAW_STEP) for (xRot in 0..MAX_X_ROT step X_ROT_STEP) {
-            val direction = ViewRotation(yaw + dYaw, xRot.toFloat()).viewVector
-            val context = ClipContext(
-                eye,
-                eye.add(direction.scale(SIGHT)),
-                ClipContext.Block.COLLIDER,
-                player,
-                ClipContext.Fluid.ANY,
-            )
-            val hit = player.level().clip(context)
-            val free = if (hit.type == HitResult.Type.MISS) SIGHT else hit.location.distanceTo(eye)
-            val score = free - abs(dYaw) * TURN_COST
-            if (score > bestScore) {
-                bestScore = score
-                val reach = if (xRot >= STEEP) {
-                    (free - FLOOR_GAP).coerceAtLeast(MIN_FREE)
-                } else {
-                    free.coerceAtLeast(MIN_FREE) * FAR
-                }
-                best = eye.add(direction.scale(reach))
+        val clearances = Array(YAWS.size) { yi ->
+            DoubleArray(PITCHES.size) { pi ->
+                val direction = ViewRotation(yaw + YAWS[yi], PITCHES[pi].toFloat()).viewVector
+                rayClearance(player, eye, direction, SIGHT)
             }
         }
-        return best
+        return bestOpenTarget(player, eye, yaw, heading, clearances)
+    }
+
+    private fun rayClearance(player: Player, eye: Vec3, direction: Vec3, distance: Double): Double {
+        val context = ClipContext(
+            eye,
+            eye.add(direction.scale(distance)),
+            ClipContext.Block.COLLIDER,
+            player,
+            ClipContext.Fluid.ANY,
+        )
+        val hit = player.level().clip(context)
+        return if (hit.type == HitResult.Type.MISS) distance else hit.location.distanceTo(eye)
+    }
+
+    private fun bestOpenTarget(
+        player: Player,
+        eye: Vec3,
+        yaw: Float,
+        heading: Vec3,
+        clearances: Array<DoubleArray>,
+    ): Vec3 {
+        var bestDirection = heading
+        var bestFree = SIGHT
+        var bestXRot = 0
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (yi in YAWS.indices) {
+            val prevY = (yi - 1).coerceAtLeast(0)
+            val nextY = (yi + 1).coerceAtMost(YAWS.lastIndex)
+            val dYaw = YAWS[yi]
+            for (pi in PITCHES.indices) {
+                val free = clearances[yi][pi]
+                val sideMargin = minOf(clearances[prevY][pi], clearances[nextY][pi])
+                val xRot = PITCHES[pi]
+                val pitchCost = if (xRot < 0) 4.0 else 0.0
+                val score = free + sideMargin * 0.35 - abs(dYaw) * TURN_COST - pitchCost
+                if (score > bestScore) {
+                    bestScore = score
+                    bestDirection = ViewRotation(yaw + dYaw, xRot.toFloat()).viewVector
+                    bestFree = free
+                    bestXRot = xRot
+                }
+            }
+        }
+        val reach = if (bestXRot >= STEEP) {
+            (bestFree - FLOOR_GAP).coerceAtLeast(MIN_FREE)
+        } else {
+            bestFree.coerceAtLeast(MIN_FREE) * FAR
+        }
+        val raw = eye.add(bestDirection.scale(reach))
+        return if (bestXRot >= STEEP) raw else centerTarget(player, eye, bestDirection, bestFree, raw)
+    }
+
+    private fun centerTarget(player: Player, eye: Vec3, direction: Vec3, free: Double, raw: Vec3): Vec3 {
+        val horizontal = direction.horizontal()
+        if (horizontal.lengthSqr() < 1e-4) return raw
+        val forward = horizontal.normalize()
+        val left = Vec3(forward.z, 0.0, -forward.x)
+        val probe = eye.add(direction.scale((free * 0.5).coerceIn(4.0, 24.0)))
+        val leftSpace = rayClearance(player, probe, left, CENTER_PROBE)
+        val rightSpace = rayClearance(player, probe, left.scale(-1.0), CENTER_PROBE)
+        val shift = ((leftSpace - rightSpace) * 0.5).coerceIn(-CENTER_SHIFT, CENTER_SHIFT)
+        return raw.add(left.scale(shift))
     }
 
     /**
@@ -221,9 +282,14 @@ internal class Glide(private val changes: Changes) {
         const val PASS_RADIUS = 4.0
         const val LANDING_RADIUS = 1.0
         const val YAW_STEP = 15
+        const val MIN_X_ROT = -10
         const val MAX_X_ROT = 80
         const val X_ROT_STEP = 10
+        val YAWS = (-135..135 step YAW_STEP).toList()
+        val PITCHES = (MIN_X_ROT..MAX_X_ROT step X_ROT_STEP).toList()
         const val TURN_COST = 0.2
+        const val CENTER_PROBE = 8.0
+        const val CENTER_SHIFT = 4.0
         val LAND = Regex("""safe to land|landing gear|land now""")
     }
 }

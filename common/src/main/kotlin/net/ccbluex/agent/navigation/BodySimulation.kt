@@ -25,6 +25,7 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.simulation.PlayerSimulation
 import net.ccbluex.agent.simulation.SimulatedInput
+import net.ccbluex.agent.simulation.canFall
 import net.ccbluex.agent.world.Input
 
 internal val Input.forwardImpulse: Int
@@ -73,7 +74,7 @@ internal fun Body.reachesLedge(input: Input): Boolean {
     }
     val state = motionState()
     state.tickInput(inputYRot, input)
-    return !state.onGround
+    return !state.onGround || state.canFall(0.0, 0.0, PlayerMotion.STEP_HEIGHT.toDouble())
 }
 
 /**
@@ -96,39 +97,47 @@ internal fun Body.nextEyePosition(input: Input): Vec3 {
  * @agent gemini-4-neon
  */
 internal fun Body.landsOnFloor(input: Input, maxTicks: Int, minY: Double): Boolean =
-    if (traits.exactSimulation) landsExact(input, maxTicks, minY) else landsMotion(input, maxTicks, minY)
+    landingPosition(input, maxTicks, minY) != null
+
+/**
+ * Landing position after holding [input] for up to [maxTicks] at height [minY] or above; null if it falls below.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun Body.landingPosition(input: Input, maxTicks: Int, minY: Double): Vec3? =
+    if (traits.exactSimulation) landingExact(input, maxTicks, minY) else landingMotion(input, maxTicks, minY)
 
 /**
  * @agent gemini-4-neon
  */
-private fun Body.landsExact(input: Input, maxTicks: Int, minY: Double): Boolean {
+private fun Body.landingExact(input: Input, maxTicks: Int, minY: Double): Vec3? {
     val simulated = simulateTick(input)
     repeat(maxTicks) {
         if (simulated.player.onGround()) {
-            return simulated.player.y >= minY
+            return simulated.player.position().takeIf { it.y >= minY }
         }
         if (simulated.player.y < minY - 1.0) {
-            return false
+            return null
         }
         simulated.tick()
     }
-    return false
+    return null
 }
 
 /**
  * @agent gemini-4-neon
  */
-private fun Body.landsMotion(input: Input, maxTicks: Int, minY: Double): Boolean {
+private fun Body.landingMotion(input: Input, maxTicks: Int, minY: Double): Vec3? {
     val state = motionState()
     state.tickInput(inputYRot, input)
     repeat(maxTicks) {
         if (state.onGround) {
-            return state.position.y >= minY
+            return state.position.takeIf { it.y >= minY }
         }
         if (state.position.y < minY - 1.0) {
-            return false
+            return null
         }
         state.tickInput(inputYRot, input)
     }
-    return false
+    return null
 }

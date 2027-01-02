@@ -71,6 +71,28 @@ class LaunchTest {
         }
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `a flight ends where what moves is by then`() {
+        val point = Vec3(3.0, 1.5, 12.0)
+        val shots = Mechanics.entries.flatMap { listOf(Shot.pearl(it), Shot.hook(it)) } +
+            listOfNotNull(Shot.bow(10), Shot.bow(20), Shot.windCharge())
+        for (shot in shots) {
+            for (motion in listOf(Vec3(0.28, 0.0, 0.0), Vec3(-0.2, 0.1, -0.2))) {
+                val launch = launch(shot = shot, movement = Vec3(0.1, 0.0, 0.1))
+                val flight = launch.flightTo(point, motion) ?: continue
+                val target = point.add(motion.scale(flight.ticks))
+                assertTrue(launch.arrivalOf(flight).distanceTo(target) < 0.03, "${shot.speed} missed $motion")
+            }
+        }
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `there is no flight to where drag stops a hook before`() {
+        assertNull(launch(shot = Shot.hook(Mechanics.MODERN)).flightTo(Vec3(0.5, 2.0, 14.5)))
+    }
+
     @Test
     fun `what a weak bow does not reach has no flight`() {
         assertNotNull(launch(speed = 3.0).flightTo(Vec3(0.5, 2.0, 60.0)))

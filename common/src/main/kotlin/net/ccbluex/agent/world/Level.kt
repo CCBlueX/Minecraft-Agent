@@ -97,6 +97,13 @@ public interface Level : BlockGetter {
      */
     public fun dimension(): String
 
+    /**
+     * Whether a respawn anchor at [pos] sets a spawn; where it does not, a charged one explodes when used.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun respawnAnchorWorks(pos: BlockPos): Boolean = dimension() == NETHER
+
     public fun hasCeiling(): Boolean
 
     public fun hasChunk(chunkX: Int, chunkZ: Int): Boolean

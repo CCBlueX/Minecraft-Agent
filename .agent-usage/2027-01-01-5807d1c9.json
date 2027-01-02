@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-01",
+  "change": "refactor(fight): one scored choice per tick",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 394, "cachedInput": 50218883, "cacheWrite": 1120238, "output": 253730 },
+      "usd": 24.08
+    }
+  ]
+}

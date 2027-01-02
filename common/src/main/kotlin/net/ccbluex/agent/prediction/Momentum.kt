@@ -152,12 +152,12 @@ internal class Momentum(
 
         fun drag(onGround: Boolean, friction: Float): Double = if (onGround) AIR_DRAG * friction else AIR_DRAG
 
+        /**
+         * @agent claude-opus-5-6
+         */
         fun push(onGround: Boolean, friction: Float): Double {
-            val speed = if (onGround) {
-                frictionInfluencedSpeed(MotionTraits.DEFAULT.walkingSpeed * SPRINT_FACTOR, friction)
-            } else {
-                PlayerMotion.SPRINT_AIR_SPEED
-            }
+            val walkingSpeed = MotionTraits.DEFAULT.walkingSpeed * SPRINT_FACTOR
+            val speed = frictionInfluencedSpeed(walkingSpeed, friction, onGround, isSprinting = true)
             return (speed * PlayerMotion.INPUT_FRICTION).toDouble()
         }
 

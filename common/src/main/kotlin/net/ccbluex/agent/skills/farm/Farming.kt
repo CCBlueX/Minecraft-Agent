@@ -29,6 +29,7 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.aimAt
 import net.ccbluex.agent.skills.bestSlot
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.dig
 import net.ccbluex.agent.skills.diggingSlot
 import net.ccbluex.agent.skills.fight.enchantLevel
@@ -287,7 +288,7 @@ private suspend fun Agent.deposit(chest: BlockPos): Boolean {
         }
         waitTicks(2)
     } finally {
-        if (body.containerMenu != null) body.closeContainer()
+        body.closeOpenContainer()
     }
     return !isInventoryFull()
 }

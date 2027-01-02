@@ -21,9 +21,13 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.Shot
+import net.ccbluex.agent.skills.shoot.Launch
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.entity.isHolding
+import net.ccbluex.agent.world.entity.launchMovement
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -56,8 +60,24 @@ internal fun BuiltInFight.aimedAtPoint(point: Vec3): Boolean {
     return aimed(Aiming.rotation(eye, point), tolerance)
 }
 
-internal fun BuiltInFight.throwAt(point: Vec3, speed: Double, gravity: Double): ViewRotation =
-    Aiming.throwAt(player.eyePosition, point, targetMotion(), speed, gravity)
+/**
+ * Where to look so that [shot] meets what is at [point] and moves on with the target. Where that gets out of reach it
+ * leads by as much as it can, and looks straight at [point] when that is too far already. The server adds [movement].
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BuiltInFight.throwAt(
+    point: Vec3,
+    shot: Shot,
+    movement: Vec3 = player.launchMovement(mechanics),
+): ViewRotation {
+    val eye = player.eyePosition
+    val source = Launch.sourceOf(eye, point.subtract(eye), mechanics)
+    val launch = Launch(body.level, player, eye, source, shot, mechanics, movement)
+    val motion = targetMotion().multiply(1.0, 0.5, 1.0)
+    val flight = listOf(1.0, 0.75, 0.5, 0.25, 0.0).firstNotNullOfOrNull { launch.flightTo(point, motion.scale(it)) }
+    return flight?.rotation ?: Aiming.rotation(eye, point)
+}
 
 internal fun BuiltInFight.maxReach(): Double = if (rules.reach > 0) rules.reach else body.maxAttackReach
 
@@ -73,6 +93,14 @@ internal fun BuiltInFight.inReach(entity: Entity): Boolean {
     if (distance < minReach()) return false
     return if (entity is LivingEntity) seenDistance(entity, distance) <= swingReach() else distance <= maxReach()
 }
+
+/**
+ * Whether [point] is within the reach for blocks, or up to [slack] past it.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BuiltInFight.canReach(point: Vec3, slack: Double = 0.0): Boolean =
+    point.distanceTo(player.eyePosition) <= player.blockInteractionRange() + slack
 
 internal fun BuiltInFight.seenDistance(entity: LivingEntity, distance: Double): Double {
     val lag = viewLag(entity)
@@ -116,3 +144,13 @@ internal fun BuiltInFight.placementNoise(): Double = random.nextGaussian() * (1 
 
 internal fun BuiltInFight.carriesTotems(): Boolean =
     hands.offHand.isOf(Items.TOTEM_OF_UNDYING) || hands.has { it.isOf(Items.TOTEM_OF_UNDYING) }
+
+/**
+ * Whether a few hits with a blade end [target], so nothing slower is worth starting. One that holds a totem counts
+ * from [totemLife] down.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun BuiltInFight.canFinish(target: LivingEntity, totemLife: Double = 0.0): Boolean =
+    Striking.life(target) <= (if (target.isHolding(Items.TOTEM_OF_UNDYING)) totemLife else 8.0) &&
+        hands.has { it.isBlade }

@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.MobEffects
+import net.ccbluex.agent.world.isSolid
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -51,7 +52,7 @@ internal class LavaTap : Technique(Skill.LAVA_TAP, 42, 40) {
     }
 
     private fun usable(fight: BuiltInFight, cell: BlockPos): Boolean {
-        if (!fight.mayPlace(cell) || !Building.air(fight, cell) || !Building.solid(fight, cell.below())) return false
+        if (!fight.mayPlace(cell) || !Building.air(fight, cell) || !fight.body.level.isSolid(cell.below())) return false
         val point = Building.centre(cell, 0.2)
         val eye = fight.player.eyePosition
         return eye.y > point.y + 0.5 && eye.distanceTo(point) <= POUR_REACH &&

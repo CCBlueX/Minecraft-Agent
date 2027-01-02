@@ -28,6 +28,7 @@ import net.ccbluex.agent.pathfinder.terrain.Terrain
 import net.ccbluex.agent.pathfinder.terrain.containsPos
 import net.ccbluex.agent.pathfinder.terrain.hasRoom
 import net.ccbluex.agent.pathfinder.terrain.isOpen
+import net.ccbluex.agent.pathfinder.terrain.isScaffolding
 import net.ccbluex.agent.pathfinder.terrain.standHeight
 import net.ccbluex.agent.pathfinder.walk.Course.Companion.HALF_BLOCK
 import net.ccbluex.agent.world.block.Block
@@ -104,10 +105,16 @@ internal class Nodes(private val terrain: Terrain, private val abilities: WalkAb
 
     /**
      * Top of the block below [x] [y] [z] the feet would rest on, whatever is in the feet block; NaN without one.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     fun floorTop(x: Int, y: Int, z: Int): Double {
         if (!isHarmless(x, y - 1, z)) {
             return Double.NaN
+        }
+        if (terrain.isScaffolding(x, y - 1, z)) {
+            return y.toDouble()
         }
 
         var top = Double.NaN

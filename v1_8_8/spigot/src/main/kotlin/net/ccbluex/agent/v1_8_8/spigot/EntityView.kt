@@ -73,11 +73,17 @@ internal open class EntityView(open val handle: McEntity) : Entity {
     override val y: Double get() = handle.locY
     override val z: Double get() = handle.locZ
     override fun position(): Vec3 = Vec3(handle.locX, handle.locY, handle.locZ)
-    override fun oldPosition(): Vec3 = Vec3(handle.lastX, handle.lastY, handle.lastZ)
+
+    /**
+     * Where the last world tick of the entity began; lastX follows a player's own moves at once.
+     *
+     * @agent claude-opus-5-6
+     */
+    override fun oldPosition(): Vec3 = Vec3(handle.P, handle.Q, handle.R)
     override fun getPosition(partialTick: Float): Vec3 = Vec3(
-        Mth.lerp(partialTick.toDouble(), handle.lastX, handle.locX),
-        Mth.lerp(partialTick.toDouble(), handle.lastY, handle.locY),
-        Mth.lerp(partialTick.toDouble(), handle.lastZ, handle.locZ),
+        Mth.lerp(partialTick.toDouble(), handle.P, handle.locX),
+        Mth.lerp(partialTick.toDouble(), handle.Q, handle.locY),
+        Mth.lerp(partialTick.toDouble(), handle.R, handle.locZ),
     )
     override fun blockPosition(): BlockPos = BlockPos.containing(handle.locX, handle.locY, handle.locZ)
     override val boundingBox: AABB get() = handle.boundingBox.let { AABB(it.a, it.b, it.c, it.d, it.e, it.f) }
@@ -163,6 +169,11 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
     override val isUsingItem: Boolean get() = (handle as? EntityHuman)?.bS() == true
     override val useItem: ItemStack
         get() = (handle as? EntityHuman)?.let { StackView.of(USED.get(it) as McItemStack?) } ?: ItemStack.EMPTY
+
+    /** @agent claude-opus-5-6 */
+    override val useItemRemainingTicks: Int
+        get() = (handle as? EntityHuman)?.let(USE_REMAINING::getInt) ?: 0
+
     override val mainHandItem: ItemStack get() = StackView.of(handle.bA())
     override val offhandItem: ItemStack get() = ItemStack.EMPTY
     override fun getItemInHand(hand: InteractionHand): ItemStack =
@@ -209,6 +220,7 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
 
     private companion object {
         val USED: Field = EntityHuman::class.java.getDeclaredField("g").apply { isAccessible = true }
+        val USE_REMAINING: Field = EntityHuman::class.java.getDeclaredField("h").apply { isAccessible = true }
         val ARMOR_ATTRIBUTE = Attribute.of("armor")
         const val SNEAKING_SPEED = 0.3
         const val ATTACK_REACH = 3.0

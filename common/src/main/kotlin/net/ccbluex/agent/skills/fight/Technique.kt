@@ -191,7 +191,7 @@ internal class SkillRunner(skills: List<Technique>) {
 internal fun skillsFor(rules: Rules): List<Technique> {
     val allowed = rules.skills
     val crystal = Crystal().takeIf { Skill.CRYSTAL in allowed }
-    val anchor = Anchor(ANCHOR_COOLDOWN).takeIf { Skill.ANCHOR in allowed }
+    val anchor = AnchorAttack(ANCHOR_COOLDOWN).takeIf { Skill.ANCHOR in allowed }
     val blasts = listOfNotNull(crystal, anchor)
     val all = listOfNotNull(
         Totem(), WaterClutch(), WebEscape(), ShieldBreak(), EscapePearl(), Gapple(), Pillar(), Drain(), BlockPearl(),

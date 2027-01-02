@@ -44,19 +44,8 @@ internal val HAZARDS = ReferenceOpenHashSet<Block>(
 )
 
 /**
- * From LiquidBounce: [Terrain.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/terrain/Terrain.kt#L398-L473)
+ * Whether the block at [x] [y] [z] is scaffolding, climbed straight up by jumping and descended by sneaking.
  *
- * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal val CLIMBABLE = ReferenceOpenHashSet<Block>(
-    listOf(
-        Blocks.LADDER,
-        Blocks.VINE,
-        Blocks.WEEPING_VINES,
-        Blocks.WEEPING_VINES_PLANT,
-        Blocks.TWISTING_VINES,
-        Blocks.TWISTING_VINES_PLANT,
-        Blocks.CAVE_VINES,
-        Blocks.CAVE_VINES_PLANT,
-    ),
-)
+internal fun Terrain.isScaffolding(x: Int, y: Int, z: Int): Boolean = state(x, y, z).block === Blocks.SCAFFOLDING

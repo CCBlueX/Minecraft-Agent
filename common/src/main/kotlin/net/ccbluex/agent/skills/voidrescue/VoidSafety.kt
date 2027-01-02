@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.Throws
 import net.ccbluex.agent.skills.hold
@@ -66,13 +67,22 @@ internal class VoidSafety : VoidRescue {
         }
         val position = player.position()
         if (player.onGround()) {
-            if (!EdgeHold.isOverVoid(player, position)) safeGround = position
+            val slipping = safeGround != null &&
+                player.deltaMovement.horizontalDistanceSqr() >= AT_REST &&
+                EdgeHold.fallsIntoVoid(body, Input.EMPTY, safeWalk = false)
+            if (!EdgeHold.isOverVoid(player, position) && !slipping) safeGround = position
             endFall(agent)
             return
         }
         if (!falling && EdgeHold.fallsIntoVoid(body, Input.EMPTY, untilLanding = true)) {
-            falling = true
-            agent.logger.debug("Falling into the void at {}", position)
+            val ground = safeGround
+            val recoverable = ground != null &&
+                position.y >= ground.y - AIR_RECOVER_DROP &&
+                !EdgeHold.fallsIntoVoid(body, steering(position, ground, body.inputYRot), untilLanding = true)
+            if (!recoverable) {
+                falling = true
+                agent.logger.debug("Falling into the void at {}", position)
+            }
         }
         if (!falling) return
 
@@ -90,16 +100,47 @@ internal class VoidSafety : VoidRescue {
     override fun guard(agent: Agent, input: Input): Input {
         val body = agent.body
         val player = body.player
-        if (falling || isFlying(agent) || !player.onGround() || agent.navigator.isBuilding) return input
+        if (falling || isFlying(agent) || agent.navigator.isBuilding) return input
+        if (!player.onGround()) return guardAir(body, player.position(), input)
         if (input == Input.EMPTY && player.deltaMovement.horizontalDistanceSqr() < AT_REST) return input
         val hold = EdgeHold.of(body, input)
         if (hold == EdgeHold.NONE) return input
+        val driftingOff = player.deltaMovement.horizontalDistanceSqr() >= AT_REST &&
+            EdgeHold.fallsIntoVoid(body, Input.EMPTY, safeWalk = false)
+        if (hold == EdgeHold.STOP || driftingOff) {
+            inwardRecovery(body, player.position())?.let { return it }
+        }
         body.safeWalk = true
         agent.logger.debug("Held at a void edge: {}", hold)
         return when (hold) {
             EdgeHold.NONE, EdgeHold.SAFE_WALK -> input
             EdgeHold.NO_JUMP -> with(EdgeHold) { input.withoutJump() }
             EdgeHold.STOP -> Input(false, false, false, false, false, input.shift || input == Input.EMPTY, false)
+        }
+    }
+
+    private fun inwardRecovery(body: AgentBody, position: Vec3): Input? {
+        val vel = body.player.deltaMovement
+        val target = safeGround?.takeIf { it.horizontalDistanceTo(position) > 0.4 }
+            ?: vel.takeIf { it.horizontalDistanceSqr() >= AT_REST }
+                ?.let { position.subtract(it.x * RECOVERY_BRAKE_SCALE, 0.0, it.z * RECOVERY_BRAKE_SCALE) }
+            ?: return null
+        val rescue = steering(position, target, body.inputYRot)
+        if (!EdgeHold.fallsIntoVoid(body, rescue, safeWalk = false)) return rescue
+        if (!EdgeHold.fallsIntoVoid(body, rescue, safeWalk = true)) {
+            body.safeWalk = true
+            return rescue
+        }
+        return null
+    }
+
+    private fun guardAir(body: AgentBody, position: Vec3, input: Input): Input {
+        val ground = safeGround ?: return input
+        if (position.y < ground.y - AIR_RECOVER_DROP) return input
+        return if (EdgeHold.fallsIntoVoid(body, input, untilLanding = true)) {
+            steering(position, ground, body.inputYRot)
+        } else {
+            input
         }
     }
 
@@ -160,13 +201,28 @@ internal class VoidSafety : VoidRescue {
          * How far below the last safe ground a pearl is thrown, once a block below the feet no longer goes in.
          */
         private const val PEARL_DROP = 1.0
+        private const val AIR_RECOVER_DROP = 0.1
+        private const val RECOVERY_BRAKE_SCALE = 8.0
         private val PEARL = ItemMatch.of(Items.ENDER_PEARL)
 
         /**
          * The keys a player falling at [here] holds for air control towards [ground], moving along [yRot].
+         *
+         * @agent claude-opus-5-5
+         * @agent gemini-4-neon
          */
-        fun steering(here: Vec3, ground: Vec3, yRot: Float): Input =
-            getDirectionalInputTowards(ground.subtract(here), yRot)
+        fun steering(here: Vec3, ground: Vec3, yRot: Float): Input {
+            val keys = getDirectionalInputTowards(ground.subtract(here), yRot)
+            return Input(
+                keys.forward,
+                keys.backward,
+                keys.left,
+                keys.right,
+                keys.jump,
+                keys.shift,
+                keys.forward && !keys.shift,
+            )
+        }
     }
 
     /**

@@ -86,6 +86,7 @@ internal class Activities(
     var activity: Activity? = null
 
     var intruder: Player? = null
+    private var intruderAlert = 0
     private var thinkAt = 0L
     private var committedUntil = 0L
     private val taste = EnumMap<Activity, Double>(Activity::class.java)
@@ -197,9 +198,22 @@ internal class Activities(
      * @agent gemini-4-neon
      */
     private fun tickActive() {
+        if (agent.skills.voidRescue?.isRescuing == true) {
+            stopDigging()
+            stand()
+            plan.bridge(game, null)
+            goal = "Recovering from the void"
+            return
+        }
         if (tick % Threats.APPROACH_TICKS == 0L) threats.trackApproach(self, team)
         val intruder = threats.intruder(self, team, tick)
-        if (intruder != null && this.intruder == null) alarm()
+        val alert = when {
+            intruder == null -> 0
+            intruder.position().distanceTo(threats.base(team)) < GUARD_RANGE -> 2
+            else -> 1
+        }
+        if (alert > intruderAlert) alarm()
+        intruderAlert = alert
         this.intruder = intruder
 
         val guardsBed = team.isBedAlive && (activity == Activity.DEFEND || isOnIsland())
@@ -247,6 +261,7 @@ internal class Activities(
         activity = null
         purchasing = null
         intruder = null
+        intruderAlert = 0
         threats.forget()
         stand()
         setOut = false

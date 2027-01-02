@@ -35,6 +35,7 @@ import net.ccbluex.agent.world.LiveLevel
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
+import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.block.DoubleBlockHalf
 import net.ccbluex.agent.world.block.Fluids
@@ -110,6 +111,7 @@ public class Terrain(
         val pos = BlockPos(x, y, z)
         val shape = when {
             !isKnown(x, y, z) || isHazard(state) -> FULL
+            state.block === Blocks.SCAFFOLDING -> Shapes.empty()
             countsOpen(state, x, y, z) -> {
                 closed.put(key, state.getCollisionShape(level, pos))
                 state.setValue(BlockStateProperties.OPEN, true).getCollisionShape(level, pos)
@@ -163,7 +165,8 @@ public class Terrain(
         }
     }
 
-    private fun isFloor(x: Int, y: Int, z: Int) = state(x, y - 1, z).block !in CLIMBABLE &&
+    /** @agent claude-opus-5-6 */
+    private fun isFloor(x: Int, y: Int, z: Int) = !state(x, y - 1, z).`is`(BlockTags.CLIMBABLE) &&
         isEmpty(x, y + 1, z) && isEmpty(x, y + 2, z)
 
     private fun isEmpty(x: Int, y: Int, z: Int) =
@@ -175,14 +178,21 @@ public class Terrain(
 
     public fun isWater(x: Int, y: Int, z: Int): Boolean = state(x, y, z).fluidState.type.isSame(Fluids.WATER)
 
-    public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).block in CLIMBABLE
+    /** @agent claude-opus-5-6 */
+    public fun isClimbable(x: Int, y: Int, z: Int): Boolean = state(x, y, z).`is`(BlockTags.CLIMBABLE)
 
     /**
      * The side a player in the climbable block at [x] [y] [z] pushes against to climb: the wall of a ladder, else a
-     * block beside it. Null when there is none, where only jumping climbs.
+     * block beside it. Null when there is none, or for scaffolding, where jumping climbs straight up in the column.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     public fun climbSide(x: Int, y: Int, z: Int): Direction? {
         val state = state(x, y, z)
+        if (state.block === Blocks.SCAFFOLDING) {
+            return null
+        }
         if (state.block.`is`(BlockKind.LADDER)) {
             return state.getValue(BlockStateProperties.HORIZONTAL_FACING).opposite
         }
@@ -281,10 +291,26 @@ public class Terrain(
 
     /**
      * Whether something is right below the feet, which is what the server calls on ground.
+     *
+     * @agent gemini-4-neon
      */
     public fun isSupported(feet: Vec3): Boolean {
         val box = box(feet)
-        return !isClear(AABB(box.minX, feet.y - SUPPORT_PROBE, box.minZ, box.maxX, feet.y, box.maxZ))
+        val probe = AABB(box.minX, feet.y - SUPPORT_PROBE, box.minZ, box.maxX, feet.y, box.maxZ)
+        return !isClear(probe) || isOnScaffolding(feet)
+    }
+
+    /** @agent gemini-4-neon */
+    internal fun isOnScaffolding(feet: Vec3): Boolean {
+        val y = Mth.floor(feet.y - SUPPORT_PROBE)
+        if (feet.y < y + 1.0 - SUPPORT_PROBE) return false
+        val box = box(feet)
+        for (x in Mth.floor(box.minX + EPSILON)..Mth.floor(box.maxX - EPSILON)) {
+            for (z in Mth.floor(box.minZ + EPSILON)..Mth.floor(box.maxZ - EPSILON)) {
+                if (isScaffolding(x, y, z)) return true
+            }
+        }
+        return false
     }
 
     /**
@@ -349,7 +375,11 @@ public class Terrain(
         }
 
         val oldShape = shapes.get(pos.asLong()) ?: old.getCollisionShape(level, pos)
-        val newShape = if (isHazard(new)) FULL else new.getCollisionShape(level, pos)
+        val newShape = when {
+            isHazard(new) -> FULL
+            new.block === Blocks.SCAFFOLDING -> Shapes.empty()
+            else -> new.getCollisionShape(level, pos)
+        }
         return oldShape === newShape || oldShape == newShape
     }
 

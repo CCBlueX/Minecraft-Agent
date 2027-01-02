@@ -32,6 +32,8 @@ import net.ccbluex.agent.navigation.simulateTick
 import net.ccbluex.agent.navigation.tickInput
 import net.ccbluex.agent.navigation.withKeys
 import net.ccbluex.agent.pathfinder.walk.Step
+import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.simulation.canFall
 import net.ccbluex.agent.world.Input
 import kotlin.math.abs
 
@@ -156,8 +158,11 @@ internal class CrossingEdge(
         }
         val state = body.motionState()
         state.tickInput(body.inputYRot, input)
+        val offEdge = !state.onGround ||
+            state.canFall(0.0, 0.0, PlayerMotion.STEP_HEIGHT.toDouble()) ||
+            step.pastEdge(state.position) >= 0.3
         return EdgeStep(
-            offEdge = !state.onGround || step.pastEdge(state.position) >= 0.3,
+            offEdge = offEdge,
             onGround = state.onGround,
             position = state.position,
             eyePosition = state.position.add(0.0, player.eyeHeight.toDouble(), 0.0),

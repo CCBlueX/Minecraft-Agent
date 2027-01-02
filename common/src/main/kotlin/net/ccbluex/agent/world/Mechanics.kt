@@ -33,8 +33,12 @@ private val V1_8_AXIS_ORDER = listOf(Direction.Axis.Y, Direction.Axis.X, Directi
  * @agent claude-opus-5-5
  * @agent claude-sonnet-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-public enum class Mechanics(public val maxPacketsPerTick: Int, public val isMoveJudgedPerTick: Boolean) {
+public enum class Mechanics(
+    public val maxPacketsPerTick: Int,
+    public val isMoveJudgedPerTick: Boolean,
+) {
     /**
      * Minecraft 26.4.1.
      */

@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.skills.fight
 
-
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Enchantments
@@ -53,10 +52,15 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
      */
     private var windup = 0
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         if (!fight.player.onGround() || fight.player.cooldowns.isOnCooldown(Items.WIND_CHARGE)) return false
+        if (fight.low(0.45)) return false
+        if (fight.horizontalDistance() < 4.5 && fight.canFinish(target, totemLife = 12.0)) return false
         return fight.horizontalDistance() in min..max && target.y - fight.player.y < 2 &&
             fight.hands.has { it.isOf(Items.WIND_CHARGE) } && fight.hands.has { it.isOf(Items.MACE) }
     }
@@ -127,12 +131,14 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
         if (!fight.hands.hold { it.isOf(Items.WIND_CHARGE) }) return false
         fight.hands.use()
         chosen = pick(fight, 4f)
+        fight.hands.hold(mace(chosen))
         phase(fight, Phase.RISE)
         return true
     }
 
     private fun tickRise(fight: BuiltInFight, rising: Boolean, elapsed: Long): Boolean {
         fight.forward = if (fight.horizontalDistance() > 1) 1f else 0f
+        fight.sprint = fight.forward > 0f
         if (fight.player.onGround() && elapsed > 5) return false
         if (!rising && elapsed > 2) {
             fight.hands.hold(mace(chosen))
@@ -143,9 +149,13 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
 
     private fun tickFall(fight: BuiltInFight, target: LivingEntity): Boolean {
         val player = fight.player
+        fight.lookAt(target.eyePosition, BuiltInFight.FLICK)
         fight.forward = if (fight.horizontalDistance() > 0.8) 1f else 0f
+        fight.sprint = fight.forward > 0f
         if (player.onGround()) return false
-        val ready = fight.body.attackStrength >= fight.skillLevel.strength || landing(fight)
+        val ready = fight.body.attackStrength >= 0.6f ||
+            player.fallDistance >= 3.5 ||
+            landing(fight)
         val canSmash = player.fallDistance > SMASH_FALL && fight.inReach(target) && fight.aimedAt(target) && ready
         if (!canSmash) return true
         if (Shielding.targetBlocking(fight) && Shielding.holdAxe(fight)) {

@@ -22,6 +22,8 @@ package net.ccbluex.agent.navigation.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
+import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.pathfinder.walk.Move
 import net.ccbluex.agent.pathfinder.walk.Route
 import net.ccbluex.agent.pathfinder.walk.Step
 import kotlin.math.abs
@@ -40,6 +42,7 @@ private const val REACH_VERTICAL = 0.6
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent gemini-4-neon
  */
 internal class StepCheck(private val context: NavigationContext, private val actions: BlockActions) {
 
@@ -47,22 +50,23 @@ internal class StepCheck(private val context: NavigationContext, private val act
     private val level get() = context.body.level
 
     fun isReached(step: Step, next: Step?): Boolean {
-        val built = step.places.all(::isPlaced) && step.places.none(actions::isUnconfirmed)
-        if (!step.breaks.all(::isCleared) || !built || !step.opens.all(::isOpen)) {
+        if (!isBlockWorkDone(step)) {
             return false
         }
 
         val position = player.position()
         val block = BlockPos.containing(position)
         if (step.jump != null) {
-            val support = player.mainSupportingBlockPos
-            return player.onClimbable() && block == step.to ||
-                player.onGround() && (block == step.to || support == step.to || support == step.to.below())
+            return isJumpReached(step, block)
         }
 
-        val close = position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL
-        if (close && abs(position.y - step.feet.y) < REACH_VERTICAL) {
-            return true
+        if (position.horizontalDistanceTo(step.feet) < REACH_HORIZONTAL) {
+            if (isTopClimb(step, next)) {
+                return position.y >= step.feet.y - 0.01
+            }
+            if (abs(position.y - step.feet.y) < REACH_VERTICAL) {
+                return true
+            }
         }
 
         if ((step.isPlain || step.isBridge) && hasPassed(step, position)) {
@@ -71,6 +75,21 @@ internal class StepCheck(private val context: NavigationContext, private val act
 
         return player.isStable && next != null && block == step.to && continuesStraight(step, next)
     }
+
+    private fun isBlockWorkDone(step: Step): Boolean {
+        val built = step.places.all(::isPlaced) && step.places.none(actions::isUnconfirmed)
+        return step.breaks.all(::isCleared) && built && step.opens.all(::isOpen)
+    }
+
+    private fun isJumpReached(step: Step, block: BlockPos): Boolean {
+        val support = player.mainSupportingBlockPos
+        return player.onClimbable() && block == step.to ||
+            player.onGround() && (block == step.to || support == step.to || support == step.to.below())
+    }
+
+    private fun isTopClimb(step: Step, next: Step?): Boolean =
+        step.move == Move.CLIMB_UP && next?.move != Move.CLIMB_UP &&
+            !Terrain.live(level).isClimbable(step.to.x, step.to.y, step.to.z)
 
     /**
      * The step after the plain one from [index] whose block the player stands in, as a shortcut walks by the blocks

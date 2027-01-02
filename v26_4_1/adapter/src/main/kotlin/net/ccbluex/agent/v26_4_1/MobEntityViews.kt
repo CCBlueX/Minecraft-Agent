@@ -47,6 +47,7 @@ import net.ccbluex.agent.world.entity.ThrownEnderpearl
 import net.ccbluex.agent.world.entity.Zombie
 import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.ItemStack
+import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.Entity as McEntity
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
 import net.minecraft.world.entity.Mob as McMob
@@ -110,6 +111,11 @@ private class CamelView(handle: McCamel) : AbstractHorseView(handle), Camel
 
 private open class MobView(override val handle: McMob) : LivingEntityView(handle), Mob {
     override val isLeashed: Boolean get() = handle.isLeashed
+
+    /** @agent claude-opus-5-6 */
+    override val attackReach: Double
+        get() = handle.activeItem.get(DataComponents.ATTACK_RANGE)?.effectiveMaxRange(handle)?.toDouble()
+            ?: super.attackReach
 }
 
 private open class EnemyView(handle: McMob) : MobView(handle), Enemy

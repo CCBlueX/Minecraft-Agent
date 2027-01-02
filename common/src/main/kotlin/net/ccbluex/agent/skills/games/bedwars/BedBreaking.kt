@@ -22,23 +22,19 @@ package net.ccbluex.agent.skills.games.bedwars
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.skills.ItemMatch
+import net.ccbluex.agent.pathfinder.walk.BreakTimes
 import net.ccbluex.agent.skills.hold
+import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
-import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
-import net.ccbluex.agent.world.item.ItemTags
-import net.ccbluex.agent.world.item.Items
+import net.ccbluex.agent.world.isSolid
+import net.ccbluex.agent.world.item.ItemStack
 
 private const val DIG_REACH = 4.5
 private const val RAY_STEP = 0.2
 private const val GIVE_UP_TICKS = 400
 private const val OBSIDIAN_GIVE_UP_TICKS = 1200
-
-private val SHEARS = ItemMatch.of(Items.SHEARS)
-private val AXE = ItemMatch.tag(ItemTags.AXES)
-private val PICKAXE = ItemMatch.tag(ItemTags.PICKAXES)
 
 /**
  * The bed, or the first block between the agent's eyes and it that covers it: one placed in the round, or one of
@@ -47,26 +43,55 @@ private val PICKAXE = ItemMatch.tag(ItemTags.PICKAXES)
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun Activities.digTarget(bed: BlockPos): BlockPos {
     val eye = eyes()
-    val centre = Vec3.atCenterOf(bed)
-    val way = centre.subtract(eye)
-    val length = way.length()
-    val direction = way.normalize()
     val own = team.bed?.let { bedHalves(level, it) }.orEmpty()
+    val halves = bedHalves(level, bed).filter { isBed(level, it) }.ifEmpty { listOf(bed) }
+    var bestTarget = bed
+    var bestTicks = Double.MAX_VALUE
+    var bestDist = Double.MAX_VALUE
+    for (half in halves) {
+        val hit = rayTarget(eye, half, own)
+        val ticks = if (isBed(level, hit)) 0.0 else digTicks(hit)
+        val dist = eye.distanceToSqr(Vec3.atCenterOf(hit))
+        if (ticks < bestTicks || ticks == bestTicks && dist < bestDist) {
+            bestTarget = hit
+            bestTicks = ticks
+            bestDist = dist
+        }
+    }
+    return bestTarget
+}
+
+/**
+ * The ticks [dig] takes for the block at [pos], with the tool it holds for it.
+ *
+ * @agent claude-opus-5-6
+ */
+private fun Activities.digTicks(pos: BlockPos): Double {
+    val stack = tool(pos).takeIf { it >= 0 }?.let(self.inventory::getItem)
+    return BreakTimes.capture(listOfNotNull(stack)).applyAsDouble(level.getBlockState(pos))
+}
+
+private fun Activities.rayTarget(eye: Vec3, half: BlockPos, own: List<BlockPos>): BlockPos {
+    val way = Vec3.atCenterOf(half).subtract(eye)
+    val length = way.length()
+    if (length < 1e-4) return half
+    val direction = way.scale(1.0 / length)
     var step = 0.0
     while (step < length) {
         val pos = BlockPos.containing(eye.add(direction.scale(step)))
         step += RAY_STEP
         val state = level.getBlockState(pos)
-        if (pos in own || (pos in unbreakable && !state.`is`(Blocks.OBSIDIAN))) continue
+        if (pos in own || pos in unbreakable && !state.`is`(Blocks.OBSIDIAN)) continue
         if (isBed(level, pos)) return pos
-        if (isSolid(level, pos) && (senses.isPlayerPlaced(pos) || isCoverBlock(state.block))) {
+        if (level.isSolid(pos) && (senses.isPlayerPlaced(pos) || isCoverBlock(state.block))) {
             return pos
         }
     }
-    return bed
+    return half
 }
 
 /**
@@ -91,7 +116,7 @@ internal fun Activities.dig(pos: BlockPos): Boolean {
         stopDigging()
         return false
     }
-    look(centre)
+    look(agent.seenPoint(pos, null) ?: centre)
     val face = agent.sentHit(pos, null)?.direction
     if (pos != digging) {
         return startDigging(pos, tool, face)
@@ -132,15 +157,15 @@ private fun Activities.continueDigging(pos: BlockPos, face: Direction?): Boolean
 }
 
 /**
- * Shears for wool, an axe for wood, else a pickaxe; -1 for none.
+ * The slot of what breaks the block at [pos] first; -1 where nothing carried beats the bare hand.
  *
- * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-private fun Activities.tool(pos: BlockPos): Int {
+internal fun Activities.tool(pos: BlockPos): Int {
     val state = level.getBlockState(pos)
-    if (state.`is`(BlockTags.WOOL)) slotOf(SHEARS).takeIf { it >= 0 }?.let { return it }
-    if (state.`is`(BlockTags.PLANKS) || state.`is`(BlockTags.LOGS)) slotOf(AXE).takeIf { it >= 0 }?.let { return it }
-    return slotOf(PICKAXE)
+    fun ticks(stacks: List<ItemStack>) = BreakTimes.capture(stacks).applyAsDouble(state)
+    val fastest = (0 until Inventory.INVENTORY_SIZE).minBy { ticks(listOf(self.inventory.getItem(it))) }
+    return if (ticks(listOf(self.inventory.getItem(fastest))) < ticks(emptyList())) fastest else -1
 }
 
 /**

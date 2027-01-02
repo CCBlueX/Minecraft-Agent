@@ -37,10 +37,13 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.level.block.DoorBlock
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /**
  * What a player on a flat floor would try first: people, buttons and openings around it.
@@ -221,5 +224,77 @@ internal class LeadsTest {
         far.tick(player)
         far.blockChanged(BlockPos(-40, 0, 0), TestWorld.AIR, player.position())
         assertNull(Leads(SWITCHES).best(player, far, emptyList(), 0, null))
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `an unreachable lead is retried immediately after the player moves closer or changes floor`() {
+        val box = interaction(24.5, 0.5)
+        val first = assertNotNull(best(now = 0))
+        assertEquals(box, first.entity)
+        leads.tried(first, now = 0, worked = false, unreachable = true)
+        assertNull(best(now = 10), "Expected unreachable lead to cool down while standing in the same place")
+
+        handle.snapTo(Vec3(18.5, 1.0, 0.5).toMinecraft(), 0f, 0f)
+        val retried = assertNotNull(
+            best(now = 15),
+            "Expected unreachable lead to become immediately retryable after moving closer",
+        )
+        assertEquals(box, retried.entity)
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `an opened iron door becomes a step-into opening and marks blocked leads behind it as unlocked`() {
+        val lower = Blocks.IRON_DOOR.defaultBlockState()
+            .setValue(DoorBlock.HALF, DoubleBlockHalf.LOWER)
+            .setValue(DoorBlock.OPEN, true)
+        val upper = Blocks.IRON_DOOR.defaultBlockState()
+            .setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER)
+            .setValue(DoorBlock.OPEN, true)
+        val behindDoor = interaction(8.5, 0.5)
+        val first = assertNotNull(best(now = 0))
+        assertEquals(behindDoor, first.entity)
+        leads.tried(first, now = 0, worked = false, unreachable = true)
+        assertNull(best(now = 5))
+
+        world.set(4, 1, 0, lower)
+        world.set(4, 2, 0, upper)
+        changes.tick(player)
+        changes.blockChanged(BlockPos(4, 1, 0), lower.toAgent(), player.position())
+        changes.blockChanged(BlockPos(4, 2, 0), upper.toAgent(), player.position())
+
+        val next = assertNotNull(best(now = 10))
+        assertEquals(Leads.Lead.Kind.STEP_INTO, next.kind)
+        assertEquals(BlockPos(4, 1, 0), BlockPos.containing(next.position))
+        assertTrue(leads.wasUnlocked(first), "Expected blocked lead behind opened door to be flagged unlocked")
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a lever that worked does not penalize the next lever in a multi-lever chain`() {
+        world.set(3, 1, 0, Blocks.LEVER.defaultBlockState())
+        world.set(6, 1, 0, Blocks.LEVER.defaultBlockState())
+        val decor = ArmorStand(EntityTypes.ARMOR_STAND, level).also {
+            it.setPos(8.5, 1.0, 0.5)
+            it.setInvisible(false)
+            level.add(it)
+        }
+        val first = assertNotNull(best(now = 0))
+        assertEquals(BlockPos(3, 1, 0), first.block)
+        leads.tried(first, now = 0, worked = true)
+
+        val second = assertNotNull(best(now = 5))
+        assertEquals(
+            BlockPos(6, 1, 0),
+            second.block,
+            "Expected second lever to beat decorative armor stand $decor after first lever worked",
+        )
     }
 }

@@ -97,6 +97,7 @@ internal class ClientActions(
         return true
     }
 
+    /** @agent claude-opus-5-6 */
     fun useItem(hand: InteractionHand): Boolean {
         val gameMode = minecraft.gameMode ?: return false
         val player = localPlayer
@@ -107,6 +108,7 @@ internal class ClientActions(
         }
 
         val result = facing(player, view.activeRotation) { gameMode.useItem(player, game) }
+        view.holdRotation()
         if (result !is InteractionResult.Success) {
             return false
         }

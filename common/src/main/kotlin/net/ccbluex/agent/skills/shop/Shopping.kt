@@ -21,6 +21,7 @@ package net.ccbluex.agent.skills.shop
 
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.AgentBody
+import net.ccbluex.agent.skills.closeOpenContainer
 
 /**
  * The built-in [Shop]: a tick after [buy] it runs the [Counter] until that is done, then counts the purchase
@@ -73,10 +74,20 @@ internal class Shopping(
             finish(agent, offer, bought = false)
             return
         }
+        if (agent.skills.fight?.target != null || agent.skills.voidRescue?.isRescuing == true) {
+            abort()
+            return
+        }
         agent.takeMovement()
         step++
         if (step == 0) return
         confirmPurchase(agent, offer)
+    }
+
+    private fun abort() {
+        offer = null
+        lastPurchase = null
+        body.closeOpenContainer()
     }
 
     private fun confirmPurchase(agent: Agent, offer: Offer) {
@@ -98,7 +109,7 @@ internal class Shopping(
     private fun finish(agent: Agent, offer: Offer, bought: Boolean) {
         this.offer = null
         lastPurchase = bought
-        if (body.containerMenu != null) body.closeContainer()
+        body.closeOpenContainer()
         if (bought) {
             agent.decide("Bought ${offer.upgrade ?: offer.stack.item}", offer.price.toDouble(), offer.currency.name)
         } else {

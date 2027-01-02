@@ -25,6 +25,7 @@ import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.count
 import net.ccbluex.agent.skills.fight.OutnumberedPlan
 import net.ccbluex.agent.skills.games.WayCost
+import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.Items
@@ -117,7 +118,7 @@ internal class Threats(private val round: Round) {
         if (focus != null && focus.isAlive && focus.distanceTo(player) <= FOCUS_RANGE) return focus
 
         val teammates = round.teammates()
-        val ranged = round.agent.personality.ranged
+        val lootingUnequipped = isLootingUnequipped(player)
         return round.enemies()
             .filter { !isStalled(it) && round.outnumbered.allows(it) }
             .map { it to it.position().horizontalDistanceTo(player.position()) }
@@ -126,14 +127,31 @@ internal class Threats(private val round: Round) {
                 val close = distance <= meleeRange && abs(enemy.y - player.y) < CLOSE_HEIGHT && isReachable(enemy)
                 val helping = distance < HELP_RANGE && teammates.any { it.distanceTo(enemy) < HELP_NEAR } &&
                     isReachable(enemy)
-                val bridging = !round.onIsland(enemy.position())
-                val shot = !close && now >= shootingPausedUntil && distance > MELEE && distance <= RANGED &&
-                    canShoot && player.hasLineOfSight(enemy) &&
-                    if (bridging) distance <= 12 + 16 * ranged else ranged > 0.6 && distance < RANGED_ISLAND
+                val shot = !close && canShoot && canTakeShot(enemy, distance, now, lootingUnequipped)
                 close || helping || shot
             }
             .minByOrNull { it.second }
             ?.first
+    }
+
+    private fun isLootingUnequipped(player: Player): Boolean {
+        val looting = round.plan?.activity == Activity.LOOT || round.agent.skills.loot?.isLooting == true
+        val unequipped = GearScore.bestWeapon(player.inventory) <= 0.0 || GearScore.wornArmor(player) <= 0.0
+        return looting && unequipped && round.onIsland(player.position())
+    }
+
+    private fun canTakeShot(enemy: Player, distance: Double, now: Long, lootingUnequipped: Boolean): Boolean {
+        if (now < shootingPausedUntil || distance <= MELEE || distance > RANGED) return false
+        if (lootingUnequipped && (!round.approaches.isApproaching(enemy.id) || distance > 10.0)) {
+            return false
+        }
+        if (!round.player.hasLineOfSight(enemy)) return false
+        val ranged = round.agent.personality.ranged
+        return if (!round.onIsland(enemy.position())) {
+            distance <= 12 + 16 * ranged
+        } else {
+            ranged > 0.6 && distance < RANGED_ISLAND
+        }
     }
 
     private fun isValidAttacker(attacker: Player, player: Player, canShoot: Boolean): Boolean {

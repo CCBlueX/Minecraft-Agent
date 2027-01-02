@@ -27,7 +27,6 @@ import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
 import java.lang.reflect.Proxy
 import java.util.Random
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -104,36 +103,5 @@ class AimingTest {
     fun `aimed compares both axes`() {
         assertTrue(Aiming.aimed(ViewRotation(179f, 0f), ViewRotation(-179f, 2f), 3.0))
         assertFalse(Aiming.aimed(ViewRotation(0f, 0f), ViewRotation(0f, 5f), 3.0))
-    }
-
-    @Test
-    fun `throw takes the low arc that lands on the point`() {
-        val eye = Vec3.ZERO
-        val point = Vec3(0.0, 0.0, 20.0)
-        val speed = 1.5
-        val gravity = 0.03
-        val rotation = Aiming.throwAt(eye, point, Vec3.ZERO, speed, gravity)
-        assertEquals(0f, rotation.yRot, 1e-4f)
-        assertTrue(rotation.xRot < 0, "throws upwards")
-        // Flying the drag-free parabola, the projectile comes down at the point's height over the point
-        val radians = Math.toRadians(-rotation.xRot.toDouble())
-        val vx = speed * kotlin.math.cos(radians)
-        val vy = speed * kotlin.math.sin(radians)
-        val time = point.z / vx
-        assertEquals(0.0, vy * time - gravity * time * time / 2, 1e-6)
-    }
-
-    @Test
-    fun `throw leads a moving target horizontally`() {
-        val led = Aiming.throwAt(Vec3.ZERO, Vec3(0.0, 0.0, 15.0), Vec3(0.2, 0.0, 0.0), 1.5, 0.03)
-        // 10 ticks of flight at 0.2 blocks a tick: aims 2 blocks to the side, towards negative yaw (east)
-        assertEquals(Math.toDegrees(atan2(-2.0, 15.0)).toFloat(), led.yRot, 1e-3f)
-    }
-
-    @Test
-    fun `throw out of range goes straight`() {
-        val far = Aiming.throwAt(Vec3.ZERO, Vec3(0.0, 0.0, 400.0), Vec3.ZERO, 1.1, 0.03)
-        assertEquals(Aiming.rotation(Vec3.ZERO, Vec3(0.0, 0.0, 400.0)).xRot, far.xRot, 1e-4f)
-        assertTrue(abs(far.xRot) < 1e-4f)
     }
 }

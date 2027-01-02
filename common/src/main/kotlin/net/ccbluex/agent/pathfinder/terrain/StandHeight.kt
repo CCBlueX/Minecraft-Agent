@@ -67,7 +67,8 @@ internal fun Terrain.computeStandHeight(
     if (y > maxY || !isKnown(x, y, z) || !isKnown(x, y - 1, z)) {
         return Double.NaN
     }
-    val below = shapeIfIntact(x, y - 1, z, broken) ?: return Double.NaN
+    val belowScaffolding = (broken.isEmpty() || !containsPos(broken, x, y - 1, z)) && isScaffolding(x, y - 1, z)
+    val below = if (belowScaffolding) FULL else shapeIfIntact(x, y - 1, z, broken) ?: return Double.NaN
     val at = shapeIfIntact(x, y, z, broken) ?: return Double.NaN
     if (at === FULL || below.isEmpty && at.isEmpty) {
         return Double.NaN

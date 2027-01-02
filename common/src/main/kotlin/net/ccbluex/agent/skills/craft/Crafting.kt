@@ -41,6 +41,7 @@ import net.ccbluex.agent.world.item.Items
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.math.AABB
+import net.ccbluex.agent.skills.closeOpenContainer
 
 /**
  * Crafts [recipe] up to [times] times, in the own inventory's grid or at a crafting table: one within 16 blocks, or
@@ -54,8 +55,8 @@ import net.ccbluex.agent.math.AABB
 public suspend fun Agent.craft(recipe: GridRecipe, times: Int = 1): Int {
     if (recipe.needsTable) {
         openStation(Blocks.CRAFTING_TABLE, Items.CRAFTING_TABLE) { it is CraftingMenu } ?: return 0
-    } else if (body.containerMenu != null) {
-        body.closeContainer()
+    } else {
+        body.closeOpenContainer()
     }
     val menu = (body.containerMenu ?: body.inventoryMenu) as? CraftingMenu ?: return 0
     var crafted = 0

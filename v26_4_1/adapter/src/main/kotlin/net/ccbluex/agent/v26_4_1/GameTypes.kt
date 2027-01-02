@@ -33,6 +33,7 @@ import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.BowItem
 import net.minecraft.world.item.EnderpearlItem
 import net.minecraft.world.item.TridentItem
+import net.minecraft.world.item.WindChargeItem
 import net.minecraft.world.level.block.AbstractBedBlock
 import net.minecraft.world.level.block.AttachedStemBlock
 import net.minecraft.world.level.block.BambooStalkBlock
@@ -108,7 +109,11 @@ internal object GameTypes {
         items.forEach { (game, item) ->
             val holder = game.builtInRegistryHolder()
             item.define({ game.defaultInstance.toAgent() }, (game as? BlockItem)?.block?.let(blocks::get)) { tag ->
-                holder.`is`(itemTags.computeIfAbsent(tag) { McTagKey.create(Registries.ITEM, Identifier.parse(it.id)) })
+                holder.`is`(
+                    itemTags[tag] ?: itemTags.computeIfAbsent(tag) {
+                        McTagKey.create(Registries.ITEM, Identifier.parse(it.id))
+                    },
+                )
             }
         }
     }
@@ -121,6 +126,7 @@ internal object GameTypes {
         bowPower = BowItem::getPowerForTime,
         pearlPower = EnderpearlItem.PROJECTILE_SHOOT_POWER,
         tridentPower = TridentItem.PROJECTILE_SHOOT_POWER,
+        windChargePower = WindChargeItem.PROJECTILE_SHOOT_POWER,
     )
 
     @OptIn(InternalAgentApi::class)
@@ -132,7 +138,9 @@ internal object GameTypes {
             kinds = kinds(game),
             tags = { tag ->
                 holder.`is`(
-                    blockTags.computeIfAbsent(tag) { McTagKey.create(Registries.BLOCK, Identifier.parse(it.id)) },
+                    blockTags[tag] ?: blockTags.computeIfAbsent(tag) {
+                        McTagKey.create(Registries.BLOCK, Identifier.parse(it.id))
+                    },
                 )
             },
             friction = game.friction,

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27",
+  "change": "feat(skills): add outnumbered kiting, focus-finishing and inland edge control",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": { "input": 1357505, "cachedInput": 39740449, "cacheWrite": 0, "output": 176349 },
+      "usd": 12.78
+    }
+  ]
+}

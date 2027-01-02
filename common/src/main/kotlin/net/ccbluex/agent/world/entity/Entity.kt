@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.UUID
 
@@ -180,6 +181,15 @@ public interface LivingEntity : Entity {
 
     public val useItem: ItemStack
 
+    /**
+     * The ticks until [useItem] is used up, such as an apple eaten; 0 while nothing is used. On a client it falls
+     * below 0 until the server confirms the end.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val useItemRemainingTicks: Int
+        get() = 0
+
     public val mainHandItem: ItemStack
 
     public val offhandItem: ItemStack
@@ -228,6 +238,9 @@ public interface LivingEntity : Entity {
         public const val ELYTRA_VERTICAL_AIR_DRAG: Float = 0.98f
     }
 }
+
+/** @agent claude-opus-5-6 */
+internal fun LivingEntity.isHolding(item: Item): Boolean = mainHandItem.`is`(item) || offhandItem.`is`(item)
 
 /**
  * An item lying on the ground.

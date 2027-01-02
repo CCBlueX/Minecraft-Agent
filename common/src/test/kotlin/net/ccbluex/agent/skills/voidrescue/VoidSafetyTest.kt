@@ -93,6 +93,71 @@ class VoidSafetyTest {
         assertEquals(100.0, landing(steers = true).y, 1.0E-6)
     }
 
+    /**
+     * Air steering enables sprint when moving forward so knockback braking gets full air acceleration.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `air steering sprints when pushing forward toward safe ground`() {
+        val keys = VoidSafety.steering(Vec3(-4.0, 64.4, 0.5), Vec3(-0.5, 64.0, 0.5), -90f)
+        kotlinAssertTrue(keys.forward, "Expected forward key toward inland safe ground, got $keys")
+        kotlinAssertTrue(keys.sprint, "Expected sprint enabled for maximum air braking, got $keys")
+    }
+
+    /**
+     * When sprint air-braking alone lands back on the platform above safe ground, void rescue guards the air keys
+     * without entering full falling rescue and disengaging combat.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `recoverable knockback above platform guards air keys without entering full rescue`() {
+        val level = TestLevel(TestWorld().fill(-6, 63, -6, 6, 63, 6))
+        val mcPlayer = level.player(Vec3(-0.9, 64.0, 0.5), -90f)
+        val safety = VoidSafety()
+        val body = proxyBody(mcPlayer, level)
+        val agent = Agent(body, Navigator(body), Skills(voidRescue = safety))
+
+        mcPlayer.setOnGround(true)
+        safety.tick(agent)
+
+        mcPlayer.setOnGround(false)
+        mcPlayer.setPos(-1.7, 64.4, 0.5)
+        mcPlayer.setDeltaMovement(-0.74, 0.31, 0.0)
+        safety.tick(agent)
+
+        assertFalse(safety.isRescuing, "Expected recoverable knockback above platform not to disengage combat")
+        val guarded = safety.guard(agent, Input.EMPTY)
+        kotlinAssertTrue(guarded.forward && guarded.sprint, "Expected air guard to sprint back inland, got $guarded")
+    }
+
+    /**
+     * When landing on the very rim with outward velocity, guard actively steers back inland rather than zeroing
+     * movement keys and letting residual momentum slide off the platform.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `rim landing with outward velocity steers inland instead of sliding off on stop`() {
+        val level = TestLevel(TestWorld().fill(-6, 63, -6, 6, 63, 6))
+        val mcPlayer = level.player(Vec3(-1.0, 64.0, 0.5), -90f)
+        val safety = VoidSafety()
+        val body = proxyBody(mcPlayer, level)
+        val agent = Agent(body, Navigator(body), Skills(voidRescue = safety))
+
+        mcPlayer.setOnGround(true)
+        safety.tick(agent)
+
+        mcPlayer.setPos(-6.28, 64.0, 0.5)
+        mcPlayer.setDeltaMovement(-0.16, 0.0, 0.0)
+        mcPlayer.setOnGround(true)
+        safety.tick(agent)
+
+        val guarded = safety.guard(agent, Input(false, true, false, false, false, false, false))
+        kotlinAssertTrue(guarded.forward, "Expected rim guard to counter-steer inward, got $guarded")
+    }
+
     @Test
     fun `small hop near an edge does not start void rescue`() {
         val level = TestLevel(TestWorld().fill(-2, 99, -2, 2, 99, 2))

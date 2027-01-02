@@ -63,7 +63,7 @@ internal object Shielding {
      *
      * @agent gemini-4-neon
      */
-    fun facesMe(fight: BuiltInFight, entity: LivingEntity, degrees: Double): Boolean {
+    fun facesMe(fight: BuiltInFight, entity: LivingEntity, degrees: Double = 55.0): Boolean {
         val towards = fight.player.eyePosition.subtract(entity.eyePosition)
         if (towards.lengthSqr() < 1.0E-4) return true
         val cos = entity.getViewVector(1f).dot(towards.normalize()).coerceIn(-1.0, 1.0)
@@ -71,7 +71,8 @@ internal object Shielding {
     }
 
     /**
-     * Whether a flying arrow is heading towards the fighter within [ARROW_RANGE].
+     * Whether a flying arrow is heading towards the fighter within [ARROW_RANGE], with enough lead time for the
+     * 5-tick shield raise delay.
      *
      * @agent gemini-4-neon
      */
@@ -81,15 +82,40 @@ internal object Shielding {
         return fight.body.level.getEntitiesOfClass(AbstractArrow::class.java, box).any { arrow ->
             if (arrow.owner === player || arrow.onGround() || arrow.deltaMovement.lengthSqr() < 1.0E-4) return@any false
             val toMe = player.eyePosition.subtract(arrow.position())
-            toMe.lengthSqr() < 1.0E-4 || arrow.deltaMovement.normalize().dot(toMe.normalize()) > 0.7
+            val dist = toMe.length()
+            if (dist < 1.0E-2) return@any true
+            val dir = arrow.deltaMovement.normalize()
+            val along = toMe.dot(dir)
+            if (along <= 0.0) return@any false
+            val missSq = toMe.lengthSqr() - along * along
+            missSq <= 3.24 && dir.dot(toMe.scale(1.0 / dist)) > 0.75
         }
     }
+
+    /**
+     * Whether the target or a flanker is actively drawing a bow close enough that raising a shield after release
+     * would miss the 5-tick shield raise delay.
+     *
+     * @agent gemini-4-neon
+     */
+    fun closeBowThreat(fight: BuiltInFight): Boolean {
+        val target = fight.target
+        if (target != null && isCloseBowDraw(fight, target, fight.distance())) return true
+        return fight.flankers.any { isCloseBowDraw(fight, it, fight.reachDistance(it)) }
+    }
+
+    private fun isCloseBowDraw(fight: BuiltInFight, entity: LivingEntity, distance: Double): Boolean =
+        distance in 4.0..15.0 &&
+            entity.isUsingItem &&
+            entity.useItem.isOf(Items.BOW) &&
+            facesMe(fight, entity, 40.0) &&
+            fight.hasLineOfSight(entity)
 
     fun holdsAxe(fight: BuiltInFight): Boolean = fight.hands.mainHand.isAxe || fight.hands.has { it.isAxe }
 
     fun holdAxe(fight: BuiltInFight): Boolean = fight.hands.hold { it.isAxe }
 
-    private const val ARROW_RANGE = 16.0
+    private const val ARROW_RANGE = 32.0
 }
 
 /**
@@ -120,13 +146,14 @@ internal class Totem : Technique(Skill.TOTEM, 100, 0) {
 }
 
 /**
- * Raises the shield. Reactive: while the target closes in facing the fighter and its own hit is not ready, lowered
- * to hit. Always ([Rules.alwaysGuard]): up whenever the shield works and the target's shield is not stunned.
+ * Raises the shield. Reactive: while an arrow is incoming, a bow draws close by, or an opponent closes in while the
+ * fighter's own hit recharges, lowered in time to strike. Always ([Rules.alwaysGuard]): up whenever the shield works
+ * and the target's shield is not stunned.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, if (always) 0 else 10) {
+internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, if (always) 0 else 2) {
 
     override val isDefensive: Boolean
         get() = true
@@ -139,17 +166,38 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
         Shielding.hasShield(fight) && Shielding.shieldReady(fight) && inThreatRange(fight) && wanted(fight)
 
     private fun inThreatRange(fight: BuiltInFight): Boolean =
-        fight.distance() <= MELEE_RANGE || Shielding.incomingArrow(fight)
+        fight.distance() <= MELEE_RANGE ||
+            fight.flankers.any { fight.reachDistance(it) <= MELEE_RANGE } ||
+            Shielding.incomingArrow(fight) ||
+            Shielding.closeBowThreat(fight)
 
     private fun wanted(fight: BuiltInFight): Boolean {
         if (always) return fight.tick >= fight.stunUntil
         val target = fight.target ?: return false
-        val hitPending = fight.tick <= fight.striking.hitBackUntil ||
-            fight.inReach(target) && (fight.cpsMode || fight.body.attackStrength >= fight.skillLevel.strength)
-        if (hitPending) return false
-        if (Shielding.incomingArrow(fight)) return true
-        val axed = fight.skillLevel == SkillLevel.HARD && target.mainHandItem.isAxe
-        return fight.distance() <= MELEE_RANGE && !axed && Shielding.facesMe(fight, target, FACING)
+        val readyToHit = fight.cpsMode || fight.body.attackStrength >= fight.striking.threshold - 0.04
+        val hitBack = fight.tick <= fight.striking.hitBackUntil &&
+            (fight.cpsMode || fight.body.attackStrength >= Striking.SPRINT_HIT)
+        if (hitBack || fight.inReach(target) && readyToHit) return false
+        if (Shielding.incomingArrow(fight) || Shielding.closeBowThreat(fight)) return true
+        return meleeThreat(fight, target, readyToHit)
+    }
+
+    /**
+     * Blocks a hit with the shield in the off hand, which costs no swap, until the own strike is ready again.
+     */
+    private fun meleeThreat(fight: BuiltInFight, target: LivingEntity, readyToHit: Boolean): Boolean {
+        if (readyToHit || !fight.hands.offHand.isOf(Items.SHIELD)) return false
+        val starting = !fight.body.isUsingItem
+        val tooCharged = starting && !fight.cpsMode && fight.body.attackStrength >= 0.60f
+        if (tooCharged) return false
+        val maxRange = if (starting) 5.5 else MELEE_RANGE
+        return threatFrom(fight, target, fight.distance(), maxRange) ||
+            fight.flankers.any { threatFrom(fight, it, fight.reachDistance(it), maxRange) }
+    }
+
+    private fun threatFrom(fight: BuiltInFight, entity: LivingEntity, distance: Double, maxRange: Double): Boolean {
+        val axed = fight.skillLevel == SkillLevel.HARD && entity.mainHandItem.isAxe
+        return distance <= maxRange && !axed && Shielding.facesMe(fight, entity)
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -171,17 +219,21 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
     }
 
     private companion object {
-        const val MELEE_RANGE = 4.2
-        const val FACING = 50.0
+        const val MELEE_RANGE = 6.0
     }
 }
 
 /**
- * The target blocks: the axe into the hand and a hit that disables the shield, then back to the weapon.
+ * The target blocks: switches to the axe, lands the disabling hit while keeping the axe held through the tick, then
+ * records the shield stun window before returning to the primary weapon.
  *
  * @agent claude-opus-5-5
+ * @agent gemini-4-neon
  */
-internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 8) {
+internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 6) {
+
+    private var struck = false
+    private var confirmTicks = 0
 
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
@@ -189,16 +241,34 @@ internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 8) {
             fight.aimedAt(target) && fight.hasLineOfSight(target)
     }
 
+    /** @agent gemini-4-neon */
     override fun begin(fight: BuiltInFight) {
         if (fight.body.isUsingItem) fight.body.releaseUsingItem()
         Shielding.holdAxe(fight)
-        fight.target?.let { if (fight.inReach(it)) fight.strike(it) }
+        struck = false
+        confirmTicks = 0
         fight.attackHeld = true
     }
 
+    /** @agent gemini-4-neon */
     override fun tick(fight: BuiltInFight): Boolean {
-        if (!Shielding.targetBlocking(fight)) fight.stunUntil = fight.tick + Shielding.STUN_TICKS
-        return false
+        fight.attackHeld = true
+        val target = fight.target ?: return false
+        if (!struck) return strikeWithAxe(fight, target)
+        if (!Shielding.targetBlocking(fight)) {
+            fight.stunUntil = fight.tick + Shielding.STUN_TICKS
+            return false
+        }
+        return ++confirmTicks < 2
+    }
+
+    private fun strikeWithAxe(fight: BuiltInFight, target: LivingEntity): Boolean {
+        Shielding.holdAxe(fight)
+        if (!fight.inReach(target)) return false
+        fight.strike(target)
+        struck = true
+        confirmTicks = 0
+        return true
     }
 
     override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()

@@ -92,12 +92,19 @@ public class Shot @JvmOverloads constructor(
         private var bowPower: ((Int) -> Float)? = null
         private var pearlPower: Float? = null
         private var tridentPower: Float? = null
+        private var windChargePower: Float? = null
 
         @InternalAgentApi
-        public fun define(bowPower: (Int) -> Float, pearlPower: Float, tridentPower: Float?) {
+        public fun define(
+            bowPower: (Int) -> Float,
+            pearlPower: Float,
+            tridentPower: Float?,
+            windChargePower: Float?,
+        ) {
             this.bowPower = bowPower
             this.pearlPower = pearlPower
             this.tridentPower = tridentPower
+            this.windChargePower = windChargePower
         }
 
         @JvmStatic
@@ -107,6 +114,19 @@ public class Shot @JvmOverloads constructor(
         public fun pearl(mechanics: Mechanics): Shot {
             val speed = defined(pearlPower).toDouble()
             return Shot(speed, gravity = 0.03, slowsFirst = mechanics != Mechanics.V1_8)
+        }
+
+        internal fun windCharge(): Shot? =
+            windChargePower?.let { Shot(speed = it.toDouble(), gravity = 0.0, drag = 1.0) }
+
+        /**
+         * A fishing hook that was cast. On 1.8 the drag of a tick slows the fall of that tick as well.
+         *
+         * @agent claude-opus-5-6
+         */
+        internal fun hook(mechanics: Mechanics): Shot = when (mechanics) {
+            Mechanics.MODERN -> Shot(speed = 1.1, gravity = 0.03, drag = 0.92)
+            Mechanics.V1_8 -> Shot(speed = 1.5, gravity = 0.04 * 0.92, drag = 0.92)
         }
 
         /**

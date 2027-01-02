@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-27",
+  "change": "fix(skills): harden BedWars, SkyWars, Blitz, map leads, and tunnel glide recovery",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 245615,
+        "cachedInput": 14639940,
+        "cacheWrite": 0,
+        "output": 56651
+      },
+      "usd": 4.1
+    }
+  ]
+}

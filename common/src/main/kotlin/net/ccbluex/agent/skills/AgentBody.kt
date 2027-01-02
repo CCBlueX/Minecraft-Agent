@@ -24,6 +24,7 @@ import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.entity.Player
 
 /**
@@ -127,3 +128,16 @@ public interface AgentBody : Body {
 
     public fun closeContainer()
 }
+
+/** @agent claude-opus-5-6 */
+internal fun AgentBody.closeOpenContainer() {
+    if (containerMenu != null) closeContainer()
+}
+
+/**
+ * The game version that judges what the body does, also where it joins a 1.8 server with a newer game.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val AgentBody.mechanics: Mechanics
+    get() = if (isCombat1_8) Mechanics.V1_8 else level.mechanics

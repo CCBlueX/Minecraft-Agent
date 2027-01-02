@@ -20,10 +20,13 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.HORIZONTAL_DIRECTIONS
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.voidrescue.VoidSafety
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Fluids
+import net.ccbluex.agent.world.isSolid
+import net.ccbluex.agent.world.isWall
 
 /**
  * Edge, lava and void-gap checks that keep [Footwork] from stepping or getting knocked into hazards without blocking
@@ -36,10 +39,6 @@ internal object EdgeGuard {
 
     const val VOID_DEPTH: Int = VoidSafety.VOID_DEPTH.toInt()
     private const val GROUND_DEPTH = 4
-    private const val STEP_DEPTH = 3
-    private const val CORNER_SIDE = 0.8
-    private const val KNOCKBACK_CARRY = 5.0
-    private val EDGE_DISTANCES = doubleArrayOf(1.5, 2.5, 3.5)
 
     fun hasFloor(level: Level, point: Vec3, depth: Int = GROUND_DEPTH): Boolean {
         val pos = BlockPos.containing(point)
@@ -47,7 +46,7 @@ internal object EdgeGuard {
         for (dy in 0..limit) {
             val below = pos.below(dy)
             if (isLava(level, below)) return false
-            if (isSolid(level, below) || !level.getFluidState(below).isEmpty) return true
+            if (level.isSolid(below) || !level.getFluidState(below).isEmpty) return true
         }
         return false
     }
@@ -57,7 +56,7 @@ internal object EdgeGuard {
         val length = way.length()
         if (length < 1.0) return false
         val unit = way.scale(1.0 / length)
-        val perp = Vec3(-unit.z, 0.0, unit.x).scale(CORNER_SIDE)
+        val perp = Vec3(-unit.z, 0.0, unit.x).scale(0.8)
         var step = 1.0
         while (step < length - 0.5) {
             val sample = here.add(unit.scale(step))
@@ -71,60 +70,99 @@ internal object EdgeGuard {
     }
 
     fun safeStep(level: Level, pos: Vec3, way: Vec3?): Boolean =
-        way == null || hasFloor(level, pos.add(way.scale(0.9)), STEP_DEPTH)
+        way == null || hasFloor(level, pos.add(way.scale(0.9)), 3)
 
-    fun guardEdges(fight: BuiltInFight, way: Vec3?) {
-        val level = fight.body.level
-        val player = fight.player
-        val at = player.position()
-        val velocity = player.deltaMovement.multiply(1.0, 0.0, 1.0)
-        val activeWay = way ?: velocity.takeIf { it.lengthSqr() > 0.0025 }?.normalize()
-        val edge = activeWay != null && !hasFloor(level, at.add(activeWay.scale(0.7)))
-        fight.sneak = fight.sneak || edge || player.onGround() && !hasFloor(level, at)
-        if (activeWay == null) return
-        if (edge) {
-            fight.forward = 0f
-            fight.strafe = 0f
-            fight.jump = false
-            fight.sprint = false
-            return
-        }
-        val side = Vec3(-activeWay.z, 0.0, activeWay.x).scale(0.6)
-        val narrow = !hasFloor(level, at.add(side), VOID_DEPTH) || !hasFloor(level, at.subtract(side), VOID_DEPTH)
-        if (narrow || EDGE_DISTANCES.any { !hasFloor(level, at.add(activeWay.scale(it)), VOID_DEPTH) }) {
-            fight.jump = false
-            fight.sprint = false
-        }
+    /** @agent claude-opus-5-6 */
+    fun canKnockOff(
+        attacker: Vec3, here: Vec3, carry: Double, hasGround: (Vec3) -> Boolean,
+        isWall: (Vec3) -> Boolean = { false },
+    ): Boolean {
+        val away = Vec3(here.x - attacker.x, 0.0, here.z - attacker.z)
+        return away.lengthSqr() >= 1e-4 &&
+            voidEdgeDistance(here, away.normalize(), carry, hasGround, isWall) < carry
     }
 
-    fun canKnockOff(attacker: Vec3, here: Vec3, hasGround: (Vec3) -> Boolean): Boolean {
-        val away = Vec3(here.x - attacker.x, 0.0, here.z - attacker.z)
-        if (away.lengthSqr() < 1e-4) return false
-        val unit = away.normalize()
+    /**
+     * Whether a one-block step-up stands ahead of [here] along horizontal unit vector [dir].
+     *
+     * @agent gemini-4-neon
+     */
+    fun hasStepUp(level: Level, here: Vec3, dir: Vec3): Boolean {
+        val feet = BlockPos.containing(here.add(dir.scale(0.8)))
+        return level.isSolid(feet) && !level.isSolid(feet.above()) && !level.isSolid(feet.above(2))
+    }
+
+    /**
+     * Whether stepping [distance] blocks along [direction] from [here] stays over solid ground rather than a void drop.
+     *
+     * @agent gemini-4-neon
+     */
+    fun hasFloorAlong(level: Level, here: Vec3, direction: Vec3, distance: Double): Boolean {
+        var step = 1.0
+        while (step <= distance) {
+            if (!hasFloor(level, here.add(direction.scale(step)), VOID_DEPTH)) return false
+            step += 1.0
+        }
+        return true
+    }
+
+    /**
+     * Distance up to [maxDistance] along [direction] from [here] before the first unblocked void drop.
+     *
+     * @agent gemini-4-neon
+     */
+    fun voidEdgeDistance(
+        here: Vec3,
+        direction: Vec3,
+        maxDistance: Double,
+        hasGround: (Vec3) -> Boolean,
+        isWall: (Vec3) -> Boolean = { false },
+    ): Double {
         var step = 0.5
-        while (step <= KNOCKBACK_CARRY) {
-            if (!hasGround(here.add(unit.scale(step)))) return true
+        while (step <= maxDistance) {
+            val probe = here.add(direction.scale(step))
+            if (isWall(probe)) return maxDistance
+            if (!hasGround(probe)) return step - 0.5
             step += 0.5
         }
-        return false
+        return maxDistance
     }
 
-    fun groundCentre(here: Vec3, hasGround: (Vec3) -> Boolean): Vec3? {
-        var x = 0.0
-        var z = 0.0
-        var count = 0
-        for (dx in -6..6) for (dz in -6..6) {
-            val point = here.add(dx.toDouble(), 0.0, dz.toDouble())
-            if (!hasGround(point)) continue
-            x += point.x
-            z += point.z
-            count++
+    /**
+     * Shortest distance from [point] to an unblocked void drop across eight directions, capped at [maxDistance].
+     *
+     * @agent gemini-4-neon
+     */
+    fun nearestVoidDistance(level: Level, point: Vec3, maxDistance: Double): Double = nearestVoidDistance(
+        point, maxDistance, { hasFloor(level, it, VOID_DEPTH) }, { level.isWall(it) },
+    )
+
+    fun nearestVoidDistance(
+        point: Vec3, maxDistance: Double, hasGround: (Vec3) -> Boolean, isWall: (Vec3) -> Boolean = { false },
+    ): Double {
+        var nearest = maxDistance
+        for (direction in HORIZONTAL_DIRECTIONS) {
+            var step = 1.0
+            while (step <= nearest) {
+                val sample = point.add(direction.scale(step))
+                if (isWall(sample)) break
+                if (!hasGround(sample)) {
+                    nearest = minOf(nearest, step - 0.5)
+                    break
+                }
+                step += 1.0
+            }
         }
-        return if (count == 0) null else Vec3(x / count, here.y, z / count)
+        return nearest
     }
 
-    fun isSolid(level: Level, pos: BlockPos): Boolean =
-        !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
+    /**
+     * Whether a sprint hit from [here] would knock [target] off a void edge.
+     *
+     * @agent gemini-4-neon
+     */
+    fun canKnockOffTarget(level: Level, here: Vec3, target: Vec3): Boolean =
+        canKnockOff(here, target, 4.5, { hasFloor(level, it, VOID_DEPTH) }, { level.isWall(it) })
 
     private fun isLava(level: Level, pos: BlockPos): Boolean =
         level.getFluidState(pos).type.isSame(Fluids.LAVA)

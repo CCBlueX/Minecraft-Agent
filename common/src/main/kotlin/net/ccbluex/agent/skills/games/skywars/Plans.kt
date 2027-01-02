@@ -222,7 +222,9 @@ internal object Plans {
         return when {
             s.middleChests.isNotEmpty() && isReadyForMiddle(s) -> {
                 val needs = ((20 - s.gear) * 1.5).coerceIn(-15.0, 15.0)
-                val score = 45 + 50 * p.greed + needs - danger * (10 + 15 * p.caution) - cautionPenalty(s, p)
+                val unarmoredRisk = if (!s.hasArmor || !s.hasWeapon) danger * 25.0 else 0.0
+                val score = 45 + 50 * p.greed + needs - danger * (10 + 15 * p.caution) -
+                    unarmoredRisk - cautionPenalty(s, p)
                 Plan(Activity.MIDDLE, score, point = middle.point, chests = s.middleChests, reason = "chests")
             }
             s.middleChests.isEmpty() && refill != null && refill in 0 until REFILL_WAIT -> {
@@ -260,7 +262,8 @@ internal object Plans {
     private fun isIslandReady(s: Situation): Boolean =
         (s.ownChests.isEmpty() || (s.looted && s.blocks >= RUSH_BLOCKS)) && s.hasWeapon && s.hasArmor
 
-    private fun isReadyForMiddle(s: Situation): Boolean = isIslandReady(s) && s.blocks >= READY_BLOCKS
+    private fun isReadyForMiddle(s: Situation): Boolean =
+        (isIslandReady(s) || s.looted && s.ownChests.isEmpty()) && s.blocks >= READY_BLOCKS
 
     private fun isReadyToHunt(s: Situation, foe: Foe): Boolean =
         isIslandReady(s) && (s.blocks >= READY_BLOCKS || s.pearls > 0 || (foe.reachable && s.ownChests.isEmpty()))

@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-29",
+  "change": "fix(skills): refine ranged lead, shield guard, axe break, and outnumbered combat",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 939357,
+        "cachedInput": 53644416,
+        "cacheWrite": 0,
+        "output": 114047
+      },
+      "usd": 13.98
+    }
+  ]
+}

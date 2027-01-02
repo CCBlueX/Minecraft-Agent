@@ -249,6 +249,23 @@ class BowTest {
         }
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a half drawn bow shoots before it is put away`() {
+        for ((drawTicks, shots) in mapOf(5 to 0, 14 to 1)) {
+            val duel = Duel(1)
+            duel.shooter.inventory.setItem(2, ItemStack(Items.IRON_SWORD))
+            val target = duel.level.player(TestWorld.feet(20, 1, 0)).toAgent()
+            duel.fight.engage(target)
+            while (duel.drawnFor < drawTicks) duel.tick(target)
+            duel.fight.damaged(duel.agent, duel.level.player(TestWorld.feet(0, 1, 4)).toAgent())
+            duel.tick(target)
+            assertEquals(shots, duel.arrows.size, "after $drawTicks ticks")
+        }
+    }
+
     @Test
     fun `a shaky hand does not hold the bow up`() {
         for ((skillLevel, draw) in mapOf(SkillLevel.NORMAL to 26, SkillLevel.EASY to 32)) {

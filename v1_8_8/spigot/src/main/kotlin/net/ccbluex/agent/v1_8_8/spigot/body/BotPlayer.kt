@@ -123,8 +123,14 @@ internal class BotPlayer(world: WorldServer, profile: GameProfile, private val p
         aI = yaw
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
     fun moveTo(x: Double, y: Double, z: Double, yaw: Float, pitch: Float) {
         setLocation(x, y, z, yaw, pitch)
+        P = x
+        Q = y
+        R = z
         look(yaw, pitch)
         if (anchored) anchor()
     }

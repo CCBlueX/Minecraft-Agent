@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-27",
+  "change": "fix(navigation): stabilize staged long-distance routing across water, canyons, and climbs",
+  "tool": "antigravity",
+  "models": [
+    {
+      "model": "gemini-4-neon",
+      "provider": "google",
+      "tokens": {
+        "input": 1117352,
+        "cachedInput": 90543698,
+        "cacheWrite": 0,
+        "output": 134861
+      },
+      "usd": 21.96
+    }
+  ]
+}

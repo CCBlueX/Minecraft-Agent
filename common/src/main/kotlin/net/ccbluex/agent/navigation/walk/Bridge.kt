@@ -72,22 +72,66 @@ internal class Bridge(steps: List<Step>, val start: Int, val end: Int) {
         private const val STRAIGHT_ON = 30f
 
         /**
-         * The bridge [index] of [steps] is part of, null if that step is none.
+         * Minimum consecutive steps on both sides of a direction change to split a bridge at a corner rather than
+         * keeping a diagonal staircase together.
+         */
+        private const val CORNER_RUN = 2
+
+        /**
+         * The bridge [index] of [steps] is part of, null if that step is none. Splits multi-turn bridges into
+         * straight legs at corners while keeping diagonal staircases together.
+         *
+         * @agent claude-opus-5-5
+         * @agent gemini-4-neon
          */
         fun at(steps: List<Step>, index: Int): Bridge? {
             if (!steps[index].crossesGap) {
                 return null
             }
+            var spanStart = index
+            while (spanStart > 0 && steps[spanStart - 1].crossesGap) {
+                spanStart--
+            }
+            var spanEnd = index + 1
+            while (spanEnd < steps.size && steps[spanEnd].crossesGap) {
+                spanEnd++
+            }
             var start = index
-            while (start > 0 && steps[start - 1].crossesGap) {
+            while (start > spanStart && !splitsAt(steps, spanStart, spanEnd, start)) {
                 start--
             }
             var end = index + 1
-            while (end < steps.size && steps[end].crossesGap) {
+            while (end < spanEnd && !splitsAt(steps, spanStart, spanEnd, end)) {
                 end++
             }
             return Bridge(steps, start, end)
         }
+
+        private fun splitsAt(steps: List<Step>, spanStart: Int, spanEnd: Int, boundary: Int): Boolean {
+            val prevDir = stepDirection(steps[boundary - 1])
+            val nextDir = stepDirection(steps[boundary])
+            if (prevDir == nextDir) {
+                return false
+            }
+            if (prevDir.x == -nextDir.x && prevDir.z == -nextDir.z) {
+                return true
+            }
+            var prevRun = 0
+            var i = boundary - 1
+            while (i >= spanStart && stepDirection(steps[i]) == prevDir) {
+                prevRun++
+                i--
+            }
+            var nextRun = 0
+            var j = boundary
+            while (j < spanEnd && stepDirection(steps[j]) == nextDir) {
+                nextRun++
+                j++
+            }
+            return prevRun >= CORNER_RUN && nextRun >= CORNER_RUN
+        }
+
+        private fun stepDirection(step: Step) = BlockPos(step.to.x - step.from.x, 0, step.to.z - step.from.z)
 
         private val Step.crossesGap: Boolean
             get() = isBridge || isRisingBridge

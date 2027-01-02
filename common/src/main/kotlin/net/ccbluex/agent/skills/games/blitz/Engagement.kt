@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.games.blitz
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.terrain.Terrain
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.fight.Fight
 import net.ccbluex.agent.skills.fight.OutnumberedPlan
 import net.ccbluex.agent.skills.games.WayCost
@@ -132,13 +133,15 @@ internal fun Round.chase(choice: Choice.Hunt) {
 internal fun Round.engage(): Boolean {
     val retreat = outnumbered.plan as? OutnumberedPlan.Retreat
     if (retreat != null) {
+        agent.body.closeOpenContainer()
         stopFight("outnumbered")
         agent.walkTo(retreat.point, RETREAT_RADIUS)
         goal = "Backing away from a group"
         return true
     }
     val fight = agent.skills.fight
-    if (!isArmed || fight == null) return evade()
+    val finalDuel = phase == Phase.DEATHMATCH && pickChest { true } == null && targets.around().size <= 1
+    if (!isArmed && !finalDuel || fight == null) return evade()
     val equipped = phase == Phase.DEATHMATCH || isEquipped
     val current = targets.around()
         .filter {
@@ -162,6 +165,7 @@ private fun Round.engageTarget(fight: Fight, current: Player?): Boolean {
         return true
     }
     calmTicks = 0
+    agent.body.closeOpenContainer()
     if (current !== opponent) startFight(current)
     fight.engage(current)
     goal = "Fighting " + current.scoreboardName
@@ -182,6 +186,7 @@ private fun Round.evade(): Boolean {
     val away = if (threats.isEmpty()) null else outnumbered.retreatPoint(agent, threats)
     val fight = agent.skills.fight
     if (closest != null && away == null && fight != null && closest.distanceTo(player) <= CORNERED_RANGE) {
+        agent.body.closeOpenContainer()
         if (closest !== opponent) startFight(closest)
         calmTicks = 0
         fight.engage(closest)
@@ -193,6 +198,7 @@ private fun Round.evade(): Boolean {
         evading = false
         return false
     }
+    agent.body.closeOpenContainer()
     if (!evading) {
         evading = true
         agent.decide("evade", 0.0, playerLabel(closest) + if (isArmed) " under-equipped" else " unarmed")
@@ -208,9 +214,10 @@ private fun Round.evade(): Boolean {
  * From LiquidBounce: [GameBotBlitz.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/games/GameBotBlitz.kt#L759-L767)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 private fun Round.isThreat(other: Player): Boolean {
-    val step = other.position().subtract(other.xo, other.yo, other.zo)
+    val step = other.position().subtract(other.oldPosition())
     val toAgent = player.position().subtract(other.position()).normalize()
     return isThreat(other.distanceTo(player).toDouble(), step.dot(toAgent), evading)
 }

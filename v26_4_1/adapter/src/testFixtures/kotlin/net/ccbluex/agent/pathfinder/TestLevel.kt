@@ -29,6 +29,7 @@ import net.minecraft.core.particles.ExplosionParticleInfo
 import net.minecraft.core.particles.ParticleOptions
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.RegistryDataLoader
+import net.minecraft.resources.ResourceKey
 import net.minecraft.server.RegistryLayer
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.repository.ServerPacksSource
@@ -62,6 +63,7 @@ import net.minecraft.world.level.chunk.ChunkAccess
 import net.minecraft.world.level.chunk.ChunkSource
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
+import net.minecraft.world.level.dimension.DimensionType
 import net.minecraft.world.level.entity.LevelEntityGetter
 import net.minecraft.world.level.gameevent.GameEvent
 import net.minecraft.world.level.levelgen.Heightmap
@@ -93,11 +95,16 @@ import net.ccbluex.agent.math.Vec3 as AgentVec3
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class TestLevel @JvmOverloads constructor(private val world: TestWorld, isClientSide: Boolean = false) : Level(
+public class TestLevel @JvmOverloads constructor(
+    private val world: TestWorld,
+    dimensionType: ResourceKey<DimensionType> = BuiltinDimensionTypes.OVERWORLD,
+    isClientSide: Boolean = false,
+    attributes: EnvironmentAttributeSystem.Builder.() -> Unit = {},
+) : Level(
     LEVEL_DATA,
     Level.OVERWORLD,
     registries,
-    registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(BuiltinDimensionTypes.OVERWORLD),
+    registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(dimensionType),
     isClientSide,
     0,
 ) {
@@ -106,7 +113,10 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
     private val border = WorldBorder()
     private val plains: Holder<Biome> = registries.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS)
     private val tickRates = TickRateManager()
-    private val attributes = EnvironmentAttributeSystem.builder().build()
+    private val attributes = EnvironmentAttributeSystem.builder()
+        .addConstantLayer(dimensionType().attributes())
+        .apply(attributes)
+        .build()
 
     /**
      * @agent claude-opus-5-6
@@ -150,6 +160,7 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
             override fun gameMode(): GameType = GameType.SURVIVAL
         }
         player.snapTo(feet.toMinecraft(), yRot, 0f)
+        player.yHeadRot = yRot
         player.setOnGround(true)
         add(player)
         return player
@@ -182,7 +193,7 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
     override fun isLoaded(pos: BlockPos): Boolean = true
 
     override fun getEntities(except: Entity?, box: AABB, predicate: Predicate<in Entity>): List<Entity> =
-        members.filter { it !== except && it.boundingBox.intersects(box) && predicate.test(it) }
+        members.filter { it !== except && !it.isRemoved && it.boundingBox.intersects(box) && predicate.test(it) }
 
     override fun setBlock(pos: BlockPos, state: BlockState, flags: Int, maxUpdateDepth: Int): Boolean = false
 
@@ -248,6 +259,8 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
 
     override fun getEntity(id: Int): Entity? = members.firstOrNull { it.id == id }
 
+    override fun getEntity(id: UUID): Entity? = members.firstOrNull { it.uuid == id }
+
     override fun dragonParts(): Collection<EnderDragonPart> = emptyList()
 
     override fun tickRateManager(): TickRateManager = tickRates
@@ -273,7 +286,7 @@ public class TestLevel @JvmOverloads constructor(private val world: TestWorld, i
 
     override fun getFluidTicks(): LevelTickAccess<Fluid> = BlackholeTickAccess.emptyLevelList()
 
-    override fun players(): List<Player> = members.filterIsInstance<Player>()
+    override fun players(): List<Player> = members.filterIsInstance<Player>().filterNot(Entity::isRemoved)
 
     override fun getWorldBorder(): WorldBorder = border
 

@@ -45,6 +45,9 @@ public class Skills @JvmOverloads constructor(
     public val voidRescue: VoidRescue? = null,
 ) {
 
+    /** @agent claude-opus-5-6 */
+    public fun withFight(fight: Fight?): Skills = Skills(fight, eat, loot, gear, shop, voidRescue)
+
     public companion object {
 
         /**

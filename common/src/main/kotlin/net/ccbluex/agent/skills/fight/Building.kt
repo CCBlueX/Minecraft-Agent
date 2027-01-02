@@ -27,6 +27,7 @@ import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.isSolid
 import kotlin.math.abs
 
 /**
@@ -35,9 +36,6 @@ import kotlin.math.abs
  * @agent claude-opus-5-5
  */
 internal object Building {
-
-    fun solid(fight: BuiltInFight, pos: BlockPos): Boolean =
-        !fight.body.level.getBlockState(pos).getCollisionShape(fight.body.level, pos).isEmpty
 
     fun air(fight: BuiltInFight, pos: BlockPos): Boolean = fight.body.level.getBlockState(pos).isAir
 
@@ -59,7 +57,7 @@ internal object Building {
      */
     fun landing(fight: BuiltInFight, entity: Entity): BlockPos {
         var cell = entity.blockPosition()
-        repeat(LANDING_DEPTH) { if (!solid(fight, cell.below())) cell = cell.below() }
+        repeat(LANDING_DEPTH) { if (!fight.body.level.isSolid(cell.below())) cell = cell.below() }
         return cell
     }
 
@@ -102,10 +100,10 @@ internal object Building {
     fun wall(fight: BuiltInFight, point: Vec3, level: Int): Boolean? {
         val here = fight.player.blockPosition()
         val cell = here.relative(towards(fight.player.position(), point)).above(level)
-        if (solid(fight, cell)) return true
+        if (fight.body.level.isSolid(cell)) return true
         if (!fight.mayPlace(cell)) return false
         val below = cell.below()
-        if (!solid(fight, below) || !fight.hands.hold { it.isBuildingBlock }) return false
+        if (!fight.body.level.isSolid(below) || !fight.hands.hold { it.isBuildingBlock }) return false
         fight.lookAt(top(below), 3.0)
         if (!fight.navigator.canClick(below, Direction.UP)) return null
         return placeOn(fight, below, Direction.UP)

@@ -263,3 +263,18 @@ public class BlockHitResult(
 public class EntityHitResult(public val entity: Entity, location: Vec3) : HitResult(location) {
     override val type: Type get() = Type.ENTITY
 }
+
+/**
+ * Whether the block at [pos] collides.
+ *
+ * @agent claude-opus-5-5
+ */
+internal fun BlockGetter.isSolid(pos: BlockPos): Boolean = !getBlockState(pos).getCollisionShape(this, pos).isEmpty
+
+/**
+ * Whether the blocks at [point] and above it, where feet and head would be, both collide.
+ *
+ * @agent gemini-4-neon
+ */
+internal fun BlockGetter.isWall(point: Vec3): Boolean =
+    BlockPos.containing(point).let { isSolid(it) && isSolid(it.above()) }

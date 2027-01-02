@@ -36,7 +36,7 @@ import kotlin.math.sqrt
 
 /**
  * An arrow that leaves a [shooter], its eyes at [eye] then, along a view still to be found. It starts at [source] with
- * the speed of [shot], and the server adds the [movement] of the shooter.
+ * the speed of [shot], and the server adds the [movement] of the shooter and counts hits by its [mechanics].
  *
  * From LiquidBounce: [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L33-L152)
  */
@@ -46,6 +46,7 @@ internal class Launch(
     val eye: Vec3,
     val source: Vec3,
     private val shot: Shot,
+    private val mechanics: Mechanics,
     private val movement: Vec3 = Vec3.ZERO,
 ) {
 
@@ -55,30 +56,33 @@ internal class Launch(
 
     fun arrivalOf(flight: Flight): Vec3 = source.add(shot.offsetAfter(flight.ticks, velocity(flight)))
 
+    /**
+     * @agent claude-opus-5-6
+     */
     fun hitMap(target: AimTarget, flight: Flight) = HitMap(
         direction = shot.velocityAfter(flight.ticks, velocity(flight)).normalize(),
         places = target.placesAfter(flight.ticks),
         height = target.height,
         halfWidth = target.halfWidth,
-        margin = marginAfter(flight.ticks, level.mechanics),
+        margin = marginAfter(flight.ticks, mechanics),
         spread = spreadAt(flight.ticks),
     )
 
     /**
-     * The flattest flight to [point], null when it is out of reach.
+     * The flattest flight to what is at [point] now and moves by [motion] a tick, null when it is out of reach.
      *
      * From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L180-L262)
      *
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    fun flightTo(point: Vec3): Flight? {
+    fun flightTo(point: Vec3, motion: Vec3 = Vec3.ZERO): Flight? {
         if (!point.x.isFinite() || !point.y.isFinite() || !point.z.isFinite()) {
             return null
         }
         var early = 0.1
         var late = 0.5
-        while (neededVelocity(point, late).length() > shot.speed) {
+        while (neededVelocity(point, motion, late).length() > shot.speed) {
             early = late
             late = if (late < 1.0) 2.0 else late + 1.0
             if (late > Trajectory.TICKS) {
@@ -87,14 +91,14 @@ internal class Launch(
         }
         repeat(18) {
             val middle = 0.5 * (early + late)
-            if (neededVelocity(point, middle).length() > shot.speed) {
+            if (neededVelocity(point, motion, middle).length() > shot.speed) {
                 early = middle
             } else {
                 late = middle
             }
         }
         val ticks = 0.5 * (early + late)
-        val velocity = neededVelocity(point, ticks)
+        val velocity = neededVelocity(point, motion, ticks)
         val rotation = ViewRotation.fromVector(velocity)
         return Flight(rotation, ticks).takeIf {
             abs(velocity.length() / shot.speed - 1.0) in 0.0..0.05 &&
@@ -102,8 +106,11 @@ internal class Launch(
         }
     }
 
-    private fun neededVelocity(point: Vec3, ticks: Double): Vec3 =
-        shot.velocityFor(point.subtract(source), ticks).subtract(movement)
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun neededVelocity(point: Vec3, motion: Vec3, ticks: Double): Vec3 =
+        shot.velocityFor(point.fma(ticks, motion).subtract(source), ticks).subtract(movement)
 
     /**
      * Whether an arrow on this [flight] gets through: 0 when a block is in its way, else more the more sides are free

@@ -2088,6 +2088,7 @@ public final class net/ccbluex/agent/skills/Skills {
 	public final fun getLoot ()Lnet/ccbluex/agent/skills/loot/Loot;
 	public final fun getShop ()Lnet/ccbluex/agent/skills/shop/Shop;
 	public final fun getVoidRescue ()Lnet/ccbluex/agent/skills/voidrescue/VoidRescue;
+	public final fun withFight (Lnet/ccbluex/agent/skills/fight/Fight;)Lnet/ccbluex/agent/skills/Skills;
 }
 
 public final class net/ccbluex/agent/skills/Skills$Companion {
@@ -2327,10 +2328,28 @@ public final class net/ccbluex/agent/skills/fight/Area$Companion {
 	public final fun sphere (Lnet/ccbluex/agent/math/Vec3;D)Lnet/ccbluex/agent/skills/fight/Area;
 }
 
+public final class net/ccbluex/agent/skills/fight/Blast {
+	public final fun getPosition ()Lnet/ccbluex/agent/math/Vec3;
+	public final fun getSelfDistance ()D
+	public final fun getTarget ()Lnet/ccbluex/agent/world/entity/LivingEntity;
+	public final fun getTargetDistance ()D
+	public final fun isCovered ()Z
+	public final fun isExposed ()Z
+}
+
+public final class net/ccbluex/agent/skills/fight/Factor {
+	public fun <init> (Ljava/lang/String;DLjava/util/function/ToDoubleFunction;)V
+	public final fun getName ()Ljava/lang/String;
+	public final fun getWeight ()D
+	public final fun of (Ljava/lang/Object;)D
+	public final fun withWeight (D)Lnet/ccbluex/agent/skills/fight/Factor;
+}
+
 public abstract interface class net/ccbluex/agent/skills/fight/Fight {
 	public static final field Companion Lnet/ccbluex/agent/skills/fight/Fight$Companion;
 	public static fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;)Lnet/ccbluex/agent/skills/fight/Fight;
 	public static fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;)Lnet/ccbluex/agent/skills/fight/Fight;
+	public static fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;Lnet/ccbluex/agent/skills/fight/Tactics;)Lnet/ccbluex/agent/skills/fight/Fight;
 	public fun damaged (Lnet/ccbluex/agent/skills/Agent;Lnet/ccbluex/agent/world/entity/Entity;)V
 	public abstract fun disengage ()V
 	public abstract fun engage (Lnet/ccbluex/agent/world/entity/LivingEntity;)V
@@ -2344,7 +2363,28 @@ public abstract interface class net/ccbluex/agent/skills/fight/Fight {
 public final class net/ccbluex/agent/skills/fight/Fight$Companion {
 	public final fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;)Lnet/ccbluex/agent/skills/fight/Fight;
 	public final fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;)Lnet/ccbluex/agent/skills/fight/Fight;
+	public final fun builtIn (Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;Lnet/ccbluex/agent/skills/fight/Tactics;)Lnet/ccbluex/agent/skills/fight/Fight;
 	public static synthetic fun builtIn$default (Lnet/ccbluex/agent/skills/fight/Fight$Companion;Lnet/ccbluex/agent/skills/AgentBody;Lnet/ccbluex/agent/skills/SkillLevel;Lnet/ccbluex/agent/skills/Personality;Lnet/ccbluex/agent/skills/fight/Rules;ILjava/lang/Object;)Lnet/ccbluex/agent/skills/fight/Fight;
+}
+
+public final class net/ccbluex/agent/skills/fight/Maneuver {
+	public final fun distanceTo (Lnet/ccbluex/agent/world/entity/LivingEntity;)D
+	public final fun getForward ()I
+	public final fun getPosition ()Lnet/ccbluex/agent/math/Vec3;
+	public final fun getSituation ()Lnet/ccbluex/agent/skills/fight/Situation;
+	public final fun getStrafe ()I
+	public final fun isWeaving ()Z
+}
+
+public final class net/ccbluex/agent/skills/fight/Opponent {
+	public final fun getDistance ()D
+	public final fun getEntity ()Lnet/ccbluex/agent/world/entity/LivingEntity;
+	public final fun getLife ()D
+	public final fun getReach ()D
+	public final fun isAtEdge ()Z
+	public final fun isEngaged ()Z
+	public final fun isInReach ()Z
+	public final fun isVulnerable ()Z
 }
 
 public final class net/ccbluex/agent/skills/fight/Outnumbered {
@@ -2453,6 +2493,18 @@ public final class net/ccbluex/agent/skills/fight/Rules$Strafe : java/lang/Enum 
 	public static fun values ()[Lnet/ccbluex/agent/skills/fight/Rules$Strafe;
 }
 
+public final class net/ccbluex/agent/skills/fight/Situation {
+	public final fun getBlasts ()Ljava/util/List;
+	public final fun getLevel ()Lnet/ccbluex/agent/world/Level;
+	public final fun getOpponents ()Ljava/util/List;
+	public final fun getOthers ()Ljava/util/List;
+	public final fun getRange ()D
+	public final fun getRules ()Lnet/ccbluex/agent/skills/fight/Rules;
+	public final fun getTarget ()Lnet/ccbluex/agent/world/entity/LivingEntity;
+	public final fun hasGround (Lnet/ccbluex/agent/math/Vec3;)Z
+	public final fun isReady ()Z
+}
+
 public final class net/ccbluex/agent/skills/fight/Skill : java/lang/Enum {
 	public static final field ANCHOR Lnet/ccbluex/agent/skills/fight/Skill;
 	public static final field BLOCK_PEARL Lnet/ccbluex/agent/skills/fight/Skill;
@@ -2503,6 +2555,20 @@ public final class net/ccbluex/agent/skills/fight/Stats {
 }
 
 public final class net/ccbluex/agent/skills/fight/Stats$Companion {
+}
+
+public final class net/ccbluex/agent/skills/fight/Tactics {
+	public static final field Companion Lnet/ccbluex/agent/skills/fight/Tactics$Companion;
+	public static final field DEFAULT Lnet/ccbluex/agent/skills/fight/Tactics;
+	public final fun getBlasts ()Ljava/util/List;
+	public final fun getMoves ()Ljava/util/List;
+	public final fun getTargets ()Ljava/util/List;
+	public final fun withBlasts (Ljava/util/List;)Lnet/ccbluex/agent/skills/fight/Tactics;
+	public final fun withMoves (Ljava/util/List;)Lnet/ccbluex/agent/skills/fight/Tactics;
+	public final fun withTargets (Ljava/util/List;)Lnet/ccbluex/agent/skills/fight/Tactics;
+}
+
+public final class net/ccbluex/agent/skills/fight/Tactics$Companion {
 }
 
 public final class net/ccbluex/agent/skills/fight/Targets {
@@ -3696,6 +3762,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public fun noBlockCollision (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Z
 	public fun placedState (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/BlockHitResult;Lnet/ccbluex/agent/math/ViewRotation;)Lnet/ccbluex/agent/world/block/BlockState;
 	public abstract fun players ()Ljava/util/List;
+	public fun respawnAnchorWorks (Lnet/ccbluex/agent/math/BlockPos;)Z
 	public abstract fun signs (II)Ljava/util/Map;
 	public abstract fun snapshot (IIIIII)Lnet/ccbluex/agent/world/LevelBlocks;
 }
@@ -3951,6 +4018,7 @@ public final class net/ccbluex/agent/world/block/Blocks {
 	public static final field RED_SANDSTONE Lnet/ccbluex/agent/world/block/Block;
 	public static final field RESPAWN_ANCHOR Lnet/ccbluex/agent/world/block/Block;
 	public static final field SANDSTONE Lnet/ccbluex/agent/world/block/Block;
+	public static final field SCAFFOLDING Lnet/ccbluex/agent/world/block/Block;
 	public static final field SLIME_BLOCK Lnet/ccbluex/agent/world/block/Block;
 	public static final field SOUL_CAMPFIRE Lnet/ccbluex/agent/world/block/Block;
 	public static final field STICKY_PISTON Lnet/ccbluex/agent/world/block/Block;
@@ -4310,6 +4378,7 @@ public abstract interface class net/ccbluex/agent/world/entity/LivingEntity : ne
 	public fun getServerRotation ()Lnet/ccbluex/agent/math/ViewRotation;
 	public abstract fun getSwingAnimation (F)F
 	public abstract fun getUseItem ()Lnet/ccbluex/agent/world/item/ItemStack;
+	public fun getUseItemRemainingTicks ()I
 	public abstract fun hasEffect (Lnet/ccbluex/agent/world/entity/MobEffect;)Z
 	public abstract fun hasLineOfSight (Lnet/ccbluex/agent/world/entity/Entity;)Z
 	public abstract fun isBlocking ()Z
@@ -4338,6 +4407,7 @@ public abstract interface class net/ccbluex/agent/world/entity/MinecartTNT : net
 }
 
 public abstract interface class net/ccbluex/agent/world/entity/Mob : net/ccbluex/agent/world/entity/LivingEntity {
+	public fun getAttackReach ()D
 	public abstract fun isLeashed ()Z
 }
 

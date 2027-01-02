@@ -54,8 +54,8 @@ class AgentBodyTest {
     fun `an arrow gets the movement of its shooter, but no fall from one on the ground`() {
         handle.setDeltaMovement(0.2, -0.08, 0.1)
         handle.setOnGround(true)
-        assertEquals(Vec3(0.2, 0.0, 0.1), body.player.launchMovement)
+        assertEquals(Vec3(0.2, 0.0, 0.1), body.player.launchMovement())
         handle.setOnGround(false)
-        assertEquals(Vec3(0.2, -0.08, 0.1), body.player.launchMovement)
+        assertEquals(Vec3(0.2, -0.08, 0.1), body.player.launchMovement())
     }
 }

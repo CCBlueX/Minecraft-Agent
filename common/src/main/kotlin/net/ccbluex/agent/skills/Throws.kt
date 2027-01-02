@@ -82,7 +82,7 @@ internal object Throws {
      */
     fun pearlRotation(world: BlockGetter, player: Player, to: Vec3, entities: List<Entity>): ViewRotation? {
         val eye = player.eyePosition.add(player.deltaMovement)
-        return pearlRotation(world, pearl(player), eye, player.launchMovement, to, boxes(player, entities))
+        return pearlRotation(world, pearl(player), eye, player.launchMovement(), to, boxes(player, entities))
     }
 
     fun pearlRotation(
@@ -117,7 +117,7 @@ internal object Throws {
         to: Vec3,
         entities: List<Entity>,
     ): Boolean {
-        val motion = player.launchMovement
+        val motion = player.launchMovement()
         val obstacles = boxes(player, entities)
         val landing = pearlLanding(world, pearl(player), player.eyePosition, motion, rotation, to.y, obstacles)
             ?: return false
@@ -133,7 +133,7 @@ internal object Throws {
      */
     fun pearlToGround(world: BlockGetter, player: Player, towards: Vec3, entities: List<Entity>): ViewRotation? {
         val eye = player.eyePosition.add(player.deltaMovement)
-        val motion = player.launchMovement
+        val motion = player.launchMovement()
         val obstacles = boxes(player, entities)
         val lowest = minOf(player.y, towards.y)
         val pearl = pearl(player)
@@ -159,7 +159,8 @@ internal object Throws {
      */
     fun pearlAway(world: BlockGetter, player: Player, from: Vec3, min: Double, entities: List<Entity>): ViewRotation? {
         val eye = player.eyePosition.add(player.deltaMovement)
-        return pearlAway(world, pearl(player), eye, player.launchMovement, player.y, from, min, boxes(player, entities))
+        val obstacles = boxes(player, entities)
+        return pearlAway(world, pearl(player), eye, player.launchMovement(), player.y, from, min, obstacles)
     }
 
     fun pearlAway(
@@ -199,7 +200,7 @@ internal object Throws {
      * Whether a pearl thrown along [rotation] now brings [player] onto any ground.
      */
     fun pearlLands(world: BlockGetter, player: Player, rotation: ViewRotation, entities: List<Entity>): Boolean {
-        val motion = player.launchMovement
+        val motion = player.launchMovement()
         val obstacles = boxes(player, entities)
         return pearlLanding(world, pearl(player), player.eyePosition, motion, rotation, player.y, obstacles) != null
     }

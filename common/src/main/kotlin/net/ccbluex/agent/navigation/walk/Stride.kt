@@ -82,7 +82,7 @@ internal class Stride {
         if (isConsecutive && player.isSprinting == pressedSprint && canMeasure(player, speed)) {
             val pushed = Mth.length(position.x - last.x - carried.x, position.z - last.z - carried.z)
             val vanilla = speed * INPUT_SCALE
-            if (vanilla > 0.0 && pushed > vanilla * MIN_SHARE) {
+            if (vanilla > 0.0 && pushed > vanilla * MIN_SHARE && pushed <= vanilla * MAX_FACTOR) {
                 factor = (factor + (pushed / vanilla - factor) * WEIGHT).coerceIn(MIN_FACTOR, MAX_FACTOR)
             }
         }
@@ -92,6 +92,30 @@ internal class Stride {
         wasCrouching = player.isCrouching
         lastSpeed = speed
         lastTick = player.tickCount
+    }
+
+    /**
+     * Drops the previous tick's sample so an intervening teleport is not measured, while keeping [factor].
+     *
+     * @agent gemini-4-neon
+     */
+    fun resetSample() {
+        lastPosition = null
+        carried = Vec3.ZERO
+        moved = Vec3.ZERO
+        wasOnGround = false
+        wasCrouching = false
+        lastSpeed = 0.0
+    }
+
+    /**
+     * Resets both the previous sample and the measured [factor], as after a server setback.
+     *
+     * @agent gemini-4-neon
+     */
+    fun reset() {
+        factor = 1.0
+        resetSample()
     }
 
     private fun canMeasure(player: Player, speed: Double): Boolean =
@@ -114,9 +138,14 @@ internal class Stride {
     /**
      * Whether the move just made was a plain walk on ground of normal friction, which vanilla pushes at the
      * movement speed.
+     *
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun walksPlainly(player: Player): Boolean {
-        if (!player.onGround() || player.horizontalCollision || player.isInWater || player.onClimbable()) {
+        if (!player.onGround() || player.horizontalCollision || player.isInWater || player.onClimbable() ||
+            player.hurtTime > 0
+        ) {
             return false
         }
         if (player.isCrouching || player.isUsingItem) {

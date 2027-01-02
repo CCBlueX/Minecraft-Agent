@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockKind
+import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.entity.ArmorStand
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
@@ -47,6 +48,7 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
      */
     private val seats = HashSet<String>()
     private val avoided = HashSet<Any>()
+    private val unlocked = HashSet<Any>()
 
     /**
      * Where each entity was first seen and when: one that walks about is part of a figure, never a button.
@@ -66,6 +68,7 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
     private var lastFamily: String? = null
     private var spent: String? = null
     private var openedAt = 0
+    private var lastPosition: Vec3? = null
 
     /**
      * Notes where the entities around [player] are, every few ticks.
@@ -85,22 +88,36 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
     /**
      * The best lead around [player] now, or null when nothing is left to try. [tried] is where the last thing was
      * tried: what comes up near it right after is what it turned on.
-     */
-    /**
+     *
      * @agent gemini-4-neon
      */
     fun best(player: Player, changes: Changes, signs: List<KnownMap.Sign>, now: Int, tried: Vec3?): Lead? {
         val position = player.position()
+        lastPosition = position
         changes.removed.lastOrNull()?.takeIf { it.tick > openedAt }?.let { opened ->
             openedAt = opened.tick
-            this.tried.values.removeIf { it.unreachable }
+            this.tried.entries.removeIf { (key, record) ->
+                record.unreachable.also { if (it) unlocked += key }
+            }
         }
+        clearReachedUnreachable(position)
         val hint = changes.recentChat(HINT_TICKS).joinToString(" ").lowercase(Locale.ROOT)
         val talking = changes.isTalking
         return find(player, changes, tried, now)
             .filter { lead -> lead.key !in avoided && !isCoolingDown(lead, now) }
             .filter { lead -> !talking || lead.isNew || lead.position.distanceTo(position) <= TALK_RANGE }
             .minByOrNull { score(it, position, signs, hint) }
+    }
+
+    private fun clearReachedUnreachable(position: Vec3) {
+        this.tried.values.removeIf { record ->
+            val from = record.from ?: return@removeIf false
+            val target = record.target ?: return@removeIf false
+            record.unreachable && (
+                abs(position.y - from.y) >= 4.0 ||
+                    position.distanceTo(target) <= from.distanceTo(target) - 8.0
+                )
+        }
     }
 
     private fun isCoolingDown(lead: Lead, now: Int): Boolean {
@@ -111,16 +128,22 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
 
     fun tried(lead: Lead, now: Int, worked: Boolean, unreachable: Boolean = false) {
         val last = tried[lead.key]
-        tried[lead.key] = Tried(now, (last?.attempts ?: 0) + 1, worked || last?.worked == true, unreachable)
-        if (lead.kind != Lead.Kind.STEP_INTO) misses.merge(lead.family, 1, Int::plus)
+        val attempts = (last?.attempts ?: 0) + 1
+        val anyWorked = worked || last?.worked == true
+        tried[lead.key] = Tried(
+            tick = now, attempts = attempts, worked = anyWorked,
+            unreachable = unreachable, from = lastPosition, target = lead.position,
+        )
+        unlocked -= lead.key
+        if (!worked && !unreachable && lead.kind != Lead.Kind.STEP_INTO) misses.merge(lead.family, 1, Int::plus)
         lastFamily = lead.family
     }
 
-    /**
-     * The player got somewhere new: every kind of thing is worth a try again there, but the one that got it there.
-     */
+    fun wasUnlocked(lead: Lead): Boolean = lead.key in unlocked
+
     fun progressed() {
         misses.clear()
+        unlocked.clear()
         spent = lastFamily
     }
 
@@ -195,7 +218,9 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
      * wall taken away down to a floor, as a door.
      */
     private fun opening(level: Level, changes: Changes, position: Vec3): Lead? {
-        fun isFree(pos: BlockPos) = level.getBlockState(pos).getCollisionShape(level, pos).isEmpty
+        fun isFree(pos: BlockPos) = level.getBlockState(pos).let {
+            it.getCollisionShape(level, pos).isEmpty || it.getOptionalValue(BlockStateProperties.OPEN) == true
+        }
         val feet = BlockPos.containing(position).y
         return changes.removed
             .filter {
@@ -242,19 +267,20 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         var score = lead.position.distanceTo(position)
         tried[lead.key]?.let { score += it.attempts * TRIED_COST + if (it.unreachable) UNREACHABLE_COST else 0.0 }
         score += (misses[lead.family] ?: 0) * MISS_COST + if (lead.family == spent) SPENT_COST else 0.0
-        if (lead.isNew) score -= NEW_BONUS
+        if (lead.isNew || lead.key in unlocked) score -= NEW_BONUS
         if (lead.isNamed) score -= NAMED_BONUS else if (lead.kind == Lead.Kind.WALK_UP) score += WALK_UP_COST
         val words = signs
             .filter { it.near(lead.position, SIGN_RANGE) }
             .joinToString(" ") { it.text.lowercase(Locale.ROOT) }
         if (AVOID.any(words::contains)) score += AVOID_COST
         if (GO.any(words::contains)) score -= GO_BONUS
-        val above = lead.position.y - position.y
-        if (UP.any(hint::contains) && above > 2) score -= GO_BONUS
-        if (DOWN.any(hint::contains) && above < -2) score -= GO_BONUS
-        if (INTERACT.any(hint::contains) && lead.kind == Lead.Kind.USE_ENTITY) score -= GO_BONUS
-        return score
+        return score - hintBonus(lead, lead.position.y - position.y, hint)
     }
+
+    private fun hintBonus(lead: Lead, above: Double, hint: String): Double =
+        (if (UP.any(hint::contains) && above > 2) GO_BONUS else 0.0) +
+            (if (DOWN.any(hint::contains) && above < -2) GO_BONUS else 0.0) +
+            (if (INTERACT.any(hint::contains) && lead.kind == Lead.Kind.USE_ENTITY) GO_BONUS else 0.0)
 
     private fun KnownMap.Sign.near(pos: Vec3, range: Double) =
         Vec3(x + 0.5, y + 0.5, z + 0.5).distanceTo(pos) <= range
@@ -301,14 +327,20 @@ internal class Leads(private val switches: Switches = Switches.CHUNKS) {
         }
     }
 
-    private data class Tried(val tick: Int, val attempts: Int, val worked: Boolean, val unreachable: Boolean)
+    private data class Tried(
+        val tick: Int,
+        val attempts: Int,
+        val worked: Boolean,
+        val unreachable: Boolean,
+        val from: Vec3?,
+        val target: Vec3?,
+    )
 
     private class Seen(val position: Vec3, val tick: Int) {
         var moved = false
     }
 
     companion object {
-
         fun typeOf(entity: Entity): String = entity.typeId
 
         /**

@@ -25,6 +25,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.navigation.FollowState
+import net.ccbluex.agent.navigation.LedgeSneak
 import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
@@ -46,6 +47,8 @@ import net.ccbluex.agent.pathfinder.walk.Step
 import net.ccbluex.agent.pathfinder.walkAbilities
 import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.simulation.SimulatedInput
+import net.ccbluex.agent.simulation.SimulatedPlayer
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.minecraft.world.entity.Pose
@@ -321,5 +324,128 @@ internal class FollowerTest {
             limits = LIMITS,
         )
         assertIs<Outcome.Failed>(lowHealthSearch.advanceToEnd())
+    }
+
+    /**
+     * Without exact game simulation, land-only motion prediction must not falsely mark surface swimming as stuck.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `getsAhead does not mark surface swimming stuck without exact simulation`() {
+        val world = TestWorld()
+            .fill(-2, 60, -2, 12, 60, 2, TestWorld.STONE)
+            .fill(0, 61, -2, 10, 63, 2, Blocks.WATER.defaultBlockState())
+        val player = TestLevel(world).player(Vec3(2.5, 62.7, 0.5), -90f).apply {
+            setOnGround(false)
+            setDeltaMovement(0.0, -0.04, 0.0)
+        }
+        val context = TestBody(player).context()
+        val step = Step(
+            from = BlockPos(2, 63, 0),
+            to = BlockPos(3, 63, 0),
+            move = Move.SWIM,
+            feet = Vec3(3.5, 63.0, 0.5),
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        val keys = MovementKeys().apply {
+            directionalInput = centerInput(Vec3(2.5, 62.7, 0.5), step.feet, -90f)
+            jump = true
+        }
+        assertTrue(context.getsAhead(keys, -90f, step, Movement(step.feet, sprint = true)))
+    }
+
+    /**
+     * Without exact game simulation, land-only motion prediction must not falsely mark climbing a ladder as stuck.
+     *
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `getsAhead does not mark climbing a ladder stuck without exact simulation`() {
+        val world = TestWorld.flat()
+            .fill(2, 1, 0, 2, 6, 0, TestWorld.STONE)
+            .fill(1, 1, 0, 1, 6, 0, Blocks.LADDER.defaultBlockState())
+        val player = TestLevel(world).player(Vec3(1.5, 2.5, 0.5), -90f).apply {
+            setOnGround(false)
+            setDeltaMovement(0.0, 0.0, 0.0)
+        }
+        val context = TestBody(player).context()
+        val step = Step(
+            from = BlockPos(1, 2, 0),
+            to = BlockPos(1, 3, 0),
+            move = Move.CLIMB_UP,
+            feet = Vec3(1.5, 3.5, 0.5),
+            breaks = emptyList(),
+            places = emptyList(),
+            opens = emptyList(),
+            cost = 1.0,
+        )
+        val keys = MovementKeys().apply { jump = true }
+        assertTrue(context.getsAhead(keys, -90f, step, Movement(step.feet, sprint = false)))
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `server-side body walks across a row of scaffolding without stuck or sneaking`() {
+        val scaffolding = Blocks.SCAFFOLDING.defaultBlockState()
+        val world = TestWorld()
+            .fill(0, 8, 0, 0, 8, 0)
+            .fill(1, 8, 0, 5, 8, 0, scaffolding)
+            .fill(6, 8, 0, 6, 8, 0)
+        val start = Vec3(0.5, 9.0, 0.5)
+        val goal = BlockPos(6, 9, 0)
+        val search = RouteSearch(world.terrain(), start, BlockDestination(listOf(goal)), walkAbilities(), LIMITS)
+        val path = completePath(search.advanceToEnd())
+        val player = TestLevel(world).player(start, -90f).apply {
+            setOnGround(true)
+            deltaMovement = PlayerMotion.RESTING.toMinecraft()
+        }
+        val body = TestBody(player)
+        val context = body.context()
+        val midStep = path.steps.first { it.from == BlockPos(2, 9, 0) }
+        val midPlayer = TestLevel(world).player(Vec3(2.5, 9.0, 0.5), -90f).apply {
+            setOnGround(true)
+            deltaMovement = PlayerMotion.RESTING.toMinecraft()
+        }
+        val midKeys = MovementKeys().apply {
+            directionalInput = centerInput(Vec3(2.5, 9.0, 0.5), midStep.feet, -90f)
+        }
+        assertTrue(
+            TestBody(midPlayer).context().getsAhead(midKeys, -90f, midStep, Movement(midStep.feet, sprint = true)),
+            "Expected motion prediction not to report stuck while standing on scaffolding",
+        )
+
+        val follower = Follower(context, BlockActions(context))
+        val ledge = LedgeSneak()
+        follower.follow(path, 0)
+
+        var reached = false
+        for (tick in 0 until 200) {
+            val keys = MovementKeys()
+            val state = follower.tick(keys, player.yRot)
+            if (state == FollowState.FINISHED) {
+                reached = true
+                break
+            }
+            assertFalse(state == FollowState.STUCK, "Server-side body got stuck on scaffolding at ${player.position()}")
+            val raw = keys.toInput(follower.sprint)
+            val pressed = if (follower.safeWalk) ledge.keys(body, raw) else raw.also { ledge.reset() }
+            assertFalse(pressed.shift, "Expected no sneak while walking across scaffolding at ${player.position()}")
+            val stepped = SimulatedPlayer.fromPlayer(player, SimulatedInput(pressed), false).apply {
+                yRot = player.yRot
+                tick()
+            }
+            player.setPos(stepped.predictedPos.toMinecraft())
+            player.deltaMovement = stepped.player.deltaMovement.toMinecraft()
+            player.setOnGround(stepped.player.onGround())
+            player.isSprinting = stepped.player.isSprinting
+            player.isShiftKeyDown = pressed.shift
+            player.tickCount++
+            assertTrue(player.y > 8.9, "Sank into scaffolding at tick $tick: ${player.position()}")
+        }
+        assertTrue(reached, "Did not finish walking across scaffolding, ended at ${player.position()}")
     }
 }

@@ -102,7 +102,7 @@ internal class Heading(
                 lookAhead.xRot(point) + gaze.xRot
             }
         }
-        val yRotOffset = if (follower.dive || nextBlock != null) 0f else gaze.yRot
+        val yRotOffset = if (follower.dive || follower.isJumping || nextBlock != null) 0f else gaze.yRot
         body.look(ViewRotation(yRot + yRotOffset, xRot), LookPurpose.MOVEMENT)
     }
 
@@ -110,13 +110,20 @@ internal class Heading(
 
     /**
      * NaN with nothing to look at yet. A target the player is about to pass would turn the look around, so the path
-     * beyond it is looked at or the last look held; while building the player keeps facing the way of the last aim.
+     * beyond it is looked at or the last look held; while building the player keeps facing the way of the last aim,
+     * and during a parkour jump the yaw holds steady over the landing pad instead of yanking toward the next step.
+     *
+     * @agent claude-fable-5-2
+     * @agent claude-opus-5-5
+     * @agent gemini-4-neon
      */
     private fun lookYRot(target: Vec3): Float {
         val position = player.position()
-        val look = target.takeIf { it.horizontalDistanceToSqr(position) >= LOOK_DISTANCE * LOOK_DISTANCE }
-            ?: follower.lookAhead(target, position, LOOK_DISTANCE)
-            ?: return lastLookYRot
+        val look = when {
+            target.horizontalDistanceToSqr(position) >= LOOK_DISTANCE * LOOK_DISTANCE -> target
+            follower.isJumping -> return if (lastLookYRot.isFinite()) lastLookYRot else target.subtract(position).yRot
+            else -> follower.lookAhead(target, position, LOOK_DISTANCE) ?: return lastLookYRot
+        }
         val yRot = look.subtract(position).yRot
         val backwards = follower.building && lastLookYRot.isFinite() &&
             abs(Mth.wrapDegrees(yRot - lastLookYRot)) > QUARTER_TURN

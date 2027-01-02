@@ -56,21 +56,102 @@ public suspend fun Agent.pickUpItems(around: Vec3, radius: Double = 8.0, limitTi
     return picked
 }
 
+private const val PICKUP_WAIT_TICKS = 15
+private const val FALL_WAIT_TICKS = 24
+
 /**
  * Walks onto [item] until it is picked up, for at most [limitTicks]; whether it is gone.
+ *
+ * Waits briefly while a fresh drop is still falling or within vanilla pickup reach (where the 10-tick pickup delay
+ * may not have elapsed yet), and re-targets if the drop falls or bounces away from the walk goal.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
 internal suspend fun Agent.pickUp(item: ItemEntity, limitTicks: Int = 100): Boolean {
+    val start = ticks
+    var attempts = 0
+    while (item.isAlive && body.player.isAlive && ticks - start < limitTicks && attempts < 3) {
+        if (settleNearby(item, start, limitTicks)) return true
+        val budget = remainingTicks(start, limitTicks)
+        if (budget <= 0) break
+        val goal = item.position()
+        val ending = walkToItem(item, goal, budget)
+        if (!item.isAlive) return true
+        attempts++
+        val left = remainingTicks(start, limitTicks)
+        if (left <= 0 || !continueAfterWalk(item, goal, ending, left)) break
+    }
+    return !item.isAlive
+}
+
+private fun Agent.remainingTicks(start: Long, limitTicks: Int): Int =
+    (limitTicks - (ticks - start)).toInt()
+
+private suspend fun Agent.settleNearby(item: ItemEntity, start: Long, limitTicks: Int): Boolean {
+    if (inPickupReach(item)) {
+        waitForPickup(item, minOf(PICKUP_WAIT_TICKS, remainingTicks(start, limitTicks)))
+        if (!item.isAlive) return true
+    }
+    if (!item.onGround() && isOverhead(item)) {
+        waitToLand(item, minOf(FALL_WAIT_TICKS, remainingTicks(start, limitTicks)))
+        if (!item.isAlive) return true
+        if (inPickupReach(item)) {
+            waitForPickup(item, minOf(PICKUP_WAIT_TICKS, remainingTicks(start, limitTicks)))
+        }
+    }
+    return !item.isAlive
+}
+
+private suspend fun Agent.walkToItem(item: ItemEntity, goal: Vec3, budget: Int): Ending? {
     var ending: Ending? = null
-    navigator.moveTo(item.position(), 0.5) { ending = it }
+    navigator.moveTo(goal, 0.5) { ending = it }
     try {
-        tickUntil { t -> ending != null || !item.isAlive || !body.player.isAlive || t >= limitTicks }
+        tickUntil { t ->
+            ending != null || !item.isAlive || !body.player.isAlive || t >= budget ||
+                item.position().distanceToSqr(goal) > 1.0
+        }
     } finally {
         if (ending == null) navigator.stop()
     }
-    return !item.isAlive
+    return ending
+}
+
+private suspend fun Agent.continueAfterWalk(
+    item: ItemEntity,
+    goal: Vec3,
+    ending: Ending?,
+    remaining: Int,
+): Boolean = when {
+    item.position().distanceToSqr(goal) > 1.0 -> true
+    !item.onGround() -> {
+        waitToLand(item, minOf(FALL_WAIT_TICKS, remaining))
+        item.isAlive
+    }
+    ending == Ending.ARRIVED || inPickupReach(item) -> {
+        waitForPickup(item, minOf(PICKUP_WAIT_TICKS, remaining))
+        item.isAlive && item.position().distanceToSqr(goal) > 1.0
+    }
+    else -> false
+}
+
+private fun Agent.inPickupReach(item: ItemEntity): Boolean =
+    body.player.boundingBox.inflate(1.0, 0.5, 1.0).intersects(item.boundingBox)
+
+private fun Agent.isOverhead(item: ItemEntity): Boolean {
+    val dx = item.x - body.player.x
+    val dz = item.z - body.player.z
+    return dx * dx + dz * dz <= 1.44 && item.y >= body.player.y
+}
+
+private suspend fun Agent.waitForPickup(item: ItemEntity, limit: Int) {
+    if (limit <= 0) return
+    tickUntil { t -> !item.isAlive || !body.player.isAlive || !inPickupReach(item) || t >= limit }
+}
+
+private suspend fun Agent.waitToLand(item: ItemEntity, limit: Int) {
+    if (limit <= 0) return
+    tickUntil { t -> !item.isAlive || !body.player.isAlive || item.onGround() || t >= limit }
 }
 
 /**
