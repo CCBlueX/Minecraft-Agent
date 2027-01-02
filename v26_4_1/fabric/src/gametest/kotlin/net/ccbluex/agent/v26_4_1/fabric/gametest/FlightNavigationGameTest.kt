@@ -21,7 +21,6 @@ package net.ccbluex.agent.v26_4_1.fabric.gametest
 
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.ServerGameTest
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.minecraft.core.BlockPos
 import net.minecraft.world.phys.Vec3
@@ -67,6 +66,7 @@ public class FlightNavigationGameTest : ServerGameTest(flightNavigation)
  * @agent claude-opus-5-5
  */
 private fun GameTestScope.buildCourse(y: Int) {
+    forceLoadArea(BlockPos(0, y, -52), BlockPos(62, y, 30))
     fill(BlockPos(10, y - 4, -30), BlockPos(19, y - 1, 30), "minecraft:air")
     fill(BlockPos(40, y, -30), BlockPos(40, y + 11, 30), "minecraft:stone")
     fill(BlockPos(60, y, 10), BlockPos(62, y + 8, 12), "minecraft:stone")
