@@ -27,6 +27,7 @@ import net.ccbluex.agent.pathfinder.advanceToEnd
 import net.ccbluex.agent.pathfinder.found
 import net.ccbluex.agent.pathfinder.route.BoxDestination
 import net.ccbluex.agent.pathfinder.route.Destination
+import net.ccbluex.agent.pathfinder.route.Failure
 import net.ccbluex.agent.pathfinder.route.NearDestination
 import net.ccbluex.agent.pathfinder.route.Outcome
 import net.ccbluex.agent.simulation.MotionTraits
@@ -55,7 +56,7 @@ internal fun TestWorld.searchRun(
         terrain = terrain(), position = start, yRot = 0f, goal = destination,
         traits = traits, maxFall = 3, viewStep = 0.15f, maxTurn = 90f, riskyJumps = riskyJumps,
     )
-    return RouteSearch(course, threads, budget = 30_000_000L, seed = 0, deadline = Long.MAX_VALUE).advanceToEnd()
+    return RouteSearch(course, threads, budget = 30_000_000L, seed = 0).advanceToEnd()
 }
 
 /**
@@ -205,5 +206,34 @@ internal class RouteSearchTest {
         val run = found(world.searchRun(TestWorld.feet(0, 1, 0), box))
         assertTrue(box.isReached(run.ticks.last().position))
         assertTrue(run.ticks.dropLast(1).none { box.isReached(it.position) })
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a search does not time out when the nanoTime deadline wraps`() {
+        val world = TestWorld().fill(0, 0, 0, 3, 0, 0)
+        val destination = NearDestination(TestWorld.feet(3, 1, 0), 0.6)
+        fun course() = Course(
+            terrain = world.terrain(), position = TestWorld.feet(0, 1, 0), yRot = 0f, goal = destination,
+            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f, maxTurn = 90f, riskyJumps = true,
+        )
+        val started = Long.MAX_VALUE - 5L
+        var now = started
+        found(
+            RouteSearch(
+                course(), threads = 1, budget = 200_000, seed = 0, started = started, timeoutNanos = 1_000_000_000L,
+            ) { now++ }.advanceToEnd(),
+        )
+        assertTrue(now < 0L)
+
+        now = started
+        val timedOut = assertIs<Outcome.Failed>(
+            RouteSearch(
+                course(), threads = 1, budget = 30_000_000L, seed = 0, started = started, timeoutNanos = 10L,
+            ) { now++ }.advanceToEnd(),
+        )
+        assertEquals(Failure.TIMED_OUT, timedOut.failure)
     }
 }

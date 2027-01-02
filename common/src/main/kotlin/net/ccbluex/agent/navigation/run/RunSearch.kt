@@ -36,15 +36,16 @@ import java.util.concurrent.TimeUnit
  * once a tick on the game thread until the search [isDone].
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 public class RunSearch internal constructor(
     context: NavigationContext,
     public val destination: Destination,
     speedrun: Speedrun,
+    private var onDone: ((RunSearch) -> Unit)? = null,
 ) {
 
-    private val body = context.body
-    private val search = BackgroundSearch<Run>({ body.level }, executor = POOL)
+    private var search: BackgroundSearch<Run>? = BackgroundSearch({ context.body.level }, executor = POOL)
     private var route: RouteSearch? = null
 
     public var isDone: Boolean = false
@@ -63,6 +64,7 @@ public class RunSearch internal constructor(
         get() = if (isDone) 1f else route?.progress ?: 0f
 
     init {
+        val body = context.body
         val start = body.player.position()
         val yRot = body.movementYRot
         val traits = MotionTraits.capture(body.player)
@@ -70,37 +72,62 @@ public class RunSearch internal constructor(
         val viewStep = body.viewStep
         val maxTurn = speedrun.turnSpeed ?: if (body.traits.navigatesInMovementTick) CLIENT_TURN else BOT_TURN
         val region = destination.region(start, context.options().maxLength, VERTICAL_MARGIN)
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks * MILLIS_PER_TICK)
-        search.request(destination.ends.first(), region) { terrain ->
+        val started = System.nanoTime()
+        val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks * MILLIS_PER_TICK)
+        search?.request(destination.ends.first(), region) { terrain ->
             val course = Course(
                 terrain, start, yRot, destination, traits, maxFall, viewStep, maxTurn, speedrun.riskyJumps,
             )
-            RouteSearch(course, speedrun.threads, speedrun.budget, speedrun.seed, deadline).also { route = it }
+            RouteSearch(course, speedrun.threads, speedrun.budget, speedrun.seed, started, timeoutNanos).also {
+                route = it
+            }
         }
     }
 
     /**
      * Goes on for one tick; true once it is done.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     public fun tick(): Boolean {
         if (!isDone) {
-            val outcome = search.poll()
+            val outcome = search?.poll() ?: Outcome.Searching
             run = route?.best
-            isDone = outcome != Outcome.Searching
+            if (outcome != Outcome.Searching) {
+                finish()
+            }
         }
         return isDone
     }
 
     /**
      * Ends the search with the best [run] so far.
+     *
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
      */
     public fun cancel() {
-        search.cancel()
+        if (!isDone) {
+            run = route?.best
+            finish()
+        }
+    }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun finish() {
+        search?.cancel()
+        search = null
+        route = null
         isDone = true
+        onDone?.invoke(this)
+        onDone = null
     }
 
     internal fun blockChanged(pos: BlockPos) {
-        search.blockChanged(pos)
+        search?.blockChanged(pos)
     }
 
     private companion object {

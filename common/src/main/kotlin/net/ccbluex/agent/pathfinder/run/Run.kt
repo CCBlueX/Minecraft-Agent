@@ -44,24 +44,35 @@ public class Tick internal constructor(
  * A way to the goal worked out to the tick.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 public class Run internal constructor(end: Landing) {
-
-    internal val landings: List<Landing> = generateSequence(end) { it.from }.toList().asReversed()
 
     /**
      * The start and where each hop ends.
      */
-    public val points: List<Vec3> = landings.map { it.position }
+    public val points: List<Vec3>
 
-    public val ticks: List<Tick> = landings.zipWithNext().flatMap { (from, to) ->
-        val runner = from.runner.copy()
-        List(to.tick - from.tick) { tick ->
-            runner.tick(to.hop, tick)
-            Tick(
-                runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.isSneaking,
-                runner.motion.position,
-            )
+    public val ticks: List<Tick>
+
+    internal val hops: List<Hop>
+
+    internal val landingTicks: IntArray
+
+    init {
+        val landings = generateSequence(end) { it.from }.toList().asReversed()
+        points = landings.map { it.position }
+        hops = landings.map { it.hop }
+        landingTicks = IntArray(landings.size) { landings[it].tick }
+        ticks = landings.zipWithNext().flatMap { (from, to) ->
+            val runner = from.runner.copy()
+            List(to.tick - from.tick) { tick ->
+                runner.tick(to.hop, tick)
+                Tick(
+                    runner.yRot, to.hop.isForward(tick), runner.strafe, runner.isJumping, runner.isSneaking,
+                    runner.motion.position,
+                )
+            }
         }
     }
 

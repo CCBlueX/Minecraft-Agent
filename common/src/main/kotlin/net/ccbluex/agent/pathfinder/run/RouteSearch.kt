@@ -28,17 +28,20 @@ import java.util.concurrent.TimeUnit
  * Searches the quickest run over [course], every hop simulated as the game moves the player: [Pass]es led by the
  * [Field] until one finds a run or too many find none, then more around that run until some in a row find none quicker.
  * It begins again from nothing until that finds no quicker run many times in a row, or [budget] ticks were simulated.
- * The same [seed] finds the same run on any machine and with any number of [threads], unless [System.nanoTime] gets to
- * [deadline] first.
+ * The same [seed] finds the same run on any machine and with any number of [threads], unless [timeoutNanos] elapses
+ * first.
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 internal class RouteSearch(
     private val course: Course,
     threads: Int,
     private val budget: Long,
     seed: Long,
-    private val deadline: Long,
+    private val started: Long = System.nanoTime(),
+    private val timeoutNanos: Long = Long.MAX_VALUE,
+    private val nanoTime: () -> Long = System::nanoTime,
 ) : Search<Run> {
 
     private val crew = Crew(course, threads)
@@ -70,20 +73,28 @@ internal class RouteSearch(
     val progress: Float
         get() = (simulated.toFloat() / budget).coerceAtMost(1f)
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     override fun advance(): Outcome<Run> {
-        val resumed = System.nanoTime()
+        val resumed = nanoTime()
         do {
             val outcome = step()
             if (outcome != Outcome.Searching) {
                 return outcome
             }
-        } while (System.nanoTime() - resumed < SLICE_NANOS)
+        } while (nanoTime() - resumed < SLICE_NANOS)
         return Outcome.Searching
     }
 
+    /**
+     * @agent claude-opus-5-6
+     * @agent gemini-4-neon
+     */
     private fun step(): Outcome<Run> {
         when {
-            simulated >= budget || System.nanoTime() >= deadline -> return end(Failure.TIMED_OUT)
+            simulated >= budget || nanoTime() - started >= timeoutNanos -> return end(Failure.TIMED_OUT)
             !course.field.isDone -> course.field.advance()
             course.field.ticks == Float.MAX_VALUE || stuckPasses >= MAX_STUCK_PASSES -> return end(Failure.NO_PATH)
             idleTries == MAX_IDLE_TRIES -> return end(Failure.NO_PATH)
