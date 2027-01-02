@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::clicks::follows_seen_click;
 use super::edges::follows_edge_stop;
 use parking_lot::Mutex;
 use std::collections::HashMap;
@@ -51,7 +52,9 @@ simulation-distance=5
 
 const JOINING: &str = " (while joining)";
 
-const EXCUSED: &str = " (after a stop at an edge)";
+const AT_EDGE: &str = " (after a stop at an edge)";
+
+const SEEN: &str = " (the click was in view)";
 
 const PUNISHMENTS: &str = r#"Punishments:
   All:
@@ -197,7 +200,10 @@ impl Server {
             for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
                 let mut line = plain(&line);
                 if follows_edge_stop(&line) {
-                    line += EXCUSED;
+                    line += AT_EDGE;
+                }
+                if follows_seen_click(&line) {
+                    line += SEEN;
                 }
                 if let Some((start, _)) = line.split_once(" joined the game") {
                     joined.insert(last_word(start).to_owned(), Instant::now());
@@ -253,7 +259,7 @@ impl Drop for Server {
         }
         let count = alerts
             .iter()
-            .filter(|alert| !alert.ends_with(EXCUSED))
+            .filter(|alert| !alert.ends_with(AT_EDGE) && !alert.ends_with(SEEN))
             .count();
         assert!(count == 0 || thread::panicking(), "{count} alerts");
     }
