@@ -54,10 +54,11 @@ internal fun TestWorld.searchRun(
     traits: MotionTraits = MotionTraits.DEFAULT,
     riskyJumps: Boolean = true,
     threads: Int = 3,
+    maxFall: Int = 3,
 ): Outcome<Run> {
     val course = Course(
         terrain = terrain(), position = start, yRot = 0f, goal = destination,
-        traits = traits, maxFall = 3, viewStep = 0.15f, maxTurn = 90f, riskyJumps = riskyJumps,
+        traits = traits, maxFall = maxFall, viewStep = 0.15f, maxTurn = 90f, riskyJumps = riskyJumps,
     )
     return RouteSearch(course, threads, budget = 30_000_000L, seed = 0).advanceToEnd()
 }

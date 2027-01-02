@@ -128,7 +128,7 @@ internal class Field(
 
     private fun maxDropTo(to: Spot): Double = when {
         to.isWater && !to.isSurfaceWater -> maxDrop
-        to.isWater -> if (isDeepWaterTarget(to)) 12.0 else maxDrop
+        to.isWater -> if (isDeepWaterTarget(to)) maxOf(12.0, maxDrop) else maxDrop
         to.isClimbable && !isClimbCatchTarget(to) -> maxDrop
         to.isCushion -> minOf(to.deepestDrop(maxDrop), DEEPEST_HOP.toDouble())
         else -> maxDrop
