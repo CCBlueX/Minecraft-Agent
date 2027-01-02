@@ -42,9 +42,9 @@ import java.util.UUID
  *
  * @agent claude-opus-5-6
  */
-public class Archer @JvmOverloads constructor(
+public class AimControl @JvmOverloads constructor(
     private val body: AgentBody,
-    private val options: ArcherOptions = ArcherOptions.DEFAULT,
+    private val options: AimOptions = AimOptions.DEFAULT,
 ) {
     private val trails = Trails()
     private val sources = AnchoredMixture.trust()
@@ -181,7 +181,7 @@ public class Archer @JvmOverloads constructor(
         val staleTicks = prediction?.kinematics?.staleTicks ?: usable?.staleTicks ?: 0
         val lead = prediction?.let(::lead) ?: (latencyTicks + Kinematics.ageOf(staleTicks))
         return AimSearch(
-            target = Target(
+            target = AimTarget(
                 pos = target.serverPosition,
                 height = target.bbHeight.toDouble(),
                 halfWidth = target.bbWidth / 2.0,

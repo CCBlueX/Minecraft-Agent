@@ -56,7 +56,7 @@ class AnchoredMixtureTest {
         world: TestWorld = ground(),
         ownTrust: Double = 0.5,
         vararg ways: Way = arrayOf(Way(1.0, WEST)),
-    ) = Target(
+    ) = AimTarget(
         pos = START,
         height = 1.8,
         halfWidth = HALF_WIDTH,

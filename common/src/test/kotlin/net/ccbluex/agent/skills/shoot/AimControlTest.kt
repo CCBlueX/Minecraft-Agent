@@ -52,10 +52,10 @@ import kotlin.test.assertNotNull
 import net.minecraft.world.phys.Vec3 as McVec3
 
 /**
- * An [Archer] at (0, 1, 0) who watches a player and shoots at it with a drawn bow, the arrows flown by
+ * An [AimControl] at (0, 1, 0) that watches a player and shoots at it with a drawn bow, the arrows flown by
  * [SimulatedArrow].
  */
-class ArcherTest {
+class AimControlTest {
 
     companion object {
         init {
@@ -98,14 +98,14 @@ class ArcherTest {
         world: TestWorld = TestWorld.flat(),
         feet: Vec3 = TestWorld.feet(-10, 1, 22),
         private val mechanics: Mechanics = Mechanics.MODERN,
-        options: ArcherOptions = ArcherOptions.DEFAULT,
+        options: AimOptions = AimOptions.DEFAULT,
     ) {
         private val level = TestLevel(world)
         private val shooter = level.player(TestWorld.feet(0, 1, 0))
         val runner = level.player(feet, yRot = -90f).apply { isSprinting = true }
         val handle = TestAgentBody(shooter)
         val body = if (mechanics == Mechanics.V1_8) OldBody(handle) else handle
-        val archer = Archer(body, options)
+        val aimControl = AimControl(body, options)
         val target = runner.toAgent()
 
         /**
@@ -123,7 +123,7 @@ class ArcherTest {
 
         fun watch(ticks: Int, step: Vec3 = SPRINT) = repeat(ticks) {
             move(step)
-            archer.tick(listOf(body.player, target))
+            aimControl.tick(listOf(body.player, target))
         }
 
         fun look(rotation: ViewRotation) {
@@ -132,7 +132,7 @@ class ArcherTest {
         }
 
         fun aim(clearance: Clearance = Clearance.WIDE, mixture: Mixture? = null) =
-            archer.aimAt(target, DRAWN, clearance, mixture = mixture)
+            aimControl.aimAt(target, DRAWN, clearance, mixture = mixture)
 
         /**
          * Aims for some ticks as a player does: the server knows each view a tick later.
@@ -146,7 +146,7 @@ class ArcherTest {
         /**
          * Where the target is expected ten ticks from now.
          */
-        fun expected(): Vec3 = assertNotNull(archer.positionInTicks(target, 10.0))
+        fun expected(): Vec3 = assertNotNull(aimControl.positionInTicks(target, 10.0))
 
         /**
          * The view that hits the target when it stops now.
@@ -226,9 +226,9 @@ class ArcherTest {
     fun `a slow connection makes it aim further ahead`() {
         val range = Range()
         range.watch(ticks = 40)
-        val soon = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
+        val soon = assertNotNull(range.aimControl.positionInTicks(range.target, 5.0))
         range.handle.latencyMillis = 200
-        val late = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
+        val late = assertNotNull(range.aimControl.positionInTicks(range.target, 5.0))
         assertEquals(4 * SPRINT.x, late.x - soon.x, 0.2)
     }
 
@@ -236,9 +236,9 @@ class ArcherTest {
     fun `a packet that comes late is no step back`() {
         val range = Range()
         range.watch(ticks = 40)
-        val before = assertNotNull(range.archer.positionInTicks(range.target, 6.0))
+        val before = assertNotNull(range.aimControl.positionInTicks(range.target, 6.0))
         range.watch(ticks = 1, step = Vec3.ZERO)
-        val after = assertNotNull(range.archer.positionInTicks(range.target, 5.0))
+        val after = assertNotNull(range.aimControl.positionInTicks(range.target, 5.0))
         assertEquals(before.x, after.x, 0.1)
     }
 
@@ -248,7 +248,7 @@ class ArcherTest {
         for (range in listOf(asked, quiet)) {
             repeat(30) {
                 range.watch(ticks = 1, step = if (it % 9 < 5) SPRINT else SPRINT.reverse())
-                if (range === asked) assertNull(range.archer.aimAt(range.target, drawTicks = 5, Clearance.ANY))
+                if (range === asked) assertNull(range.aimControl.aimAt(range.target, drawTicks = 5, Clearance.ANY))
             }
         }
         assertEquals(quiet.expected(), asked.expected())
@@ -258,19 +258,19 @@ class ArcherTest {
     fun `nothing is known about who was not seen moving`() {
         val range = Range()
         range.watch(ticks = 1)
-        assertTrue(range.archer.canPredict(range.target))
-        assertNull(range.archer.positionInTicks(range.target, 5.0))
+        assertTrue(range.aimControl.canPredict(range.target))
+        assertNull(range.aimControl.positionInTicks(range.target, 5.0))
         assertNull(range.aim())
-        assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 20))
+        assertFalse(range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks = 20))
     }
 
     @Test
     fun `what was seen is forgotten when cleared`() {
         val range = Range()
         range.watch(ticks = 10)
-        assertNotNull(range.archer.positionInTicks(range.target, 5.0))
-        range.archer.clear()
-        assertNull(range.archer.positionInTicks(range.target, 5.0))
+        assertNotNull(range.aimControl.positionInTicks(range.target, 5.0))
+        range.aimControl.clear()
+        assertNull(range.aimControl.positionInTicks(range.target, 5.0))
     }
 
     @Test
@@ -279,10 +279,10 @@ class ArcherTest {
             val range = Range()
             range.watch(ticks = 40)
             assertNotNull(range.aim())
-            if (isBreak) range.archer.clear()
+            if (isBreak) range.aimControl.clear()
             range.watch(ticks = 2)
-            range.look(assertNotNull(range.archer.aimAt(range.target, DRAWN, delay = 0)).rotation)
-            assertEquals(!isBreak, range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
+            range.look(assertNotNull(range.aimControl.aimAt(range.target, DRAWN, delay = 0)).rotation)
+            assertEquals(!isBreak, range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
         }
     }
 
@@ -290,8 +290,8 @@ class ArcherTest {
     fun `a bow hardly drawn does not reach`() {
         val range = Range()
         range.watch(ticks = 10)
-        assertNull(range.archer.aimAt(range.target, drawTicks = 5, Clearance.ANY))
-        assertNull(range.archer.aimAt(range.target, drawTicks = 1, Clearance.ANY))
+        assertNull(range.aimControl.aimAt(range.target, drawTicks = 5, Clearance.ANY))
+        assertNull(range.aimControl.aimAt(range.target, drawTicks = 1, Clearance.ANY))
     }
 
     @Test
@@ -308,21 +308,21 @@ class ArcherTest {
         val gliding = Range()
         gliding.watch(ticks = 20)
         gliding.runner.startFallFlying()
-        assertFalse(gliding.archer.canPredict(gliding.target))
-        assertNull(gliding.archer.positionInTicks(gliding.target, 5.0))
+        assertFalse(gliding.aimControl.canPredict(gliding.target))
+        assertNull(gliding.aimControl.positionInTicks(gliding.target, 5.0))
         assertNull(gliding.aim())
 
         val riding = object : Player by gliding.target {
             override val isFallFlying = false
             override val isPassenger = true
         }
-        assertFalse(gliding.archer.canPredict(riding))
+        assertFalse(gliding.aimControl.canPredict(riding))
 
         val hovering = Range()
         hovering.runner.setOnGround(false)
         hovering.watch(ticks = 20)
-        assertFalse(hovering.archer.canPredict(hovering.target))
-        assertNull(hovering.archer.positionInTicks(hovering.target, 5.0))
+        assertFalse(hovering.aimControl.canPredict(hovering.target))
+        assertNull(hovering.aimControl.positionInTicks(hovering.target, 5.0))
         assertNull(hovering.aim())
     }
 
@@ -330,11 +330,11 @@ class ArcherTest {
     fun `the bow is let go once the view on the server hits`() {
         val range = Range()
         range.watch(ticks = 40)
-        assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0), "nobody aimed yet")
+        assertFalse(range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks = 0), "nobody aimed yet")
         range.aimFor(ticks = 4)
-        assertTrue(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
+        assertTrue(range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
         range.look(range.viewOfTarget())
-        assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
+        assertFalse(range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
     }
 
     @Test
@@ -344,7 +344,7 @@ class ArcherTest {
             range.watch(ticks = 40, step = Vec3.ZERO)
             range.aimFor(ticks = 4, step = Vec3.ZERO)
             for (overdrawnTicks in listOf(-missingTicks, -1, 0)) {
-                val isLetGo = range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks)
+                val isLetGo = range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks)
                 assertEquals(overdrawnTicks == 0, isLetGo, "$distance blocks away, $overdrawnTicks ticks")
             }
         }
@@ -356,11 +356,11 @@ class ArcherTest {
     @Test
     fun `the host says how likely a hit has to be`() {
         for (isStrict in listOf(false, true)) {
-            val options = ArcherOptions.DEFAULT.withRequiredHitChance { _, _ -> if (isStrict) 1.0 else 0.1 }
+            val options = AimOptions.DEFAULT.withRequiredHitChance { _, _ -> if (isStrict) 1.0 else 0.1 }
             val range = Range(options = options)
             range.watch(ticks = 40)
             range.aimFor(ticks = 4)
-            assertEquals(!isStrict, range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
+            assertEquals(!isStrict, range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
         }
     }
 
@@ -372,11 +372,11 @@ class ArcherTest {
         val range = Range()
         range.watch(ticks = 40)
         val aims = listOf(Shot.CROSSBOW, Shot.TRIDENT, Shot.PEARL).map {
-            assertNotNull(range.archer.aimAt(range.target, it, Clearance.ANY))
+            assertNotNull(range.aimControl.aimAt(range.target, it, Clearance.ANY))
         }
         assertEquals(aims.sortedBy { it.flightTicks }, aims)
         assertEquals(aims.sortedByDescending { it.rotation.xRot }, aims)
-        val drawn = range.archer.aimAt(range.target, Shot(speed = 3.0), Clearance.WIDE)
+        val drawn = range.aimControl.aimAt(range.target, Shot(speed = 3.0), Clearance.WIDE)
         assertEquals(range.aim()?.rotation, drawn?.rotation)
     }
 
@@ -387,17 +387,17 @@ class ArcherTest {
     fun `an aim looks at less than a thousand blocks`() {
         val range = Range()
         val body = CountingBody(range.body)
-        val archer = Archer(body)
+        val aimControl = AimControl(body)
         repeat(40) {
             range.watch(ticks = 1)
-            archer.tick(listOf(body.player, range.target))
+            aimControl.tick(listOf(body.player, range.target))
         }
-        assertNotNull(archer.aimAt(range.target, DRAWN))
+        assertNotNull(aimControl.aimAt(range.target, DRAWN))
         assertTrue(body.looks in 1..<1_000, "${body.looks}")
     }
 
     @Test
-    fun `a mixture is weighed against what the archer saw`() {
+    fun `a mixture is weighed against what it saw`() {
         val range = Range()
         range.watch(ticks = 40)
         val own = assertNotNull(range.aim()).rotation.yRot
@@ -426,10 +426,10 @@ class ArcherTest {
             val range = Range(feet = TestWorld.feet(0, 1, distance))
             range.watch(ticks = 40, step = Vec3.ZERO)
             val staying = Ways(range.target.position(), Way(1.0, Vec3.ZERO))
-            val aim = assertNotNull(range.archer.aimAt(range.target, DRAWN, delay = 0, mixture = staying))
+            val aim = assertNotNull(range.aimControl.aimAt(range.target, DRAWN, delay = 0, mixture = staying))
             range.look(aim.rotation)
-            assertEquals(isClose, range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0, staying))
-            assertFalse(range.archer.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
+            assertEquals(isClose, range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks = 0, staying))
+            assertFalse(range.aimControl.shouldShoot(range.target, DRAWN, overdrawnTicks = 0))
         }
     }
 
@@ -459,7 +459,7 @@ class ArcherTest {
         val zero = Ways(pos, Way(0.0, SPRINT))
         for (bad in listOf(empty, zero)) {
             assertNull(unseen.aim(Clearance.ANY, bad))
-            assertFalse(unseen.archer.shouldShoot(unseen.target, DRAWN, overdrawnTicks = 20, bad))
+            assertFalse(unseen.aimControl.shouldShoot(unseen.target, DRAWN, overdrawnTicks = 20, bad))
         }
 
         val seen = Range(feet = TestWorld.feet(0, 1, 10))
@@ -469,7 +469,7 @@ class ArcherTest {
         for (bad in listOf(Ways(seenPos), Ways(seenPos, Way(0.0, Vec3.ZERO)))) {
             assertEquals(own.rotation, assertNotNull(seen.aim(Clearance.ANY, bad)).rotation)
             seen.look(own.rotation)
-            assertFalse(seen.archer.shouldShoot(seen.target, DRAWN, overdrawnTicks = 0, bad))
+            assertFalse(seen.aimControl.shouldShoot(seen.target, DRAWN, overdrawnTicks = 0, bad))
         }
     }
 
@@ -489,7 +489,7 @@ class ArcherTest {
                 peeking.look(aim.rotation)
             }
             assertTrue(
-                peeking.archer.shouldShoot(peeking.target, DRAWN, overdrawnTicks = 20),
+                peeking.aimControl.shouldShoot(peeking.target, DRAWN, overdrawnTicks = 20),
                 "should shoot past corner with $clearance",
             )
         }
@@ -507,7 +507,7 @@ class ArcherTest {
                 behindLow.look(aim.rotation)
             }
             assertTrue(
-                behindLow.archer.shouldShoot(behindLow.target, DRAWN, overdrawnTicks = 20, mixture),
+                behindLow.aimControl.shouldShoot(behindLow.target, DRAWN, overdrawnTicks = 20, mixture),
                 "should shoot over low cover with $clearance",
             )
         }

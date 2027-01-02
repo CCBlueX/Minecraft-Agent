@@ -31,7 +31,7 @@ import kotlin.math.abs
  *
  * @agent claude-opus-5-6
  */
-internal class AimSearch(private val target: Target, private val launch: Launch, private val aimHeight: Double?) {
+internal class AimSearch(private val target: AimTarget, private val launch: Launch, private val aimHeight: Double?) {
 
     /**
      * @agent gemini-4-neon

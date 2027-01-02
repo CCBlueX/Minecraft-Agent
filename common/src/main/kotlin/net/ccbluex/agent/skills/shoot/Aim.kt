@@ -30,7 +30,7 @@ import net.ccbluex.agent.math.ViewRotation
  */
 public class Aim internal constructor(
     internal val launch: Launch,
-    internal val target: Target,
+    internal val target: AimTarget,
     private val hitMap: HitMap,
     internal val flight: Flight,
 ) {

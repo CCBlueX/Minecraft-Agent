@@ -48,7 +48,7 @@ internal fun launch(
  * @agent claude-opus-5-6
  */
 internal fun Movement.target(world: TestWorld, height: Double = 1.8, lead: Double = 0.0) =
-    Target(pos, height, HALF_WIDTH, lead, prediction(world))
+    AimTarget(pos, height, HALF_WIDTH, lead, prediction(world))
 
 /**
  * This for a player in [world] at [pos] now, weighed against its own prediction by [ownTrust].

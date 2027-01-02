@@ -297,11 +297,11 @@ class BowTest {
     fun `a wrapped target in the player list is recorded once a tick`() {
         val duel = Duel(1, asHosted = ::WrappingBody)
         val target = duel.level.player(TestWorld.feet(20, 1, 0)).toAgent()
-        val archer = assertNotNull(duel.fight.archer)
+        val aimControl = assertNotNull(duel.fight.aimControl)
         duel.fight.engage(target)
         duel.tick(target)
-        assertNull(archer.positionInTicks(target, 5.0))
+        assertNull(aimControl.positionInTicks(target, 5.0))
         duel.tick(target)
-        assertNotNull(archer.positionInTicks(target, 5.0))
+        assertNotNull(aimControl.positionInTicks(target, 5.0))
     }
 }

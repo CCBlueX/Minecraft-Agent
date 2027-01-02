@@ -10,7 +10,7 @@ Kotlin library for Minecraft 26.4.1 (Mojang names, Java 25). Group `net.ccbluex`
 
 | Artifact | Use it for |
 |---|---|
-| `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; simulating player movement (`PlayerMotion`, `SimulatedPlayer`); aiming a bow at players who move (`Archer`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
+| `minecraft-agent-common` | The game's blocks, entities and items as the libraries see them, on every game version; simulating player movement (`PlayerMotion`, `SimulatedPlayer`); aiming a bow at players who move (`AimControl`); route searches without moving anything; `Navigator`: follows routes with a `Body`; `Agent`: fighting, eating, looting, gear, shop, void rescue, mining, crafting, farming, hunting, sleeping, building, game modes; server bots as Bukkit sees them: `MinecraftAgent`, `Bots`, `Bot`, `BotBody` |
 | `minecraft-agent-adapter` | The libraries on Minecraft 26.4.1: `toAgent()`/`toMinecraft()`, `defineGameTypes()` |
 | `minecraft-agent-fabric` | The local player as a body (Fabric mod) |
 | `minecraft-agent-paper` | Server bots on Paper 26.4.1 (plugin `MinecraftAgent`) |
@@ -138,17 +138,17 @@ agent.game = SkyWars(senses)       // null: only the abilities run
 agent.tick()                       // once per tick, instead of navigator.navigate
 ```
 
-`skills.shoot.Archer` aims a bow at players who move, by how they moved so far and the blocks around them. The built-in
-fight shoots with it. A host with a bow of its own keeps one for each body and asks it on every tick, here for a bow
-that is drawn all the way, `drawnTicks` so far:
+`skills.shoot.AimControl` aims a bow at players who move, by how they moved so far and the blocks around them. The
+built-in fight shoots with it. A host with a bow of its own keeps one for each body and asks it on every tick, here for
+a bow that is drawn all the way, `drawnTicks` so far:
 
 ```kotlin
-val archer = Archer(body)                        // keep it: it remembers how everyone moved
+val aimControl = AimControl(body)                    // keep it: it remembers how everyone moved
 
-archer.tick()                                    // first, also while no bow is drawn
-val aim = archer.aimAt(target, drawTicks = 20)   // null: no arrow gets there, or nobody knows where it goes
+aimControl.tick()                                    // first, also while no bow is drawn
+val aim = aimControl.aimAt(target, drawTicks = 20)   // null: no arrow gets there, or nobody knows where it goes
 aim?.let { body.look(it.rotation, LookPurpose.AIM) }
-if (archer.shouldShoot(target, drawnTicks, overdrawnTicks = drawnTicks - 20)) body.releaseUsingItem()
+if (aimControl.shouldShoot(target, drawnTicks, overdrawnTicks = drawnTicks - 20)) body.releaseUsingItem()
 ```
 
 A plugin finds its target with `body.players().first { it.uuid == enemy.uniqueId }`. `ClientBody` turns the player only
@@ -157,19 +157,19 @@ while its `ClientNavigation` walks or has an agent; a mod without either turns i
 `Clearance` is how free of blocks the way has to be, `positionInTicks(target, ticks)` where to expect a player,
 `blockPlaced(pos)` tells of blocks others place, and `clear()` forgets everyone, as for another level. A host that
 predicts players itself, as with a neural network, hands that in as a `prediction.Mixture`; it is weighed against what
-the archer expects.
+this expects.
 
-`ArcherOptions` is what a host decides itself, and a `simulation.Shot` is how anything else flies:
+`AimOptions` is what a host decides itself, and a `simulation.Shot` is how anything else flies:
 
 ```kotlin
-val archer = Archer(
+val aimControl = AimControl(
     body,
-    ArcherOptions.DEFAULT
+    AimOptions.DEFAULT
         .withTeams { first, second -> teamOf(first) == teamOf(second) }  // not told: by the colour of the armour
         .withAimHeight(0.9)                                              // not told: where a hit is likeliest
         .withRequiredHitChance { distance, overdrawnTicks -> 0.5 },      // what shouldShoot waits for
 )
-archer.aimAt(target, Shot.CROSSBOW)                                      // or TRIDENT, PEARL, Shot(speed, gravity)
+aimControl.aimAt(target, Shot.CROSSBOW)                                  // or TRIDENT, PEARL, Shot(speed, gravity)
 ```
 
 Game modes take senses the host supplies (round state, teams, chests, beds): `SkyWars(skywars.Senses)`,

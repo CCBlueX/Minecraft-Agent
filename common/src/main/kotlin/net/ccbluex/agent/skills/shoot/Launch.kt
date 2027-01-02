@@ -55,7 +55,7 @@ internal class Launch(
 
     fun arrivalOf(flight: Flight): Vec3 = source.add(shot.offsetAfter(flight.ticks, velocity(flight)))
 
-    fun hitMap(target: Target, flight: Flight) = HitMap(
+    fun hitMap(target: AimTarget, flight: Flight) = HitMap(
         direction = shot.velocityAfter(flight.ticks, velocity(flight)).normalize(),
         places = target.placesAfter(flight.ticks),
         height = target.height,

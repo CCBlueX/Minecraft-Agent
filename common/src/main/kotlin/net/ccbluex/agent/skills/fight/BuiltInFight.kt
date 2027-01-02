@@ -29,7 +29,7 @@ import net.ccbluex.agent.skills.AgentBody
 import net.ccbluex.agent.skills.FightingStyle
 import net.ccbluex.agent.skills.Personality
 import net.ccbluex.agent.skills.SkillLevel
-import net.ccbluex.agent.skills.shoot.Archer
+import net.ccbluex.agent.skills.shoot.AimControl
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -71,7 +71,7 @@ internal class BuiltInFight(
     /**
      * Watches the target and who is close to it for the [Bow]; null when the rules take that away.
      */
-    val archer: Archer? = if (Skill.BOW in rules.skills) Archer(body) else null
+    val aimControl: AimControl? = if (Skill.BOW in rules.skills) AimControl(body) else null
     val tally = Tally()
 
     /**
@@ -208,7 +208,7 @@ internal class BuiltInFight(
         }
         seen++
         recordTrail(target.position())
-        archer?.let { watch(target, it) }
+        aimControl?.let { watch(target, it) }
 
         val reacted = seen > reaction
         if (hit) footwork.reactToHit()
@@ -246,7 +246,7 @@ internal class BuiltInFight(
     /**
      * @agent gemini-4-neon
      */
-    private fun watch(target: LivingEntity, archer: Archer) {
+    private fun watch(target: LivingEntity, aimControl: AimControl) {
         if (Ranged.bowLoaded(this)) {
             val players = body.players().filter { it.distanceToSqr(target) < NEARBY * NEARBY }
             val watched = if (target is Player && players.none { it.uuid == target.uuid }) {
@@ -254,9 +254,9 @@ internal class BuiltInFight(
             } else {
                 players
             }
-            archer.tick(watched)
+            aimControl.tick(watched)
         } else {
-            archer.clear()
+            aimControl.clear()
         }
     }
 
@@ -324,7 +324,7 @@ internal class BuiltInFight(
         fighting = false
         runner.end(this)
         if (body.isUsingItem) body.releaseUsingItem()
-        archer?.clear()
+        aimControl?.clear()
         footwork.stop()
         hands.release()
     }

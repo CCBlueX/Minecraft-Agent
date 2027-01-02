@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The bow aiming as Java calls it: defaults left out, and a {@link Mixture} of its own.
  */
-final class ArcherFromJavaTest {
+final class AimControlFromJavaTest {
 
     private static final double SPEED = 0.2806;
 
@@ -99,27 +99,27 @@ final class ArcherFromJavaTest {
     }
 
     @Test
-    void anArcherAimsWithoutKotlinDefaults() {
+    void aimsWithoutKotlinDefaults() {
         TestLevel level = new TestLevel(TestWorld.Companion.flat((x, z) -> true));
-        Archer archer = new Archer(new TestAgentBody(level.player(TestWorld.Companion.feet(0, 1, 0))));
+        AimControl aimControl = new AimControl(new TestAgentBody(level.player(TestWorld.Companion.feet(0, 1, 0))));
         var runner = level.player(TestWorld.Companion.feet(-10, 1, 22), -90.0f);
         Player target = EntityViewKt.toAgent(runner);
         for (int i = 0; i < 40; i++) {
             runner.setPos(runner.getX() + SPEED, runner.getY(), runner.getZ());
-            archer.tick();
+            aimControl.tick();
         }
 
-        assertTrue(archer.canPredict(target));
-        Vec3 expected = archer.positionInTicks(target, 5.0);
+        assertTrue(aimControl.canPredict(target));
+        Vec3 expected = aimControl.positionInTicks(target, 5.0);
         assertNotNull(expected);
         assertEquals(runner.getX() + 5 * SPEED, expected.x, 0.3);
 
-        Aim aim = archer.aimAt(target, 20);
+        Aim aim = aimControl.aimAt(target, 20);
         assertNotNull(aim);
-        Aim mixed = archer.aimAt(target, 20, Clearance.WIDE, 1, new Running(target.position()));
+        Aim mixed = aimControl.aimAt(target, 20, Clearance.WIDE, 1, new Running(target.position()));
         assertNotNull(mixed);
         assertEquals(aim.getRotation().getYRot(), mixed.getRotation().getYRot(), 1.0f);
         assertTrue(mixed.getHitChance() > aim.getHitChance());
-        assertFalse(archer.shouldShoot(target, 20, 0));
+        assertFalse(aimControl.shouldShoot(target, 20, 0));
     }
 }

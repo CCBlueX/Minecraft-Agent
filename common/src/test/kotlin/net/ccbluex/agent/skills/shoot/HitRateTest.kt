@@ -39,7 +39,7 @@ import kotlin.test.assertNotNull
 
 /**
  * How many of [SHOTS] arrows with the spread of the game hit a player who presses keys by a seeded script, each after
- * the [Archer] watched it for [WATCHED] ticks. Every arrow is let go as soon as the bow is drawn.
+ * the [AimControl] watched it for [WATCHED] ticks. Every arrow is let go as soon as the bow is drawn.
  *
  * @agent claude-opus-5-6
  */
@@ -117,7 +117,7 @@ class HitRateTest {
         val target = player.toAgent()
         val simulation = SimulatedPlayer.fromPlayer(player, SimulatedInput(Input.EMPTY), continuesTick = false)
         val script = Script(doing, random, simulation)
-        val archer = Archer(TestAgentBody(shooter))
+        val aimControl = AimControl(TestAgentBody(shooter))
         fun move(tick: Int) {
             script.press(tick)
             simulation.tick()
@@ -132,9 +132,9 @@ class HitRateTest {
         var rotation = ViewRotation.ZERO
         repeat(WATCHED) { tick ->
             move(tick)
-            archer.tick(listOf(shooter.toAgent(), target))
+            aimControl.tick(listOf(shooter.toAgent(), target))
             if (tick >= WATCHED - DRAWN) {
-                rotation = assertNotNull(archer.aimAt(target, DRAWN, Clearance.ANY)).rotation
+                rotation = assertNotNull(aimControl.aimAt(target, DRAWN, Clearance.ANY)).rotation
             }
         }
         move(WATCHED)

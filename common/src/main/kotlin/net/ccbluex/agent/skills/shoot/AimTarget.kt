@@ -29,7 +29,7 @@ import net.ccbluex.agent.prediction.PlayerPrediction
  *
  * @agent claude-opus-5-6
  */
-internal class Target(
+internal class AimTarget(
     val pos: Vec3,
     val height: Double,
     val halfWidth: Double,
