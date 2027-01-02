@@ -67,19 +67,26 @@ internal class FlightsTest {
 
     @ParameterizedTest
     @ValueSource(floats = [0.04f, 0.1f, 0.2f])
-    fun `a run off an edge gets as far as the game moves it`(walkingSpeed: Float) {
+    fun `a run off an edge gets as far as the game moves one that lands from a hop`(walkingSpeed: Float) {
         val traits = MotionTraits(walkingSpeed, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
-        val motion = PlayerMotion(TestWorld().fill(0, 7, 0, 30, 7, 0).fill(31, 0, 0, 60, 0, 0).terrain(), traits)
-        motion.reset(Vec3(0.5, 8.0, 0.5), PlayerMotion.RESTING, onGround = true)
-        var edge = 0.0
-        while (motion.onGround) {
-            edge = motion.x
-            motion.tick(EAST, 1, 0, jump = false, sprint = true)
+        val terrain = TestWorld().fill(0, 7, 0, 40, 7, 0).fill(41, 0, 0, 80, 0, 0).terrain()
+        val drops = (0..400).mapNotNull { start ->
+            val motion = PlayerMotion(terrain, traits)
+            motion.reset(Vec3(0.5 + start * 0.05, 8.0, 0.5), PlayerMotion.RESTING, onGround = true)
+            var edge = 0.0
+            var hops = true
+            while (motion.y > 1.0) {
+                if (motion.onGround) {
+                    edge = motion.x
+                    hops = motion.x < 38.0
+                }
+                motion.tick(EAST, 1, 0, jump = motion.onGround && hops, sprint = true)
+            }
+            (motion.x - edge).takeUnless { hops }
         }
-        while (!motion.onGround) motion.tick(EAST, 1, 0, jump = false, sprint = true)
 
         val flights = Flights(traits)
         val reach = generateSequence(2.1) { it + 0.01 }.takeWhile { flights.drop(it, fall = 7.0).isFinite() }.last()
-        assertEquals(motion.x - edge, reach - 2.1, 0.3)
+        assertEquals(drops.max(), reach - 2.1, 0.2)
     }
 }

@@ -60,14 +60,23 @@ internal class Flights(private val traits: MotionTraits) {
     private val takeOffs = ConcurrentHashMap<Float, List<List<TakeOff>>>()
 
     /**
-     * The speed of a steady sprint over plain ground, and how far off an edge that gets a player by the ticks it falls.
+     * The speed of a steady sprint over plain ground.
      */
     private val runSpeed = groundPush(PlayerMotion.PLAIN_FRICTION) / (1.0 - PlayerMotion.PLAIN_FRICTION * AIR_DRAG)
-    private val dropDistances = DoubleArray(LONGEST + 1) { glide(runSpeed, it, PlayerMotion.PLAIN_FRICTION).distance }
+
+    /**
+     * How far off an edge a player gets by the ticks it falls, at most: running on from the landing of a hop.
+     *
+     * @agent claude-opus-5-6
+     */
+    private val dropDistances = PlayerMotion.PLAIN_FRICTION.let { friction ->
+        val landing = steadyHop(jumpTicks(0.0, OPEN), friction).speed * AIR_DRAG + groundPush(friction)
+        DoubleArray(LONGEST + 1) { glide(landing, it, friction).distance }
+    }
     private val longest = distances(Block.highestFriction)
 
     private fun distances(friction: Float): DoubleArray =
-        distances.getOrPut(friction) { DoubleArray(LONGEST + 1) { steadyDistance(it, friction) } }
+        distances.getOrPut(friction) { DoubleArray(LONGEST + 1) { steadyHop(it, friction).distance } }
 
     /**
      * The ticks a block takes on level ground of [friction] with [room] above the head.
@@ -161,10 +170,12 @@ internal class Flights(private val traits: MotionTraits) {
         return TakeOff(glide + kept * carry(air), push + gained * carry(air))
     }
 
-    private fun steadyDistance(ticks: Int, friction: Float): Double {
+    /**
+     * A hop of so many [ticks] off ground of [friction] that is as fast as the one before.
+     */
+    private fun steadyHop(ticks: Int, friction: Float): Glide {
         val push = groundPush(friction) + PlayerMotion.SPRINT_JUMP_PUSH
-        val steady = (1..60).fold(Glide(0.0, 0.0)) { last, _ -> glide(last.speed * AIR_DRAG + push, ticks, friction) }
-        return steady.distance
+        return (1..60).fold(Glide(0.0, 0.0)) { last, _ -> glide(last.speed * AIR_DRAG + push, ticks, friction) }
     }
 
     /**
