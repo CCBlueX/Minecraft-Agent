@@ -122,18 +122,22 @@ internal class Follower(
     /**
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun tick(keys: MovementKeys, frameYRot: Float): FollowState {
-        stride.tick(player)
+        stride.tick(player, pressedSprint = movement.sprint)
         movement = Movement.NONE
         return tickStep(keys, frameYRot)
     }
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun tickStep(keys: MovementKeys, frameYRot: Float): FollowState {
+        val index = route.index
         route.advance()
+        if (route.index != index) stuckAt = null
         val step = route.step ?: run {
             actions.idle()
             standStill(keys)
@@ -355,7 +359,8 @@ internal class Follower(
             ?.shortcut(route.index, position, Terrain.live(level))
         val aim = overshoot.forwardAim(position, shortcut ?: hops.aim ?: step.feet, step, ::pointAhead)
 
-        keys.directionalInput = centerInput(position, aim, frameYRot)
+        keys.directionalInput = step.pastPanel(player, level)?.let { getDirectionalInputTowards(it, frameYRot) }
+            ?: centerInput(position, aim, frameYRot)
         keys.sneak = step.shift
         val hopping = aim !== step.feet && !leadsOntoStairs(step, level) && hops.starts(position, aim)
         keys.jump = shouldJump(step, player, hopping)

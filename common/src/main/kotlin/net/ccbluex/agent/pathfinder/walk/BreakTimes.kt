@@ -28,7 +28,7 @@ import java.util.function.ToDoubleFunction
 import kotlin.math.ceil
 
 /**
- * Ticks to mine a block with the best of the copied hotbar tools, without haste, fatigue or water penalties. Safe to
+ * Ticks to mine a block with the best of the copied tools, without haste, fatigue or water penalties. Safe to
  * read from any thread.
  *
  * From LiquidBounce: [Settings.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/main/kotlin/net/ccbluex/liquidbounce/utils/navigation/Settings.kt#L108-L148)
