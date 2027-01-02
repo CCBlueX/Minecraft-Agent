@@ -34,8 +34,8 @@ import net.ccbluex.agent.world.entity.Player
 
 /**
  * A player walking, sprinting, sneaking, climbing, swimming and jumping, tick for tick as LivingEntity.aiStep moves it.
- * Lava, slow falling and the lower box of a crouching player are left out. Collisions come from [terrain], so unlike [SimulatedPlayer] it runs off the game
- * thread.
+ * Lava, slow falling and the lower box of a crouching player are left out. Collisions come from [terrain], so unlike
+ * [SimulatedPlayer] it runs off the game thread.
  *
  * From LiquidBounce: [PlayerMotion.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/main/kotlin/net/ccbluex/liquidbounce/utils/entity/PlayerMotion.kt#L87-L392)
  *

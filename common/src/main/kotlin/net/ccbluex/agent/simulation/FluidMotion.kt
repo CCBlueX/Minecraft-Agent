@@ -134,7 +134,8 @@ private class WaterScan(private val terrain: BlockGrid) {
         val below = terrain.state(bx, by - 1, bz).fluidState
         return when {
             beside.type.isSame(Fluids.WATER) -> own - beside.ownHeight
-            !beside.isEmpty || terrain.state(bx, by, bz).`is`(BLOCKS_FLUID_FLOW) || !below.type.isSame(Fluids.WATER) -> 0f
+            !beside.isEmpty || !below.type.isSame(Fluids.WATER) -> 0f
+            terrain.state(bx, by, bz).`is`(BLOCKS_FLUID_FLOW) -> 0f
             else -> own - (below.ownHeight - 0.8888889f)
         }
     }

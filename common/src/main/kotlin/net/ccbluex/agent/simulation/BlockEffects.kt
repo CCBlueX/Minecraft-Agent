@@ -96,11 +96,12 @@ internal fun PlayerMotion.handleOnClimbable(around: Surroundings = surroundings(
  */
 internal fun PlayerMotion.passesFallReset(dx: Double, dy: Double, dz: Double): Boolean {
     val steps = Mth.ceil(sqrt(dx * dx + dy * dy + dz * dz) * 4.0)
-    return (1..steps).any {
-        val along = it.toDouble() / steps
-        terrain.state(Mth.floor(x + dx * along), Mth.floor(y + dy * along), Mth.floor(z + dz * along))
-            .`is`(FALL_DAMAGE_RESETTING)
+    for (step in 1..steps) {
+        val along = step.toDouble() / steps
+        val state = terrain.state(Mth.floor(x + dx * along), Mth.floor(y + dy * along), Mth.floor(z + dz * along))
+        if (!state.isAir && state.`is`(FALL_DAMAGE_RESETTING)) return true
     }
+    return false
 }
 
 /**

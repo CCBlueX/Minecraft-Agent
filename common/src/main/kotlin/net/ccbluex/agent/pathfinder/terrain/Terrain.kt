@@ -168,7 +168,7 @@ public class Terrain(
         }
     }
 
-    private fun isFloor(x: Int, y: Int, z: Int) = state(x, y - 1, z).block .isClimbable.not() &&
+    private fun isFloor(x: Int, y: Int, z: Int) = !state(x, y - 1, z).block.isClimbable &&
         isEmpty(x, y + 1, z) && isEmpty(x, y + 2, z)
 
     private fun isEmpty(x: Int, y: Int, z: Int) =
