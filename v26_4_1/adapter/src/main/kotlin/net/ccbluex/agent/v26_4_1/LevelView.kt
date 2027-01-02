@@ -133,7 +133,10 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks, SharedLevel {
 
     override fun hasCeiling(): Boolean = handle.dimensionType().hasCeiling()
 
-    override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = handle.hasChunk(chunkX, chunkZ)
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = handle.chunkSource.hasChunk(chunkX, chunkZ)
 
     override fun getHeight(heightmap: Heightmap, x: Int, z: Int): Int = handle.getHeight(
         when (heightmap) {
