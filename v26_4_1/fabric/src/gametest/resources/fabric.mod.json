@@ -32,6 +32,7 @@
       "net.ccbluex.agent.v26_4_1.fabric.gametest.TurningGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.KeyTimingGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.EatingGameTest",
+      "net.ccbluex.agent.v26_4_1.fabric.gametest.FightGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.BuildGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.LitematicaBuildGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.BoatCrossingGameTest",
