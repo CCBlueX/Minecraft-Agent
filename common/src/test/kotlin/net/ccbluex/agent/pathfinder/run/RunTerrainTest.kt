@@ -290,8 +290,8 @@ internal class RunTerrainTest {
      */
     @Test
     fun `a run that may fall deep drops as deep into a pool`() {
-        val world = TestWorld().fill(0, 16, 0, 2, 16, 0).fill(3, 0, -2, 9, 1, 2)
-            .fill(4, 1, -1, 8, 1, 1, Blocks.WATER.defaultBlockState())
+        val world = TestWorld().fill(0, 16, 0, 2, 16, 0).fill(3, 0, -2, 9, 0, 2)
+            .fill(3, 1, -2, 9, 1, 2, Blocks.WATER.defaultBlockState())
         val goal = NearDestination(TestWorld.feet(6, 1, 0), 0.6)
         found(world.searchRun(TestWorld.feet(0, 17, 0), goal, maxFall = 20))
     }

@@ -136,10 +136,9 @@ internal class BlockEffectsTest {
     fun `a fall through a low vine within a tick starts again`() {
         for (block in listOf(Blocks.VINE, Blocks.COBWEB, Blocks.SWEET_BERRY_BUSH)) {
             val motion = PlayerMotion(Grid.flat().set(0, 10, 0, block.defaultBlockState().toAgent()))
-            motion.reset(Vec3(0.5, 20.0, 0.5), Vec3.ZERO, onGround = false)
-            motion.y = 11.2
-            assertTrue(motion.passesFallReset(0.45, -0.9, 0.0), "$block")
-            assertFalse(motion.passesFallReset(0.0, -0.1, 0.0), "$block")
+            motion.reset(Vec3(0.9, 11.05, 0.5), Vec3.ZERO, onGround = false)
+            assertTrue(motion.passesFallReset(0.2, -0.7, 0.0), "$block")
+            assertFalse(motion.passesFallReset(0.0, 0.7, 0.0), "$block")
         }
     }
 }
