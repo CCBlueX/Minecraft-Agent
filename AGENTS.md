@@ -42,6 +42,8 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `natives.properties` in `common` lists size and SHA-256 per target; `LibraryCache` lets nothing else onto the disk.
 - `nativeSource` in `gradle.properties` is the default of every host: `bundled`, or `download` for releases
   (snapshots always bundle). Cargo features per target: `features` in the `natives` matrix, locally `-PnativeFeatures`.
+- Local builds use forge when `~/.forge` has it: quicker to build, a slower library. Benchmark with
+  `-PnativeTool=cargo`.
 - `agent.platform` modules load the library in the background; code checks `NativeLibrary.isAvailable` first and has a
   Kotlin fallback. `common/src/smoke` runs on every target in CI, with the packaged jars.
 - The 1.8.8 server jar is not published: pass a local one as `-PserverJar=<jar>` to `runServer`/`runSmoke`
