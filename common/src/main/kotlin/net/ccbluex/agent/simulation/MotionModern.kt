@@ -350,7 +350,10 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double): Sur
 private fun PlayerMotion.updateFallState(wasOnGround: Boolean, post: Surroundings) {
     val touchesWater = isInWater || post.hasFluid && probeWaterHeight() > 0.0
     if (onGround) {
-        if (!wasOnGround) landingFall = if (touchesWater) 0.0 else (peakY - y) * fallScale(post)
+        if (!wasOnGround) {
+            landingFall = if (touchesWater) 0.0 else (peakY - y) * fallScale(post)
+            landingModifier = if (isPlainIn(post)) 1f else onPosLegacy().fallDamageModifier
+        }
         peakY = y
     } else {
         peakY = if (touchesWater) y else maxOf(peakY, y)

@@ -32,6 +32,7 @@ import net.ccbluex.agent.simulation.MotionTraits
 import net.ccbluex.agent.simulation.PlayerMotion
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.Mechanics
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.BubbleColumnBlock
 import net.minecraft.world.level.block.LadderBlock
@@ -269,5 +270,18 @@ internal class RunTerrainTest {
             .set(x, 1, z, Blocks.WATER.defaultBlockState())
         val run = found(world.searchTo(TestWorld.feet(0, 9, z), TestWorld.feet(10, 2, z)))
         assertTrue(run.ticks.any { it.position.y < 2.0 }, "Landed beside the water")
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @CsvSource("hay_block, 6, true", "honey_block, 6, true", "hay_block, 8, false", "stone, 6, false")
+    fun `a run drops onto hay and honey as deep as it does not hurt`(name: String, depth: Int, isFound: Boolean) {
+        val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block
+        val world = TestWorld().fill(0, depth, 0, 2, depth, 0)
+            .fill(4, 0, -2, 8, 0, 2, block.defaultBlockState()).fill(9, 0, -2, 12, 0, 2)
+        val outcome = world.searchTo(TestWorld.feet(0, depth + 1, 0), TestWorld.feet(11, 1, 0))
+        assertEquals(isFound, outcome is Outcome.Found)
     }
 }

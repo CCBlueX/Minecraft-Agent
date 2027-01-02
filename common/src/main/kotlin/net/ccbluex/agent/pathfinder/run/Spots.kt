@@ -209,13 +209,14 @@ internal class Spots(
         val canIceBoost = launchFriction > PlayerMotion.PLAIN_FRICTION && hasIceHeadhitter(x, y, z, top, room)
         val spot = Spot(
             x = x, y = y, z = z, top = top, room = room, friction = below.friction, speedFactor = speed,
-            bounce = legacy.bounceRestitution, fallScale = fallScale, isClimbable = medium.isClimbable,
+            bounce = legacy.bounceRestitution, fallScale = fallScale, damageModifier = legacy.fallDamageModifier,
+            isClimbable = medium.isClimbable,
             isWater = medium.isWater, isSurfaceWater = medium.isSurfaceWater, isBubbleUp = medium.isBubbleUp,
             isMagma = medium.isMagma,
             launchFriction = launchFriction, canIceBoost = canIceBoost,
             centerX = anchor?.centerX ?: (x + 0.5), centerZ = anchor?.centerZ ?: (z + 0.5),
         )
-        if (fallScale < 1f && (!medium.isWater || medium.isSurfaceWater)) cushions.register(spot)
+        if (spot.isCushion && (!medium.isWater || medium.isSurfaceWater)) cushions.register(spot)
         return spot
     }
 

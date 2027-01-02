@@ -130,7 +130,7 @@ internal class Field(
         to.isWater && !to.isSurfaceWater -> maxDrop
         to.isWater -> if (isDeepWaterTarget(to)) 12.0 else maxDrop
         to.isClimbable && !isClimbCatchTarget(to) -> maxDrop
-        to.fallScale < 1f -> minOf(to.deepestDrop(maxDrop), DEEPEST_HOP.toDouble())
+        to.isCushion -> minOf(to.deepestDrop(maxDrop), DEEPEST_HOP.toDouble())
         else -> maxDrop
     }
 

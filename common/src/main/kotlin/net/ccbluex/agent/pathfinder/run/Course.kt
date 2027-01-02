@@ -85,7 +85,7 @@ internal class Course(
      */
     fun isSafe(motion: PlayerMotion): Boolean {
         val fallen = motion.peakY - motion.y
-        val isTooDeep = motion.landingFall > field.maxDrop ||
+        val isTooDeep = motion.landingFall > Spot.softened(field.maxDrop, motion.landingModifier) ||
             fallen > field.maxDrop && (fallen > Field.DEEPEST_HOP || !isNearCushion(motion))
         return !isTooDeep && !motion.isHurtByMagma() && (isAmongPlain(motion) || isUnharmed(motion)) &&
             (motion.onGround || ground == null || ground.isBelow(motion.x, motion.y, motion.z))

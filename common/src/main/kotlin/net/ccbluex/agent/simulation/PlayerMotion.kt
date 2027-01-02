@@ -76,6 +76,13 @@ public class PlayerMotion internal constructor(
     public var landingFall: Double = 0.0
         internal set
 
+    /**
+     * Block.fallDamageModifier of the block last landed on.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal var landingModifier = 1f
+
     internal var peakY = 0.0
     internal var jumpDelay = 0
     private val support = Support()
@@ -167,6 +174,7 @@ public class PlayerMotion internal constructor(
         isSwimming = false
         swimmingPose = false
         landingFall = 0.0
+        landingModifier = 1f
         peakY = y
         if (onGround) findSupport(0.0, 0.0) else support.clear()
         groundWithoutBlocks = onGround && !hasSupport
@@ -219,6 +227,7 @@ public class PlayerMotion internal constructor(
         horizontalCollision = other.horizontalCollision
         isSprinting = other.isSprinting
         landingFall = other.landingFall
+        landingModifier = other.landingModifier
         peakY = other.peakY
         jumpDelay = other.jumpDelay
         support.copyFrom(other.support)
