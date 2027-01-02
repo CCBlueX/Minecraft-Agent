@@ -18,7 +18,7 @@
  */
 
 use crate::math::{BlockPos, IVec3};
-use crate::pathfinder::field::{Cpu, Flood, Later, Levels};
+use crate::pathfinder::field::{Cpu, Flood, Goals, Later, Levels};
 use crate::pathfinder::space::Bricks;
 use fastrand::Rng;
 use std::cmp::Reverse;
@@ -72,6 +72,34 @@ pub(super) fn random_flood(random: &mut Rng) -> Flood {
         until: random.bool().then_some(until),
         cancel: None,
     }
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn random_late_flood(random: &mut Rng) -> (Flood, HashMap<BlockPos, u32>) {
+    let mut flood = random_flood(random);
+    let all: Vec<_> = cells(&flood.open).collect();
+    let (least, most) = (random.u32(0..50), random.u32(1..120));
+    let mut behind = HashMap::new();
+    let mut goals = Vec::new();
+    for _ in 0..random.usize(1..40) {
+        let pos = all[random.usize(..all.len())];
+        if flood.open.contains(pos) && !behind.contains_key(&pos) {
+            let level = least + random.u32(0..most);
+            let (brick, bit) = flood.open.place(pos).expect("it is inside");
+            goals.push(Later {
+                level,
+                brick,
+                cells: 1 << bit,
+            });
+            behind.insert(pos, level);
+        }
+    }
+    let least = behind.values().copied().min().unwrap_or(0);
+    for level in behind.values_mut() {
+        *level = (*level - least) / 4 * 4;
+    }
+    flood.goals = Goals::new(&flood.open, goals);
+    (flood, behind)
 }
 
 /// @agent claude-opus-5-6
@@ -151,31 +179,10 @@ fn counts_the_steps_behind_each_goal() {
     let mut random = Rng::with_seed(2);
     let mut cpu = Cpu::default();
     for _ in 0..200 {
-        let mut flood = random_flood(&mut random);
+        let (mut flood, behind) = random_late_flood(&mut random);
         flood.until = None;
         let all: Vec<_> = cells(&flood.open).collect();
         let open = Arc::clone(&flood.open);
-        let mut behind: HashMap<BlockPos, u32> = HashMap::new();
-        for pos in &all {
-            if flood.goals.nearest.contains(*pos) && open.contains(*pos) {
-                behind.insert(*pos, 0);
-            }
-        }
-        for _ in 0..random.usize(1..6) {
-            let pos = all[random.usize(..all.len())];
-            if open.contains(pos) && !behind.contains_key(&pos) {
-                let level = random.u32(1..30);
-                let (brick, bit) = open.place(pos).expect("it is inside");
-                let cells = 1 << bit;
-                flood.goals.later.push(Later {
-                    level,
-                    brick,
-                    cells,
-                });
-                behind.insert(pos, level);
-            }
-        }
-        flood.goals.later.sort_unstable();
         let mut steps: HashMap<BlockPos, u32> = HashMap::new();
         let goals = behind
             .iter()

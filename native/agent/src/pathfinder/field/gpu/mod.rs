@@ -19,6 +19,7 @@
 
 mod device;
 mod kernel;
+mod starts;
 
 pub use device::Adapters;
 
@@ -27,6 +28,7 @@ use crate::math::IVec3;
 use crate::pathfinder::space::Bricks;
 use bytemuck::{cast_slice, pod_read_unaligned};
 use kernel::{Buffers, DISPATCH, HEADER, Kernel, MAX_ROUNDS};
+use starts::Starts;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
@@ -54,6 +56,7 @@ struct Done {
     rounds: u32,
     visits: u32,
     touched: u32,
+    is_over: bool,
     work: Option<Duration>,
 }
 
@@ -127,8 +130,8 @@ impl Gpu {
     }
 
     #[cfg(test)]
-    pub fn lose(&self) {
-        self.device.destroy();
+    pub fn device(&self) -> Device {
+        self.device.clone()
     }
 
     fn check(&self) -> Result<(), GpuError> {
@@ -142,7 +145,7 @@ impl Gpu {
     pub fn fill(&mut self, flood: &Flood, limit: Duration) -> Result<(Levels, Stages), GpuError> {
         self.check()?;
         let began = Instant::now();
-        let first: Vec<_> = flood.first().collect();
+        let starts = Starts::new(flood);
         let count = flood.open.cells().len() as u64;
         let tiles = ((flood.open.size() + 3) / 4).element_product() as u64;
         let limits = self.device.limits();
@@ -150,21 +153,22 @@ impl Gpu {
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size);
         let most = u64::from(limits.max_compute_workgroups_per_dimension);
-        if first.is_empty() {
+        let Some(last_round) = starts.last_round() else {
             return Ok((scatter(flood, 0, &[], &[]), Stages::default()));
-        }
-        if tiles > most || Buffers::largest(count, tiles) > largest {
+        };
+        let room = starts.len().next_power_of_two();
+        if tiles > most || Buffers::largest(count, tiles, room) > largest {
             return Err(GpuError::Missing);
         }
         if self
             .buffers
             .as_ref()
-            .is_none_or(|old| old.count != count || old.tiles != tiles)
+            .is_none_or(|old| old.count != count || old.tiles != tiles || old.room < room)
         {
-            self.buffers = Some(Buffers::new(&self.device, &self.kernel, count, tiles));
+            self.buffers = Some(Buffers::new(&self.device, &self.kernel, count, tiles, room));
             self.open = None;
         }
-        self.upload(flood, &first);
+        self.upload(flood, &starts);
         let mut stages = Stages {
             upload: began.elapsed(),
             work: self.kernel.times.as_ref().map(|_| Duration::ZERO),
@@ -178,12 +182,17 @@ impl Gpu {
             let batch = Duration::from_millis(1).as_secs_f64() / self.round_time.as_secs_f64();
             let batch = (batch as u32).clamp(4, MAX_ROUNDS).next_multiple_of(2);
             let submitted = Instant::now();
-            let done = self.run(flood, start, batch)?;
+            let done = self.run(flood, &starts, start, batch)?;
             start += batch;
             stages.work = stages.work.zip(done.work).map(|(all, work)| all + work);
-            let rounds = (done.rounds + batch).saturating_sub(start).max(1);
+            let has_ended = done.is_over || done.rounds.max(last_round + 1) < start;
+            let rounds = if has_ended {
+                (done.rounds + batch).saturating_sub(start).max(1)
+            } else {
+                batch
+            };
             self.round_time = (self.round_time * 3 + submitted.elapsed() / rounds) / 4;
-            if done.rounds < start {
+            if has_ended {
                 break done;
             }
             if began.elapsed() > limit {
@@ -198,7 +207,7 @@ impl Gpu {
         Ok((levels, stages))
     }
 
-    fn upload(&mut self, flood: &Flood, first: &[(usize, u64)]) {
+    fn upload(&mut self, flood: &Flood, starts: &Starts) {
         let Some(buffers) = &self.buffers else {
             return;
         };
@@ -209,39 +218,29 @@ impl Gpu {
             self.open = Some(Arc::clone(&flood.open));
         }
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        for state in &buffers.states {
-            encoder.clear_buffer(state, 0, None);
+        let zeroed = [&buffers.states[0], &buffers.states[1], &buffers.notes];
+        for buffer in zeroed {
+            encoder.clear_buffer(buffer, 0, None);
         }
+        encoder.copy_buffer_to_buffer(&self.kernel.empty, 0, &buffers.dispatch, 0, DISPATCH);
         self.queue.submit([encoder.finish()]);
-        let (low, high) = (first[0].0, first[first.len() - 1].0);
-        let mut states = vec![[0u64; 3]; high - low + 1];
-        for (brick, cells) in first {
-            states[brick - low] = [*cells, *cells, 0];
-        }
-        let write = |buffer, at, data: &[u8]| self.queue.write_buffer(buffer, at, data);
-        write(&buffers.states[0], low as u64 * 24, cast_slice(&states));
-        let tiles = tiles_around(flood, first);
-        let mut notes = vec![0u32; 4 + 2 * buffers.tiles as usize];
-        notes[3] = tiles.len() as u32;
-        for (index, tile) in tiles.iter().enumerate() {
-            notes[4 + *tile as usize] = 1;
-            notes[4 + buffers.tiles as usize + index] = *tile;
-        }
-        write(&buffers.notes, 0, cast_slice(&notes));
-        write(&buffers.lists[0], 0, cast_slice(&tiles));
-        write(
-            &buffers.dispatch,
-            0,
-            cast_slice(&[tiles.len() as u32, 1, 1]),
-        );
+        self.queue.write_buffer(&buffers.starts, 0, starts.bytes());
     }
 
-    fn run(&mut self, flood: &Flood, start: u32, batch: u32) -> Result<Done, GpuError> {
+    fn run(
+        &mut self,
+        flood: &Flood,
+        starts: &Starts,
+        start: u32,
+        batch: u32,
+    ) -> Result<Done, GpuError> {
         self.ticket = self.ticket.wrapping_add(1).max(1);
         let Some(buffers) = &self.buffers else {
             return Err(GpuError::Missing);
         };
-        let rounds = kernel::rounds(flood, start..start + batch, self.ticket, self.kernel.stride);
+        let numbers = start..start + batch;
+        let stride = self.kernel.stride;
+        let rounds = kernel::rounds(flood, starts, numbers, self.ticket, stride);
         self.queue.write_buffer(&buffers.rounds, 0, &rounds);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let empty = &self.kernel.empty;
@@ -260,10 +259,16 @@ impl Gpu {
                     end_of_pass_write_index: Some(1),
                 }),
             });
-            pass.set_pipeline(&self.kernel.flood);
             for slot in 0..batch {
                 let side = (slot % 2) as usize;
-                pass.set_bind_group(0, &buffers.fixed, &[slot * self.kernel.stride]);
+                pass.set_bind_group(0, &buffers.fixed, &[slot * stride]);
+                let joining = starts.of(start + slot).len() as u32;
+                if slot == 0 || joining > 0 {
+                    pass.set_pipeline(&self.kernel.join);
+                    pass.set_bind_group(1, &buffers.sides[1 - side], &[]);
+                    pass.dispatch_workgroups(joining.div_ceil(64).max(1), 1, 1);
+                }
+                pass.set_pipeline(&self.kernel.flood);
                 pass.set_bind_group(1, &buffers.sides[side], &[]);
                 let at = u64::from(slot) * DISPATCH;
                 pass.dispatch_workgroups_indirect(&buffers.dispatches[side], at);
@@ -278,13 +283,15 @@ impl Gpu {
         let period = f64::from(self.queue.get_timestamp_period());
         let has_times = self.kernel.times.is_some();
         self.read(encoder, 2 * HEADER, |bytes| {
-            let [rounds, _, visits, touched]: [u32; 4] = pod_read_unaligned(&bytes[..16]);
-            let [from, to]: [u64; 2] = pod_read_unaligned(&bytes[16..]);
+            let [rounds, _, visits, touched, is_over]: [u32; 5] = pod_read_unaligned(&bytes[..20]);
+            let times = &bytes[HEADER as usize..][..16];
+            let [from, to]: [u64; 2] = pod_read_unaligned(times);
             let work = to.saturating_sub(from) as f64 * period;
             Done {
                 rounds,
                 visits,
                 touched,
+                is_over: is_over != 0,
                 work: has_times.then(|| Duration::from_nanos(work as u64)),
             }
         })
@@ -353,30 +360,6 @@ impl Gpu {
 }
 
 /// @agent claude-opus-5-6
-fn tiles_around(flood: &Flood, first: &[(usize, u64)]) -> Vec<u32> {
-    let size = flood.open.size();
-    let count: IVec3 = (size + 3) / 4;
-    let mut tiles: Vec<_> = first
-        .iter()
-        .map(|(brick, _)| {
-            let (brick, layer) = (*brick as i32, size.x * size.z);
-            IVec3::new(brick % size.x, brick / layer, brick % layer / size.x) / 4
-        })
-        .collect();
-    tiles.dedup();
-    let beside = tiles.iter().flat_map(|tile| {
-        (0..27).map(move |side| tile + IVec3::new(side % 3, side / 9, side / 3 % 3) - 1)
-    });
-    let beside = beside.filter(|tile| tile.cmpge(IVec3::ZERO).all() && tile.cmplt(count).all());
-    let mut tiles: Vec<_> = beside
-        .map(|tile| ((tile.y * count.z + tile.z) * count.x + tile.x).cast_unsigned())
-        .collect();
-    tiles.sort_unstable();
-    tiles.dedup();
-    tiles
-}
-
-/// @agent claude-opus-5-6
 fn scatter(flood: &Flood, levels: u32, tiles: &[u32], gathered: &[[u64; 2]]) -> Levels {
     let size = flood.open.size();
     let count: IVec3 = (size + 3) / 4;
@@ -400,5 +383,5 @@ fn scatter(flood: &Flood, levels: u32, tiles: &[u32], gathered: &[[u64; 2]]) -> 
             }
         }
     }
-    Levels::new(&flood.open, planes.into(), levels, reached)
+    Levels::new(&flood.open, planes.into(), levels, reached).with_least(flood.goals.least)
 }

@@ -53,9 +53,38 @@ pub struct Later {
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
 pub struct Goals {
-    pub nearest: Bricks,
-    pub later: Vec<Later>,
-    pub least: u32,
+    pub(crate) nearest: Bricks,
+    later: Vec<Later>,
+    least: u32,
+}
+
+impl Goals {
+    pub fn new(shape: &Bricks, mut all: Vec<Later>) -> Self {
+        let mut nearest = Bricks::empty(shape.min(), shape.size() * 4);
+        let least = all.iter().map(|goal| goal.level).min().unwrap_or(0);
+        for goal in &mut all {
+            goal.level = Self::start(goal.level, least);
+        }
+        all.sort_unstable();
+        let first = all.partition_point(|goal| goal.level == 0);
+        for goal in all.drain(..first) {
+            nearest.add(goal.brick, goal.cells);
+        }
+        all.dedup_by(|next, kept| {
+            let is_same = (next.level, next.brick) == (kept.level, kept.brick);
+            kept.cells |= if is_same { next.cells } else { 0 };
+            is_same
+        });
+        Self {
+            nearest,
+            later: all,
+            least,
+        }
+    }
+
+    pub fn start(level: u32, least: u32) -> u32 {
+        level.saturating_sub(least) / 4 * 4
+    }
 }
 
 impl From<Bricks> for Goals {

@@ -5,6 +5,8 @@ struct Round {
     end_brick: u32,
     ticket: u32,
     slot: u32,
+    first_start: u32,
+    end_start: u32,
 }
 
 struct State {
@@ -19,12 +21,12 @@ struct State {
 @group(0) @binding(3) var<uniform> round: Round;
 
 @compute @workgroup_size(64)
-fn main(
+fn gather(
     @builtin(workgroup_id) group: vec3<u32>,
     @builtin(local_invocation_index) index: u32,
 ) {
     let size = (round.size + 3u) / 4u;
-    let number = touched[4u + size.x * size.y * size.z + group.x];
+    let number = touched[8u + size.x * size.y * size.z + group.x];
     let tile = vec3(number % size.x, number / size.x / size.z, number / size.x % size.z);
     let brick = tile * 4u + vec3(index % 4u, index / 16u, index / 4u % 4u);
     var found = vec4(0u);
