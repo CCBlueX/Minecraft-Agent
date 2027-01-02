@@ -23,7 +23,7 @@ import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.GameTestScope.Companion.DEFAULT_TIMEOUT
-import net.ccbluex.gametest.harness.action.awaitServer
+import net.ccbluex.gametest.harness.action.awaitServer as awaitServerWithin
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.query
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
@@ -71,6 +71,13 @@ internal fun ClientGameTestContext.playerPosition(): Vec3 = fromClient { checkNo
  * @agent claude-opus-5-5
  */
 internal fun GameTestScope.health() = query("data get entity $playerName Health", HEALTH).groupValues[1].toFloat()
+
+/**
+ * Waits until the server confirms `execute if [condition]`, for up to a minute: a busy one is slow to load far chunks.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun GameTestScope.awaitServer(condition: String) = awaitServerWithin(condition, timeout = 1200)
 
 /**
  * Keeps the chunks from [from] to [to] loaded, which a fill far from the player needs, and waits for them.

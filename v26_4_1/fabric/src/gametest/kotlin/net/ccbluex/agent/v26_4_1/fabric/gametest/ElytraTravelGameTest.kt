@@ -73,13 +73,13 @@ private fun GameTestScope.checkEndCruise() {
     run("item replace entity $playerName hotbar.0 with minecraft:firework_rocket 64")
     for (x in listOf(PLATFORM_A, PLATFORM_B, PILLAR)) {
         inEnd("forceload add ${x - 4} 296 ${x + 4} 304")
-        awaitAnswer("execute in minecraft:the_end if loaded $x $LOW 300", "Test passed")
+        awaitAnswer("execute in minecraft:the_end if loaded $x $LOW 300", "Test passed", timeout = 1200)
     }
     inEnd("fill ${PLATFORM_A - 4} $LOW 296 ${PLATFORM_A + 4} $LOW 304 minecraft:end_stone")
     inEnd("fill ${PLATFORM_B - 4} ${LOW + RISE} 296 ${PLATFORM_B + 4} ${LOW + RISE} 304 minecraft:end_stone")
     inEnd("fill $PILLAR ${LOW - 30} 298 ${PILLAR + 2} ${LOW + 40} 302 minecraft:obsidian")
     inEnd("kill @e[type=minecraft:ender_dragon]")
-    awaitAnswer("execute in minecraft:the_end if block $PILLAR ${LOW + 40} 300 minecraft:obsidian", "Test passed")
+    awaitAnswer("execute in minecraft:the_end if block $PILLAR ${LOW + 40} 300 minecraft:obsidian", "Test passed", timeout = 1200)
 
     travel(BlockPos(PLATFORM_A, LOW + 1, 300), yaw = -90f, dimension = Level.END)
     val goal = Vec3(PLATFORM_B + 0.5, LOW + RISE + 1.0, 300.5)

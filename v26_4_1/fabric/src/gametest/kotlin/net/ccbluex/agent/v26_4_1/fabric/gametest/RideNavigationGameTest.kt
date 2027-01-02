@@ -21,7 +21,6 @@ package net.ccbluex.agent.v26_4_1.fabric.gametest
 
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.ServerGameTest
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.minecraft.core.BlockPos
 import net.minecraft.world.entity.animal.equine.Horse

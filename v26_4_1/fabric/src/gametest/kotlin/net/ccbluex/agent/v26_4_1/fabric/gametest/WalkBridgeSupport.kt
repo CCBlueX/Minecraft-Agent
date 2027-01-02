@@ -24,7 +24,6 @@ import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.walk.PlacedBlock
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.gametest.harness.GameTestScope
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.Minecraft
