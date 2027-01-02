@@ -45,7 +45,7 @@ public class JumpTargets(
 
     private val extraHeight = traits.jumpHeight - MotionTraits.DEFAULT.jumpHeight
     private val maxRise = MAX_RISE + extraHeight
-    private val reachScale = maxOf(1.0, traits.walkingSpeed.toDouble() / MotionTraits.DEFAULT.walkingSpeed)
+    private val reachScale = maxOf(1.0, traits.speedModifier)
 
     /**
      * @agent claude-opus-5-5

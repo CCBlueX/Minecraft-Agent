@@ -23,7 +23,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.yRot
 import net.ccbluex.agent.simulation.PlayerMotion
 import java.util.SplittableRandom
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.asin
 import kotlin.math.exp
 import kotlin.math.sqrt
@@ -35,11 +34,6 @@ import kotlin.math.sqrt
  * @agent claude-opus-5-6
  */
 internal class Aim(private val flights: Flights, private val random: SplittableRandom) {
-
-    /**
-     * How far a jump gets by the speed before its run-up, [glide] times that, and by the [push] up to its first tick.
-     */
-    private class TakeOff(val glide: Double, val push: Double)
 
     /**
      * The ticks after the one of the jump until a player has to be over [to] to land there; below 0 where it does not
@@ -91,7 +85,7 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
         }
 
         private fun shortestRun(target: Spot, air: Int, gain: Double): Int =
-            takeOffs(from.friction, air).indexOfFirst {
+            flights.takeOffs(from.friction, air).indexOfFirst {
                 toRim(toMiddle(target, it)).horizontalDistance() <= reach(it, air, gain)
             }
 
@@ -141,8 +135,9 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
             if (soonest < 0) {
                 return null
             }
-            val run = if (random.nextInt(5) == 0) minOf(soonest + random.nextInt(1, 4), LONGEST_RUN) else soonest
-            val takeOff = takeOffs(from.friction, air)[run]
+            val later = if (random.nextInt(5) == 0) random.nextInt(1, 4) else 0
+            val run = minOf(soonest + later, Flights.LONGEST_RUN)
+            val takeOff = flights.takeOffs(from.friction, air)[run]
             val way = toAnywhere(toMiddle(target, takeOff), reach(takeOff, air, gain))
             val flight = Bend.random(air, random).flight(way.horizontalDistance(), takeOff.push, gain) ?: return null
             val approach = if (random.nextInt(4) == 0) random.spread(60f) else 0f
@@ -160,9 +155,9 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
             val curve = random.spread(30f)
             val launch = Vec3(x, 0.0, z).yRot + lead - curve + random.spread(12f)
             val run = when {
-                motion.horizontalSpeed < SLOW -> random.nextInt(LONGEST_RUN)
+                motion.horizontalSpeed < SLOW -> random.nextInt(Flights.LONGEST_RUN)
                 random.nextInt(5) < 3 -> 0
-                else -> random.nextInt(1, 1 + random.nextInt(1, LONGEST_RUN))
+                else -> random.nextInt(1, 1 + random.nextInt(1, Flights.LONGEST_RUN))
             }
             val held = if (random.nextInt(4) == 0) random.nextInt(Curve.FLIGHT_TICKS) else Hop.LONGEST
             val approach = if (random.nextInt(3) == 0) random.spread(60f) else 0f
@@ -172,31 +167,6 @@ internal class Aim(private val flights: Flights, private val random: SplittableR
     }
 
     private companion object {
-        /**
-         * By friction, by the ticks in the air and by those of the run-up.
-         */
-        val TAKE_OFFS = ConcurrentHashMap<Float, List<List<TakeOff>>>()
-
-        fun takeOffs(friction: Float, air: Int): List<TakeOff> = TAKE_OFFS.getOrPut(friction) {
-            List(Bend.LONGEST_AIR + 1) { ticks -> List(LONGEST_RUN + 1) { run -> takeOff(friction, run, ticks) } }
-        }[air]
-
-        fun takeOff(friction: Float, run: Int, air: Int): TakeOff {
-            var glide = 0.0
-            var kept = 1.0
-            var push = 0.0
-            var gained = 0.0
-            for (tick in 0..run) {
-                gained += Flights.groundPush(friction) + if (tick == run) Flights.JUMP_PUSH else 0.0
-                glide += kept
-                push += gained
-                kept *= friction * Flights.AIR_DRAG
-                gained *= friction * Flights.AIR_DRAG
-            }
-            return TakeOff(glide + kept * Flights.carry(air), push + gained * Flights.carry(air))
-        }
-
-        const val LONGEST_RUN = 12
         const val OUT_OF_REACH = 40
         const val TRIES = 3
         const val SLOW = 0.1

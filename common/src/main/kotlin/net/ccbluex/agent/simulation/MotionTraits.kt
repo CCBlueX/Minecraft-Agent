@@ -49,6 +49,14 @@ public class MotionTraits @JvmOverloads constructor(
     internal val sprintingSpeed: Float = (walkingSpeed * SPRINT_FACTOR).toFloat()
 
     /**
+     * How many times as fast as without effects the player walks.
+     *
+     * @agent claude-opus-5-6
+     */
+    internal val speedModifier: Double
+        get() = walkingSpeed.toDouble() / DEFAULT.walkingSpeed
+
+    /**
      * The upward motion of a jump from flat ground.
      */
     public val jumpPower: Double = (jumpStrength + jumpBoostPower).toDouble()

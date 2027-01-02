@@ -61,11 +61,12 @@ internal class RouteSearchTest {
         radius: Double = 0.6,
         riskyJumps: Boolean = true,
         threads: Int = 3,
+        traits: MotionTraits = MotionTraits.DEFAULT,
     ): Outcome<Run> {
         val destination = NearDestination(goal, radius)
         val course = Course(
             terrain = world.terrain(), position = start, yRot = 0f, goal = destination,
-            traits = MotionTraits.DEFAULT, maxFall = 3, viewStep = 0.15f, maxTurn = 90f, riskyJumps = riskyJumps,
+            traits = traits, maxFall = 3, viewStep = 0.15f, maxTurn = 90f, riskyJumps = riskyJumps,
         )
         return RouteSearch(course, threads, budget = BUDGET, seed = 0).advanceToEnd()
     }
@@ -188,5 +189,17 @@ internal class RouteSearchTest {
             ) { now++ }.advanceToEnd(),
         )
         assertEquals(Failure.TIMED_OUT, timedOut.failure)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a faster player jumps further`() {
+        val world = TestWorld().fill(0, 0, 0, 10, 0, 1).fill(15, 0, 5, 18, 0, 6)
+        val goal = TestWorld.feet(17, 1, 5)
+        val fast = MotionTraits(walkingSpeed = 0.14f, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
+        assertIs<Outcome.Failed>(search(world, TestWorld.feet(0, 1, 0), goal))
+        found(search(world, TestWorld.feet(0, 1, 0), goal, traits = fast))
     }
 }

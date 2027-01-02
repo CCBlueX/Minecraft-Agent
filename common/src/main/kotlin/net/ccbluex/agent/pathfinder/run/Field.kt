@@ -93,6 +93,11 @@ internal class Field(
     private val maxRise = start.traits.jumpHeight
 
     /**
+     * The ticks a block takes at the speed of sprint jumps.
+     */
+    private val jumpPace = 2.85 / start.traits.speedModifier
+
+    /**
      * How many blocks higher a hop may land, each with how far it may get.
      */
     private val rises = (-minOf(maxFall, DEEPEST_HOP)..ceil(maxRise).toInt()).associateWith(flights::reach)
@@ -163,7 +168,7 @@ internal class Field(
     private fun offer(spot: Spot, left: Float, next: Spot?) {
         spot.left = left
         spot.next = next
-        val ahead = Mth.length(spot.centerX - start.x, spot.centerZ - start.z) * PACE
+        val ahead = Mth.length(spot.centerX - start.x, spot.centerZ - start.z) * jumpPace
         open += Open(spot, left + ahead.toFloat())
     }
 
@@ -327,10 +332,6 @@ internal class Field(
     }
 
     private companion object {
-        /**
-         * The ticks a block takes at the speed of sprint jumps.
-         */
-        const val PACE = 2.85
         const val DETOUR = 30f
         const val STUCK_DELAY = 30f
         const val LOSS = 4f
