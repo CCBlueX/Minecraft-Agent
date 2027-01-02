@@ -143,4 +143,10 @@ class GameFactsTest {
     fun `crafts one rocket at a time on 1_8`() {
         assertEquals(1, GridRecipes.of(Items.FIREWORK_ROCKET).single().count)
     }
+
+    @Test
+    fun `fuels burn as long as on 1_8`() {
+        val ticks = mapOf("coal" to 1_600, "lava_bucket" to 20_000, "oak_planks" to 300, "oak_boat" to 0)
+        assertEquals(ticks, ticks.mapValues { (id, _) -> Item.of(id).burnDuration })
+    }
 }

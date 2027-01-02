@@ -86,4 +86,13 @@ class GameFactsTest {
         assertEquals(listOf("raw_iron"), smelted(BlastFurnaceMenu(0, inventory)))
         assertEquals(listOf("kelp"), smelted(SmokerMenu(0, inventory)))
     }
+
+    @Test
+    fun `fuels burn as long as in the game`() {
+        val ticks = mapOf(
+            "coal" to 1_600, "dried_kelp_block" to 4_001, "lava_bucket" to 20_000, "bamboo" to 50, "oak_boat" to 1_200,
+            "oak_planks" to 300, "crimson_planks" to 0, "diamond" to 0,
+        )
+        assertEquals(ticks, ticks.mapValues { (id, _) -> Item.of(id).burnDuration })
+    }
 }

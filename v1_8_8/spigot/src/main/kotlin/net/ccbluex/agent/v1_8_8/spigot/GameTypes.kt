@@ -76,6 +76,7 @@ import net.minecraft.server.v1_8_R3.ItemSword
 import net.minecraft.server.v1_8_R3.Material
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
+import net.minecraft.server.v1_8_R3.TileEntityFurnace
 import net.ccbluex.agent.world.block.Blocks as AgentBlocks
 import net.minecraft.server.v1_8_R3.Block as McBlock
 import net.minecraft.server.v1_8_R3.BlockPosition as McBlockPos
@@ -146,6 +147,7 @@ internal object GameTypes {
         item.define(
             { StackView(McItemStack(game, 1, data)) },
             (game as? ItemBlock)?.d()?.let(blocks::get),
+            { TileEntityFurnace.fuelTime(McItemStack(game, 1, data)) },
         ) { it in tags }
     }
 

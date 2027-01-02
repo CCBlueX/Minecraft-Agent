@@ -180,34 +180,14 @@ internal fun Agent.takeResult(menu: FurnaceMenu): Int {
 }
 
 /**
- * How long one of [fuel] burns, in ticks; the game's numbers for the common fuels, and 0 for non-fuels including
- * nether wood stems, hyphae and planks.
+ * How many ticks a furnace burns one of [fuel]; 0 for what is no fuel.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public fun burnTicks(fuel: Item): Int {
-    val id = fuel.id.removePrefix("minecraft:")
-    if (id.startsWith("crimson_") || id.startsWith("warped_") ||
-        id.startsWith("stripped_crimson_") || id.startsWith("stripped_warped_")
-    ) {
-        return 0
-    }
-    return when {
-        fuel == Items.COAL || fuel == Items.CHARCOAL -> 1600
-        fuel == Items.COAL_BLOCK -> 16000
-        fuel == Items.DRIED_KELP_BLOCK -> 4001
-        fuel == Items.LAVA_BUCKET -> 20000
-        fuel == Items.BLAZE_ROD -> 2400
-        fuel == Items.BAMBOO_BLOCK -> 300
-        fuel == Items.BAMBOO -> 50
-        fuel == Items.STICK -> 100
-        id.endsWith("_planks") || id.endsWith("_log") || id.endsWith("_wood") -> 300
-        id.startsWith("wooden_") -> 200
-        else -> 0
-    }
-}
+public fun burnTicks(fuel: Item): Int = fuel.burnDuration
 
 internal const val INPUT = 0
 internal const val FUEL = 1

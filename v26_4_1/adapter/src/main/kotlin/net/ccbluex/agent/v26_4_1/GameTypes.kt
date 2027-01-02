@@ -106,7 +106,11 @@ internal object GameTypes {
         blocks.forEach { (game, block) -> define(game, block) }
         items.forEach { (game, item) ->
             val holder = game.builtInRegistryHolder()
-            item.define({ game.defaultInstance.toAgent() }, (game as? BlockItem)?.block?.let(blocks::get)) { tag ->
+            item.define(
+                defaultInstance = { game.defaultInstance.toAgent() },
+                block = (game as? BlockItem)?.block?.let(blocks::get),
+                burnDuration = { burnDuration(game) },
+            ) { tag ->
                 holder.`is`(itemTags.computeIfAbsent(tag) { McTagKey.create(Registries.ITEM, Identifier.parse(it.id)) })
             }
         }

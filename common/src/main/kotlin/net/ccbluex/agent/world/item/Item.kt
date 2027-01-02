@@ -40,6 +40,7 @@ public class Item private constructor(public val id: String) {
     public var block: Block? = null
         private set
     private var tags: (TagKey<Item>) -> Boolean = { false }
+    private var fuel: Lazy<Int>? = null
     private var defaultInstance: Lazy<ItemStack>? = null
 
     /**
@@ -52,16 +53,31 @@ public class Item private constructor(public val id: String) {
      */
     public fun getDefaultInstance(): ItemStack = defaultInstance?.value ?: ItemStack.EMPTY
 
+    /**
+     * How many ticks a furnace burns one of it; 0 for what is no fuel.
+     *
+     * @agent claude-opus-5-6
+     */
+    public val burnDuration: Int get() = fuel?.value ?: 0
+
     public fun `is`(tag: TagKey<Item>): Boolean = tags(tag)
 
     /**
-     * Sets the game's facts; [defaultInstance] runs on first use, once the game has bound the item's default data.
+     * Sets the game's facts; [defaultInstance] and [burnDuration] run on first use, once the game has bound the item's
+     * default data.
      *
      * @agent claude-opus-5-5
+     * @agent claude-opus-5-6
      */
     @InternalAgentApi
-    public fun define(defaultInstance: () -> ItemStack, block: Block?, tags: (TagKey<Item>) -> Boolean) {
+    public fun define(
+        defaultInstance: () -> ItemStack,
+        block: Block?,
+        burnDuration: () -> Int,
+        tags: (TagKey<Item>) -> Boolean,
+    ) {
         this.defaultInstance = lazy(defaultInstance)
+        this.fuel = lazy(burnDuration)
         this.block = block
         this.tags = tags
     }
