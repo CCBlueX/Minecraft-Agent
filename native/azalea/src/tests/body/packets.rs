@@ -25,6 +25,7 @@ use azalea::app::{App, PluginGroup};
 use azalea::auth::game_profile::GameProfile;
 use azalea::block::BlockState;
 use azalea::connection::RawConnection;
+use azalea::core::entity_id::MinecraftEntityId;
 use azalea::core::position::ChunkPos;
 use azalea::entity::LookDirection;
 use azalea::entity::metadata::PlayerMetadataBundle;
@@ -35,10 +36,11 @@ use azalea::protocol::account::Account;
 use azalea::protocol::common::movements::{PositionMoveRotation, RelativeMovements};
 use azalea::protocol::packets::ConnectionProtocol;
 use azalea::protocol::packets::config::ClientboundFinishConfiguration;
+use azalea::protocol::packets::game::c_entity_position_sync::PositionPath;
 use azalea::protocol::packets::game::s_player_action::Action;
 use azalea::protocol::packets::game::{
     ClientboundBlockChangedAck, ClientboundBlockUpdate, ClientboundContainerSetSlot,
-    ClientboundPlayerPosition, ServerboundGamePacket,
+    ClientboundEntityPositionSync, ClientboundPlayerPosition, ServerboundGamePacket,
 };
 use azalea::registry::builtin::{BlockKind, EntityKind, ItemKind};
 use azalea::registry::data::DimensionKind;
@@ -51,9 +53,9 @@ use azalea::world::World;
 use azalea::{BlockPos, ClientInformation, InConfigState, LocalPlayerBundle, Vec3};
 use minecraft_agent::math;
 use minecraft_agent::math::Direction;
-use minecraft_agent::simulation::Input;
+use minecraft_agent::simulation::{Input, ItemUse};
 use minecraft_agent::skills::{Agent, Hand};
-use minecraft_agent::tick::next_tick;
+use minecraft_agent::tick::{next_tick, wait_ticks};
 use parking_lot::RwLock;
 use std::sync::Arc;
 use tokio::runtime::Runtime;
@@ -361,7 +363,7 @@ fn a_raised_shield_slows_at_once() {
     for _ in 0..20 {
         play.ticks(1);
         let state = play.simulation.component::<PlayerState>();
-        is_slow.push(state.motion.traits().item_use.is_some());
+        is_slow.push(state.motion.traits().item_use == Some(ItemUse::default()));
     }
     drop(run);
     let slow: Vec<usize> = (0..20).filter(|tick| is_slow[*tick]).collect();
@@ -400,6 +402,35 @@ fn only_a_hit_player_stops_the_sprint() {
         let stop = ticks[hit].iter().any(|name| name == "StopSprinting");
         assert_eq!(stop, is_stopped, "{kind}");
     }
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn others_move_over_three_ticks() {
+    let mut play = Play::new();
+    let pos = Vec3::new(4.5, f64::from(FLOOR) + 1.0, 11.0);
+    let other = make_basic_add_entity(EntityKind::Player, 7, pos);
+    play.simulation.receive_packet(other);
+    let run = play.agent().start(|_| wait_ticks(20));
+    play.ticks(2);
+    play.simulation
+        .receive_packet(ClientboundEntityPositionSync {
+            id: MinecraftEntityId(7),
+            position: PositionPath::Linear(pos.up(3.0)),
+            look_direction: LookDirection::default(),
+            y_head_rot: 0.0,
+            on_ground: false,
+        });
+    let heights: Vec<i32> = (0..5)
+        .map(|_| {
+            play.ticks(1);
+            let agent = play.agent();
+            let y = agent.read(|body| body.entities()[0].pos.y);
+            ((y - pos.y) * 100.0).round() as i32
+        })
+        .collect();
+    drop(run);
+    assert_eq!(heights, [0, 100, 200, 300, 300]);
 }
 
 /// @agent claude-opus-5-6

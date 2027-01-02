@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::interpolation::Interpolations;
 use super::packets::Looks;
 use super::stacks::stack;
 use super::{Limbs, limbs::effects};
@@ -29,7 +30,7 @@ use azalea::entity::metadata::{
     AbstractAgeableBaby, AbstractLiving, CustomName, Health, ItemItem, SheepSheared,
 };
 use azalea::entity::{ActiveEffects, EntityKindComponent, LocalEntity, Physics, Position};
-use minecraft_agent::math::Aabb;
+use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::skills::{self, Living};
 
 const SIGHT: f64 = 64.0;
@@ -68,14 +69,15 @@ impl SeenItem<'_, '_> {
         }
     }
 
-    fn entity(&self, id: i32) -> skills::Entity {
+    fn entity(&self, id: i32, pos: DVec3) -> skills::Entity {
         let bounds = &self.physics.bounding_box;
+        let bounds = Aabb::new(dvec3(bounds.min), dvec3(bounds.max));
         skills::Entity {
             id,
             kind: self.kind.0 as u16,
-            pos: dvec3(**self.position),
+            pos,
             delta_movement: dvec3(self.physics.velocity),
-            bounds: Aabb::new(dvec3(bounds.min), dvec3(bounds.max)),
+            bounds: bounds.moved(pos - dvec3(**self.position)),
             has_custom_name: self.name.is_some_and(|name| name.is_some()),
             item: self.item.map(|item| stack(item)),
             living: self.is_living.then(|| Box::new(self.living())),
@@ -85,10 +87,19 @@ impl SeenItem<'_, '_> {
 
 /// @agent claude-opus-5-6
 pub(crate) fn look_around(
-    bots: Query<(Entity, &Navigation, &Position, &EntityIdIndex), With<LocalEntity>>,
+    bots: Query<
+        (
+            Entity,
+            &Navigation,
+            &Position,
+            &EntityIdIndex,
+            &Interpolations,
+        ),
+        With<LocalEntity>,
+    >,
     entities: Query<Seen>,
 ) {
-    for (bot, navigation, position, index) in &bots {
+    for (bot, navigation, position, index, interpolations) in &bots {
         let agent = navigation.agent();
         if !agent.has_work() {
             continue;
@@ -98,7 +109,8 @@ pub(crate) fn look_around(
         });
         let near = near.filter_map(|seen| {
             let id = index.get_by_ecs_entity(seen.entity)?;
-            Some(seen.entity(id.0))
+            let pos = interpolations.pos(id.0);
+            Some(seen.entity(id.0, pos.unwrap_or_else(|| dvec3(**seen.position))))
         });
         let near: Vec<skills::Entity> = near.collect();
         agent.body(|limbs: &mut Limbs| limbs.entities = near);
