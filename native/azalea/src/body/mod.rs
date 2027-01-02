@@ -19,6 +19,7 @@
 
 mod bot;
 mod catalog;
+mod clicks;
 mod digging;
 mod entities;
 mod hands;
@@ -31,6 +32,7 @@ pub(crate) mod tools;
 
 pub(crate) use bot::Bot;
 pub(crate) use catalog::catalog;
+pub(crate) use clicks::send_clicks;
 #[cfg(test)]
 pub(crate) use digging::{Digging, Stroke};
 

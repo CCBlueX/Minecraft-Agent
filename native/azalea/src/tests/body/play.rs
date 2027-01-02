@@ -176,6 +176,8 @@ fn name(packet: &ServerboundGamePacket) -> Option<String> {
         ServerboundGamePacket::Attack(_) => "Attack".to_owned(),
         ServerboundGamePacket::Interact(_) => "Interact".to_owned(),
         ServerboundGamePacket::SetCarriedItem(packet) => format!("Slot {}", packet.slot),
+        ServerboundGamePacket::ContainerClick(click) => format!("Click {}", click.slot_num),
+        ServerboundGamePacket::ContainerClose(close) => format!("Close {}", close.container_id),
         ServerboundGamePacket::PlayerCommand(command) => format!("{:?}", command.action),
         _ => return None,
     })

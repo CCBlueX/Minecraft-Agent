@@ -22,7 +22,7 @@ use super::danger::Afloat;
 use super::farm::can_see_sky;
 use super::job::Computing;
 use super::{Agent, Hand, Obstacle, armor_score};
-use crate::item::{Click, EquipmentSlot, Item};
+use crate::item::{Click, EquipmentSlot, HOTBAR, Item};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::{Ending, Flying, Gliding};
 use crate::pathfinder::route::{Goal, Near};
@@ -284,7 +284,11 @@ impl Agent {
             if let Some(outcome) = search.as_ref().and_then(|search| search.take()) {
                 flight.accept(outcome, &player);
             }
-            let rockets = match self.hold(&rocket) {
+            let is_at_hand = self.read(|body| {
+                let slot = body.inventory().slot_of(&rocket);
+                slot.is_some_and(|slot| HOTBAR.contains(&slot))
+            });
+            let rockets = match self.hold(&rocket) && is_at_hand {
                 true => self.read(|body| body.inventory().count(&rocket)),
                 false => 0,
             };

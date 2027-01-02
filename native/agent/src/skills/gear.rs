@@ -144,7 +144,8 @@ impl Task for Gear {
         self.wait = 20;
         agent.act(|body| {
             let menu = body.menu();
-            if menu.is_open() || !menu.carried.is_empty() || body.is_using_item() {
+            let is_busy = menu.is_open() || !menu.carried.is_empty() || body.is_using_item();
+            if is_busy || !body.player().on_ground {
                 return;
             }
             let Some((from, to)) = choose_gear(body.inventory(), body.catalog()) else {

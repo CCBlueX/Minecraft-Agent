@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::Limbs;
+use super::{Deed, Limbs};
 use crate::body::digging::Stroke;
 use crate::body::tools;
 use crate::vec::{azalea_direction, azalea_pos, vec3};
@@ -30,7 +30,6 @@ use minecraft_agent::math;
 use minecraft_agent::navigation::{self, Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, Player};
 use minecraft_agent::skills::Body;
-use std::mem;
 
 impl navigation::Body for Limbs {
     fn player(&self) -> &Player {
@@ -69,10 +68,13 @@ impl navigation::Body for Limbs {
     }
 
     fn destroy(&mut self, hit: &Hit) {
-        if mem::replace(&mut self.orders.is_digging, true) || self.hands.used().is_some() {
+        if self.orders.is_digging {
             return;
         }
-        self.send_slot();
+        self.orders.is_digging = self.hands.used().is_some() || self.can_do(Deed::Dig);
+        if !self.orders.is_digging || self.hands.used().is_some() {
+            return;
+        }
         if self.is_dug(hit.pos) {
             self.digging.rest();
             return;
@@ -123,10 +125,10 @@ impl navigation::Body for Limbs {
     }
 
     fn use_item_on(&mut self, hit: &Hit) -> bool {
-        if self.orders.is_digging || self.hands.used().is_some() {
+        let is_busy = self.orders.is_digging || self.hands.used().is_some();
+        if is_busy || !self.can_do(Deed::Use) {
             return false;
         }
-        self.send_slot();
         let seq = self.predictions.start_predicting();
         let clicked = BlockHitResult {
             location: vec3(hit.point),
