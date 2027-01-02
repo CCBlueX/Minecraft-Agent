@@ -42,8 +42,6 @@ internal class Target(
 
     /**
      * Where its feet may be [ticks] after the shot.
-     *
-     * @agent gemini-4-neon
      */
     fun placesAfter(ticks: Double): List<Place> {
         val ahead = lead + ticks
@@ -51,11 +49,7 @@ internal class Target(
         if (mixture == null) {
             return own
         }
-        val mixed = mixture.placesAfter(ahead)
-        if (mixed.isEmpty()) {
-            return own
-        }
         val share = if (prediction == null) 0.0 else mixture.ownShare(ticks, prediction)
-        return own.map { it.weighed(share) } + mixed.map { it.weighed(1.0 - share) }
+        return own.map { it.weighed(share) } + mixture.placesAfter(ahead).map { it.weighed(1.0 - share) }
     }
 }

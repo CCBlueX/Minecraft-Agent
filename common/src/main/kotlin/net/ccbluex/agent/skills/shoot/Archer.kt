@@ -122,12 +122,11 @@ public class Archer @JvmOverloads constructor(
         delay: Int = 1,
         mixture: Mixture? = null,
     ): Aim? {
-        val usable = mixture?.takeIf(Mixture::hasModes)
-        val aim = find(target, shot, clearance, delay, usable) ?: return null
+        val aim = find(target, shot, clearance, delay, mixture) ?: return null
         if (delay == 1) {
-            usable?.let { remember(target, it) }
+            mixture?.takeIf { aim.target.hasMixture }?.let { remember(target, it) }
             release.expect(target.uuid, tick, ahead = 1, aim.rotation)
-            find(target, shot, clearance, delay = 2, usable)?.let {
+            find(target, shot, clearance, delay = 2, mixture)?.let {
                 release.expect(target.uuid, tick, ahead = 2, it.rotation)
             }
         }
@@ -157,7 +156,7 @@ public class Archer @JvmOverloads constructor(
         if (overdrawnTicks < 0) {
             return false
         }
-        val aim = find(target, shot, Clearance.WIDE, delay = 0, mixture?.takeIf(Mixture::hasModes)) ?: return false
+        val aim = find(target, shot, Clearance.WIDE, delay = 0, mixture) ?: return false
         return release.isDue(target.uuid, tick, aim, view = body.sentRotation, overdrawnTicks = overdrawnTicks)
     }
 
@@ -175,11 +174,11 @@ public class Archer @JvmOverloads constructor(
      */
     private fun find(target: Player, shot: Shot, clearance: Clearance, delay: Int, mixture: Mixture?): Aim? {
         val prediction = prediction(target)
-        val staleTicks = prediction?.kinematics?.staleTicks ?: mixture?.staleTicks ?: 0
-        val anchored = mixture?.let { anchored(target, it, staleTicks) }
-        if (prediction == null && anchored == null) {
+        val usable = mixture?.takeIf(Mixture::hasModes)
+        if (prediction == null && usable == null) {
             return null
         }
+        val staleTicks = prediction?.kinematics?.staleTicks ?: usable?.staleTicks ?: 0
         val lead = prediction?.let(::lead) ?: (latencyTicks + Kinematics.ageOf(staleTicks))
         return AimSearch(
             target = Target(
@@ -188,7 +187,7 @@ public class Archer @JvmOverloads constructor(
                 halfWidth = target.bbWidth / 2.0,
                 lead = lead + delay + HALF_A_TICK,
                 prediction = prediction,
-                mixture = anchored,
+                mixture = usable?.let { anchored(target, it, staleTicks) },
             ),
             launch = launch(target, shot, delay),
             aimHeight = options.aimHeight,
@@ -198,14 +197,14 @@ public class Archer @JvmOverloads constructor(
     /**
      * @agent gemini-4-neon
      */
-    private fun anchored(target: Player, mixture: Mixture, staleTicks: Int): AnchoredMixture? = AnchoredMixture(
+    private fun anchored(target: Player, mixture: Mixture, staleTicks: Int) = AnchoredMixture(
         mixture = mixture,
         level = body.level,
         player = target,
         pos = target.serverPosition,
         ownTrust = sources[target.uuid]?.first() ?: 0.5,
         isAtRest = staleTicks >= Trail.REST_TICKS,
-    ).takeUnless { it.isEmpty }
+    )
 
     private fun launch(target: Player, shot: Shot, delay: Int): Launch {
         val eye = body.eyePositionInTicks(delay)

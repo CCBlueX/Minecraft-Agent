@@ -52,11 +52,7 @@ internal class HitMap(
     private val rise = (0.5 * height + margin) * direction.horizontalDistance() + width * abs(direction.y)
 
     private val sum = places.sumOf { it.weight }
-    private val weights = if (sum.isFinite() && sum > 0.0 && places.all { it.weight.isFinite() && it.weight >= 0.0 }) {
-        DoubleArray(places.size) { places[it].weight / sum }
-    } else {
-        DoubleArray(0)
-    }
+    private val weights = if (sum > 0.0) DoubleArray(places.size) { places[it].weight / sum } else DoubleArray(0)
     private val middles = places.map { it.feet.add(0.0, 0.5 * height, 0.0) }
     private val xs = DoubleArray(places.size) { middles[it].dot(across) }
     private val ys = DoubleArray(places.size) { middles[it].dot(up) }
