@@ -24,6 +24,7 @@ import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.world.FurnaceMenu
+import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
 import net.minecraft.world.inventory.AbstractFurnaceMenu
@@ -107,5 +108,11 @@ class GameFactsTest {
         val fireResistance = awkward.brewedWith(Item.of("magma_cream"))
         assertTrue(fireResistance.brewedWith(Item.of("glowstone_dust")).isEmpty)
         assertTrue(awkward.brewedWith(Item.of("dirt")).isEmpty)
+    }
+
+    @Test
+    fun `blocks tell how much of a blast they stop`() {
+        val resistance = mapOf("end_stone" to 9f, "cobblestone" to 6f, "obsidian" to 1_200f)
+        assertEquals(resistance, resistance.mapValues { (id, _) -> Block.of(id).explosionResistance })
     }
 }

@@ -166,6 +166,19 @@ class SmpCombatTest {
         )
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `covers itself with the block that stops most of the blast`() {
+        val server = MockSmpServer()
+        server.mcPlayer.snapTo(300.5, 10.0, 300.5, 0f, 0f)
+        server.place(McBlocks.OBSIDIAN, BlockPos(303, 9, 300))
+        server.spawnCrystal(Vec3(303.5, 10.0, 300.5))
+        server.giveItem(Items.COBBLESTONE, 4)
+        server.giveItem(Items.END_STONE, 4)
+        server.runFor(smpOf(server.senses, Options(restock = RestockOptions.NONE)), 3)
+        assertEquals("minecraft:end_stone", server.world.getBlockState(BlockPos(301, 10, 300)).block.id)
+    }
+
     private fun MockSmpServer.healthAfterBlast(origin: Vec3): Double {
         val player = agent.body.player
         val box = player.boundingBox

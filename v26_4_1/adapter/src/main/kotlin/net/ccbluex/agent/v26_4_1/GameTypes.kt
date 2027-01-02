@@ -133,6 +133,7 @@ internal object GameTypes {
             jumpFactor = game.jumpFactor,
             bounceRestitution = game.bounceRestitution,
             fallDistanceReduction = game.fallDistanceReduction,
+            explosionResistance = game.explosionResistance,
             color = (game as? BedBlock)?.color?.let { DyeColor.valueOf(it.name) },
         )
     }

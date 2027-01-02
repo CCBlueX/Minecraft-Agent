@@ -31,7 +31,6 @@ import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.isLava
@@ -40,8 +39,6 @@ import net.ccbluex.agent.world.isRoom
 import net.ccbluex.agent.world.isStandable
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
-
-private val CRYING_OBSIDIAN: Block = Block.of("crying_obsidian")
 
 /**
  * @agent gemini-4-neon
@@ -72,9 +69,8 @@ internal fun Level.isWeb(pos: BlockPos): Boolean = getBlockState(pos).`is`(Block
  * @agent claude-opus-5-6
  */
 internal fun Level.isHardWall(pos: BlockPos): Boolean {
-    val state = getBlockState(pos)
-    return state.block in listOf(Blocks.OBSIDIAN, Blocks.BEDROCK, CRYING_OBSIDIAN) ||
-        state.getDestroySpeed(this, pos) >= 20f
+    val destroySpeed = getBlockState(pos).getDestroySpeed(this, pos)
+    return !isPassable(pos) && (destroySpeed < 0f || destroySpeed >= 20f)
 }
 
 /**

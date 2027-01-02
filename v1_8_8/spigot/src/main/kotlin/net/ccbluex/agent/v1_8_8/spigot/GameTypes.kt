@@ -62,6 +62,7 @@ import net.minecraft.server.v1_8_R3.BlockThin
 import net.minecraft.server.v1_8_R3.BlockTrapdoor
 import net.minecraft.server.v1_8_R3.BlockWood
 import net.minecraft.server.v1_8_R3.Blocks
+import net.minecraft.server.v1_8_R3.Entity
 import net.minecraft.server.v1_8_R3.EntityHuman
 import net.minecraft.server.v1_8_R3.EnumDirection
 import net.minecraft.server.v1_8_R3.IBlockData
@@ -129,6 +130,7 @@ internal object GameTypes {
             jumpFactor = 1f,
             bounceRestitution = if (game is BlockSlime) 1f else 0f,
             fallDistanceReduction = 0f,
+            explosionResistance = game.a(null as Entity?),
             color = if (game is BlockBed) DyeColor.RED else null,
         )
     }
@@ -363,6 +365,7 @@ internal object GameTypes {
             jumpFactor = 1f,
             bounceRestitution = 0f,
             fallDistanceReduction = 0f,
+            explosionResistance = 0f,
         )
     }
 }

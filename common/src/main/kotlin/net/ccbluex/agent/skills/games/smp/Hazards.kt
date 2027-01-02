@@ -26,12 +26,12 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.awayFrom
 import net.ccbluex.agent.math.rotationTo
 import net.ccbluex.agent.navigation.LookPurpose
-import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.isBuildingBlock
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
 import net.ccbluex.agent.skills.slotOf
+import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
@@ -48,7 +48,7 @@ import net.ccbluex.agent.world.item.Items
 import kotlin.math.abs
 
 private const val MACE_HEIGHT = 1.5
-private val COVER_BLOCKS: List<Item> = listOf(
+private val COVER_BLOCKS: Set<Item> = setOf(
     Items.OBSIDIAN, Items.COBBLED_DEEPSLATE, Items.BLACKSTONE, Items.COBBLESTONE, Items.END_STONE,
 )
 
@@ -186,9 +186,11 @@ internal class Hazards(private val session: Session) {
             !level.isPassable(against) && agent.seenPoint(against, it.opposite) != null
         }
 
+    /** @agent claude-opus-5-6 */
     private fun coverSlot(): Int {
         val inventory = player.inventory
-        return COVER_BLOCKS.map { inventory.slotOf(ItemMatch.of(it)) }.firstOrNull { it >= 0 }
+        return inventory.stacks.withIndex().filter { it.value.item in COVER_BLOCKS }
+            .maxByOrNull { it.value.item.block?.explosionResistance ?: 0f }?.index
             ?: inventory.slotOf(::isBuildingBlock)
     }
 

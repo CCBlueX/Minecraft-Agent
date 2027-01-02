@@ -22,6 +22,7 @@ package net.ccbluex.agent.v1_8_8.spigot
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.world.FurnaceMenu
+import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
@@ -160,5 +161,11 @@ class GameFactsTest {
         assertEquals(Items.SPLASH_POTION, strength.brewedWith(Items.GUNPOWDER).item)
         assertTrue(awkward.brewedWith(Items.DIAMOND).isEmpty)
         assertTrue(awkward.brewedWith(Item.of("redstone")).isEmpty)
+    }
+
+    @Test
+    fun `blocks tell how much of a blast they stop on 1_8`() {
+        val resistance = mapOf("end_stone" to 9f, "cobblestone" to 6f, "obsidian" to 1_200f)
+        assertEquals(resistance, resistance.mapValues { (id, _) -> Block.of(id).explosionResistance })
     }
 }

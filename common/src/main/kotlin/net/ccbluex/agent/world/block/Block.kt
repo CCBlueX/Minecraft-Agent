@@ -57,6 +57,14 @@ public class Block private constructor(public val id: String) {
         private set
 
     /**
+     * How much of a blast it stops: stone 6, obsidian 1200.
+     *
+     * @agent claude-opus-5-6
+     */
+    public var explosionResistance: Float = 0f
+        private set
+
+    /**
      * The dye colour of a bed; null for every other block.
      */
     public var color: DyeColor? = null
@@ -89,6 +97,7 @@ public class Block private constructor(public val id: String) {
         jumpFactor: Float,
         bounceRestitution: Float,
         fallDistanceReduction: Float,
+        explosionResistance: Float,
         color: DyeColor? = null,
     ) {
         this.defaultState = defaultState
@@ -100,6 +109,7 @@ public class Block private constructor(public val id: String) {
         this.jumpFactor = jumpFactor
         this.bounceRestitution = bounceRestitution
         this.fallDistanceReduction = fallDistanceReduction
+        this.explosionResistance = explosionResistance
         this.color = color
     }
 
