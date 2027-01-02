@@ -54,6 +54,9 @@ internal class Momentum(
     fun fading(share: Double) =
         Momentum(delta.multiply(share, 1.0, share), keys.scale(share), wasOnGround, rise, lateTicks, lastGap)
 
+    /**
+     * @agent gemini-4-neon
+     */
     fun after(from: Sample, to: Sample): Momentum {
         val way = to.pos.subtract(from.pos)
         val gap = to.tick - from.tick
@@ -73,7 +76,7 @@ internal class Momentum(
         val rest = way.horizontal().fma(-steps.carried, start).fma(-steps.pushed, keys)
         val velocity = start.scale(steps.kept).fma(steps.gained, keys).fma(1.0 / ticks, rest)
         return Momentum(
-            delta = velocity.add(0.0, fallAfter(way.y, moved, to.onGround), 0.0),
+            delta = velocity.add(0.0, fallAfter(way.y, ticks, to.onGround), 0.0),
             keys = keys,
             wasOnGround = steps.onGround,
             rise = way.y,

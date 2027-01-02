@@ -123,4 +123,26 @@ class MomentumTest {
         assertEquals(0.0, down(from = 0.03, to = 0.0).delta.y)
         assertTrue(down(from = 0.53, to = 0.5).delta.y < -0.05)
     }
+
+    /**
+     * @agent gemini-4-neon
+     */
+    @Test
+    fun `a jump or fall after a pause counts the ticks it moved, not the pause`() {
+        val jump = LivingEntity.BASE_JUMP_POWER.toDouble()
+        val afterOne = Momentum.fall(jump)
+        val afterTwo = Momentum.fall(afterOne)
+        val oneTickJump = momentum(sample(-10, Vec3.ZERO), sample(1, Vec3(0.1274, jump, 0.0)))
+        assertEquals(afterOne, oneTickJump.delta.y, 1.0E-6)
+
+        val twoTickJump = momentum(
+            sample(-10, Vec3.ZERO),
+            sample(2, Vec3(0.3125, jump + afterOne, 0.0)),
+        )
+        assertEquals(afterTwo, twoTickJump.delta.y, 1.0E-6)
+
+        val firstFall = Momentum.fall(0.0)
+        val oneTickFall = momentum(sample(-10, Vec3(0.0, 2.0, 0.0)), sample(1, Vec3(0.1274, 2.0 + firstFall, 0.0)))
+        assertEquals(Momentum.fall(firstFall), oneTickFall.delta.y, 1.0E-6)
+    }
 }
