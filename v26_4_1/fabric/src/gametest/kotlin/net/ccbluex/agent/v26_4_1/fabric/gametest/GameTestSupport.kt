@@ -23,13 +23,15 @@ import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.gametest.harness.GameTestScope
 import net.ccbluex.gametest.harness.GameTestScope.Companion.DEFAULT_TIMEOUT
-import net.ccbluex.gametest.harness.action.awaitServer
+import net.ccbluex.gametest.harness.action.awaitServer as awaitServerWithin
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.query
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
+import net.minecraft.server.level.ChunkTrackingView
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.phys.Vec3
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -72,16 +74,34 @@ internal fun ClientGameTestContext.playerPosition(): Vec3 = fromClient { checkNo
 internal fun GameTestScope.health() = query("data get entity $playerName Health", HEALTH).groupValues[1].toFloat()
 
 /**
+ * Waits until the server confirms `execute if [condition]`, for up to a minute: a busy one is slow to load far chunks.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun GameTestScope.awaitServer(condition: String) = awaitServerWithin(condition, timeout = 1200)
+
+/**
+ * Waits until every chunk from [from] to [to] ticks. The server tells nobody of blocks that change in one that does not.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun GameTestScope.awaitLoaded(from: BlockPos, to: BlockPos) {
+    val chunks = ChunkPos.rangeClosed(ChunkPos.containing(from), ChunkPos.containing(to)).toList()
+    awaitServer(chunks.joinToString(" if ") { "loaded ${it.minBlockX} ${from.y} ${it.minBlockZ}" })
+}
+
+/**
  * Keeps the chunks from [from] to [to] loaded, which a fill far from the player needs, and waits for them.
  *
  * From LiquidBounce: [ServerQueries.kt](https://github.com/CCBlueX/LiquidBounce/blob/fcbd131fe5a86aa31cb999a75abf563b4c35bf7e/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/ServerQueries.kt#L48-L52)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal fun GameTestScope.forceLoadArea(from: BlockPos, to: BlockPos) {
     run("forceload add ${from.x} ${from.z} ${to.x} ${to.z}")
-    awaitServer("loaded ${from.x} ${from.y} ${from.z}")
-    awaitServer("loaded ${to.x} ${to.y} ${to.z}")
+    awaitLoaded(from, to)
+    awaitLand()
 }
 
 /**
@@ -134,13 +154,35 @@ internal fun Vec3.arrivedAt(goal: Vec3, radius: Double) =
 internal fun Vec3.near(other: Vec3, toleranceSqr: Double = NEAR_SQR) = distanceToSqr(other) < toleranceSqr
 
 /**
- * Teleports the player to [position], facing [yRot], and waits until it stands there.
+ * Teleports the player to [position], facing [yRot], and waits until it stands there and sees the land around it.
  *
  * From LiquidBounce: [NavigationGameTests.kt](https://github.com/CCBlueX/LiquidBounce/blob/d240e1012aaaca32895a341eab69595685510175/src/gametest/kotlin/net/ccbluex/liquidbounce/gametest/navigation/NavigationGameTests.kt#L151-L151)
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-internal fun GameTestScope.moveTo(position: Vec3, yRot: Float = 0f) = travel(BlockPos.containing(position), yRot)
+internal fun GameTestScope.moveTo(position: Vec3, yRot: Float = 0f) {
+    val pos = BlockPos.containing(position)
+    travel(pos, yRot)
+    awaitLoaded(pos.offset(-16, 0, -16), pos.offset(16, 0, 16))
+    awaitLand()
+}
+
+/**
+ * Waits until the client has every chunk in its view. News of a block that changes in one still on its way may arrive
+ * before it, and the client never learns of the block.
+ *
+ * @agent claude-opus-5-6
+ */
+internal fun GameTestScope.awaitLand() = awaitClient("the land around the player", timeout = 1200) { client ->
+    val center = checkNotNull(client.player).chunkPosition()
+    val chunks = checkNotNull(client.level).chunkSource
+    val missing = ArrayList<ChunkPos>()
+    ChunkTrackingView.of(center, client.options.effectiveRenderDistance).forEach {
+        if (!chunks.hasChunk(it.x, it.z)) missing += it
+    }
+    missing.isEmpty()
+}
 
 /**
  * Runs [block] and fails if it cost the player health on the server.

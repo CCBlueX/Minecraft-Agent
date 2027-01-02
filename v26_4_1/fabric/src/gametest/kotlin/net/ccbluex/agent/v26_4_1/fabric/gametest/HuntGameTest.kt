@@ -25,7 +25,6 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.gather.Prey
 import net.ccbluex.agent.skills.gather.huntFor
 import net.ccbluex.gametest.harness.GameTestScope
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.give
 import net.ccbluex.gametest.harness.action.summon

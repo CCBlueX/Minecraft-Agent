@@ -26,6 +26,8 @@ import net.ccbluex.gametest.harness.GameTestScope
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.player.LocalPlayer
+import net.minecraft.core.BlockPos
+import kotlin.math.abs
 
 internal const val LANE_Z = 20
 internal const val LANE_START = 16
@@ -58,6 +60,33 @@ internal class Lane(private val scope: GameTestScope, private val ground: Int) {
     fun pool(fromX: Int, toX: Int, depth: Int) {
         fill(fromX = fromX - 1, fromHeight = 0, toX = toX + 1, toHeight = depth, block = "glass", halfWidth = 2)
         fill(fromX = fromX, fromHeight = 0, toX = toX, toHeight = depth, block = "water")
+    }
+
+    /**
+     * Waits until the client knows every block placed so far: one placed after them comes after them.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun awaitBlocks() {
+        val last = BlockPos(LANE_START - 4, ground + LANE_HEIGHT + 2, LANE_Z)
+        for (block in listOf("stone", "air")) {
+            scope.run("setblock ${last.x} ${last.y} ${last.z} $block")
+            scope.awaitClient("the lane", SETTLE_TIMEOUT_TICKS) { client ->
+                checkNotNull(client.level).getBlockState(last).isAir == (block == "air")
+            }
+        }
+    }
+
+    /**
+     * Puts the player at [x], [height] above the ground, and waits until it is there.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun teleport(x: Double, height: Int, xRot: Float = 0f) {
+        scope.run("tp ${scope.playerName} $x ${ground + height} $LANE_Z.5 -90 $xRot")
+        scope.awaitClient("the player at $x", SETTLE_TIMEOUT_TICKS) { client ->
+            abs(checkNotNull(client.player).x - x) < 0.5
+        }
     }
 }
 
