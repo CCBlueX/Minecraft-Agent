@@ -20,13 +20,14 @@
 package net.ccbluex.agent
 
 /**
- * The game modes in `skills.games` and the survival skills they play with: they change while the bots get better,
- * also in a minor release.
+ * The game modes in `skills.games`, the survival skills they play with and the tactics of a fight: they change while
+ * the bots get better, also in a minor release.
  *
  * @agent claude-opus-5-5
  */
 @RequiresOptIn(
-    message = "Game modes change while the bots get better; this may change in a minor release.",
+    message = "Game modes, survival skills and fight tactics change while the bots get better; " +
+        "this may change in a minor release.",
     level = RequiresOptIn.Level.WARNING,
 )
 @Retention(AnnotationRetention.BINARY)

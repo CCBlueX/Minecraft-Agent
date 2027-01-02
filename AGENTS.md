@@ -91,8 +91,9 @@ Stable API:
 1. Explicit API mode. Only entry types are public; the rest is `internal`.
 2. ABI dumps (`api/*.api`) are checked on every build. Changing a dump is a version decision.
 3. SemVer. Breaking changes need a major version; removals are deprecated for one minor first.
-4. The game modes in `skills.games` (not `GameMode` itself) are `@ExperimentalAgentApi`: they change while the bots
-   get better. `@InternalAgentApi` is for library modules only (they opt in in `agent.publish`); ABI dumps skip it.
+4. The game modes in `skills.games` (not `GameMode` itself), the survival skills and the tactics of a fight are
+   `@ExperimentalAgentApi`: they change while the bots get better. `@InternalAgentApi` is for library modules only
+   (they opt in in `agent.publish`); ABI dumps skip it.
 5. Callable from Java: every feature has a plain call or callback form (`Navigator.moveTo(goal, radius, Consumer)`,
    `TickScope.tick()`); suspend functions (`Navigator.walkTo`) are a Kotlin layer over them. Kotlin function types
    only there and in `@InternalAgentApi`.
