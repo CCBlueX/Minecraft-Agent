@@ -27,6 +27,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
 
 /**
@@ -62,5 +63,23 @@ internal class FlightsTest {
         val distance = places.last() - places[places.lastIndex - FLAT_JUMP]
         val pace = Flights(traits).pace(Flights.OPEN, block.friction)
         assertEquals(FLAT_JUMP / distance, pace, 0.03)
+    }
+
+    @ParameterizedTest
+    @ValueSource(floats = [0.04f, 0.1f, 0.2f])
+    fun `a run off an edge gets as far as the game moves it`(walkingSpeed: Float) {
+        val traits = MotionTraits(walkingSpeed, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
+        val motion = PlayerMotion(TestWorld().fill(0, 7, 0, 30, 7, 0).fill(31, 0, 0, 60, 0, 0).terrain(), traits)
+        motion.reset(Vec3(0.5, 8.0, 0.5), PlayerMotion.RESTING, onGround = true)
+        var edge = 0.0
+        while (motion.onGround) {
+            edge = motion.x
+            motion.tick(EAST, 1, 0, jump = false, sprint = true)
+        }
+        while (!motion.onGround) motion.tick(EAST, 1, 0, jump = false, sprint = true)
+
+        val flights = Flights(traits)
+        val reach = generateSequence(2.1) { it + 0.01 }.takeWhile { flights.drop(it, fall = 7.0).isFinite() }.last()
+        assertEquals(motion.x - edge, reach - 2.1, 0.3)
     }
 }
