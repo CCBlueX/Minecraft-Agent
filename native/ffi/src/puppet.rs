@@ -144,6 +144,7 @@ impl Puppet {
                 catalog,
                 vitals: Vitals::default(),
                 known_movement: DVec3::ZERO,
+                latency_millis: 0,
                 inventory: Inventory::default(),
                 entities: Vec::new(),
             },
@@ -248,6 +249,10 @@ impl Body for Puppet {
 
     fn eye_step(&self) -> DVec3 {
         self.eye_step
+    }
+
+    fn latency_millis(&self) -> u32 {
+        self.senses.latency_millis
     }
 
     fn inventory(&self) -> &Inventory {

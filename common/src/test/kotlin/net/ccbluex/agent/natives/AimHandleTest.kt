@@ -77,7 +77,7 @@ class AimHandleTest {
                 it.playerTraits().write(shooter.body.traits)
             }
             shooter.body.setView(view, view.yRot, 4.5)
-            shooter.tick(assertNotNull(blocks.terrainAt(me.blockPosition())), lag = 0.0)
+            shooter.tick(assertNotNull(blocks.terrainAt(me.blockPosition())))
             this.view = view
         }
 

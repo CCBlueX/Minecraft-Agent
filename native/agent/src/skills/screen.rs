@@ -25,6 +25,7 @@ pub struct Profile {
     pub id: i32,
     pub name: String,
     pub team: Option<String>,
+    pub latency_millis: u32,
     pub is_spectator: bool,
     pub is_invisible: bool,
 }

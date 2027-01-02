@@ -139,6 +139,7 @@ impl SeenItem<'_, '_> {
             id,
             name: profile.name.clone(),
             team: hud.team_of(&profile.name).map(str::to_owned),
+            latency_millis: listed.map_or(0, |listed| listed.latency.max(0) as u32),
             is_spectator: listed.is_some_and(|listed| listed.gamemode == GameMode::Spectator),
             is_invisible: self.is_invisible.is_some_and(|is_invisible| **is_invisible),
         })

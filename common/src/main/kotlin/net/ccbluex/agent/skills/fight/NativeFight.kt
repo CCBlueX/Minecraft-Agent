@@ -186,7 +186,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Playe
         val terrain = blocks.terrainAt(player.blockPosition(), canSprint = true) ?: return leaveToKotlin(agent)
         val fighter = fighter(blocks.registry)
         val isEating = agent.skills.eat?.wantsToEat == true
-        fighter.senses.show(player, near.values)
+        fighter.senses.show(player, near.values, latencyMillis = body.latencyMillis)
         (player as SharedPlayer).let {
             it.copyTo(fighter.body.player)
             it.playerTraits().write(fighter.body.traits)

@@ -49,5 +49,5 @@ mod tests;
 /// @agent claude-opus-5-6
 #[unsafe(no_mangle)]
 pub extern "C" fn ma_abi_version() -> u32 {
-    14
+    15
 }

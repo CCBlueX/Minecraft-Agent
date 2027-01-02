@@ -36,13 +36,13 @@ use crate::world::Region;
 /// @agent claude-opus-5-6
 pub struct AimControl {
     pub aim_height: Option<f64>,
-    pub lag: f64,
     pub required_hit_chance: Box<dyn Fn(f64, u32) -> f64 + Send>,
     pub are_allies: Box<dyn Fn(i32, i32) -> bool + Send>,
     trails: Trails,
     trust: Trust,
     release: Release,
     predictions: Vec<(i32, Option<Prediction>)>,
+    lag: f64,
     tick: u64,
 }
 
@@ -67,13 +67,13 @@ impl Default for AimControl {
     fn default() -> Self {
         Self {
             aim_height: None,
-            lag: 0.0,
             required_hit_chance: Box::new(required_hit_chance),
             are_allies: Box::new(|_, _| false),
             trails: Trails::default(),
             trust: Trust::default(),
             release: Release::default(),
             predictions: Vec::new(),
+            lag: 0.0,
             tick: 0,
         }
     }
@@ -87,6 +87,7 @@ fn size(entity: &Entity) -> DVec3 {
 impl AimControl {
     pub fn tick(&mut self, body: &dyn Body, region: &Region) {
         self.tick += 1;
+        self.lag = (f64::from(body.latency_millis()) / 50.0).min(40.0);
         self.predictions.clear();
         self.trails.record(body, region, self.tick);
         self.trust.update(&self.trails, self.tick);

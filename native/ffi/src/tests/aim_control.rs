@@ -20,7 +20,7 @@
 use super::fight::{Seen, actions, opponent};
 use super::last_error;
 use super::search::{TRAITS, walled_terrain};
-use super::senses::{senses, show};
+use super::senses::{senses, show, show_late};
 use crate::aim_control::{
     Aim, AimControl, Mixture, Request, Shot, ma_aim_control_aim, ma_aim_control_block_placed,
     ma_aim_control_clear, ma_aim_control_expect, ma_aim_control_free, ma_aim_control_new,
@@ -83,7 +83,7 @@ impl Bow {
         }
     }
 
-    fn tick(&self, lag: f64) {
+    fn tick(&self) {
         let player = simulation::Player::standing_at(DVec3::new(1.5, 1.0, 1.5));
         let player = Player::from(&player);
         let view = View {
@@ -98,7 +98,6 @@ impl Bow {
                 &TRAITS,
                 &raw const player,
                 &raw const view,
-                lag,
             )
         };
         assert_eq!(status, 0, "{}", last_error());
@@ -168,7 +167,7 @@ fn aims_at_who_stands_still() {
     let bow = Bow::new();
     assert_eq!(bow.aim(&REQUEST, None).0, 0);
     for _ in 0..20 {
-        bow.tick(0.0);
+        bow.tick();
     }
     let (status, aim) = bow.aim(&REQUEST, None);
     assert_eq!(status, 1);
@@ -190,9 +189,34 @@ fn aims_at_who_stands_still() {
 }
 
 #[test]
+fn leads_by_the_latency() {
+    let expected = [0, 200].map(|latency_millis| {
+        let bow = Bow::new();
+        for tick in 0..6 {
+            let mut runner = opponent();
+            let x = f64::from(tick) * 0.2;
+            for pos in [&mut runner.pos, &mut runner.min, &mut runner.max] {
+                pos[0] += x;
+            }
+            let stacks = [ItemStack::default(); 47];
+            assert_eq!(
+                show_late(bow.senses, &[runner], &stacks, 1, latency_millis),
+                0
+            );
+            bow.tick();
+        }
+        let (status, pos) = bow.expect(7, 2.0);
+        assert_eq!(status, 1);
+        pos[0]
+    });
+    let ahead = expected[1] - expected[0];
+    assert!((ahead - 0.8).abs() < 0.3, "{expected:?}");
+}
+
+#[test]
 fn asks_the_host_where_someone_goes() {
     let bow = Bow::new();
-    bow.tick(0.0);
+    bow.tick();
     let mixture = Mixture {
         origin: [3.5, 1.0, 1.5],
         age: 0,
@@ -207,7 +231,7 @@ fn asks_the_host_where_someone_goes() {
 #[test]
 fn refuses_an_unknown_clearance() {
     let bow = Bow::new();
-    bow.tick(0.0);
+    bow.tick();
     let unknown = Request {
         clearance: 9,
         ..REQUEST
@@ -220,7 +244,7 @@ fn refuses_an_unknown_clearance() {
 fn bears_any_number() {
     let bow = Bow::new();
     for number in [f64::NAN, f64::INFINITY, -1.0e300, 0.0, 1.0e9] {
-        bow.tick(number);
+        bow.tick();
         bow.expect(7, number);
         for shot in [
             Shot {

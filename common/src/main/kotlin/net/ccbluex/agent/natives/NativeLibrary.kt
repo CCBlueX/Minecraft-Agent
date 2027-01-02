@@ -40,7 +40,7 @@ import kotlin.io.path.Path
  * @agent claude-opus-5-6
  */
 public object NativeLibrary {
-    private const val ABI = 14
+    private const val ABI = 15
     private val LOGGER = LoggerFactory.getLogger("Agent/NativeLibrary")
 
     @Volatile

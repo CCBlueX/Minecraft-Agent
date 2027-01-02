@@ -38,6 +38,7 @@ pub struct Vitals {
     pub food_level: u8,
     pub hurt_time: u8,
     pub is_sleeping: u8,
+    pub latency_millis: u32,
 }
 
 /// @agent claude-opus-5-6

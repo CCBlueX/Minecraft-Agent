@@ -54,7 +54,7 @@ internal class NativeAimControl(private val body: AgentBody, private val options
     private var mixture: Mixture? = null
     private var ticks = 0
     private var watched = 0
-    private var lag = 0.0
+    private var latencyMillis = 0
 
     fun tick(players: List<Player>) {
         ticks++
@@ -70,14 +70,15 @@ internal class NativeAimControl(private val body: AgentBody, private val options
             if (watched == 0) handle.clear()
             this.players = players.associateBy { it.id }
             val player = body.player
-            handle.senses.show(player, players.filter { it !== player }, isAsSent = true)
+            latencyMillis = body.latencyMillis
+            val others = players.filter { it !== player }
+            handle.senses.show(player, others, isAsSent = true, latencyMillis = latencyMillis)
             (player as SharedPlayer).let {
                 it.copyTo(handle.body.player)
                 it.playerTraits().write(handle.body.traits)
             }
             handle.body.setView(body.sentRotation, body.inputYRot, 0.0)
-            lag = body.latencyMillis / 50.0
-            handle.tick(terrain, lag)
+            handle.tick(terrain)
             watched++
             this.blocks = blocks
         } catch (e: NativeException) {
@@ -115,7 +116,7 @@ internal class NativeAimControl(private val body: AgentBody, private val options
     }
 
     fun positionInTicks(target: Player, ticks: Double): Vec3? =
-        handle?.positionInTicks(target.id, ticks + body.latencyMillis / 50.0 - lag)
+        handle?.positionInTicks(target.id, ticks + (body.latencyMillis - latencyMillis) / 50.0)
 
     fun aimAt(target: Player, shot: Shot, clearance: Clearance, delay: Int, mixture: Mixture?): Aim? =
         weighing(mixture) { aimAt(target.id, shot, stance(), clearance, delay, mixture) }

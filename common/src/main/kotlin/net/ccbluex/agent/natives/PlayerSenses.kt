@@ -60,14 +60,17 @@ public class PlayerSenses(registry: BlockRegistry) {
 
     /**
      * Replaces everything shown before with [player] and the entities [near] it, where they are or [isAsSent], where
-     * the server last had them.
+     * the server last had them. What a client sees is [latencyMillis] old.
+     *
+     * @agent claude-opus-5-6
      */
-    public fun show(player: Player, near: Iterable<Entity>, isAsSent: Boolean = false) {
+    public fun show(player: Player, near: Iterable<Entity>, isAsSent: Boolean = false, latencyMillis: Int = 0) {
         stacks.clear()
         entities.clear()
         val inventory = player.inventory
         for (slot in 0..Inventory.SLOT_OFFHAND) stacks.add(inventory.getItem(slot))
         write(player)
+        vitals.set(JAVA_INT, 52, latencyMillis.coerceAtLeast(0))
         for (entity in near) write(entity, entities.add(), isAsSent)
         NativeLibrary.check(
             SHOW.invoke(

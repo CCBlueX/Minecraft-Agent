@@ -59,12 +59,12 @@ internal class AimHandle(val senses: PlayerSenses, private val host: PlayerActio
     }
 
     /**
-     * Sees everyone once a tick, before anything else is asked; what it shows is [lag] ticks old.
+     * Sees everyone once a tick, before anything else is asked.
      */
-    fun tick(terrain: MemorySegment, lag: Double) {
+    fun tick(terrain: MemorySegment) {
         NativeLibrary.check(
             TICK.invoke(
-                segment, senses.segment, terrain, body.traits, body.player.segment, body.view, lag,
+                segment, senses.segment, terrain, body.traits, body.player.segment, body.view,
             ) as Int,
         )
     }
@@ -165,7 +165,7 @@ internal class AimHandle(val senses: PlayerSenses, private val host: PlayerActio
         val NEW = NativeLibrary.function("ma_aim_control_new", ADDRESS, ADDRESS, JAVA_DOUBLE, ADDRESS)
         val FREE = NativeLibrary.function("ma_aim_control_free", ADDRESS)
         val TICK = NativeLibrary.function(
-            "ma_aim_control_tick", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_DOUBLE,
+            "ma_aim_control_tick", ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS, ADDRESS,
         )
         val BLOCK_PLACED = NativeLibrary.critical("ma_aim_control_block_placed", ADDRESS, ADDRESS)
         val CLEAR = NativeLibrary.function("ma_aim_control_clear", ADDRESS)

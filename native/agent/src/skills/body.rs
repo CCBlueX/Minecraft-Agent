@@ -68,6 +68,12 @@ pub trait Body: navigation::Body + Any + Send {
         Screen::empty()
     }
 
+    /// @agent claude-opus-5-6
+    fn latency_millis(&self) -> u32 {
+        let own = self.screen().player(self.id());
+        own.map_or(0, |own| own.latency_millis)
+    }
+
     fn day_time(&self) -> u64;
 
     fn attack_strength(&self) -> f32;

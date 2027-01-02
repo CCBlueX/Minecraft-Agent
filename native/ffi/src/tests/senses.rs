@@ -93,6 +93,17 @@ pub(super) fn show(
     stacks: &[ItemStack],
     kind: u8,
 ) -> i32 {
+    show_late(senses, entities, stacks, kind, 0)
+}
+
+/// @agent claude-opus-5-6
+pub(super) fn show_late(
+    senses: *mut Senses,
+    entities: &[Entity],
+    stacks: &[ItemStack],
+    kind: u8,
+    latency_millis: u32,
+) -> i32 {
     let enchantments = [Enchantment { kind, level: 5 }];
     let effects = [Effect {
         duration: 90,
@@ -104,6 +115,7 @@ pub(super) fn show(
         known_movement: [0.1, 0.0, 0.2],
         health: 12.0,
         effects: Span { start: 0, count: 1 },
+        latency_millis,
         ..Vitals::default()
     };
     unsafe {
@@ -161,6 +173,7 @@ fn has_the_layout_hosts_write() {
     assert_eq!(size_of::<Effect>(), 8);
     assert_eq!(size_of::<Vitals>(), 56);
     assert_eq!(offset_of!(Vitals, has_attacker), 48);
+    assert_eq!(offset_of!(Vitals, latency_millis), 52);
     assert_eq!(size_of::<ShootSpeeds>(), 184);
     assert_eq!(offset_of!(Living, update_interval), 33);
     assert_eq!(offset_of!(Living, friction), 36);

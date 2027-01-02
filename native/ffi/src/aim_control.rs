@@ -168,7 +168,6 @@ pub unsafe extern "C" fn ma_aim_control_tick(
     traits: *const MotionTraits,
     player: *const Player,
     view: *const View,
-    lag: f64,
 ) -> i32 {
     guard(|| unsafe {
         let AimControl {
@@ -179,7 +178,6 @@ pub unsafe extern "C" fn ma_aim_control_tick(
         let senses = get_mut(senses, "the senses")?;
         let terrain = known.insert(Arc::clone(get(terrain, "the terrain")?));
         puppet.place(terrain.region().mechanics(), traits, player, view)?;
-        aim_control.lag = lag.max(0.0).clamp(0.0, 40.0);
         mem::swap(&mut puppet.senses, senses);
         aim_control.tick(puppet, terrain.region());
         mem::swap(&mut puppet.senses, senses);

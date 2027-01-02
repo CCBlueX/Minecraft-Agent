@@ -33,6 +33,7 @@ pub struct Senses {
     pub catalog: Arc<Catalog>,
     pub vitals: skills::Vitals,
     pub known_movement: DVec3,
+    pub latency_millis: u32,
     pub inventory: Inventory,
     pub entities: Vec<skills::Entity>,
 }
@@ -51,6 +52,7 @@ impl Senses {
         };
         vitals.show(stacks, &mut self.vitals)?;
         self.known_movement = movement(vitals.known_movement);
+        self.latency_millis = vitals.latency_millis;
         self.inventory.selected = selected as usize;
         let own = own.of(stacks.stacks, "inventory slots")?;
         for (stack, shown) in own.iter().zip(&mut self.inventory.slots) {
@@ -89,6 +91,7 @@ pub unsafe extern "C" fn ma_senses_new(catalog: *const Arc<Catalog>, out: *mut *
             catalog: get(catalog, "the catalog")?.clone(),
             vitals: skills::Vitals::default(),
             known_movement: DVec3::ZERO,
+            latency_millis: 0,
             inventory: Inventory::default(),
             entities: Vec::new(),
         };
