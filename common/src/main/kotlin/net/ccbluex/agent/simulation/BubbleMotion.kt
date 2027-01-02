@@ -28,20 +28,8 @@ import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
 
 private const val INSIDE_EPS: Double = 1.0E-5f.toDouble()
-private const val FAR_LEG_SQR: Double = 0.9999900000002526 * 0.9999900000002526
-private const val BUBBLE_INSIDE_UP = 0.06
-private const val BUBBLE_INSIDE_MAX = 0.7
-private const val BUBBLE_INSIDE_DOWN = 0.03
-private const val BUBBLE_INSIDE_MIN = -0.3
-private const val BUBBLE_ABOVE_UP = 0.1
-private const val BUBBLE_ABOVE_MAX = 1.8
-private const val BUBBLE_ABOVE_DOWN = 0.03
-private const val BUBBLE_ABOVE_MIN = -0.9
-private const val MAX_COLUMN_SCAN = 64
-private const val MAX_VISITED_BUBBLES = 32
 
 private val BUBBLE_COLUMN: Block = Block.of("bubble_column")
-private val SOUL_SAND: Block = Block.of("soul_sand")
 
 /**
  * Whether [block] is a bubble column block.
@@ -57,7 +45,7 @@ internal fun isBubbleColumnBlock(block: Block): Boolean = block === BUBBLE_COLUM
  * @agent gemini-4-neon
  */
 private class BubbleSweep(private val motion: PlayerMotion) {
-    private val visited = LongArray(MAX_VISITED_BUBBLES)
+    private val visited = LongArray(32)
     private var visitedCount = 0
     private var curX = 0.0
     private var curY = 0.0
@@ -91,7 +79,7 @@ private class BubbleSweep(private val motion: PlayerMotion) {
         val dx = tx - curX
         val dy = ty - curY
         val dz = tz - curZ
-        val isFar = dx * dx + dy * dy + dz * dz > FAR_LEG_SQR
+        val isFar = dx * dx + dy * dy + dz * dz > 0.9999900000002526 * 0.9999900000002526
         val target = deflatedBox(tx, ty, tz)
         val loX = Mth.floor(minOf(curX - HALF_WIDTH + INSIDE_EPS, target.minX))
         val hiX = Mth.floor(maxOf(curX + HALF_WIDTH - INSIDE_EPS, target.maxX))
@@ -151,42 +139,29 @@ internal fun PlayerMotion.applyBubbleColumn(fromX: Double, fromY: Double, fromZ:
  * @agent gemini-4-neon
  */
 private fun PlayerMotion.applyBubbleBlock(bx: Int, by: Int, bz: Int, state: BlockState) {
-    val dragDown = terrain.isBubbleColumnDragDown(bx, by, bz, state)
+    val dragDown = isDragDown(state)
     val above = terrain.state(bx, by + 1, bz)
     val nothingAbove = terrain.shape(bx, by + 1, bz).isEmpty && above.fluidState.isEmpty
     if (nothingAbove) {
         deltaY = if (dragDown) {
-            maxOf(BUBBLE_ABOVE_MIN, deltaY - BUBBLE_ABOVE_DOWN)
+            maxOf(-0.9, deltaY - 0.03)
         } else {
-            minOf(BUBBLE_ABOVE_MAX, deltaY + BUBBLE_ABOVE_UP)
+            minOf(1.8, deltaY + 0.1)
         }
     } else {
         deltaY = if (dragDown) {
-            maxOf(BUBBLE_INSIDE_MIN, deltaY - BUBBLE_INSIDE_DOWN)
+            maxOf(-0.3, deltaY - 0.03)
         } else {
-            minOf(BUBBLE_INSIDE_MAX, deltaY + BUBBLE_INSIDE_UP)
+            minOf(0.7, deltaY + 0.06)
         }
         peakY = y
     }
 }
 
 /**
- * Determines whether the bubble column at ([x], [y], [z]) drags downward (magma) rather than pushing upward
- * (soul sand).
+ * Whether the bubble column [state] is pulls down, as over magma, instead of pushing up.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-internal fun BlockGrid.isBubbleColumnDragDown(x: Int, y: Int, z: Int, state: BlockState): Boolean {
-    state.getOptionalValue(BlockStateProperties.DRAG)?.let { return it }
-    var cy = y - 1
-    var drag = true
-    for (i in 0 until MAX_COLUMN_SCAN) {
-        val below = state(x, cy, z).block
-        if (below !== BUBBLE_COLUMN) {
-            drag = below !== SOUL_SAND
-            break
-        }
-        cy--
-    }
-    return drag
-}
+internal fun isDragDown(state: BlockState): Boolean = state.getOptionalValue(BlockStateProperties.DRAG) == true
