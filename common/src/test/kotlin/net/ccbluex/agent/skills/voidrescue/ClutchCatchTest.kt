@@ -64,7 +64,7 @@ class ClutchCatchTest {
             val eyes = position.add(0.0, EYES, 0.0).add(motion)
             val landing = Clutch.landingCells(position, motion, WIDTH)
             val placement = if (landing.all(isOpen)) {
-                Clutch.nextPlacement(landing, eyes, sent.viewVector, 1L, isOpen, isSolid)
+                Clutch.nextPlacement(landing, eyes, sent.viewVector, 4.5, 1L, isOpen, isSolid)
             } else {
                 null
             }

@@ -101,7 +101,7 @@ impl Campaign<'_> {
         let is_level = |foe: &Entity| (foe.pos.y - pos.y).abs() < 3.0;
         let distance = |foe: &Entity| across(foe.pos - pos);
         if self.is_retreating() {
-            let reach = self.agent.read(|body| body.attack_reach());
+            let reach = self.agent.read(|body| body.attack_reach().max);
             return foes.iter().find(|foe| {
                 is_level(foe) && corners(distance(foe), fighting == Some(foe.id), reach)
             });
@@ -158,7 +158,7 @@ impl Campaign<'_> {
 
     fn is_reachable(&self, foe: &Entity) -> bool {
         let pos = self.agent.player().pos;
-        let reach = self.agent.read(|body| body.attack_reach());
+        let reach = self.agent.read(|body| body.attack_reach().max);
         let is_in_reach = across(foe.pos - pos) <= reach + 0.5 && (foe.pos.y - pos.y).abs() < 3.0;
         is_in_reach || WayCost::of(&self.agent.terrain(), pos, foe.pos).bridge_blocks == 0
     }

@@ -29,9 +29,11 @@ use azalea::protocol::packets::game::{
     ServerboundPlayerCommand, ServerboundSelectTrade, ServerboundUseItem,
 };
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
+use azalea::registry::item::ItemComponentsExt;
+use azalea::registry::item::components::PiercingWeapon;
 use minecraft_agent::item::{self, Catalog, Click, OFFHAND, Offer};
 use minecraft_agent::math::DVec3;
-use minecraft_agent::skills::{Body, Entity as Seen, Hand, Screen, Vitals};
+use minecraft_agent::skills::{AttackReach, Body, Entity as Seen, Hand, Screen, Vitals};
 use std::sync::Arc;
 
 impl Body for Limbs {
@@ -81,6 +83,14 @@ impl Body for Limbs {
 
     fn attack_strength(&self) -> f32 {
         self.attack_strength
+    }
+
+    fn attack_reach(&self) -> AttackReach {
+        self.attack_reach
+    }
+
+    fn entity_reach(&self) -> f64 {
+        self.entity_reach
     }
 
     fn is_using_item(&self) -> bool {
@@ -136,6 +146,18 @@ impl Body for Limbs {
 
     fn attack(&mut self, entity: i32) {
         self.send_slot();
+        let held = self.inventory.held_item();
+        if held.get_component::<PiercingWeapon>().is_some() {
+            self.send(ServerboundPlayerAction {
+                action: s_player_action::Action::Stab,
+                pos: BlockPos::default(),
+                direction: Direction::Down,
+                seq: 0,
+            });
+            self.orders.has_attacked = true;
+            self.attack_strength = 0.0;
+            return;
+        }
         self.send(ServerboundAttack {
             entity_id: MinecraftEntityId(entity),
         });

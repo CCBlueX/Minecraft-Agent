@@ -89,7 +89,7 @@ internal class NativeFighter(
      */
     fun stand(
         id: Int,
-        reach: Double,
+        reach: ClosedFloatingPointRange<Double>,
         strength: Float,
         engaged: Int?,
         attacker: Int?,
@@ -97,12 +97,13 @@ internal class NativeFighter(
         isUsingItem: Boolean,
         isEating: Boolean,
     ) {
-        stance.set(JAVA_DOUBLE, 0, reach)
-        stance.set(JAVA_FLOAT, 8, strength)
-        stance.set(JAVA_INT, 12, id)
-        stance.set(JAVA_INT, 16, engaged ?: 0)
-        stance.set(JAVA_INT, 20, attacker ?: 0)
-        stance.setFlags(24, engaged != null, attacker != null, isHurt, isUsingItem, isEating)
+        stance.set(JAVA_DOUBLE, 0, reach.start)
+        stance.set(JAVA_DOUBLE, 8, reach.endInclusive)
+        stance.set(JAVA_FLOAT, 16, strength)
+        stance.set(JAVA_INT, 20, id)
+        stance.set(JAVA_INT, 24, engaged ?: 0)
+        stance.set(JAVA_INT, 28, attacker ?: 0)
+        stance.setFlags(32, engaged != null, attacker != null, isHurt, isUsingItem, isEating)
     }
 
     fun tick(terrain: MemorySegment): NativeStep {
@@ -131,7 +132,7 @@ internal class NativeFighter(
     val isHealing: Boolean get() = bout.get(JAVA_BYTE, 30).toInt() != 0
 
     private companion object {
-        const val STANCE = 32L
+        const val STANCE = 40L
         const val BOUT = 32L
         const val RULES = 152L
         val NEW = NativeLibrary.function("ma_fight_new", ADDRESS, ADDRESS, ADDRESS, ADDRESS, JAVA_LONG, ADDRESS)

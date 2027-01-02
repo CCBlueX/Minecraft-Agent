@@ -22,7 +22,9 @@ use crate::math::{Aabb, BlockPos, DVec3};
 use crate::navigation::{Body, Rotation};
 use crate::skills::fight::{Decision, Fight, Ground, Skill};
 use crate::skills::void_rescue::VoidRescue;
-use crate::skills::{Agent, Body as _, Eat, Entity, Hand, Living, Obstacle, SkillLevel, Tasks};
+use crate::skills::{
+    Agent, AttackReach, Body as _, Eat, Entity, Hand, Living, Obstacle, SkillLevel, Tasks,
+};
 use crate::testing::arena::{Arena, Scenario};
 use crate::testing::{AIR, STONE, registry, world};
 use crate::world::{Mechanics, Palette, SectionPos, World};
@@ -88,6 +90,40 @@ fn a_fight_ends_with_the_target(#[case] health: Option<f32>, #[case] end: Option
     }
     assert!(run.is_done());
     assert_eq!(result.lock().expect("one thread").take(), Some(end));
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(AttackReach { min: 0.0, max: 3.0 })]
+#[case(AttackReach { min: 0.0, max: 1.5 })]
+#[case(AttackReach { min: 1.875, max: 4.625 })]
+#[case(AttackReach { min: 4.0, max: 7.0 })]
+fn hits_land_between_the_reaches_of_the_weapon(#[case] reach: AttackReach) {
+    let mut theater = Theater::on_stone();
+    theater
+        .agent
+        .tasks(|tasks| tasks.push(Fight::new(SkillLevel::HARD, 1)));
+    theater.puppet(|puppet| {
+        puppet.attack_reach = reach;
+        puppet.entities = vec![cow(START, 10.0)];
+    });
+    theater.agent.with_fight(|fight| fight.attack(7));
+    let mut hits = 0;
+    for _ in 0..100 {
+        let distance = theater.puppet(|puppet| {
+            let bounds = puppet.entities[0].bounds;
+            let eye = puppet.player().eye(puppet.motion());
+            eye.distance(eye.clamp(bounds.min, bounds.max))
+        });
+        theater.tick();
+        let all = theater.puppet(|puppet| {
+            let actions = puppet.actions.iter();
+            actions.filter(|action| action.contains("attack")).count()
+        });
+        assert!(all == hits || reach.contains(distance), "{distance}");
+        hits = all;
+    }
+    assert!(hits >= 3, "{hits}");
 }
 
 /// @agent claude-opus-5-6

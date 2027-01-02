@@ -84,7 +84,7 @@ internal class Chasers(private val fight: BuiltInFight, private val opponents: L
     /**
      * @agent claude-opus-5-6
      */
-    private class Chaser(opponent: LivingEntity) {
+    private class Chaser(private val opponent: LivingEntity) {
         private var position = opponent.position()
         private var movement = opponent.deltaMovement.horizontal()
         private var hurtTime = opponent.hurtTime
@@ -100,8 +100,8 @@ internal class Chasers(private val fight: BuiltInFight, private val opponents: L
             movement = movement.scale(if (isKnocked) 0.91 else 0.546).add(way.scale(if (isKnocked) 0.026 else 0.127))
             if (hurtTime > 0) hurtTime--
             if (distance > 0.9) position = position.add(movement)
-            val chance = 0.25 * ((3.1 - distance) / 0.4).coerceAtMost(1.0)
-            return if (chance > 0) Hit(chance, way) else null
+            val chance = 0.25 * ((opponent.maxAttackReach + 0.1 - distance) / 0.4).coerceAtMost(1.0)
+            return if (chance > 0 && distance >= opponent.minAttackReach) Hit(chance, way) else null
         }
     }
 }

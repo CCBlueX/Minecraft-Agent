@@ -22,10 +22,10 @@ use crate::math::{BlockPos, DVec3, Direction, IVec3};
 use crate::navigation::{Ending, Options, find_visible};
 use crate::pathfinder::route::{Goal, Near};
 use crate::pathfinder::terrain::Terrain;
+use crate::simulation::Pose;
 use crate::tick::tick_until;
 use std::sync::Arc;
 
-const REACH: f64 = 4.2;
 const MAX_DIVE: i32 = 40;
 
 /// @agent claude-opus-5-6
@@ -33,6 +33,8 @@ pub struct Reach {
     pub pos: BlockPos,
     pub sides: Vec<Direction>,
     pub terrain: Arc<Terrain>,
+    pub eye_height: f64,
+    pub distance: f64,
 }
 
 impl Goal for Reach {
@@ -43,22 +45,26 @@ impl Goal for Reach {
         if is_next && self.sides.len() == Direction::ALL.len() {
             return true;
         }
-        let eye = feet.as_dvec3() + DVec3::new(0.5, 1.62, 0.5);
-        let is_near = eye.distance(self.pos.as_dvec3() + 0.5) < REACH;
+        let eye = feet.as_dvec3() + DVec3::new(0.5, self.eye_height, 0.5);
+        let is_near = eye.distance(self.pos.as_dvec3() + 0.5) < self.distance;
         is_near && {
             let region = self.terrain.region();
-            find_visible(region, eye, self.pos, &self.sides, REACH).is_some()
+            find_visible(region, eye, self.pos, &self.sides, self.distance).is_some()
         }
     }
 
     fn distance(&self, feet: BlockPos) -> f64 {
         let way = (self.pos - feet).as_dvec3();
-        (way.length() - REACH).max(0.0)
+        (way.length() - self.distance).max(0.0)
     }
 
     fn bounds(&self) -> Option<(BlockPos, BlockPos)> {
-        let reach = IVec3::new(4, 6, 4);
-        Some((self.pos - reach, self.pos + reach.with_y(3)))
+        let eye = self.eye_height - 0.5;
+        let beside = self.distance.max(1.0) as i32;
+        let below = (self.distance + eye).ceil().max(2.0) as i32;
+        let above = (self.distance - eye).max(0.0) as i32;
+        let least = self.pos - IVec3::new(beside, below, beside);
+        Some((least, self.pos + IVec3::new(beside, above, beside)))
     }
 }
 
@@ -112,7 +118,13 @@ impl Agent {
             pos,
             sides: sides.to_vec(),
             terrain: self.terrain(),
+            eye_height: self.eye_height(),
+            distance: self.read(|body| body.reach()) - 0.3,
         }
+    }
+
+    pub(super) fn eye_height(&self) -> f64 {
+        self.read(|body| body.motion().eye_height(Pose::Standing).into())
     }
 
     pub fn can_reach(&self, pos: BlockPos, sides: &[Direction]) -> bool {

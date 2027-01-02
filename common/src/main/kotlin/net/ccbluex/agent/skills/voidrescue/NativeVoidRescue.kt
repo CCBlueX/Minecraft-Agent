@@ -111,7 +111,7 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Na
             it.copyTo(rescuer.body.player)
             it.nativeTraits().write(rescuer.body.traits)
         }
-        rescuer.body.setView(body.sentRotation, body.inputYRot, Clutch.PLACE_REACH)
+        rescuer.body.setView(body.sentRotation, body.inputYRot, player.blockInteractionRange())
         if (!rescuer.tick(terrain, body.isUsingItem, agent.senses?.ownSpawn)) {
             return endFall(agent)
         }

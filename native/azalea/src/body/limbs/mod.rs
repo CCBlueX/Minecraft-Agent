@@ -22,7 +22,7 @@ mod moving;
 
 use super::bot::BotItem;
 use super::packets::Cooldowns;
-use super::stacks;
+use super::stacks::{self, attack_reach};
 use super::tools;
 use crate::blocks::registry;
 use crate::body::catalog;
@@ -51,7 +51,7 @@ use minecraft_agent::item::{self, ItemKind, Offer};
 use minecraft_agent::math;
 use minecraft_agent::navigation::{Hit, Rotation};
 use minecraft_agent::simulation::{Input, Motion, MotionTraits, Player};
-use minecraft_agent::skills::{Effect, EffectKind, Entity as Seen, Screen, Vitals};
+use minecraft_agent::skills::{AttackReach, Effect, EffectKind, Entity as Seen, Screen, Vitals};
 use minecraft_agent::world::{BlockFlag, BlockKind, Mechanics};
 use std::mem;
 
@@ -75,6 +75,9 @@ pub(crate) struct Limbs {
     cooldowns: Cooldowns,
     offers: Vec<Offer>,
     attack_strength: f32,
+    attack_reach: AttackReach,
+    entity_reach: f64,
+    block_reach: f64,
     is_using_item: bool,
     expects_use: Option<(bool, u8)>,
     held: item::Item,
@@ -121,6 +124,9 @@ impl Default for Limbs {
             cooldowns: Cooldowns::default(),
             offers: Vec::new(),
             attack_strength: 1.0,
+            attack_reach: AttackReach::default(),
+            entity_reach: 0.0,
+            block_reach: 0.0,
             is_using_item: false,
             expects_use: None,
             held: item::Item::AIR,
@@ -213,6 +219,11 @@ impl Limbs {
             **bot.attacked = 0;
         }
         self.is_sneaking = bot.movement.trying_to_crouch;
+        let range = self.inventory.held_item().get_component();
+        self.attack_reach = attack_reach(range, Some(attributes), Some(*bot.game_mode));
+        self.entity_reach = attack_reach(None, Some(attributes), None).max;
+        let block_reach = attributes.get(Attribute::BlockInteractionRange);
+        self.block_reach = block_reach.unwrap_or(4.5);
         let speed = attributes.get(Attribute::AttackSpeed).unwrap_or(4.0);
         let ticks = f64::from(**bot.attacked) + 0.5;
         self.attack_strength = (ticks * speed / 20.0).clamp(0.0, 1.0) as f32;

@@ -338,12 +338,6 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
     override val isBlocking: Boolean
         get() = handle.isBlocking
 
-    override val minAttackReach: Double
-        get() = 0.0
-
-    override val maxAttackReach: Double
-        get() = ATTACK_REACH
-
     override fun launch(item: BukkitItemStack): Projectile? =
         handle.launch(CraftItemStack.asNMSCopy(item))?.bukkitEntity as? Projectile
 
@@ -389,7 +383,6 @@ public class SpigotBody internal constructor(internal val handle: BotPlayer) : B
 
     private companion object {
         val TRAITS = BodyTraits(jumpClimbsLadders = false, exactSimulation = false, navigatesInMovementTick = false)
-        const val ATTACK_REACH = 3.0
         const val MAX_STAGE = 9
     }
 }

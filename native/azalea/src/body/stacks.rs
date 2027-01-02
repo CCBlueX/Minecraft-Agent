@@ -17,19 +17,22 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::motion::AttributeValues;
+use azalea::core::game_type::GameMode;
 use azalea::entity::inventory::Inventory;
 use azalea::inventory::Menu;
 use azalea::inventory::operations::{ClickOperation, PickupClick, QuickMoveClick, SwapClick};
 use azalea::protocol::packets::game::ServerboundContainerClick;
 use azalea::protocol::packets::game::s_container_click::HashedStack;
-use azalea::registry::builtin::Potion;
+use azalea::registry::builtin::{Attribute, Potion};
 use azalea::registry::data;
-use azalea::registry::item::components::{Damage, Enchantments, PotionContents};
+use azalea::registry::item::components::{AttackRange, Damage, Enchantments, PotionContents};
 use azalea::registry::item::{ItemComponentsExt, ItemStack};
 use minecraft_agent::item::{
     self, Click, Effect, EffectKind, Enchantment, Item, MAIN, MenuKind, OFFHAND, Stack,
     simulate_click,
 };
+use minecraft_agent::skills::AttackReach;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Default, PartialEq)]
@@ -114,6 +117,35 @@ pub(crate) fn stack(stack: &ItemStack) -> item::ItemStack {
             .map_or(0, |damage| damage.amount.max(0) as u32),
         enchantments: (!enchantments.is_empty()).then(|| enchantments.into()),
         potion: potion.map(|effect| [effect].into()),
+    }
+}
+
+/// How far a hit lands: [`AttackRange`] of the weapon, else the attribute. Without a `game_mode` it is a mob's.
+///
+/// @agent claude-opus-5-6
+pub(crate) fn attack_reach(
+    range: Option<&AttackRange>,
+    attributes: Option<&AttributeValues>,
+    game_mode: Option<GameMode>,
+) -> AttackReach {
+    let Some(range) = range else {
+        let max = attributes.and_then(|all| all.get(Attribute::EntityInteractionRange));
+        return AttackReach {
+            min: 0.0,
+            max: max.unwrap_or(3.0),
+        };
+    };
+    let (min, max) = match game_mode {
+        Some(GameMode::Creative) => (range.min_creative_reach, range.max_creative_reach),
+        Some(_) => (range.min_reach, range.max_reach),
+        None => (
+            range.min_reach * range.mob_factor,
+            range.max_reach * range.mob_factor,
+        ),
+    };
+    AttackReach {
+        min: f64::from((min - range.hitbox_margin).max(0.0)),
+        max: f64::from(max + range.hitbox_margin),
     }
 }
 

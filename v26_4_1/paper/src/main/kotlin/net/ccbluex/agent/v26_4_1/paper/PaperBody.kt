@@ -46,7 +46,6 @@ import org.bukkit.block.BlockFace
 import org.bukkit.craftbukkit.entity.CraftEntity
 import org.bukkit.craftbukkit.inventory.CraftItemStack
 import org.bukkit.entity.Projectile
-import kotlin.math.max
 import net.ccbluex.agent.math.BlockPos as AgentBlockPos
 import net.ccbluex.agent.math.Direction as AgentDirection
 import net.ccbluex.agent.world.BlockHitResult as AgentBlockHitResult
@@ -318,18 +317,6 @@ public class PaperBody internal constructor(internal val handle: BotPlayer) : Bo
 
     override val isBlocking: Boolean
         get() = handle.isBlocking
-
-    override val minAttackReach: Double
-        get() {
-            val range = handle.getAttackRangeWith(handle.mainHandItem)
-            return max(0.0, (range.effectiveMinRange(handle) - range.hitboxMargin()).toDouble())
-        }
-
-    override val maxAttackReach: Double
-        get() {
-            val range = handle.getAttackRangeWith(handle.mainHandItem)
-            return (range.effectiveMaxRange(handle) + range.hitboxMargin()).toDouble()
-        }
 
     public val shieldCooldown: Int
         get() {

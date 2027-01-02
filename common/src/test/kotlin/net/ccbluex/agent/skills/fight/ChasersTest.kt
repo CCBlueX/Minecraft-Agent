@@ -27,6 +27,9 @@ import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,10 +49,17 @@ class ChasersTest {
     /**
      * The [opponents] of a fighter on a floor that reaches [size] blocks to each side, [behind] blocks to its back.
      */
-    private fun chasers(vararg opponents: Vec3, size: Int = 30, behind: Int = size): Chasers {
+    private fun chasers(
+        vararg opponents: Vec3,
+        size: Int = 30,
+        behind: Int = size,
+        weapon: ItemStack = ItemStack.EMPTY,
+    ): Chasers {
         val level = TestLevel(TestWorld().fill(-size, 63, -behind, size, 63, size))
         val me = level.playerNamed("Me", Vec3(0.5, 64.0, 0.5))
-        val others = opponents.mapIndexed { index, at -> level.playerNamed("Other$index", at).toAgent() }
+        val others = opponents.mapIndexed { index, at ->
+            level.playerNamed("Other$index", at).also { it.setItemInHand(InteractionHand.MAIN_HAND, weapon) }.toAgent()
+        }
         val fight = BuiltInFight(FakeAgentBody(me), SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT)
         return Chasers(fight, others)
     }
@@ -59,6 +69,15 @@ class ChasersTest {
         val chasers = chasers(Vec3(-0.5, 64.0, 4.5), Vec3(1.5, 64.0, 4.5))
         val (into, off) = listOf(ahead, back).map { chasers.danger(it, isSprinting = false) }
         assertTrue(into > off, "into $into, off $off")
+    }
+
+    @Test
+    fun `a spear is a danger from farther away`() {
+        val rivals = arrayOf(Vec3(-0.5, 64.0, 4.3), Vec3(1.5, 64.0, 4.3))
+        val (fists, spears) = listOf(Items.AIR, Items.IRON_SPEAR).map {
+            chasers(*rivals, weapon = ItemStack(it)).danger(Vec3.ZERO, isSprinting = false)
+        }
+        assertTrue(spears > fists, "spears $spears, fists $fists")
     }
 
     @Test

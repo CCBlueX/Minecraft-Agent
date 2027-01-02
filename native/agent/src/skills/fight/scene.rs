@@ -186,8 +186,12 @@ impl<'a> Scene<'a> {
         self.off_hand() == ItemKind::Totem || self.has(ItemKind::Totem)
     }
 
+    pub fn min_reach(&self) -> f64 {
+        self.body.attack_reach().min
+    }
+
     pub fn max_reach(&self) -> f64 {
-        self.body.attack_reach()
+        self.body.attack_reach().max
     }
 
     pub fn reach(&self) -> f64 {
@@ -208,10 +212,11 @@ impl<'a> Scene<'a> {
         self.is_aimed(aim, 0.3f64.atan2(distance).to_degrees())
     }
 
-    pub fn can_hit(&self, bounds: &Aabb, reach: f64) -> bool {
+    pub fn can_hit(&self, bounds: &Aabb) -> bool {
         let view = self.body.rotation().view();
-        let is_near = self.eye.distance(nearest_point(bounds, self.eye)) <= reach;
-        is_near && can_hit(self.region(), self.eye, view, reach + 3.0, bounds)
+        let reach = self.body.attack_reach();
+        reach.contains(self.distance_to(bounds))
+            && can_hit(self.region(), self.eye, view, reach.max + 3.0, bounds)
     }
 
     pub fn look(&mut self, aim: Rotation, pace: Pace) {

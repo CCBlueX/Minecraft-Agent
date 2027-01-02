@@ -19,14 +19,14 @@
 
 use crate::item::Item;
 use crate::math::DVec3;
+use crate::navigation::Rotation;
 use crate::pathfinder::route::{Goal, Near};
+use crate::simulation::Input;
 use crate::skills::obstacle::Obstacle;
 use crate::skills::{Agent, Entity};
 use crate::tick::{next_tick, wait_ticks, within};
 use rustc_hash::FxHashSet;
 use std::sync::Arc;
-
-const REACH: f64 = 2.8;
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -153,12 +153,15 @@ impl Agent {
             }
             let eye = self.eye();
             let nearest = eye.clamp(target.bounds.min, target.bounds.max);
-            if eye.distance(nearest) < REACH {
+            let (distance, reach) = (eye.distance(nearest), self.read(|body| body.attack_reach()));
+            if distance < reach.max - 0.2 {
                 walk = None;
                 self.stop_walking();
-                self.look_at(nearest);
+                let forward = if distance < reach.min { -1 } else { 0 };
+                let still = Rotation::towards(eye, nearest).still();
+                self.press(Input { forward, ..still });
                 self.act(|body| {
-                    if body.attack_strength() >= 0.95 {
+                    if forward == 0 && body.attack_strength() >= 0.95 {
                         body.attack(id);
                     }
                 });
@@ -167,7 +170,7 @@ impl Agent {
             {
                 let near = Near {
                     center: target.pos,
-                    radius: 1.8,
+                    radius: (reach.max - 1.2).max(1.0),
                 };
                 if !near.is_goal(self.feet()) {
                     walk = Some(self.start_walk(Arc::new(near), Some(self.digging())));

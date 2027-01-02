@@ -182,6 +182,16 @@ public interface LivingEntity : Entity {
 
     public val offhandItem: ItemStack
 
+    /**
+     * Closest distance from the eyes at which a hit with [mainHandItem] lands.
+     */
+    public val minAttackReach: Double
+
+    /**
+     * Farthest distance from the eyes at which a hit with [mainHandItem] lands.
+     */
+    public val maxAttackReach: Double
+
     public fun getItemInHand(hand: net.ccbluex.agent.world.InteractionHand): ItemStack
 
     public fun getItemBySlot(slot: EquipmentSlot): ItemStack

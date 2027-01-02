@@ -26,11 +26,13 @@ use crate::math::{Aabb, BlockPos, DVec3};
 use crate::navigation::Rotation;
 use crate::pathfinder::terrain::Terrain;
 use crate::simulation::{Input, ItemUse, Motion, MotionTraits, Player, Pose};
-use crate::skills::{Entity, Hand, Living, Vitals};
+use crate::skills::{AttackReach, Entity, Hand, Living, Vitals};
 use crate::testing::arena::Ground;
 use crate::world::Mechanics;
 use fastrand::Rng;
 use std::sync::Arc;
+
+const REACH: AttackReach = AttackReach { min: 0.0, max: 3.0 };
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
@@ -216,6 +218,7 @@ impl Fighter {
             health: self.vitals.health,
             max_health: self.vitals.max_health,
             absorption: self.vitals.absorption,
+            attack_reach: REACH,
             hurt_time: self.vitals.hurt_time,
             used_hand: hand,
             is_sneaking: self.player.pose == Pose::Crouching,

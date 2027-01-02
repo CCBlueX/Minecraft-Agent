@@ -125,16 +125,18 @@ public class NativeSenses(registry: NativeRegistry) {
         to.set(JAVA_INT, offset + 12, stacks.stacks.count)
         EQUIPMENT.forEach { stacks.add(living.getItemBySlot(it)) }
         stacks.add(living.activeEffects, to, offset + 16)
-        to.set(JAVA_BYTE, offset + 24, living.hurtTime.toByte())
-        to.set(JAVA_BYTE, offset + 25, usedHand(living))
-        to.set(JAVA_BYTE, offset + 26, flag(player?.isShiftKeyDown == true))
-        to.set(JAVA_BYTE, offset + 27, flag(player?.isSprinting == true))
+        to.set(JAVA_FLOAT, offset + 24, living.minAttackReach.toFloat())
+        to.set(JAVA_FLOAT, offset + 28, living.maxAttackReach.toFloat())
+        to.set(JAVA_BYTE, offset + 32, living.hurtTime.toByte())
+        to.set(JAVA_BYTE, offset + 33, usedHand(living))
+        to.set(JAVA_BYTE, offset + 34, flag(player?.isShiftKeyDown == true))
+        to.set(JAVA_BYTE, offset + 35, flag(player?.isSprinting == true))
         val swing = if (living.isSwinging) 1 - living.getSwingAnimation(0f) else 0f
-        to.set(JAVA_BYTE, offset + 28, (swing * SWING_TICKS).roundToInt().toByte())
-        to.set(JAVA_BYTE, offset + 29, ((living as? Creeper)?.swell ?: 0).toByte())
-        to.set(JAVA_BYTE, offset + 30, flag((living as? Animal)?.isBaby == true))
-        to.set(JAVA_BYTE, offset + 31, flag(sheep?.isSheared == true))
-        to.set(JAVA_BYTE, offset + 32, (sheep?.color?.ordinal ?: NO_COLOR).toByte())
+        to.set(JAVA_BYTE, offset + 36, (swing * SWING_TICKS).roundToInt().toByte())
+        to.set(JAVA_BYTE, offset + 37, ((living as? Creeper)?.swell ?: 0).toByte())
+        to.set(JAVA_BYTE, offset + 38, flag((living as? Animal)?.isBaby == true))
+        to.set(JAVA_BYTE, offset + 39, flag(sheep?.isSheared == true))
+        to.set(JAVA_BYTE, offset + 40, (sheep?.color?.ordinal ?: NO_COLOR).toByte())
     }
 
     private fun write(vector: Vec3, to: MemorySegment, offset: Long) {
@@ -168,7 +170,7 @@ public class NativeSenses(registry: NativeRegistry) {
     private companion object {
         const val VITALS = 28L
         const val LIVING = 128L
-        const val ENTITY = 168L
+        const val ENTITY = 176L
         const val SWING_TICKS = 6
         const val NO_COLOR = 255
         val EQUIPMENT = listOf(

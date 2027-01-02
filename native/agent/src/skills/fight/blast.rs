@@ -66,7 +66,7 @@ impl Blast {
 
     fn is_safe(&self, scene: &Scene) -> bool {
         self.own_distance >= 2.5
-            && self.pos.distance(scene.eye) <= 4.5
+            && self.pos.distance(scene.eye) <= scene.body.reach()
             && (self.is_covered || self.target_distance <= self.own_distance - 0.35)
             && !throws_off(scene, self.pos)
     }

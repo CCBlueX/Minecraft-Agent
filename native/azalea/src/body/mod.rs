@@ -24,7 +24,7 @@ mod entities;
 mod hud;
 mod limbs;
 mod packets;
-mod stacks;
+pub(crate) mod stacks;
 pub(crate) mod tools;
 
 pub(crate) use bot::Bot;

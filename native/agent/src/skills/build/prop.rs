@@ -17,10 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::Blueprint;
 use super::blueprint::count;
-use super::placing::PlaceFrom;
 use super::scaffold::Site;
+use super::{Blueprint, Way};
 use crate::item::Item;
 use crate::math::{BlockPos, Direction};
 use crate::navigation::Ending;
@@ -29,7 +28,7 @@ use crate::skills::Agent;
 use crate::skills::blocks::is_open;
 use crate::skills::gear::SPARES;
 use crate::world::Region;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::collections::VecDeque;
 use std::iter;
 
@@ -81,7 +80,7 @@ impl Agent {
         let props = props(region, pos, is_free);
         for prop in &props {
             self.step(format!("prop {pos} up at {prop}"));
-            let goal = PlaceFrom::any(*prop, self.terrain());
+            let goal = self.place_from(*prop, &[Way::ANY], &FxHashSet::default(), &[]);
             let options = self.scaffolding(false, site);
             let is_there =
                 goal.is_goal(self.feet()) || self.walk_with(goal, options).await == Ending::Arrived;

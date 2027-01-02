@@ -1983,8 +1983,8 @@ public abstract interface class net/ccbluex/agent/skills/AgentBody : net/ccbluex
 	public abstract fun getContainerMenu ()Lnet/ccbluex/agent/world/ContainerMenu;
 	public fun getInventoryMenu ()Lnet/ccbluex/agent/world/ContainerMenu;
 	public fun getLaunchMovement ()Lnet/ccbluex/agent/math/Vec3;
-	public abstract fun getMaxAttackReach ()D
-	public abstract fun getMinAttackReach ()D
+	public fun getMaxAttackReach ()D
+	public fun getMinAttackReach ()D
 	public abstract fun isCombat1_8 ()Z
 	public abstract fun isUsingItem ()Z
 	public fun players ()Ljava/util/List;
@@ -4464,7 +4464,9 @@ public abstract interface class net/ccbluex/agent/world/entity/LivingEntity : ne
 	public abstract fun getJumpBoostPower ()F
 	public abstract fun getLastHurtByMob ()Lnet/ccbluex/agent/world/entity/LivingEntity;
 	public abstract fun getMainHandItem ()Lnet/ccbluex/agent/world/item/ItemStack;
+	public abstract fun getMaxAttackReach ()D
 	public abstract fun getMaxHealth ()F
+	public abstract fun getMinAttackReach ()D
 	public abstract fun getOffhandItem ()Lnet/ccbluex/agent/world/item/ItemStack;
 	public fun getServerRotation ()Lnet/ccbluex/agent/math/ViewRotation;
 	public abstract fun getSwingAnimation (F)F

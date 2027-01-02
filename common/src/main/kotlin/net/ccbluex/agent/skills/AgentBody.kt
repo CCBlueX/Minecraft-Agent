@@ -85,12 +85,12 @@ public interface AgentBody : Body {
     /**
      * Closest hit distance with the held item.
      */
-    public val minAttackReach: Double
+    public val minAttackReach: Double get() = player.minAttackReach
 
     /**
      * Farthest hit distance with the held item.
      */
-    public val maxAttackReach: Double
+    public val maxAttackReach: Double get() = player.maxAttackReach
 
     /**
      * 1.8 rules: no attack cooldown, sword blocking.

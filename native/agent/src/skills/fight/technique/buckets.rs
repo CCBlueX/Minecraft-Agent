@@ -122,7 +122,8 @@ impl Technique for WaterClutch {
         scene.holds_keys = true;
         let Some(water) = self.water else {
             if let Some(ground) = Self::ground(scene) {
-                let (top, is_near) = (top(ground), top(ground).distance(scene.eye) <= 4.5);
+                let top = top(ground);
+                let is_near = top.distance(scene.eye) <= scene.body.reach();
                 scene.hold(ItemKind::WaterBucket);
                 scene.look_at(top, Pace::Flick);
                 if is_near && use_at(scene, ItemKind::WaterBucket, top) {
@@ -210,7 +211,7 @@ impl Technique for Drain {
         let water = cells.find(|cell| {
             (cell.x, cell.z) != (own.x, own.z)
                 && is_source(scene.region(), *cell, Fluid::Water)
-                && middle(*cell, 0.5).distance(scene.eye) <= 4.3
+                && middle(*cell, 0.5).distance(scene.eye) <= scene.body.reach() - 0.2
         });
         self.water = water.unwrap_or_default();
         water.is_some()
@@ -235,7 +236,7 @@ impl LavaTap {
             && is_air(scene, self.cell)
             && is_solid(scene.region(), self.cell - IVec3::Y)
             && scene.eye.y > point.y + 0.5
-            && scene.eye.distance(point) <= 4.3
+            && scene.eye.distance(point) <= scene.body.reach() - 0.2
             && flat_distance(scene.player.pos, point) >= 1.3
     }
 }
@@ -248,7 +249,7 @@ impl Technique for LavaTap {
     fn can_use(&mut self, scene: &mut Scene) -> bool {
         self.cell = block_pos(scene.target.pos);
         scene.target.on_ground
-            && scene.target.distance <= 4.5
+            && scene.target.distance <= scene.body.reach()
             && scene.has(ItemKind::LavaBucket)
             && self.is_usable(scene)
     }

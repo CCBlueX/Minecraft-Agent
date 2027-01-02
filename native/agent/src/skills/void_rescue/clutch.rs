@@ -99,7 +99,13 @@ fn landing_cells(body: &dyn Body, region: &Region) -> Cells {
 }
 
 /// @agent claude-opus-5-6
-fn face(region: &Region, cell: BlockPos, eye: DVec3, view: DVec3) -> Option<(f64, DVec3)> {
+fn face(
+    region: &Region,
+    cell: BlockPos,
+    eye: DVec3,
+    view: DVec3,
+    reach: f64,
+) -> Option<(f64, DVec3)> {
     let mut best: Option<(f64, DVec3)> = None;
     for side in SIDES {
         let support = cell + side.step();
@@ -109,7 +115,7 @@ fn face(region: &Region, cell: BlockPos, eye: DVec3, view: DVec3) -> Option<(f64
         let point = cell.as_dvec3() + 0.5 + side.step().as_dvec3() * 0.5;
         let way = point - eye;
         let is_hidden = side == Direction::Up && way.y <= 0.05;
-        if way.length_squared() > 4.5 * 4.5 || is_hidden {
+        if way.length_squared() > reach * reach || is_hidden {
             continue;
         }
         let share = way.normalize().dot(view);
@@ -121,13 +127,19 @@ fn face(region: &Region, cell: BlockPos, eye: DVec3, view: DVec3) -> Option<(f64
 }
 
 /// @agent claude-opus-5-6
-fn placement(region: &Region, landing: &Cells, eye: DVec3, view: DVec3) -> Option<(Cells, DVec3)> {
+fn placement(
+    region: &Region,
+    landing: &Cells,
+    eye: DVec3,
+    view: DVec3,
+    reach: f64,
+) -> Option<(Cells, DVec3)> {
     let is_open = |cell: &BlockPos| region.block_state(*cell).is(BlockFlag::Air);
     let mut seen: Cells = landing.iter().copied().filter(is_open).collect();
     let mut ring = 0..seen.len();
     for _ in 0..5 {
         let faces = seen[ring.clone()].iter();
-        let faces = faces.filter_map(|cell| face(region, *cell, eye, view));
+        let faces = faces.filter_map(|cell| face(region, *cell, eye, view, reach));
         let best = faces.reduce(|best, other| if other.0 > best.0 { other } else { best });
         if let Some((_, point)) = best {
             return Some((seen, point));
@@ -157,14 +169,15 @@ pub(super) fn support(body: &mut dyn Body, region: &Region) -> Support {
     };
     let eye = body.player().eye(body.motion());
     let (next_eye, view) = (eye + body.player().delta_movement, body.rotation().view());
-    let Some((cells, point)) = placement(region, &landing, next_eye, view) else {
+    let reach = body.reach();
+    let Some((cells, point)) = placement(region, &landing, next_eye, view, reach) else {
         return Support::None;
     };
     if body.is_using_item() {
         body.release_item();
     }
     hold(body, slot);
-    let hit = pick(region, eye, view, 4.5);
+    let hit = pick(region, eye, view, reach);
     if let Some(hit) = hit.filter(|hit| cells.contains(&(hit.pos + hit.side.step()))) {
         body.use_item_on(&hit);
     }

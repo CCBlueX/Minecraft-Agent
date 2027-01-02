@@ -26,8 +26,8 @@ use crate::rules::{Rules, SkillLevel};
 use crate::score::{Change, change};
 use crate::senses::Senses;
 use minecraft_agent::pathfinder::terrain::Terrain;
-use minecraft_agent::skills;
 use minecraft_agent::skills::fight::{self, Area, Decision, Step};
+use minecraft_agent::skills::{self, AttackReach};
 use std::mem;
 use std::str;
 use std::sync::Arc;
@@ -36,7 +36,8 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct Stance {
-    pub attack_reach: f64,
+    pub min_attack_reach: f64,
+    pub max_attack_reach: f64,
     pub attack_strength: f32,
     pub id: i32,
     pub engaged: i32,
@@ -102,7 +103,10 @@ impl Fight {
 
     fn take(&mut self, stance: &Stance) {
         let puppet = &mut self.puppet;
-        puppet.attack_reach = stance.attack_reach;
+        puppet.attack_reach = AttackReach {
+            min: stance.min_attack_reach,
+            max: stance.max_attack_reach,
+        };
         puppet.attack_strength = stance.attack_strength;
         puppet.is_using_item = stance.is_using_item != 0;
         puppet.id = stance.id;

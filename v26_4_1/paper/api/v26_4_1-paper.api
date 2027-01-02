@@ -16,8 +16,6 @@ public final class net/ccbluex/agent/v26_4_1/paper/PaperBody : net/ccbluex/agent
 	public fun getImmortal ()Z
 	public fun getInventoryMenu ()Lnet/ccbluex/agent/world/ContainerMenu;
 	public fun getKnockback ()Z
-	public fun getMaxAttackReach ()D
-	public fun getMinAttackReach ()D
 	public fun getPlayer ()Lnet/ccbluex/agent/world/entity/Player;
 	public fun getSafeWalk ()Z
 	public fun getSentRotation ()Lnet/ccbluex/agent/math/ViewRotation;

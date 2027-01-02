@@ -45,7 +45,8 @@ internal class LavaTap : Technique(Skill.LAVA_TAP, 42, 40) {
 
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
-        if (!fight.hands.has { it.isOf(Items.LAVA_BUCKET) } || fight.distance() > RANGE) return false
+        if (!fight.hands.has { it.isOf(Items.LAVA_BUCKET) }) return false
+        if (fight.distance() > fight.player.blockInteractionRange()) return false
         if (target.hasEffect(MobEffects.FIRE_RESISTANCE) || !target.onGround()) return false
         return usable(fight, target.blockPosition())
     }
@@ -54,7 +55,7 @@ internal class LavaTap : Technique(Skill.LAVA_TAP, 42, 40) {
         if (!fight.mayPlace(cell) || !Building.air(fight, cell) || !Building.solid(fight, cell.below())) return false
         val point = Building.centre(cell, 0.2)
         val eye = fight.player.eyePosition
-        return eye.y > point.y + 0.5 && eye.distanceTo(point) <= POUR_REACH &&
+        return eye.y > point.y + 0.5 && eye.distanceTo(point) <= fight.player.blockInteractionRange() - 0.2 &&
             Aiming.horizontal(fight.player.position(), point) >= 1.3
     }
 
@@ -93,8 +94,6 @@ internal class LavaTap : Technique(Skill.LAVA_TAP, 42, 40) {
     override fun end(fight: BuiltInFight) = fight.hands.holdPrimary()
 
     private companion object {
-        const val RANGE = 4.5
-        const val POUR_REACH = 4.3
         const val AIM_TICKS = 6
         const val SCOOP_TICKS = 5
     }
@@ -187,7 +186,7 @@ internal class Drain : Technique(Skill.DRAIN, 55, 20) {
         val own = fight.player.blockPosition()
         return (0..2).map { target.blockPosition().above(it) }.firstOrNull { cell ->
             (cell.x != own.x || cell.z != own.z) && Building.waterSource(fight, cell) &&
-                Building.centre(cell, 0.5).distanceTo(eye) <= REACH
+                Building.centre(cell, 0.5).distanceTo(eye) <= fight.player.blockInteractionRange() - 0.2
         }
     }
 
@@ -212,7 +211,6 @@ internal class Drain : Technique(Skill.DRAIN, 55, 20) {
     }
 
     private companion object {
-        const val REACH = 4.3
         const val MAX_TICKS = 8
     }
 }

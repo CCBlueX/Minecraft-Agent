@@ -18,12 +18,12 @@
  */
 
 use super::super::kit::{self, item};
-use super::{Deed, Fighter, Using};
+use super::{Deed, Fighter, REACH, Using};
 use crate::item::{Catalog, Click, Inventory, Item, ItemKind, ItemStack, Menu, OFFHAND};
 use crate::math::{Aabb, BlockPos, DVec3, Direction};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
-use crate::skills::{Body, Entity, Hand, Vitals};
+use crate::skills::{AttackReach, Body, Entity, Hand, Vitals};
 use crate::testing::{AIR, CHARGED_ANCHOR, COBWEB, OBSIDIAN, PLANKS, RESPAWN_ANCHOR, STONE};
 use std::sync::Arc;
 
@@ -71,6 +71,10 @@ impl navigation::Body for Fighter {
 
     fn rotation(&self) -> Rotation {
         self.aim()
+    }
+
+    fn reach(&self) -> f64 {
+        4.5
     }
 
     fn press(&mut self, input: &Input) {
@@ -150,6 +154,14 @@ impl Body for Fighter {
 
     fn attack_strength(&self) -> f32 {
         Fighter::attack_strength(self)
+    }
+
+    fn attack_reach(&self) -> AttackReach {
+        REACH
+    }
+
+    fn entity_reach(&self) -> f64 {
+        REACH.max
     }
 
     fn is_using_item(&self) -> bool {

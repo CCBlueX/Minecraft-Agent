@@ -37,6 +37,7 @@ import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Sheep
 import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.Items
+import kotlin.math.pow
 
 /**
  * Hunts the nearest grown animal of [prey] within 32 blocks that no player keeps and that stands clear of powder
@@ -109,19 +110,24 @@ private fun Agent.tickHuntStep(animal: LivingEntity, hotbar: Int) {
     val player = body.player
     if (hotbar >= 0) body.selectHotbarSlot(hotbar)
     val dist = player.distanceTo(animal)
+    val near = if (body.minAttackReach > 0) body.minAttackReach + 0.5 else 0.0
+    val close = maxOf(1.5, near)
     if (dist <= body.maxAttackReach && player.hasLineOfSight(animal)) {
-        if (dist > 1.5f) {
-            val move = getDirectionalInputTowards(animal.position().subtract(player.position()), body.inputYRot)
-            press(move, exact = false)
-        } else {
-            takeMovement()
+        val way = animal.position().subtract(player.position())
+        when {
+            dist < near -> press(getDirectionalInputTowards(way.scale(-1.0), body.inputYRot), exact = false)
+            dist > close -> press(getDirectionalInputTowards(way, body.inputYRot), exact = false)
+            else -> takeMovement()
         }
     } else {
-        walkTo(animal.position(), 1.5)
+        walkTo(animal.position(), close)
     }
     val aim = ViewRotation.fromVector(animal.boundingBox.center.subtract(player.eyePosition))
     body.look(aim, LookPurpose.AIM)
-    if (body.attackStrength >= 0.95f && body.picks(animal, body.maxAttackReach) && navigator.canHit(animal)) {
+    val isFarEnough = animal.boundingBox.distanceToSqr(player.eyePosition) >= body.minAttackReach.pow(2)
+    if (isFarEnough && body.attackStrength >= 0.95f && body.picks(animal, body.maxAttackReach) &&
+        navigator.canHit(animal)
+    ) {
         body.attack(animal)
     }
 }

@@ -24,6 +24,7 @@ use azalea::ClientMovementState;
 use azalea::attack::TicksSinceLastAttack;
 use azalea::client_inventory::LastSentSelectedHotbarSlot;
 use azalea::core::entity_id::MinecraftEntityId;
+use azalea::core::game_type::GameMode;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::inventory::Inventory;
@@ -41,6 +42,7 @@ use azalea::mining::Mining;
 pub(crate) struct Bot {
     pub entity: Entity,
     pub id: &'static MinecraftEntityId,
+    pub(super) game_mode: &'static GameMode,
     pub state: &'static mut PlayerState,
     pub world: &'static SharedWorld,
     pub(super) holder: &'static WorldHolder,

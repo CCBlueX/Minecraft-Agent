@@ -123,6 +123,7 @@ class NativeSensesTest {
     @Test
     fun `another player`() {
         val other = level.player(Vec3(3.5, 1.0, 0.5), 90f)
+        other.setItemSlot(EquipmentSlot.MAINHAND, ItemStack(Items.IRON_SPEAR))
         other.setItemSlot(EquipmentSlot.OFFHAND, ItemStack(Items.SHIELD))
         other.entityData.set(USE_FLAGS, 3)
         other.isShiftKeyDown = true
@@ -133,6 +134,7 @@ class NativeSensesTest {
         assertContains(seen, "pos: DVec3(3.5, 1.0, 0.5)")
         assertContains(seen, "rotation: Rotation { y_rot: 90.0, x_rot: 0.0 }, on_ground: true, owner: None")
         assertContains(seen, "hurt_time: 6, used_hand: Some(Off), is_sneaking: true, is_sprinting: true")
+        assertContains(seen, "attack_reach: AttackReach { min: 1.875, max: 4.625 }")
     }
 
     @Test

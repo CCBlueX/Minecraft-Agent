@@ -56,7 +56,6 @@ internal object Clutch {
      * of a normal bot (15 degrees of yaw, 10.5 of pitch a tick) it takes seven ticks to look down from level.
      */
     val LOOK = LookPurpose.STEER
-    const val PLACE_REACH = 4.5
 
     /**
      * How many cells out from where the body comes down the chain of blocks may start.
@@ -80,7 +79,8 @@ internal object Clutch {
 
         val eyes = player.eyePosition.add(player.deltaMovement)
         val placement = nextPlacement(
-            landing, eyes, body.sentRotation.viewVector, player.uuid.mostSignificantBits,
+            landing, eyes, body.sentRotation.viewVector, player.blockInteractionRange(),
+            player.uuid.mostSignificantBits,
             isOpen = { level.getBlockState(it).canBeReplaced() },
             isSolid = { pos -> level.getBlockState(pos).let { !it.getCollisionShape(level, pos).isEmpty } },
         ) ?: return false
@@ -142,6 +142,7 @@ internal object Clutch {
         landing: List<BlockPos>,
         eyes: Vec3,
         looking: Vec3,
+        reach: Double,
         seed: Long,
         isOpen: (BlockPos) -> Boolean,
         isSolid: (BlockPos) -> Boolean,
@@ -150,7 +151,8 @@ internal object Clutch {
         var ring = landing.filter(isOpen)
         seen += ring
         repeat(CHAIN + 1) {
-            val aim = ring.mapNotNull { supportFace(it, eyes, looking, seed, isSolid) }.maxByOrNull { it.second }?.first
+            val aims = ring.mapNotNull { supportFace(it, eyes, looking, reach, seed, isSolid) }
+            val aim = aims.maxByOrNull { it.second }?.first
             if (aim != null) return Placement(seen.toList(), aim)
             ring = ring.flatMap { cell -> Direction.Plane.HORIZONTAL.map(cell::relative) }
                 .filter { it !in seen && isOpen(it) }.distinct()
@@ -173,6 +175,7 @@ internal object Clutch {
         cell: BlockPos,
         eyes: Vec3,
         looking: Vec3,
+        reach: Double,
         seed: Long,
         isSolid: (BlockPos) -> Boolean,
     ): Pair<Vec3, Double>? {
@@ -182,7 +185,7 @@ internal object Clutch {
             if (!isSolid(support)) continue
             val point = clickPoint(support, face.opposite, seed xor support.asLong())
             val way = point.subtract(eyes)
-            if (way.lengthSqr() > PLACE_REACH * PLACE_REACH) continue
+            if (way.lengthSqr() > reach * reach) continue
             if (face == Direction.UP && way.dot(face.opposite.unitVec3) >= -0.05) continue
             val alignment = way.normalize().dot(looking)
             if (best == null || alignment > best.second) best = point to alignment
@@ -195,7 +198,7 @@ internal object Clutch {
      */
     private fun aimedFace(body: AgentBody, cells: List<BlockPos>): BlockHitResult? {
         val eyes = body.player.eyePosition
-        val end = eyes.add(body.sentRotation.viewVector.scale(PLACE_REACH))
+        val end = eyes.add(body.sentRotation.viewVector.scale(body.player.blockInteractionRange()))
         val context = ClipContext(eyes, end, ClipContext.Block.OUTLINE, body.player)
         val hit = body.level.clip(context)
         return hit.takeIf { it.type == HitResult.Type.BLOCK && it.blockPos.relative(it.direction) in cells }

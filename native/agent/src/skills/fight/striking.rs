@@ -135,7 +135,7 @@ impl Scene<'_> {
         let tolerance = 0.45f64.atan2(distance.max(0.5)).to_degrees() + 8.0;
         distance <= self.reach()
             && self.is_aimed(Rotation::towards(self.eye, point), tolerance)
-            && self.can_hit(&opponent.bounds, self.max_reach())
+            && self.can_hit(&opponent.bounds)
     }
 
     fn is_enclosed(&self) -> bool {

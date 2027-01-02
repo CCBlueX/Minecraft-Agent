@@ -54,7 +54,7 @@ pub use build::{Blueprint, Built, Design, Palette, Spot, StateText, Way, find_sp
 pub use craft::{burn_ticks, smelted};
 pub use danger::{Hostile, Menace, sees, way_out};
 pub use eat::{Eat, choose_food};
-pub use entity::{Entity, Living, Vitals};
+pub use entity::{AttackReach, Entity, Living, Vitals};
 pub use farm::{Crop, Farm, Work, next_work};
 pub use gather::{Prey, Resource, pickaxe_tier};
 pub use gear::{Gear, armor_score, choose_gear, choose_tool, weapon_score};

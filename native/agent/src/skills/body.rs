@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::entity::{Entity, Vitals};
+use super::entity::{AttackReach, Entity, Vitals};
 use super::screen::Screen;
 use crate::item::{Catalog, Click, Inventory, Item, Menu, Offer};
 use crate::math::DVec3;
@@ -60,9 +60,9 @@ pub trait Body: navigation::Body + Any + Send {
 
     fn attack_strength(&self) -> f32;
 
-    fn attack_reach(&self) -> f64 {
-        3.0
-    }
+    fn attack_reach(&self) -> AttackReach;
+
+    fn entity_reach(&self) -> f64;
 
     fn cooldown(&self, item: Item) -> u32;
 

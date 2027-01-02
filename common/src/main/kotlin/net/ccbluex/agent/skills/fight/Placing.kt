@@ -223,7 +223,8 @@ internal class WaterClutch : Technique(Skill.WATER_CLUTCH, 90, 40) {
             val ground = ground(fight) ?: return !fight.player.onGround() && fight.tick - since < MAX_TICKS
             val top = Building.top(ground)
             fight.lookAt(top, 4.0)
-            if (top.distanceTo(fight.player.eyePosition) <= REACH && fight.aimedAtPoint(top) &&
+            val distance = top.distanceTo(fight.player.eyePosition)
+            if (distance <= fight.player.blockInteractionRange() && fight.aimedAtPoint(top) &&
                 fight.hands.mainHand.isOf(Items.WATER_BUCKET) && fight.hands.use()
             ) {
                 water = ground.above()
@@ -252,7 +253,6 @@ internal class WaterClutch : Technique(Skill.WATER_CLUTCH, 90, 40) {
     private companion object {
         const val MIN_FALL = 4.0
         const val GROUND_DEPTH = 5
-        const val REACH = 4.5
         const val MAX_TICKS = 40
         const val SCOOP_TICKS = 12
     }

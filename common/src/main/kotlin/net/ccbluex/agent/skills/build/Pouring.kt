@@ -24,7 +24,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.isSeen
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.BLOCK_REACH
+import net.ccbluex.agent.skills.blockReach
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.aimAt
 import net.ccbluex.agent.skills.hold
@@ -105,7 +105,7 @@ private suspend fun Agent.tryPourGroup(
     val level = body.level
     for (click in group) {
         val eye = body.player.eyePosition
-        val seen = eye.distanceTo(click.point) <= BLOCK_REACH &&
+        val seen = eye.distanceTo(click.point) <= body.player.blockReach &&
             level.isSeen(eye, click.point, click.against, click.face, body.player)
         if (!seen) continue
         if (pourOn(bucket, click.against, click.face, pos, wanted)) {

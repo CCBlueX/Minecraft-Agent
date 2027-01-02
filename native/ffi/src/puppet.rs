@@ -28,7 +28,7 @@ use minecraft_agent::math::{BlockPos, DVec3};
 use minecraft_agent::navigation::{self, LookPurpose, Pace, Rotation, Turning};
 use minecraft_agent::pathfinder::walk::Step;
 use minecraft_agent::simulation::{Input, Motion, MotionTraits as Traits, Player};
-use minecraft_agent::skills::{Body, Entity, Hand, Vitals};
+use minecraft_agent::skills::{AttackReach, Body, Entity, Hand, Vitals};
 use minecraft_agent::world::Mechanics;
 use std::ffi::c_void;
 use std::sync::Arc;
@@ -117,7 +117,7 @@ pub struct Puppet {
     pub player: Player,
     pub motion: Motion,
     pub view: View,
-    pub attack_reach: f64,
+    pub attack_reach: AttackReach,
     pub attack_strength: f32,
     pub is_using_item: bool,
     pub id: i32,
@@ -134,7 +134,7 @@ impl Puppet {
             player: Player::default(),
             motion: Motion::new(Mechanics::V26_4_1, Traits::default()),
             view: View::default(),
-            attack_reach: 3.0,
+            attack_reach: AttackReach::default(),
             attack_strength: 1.0,
             is_using_item: false,
             id: 0,
@@ -259,8 +259,12 @@ impl Body for Puppet {
         self.attack_strength
     }
 
-    fn attack_reach(&self) -> f64 {
+    fn attack_reach(&self) -> AttackReach {
         self.attack_reach
+    }
+
+    fn entity_reach(&self) -> f64 {
+        self.attack_reach.max
     }
 
     fn cooldown(&self, item: Item) -> u32 {

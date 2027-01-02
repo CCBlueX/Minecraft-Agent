@@ -119,17 +119,26 @@ internal class ClientActions(
         return true
     }
 
+    /**
+     * Hits [target], with a weapon the game only stabs with whatever is where the player looks.
+     *
+     * @agent claude-opus-5-6
+     */
     fun attack(target: Entity) {
         val gameMode = minecraft.gameMode ?: return
+        if (stab()) return
         gameMode.attack(localPlayer, target.toMinecraft())
         swingAttack()
     }
 
-    fun stab() {
-        val player = localPlayer
-        val stack = player.mainHandItem
-        val weapon = stack.get(DataComponents.PIERCING_WEAPON) ?: return
+    /**
+     * @agent claude-opus-5-6
+     */
+    fun stab(): Boolean {
+        val stack = localPlayer.mainHandItem
+        val weapon = stack.get(DataComponents.PIERCING_WEAPON) ?: return false
         minecraft.gameMode?.piercingAttack(stack.attackAnimation, weapon)
+        return true
     }
 
     fun swing(hand: InteractionHand) {

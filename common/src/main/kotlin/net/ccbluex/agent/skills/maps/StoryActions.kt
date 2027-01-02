@@ -33,6 +33,7 @@ import net.ccbluex.agent.world.entity.Player
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
@@ -60,7 +61,8 @@ internal suspend fun MapPlay.actOnLead(agent: Agent, player: Player, lead: Leads
 
 private suspend fun useLeadEntity(agent: Agent, player: Player, lead: Leads.Lead): Boolean {
     val entity = lead.entity ?: return false
-    if (!entity.isAlive || player.eyePosition.distanceTo(entity.boundingBox.center) > INTERACT_REACH) return false
+    val distance = sqrt(entity.boundingBox.distanceToSqr(player.eyePosition))
+    if (!entity.isAlive || distance > player.entityInteractionRange()) return false
     agent.navigator.lookAt(entity.boundingBox.center)
     waitTicks(LOOK_TICKS)
     agent.body.interact(entity, InteractionHand.MAIN_HAND)
@@ -76,7 +78,7 @@ private suspend fun useLeadEntity(agent: Agent, player: Player, lead: Leads.Lead
  */
 private suspend fun useLeadBlock(agent: Agent, player: Player, lead: Leads.Lead): Boolean {
     val pos = lead.block ?: return false
-    if (player.eyePosition.distanceTo(lead.position) > INTERACT_REACH) return false
+    if (player.eyePosition.distanceTo(lead.position) > player.blockInteractionRange()) return false
     val hit = agent.aimAt(pos) ?: return false
     val used = agent.navigator.useItemOn(InteractionHand.MAIN_HAND, hit)
     if (used) agent.body.swing(InteractionHand.MAIN_HAND)
@@ -126,7 +128,6 @@ private const val STEP_REACH = 0.7
 private const val STEP_PUSH_RANGE = 6.0
 private const val WALK_UP_REACH = 0.8
 private const val FIGURE_REACH = 3.0
-private const val INTERACT_REACH = 4.5
 private const val LOOK_TICKS = 2
 private const val STEP_INTO_TICKS = 60
 private const val WANDER_MIN = 12.0

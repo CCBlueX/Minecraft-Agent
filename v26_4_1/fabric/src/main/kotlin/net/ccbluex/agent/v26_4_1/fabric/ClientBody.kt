@@ -269,12 +269,6 @@ public open class ClientBody @JvmOverloads constructor(turning: Turning = Turnin
     override val attackStrength: Float
         get() = localPlayer.getAttackStrengthScale(0.5f)
 
-    override val minAttackReach: Double
-        get() = 0.0
-
-    override val maxAttackReach: Double
-        get() = localPlayer.entityInteractionRange()
-
     override val isCombat1_8: Boolean
         get() = false
 

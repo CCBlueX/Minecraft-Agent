@@ -29,9 +29,6 @@ use crate::tick::{next_tick, tick_within, within};
 use rustc_hash::FxHashSet;
 use std::sync::Arc;
 
-const EYE: f64 = 1.62;
-const REACH: f64 = 4.3;
-
 /// @agent claude-opus-5-6
 pub(super) struct PlaceFrom {
     pos: BlockPos,
@@ -39,18 +36,8 @@ pub(super) struct PlaceFrom {
     skipped: FxHashSet<Spot>,
     refused: Vec<BlockPos>,
     terrain: Arc<Terrain>,
-}
-
-impl PlaceFrom {
-    pub fn any(pos: BlockPos, terrain: Arc<Terrain>) -> Self {
-        Self {
-            pos,
-            ways: vec![Way::ANY],
-            skipped: FxHashSet::default(),
-            refused: Vec::new(),
-            terrain,
-        }
-    }
+    eye_height: f64,
+    reach: f64,
 }
 
 impl Goal for PlaceFrom {
@@ -59,28 +46,28 @@ impl Goal for PlaceFrom {
         if is_inside || self.refused.contains(&feet) {
             return false;
         }
-        let eye = self.terrain.feet(feet) + DVec3::Y * EYE;
+        let eye = self.terrain.feet(feet) + DVec3::Y * self.eye_height;
         let center = self.pos.as_dvec3() + 0.5;
         let region = self.terrain.region();
         let find = || {
             find_spot(
                 region,
                 eye,
-                REACH - 0.2,
+                self.reach - 0.4,
                 self.pos,
                 &self.ways,
                 &self.skipped,
             )
         };
-        eye.distance(center) < REACH + 1.0 && find().is_some()
+        eye.distance(center) < self.reach + 0.8 && find().is_some()
     }
 
     fn distance(&self, feet: BlockPos) -> f64 {
-        ((self.pos - feet).as_dvec3().length() - REACH - 1.0).max(0.0)
+        ((self.pos - feet).as_dvec3().length() - self.reach - 0.8).max(0.0)
     }
 
     fn bounds(&self) -> Option<(BlockPos, BlockPos)> {
-        let reach = IVec3::splat(6);
+        let reach = IVec3::splat((self.reach + 0.8).ceil() as i32);
         Some((self.pos - reach, self.pos + reach))
     }
 }
@@ -95,6 +82,24 @@ pub(super) enum Placed {
 }
 
 impl Agent {
+    pub(super) fn place_from(
+        &self,
+        pos: BlockPos,
+        ways: &[Way],
+        skipped: &FxHashSet<Spot>,
+        refused: &[BlockPos],
+    ) -> PlaceFrom {
+        PlaceFrom {
+            pos,
+            ways: ways.to_vec(),
+            skipped: skipped.clone(),
+            refused: refused.to_vec(),
+            terrain: self.terrain(),
+            eye_height: self.eye_height(),
+            reach: self.read(|body| body.reach()),
+        }
+    }
+
     pub(super) async fn place_design(
         &self,
         pos: BlockPos,
@@ -109,13 +114,7 @@ impl Agent {
             if let Some((spot, hit)) = self.spot_for(pos, design, &ways, skipped) {
                 return self.click_spot(pos, design, &ways, spot, hit).await;
             }
-            let goal = PlaceFrom {
-                pos,
-                ways: ways.clone(),
-                skipped: skipped.clone(),
-                refused: refused.clone(),
-                terrain: self.terrain(),
-            };
+            let goal = self.place_from(pos, &ways, skipped, &refused);
             if !goal.is_goal(self.feet()) {
                 self.hold_spare(site).await;
                 let options = self.scaffolding(can_break, site);
@@ -141,7 +140,8 @@ impl Agent {
         let has_shape = !region.registry().collision_shape(design.state).is_empty();
         let cell = Aabb::BLOCK.moved(pos.as_dvec3());
         let is_inside = self.read(|body| body.player().bounds(body.motion()).intersects(&cell));
-        let spot = find_spot(region, self.eye(), REACH, pos, ways, skipped);
+        let reach = self.read(|body| body.reach()) - 0.2;
+        let spot = find_spot(region, self.eye(), reach, pos, ways, skipped);
         spot.filter(|_| !(has_shape && is_inside))
     }
 
@@ -160,8 +160,8 @@ impl Agent {
                     return false;
                 }
                 let (terrain, eye) = (self.terrain(), self.eye());
-                let view = self.read(|body| body.rotation().view());
-                let seen = pick(terrain.region(), eye, view, REACH + 0.2);
+                let (view, reach) = self.read(|body| (body.rotation().view(), body.reach()));
+                let seen = pick(terrain.region(), eye, view, reach);
                 if let Some(seen) = seen.filter(|seen| gives(ways, pos, seen, view)) {
                     self.stand();
                     return self.act(|body| body.use_item_on(&seen));

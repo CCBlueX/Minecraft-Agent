@@ -42,6 +42,10 @@ impl navigation::Body for Limbs {
         self.rotation
     }
 
+    fn reach(&self) -> f64 {
+        self.block_reach
+    }
+
     fn press(&mut self, input: &Input) {
         self.rotation = Rotation {
             y_rot: input.y_rot,

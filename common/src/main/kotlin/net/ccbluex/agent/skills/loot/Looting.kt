@@ -121,7 +121,7 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
         val center = Vec3.atCenterOf(pos)
         val eyes = body.player.eyePosition
         val seen = agent.seenPoint(pos, null)
-        if (eyes.distanceToSqr(center) > REACH * REACH || seen == null) {
+        if (eyes.distanceTo(center) > body.player.blockInteractionRange() - 0.5 || seen == null) {
             agent.walkTo(center, WALK_RADIUS)
             return
         }
@@ -190,7 +190,6 @@ internal class Looting(override val chests: Chests, private val wanted: Wanted) 
 
     private companion object {
         const val NEVER = Long.MIN_VALUE / 2
-        const val REACH = 4.0
         const val WALK_RADIUS = 2.0
         const val SCREEN_TICKS = 10
         const val MAX_CLICKS = 4

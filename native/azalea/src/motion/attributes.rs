@@ -20,7 +20,7 @@
 use azalea::core::attribute_modifier_operation::AttributeModifierOperation;
 use azalea::ecs::prelude::*;
 
-use azalea::core::entity_id::MinecraftEntityId;
+use azalea::entity::indexing::EntityIdIndex;
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
 use azalea::registry::builtin::Attribute;
@@ -59,21 +59,35 @@ fn value(base: f64, modifiers: &[AttributeModifier]) -> f64 {
 /// @agent claude-opus-5-6
 pub(super) fn update_attributes(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
-    mut bots: Query<(&MinecraftEntityId, &mut AttributeValues)>,
+    bots: Query<&EntityIdIndex>,
+    mut attributes: Query<&mut AttributeValues>,
+    mut commands: Commands,
 ) {
     for event in packets.read() {
-        let Ok((id, mut attributes)) = bots.get_mut(event.entity) else {
-            continue;
-        };
         match &*event.packet {
-            ClientboundGamePacket::UpdateAttributes(packet) if packet.entity_id == *id => {
-                for snapshot in &packet.values {
+            ClientboundGamePacket::UpdateAttributes(packet) => {
+                let index = bots.get(event.entity).ok();
+                let Some(entity) =
+                    index.and_then(|index| index.get_by_minecraft_entity(packet.entity_id))
+                else {
+                    continue;
+                };
+                let values = packet.values.iter().map(|snapshot| {
                     let value = value(snapshot.base, &snapshot.modifiers);
-                    attributes.values.insert(snapshot.attribute, value);
+                    (snapshot.attribute, value)
+                });
+                if let Ok(mut attributes) = attributes.get_mut(entity) {
+                    attributes.values.extend(values);
+                } else if let Ok(mut entity) = commands.get_entity(entity) {
+                    entity.insert(AttributeValues {
+                        values: values.collect(),
+                    });
                 }
             }
             ClientboundGamePacket::Login(_) | ClientboundGamePacket::Respawn(_) => {
-                attributes.values.clear();
+                if let Ok(mut attributes) = attributes.get_mut(event.entity) {
+                    attributes.values.clear();
+                }
             }
             _ => {}
         }

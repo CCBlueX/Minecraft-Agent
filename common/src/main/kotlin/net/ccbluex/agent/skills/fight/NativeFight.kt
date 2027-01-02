@@ -191,10 +191,10 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
             it.copyTo(fighter.body.player)
             it.nativeTraits().write(fighter.body.traits)
         }
-        fighter.body.setView(body.sentRotation, body.movementYRot, BLOCK_REACH)
+        fighter.body.setView(body.sentRotation, body.movementYRot, player.blockInteractionRange())
         fighter.stand(
             id = player.id,
-            reach = kotlin.maxReach(),
+            reach = kotlin.minReach()..kotlin.maxReach(),
             strength = body.attackStrength,
             engaged = engaged?.id,
             attacker = attacker?.takeIf(kotlin::valid)?.id,
@@ -358,7 +358,6 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
         const val KIT_TICKS = 20L
         const val GRUDGE_TICKS = 200L
         const val EXPLAIN_TICKS = 20L
-        const val BLOCK_REACH = 4.5
         const val CHASE_RADIUS = 2.0
         const val LOST_RANGE = 1.5
         const val NEAR = 24.0

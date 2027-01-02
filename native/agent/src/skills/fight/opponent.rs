@@ -21,7 +21,7 @@ use super::score::{Score, Scores};
 use crate::item::{Catalog, ItemKind};
 use crate::math::{Aabb, DVec3};
 use crate::navigation::Rotation;
-use crate::skills::{Entity, Hand};
+use crate::skills::{AttackReach, Entity, Hand};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +49,7 @@ pub struct Opponent {
     pub off_hand: ItemKind,
     pub used: Option<ItemKind>,
     pub swell: u8,
+    pub reach: AttackReach,
     pub distance: f64,
 }
 
@@ -87,6 +88,7 @@ impl Opponent {
             off_hand,
             used,
             swell: living.swell,
+            reach: living.attack_reach,
             distance: eye.distance(nearest_point(&entity.bounds, eye)),
         })
     }

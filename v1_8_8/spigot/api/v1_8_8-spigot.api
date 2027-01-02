@@ -19,8 +19,6 @@ public final class net/ccbluex/agent/v1_8_8/spigot/SpigotBody : net/ccbluex/agen
 	public fun getFallDistance ()F
 	public fun getImmortal ()Z
 	public fun getKnockback ()Z
-	public fun getMaxAttackReach ()D
-	public fun getMinAttackReach ()D
 	public fun getPlayer ()Lnet/ccbluex/agent/world/entity/Player;
 	public fun getSafeWalk ()Z
 	public fun getSentRotation ()Lnet/ccbluex/agent/math/ViewRotation;

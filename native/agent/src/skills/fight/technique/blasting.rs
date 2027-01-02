@@ -90,7 +90,10 @@ impl Crystal {
             entity.bounds.intersects(&near)
                 && own >= 2.5
                 && (is_below && is_exposed || theirs <= own - 0.35)
-                && scene.distance_to(&entity.bounds) <= scene.max_reach()
+                && scene
+                    .body
+                    .attack_reach()
+                    .contains(scene.distance_to(&entity.bounds))
                 && !throws_off(scene, entity.pos)
         });
         crystal.map(|crystal| (crystal.id, crystal.pos, crystal.bounds))
@@ -134,7 +137,7 @@ impl Crystal {
             ItemKind::Obsidian => self.base - IVec3::Y,
             _ => self.base,
         };
-        if !scene.hold(kind) || top(against).distance(scene.eye) > 5.2 {
+        if !scene.hold(kind) || top(against).distance(scene.eye) > scene.body.reach() + 0.7 {
             return false;
         }
         if scene.place_on(against) {
@@ -177,7 +180,7 @@ impl Crystal {
             return true;
         }
         scene.hold_weapon();
-        if scene.can_hit(&bounds, scene.max_reach()) {
+        if scene.can_hit(&bounds) {
             scene.strike(id);
         }
         false
@@ -362,7 +365,8 @@ impl Technique for Anchor {
     fn tick(&mut self, scene: &mut Scene) -> bool {
         scene.holds_attack = true;
         let is_gone = self.phase != Phase::Place && !is_anchor(scene, self.pos);
-        let is_far = (self.pos.as_dvec3() + 0.5).distance(scene.eye) > 5.3;
+        let distance = (self.pos.as_dvec3() + 0.5).distance(scene.eye);
+        let is_far = distance > scene.body.reach() + 0.8;
         if scene.tick - self.since > 40 || is_gone || is_far {
             return false;
         }

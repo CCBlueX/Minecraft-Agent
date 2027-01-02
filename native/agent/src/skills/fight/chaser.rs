@@ -20,6 +20,7 @@
 use super::scene::Scene;
 use crate::math::DVec3;
 use crate::simulation::{Input, Player};
+use crate::skills::AttackReach;
 use smallvec::SmallVec;
 
 /// @agent claude-opus-5-6
@@ -28,6 +29,7 @@ struct Chaser {
     pos: DVec3,
     motion: DVec3,
     hurt_time: u32,
+    reach: AttackReach,
 }
 
 impl Chaser {
@@ -54,6 +56,7 @@ pub(super) fn play(scene: &Scene, input: Input) -> (Player, f64) {
             pos: other.pos,
             motion: other.motion,
             hurt_time: u32::from(other.hurt_time),
+            reach: other.reach,
         })
         .collect();
     let is_alone = chasers.len() == 1;
@@ -73,8 +76,8 @@ pub(super) fn play(scene: &Scene, input: Input) -> (Player, f64) {
             let distance = way.length();
             let way = way.normalize_or_zero();
             chaser.follow(way, distance);
-            let chance = 0.25 * ((2.9 - distance) / 0.4).clamp(0.0, 1.0);
-            if chance > 0.0 && tick > immune {
+            let chance = 0.25 * ((chaser.reach.max - 0.1 - distance) / 0.4).clamp(0.0, 1.0);
+            if chance > 0.0 && distance >= chaser.reach.min && tick > immune {
                 free *= 1.0 - chance;
                 cost = cost.max(cost_of_hit(scene, player.pos, way));
             }

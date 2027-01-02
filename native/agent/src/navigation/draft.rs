@@ -215,6 +215,10 @@ impl Body for Walker {
         self.turning
     }
 
+    fn reach(&self) -> f64 {
+        0.0
+    }
+
     fn look(&mut self, rotation: Rotation, _: LookPurpose) {
         self.view = match self.turning {
             Turning::Instant => rotation,

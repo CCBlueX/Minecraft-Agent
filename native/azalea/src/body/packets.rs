@@ -32,7 +32,8 @@ use azalea::protocol::packets::game::{
 };
 use azalea::registry::builtin::EntityKind;
 use azalea::registry::data::WorldClock;
-use azalea::registry::item::components::EquipmentSlot;
+use azalea::registry::item::ItemComponentsExt;
+use azalea::registry::item::components::{AttackRange, EquipmentSlot};
 use minecraft_agent::item::{Item, ItemStack, Offer};
 
 const SWING_TICKS: u8 = 6;
@@ -110,6 +111,7 @@ fn offer(offer: &MerchantOffer) -> Offer {
 pub(crate) struct Looks {
     pub armor: [ItemStack; 4],
     pub main_hand: ItemStack,
+    pub attack_range: Option<AttackRange>,
     pub off_hand: ItemStack,
     pub hurt_time: u8,
     pub hurt_by: Option<i32>,
@@ -123,6 +125,9 @@ pub(crate) struct Looks {
 impl Looks {
     fn wear(&mut self, packet: &ClientboundSetEquipment) {
         for (slot, item) in &packet.slots.slots {
+            if *slot == EquipmentSlot::Mainhand {
+                self.attack_range = item.get_component().cloned();
+            }
             let place = match slot {
                 EquipmentSlot::Mainhand => &mut self.main_hand,
                 EquipmentSlot::Offhand => &mut self.off_hand,

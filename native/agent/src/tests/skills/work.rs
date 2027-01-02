@@ -18,10 +18,11 @@
  */
 
 use super::puppet::{FURNACE, IRON_ORE, LOG, TABLE, Theater};
-use crate::math::BlockPos;
+use crate::math::{BlockPos, Direction};
 use crate::skills::{Agent, Depth, Resource};
 use crate::testing::{AIR, STONE, WATER};
 use crate::tick::requires;
+use rstest::rstest;
 
 /// @agent claude-opus-5-6
 fn with_ore() -> Theater {
@@ -49,6 +50,27 @@ fn a_block_is_broken_and_placed() {
     theater.puppet(|puppet| {
         assert_eq!([puppet.state(wall), puppet.state(hole)], [STONE, AIR]);
     });
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(4.5, false)]
+#[case(6.0, true)]
+fn a_longer_reach_saves_steps(#[case] reach: f64, #[case] stays: bool) {
+    let block = BlockPos::new(5, 11, 0);
+    let mut theater = Theater::new(BlockPos::new(0, 11, 0), |pos| match pos {
+        pos if pos.y <= 10 || pos == block => STONE,
+        _ => AIR,
+    });
+    theater.puppet(|puppet| puppet.reach = reach);
+    let broken = theater.play(200, move |agent| async move {
+        let is_near = agent.walk_into_reach(block, &Direction::ALL).await;
+        (
+            is_near && agent.break_block(block).await,
+            agent.feet().x == 0,
+        )
+    });
+    assert_eq!(broken, (true, stays));
 }
 
 /// @agent claude-opus-5-6

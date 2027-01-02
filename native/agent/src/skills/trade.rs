@@ -23,7 +23,6 @@ use crate::pathfinder::route::{Goal, Near};
 use crate::tick::{next_tick, tick_within, wait_ticks, within};
 use std::sync::Arc;
 
-const REACH: f64 = 2.8;
 const RANGE: f64 = 24.0;
 const TRADERS: [&str; 2] = ["villager", "wandering_trader"];
 
@@ -65,7 +64,8 @@ impl Agent {
             };
             let eye = self.eye();
             let nearest = eye.clamp(target.bounds.min, target.bounds.max);
-            if eye.distance(nearest) < REACH {
+            let reach = self.read(|body| body.entity_reach());
+            if eye.distance(nearest) < reach - 0.2 {
                 self.stop_walking();
                 self.look_at(nearest);
                 next_tick().await;
@@ -78,7 +78,7 @@ impl Agent {
             }
             let near = Near {
                 center: target.pos,
-                radius: 1.8,
+                radius: (reach - 1.2).max(1.0),
             };
             if near.is_goal(self.feet()) {
                 return false;

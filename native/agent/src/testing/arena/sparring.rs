@@ -137,10 +137,10 @@ impl Sparring {
 
     fn attack(&mut self, body: &mut dyn Body, region: &Region, foe: &Entity, now: u64) {
         let level = self.skill_level;
-        let random = &mut self.random;
+        let (random, most) = (&mut self.random, body.attack_reach().max);
         let reach = *self
             .reach
-            .get_or_insert_with(|| 3.0 * level.reach - random.f64() * level.spread);
+            .get_or_insert_with(|| most * level.reach - random.f64() * level.spread);
         let is_ready = match self.has_old_combat {
             true => now >= self.next_click,
             false => f64::from(body.attack_strength()) >= level.strength,

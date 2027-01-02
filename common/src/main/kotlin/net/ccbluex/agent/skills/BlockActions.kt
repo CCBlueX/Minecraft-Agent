@@ -40,13 +40,16 @@ import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Inventory
+import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.BooleanSupplier
 
 /**
- * From the eyes to the point of a block to use or dig, a little under the 4.5 blocks the game allows.
+ * From the eyes to the point of a block to use or dig, a little under what the game allows.
+ *
+ * @agent claude-opus-5-6
  */
-internal const val BLOCK_REACH = 4.2
+internal val Player.blockReach: Double get() = blockInteractionRange() - 0.3
 
 /**
  * How near [reach] walks to a block's centre when it is out of sight from farther.
@@ -68,7 +71,11 @@ private const val AIM_TICKS = 20
  */
 @ExperimentalAgentApi
 @JvmOverloads
-public suspend fun Agent.reach(pos: BlockPos, face: Direction? = null, reach: Double = BLOCK_REACH): Boolean {
+public suspend fun Agent.reach(
+    pos: BlockPos,
+    face: Direction? = null,
+    reach: Double = body.player.blockReach,
+): Boolean {
     if (seenPoint(pos, face, reach) != null) return true
     for (radius in doubleArrayOf(reach, CLOSER, CLOSEST)) {
         walkNear(Vec3.atCenterOf(pos), radius) { body.player.eyePosition.distanceTo(it) }
@@ -83,7 +90,7 @@ public suspend fun Agent.reach(pos: BlockPos, face: Direction? = null, reach: Do
  *
  * @agent claude-opus-5-5
  */
-internal fun Agent.seenPoint(pos: BlockPos, face: Direction?, reach: Double = BLOCK_REACH): Vec3? {
+internal fun Agent.seenPoint(pos: BlockPos, face: Direction?, reach: Double = body.player.blockReach): Vec3? {
     val player = body.player
     return body.level.seenPoint(player.eyePosition, pos, reach, face, body.sentRotation, player, body.viewStep)
 }

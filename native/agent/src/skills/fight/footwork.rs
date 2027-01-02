@@ -311,6 +311,7 @@ impl Footwork {
         }
         match scene.others.is_empty() {
             _ if is_waiting => scene.max_reach() + 0.1,
+            true if scene.min_reach() > 0.0 => scene.min_reach() + 0.5,
             true => 0.6,
             false if is_ring => scene.reach() - 1.3,
             false => scene.reach() - 0.3,

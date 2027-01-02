@@ -98,9 +98,7 @@ pub trait Body {
         Turning::Instant
     }
 
-    fn reach(&self) -> f64 {
-        4.5
-    }
+    fn reach(&self) -> f64;
 
     fn look(&mut self, _rotation: Rotation, _purpose: LookPurpose) {}
 

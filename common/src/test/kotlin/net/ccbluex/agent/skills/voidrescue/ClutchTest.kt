@@ -77,8 +77,22 @@ class ClutchTest {
 
     private fun next(
         solid: Set<BlockPos>, from: List<BlockPos> = landing, eyes: Vec3 = this.eyes, looking: Vec3 = down,
+        reach: Double = 4.5,
         seed: Long = 1L,
-    ) = Clutch.nextPlacement(from, eyes, looking, seed, isOpen = { it !in solid }, isSolid = { it in solid })
+    ) = Clutch.nextPlacement(from, eyes, looking, reach, seed, isOpen = { it !in solid }, isSolid = { it in solid })
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun aPlayerWithALongerReachClicksFartherBlocks() {
+        val far = setOf(BlockPos(-14, 67, 17))
+        val below = listOf(BlockPos(-14, 68, 17))
+        assertNull(next(far, from = below))
+        assertEquals(BlockPos(-14, 67, 17), BlockPos.containing(
+            assertNotNull(next(far, from = below, reach = 6.0)).aim.add(0.0, -0.01, 0.0),
+        ))
+    }
 
     @Test
     fun aKnockThreeCellsPastTheLastBlockStillStartsAChain() {
@@ -116,8 +130,8 @@ class ClutchTest {
         for (level in 66..69) {
             val seed = 31L * level
             val cell = listOf(BlockPos(19, level, -26))
-            val east1 = assertNotNull(next(corner(level), cell, eyes, east, seed)).aim
-            val south1 = assertNotNull(next(corner(level), cell, eyes, south, seed)).aim
+            val east1 = assertNotNull(next(corner(level), cell, eyes, east, seed = seed)).aim
+            val south1 = assertNotNull(next(corner(level), cell, eyes, south, seed = seed)).aim
             assertTrue(east1.x > 19.9, "clicked onto the east wall at level $level: $east1")
             assertTrue(south1.z > -25.1, "clicked onto the south wall at level $level: $south1")
         }

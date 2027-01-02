@@ -186,6 +186,8 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
         get() = (handle as? EntityHuman)?.let { StackView.of(USED.get(it) as McItemStack?) } ?: ItemStack.EMPTY
     override val mainHandItem: ItemStack get() = StackView.of(handle.bA())
     override val offhandItem: ItemStack get() = ItemStack.EMPTY
+    override val minAttackReach: Double get() = 0.0
+    override val maxAttackReach: Double get() = ATTACK_REACH
     override fun getItemInHand(hand: InteractionHand): ItemStack =
         if (hand == InteractionHand.MAIN_HAND) mainHandItem else ItemStack.EMPTY
     override fun getItemBySlot(slot: EquipmentSlot): ItemStack = when (slot) {
@@ -212,7 +214,7 @@ internal open class LivingEntityView(override val handle: EntityLiving) : Entity
         Attributes.STEP_HEIGHT -> handle.S.toDouble()
         Attributes.SAFE_FALL_DISTANCE -> Entity.BASE_SAFE_FALL_DISTANCE.toDouble()
         Attributes.SNEAKING_SPEED -> SNEAKING_SPEED
-        Attributes.ENTITY_INTERACTION_RANGE -> ATTACK_REACH
+        Attributes.ENTITY_INTERACTION_RANGE -> maxAttackReach
         Attributes.ATTACK_SPEED -> UNLIMITED_ATTACK_SPEED
         else -> 0.0
     }
@@ -278,7 +280,12 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     }
     override val isCreative: Boolean get() = handle.abilities.canInstantlyBuild
     override fun blockInteractionRange(): Double = if (isCreative) CREATIVE_REACH else SURVIVAL_REACH
-    override fun entityInteractionRange(): Double = ATTACK_REACH
+    override val maxAttackReach: Double get() = entityInteractionRange()
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun entityInteractionRange(): Double = if (isCreative) CREATIVE_ATTACK_REACH else SURVIVAL_ATTACK_REACH
     override val isShiftKeyDown: Boolean get() = handle.isSneaking
     override val isCrouching: Boolean get() = handle.isSneaking
     override val isSprinting: Boolean get() = handle.isSprinting
@@ -325,7 +332,8 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
     private companion object {
         val JUMP_DELAY: Field = EntityLiving::class.java.getDeclaredField("bn").apply { isAccessible = true }
         const val ARMOR_SLOTS = 4
-        const val ATTACK_REACH = 3.0
+        const val SURVIVAL_ATTACK_REACH = 3.0
+        const val CREATIVE_ATTACK_REACH = 6.0
         const val SURVIVAL_REACH = 4.5
         const val CREATIVE_REACH = 5.0
     }

@@ -24,9 +24,15 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.minecraft.core.component.DataComponents
 import net.minecraft.world.entity.EntityTypes
+import net.minecraft.world.entity.EquipmentSlot
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.entity.monster.zombie.Zombie
 import net.minecraft.world.entity.vehicle.boat.Boat
+import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.AttackRange
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -94,5 +100,32 @@ class EntityViewTest {
         val view = player.toAgent()
         assertEquals(feet, view.serverPosition)
         assertEquals(ViewRotation(30f, 0f), view.serverRotation)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `hits reach as far as the held stack says`() {
+        val level = TestLevel(TestWorld.flat())
+        val player = level.player(feet)
+        val view = player.toAgent()
+        assertEquals(0.0 to 3.0, view.minAttackReach to view.maxAttackReach)
+
+        player.getAttribute(Attributes.ENTITY_INTERACTION_RANGE)!!.baseValue = 4.0
+        player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack(Items.DIAMOND_SWORD))
+        assertEquals(0.0 to 4.0, view.minAttackReach to view.maxAttackReach)
+
+        player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack(Items.IRON_SPEAR))
+        assertEquals(1.875 to 4.625, view.minAttackReach to view.maxAttackReach)
+
+        val sword = ItemStack(Items.DIAMOND_SWORD)
+        sword.set(DataComponents.ATTACK_RANGE, AttackRange(2f, 6f, 0f, 9f, 0.5f, 0.5f))
+        player.setItemSlot(EquipmentSlot.MAINHAND, sword)
+        assertEquals(1.5 to 6.5, view.minAttackReach to view.maxAttackReach)
+
+        val zombie = Zombie(EntityTypes.ZOMBIE, level)
+        zombie.setItemSlot(EquipmentSlot.MAINHAND, sword)
+        assertEquals(0.5 to 3.5, zombie.toAgent().let { it.minAttackReach to it.maxAttackReach })
     }
 }

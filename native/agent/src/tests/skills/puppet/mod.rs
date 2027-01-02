@@ -27,7 +27,7 @@ use crate::item::{
 use crate::math::{Aabb, BlockPos, DVec3, block_pos};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
-use crate::skills::{Body, Entity, Hand, Living, Screen, Vitals};
+use crate::skills::{AttackReach, Body, Entity, Hand, Living, Screen, Vitals};
 use crate::testing::{AIR, BED, BLUE_ICE, HONEY, ICE, SLIME, STONE, WOOL, world};
 use crate::tests::item::{catalog_with, item, stack};
 use crate::world::{Mechanics, World};
@@ -67,6 +67,8 @@ pub struct Puppet {
     using: Option<u32>,
     destroying: Option<(BlockPos, u32)>,
     pub stall: Option<(usize, usize)>,
+    pub reach: f64,
+    pub attack_reach: AttackReach,
 }
 
 /// @agent claude-opus-5-6
@@ -253,6 +255,10 @@ impl navigation::Body for Puppet {
         }
     }
 
+    fn reach(&self) -> f64 {
+        self.reach
+    }
+
     fn press(&mut self, input: &Input) {
         self.input = *input;
     }
@@ -338,6 +344,14 @@ impl Body for Puppet {
 
     fn cooldown(&self, _: Item) -> u32 {
         0
+    }
+
+    fn attack_reach(&self) -> AttackReach {
+        self.attack_reach
+    }
+
+    fn entity_reach(&self) -> f64 {
+        3.0
     }
 
     fn attack_strength(&self) -> f32 {

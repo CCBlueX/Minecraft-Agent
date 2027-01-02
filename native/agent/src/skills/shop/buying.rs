@@ -112,14 +112,15 @@ impl Agent {
                 };
                 let eye = self.eye();
                 let nearest = eye.clamp(target.bounds.min, target.bounds.max);
-                if eye.distance(nearest) < 2.8 {
+                let reach = self.read(|body| body.entity_reach());
+                if eye.distance(nearest) < reach - 0.2 {
                     self.stop_walking();
                     self.look_at(nearest);
                     next_tick().await;
                     self.act(|body| body.interact(entity, nearest));
                     return true;
                 }
-                if !self.walk_near(target.pos, 1.8).await {
+                if !self.walk_near(target.pos, (reach - 1.2).max(1.0)).await {
                     return false;
                 }
                 next_tick().await;

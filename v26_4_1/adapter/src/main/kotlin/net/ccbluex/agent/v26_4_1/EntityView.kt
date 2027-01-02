@@ -51,6 +51,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.tags.FluidTags
 import java.util.UUID
 import java.util.concurrent.ConcurrentMap
+import kotlin.math.max
 import net.minecraft.world.effect.MobEffectInstance as McMobEffectInstance
 import net.minecraft.world.entity.Entity as McEntity
 import net.minecraft.world.entity.LivingEntity as McLivingEntity
@@ -159,6 +160,24 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
     override val useItem: ItemStack get() = handle.useItem.toAgent()
     override val mainHandItem: ItemStack get() = handle.mainHandItem.toAgent()
     override val offhandItem: ItemStack get() = handle.offhandItem.toAgent()
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override val minAttackReach: Double
+        get() {
+            val range = handle.getAttackRangeWith(handle.mainHandItem)
+            return max(0f, range.effectiveMinRange(handle) - range.hitboxMargin()).toDouble()
+        }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override val maxAttackReach: Double
+        get() {
+            val range = handle.getAttackRangeWith(handle.mainHandItem)
+            return (range.effectiveMaxRange(handle) + range.hitboxMargin()).toDouble()
+        }
 
     override fun getItemInHand(hand: InteractionHand): ItemStack = handle.getItemInHand(hand.toMinecraft()).toAgent()
 

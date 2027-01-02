@@ -22,7 +22,7 @@ use crate::item::{ItemStack, Span, Stacks};
 use crate::registry::value;
 use minecraft_agent::math::{Aabb, DVec3};
 use minecraft_agent::navigation::Rotation;
-use minecraft_agent::skills::{self, Hand};
+use minecraft_agent::skills::{self, AttackReach, Hand};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default)]
@@ -48,6 +48,8 @@ pub struct Living {
     pub absorption: f32,
     pub equipment: u32,
     pub effects: Span,
+    pub min_attack_reach: f32,
+    pub max_attack_reach: f32,
     pub hurt_time: u8,
     pub used_hand: u8,
     pub is_sneaking: u8,
@@ -98,6 +100,10 @@ impl Vitals {
 
 impl Living {
     fn show(&self, stacks: &Stacks, shown: &mut skills::Living) -> Result<(), Error> {
+        shown.attack_reach = AttackReach {
+            min: self.min_attack_reach.into(),
+            max: self.max_attack_reach.into(),
+        };
         shown.health = self.health;
         shown.max_health = self.max_health;
         shown.absorption = self.absorption;

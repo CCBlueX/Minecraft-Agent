@@ -18,8 +18,9 @@
  */
 
 use super::packets::{Fallen, Looks};
-use super::stacks::stack;
+use super::stacks::{attack_reach, stack};
 use super::{Hud, Limbs, catalog, limbs::effects};
+use crate::motion::AttributeValues;
 use crate::navigation::Navigation;
 use crate::vec::dvec3;
 use azalea::core::game_type::GameMode;
@@ -62,6 +63,7 @@ pub(crate) struct Seen {
     look: Option<&'static LookDirection>,
     effects: &'static ActiveEffects,
     looks: Option<&'static Looks>,
+    attributes: Option<&'static AttributeValues>,
     profile: Option<&'static GameProfileComponent>,
     is_invisible: Option<&'static Invisible>,
     is_living: Has<AbstractLiving>,
@@ -78,7 +80,13 @@ fn has_use(stack: &ItemStack) -> bool {
 }
 
 impl SeenItem<'_, '_> {
-    fn living(&self) -> Living {
+    fn game_mode(&self, players: Option<&TabList>) -> Option<GameMode> {
+        let profile = &self.profile?.0;
+        let listed = players.and_then(|players| players.get(&profile.uuid));
+        Some(listed.map_or(GameMode::Survival, |listed| listed.gamemode))
+    }
+
+    fn living(&self, players: Option<&TabList>) -> Living {
         let looks = self.looks.cloned().unwrap_or_default();
         let health = self.health.map_or(0.0, |health| **health);
         let is_shield = |stack: &ItemStack| catalog().kind(stack.item) == ItemKind::Shield;
@@ -101,6 +109,11 @@ impl SeenItem<'_, '_> {
             is_sheared: self.is_sheared.is_some_and(|is_sheared| **is_sheared),
             wool_color: looks.wool_color,
             armor: looks.armor,
+            attack_reach: attack_reach(
+                looks.attack_range.as_ref(),
+                self.attributes,
+                self.game_mode(players),
+            ),
             main_hand: looks.main_hand,
             off_hand: looks.off_hand,
             effects: effects(self.effects),
@@ -109,17 +122,16 @@ impl SeenItem<'_, '_> {
 
     fn player(&self, id: i32, hud: &Hud, players: Option<&TabList>) -> Option<Profile> {
         let profile = &self.profile?.0;
-        let listed = players.and_then(|players| players.get(&profile.uuid));
         Some(Profile {
             id,
             name: profile.name.clone(),
             team: hud.team_of(&profile.name).map(str::to_owned),
-            is_spectator: listed.is_some_and(|listed| listed.gamemode == GameMode::Spectator),
+            is_spectator: self.game_mode(players) == Some(GameMode::Spectator),
             is_invisible: self.is_invisible.is_some_and(|is_invisible| **is_invisible),
         })
     }
 
-    fn entity(&self, id: i32) -> skills::Entity {
+    fn entity(&self, id: i32, players: Option<&TabList>) -> skills::Entity {
         let bounds = &self.physics.bounding_box;
         skills::Entity {
             id,
@@ -135,7 +147,7 @@ impl SeenItem<'_, '_> {
             bounds: Aabb::new(dvec3(bounds.min), dvec3(bounds.max)),
             has_custom_name: self.name.is_some_and(|name| name.is_some()),
             item: self.item.map(|item| stack(item)),
-            living: self.is_living.then(|| Box::new(self.living())),
+            living: self.is_living.then(|| Box::new(self.living(players))),
         }
     }
 }
@@ -174,7 +186,7 @@ pub(crate) fn look_around(
             };
             screen.players.extend(seen.player(id.0, &hud, players));
             if seen.entity != bot {
-                near.push(seen.entity(id.0));
+                near.push(seen.entity(id.0, players));
             }
         }
         agent.body(|limbs: &mut Limbs| {

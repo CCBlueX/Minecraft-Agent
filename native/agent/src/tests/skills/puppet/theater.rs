@@ -22,7 +22,7 @@ use crate::item::{Inventory, ItemStack, Menu, OFFHAND};
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::terrain::{Passage, Rules, Terrain};
 use crate::simulation::{Input, Motion, MotionTraits, Player};
-use crate::skills::{Agent, Screen, Vitals};
+use crate::skills::{Agent, AttackReach, Screen, Vitals};
 use crate::testing::{AIR, STONE, world};
 use crate::tests::item::{item, stack};
 use crate::world::Mechanics;
@@ -63,6 +63,8 @@ impl Theater {
             using: None,
             destroying: None,
             stall: None,
+            reach: 4.5,
+            attack_reach: AttackReach { min: 0.0, max: 3.0 },
         };
         Self {
             agent: Agent::new(puppet),

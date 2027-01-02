@@ -111,7 +111,7 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
             Building.solid(fight, ground.below()) && !Building.occupied(fight, ground, 1)
         if (!Building.solid(fight, ground) && !filled) return null
         val distance = Building.top(ground).distanceTo(eye)
-        return distance.takeIf { it <= PLACE_REACH }
+        return distance.takeIf { it <= fight.player.blockInteractionRange() }
     }
 
     private fun phase(fight: BuiltInFight, phase: Phase) {
@@ -215,7 +215,6 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
     private companion object {
         const val MIN_RANGE = 3.0
         const val MAX_RANGE = 6.0
-        const val PLACE_REACH = 4.5
         const val NEAR_TARGET = 2.5
         const val LEFT_CART = 5.0
         const val MAX_TICKS = 80

@@ -242,8 +242,6 @@ internal class Fighter(
     override val teleporter: Teleporter? = null
     override val isCombat1_8: Boolean get() = kit.combat1_8
     override val attackStrength: Float get() = if (isCombat1_8) 1f else handle.getAttackStrengthScale(0.5f)
-    override val minAttackReach = 0.0
-    override val maxAttackReach = 3.0
     override val isUsingItem: Boolean get() = blocksWithSword || handle.isUsingItem
     override val containerMenu: ContainerMenu? = null
 

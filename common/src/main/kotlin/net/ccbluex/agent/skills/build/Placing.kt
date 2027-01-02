@@ -26,7 +26,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.BLOCK_REACH
+import net.ccbluex.agent.skills.blockReach
 import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.sentHit
@@ -170,7 +170,7 @@ internal suspend fun Agent.stepTo(stand: Vec3, pos: BlockPos, scaffold: Scaffold
 private fun Agent.fits(click: Click, pos: BlockPos, wanted: BlockState, stack: ItemStack): Boolean {
     val player = body.player
     val eye = player.position().add(0.0, SNEAK_EYE, 0.0)
-    if (player.boundingBox.intersects(AABB(pos)) || eye.distanceTo(click.point) > BLOCK_REACH) return false
+    if (player.boundingBox.intersects(AABB(pos)) || eye.distanceTo(click.point) > player.blockReach) return false
     if (!canSee(eye, click.point, click.against, click.face)) return false
     val aim = ViewRotation.fromVector(click.point.subtract(eye))
     return floatArrayOf(-8f, 0f, 8f).all { turn ->

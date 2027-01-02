@@ -27,6 +27,7 @@ use azalea::ecs::prelude::*;
 use azalea::entity::LocalEntity;
 use azalea::packet::game::SendGamePacketEvent;
 use azalea::protocol::packets::game::ServerboundGamePacket;
+use azalea::protocol::packets::game::s_player_action::Action;
 use azalea::swarm::DefaultSwarmPlugins;
 use minecraft_agent::skills::fight::{Decision, Skill};
 use minecraft_agent::skills::{Agent, Obstacle, SkillLevel};
@@ -42,6 +43,16 @@ const SWORDS: &[&str] = &[
     "armor.chest with iron_chestplate",
     "armor.legs with iron_leggings",
     "armor.feet with iron_boots",
+];
+
+const SPEARS: &[&str] = &[
+    "hotbar.0 with diamond_spear",
+    "armor.chest with iron_chestplate",
+];
+
+const LONG_SWORDS: &[&str] = &[
+    "hotbar.0 with diamond_sword[attack_range={min_reach:2.5,max_reach:5.0,hitbox_margin:0.0}]",
+    "armor.chest with iron_chestplate",
 ];
 
 const BOWS: &[&str] = &["hotbar.0 with bow", "hotbar.1 with arrow 64"];
@@ -80,9 +91,12 @@ fn count_ticks(mut bots: Query<&mut Strikes>) {
 
 /// @agent claude-opus-5-6
 fn log_strikes(sent: On<SendGamePacketEvent>, mut bots: Query<&mut Strikes>) {
-    if matches!(sent.packet, ServerboundGamePacket::Attack(_))
-        && let Ok(mut strikes) = bots.get_mut(sent.sent_by)
-    {
+    let is_strike = match &sent.packet {
+        ServerboundGamePacket::Attack(_) => true,
+        ServerboundGamePacket::PlayerAction(packet) => packet.action == Action::Stab,
+        _ => false,
+    };
+    if is_strike && let Ok(mut strikes) = bots.get_mut(sent.sent_by) {
         let tick = strikes.tick;
         strikes.at.push(tick);
     }
@@ -222,8 +236,8 @@ async fn play(
 }
 
 /// @agent claude-opus-5-6
-async fn kill(name: &str, summon: &'static str) {
-    let reports = play(name, 1, SWORDS, Some(summon)).await;
+async fn kill(name: &str, kit: &'static [&'static str], summon: &'static str) {
+    let reports = play(name, 1, kit, Some(summon)).await;
     let report = &reports[0];
     assert_eq!(report.result, Ok(()));
     assert!(report.health > 8.0);
@@ -248,21 +262,41 @@ async fn duel(name: &str, kit: &'static [&'static str]) -> Vec<Report> {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
 async fn a_bot_kills_a_zombie() {
-    kill("zombie", "zombie 0 0 0 {PersistenceRequired:1b}").await;
+    kill("zombie", SWORDS, "zombie 0 0 0 {PersistenceRequired:1b}").await;
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_stabs_a_zombie_with_a_spear() {
+    kill("spear", SPEARS, "zombie 0 0 0 {PersistenceRequired:1b}").await;
+}
+
+/// @agent claude-opus-5-6
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "starts a server, which MINECRAFT_SERVER names"]
+async fn a_bot_keeps_the_range_of_its_sword() {
+    let zombie = "zombie 0 0 0 {PersistenceRequired:1b}";
+    kill("range", LONG_SWORDS, zombie).await;
 }
 
 /// @agent claude-opus-5-6
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
 async fn a_bot_kills_a_skeleton() {
-    kill("skeleton", "skeleton 0 0 0 {PersistenceRequired:1b}").await;
+    kill(
+        "skeleton",
+        SWORDS,
+        "skeleton 0 0 0 {PersistenceRequired:1b}",
+    )
+    .await;
 }
 
 /// @agent claude-opus-5-6
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "starts a server, which MINECRAFT_SERVER names"]
 async fn a_bot_kills_a_creeper() {
-    kill("creeper", "creeper 0 0 0 {PersistenceRequired:1b}").await;
+    kill("creeper", SWORDS, "creeper 0 0 0 {PersistenceRequired:1b}").await;
 }
 
 /// @agent claude-opus-5-6

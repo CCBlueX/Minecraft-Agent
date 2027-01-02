@@ -46,12 +46,28 @@ impl Vitals {
     }
 }
 
+/// How near and how far from the eye a hit with the held item lands.
+///
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AttackReach {
+    pub min: f64,
+    pub max: f64,
+}
+
+impl AttackReach {
+    pub fn contains(&self, distance: f64) -> bool {
+        (self.min..=self.max).contains(&distance)
+    }
+}
+
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Living {
     pub health: f32,
     pub max_health: f32,
     pub absorption: f32,
+    pub attack_reach: AttackReach,
     pub hurt_time: u8,
     pub used_hand: Option<Hand>,
     pub is_sneaking: bool,

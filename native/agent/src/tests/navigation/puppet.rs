@@ -173,6 +173,10 @@ impl Body for Puppet {
         self.turning
     }
 
+    fn reach(&self) -> f64 {
+        4.5
+    }
+
     fn look(&mut self, rotation: Rotation, _: LookPurpose) {
         self.view = match self.turning {
             Turning::Instant => rotation,
