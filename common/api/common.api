@@ -3636,6 +3636,7 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public fun getHeight (II)I
 	public abstract fun getHeight (Lnet/ccbluex/agent/world/Heightmap;II)I
 	public fun getMechanics ()Lnet/ccbluex/agent/world/Mechanics;
+	public fun getRespawnAnchorWorks ()Z
 	public abstract fun getRespawnPos ()Lnet/ccbluex/agent/math/BlockPos;
 	public abstract fun getWorldBorder ()Lnet/ccbluex/agent/world/WorldBorder;
 	public abstract fun hasCeiling ()Z

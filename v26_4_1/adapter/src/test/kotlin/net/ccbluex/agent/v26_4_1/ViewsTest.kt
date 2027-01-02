@@ -23,10 +23,14 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
+import net.ccbluex.agent.world.Level
 import net.minecraft.world.entity.decoration.ArmorStand
+import net.minecraft.world.level.dimension.BuiltinDimensionTypes
 import org.junit.jupiter.api.Test
 import java.lang.management.ManagementFactory
 import java.lang.ref.WeakReference
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -66,6 +70,15 @@ class ViewsTest {
         val view = level.toAgent()
         memory.gc()
         assertSame(view, level.toAgent())
+    }
+
+    @Test
+    fun `respawn anchors work by the dimension type and not by the id of the level`() {
+        val arena = TestLevel(TestWorld.flat(), BuiltinDimensionTypes.NETHER).toAgent()
+
+        assertEquals(Level.OVERWORLD, arena.dimension())
+        assertTrue(arena.respawnAnchorWorks)
+        assertFalse(TestLevel(TestWorld.flat()).toAgent().respawnAnchorWorks)
     }
 
     private fun assertFreed(create: () -> Any) {

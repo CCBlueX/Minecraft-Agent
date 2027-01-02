@@ -57,7 +57,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         val dist = fight.distance()
-        if (dist > RANGE || fight.body.level.dimension() == Level.NETHER || !fight.player.onGround()) return false
+        if (dist > RANGE || fight.body.level.respawnAnchorWorks || !fight.player.onGround()) return false
         val hasMelee = fight.hands.mainHand.isBlade || fight.hands.has { it.isBlade }
         val targetTotem = target.offhandItem.isOf(Items.TOTEM_OF_UNDYING)
         val lethalMelee = hasMelee && !targetTotem && Striking.life(target) <= 8.0
@@ -213,13 +213,12 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
          * Center of a nearby respawn anchor that threatens the fighter more than [target], else null.
          *
          * @agent gemini-4-neon
+         * @agent claude-opus-5-6
          */
         fun nearbyThreat(fight: BuiltInFight, here: Vec3, target: LivingEntity): Vec3? {
             if (fight.runner.active?.kind == Skill.ANCHOR || Skill.ANCHOR !in fight.rules.skills) return null
             val level = fight.body.level
-            if (fight.body.isCombat1_8 || level.mechanics == Mechanics.V1_8 || level.dimension() == Level.NETHER) {
-                return null
-            }
+            if (fight.body.isCombat1_8 || level.mechanics == Mechanics.V1_8 || level.respawnAnchorWorks) return null
             val feet = fight.player.blockPosition()
             val targetPos = target.position()
             for (dx in -3..3) for (dz in -3..3) {

@@ -29,6 +29,7 @@ import net.minecraft.core.particles.ExplosionParticleInfo
 import net.minecraft.core.particles.ParticleOptions
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.RegistryDataLoader
+import net.minecraft.resources.ResourceKey
 import net.minecraft.server.RegistryLayer
 import net.minecraft.server.packs.PackType
 import net.minecraft.server.packs.repository.ServerPacksSource
@@ -62,6 +63,7 @@ import net.minecraft.world.level.chunk.ChunkAccess
 import net.minecraft.world.level.chunk.ChunkSource
 import net.minecraft.world.level.chunk.status.ChunkStatus
 import net.minecraft.world.level.dimension.BuiltinDimensionTypes
+import net.minecraft.world.level.dimension.DimensionType
 import net.minecraft.world.level.entity.LevelEntityGetter
 import net.minecraft.world.level.gameevent.GameEvent
 import net.minecraft.world.level.levelgen.Heightmap
@@ -91,11 +93,14 @@ import net.ccbluex.agent.math.Vec3 as AgentVec3
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
  */
-public class TestLevel(private val world: TestWorld) : Level(
+public class TestLevel @JvmOverloads constructor(
+    private val world: TestWorld,
+    dimensionType: ResourceKey<DimensionType> = BuiltinDimensionTypes.OVERWORLD,
+) : Level(
     LEVEL_DATA,
     Level.OVERWORLD,
     registries,
-    registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(BuiltinDimensionTypes.OVERWORLD),
+    registries.lookupOrThrow(Registries.DIMENSION_TYPE).getOrThrow(dimensionType),
     false,
     0,
 ) {

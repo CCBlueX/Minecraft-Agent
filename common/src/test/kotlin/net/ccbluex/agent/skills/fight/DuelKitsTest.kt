@@ -565,7 +565,7 @@ internal class DuelKitsTest {
 
         var netherReads = 0
         val netherLevel = object : Level by base.level {
-            override fun dimension(): String = Level.NETHER
+            override val respawnAnchorWorks: Boolean = true
             override fun getBlockState(pos: BlockPos): BlockState {
                 netherReads++
                 return base.level.getBlockState(pos)
