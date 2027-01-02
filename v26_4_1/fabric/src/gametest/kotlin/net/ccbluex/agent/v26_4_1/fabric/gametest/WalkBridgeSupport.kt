@@ -24,7 +24,6 @@ import net.ccbluex.agent.navigation.Listener
 import net.ccbluex.agent.navigation.walk.PlacedBlock
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.gametest.harness.GameTestScope
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.minecraft.client.Minecraft
@@ -183,6 +182,7 @@ internal class Placements(private val ticks: MutableList<Int> = CopyOnWriteArray
  * @agent gemini-4-neon
  */
 internal fun GameTestScope.buildBridgeCourses(y: Int) {
+    forceLoadArea(BlockPos(-2, y, -42), BlockPos(26, y, 72))
     fillArea(BlockPos(-2, y - 3, -42), BlockPos(26, y + 8, 72), "minecraft:air")
     pads(y, 0, 13)
     fill(BlockPos(0, y, 9), BlockPos(2, y, 11), "minecraft:stone")
