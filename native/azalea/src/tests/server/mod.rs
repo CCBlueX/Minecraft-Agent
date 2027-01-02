@@ -26,7 +26,7 @@ mod swarm;
 pub use haste::HastePlugin;
 pub use process::{Console, Server};
 pub use respawn::RespawnPlugin;
-pub use swarm::{bot_name, join};
+pub use swarm::{bot_name, join, join_every};
 
 use azalea::ClientInformation;
 use azalea::app::{App, Plugin, Update};
