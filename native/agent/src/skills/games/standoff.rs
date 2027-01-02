@@ -25,6 +25,7 @@ pub(crate) struct Standoff {
     foe: Option<i32>,
     healths: (f32, f32),
     since: u64,
+    watched_at: u64,
 }
 
 impl Standoff {
@@ -37,11 +38,17 @@ impl Standoff {
         let living = foe.living.as_ref();
         let theirs = living.map_or(0.0, |living| living.health + living.absorption);
         let has_hurt = own < self.healths.0 - 0.1 || theirs < self.healths.1 - 0.1;
-        if self.foe != Some(foe.id) || has_hurt {
+        let was_left = now > self.watched_at + 20;
+        if self.foe != Some(foe.id) || has_hurt || was_left {
             self.since = now;
         }
+        self.watched_at = now;
         self.foe = Some(foe.id);
         self.healths = (own, theirs);
-        now - self.since > 200
+        let is_stale = now - self.since > 200;
+        if is_stale {
+            self.foe = None;
+        }
+        is_stale
     }
 }

@@ -48,4 +48,6 @@ pub(crate) use odds::{Odds, WayOut, retreat};
 #[cfg(test)]
 pub(crate) use sign::captured;
 #[cfg(test)]
+pub(crate) use standoff::Standoff;
+#[cfg(test)]
 pub(crate) use way::ground_under;

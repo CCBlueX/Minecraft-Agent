@@ -25,4 +25,5 @@ pub mod playing;
 mod ratings;
 mod sign;
 mod skywars;
+mod standoff;
 mod way;
