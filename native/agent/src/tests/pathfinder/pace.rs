@@ -18,7 +18,6 @@
  */
 
 use crate::pathfinder::field::{Forecast, Guess, Pace, Stages, Work};
-use std::cell::OnceCell;
 use std::time::Duration;
 
 /// @agent claude-opus-5-6
@@ -26,6 +25,7 @@ struct Recording {
     name: String,
     work: Work,
     open: usize,
+    way: u32,
     reached: Vec<usize>,
     cpu: Duration,
     gpu: Duration,
@@ -36,7 +36,7 @@ impl Recording {
         let mut words = line.split(' ');
         let name = format!("{} {}", words.next()?, words.next()?);
         let mut number = || words.next()?.parse::<f64>().ok();
-        let (bricks, open, steps) = (number()?, number()?, number()?);
+        let (bricks, open, steps, way) = (number()?, number()?, number()?, number()?);
         let mut time = || Some(Duration::from_secs_f64(number()? / 1E3));
         let (cpu, gpu) = (time()?, time()?);
         let cells: Vec<f64> = std::iter::from_fn(number).collect();
@@ -54,6 +54,7 @@ impl Recording {
                 steps,
             },
             open: open as usize,
+            way: way as u32,
             reached: reached.collect(),
             cpu,
             gpu,
@@ -68,11 +69,7 @@ impl Recording {
     }
 
     fn choose(&self, pace: &Pace) -> Option<usize> {
-        let forecast = Forecast {
-            bricks: self.work.bricks,
-            way: 0.0,
-            open: OnceCell::new(),
-        };
+        let forecast = Forecast::along(self.work.bricks as usize, self.way, self.way > 0);
         let checks = std::iter::successors(Some(1 << 15), |cells| Some(cells * 2));
         let steps = checks.map(|cells| self.reached.partition_point(|reached| *reached < cells));
         let mut steps = steps.take_while(|step| *step < self.reached.len() - 1);
