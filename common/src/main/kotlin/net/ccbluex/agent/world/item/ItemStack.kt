@@ -98,6 +98,11 @@ public abstract class ItemStack {
     public abstract val fireworkFlightDuration: Int?
 
     /**
+     * The colour it was dyed in, as leather armour can be; null for all else.
+     */
+    public open val dyedColor: Int? get() = null
+
+    /**
      * Whether worn in [slot] this item lets its wearer glide, as an elytra that is not about to break.
      */
     public abstract fun canGlideUsing(slot: EquipmentSlot): Boolean

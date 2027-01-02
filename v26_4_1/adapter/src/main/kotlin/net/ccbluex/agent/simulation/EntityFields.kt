@@ -35,6 +35,8 @@ internal object EntityFields {
 
     private val noJumpDelay = field(LivingEntity::class.java, "noJumpDelay", Int::class.javaPrimitiveType)
     private val stuckSpeedMultiplier = field(Entity::class.java, "stuckSpeedMultiplier", Vec3::class.java)
+    private val lerpYHeadRot = field(LivingEntity::class.java, "lerpYHeadRot", Double::class.javaPrimitiveType)
+    private val lerpHeadSteps = field(LivingEntity::class.java, "lerpHeadSteps", Int::class.javaPrimitiveType)
 
     /**
      * LivingEntity.noJumpDelay: ticks until holding jump jumps again.
@@ -49,6 +51,13 @@ internal object EntityFields {
      * Entity.stuckSpeedMultiplier: the slowdown of a cobweb or berry bush the entity is in, zero outside one.
      */
     fun stuckSpeedMultiplier(entity: Entity): Vec3 = stuckSpeedMultiplier.get(entity) as Vec3
+
+    /**
+     * LivingEntity.lerpYHeadRot: where the head turns to on a client, for the next [lerpHeadSteps] ticks.
+     */
+    fun lerpYHeadRot(entity: LivingEntity): Double = lerpYHeadRot.get(entity) as Double
+
+    fun lerpHeadSteps(entity: LivingEntity): Int = lerpHeadSteps.get(entity) as Int
 
     private fun field(owner: Class<*>, name: String, type: Class<*>?): VarHandle {
         val lookup = MethodHandles.privateLookupIn(owner, MethodHandles.lookup())

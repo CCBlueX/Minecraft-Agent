@@ -22,6 +22,7 @@ package net.ccbluex.agent.world.entity
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.UUID
@@ -49,6 +50,12 @@ public interface Entity {
      * Where it was at the start of the tick.
      */
     public fun oldPosition(): Vec3
+
+    /**
+     * Where the server last sent it to; a client moves everyone else there over a few ticks. [position] elsewhere, and
+     * for a passenger, which the server sends nowhere.
+     */
+    public val serverPosition: Vec3 get() = position()
 
     /**
      * Between [oldPosition] and [position], [partialTick] of the way.
@@ -80,6 +87,8 @@ public interface Entity {
     public val lookAngle: Vec3
 
     public val tickCount: Int
+
+    public val updateInterval: Int get() = 2
 
     public val isAlive: Boolean
 
@@ -202,6 +211,11 @@ public interface LivingEntity : Entity {
     public val isSwinging: Boolean
 
     public fun getSwingAnimation(partialTick: Float): Float
+
+    /**
+     * Where it looks by what the server last sent; a client turns everyone else there over a few ticks.
+     */
+    public val serverRotation: ViewRotation get() = ViewRotation(yRot, xRot)
 
     public companion object {
         public const val MIN_MOVEMENT_DISTANCE: Double = 0.003
