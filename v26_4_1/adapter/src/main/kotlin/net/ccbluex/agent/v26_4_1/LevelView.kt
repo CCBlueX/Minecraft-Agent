@@ -310,8 +310,9 @@ public fun McLevel.toAgent(): Level = levels.computeIfAbsent(this, ::LevelView)
  * The game's level behind [this].
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-public fun Level.toMinecraft(): McLevel = (this as LevelView).handle
+public fun Level.toMinecraft(): McLevel = (this as GameBlocks).blocks as McLevel
 
 /**
  * [Terrain.live] over the game's [level]; only for the thread that ticks it.

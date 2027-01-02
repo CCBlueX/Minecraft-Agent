@@ -19,18 +19,27 @@
 
 package net.ccbluex.agent.v1_8_8.spigot
 
+import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.FurnaceMenu
+import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
+import net.minecraft.server.v1_8_R3.BlockPosition
 import net.minecraft.server.v1_8_R3.ContainerFurnace
 import net.minecraft.server.v1_8_R3.DispenserRegistry
+import net.minecraft.server.v1_8_R3.IBlockData
+import net.minecraft.server.v1_8_R3.IChunkProvider
 import net.minecraft.server.v1_8_R3.InventorySubcontainer
 import net.minecraft.server.v1_8_R3.PlayerInventory
+import net.minecraft.server.v1_8_R3.World
+import sun.reflect.ReflectionFactory
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import net.minecraft.server.v1_8_R3.Block as McBlock
+import net.minecraft.server.v1_8_R3.Blocks as McBlocks
 import net.minecraft.server.v1_8_R3.Enchantment as McEnchantment
 import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
 import net.minecraft.server.v1_8_R3.Items as McItems
@@ -83,5 +92,40 @@ class GameFactsTest {
         val menu = ContainerFurnace(inventory, InventorySubcontainer("furnace", true, 3)).toAgent(inventory)
         assertTrue((menu as FurnaceMenu).canSmelt(stack("potato")))
         assertFalse(menu.canSmelt(stack("diamond_sword")))
+    }
+
+    @Test
+    fun `a crop stands where 1_8 lets it`() {
+        val world = worldOf(
+            BlockPosition(0, 9, 0) to McBlocks.SAND,
+            BlockPosition(1, 9, 0) to McBlocks.WATER,
+            BlockPosition(0, 9, 5) to McBlocks.SAND,
+            BlockPosition(4, 9, 0) to McBlocks.STONE,
+            BlockPosition(5, 9, 0) to McBlocks.WATER,
+        )
+        val level = LevelView.of(world)
+        val cane = Blocks.SUGAR_CANE.defaultBlockState()
+        assertTrue(cane.canSurvive(level, BlockPos(0, 10, 0)))
+        assertFalse(cane.canSurvive(level, BlockPos(0, 10, 5)), "grew without water")
+        assertFalse(cane.canSurvive(level, BlockPos(4, 10, 0)), "grew on stone")
+    }
+
+    /**
+     * A world that only knows [placed]; the real constructor wants a whole server.
+     */
+    private fun worldOf(vararg placed: Pair<BlockPosition, McBlock>): World {
+        val constructor = ReflectionFactory.getReflectionFactory()
+            .newConstructorForSerialization(BlocksOnly::class.java, Any::class.java.getDeclaredConstructor())
+        return (constructor.newInstance() as BlocksOnly).apply { blocks = placed.toMap() }
+    }
+
+    private class BlocksOnly : World(null, null, null, null, false, null, null) {
+        var blocks: Map<BlockPosition, McBlock> = emptyMap()
+
+        override fun getType(pos: BlockPosition): IBlockData = (blocks[pos] ?: McBlocks.AIR).blockData
+
+        override fun k(): IChunkProvider? = null
+
+        override fun q(): Int = 0
     }
 }

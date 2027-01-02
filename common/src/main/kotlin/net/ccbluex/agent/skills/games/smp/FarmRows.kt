@@ -38,7 +38,6 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.block.Fluid
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 
@@ -48,32 +47,21 @@ import net.ccbluex.agent.world.item.Items
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-private enum class RowCrop(val item: Item, val kind: BlockKind, vararg soils: String) {
-    SUGAR_CANE(
-        Items.SUGAR_CANE, BlockKind.SUGAR_CANE,
-        "sand", "red_sand", "dirt", "grass_block", "podzol", "mud",
-    ),
-    BAMBOO(
-        Items.BAMBOO, BlockKind.BAMBOO,
-        "dirt", "grass_block", "podzol", "coarse_dirt", "mud", "sand",
-    ),
-    CACTUS(Items.CACTUS, BlockKind.CACTUS, "sand", "red_sand"),
+private enum class RowCrop(val item: Item, val kind: BlockKind) {
+    SUGAR_CANE(Items.SUGAR_CANE, BlockKind.SUGAR_CANE),
+    BAMBOO(Items.BAMBOO, BlockKind.BAMBOO),
+    CACTUS(Items.CACTUS, BlockKind.CACTUS),
     ;
 
-    private val soils = soils.map { Block.of(it) }
-
-    fun canGrow(level: Level, pos: BlockPos): Boolean {
-        val soil = pos.below()
-        if (!level.getBlockState(pos).isAir || !level.getBlockState(pos.above()).isAir) return false
-        if (level.getBlockState(soil).block !in soils) return false
-        return when (this) {
-            SUGAR_CANE -> Direction.Plane.HORIZONTAL.any {
-                level.getFluidState(soil.relative(it)).type == Fluid.WATER
-            }
-            BAMBOO -> true
-            CACTUS -> Direction.Plane.HORIZONTAL.all { level.getBlockState(pos.relative(it)).isAir }
-        }
-    }
+    /**
+     * Whether a new stalk can start at [pos], on the ground and not on top of another one.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun canGrow(level: Level, pos: BlockPos): Boolean =
+        level.getBlockState(pos).isAir && level.getBlockState(pos.above()).isAir &&
+            !level.getBlockState(pos.below()).`is`(kind) &&
+            item.block?.defaultBlockState()?.canSurvive(level, pos) == true
 }
 
 private val BAMBOO_SAPLING = Block.of("bamboo_sapling")

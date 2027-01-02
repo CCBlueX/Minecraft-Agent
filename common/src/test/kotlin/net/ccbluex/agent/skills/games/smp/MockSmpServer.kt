@@ -46,6 +46,7 @@ import net.ccbluex.agent.skills.market.Listing
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.market.Trading
 import net.ccbluex.agent.skills.market.PriceParser
+import net.ccbluex.agent.v26_4_1.GameBlocks
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.BlockHitResult
@@ -69,6 +70,7 @@ import java.util.concurrent.TimeUnit
 import net.ccbluex.agent.navigation.Options as NavOptions
 import net.minecraft.world.entity.player.Player as McPlayer
 import net.minecraft.world.item.ItemStack as McItemStack
+import net.minecraft.world.level.BlockGetter
 import net.minecraft.world.level.block.Blocks as McBlocks
 
 /**
@@ -207,7 +209,8 @@ internal class MockSmpServer(
     private val testBody = TestBody(mcPlayer, canDestroy = true)
     private val fakeBody = FakeAgentBody(testBody).apply {
         instantLook = true
-        levelOverride = object : Level by this@MockSmpServer.level.toAgent() {
+        levelOverride = object : Level by this@MockSmpServer.level.toAgent(), GameBlocks {
+            override val blocks: BlockGetter get() = this@MockSmpServer.level
             override val mechanics: Mechanics get() = world.mechanics
             override fun dimension(): String = this@MockSmpServer.dimensionId
             override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =

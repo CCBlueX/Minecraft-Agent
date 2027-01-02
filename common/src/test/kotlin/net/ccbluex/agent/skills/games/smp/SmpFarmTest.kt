@@ -36,6 +36,7 @@ import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.monster.Blaze as McBlaze
+import net.minecraft.world.level.block.Block as McBlock
 import net.minecraft.world.level.block.Blocks as McBlocks
 
 /**
@@ -236,6 +237,27 @@ class SmpFarmTest {
         server.runFor(smpOf(server.senses, options, StashState(home = HOME)), 120)
 
         assertEquals(16, server.carried(Items.POTATO), "the smoker got potatoes it has no recipe for")
+    }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `plants on every ground the game lets a crop stand on`() {
+        fun planted(soil: McBlock): Int {
+            val server = MockSmpServer().livingAt(HOME)
+            for (x in 302..305) {
+                server.place(soil, BlockPos(x, 9, 302))
+                server.place(McBlocks.WATER, BlockPos(x, 9, 303))
+                server.place(McBlocks.COBBLESTONE, BlockPos(x, 10, 303))
+            }
+            server.place(McBlocks.SUGAR_CANE, BlockPos(302, 10, 302))
+            server.giveItem(Items.SUGAR_CANE, 3)
+            val farm = FarmOptions(range = 8.0, dryKelp = false, expandFarm = true, expandReserve = 0)
+            val options = Options(farm = farm, restock = RestockOptions.NONE)
+            server.runFor(smpOf(server.senses, options, StashState(home = HOME)), 160)
+            return crops(server).count { it.z == 302 } - 1
+        }
+        assertTrue(planted(McBlocks.ROOTED_DIRT) > 0, "left rooted dirt empty")
+        assertEquals(0, planted(McBlocks.STONE))
     }
 
     private fun storeKit(server: MockSmpServer, vault: BlockPos) {

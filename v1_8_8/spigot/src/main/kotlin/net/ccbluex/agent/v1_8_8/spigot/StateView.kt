@@ -21,6 +21,7 @@ package net.ccbluex.agent.v1_8_8.spigot
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.BlockGetter
+import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
@@ -95,6 +96,12 @@ internal class StateView(block: Block, val data: IBlockData) : BlockState(block)
     }
 
     override fun getDestroySpeed(level: BlockGetter, pos: BlockPos): Float = STRENGTH.getFloat(data.block)
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun canSurvive(level: Level, pos: BlockPos): Boolean =
+        level !is LevelView || data.block.canPlace(level.handle, BlockPosition(pos.x, pos.y, pos.z))
 
     override fun canBeReplaced(): Boolean = data.block.getMaterial().isReplaceable
 
