@@ -118,11 +118,19 @@ public object GridRecipes {
         addAll(combatSupplyRecipes())
     }
 
+    /**
+     * Three in 26.4.1, one in 1.8, which has no shield either.
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun rocketsPerCraft(): Int = if (Items.SHIELD.isDefined) 3 else 1
+
     private fun combatSupplyRecipes(): List<GridRecipe> = buildList {
         val paper = item("paper")
         val gunpowder = item("gunpowder")
         if (paper != null && gunpowder != null) {
-            add(shaped(Items.FIREWORK_ROCKET, 3, listOf("PG"), 'P' to setOf(paper), 'G' to setOf(gunpowder)))
+            val cells = arrayOf('P' to setOf(paper), 'G' to setOf(gunpowder))
+            add(shaped(Items.FIREWORK_ROCKET, rocketsPerCraft(), listOf("PG"), *cells))
         }
         item("gold_nugget")?.let { nugget ->
             add(shaped(Items.GOLD_INGOT, 1, listOf("###", "###", "###"), '#' to setOf(nugget)))

@@ -20,10 +20,12 @@
 package net.ccbluex.agent.v1_8_8.spigot
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.world.FurnaceMenu
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.Items
 import net.minecraft.server.v1_8_R3.BlockPosition
 import net.minecraft.server.v1_8_R3.ContainerFurnace
 import net.minecraft.server.v1_8_R3.DispenserRegistry
@@ -135,5 +137,10 @@ class GameFactsTest {
             assertEquals(Item.of(id), StackView.of(McItemStack(McItems.DYE, 1, data)).item)
             assertEquals(data, (stack(id) as StackView).handle.data)
         }
+    }
+
+    @Test
+    fun `crafts one rocket at a time on 1_8`() {
+        assertEquals(1, GridRecipes.of(Items.FIREWORK_ROCKET).single().count)
     }
 }
