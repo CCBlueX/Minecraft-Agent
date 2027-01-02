@@ -225,8 +225,8 @@ internal class Field(
 
     /**
      * Whether a hop from one spot to the other may get past what is in its way: a line, or an arc over it, that bends
-     * to the side as a flight can. Down the line drops as a player falls, so it clears the edge it leaves. A point right
-     * on the border of two blocks counts to the further one, whichever way the hop goes.
+     * to the side as a flight can. Down the line drops as a player falls, so it clears the edge it leaves. A point
+     * right on the border of two blocks counts to the further one, whichever way the hop goes.
      */
     private fun canReach(from: Spot, to: Spot, offset: Offset): Boolean {
         val rise = to.top - from.top
