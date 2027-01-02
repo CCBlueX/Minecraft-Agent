@@ -22,7 +22,7 @@ use crate::math::{BlockPos, DVec3};
 use crate::navigation::{Ending, Pace, Rotation, Turning};
 use crate::pathfinder::walk::Abilities;
 use crate::testing::{
-    AIR, FARMLAND, HONEY, ICE, LADDER, LAVA, OPEN_DOOR_NORTH_LOWER, OPEN_DOOR_NORTH_UPPER,
+    AIR, FARMLAND, FENCE, HONEY, ICE, LADDER, LAVA, OPEN_DOOR_NORTH_LOWER, OPEN_DOOR_NORTH_UPPER,
     OPEN_DOOR_SOUTH_LOWER, OPEN_DOOR_SOUTH_UPPER, OPEN_TRAPDOOR_NORTH, OPEN_TRAPDOOR_SOUTH, SLAB,
     SLIME, SOUL_SAND, STAIRS, STONE, WATER,
 };
@@ -490,6 +490,48 @@ fn keeps_looking_forward_on_courses(
     assert_eq!(walked.pos, BlockPos::from(goal));
     assert!(walked.ticks <= max_ticks, "{} ticks", walked.ticks);
     assert_eq!(walked.refused, 0, "{walked:?}");
+    assert!(walked.max_away_ticks <= 1, "{walked:?}");
+}
+
+/// @agent claude-opus-5-6
+fn fence_between([x, y, z]: [i32; 3]) -> u16 {
+    match (x, y, z) {
+        (0, 30, 3) => FENCE,
+        (0, 30, 0 | 5) => STONE,
+        _ => floor(y),
+    }
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::gaps(gaps, START, [0, 10, 22])]
+#[case::pillars(pillars, START, [0, 10, 18])]
+#[case::platforms(platforms, START, [0, 11, 24])]
+#[case::narrow(narrow, START, [6, 10, 24])]
+#[case::pool(pool, START, [0, 10, 18])]
+#[case::fence(fence_between, BlockPos::new(0, 31, 0), [0, 31, 5])]
+#[case::tunnel(flooded_tunnel, BlockPos::new(2, 10, 0), [24, 10, 0])]
+#[case::bridge_corner(bridge_corner, BlockPos::new(31, 31, 0), [42, 31, 10])]
+fn arrives_with_turns_that_land_beside(
+    #[case] state_at: fn([i32; 3]) -> u16,
+    #[case] start: BlockPos,
+    #[case] goal: [i32; 3],
+    #[values(
+        Turning::Instant,
+        Turning::Paced(Pace::linear(180.0)),
+        Turning::Paced(EASED)
+    )]
+    turning: Turning,
+    #[values(0.0, 0.3)] slip: f32,
+) {
+    let abilities = Abilities {
+        risky_jumps: true,
+        ..able()
+    };
+    let mut puppet = Puppet::new(start, abilities, |pos| state_at(pos.to_array()));
+    (puppet.turning, puppet.slip) = (turning, slip);
+    let walked = puppet.walk(goal.into(), 400);
+    assert_eq!(walked.ending, Ending::Arrived, "{walked:?}");
     assert!(walked.max_away_ticks <= 1, "{walked:?}");
 }
 

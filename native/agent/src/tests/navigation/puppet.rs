@@ -37,6 +37,7 @@ pub struct Puppet {
     input: Input,
     pub turning: Turning,
     pub drafts: bool,
+    pub slip: f32,
     view: Rotation,
     aimed: bool,
     destroying: Option<(BlockPos, u32)>,
@@ -86,6 +87,7 @@ impl Puppet {
             input: Input::default(),
             turning: Turning::Instant,
             drafts: false,
+            slip: 0.0,
             view: Rotation::default(),
             aimed: false,
             destroying: None,
@@ -149,6 +151,7 @@ impl Puppet {
         panic!("still at {} after {max_ticks} ticks", self.player.pos);
     }
 
+    /// @agent claude-opus-5-6
     fn tick(&mut self) {
         if self.is_changed {
             self.is_changed = false;
@@ -156,6 +159,8 @@ impl Puppet {
         }
         let region = self.terrain.region();
         let before = self.player;
+        self.slip = -self.slip;
+        self.input.y_rot += self.slip;
         self.player.tick(region, &self.motion, &self.input);
         if before.is_refused(self.player.pos, region, &self.motion) {
             self.refused += 1;
