@@ -43,10 +43,18 @@ sync-chunk-writes=false
 
 const FLAT: &str = "level-type=minecraft:flat
 generate-structures=false
-entity-broadcast-range-percentage=10
 view-distance=5
 simulation-distance=5
 ";
+
+const PUNISHMENTS: &str = r#"Punishments:
+  All:
+    remove-violations-after: 300
+    checks: [Simulation, GroundSpoof, Timer, NoFall, Knockback, Explosion, Post, BadPackets,
+      PacketOrder, Crash, Reach, Hitboxes, Vehicle, NoSlow, Sprint, MultiActions, Place, Baritone,
+      Break, TransactionOrder, Elytra, Chat, Exploit, Interact, Aim, FastStab, Autoclicker]
+    commands: ["1:1 [alert]"]
+"#;
 
 const STILL: [&str; 6] = [
     "advance_time false",
@@ -56,6 +64,22 @@ const STILL: [&str; 6] = [
     "fall_damage false",
     "locator_bar false",
 ];
+
+/// @agent claude-opus-5-6
+pub fn anticheat() -> Option<PathBuf> {
+    let jar = env::var("MINECRAFT_ANTICHEAT").ok()?;
+    Some(fs::canonicalize(jar).expect("the anticheat's jar exists"))
+}
+
+/// @agent claude-opus-5-6
+fn plain(line: &[u8]) -> String {
+    let line = String::from_utf8_lossy(line);
+    let mut parts = line.split("\x1b[");
+    let start = parts.next().unwrap_or_default().to_owned();
+    parts.fold(start, |text, part| {
+        text + part.split_once('m').map_or(part, |(_, rest)| rest)
+    })
+}
 
 /// @agent claude-opus-5-6
 #[derive(Clone)]
@@ -84,6 +108,12 @@ impl Console {
             })
             .collect()
     }
+
+    fn alerts(&self) -> Vec<String> {
+        let mut lines = self.lines();
+        lines.retain(|line| line.contains("Grim ") && line.contains(" failed "));
+        lines
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -96,7 +126,9 @@ pub struct Server {
 
 impl Server {
     pub fn start(name: &str) -> Self {
-        let server = Self::start_with(name, FLAT);
+        let range = if anticheat().is_some() { 100 } else { 10 };
+        let world = format!("{FLAT}entity-broadcast-range-percentage={range}\n");
+        let server = Self::start_with(name, &world);
         for rule in STILL {
             server.console.run(&format!("gamerule {rule}"));
         }
@@ -121,12 +153,22 @@ impl Server {
         let properties = format!("{PROPERTIES}{world}server-port={port}\n");
         fs::write(folder.join("server.properties"), properties).expect("a folder for the server");
         let libraries = jar.with_file_name("bundle");
-        let mut process = Command::new("java")
+        let mut command = Command::new("java");
+        command
             .arg("-Xmx2g")
             .arg(format!("-DbundlerRepoDir={}", libraries.display()))
+            .arg("-Dpaper.disableStartupVersionCheck=true")
             .arg("-jar")
             .arg(&jar)
-            .arg("nogui")
+            .arg("nogui");
+        if let Some(plugin) = anticheat() {
+            let settings = folder.join("plugins/GrimAC");
+            fs::create_dir_all(&settings).expect("a folder for the plugin");
+            fs::write(settings.join("punishments.yml"), PUNISHMENTS)
+                .expect("a folder for the plugin");
+            command.arg("--add-plugin").arg(plugin);
+        }
+        let mut process = command
             .current_dir(&folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -139,7 +181,8 @@ impl Server {
         let (is_done, done) = mpsc::channel();
         let all = Arc::clone(&lines);
         thread::spawn(move || {
-            for line in BufReader::new(output).lines().map_while(Result::ok) {
+            for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
+                let line = plain(&line);
                 if line.contains("Done (") {
                     let _ = is_done.send(());
                 }
@@ -179,5 +222,14 @@ impl Drop for Server {
         let _ = self.process.kill();
         let _ = self.process.wait();
         let _ = fs::remove_dir_all(&self.folder);
+        let alerts = self.console.alerts();
+        for alert in &alerts {
+            println!("       {alert}");
+        }
+        assert!(
+            alerts.is_empty() || thread::panicking(),
+            "{} alerts",
+            alerts.len()
+        );
     }
 }

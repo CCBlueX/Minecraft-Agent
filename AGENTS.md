@@ -47,10 +47,11 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
   `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
 - `native/azalea` plugs `agent` into azalea, pinned to a commit; `agent` never depends on it. `blocks` builds the
   registry from azalea's tables, checked against `testdata/blocks.txt` of `BlockRecordsTest`; `body` is its
-  `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`). Its server
-  tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`; `survival` and `flight` play a natural
-  world (`SURVIVAL_SEED`), `TICK_RATE=100` runs `survival` and `building` faster. `schematic` reads `.litematic`
-  and `.schem`.
+  `skills::Body`. A dug block stays in the copied world until the server confirms it (`body/digging.rs`); only the
+  player tick sees it gone at once. `tests/body/packets.rs` checks without a server what a tick sends: the packets,
+  order and looks of the client. The server tests are `#[ignore]`d and need `MINECRAFT_SERVER=<vanilla server.jar>`;
+  `survival` and `flight` play a natural world (`SURVIVAL_SEED`), `TICK_RATE=100` runs `survival` and `building`
+  faster. `timer` runs all due ticks in one frame. `schematic` reads `.litematic` and `.schem`.
 - `NativeSearch` in `common` runs the walking search of `native/agent/src/pathfinder` when the library is loaded and
   the level's snapshot is a `NativeSnapshot`; `Planning.kt` falls back to Kotlin's `RouteSearch`. A change to a walking
   move belongs in both: `native/agent/testdata/walk-*.txt` holds Kotlin's results, which Rust may never exceed.
@@ -119,6 +120,7 @@ cargo bench
 cargo test --all-features field   # the shader; mesa-vulkan-drivers is enough
 cargo run --release --features gpu --example fields   # times of both field backends; --software allows lavapipe
 MINECRAFT_SERVER=<jar> cargo test --release --lib -- --ignored --nocapture --test-threads 1   # in native/azalea
+MINECRAFT_SERVER=<paper.jar> MINECRAFT_ANTICHEAT=<grim.jar> ...   # a test fails on an alert
 SWARM_SIZE=200 SWARM_OF=azalea   # for a_swarm_walks: more bots, or azalea's own pathfinder
 WALK_RECORDS=<folder> ./gradlew :common:test --tests '*RouteRecordsTest*' --rerun   # testdata/walk-*.txt
 flock /tmp/minecraft-agent-gradle.lock ./gradlew -Dorg.gradle.jvmargs=-Xmx2g :v26_4_1-adapter:test --tests '*natives*'
