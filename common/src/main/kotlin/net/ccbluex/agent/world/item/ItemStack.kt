@@ -89,6 +89,14 @@ public abstract class ItemStack {
     public abstract val potionEffects: List<MobEffectInstance>?
 
     /**
+     * The registry id of a potion, splash or lingering potion or tipped arrow (such as `minecraft:water` or
+     * `minecraft:awkward`); null for other items or where an adapter does not tell.
+     *
+     * @agent gemini-4-neon
+     */
+    public open val potionId: String? get() = null
+
+    /**
      * [base] with this item's modifiers of [attribute] applied, as when held or worn in [slot].
      */
     public abstract fun computeAttribute(attribute: Attribute, base: Double, slot: EquipmentSlot): Double

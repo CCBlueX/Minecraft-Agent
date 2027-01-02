@@ -36,6 +36,7 @@ import net.minecraft.server.v1_8_R3.ItemFood
 import net.minecraft.server.v1_8_R3.ItemGoldenApple
 import net.minecraft.server.v1_8_R3.ItemPotion
 import net.minecraft.server.v1_8_R3.MobEffectList
+import net.minecraft.server.v1_8_R3.PotionBrewer
 import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
 
 /**
@@ -116,6 +117,19 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             is ItemPotion -> game.h(handle).orEmpty().map { effect(it.effectId, it.duration, it.amplifier) }
             is ItemGoldenApple -> if (handle.data > 0) ENCHANTED_GOLDEN_APPLE else GOLDEN_APPLE
             else -> null
+        }
+
+    /** @agent gemini-4-neon */
+    override val potionId: String?
+        get() {
+            val potion = handle.item as? ItemPotion ?: return null
+            if (handle.data == 0) return "minecraft:water"
+            if (!potion.h(handle).isNullOrEmpty()) return null
+            return when (PotionBrewer.c(handle.data)) {
+                "potion.prefix.awkward" -> "minecraft:awkward"
+                "potion.prefix.thick" -> "minecraft:thick"
+                else -> "minecraft:mundane"
+            }
         }
 
     /**

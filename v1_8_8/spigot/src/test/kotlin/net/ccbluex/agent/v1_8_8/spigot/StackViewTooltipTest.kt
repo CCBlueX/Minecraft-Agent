@@ -86,4 +86,18 @@ class StackViewTooltipTest {
         assertEquals(12, contents.single().count)
         assertTrue(StackView.of(McItemStack(McItems.STICK, 1)).containerItems.isEmpty())
     }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `reads base potion ids independent of display name on 1_8_8`() {
+        val awkward = McItemStack(McItems.POTION, 1, 16).apply {
+            tag = NBTTagCompound().apply {
+                set("display", NBTTagCompound().apply { setString("Name", "Seltsamer Trank") })
+            }
+        }
+        assertEquals("minecraft:water", StackView.of(McItemStack(McItems.POTION, 1, 0)).potionId)
+        assertEquals("minecraft:awkward", StackView.of(awkward).potionId)
+        assertEquals("minecraft:thick", StackView.of(McItemStack(McItems.POTION, 1, 32)).potionId)
+        assertEquals("minecraft:mundane", StackView.of(McItemStack(McItems.POTION, 1, 64)).potionId)
+    }
 }

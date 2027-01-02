@@ -94,6 +94,15 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
             MobEffectInstance(MobEffect.of(it.effect.id), it.duration, it.amplifier)
         }
 
+    /** @agent gemini-4-neon */
+    override val potionId: String?
+        get() = handle.get(DataComponents.POTION_CONTENTS)
+            ?.potion()
+            ?.orElse(null)
+            ?.unwrapKey()
+            ?.map { it.identifier().toString() }
+            ?.orElse(null)
+
     override fun computeAttribute(attribute: Attribute, base: Double, slot: EquipmentSlot): Double =
         handle.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY)
             .compute(attribute.toMinecraft(), base, slot.toMinecraft())

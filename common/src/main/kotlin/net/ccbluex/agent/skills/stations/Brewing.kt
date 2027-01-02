@@ -178,10 +178,13 @@ public class Brewing @JvmOverloads constructor(
     }
 }
 
-private val ItemStack.isBaseBottle: Boolean get() = `is`(POTION) && potionEffects.isNullOrEmpty()
+/** @agent gemini-4-neon */
+private val ItemStack.isBaseBottle: Boolean
+    get() = `is`(POTION) && (potionId == "minecraft:water" || potionId == "minecraft:awkward")
 
+/** @agent gemini-4-neon */
 private val ItemStack.isAwkward: Boolean
-    get() = isBaseBottle && hoverName?.contains("Awkward", ignoreCase = true) == true
+    get() = `is`(POTION) && potionId == "minecraft:awkward"
 
 /**
  * @agent claude-opus-5-6

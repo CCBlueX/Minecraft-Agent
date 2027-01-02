@@ -6791,6 +6791,7 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public abstract fun getMaxDamage ()I
 	public abstract fun getMaxStackSize ()I
 	public abstract fun getPotionEffects ()Ljava/util/List;
+	public fun getPotionId ()Ljava/lang/String;
 	public fun getStoredEnchantments ()Ljava/util/Map;
 	public abstract fun getUseEffects ()Lnet/ccbluex/agent/world/item/UseEffects;
 	public final fun is (Lnet/ccbluex/agent/world/TagKey;)Z

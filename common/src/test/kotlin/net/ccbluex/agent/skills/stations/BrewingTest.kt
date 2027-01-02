@@ -37,10 +37,13 @@ import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
+import net.minecraft.core.component.DataComponents
+import net.minecraft.network.chat.Component
 import net.minecraft.world.item.alchemy.Potions
 import net.minecraft.world.level.block.NetherWartBlock
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import net.minecraft.world.level.block.Blocks as McBlocks
 
@@ -119,6 +122,37 @@ class BrewingTest {
         assertTrue(smp.done("Brewing") >= 3)
     }
 
+    /** @agent gemini-4-neon */
+    @Test
+    fun `brews awkward potions regardless of display name and ignores mundane ones`() {
+        val server = homeServer()
+        server.place(McBlocks.BREWING_STAND, BlockPos(301, 10, 300))
+        server.giveItem(Item.of("blaze_powder"), 1)
+        server.giveItem(Item.of("magma_cream"), 1)
+        repeat(3) {
+            server.mcPlayer.inventory.add(
+                MockSmpItems.potion(Potions.AWKWARD).apply {
+                    set(DataComponents.CUSTOM_NAME, Component.literal("Seltsamer Trank"))
+                },
+            )
+        }
+        assertTrue(plainFireResistance().canUse(server.agent, HOME), "did not recognize renamed awkward potion")
+
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(plainFireResistance()))
+        server.runFor(smp, 160)
+
+        assertTrue(server.fireResistances() >= 3, "brewed ${server.fireResistances()} potions")
+        assertTrue(smp.done("Brewing") >= 3)
+
+        val mundane = homeServer()
+        mundane.place(McBlocks.BREWING_STAND, BlockPos(301, 10, 300))
+        mundane.giveItem(Item.of("blaze_powder"), 1)
+        mundane.giveItem(Items.NETHER_WART, 1)
+        mundane.giveItem(Item.of("magma_cream"), 1)
+        mundane.mcPlayer.inventory.add(MockSmpItems.potion(Potions.MUNDANE))
+        assertFalse(plainFireResistance().canUse(mundane.agent, HOME), "treated mundane potion as brewable base")
+    }
+
     private fun plainFireResistance() = Brewing(
         targets = listOf(MobEffects.FIRE_RESISTANCE),
         preferSplash = false,
@@ -137,6 +171,6 @@ class BrewingTest {
         carried.filter { it.`is`(Items.SPLASH_POTION) && it.isPotionOf(effect) }
 
     private companion object {
-        val RIPE_WART = McBlocks.NETHER_WART.defaultBlockState().setValue(NetherWartBlock.AGE, 3)
+        val RIPE_WART by lazy { McBlocks.NETHER_WART.defaultBlockState().setValue(NetherWartBlock.AGE, 3) }
     }
 }
