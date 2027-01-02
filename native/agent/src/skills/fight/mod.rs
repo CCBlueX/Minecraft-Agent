@@ -42,7 +42,7 @@ pub use technique::{Skill, Technique, Techniques};
 pub(super) use ground::{VOID_DEPTH, has_floor, is_solid};
 
 use super::shoot::{Archer, Launcher};
-use super::{Agent, Body, Entity, Pace, Personality, SkillLevel, Task, Walk};
+use super::{Agent, Body, Entity, FightingStyle, Pace, Personality, SkillLevel, Task, Walk};
 use crate::item::{ItemKind, MAIN, OFFHAND};
 use crate::math::{DVec3, gaussian};
 use crate::navigation::{Ending, LookPurpose, Rotation, Turning};
@@ -221,7 +221,10 @@ impl Fight {
             rules: &self.rules,
             tactics: &self.tactics,
             skill_level: &self.skill_level,
-            style: self.personality.fighting,
+            style: match self.targets.is_bold(tick) {
+                true => FightingStyle::None,
+                false => self.personality.fighting,
+            },
             patience: self.personality.patience,
             proficiency: self.skill_level.proficiency(self.rules.blast_weight),
             random: &mut self.random,

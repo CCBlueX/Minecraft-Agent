@@ -215,8 +215,10 @@ async fn watch(bot: &Client, phase: &Mutex<&'static str>, moves: &Mutex<Moves>) 
         }
         if now % 200 == 0 || now - since == 400 {
             let blocks = agent.read(|body| body.placeable_blocks());
+            let health = agent.read(|body| body.vitals().health);
             let (pos, phase) = (player.pos, *phase.lock());
-            println!("{now:>6} {} {phase} {pos:.1} {blocks}", bot.username());
+            let name = bot.username();
+            println!("{now:>6} {name} {phase} {pos:.1} {health:.0} hp {blocks}");
         }
         let mut moves = moves.lock();
         if now - since > moves.still {

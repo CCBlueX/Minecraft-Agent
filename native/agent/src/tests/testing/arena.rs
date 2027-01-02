@@ -18,7 +18,7 @@
  */
 
 use crate::item::{Click, HOTBAR, ItemKind, OFFHAND};
-use crate::skills::{Agent, SkillLevel};
+use crate::skills::{Agent, FightingStyle, SkillLevel};
 use crate::testing::arena::{Arena, Fighter, Ground, Kit, Scenario, duels};
 use rstest::rstest;
 
@@ -108,18 +108,23 @@ fn hands_click_a_tick_after_a_release(#[case] skill_level: SkillLevel) {
 }
 
 /// @agent claude-opus-5-6
-#[test]
-fn three_foes_soon_settle_it() {
+#[rstest]
+#[case::three_swords("sword_1v1", 3, FightingStyle::None)]
+#[case::two_kiters("uhc_1v1", 2, FightingStyle::Kiter)]
+fn foes_soon_settle_it(#[case] kit: &str, #[case] foes: usize, #[case] style: FightingStyle) {
     let scenario = Scenario {
-        ours: 3,
+        ours: foes,
         theirs: 0,
         ground: Ground::Walled,
-        ..Scenario::named("sword_1v1").expect("the scenario exists")
+        ..Scenario::named(kit).expect("the scenario exists")
     };
     for seed in 1..=6 {
         let mut arena = Arena::new(scenario, seed);
         for agent in arena.agents() {
-            agent.with_fight(|fight| fight.hunt(|entity| entity.living.is_some()));
+            agent.with_fight(|fight| {
+                fight.personality.fighting = style;
+                fight.hunt(|entity| entity.living.is_some());
+            });
         }
         let is_settled = (0..1600).any(|_| {
             arena.step();

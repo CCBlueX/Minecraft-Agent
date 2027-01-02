@@ -181,20 +181,12 @@ fn a_listener_hears_why() {
 }
 
 /// @agent claude-opus-5-6
-#[rstest]
-#[case::alone(1, true, 25, true)]
-#[case::both_come(2, true, 25, false)]
-#[case::both_wait(2, true, 250, true)]
-#[case::one_looks_away(2, false, 25, true)]
-fn only_a_lone_opponent_is_run_down(
-    #[case] opponents: i32,
-    #[case] is_faced: bool,
-    #[case] ticks: u32,
-    #[case] is_run_down: bool,
-) {
-    let mut theater = Theater::on_stone();
+fn face(theater: &Theater, opponents: i32, is_faced: bool) -> DVec3 {
     theater.agent.defend();
-    let start = theater.puppet(|puppet| {
+    theater
+        .agent
+        .with_fight(|fight| fight.hunt(|entity| entity.living.is_some()));
+    theater.puppet(|puppet| {
         let start = puppet.player().pos;
         let places = (0..opponents).map(|index| start + DVec3::new(f64::from(index), 0.0, 9.5));
         puppet.entities = places.map(|pos| cow(pos, 10.0)).collect();
@@ -205,16 +197,39 @@ fn only_a_lone_opponent_is_run_down(
             }
         }
         start
-    });
-    theater
-        .agent
-        .with_fight(|fight| fight.hunt(|entity| entity.living.is_some()));
+    })
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case::alone(1, true, true)]
+#[case::both_come(2, true, false)]
+#[case::one_looks_away(2, false, true)]
+fn only_a_lone_opponent_is_run_down(
+    #[case] opponents: i32,
+    #[case] is_faced: bool,
+    #[case] is_run_down: bool,
+) {
+    let mut theater = Theater::on_stone();
+    let start = face(&theater, opponents, is_faced);
     let mut highest = start.y;
-    for _ in 0..ticks {
+    for _ in 0..25 {
         theater.tick();
         highest = theater.puppet(|puppet| puppet.player().pos.y.max(highest));
     }
     assert_eq!(highest > start.y + 1.0, is_run_down);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn two_that_only_wait_are_attacked_in_the_end() {
+    let mut theater = Theater::on_stone();
+    let start = face(&theater, 2, true);
+    let steps = (0..350).map(|_| {
+        theater.tick();
+        theater.puppet(|puppet| puppet.player().pos.z - start.z)
+    });
+    assert!(steps.fold(0.0, f64::max) > 8.0);
 }
 
 /// @agent claude-opus-5-6
