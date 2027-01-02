@@ -20,6 +20,7 @@ public class net/ccbluex/agent/v26_4_1/fabric/ClientBody : net/ccbluex/agent/ski
 	public fun getSentRotation ()Lnet/ccbluex/agent/math/ViewRotation;
 	public fun getTeleporter ()Lnet/ccbluex/agent/navigation/Teleporter;
 	public fun getTraits ()Lnet/ccbluex/agent/navigation/BodyTraits;
+	public fun getTurnSpeed ()F
 	public final fun getTurning ()Lnet/ccbluex/agent/navigation/Turning;
 	public fun getViewStep ()F
 	public fun interact (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/world/InteractionHand;)Z
