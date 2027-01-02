@@ -42,7 +42,7 @@ internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double) {
     val minX = x - HALF_WIDTH
     val minZ = z - HALF_WIDTH
     val maxX = x + HALF_WIDTH
-    val maxY = y + bodyHeight
+    val maxY = y + bbHeight
     val maxZ = z + HALF_WIDTH
     var directX = dx
     var directY = dy
@@ -84,7 +84,7 @@ private fun PlayerMotion.collideDirect(dx: Double, dy: Double, dz: Double) {
     val minY = y
     val minZ = z - HALF_WIDTH
     val maxX = x + HALF_WIDTH
-    val maxY = y + bodyHeight
+    val maxY = y + bbHeight
     val maxZ = z + HALF_WIDTH
     val cMinX = minOf(minX, minX + dx)
     val cMinY = minOf(minY, minY + dy)
@@ -135,7 +135,7 @@ private fun PlayerMotion.collideInAround(
     val minX = x - HALF_WIDTH
     val minZ = z - HALF_WIDTH
     val maxX = x + HALF_WIDTH
-    val maxY = y + bodyHeight
+    val maxY = y + bbHeight
     val maxZ = z + HALF_WIDTH
     if ((around.nonCube and mask) == 0L) {
         colliders.setProbe(minX = minX, minY = y, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ)

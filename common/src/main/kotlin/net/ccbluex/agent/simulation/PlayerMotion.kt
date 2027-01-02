@@ -119,7 +119,7 @@ public class PlayerMotion internal constructor(
     internal val isInShallowWater: Boolean
         get() = isInWater && !isUnderWater
 
-    internal val bodyHeight: Double
+    internal val bbHeight: Double
         get() = if (swimmingPose) SWIMMING_HEIGHT else HEIGHT
 
     internal var airSprint = false

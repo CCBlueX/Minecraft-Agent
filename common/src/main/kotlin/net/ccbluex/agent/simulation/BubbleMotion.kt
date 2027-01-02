@@ -75,7 +75,7 @@ private class BubbleSweep(private val motion: PlayerMotion) {
         val loX = Mth.floor(minOf(curX - HALF_WIDTH + INSIDE_EPS, target.minX))
         val hiX = Mth.floor(maxOf(curX + HALF_WIDTH - INSIDE_EPS, target.maxX))
         val loY = Mth.floor(minOf(curY + INSIDE_EPS, target.minY))
-        val hiY = Mth.floor(maxOf(curY + motion.bodyHeight - INSIDE_EPS, target.maxY))
+        val hiY = Mth.floor(maxOf(curY + motion.bbHeight - INSIDE_EPS, target.maxY))
         val loZ = Mth.floor(minOf(curZ - HALF_WIDTH + INSIDE_EPS, target.minZ))
         val hiZ = Mth.floor(maxOf(curZ + HALF_WIDTH - INSIDE_EPS, target.maxZ))
         val yRange = if (dy >= 0.0) loY..hiY else hiY downTo loY
@@ -105,7 +105,7 @@ private class BubbleSweep(private val motion: PlayerMotion) {
         minY = py + INSIDE_EPS,
         minZ = pz - HALF_WIDTH + INSIDE_EPS,
         maxX = px + HALF_WIDTH - INSIDE_EPS,
-        maxY = py + motion.bodyHeight - INSIDE_EPS,
+        maxY = py + motion.bbHeight - INSIDE_EPS,
         maxZ = pz + HALF_WIDTH - INSIDE_EPS,
     )
 

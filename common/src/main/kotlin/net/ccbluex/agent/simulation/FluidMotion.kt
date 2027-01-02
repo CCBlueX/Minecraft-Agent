@@ -160,7 +160,7 @@ private fun PlayerMotion.scanWater(): WaterScan {
     }
     val scan = WaterScan(terrain)
     for (bx in Mth.floor(x - HALF_WIDTH + FLUID_MARGIN)..Mth.ceil(x + HALF_WIDTH - FLUID_MARGIN) - 1) {
-        for (by in Mth.floor(minY)..Mth.ceil(y + bodyHeight - FLUID_MARGIN) - 1) {
+        for (by in Mth.floor(minY)..Mth.ceil(y + bbHeight - FLUID_MARGIN) - 1) {
             for (bz in Mth.floor(z - HALF_WIDTH + FLUID_MARGIN)..Mth.ceil(z + HALF_WIDTH - FLUID_MARGIN) - 1) {
                 scan.scanCell(motion = this, bx = bx, by = by, bz = bz, minY = minY, eyeY = eyeY)
             }
@@ -225,7 +225,7 @@ internal fun PlayerMotion.probeWaterHeight(): Double = scanWater().height
 internal fun PlayerMotion.isFreeForFluidJump(dx: Double, dy: Double, dz: Double): Boolean {
     val box = AABB(
         minX = x - HALF_WIDTH + dx, minY = y + dy, minZ = z - HALF_WIDTH + dz,
-        maxX = x + HALF_WIDTH + dx, maxY = y + bodyHeight + dy, maxZ = z + HALF_WIDTH + dz,
+        maxX = x + HALF_WIDTH + dx, maxY = y + bbHeight + dy, maxZ = z + HALF_WIDTH + dz,
     )
     return hasDryClearVolume(box) && hasNoFloorCollision(box)
 }
