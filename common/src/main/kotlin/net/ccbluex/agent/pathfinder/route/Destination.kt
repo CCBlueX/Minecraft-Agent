@@ -152,13 +152,20 @@ public data class BoxDestination(public val box: AABB) : Destination {
 
     override val ends: Collection<Vec3> = listOf(Vec3(box.center.x, box.minY, box.center.z))
 
-    override fun isGoal(x: Int, y: Int, z: Int): Boolean = isReached(Vec3(x + 0.5, y.toDouble(), z + 0.5))
+    /**
+     * [feet], but at least a block wide, so that the middle of a block a thin box is touched from is in it.
+     */
+    private val middles = feet.inflate(
+        maxOf(0.5 + 1.0E-6 - feet.xsize / 2.0, 0.0), 0.0, maxOf(0.5 + 1.0E-6 - feet.zsize / 2.0, 0.0),
+    )
+
+    override fun isGoal(x: Int, y: Int, z: Int): Boolean = middles.contains(x + 0.5, y.toDouble(), z + 0.5)
 
     override fun isReached(position: Vec3): Boolean = position.x > feet.minX && position.x < feet.maxX &&
         position.y > feet.minY && position.y < feet.maxY && position.z > feet.minZ && position.z < feet.maxZ
 
     override fun distance(x: Int, y: Int, z: Int): Double =
-        sqrt(feet.distanceToSqr(Vec3(x + 0.5, y.toDouble(), z + 0.5)))
+        sqrt(middles.distanceToSqr(Vec3(x + 0.5, y.toDouble(), z + 0.5)))
 }
 
 /**

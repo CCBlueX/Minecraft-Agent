@@ -236,4 +236,16 @@ internal class RouteSearchTest {
         )
         assertEquals(Failure.TIMED_OUT, timedOut.failure)
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @ValueSource(doubles = [6.0, 6.1, 6.4, 6.5])
+    fun `a run ends at a thin box wherever it is between blocks`(x: Double) {
+        val world = TestWorld().fill(0, 0, 0, 12, 0, 0)
+        val box = BoxDestination(AABB(x - 0.05, 1.0, 0.0, x + 0.05, 2.0, 1.0))
+        val run = found(world.searchRun(TestWorld.feet(0, 1, 0), box))
+        assertTrue(box.isReached(run.ticks.last().position))
+    }
 }
