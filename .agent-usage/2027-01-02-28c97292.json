@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "docs: code structure rules",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 11, "cachedInput": 5067420, "cacheWrite": 46642, "output": 14534 },
+      "usd": 1.68
+    }
+  ]
+}
