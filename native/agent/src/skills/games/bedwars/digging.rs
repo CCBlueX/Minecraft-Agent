@@ -68,7 +68,15 @@ impl Campaign<'_> {
             vitals.health > vitals.max_health * 0.3
         });
         let is_near = self.agent.eye().distance(bed.as_dvec3() + 0.5) <= 4.5;
-        let is_open = || self.next_cover(bed).is_some_and(|(rank, _)| rank < 2);
+        let is_covered = || {
+            let center = bed.as_dvec3() + 0.5;
+            let mut allies = self.game.allies().into_iter();
+            allies.any(|ally| ally.id > self.id && ally.distance_to(center) < 6.0)
+        };
+        let is_open = || {
+            let cover = self.next_cover(bed);
+            cover.is_some_and(|(rank, _)| rank < 2 || is_covered())
+        };
         is_healthy && is_near && is_open()
     }
 

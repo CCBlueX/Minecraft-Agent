@@ -22,7 +22,7 @@ use super::survey::{center_of, islands};
 use crate::math::{BlockPos, DVec3};
 use crate::skills::games::way::{WayCost, across};
 use crate::skills::shop::Currency;
-use crate::tick::{next_tick, requires};
+use crate::tick::{next_tick, requires, tick_within};
 
 impl Campaign<'_> {
     pub fn rush_target(&self) -> Option<usize> {
@@ -69,6 +69,26 @@ impl Campaign<'_> {
         base.bed.or(base.guess)
     }
 
+    async fn gather_mates(&self, target: usize) {
+        let home = self.home();
+        let is_mate_near = || {
+            let mut allies = self.game.allies().into_iter();
+            allies.any(|ally| ally.distance_to(home) < 20.0)
+        };
+        let waits = || {
+            let is_awaited = self.plan(|plan| plan.is_awaited(target, self.id));
+            is_awaited && self.targets() == 1 && is_mate_near() && self.is_on_island()
+        };
+        if waits() {
+            self.game.phase("Waiting for a mate");
+            tick_within(300, || {
+                self.game.look_out();
+                !waits()
+            })
+            .await;
+        }
+    }
+
     pub async fn rush(&self) {
         while let Some(target) = self.rush_target() {
             self.memory().rushing = Some(target);
@@ -86,6 +106,7 @@ impl Campaign<'_> {
             } else if self.has_wool_for(target) && !self.is_on_island()
                 || !self.kit_up(target).await
             {
+                self.gather_mates(target).await;
                 self.memory().has_set_out = true;
             }
             next_tick().await;
