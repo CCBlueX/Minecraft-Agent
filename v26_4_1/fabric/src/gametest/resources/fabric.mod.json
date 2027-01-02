@@ -6,6 +6,12 @@
   "license": "GPL-3.0-or-later",
   "environment": "client",
   "entrypoints": {
+    "gametest-setup": [
+      {
+        "adapter": "kotlin",
+        "value": "net.ccbluex.agent.v26_4_1.fabric.gametest.ServerVersion"
+      }
+    ],
     "fabric-client-gametest": [
       "net.ccbluex.agent.v26_4_1.fabric.gametest.WalkNavigationGameTest",
       "net.ccbluex.agent.v26_4_1.fabric.gametest.WalkBlockedGameTest",
