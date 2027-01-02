@@ -155,6 +155,17 @@ class SmpConfigTest {
         assertEquals(listOf("Evacuating", Stasis(emptyList()).name), names.take(2))
     }
 
+    /** @agent gemini-4-neon */
+    @Test
+    fun `places stations after existing tasks when RenewingKit is missing`() {
+        val names = SmpConfig()
+            .withoutTasks(Tasks.RENEW_KIT)
+            .withStations(Bell(), Anvil(), Stasis(emptyList()))
+            .names
+        assertEquals(listOf(Tasks.EVACUATE, Stasis(emptyList()).name), names.take(2))
+        assertEquals(listOf("Ringing", Anvil().name), names.takeLast(2))
+    }
+
     @Test
     fun `a role leaves out the tasks of others`() {
         val config = SmpConfig(tasks = listOf(object : Task("Guarding", roles = setOf(Role.WATCHER)) {

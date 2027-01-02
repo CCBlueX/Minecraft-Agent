@@ -82,15 +82,20 @@ public data class SmpConfig @JvmOverloads constructor(
     /**
      * Adds a task for each of [stations], in their order, right after the bot has renewed its kit, or for [Stasis]
      * before all but leaving a raided base.
+     *
+     * @agent gemini-4-neon
      */
     public fun withStations(vararg stations: Station): SmpConfig {
         val (rescues, others) = stations.map { StationTask(it) }.partition { it.station is Stasis }
-        return insert(rescues, after = Tasks.EVACUATE).insert(others, after = Tasks.RENEW_KIT)
+        return insert(rescues, after = Tasks.EVACUATE, atEnd = false)
+            .insert(others, after = Tasks.RENEW_KIT, atEnd = true)
     }
 
-    private fun insert(added: List<Task>, after: String): SmpConfig {
+    /** @agent gemini-4-neon */
+    private fun insert(added: List<Task>, after: String, atEnd: Boolean): SmpConfig {
         val others = tasks.filter { task -> added.none { it.name == task.name } }
-        val index = others.indexOfFirst { it.name == after } + 1
+        val index = others.indexOfFirst { it.name == after }
+            .let { if (it >= 0) it + 1 else if (atEnd) others.size else 0 }
         return copy(tasks = others.take(index) + added + others.drop(index))
     }
 }
