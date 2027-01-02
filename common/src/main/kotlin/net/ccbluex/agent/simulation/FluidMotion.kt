@@ -49,9 +49,6 @@ private const val EYE_STANDING = 1.62
 private const val EYE_CROUCHING = 1.27
 private const val EYE_SWIMMING = 0.4
 
-private val HORIZ_DX = intArrayOf(1, -1, 0, 0)
-private val HORIZ_DZ = intArrayOf(0, 0, 1, -1)
-
 /**
  * How deep a player is in the water around it, whether its eyes are, and how the water moves it.
  *
@@ -99,10 +96,10 @@ private class WaterScan(private val terrain: BlockGrid) {
     private fun flow(bx: Int, by: Int, bz: Int, fluid: FluidState): Vec3 {
         var x = 0.0
         var z = 0.0
-        for (i in HORIZ_DX.indices) {
-            val drop = drop(bx = bx + HORIZ_DX[i], by = by, bz = bz + HORIZ_DZ[i], own = fluid.amount / 9f)
-            x += HORIZ_DX[i] * drop
-            z += HORIZ_DZ[i] * drop
+        for (side in Direction.Plane.HORIZONTAL) {
+            val drop = drop(bx = bx + side.stepX, by = by, bz = bz + side.stepZ, own = fluid.amount / 9f)
+            x += side.stepX * drop
+            z += side.stepZ * drop
         }
         val level = Vec3(x, 0.0, z).normalize()
         return if (isFallingWater(bx, by, bz, fluid)) level.add(0.0, FALLING_FLOW_Y, 0.0).normalize() else level
@@ -128,11 +125,10 @@ private class WaterScan(private val terrain: BlockGrid) {
 
     private fun isStillPool(bx: Int, by: Int, bz: Int, fluid: FluidState): Boolean {
         if (!fluid.isSource) return false
-        for (i in 0 until 4) {
-            val nf = terrain.state(bx + HORIZ_DX[i], by, bz + HORIZ_DZ[i]).fluidState
-            if (!nf.type.isSame(Fluids.WATER) || nf.amount != 8) return false
+        return Direction.Plane.HORIZONTAL.all {
+            val beside = terrain.state(bx + it.stepX, by, bz + it.stepZ).fluidState
+            beside.type.isSame(Fluids.WATER) && beside.amount == 8
         }
-        return true
     }
 
     /**
@@ -150,13 +146,35 @@ private class WaterScan(private val terrain: BlockGrid) {
 
     private fun isFallingWater(bx: Int, by: Int, bz: Int, fluid: FluidState): Boolean {
         if (fluid.isSource || fluid.amount != 8) return false
-        for (i in 0 until 4) {
-            val nx = bx + HORIZ_DX[i]
-            val nz = bz + HORIZ_DZ[i]
-            if (!terrain.shape(nx, by, nz).isEmpty || !terrain.shape(nx, by + 1, nz).isEmpty) return true
+        return Direction.Plane.HORIZONTAL.any {
+            !terrain.shape(bx + it.stepX, by, bz + it.stepZ).isEmpty ||
+                !terrain.shape(bx + it.stepX, by + 1, bz + it.stepZ).isEmpty
         }
-        return false
     }
+}
+
+/**
+ * The water the player is in, as Entity.updateFluidInteraction looks at it.
+ *
+ * @agent gemini-4-neon
+ * @agent claude-opus-5-6
+ */
+private fun PlayerMotion.scanWater(): WaterScan {
+    val minY = y + FLUID_MARGIN
+    val eyeY = y + when {
+        swimmingPose -> EYE_SWIMMING
+        crouching -> EYE_CROUCHING
+        else -> EYE_STANDING
+    }
+    val scan = WaterScan(terrain)
+    for (bx in Mth.floor(x - HALF_WIDTH + FLUID_MARGIN)..Mth.ceil(x + HALF_WIDTH - FLUID_MARGIN) - 1) {
+        for (by in Mth.floor(minY)..Mth.ceil(y + bodyHeight - FLUID_MARGIN) - 1) {
+            for (bz in Mth.floor(z - HALF_WIDTH + FLUID_MARGIN)..Mth.ceil(z + HALF_WIDTH - FLUID_MARGIN) - 1) {
+                scan.scanCell(motion = this, bx = bx, by = by, bz = bz, minY = minY, eyeY = eyeY)
+            }
+        }
+    }
+    return scan
 }
 
 /**
@@ -165,26 +183,7 @@ private class WaterScan(private val terrain: BlockGrid) {
  * @agent gemini-4-neon
  */
 internal fun PlayerMotion.updateFluidInteraction() {
-    val minY = y + FLUID_MARGIN
-    val x0 = Mth.floor(x - HALF_WIDTH + FLUID_MARGIN)
-    val y0 = Mth.floor(minY)
-    val z0 = Mth.floor(z - HALF_WIDTH + FLUID_MARGIN)
-    val x1 = Mth.ceil(x + HALF_WIDTH - FLUID_MARGIN) - 1
-    val y1 = Mth.ceil(y + bodyHeight - FLUID_MARGIN) - 1
-    val z1 = Mth.ceil(z + HALF_WIDTH - FLUID_MARGIN) - 1
-    val eyeY = y + when {
-        swimmingPose -> EYE_SWIMMING
-        crouching -> EYE_CROUCHING
-        else -> EYE_STANDING
-    }
-    val scan = WaterScan(terrain)
-    for (bx in x0..x1) {
-        for (by in y0..y1) {
-            for (bz in z0..z1) {
-                scan.scanCell(motion = this, bx = bx, by = by, bz = bz, minY = minY, eyeY = eyeY)
-            }
-        }
-    }
+    val scan = scanWater()
     eyeInWater = scan.eyeInWater
     waterHeight = scan.height
     isInWater = scan.height > 0.0
@@ -218,30 +217,12 @@ private fun waterBlockHeight(terrain: BlockGrid, bx: Int, by: Int, bz: Int, flui
     if (terrain.state(bx, by + 1, bz).fluidState.type.isSame(Fluids.WATER)) 1.0 else (fluid.amount / 9f).toDouble()
 
 /**
- * Computes water height at the current position without mutating motion, used when resetting from a live player.
+ * How deep the player is in water where it is now, without moving it.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
-internal fun PlayerMotion.probeWaterHeight(): Double {
-    val minX = x - HALF_WIDTH + FLUID_MARGIN
-    val maxX = x + HALF_WIDTH - FLUID_MARGIN
-    val minY = y + FLUID_MARGIN
-    val maxY = y + bodyHeight - FLUID_MARGIN
-    val minZ = z - HALF_WIDTH + FLUID_MARGIN
-    val maxZ = z + HALF_WIDTH - FLUID_MARGIN
-    var maxHeight = 0.0
-    for (bx in Mth.floor(minX)..Mth.ceil(maxX) - 1) {
-        for (by in Mth.floor(minY)..Mth.ceil(maxY) - 1) {
-            for (bz in Mth.floor(minZ)..Mth.ceil(maxZ) - 1) {
-                val fluid = terrain.state(bx, by, bz).fluidState
-                if (!fluid.type.isSame(Fluids.WATER)) continue
-                val top = by + waterBlockHeight(terrain = terrain, bx = bx, by = by, bz = bz, fluid = fluid)
-                if (top >= minY && top - y > maxHeight) maxHeight = top - y
-            }
-        }
-    }
-    return maxHeight
-}
+internal fun PlayerMotion.probeWaterHeight(): Double = scanWater().height
 
 /**
  * Checks whether the player box shifted by ([dx], [dy], [dz]) has no block collisions and contains no fluid,
