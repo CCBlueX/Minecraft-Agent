@@ -75,12 +75,15 @@ public class RunSearch internal constructor(
         val maxTurn = speedrun.turnSpeed ?: if (body.traits.navigatesInMovementTick) CLIENT_TURN else BOT_TURN
         val destination = NearDestination(goal, radius)
         val region = destination.region(start, context.options().maxLength, VERTICAL_MARGIN)
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks * MILLIS_PER_TICK)
+        val started = System.nanoTime()
+        val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(speedrun.thinkTicks * MILLIS_PER_TICK)
         search?.request(goal, region) { terrain ->
             val course = Course(
                 terrain, start, yRot, destination, traits, maxFall, viewStep, maxTurn, speedrun.riskyJumps,
             )
-            RouteSearch(course, speedrun.threads, speedrun.budget, speedrun.seed, deadline).also { route = it }
+            RouteSearch(course, speedrun.threads, speedrun.budget, speedrun.seed, started, timeoutNanos).also {
+                route = it
+            }
         }
     }
 
