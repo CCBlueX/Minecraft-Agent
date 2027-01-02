@@ -19,7 +19,6 @@
 
 package net.ccbluex.agent.simulation
 
-import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
@@ -238,40 +237,15 @@ internal fun PlayerMotion.probeWaterHeight(): Double = scanWater().height
  * @agent gemini-4-neon
  */
 internal fun PlayerMotion.isFreeForFluidJump(dx: Double, dy: Double, dz: Double): Boolean {
-    val box = AABB(
-        minX = x - HALF_WIDTH + dx, minY = y + dy, minZ = z - HALF_WIDTH + dz,
-        maxX = x + HALF_WIDTH + dx, maxY = y + bbHeight + dy, maxZ = z + HALF_WIDTH + dz,
-    )
-    return hasDryClearVolume(box) && hasNoFloorCollision(box)
-}
-
-/**
- * @agent gemini-4-neon
- */
-private fun PlayerMotion.hasDryClearVolume(box: AABB): Boolean {
+    val box = boundingBox.move(dx, dy, dz)
     for (bx in Mth.floor(box.minX)..Mth.ceil(box.maxX) - 1) {
         for (by in Mth.floor(box.minY)..Mth.ceil(box.maxY) - 1) {
             for (bz in Mth.floor(box.minZ)..Mth.ceil(box.maxZ) - 1) {
-                if (!terrain.state(bx, by, bz).fluidState.isEmpty || colliders.intersects(bx, by, bz, box)) {
-                    return false
-                }
+                if (!terrain.state(bx, by, bz).fluidState.isEmpty) return false
             }
         }
     }
-    return true
-}
-
-/**
- * @agent gemini-4-neon
- */
-private fun PlayerMotion.hasNoFloorCollision(box: AABB): Boolean {
-    val floorY = Mth.floor(box.minY) - 1
-    for (bx in Mth.floor(box.minX)..Mth.ceil(box.maxX) - 1) {
-        for (bz in Mth.floor(box.minZ)..Mth.ceil(box.maxZ) - 1) {
-            if (colliders.intersects(bx, floorY, bz, box)) return false
-        }
-    }
-    return true
+    return isFree(box)
 }
 
 /**

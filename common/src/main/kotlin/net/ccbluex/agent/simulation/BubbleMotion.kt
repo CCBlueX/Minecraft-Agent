@@ -71,7 +71,7 @@ private class BubbleSweep(private val motion: PlayerMotion) {
         val dy = ty - curY
         val dz = tz - curZ
         val isFar = dx * dx + dy * dy + dz * dz > 0.9999900000002526 * 0.9999900000002526
-        val target = deflatedBox(tx, ty, tz)
+        val target = motion.boundingBox.move(tx - motion.x, ty - motion.y, tz - motion.z).deflate(INSIDE_EPS)
         val loX = Mth.floor(minOf(curX - HALF_WIDTH + INSIDE_EPS, target.minX))
         val hiX = Mth.floor(maxOf(curX + HALF_WIDTH - INSIDE_EPS, target.maxX))
         val loY = Mth.floor(minOf(curY + INSIDE_EPS, target.minY))
@@ -99,15 +99,6 @@ private class BubbleSweep(private val motion: PlayerMotion) {
             if (isFar || hit) motion.applyBubbleBlock(bx, by, bz, state)
         }
     }
-
-    private fun deflatedBox(px: Double, py: Double, pz: Double): AABB = AABB(
-        minX = px - HALF_WIDTH + INSIDE_EPS,
-        minY = py + INSIDE_EPS,
-        minZ = pz - HALF_WIDTH + INSIDE_EPS,
-        maxX = px + HALF_WIDTH - INSIDE_EPS,
-        maxY = py + motion.bbHeight - INSIDE_EPS,
-        maxZ = pz + HALF_WIDTH - INSIDE_EPS,
-    )
 
     private fun markVisited(key: Long): Boolean {
         for (i in 0 until visitedCount) if (visited[i] == key) return false

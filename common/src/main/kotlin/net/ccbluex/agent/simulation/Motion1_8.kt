@@ -24,7 +24,6 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.AIR_SPEED
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HEIGHT
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.JUMP_DELAY
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT
@@ -145,8 +144,6 @@ private fun PlayerMotion.accelerate1_8(yRot: Float, strafe: Float, forward: Floa
     deltaZ += (scaledForward * cos + scaledStrafe * sin).toDouble()
 }
 
-private fun PlayerMotion.box() = AABB(x - HALF_WIDTH, y, z - HALF_WIDTH, x + HALF_WIDTH, y + HEIGHT, z + HALF_WIDTH)
-
 /**
  * Entity.move as Spigot 1.8.8 runs it: block effects first, then the sneak edge, Y X Z collisions and the step up.
  *
@@ -156,7 +153,7 @@ private fun PlayerMotion.move1_8(wantedX: Double, wantedY: Double, wantedZ: Doub
     var dx = wantedX
     var dy = wantedY
     var dz = wantedZ
-    var box = box()
+    var box = boundingBox
     if (touchBlocks(box)) {
         dx *= 0.25
         dy *= 0.05f
@@ -295,20 +292,6 @@ private fun PlayerMotion.updateGroundHeight1_8(wasOnGround: Boolean, landed: Blo
         landingFall = if (landed.`is`(BlockKind.SLIME) && !sneaking) 0.0 else peakY - y
     }
     peakY = y
-}
-
-/**
- * World.getCubes(...).isEmpty() for blocks only.
- */
-private fun PlayerMotion.isFree(box: AABB): Boolean {
-    for (bx in Mth.floor(box.minX) until Mth.floor(box.maxX + 1.0)) {
-        for (bz in Mth.floor(box.minZ) until Mth.floor(box.maxZ + 1.0)) {
-            for (by in Mth.floor(box.minY) - 1 until Mth.floor(box.maxY + 1.0)) {
-                if (colliders.intersects(bx, by, bz, box)) return false
-            }
-        }
-    }
-    return true
 }
 
 /**

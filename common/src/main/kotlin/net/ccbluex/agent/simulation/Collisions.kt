@@ -39,11 +39,6 @@ private const val EDGE_INSET = 1.0E-7
  * @agent gemini-4-neon
  */
 internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double) {
-    val minX = x - HALF_WIDTH
-    val minZ = z - HALF_WIDTH
-    val maxX = x + HALF_WIDTH
-    val maxY = y + bbHeight
-    val maxZ = z + HALF_WIDTH
     var directX = dx
     var directY = dy
     var directZ = dz
@@ -65,7 +60,7 @@ internal fun PlayerMotion.collide(dx: Double, dy: Double, dz: Double) {
     stepUp(
         dx = dx,
         dz = dz,
-        box = AABB(minX, y, minZ, maxX, maxY, maxZ),
+        box = boundingBox,
         directX = directX,
         directY = directY,
         directZ = directZ,
@@ -211,6 +206,22 @@ internal fun PlayerMotion.canFall(dx: Double, dz: Double, depth: Double): Boolea
                 if (colliders.intersects(bx, by, bz, probe)) {
                     return false
                 }
+            }
+        }
+    }
+    return true
+}
+
+/**
+ * Whether no block collides with [box]: World.getCubes(...).isEmpty() of 1.8, CollisionGetter.noBlockCollision now.
+ *
+ * @agent claude-sonnet-5-5
+ */
+internal fun PlayerMotion.isFree(box: AABB): Boolean {
+    for (bx in Mth.floor(box.minX) until Mth.floor(box.maxX + 1.0)) {
+        for (bz in Mth.floor(box.minZ) until Mth.floor(box.maxZ + 1.0)) {
+            for (by in Mth.floor(box.minY) - 1 until Mth.floor(box.maxY + 1.0)) {
+                if (colliders.intersects(bx, by, bz, box)) return false
             }
         }
     }

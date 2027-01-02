@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.simulation
 
+import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
@@ -128,6 +129,9 @@ public class PlayerMotion internal constructor(
 
     internal val bbHeight: Double
         get() = if (swimmingPose) SWIMMING_HEIGHT else HEIGHT
+
+    internal val boundingBox: AABB
+        get() = AABB(x - HALF_WIDTH, y, z - HALF_WIDTH, x + HALF_WIDTH, y + bbHeight, z + HALF_WIDTH)
 
     internal var airSprint = false
     internal var walked = 0f
