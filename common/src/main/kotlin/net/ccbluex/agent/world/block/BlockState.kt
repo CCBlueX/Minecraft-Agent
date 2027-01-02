@@ -92,21 +92,8 @@ public abstract class BlockState(public val block: Block) {
      * @agent claude-sonnet-5-5
      * @agent gemini-4-neon
      */
-    public open fun isFaceSturdy(level: BlockGetter, pos: BlockPos, direction: Direction): Boolean {
-        val axis = direction.axis
-        val side = if (direction.isPositive) 1.0 else 0.0
-        val (u, v) = Direction.Axis.entries.filter { it != axis }
-        val touching = getCollisionShape(level, pos).toAabbs().filter {
-            (if (direction.isPositive) it.max(axis) else it.min(axis)) == side
-        }
-        fun cuts(a: Direction.Axis) = (touching.flatMap { listOf(it.min(a), it.max(a)) } + listOf(0.0, 1.0))
-            .distinct().sorted().zipWithNext { from, to -> (from + to) / 2 }.filter { it in 0.0..1.0 }
-        return touching.isNotEmpty() && cuts(u).all { cu ->
-            cuts(v).all { cv ->
-                touching.any { it.min(u) <= cu && cu <= it.max(u) && it.min(v) <= cv && cv <= it.max(v) }
-            }
-        }
-    }
+    public open fun isFaceSturdy(level: BlockGetter, pos: BlockPos, direction: Direction): Boolean =
+        getCollisionShape(level, pos).coversFace(direction)
 
     public abstract fun <T : Any> getOptionalValue(property: Property<T>): T?
 

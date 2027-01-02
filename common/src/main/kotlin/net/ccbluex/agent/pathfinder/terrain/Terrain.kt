@@ -122,6 +122,10 @@ public class Terrain(
         return shape
     }
 
+    @InternalAgentApi
+    override fun isFaceSturdy(x: Int, y: Int, z: Int, direction: Direction): Boolean =
+        state(x, y, z).isFaceSturdy(level, BlockPos(x, y, z), direction)
+
     /**
      * Adds to [opens] the closed blocks counting as open that a body moving from [from] into [box] has to open, a
      * door by its lower half. What [from] collides with was opened before.

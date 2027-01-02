@@ -266,6 +266,24 @@ private val courses = listOf(
             "fill 5 ${y - 1} -1 5 ${y - 1} 1 water",
         )
     },
+    Course("swimming in falling water beside ice", jump = true, sprint = true, ticks = 60) { y ->
+        listOf(
+            "fill 5 ${y - 3} -2 9 ${y + 4} 2 stone",
+            "fill 5 ${y - 2} 0 7 ${y + 3} 0 air",
+            "fill 7 ${y - 2} -1 7 ${y + 3} -1 ice",
+            "fill 7 ${y - 2} 0 7 ${y + 2} 0 water[level=8]",
+            "setblock 7 ${y + 3} 0 water",
+        )
+    },
+    Course("swimming in falling water beside a fence", jump = true, sprint = true, ticks = 60) { y ->
+        listOf(
+            "fill 5 ${y - 3} -2 9 ${y + 4} 2 stone",
+            "fill 5 ${y - 2} 0 7 ${y + 3} 0 air",
+            "fill 7 ${y - 2} -1 7 ${y + 3} -1 oak_fence",
+            "fill 7 ${y - 2} 0 7 ${y + 2} 0 water[level=8]",
+            "setblock 7 ${y + 3} 0 water",
+        )
+    },
     Course("upward bubble column launch", jump = true, sprint = true, ticks = 70) { y ->
         listOf(
             "fill 4 ${y - 4} -2 14 ${y - 1} 2 stone",

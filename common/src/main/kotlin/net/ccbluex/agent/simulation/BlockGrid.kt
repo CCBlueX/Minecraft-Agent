@@ -20,6 +20,7 @@
 package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.InternalAgentApi
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.VoxelShape
 
@@ -36,6 +37,15 @@ public interface BlockGrid {
      * The collision shape of the block, relative to its corner.
      */
     public fun shape(x: Int, y: Int, z: Int): VoxelShape
+
+    /**
+     * Whether the block's face towards [direction] holds water back, as BlockState.isFaceSturdy tells in the game.
+     *
+     * @agent claude-opus-5-6
+     */
+    @InternalAgentApi
+    public fun isFaceSturdy(x: Int, y: Int, z: Int, direction: Direction): Boolean =
+        shape(x, y, z).coversFace(direction)
 
     /**
      * Increases whenever cached blocks or shapes in this grid may have changed.

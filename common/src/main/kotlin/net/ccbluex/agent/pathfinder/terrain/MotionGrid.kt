@@ -19,6 +19,7 @@
 package net.ccbluex.agent.pathfinder.terrain
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.simulation.BlockGrid
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.VoxelShape
@@ -36,6 +37,9 @@ internal class MotionGrid(private val terrain: Terrain) : BlockGrid {
         get() = terrain.generation
 
     override fun state(x: Int, y: Int, z: Int): BlockState = terrain.state(x, y, z)
+
+    override fun isFaceSturdy(x: Int, y: Int, z: Int, direction: Direction): Boolean =
+        terrain.isFaceSturdy(x, y, z, direction)
 
     override fun shape(x: Int, y: Int, z: Int): VoxelShape = if (terrain.isHazard(x, y, z)) {
         terrain.state(x, y, z).getCollisionShape(terrain.level, BlockPos(x, y, z))

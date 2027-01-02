@@ -24,6 +24,8 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
+import net.ccbluex.agent.world.TagKey
+import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.FluidState
 import net.ccbluex.agent.world.block.Fluids
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
@@ -37,6 +39,9 @@ internal const val WATER_SLOWDOWN = 0.8f
 private const val FLUID_MARGIN = 0.001
 private const val MIN_FLOW = 1.0E-5f.toDouble()
 private const val MIN_FLOW_IMPULSE = 0.0045000000000000005
+private val BLOCKS_FLUID_FLOW = TagKey.of<Block>("blocks_fluid_flow")
+private val ICE = Block.of("ice")
+private val FROSTED_ICE = Block.of("frosted_ice")
 private const val EYE_STANDING = 1.62
 private const val EYE_SWIMMING = 0.4
 
@@ -130,7 +135,7 @@ private class WaterScan(private val terrain: BlockGrid) {
         val below = terrain.state(bx, by - 1, bz).fluidState
         return when {
             beside.type.isSame(Fluids.WATER) -> own - beside.amount / 9f
-            !beside.isEmpty || !terrain.shape(bx, by, bz).isEmpty || !below.type.isSame(Fluids.WATER) -> 0f
+            !beside.isEmpty || terrain.state(bx, by, bz).`is`(BLOCKS_FLUID_FLOW) || !below.type.isSame(Fluids.WATER) -> 0f
             else -> own - (below.amount / 9f - 0.8888889f)
         }
     }
@@ -138,9 +143,19 @@ private class WaterScan(private val terrain: BlockGrid) {
     private fun isFallingWater(bx: Int, by: Int, bz: Int, fluid: FluidState): Boolean {
         if (fluid.isSource || fluid.amount != 8) return false
         return Direction.Plane.HORIZONTAL.any {
-            !terrain.shape(bx + it.stepX, by, bz + it.stepZ).isEmpty ||
-                !terrain.shape(bx + it.stepX, by + 1, bz + it.stepZ).isEmpty
+            isSolidFace(bx + it.stepX, by, bz + it.stepZ, it) || isSolidFace(bx + it.stepX, by + 1, bz + it.stepZ, it)
         }
+    }
+
+    /**
+     * FlowingFluid.isSolidFace
+     *
+     * @agent claude-opus-5-6
+     */
+    private fun isSolidFace(x: Int, y: Int, z: Int, direction: Direction): Boolean {
+        val state = terrain.state(x, y, z)
+        val isIce = state.block === ICE || state.block === FROSTED_ICE
+        return !isIce && !state.fluidState.type.isSame(Fluids.WATER) && terrain.isFaceSturdy(x, y, z, direction)
     }
 }
 

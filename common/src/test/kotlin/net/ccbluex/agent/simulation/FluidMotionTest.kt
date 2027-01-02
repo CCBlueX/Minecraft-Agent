@@ -22,6 +22,7 @@ package net.ccbluex.agent.simulation
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.BubbleColumnBlock
 import net.minecraft.world.level.block.LiquidBlock
@@ -110,5 +111,27 @@ internal class FluidMotionTest {
         motion.tick(-90f, 1, 0, jump = false, sprint = true)
         assertTrue(motion.isSwimming)
         assertTrue(motion.isSprinting)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `falling water only pulls down along a face that holds it`() {
+        val falling = Blocks.WATER.defaultBlockState().setValue(LiquidBlock.LEVEL, 8).toAgent()
+        fun sink(beside: Block): Double {
+            val grid = Grid.flat().fill(0, 1, 0, 0, 4, 0, falling)
+                .fill(1, 1, 0, 1, 5, 0, beside.defaultBlockState().toAgent())
+            val motion = PlayerMotion(grid)
+            motion.reset(Vec3(0.5, 2.0, 0.5), Vec3.ZERO, onGround = false)
+            motion.tick(0f, 0, 0, jump = false, sprint = false)
+            return motion.deltaY
+        }
+        val free = sink(Blocks.AIR)
+        for (beside in listOf(Blocks.STONE_SLAB, Blocks.ICE, Blocks.OAK_FENCE, Blocks.GLASS_PANE)) {
+            assertEquals(free, sink(beside), "$beside")
+        }
+        assertTrue(sink(Blocks.STONE) < free - 0.01)
+        assertEquals(sink(Blocks.STONE), sink(Blocks.PACKED_ICE))
     }
 }
