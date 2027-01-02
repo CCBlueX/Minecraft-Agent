@@ -169,7 +169,7 @@ val aimControl = AimControl(
         .withAimHeight(0.9)                                              // not told: where a hit is likeliest
         .withRequiredHitChance { distance, overdrawnTicks -> 0.5 },      // what shouldShoot waits for
 )
-aimControl.aimAt(target, Shot.CROSSBOW)                                  // or TRIDENT, pearl(mechanics), Shot(speed, gravity)
+aimControl.aimAt(target, Shot.CROSSBOW)                                  // or trident(), pearl(mechanics), Shot(speed, gravity)
 ```
 
 Game modes take senses the host supplies (round state, teams, chests, beds): `SkyWars(skywars.Senses)`,

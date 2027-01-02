@@ -371,7 +371,7 @@ class AimControlTest {
     fun `what flies slower is aimed higher and further ahead`() {
         val range = Range()
         range.watch(ticks = 40)
-        val aims = listOf(Shot.CROSSBOW, Shot.TRIDENT, Shot.pearl(Mechanics.MODERN)).map {
+        val aims = listOf(Shot.CROSSBOW, assertNotNull(Shot.trident()), Shot.pearl(Mechanics.MODERN)).map {
             assertNotNull(range.aimControl.aimAt(range.target, it, Clearance.ANY))
         }
         assertEquals(aims.sortedBy { it.flightTicks }, aims)

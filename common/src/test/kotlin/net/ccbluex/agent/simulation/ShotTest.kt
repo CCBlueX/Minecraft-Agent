@@ -23,9 +23,12 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.world.Mechanics
 import net.minecraft.world.item.BowItem
+import net.minecraft.world.item.EnderpearlItem
+import net.minecraft.world.item.TridentItem
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
+import kotlin.test.assertNotNull
 
 /**
  * The closed form of a flight, against the same flight tick by tick.
@@ -45,7 +48,7 @@ class ShotTest {
     private val shots = listOf(
         Shot(speed = 3.0),
         Shot.CROSSBOW,
-        Shot.TRIDENT,
+        assertNotNull(Shot.trident()),
         Shot.pearl(Mechanics.MODERN),
         Shot.pearl(Mechanics.V1_8),
         Shot(speed = 3.0, drag = 1.0),
@@ -120,5 +123,11 @@ class ShotTest {
             val power = BowItem.getPowerForTime(ticks)
             assertEquals(if (power < 0.1f) null else power * 3.0, Shot.bow(ticks)?.speed, "after $ticks")
         }
+    }
+
+    @Test
+    fun `pearls and tridents are as fast as the game has them`() {
+        assertEquals(EnderpearlItem.PROJECTILE_SHOOT_POWER.toDouble(), Shot.pearl(Mechanics.MODERN).speed)
+        assertEquals(TridentItem.PROJECTILE_SHOOT_POWER.toDouble(), Shot.trident()?.speed)
     }
 }
