@@ -99,7 +99,10 @@ internal class Chasers(
     private class Chaser(opponent: LivingEntity, player: Player) {
         private var position = opponent.position()
         private var hurtTime = opponent.hurtTime
-        private val motion = FlatMotion(opponent, isSprinting = true)
+        private val motion = FlatMotion(opponent, isSprinting = true).apply {
+            val step = opponent.position().subtract(opponent.oldPosition()).horizontal()
+            applyFriction(if (step.lengthSqr() < 1.0) step else Vec3.ZERO, !opponent.onGround())
+        }
         private val range = when (opponent) {
             is Player -> opponent.entityInteractionRange() + 0.1
             is Mob -> opponent.attackReach + (opponent.bbWidth + player.bbWidth) / 2

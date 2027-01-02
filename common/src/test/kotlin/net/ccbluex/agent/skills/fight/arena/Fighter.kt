@@ -141,6 +141,7 @@ internal class Fighter(
 
     fun move() {
         handle.pass()
+        handle.setOldPosAndRot()
         val using = isUsingItem
         val captured = MotionTraits.capture(player)
         val walkingSpeed = if (using) captured.walkingSpeed * 0.2f else captured.walkingSpeed

@@ -32,6 +32,7 @@ import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.skills.games.FakeAgentBody
 import net.ccbluex.agent.skills.games.playerNamed
 import net.ccbluex.agent.v26_4_1.toAgent
+import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.isWall
@@ -110,6 +111,24 @@ class ChasersTest {
             level.playerNamed("Other$at", at).apply { addEffect(MobEffectInstance(MobEffects.SPEED, 200, 1)) }
         }
         assertTrue(fast > plain, "fast $fast, plain $plain")
+    }
+
+    @Test
+    fun `opponents already running get there sooner`() {
+        val standing = duelOn(Blocks.STONE)
+        val running = duelOn(Blocks.STONE) { level, at ->
+            level.playerNamed("Other$at", at.add(0.0, 0.0, 0.28)).apply { setPos(at.toMinecraft()) }
+        }
+        assertTrue(running > standing, "running $running, standing $standing")
+    }
+
+    @Test
+    fun `opponents that teleported start from a standstill`() {
+        val standing = duelOn(Blocks.STONE)
+        val teleported = duelOn(Blocks.STONE) { level, at ->
+            level.playerNamed("Other$at", at.add(0.0, 0.0, 20.0)).apply { setPos(at.toMinecraft()) }
+        }
+        assertEquals(standing, teleported)
     }
 
     @Test

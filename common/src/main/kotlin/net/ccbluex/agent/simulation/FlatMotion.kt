@@ -49,8 +49,14 @@ internal class FlatMotion(entity: LivingEntity, isSprinting: Boolean) {
      */
     fun tick(way: Vec3, isAirborne: Boolean): Vec3 {
         val push = frictionInfluencedSpeed(speed, blockFriction, !isAirborne, isSprinting) * input
+        return deltaMovement.add(way.scale(push.toDouble())).also { applyFriction(it, isAirborne) }
+    }
+
+    /**
+     * Goes on from a tick that moved it by [step].
+     */
+    fun applyFriction(step: Vec3, isAirborne: Boolean) {
         val friction = if (isAirborne) BASE_HORIZONTAL_AIR_DRAG else blockFriction * BASE_HORIZONTAL_AIR_DRAG
-        deltaMovement = deltaMovement.scale(friction.toDouble()).add(way.scale(push.toDouble()))
-        return deltaMovement
+        deltaMovement = step.scale(friction.toDouble())
     }
 }
