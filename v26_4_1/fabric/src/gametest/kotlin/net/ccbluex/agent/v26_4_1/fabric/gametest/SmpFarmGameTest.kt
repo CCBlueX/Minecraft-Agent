@@ -57,7 +57,7 @@ internal val smpFarm: GameTestScope.() -> Unit = smpScenarios(
     GameTestScope::cutsCropsAboveTheirRoots,
     GameTestScope::plantsNewRows,
     GameTestScope::emptiesAndFuelsASmelter,
-    GameTestScope::minesNetherOresAndChorus,
+    GameTestScope::digsOresAndAChorusFlower,
     GameTestScope::packsSpawnerDropsIntoAShulkerBox,
     GameTestScope::unpacksGoodsThatSellForMore,
 )
@@ -145,7 +145,7 @@ private fun GameTestScope.emptiesAndFuelsASmelter(agent: TestAgent) {
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-private fun GameTestScope.minesNetherOresAndChorus(agent: TestAgent) {
+private fun GameTestScope.digsOresAndAChorusFlower(agent: TestAgent) {
     clearArena("minecraft:netherrack")
     val quartz = BlockPos(2, -60, 0)
     val gold = BlockPos(2, -60, 1)
