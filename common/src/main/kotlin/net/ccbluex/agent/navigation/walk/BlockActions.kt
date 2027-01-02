@@ -181,6 +181,7 @@ internal class BlockActions(private val context: NavigationContext) {
 
     /**
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun breakTick(pos: BlockPos) {
         val state = level.getBlockState(pos)
@@ -189,7 +190,7 @@ internal class BlockActions(private val context: NavigationContext) {
             return
         }
 
-        targets.diggingSlot(state)?.let(body::selectHotbarSlot)
+        targets.diggingSlot(state)?.let { body.selectHotbarSlot(context.toHotbar(it) ?: return) }
 
         val reach = body.player.blockInteractionRange() + 1.0
         val hit = body.player.pick(body.sentRotation, reach)
