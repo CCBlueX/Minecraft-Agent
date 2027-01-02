@@ -45,7 +45,7 @@ import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.stations.Anvil
 import net.ccbluex.agent.skills.stations.Brewing
-import net.ccbluex.agent.skills.stations.VillagerTrades
+import net.ccbluex.agent.skills.stations.VillagerTrading
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
@@ -167,11 +167,11 @@ class SmpPaperHostLifecycleTest {
         val economy = EconomyOptions(fairValue = FairValueOptions(minSamples = 3, minDistinctSellers = 3))
         val hostConfig = SmpConfig(options.copy(economy = economy))
             .withParty(PartyOptions(Role.FARMER, trustedTeammates = setOf("PaperMate")))
-            .withStations(Brewing(minPerTarget = 2), VillagerTrades(maxTradesPerPass = 12), Anvil(maxLevelCost = 25))
+            .withStations(Brewing(minPerTarget = 2), VillagerTrading(maxTradesPerPass = 12), Anvil(maxLevelCost = 25))
         val own = hostConfig
             .withParty(PartyOptions(Role.TRADER, trustedTeammates = setOf("PaperAlly")))
             .withStash(StashState(BlockPos(90, 64, 90), BlockPos(91, 64, 90), isSealed = true))
-            .withStations(Brewing(minPerTarget = 3), VillagerTrades(maxEmeraldCost = 20), Anvil(maxLevelCost = 28))
+            .withStations(Brewing(minPerTarget = 3), VillagerTrading(maxEmeraldCost = 20), Anvil(maxLevelCost = 28))
         assertEquals(hostConfig.tasks.map { it.name }, own.tasks.map { it.name }, "each station is there once")
 
         val server = StubServer()
@@ -182,7 +182,7 @@ class SmpPaperHostLifecycleTest {
         assertEquals(Role.TRADER, smp.config.party.role)
         assertEquals(setOf("PaperAlly"), smp.config.party.trustedTeammates)
         assertEquals(BlockPos(91, 64, 90), smp.snapshot()?.bases?.stashes?.get(Level.OVERWORLD)?.chest)
-        assertTrue(smp.config.tasks.map { it.name }.containsAll(listOf("Brewing", "VillagerTrades", "Anvil")))
+        assertTrue(smp.config.tasks.map { it.name }.containsAll(listOf("Brewing", "VillagerTrading", "Anvil")))
         host.saveAll()
         host.close()
         assertTrue(host.fileFor("FullStackPaperBot").isFile)

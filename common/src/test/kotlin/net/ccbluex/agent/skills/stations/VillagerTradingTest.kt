@@ -53,7 +53,7 @@ import net.minecraft.world.item.enchantment.Enchantments as McEnchantments
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-class VillagerTradesTest {
+class VillagerTradingTest {
 
     @Test
     fun `turns farm goods into emeralds and those into books and diamond gear`() {
@@ -63,7 +63,7 @@ class VillagerTradesTest {
         repeat(4) { server.giveItem(Items.PAPER, 64) }
         server.giveItem(Item.of("book"), 4)
 
-        val hall = VillagerTrades(maxTradesPerPass = 24, maxEmeraldCost = 24)
+        val hall = VillagerTrading(maxTradesPerPass = 24, maxEmeraldCost = 24)
         val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(hall))
         server.runFor(smp, 220)
 
@@ -74,7 +74,7 @@ class VillagerTradesTest {
         assertTrue(books.size >= 2)
         assertTrue(gear.any { it.`is`(Items.DIAMOND_CHESTPLATE) }, "bought the chestplate")
         assertTrue(gear.any { it.`is`(Items.DIAMOND_SWORD) }, "bought the sword")
-        assertTrue(smp.done("VillagerTrades") >= 8, "made ${smp.done("VillagerTrades")} trades")
+        assertTrue(smp.done("VillagerTrading") >= 8, "made ${smp.done("VillagerTrading")} trades")
         assertEquals(0.0, server.spent, 1e-6, "left the same goods on the auctions")
     }
 
@@ -86,11 +86,11 @@ class VillagerTradesTest {
         server.villagers.spawnVillager(Vec3(302.5, 10.0, 300.5), listOf(sticks))
         server.villagers.spawnVillager(Vec3(300.5, 10.0, 302.5), listOf(stickOffer(maxUses = 2)))
 
-        val hall = VillagerTrades(maxTradesPerPass = 1, restockBackoffTicks = 1_200)
+        val hall = VillagerTrading(maxTradesPerPass = 1, restockBackoffTicks = 1_200)
         val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(hall))
         server.runFor(smp, 280)
 
-        assertEquals(2, smp.done("VillagerTrades"), "used up the villager that had stock")
+        assertEquals(2, smp.done("VillagerTrading"), "used up the villager that had stock")
         assertTrue(server.villagers.villagerOpens <= 4, "opened villagers ${server.villagers.villagerOpens} times")
         assertEquals(1, sticks.uses)
     }
@@ -107,7 +107,7 @@ class VillagerTradesTest {
             listOf(MockOffer(emeralds(12), McItemStack(Item.of("book").toMinecraft(), 1), mending.copy(), maxUses = 4)),
         )
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrades()))
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrading()))
         server.runFor(smp, 120)
 
         assertEquals(2, server.carried.count { it.`is`(Items.ENCHANTED_BOOK) }, "bought past the reserve")
@@ -129,7 +129,7 @@ class VillagerTradesTest {
             ),
         )
 
-        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrades()))
+        val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrading()))
         server.runFor(smp, 160)
 
         assertEquals(0, server.villagers.droppedOnClose, "dropped leftover payment items on close")

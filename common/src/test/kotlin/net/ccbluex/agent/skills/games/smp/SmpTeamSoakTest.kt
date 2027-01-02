@@ -31,7 +31,7 @@ import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.stations.Anvil
 import net.ccbluex.agent.skills.stations.Smithing
-import net.ccbluex.agent.skills.stations.VillagerTrades
+import net.ccbluex.agent.skills.stations.VillagerTrading
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Item
@@ -59,7 +59,7 @@ class SmpTeamSoakTest {
 
         team.play(300)
         val upgrading = team.farmerSmp
-        assertTrue(upgrading.done("VillagerTrades") >= 2, "traded with villagers")
+        assertTrue(upgrading.done("VillagerTrading") >= 2, "traded with villagers")
         assertTrue(upgrading.done("Anvil") >= 1, "merged the books")
         assertTrue(upgrading.done("Smithing") >= 1, "upgraded the sword")
         assertTrue(upgrading.done("PackingKitShulker") >= 1, "packed the spare kit")
@@ -242,7 +242,7 @@ private class SoakTeam(private val dir: File) {
     }
 
     private fun farmerStations() = listOf(
-        VillagerTrades(maxTradesPerPass = 8, restockBackoffTicks = 1_200),
+        VillagerTrading(maxTradesPerPass = 8, restockBackoffTicks = 1_200),
         Anvil(maxLevelCost = 25),
         Smithing(),
     )

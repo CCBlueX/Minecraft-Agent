@@ -5533,7 +5533,7 @@ public final class net/ccbluex/agent/skills/stations/Station$Companion {
 	public final fun ticking (Ljava/lang/String;Ljava/util/function/BiPredicate;Ljava/util/function/BiPredicate;)Lnet/ccbluex/agent/skills/stations/Station;
 }
 
-public final class net/ccbluex/agent/skills/stations/VillagerTrades : net/ccbluex/agent/skills/stations/Station {
+public final class net/ccbluex/agent/skills/stations/VillagerTrading : net/ccbluex/agent/skills/stations/Station {
 	public fun <init> ()V
 	public fun <init> (Lnet/ccbluex/agent/skills/market/Economy;)V
 	public fun <init> (Lnet/ccbluex/agent/skills/market/Economy;D)V

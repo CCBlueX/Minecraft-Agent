@@ -31,7 +31,7 @@ import net.ccbluex.agent.skills.stations.NetheriteCrafting
 import net.ccbluex.agent.skills.stations.Stasis
 import net.ccbluex.agent.skills.stations.StasisChamber
 import net.ccbluex.agent.skills.stations.Station
-import net.ccbluex.agent.skills.stations.VillagerTrades
+import net.ccbluex.agent.skills.stations.VillagerTrading
 import net.ccbluex.agent.tick.waitTicks
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.item.Enchantment
@@ -171,7 +171,7 @@ private fun GameTestScope.buysABookWithEarnedEmeralds(agent: TestAgent) {
     give("minecraft:book")
     ticks(6)
     try {
-        val trades = VillagerTrades(range = 6.0, maxTradesPerPass = 6, restockBackoffTicks = 1_200)
+        val trades = VillagerTrading(range = 6.0, maxTradesPerPass = 6, restockBackoffTicks = 1_200)
         val done = useStation(agent, trades, 900)
         check(done >= 2) { "Made $done trades, not 2" }
         check(carriedStacks(agent).any { Enchantment.of("mending") in it.storedEnchantments }) {

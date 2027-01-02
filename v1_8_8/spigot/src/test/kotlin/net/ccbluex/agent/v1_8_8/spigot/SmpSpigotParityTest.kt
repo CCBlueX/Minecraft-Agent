@@ -47,7 +47,7 @@ import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.PriceParser
 import net.ccbluex.agent.skills.stations.Anvil
 import net.ccbluex.agent.skills.stations.Brewing
-import net.ccbluex.agent.skills.stations.VillagerTrades
+import net.ccbluex.agent.skills.stations.VillagerTrading
 import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
@@ -178,7 +178,7 @@ class SmpSpigotParityTest {
 
     @Test
     fun `a config of its own gives a bot its party, stash and stations`(@TempDir dir: File) {
-        val hostConfig = configOf(PartyMarketLedger()).withStations(Brewing(), VillagerTrades(), Anvil())
+        val hostConfig = configOf(PartyMarketLedger()).withStations(Brewing(), VillagerTrading(), Anvil())
         val own = hostConfig
             .withParty(PartyOptions(Role.TRADER, trustedTeammates = setOf("LegacyMate")))
             .withStash(stash)
@@ -186,7 +186,7 @@ class SmpSpigotParityTest {
         val smp = host.play("LegacyTrader", own)
         assertEquals(Role.TRADER, smp.config.party.role)
         assertEquals(stash.chest, smp.session?.stash?.chest)
-        assertTrue(smp.config.tasks.map { it.name }.containsAll(listOf("Brewing", "VillagerTrades", "Anvil")))
+        assertTrue(smp.config.tasks.map { it.name }.containsAll(listOf("Brewing", "VillagerTrading", "Anvil")))
         host.saveAll()
         host.close()
         assertTrue(host.fileFor("LegacyTrader").isFile)

@@ -62,7 +62,7 @@ import net.ccbluex.agent.skills.stations.Smithing;
 import net.ccbluex.agent.skills.stations.Stasis;
 import net.ccbluex.agent.skills.stations.StasisChamber;
 import net.ccbluex.agent.skills.stations.Station;
-import net.ccbluex.agent.skills.stations.VillagerTrades;
+import net.ccbluex.agent.skills.stations.VillagerTrading;
 import net.ccbluex.agent.world.Level;
 import net.ccbluex.agent.world.item.ItemStack;
 import net.ccbluex.agent.world.item.Items;
@@ -160,7 +160,7 @@ class SmpPaperJavaInteropTest {
     void addsEveryBuiltInStation() {
         Stasis stasis = new Stasis(List.of(new StasisChamber("JavaAlly", new BlockPos(10, 64, 10))));
         Station[] stations = {
-            new Brewing(), new VillagerTrades(), new Anvil(), new Smithing(6.0, true), new Enchanting(),
+            new Brewing(), new VillagerTrading(), new Anvil(), new Smithing(6.0, true), new Enchanting(),
             new Grindstone(), new NetheriteCrafting(), stasis,
         };
         List<String> names = new SmpConfig().withStations(stations).getTasks().stream().map(Task::getName).toList();

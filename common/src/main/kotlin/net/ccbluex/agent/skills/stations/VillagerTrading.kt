@@ -60,7 +60,7 @@ import java.util.function.BooleanSupplier
  * @agent claude-opus-5-6
  */
 @ExperimentalAgentApi
-public class VillagerTrades @JvmOverloads constructor(
+public class VillagerTrading @JvmOverloads constructor(
     private val economy: Economy? = null,
     private val range: Double = 16.0,
     private val maxEmeraldCost: Int = 32,
@@ -69,7 +69,7 @@ public class VillagerTrades @JvmOverloads constructor(
     private val maxTradesPerPass: Int = 12,
     private val restockBackoffTicks: Int = 2_400,
 ) : Station {
-    override val name: String = "VillagerTrades"
+    override val name: String = "VillagerTrading"
 
     private val depletedAt = ConcurrentHashMap<UUID, Int>()
 
