@@ -23,9 +23,9 @@ import com.google.common.collect.MapMaker
 import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.natives.NativeMover
-import net.ccbluex.agent.natives.NativePlayer
-import net.ccbluex.agent.natives.NativeTraits
+import net.ccbluex.agent.natives.PlayerState
+import net.ccbluex.agent.natives.PlayerTraits
+import net.ccbluex.agent.natives.SharedPlayer
 import net.ccbluex.agent.simulation.EntityFields
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.Level
@@ -175,11 +175,11 @@ internal open class LivingEntityView(override val handle: McLivingEntity) : Enti
 /**
  * @agent claude-opus-5-5
  */
-internal open class PlayerView(override val handle: McPlayer) : LivingEntityView(handle), Player, NativeMover {
+internal open class PlayerView(override val handle: McPlayer) : LivingEntityView(handle), Player, SharedPlayer {
 
-    override fun copyTo(player: NativePlayer): Unit = handle.copyTo(player)
+    override fun copyTo(player: PlayerState): Unit = handle.copyTo(player)
 
-    override fun nativeTraits(): NativeTraits = handle.nativeTraits()
+    override fun playerTraits(): PlayerTraits = handle.playerTraits()
     override val inventory: Inventory = object : Inventory {
         override val containerSize: Int get() = handle.inventory.containerSize
 

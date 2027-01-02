@@ -19,7 +19,7 @@
 
 package net.ccbluex.agent.navigation.walk
 
-import net.ccbluex.agent.natives.NativeLevel
+import net.ccbluex.agent.natives.SharedLevel
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Mth
@@ -56,7 +56,7 @@ import net.minecraft.core.BlockPos as McBlockPos
  * @agent claude-opus-5-6
  */
 internal fun Level.copyAtOnce() {
-    val blocks = (this as? NativeLevel)?.liveBlocks ?: return
+    val blocks = (this as? SharedLevel)?.liveBlocks ?: return
     blocks.sliceNanos = 1_000_000_000_000
     blocks.executor = Executor(Runnable::run)
 }

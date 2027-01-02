@@ -18,7 +18,7 @@
  */
 package net.ccbluex.agent.skills.fight
 
-import net.ccbluex.agent.natives.NativeFighter
+import net.ccbluex.agent.natives.FightControl
 
 /**
  * What a host changed of [Tactics.DEFAULT]. The library has the built-in scores itself and only takes their weights; it
@@ -34,13 +34,13 @@ internal class HostScores(private val tactics: Tactics) {
     private fun <T> own(scores: List<Score<T>>, builtIn: List<Score<T>>): List<Score<T>> =
         scores.filter { score -> builtIn.none(score::isSameAs) }
 
-    fun weigh(fighter: NativeFighter) {
+    fun weigh(fighter: FightControl) {
         weigh(fighter, MOVES, tactics.moves, Moves.DEFAULT)
         weigh(fighter, TARGETS, tactics.targets, Opponents.DEFAULT)
         weigh(fighter, BLASTS, tactics.blasts, Blasts.DEFAULT)
     }
 
-    private fun <T> weigh(fighter: NativeFighter, kind: Int, scores: List<Score<T>>, builtIn: List<Score<T>>) {
+    private fun <T> weigh(fighter: FightControl, kind: Int, scores: List<Score<T>>, builtIn: List<Score<T>>) {
         for (score in builtIn) {
             val weight = scores.filter(score::isSameAs).sumOf { it.weight }
             if (weight != score.weight) fighter.weighScore(kind, score.name, weight / score.weight)

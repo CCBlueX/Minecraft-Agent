@@ -24,9 +24,9 @@ import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.fma
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativePassage
-import net.ccbluex.agent.natives.NativeSnapshot
-import net.ccbluex.agent.natives.nativeOrNull
+import net.ccbluex.agent.natives.SharedSnapshot
+import net.ccbluex.agent.natives.SteeredPassage
+import net.ccbluex.agent.natives.callOrNull
 import net.ccbluex.agent.pathfinder.flight.Route
 import net.ccbluex.agent.pathfinder.glide.Controls
 import net.ccbluex.agent.pathfinder.glide.Passage
@@ -55,7 +55,7 @@ internal class LivePassage(
 ) : Steering {
 
     private val kotlin = Passage(target, rockets, clearance, landsAtTarget) { Terrain.live(level()) }
-    private var native: NativePassage? = null
+    private var native: SteeredPassage? = null
     private var hasFailed = false
     private val margin = ceil(clearance) + NEAR
     private var copied: BlockRegion? = null
@@ -74,7 +74,7 @@ internal class LivePassage(
         followed = route to reachesTarget
         kotlin.follow(route, reachesTarget)
         if (native == null && !hasFailed && NativeLibrary.isAvailable) {
-            native = nativeOrNull { NativePassage(target, rockets, clearance, landsAtTarget) }
+            native = callOrNull { SteeredPassage(target, rockets, clearance, landsAtTarget) }
         }
         withNative { passage ->
             passage.landsAtTarget = landsAtTarget
@@ -109,13 +109,13 @@ internal class LivePassage(
         kotlin.follow(Route(position, rest, route.canReach), reachesTarget)
     }
 
-    private fun steer(passage: NativePassage, position: Vec3, deltaMovement: Vec3): Controls? {
+    private fun steer(passage: SteeredPassage, position: Vec3, deltaMovement: Vec3): Controls? {
         val reach = (deltaMovement.length() + FASTER).coerceIn(SLOWEST, FASTEST) * Passage.HORIZON_TICKS + margin
         val isCurrent = copied?.let { it.holds(position, reach) } == true && ticks - copiedAt < KEPT_TICKS
         if (!isCurrent) {
             val region = region(position, reach + AHEAD)
             val blocks = with(region) { level().snapshot(minX, minY, minZ, maxX, maxY, maxZ) }
-            passage.show(blocks as? NativeSnapshot ?: error("${blocks.javaClass.name} has no native copy"))
+            passage.show(blocks as? SharedSnapshot ?: error("${blocks.javaClass.name} has no native copy"))
             copied = region
             copiedAt = ticks
         }
@@ -126,9 +126,9 @@ internal class LivePassage(
     /**
      * What [use] gives; null from the first time the library fails.
      */
-    private fun <A : Any> withNative(use: (NativePassage) -> A?): A? {
+    private fun <A : Any> withNative(use: (SteeredPassage) -> A?): A? {
         val passage = native ?: return null
-        return nativeOrNull { use(passage) } ?: run {
+        return callOrNull { use(passage) } ?: run {
             hasFailed = true
             native = null
             null

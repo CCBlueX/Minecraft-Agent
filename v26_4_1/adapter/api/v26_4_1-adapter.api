@@ -1,4 +1,4 @@
-public final class net/ccbluex/agent/pathfinder/level/LevelSnapshot : net/ccbluex/agent/natives/NativeSnapshot, net/ccbluex/agent/v26_4_1/GameBlocks, net/ccbluex/agent/world/LevelBlocks {
+public final class net/ccbluex/agent/pathfinder/level/LevelSnapshot : net/ccbluex/agent/natives/SharedSnapshot, net/ccbluex/agent/v26_4_1/GameBlocks, net/ccbluex/agent/world/LevelBlocks {
 	public fun getBlockState (Lnet/ccbluex/agent/math/BlockPos;)Lnet/ccbluex/agent/world/block/BlockState;
 	public fun getBlocks ()Lnet/minecraft/world/level/BlockGetter;
 	public fun getHeight ()I

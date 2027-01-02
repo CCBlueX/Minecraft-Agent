@@ -20,14 +20,14 @@ package net.ccbluex.agent.navigation.run
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
-import net.ccbluex.agent.natives.NativeCourse
-import net.ccbluex.agent.natives.NativeEffort
-import net.ccbluex.agent.natives.NativeFinish
-import net.ccbluex.agent.natives.NativeMoves
-import net.ccbluex.agent.natives.NativePlayer
-import net.ccbluex.agent.natives.NativeRunSearch
-import net.ccbluex.agent.natives.NativeTurning
-import net.ccbluex.agent.natives.nativeRun
+import net.ccbluex.agent.natives.PlayerState
+import net.ccbluex.agent.natives.RunEffort
+import net.ccbluex.agent.natives.RunFinder
+import net.ccbluex.agent.natives.RunFinish
+import net.ccbluex.agent.natives.RunMoves
+import net.ccbluex.agent.natives.RunRequest
+import net.ccbluex.agent.natives.RunTurning
+import net.ccbluex.agent.natives.createRunFinder
 import net.ccbluex.agent.natives.toNative
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.safeFall
@@ -64,7 +64,7 @@ public class RunSearch internal constructor(
     private var ticksLeft = speedrun.thinkTicks
 
     @Volatile
-    private var native: NativeRunSearch<Run>? = null
+    private var native: RunFinder<Run>? = null
 
     @Volatile
     private var kotlin: RouteSearch? = null
@@ -106,10 +106,10 @@ public class RunSearch internal constructor(
                 RouteSearch(course, speedrun.threads, speedrun.budget, speedrun.seed, deadline).also { kotlin = it }
             }
             val found = goal?.let {
-                val course = course(start, yRot, it, maxFall, NativeTurning(maxTurn, first = 180f, viewStep), traits)
-                nativeRun(
+                val course = course(start, yRot, it, maxFall, RunTurning(maxTurn, first = 180f, viewStep), traits)
+                createRunFinder(
                     terrain.level, traits.toNative(canSprint = true), course,
-                    NativeEffort(speedrun.budget, threads, speedrun.seed, patience = 2),
+                    RunEffort(speedrun.budget, threads, speedrun.seed, patience = 2),
                     newKotlinSearch = newKotlinSearch,
                 ) { run -> Run.from(start, run) }
             }
@@ -138,17 +138,17 @@ public class RunSearch internal constructor(
         yRot: Float,
         goal: NearDestination,
         maxFall: Int,
-        turning: NativeTurning,
+        turning: RunTurning,
         traits: MotionTraits,
-    ): NativeCourse {
-        val player = NativePlayer().apply {
+    ): RunRequest {
+        val player = PlayerState().apply {
             pos = start
             deltaMovement = PlayerMotion.RESTING
             onGround = true
         }
         val isModern = traits.mechanics != Mechanics.V1_8
-        val moves = NativeMoves(canSwim = isModern, canClimb = isModern, maxDamage = maxFall - HARMLESS_FALL)
-        return NativeCourse(player, NativeFinish.Near(goal.center, goal.radius), yRot, mustStop = true, turning, moves)
+        val moves = RunMoves(canSwim = isModern, canClimb = isModern, maxDamage = maxFall - HARMLESS_FALL)
+        return RunRequest(player, RunFinish.Near(goal.center, goal.radius), yRot, mustStop = true, turning, moves)
     }
 
     /**

@@ -50,8 +50,8 @@ class LiveBlocksTest {
     private val level = TestLevel(TestWorld.flat().fill(12, 1, 0, 12, 3, 16))
 
     private val blocks: LiveBlocks by lazy {
-        (level.toAgent().snapshot(0, 0, 0, 16, 16, 16) as NativeSnapshot).toNative().close()
-        assertNotNull((level.toAgent() as NativeLevel).liveBlocks).also { it.executor = Executor(Runnable::run) }
+        (level.toAgent().snapshot(0, 0, 0, 16, 16, 16) as SharedSnapshot).toNative().close()
+        assertNotNull((level.toAgent() as SharedLevel).liveBlocks).also { it.executor = Executor(Runnable::run) }
     }
 
     private fun isBlocked(): Boolean? =

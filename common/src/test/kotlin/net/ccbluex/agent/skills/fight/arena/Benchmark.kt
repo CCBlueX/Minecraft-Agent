@@ -20,7 +20,7 @@
 package net.ccbluex.agent.skills.fight.arena
 
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeSnapshot
+import net.ccbluex.agent.natives.SharedSnapshot
 import net.ccbluex.agent.skills.TestInventories
 import net.ccbluex.agent.v26_4_1.toAgent
 import java.util.Locale
@@ -63,7 +63,7 @@ fun main(args: Array<String>) {
  * @agent claude-opus-5-6
  */
 private fun makeRegistry(arena: Arena) {
-    (arena.level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as NativeSnapshot).registry
+    (arena.level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as SharedSnapshot).registry
 }
 
 private fun row(name: String, bouts: List<Bout>): String {

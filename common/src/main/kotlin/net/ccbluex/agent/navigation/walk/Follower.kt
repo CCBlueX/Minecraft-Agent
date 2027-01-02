@@ -24,7 +24,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.getDirectionalInputTowards
 import net.ccbluex.agent.math.horizontalDistanceTo
-import net.ccbluex.agent.natives.NativeStatus
+import net.ccbluex.agent.natives.WalkStatus
 import net.ccbluex.agent.navigation.FollowState
 import net.ccbluex.agent.navigation.MovementKeys
 import net.ccbluex.agent.navigation.NavigationContext
@@ -162,28 +162,28 @@ internal class Follower(
         val isTaken = actions.isActive && !actions.isGuided || step != null && actions.awaitsAnswer(step)
         if (step == null || isTaken || needsAir) return null
         val status = route.path?.let { native.tick(keys, frameYRot, it, route.index) }
-        if (status != null && status != NativeStatus.CUT) route.skipTo(native.index)
+        if (status != null && status != WalkStatus.CUT) route.skipTo(native.index)
         return when (status) {
-            NativeStatus.MOVING, NativeStatus.ARRIVED -> {
+            WalkStatus.MOVING, WalkStatus.ARRIVED -> {
                 val aim = native.aim
                 if (aim == null) actions.idle() else actions.guide(step.to, aim)
                 bridgeLine = null
                 movement = native.movement
                 when {
-                    status == NativeStatus.ARRIVED -> FollowState.FINISHED
+                    status == WalkStatus.ARRIVED -> FollowState.FINISHED
                     aim != null -> FollowState.ACTING
                     else -> FollowState.WALKING
                 }
             }
-            NativeStatus.STUCK -> {
+            WalkStatus.STUCK -> {
                 standStill(keys)
                 giveUp(route.step ?: step)
             }
-            NativeStatus.CUT -> {
+            WalkStatus.CUT -> {
                 tickStep(keys, frameYRot)
                 giveUp(native.cut ?: step)
             }
-            NativeStatus.BLOCKED, NativeStatus.LOST, null -> null
+            WalkStatus.BLOCKED, WalkStatus.LOST, null -> null
         }
     }
 

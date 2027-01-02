@@ -20,19 +20,19 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.Candidate
+import net.ccbluex.agent.natives.FightControl
+import net.ccbluex.agent.natives.FightStep
 import net.ccbluex.agent.natives.LiveBlocks
-import net.ccbluex.agent.natives.NativeActions
-import net.ccbluex.agent.natives.NativeCandidate
 import net.ccbluex.agent.natives.NativeException
-import net.ccbluex.agent.natives.NativeFighter
-import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeMover
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeSenses
-import net.ccbluex.agent.natives.NativeSnapshot
-import net.ccbluex.agent.natives.NativeStep
-import net.ccbluex.agent.natives.NativeUse
+import net.ccbluex.agent.natives.PlayerActions
+import net.ccbluex.agent.natives.PlayerSenses
+import net.ccbluex.agent.natives.SharedLevel
+import net.ccbluex.agent.natives.SharedPlayer
+import net.ccbluex.agent.natives.SharedSnapshot
+import net.ccbluex.agent.natives.UseItemResult
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.simulation.SimulationHooks
 import net.ccbluex.agent.skills.Agent
@@ -56,15 +56,15 @@ import kotlin.math.max
  *
  * @agent claude-opus-5-6
  */
-internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, NativeActions {
+internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, PlayerActions {
     private val body get() = kotlin.body
     private val player get() = body.player
     override val rules: Rules get() = kotlin.rules
     private val lists = HostScores(kotlin.tactics)
 
     private var engaged: LivingEntity? = null
-    private var registry: NativeRegistry? = null
-    private var fighter: NativeFighter? = null
+    private var registry: BlockRegistry? = null
+    private var fighter: FightControl? = null
     private var isFighting = false
     private var isHurt = false
     private var hurtAt = Long.MIN_VALUE / 2
@@ -145,12 +145,12 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
      * The blocks the library fights on. Without a route search before it, the first call has their registry made.
      */
     private fun blocks(agent: Agent): LiveBlocks? {
-        val level = body.level as? NativeLevel ?: return null
+        val level = body.level as? SharedLevel ?: return null
         level.liveBlocks?.let { return it }
         if (isPreparing) return null
         isPreparing = true
         val at = player.blockPosition()
-        val snapshot = body.level.snapshot(at.x, at.y, at.z, at.x, at.y, at.z) as? NativeSnapshot ?: return null
+        val snapshot = body.level.snapshot(at.x, at.y, at.z, at.x, at.y, at.z) as? SharedSnapshot ?: return null
         runAsync { snapshot.registry }.exceptionally { failure ->
             agent.logger.warn("The native library cannot fight on these blocks", failure)
             null
@@ -159,7 +159,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
     }
 
     private fun canFight(): Boolean {
-        if (hasFailed || !NativeLibrary.isAvailable || body.player !is NativeMover) return false
+        if (hasFailed || !NativeLibrary.isAvailable || body.player !is SharedPlayer) return false
         if (ticks % KIT_TICKS == 1L) needsKotlin = hasKotlinKit()
         val area = rules.area
         return !needsKotlin && body.simulationHooks === SimulationHooks.VANILLA &&
@@ -188,9 +188,9 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
         val fighter = fighter(blocks.registry)
         val isEating = agent.skills.eat?.wantsToEat == true
         fighter.senses.show(player, near.values)
-        (player as NativeMover).let {
+        (player as SharedPlayer).let {
             it.copyTo(fighter.body.player)
-            it.nativeTraits().write(fighter.body.traits)
+            it.playerTraits().write(fighter.body.traits)
         }
         fighter.body.setView(body.sentRotation, body.movementYRot, BLOCK_REACH)
         fighter.stand(
@@ -205,25 +205,25 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
         )
         isFighting = true
         when (fighter.tick(terrain)) {
-            NativeStep.STAND -> letGo()
-            NativeStep.PRESS -> press(agent, fighter)
-            NativeStep.CHASE -> agent.walkTo(fighter.chase, CHASE_RADIUS)
+            FightStep.STAND -> letGo()
+            FightStep.PRESS -> press(agent, fighter)
+            FightStep.CHASE -> agent.walkTo(fighter.chase, CHASE_RADIUS)
         }
         if (!isEating) held?.let(body::selectHotbarSlot)
     }
 
-    private fun press(agent: Agent, fighter: NativeFighter) {
+    private fun press(agent: Agent, fighter: FightControl) {
         agent.press(fighter.body.input(body.inputYRot), exact = false)
         val purpose = if (fighter.body.isFlick) LookPurpose.STEER else LookPurpose.AIM
         fighter.body.look?.let { body.look(it, purpose) }
     }
 
-    private fun fighter(registry: NativeRegistry): NativeFighter {
+    private fun fighter(registry: BlockRegistry): FightControl {
         fighter?.takeIf { this.registry === registry }?.let { return it }
         this.registry = registry
         val rules = rules.copy(oldCombat = kotlin.cpsMode)
         val seed = kotlin.random.nextLong()
-        return NativeFighter(NativeSenses(registry), this, kotlin.skillLevel, kotlin.personality, rules, seed).also {
+        return FightControl(PlayerSenses(registry), this, kotlin.skillLevel, kotlin.personality, rules, seed).also {
             lists.weigh(it)
             fighter = it
         }
@@ -294,13 +294,13 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
 
     override fun swing(): Unit = body.swing(InteractionHand.MAIN_HAND)
 
-    override fun useItem(hand: InteractionHand): NativeUse {
+    override fun useItem(hand: InteractionHand): UseItemResult {
         val isHeld = player.getItemInHand(hand).isHeldToUse()
         val isUsed = if (isHeld) body.startUsingItem(hand) else body.useItem(hand)
         return when {
-            !isUsed -> NativeUse.REFUSED
-            isHeld || body.isUsingItem -> NativeUse.HELD
-            else -> NativeUse.DONE
+            !isUsed -> UseItemResult.REFUSED
+            isHeld || body.isUsingItem -> UseItemResult.HELD
+            else -> UseItemResult.DONE
         }
     }
 
@@ -314,7 +314,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
 
     override fun releaseItem(): Unit = body.releaseUsingItem()
 
-    override fun score(kind: Int, index: Int, candidate: NativeCandidate): Double {
+    override fun score(kind: Int, index: Int, candidate: Candidate): Double {
         val entity = near[candidate.entity] as? LivingEntity ?: return 0.0
         return when (kind) {
             HostScores.MOVES -> lists.moves[index].of(move(candidate, entity))
@@ -333,7 +333,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
         }
     }
 
-    private fun move(candidate: NativeCandidate, target: LivingEntity): Move {
+    private fun move(candidate: Candidate, target: LivingEntity): Move {
         val situation = situation?.takeIf { it.target === target } ?: Situation(
             body.level, rules, target, others(target), candidate.distance, candidate.has(0),
             listOfNotNull(kotlin.footwork.blastThreat(player.position(), target)),

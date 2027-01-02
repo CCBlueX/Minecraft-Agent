@@ -21,7 +21,7 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeSnapshot
+import net.ccbluex.agent.natives.SharedSnapshot
 import net.ccbluex.agent.navigation.TestBody
 import net.ccbluex.agent.navigation.walk.copyAtOnce
 import net.ccbluex.agent.pathfinder.TestLevel
@@ -83,7 +83,7 @@ class NativeFightTest {
         val pressed get() = backing.pressed
 
         init {
-            (level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as NativeSnapshot).registry
+            (level.toAgent().snapshot(0, 0, 0, 0, 0, 0) as SharedSnapshot).registry
             level.toAgent().copyAtOnce()
             fight.engage(target)
             fight.damaged(agent, weak.toAgent())
