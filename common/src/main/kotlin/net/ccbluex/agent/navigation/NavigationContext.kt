@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.navigation
 
+import net.ccbluex.agent.world.entity.Inventory
 import org.slf4j.Logger
 import java.util.Random
 
@@ -63,4 +64,19 @@ internal class NavigationContext(
      */
     val canClickInventory: Boolean
         get() = !isMoving && !body.player.isSprinting
+
+    /**
+     * The hotbar slot that has what lies in inventory [slot], swapped in if need be; null while the player has to
+     * stop for that.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun toHotbar(slot: Int): Int? {
+        if (Inventory.isHotbarSlot(slot)) return slot
+        if (!canClickInventory) {
+            shouldStand = true
+            return null
+        }
+        return body.player.inventory.suitableHotbarSlot.also { body.swapWithHotbar(slot, it) }
+    }
 }
