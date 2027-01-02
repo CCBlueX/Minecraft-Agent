@@ -77,6 +77,7 @@ struct Times {
 async fn walk(bot: Client, index: usize, console: Console, times: Times) -> (usize, usize) {
     let (x, z) = place(index, 0);
     let name = bot_name(index);
+    console.run(&format!("team join swarm {name}"));
     console.run(&format!("tp {name} {x}.5 {GROUND} {z}.5 0 0"));
     sleep(times.start.saturating_duration_since(Instant::now())).await;
     let corrections = || bot.component::<Corrections>().map_or(0, |count| count.0);
@@ -131,6 +132,8 @@ async fn a_swarm_walks() {
     for group in 0..count.div_ceil(GROUP) {
         build_maze(&server.console, group as i32 * 256);
     }
+    server.console.run("team add swarm");
+    server.console.run("team modify swarm collisionRule never");
     let before = Use::now();
     let joining = Duration::from_secs(10 + count as u64 / 5);
     let start = Instant::now() + joining;
