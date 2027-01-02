@@ -21,8 +21,10 @@ package net.ccbluex.agent.skills.games.smp
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.launch
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.skills.market.Arbitrage
 import net.ccbluex.agent.skills.market.BuyOrder
@@ -30,6 +32,7 @@ import net.ccbluex.agent.skills.market.Economy
 import net.ccbluex.agent.skills.market.SaleChannel
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.market.Trading
+import net.ccbluex.agent.tick.TickScope
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.world.level.block.Blocks as McBlocks
 
@@ -219,6 +222,28 @@ class SmpTradingTest {
         server.runFor(smp, 80)
         assertTrue(smp.done("ScanningMarket") > scansBefore, "never ran a second market scan")
         assertTrue(smp.running.economy?.listings.orEmpty().isEmpty(), "kept stale listings after an empty scan")
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `does not open the shop for an auction listing without an auction house`() {
+        val server = MockSmpServer(startingBalance = 2_000.0).livingAt(HOME)
+        val listing = auction("ah-only", Items.DIAMOND, 1, 100.0, "Seller")
+        val noAuction = object : Senses by server.senses {
+            override val commands: Commands = Commands(market = MarketCommands(shop = "/shop", auction = null))
+        }
+        val session = Session(server.agent, noAuction, SmpConfig(options = quickOptions()))
+        val scope = TickScope()
+        var bought = true
+        val job = scope.launch { bought = session.buy(listing) }
+        repeat(20) {
+            if (job.isCompleted) return@repeat
+            server.tick()
+            scope.tick()
+        }
+        assertFalse(bought)
+        assertTrue("/shop" !in server.commandLog, "opened /shop for an auction listing: ${server.commandLog}")
+        assertEquals(1, session.trader.market.invalidated, "would pick the same listing again")
     }
 
     private companion object {

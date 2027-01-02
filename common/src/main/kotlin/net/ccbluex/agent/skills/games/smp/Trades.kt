@@ -51,7 +51,11 @@ import net.ccbluex.agent.world.item.Item
 internal suspend fun Session.buy(listing: Listing): Boolean {
     val market = senses.commands.market
     val isAuction = listing.source == ListingSource.AUCTION
-    val command = (if (isAuction) market.auction else null) ?: market.shop ?: return false
+    val command = if (isAuction) market.auction else market.shop
+    if (command == null) {
+        trader.market.block(listing.id)
+        return false
+    }
     val item = ItemMatch.of(listing.stack.item)
     if (isAuction && config.ledger?.claim(listing, name, marketTicks) == false) return false
     trader.market.attempt(listing.id)
