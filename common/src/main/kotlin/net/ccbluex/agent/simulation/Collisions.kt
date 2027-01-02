@@ -194,22 +194,13 @@ private fun PlayerMotion.stepUp(
  *
  * @agent claude-opus-5-5
  * @agent claude-fable-5-2
+ * @agent claude-opus-5-6
  */
 internal fun PlayerMotion.canFall(dx: Double, dz: Double, depth: Double): Boolean {
     val minX = x - HALF_WIDTH + EDGE_INSET + dx
     val minZ = z - HALF_WIDTH + EDGE_INSET + dz
     val width = 2 * (HALF_WIDTH - EDGE_INSET)
-    val probe = AABB(minX, y - depth - EDGE_INSET, minZ, minX + width, y, minZ + width)
-    for (bx in Mth.floor(probe.minX)..Mth.floor(probe.maxX)) {
-        for (bz in Mth.floor(probe.minZ)..Mth.floor(probe.maxZ)) {
-            for (by in Mth.floor(probe.minY) - 1..Mth.floor(probe.maxY)) {
-                if (colliders.intersects(bx, by, bz, probe)) {
-                    return false
-                }
-            }
-        }
-    }
-    return true
+    return isFree(AABB(minX, y - depth - EDGE_INSET, minZ, minX + width, y, minZ + width))
 }
 
 /**
