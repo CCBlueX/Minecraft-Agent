@@ -35,9 +35,9 @@ pub use table::{Table, duels};
 
 use super::{CHARGED_ANCHOR, PLANKS, world};
 use crate::math::{BlockPos, DVec3};
-use crate::navigation::Rotation;
+use crate::navigation::{Body as _, Rotation};
 use crate::pathfinder::terrain::{Passage, Rules, Terrain};
-use crate::skills::Agent;
+use crate::skills::{Agent, Body as _};
 use crate::world::{Mechanics, World};
 use fastrand::Rng;
 use fighter::Deed;
@@ -191,7 +191,10 @@ impl Arena {
 
     fn perform(&mut self, index: usize, aim: Rotation, deed: Deed) {
         match deed {
-            Deed::Attack(target) => self.attack(index, aim, target),
+            Deed::Attack(target) => {
+                debug_assert!(self.reaches(index, aim, target), "a hit out of reach");
+                self.attack(index, aim, target);
+            }
             Deed::Shoot(drawn) => self.shoot(index, aim, drawn),
             Deed::Throw(kind, effects) => self.throw(index, aim, kind, effects),
             Deed::SetBlock(pos, state) => self.set_block(pos, state),
@@ -207,6 +210,17 @@ impl Arena {
                 self.explode(pos.as_dvec3() + 0.5, 5.0, index);
             }
         }
+    }
+
+    fn reaches(&self, index: usize, aim: Rotation, target: i32) -> bool {
+        self.fighter(index, |fighter| {
+            let eye = fighter.player.eye(fighter.motion());
+            let target = fighter.entities.iter().find(|other| other.id == target);
+            target.is_some_and(|target| {
+                let end = eye + aim.view() * fighter.attack_reach();
+                target.bounds.contains(eye) || target.bounds.clip(eye, end).is_some()
+            })
+        })
     }
 
     fn look_around(&self, index: usize) {

@@ -196,9 +196,10 @@ internal class Striking(private val fight: BuiltInFight) {
         return player.deltaMovement.y >= 0 || player.fallDistance <= 0
     }
 
+    /** @agent claude-opus-5-6 */
     private fun canHit(target: LivingEntity): Boolean =
         fight.inReach(target) && fight.aimedAt(target) && fight.hasLineOfSight(target) &&
-            fight.navigator.canHit(target) && body.picks(target, fight.maxReach() + 3.0)
+            fight.navigator.canHit(target) && body.picks(target, fight.maxReach())
 
     private fun startCritJump(tick: Long) {
         fight.jump = true
@@ -230,9 +231,10 @@ internal class Striking(private val fight: BuiltInFight) {
      * anticheats flag.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun strike(entity: Entity) {
-        if (!fight.navigator.canHit(entity) || !body.picks(entity, fight.maxReach() + 3.0)) return
+        if (!fight.navigator.canHit(entity) || !body.picks(entity, fight.maxReach())) return
         val tick = fight.tick
         val living = entity as? LivingEntity
         if (living != null && (living === fight.target || living === fight.focus || living in fight.flankers)) {

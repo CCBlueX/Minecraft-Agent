@@ -215,8 +215,7 @@ impl<'a> Scene<'a> {
 
     pub fn can_hit(&self, bounds: &Aabb, reach: f64) -> bool {
         let view = self.body.rotation().view();
-        let is_near = self.eye.distance(nearest_point(bounds, self.eye)) <= reach;
-        is_near && can_hit(self.region(), self.eye, view, reach + 3.0, bounds)
+        can_hit(self.region(), self.eye, view, reach, bounds)
     }
 
     pub fn look(&mut self, aim: Rotation, pace: Pace) {
