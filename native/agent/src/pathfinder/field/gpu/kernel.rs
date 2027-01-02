@@ -18,6 +18,7 @@
  */
 
 use super::Flood;
+use super::starts::{Start, Starts};
 use bytemuck::{Pod, Zeroable, bytes_of, cast_slice};
 use std::num::NonZeroU64;
 use std::ops::Range;
@@ -25,13 +26,13 @@ use wgpu::{
     BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayout, BindGroupLayoutDescriptor,
     BindGroupLayoutEntry, BindingResource, BindingType, Buffer, BufferBinding, BufferBindingType,
     BufferDescriptor, BufferUsages, ComputePipeline, ComputePipelineDescriptor, Device, Features,
-    PipelineLayoutDescriptor, QuerySet, QuerySetDescriptor, QueryType, ShaderModuleDescriptor,
-    ShaderStages, include_wgsl,
+    PipelineLayoutDescriptor, QuerySet, QuerySetDescriptor, QueryType, ShaderModule, ShaderStages,
+    include_wgsl,
     util::{BufferInitDescriptor, DeviceExt},
 };
 
 pub(super) const MAX_ROUNDS: u32 = 128;
-pub(super) const HEADER: u64 = 16;
+pub(super) const HEADER: u64 = 32;
 pub(super) const DISPATCH: u64 = 12;
 const STATE: u64 = 24;
 
@@ -45,14 +46,23 @@ struct Round {
     end_brick: u32,
     ticket: u32,
     slot: u32,
-    rest: [u32; 3],
+    first_start: u32,
+    end_start: u32,
+    rest: u32,
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn rounds(flood: &Flood, numbers: Range<u32>, ticket: u32, stride: u32) -> Vec<u8> {
+pub(super) fn rounds(
+    flood: &Flood,
+    starts: &Starts,
+    numbers: Range<u32>,
+    ticket: u32,
+    stride: u32,
+) -> Vec<u8> {
     let (end_brick, end_cell) = flood.end();
     let mut bytes = vec![0; numbers.len() * stride as usize];
     for (slot, number) in numbers.enumerate() {
+        let joining = starts.of(number);
         let round = Round {
             size: flood.open.size().to_array().map(i32::cast_unsigned),
             number,
@@ -60,7 +70,9 @@ pub(super) fn rounds(flood: &Flood, numbers: Range<u32>, ticket: u32, stride: u3
             end_brick: end_brick as u32,
             ticket,
             slot: slot as u32,
-            rest: [0; 3],
+            first_start: joining.start,
+            end_start: joining.end,
+            rest: 0,
         };
         let place = slot * stride as usize;
         bytes[place..place + size_of::<Round>()].copy_from_slice(bytes_of(&round));
@@ -112,7 +124,8 @@ fn round_size() -> Option<NonZeroU64> {
 /// @agent claude-opus-5-6
 fn pipeline(
     device: &Device,
-    source: ShaderModuleDescriptor,
+    module: &ShaderModule,
+    entry_point: &str,
     layouts: &[Option<&BindGroupLayout>],
 ) -> ComputePipeline {
     device.create_compute_pipeline(&ComputePipelineDescriptor {
@@ -122,8 +135,8 @@ fn pipeline(
             bind_group_layouts: layouts,
             immediate_size: 0,
         })),
-        module: &device.create_shader_module(source),
-        entry_point: Some("main"),
+        module,
+        entry_point: Some(entry_point),
         compilation_options: Default::default(),
         cache: None,
     })
@@ -132,6 +145,7 @@ fn pipeline(
 /// @agent claude-opus-5-6
 #[derive(Debug)]
 pub(super) struct Kernel {
+    pub join: ComputePipeline,
     pub flood: ComputePipeline,
     pub gather: ComputePipeline,
     pub stride: u32,
@@ -145,17 +159,17 @@ pub(super) struct Kernel {
 impl Kernel {
     pub fn new(device: &Device) -> Self {
         use Access::{Read, Write};
-        let fixed = layout(device, &[Read, Write, Access::Round]);
+        let fixed = layout(device, &[Read, Write, Access::Round, Read]);
         let side = layout(device, &[Read, Read, Write, Write, Write]);
         let gathered = layout(device, &[Read, Read, Write, Access::Round]);
         let has_times = device.features().contains(Features::TIMESTAMP_QUERY);
+        let flood = device.create_shader_module(include_wgsl!("flood.wgsl"));
+        let gather = device.create_shader_module(include_wgsl!("gather.wgsl"));
+        let sides = [Some(&fixed), Some(&side)];
         Self {
-            flood: pipeline(
-                device,
-                include_wgsl!("flood.wgsl"),
-                &[Some(&fixed), Some(&side)],
-            ),
-            gather: pipeline(device, include_wgsl!("gather.wgsl"), &[Some(&gathered)]),
+            join: pipeline(device, &flood, "join", &sides),
+            flood: pipeline(device, &flood, "flood", &sides),
+            gather: pipeline(device, &gather, "gather", &[Some(&gathered)]),
             stride: device
                 .limits()
                 .min_uniform_buffer_offset_alignment
@@ -196,11 +210,12 @@ fn buffer(device: &Device, size: u64, usage: BufferUsages) -> Buffer {
 pub(super) struct Buffers {
     pub count: u64,
     pub tiles: u64,
+    pub room: u64,
     pub open: Buffer,
+    pub starts: Buffer,
     pub notes: Buffer,
     pub rounds: Buffer,
     pub states: [Buffer; 2],
-    pub lists: [Buffer; 2],
     pub dispatches: [Buffer; 2],
     pub dispatch: Buffer,
     pub planes: Buffer,
@@ -211,11 +226,14 @@ pub(super) struct Buffers {
 }
 
 impl Buffers {
-    pub fn largest(count: u64, tiles: u64) -> u64 {
-        (count * STATE).max(HEADER + tiles * 1028)
+    pub fn largest(count: u64, tiles: u64, room: u64) -> u64 {
+        let starts = room * size_of::<Start>() as u64;
+        let notes = HEADER + tiles * 8 + count * 4;
+        let result = HEADER * 2 + tiles * 1028;
+        (count * STATE).max(notes).max(result).max(starts)
     }
 
-    pub fn new(device: &Device, kernel: &Kernel, count: u64, tiles: u64) -> Self {
+    pub fn new(device: &Device, kernel: &Kernel, count: u64, tiles: u64, room: u64) -> Self {
         let storage = |size| {
             let usage = BufferUsages::STORAGE | BufferUsages::COPY_SRC;
             buffer(device, size, usage)
@@ -236,7 +254,8 @@ impl Buffers {
             })
         };
         let open = storage(count * 8);
-        let notes = storage(HEADER + tiles * 8);
+        let starts = storage(room * size_of::<Start>() as u64);
+        let notes = storage(HEADER + tiles * 8 + count * 4);
         let planes = storage(tiles * 1024);
         let rounds = buffer(
             device,
@@ -257,6 +276,7 @@ impl Buffers {
             open.as_entire_binding(),
             notes.as_entire_binding(),
             round.clone(),
+            starts.as_entire_binding(),
         ];
         let fixed = group(&kernel.fixed, &fixed);
         let sides = [0, 1].map(|from| {
@@ -281,13 +301,14 @@ impl Buffers {
         Self {
             count,
             tiles,
+            room,
+            starts,
             result: buffer(device, 2 * HEADER + tiles * 1028, BufferUsages::MAP_READ),
             dispatch: buffer(device, DISPATCH, BufferUsages::COPY_SRC),
             open,
             notes,
             rounds,
             states,
-            lists,
             dispatches,
             planes,
             fixed,

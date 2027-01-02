@@ -89,13 +89,13 @@ public enum class BlockFlag {
  */
 @InternalAgentApi
 public class BlockEntry(
-    internal val kinds: Set<BlockKind>,
-    internal val movementKinds: Set<MovementKind>,
-    internal val friction: Float,
-    internal val speedFactor: Float,
-    internal val jumpFactor: Float,
-    internal val bounceRestitution: Float,
-    internal val fallDistanceReduction: Float,
+    public val kinds: Set<BlockKind>,
+    public val movementKinds: Set<MovementKind>,
+    public val friction: Float,
+    public val speedFactor: Float,
+    public val jumpFactor: Float,
+    public val bounceRestitution: Float,
+    public val fallDistanceReduction: Float,
 )
 
 /**
@@ -105,15 +105,15 @@ public class BlockEntry(
  */
 @InternalAgentApi
 public class BlockStateEntry(
-    internal val block: Int,
-    internal val toggled: Int,
-    internal val collisionShape: BlockShape,
-    internal val outlineShape: BlockShape,
-    internal val flags: Set<BlockFlag>,
-    internal val fluid: FluidState,
-    internal val sturdyFaces: Set<Direction>,
-    internal val facing: Direction?,
-    internal val destroySpeed: Float,
+    public val block: Int,
+    public val toggled: Int,
+    public val collisionShape: BlockShape,
+    public val outlineShape: BlockShape,
+    public val flags: Set<BlockFlag>,
+    public val fluid: FluidState,
+    public val sturdyFaces: Set<Direction>,
+    public val facing: Direction?,
+    public val destroySpeed: Float,
 )
 
 /**

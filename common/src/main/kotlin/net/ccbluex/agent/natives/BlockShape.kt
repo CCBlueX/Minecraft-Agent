@@ -29,7 +29,7 @@ import java.lang.foreign.MemorySegment
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class BlockShape(internal val boxes: DoubleArray, internal val coords: List<DoubleArray> = NO_GRID) {
+public class BlockShape(public val boxes: DoubleArray, public val coords: List<DoubleArray> = NO_GRID) {
 
     init {
         require(boxes.size % BOX == 0) { "A shape needs six numbers per box" }

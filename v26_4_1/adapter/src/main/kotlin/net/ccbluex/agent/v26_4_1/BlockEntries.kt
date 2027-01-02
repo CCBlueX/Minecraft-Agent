@@ -61,14 +61,18 @@ import net.minecraft.world.phys.shapes.VoxelShape as McVoxelShape
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun blockRegistry(): BlockRegistry {
-    val blocks = BuiltInRegistries.BLOCK.toList()
+public fun blockRegistry(): BlockRegistry =
+    BlockRegistry(MovementRules.V26_4_1, BuiltInRegistries.BLOCK.map(::blockEntry), blockStateEntries())
+
+/**
+ * @agent claude-opus-5-6
+ */
+internal fun blockStateEntries(): List<BlockStateEntry> {
     val indices = IdentityHashMap<Block, Int>()
-    blocks.forEachIndexed { index, block -> indices[block] = index }
+    BuiltInRegistries.BLOCK.forEachIndexed { index, block -> indices[block] = index }
     val shapes = IdentityHashMap<McVoxelShape, BlockShape>()
     fun shape(shape: McVoxelShape) = shapes.getOrPut(shape) { shape.toNative() }
-
-    val states = Block.BLOCK_STATE_REGISTRY.map { state ->
+    return Block.BLOCK_STATE_REGISTRY.map { state ->
         BlockStateEntry(
             block = indices.getValue(state.block),
             toggled = Block.getId(if (state.hasProperty(OPEN)) state.cycle(OPEN) else state),
@@ -84,7 +88,6 @@ public fun blockRegistry(): BlockRegistry {
             destroySpeed = state.getDestroySpeed(EmptyBlockGetter.INSTANCE, McBlockPos.ZERO),
         )
     }
-    return BlockRegistry(MovementRules.V26_4_1, blocks.map(::blockEntry), states)
 }
 
 /**
@@ -109,7 +112,7 @@ private val OPEN = BlockStateProperties.OPEN
 /**
  * @agent claude-opus-5-6
  */
-private fun blockEntry(block: Block) = BlockEntry(
+internal fun blockEntry(block: Block) = BlockEntry(
     kinds = block.toAgent().kinds,
     movementKinds = movementKinds(block),
     friction = block.friction,

@@ -32,6 +32,7 @@ import kotlin.math.ceil
  * Emits climbing moves up and down ladders or vines, pillaring up, digging down, and crouch-level moves.
  *
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 internal fun Moves.climb() {
     val (x, y, z) = from
@@ -49,8 +50,8 @@ internal fun Moves.climb() {
     } else if (!fromStands && terrain.isPassable(x, y - 1, z)) {
         val landing = nodes.landing(x, y - 1, z, fromHeight) ?: return
         val blocks = ceil(landing.drop).toInt()
-        val bounce = Costs.bounce(nodes.floorBlock(x, z, fromHeight - landing.drop), blocks)
-        emit(x, landing.y, z, Move.FALL, Costs.fall(blocks) + bounce + landing.damage * Costs.HURT)
+        val landingCost = Costs.landing(nodes.floorBlock(x, z, fromHeight - landing.drop), landing.drop)
+        emit(x, landing.y, z, Move.FALL, Costs.fall(blocks) + landingCost + landing.damage * Costs.HURT)
     }
 }
 

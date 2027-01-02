@@ -37,7 +37,7 @@ use minecraft_agent::simulation::Pitch;
 use minecraft_agent::testing::{AIR, STONE, world};
 use minecraft_agent::world::Mechanics;
 use std::mem::{offset_of, size_of};
-use std::ptr::null_mut;
+use std::ptr::{null, null_mut};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -102,7 +102,17 @@ fn flies_around_a_wall() {
         let mut flight = null_mut();
         unsafe {
             let status = if is_airway {
-                ma_airway_new(&terrain, fields, 1.0, &QUERY, &GOAL, &raw mut flight)
+                let kept = [START, GOAL.center];
+                ma_airway_new(
+                    &terrain,
+                    fields,
+                    1.0,
+                    &QUERY,
+                    &GOAL,
+                    kept.as_ptr(),
+                    2,
+                    &raw mut flight,
+                )
             } else {
                 ma_flight_new(&terrain, fields, &ABILITIES, &QUERY, &GOAL, &raw mut flight)
             };
@@ -251,9 +261,9 @@ fn bears_any_number() {
                 out(&|out| ma_flight_new(&terrain, fields, &ABILITIES, &QUERY, &goal, out)),
                 out(&|out| ma_flight_new(&terrain, fields, &ABILITIES, &query, &GOAL, out)),
                 out(&|out| ma_flight_new(&terrain, fields, &ABILITIES, &lost, &GOAL, out)),
-                out(&|out| ma_airway_new(&terrain, fields, number, &QUERY, &GOAL, out)),
-                out(&|out| ma_airway_new(&terrain, fields, 1.0, &query, &goal, out)),
-                out(&|out| ma_airway_new(&terrain, fields, 1.0, &lost, &goal, out)),
+                out(&|out| ma_airway_new(&terrain, fields, number, &QUERY, &GOAL, null(), 0, out)),
+                out(&|out| ma_airway_new(&terrain, fields, 1.0, &query, &goal, null(), 0, out)),
+                out(&|out| ma_airway_new(&terrain, fields, 1.0, &lost, &goal, null(), 0, out)),
                 out(&|out| ma_glide_new(&terrain, &glide, out)),
             ]
         };

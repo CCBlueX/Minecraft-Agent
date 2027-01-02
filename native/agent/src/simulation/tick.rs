@@ -47,18 +47,28 @@ impl Player {
             self.fall_distance *= 0.5;
         }
 
+        self.is_swimming &= !self.is_flying;
+
         let is_crouching = !self.is_swimming
+            && !self.is_flying
             && (self.was_sneaking || !self.fits(tick, Pose::Standing))
             && self.fits(tick, Pose::Crouching);
         let is_slow = is_crouching || self.pose == Pose::Swimming && !in_water;
-        let is_shallow = in_water && !was_under_water;
-        self.update_sprint(tick, !is_slow || is_diving, is_shallow, in_water);
-        if in_water && tick.input.sneak {
+        let is_shallow = in_water && !was_under_water && !self.is_flying;
+        let is_unhindered = !is_slow && !self.is_fall_flying;
+        self.update_sprint(tick, is_unhindered || is_diving, is_shallow, in_water);
+        self.start_flying(tick, in_water || fluids.lava > 0.0);
+        if in_water && tick.input.sneak && !self.is_flying {
             self.delta_movement += DVec3::new(0.0, f64::from(-0.04f32), 0.0);
         }
 
         self.start_ai_step();
-        self.jump(tick, &fluids);
+        if self.is_flying {
+            self.jump_delay = 0;
+        } else {
+            self.jump(tick, &fluids);
+        }
+        self.limit_fall_distance();
         if traits.has_slow_falling || traits.levitation.is_some() {
             self.fall_distance = 0.0;
         }
@@ -70,10 +80,13 @@ impl Player {
         if is_latest {
             self.fall(self.pos.y - moved.from.y, &fluids, touched_water);
         }
+        self.is_flying &= !self.on_ground;
         self.keep_inside_world();
+        self.was_jumping = tick.input.flies && tick.input.jump;
         self.was_sneaking = tick.input.sneak;
         self.had_forward = tick.input.forward > 0;
         self.update_pose(tick);
+        self.boost(tick);
     }
 
     #[inline(always)]
@@ -109,12 +122,19 @@ impl Player {
     ) {
         let Tick { motion, input, .. } = tick;
         let can_sprint = motion.traits().can_sprint;
+        let is_slowed = motion.traits().is_slowed_by_item();
         let has_forward = input.forward > 0;
         self.sprint_window = self.sprint_window.saturating_sub(1);
-        if self.was_sneaking || input.forward < 0 {
+        if self.was_sneaking || is_slowed || input.forward < 0 {
             self.sprint_window = 0;
         }
-        if !self.is_sprinting && has_forward && can_sprint && !is_shallow && is_unhindered {
+        if !self.is_sprinting
+            && has_forward
+            && can_sprint
+            && !is_shallow
+            && is_unhindered
+            && !is_slowed
+        {
             if !self.had_forward {
                 if self.sprint_window > 0 {
                     self.is_sprinting = true;
@@ -167,7 +187,7 @@ impl Player {
         }
     }
 
-    fn jump_from_ground(&mut self, tick: &Tick) {
+    pub(super) fn jump_from_ground(&mut self, tick: &Tick) {
         self.jump_delay = 10;
         let traits = tick.motion.traits();
         let power = traits.jump_strength * 1.0 * self.jump_factor(tick) + traits.jump_boost;
@@ -182,10 +202,12 @@ impl Player {
         }
     }
 
-    fn update_pose(&mut self, tick: &Tick) {
+    pub(super) fn update_pose(&mut self, tick: &Tick) {
         let wanted = if self.is_swimming {
             Pose::Swimming
-        } else if tick.input.sneak {
+        } else if self.is_fall_flying {
+            Pose::FallFlying
+        } else if tick.input.sneak && !self.is_flying {
             Pose::Crouching
         } else {
             Pose::Standing

@@ -39,6 +39,8 @@ pub unsafe extern "C" fn ma_airway_new(
     clearance: f64,
     query: *const Query,
     goals: *const Goal,
+    kept: *const [f64; 3],
+    kept_count: u32,
     out: *mut *mut Flight,
 ) -> i32 {
     guard(|| unsafe {
@@ -49,7 +51,9 @@ pub unsafe extern "C" fn ma_airway_new(
         let clearance = within(clearance, 0.0, 16.0);
         let room = Airway::room(clearance, way.start);
         let space = Arc::new(Space::new(Arc::clone(terrain), room));
-        let search = airway::Search::new(
+        let kept = array(kept, kept_count, "the kept way")?;
+        let kept: Vec<_> = kept.iter().copied().map(position).collect();
+        let mut search = airway::Search::new(
             space,
             clearance,
             way.start,
@@ -58,6 +62,7 @@ pub unsafe extern "C" fn ma_airway_new(
             fields,
             way.limits,
         );
+        search.keep(&kept);
         let flight = Flight::new(way.cancel, Search::Airway(Box::new(search)));
         *out = Box::into_raw(Box::new(flight));
         Ok(0)

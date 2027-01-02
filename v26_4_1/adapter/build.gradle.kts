@@ -31,3 +31,9 @@ components.named<AdhocComponentWithVariants>("java") {
     withVariantsFromConfiguration(configurations.getByName("testFixturesApiElements")) { skip() }
     withVariantsFromConfiguration(configurations.getByName("testFixturesRuntimeElements")) { skip() }
 }
+
+tasks.test {
+    val records = rootDir.resolve("native/azalea/testdata/blocks.txt")
+    inputs.file(records).withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("blockRecords", records)
+}

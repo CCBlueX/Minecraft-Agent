@@ -48,6 +48,9 @@ impl Player {
             && self.stuck == Stuck::Free
             && input.ledge_stop != LedgeStop::Always
             && !(self.was_sneaking
+                || self.is_flying
+                || self.is_fall_flying
+                || input.flies
                 || input.sneak
                 || self.is_swimming
                 || self.is_eye_in_water
@@ -146,6 +149,8 @@ impl Player {
             (next.delta_movement.y - motion.traits().gravity) * plain.vertical_drag;
         next.delta_movement.z *= drag;
         next.had_forward = input.forward > 0;
+        next.was_jumping = input.flies && input.jump;
+        next.flight_window = next.flight_window.saturating_sub(1);
         *self = next;
         true
     }

@@ -23,7 +23,7 @@ use crate::pathfinder::field::Fields;
 use crate::pathfinder::flight::Route;
 use crate::pathfinder::glide::airway::{self, Airway};
 use crate::pathfinder::glide::{Abilities, Landing, Passage, Rockets, Search, body};
-use crate::pathfinder::route::{Goal, Limits, Near, Outcome};
+use crate::pathfinder::route::{Goal, Limits, Near, Outcome, Stage};
 use crate::pathfinder::space::{Space, center};
 use crate::pathfinder::terrain::{self, Rules, Terrain};
 use crate::simulation::{Pitch, wrap_degrees, y_rot_towards};
@@ -151,6 +151,71 @@ fn goes_to_the_edge_of_what_is_known() {
     };
     assert!(route.can_reach);
     assert!(route.end().x > 123.0, "{}", route.end());
+}
+
+/// @agent claude-opus-5-6
+fn find_far(terrain: &Arc<Terrain>, start: DVec3, kept: &[DVec3]) -> Route {
+    let goal = Near {
+        center: DVec3::new(900.5, 28.0, 48.5),
+        radius: 2.0,
+    };
+    let stage = Stage::new(Arc::new(goal), start, 160.0, Arc::clone(terrain));
+    let space = Arc::new(Space::new(Arc::clone(terrain), Airway::room(1.0, start)));
+    let limits = Limits {
+        max_nodes: 120_000,
+        cancel: None,
+    };
+    let goal = Arc::new(stage);
+    let mut search = airway::Search::new(space, 1.0, start, goal, true, Arc::default(), limits);
+    search.keep(kept);
+    match search.run() {
+        Outcome::Found(route) => route,
+        outcome => panic!("{outcome:?}"),
+    }
+}
+
+/// @agent claude-opus-5-6
+fn two_holes(has_far_hole: bool) -> Arc<Terrain> {
+    let size = IVec3::new(128, 48, 96);
+    let wall = |pos: BlockPos| {
+        let is_hole = (8..16).contains(&pos.z) || has_far_hole && (80..88).contains(&pos.z);
+        let is_wall = (60..64).contains(&pos.x) && !is_hole;
+        let is_roof = pos.y < 2 || pos.y > 45;
+        if is_wall || is_roof { STONE } else { AIR }
+    };
+    terrain(
+        &world(Mechanics::V26_4_1, IVec3::ZERO, size - 1, wall),
+        size,
+    )
+}
+
+/// @agent claude-opus-5-6
+fn hole_of(route: &Route) -> f64 {
+    let mut ways = route.points.windows(2);
+    let way = ways.find(|ends| ends[1].x >= 62.0);
+    let ends = way.expect("it gets past the wall");
+    let share = (62.0 - ends[0].x) / (ends[1].x - ends[0].x);
+    ends[0].lerp(ends[1], share).z
+}
+
+#[test]
+fn takes_the_edge_closest_to_the_goal() {
+    let terrain = two_holes(true);
+    let route = find_far(&terrain, DVec3::new(70.5, 28.0, 8.5), &[]);
+    assert!(route.end().x > 120.0, "{}", route.end());
+}
+
+#[test]
+fn keeps_its_way_unless_another_is_clearly_cheaper() {
+    let terrain = two_holes(true);
+    let old = find_far(&terrain, DVec3::new(30.5, 28.0, 53.5), &[]);
+    assert!(hole_of(&old) > 48.0);
+    let (beside, far) = (DVec3::new(32.5, 28.0, 43.5), DVec3::new(40.5, 28.0, 16.5));
+    assert!(hole_of(&find_far(&terrain, beside, &[])) < 48.0);
+    assert!(hole_of(&find_far(&terrain, beside, &old.points)) > 48.0);
+    assert!(hole_of(&find_far(&terrain, far, &old.points)) < 48.0);
+    let blocked = two_holes(false);
+    assert!(hole_of(&find_far(&blocked, beside, &old.points)) < 48.0);
 }
 
 #[test]

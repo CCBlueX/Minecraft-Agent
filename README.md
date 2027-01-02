@@ -68,6 +68,27 @@ bot.moveTo(target, 1.0)
 
 [SKILL.md](SKILL.md) covers the rest: game modes, options and the Kotlin coroutine API.
 
+### azalea
+
+Bots in Rust on [azalea](https://github.com/azalea-rs/azalea), on the nightly toolchain that
+[`native/azalea`](native/azalea) pins. `AgentPlugins` replaces azalea's pathfinder and physics: `bot.goto(goal)` and its
+goals stay, `AgentClientExt` adds `walk_to`, `fly_to`, `follow`, `obtain`, `build` (blocks, `.litematic` or `.schem`),
+rules and options; `bot.run` starts skills such as `agent.sleep()`. The
+[examples](native/azalea/examples) run with `cargo run --release --example goto 127.0.0.1`.
+
+```toml
+azalea = { git = "https://github.com/azalea-rs/azalea", rev = "b707eea66a79a2808b9bde3b781317799667cd25", default-features = false, features = ["log"] }
+minecraft-agent-azalea = { git = "https://github.com/CCBlueX/Minecraft-Agent" }
+```
+
+```rust
+ClientBuilder::new_without_plugins()
+    .add_plugins(AgentPlugins)
+    .set_handler(handle)
+    .start(Account::offline("walker"), "127.0.0.1")
+    .await
+```
+
 ## Navigation
 
 Yes: passes its game test or worked in a captured run. Untested: should work, never run there. No: not supported yet.

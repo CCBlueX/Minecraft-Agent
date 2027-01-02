@@ -24,6 +24,8 @@ use std::mem::{forget, replace};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread::Builder;
 use std::time::{Duration, Instant};
+#[cfg(test)]
+use wgpu::Device;
 
 /// @agent claude-opus-5-6
 #[derive(Debug)]
@@ -111,15 +113,18 @@ impl Driver {
     }
 
     #[cfg(test)]
-    pub fn lose(&self) {
-        if let State::Ready(gpu) = &*lock(&self.state) {
-            gpu.lose();
+    pub fn device(&self) -> Option<Device> {
+        match &*lock(&self.state) {
+            State::Ready(gpu) => Some(gpu.device()),
+            _ => None,
         }
     }
 
     #[cfg(test)]
     pub fn recover(&self) {
-        let mut state = lock(&self.state);
+        let is_working = |state: &mut State| matches!(state, State::Starting | State::Busy);
+        let settled = self.has_settled.wait_while(lock(&self.state), is_working);
+        let mut state = settled.unwrap_or_else(PoisonError::into_inner);
         if !matches!(*state, State::Ready(_)) {
             *state = State::Idle;
             *lock(&self.losses) = 0;

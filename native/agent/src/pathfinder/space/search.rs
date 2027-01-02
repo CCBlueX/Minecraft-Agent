@@ -20,9 +20,9 @@
 use super::bend::straighten;
 use super::grid::Grid;
 use super::hops::{Hops, Progress};
-use super::{Bricks, Space, Travel};
+use super::{Space, Travel};
 use crate::math::{BlockPos, DVec3};
-use crate::pathfinder::field::{Fields, Flood, Levels, Report};
+use crate::pathfinder::field::{Fields, Flood, Goals, Later, Levels, Report};
 use crate::pathfinder::route::{Failure, Goal, Limits};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
@@ -215,10 +215,23 @@ impl<T: Travel> Search<T> {
 }
 
 impl Space {
-    pub fn goals(&self, goal: &dyn Goal) -> Option<Bricks> {
+    pub fn goals(&self, goal: &dyn Goal) -> Option<Goals> {
         let (low, size) = (self.terrain().min(), self.terrain().size());
-        let mut goals = Bricks::empty(low, size);
-        goal.visit(low, low + size - 1, &mut |pos| goals.set(pos))
-            .then_some(goals)
+        let mut goals = Vec::new();
+        let has_all = goal.visit(low, low + size - 1, &mut |pos| {
+            let Some((brick, bit)) = self.bricks().place(pos) else {
+                return;
+            };
+            let cells = self.bricks().cells()[brick] & 1 << bit;
+            let level = goal.remaining_steps(pos);
+            if cells != 0 {
+                goals.push(Later {
+                    level,
+                    brick,
+                    cells,
+                });
+            }
+        });
+        has_all.then(|| Goals::new(self.bricks(), goals))
     }
 }

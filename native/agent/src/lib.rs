@@ -19,11 +19,15 @@
 
 #![forbid(unsafe_code)]
 
+pub mod item;
 pub mod math;
+pub mod navigation;
 pub mod pathfinder;
 pub mod simulation;
+pub mod skills;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 #[cfg(test)]
 mod tests;
+pub mod tick;
 pub mod world;

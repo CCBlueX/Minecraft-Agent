@@ -28,8 +28,8 @@ pub struct Motion {
     mechanics: Mechanics,
     traits: MotionTraits,
     half_width: f64,
-    heights: [f64; 3],
-    eye_heights: [f32; 3],
+    heights: [f64; 4],
+    eye_heights: [f32; 4],
     impulses: [Impulses; 2],
     pub(super) plain: Plain,
 }
@@ -47,14 +47,20 @@ pub(super) struct Plain {
 
 impl Motion {
     pub fn new(mechanics: Mechanics, traits: MotionTraits) -> Self {
-        let poses = [Pose::Standing, Pose::Crouching, Pose::Swimming];
+        let poses = [
+            Pose::Standing,
+            Pose::Crouching,
+            Pose::Swimming,
+            Pose::FallFlying,
+        ];
         let friction = modified(0.6, traits.friction_modifier);
         let air_drag = modified(0.91, traits.air_drag_modifier);
         Self {
             half_width: f64::from(0.6 * traits.scale / 2.0),
             heights: poses.map(|pose| f64::from(pose.height() * traits.scale)),
             eye_heights: poses.map(|pose| pose.eye_height() * traits.scale),
-            impulses: [1.0, traits.sneaking_speed].map(Impulses::new),
+            impulses: [1.0, traits.sneaking_speed]
+                .map(|slow| Impulses::new(traits.item_speed(), slow)),
             plain: Plain {
                 is_possible: mechanics != Mechanics::V1_8
                     && traits.levitation.is_none()

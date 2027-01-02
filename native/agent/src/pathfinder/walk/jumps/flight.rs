@@ -18,11 +18,11 @@
  */
 
 use super::course::{Course, LANDING_PROBE, MAX_AIR_TICKS};
-use crate::math::{Aabb, BlockPos, DVec3, IVec3, block_pos, floor};
+use crate::math::{BlockPos, DVec3, IVec3, block_pos, floor};
 use crate::pathfinder::terrain::Terrain;
 use crate::pathfinder::walk::Jump;
 use crate::simulation::{Input, Motion, Player};
-use crate::world::{BlockKind, CollisionContext};
+use crate::world::BlockKind;
 
 pub(super) const GOOD_MARGIN: f64 = 0.45;
 const HALF_WIDTH: f64 = 0.6f32 as f64 / 2.0;
@@ -50,7 +50,7 @@ pub(super) struct Flight<'a> {
 impl Runner {
     pub fn new(terrain: &Terrain, motion: &Motion, feet: DVec3) -> Self {
         let mut player = Player::standing_at(feet);
-        player.support = support(terrain, motion, &player);
+        player.support = player.standing_on(terrain.region(), motion);
         player.on_ground_without_blocks = player.support.is_none();
         Self {
             player,
@@ -219,8 +219,8 @@ impl Flight<'_> {
     fn footing_at(&self, pos: DVec3) -> Option<f64> {
         let player = &self.runner.player;
         let (target, height) = (self.course.target, self.course.middle.y);
-        let find = || support(self.terrain, self.motion, player);
-        let support = player.support.or_else(find).filter(|_| player.on_ground)?;
+        let support = player.standing_on(self.terrain.region(), self.motion);
+        let support = support.filter(|_| player.on_ground)?;
         let is_on_target = support == target || support == target - IVec3::Y;
         let is_level = (player.pos.y - height).abs() <= 1.0E-3;
         (is_on_target && is_level).then(|| self.footing_on(support, pos))
@@ -242,25 +242,12 @@ impl Flight<'_> {
 }
 
 /// @agent claude-opus-5-6
-fn support(terrain: &Terrain, motion: &Motion, player: &Player) -> Option<BlockPos> {
-    let body = player.bounds(motion);
-    let top = DVec3::new(body.max.x, body.min.y, body.max.z);
-    let below = Aabb::new(body.min - DVec3::Y * 1.0E-6, top);
-    let context = CollisionContext {
-        pos: player.pos,
-        ..CollisionContext::default()
-    };
-    terrain.region().supporting_block(&below, &context)
-}
-
-/// @agent claude-opus-5-6
 fn is_hurt(terrain: &Terrain, motion: &Motion, player: &Player, before: DVec3) -> bool {
     let passed = player.bounds(motion).expand_towards(before - player.pos);
     let is_burnt = |pos: BlockPos| !terrain.is_harmless(pos);
     !terrain.is_harmless_in(&passed)
         || player.on_ground
             && player
-                .support
-                .or_else(|| support(terrain, motion, player))
+                .standing_on(terrain.region(), motion)
                 .is_some_and(is_burnt)
 }

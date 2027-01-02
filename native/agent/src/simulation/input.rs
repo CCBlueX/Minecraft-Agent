@@ -41,6 +41,7 @@ pub struct Input {
     pub jump: bool,
     pub sneak: bool,
     pub sprint: bool,
+    pub flies: bool,
     pub ledge_stop: LedgeStop,
 }
 
@@ -82,10 +83,10 @@ pub(super) struct Impulse {
 pub(super) struct Impulses([Impulse; 9]);
 
 impl Impulses {
-    pub fn new(slow: f32) -> Self {
+    pub fn new(item_speed: f32, slow: f32) -> Self {
         Self([0, 1, 2, 3, 4, 5, 6, 7, 8].map(|index: u8| {
             let (left, forward) = (f32::from(index / 3) - 1.0, f32::from(index % 3) - 1.0);
-            Impulse::new(left, forward, slow)
+            Impulse::new(left, forward, item_speed, slow)
         }))
     }
 
@@ -97,13 +98,13 @@ impl Impulses {
 }
 
 impl Impulse {
-    fn new(left: f32, forward: f32, slow: f32) -> Self {
+    fn new(left: f32, forward: f32, item_speed: f32, slow: f32) -> Self {
         if left == 0.0 && forward == 0.0 {
             return Self::default();
         }
         let pressed = (left * left + forward * forward).sqrt();
-        let x = left / pressed * 0.98 * slow;
-        let z = forward / pressed * 0.98 * slow;
+        let x = left / pressed * 0.98 * item_speed * slow;
+        let z = forward / pressed * 0.98 * item_speed * slow;
         let length = (x * x + z * z).sqrt();
         if length <= 0.0 {
             return Self::default();

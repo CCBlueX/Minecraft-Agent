@@ -19,7 +19,7 @@
 
 use super::{motion, region};
 use crate::math::{BlockPos, DVec3};
-use crate::simulation::{Input, Motion, MotionTraits, Player, Pose, Stuck};
+use crate::simulation::{Input, ItemUse, Motion, MotionTraits, Player, Pose, Stuck};
 use crate::testing::{
     AIR, BUBBLES_UP, COBWEB, LADDER, POWDER_SNOW, SCAFFOLDING, SLIME, STONE, WATER, world,
 };
@@ -103,6 +103,38 @@ fn jumps_as_high_as_its_traits_allow(#[case] traits: MotionTraits, #[case] heigh
         top = top.max(player.pos.y - 1.0);
     }
     assert!((top - height).abs() < 0.05, "{top}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(Mechanics::V1_8)]
+#[case(Mechanics::V26_4_1)]
+fn walks_at_a_fifth_while_using_an_item(#[case] mechanics: Mechanics) {
+    let region = floor_with(mechanics, AIR);
+    let walked = |item_use, sprint| {
+        let motion = Motion::new(
+            mechanics,
+            MotionTraits {
+                item_use,
+                ..MotionTraits::default()
+            },
+        );
+        let mut player = Player::standing_at(DVec3::new(0.5, 1.0, 0.5));
+        let forward = Input {
+            forward: 1,
+            sprint,
+            ..Input::default()
+        };
+        for _ in 0..5 {
+            player.tick(&region, &motion, &forward);
+        }
+        player.pos.z - 0.5
+    };
+    let eating = walked(Some(ItemUse::default()), true);
+    assert!(
+        (eating / walked(None, false) - 0.2).abs() < 0.02,
+        "{eating}"
+    );
 }
 
 #[test]
@@ -201,6 +233,28 @@ fn sprints_into_swimming() {
     assert_eq!(player.pose, Pose::Swimming);
 }
 
+#[rstest]
+#[case::out_of_the_water(5.1, 5.4, true)]
+#[case::below_the_ceiling(5.1, 5.15, false)]
+#[case::still_in_water(4.5, 5.4, false)]
+fn is_refused_below_a_ceiling(#[case] from: f64, #[case] to: f64, #[case] is_refused: bool) {
+    let region = region(Mechanics::V26_4_1, |pos| match pos.y {
+        0 | 7.. => STONE,
+        1..=4 => WATER,
+        _ => AIR,
+    });
+    let at = |y| DVec3::new(0.5, y, 0.5);
+    let player = Player {
+        pose: Pose::Swimming,
+        is_swimming: true,
+        is_sprinting: true,
+        on_ground: false,
+        ..Player::standing_at(at(from))
+    };
+    let motion = motion(Mechanics::V26_4_1);
+    assert_eq!(player.is_refused(at(to), &region, &motion), is_refused);
+}
+
 #[test]
 fn sneaking_keeps_the_player_on_the_edge() {
     for mechanics in [Mechanics::V1_8].into_iter().chain(MODERN) {
@@ -231,6 +285,19 @@ fn more_colliders_than_fit_on_the_stack_still_collide() {
     player.delta_movement = DVec3::new(6.0, -6.0, 6.0);
     player.tick(&region, &motion(Mechanics::V26_4_1), &Input::default());
     assert!(player.pos.is_finite());
+}
+
+#[test]
+fn keeps_falling_far_below_the_world() {
+    let (min, max) = (BlockPos::new(-16, 0, -16), BlockPos::new(31, 31, 31));
+    let world = world(Mechanics::V26_4_1, min, max, |_| AIR);
+    let mut player = Player::standing_at(DVec3::new(0.5, -100.0, 0.5));
+    player.delta_movement = DVec3::new(0.0, -3.2, 0.0);
+    let near = BlockPos::new(0, -100, 0);
+    let region = world.region(near - 8, near + 8);
+    player.tick(&region, &motion(Mechanics::V26_4_1), &Input::default());
+    assert!((player.pos.y + 103.2).abs() < 1.0E-6);
+    assert!(player.delta_movement.y < -3.2);
 }
 
 #[test]

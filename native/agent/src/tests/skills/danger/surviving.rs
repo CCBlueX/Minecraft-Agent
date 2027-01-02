@@ -1,0 +1,129 @@
+/*
+ * This file is part of Minecraft Agent (https://github.com/CCBlueX/Minecraft-Agent)
+ *
+ * Copyright (c) 2026 CCBlueX
+ *
+ * Minecraft Agent is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * Minecraft Agent is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+use crate::math::{BlockPos, DVec3};
+use crate::testing::{AIR, STONE, WATER};
+use crate::tests::skills::puppet::{CREEPER, Theater, ZOMBIE};
+use crate::tick::{tick_within, wait_ticks};
+use rstest::rstest;
+
+/// @agent claude-opus-5-6
+#[test]
+fn work_waits_until_the_bot_got_away() {
+    let mut theater = Theater::on_stone();
+    theater.puppet(|puppet| puppet.meet(CREEPER, DVec3::new(4.5, 11.0, 0.5)));
+    let distance = theater.play(400, |agent| async move {
+        agent.survive(wait_ticks(5)).await;
+        agent.player().pos.distance(DVec3::new(4.5, 11.0, 0.5))
+    });
+    assert!(distance > 7.0, "{distance}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn an_armed_bot_fights_one_zombie() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[(3, "stone_sword", 1)]);
+    theater.puppet(|puppet| puppet.meet(ZOMBIE, DVec3::new(4.5, 11.0, 0.5)));
+    for _ in 0..40 {
+        theater.tick();
+    }
+    let _run = theater
+        .agent
+        .start(|agent| async move { agent.survive(wait_ticks(5)).await });
+    for _ in 0..60 {
+        theater.tick();
+    }
+    let attacks = theater.puppet(|puppet| puppet.actions.len());
+    assert!(attacks > 0, "{:?}", theater.agent.take_steps());
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+fn a_bot_comes_up_for_air(#[values(6, 20)] shaft: i32) {
+    let feet = BlockPos::new(0, 11, 0);
+    let mut theater = Theater::new(feet, |pos| match (pos.x, pos.y, pos.z) {
+        (0.., 11..=12, 0) if pos.x <= shaft => WATER,
+        (_, 11..=18, 0) if pos.x == shaft => WATER,
+        (_, 0..=18, _) => STONE,
+        _ => AIR,
+    });
+    let least = theater.play(1200, |agent| async move {
+        let mut least = 300;
+        let work = tick_within(700, || {
+            agent.stand();
+            least = least.min(agent.read(|body| body.vitals().air_supply));
+            false
+        });
+        agent.survive(work).await;
+        least
+    });
+    let air = theater.puppet(|puppet| puppet.vitals.air_supply);
+    assert!(least > -40 && air > 0, "{least} {air}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn work_goes_on_near_a_creeper_that_never_comes() {
+    let feet = BlockPos::new(0, 11, 0);
+    let mut theater = Theater::new(feet, |pos| match (pos.x, pos.y, pos.z) {
+        (0..=6, 11..=12, 0) => AIR,
+        (_, 9, _) => WATER,
+        (_, 0..=18, _) => STONE,
+        _ => AIR,
+    });
+    theater.puppet(|puppet| puppet.meet(CREEPER, DVec3::new(6.5, 11.0, 0.5)));
+    theater.play(2000, |agent| async move {
+        agent.survive(wait_ticks(5)).await;
+    });
+    let steps = theater.agent.take_steps();
+    let refuges = steps.iter().filter(|step| step.starts_with("shut in"));
+    assert_eq!(refuges.count(), 3, "{steps:?}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_bot_makes_a_sword_at_its_own_table() {
+    let mut theater = Theater::on_stone();
+    theater.give(&[
+        (0, "stone_pickaxe", 1),
+        (1, "stick", 4),
+        (2, "cobblestone", 5),
+        (3, "crafting_table", 1),
+    ]);
+    theater.play(600, |agent| async move {
+        agent.survive(wait_ticks(5)).await;
+    });
+    assert_eq!(theater.count("stone_sword"), 1);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn work_goes_on_undisturbed() {
+    let mut theater = Theater::on_stone();
+    let result = theater.play(20, |agent| async move {
+        agent
+            .survive(async {
+                wait_ticks(5).await;
+                7
+            })
+            .await
+    });
+    assert_eq!(result, 7);
+}

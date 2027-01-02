@@ -113,6 +113,10 @@ impl Bricks {
         place.is_some_and(|(brick, bit)| self.cells[brick] >> bit & 1 != 0)
     }
 
+    pub(crate) fn add(&mut self, brick: usize, cells: u64) {
+        self.cells[brick] |= cells;
+    }
+
     pub fn set(&mut self, pos: BlockPos) {
         if let Some((brick, bit)) = self.place(pos) {
             self.cells[brick] |= 1 << bit;

@@ -3,6 +3,7 @@
 /*/*/build/
 /*/*/run/
 /native/target/
+/native/azalea/target/
 .gradle/
 .kotlin/
 .omp/

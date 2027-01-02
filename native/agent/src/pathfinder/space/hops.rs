@@ -195,7 +195,7 @@ impl Hops {
         *old = index;
         self.hops.push(next);
         let left = if end.is_some() {
-            0.0
+            goal.remaining(cell) * travel.cost(DVec3::X)
         } else {
             goal.estimate(cell, &|delta| travel.cost(delta.as_dvec3()))
         };

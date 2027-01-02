@@ -61,6 +61,11 @@ pub trait Goal: Send + Sync {
         0.0
     }
 
+    fn remaining_steps(&self, pos: BlockPos) -> u32 {
+        let _ = pos;
+        0
+    }
+
     fn estimate(&self, pos: BlockPos, cost: &dyn Fn(IVec3) -> f64) -> f64 {
         match self.bounds() {
             Some((min, max)) => cost(pos.clamp(min, max) - pos),
@@ -210,6 +215,12 @@ impl Goal for Any {
         remaining.reduce(f64::min).unwrap_or(0.0)
     }
 
+    fn remaining_steps(&self, pos: BlockPos) -> u32 {
+        let reached = self.0.iter().filter(|goal| goal.is_goal(pos));
+        let remaining = reached.map(|goal| goal.remaining_steps(pos));
+        remaining.min().unwrap_or(0)
+    }
+
     fn estimate(&self, pos: BlockPos, cost: &dyn Fn(IVec3) -> f64) -> f64 {
         let costs = self.0.iter().map(|goal| goal.estimate(pos, cost));
         costs.fold(f64::INFINITY, f64::min)
@@ -317,6 +328,11 @@ impl Goal for Stage {
 
     fn remaining(&self, pos: BlockPos) -> f64 {
         self.goal.distance(pos)
+    }
+
+    fn remaining_steps(&self, pos: BlockPos) -> u32 {
+        let aside = |way: IVec3| f64::from(way.x.abs() + way.z.abs());
+        self.goal.estimate(pos, &aside) as u32
     }
 }
 
