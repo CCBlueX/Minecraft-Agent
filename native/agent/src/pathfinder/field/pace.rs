@@ -33,9 +33,10 @@ pub(crate) struct Work {
 /// @agent claude-opus-5-6
 #[derive(Debug)]
 pub(crate) struct Forecast {
-    pub bricks: f64,
-    pub way: f64,
-    pub open: OnceCell<f64>,
+    bricks: f64,
+    way: f64,
+    steepest: f64,
+    open: OnceCell<f64>,
 }
 
 impl Forecast {
@@ -43,16 +44,26 @@ impl Forecast {
         let size = flood.open.size();
         let way = flood.until.and_then(|until| {
             let at: IVec3 = (until - flood.open.min()) >> 2;
-            let steps = flood.first().map(|(brick, _)| {
+            let nearest = flood.first().map(|(brick, _)| (brick, 0));
+            let later = flood.goals.later.iter();
+            let goals = nearest.chain(later.map(|later| (later.brick, later.level)));
+            let steps = goals.map(|(brick, level)| {
                 let (brick, layer) = (brick as i32, size.x * size.z);
                 let goal = IVec3::new(brick % size.x, brick / layer, brick % layer / size.x);
-                (goal - at).abs().element_sum() * 4
+                (goal - at).abs().element_sum().cast_unsigned() * 4 + level
             });
             steps.min()
         });
+        let has_later = !flood.goals.later.is_empty();
+        Self::along(flood.open.cells().len(), way.unwrap_or(0), has_later)
+    }
+
+    pub fn along(bricks: usize, way: u32, has_later: bool) -> Self {
+        let (detour, steepest) = if has_later { (1.3, 1.5) } else { (1.5, 3.0) };
         Self {
-            bricks: flood.open.cells().len() as f64,
-            way: 1.5 * f64::from(way.unwrap_or(0)),
+            bricks: bricks as f64,
+            way: detour * f64::from(way),
+            steepest,
             open: OnceCell::new(),
         }
     }
@@ -61,7 +72,7 @@ impl Forecast {
         let steps = reached.len() as f64 - 1.0;
         let cells = reached[reached.len() - 1] as f64;
         let before = reached[reached.len() / 2].max(1) as f64;
-        let growth = (cells / before).log2().clamp(1.0, 3.0);
+        let growth = (cells / before).log2().clamp(1.0, self.steepest);
         let more = if steps < self.way {
             self.way - steps
         } else {
