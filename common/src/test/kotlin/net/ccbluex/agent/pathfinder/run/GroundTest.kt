@@ -66,4 +66,19 @@ internal class GroundTest {
         val shaft = TestWorld().set(0, 3, 0, open)
         assertFalse(Ground(shaft.terrain(), maxFall = 3).isBelow(0.5, 4.5, 0.5))
     }
+
+    @Test
+    fun `an open trapdoor beside the feet is no floor`() {
+        val open = Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true)
+        assertFalse(Ground(TestWorld().set(0, 3, 0, open).terrain(), maxFall = 3).isBelow(0.5, 3.5, 0.5))
+    }
+
+    @Test
+    fun `a fall past an open trapdoor or into a ladder is caught`() {
+        room.set(0, 3, 0, Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true))
+            .fill(1, 1, 0, 1, 2, 0, Blocks.LADDER.defaultBlockState())
+        val ground = Ground(room.terrain(), maxFall = 3)
+        assertTrue(ground.isBelow(0.5, 4.5, 0.5))
+        assertTrue(ground.isBelow(1.5, 4.5, 0.5))
+    }
 }

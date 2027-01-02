@@ -40,8 +40,9 @@ internal fun Terrain.standHeight(x: Int, y: Int, z: Int, broken: List<BlockPos>)
 }
 
 /**
- * Whether a fall from [height] down column [x] [z] ends harmlessly, in water or at most [maxFall] blocks lower. A
- * block nothing stands on, such as a ladder, only stops it at the height it starts from.
+ * Whether a fall from [height] down column [x] [z] ends harmlessly, in water, on a climbable block or at most
+ * [maxFall] blocks lower. Another block nothing stands on only stops it at the height it starts from, and not at all
+ * where the body falls past it, as past an open trapdoor.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
@@ -54,7 +55,8 @@ internal fun Terrain.catchesFall(x: Int, height: Double, z: Int, maxFall: Int): 
             isWater(x, y, z) -> true
             !stand.isNaN() -> height - stand <= maxFall
             !isKnown(x, y, z) || isHazard(x, y, z) -> false
-            !isPassable(x, y, z) -> y == top
+            isClimbable(x, y, z) -> true
+            !isPassable(x, y, z) && shape(x, y, z).toAabbs().any { it.overlapsFootprint(width / 2.0) } -> y == top
             else -> continue
         }
     }
