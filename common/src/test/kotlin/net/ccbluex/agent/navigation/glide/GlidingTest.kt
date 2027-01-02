@@ -174,6 +174,17 @@ internal class GlidingTest {
     }
 
     /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a goal in chunks not loaded yet is glided to in stages`() {
+        for (viewDistance in 2..3) {
+            val end = glideThroughCavern(viewDistance, speed = 1.85)
+            assertTrue(end.distanceTo(CAVERN_GOAL) < 4.0, "touched a block at $end, seeing $viewDistance chunks")
+        }
+    }
+
+    /**
      * Glides down the last rooms of a cavern of which [viewDistance] chunks ahead are loaded, to the first block
      * touched.
      *
