@@ -212,6 +212,37 @@ class FootworkTest {
         assertTrue(flanker.id in attacked, "Expected fighter to peel close attacker ${flanker.id}, attacked=$attacked")
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `strikes only what the look reaches, as a click of the game does`() {
+        assertEquals(0, strikes(at = Vec3(3.65, 3.0, 1.2)), "only the nearest corner is in reach")
+        assertTrue(strikes(at = Vec3(3.3, 3.0, 1.2)) > 0)
+    }
+
+    /** @agent claude-opus-5-6 */
+    private fun strikes(at: Vec3): Int {
+        val level = TestLevel(TestWorld.flat())
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { setOnGround(true) }
+        val target = level.playerNamed("Target", at)
+        var strikes = 0
+        val base = FakeAgentBody(me).apply {
+            instantLook = true
+            attackStrength = 1f
+        }
+        val body = object : AgentBody by base {
+            override fun attack(target: Entity) {
+                strikes++
+            }
+        }
+        val skillLevel = SkillLevel.HARD.copy(reach = 1.0, spread = 0.0, miss = 0.0, noise = 0.0)
+        val rules = Rules.DEFAULT.copy(reaction = 0.0, crits = false)
+        val fight = BuiltInFight(body, skillLevel, Personality.BALANCED, rules, Random(1))
+        fight.engage(target.toAgent())
+        val agent = Agent(body, Navigator(body), Skills.builtIn(body))
+        repeat(20) { fight.tick(agent) }
+        return strikes
+    }
+
     /**
      * @agent gemini-4-neon
      */
