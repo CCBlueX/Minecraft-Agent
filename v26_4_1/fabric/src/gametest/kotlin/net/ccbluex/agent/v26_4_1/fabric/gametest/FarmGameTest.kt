@@ -25,7 +25,6 @@ import net.ccbluex.agent.ExperimentalAgentApi
 import net.ccbluex.agent.skills.farm.Farm
 import net.ccbluex.agent.skills.farm.farm
 import net.ccbluex.gametest.harness.GameTestScope
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.give
 import net.ccbluex.gametest.harness.action.setBlock

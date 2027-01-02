@@ -26,7 +26,6 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.danger.Dangers
 import net.ccbluex.agent.skills.games.GameMode
 import net.ccbluex.gametest.harness.GameTestScope
-import net.ccbluex.gametest.harness.action.awaitServer
 import net.ccbluex.gametest.harness.action.fill
 import net.ccbluex.gametest.harness.action.summon
 import net.minecraft.client.Minecraft
