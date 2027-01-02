@@ -84,8 +84,8 @@ internal class Flights(private val traits: MotionTraits) {
      * @agent claude-opus-5-6
      * @agent gemini-4-neon
      */
-    fun reach(rise: Int): Double = minOf(
-        EDGES + boostedDistances(Block.highestFriction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)],
+    fun reach(rise: Int, friction: Float = Block.highestFriction): Double = minOf(
+        EDGES + boostedDistances(friction)[jumpTicks(minOf(rise, 1).toDouble(), OPEN)],
         Clearance.LONGEST_HOP,
     )
 

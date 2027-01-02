@@ -106,7 +106,7 @@ internal class Field(
      * Searches again for a way around the spots a run got [stuck] on, or over them where any other takes much longer.
      */
     fun avoid(stuck: List<Spot>) {
-        stuck.forEach { it.delay += 30f }
+        stuck.forEach { it.delay += STUCK_DELAY }
         spots.reset()
         open.clear()
         isDone = false
@@ -390,6 +390,7 @@ internal class Field(
     }
 
     companion object {
+        private const val STUCK_DELAY = 30f
         private const val LOSS = 4f
         private const val WATER_ENTRY_TICKS = 4.0
         private const val BUBBLE_UP_TICKS = 1.6f

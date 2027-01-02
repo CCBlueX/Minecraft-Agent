@@ -25,7 +25,7 @@ import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.navigation.isSeen
-import net.ccbluex.agent.simulation.PlayerMotion
+import net.ccbluex.agent.simulation.PlayerMotion.Companion.CROUCHING_EYE_HEIGHT
 import net.ccbluex.agent.skills.Agent
 
 /**
@@ -75,13 +75,13 @@ private fun Agent.collectFaceClicks(
 ) {
     val level = body.level
     fun recordIfValid(point: Vec3, stand: Vec3?): Boolean {
-        val eye = (stand ?: body.player.position()).add(0.0, PlayerMotion.CROUCHING_EYE_HEIGHT, 0.0)
+        val eye = (stand ?: body.player.position()).add(0.0, CROUCHING_EYE_HEIGHT, 0.0)
         val needsScaffold = stand != null && level.getBlockState(BlockPos.containing(stand).below()).canBeReplaced()
         val click = Click(against, face, point, stand, needsScaffold)
         return gives(click, ViewRotation.fromVector(point.subtract(eye))).also { if (it) clicks += click }
     }
     for (point in facePoints(bounds, against, face)) {
-        if (canSee(body.player.position().add(0.0, PlayerMotion.CROUCHING_EYE_HEIGHT, 0.0), point, against, face)) {
+        if (canSee(body.player.position().add(0.0, CROUCHING_EYE_HEIGHT, 0.0), point, against, face)) {
             recordIfValid(point, null)
         }
         for (looking in Direction.Plane.HORIZONTAL) {
@@ -104,7 +104,9 @@ private fun Agent.collectStandClicks(
     for (distance in 1..3) for (aside in -1..1) {
         val near = center.relative(looking, -distance.toDouble()).relative(clock, aside.toDouble())
         standSpots(near, pos, scaffold)
-            .firstOrNull { canSee(it.add(0.0, PlayerMotion.CROUCHING_EYE_HEIGHT, 0.0), point, against, face) && recordIfValid(point, it) }
+            .firstOrNull {
+                canSee(it.add(0.0, CROUCHING_EYE_HEIGHT, 0.0), point, against, face) && recordIfValid(point, it)
+            }
     }
 }
 
