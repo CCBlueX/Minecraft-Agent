@@ -5847,8 +5847,10 @@ public abstract interface class net/ccbluex/agent/world/Level : net/ccbluex/agen
 	public fun noBlockCollision (Lnet/ccbluex/agent/world/entity/Entity;Lnet/ccbluex/agent/math/AABB;)Z
 	public fun placedState (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/BlockHitResult;Lnet/ccbluex/agent/math/ViewRotation;)Lnet/ccbluex/agent/world/block/BlockState;
 	public abstract fun players ()Ljava/util/List;
+	public fun respawnAnchorWorks (Lnet/ccbluex/agent/math/BlockPos;)Z
 	public abstract fun signs (II)Ljava/util/Map;
 	public abstract fun snapshot (IIIIII)Lnet/ccbluex/agent/world/LevelBlocks;
+	public fun waterEvaporates (Lnet/ccbluex/agent/math/BlockPos;)Z
 }
 
 public final class net/ccbluex/agent/world/Level$Companion {

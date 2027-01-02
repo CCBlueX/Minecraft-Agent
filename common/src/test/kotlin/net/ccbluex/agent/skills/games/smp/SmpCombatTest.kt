@@ -70,6 +70,9 @@ class SmpCombatTest {
         val charges = server.world.getBlockState(anchor).getOptionalValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES)
         assertEquals(2, charges)
         assertEquals(HazardKind.RESPAWN_ANCHOR, assertIs<CombatDecision.Evade>(combat.assess()).hazard.kind)
+        server.isNetherLike = true
+        assertEquals(CombatDecision.Clear, combat.assess(), "fled from an anchor that works here")
+        server.isNetherLike = null
         server.place(McBlocks.AIR, anchor)
 
         server.giveItem(Items.SHIELD, 1)

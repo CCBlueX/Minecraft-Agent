@@ -91,6 +91,21 @@ public interface Level : BlockGetter {
 
     public fun hasCeiling(): Boolean
 
+    /**
+     * Whether water poured at [pos] is gone at once, as in the Nether.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun waterEvaporates(pos: BlockPos): Boolean = dimension() == NETHER
+
+    /**
+     * Whether a respawn anchor at [pos] sets the spawn instead of blowing up. Clients are not told, so there only the
+     * Nether counts.
+     *
+     * @agent claude-opus-5-6
+     */
+    public fun respawnAnchorWorks(pos: BlockPos): Boolean = dimension() == NETHER
+
     public fun hasChunk(chunkX: Int, chunkZ: Int): Boolean
 
     public fun hasChunkAt(x: Int, z: Int): Boolean = hasChunk(x shr 4, z shr 4)

@@ -79,6 +79,19 @@ class SmpTrapTest {
         assertTrue(server.isAt(home, 6.0))
     }
 
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun `pours no water where it evaporates`() {
+        val server = MockSmpServer().livingAt(HOME)
+        server.dimensionId = "server:resource_nether"
+        server.isNetherLike = true
+        server.mcPlayer.snapTo(300.5, 10.0, 300.5, 0f, 0f)
+        server.place(McBlocks.LAVA, HOME)
+        server.giveItem(Items.WATER_BUCKET, 1)
+        server.runFor(smpOf(server.senses, Options(restock = RestockOptions.NONE)), 10)
+        assertEquals(1, server.carried(Items.WATER_BUCKET), "lost its water")
+    }
+
     private fun boxIn(server: MockSmpServer, feet: BlockPos) {
         server.mcPlayer.snapTo(feet.x + 0.5, feet.y.toDouble(), feet.z + 0.5, 0f, 0f)
         server.mcPlayer.health = 10f

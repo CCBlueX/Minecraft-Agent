@@ -157,7 +157,7 @@ internal class Traps(private val session: Session) {
 
     private fun pourWater(pos: BlockPos): Boolean {
         val slot = player.usableSlot(Items.WATER_BUCKET)
-        if (slot < 0 || level.dimension() == Level.NETHER || !senses.canModify(pos)) return false
+        if (slot < 0 || level.waterEvaporates(pos) || !senses.canModify(pos)) return false
         body.hold(slot)
         if (agent.lookDown()) {
             body.useItem(InteractionHand.MAIN_HAND)

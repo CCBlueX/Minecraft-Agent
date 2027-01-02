@@ -116,6 +116,7 @@ internal class MockSmpServer(
     var teleportCooldownTicks: Int = 0
     var serverHome: BlockPos? = null
     var dimensionId: String = Level.OVERWORLD
+    var isNetherLike: Boolean? = null
     var activeGrave: Grave? = null
     var pendingRequest: TeleportRequest? = null
     var clockMillis: Long = 1_000_000L
@@ -213,6 +214,8 @@ internal class MockSmpServer(
             override val blocks: BlockGetter get() = this@MockSmpServer.level
             override val mechanics: Mechanics get() = world.mechanics
             override fun dimension(): String = this@MockSmpServer.dimensionId
+            override fun waterEvaporates(pos: BlockPos): Boolean = isNetherLike ?: (dimensionId == Level.NETHER)
+            override fun respawnAnchorWorks(pos: BlockPos): Boolean = waterEvaporates(pos)
             override fun snapshot(minX: Int, minY: Int, minZ: Int, maxX: Int, maxY: Int, maxZ: Int): LevelBlocks =
                 world
         }

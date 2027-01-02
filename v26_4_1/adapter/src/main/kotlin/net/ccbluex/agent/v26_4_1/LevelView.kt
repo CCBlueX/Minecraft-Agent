@@ -41,8 +41,10 @@ import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.core.SectionPos
 import net.minecraft.core.registries.Registries
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.Container
 import net.minecraft.world.InteractionHand
+import net.minecraft.world.attribute.EnvironmentAttributes
 import net.minecraft.world.item.BlockItem
 import net.minecraft.world.item.context.BlockPlaceContext
 import net.minecraft.world.level.BlockGetter
@@ -136,6 +138,21 @@ internal class LevelView(val handle: McLevel) : Level, GameBlocks {
     override fun dimension(): String = handle.dimension().identifier().toString()
 
     override fun hasCeiling(): Boolean = handle.dimensionType().hasCeiling()
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun waterEvaporates(pos: BlockPos): Boolean =
+        handle.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, pos.toMinecraft())
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun respawnAnchorWorks(pos: BlockPos): Boolean = if (handle is ServerLevel) {
+        handle.environmentAttributes().getValue(EnvironmentAttributes.RESPAWN_ANCHOR_WORKS, pos.toMinecraft())
+    } else {
+        super.respawnAnchorWorks(pos)
+    }
 
     override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = handle.hasChunk(chunkX, chunkZ)
 

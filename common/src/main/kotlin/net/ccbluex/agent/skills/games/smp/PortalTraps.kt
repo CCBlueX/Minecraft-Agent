@@ -24,7 +24,6 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.diggingSlot
-import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.entity.EndCrystal
 import net.ccbluex.agent.world.entity.MobEffects
 import net.ccbluex.agent.world.entity.Player
@@ -138,14 +137,14 @@ internal class PortalTraps(
     private fun hasExplosivesNear(portal: BlockPos): Boolean {
         val area = AABB(portal).inflate(7.0)
         if (level.getEntitiesOfClass(EndCrystal::class.java, area) { it.isAlive }.isNotEmpty()) return true
-        return level.dimension() != Level.NETHER &&
+        return !level.respawnAnchorWorks(portal) &&
             level.nearestBlock(portal, 5, heights = -2..3) { _, state -> state.isChargedAnchor } != null
     }
 
     fun plan(trap: PortalTrap): PortalEscape {
         val feet = player.blockPosition()
         val hasLava = PortalHazard.LAVA_TRAP in trap.hazards
-        val canPour = level.dimension() != Level.NETHER && player.usableSlot(Items.WATER_BUCKET) >= 0
+        val canPour = !level.waterEvaporates(feet) && player.usableSlot(Items.WATER_BUCKET) >= 0
         return when {
             hasLava && !player.hasEffect(MobEffects.FIRE_RESISTANCE) && Buff.againstFire(player) != null ->
                 PortalEscape.ProtectFromFire

@@ -35,7 +35,6 @@ import net.ccbluex.agent.skills.stacks
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
 import net.ccbluex.agent.world.InteractionHand
-import net.ccbluex.agent.world.Level
 import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.Blocks
@@ -116,7 +115,7 @@ internal class Hazards(private val session: Session) {
     }
 
     private fun findAnchor(threat: Player?): Hazard? {
-        if (level.dimension() == Level.NETHER) return null
+        if (level.respawnAnchorWorks(player.blockPosition())) return null
         val charger = threat?.takeIf {
             it.mainHandItem.`is`(Items.GLOWSTONE) || it.offhandItem.`is`(Items.GLOWSTONE)
         }

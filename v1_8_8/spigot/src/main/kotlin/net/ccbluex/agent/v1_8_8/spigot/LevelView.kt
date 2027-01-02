@@ -100,6 +100,11 @@ internal class LevelView private constructor(val handle: World) : Level {
 
     override fun hasCeiling(): Boolean = handle.worldProvider.dimension == NETHER_ID
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    override fun waterEvaporates(pos: BlockPos): Boolean = handle.worldProvider.n()
+
     override fun hasChunk(chunkX: Int, chunkZ: Int): Boolean = chunks.isChunkLoaded(chunkX, chunkZ)
 
     override fun getHeight(heightmap: Heightmap, x: Int, z: Int): Int = chunk(x, z)?.b(x and 15, z and 15) ?: 0
