@@ -391,6 +391,27 @@ internal class ActivitiesBehaviorTest {
     }
 
     /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `bedBreaking digs with the fastest tool it carries`() {
+        val cover = BlockPos(-3, 2, 0)
+        fun slot(block: Block, vararg tools: Item): Int {
+            val world = TestWorld.flat().set(-3, 2, 0, block.defaultBlockState())
+            val (activities, _, _) = setup(world = world, meFeet = Vec3(0.5, 1.0, 0.5))
+            val inventory = activities.self.toMinecraft().inventory
+            inventory.clearContent()
+            tools.forEachIndexed { slot, tool -> inventory.setItem(slot, McItemStack(tool)) }
+            return activities.tool(cover)
+        }
+
+        assertEquals(1, slot(Blocks.END_STONE, McItems.WOODEN_PICKAXE, McItems.IRON_PICKAXE))
+        assertEquals(0, slot(Blocks.OAK_PLANKS, McItems.WOODEN_AXE, McItems.IRON_PICKAXE))
+        assertEquals(1, slot(Blocks.WOOL.white(), McItems.IRON_PICKAXE, McItems.SHEARS))
+        assertEquals(-1, slot(Blocks.WOOL.white(), McItems.IRON_PICKAXE))
+    }
+
+    /**
      * @agent gemini-4-neon
      */
     @Test

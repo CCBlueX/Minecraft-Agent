@@ -23,24 +23,17 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.walk.BreakTimes
-import net.ccbluex.agent.skills.ItemMatch
 import net.ccbluex.agent.skills.hold
 import net.ccbluex.agent.skills.seenPoint
 import net.ccbluex.agent.skills.sentHit
-import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.Inventory
-import net.ccbluex.agent.world.item.ItemTags
-import net.ccbluex.agent.world.item.Items
+import net.ccbluex.agent.world.item.ItemStack
 
 private const val DIG_REACH = 4.5
 private const val RAY_STEP = 0.2
 private const val GIVE_UP_TICKS = 400
 private const val OBSIDIAN_GIVE_UP_TICKS = 1200
-
-private val SHEARS = ItemMatch.of(Items.SHEARS)
-private val AXE = ItemMatch.tag(ItemTags.AXES)
-private val PICKAXE = ItemMatch.tag(ItemTags.PICKAXES)
 
 /**
  * The bed, or the first block between the agent's eyes and it that covers it: one placed in the round, or one of
@@ -58,7 +51,7 @@ internal fun Activities.digTarget(bed: BlockPos): BlockPos {
     var bestTarget = bed
     var bestTicks = Double.MAX_VALUE
     var bestDist = Double.MAX_VALUE
-    val breakTimes = BreakTimes.capture((0 until Inventory.INVENTORY_SIZE).map(self.inventory::getItem))
+    val breakTimes = BreakTimes.capture(self.inventory)
     for (half in halves) {
         val hit = rayTarget(eye, half, own)
         val ticks = if (isBed(level, hit)) 0.0 else breakTimes.applyAsDouble(level.getBlockState(hit))
@@ -154,15 +147,15 @@ private fun Activities.continueDigging(pos: BlockPos, face: Direction?): Boolean
 }
 
 /**
- * Shears for wool, an axe for wood, else a pickaxe; -1 for none.
+ * The slot of what breaks the block at [pos] first; -1 where nothing carried beats the bare hand.
  *
- * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
-private fun Activities.tool(pos: BlockPos): Int {
+internal fun Activities.tool(pos: BlockPos): Int {
     val state = level.getBlockState(pos)
-    if (state.`is`(BlockTags.WOOL)) slotOf(SHEARS).takeIf { it >= 0 }?.let { return it }
-    if (state.`is`(BlockTags.PLANKS) || state.`is`(BlockTags.LOGS)) slotOf(AXE).takeIf { it >= 0 }?.let { return it }
-    return slotOf(PICKAXE)
+    fun ticks(stacks: List<ItemStack>) = BreakTimes.capture(stacks).applyAsDouble(state)
+    val fastest = (0 until Inventory.INVENTORY_SIZE).minBy { ticks(listOf(self.inventory.getItem(it))) }
+    return if (ticks(listOf(self.inventory.getItem(fastest))) < ticks(emptyList())) fastest else -1
 }
 
 /**

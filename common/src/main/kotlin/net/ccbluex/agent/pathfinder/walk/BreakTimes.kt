@@ -22,6 +22,7 @@ package net.ccbluex.agent.pathfinder.walk
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.block.BlockState
+import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.ToDoubleFunction
@@ -85,6 +86,14 @@ public class BreakTimes private constructor(private val tools: List<Tool>) : ToD
             }
             return BreakTimes(tools + EMPTY_HAND)
         }
+
+        /**
+         * Copies every tool carried in [inventory].
+         *
+         * @agent claude-opus-5-6
+         */
+        internal fun capture(inventory: Inventory): BreakTimes =
+            capture((0 until Inventory.INVENTORY_SIZE).map(inventory::getItem))
     }
 
 }
