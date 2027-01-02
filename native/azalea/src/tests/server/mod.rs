@@ -17,6 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+mod clicks;
 mod edges;
 mod haste;
 mod process;
@@ -34,8 +35,10 @@ use azalea::core::tick::GameTick;
 use azalea::ecs::error::{FallbackErrorHandler, warn};
 use azalea::ecs::prelude::*;
 use azalea::entity::{LocalEntity, Position};
+use azalea::movement::send_position;
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
+use clicks::{check_clicks, note_click};
 use edges::note_edge_stops;
 
 pub const GROUND: i32 = -60;
@@ -66,7 +69,11 @@ impl Plugin for CorrectionPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(FallbackErrorHandler(warn));
         app.add_systems(Update, (add_corrections, count_corrections).chain());
-        app.add_systems(GameTick, note_edge_stops);
+        app.add_systems(
+            GameTick,
+            (note_edge_stops, check_clicks.after(send_position)),
+        )
+        .add_observer(note_click);
     }
 }
 

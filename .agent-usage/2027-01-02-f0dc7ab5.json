@@ -1,0 +1,13 @@
+{
+  "date": "2027-01-02",
+  "change": "test(azalea): narrow the edge exception",
+  "tool": "claude-code",
+  "models": [
+    {
+      "model": "claude-opus-5-6",
+      "provider": "anthropic",
+      "tokens": { "input": 45, "cachedInput": 5918457, "cacheWrite": 86498, "output": 31268 },
+      "usd": 2.50
+    }
+  ]
+}

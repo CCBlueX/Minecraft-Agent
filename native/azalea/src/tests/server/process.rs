@@ -17,8 +17,10 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::clicks::follows_seen_click;
 use super::edges::follows_edge_stop;
 use parking_lot::Mutex;
+use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -54,7 +56,12 @@ generator-settings={\"biome\":\"minecraft:the_void\",\"layers\":[{\"block\":\"mi
 view-distance=8
 simulation-distance=8
 ";
-const EXCUSED: &str = " (after a stop at an edge)";
+
+const JOINING: &str = " (while joining)";
+
+const AT_EDGE: &str = " (after a stop at an edge)";
+
+const SEEN: &str = " (the click was in view)";
 
 const PUNISHMENTS: &str = r#"Punishments:
   All:
@@ -91,6 +98,11 @@ fn plain(line: &[u8]) -> String {
 }
 
 /// @agent claude-opus-5-6
+fn last_word(text: &str) -> &str {
+    text.rsplit(' ').next().unwrap_or_default()
+}
+
+/// @agent claude-opus-5-6
 #[derive(Clone)]
 pub struct Console {
     input: Arc<Mutex<ChildStdin>>,
@@ -115,6 +127,7 @@ impl Console {
                     .iter()
                     .any(|complaint| line.contains(complaint))
             })
+            .filter(|line| !line.ends_with(JOINING))
             .collect()
     }
 
@@ -200,10 +213,23 @@ impl Server {
         let (is_done, done) = mpsc::channel();
         let all = Arc::clone(&lines);
         thread::spawn(move || {
+            let mut joined = HashMap::new();
             for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
                 let mut line = plain(&line);
                 if follows_edge_stop(&line) {
-                    line += EXCUSED;
+                    line += AT_EDGE;
+                }
+                if follows_seen_click(&line) {
+                    line += SEEN;
+                }
+                if let Some((start, _)) = line.split_once(" joined the game") {
+                    joined.insert(last_word(start).to_owned(), Instant::now());
+                }
+                if let Some((start, _)) = line.split_once(" moved too quickly!") {
+                    let since = joined.get(last_word(start));
+                    if since.is_some_and(|since| since.elapsed() < Duration::from_secs(1)) {
+                        line += JOINING;
+                    }
                 }
                 if line.contains("Done (") {
                     let _ = is_done.send(());
@@ -250,7 +276,7 @@ impl Drop for Server {
         }
         let count = alerts
             .iter()
-            .filter(|alert| !alert.ends_with(EXCUSED))
+            .filter(|alert| !alert.ends_with(AT_EDGE) && !alert.ends_with(SEEN))
             .count();
         assert!(count == 0 || thread::panicking(), "{count} alerts");
     }

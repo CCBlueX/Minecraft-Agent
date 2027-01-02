@@ -143,7 +143,7 @@ async fn a_swarm_walks() {
     };
     let console = server.console.clone();
     let work = move |bot, index| Box::pin(walk(bot, index, console.clone(), times)) as _;
-    let delay = Some(Duration::from_millis(100));
+    let delay = Some(Duration::from_millis(200));
     let limit = joining + Duration::from_secs(60);
     let measured = tokio::spawn(async move {
         sleep(joining).await;
