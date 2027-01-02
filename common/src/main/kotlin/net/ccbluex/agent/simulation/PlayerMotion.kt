@@ -343,6 +343,7 @@ public class PlayerMotion internal constructor(
 
         internal const val HEIGHT = DEFAULT_BB_HEIGHT.toDouble()
         internal const val SWIMMING_HEIGHT = SWIMMING_BB_HEIGHT.toDouble()
+        internal const val CROUCHING_EYE_HEIGHT = 1.27
         internal const val STEP_HEIGHT = 0.6f
         internal const val JUMP_DELAY = 10
         private const val FEET_PROBE = 1.0E-3

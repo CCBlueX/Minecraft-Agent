@@ -38,7 +38,6 @@ private const val FLUID_MARGIN = 0.001
 private const val MIN_FLOW = 1.0E-5f.toDouble()
 private const val MIN_FLOW_IMPULSE = 0.0045000000000000005
 private const val EYE_STANDING = 1.62
-private const val EYE_CROUCHING = 1.27
 private const val EYE_SWIMMING = 0.4
 
 /**
@@ -155,7 +154,7 @@ private fun PlayerMotion.scanWater(): WaterScan {
     val minY = y + FLUID_MARGIN
     val eyeY = y + when {
         swimmingPose -> EYE_SWIMMING
-        crouching -> EYE_CROUCHING
+        crouching -> PlayerMotion.CROUCHING_EYE_HEIGHT
         else -> EYE_STANDING
     }
     val scan = WaterScan(terrain)
