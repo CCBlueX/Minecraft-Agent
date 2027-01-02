@@ -33,11 +33,10 @@ import java.util.function.BooleanSupplier
  *
  * @agent gemini-4-neon
  */
-@ExperimentalAgentApi
-public data class ScanResult<T> @JvmOverloads constructor(
-    public val entries: List<T>,
-    public val pagesScanned: Int,
-    public val completed: Boolean = true,
+internal data class ScanResult<T>(
+    val entries: List<T>,
+    val pagesScanned: Int,
+    val completed: Boolean = true,
 )
 
 /**
@@ -82,9 +81,7 @@ public class MenuScanner @JvmOverloads constructor(private val spec: MenuSpec = 
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-@JvmOverloads
-public suspend fun <T> Agent.scanMenu(
+internal suspend fun <T> Agent.scanMenu(
     openCommand: Runnable,
     spec: MenuSpec = MenuSpec(),
     category: MenuButton? = null,

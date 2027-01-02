@@ -22,6 +22,7 @@ package net.ccbluex.agent.skills.market
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.build.use
 import net.ccbluex.agent.skills.depositStacks
@@ -80,9 +81,7 @@ public fun Agent.clickMenuSteps(
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-@JvmOverloads
-public suspend fun Agent.buyFromMenu(
+internal suspend fun Agent.buyFromMenu(
     openCommand: Runnable,
     category: MenuButton?,
     target: MenuButton,
@@ -100,7 +99,7 @@ public suspend fun Agent.buyFromMenu(
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
+@InternalAgentApi
 @JvmOverloads
 public suspend fun Agent.depositToMenu(
     openCommand: Runnable,
@@ -116,7 +115,7 @@ public suspend fun Agent.depositToMenu(
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
+@InternalAgentApi
 @JvmOverloads
 public suspend fun Agent.withdrawFromMenu(
     openCommand: Runnable,
@@ -135,9 +134,7 @@ public suspend fun Agent.withdrawFromMenu(
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-@JvmOverloads
-public suspend fun Agent.fulfillOrderInMenu(
+internal suspend fun Agent.fulfillOrderInMenu(
     openCommand: Runnable,
     order: MenuButton,
     maxCount: Int = Int.MAX_VALUE,

@@ -19,7 +19,7 @@
 
 package net.ccbluex.agent.skills.market
 
-import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.copy
 import net.ccbluex.agent.skills.craft.GridRecipes
 import net.ccbluex.agent.skills.craft.SMELT_TICKS
@@ -30,7 +30,7 @@ import net.ccbluex.agent.world.item.Items
 /**
  * @agent gemini-4-neon
  */
-@ExperimentalAgentApi
+@InternalAgentApi
 public enum class ProcessingKind(internal val ticksPerBatch: Int) {
     CRAFT(2),
     SMELT(SMELT_TICKS),
@@ -40,7 +40,7 @@ public enum class ProcessingKind(internal val ticksPerBatch: Int) {
 /**
  * @agent gemini-4-neon
  */
-@ExperimentalAgentApi
+@InternalAgentApi
 public data class ConversionStep @JvmOverloads constructor(
     public val conversion: Conversion,
     public val kind: ProcessingKind = ProcessingKind.CRAFT,
@@ -53,7 +53,7 @@ public data class ConversionStep @JvmOverloads constructor(
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
+@InternalAgentApi
 public data class ChainPlan(
     public val input: Item,
     public val steps: List<ConversionStep>,
@@ -77,8 +77,7 @@ internal const val TICKS_PER_MINUTE = 1_200.0
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-public object ProfitChains {
+internal object ProfitChains {
     private val SMELTED = listOf(
         ConversionStep(Conversion(Items.KELP, 1, Items.DRIED_KELP), ProcessingKind.SMOKE),
         ConversionStep(Conversion(Items.RAW_IRON, 1, Items.IRON_INGOT), ProcessingKind.SMELT),
@@ -105,8 +104,7 @@ public object ProfitChains {
     /**
      * Minecraft's own steps, with the [economy]'s conversions in their place where it names the same one.
      */
-    @JvmStatic
-    public fun catalogFor(economy: Economy): List<ConversionStep> {
+    fun catalogFor(economy: Economy): List<ConversionStep> {
         val fuel = fuelCost(economy)
         val steps = standard.associateByTo(LinkedHashMap()) { it.conversion.input to it.conversion.output }
         for (conversion in economy.conversions) {
@@ -119,9 +117,7 @@ public object ProfitChains {
         }
     }
 
-    @JvmStatic
-    @JvmOverloads
-    public fun bestChain(
+    fun bestChain(
         economy: Economy,
         item: Item,
         count: Int,

@@ -19,7 +19,7 @@
 
 package net.ccbluex.agent.skills.market
 
-import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.item.Item
 
 /**
@@ -27,7 +27,7 @@ import net.ccbluex.agent.world.item.Item
  *
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
+@InternalAgentApi
 public data class Sale @JvmOverloads constructor(
     public val channel: SaleChannel,
     public val revenue: Double,
@@ -42,24 +42,20 @@ public data class Sale @JvmOverloads constructor(
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
-public object Trading {
-    @JvmStatic
-    public fun directUnitPrice(economy: Economy, item: Item): Double = economy.sellQuotes
+internal object Trading {
+    fun directUnitPrice(economy: Economy, item: Item): Double = economy.sellQuotes
         .filter { it.item == item }
         .maxOfOrNull { it.unitPrice * economy.sellMultiplier(it.category) }
         ?.coerceAtLeast(0.0) ?: 0.0
 
-    @JvmStatic
-    public fun bestOrderFor(economy: Economy, item: Item, count: Int): BuyOrder? = economy.buyOrders
+    fun bestOrderFor(economy: Economy, item: Item, count: Int): BuyOrder? = economy.buyOrders
         .filter { it.item == item && it.remaining > 0 && it.unitPrice > 0.0 }
         .maxWithOrNull(compareBy({ it.unitPrice }, { minOf(count, it.remaining) }))
 
     /**
      * The best sale that pays at once: the highest order, with the rest sold to the server, or the server alone.
      */
-    @JvmStatic
-    public fun instantSale(economy: Economy, item: Item, count: Int): Sale {
+    fun instantSale(economy: Economy, item: Item, count: Int): Sale {
         val direct = directUnitPrice(economy, item)
         val order = bestOrderFor(economy, item, count)?.takeIf { it.unitPrice > direct }
             ?: return Sale(SaleChannel.DIRECT_SELL, count * direct)
@@ -70,9 +66,7 @@ public object Trading {
     /**
      * A listing below the cheapest competitor; null when it earns too little over selling at once.
      */
-    @JvmStatic
-    @JvmOverloads
-    public fun auctionSale(
+    fun auctionSale(
         economy: Economy,
         item: Item,
         count: Int,

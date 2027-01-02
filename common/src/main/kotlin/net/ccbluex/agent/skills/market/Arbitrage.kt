@@ -19,7 +19,7 @@
 
 package net.ccbluex.agent.skills.market
 
-import net.ccbluex.agent.ExperimentalAgentApi
+import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.world.item.Item
 
 /**
@@ -27,7 +27,7 @@ import net.ccbluex.agent.world.item.Item
  *
  * @agent claude-opus-5-6
  */
-@ExperimentalAgentApi
+@InternalAgentApi
 public data class Arbitrage(
     public val listing: Listing,
     public val plan: ChainPlan,
