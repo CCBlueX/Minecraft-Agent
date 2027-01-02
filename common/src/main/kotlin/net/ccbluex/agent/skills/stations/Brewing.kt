@@ -55,9 +55,6 @@ import net.ccbluex.agent.world.item.Items
 import java.util.function.BooleanSupplier
 import java.util.function.Predicate
 
-private val POTION = Item.of("potion")
-private val GLASS = Item.of("glass")
-private val GLASS_BOTTLE = Item.of("glass_bottle")
 private val SOUL_SAND = Block.of("soul_sand")
 
 /**
@@ -101,9 +98,9 @@ public class Brewing @JvmOverloads constructor(
         val inventory = agent.body.player.inventory
         agent.fillBottles(center, range, 3 - inventory.stacks.count { it.isBaseBottle }, abort)
         if (inventory.countItem(Items.NETHER_WART) <= 0) agent.harvestWart(ripeWart(agent, center).take(4), abort)
-        val missingPowder = powderFor(agent.body.level, target) - inventory.countItem(BLAZE_POWDER)
+        val missingPowder = powderFor(agent.body.level, target) - inventory.countItem(Items.BLAZE_POWDER)
         if (!abort.asBoolean) {
-            agent.craftTimes(BLAZE_POWDER, minOf((missingPowder + 1) / 2, inventory.countItem(Items.BLAZE_ROD)))
+            agent.craftTimes(Items.BLAZE_POWDER, minOf((missingPowder + 1) / 2, inventory.countItem(Items.BLAZE_ROD)))
         }
         return block.use(agent, center, abort) { brew(inventory, target) }
     }
@@ -113,7 +110,7 @@ public class Brewing @JvmOverloads constructor(
         fun isBrewed() = bottles().any { it.grants(target) }
 
         if (menu.slots.getOrNull(FUEL_SLOT)?.isPlayerInventory == false && item(FUEL_SLOT).isEmpty) {
-            place(inventory.slotOf(ItemMatch.of(BLAZE_POWDER)), FUEL_SLOT, isSingle = true)
+            place(inventory.slotOf(ItemMatch.of(Items.BLAZE_POWDER)), FUEL_SLOT, isSingle = true)
         }
         for (slot in BOTTLE_SLOTS) {
             if (item(slot).isEmpty) place(inventory.slotOf { it.isBaseBottle }, slot, isSingle = true)
@@ -121,7 +118,7 @@ public class Brewing @JvmOverloads constructor(
         if (bottles().any { it.isBaseBottle && !it.isAwkward }) addReagent(inventory, Items.NETHER_WART)
         if (!isBrewed()) addReagent(inventory, REAGENTS.getValue(target))
         if (isBrewed()) modifierFor(inventory, target)?.let { addReagent(inventory, it) }
-        if (isBrewed() && preferSplash) addReagent(inventory, GUNPOWDER)
+        if (isBrewed() && preferSplash) addReagent(inventory, Items.GUNPOWDER)
         return BOTTLE_SLOTS.count { slot ->
             val isWanted = item(slot).grants(target)
             !item(slot).isEmpty && take(slot) && isWanted
@@ -144,17 +141,17 @@ public class Brewing @JvmOverloads constructor(
 
     private fun nextTarget(agent: Agent): MobEffect? {
         val inventory = agent.body.player.inventory
-        val powder = inventory.countItem(BLAZE_POWDER) + inventory.countItem(Items.BLAZE_ROD) * 2
+        val powder = inventory.countItem(Items.BLAZE_POWDER) + inventory.countItem(Items.BLAZE_ROD) * 2
         return targets.firstOrNull { target ->
             val reagent = REAGENTS.getValue(target)
             inventory.stacks.count { it.grants(target) } < minPerTarget &&
                 powder >= powderFor(agent.body.level, target) &&
-                (reagent == BLAZE_POWDER || inventory.countItem(reagent) > 0)
+                (reagent == Items.BLAZE_POWDER || inventory.countItem(reagent) > 0)
         }
     }
 
     private fun powderFor(level: Level, target: MobEffect): Int =
-        (if (level.mechanics == Mechanics.V1_8) 0 else 1) + if (REAGENTS[target] == BLAZE_POWDER) 1 else 0
+        (if (level.mechanics == Mechanics.V1_8) 0 else 1) + if (REAGENTS[target] == Items.BLAZE_POWDER) 1 else 0
 
     private fun ripeWart(agent: Agent, center: BlockPos): List<BlockPos> =
         agent.body.level.ripeWart(center, range).filter(canModify::test)
@@ -165,14 +162,12 @@ public class Brewing @JvmOverloads constructor(
 
         private val BOTTLE_SLOTS = 0..2
 
-        private val BLAZE_POWDER = Item.of("blaze_powder")
         private val GLOWSTONE_DUST = Item.of("glowstone_dust")
-        private val GUNPOWDER = Item.of("gunpowder")
         private val REDSTONE = Item.of("redstone")
 
         private val REAGENTS = linkedMapOf(
             MobEffects.FIRE_RESISTANCE to Item.of("magma_cream"),
-            MobEffects.STRENGTH to BLAZE_POWDER,
+            MobEffects.STRENGTH to Items.BLAZE_POWDER,
             MobEffects.SPEED to Item.of("sugar"),
         )
     }
@@ -180,17 +175,17 @@ public class Brewing @JvmOverloads constructor(
 
 /** @agent gemini-4-neon */
 private val ItemStack.isBaseBottle: Boolean
-    get() = `is`(POTION) && (potionId == "minecraft:water" || potionId == "minecraft:awkward")
+    get() = `is`(Items.POTION) && (potionId == "minecraft:water" || potionId == "minecraft:awkward")
 
 /** @agent gemini-4-neon */
 private val ItemStack.isAwkward: Boolean
-    get() = `is`(POTION) && potionId == "minecraft:awkward"
+    get() = `is`(Items.POTION) && potionId == "minecraft:awkward"
 
 /**
  * @agent claude-opus-5-6
  */
 private fun ItemStack.grants(effect: MobEffect): Boolean =
-    (`is`(POTION) || `is`(Items.SPLASH_POTION)) && potionEffects?.any { it.effect == effect } == true
+    (`is`(Items.POTION) || `is`(Items.SPLASH_POTION)) && potionEffects?.any { it.effect == effect } == true
 
 /**
  * @agent gemini-4-neon
@@ -209,7 +204,7 @@ private fun Level.waterNear(center: BlockPos, range: Double): BlockPos? = blocks
  */
 private fun Agent.canFillBottles(center: BlockPos, range: Double): Boolean {
     val inventory = body.player.inventory
-    return (inventory.countItem(GLASS_BOTTLE) > 0 || inventory.countItem(GLASS) >= 3) &&
+    return (inventory.countItem(Items.GLASS_BOTTLE) > 0 || inventory.countItem(Items.GLASS) >= 3) &&
         body.level.waterNear(center, range) != null
 }
 
@@ -223,10 +218,10 @@ private suspend fun Agent.fillBottles(center: BlockPos, range: Double, wanted: I
     val water = body.level.waterNear(center, range)
     if (wanted <= 0 || water == null || abort.asBoolean) return
     val inventory = body.player.inventory
-    val missing = wanted - inventory.countItem(GLASS_BOTTLE)
-    craftTimes(GLASS_BOTTLE, minOf((missing + 2) / 3, inventory.countItem(GLASS) / 3))
+    val missing = wanted - inventory.countItem(Items.GLASS_BOTTLE)
+    craftTimes(Items.GLASS_BOTTLE, minOf((missing + 2) / 3, inventory.countItem(Items.GLASS) / 3))
     val point = Vec3.atCenterOf(water)
-    if (inventory.countItem(GLASS_BOTTLE) <= 0 || abort.asBoolean) return
+    if (inventory.countItem(Items.GLASS_BOTTLE) <= 0 || abort.asBoolean) return
     if (body.player.position().distanceTo(point) > 2.6) goTo(point, 2.4)
     if (body.player.position().distanceTo(point) > 4.2) return
     try {
@@ -239,7 +234,7 @@ private suspend fun Agent.fillBottles(center: BlockPos, range: Double, wanted: I
 
 private suspend fun Agent.fillBottle(water: BlockPos, abort: BooleanSupplier): Boolean {
     val inventory = body.player.inventory
-    val bottle = inventory.slotOf(ItemMatch.of(GLASS_BOTTLE))
+    val bottle = inventory.slotOf(ItemMatch.of(Items.GLASS_BOTTLE))
     if (bottle < 0 || abort.asBoolean || !body.player.isAlive) return false
     standStill()
     val hotbar = hold(bottle)
@@ -251,16 +246,16 @@ private suspend fun Agent.fillBottle(water: BlockPos, abort: BooleanSupplier): B
         abort.asBoolean || meetsSource(water)
     }
     if (isOffTarget || abort.asBoolean) return false
-    val before = inventory.countItem(GLASS_BOTTLE)
+    val before = inventory.countItem(Items.GLASS_BOTTLE)
     body.useItem(InteractionHand.MAIN_HAND)
     body.swing(InteractionHand.MAIN_HAND)
     tickConditional(10) {
         takeMovement()
         body.selectHotbarSlot(hotbar)
-        abort.asBoolean || inventory.countItem(GLASS_BOTTLE) < before
+        abort.asBoolean || inventory.countItem(Items.GLASS_BOTTLE) < before
     }
     waitTicks(1)
-    return inventory.countItem(GLASS_BOTTLE) < before
+    return inventory.countItem(Items.GLASS_BOTTLE) < before
 }
 
 private fun Agent.meetsSource(pos: BlockPos): Boolean {

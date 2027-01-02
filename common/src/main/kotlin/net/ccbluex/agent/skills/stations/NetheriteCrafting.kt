@@ -53,11 +53,11 @@ public class NetheriteCrafting @JvmOverloads constructor(
         val inventory = agent.body.player.inventory
         val ingots = craftableIngots(inventory)
         agent.craftTimes(Items.GOLD_INGOT, ingots * 4 - inventory.countItem(Items.GOLD_INGOT))
-        var made = if (abort.asBoolean) 0 else agent.craftTimes(NETHERITE_INGOT, ingots)
+        var made = if (abort.asBoolean) 0 else agent.craftTimes(Items.NETHERITE_INGOT, ingots)
         while (!abort.asBoolean && canDuplicateTemplate(inventory)) {
-            val before = inventory.countItem(NETHERITE_UPGRADE_TEMPLATE)
-            agent.craftTimes(NETHERITE_UPGRADE_TEMPLATE, 1)
-            val gained = inventory.countItem(NETHERITE_UPGRADE_TEMPLATE) - before
+            val before = inventory.countItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE)
+            agent.craftTimes(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 1)
+            val gained = inventory.countItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE) - before
             if (gained <= 0) break
             made += gained
         }
@@ -65,18 +65,16 @@ public class NetheriteCrafting @JvmOverloads constructor(
     }
 
     private fun craftableIngots(inventory: Inventory): Int {
-        val gold = inventory.countItem(Items.GOLD_INGOT) + inventory.countItem(GOLD_NUGGET) / 9
-        val missing = targetIngots - inventory.countItem(NETHERITE_INGOT)
-        return minOf(missing, inventory.countItem(NETHERITE_SCRAP) / 4, gold / 4).coerceAtLeast(0)
+        val gold = inventory.countItem(Items.GOLD_INGOT) + inventory.countItem(Items.GOLD_NUGGET) / 9
+        val missing = targetIngots - inventory.countItem(Items.NETHERITE_INGOT)
+        return minOf(missing, inventory.countItem(Items.NETHERITE_SCRAP) / 4, gold / 4).coerceAtLeast(0)
     }
 
     private fun canDuplicateTemplate(inventory: Inventory): Boolean =
-        inventory.countItem(NETHERITE_UPGRADE_TEMPLATE) in 1 until targetTemplates &&
+        inventory.countItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE) in 1 until targetTemplates &&
             inventory.countItem(Items.DIAMOND) >= 7 && inventory.countItem(NETHERRACK) > 0
 
     private companion object {
-        private val GOLD_NUGGET = Item.of("gold_nugget")
-        private val NETHERITE_SCRAP = Item.of("netherite_scrap")
         private val NETHERRACK = Item.of("netherrack")
     }
 }

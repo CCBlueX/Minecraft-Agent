@@ -64,7 +64,7 @@ class BrewingTest {
         server.giveItem(Item.of("sugar"), 2)
         server.giveItem(Item.of("redstone"), 2)
         server.giveItem(Item.of("glowstone_dust"), 2)
-        server.giveItem(Item.of("gunpowder"), 4)
+        server.giveItem(Items.GUNPOWDER, 4)
         server.giveWaterBottles(9)
 
         val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Brewing()))
@@ -91,7 +91,7 @@ class BrewingTest {
             server.place(McBlocks.SOUL_SAND, pos.below())
             server.world.set(pos.x, pos.y, pos.z, RIPE_WART)
         }
-        server.giveItem(Item.of("glass"), 6)
+        server.giveItem(Items.GLASS, 6)
         server.giveItem(Items.BLAZE_ROD, 1)
         server.giveItem(Item.of("magma_cream"), 1)
 
@@ -127,7 +127,7 @@ class BrewingTest {
     fun `brews awkward potions regardless of display name and ignores mundane ones`() {
         val server = homeServer()
         server.place(McBlocks.BREWING_STAND, BlockPos(301, 10, 300))
-        server.giveItem(Item.of("blaze_powder"), 1)
+        server.giveItem(Items.BLAZE_POWDER, 1)
         server.giveItem(Item.of("magma_cream"), 1)
         repeat(3) {
             server.mcPlayer.inventory.add(
@@ -146,7 +146,7 @@ class BrewingTest {
 
         val mundane = homeServer()
         mundane.place(McBlocks.BREWING_STAND, BlockPos(301, 10, 300))
-        mundane.giveItem(Item.of("blaze_powder"), 1)
+        mundane.giveItem(Items.BLAZE_POWDER, 1)
         mundane.giveItem(Items.NETHER_WART, 1)
         mundane.giveItem(Item.of("magma_cream"), 1)
         mundane.mcPlayer.inventory.add(MockSmpItems.potion(Potions.MUNDANE))

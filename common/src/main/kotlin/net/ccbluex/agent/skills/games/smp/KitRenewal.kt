@@ -70,7 +70,7 @@ internal val renewKit: Task = task(
 
 private fun Session.canMend(kit: KitOptions): Boolean =
     kit.mendWithXpBottles && agent.body.player.needsMending(kit.mendTriggerRatio) &&
-        (carried(EXPERIENCE_BOTTLE) > 0 || kitOffer(kit, ItemMatch.of(EXPERIENCE_BOTTLE)) != null)
+        (carried(Items.EXPERIENCE_BOTTLE) > 0 || kitOffer(kit, ItemMatch.of(Items.EXPERIENCE_BOTTLE)) != null)
 
 private suspend fun Session.restoreFromEnderChest(kit: KitOptions): Int {
     val command = senses.commands.utility.enderChest
@@ -142,7 +142,7 @@ private suspend fun Session.craftSupplies(): Int {
     val missing = missingKit()
     val rockets = missing[KitNeed.FIREWORK_ROCKETS] ?: 0
     val apples = minOf(missing[KitNeed.GOLDEN_APPLES] ?: 0, carried(Item.of("apple")))
-    craftUpTo(Items.PAPER, minOf((rockets + 2) / 3, carried(Item.of("gunpowder"))))
+    craftUpTo(Items.PAPER, minOf((rockets + 2) / 3, carried(Items.GUNPOWDER)))
     craftUpTo(Items.GOLD_INGOT, apples * 8)
     return craftUpTo(Items.FIREWORK_ROCKET, carried(Items.FIREWORK_ROCKET) + rockets) +
         craftUpTo(Items.GOLDEN_APPLE, carried(Items.GOLDEN_APPLE) + apples)

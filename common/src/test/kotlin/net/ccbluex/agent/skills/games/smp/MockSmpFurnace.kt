@@ -93,7 +93,7 @@ internal class MockSmpFurnace(server: MockSmpServer) : MockStation(server, size 
         private val SMELTED = mapOf(
             Items.KELP to Items.DRIED_KELP,
             Items.RAW_IRON to Items.IRON_INGOT,
-            Item.of("ancient_debris") to Item.of("netherite_scrap"),
+            Item.of("ancient_debris") to Items.NETHERITE_SCRAP,
         )
     }
 }

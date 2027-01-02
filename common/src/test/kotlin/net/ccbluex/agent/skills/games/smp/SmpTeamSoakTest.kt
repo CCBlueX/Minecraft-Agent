@@ -30,8 +30,6 @@ import net.ccbluex.agent.skills.market.BuyOrder
 import net.ccbluex.agent.skills.market.PartyMarketLedger
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.skills.stations.Anvil
-import net.ccbluex.agent.skills.stations.NETHERITE_INGOT
-import net.ccbluex.agent.skills.stations.NETHERITE_UPGRADE_TEMPLATE
 import net.ccbluex.agent.skills.stations.Smithing
 import net.ccbluex.agent.skills.stations.VillagerTrades
 import net.ccbluex.agent.world.Level
@@ -153,7 +151,7 @@ private class SoakTeam(private val dir: File) {
 
     fun crashDiamondsAndRaiseDrops() {
         farmer.multipliers["mobs"] = 2.5
-        farmer.buyOrders += BuyOrder("bones", BONE, unitPrice = 90.0, remaining = 64, buyer = "SurgeBuyer")
+        farmer.buyOrders += BuyOrder("bones", Items.BONE, unitPrice = 90.0, remaining = 64, buyer = "SurgeBuyer")
         val crash = listOf(
             auction("crash-a", Items.DIAMOND, 1, 280.0, "DumpA"),
             auction("crash-b", Items.DIAMOND, 1, 270.0, "DumpB"),
@@ -263,8 +261,8 @@ private class SoakTeam(private val dir: File) {
         server.wear(Item.of("netherite_helmet"), Item.of("netherite_leggings"), Item.of("netherite_boots"))
         server.wear(Items.DIAMOND_CHESTPLATE)
         server.giveItem(Items.DIAMOND_SWORD, 1)
-        server.giveItem(NETHERITE_UPGRADE_TEMPLATE, 2)
-        server.giveItem(NETHERITE_INGOT, 2)
+        server.giveItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 2)
+        server.giveItem(Items.NETHERITE_INGOT, 2)
         server.giveItem(Items.DIAMOND_PICKAXE, 1)
         repeat(2) { server.giveItem(Items.STICK, 64) }
         server.giveItem(Item.of("book"), 2)
@@ -275,8 +273,8 @@ private class SoakTeam(private val dir: File) {
         server.mcPlayer.inventory.add(MockSmpItems.potion(Potions.FIRE_RESISTANCE, splash = true))
         server.mcPlayer.inventory.add(MockSmpItems.potion(Potions.STRENGTH, splash = true))
         server.giveItem(Item.of("shulker_box"), 1)
-        server.mcPlayer.inventory.add(MockSmpItems.filledShulker(listOf(mcStack(BONE, 64))))
-        server.sellQuotes += SellQuote(BONE, 25.0, "mobs")
+        server.mcPlayer.inventory.add(MockSmpItems.filledShulker(listOf(mcStack(Items.BONE, 64))))
+        server.sellQuotes += SellQuote(Items.BONE, 25.0, "mobs")
         server.multipliers["mobs"] = 1.0
         settleVillagers(server)
     }
@@ -299,7 +297,6 @@ private class SoakTeam(private val dir: File) {
     private companion object {
         const val OWN_LISTING = "diamond-own"
 
-        val BONE = Item.of("bone")
         val FARMER_KIT =
             EMPTY_KIT.copy(minTotems = 1, minGoldenApples = 4, minEnderPearls = 2, minFireworkRockets = 4)
         val OFFERS = listOf(

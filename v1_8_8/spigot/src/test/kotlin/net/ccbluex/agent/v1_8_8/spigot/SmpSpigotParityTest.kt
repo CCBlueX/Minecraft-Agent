@@ -26,7 +26,6 @@ import net.ccbluex.agent.skills.games.smp.BasesSnapshot
 import net.ccbluex.agent.skills.games.smp.FarmRanker
 import net.ccbluex.agent.skills.games.smp.FarmSource
 import net.ccbluex.agent.skills.games.smp.FarmYield
-import net.ccbluex.agent.skills.games.smp.LOOTING
 import net.ccbluex.agent.skills.games.smp.Options
 import net.ccbluex.agent.skills.games.smp.PartyOptions
 import net.ccbluex.agent.skills.games.smp.RestockOptions
@@ -50,6 +49,7 @@ import net.ccbluex.agent.skills.stations.Anvil
 import net.ccbluex.agent.skills.stations.Brewing
 import net.ccbluex.agent.skills.stations.VillagerTrades
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.server.v1_8_R3.DispenserRegistry
@@ -130,7 +130,7 @@ class SmpSpigotParityTest {
     @Test
     fun `enchantments of 1_8_8 reach the looting check and the anvil`() {
         val sword = McItemStack(McItems.DIAMOND_SWORD, 1).apply { addEnchantment(Enchantment.LOOT_BONUS_MOBS, 3) }
-        assertEquals(3, StackView.of(sword).getEnchantmentLevel(LOOTING))
+        assertEquals(3, StackView.of(sword).getEnchantmentLevel(Enchantments.LOOTING))
 
         val book = StackView.of(bookOf(PROTECTION_ID to 4, SHARPNESS_ID to 5))
         val protection = AgentEnchantment.of("protection")

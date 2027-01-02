@@ -76,7 +76,7 @@ class NetheriteCraftingTest {
         )
         server.runFor(smp, 240)
 
-        val templates = server.carried.filter { it.`is`(NETHERITE_UPGRADE_TEMPLATE) }.sumOf { it.count }
+        val templates = server.carried.filter { it.`is`(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE) }.sumOf { it.count }
         assertEquals("netherite_chestplate", server.worn(EquipmentSlot.CHEST).itemId)
         assertTrue(templates >= 1, "has a template left to copy")
         assertTrue(smp.done("NetheriteCrafting") >= 2, "made an ingot and a template")
@@ -97,7 +97,7 @@ class NetheriteCraftingTest {
         server.place(McBlocks.CRAFTING_TABLE, BlockPos(301, 10, 301))
         server.wear(Items.DIAMOND_CHESTPLATE)
         server.giveItem(Items.GOLD_INGOT, 4)
-        server.giveItem(NETHERITE_UPGRADE_TEMPLATE, 1)
+        server.giveItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 1)
         server.giveItem(Items.DIAMOND, 7)
         server.giveItem(Item.of("netherrack"), 1)
     }

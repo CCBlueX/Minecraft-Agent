@@ -48,8 +48,8 @@ class SmpShulkerTest {
 
     @Test
     fun `sells the goods of its shulker boxes while prices are high and keeps the boxes`() {
-        val bone = Item.of("bone")
-        val gunpowder = Item.of("gunpowder")
+        val bone = Items.BONE
+        val gunpowder = Items.GUNPOWDER
         val server = homeServer()
         server.sellQuotes += listOf(SellQuote(bone, 20.0, "mobs"), SellQuote(gunpowder, 24.0, "mobs"))
         server.multipliers["mobs"] = 2.5
@@ -173,8 +173,8 @@ class SmpShulkerTest {
         server.multipliers["mobs"] = 2.0
         server.sellQuotes += listOf(
             SellQuote(Items.BAMBOO, 8.0, "crops"),
-            SellQuote(Item.of("bone"), 90.0, "mobs"),
-            SellQuote(Item.of("gunpowder"), 85.0, "mobs"),
+            SellQuote(Items.BONE, 90.0, "mobs"),
+            SellQuote(Items.GUNPOWDER, 85.0, "mobs"),
         )
         for (x in 296..298) server.place(McBlocks.BAMBOO, BlockPos(x, 10, 302), BlockPos(x, 11, 302))
         server.mcPlayer.inventory.add(
@@ -192,7 +192,7 @@ class SmpShulkerTest {
 
     private fun buildGrinder(server: MockSmpServer) {
         server.place(McBlocks.SPAWNER, BlockPos(302, 10, 300))
-        server.placeChest(BlockPos(298, 10, 300), mcStack(Item.of("bone"), 64), mcStack(Item.of("gunpowder"), 64))
+        server.placeChest(BlockPos(298, 10, 300), mcStack(Items.BONE, 64), mcStack(Items.GUNPOWDER, 64))
         server.place(McBlocks.HOPPER, BlockPos(298, 11, 300))
         server.giveItem(Item.of("shulker_box"), 1)
         for (spot in listOf(Vec3(302.5, 10.0, 301.5), Vec3(302.0, 10.0, 299.5))) {

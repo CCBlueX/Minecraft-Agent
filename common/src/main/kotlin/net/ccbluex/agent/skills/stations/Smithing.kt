@@ -30,6 +30,7 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
 import java.util.function.BooleanSupplier
+import net.ccbluex.agent.world.item.Items
 
 /**
  * Upgrades diamond gear to netherite at a smithing table, and with [keepLastTemplate] leaves the last template for
@@ -59,9 +60,10 @@ public class Smithing @JvmOverloads constructor(
         val gearSlot = gearSlot(inventory) ?: return 0
         return agent.withGear(gearSlot) { slot ->
             block.use(agent, center, abort) {
-                place(inventory.slotOf(ItemMatch.of(NETHERITE_UPGRADE_TEMPLATE)), SmithingMenu.TEMPLATE_SLOT)
+                val template = ItemMatch.of(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE)
+                place(inventory.slotOf(template), SmithingMenu.TEMPLATE_SLOT)
                 place(slot, SmithingMenu.BASE_SLOT)
-                place(inventory.slotOf(ItemMatch.of(NETHERITE_INGOT)), SmithingMenu.ADDITIONAL_SLOT)
+                place(inventory.slotOf(ItemMatch.of(Items.NETHERITE_INGOT)), SmithingMenu.ADDITIONAL_SLOT)
                 val isReady = await { !item(SmithingMenu.RESULT_SLOT).isEmpty }
                 if (isReady && !menu.hasRecipeError && take(SmithingMenu.RESULT_SLOT)) 1 else 0
             }
@@ -69,8 +71,8 @@ public class Smithing @JvmOverloads constructor(
     }
 
     private fun gearSlot(inventory: Inventory): Int? {
-        val spare = inventory.countItem(NETHERITE_UPGRADE_TEMPLATE) - if (keepLastTemplate) 1 else 0
-        if (spare <= 0 || inventory.countItem(NETHERITE_INGOT) <= 0) return null
+        val spare = inventory.countItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE) - if (keepLastTemplate) 1 else 0
+        if (spare <= 0 || inventory.countItem(Items.NETHERITE_INGOT) <= 0) return null
         return GEAR_SLOTS.firstOrNull { inventory.getItem(it).item in DIAMOND_TO_NETHERITE }
     }
 

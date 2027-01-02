@@ -76,13 +76,10 @@ internal const val TICKS_PER_MINUTE = 1_200.0
  */
 @ExperimentalAgentApi
 public object ProfitChains {
-    private val RAW_GOLD = Item.of("raw_gold")
-    private val QUARTZ = Item.of("quartz")
-
     private val STANDARD = listOf(
         ConversionStep(Conversion(Items.KELP, 1, Items.DRIED_KELP), ProcessingKind.SMOKE),
         ConversionStep(Conversion(Items.RAW_IRON, 1, Items.IRON_INGOT), ProcessingKind.SMELT),
-        ConversionStep(Conversion(RAW_GOLD, 1, Items.GOLD_INGOT), ProcessingKind.SMELT),
+        ConversionStep(Conversion(Items.RAW_GOLD, 1, Items.GOLD_INGOT), ProcessingKind.SMELT),
     ) + listOf(
         Conversion(Items.DRIED_KELP, 9, Items.DRIED_KELP_BLOCK),
         Conversion(Items.BAMBOO, 9, Items.BAMBOO_BLOCK),
@@ -90,9 +87,9 @@ public object ProfitChains {
         Conversion(Items.WHEAT, 9, Items.HAY_BLOCK),
         Conversion(Items.WHEAT, 3, Items.BREAD),
         Conversion(Items.HAY_BLOCK, 1, Items.WHEAT, 9),
-        Conversion(Items.IRON_INGOT, 9, Item.of("iron_block")),
+        Conversion(Items.IRON_INGOT, 9, Items.IRON_BLOCK),
         Conversion(Items.GOLD_INGOT, 9, Item.of("gold_block")),
-        Conversion(QUARTZ, 4, Item.of("quartz_block")),
+        Conversion(Items.QUARTZ, 4, Item.of("quartz_block")),
     ).map(::ConversionStep)
 
     /**

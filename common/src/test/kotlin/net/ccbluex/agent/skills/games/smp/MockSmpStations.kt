@@ -20,10 +20,7 @@
 package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.skills.stations.ENCHANTED_BOOK
 import net.ccbluex.agent.skills.stations.Enchanting
-import net.ccbluex.agent.skills.stations.NETHERITE_INGOT
-import net.ccbluex.agent.skills.stations.NETHERITE_UPGRADE_TEMPLATE
 import net.ccbluex.agent.skills.stations.Smithing
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
@@ -34,6 +31,7 @@ import net.ccbluex.agent.world.EnchantmentMenu
 import net.ccbluex.agent.world.GrindstoneMenu
 import net.ccbluex.agent.world.SmithingMenu
 import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.Items
 import net.minecraft.core.component.DataComponentType
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
@@ -97,7 +95,7 @@ private class MockAnvil(
 
     override fun changed() {
         val (input, addition) = items
-        val isBook = addition.item.toAgent() == ENCHANTED_BOOK
+        val isBook = addition.item.toAgent() == Items.ENCHANTED_BOOK
         val result = when {
             input.isEmpty || addition.isEmpty -> null
             isBook && input.item == addition.item -> merged(input, addition, DataComponents.STORED_ENCHANTMENTS)
@@ -166,7 +164,8 @@ private class MockSmithingTable(
         val (template, base, addition) = items
         val upgraded = Smithing.DIAMOND_TO_NETHERITE[base.item.toAgent()]
         val isValid =
-            template.item.toAgent() == NETHERITE_UPGRADE_TEMPLATE && addition.item.toAgent() == NETHERITE_INGOT
+            template.item.toAgent() == Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE &&
+                addition.item.toAgent() == Items.NETHERITE_INGOT
         items[SmithingMenu.RESULT_SLOT] = if (!isValid || upgraded == null) {
             McItemStack.EMPTY
         } else {
@@ -205,7 +204,7 @@ internal class MockEnchantingTable(
         val player = server.mcPlayer
         if (cost <= 0) return
         if (!player.isCreative) {
-            val hasLapis = lapis.item.toAgent() == Item.of("lapis_lazuli") && lapis.count > button
+            val hasLapis = lapis.item.toAgent() == Items.LAPIS_LAZULI && lapis.count > button
             if (player.experienceLevel < cost || !hasLapis) return
             player.experienceLevel -= button + 1
             lapis.shrink(button + 1)
@@ -251,7 +250,7 @@ private class MockGrindstone(
 
     private fun disenchanted(source: McItemStack): McItemStack? {
         val stack = source.toAgent()
-        val isBook = stack.`is`(ENCHANTED_BOOK)
+        val isBook = stack.`is`(Items.ENCHANTED_BOOK)
         val enchantments = if (isBook) stack.storedEnchantments else stack.enchantments
         return when {
             enchantments.keys.all { "curse" in it.id } -> null

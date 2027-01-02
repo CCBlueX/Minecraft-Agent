@@ -61,9 +61,9 @@ private val BLAST_FURNACE = Block.of("blast_furnace")
 private val SMELTER_FUELS = listOf(Items.DRIED_KELP_BLOCK, Items.COAL_BLOCK) + SMELT_FUELS
 private val DRYING_FUELS = listOf(Items.DRIED_KELP_BLOCK) + (SMELT_FUELS - Items.BLAZE_ROD)
 private val SMELTED = listOf(
-    Items.KELP, Items.POTATO, Items.RAW_IRON, Item.of("raw_gold"), Item.of("ancient_debris"),
+    Items.KELP, Items.POTATO, Items.RAW_IRON, Items.RAW_GOLD, Item.of("ancient_debris"),
 )
-private val COLLECTED = GOODS + setOf(Items.CHARCOAL, Item.of("netherite_scrap"), Item.of("stone"))
+private val COLLECTED = GOODS + setOf(Items.CHARCOAL, Items.NETHERITE_SCRAP, Item.of("stone"))
 
 /**
  * The blocks around [around] the farm uses, nearest first.

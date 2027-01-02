@@ -25,7 +25,6 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.market.SellQuote
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Level
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.item.alchemy.Potions
@@ -165,8 +164,8 @@ class SmpDimensionTest {
         server.place(McBlocks.NETHER_GOLD_ORE, BlockPos(303, 10, 300))
         server.level.add(McBlaze(EntityTypes.BLAZE, server.level).apply { snapTo(302.5, 10.0, 299.5, 0f, 0f) })
         server.sellQuotes += listOf(
-            SellQuote(Item.of("quartz"), 45.0, "default"),
-            SellQuote(Item.of("gold_nugget"), 20.0, "default"),
+            SellQuote(Items.QUARTZ, 45.0, "default"),
+            SellQuote(Items.GOLD_NUGGET, 20.0, "default"),
             SellQuote(Items.BLAZE_ROD, 120.0, "default"),
             SellQuote(Items.CHORUS_FRUIT, 65.0, "default"),
         )

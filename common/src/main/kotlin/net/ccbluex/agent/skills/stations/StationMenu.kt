@@ -47,10 +47,6 @@ import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.BiPredicate
 import java.util.function.BooleanSupplier
 
-internal val ENCHANTED_BOOK: Item = Item.of("enchanted_book")
-internal val NETHERITE_INGOT: Item = Item.of("netherite_ingot")
-internal val NETHERITE_UPGRADE_TEMPLATE: Item = Item.of("netherite_upgrade_smithing_template")
-
 /**
  * The slots gear is looked for in, worn armor first.
  *

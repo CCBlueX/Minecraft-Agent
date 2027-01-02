@@ -34,26 +34,19 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.Player
-import net.ccbluex.agent.world.item.Enchantment
-import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 import kotlin.math.ceil
 import net.ccbluex.agent.world.item.durabilityRatio
 
-/**
- * @agent claude-opus-5-6
- */
-internal val EXPERIENCE_BOTTLE: Item = Item.of("experience_bottle")
-
-private val MENDING = Enchantment.of("mending")
 private const val LOOK_DOWN = 88f
 
 /**
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal val ItemStack.hasMending: Boolean get() = !isEmpty && getEnchantmentLevel(MENDING) > 0
+internal val ItemStack.hasMending: Boolean get() = !isEmpty && getEnchantmentLevel(Enchantments.MENDING) > 0
 
 /**
  * @agent gemini-4-neon
@@ -162,12 +155,12 @@ private fun Player.bottlesToMend(targetRatio: Double): Int {
 internal suspend fun Session.mendArmor(kit: KitOptions): Int {
     val needed = agent.body.player.bottlesToMend(kit.mendTargetRatio)
     var purchases = 0
-    while (purchases < 4 && carried(EXPERIENCE_BOTTLE) < needed && !abort.asBoolean) {
-        val offer = kitOffer(kit, ItemMatch.of(EXPERIENCE_BOTTLE)) ?: break
+    while (purchases < 4 && carried(Items.EXPERIENCE_BOTTLE) < needed && !abort.asBoolean) {
+        val offer = kitOffer(kit, ItemMatch.of(Items.EXPERIENCE_BOTTLE)) ?: break
         if (buyForKit(offer) == 0) break
         purchases++
     }
-    val thrown = if (carried(EXPERIENCE_BOTTLE) > 0) throwBottles(needed, kit.mendTargetRatio) else 0
+    val thrown = if (carried(Items.EXPERIENCE_BOTTLE) > 0) throwBottles(needed, kit.mendTargetRatio) else 0
     record(Stat.XP_BOTTLES_THROWN, thrown)
     return thrown
 }
@@ -183,14 +176,14 @@ private suspend fun Session.throwBottles(limit: Int, targetRatio: Double): Int {
             waitTicks(1)
         }
         while (thrown < limit && !abort.asBoolean && player.needsMending(targetRatio)) {
-            val before = carried(EXPERIENCE_BOTTLE)
+            val before = carried(Items.EXPERIENCE_BOTTLE)
             if (before == 0) break
-            body.hold(player.inventory.slotOf(ItemMatch.of(EXPERIENCE_BOTTLE)))
+            body.hold(player.inventory.slotOf(ItemMatch.of(Items.EXPERIENCE_BOTTLE)))
             body.look(ViewRotation(player.yRot, LOOK_DOWN), LookPurpose.STEER)
             val isUsed = body.useItem(InteractionHand.MAIN_HAND)
             if (isUsed) body.swing(InteractionHand.MAIN_HAND)
             waitTicks(2)
-            if (!isUsed && carried(EXPERIENCE_BOTTLE) >= before) break
+            if (!isUsed && carried(Items.EXPERIENCE_BOTTLE) >= before) break
             thrown++
         }
         waitTicks(4)

@@ -111,7 +111,7 @@ class AnvilTest {
         assertEquals(4, server.worn(EquipmentSlot.CHEST).levelOf("protection"), "merged III and III")
         assertEquals(5, sword.levelOf("sharpness"), "merged IV and IV")
         assertEquals(4, smp.done("Anvil"), "merged two pairs and used both results")
-        assertTrue(server.carried.none { it.`is`(ENCHANTED_BOOK) }, "used every book")
+        assertTrue(server.carried.none { it.`is`(Items.ENCHANTED_BOOK) }, "used every book")
     }
 
     @Test

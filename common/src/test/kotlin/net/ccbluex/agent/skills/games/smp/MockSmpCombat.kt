@@ -24,6 +24,7 @@ import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.Input
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Player
+import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
@@ -95,19 +96,19 @@ internal class MockSmpCombat(private val server: MockSmpServer) {
     private fun hitMob(mob: McLivingEntity, weapon: McItemStack) {
         val drop = when (mob) {
             is McBlaze -> Items.BLAZE_ROD
-            is McSkeleton -> Item.of("bone")
-            is McZombie -> Item.of("rotten_flesh")
+            is McSkeleton -> Items.BONE
+            is McZombie -> Items.ROTTEN_FLESH
             else -> return
         }
         mob.health = (mob.health - 10f).coerceAtLeast(0f)
         if (mob.health > 0f) return
         mob.discard()
         if (mob is McBlaze) blazesKilled++ else grinderMobsKilled++
-        server.giveItem(drop, 2 + weapon.toAgent().getEnchantmentLevel(LOOTING))
+        server.giveItem(drop, 2 + weapon.toAgent().getEnchantmentLevel(Enchantments.LOOTING))
     }
 
     fun throwExperienceBottle(held: McItemStack): Boolean {
-        if (held.item.toAgent() != EXPERIENCE_BOTTLE) return false
+        if (held.item.toAgent() != Items.EXPERIENCE_BOTTLE) return false
         held.shrink(1)
         xpBottlesUsed++
         ARMOR_SLOTS.map(player::getItemBySlot)

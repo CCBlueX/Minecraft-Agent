@@ -52,8 +52,8 @@ internal val GOODS: Set<Item> = setOf(
     Items.BAMBOO, Items.BAMBOO_BLOCK, Items.KELP, Items.DRIED_KELP, Items.DRIED_KELP_BLOCK,
     Items.SUGAR_CANE, Items.PAPER, Items.CACTUS, Items.WHEAT, Items.HAY_BLOCK, Items.BREAD,
     Items.MELON_SLICE, Items.PUMPKIN, Items.NETHER_WART, Items.CARROT, Items.POTATO, Items.BEETROOT,
-    Items.COBBLESTONE, Items.RAW_IRON, Items.IRON_INGOT, Item.of("iron_block"),
-    Items.GOLD_INGOT, Item.of("quartz"), Item.of("gold_nugget"), Items.BLAZE_ROD,
+    Items.COBBLESTONE, Items.RAW_IRON, Items.IRON_INGOT, Items.IRON_BLOCK,
+    Items.GOLD_INGOT, Items.QUARTZ, Items.GOLD_NUGGET, Items.BLAZE_ROD,
     Items.CHORUS_FRUIT, Item.of("chorus_flower"),
 ) + GRINDER_DROPS
 

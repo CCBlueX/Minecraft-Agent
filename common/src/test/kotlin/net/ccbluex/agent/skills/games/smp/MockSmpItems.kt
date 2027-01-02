@@ -83,7 +83,7 @@ internal class MockSmpItems(private val server: MockSmpServer) {
             held.shrink(1)
             true
         }
-        Item.of("glass_bottle") -> fillBottle(held)
+        Items.GLASS_BOTTLE -> fillBottle(held)
         else -> false
     }
 
@@ -183,14 +183,14 @@ internal class MockSmpItems(private val server: MockSmpServer) {
 
     companion object {
         private val CONSUMABLES =
-            setOf(Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE, Items.CHORUS_FRUIT, Item.of("potion"))
+            setOf(Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE, Items.CHORUS_FRUIT, Items.POTION)
         private val DROPS = mapOf(
             "wheat" to (Items.WHEAT to 2),
             "dirt" to (Items.COBBLESTONE to 1),
             "grass_block" to (Items.COBBLESTONE to 1),
             "stone" to (Items.COBBLESTONE to 1),
-            "nether_quartz_ore" to (Item.of("quartz") to 2),
-            "nether_gold_ore" to (Item.of("gold_nugget") to 4),
+            "nether_quartz_ore" to (Items.QUARTZ to 2),
+            "nether_gold_ore" to (Items.GOLD_NUGGET to 4),
             "chorus_flower" to (Items.CHORUS_FRUIT to 2),
             "chorus_plant" to (Items.CHORUS_FRUIT to 1),
         )
@@ -201,7 +201,7 @@ internal class MockSmpItems(private val server: MockSmpServer) {
         private fun emptyShulker() = McItemStack(Item.of("shulker_box").toMinecraft(), 1)
 
         fun potion(potion: Holder<Potion>, splash: Boolean = false): McItemStack {
-            val item = if (splash) Items.SPLASH_POTION else Item.of("potion")
+            val item = if (splash) Items.SPLASH_POTION else Items.POTION
             return PotionContents.createItemStack(item.toMinecraft(), potion)
         }
     }

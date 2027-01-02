@@ -67,7 +67,7 @@ class VillagerTradesTest {
         val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(hall))
         server.runFor(smp, 220)
 
-        val books = server.carried.filter { it.`is`(ENCHANTED_BOOK) }
+        val books = server.carried.filter { it.`is`(Items.ENCHANTED_BOOK) }
         val gear = server.carried + server.worn(EquipmentSlot.CHEST)
         assertTrue(books.any { Enchantment.of("mending") in it.storedEnchantments }, "bought the mending book")
         assertTrue(books.any { Enchantment.of("protection") in it.storedEnchantments }, "bought the protection book")
@@ -110,7 +110,7 @@ class VillagerTradesTest {
         val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(VillagerTrades()))
         server.runFor(smp, 120)
 
-        assertEquals(2, server.carried.count { it.`is`(ENCHANTED_BOOK) }, "bought past the reserve")
+        assertEquals(2, server.carried.count { it.`is`(Items.ENCHANTED_BOOK) }, "bought past the reserve")
         assertEquals(38, server.carried(Items.EMERALD), "must keep at least 32 emeralds in reserve")
     }
 
@@ -133,7 +133,7 @@ class VillagerTradesTest {
         server.runFor(smp, 160)
 
         assertEquals(0, server.villagers.droppedOnClose, "dropped leftover payment items on close")
-        assertTrue(server.carried.any { it.`is`(ENCHANTED_BOOK) }, "second trade failed with full payment slots")
+        assertTrue(server.carried.any { it.`is`(Items.ENCHANTED_BOOK) }, "second trade failed with full payment slots")
         assertEquals(16, server.carried(Items.STICK), "lost leftover sticks")
         assertEquals(4, server.carried(Items.EMERALD), "lost leftover emeralds")
     }

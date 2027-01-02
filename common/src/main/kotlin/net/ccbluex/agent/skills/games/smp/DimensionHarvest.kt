@@ -52,8 +52,8 @@ private const val BLAZE_FIGHT_HEALTH = 10f
  * @agent claude-opus-5-6
  */
 internal enum class DimensionResource(val item: Item, vararg val blocks: Block) {
-    NETHER_QUARTZ(Item.of("quartz"), Block.of("nether_quartz_ore")),
-    NETHER_GOLD(Item.of("gold_nugget"), Block.of("nether_gold_ore")),
+    NETHER_QUARTZ(Items.QUARTZ, Block.of("nether_quartz_ore")),
+    NETHER_GOLD(Items.GOLD_NUGGET, Block.of("nether_gold_ore")),
     NETHER_BLAZE(Items.BLAZE_ROD),
     END_CHORUS(Items.CHORUS_FRUIT, Block.of("chorus_flower"), Block.of("chorus_plant")),
 }

@@ -110,11 +110,11 @@ internal class FarmRanker {
             FarmSource.SMELTER to Goods(16, Items.DRIED_KELP_BLOCK, Items.IRON_INGOT, Items.GOLD_INGOT),
             FarmSource.SPAWNER to Goods(
                 28,
-                Item.of("bone"), Item.of("gunpowder"), Item.of("rotten_flesh"), Item.of("string"),
+                Items.BONE, Items.GUNPOWDER, Items.ROTTEN_FLESH, Items.STRING,
                 Items.BLAZE_ROD, Items.IRON_INGOT,
             ),
             FarmSource.DIMENSION to
-                Goods(20, Item.of("quartz"), Item.of("gold_nugget"), Items.BLAZE_ROD, Items.CHORUS_FRUIT),
+                Goods(20, Items.QUARTZ, Items.GOLD_NUGGET, Items.BLAZE_ROD, Items.CHORUS_FRUIT),
         )
     }
 }

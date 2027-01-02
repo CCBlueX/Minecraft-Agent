@@ -32,8 +32,6 @@ import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.Items
 
-private val POTION: Item = Item.of("potion")
-
 /**
  * What a bot eats, drinks or splashes for a fight: an [apple], or any potion with the [effect].
  *
@@ -50,7 +48,7 @@ internal enum class Buff(private val apple: Item?, private val effect: MobEffect
 
     fun slot(inventory: Inventory): Int {
         if (apple != null) return inventory.slotOf(ItemMatch.of(apple))
-        val drink = inventory.slotOf { it.`is`(POTION) && it.isPotionOf(effect) }
+        val drink = inventory.slotOf { it.`is`(Items.POTION) && it.isPotionOf(effect) }
         return if (drink >= 0) drink else inventory.slotOf { it.isPotionOf(effect) }
     }
 
@@ -104,7 +102,7 @@ internal enum class Buff(private val apple: Item?, private val effect: MobEffect
  * @agent claude-opus-5-6
  */
 internal fun ItemStack.isPotionOf(effect: MobEffect): Boolean =
-    (`is`(POTION) || `is`(Items.SPLASH_POTION)) && potionEffects?.any { it.effect == effect } == true
+    (`is`(Items.POTION) || `is`(Items.SPLASH_POTION)) && potionEffects?.any { it.effect == effect } == true
 
 /**
  * One tick of taking [buff]; false while a splash potion still waits for the look at the feet.

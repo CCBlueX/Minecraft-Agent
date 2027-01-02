@@ -29,7 +29,6 @@ import net.ccbluex.agent.skills.games.smp.place
 import net.ccbluex.agent.skills.games.smp.quickOptions
 import net.ccbluex.agent.skills.games.smp.smpOf
 import net.ccbluex.agent.world.Mechanics
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -51,9 +50,9 @@ class EnchantingTest {
         server.place(McBlocks.SMITHING_TABLE, BlockPos(302, 10, 300))
         server.mcPlayer.experienceLevel = 30
         server.giveItem(Items.DIAMOND_SWORD, 1)
-        server.giveItem(Item.of("lapis_lazuli"), 6)
-        server.giveItem(NETHERITE_UPGRADE_TEMPLATE, 1)
-        server.giveItem(NETHERITE_INGOT, 1)
+        server.giveItem(Items.LAPIS_LAZULI, 6)
+        server.giveItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 1)
+        server.giveItem(Items.NETHERITE_INGOT, 1)
         assertFalse(Smithing().canUse(server.agent, HOME))
 
         val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Smithing(), Enchanting()))

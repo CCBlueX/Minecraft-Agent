@@ -196,7 +196,7 @@ class KitRenewalTest {
         server.mcPlayer.setItemSlot(McEquipmentSlot.HEAD, mendable(server, Items.DIAMOND_HELMET, damage = 300))
         server.mcPlayer.setItemSlot(McEquipmentSlot.CHEST, mendable(server, Items.DIAMOND_CHESTPLATE, damage = 440))
         server.listings += listOf(
-            shopOffer("bottles", EXPERIENCE_BOTTLE, 16, 120.0),
+            shopOffer("bottles", Items.EXPERIENCE_BOTTLE, 16, 120.0),
             shopOffer("helmet", Items.DIAMOND_HELMET, 1, 4_000.0),
             shopOffer("chestplate", Items.DIAMOND_CHESTPLATE, 1, 4_000.0),
         )
@@ -217,10 +217,10 @@ class KitRenewalTest {
         )
         if (withMaterials) {
             server.giveItem(Items.SUGAR_CANE, 24)
-            server.giveItem(Item.of("gunpowder"), 8)
+            server.giveItem(Items.GUNPOWDER, 8)
             server.giveItem(Item.of("apple"), 4)
-            repeat(4) { server.giveItem(Item.of("gold_nugget"), 64) }
-            server.giveItem(Item.of("gold_nugget"), 32)
+            repeat(4) { server.giveItem(Items.GOLD_NUGGET, 64) }
+            server.giveItem(Items.GOLD_NUGGET, 32)
         }
         val kit = EMPTY_KIT.copy(minGoldenApples = 4, minFireworkRockets = 16, minFood = 8)
         val smp = smpOf(server.senses, quickOptions().copy(kit = kit), StashState(HOME))

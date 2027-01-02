@@ -47,7 +47,7 @@ internal class MockSmpBrewing(server: MockSmpServer) : MockStation(server, size 
     override fun view(): ContainerMenu = View()
 
     fun tick() {
-        if (!isLegacy && fuelCharges <= 0 && items[4].item.toAgent() == BLAZE_POWDER) {
+        if (!isLegacy && fuelCharges <= 0 && items[4].item.toAgent() == Items.BLAZE_POWDER) {
             items[4].shrink(1)
             fuelCharges = 20
         }
@@ -65,7 +65,7 @@ internal class MockSmpBrewing(server: MockSmpServer) : MockStation(server, size 
     private fun brewed(bottle: McItemStack, reagent: Item): McItemStack? {
         val potion = bottle.get(DataComponents.POTION_CONTENTS)?.potion()?.orElse(null) ?: return null
         val isSplash = bottle.item.toAgent() == Items.SPLASH_POTION
-        if (reagent == Item.of("gunpowder") && !isSplash && potion != Potions.WATER && potion != Potions.AWKWARD) {
+        if (reagent == Items.GUNPOWDER && !isSplash && potion != Potions.WATER && potion != Potions.AWKWARD) {
             return MockSmpItems.potion(potion, splash = true)
         }
         return nextPotion(potion, reagent)?.let { MockSmpItems.potion(it, isSplash) }
@@ -75,7 +75,7 @@ internal class MockSmpBrewing(server: MockSmpServer) : MockStation(server, size 
         Potions.WATER -> if (reagent == Items.NETHER_WART) Potions.AWKWARD else null
         Potions.AWKWARD -> when (reagent) {
             Item.of("magma_cream") -> Potions.FIRE_RESISTANCE
-            BLAZE_POWDER -> Potions.STRENGTH
+            Items.BLAZE_POWDER -> Potions.STRENGTH
             Item.of("sugar") -> Potions.SWIFTNESS
             else -> null
         }
@@ -88,8 +88,6 @@ internal class MockSmpBrewing(server: MockSmpServer) : MockStation(server, size 
 
     private companion object {
         private const val BREW_TICKS = 4
-
-        private val BLAZE_POWDER = Item.of("blaze_powder")
 
         private val LONGER = mapOf(
             Potions.FIRE_RESISTANCE to Potions.LONG_FIRE_RESISTANCE,

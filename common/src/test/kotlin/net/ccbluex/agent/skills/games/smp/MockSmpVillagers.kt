@@ -21,7 +21,6 @@ package net.ccbluex.agent.skills.games.smp
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.TestLevel
-import net.ccbluex.agent.skills.stations.ENCHANTED_BOOK
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.v26_4_1.toMinecraft
 import net.ccbluex.agent.world.ContainerInput
@@ -32,6 +31,7 @@ import net.ccbluex.agent.world.MerchantOffer
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.Item
+import net.ccbluex.agent.world.item.Items
 import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.Registries
 import net.minecraft.resources.ResourceKey
@@ -180,7 +180,7 @@ internal class MockSmpVillagers(server: MockSmpServer) : MockStation(server, siz
             val lookup = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
             val stored = ItemEnchantments.Mutable(ItemEnchantments.EMPTY)
             for ((key, lvl) in enchants) stored.set(lookup.getOrThrow(key), lvl)
-            val book = McItemStack(ENCHANTED_BOOK.toMinecraft(), 1)
+            val book = McItemStack(Items.ENCHANTED_BOOK.toMinecraft(), 1)
             book.set(DataComponents.STORED_ENCHANTMENTS, stored.toImmutable())
             return book
         }

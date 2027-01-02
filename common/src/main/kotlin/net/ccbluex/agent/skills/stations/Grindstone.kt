@@ -29,6 +29,7 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.BooleanSupplier
+import net.ccbluex.agent.world.item.Items
 
 /**
  * Takes the enchantments off gear and books not worth keeping at a grindstone, for the experience and a plain item,
@@ -75,8 +76,8 @@ public class Grindstone @JvmOverloads constructor(
             agent.body.player.inventory.stacks.count(::isTrash) >= minDisenchantableSlots.coerceAtLeast(1)
 
     private fun isTrash(stack: ItemStack): Boolean {
-        if (stack.isEmpty || !stack.isDamageableItem && !stack.`is`(ENCHANTED_BOOK)) return false
-        val enchantments = if (stack.`is`(ENCHANTED_BOOK)) stack.storedEnchantments else stack.enchantments
+        if (stack.isEmpty || !stack.isDamageableItem && !stack.`is`(Items.ENCHANTED_BOOK)) return false
+        val enchantments = if (stack.`is`(Items.ENCHANTED_BOOK)) stack.storedEnchantments else stack.enchantments
         return enchantments.keys.any { !it.isCurse } && !isKept(stack, enchantments)
     }
 
@@ -85,7 +86,7 @@ public class Grindstone @JvmOverloads constructor(
         return when {
             keepNetherite && "netherite_" in stack.item.id -> true
             enchantments.keys.any { it.id in KEPT } -> true
-            stack.`is`(ENCHANTED_BOOK) -> isHighTier
+            stack.`is`(Items.ENCHANTED_BOOK) -> isHighTier
             else -> keepDiamondMaxTier && "diamond_" in stack.item.id && (enchantments.size >= 3 || isHighTier)
         }
     }

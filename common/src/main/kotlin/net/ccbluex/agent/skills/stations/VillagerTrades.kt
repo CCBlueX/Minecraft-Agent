@@ -140,7 +140,7 @@ public class VillagerTrades @JvmOverloads constructor(
         val emeralds = costs.firstOrNull { it.`is`(Items.EMERALD) }?.count ?: return null
         return when {
             emeralds > maxEmeraldCost -> null
-            result.`is`(ENCHANTED_BOOK) -> bookTrade(index, offer, emeralds, player)
+            result.`is`(Items.ENCHANTED_BOOK) -> bookTrade(index, offer, emeralds, player)
             buyDiamondGear && result.item in DIAMOND_GEAR && isNeeded(result, player) ->
                 Trade(index, offer, Trade.Kind.GEAR, price(result.item, GEAR_PRICE), emeralds)
             else -> null
@@ -150,10 +150,10 @@ public class VillagerTrades @JvmOverloads constructor(
     private fun bookTrade(index: Int, offer: MerchantOffer, emeralds: Int, player: Player): Trade? {
         val wanted = offer.result.storedEnchantments.keys.firstOrNull { it in targetEnchantments } ?: return null
         val inventory = player.inventory
-        val owned = inventory.stacks.count { it.`is`(ENCHANTED_BOOK) && wanted in it.storedEnchantments }
+        val owned = inventory.stacks.count { it.`is`(Items.ENCHANTED_BOOK) && wanted in it.storedEnchantments }
         if (owned >= MAX_COPIES) return null
         if (owned > 0 && inventory.countItem(Items.EMERALD) < emeralds + EMERALD_RESERVE) return null
-        val value = price(ENCHANTED_BOOK, BOOK_PRICE) { wanted in it.storedEnchantments }
+        val value = price(Items.ENCHANTED_BOOK, BOOK_PRICE) { wanted in it.storedEnchantments }
         return Trade(index, offer, Trade.Kind.BOOK, value, emeralds, owned)
     }
 

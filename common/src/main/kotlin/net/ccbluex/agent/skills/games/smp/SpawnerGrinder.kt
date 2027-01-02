@@ -32,17 +32,15 @@ import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Creeper
 import net.ccbluex.agent.world.entity.Enemy
 import net.ccbluex.agent.world.entity.LivingEntity
-import net.ccbluex.agent.world.item.Enchantment
+import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.Items
 
 internal val GRINDER_DROPS: Set<Item> = setOf(
-    Item.of("bone"), Item.of("gunpowder"), Item.of("rotten_flesh"), Item.of("string"),
-    Item.of("spider_eye"), Item.of("arrow"), Item.of("gold_nugget"),
+    Items.BONE, Items.GUNPOWDER, Items.ROTTEN_FLESH, Items.STRING,
+    Item.of("spider_eye"), Item.of("arrow"), Items.GOLD_NUGGET,
     Items.BLAZE_ROD, Items.ENDER_PEARL, Items.IRON_INGOT,
 )
-
-internal val LOOTING: Enchantment = Enchantment.of("looting")
 
 private val SPAWNER = Block.of("spawner")
 private const val SAFE_HEALTH = 10f
@@ -90,7 +88,10 @@ private fun Session.lootingWeapon(): Int {
     return stacks.indices
         .filter { GearScore.weaponScore(stacks[it]) > 0.0 }
         .maxWithOrNull(
-            compareBy<Int>({ stacks[it].getEnchantmentLevel(LOOTING) }, { GearScore.weaponScore(stacks[it]) }),
+            compareBy<Int>(
+                { stacks[it].getEnchantmentLevel(Enchantments.LOOTING) },
+                { GearScore.weaponScore(stacks[it]) },
+            ),
         ) ?: -1
 }
 

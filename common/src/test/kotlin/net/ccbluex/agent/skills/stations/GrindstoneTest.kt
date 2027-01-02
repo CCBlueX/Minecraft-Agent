@@ -70,7 +70,8 @@ class GrindstoneTest {
         val chestplate = chestplates.single { it.`is`(Items.DIAMOND_CHESTPLATE) }
         assertEquals(3, smp.done("Grindstone"), "took the enchantments of the junk, each once")
         assertEquals(1, chestplate.getEnchantmentLevel(mending), "kept the chestplate")
-        assertEquals(1, server.carried.single { it.`is`(ENCHANTED_BOOK) }.storedEnchantments[mending], "kept the book")
+        val book = server.carried.single { it.`is`(Items.ENCHANTED_BOOK) }
+        assertEquals(1, book.storedEnchantments[mending], "kept the book")
         assertTrue(server.carried.single { it.`is`(Items.DIAMOND_SWORD) }.enchantments.isNotEmpty())
         assertEquals(1, smp.done("Enchanting"), "enchanted the sword once and never ground it again")
     }
@@ -91,7 +92,7 @@ class GrindstoneTest {
         server.stations.xpLevelsPerItem = 6
         server.stations.enchantTopRowCost = 16
         server.giveItem(Items.DIAMOND_SWORD, 1)
-        server.giveItem(Item.of("lapis_lazuli"), 12)
+        server.giveItem(Items.LAPIS_LAZULI, 12)
         val level = server.level
         fun gear(item: Item, enchantment: ResourceKey<McEnchantment>) =
             MockSmpVillagers.enchantedGear(level, item, enchants = arrayOf(enchantment to 1))

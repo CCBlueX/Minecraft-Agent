@@ -64,9 +64,9 @@ class SmithingTest {
         server.mcPlayer.setItemSlot(McEquipmentSlot.CHEST, chestplate)
         server.wear(Items.DIAMOND_LEGGINGS)
         server.giveItem(Items.DIAMOND_SWORD, 1)
-        server.giveItem(NETHERITE_UPGRADE_TEMPLATE, 3)
-        server.giveItem(NETHERITE_INGOT, 3)
-        server.giveItem(Item.of("lapis_lazuli"), 16)
+        server.giveItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 3)
+        server.giveItem(Items.NETHERITE_INGOT, 3)
+        server.giveItem(Items.LAPIS_LAZULI, 16)
 
         val stations = listOf(Smithing(), Enchanting(minLevel = 15))
         val smp = smpOf(server.senses, quickOptions(), StashState(HOME), stations = stations)
@@ -91,8 +91,8 @@ class SmithingTest {
         val server = homeServer()
         server.place(McBlocks.SMITHING_TABLE, BlockPos(301, 10, 300))
         server.giveItem(Item.of("diamond_spear"), 1)
-        server.giveItem(NETHERITE_UPGRADE_TEMPLATE, 1)
-        server.giveItem(NETHERITE_INGOT, 1)
+        server.giveItem(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 1)
+        server.giveItem(Items.NETHERITE_INGOT, 1)
         server.runFor(smpOf(server.senses, quickOptions(), StashState(HOME), stations = listOf(Smithing())), 80)
         assertEquals(1, server.carried.count { it.itemId == "netherite_spear" })
     }

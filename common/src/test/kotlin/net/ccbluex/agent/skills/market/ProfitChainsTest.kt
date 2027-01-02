@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
  */
 class ProfitChainsTest {
 
-    private val ironBlock: Item = Item.of("iron_block")
+    private val ironBlock: Item = Items.IRON_BLOCK
 
     @BeforeTest
     fun bootstrap() {

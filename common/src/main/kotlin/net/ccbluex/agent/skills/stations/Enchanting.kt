@@ -28,9 +28,9 @@ import net.ccbluex.agent.skills.slotOf
 import net.ccbluex.agent.world.EnchantmentMenu
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.entity.Player
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.BooleanSupplier
+import net.ccbluex.agent.world.item.Items
 
 /**
  * Enchants plain diamond and netherite gear at an enchanting table from [minLevel] on, with the most expensive row
@@ -58,7 +58,7 @@ public class Enchanting @JvmOverloads constructor(
         return agent.withGear(gearSlot) { slot ->
             block.use(agent, center, abort) {
                 place(slot, EnchantmentMenu.ITEM_SLOT)
-                place(player.inventory.slotOf(ItemMatch.of(LAPIS_LAZULI)), EnchantmentMenu.LAPIS_SLOT)
+                place(player.inventory.slotOf(ItemMatch.of(Items.LAPIS_LAZULI)), EnchantmentMenu.LAPIS_SLOT)
                 await { menu.costs.any { it > 0 } }
                 val row = affordableRow(player).takeIf { isOpen }
                 if (row != null) press(row)
@@ -78,13 +78,11 @@ public class Enchanting @JvmOverloads constructor(
 
     private fun gearSlot(player: Player): Int? {
         if (!player.isCreative && player.experienceLevel < minLevel.coerceAtLeast(1)) return null
-        if (player.inventory.countItem(LAPIS_LAZULI) <= 0) return null
+        if (player.inventory.countItem(Items.LAPIS_LAZULI) <= 0) return null
         return GEAR_SLOTS.firstOrNull { isEnchantable(player.inventory.getItem(it)) }
     }
 
     internal companion object {
-        private val LAPIS_LAZULI = Item.of("lapis_lazuli")
-
         internal fun isEnchantable(stack: ItemStack): Boolean {
             if (stack.isEmpty || !stack.isDamageableItem || stack.enchantments.isNotEmpty()) return false
             val id = stack.item.id

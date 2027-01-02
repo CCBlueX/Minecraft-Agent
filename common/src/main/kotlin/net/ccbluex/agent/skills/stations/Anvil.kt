@@ -30,6 +30,7 @@ import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.ItemStack
 import java.util.function.BooleanSupplier
+import net.ccbluex.agent.world.item.Items
 import net.ccbluex.agent.world.item.durabilityRatio
 
 /**
@@ -81,7 +82,7 @@ public class Anvil @JvmOverloads constructor(
         if (!player.isCreative && player.experienceLevel <= 0) return null
         val inventory = player.inventory
         val books = inventory.stacks.withIndex()
-            .filter { (_, stack) -> stack.`is`(ENCHANTED_BOOK) && stack.storedEnchantments.isNotEmpty() }
+            .filter { (_, stack) -> stack.`is`(Items.ENCHANTED_BOOK) && stack.storedEnchantments.isNotEmpty() }
         return (merges(books) + books.asSequence().flatMap { uses(inventory, it) } + repairs(inventory))
             .map { (slot, addition) -> Work(slot, addition, ingredients(inventory, slot, addition)) }
             .firstOrNull { player.experienceLevel >= (neededLevels[it.ingredients] ?: 0) }
