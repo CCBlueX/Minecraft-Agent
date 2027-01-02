@@ -23,7 +23,6 @@ import net.ccbluex.agent.math.AABB
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.AIR_SPEED
-import net.ccbluex.agent.simulation.PlayerMotion.Companion.HALF_WIDTH
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.INPUT_FRICTION
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.JUMP_DELAY
 import net.ccbluex.agent.simulation.PlayerMotion.Companion.STEP_HEIGHT

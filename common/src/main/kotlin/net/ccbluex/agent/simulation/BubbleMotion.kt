@@ -71,7 +71,7 @@ private class BubbleSweep(private val motion: PlayerMotion) {
         val dy = ty - curY
         val dz = tz - curZ
         val isFar = dx * dx + dy * dy + dz * dz > 0.9999900000002526 * 0.9999900000002526
-        val target = motion.boundingBox.move(tx - motion.x, ty - motion.y, tz - motion.z).deflate(INSIDE_EPS)
+        val target = motion.boundingBoxAt(tx, ty, tz).deflate(INSIDE_EPS)
         val loX = Mth.floor(minOf(curX - HALF_WIDTH + INSIDE_EPS, target.minX))
         val hiX = Mth.floor(maxOf(curX + HALF_WIDTH - INSIDE_EPS, target.maxX))
         val loY = Mth.floor(minOf(curY + INSIDE_EPS, target.minY))

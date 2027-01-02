@@ -131,7 +131,10 @@ public class PlayerMotion internal constructor(
         get() = if (swimmingPose) SWIMMING_HEIGHT else HEIGHT
 
     internal val boundingBox: AABB
-        get() = AABB(x - HALF_WIDTH, y, z - HALF_WIDTH, x + HALF_WIDTH, y + bbHeight, z + HALF_WIDTH)
+        get() = boundingBoxAt(x, y, z)
+
+    internal fun boundingBoxAt(x: Double, y: Double, z: Double): AABB =
+        AABB(x - HALF_WIDTH, y, z - HALF_WIDTH, x + HALF_WIDTH, y + bbHeight, z + HALF_WIDTH)
 
     internal var airSprint = false
     internal var walked = 0f
