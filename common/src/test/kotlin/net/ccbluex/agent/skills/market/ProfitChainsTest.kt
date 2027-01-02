@@ -134,12 +134,62 @@ class ProfitChainsTest {
         assertEquals(270.0, paper.netProfit, 1e-6)
     }
 
+    @Test
+    fun `counts whole input batches in a two step chain without zero consumption`() {
+        val steps = listOf(
+            ConversionStep(Conversion(Items.HAY_BLOCK, 1, Items.WHEAT, 9)),
+            ConversionStep(Conversion(Items.WHEAT, 5, Items.BREAD, 1)),
+        )
+        val losing = ChainEconomy(
+            sellQuotes = listOf(
+                SellQuote(Items.HAY_BLOCK, 100.0, "blocks"),
+                SellQuote(Items.BREAD, 50.0, "crops"),
+            ),
+            listings = listOf(
+                Listing("hay-1", TestInventories.stack(Items.HAY_BLOCK, 1), 100.0, ListingSource.AUCTION, seller = "A"),
+            ),
+        )
+        val bestLosing = assertNotNull(ProfitChains.bestChain(losing, Items.HAY_BLOCK, 1, steps))
+        assertTrue(bestLosing.steps.isEmpty(), "converted at a loss because consumed was ${bestLosing.consumed}")
+        assertEquals(1, bestLosing.consumed)
+
+        val options = EconomyOptions(reserveBalance = 0.0, minProfit = 10.0, minMargin = 0.1)
+        assertTrue(Arbitrage.find(losing, options, steps).isEmpty(), "invented profit from an unconsumed input")
+
+        val winning = ChainEconomy(
+            sellQuotes = listOf(
+                SellQuote(Items.HAY_BLOCK, 100.0, "blocks"),
+                SellQuote(Items.BREAD, 200.0, "crops"),
+            ),
+        )
+        val bestWinning = assertNotNull(ProfitChains.bestChain(winning, Items.HAY_BLOCK, 1, steps))
+        assertEquals(2, bestWinning.steps.size)
+        assertEquals(1, bestWinning.consumed)
+
+        val probeEconomy = ChainEconomy(
+            balance = 5_000.0,
+            sellQuotes = listOf(
+                SellQuote(Items.HAY_BLOCK, 1.0, "blocks"),
+                SellQuote(Items.BREAD, 100.0, "crops"),
+            ),
+            conversions = listOf(
+                Conversion(Items.HAY_BLOCK, 36, Items.WHEAT, 9),
+                Conversion(Items.WHEAT, 4, Items.BREAD, 1),
+            ),
+        )
+        val book = AuctionBook(EconomyOptions(reserveBalance = 0.0, minOrderMargin = 0.5))
+        val order = assertNotNull(book.proposeOrder(probeEconomy, listOf(Items.HAY_BLOCK)))
+        assertEquals(36, order.quantity)
+        assertTrue(order.expectedProfit.isFinite() && order.expectedProfit > 0.0, "$order")
+    }
+
     private class ChainEconomy(
         override val balance: Double = 1000.0,
         private val multipliers: Map<String, Double> = emptyMap(),
         override val sellQuotes: List<SellQuote> = emptyList(),
         override val buyOrders: List<BuyOrder> = emptyList(),
         override val listings: List<Listing> = emptyList(),
+        override val conversions: List<Conversion> = emptyList(),
     ) : Economy {
         override fun sellMultiplier(category: String): Double = multipliers[category] ?: 1.0
     }

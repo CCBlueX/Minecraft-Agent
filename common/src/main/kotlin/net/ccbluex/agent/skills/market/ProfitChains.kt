@@ -126,6 +126,10 @@ public object ProfitChains {
             (it.steps.isEmpty() || it.netProfit > Trading.instantSale(economy, item, it.consumed).revenue)
     }.maxWithOrNull(compareBy({ it.netProfit }, { it.profitPerMinute }))
 
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     internal fun plans(
         item: Item,
         count: Int,
@@ -137,7 +141,7 @@ public object ProfitChains {
 
         fun visit(output: Item, produced: Int, path: List<ConversionStep>, cost: Double, ticks: Int) {
             val consumed = path.foldRight(produced) { step, left ->
-                left / step.conversion.outputCount * step.conversion.inputCount
+                Math.ceilDiv(left, step.conversion.outputCount) * step.conversion.inputCount
             }
             sales(output, produced).mapTo(plans) {
                 ChainPlan(item, path, output, consumed, produced, it, cost, ticks + SALE_TICKS.getValue(it.channel))
