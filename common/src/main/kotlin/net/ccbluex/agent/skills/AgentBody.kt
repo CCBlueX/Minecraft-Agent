@@ -119,3 +119,8 @@ public interface AgentBody : Body {
 
     public fun closeContainer()
 }
+
+/** @agent claude-opus-5-6 */
+internal fun AgentBody.closeOpenContainer() {
+    if (containerMenu != null) closeContainer()
+}

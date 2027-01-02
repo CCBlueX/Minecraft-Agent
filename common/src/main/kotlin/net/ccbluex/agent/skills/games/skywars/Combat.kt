@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.LookPurpose
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.fight.OutnumberedPlan
 import net.ccbluex.agent.skills.games.holdWeapon
 import net.ccbluex.agent.world.entity.Player
@@ -120,7 +121,7 @@ private fun Round.retreat(point: Vec3) {
     dropPlan()
     release()
     decideAt = ticks
-    if (agent.body.containerMenu != null) agent.body.closeContainer()
+    agent.body.closeOpenContainer()
     agent.walkTo(point, Round.RETREAT_RADIUS)
     enterPhase("Retreating")
     goal = "Backing away from a group"

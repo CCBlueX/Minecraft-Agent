@@ -125,7 +125,7 @@ public class Agent @JvmOverloads constructor(
             skills.fight?.disengage()
             skills.shop?.tick(this)
             skills.loot?.tick(this)
-            if (body.containerMenu != null) body.closeContainer()
+            body.closeOpenContainer()
         } else {
             skills.eat?.tick(this)
             skills.fight?.tick(this)

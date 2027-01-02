@@ -29,6 +29,7 @@ import net.ccbluex.agent.math.ChunkPos
 import net.ccbluex.agent.math.SectionPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.skills.Agent
+import net.ccbluex.agent.skills.closeOpenContainer
 import net.ccbluex.agent.skills.fight.Outnumbered
 import net.ccbluex.agent.skills.fight.Targets
 import net.ccbluex.agent.skills.games.Progress
@@ -232,7 +233,7 @@ internal class Round(val agent: Agent, val senses: Senses) {
      */
     internal fun stopLooting() {
         lootingChest = null
-        if (agent.body.containerMenu != null) agent.body.closeContainer()
+        agent.body.closeOpenContainer()
     }
 
     /**
