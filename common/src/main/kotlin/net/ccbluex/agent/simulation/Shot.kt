@@ -29,6 +29,7 @@ import kotlin.math.pow
  * From LiquidBounce: [AutoBowArrowSolver.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowArrowSolver.kt#L211-L262), [AutoBowAiBallistics.kt](https://github.com/CCBlueX/LiquidBounce/blob/967e5edf80f18ced665f28125d6de906f9e77d51/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/combat/aimbot/autobow/AutoBowAiBallistics.kt#L103-L112)
  *
  * @agent claude-opus-5-6
+ * @agent gemini-4-neon
  */
 public class Shot @JvmOverloads constructor(
     public val speed: Double,
@@ -37,14 +38,23 @@ public class Shot @JvmOverloads constructor(
     public val slowsFirst: Boolean = false,
 ) {
 
+    init {
+        require(speed.isFinite() && speed > 0.0) { "speed must be positive and finite, not $speed" }
+        require(gravity.isFinite() && gravity >= 0.0) { "gravity must be non-negative and finite, not $gravity" }
+        require(drag.isFinite() && drag > 0.0 && drag <= 1.0) { "drag must be in (0, 1], not $drag" }
+    }
+
     internal fun slow(velocity: Vec3): Vec3 = Vec3(velocity.x * drag, velocity.y * drag - fall, velocity.z * drag)
 
     internal fun start(velocity: Vec3): Vec3 = if (slowsFirst) slow(velocity) else velocity
 
     /**
      * How far it gets in [ticks] for each block a tick it starts with.
+     *
+     * @agent gemini-4-neon
      */
-    internal fun reach(ticks: Double): Double = (1.0 - drag.pow(ticks)) / (1.0 - drag)
+    internal fun reach(ticks: Double): Double =
+        if (drag == 1.0) ticks else (1.0 - drag.pow(ticks)) / (1.0 - drag)
 
     internal fun offsetAfter(ticks: Double, velocity: Vec3): Vec3 =
         start(velocity).scale(reach(ticks)).subtract(0.0, drop(ticks), 0.0)
@@ -65,7 +75,11 @@ public class Shot @JvmOverloads constructor(
      */
     private val fall: Double get() = if (slowsFirst) gravity * drag else gravity
 
-    private fun drop(ticks: Double): Double = fall * (ticks - reach(ticks)) / (1.0 - drag)
+    /**
+     * @agent gemini-4-neon
+     */
+    private fun drop(ticks: Double): Double =
+        if (drag == 1.0) 0.5 * fall * ticks * (ticks - 1.0) else fall * (ticks - reach(ticks)) / (1.0 - drag)
 
     public companion object {
         private const val ARROW_GRAVITY = 0.05000000074505806

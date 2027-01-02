@@ -36,9 +36,10 @@ internal fun launch(
     eye: Vec3 = Vec3(0.5, 2.62, 0.5),
     speed: Double = 3.0,
     movement: Vec3 = Vec3.ZERO,
+    shot: Shot = Shot(speed),
 ): Launch {
     val shooter = TestLevel(world).player(TestWorld.feet(0, 1, 0)).toAgent()
-    return Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), Shot(speed), movement)
+    return Launch(shooter.level(), shooter, eye, source = eye.subtract(0.0, 0.1, 0.0), shot, movement)
 }
 
 /**
