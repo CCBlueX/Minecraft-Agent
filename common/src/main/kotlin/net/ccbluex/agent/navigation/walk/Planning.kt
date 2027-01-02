@@ -25,7 +25,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.horizontalDistanceTo
 import net.ccbluex.agent.navigation.NavigationContext
 import net.ccbluex.agent.navigation.captureWalk
-import net.ccbluex.agent.natives.nativeSearch
+import net.ccbluex.agent.natives.createWalkSearch
 import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Outcome
@@ -234,7 +234,7 @@ internal class Planning(
             start, destination, maxLength, stuckSpots.version, stageRange = maxLength * 0.75,
             verticalMargin = if (isWide) WIDE_VERTICAL_MARGIN else VERTICAL_MARGIN,
         ) { terrain, searchGoal ->
-            nativeSearch(terrain, start, searchGoal, abilities, limits)
+            createWalkSearch(terrain, start, searchGoal, abilities, limits)
                 ?: RouteSearch(terrain, start, searchGoal, abilities, limits)
         }
 

@@ -21,7 +21,7 @@ package net.ccbluex.agent.pathfinder
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.nativeSearch
+import net.ccbluex.agent.natives.createWalkSearch
 import net.ccbluex.agent.pathfinder.route.Destination
 import net.ccbluex.agent.pathfinder.route.Limits
 import net.ccbluex.agent.pathfinder.route.Search
@@ -62,7 +62,7 @@ enum class Searcher {
             limits: Limits,
         ): Search<Route> {
             assumeTrue(NativeLibrary.load(Path("")), "the native library is not built")
-            return assertNotNull(nativeSearch(terrain, start, goal, abilities, limits))
+            return assertNotNull(createWalkSearch(terrain, start, goal, abilities, limits))
         }
     }, ;
 

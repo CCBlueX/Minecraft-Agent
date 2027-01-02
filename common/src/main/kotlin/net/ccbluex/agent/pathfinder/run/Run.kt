@@ -20,7 +20,7 @@ package net.ccbluex.agent.pathfinder.run
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.strafeImpulse
-import net.ccbluex.agent.natives.NativeRun
+import net.ccbluex.agent.natives.RunResult
 import net.ccbluex.agent.simulation.PlayerMotion
 
 /**
@@ -104,7 +104,7 @@ public class Run private constructor(
         /**
          * The run from [start] the library found.
          */
-        fun from(start: Vec3, run: NativeRun): Run {
+        fun from(start: Vec3, run: RunResult): Run {
             val ticks = run.inputs.zip(run.path) { (keys, yRot), player ->
                 Tick(yRot, keys.forward, keys.strafeImpulse, keys.jump, keys.shift, player.pos)
             }

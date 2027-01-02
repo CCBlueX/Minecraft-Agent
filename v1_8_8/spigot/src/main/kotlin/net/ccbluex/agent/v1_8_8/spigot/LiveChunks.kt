@@ -21,9 +21,9 @@ package net.ccbluex.agent.v1_8_8.spigot
 
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.LevelSections
 import net.ccbluex.agent.natives.LiveBlocks
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeWorld
 import net.ccbluex.agent.world.WorldBorder
 import net.minecraft.server.v1_8_R3.BlockPosition
 import net.minecraft.server.v1_8_R3.World
@@ -39,7 +39,7 @@ import java.util.WeakHashMap
  */
 internal class LiveChunks private constructor(
     private val source: WeakReference<World>,
-    registry: NativeRegistry,
+    registry: BlockRegistry,
 ) : LiveBlocks(registry) {
 
     private val world: World get() = checkNotNull(source.get()) { "The world is gone" }
@@ -48,14 +48,14 @@ internal class LiveChunks private constructor(
 
     override val gameTime: Long get() = world.time
 
-    override fun newWorld(registry: NativeRegistry): NativeWorld = world.toNative(registry)
+    override fun newWorld(registry: BlockRegistry): LevelSections = world.toNative(registry)
 
-    override fun copySection(x: Int, y: Int, z: Int): ((NativeWorld) -> Unit)? {
+    override fun copySection(x: Int, y: Int, z: Int): ((LevelSections) -> Unit)? {
         val chunk = (world as WorldServer).chunkProviderServer.getChunkIfLoaded(x, z) ?: return null
         return if (y in chunk.sections.indices) copySection(chunk, y) else null
     }
 
-    override fun putBlock(world: NativeWorld, pos: BlockPos) {
+    override fun putBlock(world: LevelSections, pos: BlockPos) {
         world.setBlock(this.world, BlockPosition(pos.x, pos.y, pos.z))
         for (side in Direction.entries) {
             val beside = pos.relative(side)

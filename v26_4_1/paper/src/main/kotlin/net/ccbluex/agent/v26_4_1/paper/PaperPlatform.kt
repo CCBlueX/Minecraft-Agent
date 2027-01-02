@@ -24,11 +24,11 @@ import net.ccbluex.agent.bukkit.BotBody
 import net.ccbluex.agent.bukkit.BotSkin
 import net.ccbluex.agent.bukkit.Bots
 import net.ccbluex.agent.bukkit.Platform
+import net.ccbluex.agent.v26_4_1.defineGameTypes
+import net.ccbluex.agent.v26_4_1.lastingRegistry
 import net.ccbluex.agent.v26_4_1.paper.body.BlockFeed
 import net.ccbluex.agent.v26_4_1.paper.body.PaperEvents
 import net.ccbluex.agent.v26_4_1.paper.body.spawnBotPlayer
-import net.ccbluex.agent.v26_4_1.defineGameTypes
-import net.ccbluex.agent.v26_4_1.lastingRegistry
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.minecraft.core.SectionPos
 import org.bukkit.Location

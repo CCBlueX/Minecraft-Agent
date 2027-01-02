@@ -22,15 +22,15 @@ package net.ccbluex.agent.skills.shoot
 import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.natives.AimControl
+import net.ccbluex.agent.natives.BlockRegistry
 import net.ccbluex.agent.natives.LiveBlocks
-import net.ccbluex.agent.natives.NativeActions
 import net.ccbluex.agent.natives.NativeException
-import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeMover
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeSenses
-import net.ccbluex.agent.natives.NativeShooter
+import net.ccbluex.agent.natives.PlayerActions
+import net.ccbluex.agent.natives.PlayerSenses
+import net.ccbluex.agent.natives.SharedLevel
+import net.ccbluex.agent.natives.SharedPlayer
 import net.ccbluex.agent.natives.Stance
 import net.ccbluex.agent.prediction.Mixture
 import net.ccbluex.agent.simulation.Shot
@@ -44,9 +44,9 @@ import org.slf4j.LoggerFactory
  *
  * @agent claude-opus-5-6
  */
-internal class NativeArcher(private val body: AgentBody, private val options: ArcherOptions) : NativeActions {
-    private var registry: NativeRegistry? = null
-    private var shooter: NativeShooter? = null
+internal class NativeArcher(private val body: AgentBody, private val options: ArcherOptions) : PlayerActions {
+    private var registry: BlockRegistry? = null
+    private var shooter: AimControl? = null
     private var blocks: LiveBlocks? = null
     private var hasFailed = false
     private var players = emptyMap<Int, Player>()
@@ -58,7 +58,7 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
     fun tick(players: List<Player>) {
         ticks++
         blocks = null
-        val blocks = (body.level as? NativeLevel)?.takeIf { canAim() }?.liveBlocks
+        val blocks = (body.level as? SharedLevel)?.takeIf { canAim() }?.liveBlocks
         val terrain = blocks?.terrainAt(body.player.blockPosition())
         if (terrain == null) {
             watched = 0
@@ -70,9 +70,9 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
             this.players = players.associateBy { it.id }
             val player = body.player
             shooter.senses.show(player, players.filter { it !== player }, isAsSent = true)
-            (player as NativeMover).let {
+            (player as SharedPlayer).let {
                 it.copyTo(shooter.body.player)
-                it.nativeTraits().write(shooter.body.traits)
+                it.playerTraits().write(shooter.body.traits)
             }
             shooter.body.setView(body.sentRotation, body.inputYRot, 0.0)
             lag = body.latencyMillis / 50.0
@@ -84,13 +84,13 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
         }
     }
 
-    private fun canAim() = !hasFailed && NativeLibrary.isAvailable && body.player is NativeMover
+    private fun canAim() = !hasFailed && NativeLibrary.isAvailable && body.player is SharedPlayer
 
-    private fun shooter(registry: NativeRegistry): NativeShooter {
+    private fun shooter(registry: BlockRegistry): AimControl {
         shooter?.takeIf { this.registry === registry }?.let { return it }
         this.registry = registry
         watched = 0
-        return NativeShooter(NativeSenses(registry), this, options.aimHeight).also { shooter = it }
+        return AimControl(PlayerSenses(registry), this, options.aimHeight).also { shooter = it }
     }
 
     fun stop(e: NativeException) {
@@ -126,7 +126,7 @@ internal class NativeArcher(private val body: AgentBody, private val options: Ar
     fun isSteady(target: Player, shot: Shot, overdrawnTicks: Int, view: ViewRotation): Boolean =
         shooter?.isSteady(target.id, shot, stance(), view, overdrawnTicks) == true
 
-    private fun <T> weighing(mixture: Mixture?, aim: NativeShooter.() -> T): T? {
+    private fun <T> weighing(mixture: Mixture?, aim: AimControl.() -> T): T? {
         this.mixture = mixture
         return try {
             shooter?.aim()

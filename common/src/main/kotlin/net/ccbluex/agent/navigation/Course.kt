@@ -23,7 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.NativeException
-import net.ccbluex.agent.natives.NativeLevel
+import net.ccbluex.agent.natives.SharedLevel
 import net.ccbluex.agent.natives.isStraightWalkBlocked
 import net.ccbluex.agent.navigation.ride.Boating
 import net.ccbluex.agent.navigation.walk.BlockActions
@@ -148,7 +148,7 @@ internal class Course(
     private fun isStraight(from: Vec3, goal: Vec3, stopDistance: Double): Boolean {
         val safeFall = context.safeFall()
         val isBlocked = try {
-            val blocks = (body.level as? NativeLevel)?.liveBlocks
+            val blocks = (body.level as? SharedLevel)?.liveBlocks
             val terrain = blocks?.terrainAt(player.blockPosition(), canSprint = true)
             terrain?.isStraightWalkBlocked(from, goal, stopDistance, safeFall)
         } catch (e: NativeException) {

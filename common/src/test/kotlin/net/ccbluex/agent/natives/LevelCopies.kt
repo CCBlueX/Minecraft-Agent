@@ -29,8 +29,8 @@ import java.util.concurrent.Executor
  */
 internal fun Level.copyAtOnce() {
     if (!NativeLibrary.isAvailable) return
-    (snapshot(0, 0, 0, 0, 0, 0) as? NativeSnapshot)?.registry
-    val blocks = (this as? NativeLevel)?.liveBlocks ?: return
+    (snapshot(0, 0, 0, 0, 0, 0) as? SharedSnapshot)?.registry
+    val blocks = (this as? SharedLevel)?.liveBlocks ?: return
     blocks.sliceNanos = 1_000_000_000_000
     blocks.executor = Executor(Runnable::run)
 }

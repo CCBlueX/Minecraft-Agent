@@ -19,18 +19,18 @@
 
 package net.ccbluex.agent.skills.voidrescue
 
+import net.ccbluex.agent.natives.BlockRegistry
 import net.ccbluex.agent.natives.LedgeStop
 import net.ccbluex.agent.natives.LiveBlocks
-import net.ccbluex.agent.natives.NativeActions
 import net.ccbluex.agent.natives.NativeException
-import net.ccbluex.agent.natives.NativeInput
-import net.ccbluex.agent.natives.NativeLevel
 import net.ccbluex.agent.natives.NativeLibrary
-import net.ccbluex.agent.natives.NativeMover
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeRescuer
-import net.ccbluex.agent.natives.NativeSenses
-import net.ccbluex.agent.natives.NativeUse
+import net.ccbluex.agent.natives.PlayerActions
+import net.ccbluex.agent.natives.PlayerInput
+import net.ccbluex.agent.natives.PlayerSenses
+import net.ccbluex.agent.natives.RescueControl
+import net.ccbluex.agent.natives.SharedLevel
+import net.ccbluex.agent.natives.SharedPlayer
+import net.ccbluex.agent.natives.UseItemResult
 import net.ccbluex.agent.navigation.LookPurpose
 import net.ccbluex.agent.simulation.SimulationHooks
 import net.ccbluex.agent.skills.Agent
@@ -45,9 +45,9 @@ import net.ccbluex.agent.world.entity.Inventory
  *
  * @agent claude-opus-5-6
  */
-internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, NativeActions {
-    private var registry: NativeRegistry? = null
-    private var rescuer: NativeRescuer? = null
+internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, PlayerActions {
+    private var registry: BlockRegistry? = null
+    private var rescuer: RescueControl? = null
     private var isWatching = false
     private var isFalling = false
     private var hasFailed = false
@@ -87,15 +87,15 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Na
 
     private fun blocks(agent: Agent): LiveBlocks? {
         val body = agent.body
-        val canWatch = !hasFailed && NativeLibrary.isAvailable && body.player is NativeMover &&
+        val canWatch = !hasFailed && NativeLibrary.isAvailable && body.player is SharedPlayer &&
             body.simulationHooks === SimulationHooks.VANILLA
-        return if (canWatch) (body.level as? NativeLevel)?.liveBlocks else null
+        return if (canWatch) (body.level as? SharedLevel)?.liveBlocks else null
     }
 
-    private fun rescuer(registry: NativeRegistry): NativeRescuer {
+    private fun rescuer(registry: BlockRegistry): RescueControl {
         rescuer?.takeIf { this.registry === registry }?.let { return it }
         this.registry = registry
-        return NativeRescuer(NativeSenses(registry), this).also { rescuer = it }
+        return RescueControl(PlayerSenses(registry), this).also { rescuer = it }
     }
 
     private fun watch(agent: Agent, blocks: LiveBlocks) {
@@ -107,9 +107,9 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Na
             val near = body.players().filter { it !== player && it.distanceToSqr(player) < NEAR * NEAR }
             rescuer.senses.show(player, near)
         }
-        (player as NativeMover).let {
+        (player as SharedPlayer).let {
             it.copyTo(rescuer.body.player)
-            it.nativeTraits().write(rescuer.body.traits)
+            it.playerTraits().write(rescuer.body.traits)
         }
         rescuer.body.setView(body.sentRotation, body.inputYRot, Clutch.PLACE_REACH)
         if (!rescuer.tick(terrain, body.isUsingItem, agent.senses?.ownSpawn)) {
@@ -142,7 +142,7 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Na
         if (isAtRest || isFalling || freeFall.isFlying(body) || agent.navigator.isBuilding) return input
         val isSprinting = input != Input.EMPTY && (player.isSprinting || !input.shift && input.forward)
         val sprinting = with(input) { Input(forward, backward, left, right, jump, shift, isSprinting) }
-        val keys = NativeInput(sprinting, body.inputYRot, body.sentRotation.xRot)
+        val keys = PlayerInput(sprinting, body.inputYRot, body.sentRotation.xRot)
         val held = try {
             val terrain = blocks.terrainAt(player.blockPosition()) ?: return kotlin.guard(agent, input)
             rescuer.guard(terrain, keys)
@@ -166,11 +166,11 @@ internal class NativeVoidRescue(private val kotlin: VoidSafety) : VoidRescue, Na
         if (hotbar == Inventory.SLOT_OFFHAND) body.swapWithOffhand(slot) else body.swapWithHotbar(slot, hotbar)
     }
 
-    override fun useItem(hand: InteractionHand): NativeUse {
-        val agent = agent ?: return NativeUse.REFUSED
-        if (!agent.body.useItem(hand)) return NativeUse.REFUSED
+    override fun useItem(hand: InteractionHand): UseItemResult {
+        val agent = agent ?: return UseItemResult.REFUSED
+        if (!agent.body.useItem(hand)) return UseItemResult.REFUSED
         agent.decide("Pearl back", 1.0, "falling at ${agent.body.player.blockPosition()}")
-        return NativeUse.DONE
+        return UseItemResult.DONE
     }
 
     override fun useItemOn(hit: BlockHitResult): Boolean {
