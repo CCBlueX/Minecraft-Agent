@@ -20,7 +20,7 @@
 use super::play::{FLOOR, Play, look_of, names};
 use crate::motion::PlayerState;
 use azalea::core::entity_id::MinecraftEntityId;
-use azalea::entity::LookDirection;
+use azalea::entity::{HasClientLoaded, LookDirection};
 use azalea::protocol::packets::game::c_entity_position_sync::PositionPath;
 use azalea::protocol::packets::game::c_update_attributes::AttributeSnapshot;
 use azalea::protocol::packets::game::s_player_action::Action;
@@ -311,6 +311,18 @@ fn the_server_takes_the_boost_of_a_sprint() {
     let after = speed(&mut play);
     drop(run);
     assert!(after < before - 0.005, "{before} {after}");
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn starts_once_the_chunks_around_are_there() {
+    let mut play = Play::join();
+    play.teleport(Vec3::new(8.5, f64::from(FLOOR) + 1.0, 8.5), 0.0);
+    play.receive_chunk(0, 0);
+    play.ticks(3);
+    assert!(!play.simulation.has_component::<HasClientLoaded>());
+    play.stand_on_floor();
+    assert!(play.simulation.has_component::<HasClientLoaded>());
 }
 
 /// @agent claude-opus-5-6

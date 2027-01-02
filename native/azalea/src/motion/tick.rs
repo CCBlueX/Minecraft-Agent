@@ -18,12 +18,14 @@
  */
 
 use super::AttributeValues;
+use super::chunks::has_chunk;
 use super::traits::traits;
 use crate::body::{DugBlocks, Hands};
 use crate::vec::{dvec3, vec3};
 use crate::world::SharedWorld;
 use azalea::ClientMovementState;
 use azalea::core::entity_id::MinecraftEntityId;
+use azalea::core::position::ChunkPos;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::inventory::Inventory;
@@ -122,6 +124,9 @@ pub(super) fn tick_players(
             false => 0,
         };
         let player = bot.state.player;
+        if !has_chunk(bot.holder, ChunkPos::from(&*bot.position)) {
+            continue;
+        }
         let Some(mut region) = around(&bot.world.0.read(), &player) else {
             continue;
         };

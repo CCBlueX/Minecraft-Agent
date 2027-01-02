@@ -61,6 +61,12 @@ pub(super) struct Play {
 
 impl Play {
     pub(super) fn new() -> Self {
+        let mut play = Self::join();
+        play.stand_on_floor();
+        play
+    }
+
+    pub(super) fn join() -> Self {
         let mut app = App::new();
         app.add_plugins(
             AgentPlugins
@@ -92,15 +98,15 @@ impl Play {
         simulation.receive_packet(default_login_packet());
         simulation.tick();
         let sent = SentPackets::new(&mut simulation);
-        let mut play = Self { simulation, sent };
-        play.stand_on_floor();
-        play
+        Self { simulation, sent }
     }
 
     pub(super) fn stand_on_floor(&mut self) {
-        let sections = (384 + 64) / 16;
-        let chunk = make_basic_empty_chunk(ChunkPos::new(0, 0), sections);
-        self.simulation.receive_packet(chunk);
+        for x in -1..=1 {
+            for z in -1..=1 {
+                self.receive_chunk(x, z);
+            }
+        }
         for x in 0..16 {
             for z in 0..16 {
                 self.set_block(BlockPos::new(x, FLOOR, z), BlockKind::Bedrock);
@@ -108,6 +114,12 @@ impl Play {
         }
         self.teleport(Vec3::new(8.5, f64::from(FLOOR) + 1.0, 8.5), 0.0);
         self.ticks(5);
+    }
+
+    pub(super) fn receive_chunk(&mut self, x: i32, z: i32) {
+        let sections = (384 + 64) / 16;
+        let chunk = make_basic_empty_chunk(ChunkPos::new(x, z), sections);
+        self.simulation.receive_packet(chunk);
     }
 
     pub(super) fn teleport(&mut self, pos: Vec3, y_rot: f32) {
