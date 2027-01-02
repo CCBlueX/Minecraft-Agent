@@ -156,7 +156,7 @@ impl Targets {
             if is_target {
                 found = opponent;
             } else if others.len() < 8 {
-                others.extend(opponent);
+                others.extend(opponent.filter(|other| other.faces(eye, 60.0)));
             }
         }
         self.trails.retain(|trail| trail.tick == tick);
