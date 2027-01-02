@@ -24,9 +24,11 @@ import net.ccbluex.agent.world.TagKey
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.BlockTags
+import net.ccbluex.agent.world.block.Blocks as AgentBlocks
 import net.ccbluex.agent.world.item.DyeColor
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemTags
+import net.minecraft.server.v1_8_R3.Block as McBlock
 import net.minecraft.server.v1_8_R3.BlockBed
 import net.minecraft.server.v1_8_R3.BlockButtonAbstract
 import net.minecraft.server.v1_8_R3.BlockCactus
@@ -48,6 +50,7 @@ import net.minecraft.server.v1_8_R3.BlockLogAbstract
 import net.minecraft.server.v1_8_R3.BlockMinecartTrackAbstract
 import net.minecraft.server.v1_8_R3.BlockNetherWart
 import net.minecraft.server.v1_8_R3.BlockPistonMoving
+import net.minecraft.server.v1_8_R3.BlockPosition as McBlockPos
 import net.minecraft.server.v1_8_R3.BlockPressurePlateAbstract
 import net.minecraft.server.v1_8_R3.BlockReed
 import net.minecraft.server.v1_8_R3.BlockSkull
@@ -59,28 +62,26 @@ import net.minecraft.server.v1_8_R3.BlockStairs
 import net.minecraft.server.v1_8_R3.BlockStem
 import net.minecraft.server.v1_8_R3.BlockThin
 import net.minecraft.server.v1_8_R3.BlockTrapdoor
+import net.minecraft.server.v1_8_R3.BlockVine
 import net.minecraft.server.v1_8_R3.BlockWood
 import net.minecraft.server.v1_8_R3.Blocks
 import net.minecraft.server.v1_8_R3.EntityHuman
 import net.minecraft.server.v1_8_R3.EnumDirection
 import net.minecraft.server.v1_8_R3.IBlockData
+import net.minecraft.server.v1_8_R3.Item as McItem
 import net.minecraft.server.v1_8_R3.ItemAxe
 import net.minecraft.server.v1_8_R3.ItemBed
 import net.minecraft.server.v1_8_R3.ItemBlock
 import net.minecraft.server.v1_8_R3.ItemBoat
 import net.minecraft.server.v1_8_R3.ItemHoe
 import net.minecraft.server.v1_8_R3.ItemPickaxe
+import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
 import net.minecraft.server.v1_8_R3.ItemSword
+import net.minecraft.server.v1_8_R3.Items as McItems
 import net.minecraft.server.v1_8_R3.Material
+import net.minecraft.server.v1_8_R3.World as McLevel
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
-import net.ccbluex.agent.world.block.Blocks as AgentBlocks
-import net.minecraft.server.v1_8_R3.Block as McBlock
-import net.minecraft.server.v1_8_R3.BlockPosition as McBlockPos
-import net.minecraft.server.v1_8_R3.Item as McItem
-import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
-import net.minecraft.server.v1_8_R3.Items as McItems
-import net.minecraft.server.v1_8_R3.World as McLevel
 
 /**
  * The 1.8 blocks, block states and items as the library's game types, named as the modern game names them: a state
@@ -178,6 +179,7 @@ internal object GameTypes {
         if (block is BlockLeaves) add(BlockTags.LEAVES)
         if (block is BlockMinecartTrackAbstract) add(BlockTags.RAILS)
         if (block is BlockGlass || block is BlockStainedGlass) add(BlockTags.IMPERMEABLE)
+        if (block is BlockLadder || block is BlockVine) add(TagKey.of("climbable"))
     }
 
     /**
