@@ -95,7 +95,7 @@ internal class Field(
     /**
      * The ticks a block takes at the speed of sprint jumps.
      */
-    private val jumpPace = 2.85 / start.traits.speedModifier
+    private val jumpPace = flights.pace(Flights.OPEN, PlayerMotion.PLAIN_FRICTION)
 
     /**
      * How many blocks higher a hop may land, each with how far it may get.

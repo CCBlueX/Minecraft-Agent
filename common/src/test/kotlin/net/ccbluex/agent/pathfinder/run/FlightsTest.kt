@@ -44,7 +44,10 @@ internal class FlightsTest {
     }
 
     @ParameterizedTest
-    @CsvSource("stone, 0.1", "packed_ice, 0.1", "blue_ice, 0.1", "stone, 0.14", "packed_ice, 0.14", "stone, 0.2")
+    @CsvSource(
+        "stone, 0.055", "stone, 0.085", "stone, 0.1", "packed_ice, 0.1", "blue_ice, 0.1", "stone, 0.14",
+        "packed_ice, 0.14", "stone, 0.2",
+    )
     fun `sprint jumps get on as fast as the game moves them`(name: String, walkingSpeed: Float) {
         val traits = MotionTraits(walkingSpeed, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
         val block = Blocks::class.java.getField(name.uppercase()).get(null) as Block

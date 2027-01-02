@@ -37,6 +37,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -201,5 +202,34 @@ internal class RouteSearchTest {
         val fast = MotionTraits(walkingSpeed = 0.14f, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
         assertIs<Outcome.Failed>(search(world, TestWorld.feet(0, 1, 0), goal))
         found(search(world, TestWorld.feet(0, 1, 0), goal, traits = fast))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a player that cannot walk still jumps to its goal`() {
+        val frozen = MotionTraits(walkingSpeed = 0f, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
+        val world = TestWorld().fill(0, 0, 0, 12, 0, 1)
+        found(search(world, TestWorld.feet(0, 1, 0), TestWorld.feet(11, 1, 0), traits = frozen))
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @ValueSource(floats = [0.055f, 0.07f, 0.1f])
+    fun `the field of a slowed player keeps ways around the shortest`(walkingSpeed: Float) {
+        val world = TestWorld().fill(-2, 0, -10, 42, 0, 10)
+        val traits = MotionTraits(walkingSpeed, MotionTraits.DEFAULT.jumpStrength, jumpBoostPower = 0f)
+        val field = Course(
+            terrain = world.terrain(), position = TestWorld.feet(0, 1, 0), yRot = 0f,
+            goal = NearDestination(TestWorld.feet(40, 1, 0), 0.6), traits = traits, maxFall = 3, viewStep = 0.15f,
+            maxTurn = 90f,
+        ).field
+        while (!field.isDone) field.advance()
+        val beside = PlayerMotion(world.terrain())
+        beside.reset(TestWorld.feet(20, 1, 5), PlayerMotion.RESTING, onGround = true)
+        assertNotNull(field.spotOf(beside))
     }
 }
