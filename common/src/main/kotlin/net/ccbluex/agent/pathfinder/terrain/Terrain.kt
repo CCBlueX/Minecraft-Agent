@@ -288,10 +288,26 @@ public class Terrain(
 
     /**
      * Whether something is right below the feet, which is what the server calls on ground.
+     *
+     * @agent gemini-4-neon
      */
     public fun isSupported(feet: Vec3): Boolean {
         val box = box(feet)
-        return !isClear(AABB(box.minX, feet.y - SUPPORT_PROBE, box.minZ, box.maxX, feet.y, box.maxZ))
+        val probe = AABB(box.minX, feet.y - SUPPORT_PROBE, box.minZ, box.maxX, feet.y, box.maxZ)
+        return !isClear(probe) || isOnScaffolding(feet)
+    }
+
+    /** @agent gemini-4-neon */
+    internal fun isOnScaffolding(feet: Vec3): Boolean {
+        val y = Mth.floor(feet.y - SUPPORT_PROBE)
+        if (feet.y < y + 1.0 - SUPPORT_PROBE) return false
+        val box = box(feet)
+        for (x in Mth.floor(box.minX + EPSILON)..Mth.floor(box.maxX - EPSILON)) {
+            for (z in Mth.floor(box.minZ + EPSILON)..Mth.floor(box.maxZ - EPSILON)) {
+                if (isScaffolding(x, y, z)) return true
+            }
+        }
+        return false
     }
 
     /**
