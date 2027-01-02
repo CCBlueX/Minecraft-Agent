@@ -107,6 +107,7 @@ internal fun BuiltInFight.nearbyFlankers(agent: Agent, primary: LivingEntity): L
         other !== player &&
             other !== primary &&
             valid(other) &&
+            inArea(other) &&
             other.distanceToSqr(player) <= rangeSqr &&
             (senses?.isOpponent(other) ?: !other.isInvisible)
     }
