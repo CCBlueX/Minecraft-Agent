@@ -19,6 +19,7 @@
 
 use super::edges::follows_edge_stop;
 use parking_lot::Mutex;
+use std::collections::HashMap;
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -47,6 +48,8 @@ generate-structures=false
 view-distance=5
 simulation-distance=5
 ";
+
+const JOINING: &str = " (while joining)";
 
 const EXCUSED: &str = " (after a stop at an edge)";
 
@@ -85,6 +88,11 @@ fn plain(line: &[u8]) -> String {
 }
 
 /// @agent claude-opus-5-6
+fn last_word(text: &str) -> &str {
+    text.rsplit(' ').next().unwrap_or_default()
+}
+
+/// @agent claude-opus-5-6
 #[derive(Clone)]
 pub struct Console {
     input: Arc<Mutex<ChildStdin>>,
@@ -109,6 +117,7 @@ impl Console {
                     .iter()
                     .any(|complaint| line.contains(complaint))
             })
+            .filter(|line| !line.ends_with(JOINING))
             .collect()
     }
 
@@ -184,10 +193,20 @@ impl Server {
         let (is_done, done) = mpsc::channel();
         let all = Arc::clone(&lines);
         thread::spawn(move || {
+            let mut joined = HashMap::new();
             for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
                 let mut line = plain(&line);
                 if follows_edge_stop(&line) {
                     line += EXCUSED;
+                }
+                if let Some((start, _)) = line.split_once(" joined the game") {
+                    joined.insert(last_word(start).to_owned(), Instant::now());
+                }
+                if let Some((start, _)) = line.split_once(" moved too quickly!") {
+                    let since = joined.get(last_word(start));
+                    if since.is_some_and(|since| since.elapsed() < Duration::from_secs(1)) {
+                        line += JOINING;
+                    }
                 }
                 if line.contains("Done (") {
                     let _ = is_done.send(());

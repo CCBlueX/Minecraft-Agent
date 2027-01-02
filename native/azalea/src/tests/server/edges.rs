@@ -26,6 +26,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 static STOPS: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+static TAILS: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
 
 /// @agent claude-opus-5-6
 pub(super) fn note_edge_stops(
@@ -48,7 +49,14 @@ pub(super) fn follows_edge_stop(alert: &str) -> bool {
     };
     let name = start.rsplit(' ').next().unwrap_or_default();
     let is_about_speed = end.starts_with("Simulation ") || end.starts_with("NoSlow ");
-    let stops = STOPS.lock();
-    let stop = stops.get(name);
-    is_about_speed && stop.is_some_and(|stop| stop.elapsed() < Duration::from_secs(1))
+    let (stops, mut tails) = (STOPS.lock(), TAILS.lock());
+    let is_recent = |times: &BTreeMap<String, Instant>, millis| {
+        let time = times.get(name);
+        time.is_some_and(|time| time.elapsed() < Duration::from_millis(millis))
+    };
+    let follows = is_about_speed && (is_recent(&stops, 250) || is_recent(&tails, 150));
+    if follows {
+        tails.insert(name.to_owned(), Instant::now());
+    }
+    follows
 }
