@@ -42,6 +42,11 @@ public class Blast internal constructor(
 /** @agent claude-opus-5-6 */
 internal object Blasts {
 
+    /**
+     * The health above which the fighter risks its own blast.
+     */
+    const val SELF_BLAST_MIN_HP = 10.0
+
     val DEFAULT: List<Score<Blast>> = listOf(
         Score("close", 1.0) { -it.targetDistance },
         Score("safe", 0.55) { it.selfDistance },

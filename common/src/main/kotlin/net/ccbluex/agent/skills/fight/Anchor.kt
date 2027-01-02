@@ -68,7 +68,7 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
     /** @agent gemini-4-neon */
     private fun safeUncovered(fight: BuiltInFight): Boolean {
         val hp = Striking.life(fight.player)
-        return hp > 10.0 || fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && hp > 5.0
+        return hp > Blasts.SELF_BLAST_MIN_HP || fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && hp > 5.0
     }
 
     private fun isAnchor(fight: BuiltInFight, pos: BlockPos) =

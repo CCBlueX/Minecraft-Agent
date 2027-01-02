@@ -63,7 +63,7 @@ internal object Shielding {
      *
      * @agent gemini-4-neon
      */
-    fun facesMe(fight: BuiltInFight, entity: LivingEntity, degrees: Double): Boolean {
+    fun facesMe(fight: BuiltInFight, entity: LivingEntity, degrees: Double = 55.0): Boolean {
         val towards = fight.player.eyePosition.subtract(entity.eyePosition)
         if (towards.lengthSqr() < 1.0E-4) return true
         val cos = entity.getViewVector(1f).dot(towards.normalize()).coerceIn(-1.0, 1.0)
@@ -197,7 +197,7 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
 
     private fun threatFrom(fight: BuiltInFight, entity: LivingEntity, distance: Double, maxRange: Double): Boolean {
         val axed = fight.skillLevel == SkillLevel.HARD && entity.mainHandItem.isAxe
-        return distance <= maxRange && !axed && Shielding.facesMe(fight, entity, FACING)
+        return distance <= maxRange && !axed && Shielding.facesMe(fight, entity)
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -220,7 +220,6 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
 
     private companion object {
         const val MELEE_RANGE = 6.0
-        const val FACING = 55.0
     }
 }
 

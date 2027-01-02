@@ -65,7 +65,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         val dist = fight.distance()
         if (dist > RANGE) return false
         val safeHp = fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) ||
-            Striking.life(fight.player) > 10.0
+            Striking.life(fight.player) > Blasts.SELF_BLAST_MIN_HP
         if (!safeHp) return false
         if (existing(fight) != null) return true
         if (!fight.player.onGround()) return false
