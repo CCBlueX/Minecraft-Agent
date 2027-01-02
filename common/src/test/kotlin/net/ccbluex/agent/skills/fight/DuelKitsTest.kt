@@ -37,6 +37,9 @@ import net.ccbluex.agent.skills.games.testAgent
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
+import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.Mechanics
+import net.ccbluex.agent.world.block.BlockState
 import net.ccbluex.agent.world.entity.Entity
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal
 import net.minecraft.world.item.ItemStack
@@ -51,6 +54,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -484,5 +489,58 @@ internal class DuelKitsTest {
             assertFalse(detonatedUncovered, "Seed $seed: Anchor detonated at low HP without placing cover")
             assertTrue(covered, "Seed $seed: Expected low HP Anchor to place cover")
         }
+    }
+
+    /** @agent gemini-4-neon */
+    @Test
+    fun `anchor nearbyThreat ignores anchors in the nether and skips scanning on 1_8`() {
+        val world = TestWorld.flat().set(0, 1, 2, Blocks.RESPAWN_ANCHOR.defaultBlockState())
+        val level = TestLevel(world)
+        val me = level.playerNamed("Me", Vec3(0.5, 1.0, 0.5)).apply { setOnGround(true) }
+        val rival = level.playerNamed("Rival", Vec3(0.5, 1.0, 4.5)).apply { setOnGround(true) }
+        val base = FakeAgentBody(me)
+
+        val overworldFight = BuiltInFight(base, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        assertNotNull(
+            Anchor.nearbyThreat(overworldFight, me.toAgent().position(), rival.toAgent()),
+            "Expected Overworld anchor closer to fighter than rival to count as a threat",
+        )
+
+        var netherReads = 0
+        val netherLevel = object : Level by base.level {
+            override fun dimension(): String = Level.NETHER
+            override fun getBlockState(pos: BlockPos): BlockState {
+                netherReads++
+                return base.level.getBlockState(pos)
+            }
+        }
+        val netherBody = object : AgentBody by base {
+            override val level: Level = netherLevel
+        }
+        val netherFight = BuiltInFight(netherBody, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        assertNull(
+            Anchor.nearbyThreat(netherFight, me.toAgent().position(), rival.toAgent()),
+            "Expected anchors in the Nether not to count as an explosion threat",
+        )
+        assertEquals(0, netherReads, "Expected Nether anchor threat check to skip block scan")
+
+        var v18Reads = 0
+        val v18Level = object : Level by base.level {
+            override val mechanics: Mechanics = Mechanics.V1_8
+            override fun getBlockState(pos: BlockPos): BlockState {
+                v18Reads++
+                return base.level.getBlockState(pos)
+            }
+        }
+        val v18Body = object : AgentBody by base {
+            override val level: Level = v18Level
+            override val isCombat1_8: Boolean = true
+        }
+        val v18Fight = BuiltInFight(v18Body, SkillLevel.HARD, Personality.BALANCED, Rules.DEFAULT, Random(1))
+        assertNull(
+            Anchor.nearbyThreat(v18Fight, me.toAgent().position(), rival.toAgent()),
+            "Expected 1.8.8 fight not to scan for respawn anchor threats",
+        )
+        assertEquals(0, v18Reads, "Expected 1.8.8 anchor threat check to skip block scan")
     }
 }

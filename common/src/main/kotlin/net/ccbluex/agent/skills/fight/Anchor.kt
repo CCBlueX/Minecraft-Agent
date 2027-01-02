@@ -23,6 +23,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.world.Level
+import net.ccbluex.agent.world.Mechanics
 import net.ccbluex.agent.world.block.Blocks
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.item.ItemStack
@@ -221,6 +222,9 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         fun nearbyThreat(fight: BuiltInFight, here: Vec3, target: LivingEntity): Vec3? {
             if (fight.runner.active?.kind == Skill.ANCHOR || Skill.ANCHOR !in fight.rules.skills) return null
             val level = fight.body.level
+            if (fight.body.isCombat1_8 || level.mechanics == Mechanics.V1_8 || level.dimension() == Level.NETHER) {
+                return null
+            }
             val feet = fight.player.blockPosition()
             val targetPos = target.position()
             for (dx in -3..3) for (dz in -3..3) {
