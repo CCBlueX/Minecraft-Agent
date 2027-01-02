@@ -215,6 +215,38 @@ class SmpAuctionTest {
         assertTrue(tracker.isOverpriced(auction("fake", Items.DIAMOND, 1, 3_000.0, "Scammer")))
     }
 
+    @Test
+    fun `tracks an auction from the main inventory only when the server took it`() {
+        val rejected = MockSmpServer(startingBalance = 1_000.0).livingAt(HOME)
+        rejected.market.instantAuctionSell = false
+        rejected.listings += auction("rival", Items.DRIED_KELP_BLOCK, 16, 4_000.0, "Rival")
+        rejected.mcPlayer.inventory.setItem(10, mcStack(Items.DRIED_KELP_BLOCK, 16))
+        val refusingSenses = object : Senses by rejected.senses {
+            override fun sendCommand(command: String) {
+                if (!command.startsWith("/ah sell")) rejected.senses.sendCommand(command)
+            }
+        }
+        val refusingSmp = auctioneer(rejected, canReprice = false).let {
+            smpOf(refusingSenses, it.config.options)
+        }
+        rejected.runFor(refusingSmp, 16)
+        assertEquals(0, refusingSmp.auctions.auctions.size, "refused listing must not be tracked")
+        assertEquals(0, refusingSmp.count(Stat.AUCTIONS_LISTED), "refused listing must not count as listed")
+        assertEquals(16, rejected.carried(Items.DRIED_KELP_BLOCK))
+
+        val accepted = MockSmpServer(startingBalance = 1_000.0).livingAt(HOME)
+        accepted.market.instantAuctionSell = false
+        accepted.market.ownAuctionBuyDelayTicks = 200
+        accepted.listings += auction("rival", Items.DRIED_KELP_BLOCK, 16, 4_000.0, "Rival")
+        accepted.mcPlayer.inventory.setItem(8, mcStack(Items.COBBLESTONE, 64))
+        accepted.mcPlayer.inventory.setItem(10, mcStack(Items.DRIED_KELP_BLOCK, 16))
+        val acceptingSmp = auctioneer(accepted, canReprice = false)
+        accepted.runFor(acceptingSmp, 16)
+        assertEquals(1, accepted.market.ownAuctions.size, "server took the stack")
+        assertEquals(1, acceptingSmp.auctions.auctions.size, "accepted listing must be tracked")
+        assertEquals(16, acceptingSmp.count(Stat.ITEMS_SOLD), "accepted listing must record its count")
+    }
+
     private companion object {
         const val SERVER_PRICE = 3840.0
         val BAITS = setOf(

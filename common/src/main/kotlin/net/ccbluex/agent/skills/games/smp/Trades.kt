@@ -141,11 +141,12 @@ internal suspend fun Session.auction(slot: Int, price: Double): Int {
     val command = senses.commands.sellAuction(price) ?: return 0
     val inventory = agent.body.player.inventory
     val stack = inventory.getItem(slot).copy()
-    agent.body.hold(slot)
+    val held = agent.body.hold(slot)
     senses.sendCommand(command)
     waitTicks(2)
     agent.body.releaseHotbarSlot()
-    val listed = stack.count - inventory.getItem(slot).count
+    val remaining = inventory.getItem(held).takeIf { it.`is`(stack.item) }?.count ?: 0
+    val listed = stack.count - remaining
     if (listed <= 0) return 0
     trader.book.list(stack.item, listed, price, ticks)
     trader.forgetCost(stack.item)
