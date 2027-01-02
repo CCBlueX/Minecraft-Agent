@@ -124,8 +124,20 @@ internal class Field(
         else -> maxDrop
     }
 
-    private fun isDeepWaterTarget(to: Spot): Boolean =
-        ((to.x and 1) == 0 && (to.z and 1) == 0) && terrain.state(to.x, to.y + 1, to.z).isAir
+    /**
+     * Whether deep drops into the water at [to] are looked for: in every other block of a pool, or the only one.
+     *
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
+    private fun isDeepWaterTarget(to: Spot): Boolean {
+        val x = to.x and 1.inv()
+        val z = to.z and 1.inv()
+        return isOpenWater(to.x, to.y, to.z) && (x == to.x && z == to.z || !isOpenWater(x, to.y, z))
+    }
+
+    private fun isOpenWater(x: Int, y: Int, z: Int): Boolean =
+        terrain.isWater(x, y, z) && terrain.state(x, y + 1, z).isAir
 
     private fun isClimbCatchTarget(to: Spot): Boolean =
         !terrain.isPassable(to.x, to.y - 1, to.z) || !terrain.isPassable(to.x, to.y - 2, to.z) ||

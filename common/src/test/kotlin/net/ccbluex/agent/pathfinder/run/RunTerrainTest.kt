@@ -36,6 +36,8 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.BubbleColumnBlock
 import net.minecraft.world.level.block.LadderBlock
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -255,5 +257,17 @@ internal class RunTerrainTest {
         terrain.invalidate(BlockPos(0, 2, 0), TestWorld.AIR)
         repeat(20) { motion.tick(0f, 0, 0, jump = false, sprint = false) }
         assertEquals(2.0, motion.y)
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @CsvSource("4, 0", "5, 0", "4, 1", "5, 1")
+    fun `a run drops into a pool one block wide`(x: Int, z: Int) {
+        val world = TestWorld().fill(0, 8, z, 2, 8, z).fill(x - 1, 0, z - 2, 11, 1, z + 2)
+            .set(x, 1, z, Blocks.WATER.defaultBlockState())
+        val run = found(world.searchTo(TestWorld.feet(0, 9, z), TestWorld.feet(10, 2, z)))
+        assertTrue(run.ticks.any { it.position.y < 2.0 }, "Landed beside the water")
     }
 }
