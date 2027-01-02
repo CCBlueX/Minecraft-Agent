@@ -19,6 +19,7 @@
 
 mod campaign;
 mod engaging;
+mod looting;
 mod plan;
 mod roaming;
 
