@@ -20,6 +20,7 @@
 package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.world.Mechanics
 import kotlin.math.pow
 
 /**
@@ -90,8 +91,9 @@ public class Shot @JvmOverloads constructor(
         @JvmField
         public val TRIDENT: Shot = Shot(speed = 2.5)
 
-        @JvmField
-        public val PEARL: Shot = Shot(speed = 1.5, gravity = 0.03, slowsFirst = true)
+        @JvmStatic
+        public fun pearl(mechanics: Mechanics): Shot =
+            Shot(speed = 1.5, gravity = 0.03, slowsFirst = mechanics != Mechanics.V1_8)
 
         /**
          * An arrow of a bow that was drawn for [drawTicks], null when that is too short to shoot.

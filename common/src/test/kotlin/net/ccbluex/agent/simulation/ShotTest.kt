@@ -21,6 +21,7 @@ package net.ccbluex.agent.simulation
 
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.world.Mechanics
 import net.minecraft.world.item.BowItem
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -45,7 +46,8 @@ class ShotTest {
         Shot(speed = 3.0),
         Shot.CROSSBOW,
         Shot.TRIDENT,
-        Shot.PEARL,
+        Shot.pearl(Mechanics.MODERN),
+        Shot.pearl(Mechanics.V1_8),
         Shot(speed = 3.0, drag = 1.0),
         Shot(speed = 1.5, gravity = 0.03, drag = 1.0, slowsFirst = true),
     )
@@ -84,6 +86,15 @@ class ShotTest {
                 assertEquals(0.0, shot.velocityAfter(after, WAY).distanceTo(shot.start(velocity)), 1.0E-9, name)
                 assertEquals(0.0, shot.velocityFor(pos, after).distanceTo(WAY), 1.0E-9, name)
             }
+        }
+    }
+
+    @Test
+    fun `a pearl slows before it moves, but after it on 1_8`() {
+        val slowed = Vec3(0.6 * 0.99, (0.4 - 0.03) * 0.99, -0.7 * 0.99)
+        for ((mechanics, moved) in mapOf(Mechanics.MODERN to slowed, Mechanics.V1_8 to WAY)) {
+            val offset = Shot.pearl(mechanics).offsetAfter(1.0, WAY)
+            assertEquals(0.0, offset.distanceTo(moved), 1.0E-9, "$mechanics")
         }
     }
 

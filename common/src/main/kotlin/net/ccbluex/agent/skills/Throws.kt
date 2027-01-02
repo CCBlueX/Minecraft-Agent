@@ -82,11 +82,12 @@ internal object Throws {
      */
     fun pearlRotation(world: BlockGetter, player: Player, to: Vec3, entities: List<Entity>): ViewRotation? {
         val eye = player.eyePosition.add(player.deltaMovement)
-        return pearlRotation(world, eye, player.launchMovement, to, boxes(player, entities))
+        return pearlRotation(world, pearl(player), eye, player.launchMovement, to, boxes(player, entities))
     }
 
     fun pearlRotation(
         world: BlockGetter,
+        pearl: Shot,
         eye: Vec3,
         motion: Vec3,
         to: Vec3,
@@ -97,7 +98,7 @@ internal object Throws {
         var bestTicks = Int.MAX_VALUE
         for (xRot in MIN_X_ROT..MAX_X_ROT) {
             val rotation = ViewRotation(yRot, xRot.toFloat())
-            val landing = pearlLanding(world, eye, motion, rotation, to.y, obstacles) ?: continue
+            val landing = pearlLanding(world, pearl, eye, motion, rotation, to.y, obstacles) ?: continue
             if (landing.ticks < bestTicks && landsAt(landing, to)) {
                 best = rotation
                 bestTicks = landing.ticks
@@ -118,7 +119,8 @@ internal object Throws {
     ): Boolean {
         val motion = player.launchMovement
         val obstacles = boxes(player, entities)
-        val landing = pearlLanding(world, player.eyePosition, motion, rotation, to.y, obstacles) ?: return false
+        val landing = pearlLanding(world, pearl(player), player.eyePosition, motion, rotation, to.y, obstacles)
+            ?: return false
         return landsAt(landing, to)
     }
 
@@ -134,13 +136,14 @@ internal object Throws {
         val motion = player.launchMovement
         val obstacles = boxes(player, entities)
         val lowest = minOf(player.y, towards.y)
+        val pearl = pearl(player)
         val yRot = ViewRotation.fromVector(towards.subtract(eye)).yRot
         var best: ViewRotation? = null
         var bestTicks = Int.MAX_VALUE
         for (turn in -SPREAD..SPREAD step SPREAD_STEP) {
             for (xRot in MIN_X_ROT..MAX_X_ROT step GROUND_X_ROT_STEP) {
                 val rotation = ViewRotation(yRot + turn, xRot.toFloat())
-                val landing = pearlLanding(world, eye, motion, rotation, lowest, obstacles) ?: continue
+                val landing = pearlLanding(world, pearl, eye, motion, rotation, lowest, obstacles) ?: continue
                 if (landing.ticks < bestTicks) {
                     best = rotation
                     bestTicks = landing.ticks
@@ -156,11 +159,12 @@ internal object Throws {
      */
     fun pearlAway(world: BlockGetter, player: Player, from: Vec3, min: Double, entities: List<Entity>): ViewRotation? {
         val eye = player.eyePosition.add(player.deltaMovement)
-        return pearlAway(world, eye, player.launchMovement, player.y, from, min, boxes(player, entities))
+        return pearlAway(world, pearl(player), eye, player.launchMovement, player.y, from, min, boxes(player, entities))
     }
 
     fun pearlAway(
         world: BlockGetter,
+        pearl: Shot,
         eye: Vec3,
         motion: Vec3,
         lowest: Double,
@@ -175,7 +179,7 @@ internal object Throws {
         for (turn in -SPREAD..SPREAD step SPREAD_STEP) {
             for (xRot in MIN_X_ROT..MAX_X_ROT step GROUND_X_ROT_STEP) {
                 val rotation = ViewRotation(yRot + turn, xRot.toFloat())
-                val landing = pearlLanding(world, eye, motion, rotation, lowest, obstacles) ?: continue
+                val landing = pearlLanding(world, pearl, eye, motion, rotation, lowest, obstacles) ?: continue
                 val distance = hypot(landing.at.x - from.x, landing.at.z - from.z)
                 if (distance < min) continue
                 val current = bestLanding
@@ -197,7 +201,7 @@ internal object Throws {
     fun pearlLands(world: BlockGetter, player: Player, rotation: ViewRotation, entities: List<Entity>): Boolean {
         val motion = player.launchMovement
         val obstacles = boxes(player, entities)
-        return pearlLanding(world, player.eyePosition, motion, rotation, player.y, obstacles) != null
+        return pearlLanding(world, pearl(player), player.eyePosition, motion, rotation, player.y, obstacles) != null
     }
 
     /**
@@ -209,6 +213,7 @@ internal object Throws {
      */
     fun pearlLanding(
         world: BlockGetter,
+        pearl: Shot,
         eye: Vec3,
         motion: Vec3,
         rotation: ViewRotation,
@@ -216,7 +221,7 @@ internal object Throws {
         obstacles: List<AABB> = emptyList(),
     ): Landing? {
         var position = Vec3(eye.x, eye.y - SPAWN_BELOW_EYES, eye.z)
-        var velocity = Shot.PEARL.start(rotation.viewVector.scale(Shot.PEARL.speed).add(motion))
+        var velocity = pearl.start(rotation.viewVector.scale(pearl.speed).add(motion))
         for (tick in 1..MAX_FLIGHT_TICKS) {
             val next = position.add(velocity)
             val context = ClipContext(position, next, ClipContext.Block.COLLIDER, null)
@@ -230,10 +235,15 @@ internal object Throws {
             }
             position = next
             if (velocity.y < 0 && position.y < lowest - GROUND_DEPTH || position.y < world.minY) return null
-            velocity = Shot.PEARL.slow(velocity)
+            velocity = pearl.slow(velocity)
         }
         return null
     }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    private fun pearl(player: Player): Shot = Shot.pearl(player.level().mechanics)
 
     private fun boxes(player: Player, entities: List<Entity>): List<AABB> =
         entities.filter { it !== player && it.isAlive }.map { it.boundingBox.inflate(ENTITY_MARGIN) }
