@@ -25,12 +25,12 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.forwardImpulse
 import net.ccbluex.agent.math.strafeImpulse
-import net.ccbluex.agent.natives.NativeInput
-import net.ccbluex.agent.natives.NativePlayer
-import net.ccbluex.agent.natives.NativeRegion
-import net.ccbluex.agent.natives.NativeTraits
-import net.ccbluex.agent.natives.NativeWorld
-import net.ccbluex.agent.v1_8_8.spigot.nativeRegistry
+import net.ccbluex.agent.natives.LevelRegion
+import net.ccbluex.agent.natives.LevelSections
+import net.ccbluex.agent.natives.PlayerInput
+import net.ccbluex.agent.natives.PlayerState
+import net.ccbluex.agent.natives.PlayerTraits
+import net.ccbluex.agent.v1_8_8.spigot.blockRegistry
 import net.ccbluex.agent.v1_8_8.spigot.putChunk
 import net.ccbluex.agent.v1_8_8.spigot.toNative
 import net.ccbluex.agent.world.Input
@@ -49,7 +49,7 @@ import kotlin.random.Random
  * @agent claude-opus-5-6
  */
 @OptIn(InternalAgentApi::class)
-internal class NativeCourse(private val bukkit: World, x0: Int, private val ground: Int, z0: Int) {
+internal class RandomCourse(private val bukkit: World, x0: Int, private val ground: Int, z0: Int) {
     private val world = (bukkit as CraftWorld).handle
     private val random = Random(1)
     private val min = BlockPos(x0, ground - 1, z0)
@@ -60,7 +60,7 @@ internal class NativeCourse(private val bukkit: World, x0: Int, private val grou
      */
     fun play(body: BotBody): List<String> {
         build()
-        return nativeRegistry().let(world::toNative).use { native ->
+        return blockRegistry().let(world::toNative).use { native ->
             for (x in (min.x shr 4)..(max.x shr 4)) {
                 for (z in (min.z shr 4)..(max.z shr 4)) native.putChunk(world.getChunkAt(x, z))
             }
@@ -69,7 +69,7 @@ internal class NativeCourse(private val bukkit: World, x0: Int, private val grou
         }
     }
 
-    private fun checkBlocks(native: NativeWorld) {
+    private fun checkBlocks(native: LevelSections) {
         for (pos in BlockPos.betweenClosed(min, max)) {
             val block = bukkit.getBlockAt(pos.x, pos.y, pos.z)
             @Suppress("DEPRECATION")
@@ -78,22 +78,22 @@ internal class NativeCourse(private val bukkit: World, x0: Int, private val grou
         }
     }
 
-    private fun run(region: NativeRegion, body: BotBody): String? {
+    private fun run(region: LevelRegion, body: BotBody): String? {
         val game = (body.entity as CraftPlayer).handle
         val (x, z) = listOf(min.x, min.z).map { random.nextDouble(it + 2.0, it + SIZE - 1.0) }
         body.moveTo(x, ground + 4.0, z, 0f, 0f)
-        press(body, NativeInput(Input.EMPTY, 0f))
+        press(body, PlayerInput(Input.EMPTY, 0f))
         game.motX = 0.0
         game.motZ = 0.0
         game.m()
         game.N = 0f
         NEXT_STEP.setInt(game, 1)
-        val player = NativePlayer().also {
+        val player = PlayerState().also {
             it.pos = Vec3(game.locX, game.locY, game.locZ)
             it.deltaMovement = Vec3(game.motX, game.motY, game.motZ)
             it.horizontalCollision = game.positionChanged
         }
-        var input = NativeInput(Input.EMPTY, 0f)
+        var input = PlayerInput(Input.EMPTY, 0f)
         for (tick in 0 until TICKS) {
             if (random.nextInt(6) == 0) input = randomInput()
             val before = describe(game)
@@ -101,7 +101,7 @@ internal class NativeCourse(private val bukkit: World, x0: Int, private val grou
             // 1.8 carries its bounding box from tick to tick, the library works it out from the position
             game.setPosition(game.locX, game.locY, game.locZ)
             game.m()
-            region.tick(player, NativeTraits(), listOf(input))
+            region.tick(player, PlayerTraits(), listOf(input))
             val moved = listOf(player.pos, player.deltaMovement, player.onGround, player.horizontalCollision)
             if (moved != describe(game)) return "tick $tick, $input\n$before\n${describe(game)}\n$moved"
         }
@@ -113,7 +113,7 @@ internal class NativeCourse(private val bukkit: World, x0: Int, private val grou
         game.positionChanged,
     )
 
-    private fun press(body: BotBody, input: NativeInput) {
+    private fun press(body: BotBody, input: PlayerInput) {
         val keys = input.keys
         body.move(keys.forwardImpulse.toFloat(), keys.strafeImpulse.toFloat(), keys.jump)
         body.isShiftKeyDown = keys.shift
@@ -121,7 +121,7 @@ internal class NativeCourse(private val bukkit: World, x0: Int, private val grou
         (body.entity as CraftPlayer).handle.yaw = input.yRot
     }
 
-    private fun randomInput() = NativeInput(
+    private fun randomInput() = PlayerInput(
         Input(
             forward = random.nextInt(4) != 0, backward = random.nextInt(8) == 0, left = random.nextInt(4) == 0,
             right = random.nextInt(4) == 0, jump = random.nextInt(3) == 0, shift = random.nextInt(6) == 0,

@@ -41,7 +41,7 @@ public enum class LedgeStop { SNEAKING, ALWAYS, NEVER }
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public data class NativeInput(
+public data class PlayerInput(
     val keys: Input,
     val yRot: Float,
     val xRot: Float = 0f,

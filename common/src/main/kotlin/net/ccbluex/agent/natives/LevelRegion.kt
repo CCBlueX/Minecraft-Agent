@@ -27,12 +27,12 @@ import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_INT
 
 /**
- * A part of a [NativeWorld] as it was when this was made, for any thread.
+ * A part of a [LevelSections] as it was when this was made, for any thread.
  *
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeRegion internal constructor(world: NativeWorld, min: BlockPos, max: BlockPos) : AutoCloseable {
+public class LevelRegion internal constructor(world: LevelSections, min: BlockPos, max: BlockPos) : AutoCloseable {
 
     private val arena = Arena.ofShared()
 
@@ -45,23 +45,23 @@ public class NativeRegion internal constructor(world: NativeWorld, min: BlockPos
     /**
      * Moves [player] by one tick per input.
      */
-    public fun tick(player: NativePlayer, traits: NativeTraits, inputs: List<NativeInput>) {
+    public fun tick(player: PlayerState, traits: PlayerTraits, inputs: List<PlayerInput>) {
         tick(player, traits, inputs, MemorySegment.NULL)
     }
 
     /**
      * Moves [player] by one tick per input and returns it as it was after each of them.
      */
-    public fun path(player: NativePlayer, traits: NativeTraits, inputs: List<NativeInput>): List<NativePlayer> {
-        val path = Arena.ofAuto().allocate(NativePlayer.SIZE * inputs.size, NativePlayer.ALIGNMENT)
+    public fun path(player: PlayerState, traits: PlayerTraits, inputs: List<PlayerInput>): List<PlayerState> {
+        val path = Arena.ofAuto().allocate(PlayerState.SIZE * inputs.size, PlayerState.ALIGNMENT)
         tick(player, traits, inputs, path)
-        return List(inputs.size) { NativePlayer(path.asSlice(it * NativePlayer.SIZE, NativePlayer.SIZE)) }
+        return List(inputs.size) { PlayerState(path.asSlice(it * PlayerState.SIZE, PlayerState.SIZE)) }
     }
 
-    private fun tick(player: NativePlayer, traits: NativeTraits, inputs: List<NativeInput>, path: MemorySegment) {
+    private fun tick(player: PlayerState, traits: PlayerTraits, inputs: List<PlayerInput>, path: MemorySegment) {
         Arena.ofConfined().use { local ->
-            val keys = local.allocate(NativeInput.SIZE * inputs.size, NativePlayer.ALIGNMENT)
-            inputs.forEachIndexed { index, input -> input.write(keys, index * NativeInput.SIZE) }
+            val keys = local.allocate(PlayerInput.SIZE * inputs.size, PlayerState.ALIGNMENT)
+            inputs.forEachIndexed { index, input -> input.write(keys, index * PlayerInput.SIZE) }
             NativeLibrary.check(
                 TICK.invoke(segment, traits.write(local), player.segment, keys, inputs.size, path) as Int,
             )

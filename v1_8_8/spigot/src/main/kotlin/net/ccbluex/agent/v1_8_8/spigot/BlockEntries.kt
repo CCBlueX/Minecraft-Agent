@@ -21,13 +21,13 @@ package net.ccbluex.agent.v1_8_8.spigot
 
 import net.ccbluex.agent.InternalAgentApi
 import net.ccbluex.agent.math.Direction
-import net.ccbluex.agent.natives.NativeBlock
-import net.ccbluex.agent.natives.NativeFlag
-import net.ccbluex.agent.natives.NativeKind
-import net.ccbluex.agent.natives.NativeMechanics
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeShape
-import net.ccbluex.agent.natives.NativeState
+import net.ccbluex.agent.natives.BlockEntry
+import net.ccbluex.agent.natives.BlockFlag
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.BlockShape
+import net.ccbluex.agent.natives.BlockStateEntry
+import net.ccbluex.agent.natives.MovementKind
+import net.ccbluex.agent.natives.MovementRules
 import net.ccbluex.agent.world.block.Block
 import net.ccbluex.agent.world.block.BlockStateProperties
 import net.ccbluex.agent.world.block.VoxelShape
@@ -54,29 +54,29 @@ import net.minecraft.server.v1_8_R3.Block as McBlock
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun nativeRegistry(): NativeRegistry {
+public fun blockRegistry(): BlockRegistry {
     val states = GameTypes.states()
     val blocks = states.map { it.data.block }.distinct()
     val indices = blocks.withIndex().associate { (index, block) -> block to index }
-    return NativeRegistry(
-        NativeMechanics.V1_8,
-        blocks.map { nativeBlock(it, GameTypes.toAgent(it)) },
-        states.map { nativeState(it, indices.getValue(it.data.block)) },
+    return BlockRegistry(
+        MovementRules.V1_8,
+        blocks.map { blockEntry(it, GameTypes.toAgent(it)) },
+        states.map { blockStateEntry(it, indices.getValue(it.data.block)) },
     )
 }
 
 /**
  * @agent claude-opus-5-6
  */
-private fun nativeBlock(block: McBlock, agent: Block) = NativeBlock(
+private fun blockEntry(block: McBlock, agent: Block) = BlockEntry(
     kinds = agent.kinds,
-    nativeKinds = buildSet {
+    movementKinds = buildSet {
         when (block) {
-            is BlockFluids -> if (block.material == Material.WATER) add(NativeKind.WATER)
-            is BlockIce, is BlockPackedIce -> add(NativeKind.ICE)
-            is BlockWeb -> add(NativeKind.COBWEB)
-            is BlockSlowSand -> add(NativeKind.SOUL_SAND)
-            is BlockLadder, is BlockVine -> add(NativeKind.CLIMBABLE)
+            is BlockFluids -> if (block.material == Material.WATER) add(MovementKind.WATER)
+            is BlockIce, is BlockPackedIce -> add(MovementKind.ICE)
+            is BlockWeb -> add(MovementKind.COBWEB)
+            is BlockSlowSand -> add(MovementKind.SOUL_SAND)
+            is BlockLadder, is BlockVine -> add(MovementKind.CLIMBABLE)
         }
     },
     friction = block.frictionFactor,
@@ -89,22 +89,22 @@ private fun nativeBlock(block: McBlock, agent: Block) = NativeBlock(
 /**
  * @agent claude-opus-5-6
  */
-private fun nativeState(state: StateView, block: Int): NativeState {
+private fun blockStateEntry(state: StateView, block: Int): BlockStateEntry {
     val isOpen = state.getOptionalValue(BlockStateProperties.OPEN)
     val toggled = isOpen?.let { state.setValue(BlockStateProperties.OPEN, !it) as StateView } ?: state
     val isOpaque = state.data.block.c()
-    return NativeState(
+    return BlockStateEntry(
         block = block,
         toggled = toggled.stateId,
-        collisionShape = state.fixedShape?.toNative() ?: NativeShape.EMPTY,
-        outlineShape = state.fixedShape?.toNative() ?: if (hasOutline(state)) BLOCK else NativeShape.EMPTY,
+        collisionShape = state.fixedShape?.toNative() ?: BlockShape.EMPTY,
+        outlineShape = state.fixedShape?.toNative() ?: if (hasOutline(state)) BLOCK else BlockShape.EMPTY,
         flags = mapOf(
-            NativeFlag.AIR to state.isAir,
-            NativeFlag.REPLACEABLE to state.canBeReplaced(),
-            NativeFlag.REQUIRES_TOOL to state.requiresCorrectToolForDrops(),
-            NativeFlag.SOLID_RENDER to isOpaque,
-            NativeFlag.OCCLUDES to isOpaque,
-            NativeFlag.OPEN to (isOpen == true),
+            BlockFlag.AIR to state.isAir,
+            BlockFlag.REPLACEABLE to state.canBeReplaced(),
+            BlockFlag.REQUIRES_TOOL to state.requiresCorrectToolForDrops(),
+            BlockFlag.SOLID_RENDER to isOpaque,
+            BlockFlag.OCCLUDES to isOpaque,
+            BlockFlag.OPEN to (isOpen == true),
         ).filterValues { it }.keys,
         fluid = state.fluidState,
         sturdyFaces = if (state.data.block.u()) Direction.entries.toSet() else emptySet(),
@@ -113,7 +113,7 @@ private fun nativeState(state: StateView, block: Int): NativeState {
     )
 }
 
-private val BLOCK = NativeShape(doubleArrayOf(0.0, 0.0, 0.0, 1.0, 1.0, 1.0))
+private val BLOCK = BlockShape(doubleArrayOf(0.0, 0.0, 0.0, 1.0, 1.0, 1.0))
 
 /**
  * @agent claude-opus-5-6
@@ -123,8 +123,8 @@ private fun hasOutline(state: StateView) = !state.isAir && state.data.block !is 
 /**
  * @agent claude-opus-5-6
  */
-internal fun VoxelShape.toNative(): NativeShape =
-    NativeShape(toAabbs().flatMap { listOf(it.minX, it.minY, it.minZ, it.maxX, it.maxY, it.maxZ) }.toDoubleArray())
+internal fun VoxelShape.toNative(): BlockShape =
+    BlockShape(toAabbs().flatMap { listOf(it.minX, it.minY, it.minZ, it.maxX, it.maxY, it.maxZ) }.toDoubleArray())
 
 /**
  * Whether the block has the same collision box in every state and place: no class below Block works out its own.

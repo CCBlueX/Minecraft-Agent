@@ -34,7 +34,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public data class NativeTraits(
+public data class PlayerTraits(
     val walkingSpeed: Float = 0.1f,
     val sprintingSpeed: Float = 0.13000001f,
     val sneakingSpeed: Float = 0.3f,
@@ -57,7 +57,7 @@ public data class NativeTraits(
     val sprintWindow: Int = 7,
 ) {
     internal fun write(arena: Arena): MemorySegment {
-        val to = arena.allocate(SIZE, NativePlayer.ALIGNMENT)
+        val to = arena.allocate(SIZE, PlayerState.ALIGNMENT)
         to.set(JAVA_DOUBLE, 0, gravity)
         to.set(JAVA_DOUBLE, 8, bounciness)
         floatArrayOf(

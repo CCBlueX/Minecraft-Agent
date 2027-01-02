@@ -39,7 +39,7 @@ import java.lang.foreign.ValueLayout.JAVA_SHORT
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public enum class NativeMechanics { V1_8, V1_20_6, V26_3, V26_4_1 }
+public enum class MovementRules { V1_8, V1_20_6, V26_3, V26_4_1 }
 
 /**
  * What the movement asks about a block beyond its [BlockKind]s, in the library's order.
@@ -47,7 +47,7 @@ public enum class NativeMechanics { V1_8, V1_20_6, V26_3, V26_4_1 }
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public enum class NativeKind {
+public enum class MovementKind {
     WATER,
     ICE,
     COBWEB,
@@ -68,7 +68,7 @@ public enum class NativeKind {
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public enum class NativeFlag {
+public enum class BlockFlag {
     AIR,
     REPLACEABLE,
     REQUIRES_TOOL,
@@ -85,9 +85,9 @@ public enum class NativeFlag {
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeBlock(
+public class BlockEntry(
     internal val kinds: Set<BlockKind>,
-    internal val nativeKinds: Set<NativeKind>,
+    internal val movementKinds: Set<MovementKind>,
     internal val friction: Float,
     internal val speedFactor: Float,
     internal val jumpFactor: Float,
@@ -101,12 +101,12 @@ public class NativeBlock(
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeState(
+public class BlockStateEntry(
     internal val block: Int,
     internal val toggled: Int,
-    internal val collisionShape: NativeShape,
-    internal val outlineShape: NativeShape,
-    internal val flags: Set<NativeFlag>,
+    internal val collisionShape: BlockShape,
+    internal val outlineShape: BlockShape,
+    internal val flags: Set<BlockFlag>,
     internal val fluid: FluidState,
     internal val sturdyFaces: Set<Direction>,
     internal val facing: Direction?,
@@ -119,7 +119,7 @@ public class NativeState(
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock>, states: List<NativeState>) {
+public class BlockRegistry(mechanics: MovementRules, blocks: List<BlockEntry>, states: List<BlockStateEntry>) {
 
     internal val segment: MemorySegment = Arena.ofConfined().use { arena ->
         val shapes = ShapeTable()
@@ -148,9 +148,9 @@ public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock
         )
         val FREE = NativeLibrary.function("ma_registry_free", ADDRESS)
 
-        fun write(block: NativeBlock, to: MemorySegment) {
+        fun write(block: BlockEntry, to: MemorySegment) {
             val kinds = block.kinds.fold(0L) { bits, kind -> bits or (1L shl kind.ordinal) }
-            val all = block.nativeKinds.fold(kinds) { bits, kind ->
+            val all = block.movementKinds.fold(kinds) { bits, kind ->
                 bits or (1L shl BlockKind.entries.size + kind.ordinal)
             }
             to.set(JAVA_LONG, 0, all)
@@ -161,7 +161,7 @@ public class NativeRegistry(mechanics: NativeMechanics, blocks: List<NativeBlock
             to.set(JAVA_FLOAT, 24, block.fallDistanceReduction)
         }
 
-        fun write(state: NativeState, shapes: ShapeTable, to: MemorySegment) {
+        fun write(state: BlockStateEntry, shapes: ShapeTable, to: MemorySegment) {
             to.set(JAVA_FLOAT, 0, state.destroySpeed)
             to.set(JAVA_SHORT, 4, state.block.toShort())
             to.set(JAVA_SHORT, 6, shapes.indexOf(state.collisionShape).toShort())

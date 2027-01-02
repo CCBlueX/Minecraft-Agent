@@ -39,7 +39,7 @@ import java.nio.file.Path
 public object NativeLibrary {
     private const val ABI = 1
 
-    private val file: Path? by lazy { listOf(NamedFile, Bundled).firstNotNullOfOrNull(NativeSource::find) }
+    private val file: Path? by lazy { listOf(NamedFile, Bundled).firstNotNullOfOrNull(LibrarySource::find) }
 
     private val symbols: SymbolLookup by lazy {
         val file = checkNotNull(file) { "No native library for this system on the class path" }

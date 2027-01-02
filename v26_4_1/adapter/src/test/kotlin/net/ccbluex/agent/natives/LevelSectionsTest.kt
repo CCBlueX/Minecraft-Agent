@@ -23,7 +23,7 @@ import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
-import net.ccbluex.agent.v26_4_1.nativeRegistry
+import net.ccbluex.agent.v26_4_1.blockRegistry
 import net.ccbluex.agent.v26_4_1.putSection
 import net.ccbluex.agent.v26_4_1.setBlock
 import net.ccbluex.agent.v26_4_1.toNative
@@ -51,7 +51,7 @@ import net.minecraft.core.BlockPos as McBlockPos
  *
  * @agent claude-opus-5-6
  */
-class NativeWorldTest {
+class LevelSectionsTest {
 
     companion object {
         private const val CELLS = 4096
@@ -60,7 +60,7 @@ class NativeWorldTest {
             MinecraftBootstrap.ensureInitialized()
         }
 
-        private val registry by lazy { nativeRegistry() }
+        private val registry by lazy { blockRegistry() }
         private val states by lazy { Block.BLOCK_STATE_REGISTRY.toList() }
     }
 
@@ -115,8 +115,8 @@ class NativeWorldTest {
             world.putAir(0, 0, 0)
             world.region(BlockPos(0, 0, 0), BlockPos(15, 15, 15)).use { region ->
                 for (x in 0..15) for (z in 0..15) world.setBlock(McBlockPos(x, 0, z), stone)
-                val player = NativePlayer().apply { pos = Vec3(8.0, 1.0, 8.0) }
-                region.tick(player, NativeTraits(), List(2) { NativeInput(Input.EMPTY, 0f) })
+                val player = PlayerState().apply { pos = Vec3(8.0, 1.0, 8.0) }
+                region.tick(player, PlayerTraits(), List(2) { PlayerInput(Input.EMPTY, 0f) })
                 assertTrue(player.pos.y < 1.0)
             }
         }
@@ -127,8 +127,8 @@ class NativeWorldTest {
         level.toNative(registry).use { world ->
             world.putAir(0, 0, 0)
             world.region(BlockPos(0, 0, 0), BlockPos(15, 15, 15)).use { region ->
-                val player = NativePlayer().apply { pos = Vec3(8.0, 12.0, 8.0) }
-                val path = region.path(player, NativeTraits(), List(3) { NativeInput(Input.EMPTY, 0f) })
+                val player = PlayerState().apply { pos = Vec3(8.0, 12.0, 8.0) }
+                val path = region.path(player, PlayerTraits(), List(3) { PlayerInput(Input.EMPTY, 0f) })
                 assertEquals(listOf(true, true), path.zipWithNext { before, after -> after.pos.y < before.pos.y })
                 assertEquals(player.pos, path.last().pos)
             }
@@ -151,7 +151,7 @@ class NativeWorldTest {
             for (cell in 0 until CELLS) setBlockState(cell and 15, cell shr 8, cell shr 4 and 15, state(cell))
         }
 
-    private fun assertSame(section: LevelChunkSection, world: NativeWorld, x: Int) {
+    private fun assertSame(section: LevelChunkSection, world: LevelSections, x: Int) {
         for (cell in 0 until CELLS) {
             val (cellX, y, z) = Triple(cell and 15, cell shr 8, cell shr 4 and 15)
             val state = section.getBlockState(cellX, y, z)

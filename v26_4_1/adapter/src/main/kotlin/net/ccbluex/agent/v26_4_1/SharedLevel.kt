@@ -21,8 +21,8 @@ package net.ccbluex.agent.v26_4_1
 
 import io.netty.buffer.Unpooled
 import net.ccbluex.agent.InternalAgentApi
-import net.ccbluex.agent.natives.NativeRegistry
-import net.ccbluex.agent.natives.NativeWorld
+import net.ccbluex.agent.natives.BlockRegistry
+import net.ccbluex.agent.natives.LevelSections
 import net.ccbluex.agent.natives.PlacedShape
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
@@ -40,7 +40,7 @@ import net.minecraft.world.level.chunk.LevelChunkSection
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun Level.toNative(registry: NativeRegistry): NativeWorld = NativeWorld(registry, minY, height).also {
+public fun Level.toNative(registry: BlockRegistry): LevelSections = LevelSections(registry, minY, height).also {
     it.setFastLava(environmentAttributes().getDimensionValue(EnvironmentAttributes.FAST_LAVA))
     it.setBorder(worldBorder.minX, worldBorder.minZ, worldBorder.maxX, worldBorder.maxZ)
 }
@@ -51,7 +51,7 @@ public fun Level.toNative(registry: NativeRegistry): NativeWorld = NativeWorld(r
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun NativeWorld.putChunk(chunk: ChunkAccess) {
+public fun LevelSections.putChunk(chunk: ChunkAccess) {
     chunk.sections.forEachIndexed { index, section ->
         putSection(chunk.pos.x(), chunk.getSectionYFromSectionIndex(index), chunk.pos.z(), section)
     }
@@ -63,7 +63,7 @@ public fun NativeWorld.putChunk(chunk: ChunkAccess) {
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun NativeWorld.putSection(x: Int, y: Int, z: Int, section: LevelChunkSection) {
+public fun LevelSections.putSection(x: Int, y: Int, z: Int, section: LevelChunkSection) {
     if (section.hasOnlyAir()) return putAir(x, y, z)
     val states = section.states
     val data = FriendlyByteBuf(Unpooled.buffer(states.serializedSize))
@@ -77,7 +77,7 @@ public fun NativeWorld.putSection(x: Int, y: Int, z: Int, section: LevelChunkSec
  * @agent claude-opus-5-6
  */
 @InternalAgentApi
-public fun NativeWorld.setBlock(pos: BlockPos, state: BlockState): Boolean {
+public fun LevelSections.setBlock(pos: BlockPos, state: BlockState): Boolean {
     val shape = if (state.hasPlacedShape()) state.collisionShapeAt(pos).toNative() else null
     return setBlock(pos.x, pos.y, pos.z, Block.getId(state), shape)
 }

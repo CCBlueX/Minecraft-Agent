@@ -30,7 +30,7 @@ import kotlin.io.path.Path
  *
  * @agent claude-opus-5-6
  */
-internal fun interface NativeSource {
+internal fun interface LibrarySource {
     fun find(): Path?
 }
 
@@ -39,7 +39,7 @@ internal fun interface NativeSource {
  *
  * @agent claude-opus-5-6
  */
-internal object NamedFile : NativeSource {
+internal object NamedFile : LibrarySource {
     override fun find(): Path? = System.getProperty("net.ccbluex.agent.native")?.let(::Path)
 }
 
@@ -48,7 +48,7 @@ internal object NamedFile : NativeSource {
  *
  * @agent claude-opus-5-6
  */
-internal object Bundled : NativeSource {
+internal object Bundled : LibrarySource {
     private val system = System.getProperty("os.name").lowercase(Locale.ROOT).let { name ->
         when {
             name.startsWith("windows") -> "windows"

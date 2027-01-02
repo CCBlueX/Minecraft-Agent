@@ -35,7 +35,7 @@ Minecraft 26.4.1 (Mojang names, unobfuscated), Java 25, Kotlin. Root package `ne
 - `native/` is the Rust core. `agent` knows no host: `world` (blocks; a `Region` is a copy for other threads),
   `simulation` (the player tick), `testing` (small worlds for tests and benches). `ffi` is its C ABI, which only
   converts and checks: a changed function or struct raises `ma_abi_version` and `NativeLibrary.ABI`.
-  `net.ccbluex.agent.natives` in `common` wraps it, `nativeRegistry()` and `toNative()` of an adapter fill it.
+  `net.ccbluex.agent.natives` in `common` wraps it, `blockRegistry()` and `toNative()` of an adapter fill it.
 - The 1.8.8 server jar is not published: pass a local one as `-PserverJar=<jar>` to `runServer`/`runSmoke`
   and never commit or name it.
 - Dependency repositories are in `agent.kotlin`, not in settings: Loom and paperweight add project repositories,
@@ -101,7 +101,7 @@ Readable:
 
 Rust:
 1. The tick equals the game's to the last bit: its order of operations, float widths and `-0.0`. No `mul_add`, no fast
-   math. `NativePlayerTest` compares with the game without tolerance, `runSmoke` with a 1.8.8 server.
+   math. `PlayerStateTest` compares with the game without tolerance, `runSmoke` with a 1.8.8 server.
 2. `fast.rs` is a short cut for plain blocks; a property test holds it to the general tick.
 3. A tick allocates nothing and never panics, whatever a host passes.
 4. `foo/mod.rs` modules; tests in `src/tests/`, mirroring the module path; imports at the top.

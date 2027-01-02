@@ -149,7 +149,7 @@ internal class SmokePlugin : JavaPlugin(), Listener {
     @OptIn(InternalAgentApi::class)
     private fun native(world: World, x: Int, ground: Int, z: Int, body: BotBody) {
         if (!NativeLibrary.isAvailable) return logger.info("SMOKE no native library")
-        val differences = NativeCourse(world, x, ground, z).play(body)
+        val differences = RandomCourse(world, x, ground, z).play(body)
         val first = differences.firstOrNull().orEmpty()
         report("native movement", differences.isEmpty(), "${differences.size} runs differ $first")
     }
