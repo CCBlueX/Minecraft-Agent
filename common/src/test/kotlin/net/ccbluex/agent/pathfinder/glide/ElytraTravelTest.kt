@@ -19,8 +19,10 @@
 
 package net.ccbluex.agent.pathfinder.glide
 
+import net.ccbluex.agent.math.Mth
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.pathfinder.MinecraftBootstrap
+import net.ccbluex.agent.simulation.ElytraMotion
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -63,6 +65,32 @@ class ElytraTravelTest {
             110.0 + Cruise.CLEARANCE + Cruise.UNKNOWN_CLEARANCE,
             Cruise.cruiseAltitude(start, goal, unloaded),
         )
+        val seen = ColumnHeights { x, _ -> if (x > 120) null else 0 }
+        assertEquals(110.0 + Cruise.CLEARANCE, Cruise.cruiseAltitude(start, goal, seen), "sees 120 blocks")
     }
 
+    /**
+     * @agent claude-opus-5-6
+     */
+    @Test
+    fun `a cruise climbs over a cliff that turns up at the edge of what it sees`() {
+        val goal = Vec3(700.5, 64.0, 0.5)
+        var position = Vec3(0.5, 76.0, 0.5)
+        var motion = Vec3(1.5, 0.0, 0.0)
+        val heights = ColumnHeights { x, _ ->
+            when {
+                x > position.x + 96 -> null
+                x > 400 -> 104
+                else -> 64
+            }
+        }
+        val cruise = Cruise(goal, heights, Rockets(64, ROCKET_TICKS), ceiling = 320) { null }
+        while (position.x < 600) {
+            val controls = cruise.steer(position, motion)
+            motion = ElytraMotion.updateFallFlyingMovement(motion, controls.yRot, controls.xRot, controls.isBoosted)
+            position = position.add(motion)
+            val ground = checkNotNull(heights.top(Mth.floor(position.x), 0))
+            assertTrue(position.y > ground + 4, "flew at $position over $ground")
+        }
+    }
 }
