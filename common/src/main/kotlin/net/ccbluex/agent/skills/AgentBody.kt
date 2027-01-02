@@ -19,6 +19,7 @@
 
 package net.ccbluex.agent.skills
 
+import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.navigation.Body
 import net.ccbluex.agent.world.ContainerInput
 import net.ccbluex.agent.world.ContainerMenu
@@ -62,6 +63,13 @@ public interface AgentBody : Body {
     public fun releaseUsingItem()
 
     public val isUsingItem: Boolean
+
+    /**
+     * Where the eyes are in [ticks] when the player goes on as in the last tick. Override it when this is asked within
+     * the tick of the player, before it moves: until then it seems to stand still.
+     */
+    public fun eyePositionInTicks(ticks: Int): Vec3 =
+        player.eyePosition.add(player.position().subtract(player.oldPosition()).scale(ticks.toDouble()))
 
     /**
      * 0 to 1; always 1 under 1.8 rules.
