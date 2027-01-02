@@ -300,7 +300,7 @@ private fun PlayerMotion.move(wantedX: Double, dy: Double, wantedZ: Double): Sur
     val movedX = colliders.movedX
     val movedY = colliders.movedY
     val movedZ = colliders.movedZ
-    if (peakY > y && passesFallReset(movedX, movedY, movedZ)) {
+    if (peakY > y && passesFallReset(movedY)) {
         peakY = y
     }
     val moved = Mth.square(movedX) + Mth.square(movedY) + Mth.square(movedZ)

@@ -31,6 +31,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 
 /**
  * [PlayerMotion] on ladders, vines and open trapdoors.
@@ -137,8 +139,22 @@ internal class BlockEffectsTest {
         for (block in listOf(Blocks.VINE, Blocks.COBWEB, Blocks.SWEET_BERRY_BUSH)) {
             val motion = PlayerMotion(Grid.flat().set(0, 10, 0, block.defaultBlockState().toAgent()))
             motion.reset(Vec3(0.9, 11.05, 0.5), Vec3.ZERO, onGround = false)
-            assertTrue(motion.passesFallReset(0.2, -0.7, 0.0), "$block")
-            assertFalse(motion.passesFallReset(0.0, 0.7, 0.0), "$block")
+            assertTrue(motion.passesFallReset(-0.7), "$block")
+            assertFalse(motion.passesFallReset(0.7), "$block")
         }
+    }
+
+    /**
+     * @agent claude-opus-5-6
+     */
+    @ParameterizedTest
+    @CsvSource("0.898, 11.654, 0.23, -0.717, 11", "0.9, 8.5, 0.2, -0.5, 8")
+    fun `a fall that gets into a vine sideways goes on`(x: Double, y: Double, dx: Double, dy: Double, lowest: Int) {
+        val vine = Blocks.VINE.defaultBlockState().toAgent()
+        val motion = PlayerMotion(Grid.flat().fill(1, lowest, 0, 1, 16, 0, vine))
+        motion.reset(Vec3(x, y, 0.5), Vec3(dx, dy, 0.0), onGround = false)
+        motion.peakY = 15.0
+        motion.tick(0f, 0, 0, jump = false, sprint = false)
+        assertEquals(15.0, motion.peakY)
     }
 }

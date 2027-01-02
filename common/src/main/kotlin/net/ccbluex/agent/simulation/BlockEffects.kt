@@ -32,7 +32,6 @@ import net.ccbluex.agent.world.entity.Entity.Companion.DELTA_AFFECTED_BY_BLOCKS_
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.BASE_VERTICAL_AIR_DRAG
 import net.ccbluex.agent.world.entity.LivingEntity.Companion.DEFAULT_BASE_GRAVITY
 import kotlin.math.abs
-import kotlin.math.sqrt
 
 private const val SLIME_STEP_MOTION = 0.1
 private const val SLIME_STEP_BASE = 0.4
@@ -88,17 +87,17 @@ internal fun PlayerMotion.handleOnClimbable(around: Surroundings = surroundings(
 }
 
 /**
- * Whether a move by [dx] [dy] [dz] ends the fall so far, as Entity.onInsideBlock does for every block of
- * fall_damage_resetting the centre of the player passes.
+ * Whether a move by [dy] ends the fall so far, as Entity.onInsideBlock does for a block of fall_damage_resetting the
+ * centre of the player passes. The game moves up or down first and counts a block only on the first leg whose box
+ * touches it, so one the centre gets into sideways ends no fall.
  *
  * @agent gemini-4-neon
  * @agent claude-opus-5-6
  */
-internal fun PlayerMotion.passesFallReset(dx: Double, dy: Double, dz: Double): Boolean {
-    val steps = Mth.ceil(sqrt(dx * dx + dy * dy + dz * dz) * 4.0)
+internal fun PlayerMotion.passesFallReset(dy: Double): Boolean {
+    val steps = Mth.ceil(abs(dy) * 4.0)
     for (step in 1..steps) {
-        val along = step.toDouble() / steps
-        val state = terrain.state(Mth.floor(x + dx * along), Mth.floor(y + dy * along), Mth.floor(z + dz * along))
+        val state = terrain.state(Mth.floor(x), Mth.floor(y + dy * step / steps), Mth.floor(z))
         if (!state.isAir && state.`is`(FALL_DAMAGE_RESETTING)) return true
     }
     return false
