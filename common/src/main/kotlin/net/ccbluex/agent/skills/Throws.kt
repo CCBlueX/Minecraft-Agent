@@ -24,6 +24,7 @@ import net.ccbluex.agent.math.BlockPos
 import net.ccbluex.agent.math.Direction
 import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.math.ViewRotation
+import net.ccbluex.agent.simulation.Shot
 import net.ccbluex.agent.world.BlockGetter
 import net.ccbluex.agent.world.ClipContext
 import net.ccbluex.agent.world.HitResult
@@ -41,9 +42,6 @@ import kotlin.math.hypot
  */
 internal object Throws {
 
-    private const val PEARL_SPEED = 1.5
-    private const val PEARL_DRAG = 0.99
-    private const val PEARL_GRAVITY = 0.03
     private const val SPAWN_BELOW_EYES = 0.1
     private const val MAX_FLIGHT_TICKS = 200
     private const val MIN_X_ROT = -80
@@ -206,6 +204,8 @@ internal object Throws {
      * Follows the pearl as the game moves it, tick by tick into the first block or one of the [obstacles] it hits. The
      * thrower comes out where the pearl was the tick before, so a block only counts by its top face, and either way
      * with ground under that point; the flight ends early once the pearl drops past [lowest] for good.
+     *
+     * @agent claude-opus-5-6
      */
     fun pearlLanding(
         world: BlockGetter,
@@ -216,9 +216,8 @@ internal object Throws {
         obstacles: List<AABB> = emptyList(),
     ): Landing? {
         var position = Vec3(eye.x, eye.y - SPAWN_BELOW_EYES, eye.z)
-        var velocity = rotation.viewVector.scale(PEARL_SPEED).add(motion)
+        var velocity = Shot.PEARL.start(rotation.viewVector.scale(Shot.PEARL.speed).add(motion))
         for (tick in 1..MAX_FLIGHT_TICKS) {
-            velocity = Vec3(velocity.x, velocity.y - PEARL_GRAVITY, velocity.z).scale(PEARL_DRAG)
             val next = position.add(velocity)
             val context = ClipContext(position, next, ClipContext.Block.COLLIDER, null)
             val hit = world.clip(context)
@@ -231,6 +230,7 @@ internal object Throws {
             }
             position = next
             if (velocity.y < 0 && position.y < lowest - GROUND_DEPTH || position.y < world.minY) return null
+            velocity = Shot.PEARL.slow(velocity)
         }
         return null
     }

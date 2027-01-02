@@ -33,7 +33,7 @@ import kotlin.math.pow
  */
 public class Shot @JvmOverloads constructor(
     public val speed: Double,
-    public val gravity: Double = ARROW_GRAVITY,
+    public val gravity: Double = 0.05000000074505806,
     public val drag: Double = 0.99,
     public val slowsFirst: Boolean = false,
 ) {
@@ -82,7 +82,7 @@ public class Shot @JvmOverloads constructor(
         if (drag == 1.0) 0.5 * fall * ticks * (ticks - 1.0) else fall * (ticks - reach(ticks)) / (1.0 - drag)
 
     public companion object {
-        private const val ARROW_GRAVITY = 0.05000000074505806
+        internal val ARROW = Shot(speed = 3.0)
 
         @JvmField
         public val CROSSBOW: Shot = Shot(speed = 3.15)
