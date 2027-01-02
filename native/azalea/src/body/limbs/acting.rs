@@ -18,6 +18,8 @@
  */
 
 use super::Limbs;
+use crate::body::digging::DESTROY_DELAY;
+use crate::body::hands::{can_start_using, item_in};
 use crate::body::{catalog, spending_catalog, stacks, tools};
 use crate::vec::vec3;
 use azalea::BlockPos;
@@ -29,7 +31,8 @@ use azalea::protocol::packets::game::{
     ServerboundPlayerCommand, ServerboundSelectTrade, ServerboundUseItem,
 };
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
-use minecraft_agent::item::{self, Catalog, Click, OFFHAND, Offer};
+use azalea::registry::builtin::EntityKind;
+use minecraft_agent::item::{self, Catalog, Click, Offer};
 use minecraft_agent::math::DVec3;
 use minecraft_agent::skills::{Body, Entity as Seen, Hand, Screen, Vitals};
 use std::sync::Arc;
@@ -84,7 +87,7 @@ impl Body for Limbs {
     }
 
     fn is_using_item(&self) -> bool {
-        self.is_using_item
+        self.hands.used().is_some()
     }
 
     fn destroy_ticks(&self, slot: usize, state: u16) -> f32 {
@@ -139,7 +142,13 @@ impl Body for Limbs {
         self.send(ServerboundAttack {
             entity_id: MinecraftEntityId(entity),
         });
-        self.orders.is_slowed |= self.player.is_sprinting && self.attack_strength > 0.9;
+        let seen = self.entities.iter().find(|seen| seen.id == entity);
+        let is_player = seen.is_some_and(|seen| seen.kind == EntityKind::Player as u16);
+        self.orders.is_slowed |=
+            is_player && self.player.is_sprinting && self.attack_strength > 0.9;
+        if self.is_creative {
+            self.digging.wait(DESTROY_DELAY);
+        }
         self.punch();
     }
 
@@ -151,12 +160,14 @@ impl Body for Limbs {
             entity_id: MinecraftEntityId(entity),
             hand: InteractionHand::MainHand,
             location: vec3(point - pos).into(),
-            using_secondary_action: false,
+            using_secondary_action: self.is_sneaking,
         });
-        self.punch();
     }
 
     fn use_item(&mut self, hand: Hand) -> bool {
+        if self.orders.is_digging || self.hands.used().is_some() {
+            return false;
+        }
         self.send_slot();
         let seq = self.predictions.start_predicting();
         self.send(ServerboundUseItem {
@@ -168,26 +179,27 @@ impl Body for Limbs {
             y_rot: self.rotation.y_rot,
             x_rot: self.rotation.x_rot,
         });
-        let held = match hand {
-            Hand::Main => self.items.held(),
-            Hand::Off => self.items.get(OFFHAND),
-        };
-        if self.has_use(held) && self.cooldown(held.item) == 0 {
-            self.is_using_item = true;
-            self.expects_use = Some((true, 10));
+        let item = item_in(hand, &self.inventory);
+        let is_ready = self.cooldowns.of(item::Item(item.kind() as u16)) == 0;
+        let is_hungry = self.vitals.food_level < 20;
+        if is_ready && can_start_using(item, &self.inventory, is_hungry, self.is_creative) {
+            self.hands.start_using(hand, &self.inventory);
         }
         true
     }
 
     fn release_item(&mut self) {
+        if self.hands.used().is_none() {
+            return;
+        }
+        self.send_slot();
+        self.hands.stop_using();
         self.send(ServerboundPlayerAction {
             action: s_player_action::Action::ReleaseUseItem,
             pos: BlockPos::default(),
             direction: Direction::Down,
             seq: 0,
         });
-        self.is_using_item = false;
-        self.expects_use = Some((false, 10));
     }
 
     fn swing(&mut self) {

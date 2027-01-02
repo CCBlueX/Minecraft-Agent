@@ -19,6 +19,7 @@
 
 use super::AttributeValues;
 use super::traits::traits;
+use crate::body::{DugBlocks, Hands};
 use crate::vec::{dvec3, vec3};
 use crate::world::SharedWorld;
 use azalea::ClientMovementState;
@@ -26,14 +27,12 @@ use azalea::core::entity_id::MinecraftEntityId;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::inventory::Inventory;
-use azalea::entity::metadata::{
-    AbstractLivingUsingItem, AttachedToTarget, FallFlying, SleepingPos, Sprinting, Swimming,
-};
+use azalea::entity::metadata::{AttachedToTarget, FallFlying, SleepingPos, Sprinting, Swimming};
 use azalea::entity::{
     self, ActiveEffects, Crouching, Dead, HasClientLoaded, Jumping, LocalEntity, LookDirection,
     OnClimbable, Physics, PlayerAbilities, Position,
 };
-use azalea::local_player::Hunger;
+use azalea::local_player::{Hunger, WorldHolder};
 use azalea::packet::game::SendGamePacketEvent;
 use azalea::protocol::packets::game::ServerboundPlayerAbilities;
 use azalea::protocol::packets::game::s_player_command::{Action, ServerboundPlayerCommand};
@@ -46,7 +45,6 @@ use minecraft_agent::world::{BlockKind, Fluid, Mechanics, Region, World};
 pub struct PlayerState {
     pub player: Player,
     pub motion: Motion,
-    pub expects_use: Option<bool>,
     pub flies: bool,
 }
 
@@ -62,12 +60,11 @@ pub(super) fn add_state(
                 ..Player::default()
             },
             motion: Motion::new(Mechanics::V26_4_1, MotionTraits::default()),
-            expects_use: None,
             flies: false,
         };
         commands
             .entity(bot)
-            .insert((state, AttributeValues::default()));
+            .insert((state, AttributeValues::default(), Hands::default()));
     }
 }
 
@@ -79,6 +76,8 @@ pub(crate) struct Bot {
     id: &'static MinecraftEntityId,
     state: &'static mut PlayerState,
     world: &'static SharedWorld,
+    holder: &'static WorldHolder,
+    dug: Option<&'static DugBlocks>,
     position: &'static mut Position,
     physics: &'static mut Physics,
     sprinting: &'static mut Sprinting,
@@ -95,7 +94,7 @@ pub(crate) struct Bot {
         &'static ActiveEffects,
         &'static Inventory,
         &'static Hunger,
-        &'static AbstractLivingUsingItem,
+        &'static Hands,
     ),
     abilities: &'static mut PlayerAbilities,
     fall_flying: &'static mut FallFlying,
@@ -123,9 +122,12 @@ pub(super) fn tick_players(
             false => 0,
         };
         let player = bot.state.player;
-        let Some(region) = around(&bot.world.0.read(), &player) else {
+        let Some(mut region) = around(&bot.world.0.read(), &player) else {
             continue;
         };
+        if let Some(dug) = bot.dug {
+            dug.open(&mut region, bot.holder);
+        }
         let input = bot.input();
         let state = &mut *bot.state;
         state.player.tick(&region, &state.motion, &input);
@@ -159,10 +161,9 @@ impl BotItem<'_, '_> {
     }
 
     fn adopt(&mut self) {
-        let (attributes, effects, inventory, hunger, using) = self.traits;
-        let is_using = self.state.expects_use.take().unwrap_or(**using);
+        let (attributes, effects, inventory, hunger, hands) = self.traits;
         let abilities = &self.abilities;
-        let traits = traits(attributes, effects, inventory, hunger, abilities, is_using);
+        let traits = traits(attributes, effects, inventory, hunger, abilities, hands);
         if *self.state.motion.traits() != traits {
             self.state.motion = Motion::new(Mechanics::V26_4_1, traits);
         }
@@ -230,9 +231,13 @@ impl BotItem<'_, '_> {
             false => 0.0,
         };
         let physics = &mut self.physics;
+        let was_colliding = physics.horizontal_collision;
         physics.set_old_pos(old);
         physics.velocity = vec3(player.delta_movement);
         physics.set_on_ground(player.on_ground);
+        if player.horizontal_collision != was_colliding {
+            physics.set_last_on_ground(!player.on_ground);
+        }
         physics.horizontal_collision = player.horizontal_collision;
         physics.minor_horizontal_collision = player.minor_horizontal_collision;
         physics.fall_distance = player.fall_distance;

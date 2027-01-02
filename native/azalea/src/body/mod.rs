@@ -21,6 +21,7 @@ mod bot;
 mod catalog;
 mod digging;
 mod entities;
+mod hands;
 mod hud;
 mod limbs;
 mod packets;
@@ -30,12 +31,13 @@ pub(crate) mod tools;
 pub(crate) use bot::Bot;
 pub(crate) use catalog::{catalog, spending_catalog};
 #[cfg(test)]
-pub(crate) use digging::paced;
+pub(crate) use digging::{Digging, Stroke};
 
-pub(crate) use digging::{DugBlocks, hold_dug, pace_digging, release_dug};
+pub(crate) use digging::{DugBlocks, release_dug};
 pub(crate) use entities::look_around;
+pub(crate) use hands::{Hands, tick_hands, update_hands};
 pub(crate) use hud::update_hud;
 pub(crate) use limbs::Limbs;
-pub(crate) use packets::{Cooldowns, Fallen, Offers, forget_slots, tick_senses, update_senses};
+pub(crate) use packets::{Cooldowns, Fallen, Offers, reset_slots, tick_senses, update_senses};
 
 pub use hud::{Hud, Sidebar};

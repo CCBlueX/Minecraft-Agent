@@ -18,16 +18,19 @@
  */
 
 use super::Limbs;
+use crate::body::digging::Stroke;
 use crate::body::tools;
 use crate::vec::{azalea_direction, azalea_pos, vec3};
 use azalea::core::hit_result::BlockHitResult;
-use azalea::mining::MiningQueued;
-use azalea::protocol::packets::game::ServerboundUseItemOn;
+use azalea::entity::LookDirection;
 use azalea::protocol::packets::game::s_interact::InteractionHand;
+use azalea::protocol::packets::game::s_player_action::Action;
+use azalea::protocol::packets::game::{ServerboundPunch, ServerboundUseItemOn};
 use minecraft_agent::math;
 use minecraft_agent::navigation::{self, Hit, Rotation};
 use minecraft_agent::simulation::{Input, LedgeStop, Motion, Player};
 use minecraft_agent::skills::Body;
+use std::mem;
 
 impl navigation::Body for Limbs {
     fn player(&self) -> &Player {
@@ -43,17 +46,23 @@ impl navigation::Body for Limbs {
     }
 
     fn press(&mut self, input: &Input) {
+        let turn = (input.y_rot - self.rotation.y_rot + 180.0).rem_euclid(360.0) - 180.0;
+        let look = LookDirection::new(self.rotation.y_rot + turn, input.x_rot).clamped();
         self.rotation = Rotation {
-            y_rot: input.y_rot,
-            x_rot: input.x_rot,
+            y_rot: look.y_rot(),
+            x_rot: look.x_rot(),
         };
         let sneak = input.sneak || input.ledge_stop == LedgeStop::Always;
-        self.is_sneaking = sneak;
-        self.orders.input = Some(Input { sneak, ..*input });
+        self.orders.input = Some(Input {
+            y_rot: look.y_rot(),
+            x_rot: look.x_rot(),
+            sneak,
+            ..*input
+        });
     }
 
     fn hold_tool(&mut self, pos: math::BlockPos) {
-        if self.mining == Some(azalea_pos(pos)) {
+        if self.digging.is_on(pos) {
             return;
         }
         let hotbar = tools::hotbar(&self.inventory);
@@ -62,22 +71,42 @@ impl navigation::Body for Limbs {
     }
 
     fn destroy(&mut self, hit: &Hit) {
-        let position = azalea_pos(hit.pos);
-        if self.mining == Some(position) || self.is_dug(hit.pos) {
+        if mem::replace(&mut self.orders.is_digging, true) || self.hands.used().is_some() {
             return;
         }
         self.send_slot();
-        self.orders.stops_mining = false;
-        self.orders.dig = Some(MiningQueued {
-            position,
-            direction: azalea_direction(hit.side),
-            force: true,
-        });
+        if self.is_dug(hit.pos) {
+            self.digging.rest();
+            return;
+        }
+        let item = self.inventory.held_item();
+        let added = self
+            .destroy_speed
+            .progress(item, self.state_at(hit.pos), &self.player);
+        match self.digging.strike(hit, item, added, self.is_creative) {
+            Stroke::Start { aborted, is_broken } => {
+                if let Some(pos) = aborted {
+                    self.send_dig(Action::AbortDestroyBlock, pos, hit.side, 0);
+                }
+                let seq = self.predictions.start_predicting();
+                if is_broken {
+                    self.destroy_block(hit.pos, seq);
+                }
+                self.send_dig(Action::StartDestroyBlock, hit.pos, hit.side, seq);
+            }
+            Stroke::Finish => {
+                let seq = self.predictions.start_predicting();
+                self.destroy_block(hit.pos, seq);
+                self.send_dig(Action::StopDestroyBlock, hit.pos, hit.side, seq);
+            }
+            Stroke::Turn => self.send_dig(Action::ChangeDestroyDirection, hit.pos, hit.side, 0),
+            Stroke::Wait | Stroke::Advance => {}
+        }
+        self.send(ServerboundPunch);
     }
 
     fn stop_destroying(&mut self) {
-        self.orders.dig = None;
-        self.orders.stops_mining = self.mining.is_some();
+        self.release_block();
     }
 
     fn hold_block(&mut self) -> bool {
@@ -96,6 +125,9 @@ impl navigation::Body for Limbs {
     }
 
     fn use_item_on(&mut self, hit: &Hit) -> bool {
+        if self.orders.is_digging || self.hands.used().is_some() {
+            return false;
+        }
         self.send_slot();
         let seq = self.predictions.start_predicting();
         let clicked = BlockHitResult {
@@ -111,8 +143,7 @@ impl navigation::Body for Limbs {
             block_hit: (&clicked).into(),
             seq,
         });
-        self.punch();
-        self.predict_placed(hit);
+        self.predict_used(hit);
         true
     }
 }

@@ -18,6 +18,7 @@
  */
 
 use super::AttributeValues;
+use crate::body::Hands;
 use azalea::entity::inventory::Inventory;
 use azalea::entity::{ActiveEffects, PlayerAbilities};
 use azalea::local_player::Hunger;
@@ -55,7 +56,7 @@ pub(super) fn traits(
     inventory: &Inventory,
     hunger: &Hunger,
     abilities: &PlayerAbilities,
-    is_using_item: bool,
+    hands: &Hands,
 ) -> MotionTraits {
     let vanilla = MotionTraits::default();
     let value = |attribute: Attribute, default: f32| {
@@ -93,7 +94,7 @@ pub(super) fn traits(
         can_glide: chest.is_some_and(can_glide),
         flying_speed: abilities.flying_speed,
         can_sprint: hunger.is_enough_to_sprint() || abilities.can_fly,
-        item_use: is_using_item.then(|| item_use(inventory.held_item())),
+        item_use: hands.used().map(item_use),
         ..vanilla
     }
     .with_speed(speed.unwrap_or(f64::from(0.1f32)))

@@ -19,11 +19,12 @@
 
 use super::catalog;
 use super::stacks::stack;
-use azalea::client_inventory::LastSentSelectedHotbarSlot;
+use azalea::ecs::entity::EntityHashMap;
 use azalea::ecs::prelude::*;
 use azalea::entity::EntityDataValue;
 use azalea::entity::indexing::EntityIdIndex;
-use azalea::entity::metadata::{AbstractLivingUsingItem, Sheep, SwellDir};
+use azalea::entity::inventory::Inventory;
+use azalea::entity::metadata::{Sheep, SwellDir};
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::c_animate::AnimationAction;
 use azalea::protocol::packets::game::c_merchant_offers::MerchantOffer;
@@ -221,8 +222,6 @@ pub(crate) fn update_senses(
                 (packet.id, Box::new(move |looks| looks.owner = owner))
             }
             ClientboundGamePacket::PlayerCombatKill(packet) => {
-                let is_idle = AbstractLivingUsingItem(false);
-                commands.entity(event.entity).insert(is_idle);
                 (packet.player_id, Box::new(|looks| looks.deaths += 1))
             }
             ClientboundGamePacket::EntityEvent(packet) if packet.event_id == 3 => {
@@ -265,15 +264,27 @@ pub(crate) fn update_senses(
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn forget_slots(
+pub(crate) fn reset_slots(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
-    mut slots: Query<&mut LastSentSelectedHotbarSlot>,
+    mut inventories: Query<&mut Inventory>,
 ) {
+    let mut slots: EntityHashMap<u8> = EntityHashMap::default();
     for event in packets.read() {
-        if matches!(&*event.packet, ClientboundGamePacket::Respawn(_))
-            && let Ok(mut sent) = slots.get_mut(event.entity)
-        {
-            sent.slot = u8::MAX;
+        match &*event.packet {
+            ClientboundGamePacket::Respawn(_) => {
+                slots.insert(event.entity, 0);
+            }
+            ClientboundGamePacket::SetHeldSlot(packet) => {
+                if let Some(slot) = slots.get_mut(&event.entity) {
+                    *slot = packet.slot as u8;
+                }
+            }
+            _ => {}
+        }
+    }
+    for (bot, slot) in slots {
+        if let Ok(mut inventory) = inventories.get_mut(bot) {
+            inventory.selected_hotbar_slot = slot;
         }
     }
 }

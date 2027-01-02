@@ -17,19 +17,71 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::body::paced;
+use crate::body::{Digging, Stroke};
+use azalea::registry::builtin::ItemKind;
+use azalea::registry::item::ItemStack;
+use minecraft_agent::math::{BlockPos, DVec3, Direction};
+use minecraft_agent::navigation::Hit;
 
+/// @agent claude-opus-5-6
+fn hit(x: i32, side: Direction) -> Hit {
+    Hit {
+        pos: BlockPos::new(x, 0, 0),
+        side,
+        point: DVec3::ZERO,
+    }
+}
+
+/// @agent claude-opus-5-6
+fn begun(aborted: Option<i32>, is_broken: bool) -> Stroke {
+    Stroke::Start {
+        aborted: aborted.map(|x| BlockPos::new(x, 0, 0)),
+        is_broken,
+    }
+}
+
+/// @agent claude-opus-5-6
 #[test]
-fn paces_like_the_server() {
-    let cases = [
-        ("dry", 0.5, 0.1, 0.1, 5.0, 0.5),
-        ("done", 0.95, 0.1, 0.1, 9.0, 0.95),
-        ("in water", 0.5, 0.1, 0.02, 5.0, 0.42),
-        ("done in the air", 0.99, 0.02, 0.02, 10.0, 0.97),
-        ("too short", 0.5, 0.5, 0.5, 1.0, 0.49),
-    ];
-    for (name, progress, added, actual, ticks, expected) in cases {
-        let paced = paced(progress, added, actual, ticks);
-        assert!((paced - expected).abs() < 1.0E-5, "{name}: {paced}");
+fn a_finished_block_is_followed_by_a_pause() {
+    let (mut digging, item) = (Digging::default(), ItemStack::Empty);
+    let (one, two) = (hit(1, Direction::Up), hit(2, Direction::Up));
+    let mut strike = |hit| digging.strike(&hit, &item, 0.5, false);
+    assert_eq!(strike(one), begun(None, false));
+    assert_eq!(strike(one), Stroke::Advance);
+    assert_eq!(strike(one), Stroke::Finish);
+    for _ in 0..5 {
+        assert_eq!(strike(two), Stroke::Wait);
+    }
+    assert_eq!(strike(two), begun(None, false));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn another_block_or_tool_starts_over() {
+    let (mut digging, hand) = (Digging::default(), ItemStack::Empty);
+    let pickaxe = ItemStack::new(ItemKind::IronPickaxe, 1);
+    let (one, two) = (hit(1, Direction::Up), hit(2, Direction::Up));
+    digging.strike(&one, &hand, 0.3, false);
+    let side = hit(1, Direction::East);
+    assert_eq!(digging.strike(&side, &hand, 0.3, false), Stroke::Turn);
+    assert_eq!(
+        digging.strike(&two, &hand, 0.3, false),
+        begun(Some(1), false)
+    );
+    assert_eq!(
+        digging.strike(&two, &pickaxe, 0.3, false),
+        begun(Some(2), false)
+    );
+    assert_eq!(digging.release(), Some(two.pos));
+    assert_eq!(digging.release(), None);
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_soft_block_breaks_without_a_pause() {
+    let (mut digging, hand) = (Digging::default(), ItemStack::Empty);
+    for x in 1..3 {
+        let soft = hit(x, Direction::Up);
+        assert_eq!(digging.strike(&soft, &hand, 1.0, false), begun(None, true));
     }
 }

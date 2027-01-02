@@ -17,94 +17,204 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::tools;
 use crate::blocks::placed_shape;
-use crate::motion::{AttributeValues, PlayerState};
-use crate::vec::block_pos;
+use crate::motion::AttributeValues;
+use crate::vec::azalea_pos;
 use crate::world::SharedWorld;
-use azalea::BlockPos;
 use azalea::block::BlockState;
 use azalea::ecs::prelude::*;
-use azalea::entity::mining::get_mine_progress;
-use azalea::entity::{ActiveEffects, Attributes, FluidOnEyes, Physics};
-use azalea::interact::BlockStatePredictionHandler;
+use azalea::entity::ActiveEffects;
 use azalea::local_player::WorldHolder;
-use azalea::mining::{MineItem, MineProgress, MineTicks, Mining};
 use azalea::packet::game::ReceiveGamePacketEvent;
 use azalea::protocol::packets::game::ClientboundGamePacket;
-use azalea::registry::builtin::Attribute;
+use azalea::registry::builtin::{Attribute, MobEffect};
+use azalea::registry::item::ItemStack;
+use minecraft_agent::math::{BlockPos, Direction};
+use minecraft_agent::navigation::Hit;
+use minecraft_agent::simulation::Player;
+use minecraft_agent::world::Region;
+use std::mem;
 use tracing::warn;
 
+pub(crate) const DESTROY_DELAY: u8 = 5;
+
 /// @agent claude-opus-5-6
-struct Dug {
-    bot: Entity,
-    pos: BlockPos,
-    state: BlockState,
-    seq: u32,
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DestroySpeed {
+    efficiency: f32,
+    haste: f32,
+    fatigue: f32,
+    speed: f32,
+    submerged: f32,
 }
 
-/// @agent claude-opus-5-6
-#[derive(Default, Resource)]
-pub(crate) struct DugBlocks(Vec<Dug>);
+impl Default for DestroySpeed {
+    fn default() -> Self {
+        Self::new(&AttributeValues::default(), &ActiveEffects::default())
+    }
+}
 
-/// @agent claude-opus-5-6
-type Digger = (
-    Entity,
-    &'static Mining,
-    &'static WorldHolder,
-    &'static MineItem,
-    &'static MineTicks,
-    &'static mut MineProgress,
-    &'static PlayerState,
-    &'static AttributeValues,
-    (
-        &'static FluidOnEyes,
-        &'static Physics,
-        &'static Attributes,
-        &'static ActiveEffects,
-        &'static BlockStatePredictionHandler,
-    ),
-);
+impl DestroySpeed {
+    pub fn new(attributes: &AttributeValues, effects: &ActiveEffects) -> Self {
+        let value = |attribute, default: f64| attributes.get(attribute).unwrap_or(default) as f32;
+        let haste = effects.get_dig_speed_amplifier();
+        Self {
+            efficiency: value(Attribute::MiningEfficiency, 0.0),
+            haste: haste.map_or(1.0, |amplifier| 1.0 + (amplifier + 1) as f32 * 0.2),
+            fatigue: match effects.get_level(MobEffect::MiningFatigue) {
+                None => 1.0,
+                Some(0) => 0.3,
+                Some(1) => 0.09,
+                Some(2) => 0.0027,
+                Some(_) => 8.1E-4,
+            },
+            speed: value(Attribute::BlockBreakSpeed, 1.0),
+            submerged: value(Attribute::SubmergedMiningSpeed, 0.2),
+        }
+    }
 
-/// @agent claude-opus-5-6
-pub(crate) fn paced(progress: f32, added: f32, actual: f32, ticks: f32) -> f32 {
-    let progress = progress + (actual - added);
-    let is_refused = actual * ticks < 0.7;
-    if progress + added >= 1.0 && is_refused {
-        0.99 - added
-    } else {
-        progress
+    pub fn progress(&self, item: &ItemStack, state: u16, player: &Player) -> f32 {
+        let Some(toughness) = tools::toughness(item, state) else {
+            return 0.0;
+        };
+        let mut speed = tools::tool_speed(item, state);
+        if speed > 1.0 {
+            speed += self.efficiency;
+        }
+        speed *= self.haste;
+        speed *= self.fatigue;
+        speed *= self.speed;
+        if player.is_eye_in_water {
+            speed *= self.submerged;
+        }
+        if !player.on_ground {
+            speed /= 5.0;
+        }
+        speed / toughness.destroy_speed / toughness.divisor
     }
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn pace_digging(mut bots: Query<Digger>, mut dug: ResMut<DugBlocks>) {
-    for (bot, mining, holder, item, ticks, mut progress, state, attributes, facts) in &mut bots {
-        let (fluid, physics, modifiers, effects, predictions) = facts;
-        let known = holder.shared.read().get_block_state(mining.pos);
-        let known = known.unwrap_or_default();
-        let block = known.to_trait();
-        let added = get_mine_progress(block, item, fluid, physics, modifiers, effects);
-        let slowdown = attributes.get(Attribute::SubmergedMiningSpeed);
-        let actual = if state.player.is_eye_in_water {
-            added * slowdown.unwrap_or(0.2) as f32
-        } else {
-            added
-        };
-        **progress = paced(**progress, added, actual, **ticks);
-        if **progress + added >= 1.0 {
-            dug.0.push(Dug {
-                seq: predictions.clone().start_predicting(),
-                pos: mining.pos,
-                state: known,
-                bot,
-            });
+fn is_same_item(one: &ItemStack, other: &ItemStack) -> bool {
+    match (one.as_present(), other.as_present()) {
+        (Some(one), Some(other)) => one.is_same_item_and_components(other),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stroke {
+    Wait,
+    Start {
+        aborted: Option<BlockPos>,
+        is_broken: bool,
+    },
+    Advance,
+    Turn,
+    Finish,
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Digging {
+    target: Option<(BlockPos, ItemStack)>,
+    side: Option<Direction>,
+    progress: f32,
+    delay: u8,
+    is_destroying: bool,
+}
+
+impl Digging {
+    pub fn is_on(&self, pos: BlockPos) -> bool {
+        self.is_destroying && self.target.as_ref().is_some_and(|(at, _)| *at == pos)
+    }
+
+    pub fn wait(&mut self, ticks: u8) {
+        self.delay = ticks;
+    }
+
+    pub fn strike(&mut self, hit: &Hit, item: &ItemStack, added: f32, is_creative: bool) -> Stroke {
+        if self.delay > 0 {
+            self.delay -= 1;
+            return Stroke::Wait;
+        }
+        if is_creative {
+            self.delay = DESTROY_DELAY;
+            return Stroke::Start {
+                aborted: None,
+                is_broken: true,
+            };
+        }
+        let is_same =
+            |(pos, with): &(BlockPos, ItemStack)| *pos == hit.pos && is_same_item(with, item);
+        if self.target.as_ref().is_some_and(is_same) {
+            self.progress += added;
+            if self.progress >= 1.0 {
+                self.is_destroying = false;
+                self.side = None;
+                self.progress = 0.0;
+                self.delay = DESTROY_DELAY;
+                return Stroke::Finish;
+            }
+            return match self.side.replace(hit.side) {
+                Some(side) if side == hit.side => Stroke::Advance,
+                _ => Stroke::Turn,
+            };
+        }
+        let aborted = self.release();
+        self.progress = 0.0;
+        let is_broken = added >= 1.0;
+        if !is_broken {
+            self.is_destroying = true;
+            self.target = Some((hit.pos, item.clone()));
+            self.side = Some(hit.side);
+        }
+        Stroke::Start { aborted, is_broken }
+    }
+
+    pub fn rest(&mut self) {
+        self.delay = self.delay.saturating_sub(1);
+    }
+
+    pub fn release(&mut self) -> Option<BlockPos> {
+        if !mem::take(&mut self.is_destroying) {
+            return None;
+        }
+        self.progress = 0.0;
+        self.target.as_ref().map(|(pos, _)| *pos)
+    }
+}
+
+/// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Dug {
+    pub pos: BlockPos,
+    pub seq: u32,
+}
+
+/// @agent claude-opus-5-6
+#[derive(Component, Debug, Default)]
+pub(crate) struct DugBlocks(pub Vec<Dug>);
+
+impl DugBlocks {
+    pub fn open(&self, region: &mut Region, holder: &WorldHolder) {
+        if self.0.is_empty() {
+            return;
+        }
+        let world = holder.shared.read();
+        for block in &self.0 {
+            if let Some(state) = world.get_block_state(azalea_pos(block.pos)) {
+                region.set_block(block.pos, state.id(), placed_shape(state, block.pos));
+            }
         }
     }
 }
 
 /// @agent claude-opus-5-6
-fn show(world: &SharedWorld, pos: BlockPos, state: BlockState) {
-    let pos = block_pos(pos);
+pub(crate) fn show(world: &SharedWorld, pos: BlockPos, state: BlockState) {
     let shape = placed_shape(state, pos);
     if let Err(error) = world.0.write().set_block(pos, state.id(), shape) {
         warn!("the block at {pos} is not shown: {error}");
@@ -112,32 +222,25 @@ fn show(world: &SharedWorld, pos: BlockPos, state: BlockState) {
 }
 
 /// @agent claude-opus-5-6
-pub(crate) fn hold_dug(bots: Query<&SharedWorld>, dug: Res<DugBlocks>) {
-    for block in &dug.0 {
-        if let Ok(world) = bots.get(block.bot) {
-            show(world, block.pos, block.state);
-        }
-    }
-}
-
-/// @agent claude-opus-5-6
 pub(crate) fn release_dug(
     mut packets: MessageReader<ReceiveGamePacketEvent>,
-    bots: Query<(&SharedWorld, &WorldHolder)>,
-    mut dug: ResMut<DugBlocks>,
+    mut bots: Query<(&SharedWorld, &WorldHolder, &mut DugBlocks)>,
 ) {
-    dug.0.retain(|block| bots.contains(block.bot));
     for event in packets.read() {
-        let ClientboundGamePacket::BlockChangedAck(packet) = &*event.packet else {
+        let Ok((world, holder, mut dug)) = bots.get_mut(event.entity) else {
             continue;
         };
-        let is_known = |block: &mut Dug| block.bot == event.entity && block.seq <= packet.seq;
-        for block in dug.0.extract_if(.., is_known) {
-            if let Ok((world, holder)) = bots.get(block.bot)
-                && let Some(state) = holder.shared.read().get_block_state(block.pos)
-            {
-                show(world, block.pos, state);
+        match &*event.packet {
+            ClientboundGamePacket::BlockChangedAck(packet) => {
+                for block in dug.0.extract_if(.., |block| block.seq <= packet.seq) {
+                    let state = holder.shared.read().get_block_state(azalea_pos(block.pos));
+                    if let Some(state) = state {
+                        show(world, block.pos, state);
+                    }
+                }
             }
+            ClientboundGamePacket::Login(_) | ClientboundGamePacket::Respawn(_) => dug.0.clear(),
+            _ => {}
         }
     }
 }

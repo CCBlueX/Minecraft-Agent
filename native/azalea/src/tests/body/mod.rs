@@ -20,4 +20,5 @@
 mod catalog;
 mod digging;
 mod hud;
+mod packets;
 mod tools;

@@ -17,6 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::digging::DugBlocks;
+use super::hands::Hands;
 use super::packets::{Clock, Cooldowns, Looks, Offers};
 use crate::motion::{AttributeValues, PlayerState};
 use crate::world::SharedWorld;
@@ -27,13 +29,10 @@ use azalea::core::entity_id::MinecraftEntityId;
 use azalea::ecs::prelude::*;
 use azalea::ecs::query::QueryData;
 use azalea::entity::inventory::Inventory;
-use azalea::entity::metadata::{
-    AbstractLivingUsingItem, AirSupply, Health, PlayerAbsorption, SleepingPos, Sprinting,
-};
-use azalea::entity::{ActiveEffects, Jumping, LookDirection, Physics};
+use azalea::entity::metadata::{AirSupply, Health, PlayerAbsorption, SleepingPos, Sprinting};
+use azalea::entity::{ActiveEffects, Jumping, LookDirection, Physics, PlayerAbilities};
 use azalea::interact::BlockStatePredictionHandler;
 use azalea::local_player::{Hunger, WorldHolder};
-use azalea::mining::Mining;
 
 /// @agent claude-opus-5-6
 #[derive(QueryData)]
@@ -53,7 +52,9 @@ pub(crate) struct Bot {
     pub(super) sprinting: &'static mut Sprinting,
     pub(super) predictions: &'static mut BlockStatePredictionHandler,
     pub(super) attacked: &'static mut TicksSinceLastAttack,
-    pub(super) mining: Option<&'static Mining>,
+    pub(super) hands: &'static mut Hands,
+    pub(super) dug: &'static mut DugBlocks,
+    pub(super) abilities: &'static PlayerAbilities,
     pub(super) cooldowns: &'static Cooldowns,
     pub(super) looks: Option<&'static Looks>,
     pub(super) offers: &'static Offers,
@@ -65,7 +66,6 @@ pub(crate) struct Bot {
         &'static AirSupply,
         &'static ActiveEffects,
         &'static SleepingPos,
-        &'static AbstractLivingUsingItem,
         &'static AttributeValues,
     ),
 }

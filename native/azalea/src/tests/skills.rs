@@ -17,7 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::server::{Console, CorrectionPlugin, Corrections, GROUND, Server, bot_name, join};
+use super::server::{
+    Console, CorrectionPlugin, Corrections, GROUND, Server, anticheat, bot_name, join,
+};
 use crate::AgentPlugins;
 use crate::agent::item::{EquipmentSlot, Item};
 use crate::agent::navigation::{Ending, Options};
@@ -293,6 +295,7 @@ async fn a_bot_holds_a_block_after_its_death() {
         run.await
     });
     let (is_placed, teleports) = placed.await;
+    let respawning = if anticheat().is_some() { 2 } else { 1 };
     assert_eq!(is_placed, Some(true));
-    assert_eq!(teleports, 2);
+    assert_eq!(teleports, respawning + 1);
 }

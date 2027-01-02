@@ -134,23 +134,24 @@ pub async fn build_places(
     for (index, (pos, state)) in cells.iter().enumerate() {
         let BlockPos { x, y, z } = pos;
         let text = text_at(*state);
-        let command = format!("execute if block {x} {y} {z} {text} run say right {index} end");
-        server.console.run(&command);
+        for (check, answer) in [("if", "right"), ("unless", "wrong")] {
+            let block = format!("block {x} {y} {z} {text}");
+            let command = format!("execute {check} {block} run say {answer} {index} end");
+            server.console.run(&command);
+        }
     }
-    server.console.run("say all compared");
-    let is_compared = |line: &String| line.contains("all compared");
-    while !server.console.lines().iter().any(is_compared) {
+    let answered = |answer: &str| -> BTreeSet<usize> {
+        let lines = server.console.lines();
+        let indices = lines.iter().filter_map(|line| {
+            let (_, index) = line.split_once(answer)?;
+            index.split_once(' ')?.0.parse().ok()
+        });
+        indices.collect()
+    };
+    while answered("right ").len() + answered("wrong ").len() < cells.len() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    let right: BTreeSet<usize> = server
-        .console
-        .lines()
-        .iter()
-        .filter_map(|line| {
-            let (_, index) = line.split_once("right ")?;
-            index.split_once(' ')?.0.parse().ok()
-        })
-        .collect();
+    let right = answered("right ");
     let wrong = cells.iter().enumerate();
     let wrong = wrong.filter(|(index, _)| !right.contains(index));
     let wrong: Vec<BlockPos> = wrong.map(|(_, (pos, _))| *pos - CORNER).collect();
