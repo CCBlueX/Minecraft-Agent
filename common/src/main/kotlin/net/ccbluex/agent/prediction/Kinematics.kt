@@ -20,9 +20,8 @@
 package net.ccbluex.agent.prediction
 
 import net.ccbluex.agent.math.Vec3
+import net.ccbluex.agent.math.ViewRotation
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * All a [PlayerPrediction] goes by.
@@ -46,7 +45,7 @@ internal class Kinematics(
 
     val age: Double get() = ageOf(staleTicks)
 
-    private val view: Vec3 = Math.toRadians(sample.yRot.toDouble()).let { Vec3(-sin(it), 0.0, cos(it)) }
+    private val view: Vec3 = ViewRotation(sample.yRot, 0f).viewVector
     val speed: Double = momentum.delta.horizontalDistance()
 
     /**
