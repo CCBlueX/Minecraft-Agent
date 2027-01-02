@@ -88,7 +88,7 @@ pub(crate) struct Limbs {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Deed {
     #[default]
     None,
@@ -302,8 +302,8 @@ impl Limbs {
         let is_in_order = match last {
             Deed::None => true,
             Deed::Release => deed == Deed::Dig,
-            Deed::Attack => deed != Deed::Dig && deed >= last,
-            Deed::Use | Deed::Dig => deed >= last,
+            Deed::Use => deed == Deed::Use || deed == Deed::Dig,
+            Deed::Attack | Deed::Dig => deed == last,
         };
         if !is_in_order || last != Deed::None && !is_slot_sent {
             return false;

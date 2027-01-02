@@ -135,7 +135,7 @@ fn a_new_slot_waits_for_the_next_tick() {
 
 /// @agent claude-opus-5-6
 #[test]
-fn strikes_before_it_uses() {
+fn strikes_or_uses() {
     let mut play = Play::new();
     play.hold(0, ItemKind::Snowball);
     let target = Vec3::new(8.5, f64::from(FLOOR) + 1.0, 11.0);
@@ -148,7 +148,10 @@ fn strikes_before_it_uses() {
     let sent = sent(&mut play, 8, move |agent| async move {
         agent.act(strike);
         next_tick().await;
-        agent.act(|body| body.attack(7));
+        agent.act(|body| {
+            body.attack(7);
+            body.use_item(Hand::Main);
+        });
         next_tick().await;
     });
     assert_eq!(sent, [vec!["UseItem"], vec!["Attack", "Punch"]]);
