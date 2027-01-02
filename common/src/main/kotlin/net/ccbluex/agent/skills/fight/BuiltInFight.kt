@@ -34,7 +34,6 @@ import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Projectile
-import net.ccbluex.agent.world.item.Items
 import java.util.Random
 import kotlin.math.max
 import kotlin.math.min
@@ -251,7 +250,7 @@ internal class BuiltInFight(
     }
 
     private fun updateTotem() {
-        val totem = hands.offHand.isOf(Items.TOTEM_OF_UNDYING)
+        val totem = hands.offHand.protectsFromDeath
         if (hadTotem && !totem && player.health > 0) poppedAt = tick
         hadTotem = totem
     }

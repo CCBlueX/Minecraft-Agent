@@ -27,8 +27,8 @@ import net.ccbluex.agent.skills.shoot.Clearance
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
-import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -38,11 +38,9 @@ import net.ccbluex.agent.world.item.Items
  */
 internal object Ranged {
 
-    fun bowLoaded(fight: BuiltInFight): Boolean {
-        val slot = fight.hands.find { it.isOf(Items.BOW) } ?: return false
-        return fight.hands.stack(slot).enchantLevel(Enchantments.INFINITY) > 0 ||
-            fight.hands.has { it.isOf(Items.ARROW) }
-    }
+    /** @agent claude-opus-5-6 */
+    fun bowLoaded(fight: BuiltInFight): Boolean =
+        fight.hands.has { it.isOf(Items.BOW) } && fight.hands.has { it.`is`(ItemTags.ARROWS) }
 
     fun throwable(stack: ItemStack): Boolean =
         stack.isOf(Items.SNOWBALL) || stack.isOf(Items.EGG) || stack.isOf(Items.BLUE_EGG) ||
@@ -355,9 +353,7 @@ internal class Pearl : Technique(Skill.PEARL, 20, 200) {
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
         return fight.horizontalDistance() in MIN_RANGE..MAX_RANGE && fight.player.onGround() &&
-            fight.hands.has { it.isOf(Items.ENDER_PEARL) } &&
-            !fight.player.cooldowns.isOnCooldown(Items.ENDER_PEARL) &&
-            fight.hasLineOfSight(target)
+            fight.hands.hasReady { it.isOf(Items.ENDER_PEARL) } && fight.hasLineOfSight(target)
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -411,7 +407,7 @@ internal class EscapePearl : Technique(Skill.PEARL, 85, 200) {
         if (player.health + player.absorptionAmount <= MIN_HP) return false
         val pearl = fight.hands.has { it.isOf(Items.ENDER_PEARL) }
         if (!wants(fight.health(), fight.distance(), pearl, fight.hands.has { it.isGoldenApple })) return false
-        if (!player.onGround() || player.cooldowns.isOnCooldown(Items.ENDER_PEARL)) return false
+        if (!player.onGround() || !fight.hands.hasReady { it.isOf(Items.ENDER_PEARL) }) return false
         if (fight.tick < searchAt) return false
         rotation = Throws.pearlAway(fight.body.level, player, target.position(), MIN_AWAY, fight.body.players())
         if (rotation == null) searchAt = fight.tick + SEARCH_TICKS

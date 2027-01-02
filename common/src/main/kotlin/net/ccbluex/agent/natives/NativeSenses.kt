@@ -71,8 +71,8 @@ public class NativeSenses(registry: NativeRegistry) {
         NativeLibrary.check(
             SHOW.invoke(
                 segment, vitals, inventory.selectedSlot, entities.segment, entities.count,
-                stacks.stacks.segment, stacks.stacks.count, stacks.enchantments.segment, stacks.enchantments.count,
-                stacks.effects.segment, stacks.effects.count,
+                stacks.stacks.segment, stacks.stacks.count, stacks.components.segment, stacks.components.count,
+                stacks.enchantments.segment, stacks.enchantments.count, stacks.effects.segment, stacks.effects.count,
             ) as Int,
         )
     }
@@ -155,8 +155,6 @@ public class NativeSenses(registry: NativeRegistry) {
         return if (isOff) 2 else 1
     }
 
-    private fun flag(value: Boolean): Byte = if (value) 1 else 0
-
     /**
      * What the library knows, as text.
      */
@@ -182,7 +180,7 @@ public class NativeSenses(registry: NativeRegistry) {
         val TEXT = NativeLibrary.critical("ma_senses_text", ADDRESS, ADDRESS, JAVA_INT)
         val SHOW = NativeLibrary.function(
             "ma_senses_show", ADDRESS, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT,
-            ADDRESS, JAVA_INT,
+            ADDRESS, JAVA_INT, ADDRESS, JAVA_INT,
         )
     }
 }

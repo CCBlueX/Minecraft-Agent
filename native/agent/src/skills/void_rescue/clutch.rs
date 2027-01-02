@@ -49,7 +49,7 @@ pub(super) fn slot_of(body: &dyn Body, kind: ItemKind) -> Option<usize> {
     let inventory = body.inventory();
     let is_kind = |slot: &usize| {
         let stack = inventory.get(*slot);
-        !stack.is_empty() && body.catalog().kind(stack.item) == kind
+        !stack.is_empty() && body.catalog().kind(stack) == kind
     };
     let held = Some(inventory.selected).filter(is_kind);
     held.or_else(|| MAIN.clone().find(is_kind))

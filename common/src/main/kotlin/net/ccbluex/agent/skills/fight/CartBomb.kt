@@ -28,6 +28,7 @@ import net.ccbluex.agent.world.block.BlockTags
 import net.ccbluex.agent.world.entity.MinecartTNT
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -59,11 +60,9 @@ internal class CartBomb : Technique(Skill.CART_BOMB, 45, 30) {
     private fun flameBow(stack: ItemStack): Boolean =
         stack.isOf(Items.BOW) && stack.enchantLevel(Enchantments.FLAME) > 0
 
-    private fun flameBowLoaded(fight: BuiltInFight): Boolean {
-        val slot = fight.hands.find(::flameBow) ?: return false
-        return fight.hands.stack(slot).enchantLevel(Enchantments.INFINITY) > 0 ||
-            fight.hands.has { it.isOf(Items.ARROW) }
-    }
+    /** @agent claude-opus-5-6 */
+    private fun flameBowLoaded(fight: BuiltInFight): Boolean =
+        fight.hands.has(::flameBow) && fight.hands.has { it.`is`(ItemTags.ARROWS) }
 
     /**
      * A TNT minecart right beside the target that the fighter can see.

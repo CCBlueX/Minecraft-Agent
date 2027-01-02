@@ -103,7 +103,7 @@ class NativeSensesTest {
         sword.damageValue = 20
         val potion = ItemStack(Items.SPLASH_POTION)
         potion.set(DataComponents.POTION_CONTENTS, PotionContents(Potions.STRONG_HEALING))
-        player.inventory.setItem(3, enchanted(sword, Enchantments.LOOTING, 3))
+        player.inventory.setItem(3, enchanted(sword, Enchantments.FIRE_ASPECT, 2))
         player.inventory.setItem(20, potion)
         player.inventory.setItem(30, ItemStack(Items.ENDER_PEARL, 12))
         player.setItemSlot(EquipmentSlot.FEET, ItemStack(Items.IRON_BOOTS))
@@ -115,9 +115,10 @@ class NativeSensesTest {
             listOf("3: diamond_sword", "20: splash_potion", "30: ender_pearl", "36: iron_boots", "40: shield"),
             lines.drop(1).map { it.substringBefore(" ItemStack") },
         )
-        assertContains(lines[1], "count: 1, damage: 20, enchantments: Some([(Sharpness, 5)]), potion: None")
-        assertContains(lines[2], "potion: Some([Effect { kind: InstantHealth, amplifier: 1, duration: 1 }])")
-        assertContains(lines[3], "count: 12, damage: 0, enchantments: None, potion: None")
+        assertContains(lines[1], "count: 1, damage: 20, enchantments: Some([(FireAspect, 2)]), effects: None")
+        assertContains(lines[1], "attack_damage: 10.0, attack_speed: 1.5999999")
+        assertContains(lines[2], "effects: Some([Effect { kind: InstantHealth, amplifier: 1, duration: 1 }])")
+        assertContains(lines[3], "count: 12, damage: 0, enchantments: None, effects: None")
     }
 
     @Test
@@ -134,7 +135,7 @@ class NativeSensesTest {
         assertContains(seen, "pos: DVec3(3.5, 1.0, 0.5)")
         assertContains(seen, "rotation: Rotation { y_rot: 90.0, x_rot: 0.0 }, on_ground: true, owner: None")
         assertContains(seen, "hurt_time: 6, used_hand: Some(Off), is_sneaking: true, is_sprinting: true")
-        assertContains(seen, "attack_reach: AttackReach { min: 1.875, max: 4.625 }")
+        assertContains(seen, "attack_reach: AttackReach { min: 1.875, max: 4.625, margin: 0.0 }")
     }
 
     @Test

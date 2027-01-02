@@ -19,7 +19,7 @@
 
 use super::entity::{AttackReach, Entity, Vitals};
 use super::screen::Screen;
-use crate::item::{Catalog, Click, Inventory, Item, Menu, Offer};
+use crate::item::{Catalog, Click, Inventory, Menu, Offer};
 use crate::math::DVec3;
 use crate::navigation;
 use std::any::Any;
@@ -64,7 +64,7 @@ pub trait Body: navigation::Body + Any + Send {
 
     fn entity_reach(&self) -> f64;
 
-    fn cooldown(&self, item: Item) -> u32;
+    fn cooldown(&self, slot: usize) -> u32;
 
     fn is_using_item(&self) -> bool;
 

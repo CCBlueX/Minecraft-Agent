@@ -157,6 +157,7 @@ internal class Eating : Eat {
         }
     }
 
+    /** @agent claude-opus-5-6 */
     private fun continueHoldMeal(agent: Agent, age: Long) {
         val body = agent.body
         if (body.isUsingItem) {
@@ -170,7 +171,7 @@ internal class Eating : Eat {
         } else {
             body.startUsingItem(InteractionHand.MAIN_HAND)
         }
-        if (age > HOLD_TICKS) finish(agent, eaten = hasConsumed(agent))
+        if (age > item.consumeTicks + LATE_TICKS) finish(agent, eaten = hasConsumed(agent))
     }
 
     private fun isInstantSoup(agent: Agent): Boolean =
@@ -208,9 +209,9 @@ internal class Eating : Eat {
         const val START_TICKS = 6
 
         /**
-         * A golden apple takes 32 ticks.
+         * How much later than the item takes the server may answer.
          */
-        const val HOLD_TICKS = 50
+        const val LATE_TICKS = 18
         const val RETRY_TICKS = 40
 
         const val THROW_X_ROT_MIN = 80.0

@@ -25,7 +25,7 @@ use super::rules::Rules;
 use super::score::Scores;
 use super::striking::Striking;
 use super::technique::Skill;
-use crate::item::{Click, Enchantment, HOTBAR, ItemKind, ItemStack, MAIN, OFFHAND};
+use crate::item::{Click, Components, HOTBAR, ItemKind, ItemStack, MAIN, OFFHAND};
 use crate::math::{Aabb, BlockPos, DVec3, Direction, gaussian};
 use crate::navigation::{Hit, Rotation, can_hit, has_line_of_sight, pick};
 use crate::simulation::{Input, Player};
@@ -97,8 +97,16 @@ impl<'a> Scene<'a> {
     }
 
     pub fn kind(&self, slot: usize) -> ItemKind {
-        let inventory = self.body.inventory();
-        self.body.catalog().kind(inventory.get(slot).item)
+        self.body.catalog().kind(self.body.inventory().get(slot))
+    }
+
+    pub fn components(&self, slot: usize) -> &Components {
+        let stack = self.body.inventory().get(slot);
+        self.body.catalog().components(stack)
+    }
+
+    pub fn held(&self) -> &Components {
+        self.components(self.body.inventory().selected)
     }
 
     pub fn main_hand(&self) -> ItemKind {
@@ -128,6 +136,27 @@ impl<'a> Scene<'a> {
         slot.inspect(|slot| self.hold_slot(*slot)).is_some()
     }
 
+    fn find_with(&self, matches: impl Fn(&Components) -> bool) -> Option<usize> {
+        let catalog = self.body.catalog();
+        self.find(|_, stack| matches(catalog.components(stack)))
+    }
+
+    /// What disables the shield of who blocks a hit with it.
+    pub fn shield_breaker(&self) -> Option<usize> {
+        self.find_with(|components| components.disable_blocking_ticks > 0)
+    }
+
+    pub fn hold_shield_breaker(&mut self) -> bool {
+        let slot = self.shield_breaker();
+        slot.inspect(|slot| self.hold_slot(*slot)).is_some()
+    }
+
+    pub fn shield(&self) -> Option<usize> {
+        let is_raised_off_hand = self.components(OFFHAND).blocks_attacks;
+        let carried = || self.find_with(|components| components.blocks_attacks);
+        is_raised_off_hand.then_some(OFFHAND).or_else(carried)
+    }
+
     pub fn hold_slot(&mut self, slot: usize) {
         if HOTBAR.contains(&slot) {
             self.body.select(slot);
@@ -150,25 +179,6 @@ impl<'a> Scene<'a> {
         self.body.use_item(Hand::Main)
     }
 
-    pub fn weapon_damage(&self, slot: usize) -> f64 {
-        let stack = self.body.inventory().get(slot);
-        let facts = self.body.catalog().facts(stack.item);
-        let damage = facts.map_or(0.0, |facts| f64::from(facts.attack_damage));
-        let sharpness = f64::from(stack.enchantment(Enchantment::Sharpness));
-        1.0 + damage
-            + if sharpness > 0.0 {
-                0.5 + 0.5 * sharpness
-            } else {
-                0.0
-            }
-    }
-
-    pub fn weapon_speed(&self, slot: usize) -> f64 {
-        let item = self.body.inventory().get(slot).item;
-        let facts = self.body.catalog().facts(item);
-        4.0 + facts.map_or(0.0, |facts| f64::from(facts.attack_speed))
-    }
-
     pub fn distance_to(&self, bounds: &Aabb) -> f64 {
         self.eye.distance(nearest_point(bounds, self.eye))
     }
@@ -176,10 +186,7 @@ impl<'a> Scene<'a> {
     pub fn is_cooling(&self, kind: ItemKind) -> bool {
         let slot = self.find(|other, _| other == kind);
         let slot = slot.or_else(|| (self.off_hand() == kind).then_some(OFFHAND));
-        slot.is_some_and(|slot| {
-            let item = self.body.inventory().get(slot).item;
-            self.body.cooldown(item) > 0
-        })
+        slot.is_some_and(|slot| self.body.cooldown(slot) > 0)
     }
 
     pub fn carries_totems(&self) -> bool {
@@ -215,8 +222,15 @@ impl<'a> Scene<'a> {
     pub fn can_hit(&self, bounds: &Aabb) -> bool {
         let view = self.body.rotation().view();
         let reach = self.body.attack_reach();
-        reach.contains(self.distance_to(bounds))
-            && can_hit(self.region(), self.eye, view, reach.max + 3.0, bounds)
+        let is_in_reach = match self.held().is_piercing {
+            true => {
+                let stab = [reach.min + reach.margin, reach.max - reach.margin];
+                let [from, to] = stab.map(|reach| self.eye + view * reach);
+                bounds.contains(from) || bounds.clip(from, to).is_some()
+            }
+            false => reach.contains(self.distance_to(bounds)),
+        };
+        is_in_reach && can_hit(self.region(), self.eye, view, reach.max + 3.0, bounds)
     }
 
     pub fn look(&mut self, aim: Rotation, pace: Pace) {

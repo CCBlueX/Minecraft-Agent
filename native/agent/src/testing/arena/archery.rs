@@ -158,7 +158,7 @@ fn is_hit(region: &Region, launcher: Launcher, doing: Doing, distance: u32, seed
     let start = DVec3::new(0.0, 1.0, f64::from(distance));
     let mut target = Runner::new(doing, start, random.fork());
     let mut archer = Archer::default();
-    let shot = launcher.shot(20).expect("the bow is drawn");
+    let shot = launcher.shot(20, None).expect("the bow is drawn");
     let mut aim = None;
     for tick in 0..40 {
         target.tick(region, tick);

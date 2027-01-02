@@ -20,7 +20,6 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.skills.AgentBody
-import net.ccbluex.agent.skills.gear.GearScore
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
@@ -64,6 +63,14 @@ internal class Hands(private val body: AgentBody, private val oldCombat: Boolean
 
     fun has(matches: (ItemStack) -> Boolean): Boolean = find(matches) != null
 
+    /**
+     * Whether the first stack that [matches] can be used now.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun hasReady(matches: (ItemStack) -> Boolean): Boolean =
+        find(matches)?.let { !body.player.cooldowns.isOnCooldown(stack(it)) } == true
+
     fun count(matches: (ItemStack) -> Boolean): Int =
         (0 until Inventory.INVENTORY_SIZE).sumOf { slot ->
             inventory.getItem(slot).let { if (!it.isEmpty && matches(it)) it.count else 0 }
@@ -91,23 +98,21 @@ internal class Hands(private val body: AgentBody, private val oldCombat: Boolean
     }
 
     /**
-     * The weapon held between skills: under 1.9 rules the sword, spear, axe or mace with the most damage per second,
-     * else the best scored of the highest [weaponRank]; null without any.
+     * The weapon held between skills: under 1.9 rules the one with the most damage per second, a tool last, else the
+     * best scored of the highest [weaponRank]; null without any.
      *
      * @agent claude-opus-5-5
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     fun primary(): Int? {
-        val slots = 0 until Inventory.INVENTORY_SIZE
-        if (!body.isCombat1_8 && !oldCombat) {
-            slots.filter { inventory.getItem(it).weaponRank >= 2 }
-                .maxByOrNull { inventory.getItem(it).damagePerSecond }
-                ?.let { return it }
-        }
-        return slots.filter { inventory.getItem(it).weaponRank > 0 }
-            .maxWithOrNull(
-                compareBy({ inventory.getItem(it).weaponRank }, { GearScore.weaponScore(inventory.getItem(it)) }),
-            )
+        val isOld = body.isCombat1_8 || oldCombat
+        val best = compareBy<ItemStack>(
+            { if (isOld) it.weaponRank else minOf(it.weaponRank, 2) },
+            { if (isOld) it.attackDamage.toDouble() else it.damagePerSecond },
+        )
+        return (0 until Inventory.INVENTORY_SIZE).filter { inventory.getItem(it).weaponRank > 0 }
+            .maxWithOrNull { one, other -> best.compare(inventory.getItem(one), inventory.getItem(other)) }
     }
 
     fun holdPrimary() {

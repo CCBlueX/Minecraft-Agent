@@ -17,6 +17,9 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use super::catalog::catalog;
+use super::components::components;
+use super::limbs::effect;
 use crate::motion::AttributeValues;
 use azalea::core::game_type::GameMode;
 use azalea::entity::inventory::Inventory;
@@ -26,7 +29,9 @@ use azalea::protocol::packets::game::ServerboundContainerClick;
 use azalea::protocol::packets::game::s_container_click::HashedStack;
 use azalea::registry::builtin::{Attribute, Potion};
 use azalea::registry::data;
-use azalea::registry::item::components::{AttackRange, Damage, Enchantments, PotionContents};
+use azalea::registry::item::components::{
+    AttackRange, Damage, DataComponentTrait, Enchantments, MobEffectDetails, PotionContents,
+};
 use azalea::registry::item::{ItemComponentsExt, ItemStack};
 use minecraft_agent::item::{
     self, Click, Effect, EffectKind, Enchantment, Item, MAIN, MenuKind, OFFHAND, Stack,
@@ -64,7 +69,6 @@ fn enchantment(kind: &data::Enchantment) -> Option<Enchantment> {
     Some(match kind {
         data::Enchantment::Breach => Enchantment::Breach,
         data::Enchantment::Density => Enchantment::Density,
-        data::Enchantment::Infinity => Enchantment::Infinity,
         data::Enchantment::WindBurst => Enchantment::WindBurst,
         data::Enchantment::Efficiency => Enchantment::Efficiency,
         data::Enchantment::FireAspect => Enchantment::FireAspect,
@@ -72,28 +76,56 @@ fn enchantment(kind: &data::Enchantment) -> Option<Enchantment> {
         data::Enchantment::Knockback => Enchantment::Knockback,
         data::Enchantment::Loyalty => Enchantment::Loyalty,
         data::Enchantment::Protection => Enchantment::Protection,
-        data::Enchantment::Sharpness => Enchantment::Sharpness,
         data::Enchantment::SilkTouch => Enchantment::SilkTouch,
         _ => return None,
     })
 }
 
 /// @agent claude-opus-5-6
-fn potion(contents: &PotionContents) -> Option<Effect> {
-    let (kind, amplifier) = match contents.potion? {
-        Potion::Healing => (EffectKind::InstantHealth, 0),
-        Potion::StrongHealing => (EffectKind::InstantHealth, 1),
-        Potion::Strength | Potion::LongStrength => (EffectKind::Strength, 0),
-        Potion::StrongStrength => (EffectKind::Strength, 1),
-        Potion::Swiftness | Potion::LongSwiftness => (EffectKind::Speed, 0),
-        Potion::StrongSwiftness => (EffectKind::Speed, 1),
-        _ => return None,
+fn brewed(potion: Potion) -> &'static [(EffectKind, u8, u32)] {
+    use EffectKind::{
+        FireResistance, InstantHealth, Poison, Regeneration, Resistance, Slowness, Speed, Strength,
+        Weakness,
     };
-    Some(Effect {
-        kind,
-        amplifier,
-        duration: 0,
-    })
+    match potion {
+        Potion::Healing => &[(InstantHealth, 0, 1)],
+        Potion::StrongHealing => &[(InstantHealth, 1, 1)],
+        Potion::Strength => &[(Strength, 0, 3600)],
+        Potion::LongStrength => &[(Strength, 0, 9600)],
+        Potion::StrongStrength => &[(Strength, 1, 1800)],
+        Potion::Swiftness => &[(Speed, 0, 3600)],
+        Potion::LongSwiftness => &[(Speed, 0, 9600)],
+        Potion::StrongSwiftness => &[(Speed, 1, 1800)],
+        Potion::Regeneration => &[(Regeneration, 0, 900)],
+        Potion::LongRegeneration => &[(Regeneration, 0, 1800)],
+        Potion::StrongRegeneration => &[(Regeneration, 1, 450)],
+        Potion::FireResistance => &[(FireResistance, 0, 3600)],
+        Potion::LongFireResistance => &[(FireResistance, 0, 9600)],
+        Potion::Poison => &[(Poison, 0, 900)],
+        Potion::LongPoison => &[(Poison, 0, 1800)],
+        Potion::StrongPoison => &[(Poison, 1, 432)],
+        Potion::Slowness => &[(Slowness, 0, 1800)],
+        Potion::LongSlowness => &[(Slowness, 0, 4800)],
+        Potion::StrongSlowness => &[(Slowness, 3, 400)],
+        Potion::Weakness => &[(Weakness, 0, 1800)],
+        Potion::LongWeakness => &[(Weakness, 0, 4800)],
+        Potion::TurtleMaster => &[(Slowness, 3, 400), (Resistance, 2, 400)],
+        Potion::LongTurtleMaster => &[(Slowness, 3, 800), (Resistance, 2, 800)],
+        Potion::StrongTurtleMaster => &[(Slowness, 5, 400), (Resistance, 3, 400)],
+        _ => &[],
+    }
+}
+
+/// The component of a stack, none where the stack lacks what its item comes with.
+///
+/// @agent claude-opus-5-6
+pub(crate) fn component<T: DataComponentTrait>(stack: &ItemStack) -> Option<&T> {
+    let mut patch = stack.component_patch().iter();
+    let is_removed = patch.any(|(kind, component)| *kind == T::KIND && component.is_none());
+    if is_removed {
+        return None;
+    }
+    stack.get_component()
 }
 
 /// @agent claude-opus-5-6
@@ -101,22 +133,40 @@ pub(crate) fn stack(stack: &ItemStack) -> item::ItemStack {
     if stack.is_empty() {
         return item::ItemStack::default();
     }
-    let levels = stack.get_component::<Enchantments>();
+    let levels = component::<Enchantments>(stack);
     let levels = levels.iter().flat_map(|all| &all.levels);
     let mut enchantments: Vec<_> = levels
         .filter_map(|(kind, level)| Some((enchantment(kind)?, *level as u8)))
         .collect();
     enchantments.sort_unstable();
-    let contents = stack.get_component::<PotionContents>();
-    let potion = contents.and_then(potion);
+    let contents = component::<PotionContents>(stack);
+    let effects: Vec<Effect> = contents.map_or_else(Vec::new, |contents| {
+        let custom = contents.custom_effects.iter().filter_map(|custom| {
+            let MobEffectDetails {
+                amplifier,
+                duration,
+                ..
+            } = custom.details;
+            effect(custom.id, amplifier, duration)
+        });
+        let brewed = contents.potion.map_or(&[][..], brewed).iter();
+        let brewed = brewed.map(|&(kind, amplifier, duration)| Effect {
+            kind,
+            amplifier,
+            duration,
+        });
+        brewed.chain(custom).collect()
+    });
+    let item = Item(stack.kind() as u16);
+    let own = components(stack);
+    let default = catalog().facts(item).map(|facts| &facts.components);
     item::ItemStack {
-        item: Item(stack.kind() as u16),
+        item,
         count: stack.count().max(0) as u32,
-        damage: stack
-            .get_component::<Damage>()
-            .map_or(0, |damage| damage.amount.max(0) as u32),
+        damage: component::<Damage>(stack).map_or(0, |damage| damage.amount.max(0) as u32),
         enchantments: (!enchantments.is_empty()).then(|| enchantments.into()),
-        potion: potion.map(|effect| [effect].into()),
+        effects: (!effects.is_empty()).then(|| effects.into()),
+        components: (default != Some(&own)).then(|| own.into()),
     }
 }
 
@@ -133,6 +183,7 @@ pub(crate) fn attack_reach(
         return AttackReach {
             min: 0.0,
             max: max.unwrap_or(3.0),
+            margin: 0.0,
         };
     };
     let (min, max) = match game_mode {
@@ -146,6 +197,7 @@ pub(crate) fn attack_reach(
     AttackReach {
         min: f64::from((min - range.hitbox_margin).max(0.0)),
         max: f64::from(max + range.hitbox_margin),
+        margin: f64::from(range.hitbox_margin),
     }
 }
 

@@ -21,8 +21,8 @@ mod acting;
 mod moving;
 
 use super::bot::BotItem;
-use super::packets::Cooldowns;
-use super::stacks::{self, attack_reach};
+use super::packets::{Cooldowns, send};
+use super::stacks::{self, attack_reach, component};
 use super::tools;
 use crate::blocks::registry;
 use crate::body::catalog;
@@ -38,14 +38,11 @@ use azalea::entity::{ActiveEffects, LookDirection};
 use azalea::interact::BlockStatePredictionHandler;
 use azalea::local_player::WorldHolder;
 use azalea::mining::{MiningQueued, StopMiningBlockEvent};
-use azalea::packet::game::SendGamePacketEvent;
 use azalea::protocol::packets::Packet;
 use azalea::protocol::packets::game::{
     ServerboundGamePacket, ServerboundPunch, ServerboundSetCarriedItem,
 };
 use azalea::registry::builtin::{Attribute, MobEffect};
-use azalea::registry::item::ItemComponentsExt;
-use azalea::registry::item::components::ChargedProjectiles;
 use azalea::{BlockPos, WalkDirection};
 use minecraft_agent::item::{self, ItemKind, Offer};
 use minecraft_agent::math;
@@ -142,28 +139,34 @@ impl Default for Limbs {
 }
 
 /// @agent claude-opus-5-6
+pub(super) fn effect(effect: MobEffect, amplifier: i32, duration: i32) -> Option<Effect> {
+    let kind = match effect {
+        MobEffect::Speed => EffectKind::Speed,
+        MobEffect::Slowness => EffectKind::Slowness,
+        MobEffect::Strength => EffectKind::Strength,
+        MobEffect::Weakness => EffectKind::Weakness,
+        MobEffect::Regeneration => EffectKind::Regeneration,
+        MobEffect::Poison => EffectKind::Poison,
+        MobEffect::Resistance => EffectKind::Resistance,
+        MobEffect::FireResistance => EffectKind::FireResistance,
+        MobEffect::Hunger => EffectKind::Hunger,
+        MobEffect::Absorption => EffectKind::Absorption,
+        MobEffect::InstantHealth => EffectKind::InstantHealth,
+        _ => return None,
+    };
+    Some(Effect {
+        kind,
+        amplifier: amplifier.clamp(0, 255) as u8,
+        duration: u32::try_from(duration).unwrap_or(i32::MAX as u32),
+    })
+}
+
+/// @agent claude-opus-5-6
 pub(super) fn effects(effects: &ActiveEffects) -> Vec<Effect> {
-    let kinds = [
-        (MobEffect::Speed, EffectKind::Speed),
-        (MobEffect::Slowness, EffectKind::Slowness),
-        (MobEffect::Strength, EffectKind::Strength),
-        (MobEffect::Weakness, EffectKind::Weakness),
-        (MobEffect::Regeneration, EffectKind::Regeneration),
-        (MobEffect::Poison, EffectKind::Poison),
-        (MobEffect::Resistance, EffectKind::Resistance),
-        (MobEffect::FireResistance, EffectKind::FireResistance),
-        (MobEffect::Hunger, EffectKind::Hunger),
-        (MobEffect::Absorption, EffectKind::Absorption),
-    ];
-    let active = kinds.into_iter().filter_map(|(effect, kind)| {
-        let data = effects.get(effect)?;
-        Some(Effect {
-            kind,
-            amplifier: data.amplifier.clamp(0, 255) as u8,
-            duration: data.duration.max(0) as u32,
-        })
-    });
-    active.collect()
+    let active = effects.0.iter();
+    active
+        .filter_map(|(kind, data)| effect(*kind, data.amplifier, data.duration))
+        .collect()
 }
 
 impl Limbs {
@@ -219,7 +222,7 @@ impl Limbs {
             **bot.attacked = 0;
         }
         self.is_sneaking = bot.movement.trying_to_crouch;
-        let range = self.inventory.held_item().get_component();
+        let range = component(self.inventory.held_item());
         self.attack_reach = attack_reach(range, Some(attributes), Some(*bot.game_mode));
         self.entity_reach = attack_reach(None, Some(attributes), None).max;
         let block_reach = attributes.get(Attribute::BlockInteractionRange);
@@ -253,7 +256,7 @@ impl Limbs {
             commands.entity(entity).insert(dig);
         }
         for packet in orders.packets {
-            commands.trigger(SendGamePacketEvent::new(entity, packet));
+            send(commands, entity, packet);
         }
         for content in orders.messages {
             commands.write_message(SendChatEvent { entity, content });
@@ -294,20 +297,19 @@ impl Limbs {
     }
 
     fn has_use(&self, stack: &item::ItemStack) -> bool {
-        let is_arrow = |stack: &item::ItemStack| catalog().kind(stack.item) == ItemKind::Arrow;
-        match catalog().kind(stack.item) {
-            ItemKind::Bow => self.items.slots.iter().any(is_arrow),
-            ItemKind::Crossbow => {
-                let held = self.inventory.held_item();
-                let loaded = held.get_component::<ChargedProjectiles>();
-                loaded.is_none_or(|loaded| loaded.items.is_empty())
-                    && self.items.slots.iter().any(is_arrow)
+        let is_arrow = |stack: &item::ItemStack| catalog().kind(stack) == ItemKind::Arrow;
+        let has_arrows = || self.items.slots.iter().any(is_arrow);
+        let components = catalog().components(stack);
+        match catalog().kind(stack) {
+            ItemKind::Bow => has_arrows(),
+            ItemKind::Crossbow => components.charge.is_none() && has_arrows(),
+            ItemKind::Trident => components.can_throw,
+            ItemKind::Spear => true,
+            _ if components.blocks_attacks => true,
+            _ if components.nutrition > 0 => {
+                components.can_always_eat || self.vitals.food_level < 20
             }
-            ItemKind::GoldenApple | ItemKind::Shield | ItemKind::Spear | ItemKind::Trident => true,
-            _ => {
-                let facts = catalog().facts(stack.item);
-                facts.is_some_and(|facts| facts.nutrition > 0) && self.vitals.food_level < 20
-            }
+            _ => components.consume_ticks > 0,
         }
     }
 

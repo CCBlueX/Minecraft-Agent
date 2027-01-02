@@ -24,34 +24,38 @@ use crate::simulation::Shot;
 use crate::skills::Pace;
 use crate::skills::fight::scene::Scene;
 use crate::skills::shoot::{Clearance, Launcher, Request};
+use strum::VariantArray;
 
 /// @agent claude-opus-5-6
 #[derive(Debug, Default)]
 pub struct Bow {
     launcher: Launcher,
+    slot: usize,
     since: u64,
+    quickest: u64,
     draw: u64,
     is_loaded: bool,
     view: Option<Rotation>,
 }
 
 /// @agent claude-opus-5-6
-fn launcher(scene: &Scene) -> Option<Launcher> {
-    let has_arrows = scene.has(ItemKind::Arrow);
-    let is_endless = |kind: ItemKind, stack: &ItemStack| {
-        kind == ItemKind::Bow && stack.enchantment(Enchantment::Infinity) > 0
+fn launcher(scene: &Scene) -> Option<(Launcher, usize)> {
+    let catalog = scene.body.catalog();
+    let (has_arrows, has_blade) = (scene.has(ItemKind::Arrow), scene.has_blade());
+    let is_loaded = |stack: &ItemStack| catalog.components(stack).charge.is_some();
+    let is_ready = |launcher: Launcher, stack: &ItemStack| match launcher {
+        Launcher::Bow => has_arrows,
+        Launcher::Crossbow => has_arrows || is_loaded(stack),
+        Launcher::Trident => has_blade || stack.enchantment(Enchantment::Loyalty) > 0,
     };
-    let has_blade = scene.has(ItemKind::Sword) || scene.has(ItemKind::Axe);
-    let returns = |kind: ItemKind, stack: &ItemStack| {
-        kind == ItemKind::Trident && (has_blade || stack.enchantment(Enchantment::Loyalty) > 0)
-    };
-    if scene.has(ItemKind::Bow) && (has_arrows || scene.find(is_endless).is_some()) {
-        Some(Launcher::Bow)
-    } else if scene.has(ItemKind::Crossbow) && has_arrows {
-        Some(Launcher::Crossbow)
-    } else {
-        scene.find(returns).map(|_| Launcher::Trident)
-    }
+    Launcher::VARIANTS.iter().find_map(|launcher| {
+        let is_such = |stack: &ItemStack| {
+            Launcher::of(stack, catalog) == Some(*launcher) && is_ready(*launcher, stack)
+        };
+        let loaded = scene.find(|_, stack| is_such(stack) && is_loaded(stack));
+        let slot = loaded.or_else(|| scene.find(|_, stack| is_such(stack)));
+        slot.map(|slot| (*launcher, slot))
+    })
 }
 
 impl Technique for Bow {
@@ -66,21 +70,26 @@ impl Technique for Bow {
         if is_finishing || !(9.0..=45.0).contains(&distance) || !scene.sees(&scene.target) {
             return false;
         }
-        let launcher = launcher(scene);
-        self.is_loaded &= launcher == Some(self.launcher);
-        self.launcher = launcher.unwrap_or_default();
-        launcher.is_some()
+        let Some((launcher, slot)) = launcher(scene) else {
+            return false;
+        };
+        self.is_loaded &= launcher == self.launcher;
+        self.is_loaded |= scene.components(slot).charge.is_some();
+        (self.launcher, self.slot) = (launcher, slot);
+        true
     }
 
     fn start(&mut self, scene: &mut Scene) {
-        if scene.hold(self.launcher.kind()) && !self.is_loaded {
+        let charge_ticks = scene.components(self.slot).charge_ticks;
+        self.quickest = u64::from(self.launcher.draw_ticks(charge_ticks));
+        scene.hold_slot(self.slot);
+        if !self.is_loaded {
             scene.use_held();
         }
         self.since = scene.tick;
-        let quickest = u64::from(self.launcher.draw_ticks());
         self.draw = match self.is_loaded {
             true => scene.delay(3, 10),
-            false => scene.delay(quickest, 2 * quickest),
+            false => scene.delay(self.quickest, 2 * self.quickest),
         };
         self.view = None;
     }
@@ -90,13 +99,13 @@ impl Technique for Bow {
         let (elapsed, distance) = (scene.tick - self.since, scene.flat_distance());
         self.load(scene, elapsed);
         if distance < 5.0 || scene.has_other_within(5.0) {
-            let is_drawn = self.launcher.shot(elapsed as u32).is_some() && elapsed >= 10;
+            let is_drawn = self.shot(scene, elapsed).is_some() && elapsed >= 10;
             if is_drawn && self.view.is_some_and(|view| scene.is_aimed(view, 9.0)) {
                 self.fire(scene);
             }
             return false;
         }
-        let shot = self.launcher.shot(elapsed.clamp(8, 20) as u32);
+        let shot = self.shot(scene, elapsed.clamp(8, 20));
         let shot = shot.unwrap_or(Shot::TRIDENT);
         let waits = elapsed < self.draw || self.is_worth_waiting(scene, shot, elapsed - self.draw);
         let (region, target) = (scene.region(), scene.target.id);
@@ -121,9 +130,12 @@ impl Technique for Bow {
 }
 
 impl Bow {
+    fn shot(&self, scene: &Scene, drawn: u64) -> Option<Shot> {
+        self.launcher.shot(drawn as u32, scene.held().charge)
+    }
+
     fn load(&mut self, scene: &mut Scene, elapsed: u64) {
-        let is_drawn = elapsed >= u64::from(self.launcher.draw_ticks());
-        if self.launcher == Launcher::Crossbow && !self.is_loaded && is_drawn {
+        if self.launcher == Launcher::Crossbow && !self.is_loaded && elapsed >= self.quickest {
             self.is_loaded = scene.body.is_using_item();
             scene.body.release_item();
         }

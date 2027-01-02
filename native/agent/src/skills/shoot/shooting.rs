@@ -18,7 +18,7 @@
  */
 
 use super::{Archer, Clearance, Launcher};
-use crate::item::{Item, ItemKind, MAIN};
+use crate::item::{Charge, ItemKind};
 use crate::skills::{Agent, Hand, Obstacle};
 use crate::tick::{next_tick, wait_ticks};
 
@@ -26,6 +26,14 @@ use crate::tick::{next_tick, wait_ticks};
 struct Draw<'a> {
     agent: &'a Agent,
     is_over: bool,
+}
+
+/// @agent claude-opus-5-6
+struct Armed {
+    launcher: Launcher,
+    slot: usize,
+    charge: Option<Charge>,
+    draw_ticks: u32,
 }
 
 impl Drop for Draw<'_> {
@@ -41,44 +49,56 @@ impl Drop for Draw<'_> {
 }
 
 impl Agent {
-    fn launcher(&self) -> Option<(Launcher, Item)> {
+    fn launcher(&self) -> Option<Armed> {
         self.read(|body| {
-            let inventory = body.inventory();
-            let kind = |slot: usize| body.catalog().kind(inventory.get(slot).item);
-            let has_arrows = MAIN.clone().any(|slot| kind(slot) == ItemKind::Arrow);
-            let known = MAIN.clone().filter_map(|slot| {
-                let launcher = Launcher::of(kind(slot))?;
-                let is_ready = launcher == Launcher::Trident || has_arrows;
-                is_ready.then_some((launcher, inventory.get(slot).item))
+            let (inventory, catalog) = (body.inventory(), body.catalog());
+            let mut carried = inventory.carried();
+            let has_arrows = carried.any(|(_, stack)| catalog.kind(stack) == ItemKind::Arrow);
+            let known = inventory.carried().filter_map(|(slot, stack)| {
+                let launcher = Launcher::of(stack, catalog)?;
+                let components = catalog.components(stack);
+                let charge = components.charge;
+                let is_ready = launcher == Launcher::Trident || has_arrows || charge.is_some();
+                is_ready.then_some(Armed {
+                    launcher,
+                    slot,
+                    charge,
+                    draw_ticks: match charge {
+                        Some(_) => 0,
+                        None => launcher.draw_ticks(components.charge_ticks),
+                    },
+                })
             });
-            known.min_by_key(|(launcher, _)| launcher.draw_ticks().abs_diff(20))
+            known.min_by_key(|armed| (armed.launcher, armed.draw_ticks))
         })
     }
 
     pub async fn shoot_at(&self, target: i32) -> Result<(), Obstacle> {
-        let (launcher, item) = self
-            .launcher()
-            .ok_or_else(|| Obstacle::Missing("bow".into()))?;
-        if !self.hold(&[item]) {
-            return Err(Obstacle::Missing("bow".into()));
+        let missing = || Obstacle::Missing("bow".into());
+        let armed = self.launcher().ok_or_else(missing)?;
+        let (launcher, draw_ticks) = (armed.launcher, armed.draw_ticks);
+        if !self.hold_slot(armed.slot) {
+            return Err(missing());
         }
         wait_ticks(2).await;
-        self.act(|body| body.use_item(Hand::Main));
+        if draw_ticks > 0 {
+            self.act(|body| body.use_item(Hand::Main));
+        }
         let mut draw = Draw {
             agent: self,
             is_over: false,
         };
         let mut archer = Archer::default();
-        let mut is_drawn = false;
+        let mut is_drawn = draw_ticks == 0;
         for drawn in 1.. {
             next_tick().await;
-            let (terrain, overdrawn) = (self.terrain(), drawn - launcher.draw_ticks().min(drawn));
+            let (terrain, overdrawn) = (self.terrain(), drawn - draw_ticks.min(drawn));
             let region = terrain.region();
             self.read(|body| archer.tick(body, region));
             if !self.is_alive() {
                 return Err(Obstacle::Died);
             }
-            let shot = launcher.shot(drawn.clamp(8, 20));
+            let shot = launcher.shot(drawn.clamp(8, 20), armed.charge);
             let aim = shot.and_then(|shot| {
                 self.read(|body| archer.aim_at(body, region, target, shot, Clearance::Any))
             });
@@ -89,7 +109,7 @@ impl Agent {
             if let Some(aim) = aim {
                 self.press(aim.rotation.still());
             }
-            if drawn == launcher.draw_ticks() {
+            if drawn == draw_ticks {
                 is_drawn = true;
                 if launcher == Launcher::Crossbow {
                     self.act(|body| body.release_item());

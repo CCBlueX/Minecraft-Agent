@@ -69,6 +69,7 @@ pub struct Puppet {
     pub stall: Option<(usize, usize)>,
     pub reach: f64,
     pub attack_reach: AttackReach,
+    pub attack_strength: f32,
 }
 
 /// @agent claude-opus-5-6
@@ -227,7 +228,7 @@ impl Puppet {
         };
         if let Some(ticks) = &mut self.using {
             *ticks += 1;
-            if *ticks == 32 {
+            if *ticks == catalog().components(self.inventory.held()).consume_ticks {
                 self.using = None;
                 self.vitals.food_level += 5;
                 let held = self.inventory.selected;
@@ -342,7 +343,7 @@ impl Body for Puppet {
         self.day_time
     }
 
-    fn cooldown(&self, _: Item) -> u32 {
+    fn cooldown(&self, _: usize) -> u32 {
         0
     }
 
@@ -355,7 +356,7 @@ impl Body for Puppet {
     }
 
     fn attack_strength(&self) -> f32 {
-        1.0
+        self.attack_strength
     }
 
     fn is_using_item(&self) -> bool {

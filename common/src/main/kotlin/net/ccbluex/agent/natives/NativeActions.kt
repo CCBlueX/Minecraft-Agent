@@ -37,7 +37,7 @@ import java.lang.foreign.ValueLayout.JAVA_INT
  */
 internal interface NativeActions {
     fun isOpponent(entity: Int): Boolean = false
-    fun isCooling(item: Int): Boolean = false
+    fun isCooling(slot: Int): Boolean = false
     fun select(slot: Int) {}
     fun swap(slot: Int, hotbar: Int) {}
     fun attack(entity: Int) {}
@@ -106,7 +106,7 @@ internal object ActionTable : Upcalls<NativeActions>() {
     fun isOpponent(entity: Int): Int = act(0) { flag(isOpponent(entity)) }
 
     @JvmStatic
-    fun isCooling(item: Int): Int = act(0) { flag(isCooling(item)) }
+    fun isCooling(slot: Int): Int = act(0) { flag(isCooling(slot)) }
 
     @JvmStatic
     fun select(slot: Int): Unit = act(Unit) { select(slot) }

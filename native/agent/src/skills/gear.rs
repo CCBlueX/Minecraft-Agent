@@ -21,18 +21,8 @@ use super::agent::Agent;
 use super::blocks::spare_slot;
 use super::task::Task;
 use crate::item::{
-    Catalog, Click, Enchantment, EquipmentSlot, HOTBAR, Inventory, ItemStack, OFFHAND,
+    Catalog, Click, Enchantment, EquipmentSlot, HOTBAR, Inventory, ItemKind, ItemStack, OFFHAND,
 };
-
-const ARMOR: [(&str, [u8; 4]); 7] = [
-    ("leather", [1, 2, 3, 1]),
-    ("golden", [1, 3, 5, 2]),
-    ("copper", [1, 3, 4, 2]),
-    ("chainmail", [1, 4, 5, 2]),
-    ("iron", [2, 5, 6, 2]),
-    ("diamond", [3, 6, 8, 3]),
-    ("netherite", [3, 6, 8, 3]),
-];
 
 pub(super) const SPARES: [&str; 4] = ["dirt", "cobblestone", "cobbled_deepslate", "netherrack"];
 
@@ -44,35 +34,26 @@ pub struct Gear {
 
 /// @agent claude-opus-5-6
 pub fn armor_score(stack: &ItemStack, catalog: &Catalog) -> Option<(EquipmentSlot, f64)> {
-    let name = catalog.name(stack.item);
-    let slot = EquipmentSlot::of(name)?;
-    let (material, _) = name.split_once('_')?;
-    let (index, (_, points)) = (0..).zip(&ARMOR).find(|(_, (name, _))| *name == material)?;
+    let components = catalog.components(stack);
+    let slot = components.slot.filter(|_| components.armor > 0.0)?;
+    let points = f64::from(components.armor) + f64::from(components.armor_toughness) * 0.2;
     let protection = f64::from(stack.enchantment(Enchantment::Protection));
-    let points = f64::from(points[slot as usize]) + f64::from(index) * 0.1;
-    Some((slot, points + protection * 0.5))
+    let lasting = f64::from(components.max_damage) * 1.0e-4;
+    Some((slot, points + protection * 0.5 + lasting))
 }
 
+/// About the damage of a hit at the pace of a sword; 0 for what is no weapon.
+///
 /// @agent claude-opus-5-6
 pub fn weapon_score(stack: &ItemStack, catalog: &Catalog) -> f64 {
-    let name = catalog.name(stack.item);
-    let Some((material, kind)) = name.split_once('_') else {
-        return 0.0;
-    };
-    let base = match material {
-        "wooden" | "golden" => 4.0,
-        "stone" | "copper" => 5.0,
-        "iron" => 6.0,
-        "diamond" => 7.0,
-        "netherite" => 8.0,
-        _ => return 0.0,
-    };
-    let sharpness = f64::from(stack.enchantment(Enchantment::Sharpness)) * 0.5;
+    let components = catalog.components(stack);
+    let damage = f64::from(components.attack_damage);
+    let pace = f64::from(components.attack_speed) / (4.0 - f64::from(2.4_f32));
     let fire = f64::from(stack.enchantment(Enchantment::FireAspect));
-    match kind {
-        "sword" => base + sharpness + fire,
-        "axe" => base - 0.5 + sharpness,
-        _ => 0.0,
+    match catalog.kind(stack) {
+        _ if stack.is_empty() || damage <= 0.0 => 0.0,
+        ItemKind::Tool => 0.0,
+        _ => damage * pace.min(1.0) + fire,
     }
 }
 
@@ -80,7 +61,7 @@ pub fn weapon_score(stack: &ItemStack, catalog: &Catalog) -> f64 {
 pub fn choose_gear(inventory: &Inventory, catalog: &Catalog) -> Option<(usize, usize)> {
     let worn = |slot: EquipmentSlot| {
         let stack = inventory.get(slot.index());
-        if catalog.name(stack.item) == "elytra" {
+        if catalog.components(stack).is_glider {
             return f64::INFINITY;
         }
         let score = armor_score(stack, catalog);
@@ -92,9 +73,9 @@ pub fn choose_gear(inventory: &Inventory, catalog: &Catalog) -> Option<(usize, u
     });
     let best = armor.max_by(|one, other| one.2.total_cmp(&other.2));
     let shield = || {
-        let shield = catalog.item("shield")?;
         let is_free = inventory.get(OFFHAND).is_empty();
-        let slot = inventory.slot_of(&[shield])?;
+        let is_shield = |stack: &ItemStack| catalog.kind(stack) == ItemKind::Shield;
+        let (slot, _) = inventory.carried().find(|(_, stack)| is_shield(stack))?;
         is_free.then_some((slot, OFFHAND))
     };
     best.map(|(from, to, _)| (from, to)).or_else(shield)

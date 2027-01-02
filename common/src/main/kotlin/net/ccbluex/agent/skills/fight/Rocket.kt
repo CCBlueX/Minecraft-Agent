@@ -56,7 +56,8 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
 
     override fun can(fight: BuiltInFight): Boolean {
         if (!fight.player.onGround() || fight.horizontalDistance() !in MIN_RANGE..MAX_RANGE) return false
-        return fight.player.getItemBySlot(EquipmentSlot.CHEST).isOf(Items.ELYTRA) && hasFirework(fight) &&
+        val worn = fight.player.getItemBySlot(EquipmentSlot.CHEST)
+        return worn.canGlideUsing(EquipmentSlot.CHEST) && hasFirework(fight) &&
             (canDive(fight) || fight.hands.has { it.isSpear })
     }
 
@@ -229,7 +230,9 @@ internal class Rocket : Technique(Skill.ROCKET, 50, 80) {
     override fun end(fight: BuiltInFight) {
         if (fight.body.isUsingItem) fight.body.releaseUsingItem()
         stowed?.let { slot ->
-            if (fight.hands.stack(slot).isOf(Items.ELYTRA) && fight.player.getItemBySlot(EquipmentSlot.CHEST).isEmpty) {
+            if (fight.hands.stack(slot).canGlideUsing(EquipmentSlot.CHEST) &&
+                fight.player.getItemBySlot(EquipmentSlot.CHEST).isEmpty
+            ) {
                 fight.body.swapWithHotbar(CHEST_INDEX, slot)
             }
         }

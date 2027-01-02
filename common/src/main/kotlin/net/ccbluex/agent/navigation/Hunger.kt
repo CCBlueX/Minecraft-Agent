@@ -37,32 +37,16 @@ public const val HUNGRY: Int = 14
 public const val FED: Int = 18
 
 /**
- * Food that hurts, poisons or teleports.
- *
- * @agent gemini-4-neon
- */
-private val BAD_FOOD by lazy {
-    setOf(
-        Items.ROTTEN_FLESH,
-        Items.SPIDER_EYE,
-        Items.POISONOUS_POTATO,
-        Items.PUFFERFISH,
-        Items.CHORUS_FRUIT,
-        Items.CHICKEN,
-        Items.SUSPICIOUS_STEW,
-    )
-}
-
-/**
  * Whether [stack] is food to eat when hungry: no golden apple, which is kept for healing, and nothing that hurts,
  * poisons or teleports.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 @InternalAgentApi
 public fun isPlainFood(stack: ItemStack): Boolean =
     stack.food != null && !stack.`is`(Items.GOLDEN_APPLE) &&
-        !stack.`is`(Items.ENCHANTED_GOLDEN_APPLE) && stack.item !in BAD_FOOD
+        !stack.`is`(Items.ENCHANTED_GOLDEN_APPLE) && !stack.isHarmful
 
 /**
  * The main inventory or offhand slot with the plain food that fills the most hunger; -1 without any.

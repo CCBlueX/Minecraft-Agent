@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Item, ItemKind, Recipes};
+use super::{Components, Item, ItemKind, ItemStack, Recipes};
 use crate::world::BlockState;
 use rustc_hash::FxHashMap;
 
@@ -25,17 +25,14 @@ use rustc_hash::FxHashMap;
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemFacts {
     pub name: Box<str>,
-    pub max_stack: u32,
-    pub max_damage: u32,
-    pub nutrition: u8,
-    pub attack_damage: f32,
-    pub attack_speed: f32,
     pub is_building_block: bool,
+    pub components: Components,
 }
 
 /// @agent claude-opus-5-6
 #[derive(Debug)]
 pub struct Catalog {
+    unknown: Components,
     items: Box<[ItemFacts]>,
     kinds: Box<[ItemKind]>,
     by_name: FxHashMap<Box<str>, Item>,
@@ -53,6 +50,10 @@ impl Catalog {
             .map(|(facts, item)| (facts.name.clone(), item))
             .collect();
         Self {
+            unknown: Components {
+                max_stack: 1,
+                ..Components::default()
+            },
             recipes: Recipes::new(&by_name),
             kinds: items.iter().map(ItemKind::of).collect(),
             items: items.into(),
@@ -74,9 +75,22 @@ impl Catalog {
         self.items.get(usize::from(item.0))
     }
 
-    pub fn kind(&self, item: Item) -> ItemKind {
-        let kind = self.kinds.get(usize::from(item.0));
-        kind.copied().unwrap_or_default()
+    fn defaults(&self, item: Item) -> &Components {
+        let facts = self.facts(item);
+        facts.map_or(&self.unknown, |facts| &facts.components)
+    }
+
+    pub fn components<'a>(&'a self, stack: &'a ItemStack) -> &'a Components {
+        let own = stack.components.as_deref();
+        own.unwrap_or_else(|| self.defaults(stack.item))
+    }
+
+    pub fn kind(&self, stack: &ItemStack) -> ItemKind {
+        let kind = self.kinds.get(usize::from(stack.item.0));
+        let kind = kind.copied().unwrap_or_default();
+        stack.components.as_ref().map_or(kind, |components| {
+            components.kind(kind, self.defaults(stack.item))
+        })
     }
 
     pub fn name(&self, item: Item) -> &str {

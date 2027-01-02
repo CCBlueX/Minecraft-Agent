@@ -29,9 +29,7 @@ use azalea::protocol::packets::game::{
     ServerboundPlayerCommand, ServerboundSelectTrade, ServerboundUseItem,
 };
 use azalea::protocol::packets::game::{s_player_action, s_player_command};
-use azalea::registry::item::ItemComponentsExt;
-use azalea::registry::item::components::PiercingWeapon;
-use minecraft_agent::item::{self, Catalog, Click, OFFHAND, Offer};
+use minecraft_agent::item::{self, Catalog, Click, MAIN, MenuKind, OFFHAND, Offer};
 use minecraft_agent::math::DVec3;
 use minecraft_agent::skills::{AttackReach, Body, Entity as Seen, Hand, Screen, Vitals};
 use std::sync::Arc;
@@ -77,8 +75,15 @@ impl Body for Limbs {
         self.day_time
     }
 
-    fn cooldown(&self, item: item::Item) -> u32 {
-        self.cooldowns.of(item)
+    fn cooldown(&self, slot: usize) -> u32 {
+        let stack = match slot < MAIN.end {
+            true => self.inventory.menu().slot(self.menu.slot_of(slot)),
+            false => {
+                let slot = MenuKind::Inventory.slot_of(0, slot);
+                self.inventory.inventory_menu.slot(slot)
+            }
+        };
+        stack.map_or(0, |stack| self.cooldowns.of(stack))
     }
 
     fn attack_strength(&self) -> f32 {
@@ -146,8 +151,7 @@ impl Body for Limbs {
 
     fn attack(&mut self, entity: i32) {
         self.send_slot();
-        let held = self.inventory.held_item();
-        if held.get_component::<PiercingWeapon>().is_some() {
+        if catalog().components(self.items.held()).is_piercing {
             self.send(ServerboundPlayerAction {
                 action: s_player_action::Action::Stab,
                 pos: BlockPos::default(),
@@ -190,11 +194,11 @@ impl Body for Limbs {
             y_rot: self.rotation.y_rot,
             x_rot: self.rotation.x_rot,
         });
-        let held = match hand {
-            Hand::Main => self.items.held(),
-            Hand::Off => self.items.get(OFFHAND),
+        let slot = match hand {
+            Hand::Main => self.items.selected,
+            Hand::Off => OFFHAND,
         };
-        if self.has_use(held) && self.cooldown(held.item) == 0 {
+        if self.has_use(self.items.get(slot)) && self.cooldown(slot) == 0 {
             self.is_using_item = true;
             self.expects_use = Some((true, 10));
         }

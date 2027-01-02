@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use crate::item::{Catalog, Inventory, ItemStack, MAIN};
+use crate::item::{Catalog, Components, Inventory, ItemStack, MAIN};
 use crate::skills::{armor_score, weapon_score};
 
 /// @agent claude-opus-5-6
@@ -66,9 +66,9 @@ fn is_throwable(name: &str) -> bool {
 
 impl Wanted {
     pub fn wants(&self, inventory: &Inventory, catalog: &Catalog, stack: &ItemStack) -> bool {
-        let Some(facts) = catalog.facts(stack.item).filter(|_| !stack.is_empty()) else {
+        if stack.is_empty() {
             return false;
-        };
+        }
         if let Some((slot, score)) = armor_score(stack, catalog) {
             let owned = MAIN.chain([slot.index()]).filter_map(|index| {
                 let (other, score) = armor_score(inventory.get(index), catalog)?;
@@ -86,25 +86,29 @@ impl Wanted {
             let same = stacks.filter(|(_, stack)| is(catalog.name(stack.item)));
             same.map(|(_, stack)| stack.count).sum::<u32>()
         };
-        let name = &*facts.name;
-        let is_food = |name: &str| {
-            let item = catalog.item(name).and_then(|item| catalog.facts(item));
-            item.is_some_and(|facts| facts.nutrition > 0)
+        let owned = |is: fn(&Components) -> bool| {
+            let stacks = inventory.carried();
+            let same = stacks.filter(|(_, stack)| is(catalog.components(stack)));
+            same.map(|(_, stack)| stack.count).sum::<u32>()
         };
-        let limit = match name {
+        let is_food = |components: &Components| components.nutrition > 0;
+        let components = catalog.components(stack);
+        let limit = match catalog.name(stack.item) {
+            _ if components.protects_from_death => return owned(|all| all.protects_from_death) < 2,
+            _ if components.blocks_attacks => return owned(|all| all.blocks_attacks) == 0,
+            _ if components.is_glider => return owned(|all| all.is_glider) == 0,
             "golden_apple" | "enchanted_golden_apple" | "ender_pearl" => u32::MAX,
             "arrow" => self.arrows,
-            "totem_of_undying" => 2,
             "cobweb" => 8,
             "firework_rocket" => 16,
-            "bow" | "fishing_rod" | "shield" | "water_bucket" | "lava_bucket" | "elytra" => 1,
+            "bow" | "fishing_rod" | "water_bucket" | "lava_bucket" => 1,
             name if name.ends_with("_pickaxe") => return count(&|n| n.ends_with("_pickaxe")) == 0,
             name if name.ends_with("_shovel") => return count(&|n| n.ends_with("_shovel")) == 0,
             name if is_throwable(name) => return count(&is_throwable) < self.throwables,
             name if is_building_block(name) => return count(&is_building_block) < self.blocks,
-            name if is_food(name) => return count(&is_food) < self.food,
+            _ if is_food(components) => return owned(is_food) < self.food,
             _ => return false,
         };
-        count(&|other| other == name) < limit
+        inventory.count(&[stack.item]) < limit
     }
 }

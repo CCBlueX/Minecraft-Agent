@@ -177,7 +177,7 @@ impl Sparring {
             .into_iter()
             .any(|kind| {
                 hold(body, |body, slot| {
-                    let is_wanted = body.catalog().kind(body.inventory().get(slot).item) == kind;
+                    let is_wanted = body.catalog().kind(body.inventory().get(slot)) == kind;
                     if is_wanted { 1.0 } else { 0.0 }
                 }) && body.use_item(Hand::Main)
             })
@@ -231,8 +231,8 @@ impl Task for Sparring {
         }
         let (distance, can_see) = agent.act(|body| {
             hold(body, |body, slot| {
-                let facts = body.catalog().facts(body.inventory().get(slot).item);
-                facts.map_or(0.0, |facts| facts.attack_damage)
+                let stack = body.inventory().get(slot);
+                body.catalog().components(stack).attack_damage
             });
             let way = foe.pos - pos;
             let eye = body.player().eye(body.motion());

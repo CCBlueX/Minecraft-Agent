@@ -18,19 +18,20 @@
  */
 
 use super::AttributeValues;
+use crate::body::stacks::component;
 use azalea::entity::inventory::Inventory;
 use azalea::entity::{ActiveEffects, PlayerAbilities};
 use azalea::local_player::Hunger;
 use azalea::registry::builtin::{Attribute, ItemKind, MobEffect};
+use azalea::registry::item::ItemStack;
 use azalea::registry::item::components::{
     Damage, EquipmentSlot, Glider, MaxDamage, Unbreakable, UseEffects,
 };
-use azalea::registry::item::{ItemComponentsExt, ItemStack};
 use minecraft_agent::simulation::{ItemUse, MotionTraits};
 
 /// @agent claude-opus-5-6
 fn item_use(held: &ItemStack) -> ItemUse {
-    let effects = held.get_component::<UseEffects>();
+    let effects = component::<UseEffects>(held);
     effects.map_or_else(ItemUse::default, |effects| ItemUse {
         speed: effects.speed_multiplier,
         can_sprint: effects.can_sprint,
@@ -39,13 +40,13 @@ fn item_use(held: &ItemStack) -> ItemUse {
 
 /// @agent claude-opus-5-6
 fn can_glide(chest: &ItemStack) -> bool {
-    let most = chest.get_component::<MaxDamage>();
-    let damage = chest.get_component::<Damage>();
+    let most = component::<MaxDamage>(chest);
+    let damage = component::<Damage>(chest);
     let is_worn = most.zip(damage).is_some_and(|(most, damage)| {
-        let is_unbreakable = chest.get_component::<Unbreakable>().is_some();
+        let is_unbreakable = component::<Unbreakable>(chest).is_some();
         damage.amount >= most.amount - 1 && !is_unbreakable
     });
-    chest.get_component::<Glider>().is_some() && !is_worn
+    component::<Glider>(chest).is_some() && !is_worn
 }
 
 /// @agent claude-opus-5-6

@@ -39,12 +39,7 @@ const ITEMS: [&str; 9] = [
 fn catalog() -> Catalog {
     let facts = ITEMS.map(|name| ItemFacts {
         name: name.into(),
-        max_stack: 64,
-        max_damage: 0,
-        nutrition: 0,
-        attack_damage: 1.0,
-        attack_speed: 4.0,
-        is_building_block: false,
+        ..ItemFacts::default()
     });
     Catalog::new(facts.into(), Vec::new(), Vec::new())
 }

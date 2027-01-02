@@ -19,13 +19,14 @@
 
 use super::{Catalog, Item, ItemStack};
 use std::ops::Range;
+use strum::FromRepr;
 
 pub const HOTBAR: Range<usize> = 0..9;
 pub const MAIN: Range<usize> = 0..36;
 pub const OFFHAND: usize = 40;
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, FromRepr)]
 #[repr(u8)]
 pub enum EquipmentSlot {
     Feet,
@@ -35,23 +36,13 @@ pub enum EquipmentSlot {
 }
 
 impl EquipmentSlot {
-    pub fn of(name: &str) -> Option<Self> {
-        Some(match name.rsplit('_').next()? {
-            "boots" => Self::Feet,
-            "leggings" => Self::Legs,
-            "chestplate" => Self::Chest,
-            "helmet" => Self::Head,
-            _ => return None,
-        })
-    }
-
     pub fn index(self) -> usize {
         MAIN.end + self as usize
     }
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Inventory {
     pub slots: Vec<ItemStack>,
     pub selected: usize,
@@ -73,7 +64,8 @@ impl Inventory {
             count: 0,
             damage: 0,
             enchantments: None,
-            potion: None,
+            effects: None,
+            components: None,
         };
         self.slots.get(slot).unwrap_or(&EMPTY)
     }
@@ -112,7 +104,7 @@ impl Inventory {
     }
 
     pub fn has_room_for(&self, stack: &ItemStack, catalog: &Catalog) -> bool {
-        let max = catalog.facts(stack.item).map_or(1, |facts| facts.max_stack);
+        let max = catalog.components(stack).max_stack;
         MAIN.map(|slot| self.get(slot))
             .any(|other| other.is_empty() || other.is_same(stack) && other.count < max)
     }

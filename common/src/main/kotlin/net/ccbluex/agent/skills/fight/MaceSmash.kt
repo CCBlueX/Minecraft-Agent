@@ -52,14 +52,17 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
      */
     private var windup = 0
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
-        if (!fight.player.onGround() || fight.player.cooldowns.isOnCooldown(Items.WIND_CHARGE)) return false
+        if (!fight.player.onGround() || !fight.hands.hasReady { it.isOf(Items.WIND_CHARGE) }) return false
         if (fight.low(MIN_HP_SHARE)) return false
         if (Striking.life(target) <= SWORD_FINISH_HP && fight.horizontalDistance() < SWORD_FINISH_RANGE) return false
         return fight.horizontalDistance() in min..max && target.y - fight.player.y < 2 &&
-            fight.hands.has { it.isOf(Items.WIND_CHARGE) } && fight.hands.has { it.isOf(Items.MACE) }
+            fight.hands.has { it.isOf(Items.MACE) }
     }
 
     private fun mace(enchantment: Enchantment?): (ItemStack) -> Boolean =
@@ -155,7 +158,7 @@ internal class MaceSmash(private val min: Double, private val max: Double) : Tec
             landing(fight)
         val canSmash = player.fallDistance > SMASH_FALL && fight.inReach(target) && fight.aimedAt(target) && ready
         if (!canSmash) return true
-        if (Shielding.targetBlocking(fight) && Shielding.holdAxe(fight)) {
+        if (Shielding.targetBlocking(fight) && Shielding.holdShieldBreaker(fight)) {
             if (fight.inReach(target)) fight.strike(target)
             return true
         }

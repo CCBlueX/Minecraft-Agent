@@ -32,7 +32,11 @@ use crate::world::Mechanics;
 use fastrand::Rng;
 use std::sync::Arc;
 
-const REACH: AttackReach = AttackReach { min: 0.0, max: 3.0 };
+const REACH: AttackReach = AttackReach {
+    min: 0.0,
+    max: 3.0,
+    margin: 0.0,
+};
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Debug)]
@@ -191,8 +195,8 @@ impl Fighter {
         is_up && self.aim().view().dot(DVec3::new(way.x, 0.0, way.z)) > 0.0
     }
 
-    pub(super) fn stun_shield(&mut self) {
-        self.cool_down(item("shield"), 100);
+    pub(super) fn stun_shield(&mut self, ticks: u32) {
+        self.cool_down(item("shield"), ticks);
         self.using = None;
     }
 
@@ -238,12 +242,12 @@ impl Fighter {
 
     pub(super) fn begin_tick(&mut self, terrain: &Arc<Terrain>) {
         self.terrain = Some(Arc::clone(terrain));
-        let held = self.inventory.held().item;
-        if held != self.last_held {
+        let held = self.inventory.held();
+        if held.item != self.last_held {
             self.attack_ticks = 0;
         }
-        self.last_held = held;
-        self.attack_delay = 20.0 / (4.0 + kit::attack_speed(held));
+        self.last_held = held.item;
+        self.attack_delay = 20.0 / kit::components(held).attack_speed;
     }
 
     pub(super) fn travel(&mut self) -> f64 {

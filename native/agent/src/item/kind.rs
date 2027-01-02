@@ -29,7 +29,7 @@ pub enum ItemKind {
     Axe,
     Spear,
     Mace,
-    Shovel,
+    Tool,
     Bow,
     Crossbow,
     Trident,
@@ -55,16 +55,21 @@ pub enum ItemKind {
     BuildingBlock,
 }
 
+/// @agent claude-opus-5-6
+fn is_tool(name: &str) -> bool {
+    let kinds = ["_pickaxe", "_shovel", "_hoe"];
+    kinds.iter().any(|kind| name.ends_with(kind))
+}
+
 impl ItemKind {
     pub(super) fn of(facts: &ItemFacts) -> Self {
+        let components = &facts.components;
         match &*facts.name {
             "mace" => Self::Mace,
             "bow" => Self::Bow,
             "crossbow" => Self::Crossbow,
             "trident" => Self::Trident,
             "arrow" | "spectral_arrow" | "tipped_arrow" => Self::Arrow,
-            "shield" => Self::Shield,
-            "totem_of_undying" => Self::Totem,
             "golden_apple" | "enchanted_golden_apple" => Self::GoldenApple,
             "mushroom_stew" => Self::Stew,
             "bowl" => Self::Bowl,
@@ -84,9 +89,9 @@ impl ItemKind {
             name if name.ends_with("_sword") => Self::Sword,
             name if name.ends_with("_axe") => Self::Axe,
             name if name.ends_with("_spear") => Self::Spear,
-            name if name.ends_with("_shovel") => Self::Shovel,
+            name if is_tool(name) => Self::Tool,
             _ if facts.is_building_block => Self::BuildingBlock,
-            _ => Self::Other,
+            _ => components.kind(Self::Other, components),
         }
     }
 }

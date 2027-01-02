@@ -48,6 +48,8 @@ pub struct Opponent {
     pub main_hand: ItemKind,
     pub off_hand: ItemKind,
     pub used: Option<ItemKind>,
+    pub is_blocking: bool,
+    pub disables_blocking: bool,
     pub swell: u8,
     pub reach: AttackReach,
     pub distance: f64,
@@ -61,12 +63,11 @@ impl Opponent {
         eye: DVec3,
     ) -> Option<Self> {
         let living = entity.living.as_ref()?;
-        let main_hand = catalog.kind(living.main_hand.item);
-        let off_hand = catalog.kind(living.off_hand.item);
         let used = living.used_hand.map(|hand| match hand {
-            Hand::Main => main_hand,
-            Hand::Off => off_hand,
+            Hand::Main => &living.main_hand,
+            Hand::Off => &living.off_hand,
         });
+        let weapon = catalog.components(&living.main_hand);
         let foe = match catalog.entity_name(entity.kind) {
             "player" => Foe::Player,
             "creeper" => Foe::Creeper,
@@ -84,9 +85,11 @@ impl Opponent {
             life: f64::from(living.health + living.absorption),
             max_health: f64::from(living.max_health.max(1.0)),
             hurt_time: living.hurt_time,
-            main_hand,
-            off_hand,
-            used,
+            main_hand: catalog.kind(&living.main_hand),
+            off_hand: catalog.kind(&living.off_hand),
+            used: used.map(|stack| catalog.kind(stack)),
+            is_blocking: used.is_some_and(|stack| catalog.components(stack).blocks_attacks),
+            disables_blocking: weapon.disable_blocking_ticks > 0,
             swell: living.swell,
             reach: living.attack_reach,
             distance: eye.distance(nearest_point(&entity.bounds, eye)),
@@ -95,10 +98,6 @@ impl Opponent {
 
     pub fn eye(&self) -> DVec3 {
         self.pos + DVec3::Y * (self.bounds.size().y * 0.9)
-    }
-
-    pub fn is_blocking(&self) -> bool {
-        self.used == Some(ItemKind::Shield)
     }
 
     pub fn faces(&self, point: DVec3, degrees: f64) -> bool {

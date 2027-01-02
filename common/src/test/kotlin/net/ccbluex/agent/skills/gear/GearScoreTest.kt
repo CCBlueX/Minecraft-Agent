@@ -31,8 +31,18 @@ import net.ccbluex.agent.skills.TestInventories.stack
 import net.ccbluex.agent.v26_4_1.toAgent
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Player
+import net.minecraft.core.Holder
+import net.minecraft.core.component.DataComponents
+import net.minecraft.resources.Identifier
+import net.minecraft.world.entity.EquipmentSlotGroup
+import net.minecraft.world.entity.ai.attributes.Attribute
+import net.minecraft.world.entity.ai.attributes.AttributeModifier
+import net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation
+import net.minecraft.world.entity.ai.attributes.Attributes
+import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.ItemAttributeModifiers
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -42,24 +52,49 @@ import java.lang.reflect.Proxy
 import net.minecraft.world.entity.EquipmentSlot as McEquipmentSlot
 
 /**
- * Gear scores by tier tables, combined and scaled by health.
+ * Gear scores by the values of the stacks, combined and scaled by health.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
+ * @agent claude-opus-5-6
  */
 class GearScoreTest {
 
     private val inventory = TestInventories.of()
 
     @Test
-    fun weaponsScoreByTier() {
-        assertEquals(4.0, GearScore.weaponScore(stack(Items.WOODEN_SWORD)))
-        assertEquals(5.0, GearScore.weaponScore(stack(Items.STONE_SWORD)))
-        assertEquals(6.0, GearScore.weaponScore(stack(Items.IRON_SWORD)))
-        assertEquals(8.0, GearScore.weaponScore(stack(Items.NETHERITE_SWORD)))
-        assertEquals(6.5, GearScore.weaponScore(stack(Items.DIAMOND_AXE)))
-        assertEquals(0.0, GearScore.weaponScore(stack(Items.DIAMOND_PICKAXE)))
+    fun weaponsScoreByDamageAndPace() {
+        assertEquals(4.0, GearScore.weaponScore(stack(Items.WOODEN_SWORD)), 1e-5)
+        assertEquals(5.0, GearScore.weaponScore(stack(Items.STONE_SWORD)), 1e-5)
+        assertEquals(6.0, GearScore.weaponScore(stack(Items.IRON_SWORD)), 1e-5)
+        assertEquals(8.0, GearScore.weaponScore(stack(Items.NETHERITE_SWORD)), 1e-5)
+        assertEquals(5.625, GearScore.weaponScore(stack(Items.DIAMOND_AXE)), 1e-5)
+        assertEquals(6.0, GearScore.weaponScore(stack(Items.MACE)), 1e-5)
+        assertEquals(0.0, GearScore.weaponScore(stack(Items.DIAMOND_PICKAXE)), 1e-5)
     }
+
+    /** @agent claude-opus-5-6 */
+    @Test
+    fun aStackScoresByItsOwnValues() {
+        val sword = stack(Items.WOODEN_SWORD, Attributes.ATTACK_DAMAGE, 11.0, EquipmentSlotGroup.MAINHAND)
+        assertEquals(12.0, GearScore.weaponScore(sword), 1e-5)
+        val helmet = stack(Items.LEATHER_HELMET, Attributes.ARMOR, 9.0, EquipmentSlotGroup.HEAD)
+        assertEquals(9.0, GearScore.armorScore(helmet))
+        assertTrue(GearScore.armorScore(helmet) > GearScore.armorScore(stack(Items.NETHERITE_HELMET)))
+        val useless = stack(Items.DIAMOND_HELMET, Attributes.LUCK, 1.0, EquipmentSlotGroup.HEAD)
+        assertNull(GearScore.armorSlot(useless))
+        inventory.setItem(0, stack(Items.NETHERITE_SWORD))
+        inventory.setItem(GearScore.wornIndex(EquipmentSlot.HEAD), stack(Items.DIAMOND_HELMET))
+        assertTrue(GearScore.isUpgrade(inventory, sword))
+        assertTrue(GearScore.isUpgrade(inventory, helmet))
+    }
+
+    private fun stack(item: Item, attribute: Holder<Attribute>, amount: Double, slots: EquipmentSlotGroup) =
+        ItemStack(item).apply {
+            val modifier = AttributeModifier(Identifier.withDefaultNamespace("test"), amount, Operation.ADD_VALUE)
+            val modifiers = ItemAttributeModifiers.EMPTY.withModifierAdded(attribute, modifier, slots)
+            set(DataComponents.ATTRIBUTE_MODIFIERS, modifiers)
+        }.toAgent()
 
     @Test
     fun armorScoresBySlotAndTier() {
@@ -67,8 +102,8 @@ class GearScoreTest {
         assertEquals(3.0, GearScore.armorScore(stack(Items.LEATHER_CHESTPLATE)))
         assertEquals(2.0, GearScore.armorScore(stack(Items.CHAINMAIL_HELMET)))
         assertEquals(6.0, GearScore.armorScore(stack(Items.IRON_CHESTPLATE)))
-        assertEquals(6.0, GearScore.armorScore(stack(Items.DIAMOND_LEGGINGS)))
-        assertEquals(3.5, GearScore.armorScore(stack(Items.NETHERITE_BOOTS)))
+        assertEquals(6.4, GearScore.armorScore(stack(Items.DIAMOND_LEGGINGS)))
+        assertEquals(3.6, GearScore.armorScore(stack(Items.NETHERITE_BOOTS)))
         assertEquals(EquipmentSlot.FEET, GearScore.armorSlot(stack(Items.IRON_BOOTS)))
         assertNull(GearScore.armorSlot(stack(Items.ELYTRA)))
         assertNull(GearScore.armorSlot(stack(Items.CARVED_PUMPKIN)))
@@ -79,8 +114,8 @@ class GearScoreTest {
         val armor = listOf(Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS)
             .sumOf { GearScore.armorScore(stack(it)) }
         val gear = GearScore(armor, GearScore.weaponScore(stack(Items.IRON_SWORD)), 1.0)
-        assertEquals(GearScore.GOOD, gear.equipment)
-        assertEquals(0.0, gear.weakness)
+        assertEquals(GearScore.GOOD, gear.equipment, 1e-5)
+        assertEquals(0.0, gear.weakness, 1e-5)
         assertEquals(1.0, GearScore(0.0, 0.0, 1.0).weakness)
     }
 

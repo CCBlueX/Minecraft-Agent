@@ -20,7 +20,7 @@
 use super::last_error;
 use crate::catalog::{Item, ma_catalog_free, ma_catalog_new};
 use crate::entity::{Entity, Living, Vitals};
-use crate::item::{Effect, Enchantment, ItemStack, Span};
+use crate::item::{Components, Effect, Enchantment, ItemStack, Span};
 use crate::senses::{Senses, ma_senses_free, ma_senses_new, ma_senses_show, ma_senses_text};
 use minecraft_agent::item::{Catalog, ItemKind};
 use minecraft_agent::skills::Hand;
@@ -28,16 +28,40 @@ use std::mem::{offset_of, size_of};
 use std::ptr::null_mut;
 use std::sync::Arc;
 
+static COMPONENTS: Components = Components {
+    max_stack: 64,
+    max_damage: 0,
+    attack_damage: 0.0,
+    attack_speed: 4.0,
+    minimum_attack_charge: 0.0,
+    armor: 0.0,
+    armor_toughness: 0.0,
+    disable_blocking_ticks: 0,
+    consume_ticks: 0,
+    charge_ticks: 0,
+    nutrition: 0,
+    flight_duration: 0,
+    slot: 255,
+    charge: 255,
+    is_piercing: 0,
+    blocks_attacks: 0,
+    is_glider: 0,
+    protects_from_death: 0,
+    can_always_eat: 0,
+    is_harmful: 0,
+    can_throw: 0,
+    reserved: [0; 3],
+};
+
 /// @agent claude-opus-5-6
 const fn item(attack_damage: f32, is_building_block: bool) -> Item {
     Item {
-        max_stack: 64,
-        max_damage: 0,
-        attack_damage,
-        attack_speed: 0.0,
-        nutrition: 0,
+        components: Components {
+            attack_damage,
+            ..COMPONENTS
+        },
         is_building_block: is_building_block as u8,
-        reserved: [0; 2],
+        reserved: [0; 3],
     }
 }
 
@@ -106,6 +130,8 @@ pub(super) fn show(
             entities.len() as u32,
             stacks.as_ptr(),
             stacks.len() as u32,
+            &raw const COMPONENTS,
+            1,
             enchantments.as_ptr(),
             1,
             effects.as_ptr(),
@@ -142,9 +168,11 @@ fn creeper(equipment: u32) -> Entity {
 
 #[test]
 fn has_the_layout_hosts_write() {
-    assert_eq!(size_of::<Item>(), 20);
-    assert_eq!(size_of::<ItemStack>(), 28);
-    assert_eq!(offset_of!(ItemStack, item), 24);
+    assert_eq!(size_of::<Components>(), 48);
+    assert_eq!(offset_of!(Components, nutrition), 34);
+    assert_eq!(size_of::<Item>(), 52);
+    assert_eq!(size_of::<ItemStack>(), 32);
+    assert_eq!(offset_of!(ItemStack, item), 28);
     assert_eq!(size_of::<Enchantment>(), 2);
     assert_eq!(size_of::<Effect>(), 8);
     assert_eq!(size_of::<Vitals>(), 28);
@@ -169,12 +197,9 @@ fn shows_what_the_host_wrote() {
     assert_eq!(show(senses, &[creeper(41)], &stacks, 9), 0);
     let seen = unsafe { &*senses };
     let held = seen.inventory.held();
-    assert_eq!(seen.catalog.kind(held.item), ItemKind::Sword);
+    assert_eq!(seen.catalog.kind(held), ItemKind::Sword);
     let living = seen.entities[0].living.as_ref().expect("it lives");
-    assert_eq!(
-        seen.catalog.kind(living.off_hand.item),
-        ItemKind::BuildingBlock
-    );
+    assert_eq!(seen.catalog.kind(&living.off_hand), ItemKind::BuildingBlock);
     assert_eq!(
         (living.used_hand, living.wool_color),
         (Some(Hand::Off), None)
@@ -183,8 +208,46 @@ fn shows_what_the_host_wrote() {
     let length = unsafe { ma_senses_text(senses, text.as_mut_ptr(), 4096) } as usize;
     let text = String::from_utf8_lossy(&text[..length]);
     assert!(text.contains("1: diamond_sword"), "{text}");
-    assert!(text.contains("[(Sharpness, 5)]"), "{text}");
+    assert!(text.contains("[(WindBurst, 5)]"), "{text}");
     assert!(text.contains("creeper Entity { id: 7"), "{text}");
+    unsafe { ma_senses_free(senses) };
+}
+
+#[test]
+fn a_stack_can_have_components_of_its_own() {
+    let senses = senses();
+    let mut stacks = vec![ItemStack::default(); 47];
+    stacks[1] = sword();
+    stacks[2] = ItemStack {
+        components: 1,
+        ..sword()
+    };
+    assert_eq!(show(senses, &[], &stacks, 9), 0);
+    let seen = unsafe { &*senses };
+    let damage = |slot: usize| {
+        let stack = seen.inventory.get(slot);
+        seen.catalog.components(stack).attack_damage
+    };
+    assert_eq!((damage(1), damage(2)), (6.0, COMPONENTS.attack_damage));
+    stacks[2] = sword();
+    assert_eq!(show(senses, &[], &stacks, 9), 0);
+    assert_eq!(unsafe { &*senses }.inventory.get(2).components, None);
+    unsafe { ma_senses_free(senses) };
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn components_of_the_item_itself_are_not_kept() {
+    let senses = senses();
+    let mut stacks = vec![ItemStack::default(); 47];
+    stacks[1] = ItemStack {
+        item: 2,
+        components: 1,
+        ..sword()
+    };
+    assert_eq!(show(senses, &[], &stacks, 9), 0);
+    let seen = unsafe { &*senses };
+    assert_eq!(seen.inventory.get(1).components, None);
     unsafe { ma_senses_free(senses) };
 }
 
@@ -192,13 +255,17 @@ fn shows_what_the_host_wrote() {
 fn keeps_what_did_not_change() {
     let senses = senses();
     let mut stacks = vec![ItemStack::default(); 47];
-    stacks[1] = sword();
+    stacks[1] = ItemStack {
+        components: 1,
+        ..sword()
+    };
     let place = || {
         let seen = unsafe { &*senses };
-        let enchantments = seen.inventory.held().enchantments.as_ref();
+        let held = seen.inventory.held();
         let living = seen.entities[0].living.as_deref();
         (
-            enchantments.map(|all| all.as_ptr()),
+            held.enchantments.as_ref().map(|all| all.as_ptr()),
+            held.components.as_ref().map(Arc::as_ptr),
             living.map(|living| living as *const _),
         )
     };
@@ -220,8 +287,11 @@ fn refuses_what_is_not_there() {
     assert_eq!(show(senses, &[creeper(u32::MAX)], &stacks, 9), -2);
     assert_eq!(last_error(), "part of the equipment is missing");
     stacks[1] = sword();
-    assert_eq!(show(senses, &[], &stacks, 12), -2);
-    assert_eq!(last_error(), "12 is no enchantment");
+    assert_eq!(show(senses, &[], &stacks, 10), -2);
+    assert_eq!(last_error(), "10 is no enchantment");
+    stacks[1].components = 2;
+    assert_eq!(show(senses, &[], &stacks, 9), -2);
+    assert_eq!(last_error(), "part of the components is missing");
     unsafe { ma_senses_free(senses) };
     let error = new_catalog("air\nstone\n").expect_err("a name is missing");
     assert_eq!(error, "there are 2 names for 3 items");

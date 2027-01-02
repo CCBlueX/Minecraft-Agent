@@ -20,14 +20,11 @@
 package net.ccbluex.agent.natives
 
 import net.ccbluex.agent.navigation.PlaceableBlocks
-import net.ccbluex.agent.world.entity.Attributes
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.item.Item
 import java.lang.foreign.Arena
 import java.lang.foreign.MemorySegment
 import java.lang.foreign.ValueLayout.ADDRESS
 import java.lang.foreign.ValueLayout.JAVA_BYTE
-import java.lang.foreign.ValueLayout.JAVA_FLOAT
 import java.lang.foreign.ValueLayout.JAVA_INT
 import java.util.IdentityHashMap
 
@@ -63,8 +60,6 @@ internal class NativeCatalog(blocks: List<String>, entityTypes: List<String>) {
      */
     fun idOf(item: Item): Int = itemIds[item] ?: 0
 
-    fun item(id: Int): Item = items.getOrElse(id) { Item.AIR }
-
     /**
      * The number of an entity type, one past the last for one the game does not name.
      */
@@ -72,17 +67,12 @@ internal class NativeCatalog(blocks: List<String>, entityTypes: List<String>) {
 
     private fun write(item: Item, to: MemorySegment, offset: Long) {
         val stack = item.getDefaultInstance()
-        val hand = EquipmentSlot.MAINHAND
-        to.set(JAVA_INT, offset, stack.maxStackSize)
-        to.set(JAVA_INT, offset + 4, stack.maxDamage)
-        to.set(JAVA_FLOAT, offset + 8, stack.computeAttribute(Attributes.ATTACK_DAMAGE, 0.0, hand).toFloat())
-        to.set(JAVA_FLOAT, offset + 12, stack.computeAttribute(Attributes.ATTACK_SPEED, 0.0, hand).toFloat())
-        to.set(JAVA_BYTE, offset + 16, (stack.food?.nutrition ?: 0).toByte())
-        to.set(JAVA_BYTE, offset + 17, if (PlaceableBlocks.DEFAULT.isPlaceable(stack)) 1 else 0)
+        NativeComponents.write(stack, to, offset)
+        to.set(JAVA_BYTE, offset + 48, flag(PlaceableBlocks.DEFAULT.isPlaceable(stack)))
     }
 
     private companion object {
-        const val ITEM = 20L
+        const val ITEM = 52L
         val NEW = NativeLibrary.function(
             "ma_catalog_new", ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS, JAVA_INT, ADDRESS,
         )

@@ -20,7 +20,7 @@
 use crate::item::Inventory;
 use crate::math::BlockPos;
 use crate::skills::{Chests, Prey, Wanted};
-use crate::tests::item::{catalog, stack};
+use crate::tests::item::{altered, catalog, stack};
 use rstest::rstest;
 
 /// @agent claude-opus-5-6
@@ -49,6 +49,23 @@ fn the_wanted(#[case] name: &str, #[case] items: &[(&str, u32)], #[case] is_want
         wanted.wants(&inventory, catalog(), &stack(name, 1)),
         is_wanted
     );
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn what_saves_from_death_or_blocks_is_wanted() {
+    let mut inventory = Inventory::default();
+    let wanted = Wanted::default();
+    let charm = altered("stick", |stick| stick.protects_from_death = true);
+    for slot in 0..2 {
+        assert!(wanted.wants(&inventory, catalog(), &charm));
+        inventory.slots[slot] = charm.clone();
+    }
+    assert!(!wanted.wants(&inventory, catalog(), &charm));
+    let board = altered("stick", |stick| stick.blocks_attacks = true);
+    assert!(wanted.wants(&inventory, catalog(), &board));
+    inventory.slots[2] = board;
+    assert!(!wanted.wants(&inventory, catalog(), &stack("shield", 1)));
 }
 
 /// @agent claude-opus-5-6

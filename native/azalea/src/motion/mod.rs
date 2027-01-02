@@ -21,8 +21,8 @@ mod attributes;
 mod tick;
 mod traits;
 
-pub(crate) use attributes::AttributeValues;
 use attributes::update_attributes;
+pub(crate) use attributes::{AttributeValues, value};
 use azalea::app::{App, Plugin, Update};
 use azalea::attack::handle_attack_queued;
 use azalea::core::tick::GameTick;

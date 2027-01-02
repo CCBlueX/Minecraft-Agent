@@ -61,7 +61,7 @@ internal fun unseenBy(body: BotBody): List<String> {
     inventory.clear()
     return listOf(
         listOf("holds 3"),
-        listOf("3: diamond_sword", "count: 1, damage: 20", "[(Sharpness, 5)]"),
+        listOf("3: diamond_sword", "count: 1, damage: 20", "attack_damage: 14.25"),
         listOf("20: splash_potion", "kind: InstantHealth, amplifier: 1"),
         listOf("30: ender_pearl", "count: 12"),
         listOf("36: iron_boots"),

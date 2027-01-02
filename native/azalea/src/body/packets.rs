@@ -18,25 +18,51 @@
  */
 
 use super::catalog;
-use super::stacks::stack;
+use super::stacks::{component, stack};
+use azalea::Identifier;
+use azalea::buf::Ctx;
 use azalea::client_inventory::LastSentSelectedHotbarSlot;
+use azalea::connection::RawConnection;
 use azalea::ecs::prelude::*;
 use azalea::entity::EntityDataValue;
 use azalea::entity::indexing::EntityIdIndex;
-use azalea::entity::metadata::{AbstractLivingUsingItem, Sheep, SwellDir};
-use azalea::packet::game::ReceiveGamePacketEvent;
+use azalea::entity::metadata::{AbstractLivingUsingItem, SwellDir};
+use azalea::packet::game::{ReceiveGamePacketEvent, SendGamePacketEvent};
 use azalea::protocol::packets::game::c_animate::AnimationAction;
 use azalea::protocol::packets::game::c_merchant_offers::MerchantOffer;
+use azalea::protocol::packets::game::s_player_action::Action;
 use azalea::protocol::packets::game::{
-    ClientboundCooldown, ClientboundGamePacket, ClientboundSetEquipment,
+    ClientboundCooldown, ClientboundGamePacket, ClientboundSetEquipment, ServerboundGamePacket,
 };
+use azalea::protocol::write::serialize_packet;
 use azalea::registry::builtin::EntityKind;
 use azalea::registry::data::WorldClock;
-use azalea::registry::item::ItemComponentsExt;
-use azalea::registry::item::components::{AttackRange, EquipmentSlot};
+use azalea::registry::item;
+use azalea::registry::item::components::{AttackRange, EquipmentSlot, UseCooldown};
 use minecraft_agent::item::{Item, ItemStack, Offer};
 
 const SWING_TICKS: u8 = 6;
+
+/// Sends `packet`, a stab by the number the game has for it: azalea lacks the action before the last two.
+///
+/// @agent claude-opus-5-6
+pub(super) fn send(commands: &mut Commands, entity: Entity, packet: ServerboundGamePacket) {
+    match &packet {
+        ServerboundGamePacket::PlayerAction(action) if action.action == Action::Stab => {
+            commands.queue(move |world: &mut World| {
+                let connection = world.get_mut::<RawConnection>(entity);
+                let bytes = serialize_packet(Ctx::default(), &packet);
+                if let (Some(mut connection), Ok(mut bytes)) = (connection, bytes) {
+                    bytes[1] += 1;
+                    let _ = connection
+                        .net_conn()
+                        .map(|network| network.write_raw(&bytes));
+                }
+            });
+        }
+        _ => commands.trigger(SendGamePacketEvent::new(entity, packet)),
+    }
+}
 
 /// @agent claude-opus-5-6
 #[derive(Component, Debug, Default)]
@@ -53,20 +79,21 @@ impl Clock {
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Component, Debug, Default)]
-pub(crate) struct Cooldowns(Vec<(Item, u32)>);
+pub(crate) struct Cooldowns(Vec<(Identifier, u32)>);
 
 impl Cooldowns {
-    pub fn of(&self, item: Item) -> u32 {
-        let cooldown = self.0.iter().find(|(other, _)| *other == item);
+    pub fn of(&self, stack: &item::ItemStack) -> u32 {
+        let own = component::<UseCooldown>(stack);
+        let group = own.and_then(|cooldown| cooldown.cooldown_group.clone());
+        let group = group.unwrap_or_else(|| stack.kind().to_str().into());
+        let cooldown = self.0.iter().find(|(other, _)| *other == group);
         cooldown.map_or(0, |(_, ticks)| *ticks)
     }
 
-    fn start(&mut self, packet: &ClientboundCooldown) {
-        let group = packet.cooldown_group.to_string();
-        if let Some(item) = catalog().item(group.trim_start_matches("minecraft:")) {
-            self.0.retain(|(other, _)| *other != item);
-            self.0.push((item, packet.duration));
-        }
+    pub fn start(&mut self, packet: &ClientboundCooldown) {
+        self.0.retain(|(group, _)| *group != packet.cooldown_group);
+        self.0
+            .push((packet.cooldown_group.clone(), packet.duration));
     }
 
     fn tick(&mut self) {
@@ -91,7 +118,7 @@ fn offer(offer: &MerchantOffer) -> Offer {
     let price = f64::from(first.count);
     let demand = (price * f64::from(offer.demand) * f64::from(offer.price_multiplier)).floor();
     let facts = catalog().facts(Item(first.item as u16));
-    let max = facts.map_or(64, |facts| facts.max_stack) as i32;
+    let max = facts.map_or(64, |facts| facts.components.max_stack) as i32;
     let price = first.count + demand.max(0.0) as i32 + offer.special_price_diff;
     let first = ItemStack::new(Item(first.item as u16), price.clamp(1, max) as u32);
     let second = offer.cost_b.iter();
@@ -113,6 +140,7 @@ pub(crate) struct Looks {
     pub main_hand: ItemStack,
     pub attack_range: Option<AttackRange>,
     pub off_hand: ItemStack,
+    pub uses_off_hand: bool,
     pub hurt_time: u8,
     pub hurt_by: Option<i32>,
     pub owner: Option<i32>,
@@ -126,7 +154,7 @@ impl Looks {
     fn wear(&mut self, packet: &ClientboundSetEquipment) {
         for (slot, item) in &packet.slots.slots {
             if *slot == EquipmentSlot::Mainhand {
-                self.attack_range = item.get_component().cloned();
+                self.attack_range = component(item).cloned();
             }
             let place = match slot {
                 EquipmentSlot::Mainhand => &mut self.main_hand,
@@ -162,7 +190,6 @@ pub(crate) fn update_senses(
     mut bots: Query<(&EntityIdIndex, Option<&mut Clock>)>,
     mut noted: Query<(&mut Cooldowns, &mut Offers, &mut Fallen)>,
     mut looks: Query<&mut Looks>,
-    sheep: Query<(), With<Sheep>>,
     mut commands: Commands,
 ) {
     for event in packets.read() {
@@ -240,12 +267,22 @@ pub(crate) fn update_senses(
                 (packet.id, Box::new(|looks| looks.hurt_time = 10))
             }
             ClientboundGamePacket::SetEntityData(packet) => {
-                let wool = packet.packed_items.0.iter().find(|item| item.index == 18);
-                let Some(EntityDataValue::Byte(wool)) = wool.map(|item| &item.value) else {
-                    continue;
+                let flags = |index: u8| {
+                    let mut items = packet.packed_items.0.iter();
+                    items.find_map(|item| match item.value {
+                        EntityDataValue::Byte(flags) if item.index == index => Some(flags),
+                        _ => None,
+                    })
                 };
-                let color = Some(wool & 15);
-                (packet.id, Box::new(move |looks| looks.wool_color = color))
+                let (living, sheep) = (flags(8), flags(18));
+                if living.or(sheep).is_none() {
+                    continue;
+                }
+                let show = move |looks: &mut Looks| {
+                    looks.uses_off_hand = living.map_or(looks.uses_off_hand, |all| all & 2 != 0);
+                    looks.wool_color = sheep.map(|all| all & 15).or(looks.wool_color);
+                };
+                (packet.id, Box::new(show))
             }
             _ => continue,
         };
@@ -254,10 +291,6 @@ pub(crate) fn update_senses(
         let Some(entity) = entity else {
             continue;
         };
-        let is_data = matches!(&*event.packet, ClientboundGamePacket::SetEntityData(_));
-        if is_data && !sheep.contains(entity) {
-            continue;
-        }
         if let Ok(mut looks) = looks.get_mut(entity) {
             change(&mut looks);
         } else if let Ok(mut entity) = commands.get_entity(entity) {

@@ -44,7 +44,6 @@ import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffectInstance
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Pose
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.server.level.ServerPlayer
@@ -243,8 +242,7 @@ internal open class PlayerView(override val handle: McPlayer) : LivingEntityView
         override val foodLevel: Int get() = handle.foodData.foodLevel
     }
     override val cooldowns: ItemCooldowns = object : ItemCooldowns {
-        override fun isOnCooldown(item: Item): Boolean =
-            handle.cooldowns.isOnCooldown(item.toMinecraft().defaultInstance)
+        override fun isOnCooldown(stack: ItemStack): Boolean = handle.cooldowns.isOnCooldown(stack.toMinecraft())
     }
 
     override fun gameMode(): GameType? = handle.gameMode()?.toAgent()

@@ -19,7 +19,7 @@
 
 use crate::error::Error;
 use crate::registry::value;
-use minecraft_agent::item;
+use minecraft_agent::item::{self, Charge, EquipmentSlot};
 use std::sync::Arc;
 
 /// @agent claude-opus-5-6
@@ -56,14 +56,45 @@ pub struct ItemStack {
     pub damage: u32,
     pub enchantments: Span,
     pub effects: Span,
+    pub components: u32,
     pub item: u16,
     pub reserved: [u8; 2],
 }
 
 /// @agent claude-opus-5-6
+#[derive(Clone, Copy, Debug, Default)]
+#[repr(C)]
+pub struct Components {
+    pub max_stack: u32,
+    pub max_damage: u32,
+    pub attack_damage: f32,
+    pub attack_speed: f32,
+    pub minimum_attack_charge: f32,
+    pub armor: f32,
+    pub armor_toughness: f32,
+    pub disable_blocking_ticks: u16,
+    pub consume_ticks: u16,
+    pub charge_ticks: u16,
+    pub nutrition: u8,
+    pub flight_duration: u8,
+    pub slot: u8,
+    pub charge: u8,
+    pub is_piercing: u8,
+    pub blocks_attacks: u8,
+    pub is_glider: u8,
+    pub protects_from_death: u8,
+    pub can_always_eat: u8,
+    pub is_harmful: u8,
+    pub can_throw: u8,
+    pub reserved: [u8; 3],
+}
+
+/// @agent claude-opus-5-6
 #[derive(Clone, Copy)]
 pub struct Stacks<'a> {
+    pub catalog: &'a item::Catalog,
     pub stacks: &'a [ItemStack],
+    pub components: &'a [Components],
     pub enchantments: &'a [Enchantment],
     pub effects: &'a [Effect],
 }
@@ -99,6 +130,34 @@ impl TryFrom<&Effect> for item::Effect {
     }
 }
 
+impl From<&Components> for item::Components {
+    fn from(components: &Components) -> Self {
+        Self {
+            max_stack: components.max_stack.max(1),
+            max_damage: components.max_damage,
+            attack_damage: components.attack_damage,
+            attack_speed: components.attack_speed,
+            minimum_attack_charge: components.minimum_attack_charge,
+            is_piercing: components.is_piercing != 0,
+            disable_blocking_ticks: components.disable_blocking_ticks.into(),
+            blocks_attacks: components.blocks_attacks != 0,
+            armor: components.armor,
+            armor_toughness: components.armor_toughness,
+            slot: EquipmentSlot::from_repr(components.slot),
+            is_glider: components.is_glider != 0,
+            protects_from_death: components.protects_from_death != 0,
+            nutrition: components.nutrition,
+            can_always_eat: components.can_always_eat != 0,
+            is_harmful: components.is_harmful != 0,
+            consume_ticks: components.consume_ticks.into(),
+            charge_ticks: components.charge_ticks.into(),
+            charge: Charge::from_repr(components.charge),
+            can_throw: components.can_throw != 0,
+            flight_duration: components.flight_duration,
+        }
+    }
+}
+
 /// @agent claude-opus-5-6
 fn show_all<'a, T, R>(shown: &mut Option<Arc<[T]>>, all: &'a [R]) -> Result<(), Error>
 where
@@ -124,7 +183,20 @@ impl<'a> Stacks<'a> {
         shown.count = stack.count;
         shown.damage = stack.damage;
         show_all(&mut shown.enchantments, enchantments)?;
-        show_all(&mut shown.potion, effects)
+        show_all(&mut shown.effects, effects)?;
+        let Some(index) = stack.components.checked_sub(1) else {
+            shown.components = None;
+            return Ok(());
+        };
+        let components = self.components.get(index as usize);
+        let components = components.ok_or(Error::Range("components"))?.into();
+        let facts = self.catalog.facts(shown.item);
+        if facts.is_some_and(|facts| facts.components == components) {
+            shown.components = None;
+        } else if shown.components.as_deref() != Some(&components) {
+            shown.components = Some(Arc::new(components));
+        }
+        Ok(())
     }
 
     pub fn effects(&self, span: Span, shown: &mut Vec<item::Effect>) -> Result<(), Error> {

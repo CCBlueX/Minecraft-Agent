@@ -23,7 +23,6 @@ import net.ccbluex.agent.skills.Agent
 import net.ccbluex.agent.skills.SCRATCH_SLOT
 import net.ccbluex.agent.skills.bestSlot
 import net.ccbluex.agent.world.entity.Inventory
-import net.ccbluex.agent.world.item.Items
 
 /**
  * The built-in [Gear]: every [CHECK_TICKS] it puts on the best piece the inventory has where it beats the worn one,
@@ -60,9 +59,10 @@ internal class Wardrobe : Gear {
     }
 
     /**
-     * The next swap towards the strongest better armor piece, skipping slots wearing an elytra; null for none.
+     * The next swap towards the strongest better armor piece, skipping slots wearing what glides; null for none.
      *
      * @agent gemini-4-neon
+     * @agent claude-opus-5-6
      */
     private fun betterPiece(agent: Agent, inventory: Inventory): Pair<Int, Int>? {
         val player = agent.body.player
@@ -70,7 +70,7 @@ internal class Wardrobe : Gear {
             val stack = inventory.getItem(slot)
             val armorSlot = GearScore.armorSlot(stack) ?: return@filter false
             val worn = player.getItemBySlot(armorSlot)
-            !worn.`is`(Items.ELYTRA) && GearScore.armorScore(stack) > GearScore.armorScore(worn)
+            !worn.canGlideUsing(armorSlot) && GearScore.armorScore(stack) > GearScore.armorScore(worn)
         }.maxByOrNull { GearScore.armorScore(inventory.getItem(it)) } ?: return null
         val armorSlot = GearScore.armorSlot(inventory.getItem(bestSlot)) ?: return null
         return if (bestSlot < Inventory.SELECTION_SIZE) {

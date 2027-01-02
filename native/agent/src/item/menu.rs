@@ -42,7 +42,7 @@ pub enum Click {
 }
 
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Menu {
     pub kind: MenuKind,
     pub slots: Vec<ItemStack>,

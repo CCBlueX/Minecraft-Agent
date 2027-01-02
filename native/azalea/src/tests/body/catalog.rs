@@ -54,5 +54,6 @@ fn recipes_name_real_items() {
         assert_ne!(catalog.recipes().of(item(name)).count(), 0, "{name}");
     }
     let bread = catalog.facts(item("bread")).expect("bread");
+    let bread = &bread.components;
     assert_eq!((bread.nutrition, bread.max_stack), (5, 64));
 }

@@ -19,6 +19,7 @@
 
 mod bot;
 mod catalog;
+mod components;
 mod digging;
 mod entities;
 mod hud;

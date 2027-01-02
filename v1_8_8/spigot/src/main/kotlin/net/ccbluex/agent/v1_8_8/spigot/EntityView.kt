@@ -44,7 +44,6 @@ import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffectInstance
 import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.entity.Pose
-import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.minecraft.server.v1_8_R3.EntityFishingHook
 import net.minecraft.server.v1_8_R3.EntityHorse
@@ -268,7 +267,7 @@ internal class PlayerView(override val handle: EntityHuman) : LivingEntityView(h
         override val foodLevel: Int get() = handle.foodData.foodLevel
     }
     override val cooldowns: ItemCooldowns = object : ItemCooldowns {
-        override fun isOnCooldown(item: Item): Boolean = false
+        override fun isOnCooldown(stack: ItemStack): Boolean = false
     }
     override fun gameMode(): GameType? = (handle as? EntityPlayer)?.playerInteractManager?.gameMode?.let {
         when (it) {

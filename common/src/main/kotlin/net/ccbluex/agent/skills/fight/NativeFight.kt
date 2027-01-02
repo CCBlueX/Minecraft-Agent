@@ -18,8 +18,6 @@
  */
 package net.ccbluex.agent.skills.fight
 
-import net.ccbluex.agent.math.BlockPos
-import net.ccbluex.agent.math.Vec3
 import net.ccbluex.agent.natives.LiveBlocks
 import net.ccbluex.agent.natives.NativeActions
 import net.ccbluex.agent.natives.NativeCandidate
@@ -40,6 +38,7 @@ import net.ccbluex.agent.world.BlockHitResult
 import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.EndCrystal
 import net.ccbluex.agent.world.entity.Entity
+import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
@@ -171,7 +170,8 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
         val stacks = (0..Inventory.SLOT_OFFHAND).map(player.inventory::getItem)
         fun has(matches: (ItemStack) -> Boolean) = stacks.any(matches)
         return has { it.isSpear } || has { it.isOf(Items.TNT_MINECART) } && Skill.CART_BOMB in rules.skills ||
-            has { it.isOf(Items.ELYTRA) } && has { it.isOf(Items.FIREWORK_ROCKET) } && Skill.ROCKET in rules.skills
+            has { it.canGlideUsing(EquipmentSlot.CHEST) } && has { it.isOf(Items.FIREWORK_ROCKET) } &&
+            Skill.ROCKET in rules.skills
     }
 
     private fun fight(agent: Agent, blocks: LiveBlocks) {
@@ -272,8 +272,7 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
 
     override fun isOpponent(entity: Int): Boolean = entity in opponents
 
-    override fun isCooling(item: Int): Boolean =
-        registry?.let { player.cooldowns.isOnCooldown(it.catalog.item(item)) } == true
+    override fun isCooling(slot: Int): Boolean = player.cooldowns.isOnCooldown(player.inventory.getItem(slot))
 
     override fun select(slot: Int) {
         held = slot
@@ -303,9 +302,11 @@ internal class NativeFight(private val kotlin: BuiltInFight) : RuledFight, Nativ
         }
     }
 
+    /** @agent claude-opus-5-6 */
     private fun ItemStack.isHeldToUse(): Boolean = when {
         isOf(Items.MUSHROOM_STEW) -> !rules.instantSoup
-        else -> isSword || isOf(Items.SHIELD) || isOf(Items.BOW) || food != null
+        isSword || isOf(Items.BOW) || blocksAttacks || canThrow || consumeTicks > 0 -> true
+        else -> chargeTicks > 0 && chargedProjectiles.isEmpty()
     }
 
     override fun useItemOn(hit: BlockHitResult): Boolean =

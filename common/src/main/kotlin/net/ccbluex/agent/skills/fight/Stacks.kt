@@ -20,46 +20,34 @@
 package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.math.BlockPos
+import net.ccbluex.agent.skills.attackSpeed
+import net.ccbluex.agent.skills.isWeapon
 import net.ccbluex.agent.world.EmptyBlockGetter
 import net.ccbluex.agent.world.block.BlockKind
 import net.ccbluex.agent.world.block.Blocks
-import net.ccbluex.agent.world.entity.Attributes
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.item.Enchantment
-import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 
-
-private val SWORDS = setOf(
-    Items.WOODEN_SWORD, Items.STONE_SWORD, Items.COPPER_SWORD, Items.GOLDEN_SWORD, Items.IRON_SWORD,
-    Items.DIAMOND_SWORD, Items.NETHERITE_SWORD,
-)
-private val AXES = setOf(
-    Items.WOODEN_AXE, Items.STONE_AXE, Items.COPPER_AXE, Items.GOLDEN_AXE, Items.IRON_AXE, Items.DIAMOND_AXE,
-    Items.NETHERITE_AXE,
-)
-private val SPEARS = setOf(
-    Items.WOODEN_SPEAR, Items.STONE_SPEAR, Items.COPPER_SPEAR, Items.GOLDEN_SPEAR, Items.IRON_SPEAR,
-    Items.DIAMOND_SPEAR, Items.NETHERITE_SPEAR,
-)
-private val SHOVELS = setOf(
-    Items.WOODEN_SHOVEL, Items.STONE_SHOVEL, Items.COPPER_SHOVEL, Items.GOLDEN_SHOVEL, Items.IRON_SHOVEL,
-    Items.DIAMOND_SHOVEL, Items.NETHERITE_SHOVEL,
-)
 
 /**
  * Blocks that are no use for building: blasts, light and what a skill places on purpose.
  */
 private val NOT_FOR_BUILDING = setOf(Blocks.OBSIDIAN, Blocks.RESPAWN_ANCHOR, Blocks.GLOWSTONE, Blocks.TNT)
 
-internal val ItemStack.isSword: Boolean get() = item in SWORDS
-internal val ItemStack.isAxe: Boolean get() = item in AXES
-internal val ItemStack.isBlade: Boolean get() = isSword || isAxe
-internal val ItemStack.isSpear: Boolean get() = item in SPEARS
-internal val ItemStack.isShovel: Boolean get() = item in SHOVELS
+internal val ItemStack.isSword: Boolean get() = `is`(ItemTags.SWORDS)
+internal val ItemStack.isAxe: Boolean get() = `is`(ItemTags.AXES)
+internal val ItemStack.isSpear: Boolean get() = `is`(ItemTags.SPEARS)
+
+/**
+ * Whether it hits harder than a bare hand without being a spear, a mace or a tool for something else.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val ItemStack.isBlade: Boolean get() = isWeapon && !isSpear && !`is`(Items.MACE)
 
 /**
  * A full block without gravity to bridge, wall and pillar with.
@@ -84,31 +72,25 @@ internal fun ItemStack.splashes(effect: MobEffect): Boolean {
 }
 
 /**
- * Which weapon the fight holds between skills: a sword or spear first, then an axe or mace, then a shovel; 0 for
- * anything else.
+ * Which weapon the fight holds between skills: 3 for a sword, a spear and what else hits hard, 2 for an axe or mace,
+ * 1 for a tool, 0 for what hits no harder than a bare hand.
+ *
+ * @agent claude-opus-5-6
  */
 internal val ItemStack.weaponRank: Int
     get() = when {
-        isEmpty -> 0
-        isSword || isSpear -> 3
+        attackDamage <= 0f -> 0
+        !isWeapon -> 1
         isAxe || `is`(Items.MACE) -> 2
-        isShovel -> 1
-        else -> 0
+        else -> 3
     }
 
 /**
- * Damage per second of full-charge hits with this item under 1.9 rules, from its attack damage and speed, sharpness
- * included: a wooden sword's 6.4 loses to a stone axe's 7.2, a diamond sword's 11.2 beats a diamond axe's 9.
+ * Damage per second of charged hits with this item under 1.9 rules: a wooden sword's 6.4 loses to a stone axe's 7.2,
+ * a diamond sword's 11.2 beats a diamond axe's 9.
  *
  * @agent claude-opus-5-5
+ * @agent claude-opus-5-6
  */
 internal val ItemStack.damagePerSecond: Double
-    get() {
-        val sharpness = enchantLevel(Enchantments.SHARPNESS)
-        val damage = computeAttribute(Attributes.ATTACK_DAMAGE, BASE_ATTACK_DAMAGE, EquipmentSlot.MAINHAND) +
-            if (sharpness > 0) 0.5 + 0.5 * sharpness else 0.0
-        return damage * computeAttribute(Attributes.ATTACK_SPEED, BASE_ATTACK_SPEED, EquipmentSlot.MAINHAND)
-    }
-
-private const val BASE_ATTACK_DAMAGE = 1.0
-private const val BASE_ATTACK_SPEED = 4.0
+    get() = attackDamage * attackSpeed

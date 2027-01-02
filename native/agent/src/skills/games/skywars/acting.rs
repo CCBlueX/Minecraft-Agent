@@ -81,7 +81,9 @@ impl Campaign<'_> {
                 let (aim, pearl) = agent.read(|body| {
                     let pearl = Pearl::new(body, terrain.region());
                     let all = body.catalog().items(|name| name == "ender_pearl");
-                    let is_ready = target.on_ground && body.cooldown(all[0]) == 0;
+                    let slot = body.inventory().slot_of(&all);
+                    let is_ready =
+                        target.on_ground && slot.is_some_and(|slot| body.cooldown(slot) == 0);
                     (pearl.to(target.pos).filter(|_| is_ready), all)
                 });
                 if let Some(aim) = aim.filter(|_| agent.hold(&pearl)) {
@@ -90,7 +92,7 @@ impl Campaign<'_> {
                     let is_aimed = agent.read(|body| {
                         let pearl = Pearl::new(body, terrain.region());
                         let landing = pearl.landing(body.rotation(), target.pos.y);
-                        let held = body.catalog().kind(body.inventory().held().item);
+                        let held = body.catalog().kind(body.inventory().held());
                         let is_there = landing.is_some_and(|at| Pearl::is_at(at, target.pos));
                         is_there && held == ItemKind::EnderPearl
                     });

@@ -17,8 +17,8 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
+use crate::Sidebar;
 use crate::body::Hud;
-use crate::{Sidebar, body::Cooldowns};
 use azalea::FormattedText;
 use azalea::core::objectives::ObjectiveCriteria;
 use azalea::protocol::packets::game::c_set_display_objective::DisplaySlot;
@@ -31,7 +31,6 @@ use azalea::protocol::packets::game::{
     ClientboundSetObjective, ClientboundSetPlayerTeam, ClientboundSetScore,
     ClientboundSetTitleText,
 };
-use minecraft_agent::item::Item;
 
 /// @agent claude-opus-5-6
 fn score(owner: &str, score: u32) -> ClientboundGamePacket {
@@ -96,5 +95,4 @@ fn the_sidebar_shows_what_the_server_sent() {
         lines: vec!["three".into(), "Kills: one!".into()],
     };
     assert_eq!(hud.sidebar(), Some(sidebar));
-    assert_eq!(Cooldowns::default().of(Item(1)), 0);
 }

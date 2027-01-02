@@ -203,11 +203,7 @@ impl<S: Stack, F: Fn(&S) -> u32> Table<'_, S, F> {
 
 impl Menu {
     pub fn click(&mut self, click: Click, catalog: &Catalog) {
-        let max = |stack: &ItemStack| {
-            catalog
-                .facts(stack.item)
-                .map_or(64, |facts| facts.max_stack)
-        };
+        let max = |stack: &ItemStack| catalog.components(stack).max_stack;
         simulate_click(self.kind, &mut self.slots, &mut self.carried, click, max);
     }
 }

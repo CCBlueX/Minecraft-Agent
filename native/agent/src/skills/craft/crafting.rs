@@ -53,7 +53,7 @@ impl Agent {
     async fn make(&self, recipe: &Recipe, crafts: u32, name: &Arc<str>) -> Result<(), Obstacle> {
         let max = self.read(|body| {
             let facts = body.catalog().facts(recipe.result);
-            facts.map_or(1, |facts| facts.max_stack)
+            facts.map_or(1, |facts| facts.components.max_stack)
         });
         let mut left = crafts;
         while left > 0 {

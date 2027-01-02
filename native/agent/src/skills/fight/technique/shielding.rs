@@ -100,8 +100,8 @@ fn is_shot_at(scene: &Scene) -> bool {
 
 impl Guard {
     fn is_wanted(&self, scene: &Scene) -> bool {
-        let has_shield = scene.off_hand() == ItemKind::Shield || scene.has(ItemKind::Shield);
-        if !has_shield || scene.is_cooling(ItemKind::Shield) {
+        let is_up = |slot: usize| scene.body.cooldown(slot) == 0;
+        if !scene.shield().is_some_and(is_up) {
             return false;
         }
         let is_near = scene.opponents().any(|other| other.distance <= 6.0);
@@ -110,7 +110,7 @@ impl Guard {
         if scene.rules.always_guards {
             return is_near || is_shot_at(scene);
         }
-        let is_ready = is_old || strength >= scene.striking.threshold - 0.04;
+        let is_ready = is_old || strength >= scene.threshold() - 0.04;
         let hits_back =
             scene.tick <= scene.striking.hit_back_until && (is_old || strength >= 0.848);
         if hits_back || is_ready && scene.target.distance <= scene.reach() {
@@ -124,10 +124,10 @@ impl Guard {
         let is_late = !is_raised && !scene.rules.has_old_combat && strength >= 0.6;
         let range = if is_raised { 6.0 } else { 5.5 };
         let knows_axes = scene.skill_level.technique >= 1.0;
-        scene.off_hand() == ItemKind::Shield
+        scene.shield() == Some(OFFHAND)
             && !is_late
             && scene.opponents().any(|other| {
-                let breaks = knows_axes && other.main_hand == ItemKind::Axe;
+                let breaks = knows_axes && other.disables_blocking;
                 other.distance <= range && !breaks && other.faces(scene.eye, 55.0)
             })
     }
@@ -135,10 +135,13 @@ impl Guard {
 
 /// @agent claude-opus-5-6
 fn raise_shield(scene: &mut Scene) {
-    let hand = match scene.off_hand() {
-        ItemKind::Shield => Hand::Off,
-        _ if scene.hold(ItemKind::Shield) => Hand::Main,
-        _ => return,
+    let hand = match scene.shield() {
+        Some(OFFHAND) => Hand::Off,
+        Some(slot) => {
+            scene.hold_slot(slot);
+            Hand::Main
+        }
+        None => return,
     };
     scene.body.use_item(hand);
 }
@@ -182,7 +185,7 @@ impl Technique for ShieldBreak {
 
     fn can_use(&mut self, scene: &mut Scene) -> bool {
         let target = scene.target;
-        target.is_blocking() && scene.has(ItemKind::Axe) && scene.can_strike(&target)
+        target.is_blocking && scene.shield_breaker().is_some() && scene.can_strike(&target)
     }
 
     fn start(&mut self, scene: &mut Scene) {
@@ -193,9 +196,9 @@ impl Technique for ShieldBreak {
     fn tick(&mut self, scene: &mut Scene) -> bool {
         scene.holds_attack = true;
         if let Some(struck_at) = self.struck_at {
-            return scene.target.is_blocking() && scene.tick - struck_at < 2;
+            return scene.target.is_blocking && scene.tick - struck_at < 2;
         }
-        scene.hold(ItemKind::Axe);
+        scene.hold_shield_breaker();
         if scene.target.distance > scene.reach() {
             return false;
         }

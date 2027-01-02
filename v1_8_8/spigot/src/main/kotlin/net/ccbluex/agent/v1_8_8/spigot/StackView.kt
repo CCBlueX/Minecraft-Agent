@@ -31,10 +31,14 @@ import net.ccbluex.agent.world.item.Item
 import net.ccbluex.agent.world.item.ItemStack
 import net.ccbluex.agent.world.item.UseEffects
 import net.minecraft.server.v1_8_R3.EnchantmentManager
+import net.minecraft.server.v1_8_R3.EnumAnimation
+import net.minecraft.server.v1_8_R3.EnumMonsterType
 import net.minecraft.server.v1_8_R3.ItemArmor
+import net.minecraft.server.v1_8_R3.ItemFish
 import net.minecraft.server.v1_8_R3.ItemFood
 import net.minecraft.server.v1_8_R3.ItemGoldenApple
 import net.minecraft.server.v1_8_R3.ItemPotion
+import net.minecraft.server.v1_8_R3.Items
 import net.minecraft.server.v1_8_R3.MobEffectList
 import net.minecraft.server.v1_8_R3.ItemStack as McItemStack
 
@@ -110,7 +114,7 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
                 base + handle.B().get(ATTACK_DAMAGE).filter { it.c() == 0 }.sumOf { it.d() }
             }
         }
-        ARMOR_ATTRIBUTE -> {
+        Attributes.ARMOR -> {
             val armor = handle.item as? ItemArmor
             if (armor == null || slot != equipmentSlot) base else base + armor.c
         }
@@ -128,6 +132,24 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     override val useEffects: UseEffects get() = UseEffects.DEFAULT
 
+    override val consumeTicks: Int
+        get() = when (handle.m()) {
+            EnumAnimation.EAT, EnumAnimation.DRINK -> if (isSplash) 0 else handle.l()
+            else -> 0
+        }
+
+    private val isSplash: Boolean get() = handle.item is ItemPotion && ItemPotion.f(handle.data)
+
+    override val isHarmful: Boolean
+        get() = handle.item in HARMFUL || handle.item === Items.FISH && handle.data == PUFFERFISH
+
+    override val attackDamage: Float
+        get() {
+            val damage = computeAttribute(Attributes.ATTACK_DAMAGE, 1.0, EquipmentSlot.MAINHAND).toFloat() +
+                EnchantmentManager.a(handle, EnumMonsterType.UNDEFINED)
+            return if (damage > 1f) damage else 0f
+        }
+
     override val fireworkFlightDuration: Int? get() = null
 
     override val dyedColor: Int?
@@ -142,7 +164,9 @@ internal class StackView(val handle: McItemStack) : ItemStack() {
 
     companion object {
         private const val ATTACK_DAMAGE = "generic.attackDamage"
-        private val ARMOR_ATTRIBUTE = Attribute.of("armor")
+        private val PUFFERFISH = ItemFish.EnumFish.PUFFERFISH.a()
+        private val HARMFUL =
+            setOf(Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO, Items.CHICKEN)
 
         private val ENCHANTMENTS = mapOf(
             "minecraft:protection" to 0, "minecraft:fire_protection" to 1, "minecraft:feather_falling" to 2,

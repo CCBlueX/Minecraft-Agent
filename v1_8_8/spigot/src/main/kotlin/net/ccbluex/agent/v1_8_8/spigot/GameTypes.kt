@@ -71,6 +71,7 @@ import net.minecraft.server.v1_8_R3.ItemBlock
 import net.minecraft.server.v1_8_R3.ItemBoat
 import net.minecraft.server.v1_8_R3.ItemHoe
 import net.minecraft.server.v1_8_R3.ItemPickaxe
+import net.minecraft.server.v1_8_R3.ItemSpade
 import net.minecraft.server.v1_8_R3.ItemSword
 import net.minecraft.server.v1_8_R3.Material
 import java.util.IdentityHashMap
@@ -189,11 +190,13 @@ internal object GameTypes {
         when (item) {
             is ItemSword -> add(ItemTags.SWORDS)
             is ItemAxe -> add(ItemTags.AXES)
+            is ItemSpade -> add(ItemTags.SHOVELS)
             is ItemPickaxe -> add(ItemTags.PICKAXES)
             is ItemHoe -> add(ItemTags.HOES)
             is ItemBed -> add(ItemTags.BEDS)
             is ItemBoat -> add(ItemTags.BOATS)
         }
+        if (item === McItems.ARROW) add(ItemTags.ARROWS)
         val block = (item as? ItemBlock)?.d()
         if (block is BlockLogAbstract) add(ItemTags.LOGS)
         if (block is BlockWood) add(ItemTags.PLANKS)

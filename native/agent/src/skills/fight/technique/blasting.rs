@@ -20,7 +20,7 @@
 use super::placing::{is_air, towards};
 use super::shielding::faces;
 use super::{Profile, Skill, Technique};
-use crate::item::ItemKind;
+use crate::item::{ItemKind, MAIN};
 use crate::math::{Aabb, BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::Rotation;
 use crate::skills::Pace;
@@ -166,8 +166,8 @@ impl Crystal {
             return true;
         }
         let target = scene.target;
-        if self.is_wary && target.is_blocking() && faces(&target, pos) {
-            if scene.hold(ItemKind::Axe) {
+        if self.is_wary && target.is_blocking && faces(&target, pos) {
+            if scene.hold_shield_breaker() {
                 self.is_breaking_shield = true;
                 if scene.can_strike(&target) {
                     scene.strike(target.id);
@@ -395,8 +395,9 @@ impl Technique for Anchor {
 
 impl Scene<'_> {
     pub fn has_blade(&self) -> bool {
-        self.find(|kind, _| matches!(kind, ItemKind::Sword | ItemKind::Axe))
-            .is_some()
+        let is_thrown = |slot: usize| self.kind(slot) == ItemKind::Trident;
+        MAIN.into_iter()
+            .any(|slot| self.is_blade(slot) && !is_thrown(slot))
     }
 
     pub(super) fn feet(&self) -> BlockPos {

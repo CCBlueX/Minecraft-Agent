@@ -18,7 +18,7 @@
  */
 
 use super::{Hostile, Menace, way_out};
-use crate::item::Item;
+use crate::item::{Item, ItemStack};
 use crate::math::{BlockPos, DVec3};
 use crate::pathfinder::route::Near;
 use crate::skills::gather::Prey;
@@ -141,7 +141,7 @@ impl Agent {
     fn is_armed(&self) -> bool {
         self.read(|body| {
             let mut carried = body.inventory().carried();
-            carried.any(|(_, stack)| weapon_score(stack, body.catalog()) >= 4.0)
+            carried.any(|(_, stack)| weapon_score(stack, body.catalog()) > 3.9)
         })
     }
 
@@ -186,10 +186,7 @@ impl Agent {
             let vitals = body.vitals();
             let catalog = body.catalog();
             let mut carried = body.inventory().carried();
-            let has_food = carried.any(|(_, stack)| {
-                let facts = catalog.facts(stack.item);
-                facts.is_some_and(|facts| facts.nutrition > 1)
-            });
+            let has_food = carried.any(|(_, stack)| catalog.components(stack).nutrition > 1);
             let is_up = vitals.is_alive() && !vitals.is_sleeping;
             (vitals.health, vitals.food_level, is_up, has_food)
         });
@@ -348,12 +345,12 @@ impl Agent {
 
     pub(in crate::skills) fn hold_weapon(&self) {
         let weapon = self.read(|body| {
-            let inventory = body.inventory();
-            let best = inventory.best_slot(|stack| weapon_score(stack, body.catalog()));
-            best.map(|slot| inventory.get(slot).item)
+            let catalog = body.catalog();
+            let score = |stack: &ItemStack| weapon_score(stack, catalog);
+            body.inventory().best_slot(score)
         });
         if let Some(weapon) = weapon {
-            self.hold(&[weapon]);
+            self.hold_slot(weapon);
         }
     }
 }

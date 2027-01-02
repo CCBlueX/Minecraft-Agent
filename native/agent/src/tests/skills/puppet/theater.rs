@@ -64,7 +64,12 @@ impl Theater {
             destroying: None,
             stall: None,
             reach: 4.5,
-            attack_reach: AttackReach { min: 0.0, max: 3.0 },
+            attack_reach: AttackReach {
+                min: 0.0,
+                max: 3.0,
+                margin: 0.0,
+            },
+            attack_strength: 1.0,
         };
         Self {
             agent: Agent::new(puppet),

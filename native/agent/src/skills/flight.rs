@@ -22,7 +22,7 @@ use super::danger::Afloat;
 use super::farm::can_see_sky;
 use super::job::Computing;
 use super::{Agent, Hand, Obstacle, armor_score};
-use crate::item::{Click, EquipmentSlot, Item};
+use crate::item::{Click, EquipmentSlot, Item, ItemStack};
 use crate::math::{BlockPos, DVec3, IVec3, block_pos};
 use crate::navigation::{Ending, Flying, Gliding};
 use crate::pathfinder::route::{Goal, Near};
@@ -157,9 +157,9 @@ impl Agent {
             return self.fly(target).await;
         }
         let chestplate = self.wear_elytra()?;
-        let ended = self.glide(target, chestplate).await;
+        let ended = self.glide(target, chestplate.as_ref()).await;
         if let Some(chestplate) = chestplate {
-            self.wear(chestplate);
+            self.wear(|stack| stack.is_same(&chestplate));
         }
         ended
     }
@@ -209,7 +209,11 @@ impl Agent {
         }
     }
 
-    async fn glide(&self, target: BlockPos, chestplate: Option<Item>) -> Result<(), Obstacle> {
+    async fn glide(
+        &self,
+        target: BlockPos,
+        chestplate: Option<&ItemStack>,
+    ) -> Result<(), Obstacle> {
         self.tasks(|tasks| {
             if tasks.position::<Afloat>().is_none() {
                 tasks.push(Afloat);
@@ -297,27 +301,26 @@ impl Agent {
         }
     }
 
-    fn wear_elytra(&self) -> Result<Option<Item>, Obstacle> {
-        let missing = || Obstacle::Missing("elytra".into());
-        let elytra = self.catalog().item("elytra").ok_or_else(missing)?;
+    fn wear_elytra(&self) -> Result<Option<ItemStack>, Obstacle> {
+        let catalog = self.catalog();
+        let is_glider = |stack: &ItemStack| catalog.components(stack).is_glider;
         let worn = self.read(|body| {
-            let stack = body.inventory().get(EquipmentSlot::Chest.index());
-            let is_armor = armor_score(stack, body.catalog()).is_some();
-            (stack.item, is_armor)
+            let chest = EquipmentSlot::Chest.index();
+            body.inventory().get(chest).clone()
         });
-        if worn.0 == elytra {
+        if is_glider(&worn) {
             return Ok(None);
         }
         self.close_menu();
-        match self.wear(elytra) {
-            true => Ok(worn.1.then_some(worn.0)),
-            false => Err(missing()),
+        match self.wear(is_glider) {
+            true => Ok(Some(worn).filter(|worn| armor_score(worn, &catalog).is_some())),
+            false => Err(Obstacle::Missing("elytra".into())),
         }
     }
 
-    fn doff_elytra(&self, chestplate: Option<Item>) {
+    fn doff_elytra(&self, chestplate: Option<&ItemStack>) {
         self.close_menu();
-        if !chestplate.is_some_and(|chestplate| self.wear(chestplate)) {
+        if !chestplate.is_some_and(|chestplate| self.wear(|stack| stack.is_same(chestplate))) {
             self.act(|body| {
                 let slot = body.menu().slot_of(EquipmentSlot::Chest.index());
                 body.click(Click::QuickMove(slot));
@@ -325,9 +328,10 @@ impl Agent {
         }
     }
 
-    fn wear(&self, item: Item) -> bool {
+    fn wear(&self, is_wanted: impl Fn(&ItemStack) -> bool) -> bool {
         self.act(|body| {
-            let Some(slot) = body.inventory().slot_of(&[item]) else {
+            let wanted = |(slot, stack)| is_wanted(stack).then_some(slot);
+            let Some(slot) = body.inventory().carried().find_map(wanted) else {
                 return false;
             };
             let menu = body.menu();

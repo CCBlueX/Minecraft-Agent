@@ -19,7 +19,7 @@
 
 use super::packets::{Fallen, Looks};
 use super::stacks::{attack_reach, stack};
-use super::{Hud, Limbs, catalog, limbs::effects};
+use super::{Hud, Limbs, limbs::effects};
 use crate::motion::AttributeValues;
 use crate::navigation::Navigation;
 use crate::vec::dvec3;
@@ -36,7 +36,6 @@ use azalea::entity::{
 };
 use azalea::local_player::TabList;
 use azalea::player::GameProfileComponent;
-use minecraft_agent::item::{ItemKind, ItemStack};
 use minecraft_agent::math::Aabb;
 use minecraft_agent::navigation::Rotation;
 use minecraft_agent::skills::{self, Hand, Living, Profile, Screen};
@@ -69,16 +68,6 @@ pub(crate) struct Seen {
     is_living: Has<AbstractLiving>,
 }
 
-/// @agent claude-opus-5-6
-fn has_use(stack: &ItemStack) -> bool {
-    use ItemKind::{Bow, Crossbow, GoldenApple, Shield, Spear, Trident};
-    let kind = catalog().kind(stack.item);
-    matches!(
-        kind,
-        Bow | Crossbow | GoldenApple | Shield | Spear | Trident
-    )
-}
-
 impl SeenItem<'_, '_> {
     fn game_mode(&self, players: Option<&TabList>) -> Option<GameMode> {
         let profile = &self.profile?.0;
@@ -89,9 +78,8 @@ impl SeenItem<'_, '_> {
     fn living(&self, players: Option<&TabList>) -> Living {
         let looks = self.looks.cloned().unwrap_or_default();
         let health = self.health.map_or(0.0, |health| **health);
-        let is_shield = |stack: &ItemStack| catalog().kind(stack.item) == ItemKind::Shield;
         let is_using = self.is_using_item.is_some_and(|is_using| **is_using);
-        let used_hand = match is_shield(&looks.off_hand) && !has_use(&looks.main_hand) {
+        let used_hand = match looks.uses_off_hand {
             true => Hand::Off,
             false => Hand::Main,
         };
@@ -107,7 +95,7 @@ impl SeenItem<'_, '_> {
             swell: looks.swell,
             is_baby: self.is_baby.is_some_and(|is_baby| **is_baby),
             is_sheared: self.is_sheared.is_some_and(|is_sheared| **is_sheared),
-            wool_color: looks.wool_color,
+            wool_color: looks.wool_color.filter(|_| self.is_sheared.is_some()),
             armor: looks.armor,
             attack_reach: attack_reach(
                 looks.attack_range.as_ref(),

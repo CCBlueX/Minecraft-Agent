@@ -63,7 +63,7 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
         val target = fight.target ?: return false
         val dist = fight.distance()
         if (dist > RANGE) return false
-        val safeHp = fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) ||
+        val safeHp = fight.hands.offHand.protectsFromDeath ||
             Striking.life(fight.player) > SELF_BLAST_MIN_HP
         if (!safeHp) return false
         if (existing(fight) != null) return true
@@ -219,11 +219,11 @@ internal class Crystal : Technique(Skill.CRYSTAL, 45, 16) {
     }
 
     private fun breakShieldForBlast(fight: BuiltInFight, target: LivingEntity) {
-        if (!Shielding.holdAxe(fight)) return
+        if (!Shielding.holdShieldBreaker(fight)) return
         axing = true
         if (fight.inReach(target) && fight.aimedAt(target)) {
             fight.strike(target)
-            if (!Shielding.targetBlocking(fight)) fight.stunUntil = fight.tick + Shielding.STUN_TICKS
+            if (!Shielding.targetBlocking(fight)) Shielding.stun(fight)
         }
     }
 

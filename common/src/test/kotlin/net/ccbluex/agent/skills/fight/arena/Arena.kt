@@ -26,7 +26,6 @@ import net.ccbluex.agent.natives.copyAtOnce
 import net.ccbluex.agent.pathfinder.TestLevel
 import net.ccbluex.agent.pathfinder.TestWorld
 import net.ccbluex.agent.skills.Agent
-import net.ccbluex.agent.skills.fight.isAxe
 import net.ccbluex.agent.skills.fight.isSword
 import net.ccbluex.agent.skills.games.GameMode
 import net.ccbluex.agent.skills.games.RoundSenses
@@ -201,8 +200,8 @@ internal class Arena(private val scenario: Scenario, seed: Long) {
         val body = target.handle
         if (!target.isAlive || attacker != null && attacker !== target && attacker.side === target.side) return false
         if (from != null && target.isBlocking && facesPoint(target, from)) {
-            attacker?.takeIf { it.player.mainHandItem.isAxe }?.let {
-                body.cooldowns.addCooldown(body.useItem, 100)
+            attacker?.player?.mainHandItem?.disableBlockingTicks?.takeIf { it > 0 }?.let { ticks ->
+                body.cooldowns.addCooldown(body.useItem, ticks)
                 target.releaseUsingItem()
             }
             target.damaged(attacker)

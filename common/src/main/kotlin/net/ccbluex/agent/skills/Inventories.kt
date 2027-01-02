@@ -21,8 +21,11 @@ package net.ccbluex.agent.skills
 
 import net.ccbluex.agent.navigation.PlaceableBlocks
 import net.ccbluex.agent.tick.tickConditional
+import net.ccbluex.agent.world.entity.Attributes
+import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.ItemTags
 import net.ccbluex.agent.world.item.Items
 
 /**
@@ -42,6 +45,25 @@ internal val CARRIED_SLOTS: IntArray = IntArray(Inventory.INVENTORY_SIZE) { it }
  */
 internal val ItemStack.isGoldenApple: Boolean
     get() = `is`(Items.GOLDEN_APPLE) || `is`(Items.ENCHANTED_GOLDEN_APPLE)
+
+/**
+ * Attacks a second with it in the main hand.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val ItemStack.attackSpeed: Double
+    get() = computeAttribute(Attributes.ATTACK_SPEED, 4.0, EquipmentSlot.MAINHAND)
+
+/**
+ * Whether it hits harder than a bare hand, and a tool for digging harder than others of its kind.
+ *
+ * @agent claude-opus-5-6
+ */
+internal val ItemStack.isWeapon: Boolean
+    get() {
+        val digs = `is`(ItemTags.PICKAXES) || `is`(ItemTags.SHOVELS) || `is`(ItemTags.HOES)
+        return attackDamage > if (digs) item.getDefaultInstance().attackDamage else 0f
+    }
 
 /**
  * Whether at least part of [stack] fits into the main inventory.

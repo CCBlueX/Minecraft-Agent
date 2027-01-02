@@ -18,6 +18,7 @@
  */
 
 use crate::error::{Error, guard};
+use crate::item::Components;
 use crate::memory::{array, free, get_mut};
 use minecraft_agent::item::{self, ItemFacts};
 use std::str;
@@ -27,13 +28,9 @@ use std::sync::Arc;
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]
 pub struct Item {
-    pub max_stack: u32,
-    pub max_damage: u32,
-    pub attack_damage: f32,
-    pub attack_speed: f32,
-    pub nutrition: u8,
+    pub components: Components,
     pub is_building_block: u8,
-    pub reserved: [u8; 2],
+    pub reserved: [u8; 3],
 }
 
 /// @agent claude-opus-5-6
@@ -65,11 +62,7 @@ pub unsafe extern "C" fn ma_catalog_new(
         let item_names = names(item_names, item_names_length, "the item names")?;
         let facts = items.iter().zip(item_names).map(|(item, name)| ItemFacts {
             name,
-            max_stack: item.max_stack.max(1),
-            max_damage: item.max_damage,
-            nutrition: item.nutrition,
-            attack_damage: item.attack_damage,
-            attack_speed: item.attack_speed,
+            components: (&item.components).into(),
             is_building_block: item.is_building_block != 0,
         });
         let facts: Vec<ItemFacts> = facts.collect();

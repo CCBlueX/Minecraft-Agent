@@ -46,7 +46,7 @@ class WeaponsTest {
         assertEquals(6.4, stack(Items.WOODEN_SWORD).damagePerSecond, 1e-6)
         assertEquals(11.2, stack(Items.DIAMOND_SWORD).damagePerSecond, 1e-6)
         assertEquals(9.0, stack(Items.DIAMOND_AXE).damagePerSecond, 1e-6)
-        assertEquals(4.0, stack(Items.STICK).damagePerSecond, 1e-6)
+        assertEquals(0.0, stack(Items.STICK).damagePerSecond, 1e-6)
     }
 
     @Test

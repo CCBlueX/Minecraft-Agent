@@ -28,7 +28,6 @@ import net.ccbluex.agent.world.InteractionHand
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.MobEffect
 import net.ccbluex.agent.world.entity.MobEffects
-import net.ccbluex.agent.world.item.Items
 
 /**
  * Eats a golden apple when low, backing off; walls itself in first when it carries blocks and the target is close. A
@@ -45,12 +44,15 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
     override val heals: Boolean
         get() = true
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean {
         if (fight.eatWanted || fight.body.isUsingItem || !fight.hands.has { it.isGoldenApple }) return false
         val target = fight.target
         val finishNow = target != null && Striking.life(target) <= 6.0 && fight.distance() < 9.0 &&
-            (fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) || fight.player.health > 6f)
+            (fight.hands.offHand.protectsFromDeath || fight.player.health > 6f)
         if (finishNow) return false
         val popped = fight.carriesTotems() && fight.tick - fight.poppedAt <= POP_TICKS
         val flankerNear = hasCloseFlanker(fight)
@@ -89,7 +91,10 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         since = fight.tick
     }
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         fight.moveControlled = true
@@ -98,7 +103,7 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         val elapsed = fight.tick - since
         if (isRushedWhileEating(fight, elapsed)) return false
         if (!fight.body.isUsingItem && elapsed > 3) return false
-        return elapsed < EAT_TICKS
+        return elapsed < fight.hands.mainHand.consumeTicks + 8
     }
 
     private fun tickWall(fight: BuiltInFight): Boolean {
@@ -139,7 +144,6 @@ internal class Gapple : Technique(Skill.GAPPLE, 70, 60) {
         const val EAT_FINISH_COMMIT = 22
         const val WALL_DISTANCE = 4.0
         const val WALL_TICKS = 10
-        const val EAT_TICKS = 40
     }
 }
 

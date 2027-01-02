@@ -20,10 +20,10 @@
 mod click;
 mod recipes;
 
-use crate::item::{Catalog, Item, ItemFacts, ItemStack};
+use crate::item::{Catalog, Components, EquipmentSlot, Item, ItemFacts, ItemStack};
 use std::sync::{Arc, LazyLock};
 
-const ITEMS: [(&str, u32, u32, u8); 54] = [
+const ITEMS: [(&str, u32, u32, u8); 56] = [
     ("air", 64, 0, 0),
     ("oak_log", 64, 0, 0),
     ("oak_planks", 64, 0, 0),
@@ -78,16 +78,70 @@ const ITEMS: [(&str, u32, u32, u8); 54] = [
     ("ender_pearl", 16, 0, 0),
     ("elytra", 1, 432, 0),
     ("firework_rocket", 64, 0, 0),
+    ("crossbow", 1, 465, 0),
+    ("trident", 1, 250, 0),
 ];
+
+/// @agent claude-opus-5-6
+fn weapon(attack_damage: f32, attack_speed: f32) -> Components {
+    Components {
+        attack_damage,
+        attack_speed,
+        ..Components::default()
+    }
+}
+
+/// @agent claude-opus-5-6
+fn armor(slot: EquipmentSlot, armor: f32, armor_toughness: f32) -> Components {
+    Components {
+        armor,
+        armor_toughness,
+        slot: Some(slot),
+        ..weapon(0.0, 4.0)
+    }
+}
+
+/// @agent claude-opus-5-6
+fn components(name: &str) -> Components {
+    match name {
+        "wooden_sword" => weapon(4.0, 1.6),
+        "stone_sword" => weapon(5.0, 1.6),
+        "iron_sword" => weapon(6.0, 1.6),
+        "diamond_sword" => weapon(7.0, 1.6),
+        "wooden_pickaxe" => weapon(2.0, 1.2),
+        "stone_pickaxe" => weapon(3.0, 1.2),
+        "iron_pickaxe" => weapon(4.0, 1.2),
+        "diamond_pickaxe" => weapon(5.0, 1.2),
+        "leather_helmet" => armor(EquipmentSlot::Head, 1.0, 0.0),
+        "iron_helmet" => armor(EquipmentSlot::Head, 2.0, 0.0),
+        "diamond_helmet" => armor(EquipmentSlot::Head, 3.0, 2.0),
+        "chainmail_boots" => armor(EquipmentSlot::Feet, 1.0, 0.0),
+        "iron_boots" => armor(EquipmentSlot::Feet, 2.0, 0.0),
+        "diamond_boots" => armor(EquipmentSlot::Feet, 3.0, 2.0),
+        "elytra" => Components {
+            is_glider: true,
+            ..armor(EquipmentSlot::Chest, 0.0, 0.0)
+        },
+        name => Components {
+            blocks_attacks: name == "shield",
+            is_harmful: name == "rotten_flesh",
+            ..weapon(0.0, 4.0)
+        },
+    }
+}
 
 /// @agent claude-opus-5-6
 pub fn catalog_with(blocks: Vec<Box<str>>, entities: &[&str]) -> Arc<Catalog> {
     let facts = ITEMS.map(|(name, max_stack, max_damage, nutrition)| ItemFacts {
         name: name.into(),
-        max_stack,
-        max_damage,
-        nutrition,
-        ..ItemFacts::default()
+        is_building_block: false,
+        components: Components {
+            max_stack,
+            max_damage,
+            nutrition,
+            consume_ticks: if nutrition > 0 { 32 } else { 0 },
+            ..components(name)
+        },
     });
     let entities = entities.iter().map(|name| (*name).into()).collect();
     Arc::new(Catalog::new(facts.into(), blocks, entities))
@@ -108,4 +162,13 @@ pub fn item(name: &str) -> Item {
 /// @agent claude-opus-5-6
 pub fn stack(name: &str, count: u32) -> ItemStack {
     ItemStack::new(item(name), count)
+}
+
+/// @agent claude-opus-5-6
+pub fn altered(name: &str, change: impl FnOnce(&mut Components)) -> ItemStack {
+    let mut stack = stack(name, 1);
+    let mut components = catalog().components(&stack).clone();
+    change(&mut components);
+    stack.components = Some(Arc::new(components));
+    stack
 }

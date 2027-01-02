@@ -36,23 +36,28 @@ import kotlin.math.acos
 internal object Shielding {
 
     /**
-     * Vanilla keeps an axed shield down for 5 seconds; a little less so the fighter is not late.
+     * After a hit that broke the target's shield: it stays down for as long as the held weapon keeps it, a little less
+     * so the fighter is not late.
+     *
+     * @agent claude-opus-5-6
      */
-    const val STUN_TICKS = 95
+    fun stun(fight: BuiltInFight) {
+        fight.stunUntil = fight.tick + fight.hands.mainHand.disableBlockingTicks - 5
+    }
 
-    fun hasShield(fight: BuiltInFight): Boolean =
-        fight.hands.offHand.isOf(Items.SHIELD) || fight.hands.has { it.isOf(Items.SHIELD) }
-
+    /** @agent claude-opus-5-6 */
     fun shieldReady(fight: BuiltInFight): Boolean {
-        return !fight.player.cooldowns.isOnCooldown(Items.SHIELD)
+        val offHand = fight.hands.offHand
+        if (!offHand.blocksAttacks) return fight.hands.hasReady { it.blocksAttacks }
+        return !fight.player.cooldowns.isOnCooldown(offHand)
     }
 
     /**
      * Raises a shield from the off hand, or from the inventory in the main hand; false without one.
      */
     fun raise(fight: BuiltInFight): Boolean {
-        if (fight.hands.offHand.isOf(Items.SHIELD)) return fight.body.startUsingItem(InteractionHand.OFF_HAND)
-        if (!fight.hands.hold { it.isOf(Items.SHIELD) }) return false
+        if (fight.hands.offHand.blocksAttacks) return fight.body.startUsingItem(InteractionHand.OFF_HAND)
+        if (!fight.hands.hold { it.blocksAttacks }) return false
         return fight.body.startUsingItem(InteractionHand.MAIN_HAND)
     }
 
@@ -111,9 +116,12 @@ internal object Shielding {
             facesMe(fight, entity, BOW_FACING) &&
             fight.hasLineOfSight(entity)
 
-    fun holdsAxe(fight: BuiltInFight): Boolean = fight.hands.mainHand.isAxe || fight.hands.has { it.isAxe }
-
-    fun holdAxe(fight: BuiltInFight): Boolean = fight.hands.hold { it.isAxe }
+    /**
+     * Holds what disables the shield of who blocks a hit with it; false without one.
+     *
+     * @agent claude-opus-5-6
+     */
+    fun holdShieldBreaker(fight: BuiltInFight): Boolean = fight.hands.hold { it.disableBlockingTicks > 0 }
 
     private const val ARROW_RANGE = 32.0
     private const val ARROW_MISS_RADIUS_SQ = 3.24
@@ -136,7 +144,7 @@ internal class Totem : Technique(Skill.TOTEM, 100, 0) {
         get() = true
 
     override fun can(fight: BuiltInFight): Boolean =
-        fight.hands.offHand.isEmpty && fight.hands.has { it.isOf(Items.TOTEM_OF_UNDYING) }
+        fight.hands.offHand.isEmpty && fight.hands.has { it.protectsFromDeath }
 
     override fun begin(fight: BuiltInFight) {
         equipAt = fight.tick + fight.random.nextInt(3, 11) + fight.slow(0, 15)
@@ -144,7 +152,7 @@ internal class Totem : Technique(Skill.TOTEM, 100, 0) {
 
     override fun tick(fight: BuiltInFight): Boolean {
         if (fight.tick < equipAt) return true
-        fight.hands.find { it.isOf(Items.TOTEM_OF_UNDYING) }?.let(fight.body::swapWithOffhand)
+        fight.hands.find { it.protectsFromDeath }?.let(fight.body::swapWithOffhand)
         return false
     }
 }
@@ -165,9 +173,12 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
     override val interruptible: Boolean
         get() = true
 
-    /** @agent gemini-4-neon */
+    /**
+     * @agent gemini-4-neon
+     * @agent claude-opus-5-6
+     */
     override fun can(fight: BuiltInFight): Boolean =
-        Shielding.hasShield(fight) && Shielding.shieldReady(fight) && inThreatRange(fight) && wanted(fight)
+        Shielding.shieldReady(fight) && inThreatRange(fight) && wanted(fight)
 
     private fun inThreatRange(fight: BuiltInFight): Boolean =
         fight.distance() <= MELEE_RANGE ||
@@ -190,7 +201,7 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
         // Melee-recharge guard requires an off-hand shield so swapping does not reset attack charge,
         // drops as soon as our strike is ready so sneak-speed never stalls closing reach,
         // and only starts while enough recharge remains for the 5-tick shield warmup to activate.
-        if (readyToHit || !fight.hands.offHand.isOf(Items.SHIELD)) return false
+        if (readyToHit || !fight.hands.offHand.blocksAttacks) return false
         val starting = !fight.body.isUsingItem
         val tooCharged = starting && !fight.cpsMode && fight.body.attackStrength >= MELEE_START_MAX_CHARGE
         if (tooCharged) return false
@@ -199,9 +210,10 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
             fight.flankers.any { threatFrom(fight, it, fight.reachDistance(it), maxRange) }
     }
 
+    /** @agent claude-opus-5-6 */
     private fun threatFrom(fight: BuiltInFight, entity: LivingEntity, distance: Double, maxRange: Double): Boolean {
-        val axed = fight.skillLevel == SkillLevel.HARD && entity.mainHandItem.isAxe
-        return distance <= maxRange && !axed && Shielding.facesMe(fight, entity, FACING)
+        val breaks = fight.skillLevel == SkillLevel.HARD && entity.mainHandItem.disableBlockingTicks > 0
+        return distance <= maxRange && !breaks && Shielding.facesMe(fight, entity, FACING)
     }
 
     override fun begin(fight: BuiltInFight) {
@@ -232,8 +244,8 @@ internal class Guard(private val always: Boolean) : Technique(Skill.GUARD, 40, i
 }
 
 /**
- * The target blocks: switches to the axe, lands the disabling hit while keeping the axe held through the tick, then
- * records the shield stun window before returning to the primary weapon.
+ * The target blocks: switches to what disables shields, an axe, lands the hit while keeping it held through the tick,
+ * then records the shield stun window before returning to the primary weapon.
  *
  * @agent claude-opus-5-5
  * @agent gemini-4-neon
@@ -243,16 +255,17 @@ internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 6) {
     private var struck = false
     private var confirmTicks = 0
 
+    /** @agent claude-opus-5-6 */
     override fun can(fight: BuiltInFight): Boolean {
         val target = fight.target ?: return false
-        return Shielding.targetBlocking(fight) && Shielding.holdsAxe(fight) && fight.inReach(target) &&
-            fight.aimedAt(target) && fight.hasLineOfSight(target)
+        return Shielding.targetBlocking(fight) && fight.hands.has { it.disableBlockingTicks > 0 } &&
+            fight.inReach(target) && fight.aimedAt(target) && fight.hasLineOfSight(target)
     }
 
     /** @agent gemini-4-neon */
     override fun begin(fight: BuiltInFight) {
         if (fight.body.isUsingItem) fight.body.releaseUsingItem()
-        Shielding.holdAxe(fight)
+        Shielding.holdShieldBreaker(fight)
         struck = false
         confirmTicks = 0
         fight.attackHeld = true
@@ -262,16 +275,16 @@ internal class ShieldBreak : Technique(Skill.SHIELD_BREAK, 80, 6) {
     override fun tick(fight: BuiltInFight): Boolean {
         fight.attackHeld = true
         val target = fight.target ?: return false
-        if (!struck) return strikeWithAxe(fight, target)
+        if (!struck) return breakShield(fight, target)
         if (!Shielding.targetBlocking(fight)) {
-            fight.stunUntil = fight.tick + Shielding.STUN_TICKS
+            Shielding.stun(fight)
             return false
         }
         return ++confirmTicks < CONFIRM_TICKS
     }
 
-    private fun strikeWithAxe(fight: BuiltInFight, target: LivingEntity): Boolean {
-        Shielding.holdAxe(fight)
+    private fun breakShield(fight: BuiltInFight, target: LivingEntity): Boolean {
+        Shielding.holdShieldBreaker(fight)
         if (!fight.inReach(target)) return false
         fight.strike(target)
         struck = true

@@ -23,7 +23,7 @@ use crate::memory::get;
 use crate::numbers::{movement, position};
 use crate::player::{self, MotionTraits};
 use crate::senses::Senses;
-use minecraft_agent::item::{Catalog, Click, Inventory, Item, Menu, OFFHAND};
+use minecraft_agent::item::{Catalog, Click, Inventory, Menu, OFFHAND};
 use minecraft_agent::math::{BlockPos, DVec3};
 use minecraft_agent::navigation::{self, LookPurpose, Pace, Rotation, Turning};
 use minecraft_agent::pathfinder::walk::Step;
@@ -267,8 +267,8 @@ impl Body for Puppet {
         self.attack_reach.max
     }
 
-    fn cooldown(&self, item: Item) -> u32 {
-        let is_cooling = (self.actions.is_cooling)(self.actions.context, item.0.into()) != 0;
+    fn cooldown(&self, slot: usize) -> u32 {
+        let is_cooling = (self.actions.is_cooling)(self.actions.context, slot as u32) != 0;
         is_cooling.into()
     }
 

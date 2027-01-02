@@ -18,6 +18,7 @@
  */
 
 mod catalog;
+mod components;
 mod digging;
 mod hud;
 mod stacks;

@@ -116,16 +116,28 @@ impl Striking {
     }
 }
 
-/// @agent claude-opus-5-6
-fn is_blade(kind: ItemKind) -> bool {
-    matches!(kind, ItemKind::Sword | ItemKind::Axe)
-}
-
 impl Scene<'_> {
+    pub(super) fn is_blade(&self, slot: usize) -> bool {
+        let is_blunt = matches!(
+            self.kind(slot),
+            ItemKind::Mace | ItemKind::Spear | ItemKind::Tool
+        );
+        self.components(slot).attack_damage > 0.0 && !is_blunt
+    }
+
+    fn holds_blade(&self) -> bool {
+        self.is_blade(self.body.inventory().selected)
+    }
+
+    pub(super) fn threshold(&self) -> f64 {
+        let least = f64::from(self.held().minimum_attack_charge);
+        self.striking.threshold.max(least)
+    }
+
     pub fn is_charging(&self) -> bool {
         match self.rules.has_old_combat {
             true => self.tick + 2 < self.striking.next_attack,
-            false => f64::from(self.body.attack_strength()) < self.striking.threshold - 0.3,
+            false => f64::from(self.body.attack_strength()) < self.threshold() - 0.3,
         }
     }
 
@@ -150,7 +162,7 @@ impl Scene<'_> {
             self.striking.jumped_at = None;
         }
         let strength = f64::from(self.body.attack_strength());
-        let threshold = self.striking.threshold;
+        let threshold = self.threshold();
         let drops_sprint = self.wants_air_crit(target, strength);
         if drops_sprint {
             self.keys.sprint = false;
@@ -183,7 +195,7 @@ impl Scene<'_> {
         if self.body.is_using_item() {
             self.body.release_item();
         }
-        if self.random.f64() >= self.skill_level.miss {
+        if self.held().is_piercing || self.random.f64() >= self.skill_level.miss {
             return self.strike(target.id);
         }
         self.body.swing();
@@ -201,8 +213,8 @@ impl Scene<'_> {
         }
         let can_fall = self.rules.guards_edges && self.ground.can_knock_off(player.pos, target.pos);
         let is_close = target.distance <= self.reach() + 1.2;
-        let is_charged = strength >= self.striking.threshold - 0.22;
-        if !is_blade(self.main_hand()) || can_fall || !is_close || !is_charged {
+        let is_charged = strength >= self.threshold() - 0.22;
+        if !self.holds_blade() || can_fall || !is_close || !is_charged {
             return false;
         }
         let falls_soon = !self.others.is_empty() && player.delta_movement.y < 0.14;
@@ -213,7 +225,7 @@ impl Scene<'_> {
         let is_old = self.rules.has_old_combat;
         let is_wanted = match is_old {
             true => self.random.f64() < self.rules.crit_chance * self.skill_level.technique * 0.08,
-            false => self.striking.wants_crit && strength >= self.striking.threshold - 0.25,
+            false => self.striking.wants_crit && strength >= self.threshold() - 0.25,
         };
         if !is_wanted || !self.can_jump_for_crit(target) {
             return false;
@@ -247,7 +259,7 @@ impl Scene<'_> {
             self.rules.guards_edges
                 && (can_fall(target)
                     || !self.is_enclosed()
-                        && (!is_blade(self.main_hand())
+                        && (!self.holds_blade()
                             || self.ground.nearest_void(pos, 5.5) < 4.5
                             || self.ground.can_knock_off(pos, target.pos)))
         };

@@ -93,6 +93,62 @@ public abstract class ItemStack {
     public abstract val useEffects: UseEffects
 
     /**
+     * How many ticks eating or drinking it takes; 0 for what is not consumed.
+     */
+    public open val consumeTicks: Int get() = 0
+
+    /**
+     * Whether eating it teleports or gives a bad effect.
+     */
+    public open val isHarmful: Boolean get() = false
+
+    /**
+     * The damage of a charged hit with it against anything, its enchantments included; 0 for what hits no harder than
+     * a bare hand and [isPiercing] nothing.
+     */
+    public open val attackDamage: Float get() = 0f
+
+    /**
+     * The attack charge below which a hit with it does nothing, 0 to 1.
+     */
+    public open val minimumAttackCharge: Float get() = 0f
+
+    /**
+     * Whether it stabs all it points at instead of hitting one entity, as a spear does.
+     */
+    public open val isPiercing: Boolean get() = false
+
+    /**
+     * For how many ticks a hit with it disables the shield of who blocks.
+     */
+    public open val disableBlockingTicks: Int get() = 0
+
+    /**
+     * Whether it blocks attacks while in use, as a shield does.
+     */
+    public open val blocksAttacks: Boolean get() = false
+
+    /**
+     * Whether it saves who holds it from death, as a totem does.
+     */
+    public open val protectsFromDeath: Boolean get() = false
+
+    /**
+     * How many ticks charging it takes; 0 for anything but a crossbow.
+     */
+    public open val chargeTicks: Int get() = 0
+
+    /**
+     * What a charged crossbow shoots.
+     */
+    public open val chargedProjectiles: List<ItemStack> get() = emptyList()
+
+    /**
+     * Whether it leaves the hand when let go, as a trident does that neither carries its thrower nor is about to break.
+     */
+    public open val canThrow: Boolean get() = false
+
+    /**
      * The flight duration of a firework rocket; null for other items.
      */
     public abstract val fireworkFlightDuration: Int?

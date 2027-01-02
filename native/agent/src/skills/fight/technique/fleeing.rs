@@ -30,8 +30,8 @@ pub struct BlastEscape;
 impl Scene<'_> {
     fn can_strike_in_time(&self, opponent: &Opponent) -> bool {
         let strength = f64::from(self.body.attack_strength());
-        let wait = 20.0 / self.weapon_speed(self.body.inventory().selected);
-        let charge = (self.striking.threshold - strength).max(0.0) * wait;
+        let wait = 20.0 / f64::from(self.held().attack_speed);
+        let charge = (self.threshold() - strength).max(0.0) * wait;
         let is_near = opponent.distance <= self.reach() + 0.5;
         is_near && charge + f64::from(opponent.swell) < 10.0
     }

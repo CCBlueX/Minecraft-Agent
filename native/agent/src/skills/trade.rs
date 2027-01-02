@@ -129,8 +129,7 @@ impl Agent {
     fn take_result(&self, offer: &Offer) -> bool {
         self.act(|body| {
             let inventory = body.inventory();
-            let max = body.catalog().facts(offer.result.item);
-            let max = max.map_or(1, |facts| facts.max_stack);
+            let max = body.catalog().components(&offer.result).max_stack;
             let fits = |slot: &usize| {
                 let stack = inventory.get(*slot);
                 let is_same = stack.item == offer.result.item;

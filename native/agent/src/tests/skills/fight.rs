@@ -27,6 +27,7 @@ use crate::skills::{
 };
 use crate::testing::arena::{Arena, Scenario};
 use crate::testing::{AIR, STONE, registry, world};
+use crate::tests::item::{altered, stack};
 use crate::world::{Mechanics, Palette, SectionPos, World};
 use rstest::rstest;
 use std::sync::{Arc, Mutex};
@@ -94,11 +95,13 @@ fn a_fight_ends_with_the_target(#[case] health: Option<f32>, #[case] end: Option
 
 /// @agent claude-opus-5-6
 #[rstest]
-#[case(AttackReach { min: 0.0, max: 3.0 })]
-#[case(AttackReach { min: 0.0, max: 1.5 })]
-#[case(AttackReach { min: 1.875, max: 4.625 })]
-#[case(AttackReach { min: 4.0, max: 7.0 })]
-fn hits_land_between_the_reaches_of_the_weapon(#[case] reach: AttackReach) {
+#[case(0.0, 3.0)]
+#[case(0.0, 1.5)]
+#[case(1.875, 4.625)]
+#[case(4.0, 7.0)]
+fn hits_land_between_the_reaches_of_the_weapon(#[case] min: f64, #[case] max: f64) {
+    let margin = 0.0;
+    let reach = AttackReach { min, max, margin };
     let mut theater = Theater::on_stone();
     theater
         .agent
@@ -124,6 +127,107 @@ fn hits_land_between_the_reaches_of_the_weapon(#[case] reach: AttackReach) {
         hits = all;
     }
     assert!(hits >= 3, "{hits}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(1.9, false)]
+#[case(2.1, true)]
+#[case(4.4, true)]
+#[case(4.6, false)]
+fn a_stab_has_no_margin_along_the_view(#[case] distance: f64, #[case] hits: bool) {
+    let mut theater = Theater::on_stone();
+    theater
+        .agent
+        .tasks(|tasks| tasks.push(Fight::new(SkillLevel::HARD, 1)));
+    theater.puppet(|puppet| {
+        puppet.set_slot(0, altered("iron_sword", |sword| sword.is_piercing = true));
+        puppet.attack_reach = AttackReach {
+            min: 1.875,
+            max: 4.625,
+            margin: 0.125,
+        };
+        puppet.entities = vec![cow(START, 10.0)];
+    });
+    theater.agent.with_fight(|fight| fight.attack(7));
+    for _ in 0..60 {
+        theater.puppet(|puppet| {
+            let eye = puppet.player().eye(puppet.motion());
+            let front = eye + DVec3::new(0.0, 0.0, distance);
+            let [low, high] = [DVec3::new(0.5, 0.5, 0.0), DVec3::new(0.5, 0.5, 0.01)];
+            puppet.entities[0].bounds = Aabb::new(front - low, front + high);
+        });
+        theater.tick();
+    }
+    let attacks = theater.puppet(|puppet| {
+        let actions = puppet.actions.iter();
+        actions.filter(|action| action.contains("attack")).count()
+    });
+    assert_eq!(attacks > 0, hits, "{attacks}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(0.0, 0.99, true)]
+#[case(1.0, 0.99, false)]
+#[case(1.0, 1.0, true)]
+fn a_weapon_is_charged_as_far_as_it_needs(
+    #[case] least: f32,
+    #[case] charge: f32,
+    #[case] hits: bool,
+) {
+    let mut theater = Theater::on_stone();
+    theater
+        .agent
+        .tasks(|tasks| tasks.push(Fight::new(SkillLevel::HARD, 1)));
+    theater.puppet(|puppet| {
+        let sword = altered("iron_sword", |sword| sword.minimum_attack_charge = least);
+        puppet.set_slot(0, sword);
+        puppet.attack_strength = charge;
+        puppet.entities = vec![cow(START, 10.0)];
+    });
+    theater.agent.with_fight(|fight| fight.attack(7));
+    for _ in 0..60 {
+        theater.tick();
+    }
+    let attacks = theater.puppet(|puppet| {
+        let actions = puppet.actions.iter();
+        actions.filter(|action| action.contains("attack")).count()
+    });
+    assert_eq!(attacks > 0, hits, "{attacks}");
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(0, 0)]
+#[case(60, 1)]
+fn what_disables_a_shield_is_held_against_it(#[case] ticks: u32, #[case] held: usize) {
+    let mut theater = Theater::on_stone();
+    theater
+        .agent
+        .tasks(|tasks| tasks.push(Fight::new(SkillLevel::HARD, 1)));
+    let breaker = altered("stone_sword", |sword| sword.disable_blocking_ticks = ticks);
+    theater.puppet(|puppet| {
+        puppet.set_slot(0, stack("iron_sword", 1));
+        puppet.set_slot(1, breaker);
+        let mut foe = cow(START, 10.0);
+        if let Some(living) = &mut foe.living {
+            living.off_hand = stack("shield", 1);
+            living.used_hand = Some(Hand::Off);
+        }
+        puppet.entities = vec![foe];
+    });
+    theater.agent.with_fight(|fight| fight.attack(7));
+    let mut struck_with = None;
+    for _ in 0..60 {
+        theater.tick();
+        struck_with = struck_with.or(theater.puppet(|puppet| {
+            let is_attack = |action: &String| action.contains("attack");
+            let has_struck = puppet.actions.iter().any(is_attack);
+            has_struck.then_some(puppet.inventory.selected)
+        }));
+    }
+    assert_eq!(struck_with, Some(held));
 }
 
 /// @agent claude-opus-5-6

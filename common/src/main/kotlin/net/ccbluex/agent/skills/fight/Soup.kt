@@ -78,7 +78,8 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
             Step.EAT -> {
                 fight.moveControlled = true
                 fight.backOff()
-                fight.body.isUsingItem && fight.tick - stepAt < EAT_TICKS || fight.tick - stepAt <= 3
+                val longest = fight.hands.mainHand.consumeTicks + 8
+                fight.body.isUsingItem && fight.tick - stepAt < longest || fight.tick - stepAt <= 3
             }
             Step.DROP -> {
                 val slot = fight.player.inventory.selectedSlot
@@ -130,6 +131,5 @@ internal class Soup : Technique(Skill.SOUP, 75, 2) {
          */
         const val LOW_HEALTH = 12.0
         const val REFILL_DISTANCE = 4.0
-        const val EAT_TICKS = 40
     }
 }

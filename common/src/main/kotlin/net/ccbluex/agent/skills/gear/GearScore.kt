@@ -20,7 +20,9 @@
 package net.ccbluex.agent.skills.gear
 
 import net.ccbluex.agent.skills.CARRIED_SLOTS
-import net.ccbluex.agent.skills.itemId
+import net.ccbluex.agent.skills.attackSpeed
+import net.ccbluex.agent.skills.isWeapon
+import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.Inventory
 import net.ccbluex.agent.world.entity.LivingEntity
@@ -28,11 +30,12 @@ import net.ccbluex.agent.world.entity.Player
 import net.ccbluex.agent.world.item.Enchantment
 import net.ccbluex.agent.world.item.Enchantments
 import net.ccbluex.agent.world.item.ItemStack
+import net.ccbluex.agent.world.item.Items
 import java.util.Locale
 
 /**
- * How well someone is equipped, as far as it can be seen from outside: armor points and weapon damage by tier and
- * enchantment level, scaled down with missing health to compare two players.
+ * How well someone is equipped, as far as it can be seen from outside: armor points and weapon damage,
+ * scaled down with missing health to compare two players.
  *
  * From LiquidBounce: [Gear.kt](https://github.com/CCBlueX/LiquidBounce/blob/e603d93ac11c603588968fa504b27a5393341104/src/main/kotlin/net/ccbluex/liquidbounce/features/module/modules/player/gamebot/Gear.kt#L43-L86)
  *
@@ -105,89 +108,39 @@ internal class GearScore(val armor: Double, val weapon: Double, val health: Doub
         fun bestWeapon(inventory: Inventory): Double = CARRIED_SLOTS.maxOf { weaponScore(inventory.getItem(it)) }
 
         /**
-         * About the damage of a hit with the item, sharpness, knockback and fire aspect included; 0 for non-weapons.
+         * About the damage of a hit with the item at the pace of a sword, its enchantments included; 0 for
+         * non-weapons.
          *
          * @agent gemini-4-neon
+         * @agent claude-opus-5-6
          */
         fun weaponScore(stack: ItemStack): Double {
-            if (stack.isEmpty) return 0.0
-            val name = name(stack)
-            val base = when {
-                name.endsWith("_sword") -> tier(name, 4.0, 4.0, 5.0, 6.0, 7.0, 8.0)
-                name.endsWith("_axe") -> tier(name, 3.5, 3.5, 4.5, 5.5, 6.5, 7.5)
-                name.endsWith("_spear") -> tier(name, 3.5, 3.5, 4.5, 5.5, 6.5, 7.5)
-                name == "mace" -> 6.0
-                name == "trident" -> 7.0
-                else -> return 0.0
-            }
-            val sharpness = level(stack, Enchantments.SHARPNESS)
-            val sharpnessBonus = if (sharpness > 0) 0.5 + 0.5 * sharpness else 0.0
+            if (!stack.isWeapon) return 0.0
+            val pace = if (stack.`is`(Items.MACE)) 1.0 else minOf(1.0, stack.attackSpeed / (4.0 - 2.4f))
             val extra = level(stack, Enchantments.KNOCKBACK) * 0.5 + level(stack, FIRE_ASPECT) * 0.5
-            return base + sharpnessBonus + extra
+            return stack.attackDamage * pace + extra
         }
 
         /**
-         * Armor points of a piece with its protection; 0 for anything else.
+         * Armor points of a piece with its toughness and protection; 0 for anything else.
          *
          * @agent gemini-4-neon
+         * @agent claude-opus-5-6
          */
         fun armorScore(stack: ItemStack): Double {
             val slot = armorSlot(stack) ?: return 0.0
-            val name = name(stack)
-            var points = armorPoints(slot, name)
-            if (name.startsWith("netherite")) points += 0.5
-            return points + level(stack, Enchantments.PROTECTION) * 0.5
-        }
-
-        private fun armorPoints(slot: EquipmentSlot, name: String): Double {
-            if (name == "turtle_helmet") return 2.5
-            if (name.startsWith("leather")) return leatherPoints(slot)
-            return when {
-                name.startsWith("netherite") || name.startsWith("diamond") -> when (slot) {
-                    EquipmentSlot.HEAD, EquipmentSlot.FEET -> 3.0
-                    EquipmentSlot.CHEST -> 8.0
-                    else -> 6.0
-                }
-                name.startsWith("iron") -> when (slot) {
-                    EquipmentSlot.HEAD, EquipmentSlot.FEET -> 2.0
-                    EquipmentSlot.CHEST -> 6.0
-                    else -> 5.0
-                }
-                name.startsWith("chainmail") -> when (slot) {
-                    EquipmentSlot.HEAD -> 2.0
-                    EquipmentSlot.CHEST -> 5.0
-                    EquipmentSlot.LEGS -> 4.0
-                    else -> 1.0
-                }
-                name.startsWith("golden") || name.startsWith("gold") -> when (slot) {
-                    EquipmentSlot.HEAD -> 2.0
-                    EquipmentSlot.CHEST -> 5.0
-                    EquipmentSlot.LEGS -> 3.0
-                    else -> 1.0
-                }
-                name.startsWith("copper") -> when (slot) {
-                    EquipmentSlot.HEAD -> 2.0
-                    EquipmentSlot.CHEST -> 4.0
-                    EquipmentSlot.LEGS -> 3.0
-                    else -> 1.0
-                }
-                else -> leatherPoints(slot)
-            }
-        }
-
-        private fun leatherPoints(slot: EquipmentSlot): Double = when (slot) {
-            EquipmentSlot.CHEST -> 3.0
-            EquipmentSlot.LEGS -> 2.0
-            else -> 1.0
+            return stack.computeAttribute(Attributes.ARMOR, 0.0, slot) +
+                stack.computeAttribute(Attributes.ARMOR_TOUGHNESS, 0.0, slot) * 0.2 +
+                level(stack, Enchantments.PROTECTION) * 0.5
         }
 
         /**
-         * The armor slot the piece goes on; null for anything that is not head, chest, legs or feet armor.
+         * The slot the piece is worn in; null for anything that protects nobody from head to feet.
+         *
+         * @agent claude-opus-5-6
          */
-        fun armorSlot(stack: ItemStack): EquipmentSlot? {
-            if (stack.isEmpty) return null
-            val slot = stack.equipmentSlot ?: return null
-            return slot.takeIf { it in ARMOR_SLOTS && name(stack).let(::isArmorName) }
+        fun armorSlot(stack: ItemStack): EquipmentSlot? = stack.equipmentSlot?.takeIf { slot ->
+            slot in ARMOR_SLOTS && stack.computeAttribute(Attributes.ARMOR, 0.0, slot) > 0.0
         }
 
         /**
@@ -213,33 +166,9 @@ internal class GearScore(val armor: Double, val weapon: Double, val health: Doub
          */
         fun wornIndex(slot: EquipmentSlot): Int = slot.getIndex(Inventory.INVENTORY_SIZE)
 
-        private fun isArmorName(name: String) = name.endsWith("_helmet") ||
-            name.endsWith("_chestplate") ||
-            name.endsWith("_leggings") ||
-            name.endsWith("_boots")
-
         private fun healthOf(entity: LivingEntity): Double {
             val health = entity.health
             return if (health > 0f) (health / entity.maxHealth).toDouble().coerceIn(0.0, 1.0) else 1.0
-        }
-
-        private fun name(stack: ItemStack) = stack.itemId
-
-        private fun tier(
-            name: String,
-            wood: Double,
-            gold: Double,
-            stone: Double,
-            iron: Double,
-            diamond: Double,
-            netherite: Double,
-        ) = when {
-            name.startsWith("netherite") -> netherite
-            name.startsWith("diamond") -> diamond
-            name.startsWith("iron") -> iron
-            name.startsWith("stone") || name.startsWith("copper") -> stone
-            name.startsWith("golden") || name.startsWith("gold") -> gold
-            else -> wood
         }
 
         private fun level(stack: ItemStack, enchantment: Enchantment): Int = stack.getEnchantmentLevel(enchantment)

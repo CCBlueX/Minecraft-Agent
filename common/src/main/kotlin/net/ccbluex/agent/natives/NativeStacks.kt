@@ -63,12 +63,14 @@ internal class NativeTable(private val size: Long) {
  * @agent claude-opus-5-6
  */
 internal class NativeStacks(private val catalog: NativeCatalog) {
-    val stacks = NativeTable(28)
+    val stacks = NativeTable(32)
+    val components = NativeTable(NativeComponents.SIZE)
     val enchantments = NativeTable(2)
     val effects = NativeTable(8)
 
     fun clear() {
         stacks.clear()
+        components.clear()
         enchantments.clear()
         effects.clear()
     }
@@ -88,7 +90,10 @@ internal class NativeStacks(private val catalog: NativeCatalog) {
         to.set(JAVA_INT, offset + 8, firstEnchantment)
         to.set(JAVA_INT, offset + 12, enchantments.count - firstEnchantment)
         add(if (isEmpty) emptyList() else stack.potionEffects.orEmpty(), to, offset + 16)
-        to.set(JAVA_SHORT, offset + 24, (if (isEmpty) 0 else catalog.idOf(stack.item)).toShort())
+        val isPlain = isEmpty || ItemStack.isSameItemSameComponents(stack, stack.item.getDefaultInstance())
+        if (!isPlain) NativeComponents.write(stack, components)
+        to.set(JAVA_INT, offset + 24, if (isPlain) 0 else components.count)
+        to.set(JAVA_SHORT, offset + 28, (if (isEmpty) 0 else catalog.idOf(stack.item)).toShort())
         return index
     }
 
@@ -118,8 +123,8 @@ internal class NativeStacks(private val catalog: NativeCatalog) {
 
     private companion object {
         val ENCHANTMENTS: Map<Enchantment, Int> = listOf(
-            "breach", "density", "efficiency", "fire_aspect", "fortune", "infinity", "knockback", "loyalty",
-            "protection", "sharpness", "silk_touch", "wind_burst",
+            "breach", "density", "efficiency", "fire_aspect", "fortune", "knockback", "loyalty", "protection",
+            "silk_touch", "wind_burst",
         ).withIndex().associate { (index, id) -> Enchantment.of(id) to index }
 
         val EFFECTS: Map<MobEffect, Int> = listOf(

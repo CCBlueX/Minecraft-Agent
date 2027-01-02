@@ -106,6 +106,7 @@ impl Fight {
         puppet.attack_reach = AttackReach {
             min: stance.min_attack_reach,
             max: stance.max_attack_reach,
+            margin: 0.0,
         };
         puppet.attack_strength = stance.attack_strength;
         puppet.is_using_item = stance.is_using_item != 0;

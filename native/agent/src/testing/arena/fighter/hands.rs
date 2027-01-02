@@ -19,7 +19,7 @@
 
 use super::super::kit::{self, item};
 use super::{Deed, Fighter, REACH, Using};
-use crate::item::{Catalog, Click, Inventory, Item, ItemKind, ItemStack, Menu, OFFHAND};
+use crate::item::{Catalog, Click, Inventory, ItemKind, ItemStack, Menu, OFFHAND};
 use crate::math::{Aabb, BlockPos, DVec3, Direction};
 use crate::navigation::{self, Hit, Rotation};
 use crate::simulation::{Input, Motion, Player};
@@ -92,7 +92,7 @@ impl navigation::Body for Fighter {
     }
 
     fn use_item_on(&mut self, hit: &Hit) -> bool {
-        let held = self.inventory.held().item;
+        let held = self.inventory.held();
         let (kind, slot) = (kit::kind(held), self.inventory.selected);
         match self.state(hit.pos) {
             RESPAWN_ANCHOR if kind == ItemKind::Glowstone => {
@@ -112,7 +112,7 @@ impl navigation::Body for Fighter {
             let pos = cell.as_dvec3() + DVec3::new(0.5, 0.0, 0.5);
             has_base.then_some(Deed::Crystal(pos))
         } else {
-            block(kit::catalog().name(held)).map(|state| Deed::SetBlock(cell, state))
+            block(kit::catalog().name(held.item)).map(|state| Deed::SetBlock(cell, state))
         };
         let Some(deed) = deed.filter(|_| self.is_free(cell)) else {
             return false;
@@ -168,7 +168,8 @@ impl Body for Fighter {
         self.using.is_some() || self.blocks_with_sword
     }
 
-    fn cooldown(&self, item: Item) -> u32 {
+    fn cooldown(&self, slot: usize) -> u32 {
+        let item = self.inventory.get(slot).item;
         let cooldown = self.cooldowns.iter().find(|(other, _)| *other == item);
         cooldown.map_or(0, |(_, ticks)| *ticks)
     }
@@ -213,10 +214,10 @@ impl Body for Fighter {
     fn use_item(&mut self, hand: Hand) -> bool {
         let slot = self.slot(hand);
         let held = self.inventory.get(slot).clone();
-        if held.is_empty() || self.is_using_item() || self.cooldown(held.item) > 0 {
+        if held.is_empty() || self.is_using_item() || self.cooldown(slot) > 0 {
             return false;
         }
-        let kind = kit::kind(held.item);
+        let kind = kit::kind(&held);
         match kind {
             ItemKind::Sword if self.has_old_combat && hand == Hand::Main => {
                 self.blocks_with_sword = true;
@@ -239,7 +240,7 @@ impl Body for Fighter {
                     ItemKind::WindCharge => self.cool_down(held.item, 10),
                     _ => {}
                 }
-                self.push(Deed::Throw(kind, held.potion));
+                self.push(Deed::Throw(kind, held.effects));
                 self.shrink(slot);
             }
             _ => return false,

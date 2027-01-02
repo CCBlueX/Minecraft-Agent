@@ -19,7 +19,7 @@
 
 use crate::entity::{Entity, Vitals};
 use crate::error::{Error, guard};
-use crate::item::{Effect, Enchantment, ItemStack, Span, Stacks};
+use crate::item::{Components, Effect, Enchantment, ItemStack, Span, Stacks};
 use crate::memory::{array, free, get, get_mut, write};
 use minecraft_agent::item::{Catalog, Inventory, OFFHAND};
 use minecraft_agent::skills;
@@ -102,20 +102,26 @@ pub unsafe extern "C" fn ma_senses_show(
     entity_count: u32,
     stacks: *const ItemStack,
     stack_count: u32,
+    components: *const Components,
+    component_count: u32,
     enchantments: *const Enchantment,
     enchantment_count: u32,
     effects: *const Effect,
     effect_count: u32,
 ) -> i32 {
     guard(|| unsafe {
+        let senses = get_mut(senses, "the senses")?;
+        let catalog = Arc::clone(&senses.catalog);
         let stacks = Stacks {
+            catalog: &catalog,
             stacks: array(stacks, stack_count, "the stacks")?,
+            components: array(components, component_count, "the components")?,
             enchantments: array(enchantments, enchantment_count, "the enchantments")?,
             effects: array(effects, effect_count, "the effects")?,
         };
         let entities = array(entities, entity_count, "the entities")?;
         let vitals = get(vitals, "the vitals")?;
-        get_mut(senses, "the senses")?.show(vitals, selected, entities, &stacks)?;
+        senses.show(vitals, selected, entities, &stacks)?;
         Ok(0)
     })
 }

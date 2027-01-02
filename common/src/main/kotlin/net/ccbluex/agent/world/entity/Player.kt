@@ -233,7 +233,9 @@ public interface FoodData {
  * @agent claude-opus-5-5
  */
 public interface ItemCooldowns {
-    public fun isOnCooldown(item: Item): Boolean
+    public fun isOnCooldown(stack: ItemStack): Boolean
+
+    public fun isOnCooldown(item: Item): Boolean = isOnCooldown(item.getDefaultInstance())
 }
 
 /**
@@ -340,6 +342,8 @@ public class Attribute private constructor(public val id: String) {
 public object Attributes {
     @JvmField public val ATTACK_DAMAGE: Attribute = Attribute.of("attack_damage")
     @JvmField public val ATTACK_SPEED: Attribute = Attribute.of("attack_speed")
+    @JvmField public val ARMOR: Attribute = Attribute.of("armor")
+    @JvmField public val ARMOR_TOUGHNESS: Attribute = Attribute.of("armor_toughness")
     @JvmField public val JUMP_STRENGTH: Attribute = Attribute.of("jump_strength")
     @JvmField public val MOVEMENT_SPEED: Attribute = Attribute.of("movement_speed")
     @JvmField public val SAFE_FALL_DISTANCE: Attribute = Attribute.of("safe_fall_distance")

@@ -105,7 +105,7 @@ impl MaceSmash {
         if player.fall_distance <= 1.5 || !is_ready || !scene.can_strike(&target) {
             return true;
         }
-        if target.is_blocking() && scene.hold(ItemKind::Axe) {
+        if target.is_blocking && scene.hold_shield_breaker() {
             scene.strike(target.id);
             return true;
         }

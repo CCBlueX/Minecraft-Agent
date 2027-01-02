@@ -18,7 +18,8 @@
  */
 
 use crate::item::{
-    Catalog, Effect, EffectKind, Inventory, Item, ItemFacts, ItemKind, ItemStack, OFFHAND,
+    Catalog, Components, Effect, EffectKind, Inventory, Item, ItemFacts, ItemKind, ItemStack,
+    OFFHAND,
 };
 use crate::math::{Aabb, DVec3};
 use crate::navigation::Rotation;
@@ -29,13 +30,13 @@ use std::sync::{Arc, LazyLock};
 
 const ITEMS: [(&str, f32, f32); 32] = [
     ("air", 0.0, 0.0),
-    ("iron_sword", 5.0, -2.4),
-    ("diamond_sword", 6.0, -2.4),
-    ("netherite_sword", 7.0, -2.4),
-    ("iron_axe", 8.0, -3.1),
-    ("diamond_axe", 8.0, -3.0),
-    ("netherite_axe", 9.0, -3.0),
-    ("mace", 5.0, -3.4),
+    ("iron_sword", 6.0, -2.4),
+    ("diamond_sword", 7.0, -2.4),
+    ("netherite_sword", 8.0, -2.4),
+    ("iron_axe", 9.0, -3.1),
+    ("diamond_axe", 9.0, -3.0),
+    ("netherite_axe", 10.0, -3.0),
+    ("mace", 6.0, -3.4),
     ("bow", 0.0, 0.0),
     ("arrow", 0.0, 0.0),
     ("fishing_rod", 0.0, 0.0),
@@ -110,12 +111,21 @@ pub fn catalog() -> &'static Arc<Catalog> {
         }
         let items = ITEMS.map(|(name, attack_damage, attack_speed)| ItemFacts {
             name: name.into(),
-            max_stack: 64,
-            attack_damage,
-            attack_speed,
             is_building_block: matches!(name, "oak_planks" | "oak_log"),
-            nutrition: if name == "golden_apple" { 4 } else { 0 },
-            ..ItemFacts::default()
+            components: Components {
+                max_stack: 64,
+                attack_damage,
+                attack_speed: 4.0 + attack_speed,
+                disable_blocking_ticks: if name.ends_with("_axe") { 100 } else { 0 },
+                blocks_attacks: name == "shield",
+                protects_from_death: name == "totem_of_undying",
+                nutrition: if name == "golden_apple" { 4 } else { 0 },
+                consume_ticks: match name {
+                    "golden_apple" | "mushroom_stew" => 32,
+                    _ => 0,
+                },
+                ..Components::default()
+            },
         });
         let entities = ENTITIES.map(Into::into);
         Arc::new(Catalog::new(items.into(), blocks, entities.into()))
@@ -124,20 +134,13 @@ pub fn catalog() -> &'static Arc<Catalog> {
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn kind(item: Item) -> ItemKind {
-    catalog().kind(item)
+pub(super) fn kind(stack: &ItemStack) -> ItemKind {
+    catalog().kind(stack)
 }
 
 /// @agent claude-opus-5-6
-pub(super) fn attack_damage(item: Item) -> f32 {
-    let facts = catalog().facts(item);
-    facts.map_or(0.0, |facts| facts.attack_damage)
-}
-
-/// @agent claude-opus-5-6
-pub(super) fn attack_speed(item: Item) -> f32 {
-    let facts = catalog().facts(item);
-    facts.map_or(0.0, |facts| facts.attack_speed)
+pub(super) fn components(stack: &ItemStack) -> &Components {
+    catalog().components(stack)
 }
 
 /// @agent claude-opus-5-6
@@ -181,14 +184,14 @@ fn stack(name: &str, count: u32) -> ItemStack {
         }];
         (item("splash_potion"), Some(effects.into()))
     };
-    let (item, potion) = match name {
+    let (item, effects) = match name {
         "strong_healing" => effect(EffectKind::InstantHealth, 1),
         "strong_strength" => effect(EffectKind::Strength, 1800),
         "strong_swiftness" => effect(EffectKind::Speed, 1800),
         name => (item(name), None),
     };
     ItemStack {
-        potion,
+        effects,
         ..ItemStack::new(item, count)
     }
 }
@@ -217,7 +220,7 @@ impl Kit {
         let held_off = [ItemKind::Totem, ItemKind::Shield];
         let off_hand = held_off.iter().find_map(|wanted| {
             let mut stacks = stacks.iter();
-            stacks.position(|stack| kind(stack.item) == *wanted)
+            stacks.position(|stack| kind(stack) == *wanted)
         });
         if let Some(index) = off_hand {
             inventory.slots[OFFHAND] = ItemStack::new(stacks[index].item, 1);

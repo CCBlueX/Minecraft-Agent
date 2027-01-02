@@ -21,11 +21,8 @@ package net.ccbluex.agent.skills.fight
 
 import net.ccbluex.agent.navigation.picks
 import net.ccbluex.agent.world.InteractionHand
-import net.ccbluex.agent.world.entity.Attributes
 import net.ccbluex.agent.world.entity.Entity
-import net.ccbluex.agent.world.entity.EquipmentSlot
 import net.ccbluex.agent.world.entity.LivingEntity
-import net.ccbluex.agent.world.item.Items
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToLong
@@ -44,11 +41,12 @@ internal class Striking(private val fight: BuiltInFight) {
     var nextAttack = 0L
     private var swingAfter = 0L
 
+    private var wantedCharge = fight.skillLevel.strength
+
     /**
-     * The attack charge the next hit waits for under 1.9 rules.
+     * The attack charge the next hit waits for under 1.9 rules, at least what the held weapon needs.
      */
-    var threshold = fight.skillLevel.strength
-        private set
+    val threshold: Double get() = maxOf(wantedCharge, fight.hands.mainHand.minimumAttackCharge.toDouble())
     private var wantCrit = false
     private var critJump = false
     private var critJumpAt = 0L
@@ -196,7 +194,8 @@ internal class Striking(private val fight: BuiltInFight) {
     }
 
     private fun swingOrMiss(target: LivingEntity) {
-        if (fight.random.nextDouble() < fight.skillLevel.miss) miss() else strike(target)
+        val canMiss = !fight.hands.mainHand.isPiercing
+        if (canMiss && fight.random.nextDouble() < fight.skillLevel.miss) miss() else strike(target)
     }
 
     /**
@@ -228,7 +227,7 @@ internal class Striking(private val fight: BuiltInFight) {
         body.attack(entity)
         lastAttack = tick
         nextAttack = tick + interval()
-        threshold = min(1.0, fight.skillLevel.strength + fight.random.nextGaussian() * THRESHOLD_NOISE)
+        wantedCharge = min(1.0, fight.skillLevel.strength + fight.random.nextGaussian() * THRESHOLD_NOISE)
         wantCrit = fight.random.nextDouble() < fight.critChance
         critJump = false
         reachSlack = fight.random.nextDouble() * fight.skillLevel.spread

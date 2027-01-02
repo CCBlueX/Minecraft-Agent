@@ -103,6 +103,7 @@ impl Living {
         shown.attack_reach = AttackReach {
             min: self.min_attack_reach.into(),
             max: self.max_attack_reach.into(),
+            margin: 0.0,
         };
         shown.health = self.health;
         shown.max_health = self.max_health;

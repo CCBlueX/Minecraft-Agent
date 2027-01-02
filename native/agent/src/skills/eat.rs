@@ -20,20 +20,11 @@
 use super::agent::Agent;
 use super::entity::Vitals;
 use super::task::Task;
-use crate::item::EffectKind;
-use crate::item::{Catalog, Inventory, Item};
+use crate::item::{Catalog, EffectKind, Inventory, Item, ItemKind};
+use std::cmp::Reverse;
 
 const HUNGRY: u8 = 14;
 const FED: u8 = 18;
-const HARMFUL: [&str; 7] = [
-    "rotten_flesh",
-    "spider_eye",
-    "poisonous_potato",
-    "pufferfish",
-    "chicken",
-    "suspicious_stew",
-    "chorus_fruit",
-];
 
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43,6 +34,7 @@ enum Meal {
     Waiting(u32),
     Eating {
         ticks: u32,
+        longest: u32,
         has_started: bool,
         held: usize,
     },
@@ -55,42 +47,45 @@ pub struct Eat {
     is_feeding: bool,
 }
 
+/// The slot of what to eat now.
+///
 /// @agent claude-opus-5-6
 pub fn choose_food(
     inventory: &Inventory,
     catalog: &Catalog,
     vitals: &Vitals,
     is_feeding: bool,
-) -> Option<Item> {
+) -> Option<usize> {
     let is_hurt = vitals.health < vitals.max_health;
     let golden = catalog.item("golden_apple").unwrap_or(Item::AIR);
     let is_dying = vitals.health < 10.0 || vitals.health < vitals.max_health * 0.4;
     let is_healing = vitals.has(EffectKind::Regeneration) || vitals.absorption > 0.0;
-    if is_dying && !is_healing && inventory.count(&[golden]) > 0 {
-        return Some(golden);
+    let apple = inventory.slot_of(&[golden]);
+    if is_dying && !is_healing && apple.is_some() {
+        return apple;
     }
     let food_level = vitals.food_level;
     if food_level > HUNGRY && (food_level >= FED || !is_feeding && !is_hurt) {
         return None;
     }
     let missing = 20 - food_level.min(20);
-    let foods = inventory.carried().filter_map(|(_, stack)| {
-        let facts = catalog.facts(stack.item)?;
-        let is_saved = facts.name.ends_with("golden_apple");
-        let is_harmful = HARMFUL.contains(&&*facts.name) && food_level > 6;
-        let is_food = facts.nutrition > 0 && !is_saved && !is_harmful;
+    let foods = inventory.carried().filter_map(|(slot, stack)| {
+        let components = catalog.components(stack);
+        let (nutrition, is_harmful) = (components.nutrition, components.is_harmful);
+        let is_saved = catalog.kind(stack) == ItemKind::GoldenApple;
+        let is_food = nutrition > 0 && !is_saved && !(is_harmful && food_level > 6);
         let rating = (
-            !HARMFUL.contains(&&*facts.name),
-            facts.nutrition <= missing,
-            if facts.nutrition <= missing {
-                i32::from(facts.nutrition)
-            } else {
-                -i32::from(facts.nutrition)
+            !is_harmful,
+            nutrition <= missing,
+            match nutrition <= missing {
+                true => i32::from(nutrition),
+                false => -i32::from(nutrition),
             },
         );
-        is_food.then_some((rating, stack.item))
+        let is_held = slot == inventory.selected;
+        is_food.then_some((rating, stack.item, is_held, Reverse(slot)))
     });
-    foods.max().map(|(_, item)| item)
+    foods.max().map(|(.., Reverse(slot))| slot)
 }
 
 impl Eat {
@@ -115,8 +110,12 @@ impl Eat {
         let Some(food) = food else {
             return;
         };
-        let held = agent.read(|body| body.inventory().selected);
-        if !agent.hold(&[food]) {
+        let (held, longest) = agent.read(|body| {
+            let inventory = body.inventory();
+            let food = body.catalog().components(inventory.get(food));
+            (inventory.selected, food.consume_ticks + 28)
+        });
+        if !agent.hold_slot(food) {
             return;
         }
         self.is_feeding = true;
@@ -126,6 +125,7 @@ impl Eat {
         });
         self.meal = Meal::Eating {
             ticks: 0,
+            longest,
             has_started: false,
             held,
         };
@@ -142,6 +142,7 @@ impl Task for Eat {
             Meal::Waiting(ticks) => *ticks -= 1,
             Meal::Eating {
                 ticks,
+                longest,
                 has_started,
                 held,
             } => {
@@ -149,7 +150,7 @@ impl Task for Eat {
                 let is_using = agent.read(|body| body.is_using_item());
                 *has_started |= is_using;
                 let is_over = if *has_started {
-                    !is_using || *ticks > 60
+                    !is_using || ticks > longest
                 } else {
                     *ticks > 15
                 };

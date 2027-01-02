@@ -58,11 +58,11 @@ internal class Anchor(cooldown: Int) : Technique(Skill.ANCHOR, 46, cooldown) {
         val dist = fight.distance()
         if (dist > RANGE || fight.body.level.dimension() == Level.NETHER || !fight.player.onGround()) return false
         val safeHp = Striking.life(fight.player) > SELF_BLAST_MIN_HP ||
-            fight.hands.offHand.isOf(Items.TOTEM_OF_UNDYING) && Striking.life(fight.player) > 5.0 ||
+            fight.hands.offHand.protectsFromDeath && Striking.life(fight.player) > 5.0 ||
             Striking.life(fight.player) > COVERED_MIN_HP && coverSide(fight) != null
         val hasMelee = fight.hands.mainHand.isBlade ||
             fight.hands.has { it.isBlade }
-        val targetTotem = target.offhandItem.isOf(Items.TOTEM_OF_UNDYING)
+        val targetTotem = target.offhandItem.protectsFromDeath
         val lethalMelee = hasMelee && !targetTotem && Striking.life(target) <= LETHAL_MELEE_HP
         val closeReady = dist < PLACE_MIN_DIST && target.hurtTime == 0 && fight.body.attackStrength >= 0.65f
         if (!safeHp || lethalMelee || closeReady) return false

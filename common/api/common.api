@@ -4269,6 +4269,8 @@ public final class net/ccbluex/agent/world/entity/Attribute$Companion {
 }
 
 public final class net/ccbluex/agent/world/entity/Attributes {
+	public static final field ARMOR Lnet/ccbluex/agent/world/entity/Attribute;
+	public static final field ARMOR_TOUGHNESS Lnet/ccbluex/agent/world/entity/Attribute;
 	public static final field ATTACK_DAMAGE Lnet/ccbluex/agent/world/entity/Attribute;
 	public static final field ATTACK_SPEED Lnet/ccbluex/agent/world/entity/Attribute;
 	public static final field ENTITY_INTERACTION_RANGE Lnet/ccbluex/agent/world/entity/Attribute;
@@ -4436,7 +4438,8 @@ public final class net/ccbluex/agent/world/entity/Inventory$Companion {
 }
 
 public abstract interface class net/ccbluex/agent/world/entity/ItemCooldowns {
-	public abstract fun isOnCooldown (Lnet/ccbluex/agent/world/item/Item;)Z
+	public fun isOnCooldown (Lnet/ccbluex/agent/world/item/Item;)Z
+	public abstract fun isOnCooldown (Lnet/ccbluex/agent/world/item/ItemStack;)Z
 }
 
 public abstract interface class net/ccbluex/agent/world/entity/ItemEntity : net/ccbluex/agent/world/entity/Entity {
@@ -4722,9 +4725,16 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public abstract fun canGlideUsing (Lnet/ccbluex/agent/world/entity/EquipmentSlot;)Z
 	public abstract fun computeAttribute (Lnet/ccbluex/agent/world/entity/Attribute;DLnet/ccbluex/agent/world/entity/EquipmentSlot;)D
 	public abstract fun copy ()Lnet/ccbluex/agent/world/item/ItemStack;
+	public fun getAttackDamage ()F
+	public fun getBlocksAttacks ()Z
+	public fun getCanThrow ()Z
+	public fun getChargeTicks ()I
+	public fun getChargedProjectiles ()Ljava/util/List;
+	public fun getConsumeTicks ()I
 	public abstract fun getCount ()I
 	public abstract fun getDamageValue ()I
 	public abstract fun getDestroySpeed (Lnet/ccbluex/agent/world/block/BlockState;)F
+	public fun getDisableBlockingTicks ()I
 	public fun getDyedColor ()Ljava/lang/Integer;
 	public abstract fun getEnchantmentLevel (Lnet/ccbluex/agent/world/item/Enchantment;)I
 	public abstract fun getEnchantments ()Ljava/util/Map;
@@ -4734,13 +4744,17 @@ public abstract class net/ccbluex/agent/world/item/ItemStack {
 	public abstract fun getItem ()Lnet/ccbluex/agent/world/item/Item;
 	public abstract fun getMaxDamage ()I
 	public abstract fun getMaxStackSize ()I
+	public fun getMinimumAttackCharge ()F
 	public abstract fun getPotionEffects ()Ljava/util/List;
+	public fun getProtectsFromDeath ()Z
 	public abstract fun getUseEffects ()Lnet/ccbluex/agent/world/item/UseEffects;
 	public final fun is (Lnet/ccbluex/agent/world/TagKey;)Z
 	public final fun is (Lnet/ccbluex/agent/world/item/Item;)Z
 	public abstract fun isCorrectToolForDrops (Lnet/ccbluex/agent/world/block/BlockState;)Z
 	public abstract fun isDamageableItem ()Z
 	public fun isEmpty ()Z
+	public fun isHarmful ()Z
+	public fun isPiercing ()Z
 	public static final fun isSameItemSameComponents (Lnet/ccbluex/agent/world/item/ItemStack;Lnet/ccbluex/agent/world/item/ItemStack;)Z
 	public fun isTool ()Z
 	public fun isToolCorrectForDrops (Lnet/ccbluex/agent/world/block/BlockState;)Z
@@ -4755,6 +4769,7 @@ public final class net/ccbluex/agent/world/item/ItemStack$Companion {
 }
 
 public final class net/ccbluex/agent/world/item/ItemTags {
+	public static final field ARROWS Lnet/ccbluex/agent/world/TagKey;
 	public static final field AXES Lnet/ccbluex/agent/world/TagKey;
 	public static final field BEDS Lnet/ccbluex/agent/world/TagKey;
 	public static final field BOATS Lnet/ccbluex/agent/world/TagKey;
@@ -4763,6 +4778,8 @@ public final class net/ccbluex/agent/world/item/ItemTags {
 	public static final field LOGS Lnet/ccbluex/agent/world/TagKey;
 	public static final field PICKAXES Lnet/ccbluex/agent/world/TagKey;
 	public static final field PLANKS Lnet/ccbluex/agent/world/TagKey;
+	public static final field SHOVELS Lnet/ccbluex/agent/world/TagKey;
+	public static final field SPEARS Lnet/ccbluex/agent/world/TagKey;
 	public static final field SWORDS Lnet/ccbluex/agent/world/TagKey;
 }
 

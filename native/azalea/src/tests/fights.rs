@@ -22,12 +22,12 @@ use crate::AgentPlugins;
 use crate::client::AgentClientExt;
 use azalea::Client;
 use azalea::app::{App, Plugin, Update};
+use azalea::attack::{TicksSinceLastAttack, increment_ticks_since_last_attack};
 use azalea::core::tick::GameTick;
 use azalea::ecs::prelude::*;
 use azalea::entity::LocalEntity;
-use azalea::packet::game::SendGamePacketEvent;
-use azalea::protocol::packets::game::ServerboundGamePacket;
-use azalea::protocol::packets::game::s_player_action::Action;
+use azalea::entity::inventory::Inventory;
+use azalea::physics::PhysicsSystems;
 use azalea::swarm::DefaultSwarmPlugins;
 use minecraft_agent::skills::fight::{Decision, Skill};
 use minecraft_agent::skills::{Agent, Obstacle, SkillLevel};
@@ -61,6 +61,7 @@ const BOWS: &[&str] = &["hotbar.0 with bow", "hotbar.1 with arrow 64"];
 #[derive(Clone, Component, Debug, Default)]
 struct Strikes {
     tick: u64,
+    since: u32,
     at: Vec<u64>,
 }
 
@@ -69,9 +70,12 @@ struct StrikePlugin;
 
 impl Plugin for StrikePlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, add_strikes)
-            .add_systems(GameTick, count_ticks)
-            .add_observer(log_strikes);
+        app.add_systems(Update, add_strikes).add_systems(
+            GameTick,
+            log_strikes
+                .after(increment_ticks_since_last_attack)
+                .after(PhysicsSystems),
+        );
     }
 }
 
@@ -83,22 +87,14 @@ fn add_strikes(bots: Query<Entity, (With<LocalEntity>, Without<Strikes>)>, mut c
 }
 
 /// @agent claude-opus-5-6
-fn count_ticks(mut bots: Query<&mut Strikes>) {
-    for mut strikes in &mut bots {
-        strikes.tick += 1;
-    }
-}
-
-/// @agent claude-opus-5-6
-fn log_strikes(sent: On<SendGamePacketEvent>, mut bots: Query<&mut Strikes>) {
-    let is_strike = match &sent.packet {
-        ServerboundGamePacket::Attack(_) => true,
-        ServerboundGamePacket::PlayerAction(packet) => packet.action == Action::Stab,
-        _ => false,
-    };
-    if is_strike && let Ok(mut strikes) = bots.get_mut(sent.sent_by) {
-        let tick = strikes.tick;
-        strikes.at.push(tick);
+fn log_strikes(mut bots: Query<(&TicksSinceLastAttack, &Inventory, &mut Strikes)>) {
+    for (since, inventory, mut strikes) in &mut bots {
+        let tick = strikes.tick + 1;
+        if since.0 <= strikes.since && inventory.held_item().is_present() {
+            strikes.at.push(tick);
+        }
+        strikes.tick = tick;
+        strikes.since = since.0;
     }
 }
 

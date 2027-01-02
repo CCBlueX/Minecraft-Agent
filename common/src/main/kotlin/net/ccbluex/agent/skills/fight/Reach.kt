@@ -24,7 +24,6 @@ import net.ccbluex.agent.math.ViewRotation
 import net.ccbluex.agent.world.entity.Entity
 import net.ccbluex.agent.world.entity.LivingEntity
 import net.ccbluex.agent.world.entity.Player
-import net.ccbluex.agent.world.item.Items
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.max
@@ -115,4 +114,4 @@ internal fun BuiltInFight.clickLands(): Boolean = random.nextDouble() < 0.5 + 0.
 internal fun BuiltInFight.placementNoise(): Double = random.nextGaussian() * (1 - use.placement) * 2.5
 
 internal fun BuiltInFight.carriesTotems(): Boolean =
-    hands.offHand.isOf(Items.TOTEM_OF_UNDYING) || hands.has { it.isOf(Items.TOTEM_OF_UNDYING) }
+    hands.offHand.protectsFromDeath || hands.has { it.protectsFromDeath }

@@ -17,7 +17,7 @@
  * along with Minecraft Agent. If not, see <https://www.gnu.org/licenses/>.
  */
 
-use super::{Effect, EffectKind};
+use super::{Components, Effect, EffectKind};
 use std::sync::Arc;
 use strum::FromRepr;
 
@@ -38,23 +38,24 @@ pub enum Enchantment {
     Efficiency,
     FireAspect,
     Fortune,
-    Infinity,
     Knockback,
     Loyalty,
     Protection,
-    Sharpness,
     SilkTouch,
     WindBurst,
 }
 
+/// A stack; without `components` it has those its item comes with.
+///
 /// @agent claude-opus-5-6
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItemStack {
     pub item: Item,
     pub count: u32,
     pub damage: u32,
     pub enchantments: Option<Arc<[(Enchantment, u8)]>>,
-    pub potion: Option<Arc<[Effect]>>,
+    pub effects: Option<Arc<[Effect]>>,
+    pub components: Option<Arc<Components>>,
 }
 
 impl ItemStack {
@@ -74,11 +75,12 @@ impl ItemStack {
         let parts = |stack: &Self| (stack.item, stack.damage);
         parts(self) == parts(other)
             && self.enchantments == other.enchantments
-            && self.potion == other.potion
+            && self.effects == other.effects
+            && self.components == other.components
     }
 
     pub fn has_effect(&self, kind: EffectKind) -> bool {
-        let effects = self.potion.iter().flat_map(|all| all.iter());
+        let effects = self.effects.iter().flat_map(|all| all.iter());
         effects.into_iter().any(|effect| effect.kind == kind)
     }
 

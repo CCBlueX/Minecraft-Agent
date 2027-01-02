@@ -54,11 +54,10 @@ pub(super) fn is_open(region: &Region, pos: BlockPos) -> bool {
 pub(super) fn spare_slot(inventory: &Inventory, body: &dyn Body) -> usize {
     let worth = |slot: &usize| {
         let stack = inventory.get(*slot);
-        let facts = body.catalog().facts(stack.item);
-        match facts {
+        match body.catalog().components(stack) {
             _ if stack.is_empty() => 0,
-            Some(facts) if facts.max_damage > 0 => 3,
-            Some(facts) if facts.nutrition > 0 => 2,
+            components if components.max_damage > 0 => 3,
+            components if components.nutrition > 0 => 2,
             _ => 1,
         }
     };
@@ -71,11 +70,12 @@ impl Agent {
     }
 
     pub fn hold(&self, items: &[Item]) -> bool {
+        let slot = self.read(|body| body.inventory().slot_of(items));
+        slot.is_some_and(|slot| self.hold_slot(slot))
+    }
+
+    pub fn hold_slot(&self, slot: usize) -> bool {
         self.act(|body| {
-            let inventory = body.inventory();
-            let Some(slot) = inventory.slot_of(items) else {
-                return false;
-            };
             if HOTBAR.contains(&slot) {
                 body.select(slot);
                 return true;
@@ -83,7 +83,7 @@ impl Agent {
             if body.menu().is_open() {
                 return false;
             }
-            let hotbar = spare_slot(inventory, body);
+            let hotbar = spare_slot(body.inventory(), body);
             let slot = body.menu().slot_of(slot);
             body.click(Click::Swap { slot, hotbar });
             body.select(hotbar);

@@ -18,9 +18,9 @@
  */
 
 use super::puppet::Theater;
-use crate::item::{EquipmentSlot, Inventory, OFFHAND};
-use crate::skills::{Eat, Gear, Vitals, choose_food, choose_gear};
-use crate::tests::item::{catalog, item, stack};
+use crate::item::{EquipmentSlot, Inventory, ItemStack, OFFHAND};
+use crate::skills::{Eat, Gear, Vitals, choose_food, choose_gear, weapon_score};
+use crate::tests::item::{altered, catalog, item, stack};
 use rstest::rstest;
 
 /// @agent claude-opus-5-6
@@ -50,7 +50,86 @@ fn the_food(
         ..Vitals::default()
     };
     let chosen = choose_food(&inventory, catalog(), &vitals, is_feeding);
+    let chosen = chosen.map(|slot| inventory.get(slot).item);
     assert_eq!(chosen, food.map(item));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_stack_tells_how_well_it_feeds() {
+    let mut inventory = Inventory::default();
+    inventory.slots[0] = altered("bread", |bread| bread.is_harmful = true);
+    inventory.slots[1] = stack("bread", 1);
+    inventory.slots[2] = altered("stick", |stick| stick.nutrition = 7);
+    inventory.slots[3] = altered("cooked_beef", |beef| beef.nutrition = 1);
+    let vitals = Vitals {
+        health: 20.0,
+        max_health: 20.0,
+        food_level: 8,
+        ..Vitals::default()
+    };
+    assert_eq!(choose_food(&inventory, catalog(), &vitals, false), Some(2));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn a_slow_meal_is_waited_for() {
+    let mut theater = Theater::on_stone();
+    let bread = altered("bread", |bread| bread.consume_ticks = 120);
+    theater.puppet(|puppet| {
+        puppet.set_slot(0, bread);
+        puppet.vitals.food_level = 9;
+    });
+    theater.agent.tasks(|tasks| tasks.push(Eat::default()));
+    for _ in 0..125 {
+        theater.tick();
+    }
+    assert_eq!(theater.count("bread"), 0);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(stack("iron_helmet", 1), stack("diamond_helmet", 1), true)]
+#[case(stack("diamond_helmet", 1), stack("iron_helmet", 1), false)]
+#[case(stack("diamond_helmet", 1), altered("leather_helmet", |helmet| helmet.armor = 9.0), true)]
+#[case(altered("iron_helmet", |helmet| helmet.armor_toughness = 20.0), stack("diamond_helmet", 1), false)]
+#[case(altered("leather_helmet", |helmet| helmet.is_glider = true), stack("diamond_helmet", 1), false)]
+fn the_helmet_that_protects_more(
+    #[case] worn: ItemStack,
+    #[case] carried: ItemStack,
+    #[case] is_better: bool,
+) {
+    let mut inventory = Inventory::default();
+    let head = EquipmentSlot::Head.index();
+    inventory.slots[head] = worn;
+    inventory.slots[5] = carried;
+    let chosen = choose_gear(&inventory, catalog());
+    assert_eq!(chosen, is_better.then_some((5, head)));
+}
+
+/// @agent claude-opus-5-6
+#[test]
+fn whatever_blocks_attacks_is_a_shield() {
+    let mut inventory = Inventory::default();
+    inventory.slots[4] = altered("stick", |stick| stick.blocks_attacks = true);
+    assert_eq!(choose_gear(&inventory, catalog()), Some((4, OFFHAND)));
+    inventory.slots[4] = altered("shield", |shield| shield.blocks_attacks = false);
+    assert_eq!(choose_gear(&inventory, catalog()), None);
+    inventory.slots[4] = altered("iron_sword", |sword| sword.blocks_attacks = true);
+    assert_eq!(choose_gear(&inventory, catalog()), None);
+}
+
+/// @agent claude-opus-5-6
+#[rstest]
+#[case(stack("iron_sword", 1), 6.0)]
+#[case(stack("iron_pickaxe", 1), 0.0)]
+#[case(stack("stick", 1), 0.0)]
+#[case(altered("iron_sword", |sword| sword.attack_damage = 20.0), 20.0)]
+#[case(altered("iron_sword", |sword| sword.attack_speed = 0.4), 1.5)]
+#[case(altered("stick", |stick| stick.attack_damage = 3.0), 3.0)]
+#[case(altered("iron_pickaxe", |pickaxe| pickaxe.attack_damage += 1.0), 3.75)]
+fn the_worth_of_a_weapon(#[case] weapon: ItemStack, #[case] score: f64) {
+    assert!((weapon_score(&weapon, catalog()) - score).abs() < 1.0e-6);
 }
 
 /// @agent claude-opus-5-6

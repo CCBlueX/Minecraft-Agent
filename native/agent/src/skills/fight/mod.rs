@@ -298,8 +298,8 @@ impl Fight {
     fn watch(&mut self, body: &dyn Body, region: &Region) {
         let inventory = body.inventory();
         let throws = MAIN.clone().any(|slot| {
-            let kind = body.catalog().kind(inventory.get(slot).item);
-            kind == ItemKind::EnderPearl || Launcher::of(kind).is_some()
+            let (stack, catalog) = (inventory.get(slot), body.catalog());
+            catalog.kind(stack) == ItemKind::EnderPearl || Launcher::of(stack, catalog).is_some()
         });
         if throws {
             self.archer.tick(body, region);
@@ -307,8 +307,8 @@ impl Fight {
     }
 
     fn watch_totem(&mut self, body: &dyn Body, tick: u64) {
-        let off_hand = body.inventory().get(OFFHAND).item;
-        let has_totem = body.catalog().kind(off_hand) == ItemKind::Totem;
+        let off_hand = body.inventory().get(OFFHAND);
+        let has_totem = body.catalog().components(off_hand).protects_from_death;
         if self.had_totem && !has_totem {
             self.popped_at = Some(tick);
         }

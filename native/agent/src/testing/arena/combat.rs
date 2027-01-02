@@ -85,14 +85,15 @@ impl Arena {
         }
         let is_modern = !self.scenario.kit.has_old_combat;
         let (charge, kind, weapon, player) = self.fighter(attacker, |fighter| {
-            let held = fighter.inventory.held().item;
+            let held = fighter.inventory.held();
+            let kind = kit::kind(held);
+            let damage = f64::from(kit::components(held).attack_damage).max(1.0);
             let strength = fighter.effect(EffectKind::Strength);
             let strength = strength.map_or(0.0, |effect| 3.0 * f64::from(effect.amplifier + 1));
             let charge = f64::from(fighter.attack_strength());
             fighter.reset_attack_strength();
             fighter.exhaustion += 0.1;
-            let weapon = 1.0 + f64::from(kit::attack_damage(held)) + strength;
-            (charge, kit::kind(held), weapon, fighter.player)
+            (charge, kind, damage + strength, fighter.player)
         });
         let is_full = charge > 0.9;
         let is_falling = player.fall_distance > 0.0 && !player.on_ground;
@@ -162,16 +163,17 @@ impl Arena {
         if !self.is_alive(target) || is_friendly {
             return false;
         }
-        let has_axe = attacker.is_some_and(|attacker| {
-            let held = self.fighter(attacker, |fighter| fighter.inventory.held().item);
-            kit::kind(held) == ItemKind::Axe
+        let stun = attacker.map_or(0, |attacker| {
+            self.fighter(attacker, |fighter| {
+                kit::components(fighter.inventory.held()).disable_blocking_ticks
+            })
         });
         let is_harmless = self.scenario.kit.is_harmless;
         let (has_landed, is_fresh) = self.fighter(target, |fighter| {
             fighter.vitals.last_hurt_by = attacker.map(|attacker| attacker as i32);
             if from.is_some_and(|from| fighter.blocks(from)) {
-                if has_axe {
-                    fighter.stun_shield();
+                if stun > 0 {
+                    fighter.stun_shield(stun);
                 }
                 return (false, false);
             }
@@ -271,7 +273,7 @@ impl super::Fighter {
         let selected = self.inventory.selected;
         let totem = [selected, crate::item::OFFHAND]
             .into_iter()
-            .find(|slot| kit::kind(self.inventory.get(*slot).item) == ItemKind::Totem);
+            .find(|slot| kit::components(self.inventory.get(*slot)).protects_from_death);
         let Some(totem) = totem else {
             return;
         };

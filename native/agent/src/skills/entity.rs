@@ -46,13 +46,14 @@ impl Vitals {
     }
 }
 
-/// How near and how far from the eye a hit with the held item lands.
+/// How near and how far from the eye a hit with the held item lands, `margin` around the box of its target included.
 ///
 /// @agent claude-opus-5-6
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AttackReach {
     pub min: f64,
     pub max: f64,
+    pub margin: f64,
 }
 
 impl AttackReach {

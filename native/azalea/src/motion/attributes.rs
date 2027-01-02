@@ -40,20 +40,55 @@ impl AttributeValues {
 }
 
 /// @agent claude-opus-5-6
-fn value(base: f64, modifiers: &[AttributeModifier]) -> f64 {
+fn range(attribute: Attribute) -> (f64, f64) {
+    match attribute {
+        Attribute::MaxHealth => (1.0, 1024.0),
+        Attribute::SafeFallDistance => (-1024.0, 1024.0),
+        Attribute::Gravity => (-1.0, 1.0),
+        Attribute::Scale => (0.0625, 16.0),
+        Attribute::StepHeight => (0.0, 10.0),
+        Attribute::JumpStrength => (0.0, 32.0),
+        Attribute::FallDamageMultiplier => (0.0, 100.0),
+        Attribute::Armor => (0.0, 30.0),
+        Attribute::ArmorToughness | Attribute::SubmergedMiningSpeed => (0.0, 20.0),
+        Attribute::BlockInteractionRange | Attribute::EntityInteractionRange => (0.0, 64.0),
+        Attribute::Bounciness
+        | Attribute::MovementEfficiency
+        | Attribute::SneakingSpeed
+        | Attribute::WaterMovementEfficiency => (0.0, 1.0),
+        Attribute::AirDragModifier | Attribute::AttackDamage | Attribute::FrictionModifier => {
+            (0.0, 2048.0)
+        }
+        Attribute::AttackSpeed
+        | Attribute::BlockBreakSpeed
+        | Attribute::MiningEfficiency
+        | Attribute::MovementSpeed => (0.0, 1024.0),
+        _ => (f64::NEG_INFINITY, f64::INFINITY),
+    }
+}
+
+/// @agent claude-opus-5-6
+pub(crate) fn value<'a>(
+    attribute: Attribute,
+    base: f64,
+    modifiers: impl Iterator<Item = &'a AttributeModifier> + Clone,
+) -> f64 {
     let of = |operation: AttributeModifierOperation| {
-        modifiers
-            .iter()
-            .filter(move |modifier| {
-                modifier.operation == operation && modifier.id.path() != "sprinting"
-            })
-            .map(|modifier| modifier.amount)
+        let modifiers = modifiers.clone();
+        let modifiers = modifiers.filter(move |modifier| modifier.operation == operation);
+        modifiers.map(|modifier| modifier.amount)
     };
     let base = of(AttributeModifierOperation::AddValue).fold(base, |sum, amount| sum + amount);
     let scaled = of(AttributeModifierOperation::AddMultipliedBase)
         .fold(base, |sum, amount| sum + base * amount);
-    of(AttributeModifierOperation::AddMultipliedTotal)
-        .fold(scaled, |product, amount| product * (1.0 + amount))
+    let value = of(AttributeModifierOperation::AddMultipliedTotal)
+        .fold(scaled, |product, amount| product * (1.0 + amount));
+    let (min, max) = range(attribute);
+    if value.is_nan() {
+        min
+    } else {
+        value.clamp(min, max)
+    }
 }
 
 /// @agent claude-opus-5-6
@@ -73,7 +108,9 @@ pub(super) fn update_attributes(
                     continue;
                 };
                 let values = packet.values.iter().map(|snapshot| {
-                    let value = value(snapshot.base, &snapshot.modifiers);
+                    let modifiers = snapshot.modifiers.iter();
+                    let lasting = modifiers.filter(|modifier| modifier.id.path() != "sprinting");
+                    let value = value(snapshot.attribute, snapshot.base, lasting);
                     (snapshot.attribute, value)
                 });
                 if let Ok(mut attributes) = attributes.get_mut(entity) {

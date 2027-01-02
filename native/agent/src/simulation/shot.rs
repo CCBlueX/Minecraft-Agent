@@ -54,6 +54,10 @@ impl Shot {
         drag: 1.0,
         ..Self::SNOWBALL
     };
+    pub const FIREWORK: Self = Self {
+        speed: 1.6,
+        ..Self::WIND_CHARGE
+    };
     pub const HOOK: Self = Self {
         speed: 1.1,
         drag: 0.92,

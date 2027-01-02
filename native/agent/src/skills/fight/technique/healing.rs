@@ -145,7 +145,8 @@ impl Technique for GoldenApple {
         }
         scene.back_off();
         let is_over = !scene.body.is_using_item() && elapsed > 3;
-        !self.is_rushed(scene) && !is_over && elapsed < 40
+        let longest = u64::from(scene.held().consume_ticks) + 8;
+        !self.is_rushed(scene) && !is_over && elapsed < longest
     }
 
     fn stop(&mut self, scene: &mut Scene) {
@@ -329,7 +330,8 @@ impl Technique for Soup {
             }
             Step::Eat => {
                 scene.back_off();
-                scene.body.is_using_item() && elapsed < 40 || elapsed <= 3
+                let longest = u64::from(scene.held().consume_ticks) + 8;
+                scene.body.is_using_item() && elapsed < longest || elapsed <= 3
             }
             Step::Refill => {
                 scene.back_off();
@@ -356,22 +358,19 @@ impl Scene<'_> {
 
     pub fn weapon(&self) -> Option<usize> {
         let inventory = self.body.inventory();
-        let rank = |slot: usize| match self.kind(slot) {
-            ItemKind::Sword | ItemKind::Spear => 3,
-            ItemKind::Axe | ItemKind::Mace => 2,
-            ItemKind::Shovel => 1,
-            _ => 0,
-        };
+        let is_old = self.rules.has_old_combat;
         let worth = |slot: usize| {
-            let damage = self.weapon_damage(slot);
-            let speed = self.weapon_speed(slot);
-            match self.rules.has_old_combat {
-                true => (rank(slot), damage),
-                false => (rank(slot).min(2), damage * speed),
-            }
+            let components = self.components(slot);
+            let rank = match self.kind(slot) {
+                ItemKind::Tool => 0,
+                ItemKind::Axe | ItemKind::Mace if is_old => 1,
+                _ => 2,
+            };
+            let speed = if is_old { 1.0 } else { components.attack_speed };
+            (rank, components.attack_damage * speed)
         };
         let slots = [inventory.selected].into_iter().chain(MAIN.clone());
-        let armed = slots.filter(|slot| rank(*slot) > 0);
+        let armed = slots.filter(|slot| self.components(*slot).attack_damage > 0.0);
         armed.reduce(|best, slot| {
             let (one, other) = (worth(best), worth(slot));
             if other > one { slot } else { best }

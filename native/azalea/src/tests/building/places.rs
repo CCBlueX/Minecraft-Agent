@@ -63,7 +63,7 @@ fn supplies(cells: &[(BlockPos, BlockState)]) -> Vec<String> {
         let facts = catalog().facts(item).expect("an item");
         let mut left = count;
         while left > 0 {
-            let count = left.min(facts.max_stack);
+            let count = left.min(facts.components.max_stack);
             let slot = stacks.len();
             stacks.push(format!(
                 "{{Slot:{slot}b,id:\"{}\",count:{count}}}",

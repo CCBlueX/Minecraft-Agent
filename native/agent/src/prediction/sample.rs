@@ -45,8 +45,8 @@ impl Sample {
         let is_climbing = region.block(feet).is(BlockKind::Climbable);
         let is_webbed = catalog.block_name(region.block_state(feet)) == "cobweb";
         let living = entity.living.as_deref();
-        let hands = living.map(|living| [living.main_hand.item, living.off_hand.item]);
-        let is_block = |item| catalog.kind(item) == ItemKind::BuildingBlock;
+        let hands = living.map(|living| [&living.main_hand, &living.off_hand]);
+        let is_block = |stack| catalog.kind(stack) == ItemKind::BuildingBlock;
         Self {
             tick,
             pos: entity.pos,

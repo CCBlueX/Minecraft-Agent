@@ -91,13 +91,14 @@ class KitsTest {
     }
 
     @Test
-    fun `weapons rank swords and spears over axes and maces over shovels`() {
+    fun `weapons rank swords and spears over axes and maces over tools`() {
         assertEquals(3, TestInventories.stack(Items.DIAMOND_SWORD).weaponRank)
         assertEquals(3, TestInventories.stack(Items.NETHERITE_SPEAR).weaponRank)
         assertEquals(2, TestInventories.stack(Items.DIAMOND_AXE).weaponRank)
         assertEquals(2, TestInventories.stack(Items.MACE).weaponRank)
         assertEquals(1, TestInventories.stack(Items.DIAMOND_SHOVEL).weaponRank)
-        assertEquals(0, TestInventories.stack(Items.DIAMOND_PICKAXE).weaponRank)
+        assertEquals(1, TestInventories.stack(Items.DIAMOND_PICKAXE).weaponRank)
+        assertEquals(0, TestInventories.stack(Items.STICK).weaponRank)
     }
 
     @Test

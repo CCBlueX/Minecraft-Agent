@@ -71,7 +71,7 @@ impl Campaign<'_> {
             agent.read(|body| {
                 let carried = body.inventory().carried();
                 let same = carried.filter(|(_, stack)| {
-                    let kind = body.catalog().kind(stack.item);
+                    let kind = body.catalog().kind(stack);
                     kinds.contains(&kind)
                 });
                 same.map(|(_, stack)| stack.count).sum()
@@ -166,7 +166,7 @@ impl Campaign<'_> {
         self.agent.read(|body| {
             let has = |wanted: &[ItemKind]| {
                 let mut carried = body.inventory().carried();
-                carried.any(|(_, stack)| wanted.contains(&body.catalog().kind(stack.item)))
+                carried.any(|(_, stack)| wanted.contains(&body.catalog().kind(stack)))
             };
             let has_bow = has(&[ItemKind::Bow, ItemKind::Crossbow]);
             let mut hotbar = HOTBAR.map(|slot| body.inventory().get(slot));
